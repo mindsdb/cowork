@@ -207,7 +207,8 @@
       "updatePageNotFound": "This page is no longer in the Library. Remove its address to start without it.",
       "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Add it back, then click Start.",
       "notADraftTodo": "This to-do already started or closed.",
-      "todoGone": "This to-do is gone."
+      "todoGone": "This to-do is gone.",
+      "modeChanged": "The project’s Mode changed after this box showed it, so nothing started. Check the Mode, then click Start."
     },
     "prFixRefusals": {
       "pr_link_missing": "Paste a link to your PR to use Fix my PR.",
@@ -245,9 +246,10 @@
     "mode": {
       "menu": "Mode for this work item",
       "pill": "Mode: {mode}",
+      "foot": "Your pick stays for this project.",
       "notes": {
         "manual": "Waits on you at every ask.",
-        "auto": "Answers the asks it can for agents on MindsHub. What reaches other people waits on you."
+        "auto": "Claude Code’s auto mode decides the asks it can. Linear, GitHub and push still wait on you."
       }
     }
   },
@@ -1315,6 +1317,7 @@
       "branch_missing": "Cowork didn't make the work item's branch before this start",
       "port_name_reserved": "a Project port name would replace a variable the agent needs",
       "permission_changed": "the Code Project's permission mode changed after this card showed it",
+      "work_item_mode_changed": "the work item’s Mode changed after this card showed it",
       "own_login_changed": "its harness now runs outside MindsHub. Click Start to launch it",
       "sideload_unconfirmed": "it would start without skills and Cowork’s tools, and this start didn’t show why. Click Start to see the warning",
       "extra_folder_unavailable": "one of the project’s extra folders is missing, moved or can’t be read"
@@ -1881,7 +1884,7 @@
     "for": "For",
     "allProjects": "all your projects",
     "editSkills": "Edit in Skills",
-    "intro": "Each kind is a skill. Its row sets Plan’s picks, with the same menus as the Start box, and the mode a new work item starts in.",
+    "intro": "Each kind is a skill. Its row sets Plan’s picks, with the same menus as the Start box, and the mode a new work item starts in, unless the project’s Start box kept a Mode pick.",
     "projectPriority": "A row for this project wins over your own row here.",
     "enginePriority": "A row here wins over the project’s Code mode default.",
     "kind": "Kind",
@@ -1940,18 +1943,7 @@
     }
   },
   "permission": {
-    "claudeLine": "Permissions: {mode}, from your Claude Code settings.",
-    "claudeLineUntilGo": "Permissions: {mode} until you approve the plan, from your Claude Code settings.",
-    "claudeBuiltin": "Permissions: Claude Code’s built-in default (auto mode on v2.1.283 or later).",
-    "claudeFallbackMode": "Permissions: {mode}, since none of your Claude Code settings files sets a mode that Claude Code applies.",
-    "claudeUnknownNotJson": "Permissions: unknown, since {file} isn’t valid JSON. Claude Code skips that file, so the agent can’t start until you fix it.",
-    "claudeUnknownBadShape": "Permissions: unknown, since Claude Code’s settings check rejects {file}. Claude Code skips that file, so the agent can’t start until you fix it.",
-    "claudeUnknownUnreadable": "Permissions: unknown, since Cowork couldn’t read {file}. The agent can’t start until Cowork can read it.",
     "claudeUnreadableRow": "Cowork couldn’t use {file}, so the agent can’t start until you fix it.",
-    "claudeFolderUnknown": "Folder settings: unknown, since Cowork can’t tell which folder {agent} will start in.",
-    "claudeSharedUnread": "Folder settings: unknown, since Cowork couldn’t read {file} on the branch {agent} will start from.",
-    "notApplied": "This folder’s {file} sets {mode}, which is not applied by Claude Code.",
-    "outranksUserFile": "This folder’s {file} sets {mode}, which outranks {userFile}.",
     "codexLine": "Permissions: {setting}, from your Codex settings.",
     "codexDefaults": "Permissions: Codex’s defaults, since your Codex settings set none of its permission keys.",
     "codexUnknown": "Permissions: unknown, since Cowork couldn’t read {file}.",
@@ -1967,9 +1959,6 @@
     "engineReadOnly": "Permissions: {mode}, since {agent} changes no code.",
     "recommended": "Recommended for {agent}: {setting}.",
     "recommendedUntilGo": "Recommended for {agent}: {setting}, then {after} once you approve the plan.",
-    "autoNote": "In Claude Code’s auto permission mode, a classifier decides instead of asking you, so the Inbox shows few or no permission asks from this agent.",
-    "dontAsk": "Your Claude Code is in dontAsk mode, so it denies whatever would ask. The Inbox gets no permission asks from {agent}.",
-    "claudeSkipsAsks": "This agent runs without Claude Code’s asks, so the Inbox gets none from it, apart from its Linear and GitHub tools and {push}, which still ask first.",
     "codexSkipsAsks": "This agent runs without Codex’s asks, so the Inbox gets none from it, apart from its Linear and GitHub tools and {push}, which still ask first.",
     "codexSkipsAsksRefuses": "This agent runs without Codex’s asks, so the Inbox gets none from it. Codex refuses its Linear and GitHub tools, {push} and {gh}’s writes.",
     "codexSkipsAsksUnclear": "This agent runs without Codex’s asks, so the Inbox gets none from it.",
@@ -1983,21 +1972,15 @@
     "untrustedSystem": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Set {key} in {userFile}, which outranks that file.",
     "untrustedManaged": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Only an administrator can change that file.",
     "askInInbox": "Ask in the Inbox for this agent",
-    "askInInboxClaude": "{agent} starts in Claude Code’s default mode, so its permission asks come to the Inbox. New Claude Code agents start this way until you turn it off, and your Claude Code settings stay as you set them.",
-    "askOffClaude": "{agent} starts in {mode} mode, from your Claude Code settings. New Claude Code agents start this way until you turn “Ask in the Inbox for this agent” back on.",
-    "askOffClaudeBuiltin": "{agent} starts in Claude Code’s built-in default, auto mode on v2.1.283 or later. New Claude Code agents start this way until you turn “Ask in the Inbox for this agent” back on.",
-    "askSaveFailed": "Cowork couldn’t keep this choice for new agents. {agent} still starts as this card shows.",
+    "askInInboxClaude": "{agent} starts in Claude Code’s default mode, so its permission asks come to the Inbox.",
+    "autoModeClaude": "{agent} starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.",
     "askInInboxCodex": "That runs {agent} with ask-first permissions for this agent only. Your Codex settings stay as you set them.",
     "askInInboxEngine": "That runs {agent} on “{mode}” for this agent only. The Code Project’s mode stays as you set it.",
     "copySetting": "Copy setting",
     "copyFailed": "Couldn’t copy the setting. Select the lines above and copy them yourself.",
-    "pasteMode": "In the {permissions} object of {file}, set {defaultMode} to this value, in place of any value there.",
-    "pasteAllowRules": "Add these at the start of the {allow} list in the {permissions} object of {file}, before your own rules.",
-    "pasteAllowList": "Set {allow} in the {permissions} object of {file} to this list.",
     "pasteConfig": "Paste this at the top of {file} to make it your default for every agent.",
     "pasteConfigReplace": "Replace {keys} in {file} with these lines.",
-    "pasteRules": "Paste this into {file} so Codex stops asking before these Git commands.",
-    "runConfig": "Run this in Claude Code to set only the default mode."
+    "pasteRules": "Paste this into {file} so Codex stops asking before these Git commands."
   },
   "coordinatorPage": {
     "views": "Coordinator views",

@@ -140,7 +140,7 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
      Start opens its Details. */
   const frame = useSavedStartFrame();
   const saved = projectId ? missing.map(recovery => <SavedStartRow key={'saved-' + recovery.record.opened_seq} recovery={recovery}
-    projectId={projectId} repositories={repositories} workItemTitle={workItemTitle} answer={answerAndRefresh} outcome={outcome}
+    projectId={projectId} repositories={repositories} workItemTitle={workItemTitle} workItemMode={workItemMode} answer={answerAndRefresh} outcome={outcome}
     models={models} modelMeta={modelMeta} onErrorChange={savedErrorChange} frame={frame} />) : [];
   /* The page's rows: a failed read of the saved Start, and a saved Start
      that failed, come first, as errors; a saved Start that waits after
@@ -177,8 +177,8 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
    its row keeps the Start and its Retry, and Details holds its picks and
    checks. In a Draft's frame, it draws no row, the frame opens its Details,
    and their Start waits while the Inbox's stream is down. */
-function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answer, outcome, models, modelMeta, onErrorChange, frame }: StartCatalog & {
-  recovery: ProposalRecovery; projectId: string; repositories?: readonly SelectedRepository[] | null; workItemTitle?: string;
+function SavedStartRow({ recovery, projectId, repositories, workItemTitle, workItemMode, answer, outcome, models, modelMeta, onErrorChange, frame }: StartCatalog & {
+  recovery: ProposalRecovery; projectId: string; repositories?: readonly SelectedRepository[] | null; workItemTitle?: string; workItemMode?: WorkItemMode;
   answer: AnswerAsk; outcome: (result: LaunchResult) => void;
   /* Whether its Start failed, so the list puts it with the errors. */
   onErrorChange: (openedSeq: number, error: boolean) => void;
@@ -215,7 +215,7 @@ function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answe
     </AskRow>}
     <AskDetails open={open} onClose={() => setOpen(false)} title={title} subtitle={workItemTitle} content={content}>
       <article className="factory-ask factory-ask--details">
-        <ProposalStart projectId={projectId}
+        <ProposalStart projectId={projectId} workItemMode={workItemMode}
           proposal={{ ...record.pick, repositories: repositories ?? undefined, flow_agent: record.flow_agent, work_kind: record.work_kind ?? undefined, start_line: record.start_line }} startable
           recovery={recovery} ready onAnswer={answer} onOutcome={outcome} models={models} modelMeta={modelMeta}
           startOff={(frame !== null && !frame.live) || repositories === null} details={{ showChecks: true, lead: null, onState: setState }} />

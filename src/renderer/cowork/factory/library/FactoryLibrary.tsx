@@ -1,15 +1,14 @@
 import {
-  useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent,
-  type ReactElement, type ReactNode, type Ref,
+  useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties,
+  type MouseEvent, type ReactElement, type ReactNode, type Ref,
 } from 'react';
-import { Archive, Check, Folder, ListTodo } from 'lucide-react';
+import { Archive, Check, ChevronRight, Folder, ListTodo } from 'lucide-react';
 import { Dialog } from '@base-ui/react/dialog';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { CollectionState } from '../../components/collection';
 import { ItemActivator } from '../../components/collection/itemParts';
 import Ico from '../../components/Icons';
-import OverflowMenu from '../../components/OverflowMenu';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/Checkbox';
@@ -35,9 +34,10 @@ import { projectLabel } from '../projects/typedShell';
 import type { PaneProject } from '../projects/FactoryProjectsPane';
 import { AddToLibrary } from './AddToLibrary';
 import {
-  defaultPreferences, deleteArchivedPage, groups, isDeletable, LibraryHttpError, pageGroup, readPage, restoreFromTrash, type LibraryGroup,
-  type PageDetail, type PageSummary, workItemOptionLabels,
+  defaultPreferences, deleteArchivedPage, groups, isDeletable, isFolderTreePage, LibraryHttpError, pageGroup, readPage, restoreFromTrash,
+  type LibraryGroup, type PageDetail, type PageSummary, workItemOptionLabels,
 } from './pages';
+import { folderCount, folderTreeRows, type FolderTreeRow } from './libraryFolderTree';
 import { ARCHIVED_ORDER, groupLibraryPages, LISTED_ORDER, REMINDED_ORDER, type LibraryPageGroup } from './libraryGroups';
 import './library-list.css';
 import { focusLibraryHeading, LibraryPage, type OpenLibraryTab } from './LibraryPage';
@@ -45,16 +45,17 @@ import { libraryMarkdownAddress } from '../../components/markdown/markdownReader
 import { copyText } from '../../lib/clipboard';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { LoadError } from './LoadError';
+import { RowActions } from './RowActions';
 import { StaleBar } from '../StaleBar';
 import {
   FileRestoreLine, MISSING_LINES_UP_TO, MissingFileLine, MissingFilesLine, showsFileOutcome, useFileRestore, useFocusFallback,
   type FileRestoreOutcome, WatcherStoppedNotice,
 } from './PageFileLines';
-import { pruneDrafts } from './pageDraft';
+import { useDraftPruning } from './useDraftPruning';
 import { updatePageItems } from './updatePageAction';
 import { useLibraryMarks, useLibraryPreferences } from './useLibraryView';
 import { useLibraryRequests, type LibraryRequests } from './libraryRequests';
-import { useLibraryPages, type Placement } from './useLibraryPages';
+import { useLibraryPages, type LoadedLevel, type Placement } from './useLibraryPages';
 import {
   DRAW_EVERY_ROW_UP_TO, ESTIMATED_ROW_PX, ESTIMATED_TWO_LINE_ROW_PX, LibraryRows, type LibraryRowsHandle, type RowProps,
 } from './LibraryRows';
@@ -167,6 +168,29 @@ function estimateRowPx(page: PageSummary): number {
   return page.asked || folderPath(page) !== null ? ESTIMATED_TWO_LINE_ROW_PX : ESTIMATED_ROW_PX;
 }
 
+/* A folder group row's height before the list measures it: one line. A
+   page in the folder group names no path, since its folders above say where
+   it is. */
+function estimateTreeRowPx(): number {
+  return ESTIMATED_ROW_PX;
+}
+
+const pageKey = (page: PageSummary) => page.page_id;
+const treeRowKey = (row: FolderTreeRow) => row.key;
+const treeRowPage = (row: FolderTreeRow) => (row.kind === 'page' ? row.page.page_id : null);
+
+/* The row that stands in for the rest of a level's files. Drawn, as the list
+   scrolls it into view, it reads the level's next part; a part that a newer
+   read overtook leaves the row in place with a new read, which asks again. */
+function MoreRow({ row, loadMore, label, ...props }: RowProps & {
+  row: Extract<FolderTreeRow, { kind: 'more' }>; loadMore: (dir: string) => Promise<void>; label: string;
+}) {
+  const { dir, level } = row;
+  useEffect(() => { void loadMore(dir); }, [loadMore, dir, level.read, level.next]);
+  return <div role="listitem" {...props} aria-busy="true" className="factory-library-tree__more"
+    style={{ '--library-depth': row.depth } as CSSProperties}>{label}</div>;
+}
+
 /* A pill's count in the locale's digits and grouping: "4,507". */
 function countLabel(count: number): string {
   return count.toLocaleString(currentLocale());
@@ -195,6 +219,7 @@ function workItemTitles(pages: readonly PageSummary[]): ReadonlyMap<string, stri
 /* No rows to select, and no rows to draw, the same array on every render. */
 const NO_PAGE_IDS: string[] = [];
 const NO_PAGES: PageSummary[] = [];
+const NO_TREE_ROWS: FolderTreeRow[] = [];
 
 /* Focuses a listed page's row, drawing it first when the list has scrolled it
    away, or the heading when the list doesn't show the page. */
@@ -373,32 +398,52 @@ const NOT_PICKED = <span aria-hidden="true" className="inline-block w-3.5" />;
    or the project's name and folder with no link. */
 type GroupBarLook = Pick<GroupBarProps, 'name' | 'state' | 'icon' | 'link'>;
 
+/* The folder group: the project's own Library folder under its own bar,
+   named by the folder, after the project's group. */
+interface FolderGroup {
+  name: string;
+  /* The folder's pages in the shown read state, and all of them. */
+  shown: number;
+  total: number;
+  rows: readonly FolderTreeRow[];
+  row: (row: FolderTreeRow, props: RowProps) => ReactElement;
+}
+
+/* The folder group's key among the list's folds. A work item's group is
+   `item:<id>` and the project's `project`, so it meets neither. */
+const FOLDER_GROUP = 'folder';
+
 interface LibraryGroupsProps {
   groups: readonly LibraryPageGroup[];
+  folder: FolderGroup | null;
   /* Which groups are folded. The list keeps them, so a folded group's rows
      leave its selection. */
   folds: GroupFolds<string>;
   bar: (group: LibraryPageGroup) => GroupBarLook;
   row: (page: PageSummary, row: RowProps) => ReactElement;
+  /* Whether each group draws only its rows in view, as the unfolded groups
+     hold more than DRAW_EVERY_ROW_UP_TO rows. */
+  windowed: boolean;
   onMouseDownCapture: (event: MouseEvent<HTMLElement>) => void;
   /* The element that scrolls the list, which each group's rows window in. */
   scroller: HTMLElement | null;
   ref?: Ref<LibraryRowsHandle>;
 }
 
-/* The list's groups, each under a bar that folds it. Each group's rows are a
-   LibraryRows, so once the unfolded groups hold more than
-   DRAW_EVERY_ROW_UP_TO rows, each group draws only its rows in view.
-   Revealing a page asks the group that draws it; a folded group draws no
-   row, so it reveals none. */
-function LibraryGroups({ groups: shown, folds, bar, row, onMouseDownCapture, scroller, ref }: LibraryGroupsProps) {
+/* The list's groups, each under a bar that folds it, and the folder group
+   last. Each group's rows are a LibraryRows, so a long list draws each
+   group's rows in view only. The folder group draws its folders, pages and
+   parts as one LibraryRows, however many folders are open. Revealing a page
+   asks the group that draws it; a folded group draws no row, so it reveals
+   none. */
+function LibraryGroups({ groups: shown, folder, folds, bar, row, windowed, onMouseDownCapture, scroller, ref }: LibraryGroupsProps) {
   const ids = useId();
   const groupRows = useRef(new Map<string, LibraryRowsHandle>());
-  const rowCount = shown.reduce((count, group) => count + (folds.isFolded(group.key) ? 0 : group.pages.length), 0);
-  const windowed = rowCount > DRAW_EVERY_ROW_UP_TO;
   useImperativeHandle(ref, () => ({
     reveal: (pageId, then) => [...groupRows.current.values()].some(rows => rows.reveal(pageId, then)),
   }), []);
+  const folderFolded = folds.isFolded(FOLDER_GROUP);
+  const folderRegion = `${ids}-${FOLDER_GROUP}`;
   return <div role="presentation" className="factory-library__groups flex min-w-0 flex-col" onMouseDownCapture={onMouseDownCapture}>
     {shown.map(group => {
       const folded = folds.isFolded(group.key);
@@ -407,14 +452,24 @@ function LibraryGroups({ groups: shown, folds, bar, row, onMouseDownCapture, scr
       return <section key={group.key} aria-label={look.name}>
         <GroupBar {...look} shown={group.pages.length} total={group.total} folded={folded}
           onToggle={() => folds.toggle(group.key)} controls={region} />
-        <LibraryRows id={region} hidden={folded} pages={folded ? NO_PAGES : group.pages} windowed={windowed} scroller={scroller}
-          renderRow={row} estimateRowPx={estimateRowPx}
+        <LibraryRows id={region} hidden={folded} items={folded ? NO_PAGES : group.pages} keyOf={pageKey} pageIdOf={pageKey}
+          windowed={windowed} scroller={scroller} renderRow={row} estimateRowPx={estimateRowPx}
           ref={(rows: LibraryRowsHandle | null) => {
             if (rows) groupRows.current.set(group.key, rows);
             else groupRows.current.delete(group.key);
           }} />
       </section>;
     })}
+    {folder && <section key={FOLDER_GROUP} aria-label={folder.name} className="factory-library-tree">
+      <GroupBar name={folder.name} icon={Folder} shown={folder.shown} total={folder.total} folded={folderFolded}
+        onToggle={() => folds.toggle(FOLDER_GROUP)} controls={folderRegion} />
+      <LibraryRows id={folderRegion} hidden={folderFolded} items={folderFolded ? NO_TREE_ROWS : folder.rows} keyOf={treeRowKey}
+        pageIdOf={treeRowPage} windowed={windowed} scroller={scroller} renderRow={folder.row} estimateRowPx={estimateTreeRowPx}
+        ref={(rows: LibraryRowsHandle | null) => {
+          if (rows) groupRows.current.set(FOLDER_GROUP, rows);
+          else groupRows.current.delete(FOLDER_GROUP);
+        }} />
+    </section>}
   </div>;
 }
 
@@ -450,15 +505,16 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   const focusedRow = useFocusFallback(() => focusLibraryHeading(list.current));
   const returnFocusId = useRef<string | null>(null);
   const location = history.at(-1);
-  const { pages, listing, trash, waiting, moving, move, written, trayChanges, epoch, loading, error, stale, loadedAt, retry, invalidate, watcherStopped, fileRead, listRead } =
+  const { pages, listing, trash, waiting, tree, treePages, moving, move, written, trayChanges, epoch, loading, error, stale, loadedAt, retry, invalidate, watcherStopped, fileRead, listRead } =
     useLibraryPages(projectId, listen, location?.unlisted?.project_id);
-  /* Each read of the project's whole list, the archived and the reminded
-     pages included, proves gone a page it no longer holds, and that page's
-     stored draft goes. The pills and the filters never narrow it. */
-  useEffect(() => {
-    if (projectId === null || listRead === undefined) return;
-    pruneDrafts(projectId, new Set([...pages, ...trash, ...waiting].map(page => page.page_id)));
-  }, [projectId, listRead, pages, trash, waiting]);
+  /* The project's own Library folder's root, once the list has read it. */
+  const root: LoadedLevel | undefined = tree.levels.get('');
+  /* Each read of the project's list, the archived and the reminded pages
+     included, proves gone a page it no longer holds, and that page's stored
+     draft goes. The pills and the filters never narrow it. The folder
+     group's pages load a folder at a time, so a page none of the reads
+     holds is checked on its own first (useDraftPruning). */
+  useDraftPruning(projectId, listRead, [pages, trash, waiting, treePages], (root?.level.total ?? 0) > 0);
   const [waitingOpen, setWaitingOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const waitingView = waitingOpen && !trashOpen;
@@ -490,8 +546,18 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     [trashOpen, archived, listPages, filter]);
   const pageGroups = useMemo(() => groupLibraryPages(inPill, page => inFilter(page) && (trashOpen || inReadState(page)),
     trashOpen ? ARCHIVED_ORDER : waitingView ? REMINDED_ORDER : LISTED_ORDER), [inPill, inFilter, inReadState, trashOpen, waitingView]);
+  /* The folder group shows in All and Sources while no work item is picked,
+     since its pages have none, and never in Archived or the reminders. Its
+     count adds to those pills before any folder opens. */
+  const folderShows = !trashOpen && !waitingView && !itemId && (filter === 'all' || filter === 'sources');
+  const folderCounted = root && !itemId && !waitingView ? folderCount(root.level, showsUnreadOnly) : 0;
+  const folderRows = useMemo(() => (folderShows && root && folderCount(root.level, showsUnreadOnly) > 0
+    ? folderTreeRows({ levels: tree.levels, open: tree.open, unreadOnly: showsUnreadOnly, shows: page => tree.shown.has(page.page_id) })
+    : null), [folderShows, root, tree, showsUnreadOnly]);
   /* Every page the groups hold, folded or not, which the list counts as shown. */
   const visible = useMemo(() => pageGroups.flatMap(group => group.pages), [pageGroups]);
+  /* The folder group's pages in its open folders, in the order it draws them. */
+  const folderPages = useMemo(() => (folderRows ?? []).flatMap(row => (row.kind === 'page' ? [row.page] : [])), [folderRows]);
   const listedItemTitles = useMemo(() => workItemTitles([...listPages, ...trash]), [listPages, trash]);
   const shownTab = trashOpen ? 'archived' : filter;
   /* A fold lasts until the pill or the view changes. */
@@ -501,8 +567,16 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
      can be a new object on every render, so the list keys on which groups
      are folded, one "1" or "0" per group. */
   const foldMask = pageGroups.map(group => (folds.isFolded(group.key) ? '1' : '0')).join('');
-  const onScreen = useMemo(() => (foldMask.includes('1')
-    ? pageGroups.flatMap((group, index) => (foldMask[index] === '1' ? [] : group.pages)) : visible), [pageGroups, visible, foldMask]);
+  const folderFolded = folds.isFolded(FOLDER_GROUP);
+  /* The folder group's loaded pages in open folders count as on screen, so
+     selection, a Shift-click range and the bulk actions reach them; a folder
+     row is never one of them. */
+  const onScreen = useMemo(() => [
+    ...foldMask.includes('1') ? pageGroups.flatMap((group, index) => (foldMask[index] === '1' ? [] : group.pages)) : visible,
+    ...folderFolded ? [] : folderPages,
+  ], [pageGroups, visible, foldMask, folderFolded, folderPages]);
+  /* A long list draws only the rows in view, in every group alike. */
+  const windowed = onScreen.length + (folderFolded ? 0 : (folderRows?.length ?? 0) - folderPages.length) > DRAW_EVERY_ROW_UP_TO;
   const onScreenIds = useMemo(() => onScreen.map(page => page.page_id), [onScreen]);
   const selection = usePageSelection(trashOpen ? NO_PAGE_IDS : onScreenIds, epoch);
   const selectedPages = useMemo(() => onScreen.filter(page => selection.selected.has(page.page_id)), [onScreen, selection.selected]);
@@ -620,7 +694,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     }
   }, [epoch, mark, active, navigation, readVisit, workspaceId]);
   const selectedId = workspaceId ?? location?.id;
-  const listed = pages.find(page => page.page_id === selectedId) ?? waiting.find(page => page.page_id === selectedId);
+  const listed = pages.find(page => page.page_id === selectedId) ?? waiting.find(page => page.page_id === selectedId)
+    ?? treePages.find(page => page.page_id === selectedId);
   const selected = listed ?? workspacePage?.detail ?? (location?.epoch === epoch ? location?.unlisted : undefined);
   if (location && !selected) setHistory([]);
   useLayoutEffect(() => {
@@ -719,7 +794,9 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     returnFocusId.current = page.page_id;
     pendingOpen.current = { id: page.page_id, epoch };
     setLinked(null);
-    setHistory([{ id: page.page_id, epoch }]);
+    /* A folder page stays open while its folder is folded, or the next read
+       leaves it out of the loaded rows: the page keeps its row from here. */
+    setHistory([{ id: page.page_id, epoch, ...isFolderTreePage(page) && { unlisted: page } }]);
   }
   /* A file that now holds what Cowork can't keep isn't missing, so its line
      leaves the list. While the list still shows, the page opens instead: it
@@ -750,7 +827,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     const refreshRead = firstDirectRead || movingDirectPage || (opened && observedRead === openedRead) ? undefined : observedRead;
     function showLinkedPage(detail: PageDetail, previousScrollTop: number) {
       if (!location || detail.page_id === location.id) return;
-      const inList = pages.some(row => row.page_id === detail.page_id) || waiting.some(row => row.page_id === detail.page_id);
+      const inList = [pages, waiting, treePages].some(rows => rows.some(row => row.page_id === detail.page_id));
       // Keep a header for Back when the target is private or belongs to another
       // project. Returning to it fetches its current body.
       const unlisted = inList ? undefined : { ...detail, body_markdown: undefined };
@@ -789,8 +866,13 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   }
   const moveLines = [...moveErrors.values()].map(({ page, to }) => <MoveErrorLine key={page.page_id}
     page={page} to={to} canRetry={serverOnline && !moving.has(page.page_id)} onRetry={movePageFromList} />);
-  const missing = pages.filter(page => page.file_missing);
+  /* A page whose file is missing: in the main list, and in the folder
+     group's loaded folders. While the Library folder itself is away, every
+     page in it counts, loaded or not. */
+  const missing = [...pages, ...treePages].filter(page => page.file_missing);
   const missingIds = new Set(missing.map(page => page.page_id));
+  const missingCount = root?.level.away
+    ? pages.filter(page => page.file_missing).length + root.level.total : missing.length;
   const outcomes = [...files.outcomes.values()].filter(ended =>
     showsFileOutcome(ended.outcome, missingIds.has(ended.page.page_id)));
   /* An outcome that stops showing goes, so a file that goes missing again
@@ -804,8 +886,10 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     onDismiss={() => { focusLibraryHeading(list.current); files.dismiss(page.page_id); }} />);
   /* Past MISSING_LINES_UP_TO, as when a folder of pages moves away, one line
      counts the missing files, so the list doesn't draw a line, two buttons
-     and a scroll past them for each of thousands of pages. */
-  const missingFiles = missing.length > MISSING_LINES_UP_TO ? [<MissingFilesLine key="count" count={missing.length} />]
+     and a scroll past them for each of thousands of pages. While the Library
+     folder is away, its pages the list hasn't loaded are missing too, so one
+     line counts them all. */
+  const missingFiles = missingCount > MISSING_LINES_UP_TO || root?.level.away ? [<MissingFilesLine key="count" count={missingCount} />]
     : missing.map(page => <MissingFileLine key={page.page_id}
       title={page.title} named
       restore={page.head_version > 0
@@ -857,7 +941,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   };
   const tab = trashOpen ? t('archived.tab') : t('kinds.' + filter);
   let noMatch = t('noTabMatch', { tab });
-  if (!trashOpen && showsUnreadOnly && listPages.every(page => page.read_at)) noMatch = t('noUnread');
+  if (!trashOpen && showsUnreadOnly && listPages.every(page => page.read_at) && (waitingView || !root?.level.unread)) noMatch = t('noUnread');
   else if (itemId) noMatch = t(!trashOpen && showsUnreadOnly ? 'noUnreadWorkItemMatch' : 'noWorkItemMatch', { tab, item: itemName(itemId) });
   else if (!trashOpen && showsUnreadOnly) noMatch = t('noUnreadInTab', { tab });
   function showAllPages() {
@@ -960,7 +1044,35 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     return page.asked ? t('asked', { request: page.asked }) : folderPath(page);
   }
 
-  function listedRow(page: PageSummary, row: RowProps) {
+  /* A row of the folder group: a folder that opens and folds in place, a
+     page as the other groups draw it, indented under its folder, or a row
+     that loads. */
+  function treeRow(row: FolderTreeRow, props: RowProps): ReactElement {
+    const depth = { '--library-depth': row.depth } as CSSProperties;
+    if (row.kind === 'page') return listedRow(row.page, props, row.depth);
+    if (row.kind === 'more') return <MoreRow key={row.key} {...props} row={row} loadMore={tree.loadMore} label={t('folders.loadingMore')} />;
+    if (row.kind === 'opening') {
+      return <div key={row.key} role="listitem" {...props} aria-busy="true" className="factory-library-tree__more" style={depth}>{t('loading')}</div>;
+    }
+    const { node, open } = row;
+    const count = folderCount(node, showsUnreadOnly);
+    return <DenseRow key={row.key} role="listitem" {...props} className="factory-library-row factory-library-tree__folder" style={depth}
+      data-open={open || undefined}
+      lead={<>
+        <span className="factory-library-row__select" />
+        <span className="factory-library-row__unread" />
+        <Icon of={ChevronRight} size={14} className="factory-library-tree__caret" />
+      </>}
+      name={<button type="button" className="factory-library-tree__name" data-item-activator="" aria-expanded={open}
+        aria-label={t(showsUnreadOnly ? 'folders.unreadLabel' : 'folders.label', { name: node.name, count })}
+        onClick={() => (open ? tree.closeFolder(node.path) : tree.openFolder(node.path))}>
+        <Icon of={Folder} size={14} className="factory-library-tree__icon" />
+        <span className="factory-library-tree__label">{node.name}</span>
+      </button>}
+      time={<span className="factory-library-tree__count" aria-hidden="true">{countLabel(count)}</span>} />;
+  }
+
+  function listedRow(page: PageSummary, row: RowProps, depth?: number) {
     const group = pageGroup(page.kind)!;
     const unread = !page.read_at;
     const deletable = isDeletable(page.kind);
@@ -980,9 +1092,13 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         onClick: () => movePageFromList(page, 'trashed'),
       }] : [],
     ];
-    const second = secondLine(page);
+    /* A page in the folder group names no path: its folders above say where it is. */
+    const inTree = depth !== undefined;
+    const second = inTree ? (page.asked ? t('asked', { request: page.asked }) : null) : secondLine(page);
     return <DenseRow key={page.page_id} role="listitem" {...row} tabIndex={-1}
-      className={cn('factory-library-row', second && 'factory-library-row--two', waitingView && 'factory-library-row--reminder')}
+      style={inTree ? { '--library-depth': depth } as CSSProperties : undefined}
+      className={cn('factory-library-row', second && 'factory-library-row--two', waitingView && 'factory-library-row--reminder',
+        inTree && 'factory-library-tree__page')}
       data-unread={unread || undefined} data-selected={selected || undefined}
       onClickCapture={event => selection.click(event, page.page_id)}
       lead={<>
@@ -1003,7 +1119,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         {waitingView && <Button size="xs" variant="subtle" disabled={!serverOnline || actions.busy}
           aria-label={t('reminders.now') + ' · ' + page.title}
           onClick={() => { moveFocus.current = { to: 'heading' }; actions.run('remind_now', [page]); }}>{t('reminders.now')}</Button>}
-        <span data-page-menu=""><OverflowMenu size="sm" label={t('pageActions') + ' · ' + page.title} items={rowActions} /></span>
+        <span data-page-menu=""><RowActions label={t('pageActions') + ' · ' + page.title} items={rowActions} /></span>
       </span>}
       chips={[<LibraryKindChip key="kind" group={group} />]}
       time={waitingView && page.remind_later
@@ -1099,9 +1215,9 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         {projectSelector}
         {addToLibrary}
       </>}>
-        <ViewPill value="all" count={countLabel(countedPages.length)} disabled={kindPillDisabled('all')}>{t('kinds.all')}</ViewPill>
+        <ViewPill value="all" count={countLabel(countedPages.length + folderCounted)} disabled={kindPillDisabled('all')}>{t('kinds.all')}</ViewPill>
         {groups.map(group => <ViewPill key={group} value={group} disabled={kindPillDisabled(group)}
-          count={countLabel(pillCounts[group])}>{t('kinds.' + group)}</ViewPill>)}
+          count={countLabel(pillCounts[group] + (group === 'sources' ? folderCounted : 0))}>{t('kinds.' + group)}</ViewPill>)}
         <ViewPill value="archived" count={countLabel(archivedCount)}>{t('archived.tab')}</ViewPill>
       </PillsRow>
       {itemId && <FilterBar menu={filterMenu} disabled={disableFilters} {...filters} />}
@@ -1111,9 +1227,14 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         <div className={stale ? 'opacity-[.55]' : undefined}>
           {error ? <div className="px-[22px]"><LoadError retry={serverOnline ? retry : undefined} /></div> : <CollectionState
             loading={loading || Boolean(!trashOpen && projectId && serverOnline && !prefs.ready && !prefs.error)} skeleton="group"
-            total={trashOpen ? archived.length : listPages.length} shown={visible.length} empty={emptyState}
+            total={trashOpen ? archived.length : listPages.length + (waitingView ? 0 : root?.level.total ?? 0)}
+            shown={visible.length + (folderRows ? folderCount(root!.level, showsUnreadOnly) : 0)} empty={emptyState}
             noMatchTitle={noMatch} onClear={showAllPages} clearLabel={t('showAll')}>
-            <LibraryGroups ref={rows} groups={pageGroups} folds={folds} bar={groupBar} scroller={scroller}
+            <LibraryGroups ref={rows} groups={pageGroups} folds={folds} bar={groupBar} scroller={scroller} windowed={windowed}
+              folder={folderRows && root ? {
+                name: root.level.folder_name || projectName, shown: folderCount(root.level, showsUnreadOnly), total: root.level.total,
+                rows: folderRows, row: treeRow,
+              } : null}
               row={trashOpen ? archivedRow : listedRow} onMouseDownCapture={selection.rememberAnchor} />
           </CollectionState>}
         </div>

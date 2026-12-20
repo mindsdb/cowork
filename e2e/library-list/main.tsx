@@ -7,7 +7,10 @@
    linked, as in the window, where the Inbox opens a work item from it.
    `?folder=1` adds the pages R8-List v2 and E-Project v2 list from the
    project's own Library folder. `?n=<count>` lists that many generated pages
-   instead, mostly Sources from the folder, and archives 500 more.
+   instead, mostly Sources from the folder that a work item holds, so the
+   main list shows them, and archives 500 more. `?notes=1` lists a notes
+   folder shaped as a big project's: 8,864 Sources in the list's folder
+   group, 618 of them in `projects/atlas/analysis`.
    `?missing=1` marks every page from the folder as missing its file, as when
    the folder moves away.
    `window.listOneMorePage()` lists one more finding and tells the open
@@ -20,6 +23,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { FactoryLibrary } from '../../src/renderer/cowork/factory/library/FactoryLibrary';
 import { defaultPreferences, type PageKind, type PageSummary } from '../../src/renderer/cowork/factory/library/pages';
+import { folderLevelAnswer, leftForFolderTree } from '../../src/renderer/cowork/factory/library/folderTreeFixtures';
 import { ToastProvider } from '../../src/renderer/cowork/components/ui/Toast';
 import { WorkItemOpenerProvider } from '../../src/renderer/cowork/factory/inbox/workItemOpener';
 import { changeLocale } from '../../src/renderer/lib/i18n';
@@ -95,16 +99,39 @@ function generatedPages(count: number): PageSummary[] {
     if (n % 50 === 0) rows.push(page('Finding ' + n, 'findings', SYNC));
     else if (n % 50 === 1) rows.push(page('Plan ' + n, 'plan', SYNC, { read_at: TODAY }));
     else if (n % 50 === 2) rows.push(page('Answer ' + n, 'answer', [3, 'A question'], { asked: 'Question ' + n + '?', read_at: TODAY }));
-    else rows.push(folderPage('Note ' + n, 'source', `archive/${2020 + n % 6}/q${1 + n % 4}/drafts/n${n}.md`, MONDAY));
+    else rows.push(folderPage('Note ' + n, 'source', `archive/${2020 + n % 6}/q${1 + n % 4}/drafts/n${n}.md`, MONDAY,
+      { work_item_id: 'wi-' + SYNC[0], work_item_title: SYNC[1] }));
   }
   for (let n = 0; n < 500; n += 1) {
     rows.push(folderPage('Archived note ' + n, 'source', `old/t${n}.md`, MONDAY, { trashed_at: MONDAY, delete_keeps_file: true }));
   }
   return rows;
 }
+/* A notes folder shaped as a big project's: the project notes at its top,
+   and 8,864 Sources over a few folders a few levels deep, the largest
+   folder 618 files, unread first in each folder. A few of Cowork's own
+   pages list beside them. Each Source is dated a minute apart. */
+function notesPages(): PageSummary[] {
+  const rows: PageSummary[] = PAGES.filter(row => row.kind !== 'readme' && row.kind !== 'context' && row.kind !== 'source');
+  rows.push(folderPage('README', 'readme', 'README.md', MONDAY), folderPage('Context', 'context', 'context.md', MONDAY));
+  const folders: [string, number][] = [
+    ['projects/atlas/analysis', 618], ['projects/atlas', 240], ['projects/ai-factory/analysis', 2_400],
+    ['projects/ai-factory/design', 1_206], ['projects/cowork', 1_800], ['ledger/logs', 2_000], ['drafts', 580], ['', 20],
+  ];
+  const start = Date.UTC(2026, 0, 1);
+  let n = 0;
+  for (const [folder, count] of folders) {
+    for (let file = 0; file < count; file += 1, n += 1) {
+      const updated = new Date(start + n * 60_000).toISOString();
+      rows.push(folderPage(`${folder || 'Top'} note ${file}`, 'source', (folder ? folder + '/' : '') + `note-${file}.md`, updated,
+        file % 97 === 0 ? { read_at: null } : {}));
+    }
+  }
+  return rows;
+}
 const generated = Number(params.get('n'));
 /* With the folder, its README and Log stand in for Cowork's project notes. */
-const LISTED = generated > 0 ? generatedPages(generated)
+const LISTED = params.get('notes') === '1' ? notesPages() : generated > 0 ? generatedPages(generated)
   : params.get('folder') === '1' ? [...PAGES.filter(row => row.kind !== 'readme' && row.kind !== 'context'), ...FOLDER_PAGES]
   : PAGES;
 
@@ -131,10 +158,12 @@ window.fetch = async (input, init) => {
     if (init?.method === 'PATCH') Object.assign(preferences, JSON.parse(String(init.body)));
     return Response.json(preferences);
   }
+  const level = folderLevelAnswer(LISTED, url.href, { folderName: 'notes', away: params.get('missing') === '1' });
+  if (level) return params.get('failed') === '1' ? Response.json({}, { status: 503 }) : level;
   if (url.pathname.endsWith('/pages')) {
     if (params.get('failed') === '1') return Response.json({}, { status: 503 });
     const trashed = url.searchParams.get('include_trashed') === 'true';
-    return Response.json({ pages: LISTED.filter(row => trashed || !row.trashed_at) });
+    return Response.json({ pages: LISTED.filter(row => (trashed || !row.trashed_at) && !leftForFolderTree(row, url.searchParams)) });
   }
   if (params.get('pageFailed') === '1' && /\/pages\/[^/]+$/.test(url.pathname)) return Response.json({}, { status: 503 });
   return Response.json({}, { status: 404 });
@@ -148,7 +177,7 @@ function Ready({ onRows }: { onRows: () => void }) {
         document.body.setAttribute('data-ready', '1');
         return;
       }
-      if (!document.querySelector('[data-page-id]')) return;
+      if (!document.querySelector('[data-row-key]')) return;
       window.clearInterval(check);
       requestAnimationFrame(() => performance.measure('library-opened', 'library-open'));
       onRows();

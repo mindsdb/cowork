@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useState, type ReactNode } from 'reac
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { makesBranch, type BranchRefusal, type BranchTarget } from '../../../../shared/factory-branch';
-import type { CoordinatorProposalLink, FactoryStartPick, FlowAgent, MemoryLevel, StartHarness, WorkKind } from '../../../../shared/factory-contract';
+import type { CoordinatorProposalLink, FactoryStartPick, FlowAgent, MemoryLevel, StartHarness, WorkItemMode, WorkKind } from '../../../../shared/factory-contract';
 import { startLineForHarness, type StartLineHeads } from '../../../../shared/factory-start-line';
 import {
   isHeldRefusal, type CodexCheckout, type HeldSetup, type FactoryAgentInfo, type LaunchAnswer, type LaunchResult, type SetupAction,
@@ -44,7 +44,7 @@ type RouteTarget = CoordinatorProposalLink & { part_label?: string; agent_folder
 export type AnswerAsk = (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
   codexCheckouts?: readonly CodexCheckout[]) => Promise<void | LaunchResult>;
 
-export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, ready, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
+export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, workItemMode, ready, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
   recovery, refusalNote, startOff, underStart, models, modelMeta, details }: StartCatalog & {
   ask?: FactoryAsk;
   proposal: Omit<FactoryStartPick, 'harness'> & { flow_agent: FlowAgent; work_kind?: WorkKind; part_label?: string; harness?: string; start_line?: string;
@@ -58,6 +58,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
    * names this proposal, and the sidecar answers both in one write. */
   route?: FactoryAsk;
   projectId: string;
+  /** The work item's Mode, which a Claude Code agent's permission line
+   * names, or undefined where the card doesn't know it. */
+  workItemMode?: WorkItemMode;
   ready: boolean;
   onNotNow?: () => void;
   onStarted?: (agent: FactoryAgentInfo) => void;
@@ -359,7 +362,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
             ask_first only when it was on. */}
         {shown && antonGap && <AntonWriteApprovalLine gap={antonGap} />}
         {permission && <PermissionLine key={permission.kind === 'engine' ? 'engine' : permission.reading.harness} view={permission}
-          flowAgent={proposal.flow_agent} agent={agent} askFirst={approved ? approved.pick.ask_first === true : askFirst} onAskFirst={keepAskFirst}
+          flowAgent={proposal.flow_agent} agent={agent} workItemMode={workItemMode} model={pick.model}
+          askFirst={approved ? approved.pick.ask_first === true : askFirst} onAskFirst={keepAskFirst}
           disabled={Boolean(approved || held || launching)} />}
         {writerOpening && <WorktreeCheck call={preview.call} agent={agent} onHolderEnded={preview.refresh} />}
         {later && <div className="factory-handoff__line">

@@ -4,9 +4,10 @@ import {
 import { authFetch, BASE } from '../../api';
 import { parseDraftPr } from '../asks/types';
 import { count, MalformedBody, oneOf, record, text } from '../health/parseHelpers';
-import { optionalTexts } from './inboxModel';
+import { OPEN_WORK_ITEM_STATES, optionalTexts, type OpenWorkItemState } from './inboxModel';
 
 import type { CloseHandoff } from '../../../../shared/factory-contract';
+import type { WorkItem } from '../workItems';
 import type { LifecycleOperation, PendingCheck } from './workItemLifecycleJournal';
 
 export type CloseAction = 'done' | 'drop';
@@ -39,12 +40,25 @@ export interface UnpushedBranch extends ScopedFinding {
   /* Why Cowork could not compare the branch with GitHub; null when it did. */
   compare_error: BranchCompareError | null;
 }
+/* A work item as a lifecycle answer carries it, with the fields the window
+   reads: the sidecar sends the whole work item (WorkItem in cowork-server's
+   cowork/factory/work_item_contracts.py). */
+export interface LifecycleRow {
+  id: string;
+  title: string;
+  state: WorkItem['state'];
+  updated_at: string;
+  item_type: WorkItem['item_type'];
+  /* While it is dropped, the open state its Reopen gives back; null
+     otherwise, and from a sidecar that predates the field. */
+  dropped_from: OpenWorkItemState | null;
+}
 export interface CloseCheck {
   kind: 'transition' | 'cleanup' | 'stale';
   closed: boolean;
   dropped: boolean;
   needs_confirm: boolean;
-  results: { id: string; title: string; state: string; updated_at: string }[];
+  results: LifecycleRow[];
   open_asks: CheckedAsk[];
   running_agents: CheckedAgent[];
   uncommitted_files: (ScopedFinding & { repo: string; branch: string; path: string })[];
@@ -52,19 +66,38 @@ export interface CloseCheck {
   unavailable: (ScopedFinding & { reason: string })[];
   confirmation_token: string | null;
   undo_token: string | null;
+  /* The time the sidecar stops keeping the folders of a Close, Drop or Mark
+     done that offers Undo, as an ISO 8601 UTC time; null when no Undo keeps
+     folders. The Undo toast closes a second before it
+     (WorkItemLifecycleHost). */
+  undo_until: string | null;
 }
 
-function strings<K extends string>(value: unknown, keys: readonly K[]): Record<K, string>[] {
+function strings<K extends string>(value: unknown, keys: readonly K[]): (Record<K, string> & Record<string, unknown>)[] {
   if (!Array.isArray(value)) throw new Error('Invalid work item response');
   return value.map(entry => {
     const row = record(entry);
     for (const key of keys) if (typeof row[key] !== 'string') throw new MalformedBody();
-    return row as Record<K, string>;
+    return row as Record<K, string> & Record<string, unknown>;
   });
 }
 
-function resultItems(body: Record<string, unknown>) {
-  return strings(body.results, ['id', 'title', 'state', 'updated_at']);
+/* The answer's work items. A state or type this window doesn't know passes,
+   as it does in a snapshot's work items (workItem in inboxModel.ts). */
+function resultItems(body: Record<string, unknown>): LifecycleRow[] {
+  return strings(body.results, ['id', 'title', 'state', 'updated_at', 'item_type']).map(row => {
+    const { id, title, updated_at, dropped_from } = row;
+    return { id, title, updated_at, state: row.state as WorkItem['state'], item_type: row.item_type as WorkItem['item_type'],
+      dropped_from: dropped_from == null ? null : oneOf(OPEN_WORK_ITEM_STATES, dropped_from) };
+  });
+}
+
+/* An undo_until: null, or a time Date.parse reads. Anything else is a
+   failed check. */
+function undoUntil(value: unknown): string | null {
+  if (value == null) return null;
+  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw new MalformedBody();
+  return value;
 }
 
 function checkedAsks(value: unknown): CheckedAsk[] {
@@ -119,19 +152,38 @@ export function parseWorkItemCloseCheck(value: unknown): CloseCheck {
     unavailable: strings(body.unavailable, ['work_item_id', 'reason']),
     confirmation_token: body.confirmation_token == null ? null : text(body.confirmation_token),
     undo_token: body.undo_token == null ? null : text(body.undo_token),
+    undo_until: undoUntil(body.undo_until),
   };
 }
 
 export class WorkItemRestoreConflict extends Error {}
 
+/* A Close, Drop, Reopen or Undo the sidecar refused because the work item no
+   longer allows it, with what it found in `state`: the work item's state,
+   such as `done` or `dropped`, or `undo_expired` once an Undo's group is
+   gone. The sidecar answers it as a 409 with
+   {"error": "invalid_transition", "state": ...} (InvalidTransition in
+   cowork-server's cowork/factory/work_item_lifecycle.py, answered in
+   cowork/factory/lifecycle_routes.py). */
+export class WorkItemTransitionRefused extends Error {
+  constructor(readonly state: string) {
+    super('Work item transition refused: ' + state);
+  }
+}
+
 async function post(path: string, body: object, signal: AbortSignal): Promise<unknown> {
   const response = await authFetch(BASE + '/factory/work-items/' + path, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
   });
-  if (response.status === 409 && (path.endsWith('/reopen') || path === 'bulk/undo')) {
+  if (response.status === 409) {
     const conflict: unknown = await response.json().catch(() => null);
-    if (conflict && typeof conflict === 'object' && 'detail' in conflict && typeof conflict.detail === 'string') {
-      throw new WorkItemRestoreConflict(conflict.detail);
+    if (conflict && typeof conflict === 'object') {
+      if ('error' in conflict && conflict.error === 'invalid_transition' && 'state' in conflict && typeof conflict.state === 'string') {
+        throw new WorkItemTransitionRefused(conflict.state);
+      }
+      if ((path.endsWith('/reopen') || path === 'bulk/undo') && 'detail' in conflict && typeof conflict.detail === 'string') {
+        throw new WorkItemRestoreConflict(conflict.detail);
+      }
     }
   }
   if (!response.ok) throw new Error('Work item request failed: ' + response.status);

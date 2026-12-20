@@ -434,7 +434,9 @@ describe('parseGoCheckAnswer', () => {
     ['missing library_folders', { library_folders: undefined }],
     ['plan_approved type', { plan_approved: 'yes' }],
     ['plan approval without the go’s ask-first selection', { plan_approved: true, flow_agent: 'build' }],
+    ['plan approval in default mode without the go’s ask-first selection', { plan_approved: true, flow_agent: 'build', permission_mode: 'default' }],
     ['plan approval for an agent other than a Build part', { plan_approved: true, ask_first: true, flow_agent: 'review' }],
+    ['plan approval in auto mode for an agent other than a Build part', { plan_approved: true, permission_mode: 'auto', flow_agent: 'review' }],
     ['read folder', { read_folders: ['relative/images'] }],
     ['read folder with a NUL', { read_folders: ['/Users/me/alpha/ima\u0000ges'] }],
     ['read folder type', { read_folders: [7] }],
@@ -444,12 +446,18 @@ describe('parseGoCheckAnswer', () => {
     expect(parseGoCheckAnswer({ ...yes(), ...override }, SESSION)).toBeNull();
   });
 
-  it('takes a Build part’s plan approval under Ask in the Inbox, and leaves a false one out', () => {
+  it('takes a Build part’s plan approval under Ask in the Inbox or in auto mode, and leaves a false one out', () => {
     const part = { ...yes(), flow_agent: 'build', ask_first: true, plan_approved: true };
     expect(parseGoCheckAnswer(part, SESSION)).toMatchObject({ ask_first: true, plan_approved: true });
     expect(parseGoCheckAnswer({ ...part, plan_approved: false }, SESSION)).not.toHaveProperty('plan_approved');
+    const auto = { ...yes(), flow_agent: 'build', mode: 'auto', permission_mode: 'auto', plan_approved: true };
+    const parsed = parseGoCheckAnswer(auto, SESSION);
+    expect(parsed).toMatchObject({ permission_mode: 'auto', plan_approved: true });
+    expect(parsed).not.toHaveProperty('ask_first');
     expect(parseGoCheckAnswer({ ...yes(), harness: 'codex_tab', launch_mode: null, model: 'gpt-6-astra', effort: 'ultra',
       flow_agent: 'build', ask_first: true, plan_approved: true }, SESSION, 'codex_tab')).toBeNull();
+    expect(parseGoCheckAnswer({ ...yes(), harness: 'codex_tab', launch_mode: null, model: 'gpt-6-astra', effort: 'ultra',
+      flow_agent: 'build', permission_mode: 'auto', plan_approved: true }, SESSION, 'codex_tab')).toBeNull();
   });
 
   it("takes every Project's Library folder on this desktop in the sidecar's order", () => {
@@ -1335,7 +1343,9 @@ describe('a Codex tab’s answers', () => {
     ['ask_first type', { ask_first: 'yes' }],
     ['plan_approved type', { plan_approved: 'yes' }],
     ['plan approval without the go’s ask-first selection', { plan_approved: true }],
+    ['plan approval in default mode without the go’s ask-first selection', { plan_approved: true, permission_pick: 'default' }],
     ['plan approval for a non-writer', { plan_approved: true, ask_first: true, flow_agent: 'start_work' }],
+    ['plan approval in auto mode for a non-writer', { plan_approved: true, permission_pick: 'auto', flow_agent: 'start_work' }],
   ])('refuses a Claude relaunch that carries a Codex %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
   });
@@ -1345,6 +1355,13 @@ describe('a Codex tab’s answers', () => {
       relaunched({ ask_first: true }), relaunched({ ask_first: true, flow_agent: 'start_work' }),
       ...(['build', 'debug', 'review'] as const).map((flowAgent) => relaunched({ flow_agent: flowAgent, ask_first: true, plan_approved: true })),
     ]) expect(parseRelaunchAnswer(answer, SESSION)).toEqual(answer);
+  });
+
+  /* A Build part whose go picked auto mode restores with the approval of
+     the split plan that started it, and no Ask in the Inbox. */
+  it('takes the plan approval of a Build part whose go picked auto mode', () => {
+    const part = relaunched({ permission_pick: 'auto', permission_mode: 'auto', ask_first: false, plan_approved: true });
+    expect(parseRelaunchAnswer(part, SESSION)).toEqual(part);
   });
 
   it('reads a restorable Codex row, and refuses a row with no harness', () => {

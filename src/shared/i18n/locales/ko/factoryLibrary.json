@@ -20,6 +20,11 @@
   "groups": {
     "openWorkItem": "작업 항목 {title} 열기"
   },
+  "folders": {
+    "label": "{name}, {count, plural, other {#페이지}}",
+    "unreadLabel": "{name}, {count, plural, other {읽지 않은 페이지 #개}}",
+    "loadingMore": "페이지를 더 불러오는 중…"
+  },
   "unread": "읽지 않음",
   "markUnread": "읽지 않음으로 표시",
   "actions": {

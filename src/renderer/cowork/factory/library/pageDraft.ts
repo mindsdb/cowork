@@ -342,13 +342,38 @@ function storedPages(storage: Storage): Set<string> {
  * its page may be newer than the read.
  */
 export function pruneDrafts(projectId: string, knownPageIds: ReadonlySet<string>): void {
+  dropDrafts(projectId, draftsMissingFrom(projectId, knownPageIds));
+}
+
+/* The pages whose stored drafts name this project's list and that a read of
+   it lacks, except a draft this window is writing: its page may be newer
+   than the read. */
+export function draftsMissingFrom(projectId: string, knownPageIds: ReadonlySet<string>): string[] {
   const storage = localStore();
-  if (!storage) return;
+  if (!storage) return [];
   const writing = new Set([...held.values()].map(draft => draft.pageId));
-  let removed = false;
+  const missing: string[] = [];
   try {
     for (const pageId of storedPages(storage)) {
       if (knownPageIds.has(pageId) || writing.has(pageId)) continue;
+      if (storedKeys(storage, pageId).some(({ key }) => readStored(storage, key)?.listedIn === projectId)) missing.push(pageId);
+    }
+  } catch {
+    /* Storage that can't be listed keeps its drafts. */
+  }
+  return missing;
+}
+
+/* Removes the stored drafts of these pages that name this project's list,
+   except a draft this window is writing. */
+export function dropDrafts(projectId: string, pageIds: readonly string[]): void {
+  const storage = localStore();
+  if (!storage || !pageIds.length) return;
+  const writing = new Set([...held.values()].map(draft => draft.pageId));
+  let removed = false;
+  try {
+    for (const pageId of pageIds) {
+      if (writing.has(pageId)) continue;
       for (const { key } of storedKeys(storage, pageId)) {
         if (readStored(storage, key)?.listedIn !== projectId) continue;
         storage.removeItem(key);
@@ -356,7 +381,7 @@ export function pruneDrafts(projectId: string, knownPageIds: ReadonlySet<string>
       }
     }
   } catch {
-    /* Storage that can't be listed or changed keeps its drafts. */
+    /* Storage that can't be changed keeps its drafts. */
   }
   if (removed) askForDiskWrite(0);
 }

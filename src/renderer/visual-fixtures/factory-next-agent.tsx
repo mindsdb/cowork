@@ -33,8 +33,10 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    in the ENG-5314 boards' scenario (skill-layers-scenario.ts), so the
    card's Before Build starts (Details, then that tab) lists Build's skill
    lines; with ?case=launch it draws D-NextMore-Line-eng5314's state, where
-   the bridge reads the user's Claude Code settings as dontAsk and Build's
-   worktree folder is known.
+   the bridge reads the user's Claude Code settings and Build's worktree
+   folder is known. The hand-off's card is on a Manual work item,
+   so its permission line says Build starts in Claude Code's default mode;
+   with &mode=auto the work item is Auto, and the line names auto mode.
    ?case=draft-pr shows Build's draft PR ask, as the D-DraftPR board
    draws it, and ?case=draft-pr-review Review's, with a PR that merges first
    and the Depends-On line the sidecar adds under the body for it.
@@ -294,6 +296,8 @@ function AutoRows() {
 /* The card's top in the round-5761 boards' frame: the page head, its rule,
    and the right column's 18px. */
 const BOARD_CARD_TOP = Number(params.get('top')) || 74;
+/* The hand-off's work item's mode: Manual, or Auto with &mode=auto. */
+const handoffMode: WorkItemMode = params.get('mode') === 'auto' ? 'auto' : 'manual';
 
 function Fixture() {
   const [ready, setReady] = useState(false);
@@ -318,7 +322,7 @@ function Fixture() {
     rowsCase === 'draft-pr' || draftReview ? <WorkItemStartAsks asks={[draftPr]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1"
       answer={async () => {}} models={MODELS} modelMeta={MODEL_META} /> :
     <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : rowsCase === 'sent-back' ? sentBackAsk : ask]} workItemId={workItemId} storeKey="fixture" projectId={projectId}
-      answer={async () => {}} models={MODELS} modelMeta={MODEL_META} />}
+      answer={async () => {}} models={MODELS} modelMeta={MODEL_META} workItemMode={handoffMode} />}
   </main>;
 }
 

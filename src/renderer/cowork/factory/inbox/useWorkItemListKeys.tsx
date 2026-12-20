@@ -51,13 +51,21 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
   if (selectedIds.length < selection.size) setSelection(new Set(selectedIds));
   const listRef = useRef<HTMLElement | null>(null);
   const cursor = useRef<string | null>(null);
+  /* The stop the cursor was on when its row left the list, as a Close's move
+     takes a row out at the click until its confirm puts it back. Focus that
+     comes back into the list from outside, as when that confirm closes, goes
+     to the row again once it is back. */
+  const left = useRef<string | null>(null);
   const focusOwner = useRef<Element | null>(null);
 
   // A row that crosses groups is remounted. A disappearing updates button can
   // also leave focus on the body. Return it to the same item if it still exists.
   useLayoutEffect(() => {
     if (anchor.current && !ids.includes(anchor.current)) anchor.current = null;
-    if (cursor.current && !order.includes(cursor.current)) cursor.current = null;
+    if (cursor.current && !order.includes(cursor.current)) {
+      left.current = cursor.current;
+      cursor.current = null;
+    }
     if (focusOwner.current && !focusOwner.current.isConnected && document.activeElement === document.body) {
       const list = listRef.current;
       if (list) {
@@ -94,11 +102,15 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
       return;
     }
     const stop = stopOf(target.closest<HTMLElement>(STOP));
-    if (stop) cursor.current = stop;
+    if (stop) {
+      cursor.current = stop;
+      left.current = null;
+    }
     focusOwner.current = target;
-    if (cursor.current && !event.currentTarget.contains(event.relatedTarget as Node | null) &&
+    const back = cursor.current ?? (left.current && order.includes(left.current) ? left.current : null);
+    if (back && !event.currentTarget.contains(event.relatedTarget as Node | null) &&
         (target === event.currentTarget || target.matches(LIST_FOCUS))) {
-      findRow(event.currentTarget, cursor.current)?.focus();
+      findRow(event.currentTarget, back)?.focus();
     }
   }
 

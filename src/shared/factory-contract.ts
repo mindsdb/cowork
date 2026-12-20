@@ -1049,10 +1049,10 @@ export interface GoCheckPick {
      main then passes the agent's Codex recommendation flags. Absent from an
      older sidecar's answer, which means false. */
   readonly ask_first?: boolean;
-  /* A Claude Code Build part's go under Ask in the Inbox, when the user
-     approved the split plan that started it: a part never plans, so its
-     settings get the writer's worktree edit rules at once. Absent from an
-     older sidecar's answer, which means false. */
+  /* A Claude Code Build part's go under Ask in the Inbox or in auto mode,
+     when the user approved the split plan that started it: a part never
+     plans, so its settings get the writer's worktree edit rules at once.
+     Absent from an older sidecar's answer, which means false. */
   readonly plan_approved?: boolean;
   readonly start_line: string;
   /* memory.md's text, composed by the sidecar: the user's memory, then the
@@ -1413,11 +1413,14 @@ interface RelaunchAnswerFields {
 
 /* Mirrored as HeldPlanGo in cowork-server's cowork/factory/contract.py. The
    mode the process starts in, in place of plan mode: the one Approve plan
-   sets, or `default` for Auto's approval. `line` is the first prompt desktop
+   sets, or `default` for Auto's approval where Approve plan would set
+   `acceptEdits`. An agent that started in `auto`, as a work item in Auto
+   starts its Claude Code agents, goes back to `auto` on either approval.
+   `line` is the first prompt desktop
    main types once the process is ready, and `note` is the note the user
    wrote on the approval, which main types after the line and a blank line
    in the same prompt; null when the approval carried none. */
-export const HELD_PLAN_GO_MODES = ['default', 'acceptEdits'] as const satisfies readonly PermissionModeFlag[];
+export const HELD_PLAN_GO_MODES = ['default', 'acceptEdits', 'auto'] as const satisfies readonly PermissionModeFlag[];
 export interface HeldPlanGo {
   readonly permission_mode: (typeof HELD_PLAN_GO_MODES)[number];
   readonly line: string;
@@ -1444,7 +1447,9 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
      since, as --resume takes the model of the conversation's last reply;
      null otherwise. */
   readonly resume_model: string | null;
-  /* The agent's own permission pick from its next-agent ask. */
+  /* The --permission-mode the go picked for this agent, or `default` once
+     the user's approval of its plan sent an agent whose go picked auto on in
+     `default`, which every later relaunch keeps. */
   readonly permission_pick: PermissionModeFlag | null;
   /* The mode the last hook reported; null when it is no --permission-mode value. */
   readonly permission_mode: PermissionModeFlag | null;
@@ -1459,14 +1464,16 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
   readonly held_plan_go?: HeldPlanGo;
   readonly start_line: null;
   readonly trust_step: false;
-  /* The go's Ask in the Inbox. Claude Code resumes its recorded permission
-     flags, so this changes no flag: the session's settings get
+  /* The go's Ask in the Inbox, or true with a `permission_pick` of
+     `default` that left auto mode. Claude Code resumes its recorded
+     permission flags, so this changes no flag: the session's settings get
      `useAutoModeDuringPlan: false`, as at the go. */
   readonly ask_first: boolean;
-  /* The user approved the writer's plan in this conversation, or the split
-     plan that started this Build part, under Ask in the Inbox, and the tab
-     has only been restored or resumed since. The session's settings then
-     get the writer's worktree edit rules (worktreeEditRules). */
+  /* The user approved the writer's plan in this conversation under Ask in
+     the Inbox, or the split plan that started this Build part under Ask in
+     the Inbox or in auto mode, and the tab has only been restored or
+     resumed since. The session's settings then get the writer's worktree
+     edit rules (worktreeEditRules). */
   readonly plan_approved: boolean;
   readonly pick_hint: null;
 }
@@ -2182,6 +2189,19 @@ export const FACTORY_LIBRARY_ATTACHMENT_PATH = FACTORY_LIBRARY_PAGES_PATH + '/at
 
 /** A filename check for the selected project. The write still rechecks atomically. */
 export const FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH = FACTORY_LIBRARY_ATTACHMENT_PATH + '/availability';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   One level of a project's own Library folder, which the Library list's
+   folder group reads as each folder opens. */
+export const FACTORY_LIBRARY_FOLDER_TREE_PATH = '/api/v1/factory/library/folder-tree';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   How many of a folder level's own files one read answers when it names no
+   `limit`, and the most one read answers. The list reads a long folder a part
+   at a time, and a refresh reads each open level's loaded rows again in one
+   read, up to the most. */
+export const LIBRARY_FOLDER_LEVEL_PART = 200;
+export const LIBRARY_FOLDER_LEVEL_MAX = 1_000;
 
 export function isLibraryCreatePath(path: string): boolean {
   return path === FACTORY_LIBRARY_PAGES_PATH || path === FACTORY_LIBRARY_ATTACHMENT_PATH;
@@ -4489,10 +4509,13 @@ export interface FactoryStartPick {
   readonly model: string | null;
   readonly effort: string | null;
   readonly ultracode: boolean;
-  /** "Ask in the Inbox for this agent": the agent runs with ask-first
-      permissions for its own session, Claude Code's `default` mode or the
-      engine's "Ask for approval". Absent means false. Mirrored in
-      cowork-server's cowork/factory/first_start.py (FactoryStartPick). */
+  /** "Ask in the Inbox for this agent", which a Codex tab's and the Codex
+      engine's cards offer: the agent runs with ask-first permissions for its
+      own session, its Codex recommendation or the engine's "Ask for
+      approval". Absent means false. The window sends none for Claude Code: the
+      sidecar sets a Claude Code agent's permission mode from its work item's
+      Mode at the go, whatever this holds. Mirrored in cowork-server's
+      cowork/factory/first_start.py (FactoryStartPick). */
   readonly ask_first?: boolean;
   /** The Code Project's mode the next-agent ask showed, sent for an engine
       pick only, so the go refuses when the Project's mode changed since. */
@@ -4562,10 +4585,19 @@ export interface FactoryStartRequest {
    *  with `work_item_id`. The sidecar saves the Start text as the note on this
    *  base, so a newer edit to the note is kept beside it rather than lost. */
   readonly note_base_version?: number;
-  /** The mode the Mode pill picked. Sent only when the person picked one;
-   *  without it, the work item starts in its kind's mode. The route takes the
-   *  window proof, so only the window can start a work item in Auto. */
+  /** The mode the Mode pill picked. Sent only when the person picked one:
+   *  the work item starts in it, and the project keeps it for its next work
+   *  items. Without it, the work item starts in the project's last pick, else
+   *  its kind's mode, else the person's mode for new work items. The route
+   *  takes the window proof, so only the window can start a work item in
+   *  Auto. */
   readonly mode?: WorkItemMode;
+  /** The mode the Mode pill showed, sent in place of `mode` when the person
+   *  picked none. When the work item would start in another mode, as after a
+   *  pick in another Start box of the project, the sidecar answers 409
+   *  START_MODE_CHANGED and makes nothing, so the box reads the mode again
+   *  before a Start. A request that sends `mode` doesn't send this. */
+  readonly shown_mode?: WorkItemMode;
   /** True when the project's coordinator prepares the new work item: the
    *  sidecar creates the Draft and opens Start work's Next agent ask with no
    *  go, and the window types the prepare line into the coordinator. False
@@ -4765,6 +4797,12 @@ export const COORDINATOR_RUNNING = 'coordinator_running' satisfies GoRefusal;
    has no coordinator session at all. The sidecar makes nothing for it. */
 export const NO_COORDINATOR = 'no_coordinator';
 
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 409's `reason`
+   of a Start that sends no Mode pick and names the mode its pill showed
+   (`shown_mode`), when its work item would start in another mode. The body's
+   `mode` names that mode. The sidecar makes nothing for it. */
+export const START_MODE_CHANGED = 'mode_changed';
+
 /* The depths the coordinator's suggestion names. A depth shapes Start work
    only: `lean` runs it at the lowest effort its model takes from `low` up,
    with Ultracode off, and `thorough` at the kind's row's effort, or the
@@ -4856,16 +4894,6 @@ export type WorkItemMode = (typeof WORK_ITEM_MODES)[number];
 export interface FactoryWorkSettings {
   readonly suggest_picks: boolean;
   readonly new_work_item_mode: WorkItemMode;
-}
-
-/* Mirrored in cowork-server's cowork/factory/contract.py and
-   work_settings.py: the route of the remembered "Ask in the Inbox for this
-   agent" for Claude Code, whose GET and PUT carry FactoryClaudeAskFirst. On
-   when nothing is stored. A PUT needs the window's proof. */
-export const FACTORY_CLAUDE_ASK_FIRST_PATH = '/api/v1/factory/claude-ask-first';
-
-export interface FactoryClaudeAskFirst {
-  readonly on: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/start_box.py.

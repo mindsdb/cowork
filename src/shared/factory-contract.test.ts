@@ -32,7 +32,7 @@ vi.mock('../main/server-process', () => ({ getServerOrigin: () => null, activeSt
 import { prepareBody, type PrepareRequest } from '../main/factory/worktrees';
 import { sidecarTakesConfigDir } from '../main/factory/launch-client';
 import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
-import { claudeRecommendation } from './factory-permission';
+import { CLAUDE_AUTO_MODE_MINIMUM, claudeLacksAutoMode } from './factory-permission';
 import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import {
@@ -129,8 +129,6 @@ import {
   type FactoryWorkSettings,
   FACTORY_WORK_SETTINGS_PATH,
   WORK_ITEM_MODES,
-  type FactoryClaudeAskFirst,
-  FACTORY_CLAUDE_ASK_FIRST_PATH,
   type FactoryCoordinatorStartReceipt,
   type FactoryCoordinatorStartRequest,
   type AgentWorkItem,
@@ -138,6 +136,7 @@ import {
   type SessionState,
   COORDINATOR_RUNNING,
   NO_COORDINATOR,
+  START_MODE_CHANGED,
   FIRST_AGENTS,
   firstAgentFor,
   PR_FIX_REFUSALS,
@@ -735,8 +734,6 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(FACTORY_WORK_SETTINGS_PATH).toBe('/api/v1/factory/work-settings');
     expect(WORK_ITEM_MODES).toEqual(['manual', 'auto']);
     expectTypeOf<FactoryWorkSettings>().toEqualTypeOf<{ readonly suggest_picks: boolean; readonly new_work_item_mode: 'manual' | 'auto' }>();
-    expect(FACTORY_CLAUDE_ASK_FIRST_PATH).toBe('/api/v1/factory/claude-ask-first');
-    expectTypeOf<FactoryClaudeAskFirst>().toEqualTypeOf<{ readonly on: boolean }>();
     expectTypeOf<FactoryCoordinatorStartRequest>().toEqualTypeOf<{
       readonly request_id: string; readonly project_id: string; readonly pick: FactoryStartPick; readonly memory_level: MemoryLevel | null;
     }>();
@@ -922,7 +919,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     }
     const named = ASK_REOPEN_REASONS.filter(reason => !(LAUNCH_FAILED_REASONS as readonly string[]).includes(reason)
       && reason !== 'mindshub_cost_records_pending');
-    expect(named).toEqual(['permission_changed', 'own_login_changed']);
+    expect(named).toEqual(['permission_changed', 'own_login_changed', 'work_item_mode_changed']);
     expect(notStarted).toEqual(expect.arrayContaining(named));
   }, 30_000);
 
@@ -2318,10 +2315,11 @@ describe('the factory launch contract with the sidecar', () => {
       work_kind: request.work_kind, flow_agent: 'start_work', opening, pick, session_id: null, launch_failure_reason: null,
     } satisfies FactoryFirstStart;
     /* A Start with no kind picked: Plan picks the kind as it hands off,
-       on the user's default picks. */
+       on the user's default picks. With no Mode pick either, it names the
+       mode the pill showed in place of `mode`. */
     const unpickedRequest = {
       ...request, request_id: '1c0bd7a5-3f53-4a3e-9d0c-2b8e6a1f4d70', work_kind: null, opening: { ...opening, prefill_source: 'user_default' },
-      coordinator_prepares: false, own_picks: undefined,
+      coordinator_prepares: false, own_picks: undefined, mode: undefined, shown_mode: 'manual',
     } satisfies FactoryStartRequest;
     const unpickedFirstStart = {
       ...firstStart, work_kind: null, flow_agent: 'start_work', opening: unpickedRequest.opening,
@@ -2340,7 +2338,7 @@ describe('the factory launch contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from pydantic import TypeAdapter',
-      'from cowork.factory.contract import FACTORY_WORK_ITEMS_PATH',
+      'from cowork.factory.contract import FACTORY_WORK_ITEMS_PATH, START_MODE_CHANGED',
       'from cowork.factory.events import MemoryLevel, PrefillSource',
       'from cowork.factory.kind_pick_contract import CODEX_START_EFFORTS, FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, StartPrefill',
       'from cowork.factory.work_item_contracts import WorkKind',
@@ -2361,8 +2359,11 @@ describe('the factory launch contract with the sidecar', () => {
       '                    (LifecycleAction, action), (LifecycleCard, panel["lifecycle"]), (ResumeNote, panel["lifecycle"]["note"]),',
       '                    (FactoryCoordinatorReply, panel["replies"][0]), (FactoryCoordinatorStart, panel["started"][0])]:',
       '    model.model_validate(body)',
-      '    assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
-      'assert FactoryStartRequest.model_validate(unpicked_request).work_kind is None',
+      '    if model is not FactoryStartRequest:',
+      '        assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
+      'assert set(request) | set(unpicked_request) == set(FactoryStartRequest.model_fields), tuple(FactoryStartRequest.model_fields)',
+      'unpicked = FactoryStartRequest.model_validate(unpicked_request)',
+      'assert (unpicked.work_kind, unpicked.mode, unpicked.shown_mode) == (None, None, "manual"), unpicked',
       'assert FactoryFirstStart.model_validate(unpicked_first_start).work_kind is None',
       'for body in answers:',
       '    parsed = TypeAdapter(FactoryProposalAnswer).validate_python(body)',
@@ -2373,7 +2374,7 @@ describe('the factory launch contract with the sidecar', () => {
       'del legacy["harness"], legacy["engine_permission_mode"], legacy["launch_mode"]',
       'assert FactoryStartPick.model_validate(legacy).harness == "claude_code"',
       'enums = [TypeAdapter(t).json_schema()["enum"] for t in (WorkKind, MemoryLevel, ClaudeStartEffort, StartHarness)]',
-      'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CODEX_START_EFFORTS, PAGE_ID_PATTERN]))',
+      'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CODEX_START_EFFORTS, PAGE_ID_PATTERN, START_MODE_CHANGED]))',
     ].join('\n')], {
       input: JSON.stringify([
         /* A window leaves `own_picks` out where the user made no pick, which the sidecar reads as null. */
@@ -2382,8 +2383,9 @@ describe('the factory launch contract with the sidecar', () => {
         FACTORY_COORDINATOR_LIFECYCLE_PATH, REPLACED_SESSION_HEADER, KNOWN_EXIT_HEADER,
       ]), encoding: 'utf8', timeout: 90_000,
     });
-    const [path, kinds, levels, efforts, harnesses, effortPattern, rowPath, prefillPath, sources, codexEfforts, pageIdPattern] = JSON.parse(output);
+    const [path, kinds, levels, efforts, harnesses, effortPattern, rowPath, prefillPath, sources, codexEfforts, pageIdPattern, modeChanged] = JSON.parse(output);
     expect(path).toBe(FACTORY_WORK_ITEMS_PATH);
+    expect(modeChanged).toBe(START_MODE_CHANGED);
     expect([rowPath, prefillPath]).toEqual([FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH]);
     expect(sources.sort()).toEqual([...PREFILL_SOURCES].sort());
     expect(codexEfforts).toEqual(CODEX_START_EFFORTS);
@@ -2750,20 +2752,33 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([FACTORY_WORK_SETTINGS_PATH, [...WORK_ITEM_MODES]]);
   }, 30_000);
 
-  /* The paired sidecar's remembered "Ask in the Inbox for this agent" takes
-     the body this window sends, at the path this window calls. */
-  it.skipIf(!sidecar)("accepts the remembered Ask in the Inbox in the paired sidecar", () => {
-    const setting = { on: false } satisfies FactoryClaudeAskFirst;
+  /* The paired sidecar's lacks_auto_mode answers each model as this
+     window's claudeLacksAutoMode does, so a Claude Code agent's permission
+     line names the mode the go starts it in. The ids are the sidecar's
+     AUTO_MODE_MODELS in tests/factory/test_work_item_mode_permission.py, in
+     order. Each family runs auto mode from its own version on, the same on
+     both sides (CLAUDE_AUTO_MODE_MINIMUM): Opus 4.6, Sonnet 4.6, Haiku 5.5,
+     and any Fable. An 8-digit date is no minor, the older ids name the
+     version first, and an alias, a provider's id or no model counts as
+     running it. */
+  it.skipIf(!sidecar)("reads which models run auto mode as the paired sidecar does", () => {
+    const models = [null, '', 'sonnet', 'opus', 'haiku', 'fable', 'best', 'default', 'claude-opus-4-1', 'claude-opus-4-1-20250805',
+      'claude-opus-4-5', 'claude-opus-4-6', 'claude-opus-4-7[1m]', 'claude-opus-4-8', 'claude-opus-5-5', 'claude-opus-5-5[1m]', 'claude-opus-6',
+      'claude-sonnet-4-20250514', 'claude-sonnet-4.5', 'claude-sonnet-4-5-20250929', 'claude-sonnet-4-6', 'claude-sonnet-5-5', 'claude-haiku-4-5',
+      'claude-haiku-5', 'claude-haiku-5-5', 'claude-fable-5-2', 'claude-3-opus-20240229', 'claude-3-5-haiku-20241022', 'claude-3-7-sonnet-20250219',
+      'us.anthropic.claude-sonnet-4-6-v1:0', 'gpt-sol-6-1'];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
-      'from cowork.factory.contract import FACTORY_CLAUDE_ASK_FIRST_PATH',
-      'from cowork.factory.work_settings import FactoryClaudeAskFirst',
-      'setting = json.load(sys.stdin)',
-      'FactoryClaudeAskFirst.model_validate(setting)',
-      'assert set(setting) == set(FactoryClaudeAskFirst.model_fields), (setting, tuple(FactoryClaudeAskFirst.model_fields))',
-      'print(json.dumps(FACTORY_CLAUDE_ASK_FIRST_PATH))',
-    ].join('\n')], { input: JSON.stringify(setting), encoding: 'utf8', timeout: 25_000 });
-    expect(JSON.parse(output)).toBe(FACTORY_CLAUDE_ASK_FIRST_PATH);
+      'from cowork.factory.contract import CLAUDE_AUTO_MODE_MINIMUM, lacks_auto_mode',
+      'print(json.dumps([[lacks_auto_mode(model=model) for model in json.load(sys.stdin)], dict(CLAUDE_AUTO_MODE_MINIMUM)]))',
+    ].join('\n')], { input: JSON.stringify(models), encoding: 'utf8', timeout: 25_000 });
+    const [lacks, minimum] = JSON.parse(output);
+    expect(lacks).toEqual(models.map(model => claudeLacksAutoMode(model)));
+    expect(minimum).toEqual(CLAUDE_AUTO_MODE_MINIMUM);
+    expect(models.filter(model => claudeLacksAutoMode(model))).toEqual([
+      'claude-opus-4-1', 'claude-opus-4-1-20250805', 'claude-opus-4-5', 'claude-sonnet-4-20250514', 'claude-sonnet-4.5', 'claude-sonnet-4-5-20250929',
+      'claude-haiku-4-5', 'claude-haiku-5', 'claude-3-opus-20240229', 'claude-3-5-haiku-20241022', 'claude-3-7-sonnet-20250219',
+    ]);
   }, 30_000);
 
   /* The next-agent card reads each open ask's proposal as the sidecar's
@@ -3199,16 +3214,16 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual(desktop.map(own => [own, own]));
   }, 30_000);
 
-  /* The mode the Permissions line names after the go on a plan
-     (claudeRecommendation's afterPlanGo at the recommended start, and the
-     rule its comment states for every other start) is the mode the sidecar's
-     go_mode sets, for each flow agent and each mode it can start in. */
+  /* The paired sidecar's go_mode moves a Claude Code agent with no work
+     item, after the go on its plan, back to auto when it started in auto
+     mode, to acceptEdits when it writes code and started there, and to
+     default from any other start, for each flow agent and each mode it can
+     start in. */
   it.skipIf(!sidecar)("moves each flow agent after the go on its plan to the mode the paired sidecar's go_mode sets", () => {
     const starts = [...PERMISSION_MODE_FLAGS, 'later_mode', null];
     const cells = FLOW_AGENTS.flatMap(flowAgent => starts.map(start => ({ flowAgent, start })));
     const desktop = cells.map(({ flowAgent, start }) => {
-      const recommended = claudeRecommendation(flowAgent);
-      if (start === recommended.start) return recommended.afterPlanGo ?? recommended.start;
+      if (start === 'auto') return 'auto';
       return start === 'acceptEdits' && !isOneOf(NO_CODE_FLOW_AGENTS, flowAgent) ? 'acceptEdits' : 'default';
     });
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
@@ -3377,7 +3392,8 @@ describe('the factory launch contract with the sidecar', () => {
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('reads every kind of finding from the paired sidecar lifecycle result', () => {
     const work_item_id = windowWorkItem.id;
     const check = {
-      kind: 'transition', closed: false, dropped: false, needs_confirm: true, confirmation_token: null, undo_token: null, results: [windowWorkItem],
+      kind: 'transition', closed: false, dropped: false, needs_confirm: true, confirmation_token: null, undo_token: null, undo_until: null,
+      results: [windowWorkItem],
       open_asks: [{ work_item_id, ask_id: 'plan', summary: 'Review the plan' },
         { work_item_id, ask_id: 'draft', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?',
           draft_pr: CHECKED_DRAFT_PR },
@@ -5372,10 +5388,11 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
     + 'add each marker file to the side that lacks it').toEqual({ sidecarLacks: [], desktopLacks: [] });
 });
 
-/* The suggested picks and Auto marker, the plan approval as shown marker
-   and the team skill folders marker say the same on each side, byte for
-   byte, so a change to their text on one side shows here. */
-it.skipIf(!markerSidecar).each(['suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md'])(
+/* The suggested picks and Auto marker, the plan approval as shown marker,
+   the team skill folders marker and the Undo time marker say the same on
+   each side, byte for byte, so a change to their text on one side shows
+   here. */
+it.skipIf(!markerSidecar).each(['suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md'])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));
     expect(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'cowork', 'factory', 'api-markers', name))).toEqual(theirs);
@@ -5575,6 +5592,7 @@ describe('the to-do contract with the sidecar', () => {
     expectTypeOf<FactoryStartRequest['work_item_id']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<FactoryStartRequest['note_base_version']>().toEqualTypeOf<number | undefined>();
     expectTypeOf<FactoryStartRequest['mode']>().toEqualTypeOf<WorkItemMode | undefined>();
+    expectTypeOf<FactoryStartRequest['shown_mode']>().toEqualTypeOf<WorkItemMode | undefined>();
     expectTypeOf<TodoCapture['ticket_refs']>().toEqualTypeOf<readonly string[] | null>();
     expect(TODO_TICKET_REFS_MAX).toBe(3);
     expect(FACTORY_TODOS_PATH).toBe(FACTORY_WORK_ITEMS_PATH + '/todos');

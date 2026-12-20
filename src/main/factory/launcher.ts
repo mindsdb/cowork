@@ -13,6 +13,7 @@ import {
   type HostedTraySendAnswer,
   type CoworkTools,
   type LaunchFailedReason,
+  type PermissionModeFlag,
   type PlanRestart,
   type PluginSkill,
   type RefusedSkill,
@@ -81,7 +82,8 @@ import type { AgentRestart, HeldGoStart } from './plan-restart';
 import type { TranscriptMode } from './transcript-mode';
 import { screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
 import {
-  agentConfigCheck, buildSessionSettings, memoryFolderReachesConfig, worktreeEditRules, type SessionTelemetry,
+  NO_AGENT_FOLDERS, agentConfigCheck, buildSessionSettings, launchEditRules, memoryFolderReachesConfig, type AgentFolders,
+  type SessionTelemetry,
 } from './session-settings';
 import { TerminalBuffer } from './terminal-buffer';
 import { mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey } from './redirects';
@@ -887,6 +889,10 @@ interface SessionFilesRequest {
      otherwise, and always for a Project's own folder, which is the user's
      checkout. */
   readonly approvedWorktrees: readonly string[];
+  /* agentFolders() when mayRunInAutoMode(), else NO_AGENT_FOLDERS.
+     launchEditRules() in session-settings.ts gives these folders the asks
+     that auto mode would otherwise skip. */
+  readonly autoModeFolders: AgentFolders;
 }
 
 /* The worktrees a writer edits in (cowork-server's writer_worktrees()): its
@@ -894,6 +900,29 @@ interface SessionFilesRequest {
    other repositories it reaches with --add-dir. */
 function writerWorktrees(cwd: string, worktree: string | null, extraDirs: readonly string[]): string[] {
   return [...(worktree !== null ? [cwd] : []), ...extraDirs];
+}
+
+/* The folders a Claude Code agent edits in, by owner: its working folder
+   and the other folders of its own it reaches with --add-dir. A working
+   folder with no worktree id is one it works in in place, since only the
+   Project's own folders come with no public id (_project_folders in
+   cowork-server's cowork/factory/worktrees.py), and its other folders are
+   then in place too, since a session's folders are all the Project's own or
+   all made by Cowork (_no_repository_rows there). The Project's extra
+   folders, which every agent of the Project may write, are in neither. */
+function agentFolders(cwd: string, worktree: string | null, extraDirs: readonly string[]): AgentFolders {
+  const folders = [cwd, ...extraDirs];
+  return worktree === null ? { made: [], inPlace: folders } : { made: folders, inPlace: [] };
+}
+
+/* Whether a Claude Code agent may run in auto mode in this process: it
+   starts in auto mode (`startMode`: the launch's --permission-mode, else the
+   user's defaultMode as startingMode() reads it), or its go picked auto
+   (`pick`), which an approval of its plan sends it back to from plan mode
+   (go_mode in cowork-server's cowork/factory/claude_permission_asks.py), as
+   after a relaunch that passed `plan`. */
+function mayRunInAutoMode(startMode: string | null, pick: PermissionModeFlag | null): boolean {
+  return startMode === 'auto' || pick === 'auto';
 }
 
 /* What a Codex go decides before the go check. The spawn reads
@@ -1845,7 +1874,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       ultracodeInSettings: request.ultracode === 'settings',
       autoMemoryDirectory: reachesConfig ? null : memoryFolder,
       askFirst: request.askFirst,
-      editRules: await worktreeEditRules(request.approvedWorktrees),
+      editRules: await launchEditRules({ approvedWorktrees: request.approvedWorktrees, autoMode: request.autoModeFolders }),
       readFolders: request.readFolders,
     });
     return {
@@ -2530,6 +2559,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           pluginSkills,
           askFirst: answer.ask_first === true,
           approvedWorktrees: answer.plan_approved === true ? writerWorktrees(working.path, working.worktreeId, extraDirs) : [],
+          autoModeFolders: mayRunInAutoMode(permissionMode, answer.permission_mode)
+            ? agentFolders(working.path, working.worktreeId, extraDirs) : NO_AGENT_FOLDERS,
         });
         const paths = sessionFilePaths(folder);
         const written = await deps.writeFolder(paths, files.contents);
@@ -3315,6 +3346,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         askFirst: answer.ask_first,
         approvedWorktrees: answer.plan_approved && (intent === 'restore' || intent === 'resume')
           ? writerWorktrees(answer.cwd, answer.worktree, answer.extra_dirs) : [],
+        autoModeFolders: mayRunInAutoMode(permissionMode, answer.permission_pick)
+          ? agentFolders(answer.cwd, answer.worktree, answer.extra_dirs) : NO_AGENT_FOLDERS,
       });
       const paths = sessionFilePaths(folder);
       const rewritten = await deps.rewriteFolder(paths, files.contents);

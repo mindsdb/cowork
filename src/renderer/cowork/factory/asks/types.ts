@@ -44,13 +44,15 @@ export type ReplaceReason = typeof REPLACE_REASONS[number];
  * stays paired with the launch failures desktop main posts), an unused
  * "Codex · MindsHub" go whose Code Project's permission mode changed after
  * the ask showed it, or an unused go Auto recorded whose harness came to run
- * on the person's own sign-in or provider key (`own_login_changed`, one of
- * cowork-server's NotStartedReason in cowork/factory/auto_mode.py). The
+ * on the person's own sign-in or provider key (`own_login_changed`), or an
+ * unused Claude Code go whose work item's Mode gives another permission mode
+ * than the go recorded (`work_item_mode_changed`), both cowork-server's
+ * NotStartedReason in cowork/factory/auto_mode.py. The
  * sidecar sends the reason as free text and reopens an ask for other reasons
  * too, which the card doesn't name, Anton's refusals of an unused go among
  * them (ANTON_REOPEN_REASONS): the card shows the launch's own refusal for
  * those. */
-export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'own_login_changed', 'mindshub_cost_records_pending'] as const;
+export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'own_login_changed', 'work_item_mode_changed', 'mindshub_cost_records_pending'] as const;
 export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
 /** The sidecar reopened a first start with no go on the work item's new kind
  * (`reopen_for_kind` in cowork-server's cowork/factory/first_start.py). The

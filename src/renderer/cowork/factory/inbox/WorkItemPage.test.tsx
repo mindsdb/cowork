@@ -970,7 +970,7 @@ describe('a reminded work item page', () => {
     const latest = [entry()];
     render(<ToastProvider><FactoryWorkItemActions>
       <WorkItemPage entry={latest[0]} titleOf={() => undefined} models={undefined} />
-      <WorkItemRemindHost inbox={{ latest, applyUpdates: vi.fn(), markAsksSeen: vi.fn(), load: { retry: vi.fn() } }} />
+      <WorkItemRemindHost inbox={{ latest, applyUpdates: vi.fn(), markAsksSeen: vi.fn(), load: { retry: vi.fn(), snapshot: null } }} />
     </FactoryWorkItemActions></ToastProvider>);
     const snoozes = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/snooze'));
     await userEvent.click(screen.getByRole('button', { name: 'Remind me later (Z)' }));
@@ -1006,7 +1006,7 @@ describe('a reminded work item page', () => {
 describe("the work item's Manual / Auto switch", () => {
   const modeGroup = () => screen.getByRole('group', { name: 'Mode' });
   const option = (name: 'Manual' | 'Auto') => within(modeGroup()).getByRole('button', { name });
-  const note = 'Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, it still waits on you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub.';
+  const note = 'Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still waits on you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still wait on you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub.';
   const patches = () => vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'PATCH');
 
   it('sits in the title row, before Remind me later, and PATCHes the mode the user picks', async () => {

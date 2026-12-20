@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { WORK_KINDS } from '../../../shared/factory-contract';
-import { claudeRecommendation } from '../../../shared/factory-permission';
 import { writesCode } from '../../../shared/factory-worktree';
 import { flowFor } from './flow';
 
@@ -20,12 +19,9 @@ describe('flowFor', () => {
     for (const kind of WORK_KINDS) expect(flowFor(kind).length).toBeGreaterThan(0);
   });
 
-  /* Fix my PR's one agent writes code, so it gets the writers' permission:
-     plan first, then accept edits after the user's go on its plan. */
-  it("gives Fix my PR's agent the writers' permission", () => {
+  /* Fix my PR's one agent writes code, as Build does. */
+  it('gives Fix my PR an agent that writes code', () => {
     const [agent] = flowFor('pr_fix');
     expect(writesCode(agent)).toBe(true);
-    expect(claudeRecommendation(agent)).toEqual({ harness: 'claude_code', start: 'plan', afterPlanGo: 'default' });
-    expect(claudeRecommendation(agent)).toEqual(claudeRecommendation('build'));
   });
 });

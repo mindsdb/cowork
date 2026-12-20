@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
-  deleteArchivedPage, firstReadRefusal, LibraryHttpError, listPagesWithTrash, listWorkItemPages, moveToTrash, readPage, readRelativeLinkPage,
-  refusedFileState,
-  restoreFile, restoreFromTrash, restoreVersion, uploadPageImage, uploadProjectImage, type PageSummary,
+  deleteArchivedPage, firstReadRefusal, folderOfPath, isFolderTreePage, LibraryHttpError, listPagesWithTrash, listWorkItemPages,
+  moveToTrash, readFolderLevel, readPage, readRelativeLinkPage, refusedFileState, restoreFile, restoreFromTrash, restoreVersion,
+  uploadPageImage, uploadProjectImage, type FolderLevel, type PageSummary,
 } from './pages';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: '/api/v1' }));
@@ -146,7 +146,7 @@ it.each([
   expect(firstReadRefusal(await readPage('page/1', new AbortController().signal).catch((thrown: unknown) => thrown))).toBe(refusal);
 });
 
-it('reads reminders, archived pages and watcher status together for the Library list', async () => {
+it('reads reminders, archived pages and watcher status together for the Library list, without the folder group\'s pages', async () => {
   const waiting = { page_id: 'waiting', project_id: 'project-1', kind: 'findings', remind_later: { until: '2030-04-07T09:00:00Z' } };
   const stopped = { entries: 10_001, largest_folder: 'findings' };
   vi.mocked(authFetch).mockImplementation(async url => {
@@ -156,7 +156,53 @@ it('reads reminders, archived pages and watcher status together for the Library 
   await expect(listPagesWithTrash('project-1', signal)).resolves.toEqual({ pages: [waiting], watcher_stopped: stopped });
   const [withTrash] = sent().map(({ method, url }) => ({ method, params: new URL(url, 'http://x').searchParams }));
   expect(withTrash.method).toBe('GET');
-  expect(Object.fromEntries(withTrash.params)).toEqual({ project_id: 'project-1', include_trashed: 'true', include_reminded: 'true' });
+  expect(Object.fromEntries(withTrash.params)).toEqual({
+    project_id: 'project-1', include_trashed: 'true', include_reminded: 'true', folder_tree: 'true',
+  });
+});
+
+it('reads one level of the Library folder with its part\'s size and cursor, and keeps only the project\'s Library pages', async () => {
+  const level: FolderLevel = {
+    dir: 'reports', folder_name: 'notes', total: 3, unread: 1, away: false,
+    folders: [{ name: '2026', path: 'reports/2026', total: 1, unread: 0 }],
+    pages: [
+      { page_id: 'mine', project_id: 'project-1', kind: 'source', path: 'reports/one.md' },
+      { page_id: 'other', project_id: 'project-2', kind: 'source', path: 'reports/two.md' },
+      { page_id: 'odd', project_id: 'project-1', kind: 'not-a-kind', path: 'reports/three.md' },
+    ] as PageSummary[],
+    next: 'cursor-2',
+  };
+  vi.mocked(authFetch).mockImplementation(async () => Response.json(level));
+  const read = await readFolderLevel('project-1', 'reports', { limit: 400, after: 'cursor-1' }, signal);
+  expect(read).toEqual({ ...level, pages: [level.pages[0]] });
+  const [{ method, url }] = sent();
+  expect(method).toBe('GET');
+  expect(new URL(url, 'http://x').pathname).toBe('/api/v1/factory/library/folder-tree');
+  expect(Object.fromEntries(new URL(url, 'http://x').searchParams)).toEqual({
+    project_id: 'project-1', dir: 'reports', limit: '400', after: 'cursor-1',
+  });
+});
+
+it('reads a level\'s refusal as a LibraryHttpError', async () => {
+  vi.mocked(authFetch).mockImplementation(async () => Response.json({ detail: { error: 'invalid_dir' } }, { status: 422 }));
+  await expect(readFolderLevel('project-1', '../up', {}, signal)).rejects.toBeInstanceOf(LibraryHttpError);
+});
+
+it.each([
+  ['a listed Source from the folder', {}, true],
+  ['one a work item holds', { work_item_id: 'wi-1' }, false],
+  ['one that waits for a reminder', { remind_later: { until: '2030-01-01T00:00:00Z' } }, false],
+  ['an archived one', { trashed_at: '2026-01-01T00:00:00Z' }, false],
+  ['a Source Cowork made', { file_origin: 'cowork' }, false],
+  ['a project note from the folder', { kind: 'readme' }, false],
+] as const)('shows %s in the folder group: %s', (_case, changes, shown) => {
+  const page = { kind: 'source', file_origin: 'folder', work_item_id: null, remind_later: null, trashed_at: null, ...changes };
+  expect(isFolderTreePage(page as Parameters<typeof isFolderTreePage>[0])).toBe(shown);
+});
+
+it('names the folder that holds a path, the Library folder\'s root for a file at its top', () => {
+  expect(folderOfPath('reports/2026/three.md')).toBe('reports/2026');
+  expect(folderOfPath('top.md')).toBe('');
 });
 
 it("lists a work item's pages by its id, with no search words, and keeps only that work item's pages", async () => {
@@ -198,6 +244,8 @@ it.each([
   const page = await readRelativeLinkPage('project-1', { id: null, path }, signal);
   expect(page?.page_id ?? null).toBe(id);
   expect(paths()).toEqual(['/pages', ...id ? ['/pages/' + id] : []]);
+  // The list read asks for the page at the link's path, which the folder group's pages leave the list without.
+  expect(new URL(String(vi.mocked(authFetch).mock.calls[0][0]), 'http://x').searchParams.get('path')).toBe(path);
 });
 
 const NAMED = 'pg_0123456789abcdef0123456789abcdef';

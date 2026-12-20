@@ -7,7 +7,7 @@ import { agent, ask, DRAFT_PR, fourGroups, KEPT_QUESTION, keptAsk, minutesAgo, N
 import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
   namesDroppedItem, parseStartedRows, withReadParts, withStartedRows,
-  agentPageAsks, buildEntries, stopKey, canMoveWorkItem, canRemindWorkItem, countUpdates, entrySignature, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
+  agentPageAsks, buildEntries, heldStops, stopKey, canMoveWorkItem, canRemindWorkItem, countUpdates, entrySignature, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
   parseAnswerHistory, parseInboxSnapshot, parseKeptAsk, parseLinearWrite, sideBarGroups,
   terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
@@ -1291,6 +1291,48 @@ it('lets no agent the window is stopping keep a closed item under In progress, a
   const [both] = buildEntries(data);
   expect(both.standing).toBe('in_progress');
   expect(entrySignature(both)).not.toBe(entrySignature(kept));
+});
+
+describe('heldStops', () => {
+  const item = workItem(12, { state: 'done', closed_reason: 'done', session_ids: ['writer', 'reviewer'] });
+  const writer = (fields: Partial<InboxAgent> = {}) => agent('writer', item.id, { launch_seq: 3, ...fields });
+  const reviewer = agent('reviewer', item.id, { name: 'Review', launch_seq: 4 });
+  const asked = new Set([stopKey('writer', 3), stopKey('reviewer', 4)]);
+  const noMoves = new Map<string, unknown>();
+
+  it('keeps every Stop while each launch is stopping on a closed work item, and gives back the same set', () => {
+    const data = snapshot({ work_items: [item], sessions: [writer({ line_code: 'stopping_wrap_up' }), reviewer] });
+    expect(heldStops(data, asked, noMoves)).toBe(asked);
+  });
+
+  it.each(['stop_wrap_up_unfinished', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_waits_draft',
+    'stop_wrap_up_waits_outside', 'stop_wrap_up_typed_not_sent'] as const)('drops the Stop of a launch whose line reads %s, and keeps the others', line_code => {
+    const data = snapshot({ work_items: [item], sessions: [writer({ line_code }), reviewer] });
+    const held = heldStops(data, asked, noMoves);
+    expect([...held]).toEqual([stopKey('reviewer', 4)]);
+    /* The launch counts as running again, so the done item stays under In progress. */
+    const [entry] = buildEntries(data, Date.now(), held);
+    expect(entry.standing).toBe('in_progress');
+    expect(entry.retained.map(row => row.session_id)).toEqual(['writer']);
+  });
+
+  it("drops every Stop of a work item that is open again, and keeps another launch's Stop of the same agent", () => {
+    const reopened = { ...item, state: 'in_progress' as const, closed_reason: null };
+    const other = workItem(13, { state: 'done', closed_reason: 'done', session_ids: ['other'] });
+    const data = snapshot({ work_items: [reopened, other], sessions: [writer(), reviewer, agent('other', other.id, { launch_seq: 9 })] });
+    expect([...heldStops(data, new Set([...asked, stopKey('other', 9), stopKey('writer', 2)]), noMoves)])
+      .toEqual([stopKey('other', 9), stopKey('writer', 2)]);
+  });
+
+  it('keeps the Stops of a work item the window moves until the snapshot shows it open with no move over it', () => {
+    /* A Reopen's move shows the closed item open from the click: the Stops hold, so a failed Reopen puts the item back out of In progress. */
+    const closedData = snapshot({ work_items: [item], sessions: [writer(), reviewer] });
+    expect(heldStops(closedData, asked, new Map([[item.id, 'reopen']]))).toBe(asked);
+    /* A Close's move over an item the snapshot still shows open: the Stops hold too. */
+    const openData = snapshot({ work_items: [{ ...item, state: 'in_progress', closed_reason: null }], sessions: [writer(), reviewer] });
+    expect(heldStops(openData, asked, new Map([[item.id, 'close']]))).toBe(asked);
+    expect(heldStops(openData, asked, noMoves).size).toBe(0);
+  });
 });
 
 /* A lean read leaves dropped work items and repositories out (followPart). */

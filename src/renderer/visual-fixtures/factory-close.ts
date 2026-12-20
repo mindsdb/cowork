@@ -1,5 +1,5 @@
 import { workItem } from '../cowork/factory/inbox/inboxFixtures';
-import { canMoveWorkItem, INACTIVE_SESSION_STATES, type InboxSnapshot } from '../cowork/factory/inbox/inboxModel';
+import { canMoveWorkItem, INACTIVE_SESSION_STATES, isOpenWorkItem, type InboxSnapshot } from '../cowork/factory/inbox/inboxModel';
 import type { CloseCheck } from '../cowork/factory/inbox/workItemLifecycle';
 
 export const CLOSE_BOARDS = ['R10-Close', 'R10-All', 'C-Done', 'R10-Select'];
@@ -42,10 +42,12 @@ export function closeResponse(path: string, init: RequestInit | undefined, snaps
   if (!Array.isArray(ids)) return new Response(null, { status: 422 });
   const selected = snapshot.work_items.filter(item => ids.includes(item.id));
   if (action === 'reopen') {
-    /* Reopen sends a to-do back to Draft, as the sidecar does, and a work item to In progress. */
+    /* Reopen sends a to-do back to Draft, as the sidecar does, a dropped work item to the state it was dropped
+       from, and any other work item to In progress. */
     selected.forEach(item => {
-      item.state = item.item_type === 'todo' ? 'draft' : 'in_progress';
+      item.state = item.item_type === 'todo' ? 'draft' : item.state === 'dropped' && item.dropped_from ? item.dropped_from : 'in_progress';
       item.closed_reason = null;
+      item.dropped_from = null;
       item.changed_seq = ++snapshot.as_of_seq;
     });
     return Response.json({ results: selected });
@@ -56,8 +58,10 @@ export function closeResponse(path: string, init: RequestInit | undefined, snaps
   const withdrawn = snapshot.open_asks.filter(ask => ask.kind !== 'rule_proposal' && selected.some(item =>
     item.project_id === ask.project_id && (item.id === ask.work_item_id ||
       (ask.work_item_id == null && ask.session_id !== null && item.session_ids.includes(ask.session_id)))) && (action === 'done' || ask.kind === 'next_agent'));
+  /* The selected work items as the answer carries them, as they stand when it reads them. */
+  const rows = () => selected.map(item => ({ ...item, dropped_from: item.dropped_from ?? null }));
   const checked: CloseCheck = {
-    kind: 'transition', closed: false, dropped: false, needs_confirm: false, results: selected,
+    kind: 'transition', closed: false, dropped: false, needs_confirm: false, results: rows(),
     open_asks: withdrawn.filter(ask => action === 'done' && !(ask.kind === 'next_agent' && ask.handoff && !ask.handoff.redo_of)).map(ask => ({
       ask_id: ask.ask_id, work_item_id: ask.work_item_id ?? selected.find(item => ask.session_id !== null && item.session_ids.includes(ask.session_id))!.id,
       summary: ask.ask_id === 'plan' ? 'Build’s plan waits on you.' : ask.summary,
@@ -76,7 +80,7 @@ export function closeResponse(path: string, init: RequestInit | undefined, snaps
     unpushed_branches: dirty && selected.length ? [new URLSearchParams(window.location.search).has('offline')
       ? { work_item_id: selected[0].id, repo: 'sync', branch: 'retry-sync', commits: 0, compare_error: 'remote_unreachable' as const }
       : { work_item_id: selected[0].id, repo: 'sync', branch: 'retry-sync', commits: 2, compare_error: null }] : [],
-    unavailable: [], confirmation_token: null, undo_token: null,
+    unavailable: [], confirmation_token: null, undo_token: null, undo_until: null,
   };
   if (body.replay_only || (body.pending && !selected.every(item =>
     body.pending.reason === item.pending_close && body.pending.changed_seq === item.changed_seq))) {
@@ -89,14 +93,19 @@ export function closeResponse(path: string, init: RequestInit | undefined, snaps
   } else {
     undo.set(body.operation_id, structuredClone(selected));
     selected.forEach(item => {
+      /* A Drop keeps the open state it leaves, as the sidecar does. */
+      item.dropped_from = action === 'drop' && isOpenWorkItem(item) ? item.state : null;
       item.state = item.closed_reason = action === 'done' ? 'done' : 'dropped';
       item.updated_at = new Date().toISOString();
       item.changed_seq = ++snapshot.as_of_seq;
     });
+    checked.results = rows();
     snapshot.open_asks = snapshot.open_asks.filter(ask => !withdrawn.includes(ask));
     checked.closed = action === 'done';
     checked.dropped = action === 'drop';
     checked.undo_token = body.operation_id;
+    /* The sidecar keeps a close's folders 15 seconds for its Undo. */
+    checked.undo_until = new Date(Date.now() + 15_000).toISOString();
     receipts.set(body.operation_id, structuredClone(checked));
   }
   return Response.json(checked);
