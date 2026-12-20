@@ -56,6 +56,16 @@ describe('the voice operator', () => {
     ]);
   });
 
+  it("tells the call log each call and its answer; a log that throws changes nothing", async () => {
+    const operate = vi.fn()
+      .mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'c1', name: 'open_app', arguments: { name: 'Terminal' } }] })
+      .mockResolvedValueOnce({ content: "Terminal's up.", route: 'llm', tool_calls: [] });
+    const onCall = vi.fn(() => { throw new Error('log down'); });
+    const said = await runOperator({ request: 'Bring up my terminal.', history: [], snapshot: () => 'Home', actions: { open_app: vi.fn(async () => "Terminal's up.") }, operate, onCall });
+    expect(said).toBe("Terminal's up.");
+    expect(onCall).toHaveBeenCalledWith({ round: 0, name: 'open_app', args: { name: 'Terminal' }, result: "Terminal's up." });
+  });
+
   it("adds nothing after a computer task starts: its narrator owns the one result line, so an empty answer stays empty (ENG-5770 overnight)", async () => {
     const operate = vi.fn()
       .mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'c1', name: 'operate_computer', arguments: { goal: 'open Finder' } }] })

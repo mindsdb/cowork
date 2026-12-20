@@ -247,12 +247,12 @@ import {
 } from './lib/browserApproval';
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
 import { reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
-import { sendDevText } from './lib/voice/devText';
+import { operatorCallRow, sendDevText } from './lib/voice/devText';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 // Dev: the speech log's rows that go to the text log only (voice-text.jsonl), not to voice-turns.jsonl.
-const DEV_TEXT_ONLY = new Set(['speech_submit', 'said', 'agent_audio', 'mic']);
+const DEV_TEXT_ONLY = new Set(['speech_submit', 'said', 'agent_audio', 'mic', 'call_start']);
 
 /* One-of-ten encouraging follow-ups picked when a connect task is
  * created. Reads as a friendly nudge after the connect-intro card —
@@ -6010,7 +6010,8 @@ function AppCore() {
     open_app: ({ name }) => {
       const since = computerTasksRef.current?.movedSince?.(askedAtRef.current, String(name || '')) || '';
       if (since) return `Not opened: the person has since asked for ${since}, which is in front now.`;
-      return host.runComputerAction('open_app', { name: String(name || '') });
+      // Its window the person used last, raised on whatever desktop it is, and it stays (computerTasks.openApp).
+      return computerTasksRef.current.openApp(String(name || ''));
     },
     // "Open Cowork", "show me what you did": this app's own window to the front (main).
     show_cowork: () => host.runComputerAction('show_cowork', {}),
@@ -6096,6 +6097,8 @@ function AppCore() {
     onDetail: (detail) => { serverDetail = detail; },
     // Dev (the voice test harness): each round's route and calls.
     onRound: import.meta.env?.DEV ? (round) => sendDevText(host.computerNav, 'operator_round', round) : null,
+    // Dev (the call log): each operator call, its arguments redacted, and its answer.
+    onCall: import.meta.env?.DEV ? (call) => sendDevText(host.computerNav, 'operator_call', operatorCallRow(call)) : null,
   }).then((said) => {
     setCallDetailRead(false);
     if (serverDetail) { setCallDetail(serverDetail); return said; }

@@ -50,7 +50,7 @@ function asCall(call) {
  */
 export async function runOperator({
   request, history, snapshot, widgets = null, taskState = null, context = null, onDetail = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
-  filler = '', say = null, onRound = null,
+  filler = '', say = null, onRound = null, onCall = null,
 }) {
   // GPT-Live's own line as it handed the request over ("One moment"): the
   // operator sees it as said, so its answer doesn't say it again. It goes
@@ -100,6 +100,8 @@ export async function runOperator({
       } catch (err) {
         result = `That failed: ${err?.message || err}`;
       }
+      // The dev call log: each call and what it answered (onCall redacts what was typed).
+      try { onCall?.({ round, name: call.name, args: call.arguments || {}, result }); } catch { /* a log never breaks the call */ }
       // A result the computer task speaks for ({text, narrated: true}): no round after it, so nothing more is said.
       if (result && typeof result === 'object' && result.narrated === true) {
         narrated = true;

@@ -985,19 +985,25 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
   const list = async () => [
     { name: 'Terminal', path: '/System/Applications/Utilities/Terminal.app', bundle: 'com.apple.Terminal' },
     { name: 'Slack', path: '/Applications/Slack.app', bundle: 'com.tinyspeck.slackmacgap' },
+    { name: 'Google Chrome', path: '/Applications/Google Chrome.app', bundle: 'com.google.Chrome' },
   ];
-  // The helper, on desktop `at`: the sample's windows, those on it on screen.
-  function desktops(start = 1) {
+  // The helper, on desktop `at`: the sample's windows, those on it on screen. `ownFront`: Cowork in front until a raise.
+  function desktops(start = 1, ownFront = false) {
     let at = start;
-    const sample = WINDOWS_SAMPLE as unknown as { everywhere: { desktop: number | null; app: string; pid: number; title: string }[] };
+    // The window last raised: in front of its desktop's others.
+    let raised = 0;
+    const sample = WINDOWS_SAMPLE as unknown as { everywhere: { id: number; desktop: number | null; app: string; pid: number; title: string }[] };
     const windows = vi.fn(async () => {
-      const here = sample.everywhere.filter((w) => w.desktop === at);
+      const here = sample.everywhere.filter((w) => w.desktop === at).sort((a, b) => Number(b.id === raised) - Number(a.id === raised));
       return {
         ...WINDOWS_SAMPLE,
-        frontmost: here[0] ? { app: here[0].app, pid: here[0].pid, own: false } : null,
-        windows: here.map((w) => ({ pid: w.pid, app: w.app, title: w.title, own: false, x: 0, y: 25, width: 1200, height: 800 })),
+        frontmost: ownFront && !raised ? { app: 'Cowork', pid: 1, own: true } : here[0] ? { app: here[0].app, pid: here[0].pid, own: false } : null,
+        windows: [
+          ...(ownFront && !raised ? [{ pid: 1, app: 'Cowork', title: 'Cowork', own: true, x: 0, y: 25, width: 1200, height: 800 }] : []),
+          ...here.map((w) => ({ pid: w.pid, app: w.app, title: w.title, own: false, x: 0, y: 25, width: 1200, height: 800 })),
+        ],
         desktops: { ...WINDOWS_SAMPLE.desktops, current: at },
-        everywhere: sample.everywhere.map((w) => ({ ...w, on_screen: w.desktop === at })),
+        everywhere: [...sample.everywhere].sort((a, b) => Number(b.id === raised) - Number(a.id === raised)).map((w) => ({ ...w, on_screen: w.desktop === at })),
       };
     });
     const ids: Record<number, number> = { 1: 3, 2: 7, 3: 11 };
@@ -1005,14 +1011,15 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
       const from = at;
       at = input.op === 'switch'
         ? Number(Object.keys(ids).find((n) => ids[Number(n)] === input.space) ?? input.to)
-        : Number(sample.everywhere.find((w) => (w as { id?: number }).id === input.id)?.desktop);
+        : Number(sample.everywhere.find((w) => w.id === input.id)?.desktop);
+      if (input.op === 'window') raised = Number(input.id);
       return { ok: true, from, from_space: ids[from], to: at, via: input.op === 'switch' ? 'keys' : 'activate', ms: 400 };
     });
     return { windows, desktop, at: () => at };
   }
-  function setup(start = 1, extra: Partial<NavDeps> = {}) {
+  function setup(start = 1, extra: Partial<NavDeps> = {}, ownFront = false) {
     const focus = createFocusHistory();
-    const d = desktops(start);
+    const d = desktops(start, ownFront);
     const { deps, ops } = navDeps({ apps: { list }, focus, openApp: vi.fn(async () => 'Opened.'), ...extra });
     ops.windows.mockImplementation(d.windows);
     (ops as unknown as { desktop: unknown }).desktop = d.desktop;
@@ -1054,7 +1061,7 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await nav.goToWindow('Terminal', 'read my Terminal on the other desktop')).toMatchObject({ went: true, app: 'Terminal', window: 'build — zsh', desktop: 'Desktop 2', from: 1, from_space: 3, to: 2 });
     expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 102, title: 'build — zsh' });
     const here = setup();
-    expect(await here.nav.goToWindow('Terminal', 'read the terminal')).toEqual({ went: false });
+    expect(await here.nav.goToWindow('Terminal', 'read the terminal')).toMatchObject({ went: false });
     expect(here.desktop).not.toHaveBeenCalled();
   });
 
@@ -1062,6 +1069,58 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     const { nav, desktop } = setup();
     expect(await nav.bringToFront('Slack', { words: 'bring up Slack general' })).toEqual({ app: { name: 'Slack', bundle: 'com.tinyspeck.slackmacgap' } });
     expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 103, title: 'general' });
+  });
+
+  it('"bring up my terminal": the window used last, raised on its desktop though one of its windows is here; it stays, and a read after it reads that one', async () => {
+    const { nav, desktop, focus, at } = setup(1, {}, true);
+    focus.note({ app: 'Terminal', window: 'build — zsh', space: 7 });
+    expect(await nav.bringToFront('Terminal', { words: 'bring up my terminal' })).toEqual({ app: { name: 'Terminal', bundle: 'com.apple.Terminal' } });
+    expect(desktop.mock.calls.map(([c]) => c)).toEqual([{ op: 'window', id: 102, title: 'build — zsh' }]);
+    expect(at()).toBe(2);
+    // The person's next instruction acts on it: no switching away first, nothing back.
+    expect(await nav.goToWindow('Terminal', 'read my terminal')).toMatchObject({ went: false, looking: true });
+    expect(desktop).toHaveBeenCalledTimes(1);
+  });
+
+  it('"bring up my terminal" with Terminal in front already: nothing moves', async () => {
+    const { nav, desktop, focus } = setup(1);
+    focus.note({ app: 'Terminal', window: 'build — zsh', space: 7 });
+    expect(await nav.bringToFront('Terminal', { words: 'bring up my terminal' })).toEqual({ app: { name: 'Terminal', bundle: 'com.apple.Terminal' } });
+    expect(desktop).not.toHaveBeenCalled();
+  });
+
+  it('"go to my browser": the browser used last on any desktop, raised there, and it stays', async () => {
+    const { nav, desktop, at } = setup(1, { defaultBrowser: () => 'Safari' }, true);
+    expect(await nav.browser()).toMatchObject({ app: { name: 'Google Chrome' } });
+    expect(await nav.bringToFront('Google Chrome', { words: 'go to my browser' })).toMatchObject({ app: { name: 'Google Chrome' } });
+    expect(desktop.mock.calls.map(([c]) => c)).toEqual([{ op: 'window', id: 104, title: 'Docs' }]);
+    expect(at()).toBe(3);
+    // "Now search for flights": the task reads the browser in front, from where it is.
+    expect(await nav.goToWindow('Google Chrome', 'search for flights')).toMatchObject({ went: false });
+    expect(desktop).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes each call's log under the home in dev: main's moves with Space ids, typed values redacted, never in the call's way", async () => {
+    const lines: [string, Record<string, unknown>][] = [];
+    const callLog = vi.fn(async (file: string, line: string) => { lines.push([file, JSON.parse(line)]); });
+    const { nav } = setup(1, { callLog }, true);
+    expect(await nav.devLog('text', { event: 'call_start', kind: 'call' })).toEqual({ ok: true });
+    await nav.devLog('text', { event: 'heard', text: 'bring up my terminal' });
+    await nav.devLog('text', { event: 'operator_call', name: 'type_text', value: 'hunter2' });
+    await nav.bringToFront('Terminal', { words: 'bring up Terminal build' });
+    const events = lines.map(([, row]) => row.event);
+    expect(events).toEqual(['call_start', 'heard', 'operator_call', 'go_to_window', 'bring_to_front']);
+    expect(new Set(lines.map(([file]) => file)).size).toBe(1);
+    expect(lines[0][0]).toMatch(/^\d{4}-\d\d-\d\dT[\d-]+Z\.jsonl$/);
+    expect(lines[1][1]).toMatchObject({ text: 'bring up my terminal' });
+    expect(lines[2][1]).toMatchObject({ value: '[redacted]' });
+    expect(JSON.stringify(lines)).not.toContain('hunter2');
+    expect(lines[3][1]).toMatchObject({ source: 'main', app: 'Terminal', window_id: 102, raise: true, from: 1, from_space: 3, to: 2, ok: true });
+    expect(lines[4][1]).toMatchObject({ app: 'Terminal', raised: true, ok: true });
+    // The next call: a new file. A log that can't be written changes nothing.
+    await nav.devLog('text', { event: 'call_start' });
+    callLog.mockRejectedValue(new Error('disk full'));
+    expect(await nav.devLog('text', { event: 'heard', text: 'hi' })).toEqual({ ok: true });
   });
 
   it("on a helper with no desktop op (a PC's), says so plainly and reads as before", async () => {

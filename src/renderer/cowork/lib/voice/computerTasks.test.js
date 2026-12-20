@@ -86,7 +86,7 @@ describe('createComputerTasks', () => {
     for (const name of ['Zoom', 'Notes', 'coworking space', '']) expect(isOwnApp(name)).toBe(false);
   });
 
-  it('brings this app to the front with the result when a task ends, unless the task was to show another app', async () => {
+  it('brings this app to the front with the result when a task ends, unless the task was to show another app (done or not)', async () => {
     const showApp = vi.fn();
     const make = (decide) => createComputerTasks({ nav: vi.fn(async (op) => (op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true, label: 'Meet' })), decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), showApp });
     const a = make(vi.fn(async () => call('done')));
@@ -97,8 +97,14 @@ describe('createComputerTasks', () => {
     await vi.waitFor(() => expect(b.current().get().status).toBe('done'));
     await Promise.resolve();
     expect(showApp).toHaveBeenCalledTimes(1);
+    // One that failed leaves the person where they are too (owner retest: Cowork never in front after a bring-up).
     const c = make(vi.fn(async () => { throw new Error('409'); }));
     c.operate({ goal: 'open my Downloads folder', app: 'Finder' });
+    await vi.waitFor(() => expect(c.current().get().status).toBe('failed'));
+    await Promise.resolve();
+    expect(showApp).toHaveBeenCalledTimes(1);
+    const d = make(vi.fn(async () => { throw new Error('409'); }));
+    d.operate({ goal: 'turn on dark mode', app: 'System Settings' });
     await vi.waitFor(() => expect(showApp).toHaveBeenCalledTimes(2));
   });
 
@@ -724,5 +730,119 @@ describe('desktops (ENG-5822 owner retest: "not capable of switching between des
     // By the Space's id when main gives it: the numbers move as macOS rearranges Spaces.
     expect(await run('read my Terminal on the other desktop', { went: true, from: 1, from_space: 3, to: 2 })).toEqual([{ space: 3 }]);
     expect(await run('bring up my Terminal from the other desktop')).toEqual([]);
+  });
+});
+
+/* Owner retest: "bring up my terminal, it should bring it up, and then stay there so I can continue
+   giving instructions"; "or go to my browser and then I can give instructions". Each path that can
+   bring an app up: it comes up, and nothing switches back or puts Cowork in front after. */
+describe('"bring up my X": it comes up and stays, on every path', () => {
+  const resolveApp = vi.fn(async (name) => ({ app: { name: /term/i.test(name) ? 'Terminal' : name } }));
+  function make({ decide = vi.fn().mockResolvedValue(call('done')), front = { app: { name: 'Terminal', bundle: 'com.apple.Terminal' } }, went = { went: false } } = {}) {
+    const nav = vi.fn(async (op) => {
+      if (op === 'bring_to_front') return front;
+      if (op === 'resolve_browser') return { app: { name: 'Google Chrome' } };
+      if (op === 'go_to_window') return went;
+      if (op === 'observe') return { observation: OBS, window_title: 'Zoom', read_ms: 30 };
+      return { ok: true };
+    });
+    const showApp = vi.fn();
+    const openApp = vi.fn(async () => 'Opened.');
+    const extract = vi.fn(async () => ({ found: { link: 'https://example.test/x' }, missing: [] }));
+    const tasks = createComputerTasks({ nav, decide, openApp, resolveApp, tell: vi.fn(() => true), endCall: vi.fn(), showApp, extract });
+    const moves = () => nav.mock.calls.filter(([op]) => op === 'desktop' || op === 'focus_back');
+    return { tasks, nav, showApp, openApp, decide, moves };
+  }
+  const settle = () => new Promise((r) => { setTimeout(r, 0); });
+
+  it('the idle quick switch: main raises the window the words mean, and nothing comes back', async () => {
+    const { tasks, nav, showApp, moves } = make();
+    await tasks.heard('bring up my terminal');
+    await settle();
+    expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Terminal', words: 'bring up my terminal' });
+    expect(moves()).toEqual([]);
+    expect(showApp).not.toHaveBeenCalled();
+  });
+
+  it("operate_computer's \"bring up my terminal\": no task, one short line, the call goes on", async () => {
+    const { tasks, nav, showApp, decide, moves } = make();
+    const said = await tasks.operate({ goal: 'Bring up my terminal', app: 'Terminal' });
+    expect(said).toMatch(/^Terminal's up\. Say only that/);
+    expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Terminal', words: 'Bring up my terminal' });
+    expect(decide).not.toHaveBeenCalled();
+    expect(tasks.current()).toBeNull();
+    expect(moves()).toEqual([]);
+    expect(showApp).not.toHaveBeenCalled();
+    // After the quick switch brought it up, the hand-back only says so: no second move.
+    const again = make();
+    await again.tasks.heard('show me my terminal');
+    await settle();
+    expect(await again.tasks.operate({ goal: 'Show me my terminal' })).toMatch(/^Terminal's up/);
+    expect(again.nav.mock.calls.filter(([op]) => op === 'bring_to_front')).toHaveLength(1);
+  });
+
+  it("one that can't come up says why, and still leaves Cowork where it is", async () => {
+    const { tasks, showApp } = make({ front: { error: "Terminal didn't come to the front.", not_front: true } });
+    expect(await tasks.operate({ goal: 'go to my terminal' })).toMatch(/^I couldn't bring up Terminal: Terminal didn't come to the front\./);
+    expect(showApp).not.toHaveBeenCalled();
+  });
+
+  it("the operator's open_app: raised by main and it stays; open_app only where main can't", async () => {
+    const { tasks, nav, openApp } = make();
+    expect(await tasks.openApp('Terminal')).toMatch(/^Terminal's up/);
+    expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Terminal' });
+    expect(openApp).not.toHaveBeenCalled();
+    expect(tasks.movedSince(0, 'Slack')).toBe('Terminal');
+    const off = make({ front: { error: 'Computer control is off.' } });
+    expect(await off.tasks.openApp('Terminal')).toBe('Opened.');
+    expect(off.openApp).toHaveBeenCalledWith('Terminal');
+  });
+
+  it('"go to my browser", then an instruction: the browser used last comes up, and the task acts there, with no way back nor Cowork after', async () => {
+    const { tasks, nav, showApp, decide, moves } = make({ front: { app: { name: 'Google Chrome', bundle: 'com.google.Chrome' } } });
+    expect(await tasks.operate({ goal: 'go to my browser' })).toMatch(/^Google Chrome's up/);
+    expect(nav).toHaveBeenCalledWith('resolve_browser', {});
+    expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Google Chrome', words: 'go to my browser' });
+    expect(decide).not.toHaveBeenCalled();
+    tasks.operate({ goal: 'search for flights to Lisbon', app: 'Google Chrome' });
+    await vi.waitFor(() => expect(tasks.state()).toBeNull());
+    await settle();
+    expect(decide).toHaveBeenCalled();
+    expect(moves()).toEqual([]);
+    expect(showApp).not.toHaveBeenCalled();
+  });
+
+  it("the router's switch_to: the task moves there, and it ends there, even after a read on another desktop", async () => {
+    let release;
+    const decide = vi.fn(async ({ purpose }) => {
+      if (purpose === 'voice_intent') return { tool_calls: [{ id: 'r', name: 'switch_to', arguments: { app: 'Terminal' }, p: 0.95 }] };
+      if (!release) await new Promise((r) => { release = r; });
+      return call('done');
+    });
+    const { tasks, showApp, moves } = make({ decide, went: { went: true, from: 1, from_space: 3, to: 2 } });
+    tasks.operate({ goal: 'check my mail for the invoice', app: 'Mail' });
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    expect((await tasks.heard('no, go to my terminal'))?.tool).toBe('switch_to');
+    expect(tasks.current().get().objective.app).toBe('Terminal');
+    release();
+    await vi.waitFor(() => expect(tasks.state()).toBeNull());
+    await settle();
+    expect(moves()).toEqual([]);
+    expect(showApp).not.toHaveBeenCalled();
+  });
+
+  it('read_first under a bring-up stays; only an explicit read goes back, and then Cowork shows the result', async () => {
+    const up = make({ went: { went: true, from: 1, from_space: 3, to: 2 } });
+    up.tasks.operate({ goal: 'switch to Terminal and paste the link from Chrome', app: 'Terminal', read_first: { app: 'Google Chrome', what: 'the link' } });
+    await vi.waitFor(() => expect(up.tasks.state()).toBeNull());
+    await settle();
+    expect(up.moves()).toEqual([]);
+    expect(up.showApp).not.toHaveBeenCalled();
+    const read = make({ went: { went: true, from: 1, from_space: 3, to: 2 } });
+    read.tasks.operate({ goal: 'read my terminal on the other desktop', app: 'Terminal' });
+    await vi.waitFor(() => expect(read.tasks.state()).toBeNull());
+    await settle();
+    expect(read.moves().map(([, a]) => a)).toEqual([{ space: 3 }]);
+    await vi.waitFor(() => expect(read.showApp).toHaveBeenCalled());
   });
 });

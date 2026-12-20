@@ -34,7 +34,13 @@ export const isGoBack = (goal) => {
   return GO_BACK_LINE.test(said) || (GO_BACK_START.test(said) && GO_BACK_WHERE.test(said));
 };
 // A goal whose point is another app on screen: when it is done, that app stays in front.
-const SHOWS_ANOTHER_APP = /^(?:open|show|start|join|call|go\s+to|switch\s+to|bring\s+up)\b/i;
+const SHOWS_ANOTHER_APP = /^(?:(?:ok(?:ay)?|now|and|please|can\s+you|could\s+you)[,\s]+)*(?:open|show|start|join|call|go\s+to|switch\s+(?:over\s+)?to|bring\s+up|pull\s+up|take\s+me\s+to)\b/i;
+/* "Bring up my terminal", "go to my browser", "show me Slack": the whole request is to see one app
+   (owner retest: "it should bring it up, and then stay there so I can continue giving instructions").
+   No more to it ("and", "then", a comma, a question): those are tasks. "Open my X" handed over as a
+   task stays one (a folder, a calendar, a channel), though it ends where it is (SHOWS_ANOTHER_APP);
+   the operator's open_app for an app raises it the same way (openApp below). */
+const BRING_UP_ONLY = /^(?:(?:ok(?:ay)?|now|and|please|can\s+you|could\s+you)[,\s]+)*(?:bring\s+up|pull\s+up|go\s+(?:over\s+)?to|show\s+me|switch\s+(?:over\s+)?to|take\s+me\s+to)\s+(?!.*\b(?:and|then|to\s+(?:read|type|write|send|search|find|check))\b)[^,;?]+$/i;
 
 // Desktops (Mission Control Spaces; ENG-5822 owner retest): "go to my other desktop", "desktop 2", "scan my desktops".
 const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, first: 1, second: 2, third: 3, fourth: 4, fifth: 5 };
@@ -155,6 +161,10 @@ const narrated = (text) => ({ text, narrated: true });
 export const HANDOVER_MS = 8_000;
 // A switch said plainly is taken this long after the transcript stops moving, not at the end of the utterance.
 export const QUICK_SETTLE_MS = 250;
+// What a bring-up says: one short line, and the call goes on.
+const upLine = (name) => `${name}'s up. Say only that, in a few words, then wait for what they say next.`;
+// A task started this soon after the call brought its app up acts where the person is looking.
+const STAY_AFTER_MOVE_MS = 5 * 60_000;
 const plainWords = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** How long the hand-back waits for the router, and how recent its words must be to be these. */
 export const ROUTED_WAIT_MS = 2_500;
@@ -276,9 +286,11 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
      (switchTask: its executor brings it up at its next step, dropping a decision for the app it
      left); with none, main brings it to the front now (bring_to_front: nothing when it is in
      front already, so the operator's own open_app after it changes nothing). */
-  const switchTo = (name) => {
+  const switchTo = (name, words = '') => {
     if (isActive(task)) return switchTask(task, name);
-    void Promise.resolve(nav('bring_to_front', { name })).catch(() => null);
+    const started = Date.now();
+    void Promise.resolve(nav('bring_to_front', { name, words })).catch(() => null)
+      .then((went) => log?.({ intent: 'bring_up', app: name, ok: Boolean(went?.app), error: went?.error || null, ms: Date.now() - started }));
     return true;
   };
   /* "Switch to Slack", "go to the browser", "open Terminal": one app, named plainly (an installed
@@ -297,7 +309,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     const found = await findApp(asked[0]);
     const name = String(found?.name || '').trim();
     if (!name || isOwnApp(name) || plainWords(name) === plainWords(isActive(task) ? task.get().objective.app : '')) return null;
-    if (!switchTo(name)) return null;
+    if (!switchTo(name, said)) return null;
     lastMove = { at: Date.now(), app: name };
     log?.({ intent: 'move_app', local: true, quick: true, task: isActive(task) });
     return { tool: 'update_objective', p: 1, rewritten: null, app: name };
@@ -318,6 +330,36 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     narrator = null;
   };
 
+  /* A task ends where the person is looking, never with Cowork brought in front, nor a way back: when
+     it was to bring an app up (done or not), or ran in the app the call brought up for them since it
+     started or just before (their next instruction acts on what they see). */
+  const stays = (end, which) => {
+    if (SHOWS_ANOTHER_APP.test(String(end.objective.text || '').trim())) return true;
+    const app = plainWords(end.objective.app || end.app || '');
+    return Boolean(app) && plainWords(lastMove.app) === app && lastMove.at >= (which.startedAt ?? 0) - STAY_AFTER_MOVE_MS;
+  };
+  /* "Bring up my terminal", "go to my browser": no task (nothing to read, nothing to come back from).
+     Main brings the app's window up, the one the person used last, on whatever desktop, and it stays;
+     a short line says so. One the quick switch brought up already is only said. Null: not that. */
+  const bringUp = async (goal, app = '') => {
+    const said = String(goal || '').trim();
+    if (said.length > MOVE_SAID_MAX || !BRING_UP_ONLY.test(said) || desktopAsk(said)) return null;
+    const asked = appsAsked(said);
+    const wanted = asked.length === 1 ? asked[0] : (asked.length === 0 && String(app || '').trim() ? { name: String(app).trim() } : null);
+    if (!wanted) return null;
+    const found = await findApp(wanted);
+    const name = String(found?.name || '').trim();
+    if (!name || isOwnApp(name)) return null;
+    if (plainWords(lastMove.app) === plainWords(name) && Date.now() - lastMove.at < HELP_ANSWER_MS) return upLine(name);
+    const started = Date.now();
+    const went = await Promise.resolve(nav('bring_to_front', { name, words: said })).catch((err) => ({ error: err?.message || 'no answer' }));
+    log?.({ intent: 'bring_up', app: name, ok: Boolean(went?.app), error: went?.error || null, ms: Date.now() - started, local: true });
+    if (went?.error && /no operation/i.test(went.error)) return null;
+    if (!went?.app) return `I couldn't bring up ${name}${went?.error ? `: ${went.error}` : '.'} Say that in a few words.`;
+    lastMove = { at: Date.now(), app: name };
+    return upLine(name);
+  };
+
   function start({ goal, app = '', inputs = {}, announced = '', readFirst = null }) {
     const text = String(goal || '').trim();
     if (!text) return 'Say what to do on the computer.';
@@ -326,6 +368,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     if (task && isActive(task)) task.stop('Replaced by a new request.');
     release();
     const current = createTaskState({ text, inputs, app, readFirst });
+    current.startedAt = Date.now();
     task = current;
     narrator = createNarrator({ send: (content, item) => tell(content, item) });
     const seen = narrator;
@@ -345,15 +388,16 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       .then(() => {
         const end = current.get();
         onFinished?.(taskResult(end), end.id);
-        // It went to another desktop to read: back where the person was, unless the point was to bring it up.
-        if (end.came_from_desktop && !SHOWS_ANOTHER_APP.test(end.objective.text)) {
+        // It went to another desktop to read: back where the person was, unless the point was to bring it
+        // up, or the person moved it there themselves ("go to my browser"): it stays where they look.
+        if (end.came_from_desktop && !stays(end, current)) {
           return Promise.resolve(nav('desktop', end.came_from_desktop)).catch(() => null).then(() => end);
         }
         return end;
       })
       .then((end) => {
-        // The result is in this app's window: in front, unless the task was to show another app.
-        if (task === current && !(end.status === 'done' && SHOWS_ANOTHER_APP.test(end.objective.text))) void showApp?.();
+        // The result is in this app's window: in front, unless the person is to stay on the app (stays).
+        if (task === current && !stays(end, current)) void showApp?.();
       });
     // Nothing more is said now (GPT-Live acknowledged it as it handed it over): the narrator says the result when it ends.
     return narrated(`Started on the computer${readFirst ? ` (reading ${readFirst.app} first)` : ''}${app ? ` in ${app}` : ''}. The result comes when it is done.`);
@@ -405,6 +449,10 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const ask = desktopAsk(goal);
       if (ask && !isActive(task)) return toDesktop(ask).then(desktopLine);
       if (showApp && (isOwnApp(app) || ABOUT_THIS_APP.test(String(goal || '').trim()))) return Promise.resolve(showApp()).then((said) => String(said || 'Cowork is in front.'));
+      // "Bring up my terminal": up, and it stays; the call goes on for what they say next.
+      if (!isActive(task) && !readFirst && BRING_UP_ONLY.test(String(goal || '').trim())) {
+        return bringUp(goal, app).then((line) => line ?? start({ goal, app, inputs, announced }));
+      }
       // Look, then act: `read_first` {app, what}, an app to read for what it then types.
       return start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) });
     },
@@ -462,11 +510,31 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const working = task;
       // The router's verdict still lands after a quick switch: the same app is a no-op (switchTask), another verdict overrides it.
       const routed = quickly.then((moved) => routeIntent({ utterance: said, recent: before, task: working }, { decide, endCall, log, findApp, apps: runningApps, back: () => goBack({ take: true }) })
-        .then((verdict) => (verdict?.tool ? verdict : moved || verdict)));
+        .then((verdict) => {
+          // The router moved the task ("go to my terminal"): the person is to stay there.
+          if (verdict?.tool === 'switch_to' && working.get().objective.app) lastMove = { at: Date.now(), app: String(working.get().objective.app) };
+          return verdict?.tool ? verdict : moved || verdict;
+        }));
       routings.push({ at: Date.now(), said, used: false, result: routed.catch(() => ({ tool: null })) });
       while (routings.length > 8) routings.shift();
       onRouted?.();
       return routed;
+    },
+    /** The operator's open_app: with no task going, main brings the app's window up (the one used
+        last, on whatever desktop) and it stays; open_app only where main can't (control off, an
+        older main). With a task going, open_app as before. The tool's answer. */
+    async openApp(name) {
+      const asked = String(name || '').trim();
+      if (!asked || isActive(task)) return openApp?.(asked);
+      const started = Date.now();
+      const went = await Promise.resolve(nav('bring_to_front', { name: asked })).catch((err) => ({ error: err?.message || 'no answer' }));
+      log?.({ intent: 'bring_up', app: asked, ok: Boolean(went?.app), error: went?.error || null, ms: Date.now() - started, via: 'open_app' });
+      if (went?.app?.name) {
+        lastMove = { at: Date.now(), app: String(went.app.name) };
+        return upLine(String(went.app.name));
+      }
+      if (went?.not_front) return String(went.error);
+      return openApp?.(asked);
     },
     /** The running task, compact, for the operator's request (task_state), or null. */
     state: () => (isActive(task) ? compactState(task.get()) : null),

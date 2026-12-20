@@ -2063,6 +2063,14 @@ function setupIPC() {
         await fs.promises.appendFile(path.join(dir, file), line, 'utf8');
       }
       : null,
+    // Dev builds, always: one JSONL per call under the home (memory/voice_calls), what it heard, said and did.
+    callLog: !app.isPackaged
+      ? async (file, line) => {
+        const dir = path.join(coworkHome(), 'memory', 'voice_calls');
+        await fs.promises.mkdir(dir, { recursive: true });
+        await fs.promises.appendFile(path.join(dir, path.basename(file)), line, 'utf8');
+      }
+      : null,
     // Dev only (voice test harness): the words said and heard, to voice-text.jsonl, when asked for as well.
     recordText: !app.isPackaged && Boolean(process.env.COWORK_VOICE_RECORD_DIR) && process.env.COWORK_VOICE_RECORD_TEXT === '1',
     // The displays as the helper's window list measures them (global points on a Mac, physical pixels on Windows).

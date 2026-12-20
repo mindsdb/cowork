@@ -138,6 +138,8 @@ export interface NavDeps {
   recordDev?: ((file: 'call-timing.jsonl' | 'voice-turns.jsonl' | 'voice-text.jsonl', line: string) => Promise<void>) | null;
   /** Dev only, for the voice test harness: whether the words said and heard may go to voice-text.jsonl (COWORK_VOICE_RECORD_TEXT=1). */
   recordText?: boolean;
+  /** Dev builds, always: appends a line to this call's log (`file`, one per call, under the home's memory/voice_calls). */
+  callLog?: ((file: string, line: string) => Promise<void>) | null;
   /** The displays, in global points (Electron's screen; ids are CoreGraphics'). */
   displays?: () => DisplayBounds[];
   /** This app's own focused window: its title, and a JPEG of it for look_at_screen asked about Cowork itself. */
@@ -336,6 +338,22 @@ export function paneTable(page: PageSnapshot): { items: HelperItem[]; ids: Map<n
 
 /** How long a string in a dev text row may be, and how many fields a row keeps. */
 export const DEV_TEXT_MAX = 2_000;
+// Keys a call log row never keeps: what was typed, or could be.
+const TYPED_KEYS = new Set(['value', 'values', 'typed', 'password', 'secret', 'inputs']);
+
+/** A call log row (dev builds): devTextRow's, with what was typed left out. */
+export function callLogRow(value: unknown, now: number): Record<string, unknown> | null {
+  const row = devTextRow(value, now);
+  if (!row) return null;
+  for (const key of Object.keys(row)) if (TYPED_KEYS.has(key.toLowerCase())) row[key] = '[redacted]';
+  return row;
+}
+
+// A window title's words a request could name it by (3 letters or more), regex-safe.
+const plainTitleWords = (title: string): string[] => (title.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).slice(0, 12);
+
+/** The file a call's log goes to: its start time, safe as a file name. */
+export const callLogFile = (now: number): string => `${new Date(now).toISOString().replace(/[:.]/g, '-')}.jsonl`;
 export const DEV_TEXT_FIELDS = 24;
 
 /** A dev text row (the voice test harness): `event` and flat fields (strings cut to DEV_TEXT_MAX, finite numbers, flags, null), stamped `at`; null without an event. */
@@ -839,6 +857,9 @@ export function createComputerNav(deps: NavDeps) {
       seen?.layout.front?.app,
       ...(seen?.layout.visible ?? []).map((w) => w.app),
       ...(seen?.read.windows ?? []).map((w) => w.app),
+      // The one used last on any desktop (owner retest: "go to my browser"): focus history, then every desktop's windows, front first.
+      ...(deps.focus?.all() ?? []).reverse().map((p) => p.app),
+      ...(seen?.raw.everywhere ?? []).filter((w) => !w.own).map((w) => w.app),
     ].find((app): app is string => typeof app === 'string' && isBrowserApp(app));
     const pick = named || String(deps.defaultBrowser?.() || '').replace(/\.app$/i, '');
     if (!pick) return { none: true };
@@ -916,8 +937,6 @@ export function createComputerNav(deps: NavDeps) {
     if ('error' in found) return found;
     if ('none' in found) return { error: `I couldn't find an app called ${name} on this computer.` };
     if ('ambiguous' in found) return { error: `More than one app matches ${name}: ${found.ambiguous.join(', ')}.` };
-    // The window the request means is on another desktop ("my terminal on the other desktop"): there, raised.
-    if (words && (await goToWindow(name, words)).went === true) return found;
     // In front: the helper's front app, or the topmost window on screen being the app's.
     const inFront = async () => {
       const seen = await layoutOf(computer);
@@ -926,17 +945,36 @@ export function createComputerNav(deps: NavDeps) {
       const top = seen?.read.windows.find((w) => !w.own);
       return !!top && seen?.read.windows[0] === top && namesSameApp(found.app.name, top.app, found.app.bundle);
     };
-    if (await inFront()) return found;
+    const started = deps.now();
+    const waitFront = async () => {
+      const until = deps.now() + settleMs;
+      let ok = await inFront();
+      while (!ok && deps.now() < until) {
+        await new Promise((r) => { setTimeout(r, pollMs); });
+        ok = await inFront();
+      }
+      return ok;
+    };
+    // The window meant (owner retest: "bring up my terminal… and stay there"): the one the request
+    // names, else where the person was last, else the app's front one, on whatever desktop it is,
+    // raised and focused, then confirmed in front. It stays: nothing switches back after.
+    const raised = await goToWindow(name, words, { raise: true });
+    if (raised.went === true) {
+      const ok = await waitFront();
+      traceMain('bring_to_front', { app: found.app.name, raised: true, ok, ms: deps.now() - started });
+      return ok ? found : { error: `${found.app.name} didn't come to the front.`, not_front: true };
+    }
+    if (await inFront()) {
+      traceMain('bring_to_front', { app: found.app.name, already: true, ms: deps.now() - started });
+      return found;
+    }
     // Where they were, for "go back".
     deps.focus?.note(await placeNow(computer));
     const said = deps.openApp ? await deps.openApp(found.app.name).catch(() => '') : '';
     if (!deps.openApp || /^I couldn't find|^More than one app|didn't open/.test(said)) return { error: said || `${found.app.name} didn't open.`, not_front: true };
-    const until = deps.now() + settleMs;
-    while (deps.now() < until) {
-      await new Promise((r) => { setTimeout(r, pollMs); });
-      if (await inFront()) return found;
-    }
-    return { error: `${found.app.name} didn't come to the front.`, not_front: true };
+    const ok = await waitFront();
+    traceMain('bring_to_front', { app: found.app.name, opened: true, ok, ms: deps.now() - started });
+    return ok ? found : { error: `${found.app.name} didn't come to the front.`, not_front: true };
   }
 
   /* The person's desktops (Mission Control Spaces, contract v1.8; ENG-5822
@@ -977,6 +1015,7 @@ export function createComputerNav(deps: NavDeps) {
     if (went.error === 'unsupported') return { error: NO_DESKTOPS };
     if (went.ok !== true) return { error: `I couldn't switch to ${label}.` };
     const after = await layoutOf(computer);
+    traceMain('desktop', { to: label, space: target.id ?? null, via: went.via ?? null, ms: went.ms ?? null, front: after?.layout.front?.app ?? '' });
     return { desktop: label, ms: went.ms, via: went.via, front: after?.layout.front?.app ?? '', windows: windowsOn(after?.raw, target.number) };
   }
 
@@ -1010,6 +1049,7 @@ export function createComputerNav(deps: NavDeps) {
     }
     const began = deps.now();
     const back = await moveDesktop(computer, switchTo(start));
+    traceMain('scan', { desktops: out.length, ms: out.map((d) => d.ms ?? null), back: back.ok === true, back_ms: deps.now() - began });
     return { desktops: out, back: back.ok === true, back_ms: deps.now() - began };
   }
 
@@ -1018,7 +1058,9 @@ export function createComputerNav(deps: NavDeps) {
      the person was last): there, raised and in front. {went: false} when
      the one meant is on this desktop (or minimised): the usual read or
      bring-up goes on as before. */
-  async function goToWindow(name: string, words: string): Promise<Record<string, unknown>> {
+  // The window a bring-up raised last: where the person is looking, for the reads that follow.
+  let shown: { app: string; id: number } | null = null;
+  async function goToWindow(name: string, words: string, { raise = false }: { raise?: boolean } = {}): Promise<Record<string, unknown>> {
     if (!deps.supported()) return notHere;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
@@ -1032,11 +1074,25 @@ export function createComputerNav(deps: NavDeps) {
     const recent = deps.focus?.all().reverse().find((p) => namesSameApp(found.app.name, p.app, found.app.bundle))?.window ?? '';
     const index = Number(/\bdesktop\s+(\d)\b/i.exec(words)?.[1] || 0);
     const named = index ? desktopTarget(seen.raw, { index }) : null;
+    // The person is looking at the app (in front, or the window the call just brought up): a read
+    // stays on it (owner retest: "go to my browser, then I give instructions"), unless the words name a desktop.
+    const front = seen.layout.front;
+    const looking = (front && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle))
+      || (shown && namesSameApp(found.app.name, shown.app, '') && windows.some((w) => w.id === shown?.id && w.desktop === current));
     const target = pickWindow(windows, { words, recent, current, desktop: named?.number ?? null });
-    if (!target || target.desktop === null || target.desktop === current) return { went: false };
+    // …and a bring-up of the app in front changes nothing, unless the words name another window.
+    const saysWindow = !!target && plainTitleWords(target.title).some((w) => new RegExp(`\\b${w}\\b`, 'i').test(words));
+    if (looking && !index && !saysWindow && !/\b(?:other|another|next|previous)\s+desktop\b/i.test(words)) return { went: false, looking: true };
+    // A read goes only to another desktop's window. A bring-up (`raise`) also raises one on this
+    // desktop that isn't the topmost window: the app's other window, or the app behind another.
+    const top = (seen.raw.everywhere ?? []).find((w) => w.on_screen && !w.own);
+    const here = target?.desktop === current;
+    if (!target || target.desktop === null || (here && (!raise || top?.id === target.id))) return { went: false };
     const there = (seen.raw.desktops?.list ?? []).find((d) => d.number === target.desktop) as HelperDesktop;
     deps.focus?.note(await placeNow(computer));
     const went = await moveDesktop(computer, { op: 'window', id: target.id, title: target.title });
+    if (went.ok === true && raise) shown = { app: found.app.name, id: target.id };
+    traceMain('go_to_window', { app: found.app.name, window: target.title, window_id: target.id, raise, from: went.from ?? null, from_space: went.from_space ?? null, to: went.to ?? null, to_space: went.to_space ?? null, via: went.via ?? null, ok: went.ok === true, raised: went.raised ?? null, ms: went.ms ?? null, error: went.error ?? null });
     if (went.error === 'unsupported') return { went: false };
     if (went.ok !== true) return { error: `I couldn't bring up ${found.app.name} on ${desktopLabel(there, seen.raw)}.` };
     return { went: true, app: found.app.name, window: target.title, desktop: desktopLabel(there, seen.raw), from: went.from, from_space: went.from_space, to: went.to, ms: went.ms, via: went.via };
@@ -1074,8 +1130,8 @@ export function createComputerNav(deps: NavDeps) {
      capabilities, the app in front). Known fields only: numbers, flags,
      short words; never what anyone said or a window's title. */
   async function devLog(kind: unknown, value: unknown): Promise<{ ok: true } | { error: string }> {
-    if (!deps.recordDev) return { error: 'Recording is off.' };
     if (kind === 'text') return textLog(value);
+    if (!deps.recordDev) return { error: 'Recording is off.' };
     if (kind !== 'timing' && kind !== 'turn' && kind !== 'speech') return { error: 'There is no such log.' };
     const given = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     const row: Record<string, unknown> = { at: new Date(deps.now()).toISOString() };
@@ -1111,7 +1167,10 @@ export function createComputerNav(deps: NavDeps) {
      well as the recording folder): one row of what was said or heard, with
      its words, to voice-text.jsonl. Flat rows of strings, numbers, flags. */
   async function textLog(value: unknown): Promise<{ ok: true } | { error: string }> {
-    if (!deps.recordDev || !deps.recordText) return { error: 'Recording is off.' };
+    const given = value as { event?: unknown } | null;
+    if (given?.event === 'call_start') callFile = '';
+    await trace(value);
+    if (!deps.recordDev || !deps.recordText) return deps.callLog ? { ok: true } : { error: 'Recording is off.' };
     const row = devTextRow(value, deps.now());
     if (!row) return { error: 'There is no such log.' };
     try {
@@ -1121,6 +1180,22 @@ export function createComputerNav(deps: NavDeps) {
       return { error: "I couldn't write the log." };
     }
   }
+
+  /* Dev builds, always (owner retest: calls left no trace): one JSONL per
+     call under the home's memory/voice_calls, of what the call heard, said,
+     routed and did, and main's own moves (switches, raises, with Space ids
+     and timings). Typed values never (callLogRow). A log never breaks the call. */
+  let callFile = '';
+  async function trace(value: unknown): Promise<void> {
+    if (!deps.callLog) return;
+    try {
+      const row = callLogRow(value, deps.now());
+      if (!row) return;
+      if (!callFile) callFile = callLogFile(deps.now());
+      await deps.callLog(callFile, `${JSON.stringify(row)}\n`);
+    } catch { /* a log never breaks the call */ }
+  }
+  const traceMain = (event: string, fields: Record<string, unknown>) => { void trace({ event, source: 'main', ...fields }); };
 
   return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }

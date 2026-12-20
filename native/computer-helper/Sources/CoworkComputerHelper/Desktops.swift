@@ -181,9 +181,10 @@ enum Desktops {
         }
         let raised = raise(pid: w.pid, window: id, title: title.isEmpty ? w.title : title)
         app.activate(options: [])
-        let to = active().flatMap { a in map?.desktop(id: a)?.number }
+        let now = active()
+        let to = now.flatMap { a in map?.desktop(id: a)?.number }
         return ["ok": via != "none" && raised, "raised": raised, "via": via, "from": from?.number ?? NSNull(), "from_space": from?.id ?? NSNull(),
-                "to": to ?? NSNull(), "ms": ms()]
+                "to": to ?? NSNull(), "to_space": now ?? NSNull(), "ms": ms()]
     }
 
     /// AXRaise on the app's window with that number (else that title), waited

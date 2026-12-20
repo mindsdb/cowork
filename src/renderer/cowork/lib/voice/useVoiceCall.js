@@ -814,6 +814,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       mine = { peer, audio, listening, timing, attached: kind === 'preview', barge: createBargeIn() };
       // The call's one speaker: everything that can make it speak goes through it.
       mine.arbiter = createSpeechArbiter({ log: (e) => onSpeechLogRef.current?.(e), onSaid: (line) => onSaidRef.current?.(line) });
+      // Dev only: a new call, so its log starts a new file (main's memory/voice_calls).
+      onSpeechLogRef.current?.({ event: 'call_start', kind });
       // Dev only (a speech log is given): what it said and heard, with times, for the voice test harness.
       if (onSpeechLogRef.current) mine.transcript = createTranscriptLog({ emit: (row) => onSpeechLogRef.current?.(row) });
       call.current = mine;
