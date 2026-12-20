@@ -19,6 +19,7 @@ import { diagnostic } from '../shared/diagnostics';
 // Call after the server has booted so users aren't blocked. Disable with
 // COWORK_SERVER_DISABLE_AUTOUPDATE=1. Never throws.
 
+import type { RestartConfirmation } from '../shared/restart-confirmation';
 import { execFile } from 'child_process';
 import * as http from 'http';
 import * as https from 'https';
@@ -71,7 +72,10 @@ const PYPI_JSON_URL = `https://pypi.org/pypi/${PACKAGE_NAME}/json`;
 const PYPI_TIMEOUT_MS = 5000;
 const DISABLE_VAR = 'COWORK_SERVER_DISABLE_AUTOUPDATE';
 
+export type BeforeServerStop = () => Promise<RestartConfirmation | null>;
+
 export interface ServerUpdateResult {
+  confirmation?: RestartConfirmation;
   updated: boolean;
   previousVersion?: string;
   newVersion?: string;
@@ -585,7 +589,7 @@ export async function checkForServerUpdate(): Promise<ServerUpdateCheckResult> {
   }
 }
 
-export async function maybeUpdateServer(): Promise<ServerUpdateResult> {
+export async function maybeUpdateServer(beforeStop?: BeforeServerStop): Promise<ServerUpdateResult> {
   try {
     const disable = (process.env[DISABLE_VAR] || '').toLowerCase();
     if (disable === '1' || disable === 'true') {
@@ -600,9 +604,9 @@ export async function maybeUpdateServer(): Promise<ServerUpdateResult> {
     // Source-aware: a git install updates on git; otherwise PyPI.
     const coworkVcs = readVcsInfo('cowork_server');
     if (coworkVcs) {
-      return await _gitUpdate(uv, coworkVcs);
+      return await _gitUpdate(uv, coworkVcs, beforeStop);
     }
-    return await _pypiUpdate(uv);
+    return await _pypiUpdate(uv, beforeStop);
   } catch (err) {
     diagnostic("main.server-updater", "ERROR", "server_updater_unexpected_error", '[server-updater] unexpected error:', err);
     _notify?.({ phase: 'error', error: (err as Error).message });
@@ -664,7 +668,7 @@ function databaseRestoreFailed(...results: Array<MigrationRestoreResult | null |
 
 // ---- git channel ----------------------------------------------------------
 
-async function _gitUpdate(uv: string, coworkVcs: VcsInfo): Promise<ServerUpdateResult> {
+async function _gitUpdate(uv: string, coworkVcs: VcsInfo, beforeStop?: BeforeServerStop): Promise<ServerUpdateResult> {
   const coworkRef = getCoworkRef();
   const antonRef = getAntonRef();
   const antonVcs = readVcsInfo('anton_agent');
@@ -693,7 +697,11 @@ async function _gitUpdate(uv: string, coworkVcs: VcsInfo): Promise<ServerUpdateR
     const prevAnton = antonVcs?.commit;
 
     const wasRunning = isServerRunning();
-    if (wasRunning) await stopServer();
+    if (wasRunning) {
+      const confirmation = await beforeStop?.();
+      if (confirmation) return { updated: false, confirmation };
+      await stopServer();
+    }
 
     _notify?.({ phase: 'downloading', to: (coworkRemote || prevCowork).slice(0, 7) }); // sidecar goes down (ENG-749)
     const upgrade = await installGit(uv, coworkRemote || prevCowork, antonVcs ? antonRemote || prevAnton : antonRef);
@@ -747,7 +755,7 @@ async function _gitUpdate(uv: string, coworkVcs: VcsInfo): Promise<ServerUpdateR
 
 // ---- PyPI channel (release) ------------------------------------------------
 
-async function _pypiUpdate(uv: string): Promise<ServerUpdateResult> {
+async function _pypiUpdate(uv: string, beforeStop?: BeforeServerStop): Promise<ServerUpdateResult> {
   const [currentVersion, latestVersion] = await Promise.all([
     getInstalledVersion(uv),
     fetchLatestVersion(),
@@ -775,7 +783,11 @@ async function _pypiUpdate(uv: string): Promise<ServerUpdateResult> {
   diagnostic("main.server-updater", "INFO", "server_updater_update_available", `[server-updater] update available: ${from} → ${to}`);
   return withServerMaintenance(async () => {
     const wasRunning = isServerRunning();
-    if (wasRunning) await stopServer();
+    if (wasRunning) {
+      const confirmation = await beforeStop?.();
+      if (confirmation) return { updated: false, confirmation };
+      await stopServer();
+    }
 
     // The consumer installs this exact release and snapshots the existing
     // environment before replacement, so repair and rollback retain its pins.
