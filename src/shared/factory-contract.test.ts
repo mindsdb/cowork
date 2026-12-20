@@ -5402,12 +5402,12 @@ it.skipIf(!markerSidecar).each(['suggested-picks-and-auto.md', 'plan-approval-as
    through the sidecar's PostToolUse stop: its marker says so, so a sidecar
    without the change reads as one this build is not written against
    (factoryVersion.js). */
-/* A to-do the coordinator added carries added_by in its snapshot origin,
+/* A work item the coordinator added carries added_by in its snapshot origin,
    which cowork-server's test_factory_contract pins as ("coordinator",). A
    capture's origin can't name it, since the sidecar refuses it there. */
 it('reads the coordinator mark on a snapshot origin and never sends it in a capture', () => {
   expect(WORK_ITEM_ORIGIN_ADDED_BY).toEqual(['coordinator']);
-  expect(FACTORY_API_MARKERS).toContain('coordinator-creates-todo');
+  expect(FACTORY_API_MARKERS).toContain('coordinator-creates-work-item');
   expectTypeOf<SnapshotWorkItemOrigin['added_by']>().toEqualTypeOf<'coordinator' | undefined>();
   expectTypeOf<WorkItemOrigin>().not.toHaveProperty('added_by');
 });

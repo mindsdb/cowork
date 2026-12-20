@@ -252,8 +252,7 @@ function useOriginPage(pageId: string | null): PageDetail | null {
    Sat, Dec 12" with no origin; "Captured from Login flake, line 42, Dec 5",
    which opens the page at that line; "Captured from build-12's chat, today,
    9:02 PM", which opens the agent's tab; or "Captured from github.com, Dec
-   5", which opens the address in the browser. A to-do the coordinator added
-   says "Added by Coordinator, today, 9:02 PM". */
+   5", which opens the address in the browser. */
 function TodoSource({ item, agents, onOpenPage, onOpenAgent }: {
   item: WorkItemWithoutRepositories;
   agents: readonly InboxAgent[];
@@ -265,16 +264,6 @@ function TodoSource({ item, agents, onOpenPage, onOpenAgent }: {
   const { origin } = item;
   const page = useOriginPage(origin?.page_id ?? null);
   const day = dayLabel(item.created_at, now, i18n.language);
-  if (origin?.added_by === 'coordinator') {
-    /* "Added by Coordinator from ENG-5784, today", with the ticket the
-       coordinator gave as the to-do's source linked to it. */
-    const coordinator = t('agents.coordinator');
-    const source = item.sources[0];
-    return source
-      ? slotted(t('todoPage.source.coordinatorFrom', { coordinator, source: SOURCE_SLOT, day }),
-        <SafeCodeExternalLink value={source.url} className="factory-todo__link">{source.ref}</SafeCodeExternalLink>)
-      : t('todoPage.source.coordinator', { coordinator, day });
-  }
   if (origin?.page_id) {
     const line = origin.line;
     const name = page && onOpenPage

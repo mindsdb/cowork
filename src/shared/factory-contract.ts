@@ -4622,7 +4622,7 @@ export interface WorkItemOrigin {
 }
 
 /* Mirrored as Origin.added_by in cowork-server's cowork/factory/work_item_contracts.py.
-   A to-do the project's coordinator added with work_item_create carries
+   A work item the project's coordinator added with work_item_create carries
    `added_by: 'coordinator'` in its snapshot origin; the sidecar leaves the
    field out otherwise, and refuses a capture that sends it, so the window
    only reads it. */

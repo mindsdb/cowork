@@ -671,8 +671,6 @@
       "from": "采集自 {source}，{day}",
       "fromLine": "采集自 {source} 第 {line} 行，{day}",
       "chat": "采集自 {source} 的聊天，{day}",
-      "coordinator": "由 {coordinator} 添加，{day}",
-      "coordinatorFrom": "由 {coordinator} 从 {source} 添加，{day}",
       "aPage": "资料库页面",
       "anAgent": "智能体"
     },

@@ -143,17 +143,18 @@ describe('the Work items list', () => {
     expect(within(row('D to-do')).getByText('To-do')).toHaveClass('factory-chip');
   });
 
-  it("gives the coordinator's to-do a Coordinator chip after its To-do chip, and a captured to-do none", () => {
+  it("gives the coordinator's work item a Coordinator chip after its step chip, and every other row none", () => {
     render(<List edit={data => {
-      const todo = data.work_items.findIndex(item => item.title === 'D to-do');
-      data.work_items[todo] = { ...data.work_items[todo], item_type: 'todo', origin: { page_id: null, session_id: 'coord-1', url: null, line: null, added_by: 'coordinator' as const } };
-      data.work_items.push(workItem(9, { item_type: 'todo', state: 'draft', title: 'E captured', flow_step: null, agent_step: null, work_kind: null }));
+      const asks = data.work_items.findIndex(item => item.title === 'A asks');
+      data.work_items[asks] = { ...data.work_items[asks], origin: { page_id: null, session_id: 'coord-1', url: null, line: null, added_by: 'coordinator' as const } };
     }} />);
-    const chips = within(row('D to-do')).getAllByText(/^(To-do|Coordinator)$/);
-    expect(chips.map(chip => chip.textContent)).toEqual(['To-do', 'Coordinator']);
-    expect(chips[1]).toHaveClass('factory-chip');
-    expect(chips[1]).toHaveAttribute('title', 'Added by Coordinator');
-    expect(within(row('E captured')).queryByText('Coordinator')).toBeNull();
+    const chip = within(row('A asks')).getByText('Coordinator');
+    expect(chip).toHaveClass('factory-chip');
+    expect(chip).toHaveAttribute('title', 'Added by Coordinator');
+    const step = row('A asks').querySelector('.factory-work-step');
+    expect(step).not.toBeNull();
+    expect(step!.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const title of ['B runs', 'D to-do']) expect(within(row(title)).queryByText('Coordinator')).toBeNull();
   });
 
   it('marks a New row after its title with the dot, its line and the accent edge, and leaves the others plain', () => {

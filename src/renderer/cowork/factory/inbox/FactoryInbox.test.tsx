@@ -2743,19 +2743,19 @@ describe("a to-do's page", () => {
     expect(main.queryByRole('button', { name: 'Start work' })).toBeNull();
   });
 
-  it("marks the coordinator's to-do with the compass in its side bar row and Added by Coordinator on its page", async () => {
+  it("marks the coordinator's work item with the compass before its side bar row's time, and no other row", async () => {
     state = fourGroups();
-    const todo = state.work_items.findIndex(item => item.title === 'D to-do');
-    state.work_items[todo] = { ...state.work_items[todo], item_type: 'todo', state: 'draft', origin: { page_id: null, session_id: 'coord-1', url: null, line: null, added_by: 'coordinator' as const } };
+    const asks = state.work_items.findIndex(item => item.title === 'A asks');
+    state.work_items[asks] = { ...state.work_items[asks], origin: { page_id: null, session_id: 'coord-1', url: null, line: null, added_by: 'coordinator' as const } };
     render(<Window />);
     await openStream();
-    const sideRow = within(group('To-dos')).getByRole('button', { name: /D to-do/ });
+    const sideRow = within(group('Needs you')).getByRole('button', { name: /A asks/ });
     const mark = within(sideRow).getByRole('img', { name: 'Added by Coordinator' });
     expect(mark).toHaveAttribute('title', 'Added by Coordinator');
-    expect(mark.parentElement).toHaveTextContent(/^added /);
-    await userEvent.click(sideRow);
-    const main = within(screen.getByRole('main'));
-    expect(await main.findByText(/^Added by Coordinator, /)).toBeInTheDocument();
+    // The compass leads the row's time, which follows it in the same span.
+    expect(mark.parentElement!.lastElementChild).not.toBe(mark);
+    expect(mark.parentElement).toHaveClass('ml-auto');
+    expect(within(group('In progress')).queryByRole('img', { name: 'Added by Coordinator' })).toBeNull();
   });
 
   it('keeps a to-do opened from its row on its to-do page when the Inbox drops it, and says it isn’t in the Inbox', async () => {

@@ -671,8 +671,6 @@
       "from": "Acquisito da {source}, {day}",
       "fromLine": "Acquisito da {source}, riga {line}, {day}",
       "chat": "Acquisito dalla chat di {source}, {day}",
-      "coordinator": "Aggiunto da {coordinator}, {day}",
-      "coordinatorFrom": "Aggiunto da {coordinator} a partire da {source}, {day}",
       "aPage": "una pagina della libreria",
       "anAgent": "un agente"
     },

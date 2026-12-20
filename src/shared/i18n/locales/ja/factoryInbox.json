@@ -671,8 +671,6 @@
       "from": "{source} から取得、{day}",
       "fromLine": "{source} の {line} 行目から取得、{day}",
       "chat": "{source} のチャットから取得、{day}",
-      "coordinator": "{coordinator} が追加、{day}",
-      "coordinatorFrom": "{coordinator} が {source} から追加、{day}",
       "aPage": "ライブラリのページ",
       "anAgent": "エージェント"
     },

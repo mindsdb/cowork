@@ -638,26 +638,6 @@ describe("a to-do's source line", () => {
     expect(within(source()).queryByRole('button')).toBeNull();
   });
 
-  it('says Added by Coordinator for a to-do the coordinator added, with no link', () => {
-    sidecar();
-    render(<Page state={withTodo({ origin: { page_id: null, session_id: 'coord-1', url: null, line: null, added_by: 'coordinator' as const } })} />);
-    const line = within(page()).getByText(/^Added by /);
-    expect(line).toHaveTextContent('Added by Coordinator, Tue, Dec 1');
-    expect(within(line).queryByRole('button')).toBeNull();
-    expect(within(page()).queryByText(/^Captured /)).toBeNull();
-  });
-
-  it('names the ticket the coordinator gave as the to-do\'s source, linked to it', () => {
-    sidecar();
-    render(<Page state={withTodo({
-      origin: { page_id: null, session_id: 'coord-1', url: null, line: null, added_by: 'coordinator' as const },
-      sources: [{ provider: 'linear', ref: 'ENG-5784', url: 'https://linear.app/mindsdb/issue/ENG-5784' }],
-    })} />);
-    const line = within(page()).getByText(/^Added by /);
-    expect(line).toHaveTextContent('Added by Coordinator from ENG-5784, Tue, Dec 1');
-    expect(within(line).getByRole('link', { name: 'ENG-5784' })).toHaveAttribute('href', 'https://linear.app/mindsdb/issue/ENG-5784');
-  });
-
   it("names a web address by its host, linked to the address", () => {
     sidecar();
     render(<Page state={withTodo({ origin: { page_id: null, session_id: null, url: 'https://github.com/o/r/issues/7', line: null } })} />);

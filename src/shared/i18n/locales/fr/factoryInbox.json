@@ -671,8 +671,6 @@
       "from": "Capturé depuis {source}, {day}",
       "fromLine": "Capturé depuis {source}, ligne {line}, {day}",
       "chat": "Capturé depuis le chat de {source}, {day}",
-      "coordinator": "Ajouté par {coordinator}, {day}",
-      "coordinatorFrom": "Ajouté par {coordinator} depuis {source}, {day}",
       "aPage": "une page de la bibliothèque",
       "anAgent": "un agent"
     },

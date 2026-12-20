@@ -91,9 +91,9 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    the "To-do added" toast.
    The project's coordinator's boards: &suggested on R10-Todo
    gives the deploy key's to-do coord-auth's suggestion of Ops and Lean;
-   &added=coordinator on R10-Todo or R10-All makes the deploy key's to-do one
-   the coordinator added with work_item_create at 9:02 PM on the boards' day,
-   from the Linear issue NW-142, so its rows and page carry the coordinator's mark;
+   &added=coordinator on R10-All makes "Add retry to the sync job" a work item
+   the coordinator added with work_item_create, so its rows carry the
+   coordinator's mark;
    &coordinator=asks on R11-Capture has coord-auth running, so Capture says
    Add also asks it, &coordinator=queues has it a Codex tab Cowork watches
    at telemetry, and &coordinator=none has none running (add ?hosted to each); ?startbox&suggested=a opens the Start box on a
@@ -284,9 +284,8 @@ if (params.has('suggested') && todoBoard) {
   plain.work_items = plain.work_items.map(item => (item.id === deployKeyTodo.id
     ? { ...item, suggestion: suggestionOf({ work_kind: 'ops', depth: 'lean', reason: 'One key to rotate and one CI secret to update.' }) } : item));
 }
-if (params.get('added') === 'coordinator' && (board === 'R10-Todo' || board === 'R10-All')) {
-  plain.work_items = plain.work_items.map(item => (item.id === deployKeyTodo.id ? { ...item, created_at: new Date(2026, 11, 12, 21, 2).toISOString(),
-    sources: [{ provider: 'linear' as const, ref: 'NW-142', url: 'https://linear.app/northwind/issue/NW-142' }],
+if (params.get('added') === 'coordinator' && board === 'R10-All') {
+  plain.work_items = plain.work_items.map(item => (item.title === 'Add retry to the sync job' ? { ...item,
     origin: { page_id: null, session_id: COORDINATOR_SESSION, url: null, line: null, added_by: 'coordinator' as const } } : item));
 }
 if (suggestedCase === 'a' || suggestedCase === 'b') {

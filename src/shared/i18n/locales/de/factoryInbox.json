@@ -671,8 +671,6 @@
       "from": "Erfasst aus {source}, {day}",
       "fromLine": "Erfasst aus {source}, Zeile {line}, {day}",
       "chat": "Erfasst aus dem Chat von {source}, {day}",
-      "coordinator": "Von {coordinator} hinzugefügt, {day}",
-      "coordinatorFrom": "Von {coordinator} aus {source} hinzugefügt, {day}",
       "aPage": "einer Bibliotheksseite",
       "anAgent": "einem Agenten"
     },

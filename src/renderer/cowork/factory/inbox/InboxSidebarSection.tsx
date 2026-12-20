@@ -111,9 +111,9 @@ function Row({ entry, now, selection, onOpen, onOpenItem, splitMenu, keys }: {
         <span className="factory-sidebar__item-line flex h-[18px] min-w-0 items-center gap-2 pl-[15px] text-[11.5px] leading-[18px] text-ink-3">
           {newLine ? <NewLineText text={newLine} />
             : retained ? <span>{stateLabel(t, entry, now, i18n.language)}</span> : <ProgressLine entry={entry} wait={wait} />}
-          {time && <span className="ml-auto shrink-0 whitespace-nowrap">
-            {'kind' in time ? <PartTime kind={time.kind} value={time.value} title={time.title} /> : <span className="factory-time inline-flex items-center gap-[5px]" title={time.title}>
-              {addedByCoordinator(entry.item) && <CoordinatorTimeMark />}{time.words}</span>}
+          {time && <span className="ml-auto inline-flex shrink-0 items-center gap-[5px] whitespace-nowrap">
+            {addedByCoordinator(entry.item) && <CoordinatorTimeMark />}
+            {'kind' in time ? <PartTime kind={time.kind} value={time.value} title={time.title} /> : <span className="factory-time" title={time.title}>{time.words}</span>}
           </span>}
         </span>
       </span>
