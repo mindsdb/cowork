@@ -66,7 +66,7 @@
 // - `record` (dev only) gets each step in the evals/voice_agent step-set form.
 
 import { ASK_BEFORE_DEFAULTS, asksBefore } from '../../../../shared/voice-risky-actions';
-import { FINISHED, compactState } from './taskState';
+import { FINISHED, MAX_INPUTS, compactState, taskInputs } from './taskState';
 import { stuckQuestion, stuckReason } from './stuck';
 import { arrived, jumpFor, stillOpen, switcherField } from './quickSwitch';
 
@@ -78,6 +78,8 @@ const TABLE_CALLS = new Set(['click', 'type', 'press_key', 'scroll']);
 /** A look slower than this says so, once a task. */
 export const LOOK_CLOSER_MS = 2_000;
 export const LOOK_CLOSER = 'Let me look more closely.';
+/** What the person hears when the server refused a step state this app built wrong (bad_state). */
+export const CLIENT_SLIP = 'Something went wrong on my side, so I stopped. Please try again.';
 // Why it is stuck, in the consult's words.
 const STUCK_WHY = {
   unsure: 'the step model had no confident step, twice in a row',
@@ -143,15 +145,9 @@ export function readLines(observe, { most = READ_FIRST_LINES, chars = READ_FIRST
   return [...terminal, ...rest].map((l) => l.text);
 }
 
-/** POST /voice/extract's found values as a task's inputs: names as parseInputs keeps them, text values only. */
+/** POST /voice/extract's found values as a task's inputs (taskInputs: clean names, text values only). */
 export function foundInputs(found) {
-  const inputs = {};
-  Object.entries(found && typeof found === 'object' ? found : {}).slice(0, 20).forEach(([key, value]) => {
-    const name = String(key).trim().replace(/[^\w-]/g, '_').slice(0, 40);
-    const text = typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, 500) : '';
-    if (name && text) inputs[name] = text;
-  });
-  return inputs;
+  return taskInputs(found);
 }
 
 /** The one short question for the values a read didn't find, and the input its answer is. */
@@ -216,8 +212,8 @@ export function confirmQuestion(label, inputs = {}, app = '') {
   return app ? `${verb} in ${app}?` : `${verb}?`;
 }
 
-// The most of each the server takes in a voice_step state.
-export const MAX_INPUTS = 8;
+// The most of each the server takes in a voice_step state (inputs: taskState's MAX_INPUTS).
+export { MAX_INPUTS };
 export const MAX_LAST_STEPS = 9;
 
 // A browser whose tabs main lists and switches (browser-tabs.ts TAB_BROWSERS).
@@ -518,7 +514,7 @@ export async function runComputerTask(task, {
     const unavailable = !answer || answer.note === 'unavailable';
     const missing = (Array.isArray(answer?.missing) ? answer.missing : []).map(String).filter((m) => m && !(m in found));
     log?.({ read_first: named.name, lines: lines.length, found: Object.keys(found).length, missing: missing.length, unavailable });
-    task.update((s) => ({ found, objective: { ...s.objective, inputs: { ...s.objective.inputs, ...found } } }));
+    task.update((s) => ({ found, objective: { ...s.objective, inputs: taskInputs({ ...s.objective.inputs, ...found }) } }));
     // Only the names of what it found: the values are the person's.
     task.addStep({ action: 'read', target_label: named.name, result: Object.keys(found).length ? `found ${Object.keys(found).join(', ')}` : 'found nothing' });
     if (!missing.length && !(unavailable && !Object.keys(found).length)) return true;
@@ -806,6 +802,13 @@ export async function runComputerTask(task, {
       if (moved()) { log?.({ step: i + 1, moved: 'decision dropped' }); continue; }
       // A server from before the step loop (no /decide): say so plainly.
       if (err?.status === 404 || err?.status === 405) return task.finish('failed', "This server can't run steps on the computer yet.");
+      // A step state the server refused (400 bad_state) is this app's bug,
+      // never the person's: logged loudly, and said plainly without its schema words.
+      if (err?.status === 400 && err?.code === 'bad_state') {
+        console.error('[computer-nav] the server refused a step state (client bug):', err.message);
+        log?.({ step: i + 1, error: 'bad_state', message: String(err.message || '').slice(0, 300) });
+        return task.finish('failed', CLIENT_SLIP);
+      }
       return task.finish('failed', `The decision failed (${err?.message || 'no answer'}).`);
     } finally {
       unwatch();

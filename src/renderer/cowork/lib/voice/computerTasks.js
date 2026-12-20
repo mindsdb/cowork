@@ -281,11 +281,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     const prior = task && isActive(task) ? running : null;
     if (task && isActive(task)) task.stop('Replaced by a new request.');
     release();
-    const values = {};
-    Object.entries(inputs && typeof inputs === 'object' ? inputs : {}).forEach(([k, v]) => {
-      if (typeof v === 'string' || typeof v === 'number') values[k] = String(v);
-    });
-    const current = createTaskState({ text, inputs: values, app, readFirst });
+    const current = createTaskState({ text, inputs, app, readFirst });
     task = current;
     narrator = createNarrator({ send: (content, item) => tell(content, item) });
     const seen = narrator;

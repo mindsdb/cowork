@@ -21,7 +21,7 @@
 // here: GPT-Live's own delegation to the operator handles what needs action. Only a task that is still going is routed: with
 // none, the operator starts one (operate_computer).
 
-import { FINISHED, beyondObjective, compactState } from './taskState';
+import { FINISHED, beyondObjective, compactState, inputName } from './taskState';
 
 export const RECENT_UTTERANCES = 4;
 
@@ -41,7 +41,7 @@ export function parseInputs(text) {
   String(text || '').split(';').forEach((pair) => {
     const at = pair.indexOf('=');
     if (at <= 0) return;
-    const name = pair.slice(0, at).trim().replace(/[^\w-]/g, '_').slice(0, 40);
+    const name = inputName(pair.slice(0, at));
     const value = pair.slice(at + 1).trim();
     if (name && value) inputs[name] = value.slice(0, 500);
   });

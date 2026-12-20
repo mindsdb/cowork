@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  APP_POLL_MS, APP_READY_MS, CONFIRM_TIMEOUT_S, LOOK_CLOSER, LOOK_CLOSER_MS, MAX_NONE, MAX_STEPS, READS, RESCUES, STEP_FORMAT, TAB_BROWSER, confirmQuestion, confirmStep, foundInputs, itemFor, missingQuestion, needsConfirmation,
+  APP_POLL_MS, APP_READY_MS, CLIENT_SLIP, CONFIRM_TIMEOUT_S, LOOK_CLOSER, LOOK_CLOSER_MS, MAX_NONE, MAX_STEPS, READS, RESCUES, STEP_FORMAT, TAB_BROWSER, confirmQuestion, confirmStep, foundInputs, itemFor, missingQuestion, needsConfirmation,
   leavesFieldsEmpty, objectiveNames, readLines, readsAgain, readResult, readText, recordedObserve, runComputerTask, stepState, stepTabs, stuckContext, tabAsked, withText,
 } from './computerNav';
 import { createTaskState } from './taskState';
@@ -714,6 +714,18 @@ describe('the stuck ladder (ENG-5770)', () => {
     const decide = vi.fn(async () => { throw Object.assign(new Error('Not Found'), { status: 404 }); });
     const final = await runComputerTask(task(), { nav: fakeNav(), decide, frames: false });
     expect(final).toMatchObject({ status: 'failed', note: "This server can't run steps on the computer yet." });
+  });
+
+  it('a refused step state (400 bad_state) is logged loudly, never said as the schema error', async () => {
+    const refused = Object.assign(new Error('state.inputs are distinct names: letters, digits, _ or -'), { status: 400, code: 'bad_state' });
+    const log = vi.fn();
+    const shout = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const final = await runComputerTask(task(), { nav: fakeNav(), decide: vi.fn(async () => { throw refused; }), log, frames: false });
+    expect(final).toMatchObject({ status: 'failed', note: CLIENT_SLIP });
+    expect(final.note).not.toMatch(/decision failed|state\.inputs/);
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ error: 'bad_state' }));
+    expect(shout).toHaveBeenCalled();
+    shout.mockRestore();
   });
 });
 

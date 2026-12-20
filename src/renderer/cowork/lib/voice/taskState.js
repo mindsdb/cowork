@@ -54,12 +54,37 @@ export function beyondObjective(help, objective) {
   return String(help).trim();
 }
 
+// The most inputs a task keeps: the most a voice_step state takes.
+export const MAX_INPUTS = 8;
+
+/** An input's name as the server takes it: letters, digits, _ or -, at most 40 ("log.file" is log_file). */
+export function inputName(key) {
+  return String(key ?? '').trim().replace(/[^\w-]/g, '_').slice(0, 40);
+}
+
+/**
+ * Inputs as a task keeps them, wherever they come from (GPT-Live's
+ * operate_computer, a rewrite, a read, an answer): text values under
+ * distinct names (inputName), at most MAX_INPUTS. Names that clean to the
+ * same one keep the later value.
+ */
+export function taskInputs(inputs) {
+  const kept = {};
+  Object.entries(inputs && typeof inputs === 'object' ? inputs : {}).forEach(([key, value]) => {
+    const name = inputName(key);
+    const text = typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, 500) : '';
+    if (!name || !text || (!(name in kept) && Object.keys(kept).length >= MAX_INPUTS)) return;
+    kept[name] = text;
+  });
+  return kept;
+}
+
 export function createTaskState({ text, inputs = {}, app = '', readFirst = null, now = Date.now } = {}) {
   seq += 1;
   let state = {
     id: `ct_${now().toString(36)}_${seq}`,
     objective: {
-      text: String(text || '').trim(), version: 1, inputs: { ...inputs }, app: String(app || ''),
+      text: String(text || '').trim(), version: 1, inputs: taskInputs(inputs), app: String(app || ''),
       ...(readFirst?.app ? { read_first: { app: String(readFirst.app), what: String(readFirst.what || '') } } : {}),
     },
     status: 'running',
@@ -112,7 +137,7 @@ export function createTaskState({ text, inputs = {}, app = '', readFirst = null,
         objective: {
           ...s.objective,
           text: append ? `${s.objective.text} ${String(text || '').trim()}`.trim() : String(text || '').trim() || s.objective.text,
-          inputs: inputs ? { ...s.objective.inputs, ...inputs } : s.objective.inputs,
+          inputs: inputs ? taskInputs({ ...s.objective.inputs, ...inputs }) : s.objective.inputs,
           ...(app ? { app: String(app) } : {}),
           // A rewrite the person asked for: a task that read its values first reads again (computerNav).
           ...(reread ? { reread: s.objective.version + 1 } : {}),

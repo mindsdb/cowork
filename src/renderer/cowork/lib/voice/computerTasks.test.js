@@ -643,3 +643,16 @@ describe('a switch said plainly with no task going (ENG-5770 overnight: idle swi
     expect(fronts(nav)).toEqual(['Google Chrome']);
   });
 });
+
+describe('GPT-Live inputs (ENG-5822 owner retest: 400 bad_state)', () => {
+  it('names with a space or a dot reach /voice/decide as valid names', async () => {
+    const decide = vi.fn().mockResolvedValue(call('done'));
+    const { tasks } = setup(decide);
+    tasks.operate({ goal: 'tail the log in the terminal', inputs: { 'terminal session': 'x', 'log.file': 'y' } });
+    await vi.waitFor(() => expect(decide.mock.calls.some(([r]) => r.purpose === 'voice_step')).toBe(true));
+    const [step] = decide.mock.calls.find(([r]) => r.purpose === 'voice_step');
+    expect(step.state.inputs).toEqual(['terminal_session', 'log_file']);
+    expect(step.state.inputs.every((n) => /^[A-Za-z0-9_-]{1,40}$/.test(n))).toBe(true);
+    tasks.stop();
+  });
+});
