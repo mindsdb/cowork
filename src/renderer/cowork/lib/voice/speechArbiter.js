@@ -31,6 +31,13 @@
 //    they answer or QUESTION_HOLD_MS pass.
 // 6. Speaking is what the person hears: the agent's audio (`audible`), and,
 //    where it can't be measured, its transcript.
+// 7. One thing said once (ENG-5770 overnight): what was heard in the last
+//    REPEAT_MS, GPT-Live's own lines included (its transcript, per response),
+//    is the measure. An item whose words are as good as one of them (token
+//    Jaccard SIMILAR or more) drops; an acknowledgement ("On it.", "Okay.")
+//    drops when one was heard in the last ACK_MS; an item's `event` (a task's
+//    result, its question) is said once. `said()` is the recently heard ring,
+//    for "what did you just say?"; `onSaid(line)` gets each line heard.
 
 export const P1 = 1;
 export const P2 = 2;
@@ -49,10 +56,34 @@ export const START_WAIT_MS = 4_000;
 export const TRANSCRIPT_SPEAKING_MS = 700;
 // The person's speech this recent holds a start.
 export const PERSON_HOLD_MS = 700;
+// Words this alike (token Jaccard over the words that carry meaning) are the same thing said again.
+export const SIMILAR = 0.6;
+// An acknowledgement heard this recently is enough: another one drops.
+export const ACK_MS = 8_000;
+// The recently heard lines kept, at most.
+export const SAID_RING = 12;
 const PUMP_MS = 100;
 
 const SENTENCE_END = /[.?!…]["'”’)\]]*\s*$/;
 const norm = (text) => String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// Words that carry no meaning of their own, left out of the likeness.
+const FILLER_WORDS = new Set('a an the i im i\'m it its it\'s is are was were be been to of in on for and or so that this with you your me my we us our now just okay ok sure alright yes yeah right all let lets let\'s will ll ve s t do did'.split(' '));
+const meaning = (text) => new Set(norm(text).split(' ').filter((w) => w && !FILLER_WORDS.has(w)));
+// A line that only acknowledges: "On it.", "Okay.", "Sure, one moment.", "Let me look into that."
+const ACK = /^(?:(?:ok(?:ay)?|sure|alright|all right|got it|on it|yes|yeah|right|one (?:moment|sec(?:ond)?)|just a (?:moment|sec(?:ond)?)|let me (?:look into|check|see|do) (?:that|it|this)|i'?ll (?:do|check|look into) (?:that|it)|working on it|will do|done)[\s,.!-]*)+$/i;
+
+/** Token Jaccard of two lines over their meaningful words; 1 when both are only filler words and equal. */
+export function likeness(a, b) {
+  const x = meaning(a);
+  const y = meaning(b);
+  if (!x.size || !y.size) return norm(a) === norm(b) && norm(a) ? 1 : 0;
+  let both = 0;
+  x.forEach((w) => { if (y.has(w)) both += 1; });
+  return both / (x.size + y.size - both);
+}
+
+/** Whether a line only acknowledges ("On it.", "Okay.", "Let me look into that."). */
+export const isAck = (text) => ACK.test(String(text || '').trim());
 
 /** The bridge a P1 starts with when it cuts what was playing. */
 export const BRIDGES = { change: 'Change of plan:', update: 'Quick update:', correction: 'Actually,' };
@@ -62,10 +93,11 @@ export const BRIDGES = { change: 'Change of plan:', update: 'Quick update:', cor
  * (dev). Returns the arbiter: `submit(item)`, and the signals it decides on.
  *
  * An item: `{ source, priority, content, send(content) => bool, key?, stale?() => bool,
- * question?, said?, bridge?, silent? }` (`silent`: it makes nothing play). `content(bridge)` may be a function; `bridge` is a
+ * question?, said?, bridge?, silent?, event?, ack? }` (`silent`: it makes nothing play; `event`: said once; `ack`: a line
+ * that only says it is under way, dropped after a short line was just heard). `content(bridge)` may be a function; `bridge` is a
  * BRIDGES name for a P1; `said` is the words to check for a repeat.
  */
-export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = null } = {}) {
+export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = null, onSaid = null } = {}) {
   let queue = [];
   // What is speaking: { source, priority, text, sentAt, started }.
   let current = null;
@@ -77,6 +109,10 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
   let questionAt = -Infinity;
   let lastProgressAt = -Infinity;
   let recent = []; // { said, at }
+  // What was heard: GPT-Live's words per response, whoever prompted them. { text, at }
+  let heard = [];
+  // Events said, and when: a task's end once ever (`…:end`), anything else once in REPEAT_MS.
+  const events = new Map();
   let timer = null;
 
   const note = (event) => { try { log?.(event); } catch { /* a log never breaks the call */ } };
@@ -104,6 +140,24 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     if (!said) return false;
     return recent.some((r) => r.said === said && now() - r.at < REPEAT_MS);
   };
+  const lately = (ms) => heard.filter((h) => now() - h.at < ms);
+  // Why an item is the same thing said again, or '' when it isn't.
+  const sameAgain = (item) => {
+    const at = item.event ? events.get(item.event) : undefined;
+    if (at !== undefined && (item.event.endsWith(':end') || now() - at < REPEAT_MS)) return 'said already';
+    const said = String(item.said || '').trim();
+    if (!said) return '';
+    if ((item.ack || isAck(said)) && lately(ACK_MS).some((h) => isAck(h.text) || h.text.split(/\s+/).length <= 8)) return 'acknowledged';
+    if (lately(REPEAT_MS).some((h) => likeness(h.text, said) >= SIMILAR)) return 'similar';
+    return '';
+  };
+  // A line heard: it is what was said.
+  const hear = (text) => {
+    const line = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!line) return;
+    heard = [...heard.filter((h) => now() - h.at < REPEAT_MS), { text: line.slice(0, 600), at: now() }].slice(-SAID_RING);
+    try { onSaid?.(line.slice(0, 600)); } catch { /* the history is no reason to stop speaking */ }
+  };
 
   function start(item, { bridge = false } = {}) {
     const words = bridge && item.bridge ? BRIDGES[item.bridge] || '' : '';
@@ -115,6 +169,7 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     if (item.question) questionAt = now();
     if (item.priority === P3) lastProgressAt = now();
     if (item.said) recent = [...recent.filter((r) => now() - r.at < REPEAT_MS), { said: norm(item.said), at: now() }];
+    if (item.event) events.set(item.event, now());
     note({ event: 'speech_start', source: item.source, priority: item.priority, waited_ms: now() - item.at, ...(words ? { why: 'bridge' } : {}), ...about(item, content) });
   }
 
@@ -126,6 +181,8 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
       if (item.priority === P3 && t - item.at > EXPIRE_MS) { drop(item, 'expired'); return false; }
       if (item.priority === P3 && p1Waiting) { drop(item, 'superseded'); return false; }
       if (item.priority !== P4 && repeated(item)) { drop(item, 'repeat'); return false; }
+      const again = item.priority !== P4 && !item.silent ? sameAgain(item) : '';
+      if (again) { drop(item, again); return false; }
       return true;
     });
   }
@@ -186,6 +243,7 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
 
   function ended() {
     if (current?.started) lastEndAt = now();
+    if (current?.words) hear(current.words);
     current = null;
   }
 
@@ -214,6 +272,7 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
       if (!current) current = { source: 'gpt-live', priority: P2, text: '', sentAt: now(), started: true };
       current.started = true;
       current.text = `${current.text}${delta}`.slice(-200);
+      current.words = `${current.words || ''}${delta}`.slice(-600);
       // Where this delta ends in the audio (output_transcript's end_ms), when it says.
       current.endMs = SENTENCE_END.test(current.text) && typeof timing.end_ms === 'number' ? timing.end_ms : null;
     },
@@ -238,6 +297,8 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
       const t = now();
       if (current?.started && speaking() && t - personAt > PERSON_HOLD_MS) {
         note({ event: 'speech_cut', source: current.source, priority: current.priority, by: 'person', why: 'barge-in' });
+        // What they heard of it, before they spoke over it.
+        if (current.words) { hear(current.words); current.words = ''; }
       }
       personAt = t;
       // They answered: the question no longer holds progress.
@@ -250,6 +311,8 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     },
     /** Whether something is speaking, or about to. */
     busy,
+    /** What was heard lately, oldest first: { text, at }. */
+    said: () => heard.filter((h) => now() - h.at < REPEAT_MS).map((h) => ({ ...h })),
     /** What waits, for tests and the dev log. */
     pending: () => queue.map((i) => ({ source: i.source, priority: i.priority })),
     stop() {

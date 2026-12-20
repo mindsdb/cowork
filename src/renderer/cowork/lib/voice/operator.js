@@ -62,6 +62,8 @@ export async function runOperator({
     history.push(...exchange.map(withoutImages), { role: 'assistant', content: said });
     return said;
   };
+  // A computer task started in this exchange: its narrator says how it went, so an empty answer stays empty.
+  let narrated = false;
   for (let round = 0; round < maxRounds; round += 1) {
     const messages = [...history, ...exchange].slice(-MAX_HISTORY);
     let turn;
@@ -71,10 +73,11 @@ export async function runOperator({
     else if (taskState) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState() || undefined);
     else turn = await (widgets ? operate(messages, snapshot(), widgets()) : operate(messages, snapshot()));
     const calls = turn?.tool_calls || [];
+    if (calls.some((c) => NARRATED_CALLS.has(c.name))) narrated = true;
     if (!calls.length) {
       // The server's longer answer (a look at the screen), for showing, not saying.
       if (turn?.detail) onDetail?.(String(turn.detail));
-      return settle(String(turn?.content || '').trim() || 'Done.');
+      return settle(String(turn?.content || '').trim() || (narrated ? '' : 'Done.'));
     }
     const decided = turn.route === 'decision';
     // A decided turn's line ("Let me open Clock."), said now, before its calls run.
@@ -115,6 +118,23 @@ export function noteComputerResult(history, result, id) {
 }
 
 /**
+ * A line the person heard (the speech arbiter's `onSaid`: GPT-Live's words,
+ * whoever prompted them), into the call's history as the server takes it
+ * (cowork-server #1449: `name: "spoken"`), so "what did you just say?" and
+ * the repeat guard know everything said. The operator's own answer, said as
+ * it was, isn't added twice.
+ */
+export function noteSpoken(history, line) {
+  const text = String(line || '').replace(/\s+/g, ' ').trim().slice(0, MAX_SPOKEN_LINE);
+  if (!text) return;
+  const last = [...history].reverse().find((m) => m.role === 'assistant');
+  if (last && String(last.content || '').replace(/\s+/g, ' ').trim() === text) return;
+  history.push({ role: 'assistant', name: 'spoken', content: text });
+}
+// A spoken line in the history, at most.
+export const MAX_SPOKEN_LINE = 600;
+
+/**
  * What the computer did on earlier calls, kept by main for 30 minutes
  * (ENG-5770 owner retest): each joins a new call's history as a finished
  * operate_computer, so the operator knows it ("fill it in again", "what was
@@ -152,6 +172,9 @@ export function toolContent(result) {
   }
   return String(result ?? 'Done.').slice(0, MAX_RESULT_CHARS);
 }
+
+// Calls whose outcome the computer task's narrator says (one result line): the operator adds none.
+const NARRATED_CALLS = new Set(['operate_computer', 'call_contact']);
 
 /** A message with its pictures replaced by a note, for the history. */
 function withoutImages(message) {

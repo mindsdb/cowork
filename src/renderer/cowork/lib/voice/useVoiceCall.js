@@ -273,7 +273,7 @@ const eventId = (prefix) => `${prefix}_${Date.now().toString(36)}_${(eventSeq +=
  * computer did on earlier calls, or '': known from the start, and never
  * silencing the greeting (the task's context does).
  */
-export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, update, onUtterance, onSpeechStart, onTiming, onSpeechLog, keepListening }) {
+export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, update, onUtterance, onSpeechStart, onTiming, onSpeechLog, onSaid = null, keepListening }) {
   // idle | starting | live | ending | ended
   const [phase, setPhase] = useState('idle');
   const [notice, setNotice] = useState('');
@@ -318,6 +318,11 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   const onTimingRef = useRef(onTiming);
   useInsertionEffect(() => {
     onTimingRef.current = onTiming;
+  });
+  // Each line the person heard (the arbiter's `onSaid`), for the call's history.
+  const onSaidRef = useRef(onSaid);
+  useInsertionEffect(() => {
+    onSaidRef.current = onSaid;
   });
   // Dev: the speech arbiter's starts, cuts and drops, and GPT-Live's event types.
   const onSpeechLogRef = useRef(onSpeechLog);
@@ -522,7 +527,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       }
     }
     if (call.current !== asking) return;
-    reply('result', content, { said: content });
+    // Nothing to say (a computer task started: its narrator says how it goes): GPT-Live says nothing more either.
+    if (!String(content || '').trim()) reply('result', 'Nothing more to say about that now; say nothing.', { silent: true });
+    else reply('result', content, { said: content });
     // The person asked to hang up (hangUpAfterAnswer): the goodbye, then the card's X.
     if (asking.hangUpAfter && !asking.goodbye) {
       await afterLineRef.current?.(asking);
@@ -729,7 +736,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       // A preview has no microphone to wait for.
       mine = { peer, audio, listening, timing, attached: kind === 'preview' };
       // The call's one speaker: everything that can make it speak goes through it.
-      mine.arbiter = createSpeechArbiter({ log: (e) => onSpeechLogRef.current?.(e) });
+      mine.arbiter = createSpeechArbiter({ log: (e) => onSpeechLogRef.current?.(e), onSaid: (line) => onSaidRef.current?.(line) });
       // Dev only (a speech log is given): what it said and heard, with times, for the voice test harness.
       if (onSpeechLogRef.current) mine.transcript = createTranscriptLog({ emit: (row) => onSpeechLogRef.current?.(row) });
       call.current = mine;

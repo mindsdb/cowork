@@ -14,10 +14,11 @@ describe('worthSaying', () => {
   ])('%s', (_what, state, before, why) => {
     expect(worthSaying(state, before)).toBe(why);
   });
-  it('keeps the context current on a step, a status or the objective; never on an observation alone', () => {
-    expect(worthKeeping({ ...s, steps: [1] }, s)).toBe(true);
+  it('keeps the context current on a status, the objective or the app; never on a step alone (its steps came out as speech)', () => {
+    expect(worthKeeping({ ...s, steps: [1] }, s)).toBe(false);
     expect(worthKeeping({ ...s, status: 'done' }, s)).toBe(true);
-    expect(worthKeeping({ ...s, observation: { app: 'Finder' } }, s)).toBe(false);
+    expect(worthKeeping({ ...s, observation: { app: 'Finder' } }, s)).toBe(true);
+    expect(worthKeeping({ ...s, observation: { ...s.observation, window: 'Home' } }, s)).toBe(false);
     expect(worthKeeping(s, null)).toBe(true);
   });
 });
@@ -72,16 +73,17 @@ describe('createNarrator', () => {
     const t = createTaskState({ text: 'open contacts' });
     narrator.observe(t.get(), null);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(said()[0].text).toMatch(/^Computer task state.*"objective":"open contacts"/);
+    // One line, never the steps: "Computer task "open contacts": running, 0 steps."
+    expect(said()[0].text).toMatch(/^Background, never to be read out: Computer task "open contacts"/);
     // Context, never instructions: nothing in it asks for speech.
     expect(said()[0].text).not.toMatch(/say/i);
     expect(said()[0].item).toEqual({ source: 'task-state', priority: 4, silent: true });
     let before = t.get();
-    t.update({ observation: { app: 'Finder', window: 'Home', summary: '' } });
+    t.addStep({ action: 'click', target_label: 'Home', result: 'ok' });
     narrator.observe(t.get(), before);
     expect(send).toHaveBeenCalledTimes(1);
     before = t.get();
-    t.addStep({ action: 'click', target_label: 'Home', result: 'ok' });
+    t.update({ observation: { app: 'Finder', window: 'Home', summary: '' } });
     narrator.observe(t.get(), before);
     expect(send).toHaveBeenCalledTimes(2);
     expect(said()[1].item.priority).toBe(4);

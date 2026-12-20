@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { END_MS_TRUST_MS, EXPIRE_MS, GAP_MS, P1, P2, P3, P4, QUESTION_HOLD_MS, createSpeechArbiter } from './speechArbiter';
+import { ACK_MS, END_MS_TRUST_MS, EXPIRE_MS, GAP_MS, P1, P2, P3, P4, QUESTION_HOLD_MS, REPEAT_MS, createSpeechArbiter, isAck, likeness } from './speechArbiter';
 
 /* A fake timeline: a clock, timers that run as it moves, and what was sent when. */
 function timeline() {
@@ -285,3 +285,79 @@ describe('the speech arbiter', () => {
 });
 
 const PROGRESS_SETTLE = 4_100;
+
+describe('the speech arbiter, one thing said once', () => {
+    it("drops a second acknowledgement: GPT-Live's own \"Let me look into that.\", then the task's \"On it.\"", () => {
+      const { arbiter, sent, log, item, speak, advance } = timeline();
+      speak('Let me look into that.', 800);
+      advance(GAP_MS + 10);
+      arbiter.submit(item('delegation-result', P2, { said: 'On it.' }));
+      advance(200);
+      expect(sent).toEqual([]);
+      expect(log).toContainEqual(expect.objectContaining({ event: 'speech_drop', source: 'delegation-result', why: 'acknowledged' }));
+      // Long after, an acknowledgement is said again.
+      advance(ACK_MS);
+      arbiter.submit(item('delegation-result', P2, { said: 'On it.' }));
+      advance(200);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('drops what says the same as a line heard in the last 30 s: a failure said by the narrator, then by the operator', () => {
+      const { arbiter, sent, log, item, speak, advance } = timeline();
+      speak("It didn't work: Terminal has no window open.", 1500);
+      advance(GAP_MS + 10);
+      arbiter.submit(item('delegation-result', P2, { said: 'Terminal has no window open, so it did not work.' }));
+      advance(200);
+      expect(sent).toEqual([]);
+      expect(log).toContainEqual(expect.objectContaining({ why: 'similar' }));
+      // Something else is said.
+      arbiter.submit(item('delegation-result', P2, { said: 'Chrome has three tabs open: GitHub, Docs and Mail.' }));
+      advance(200);
+      expect(sent).toHaveLength(1);
+      // After REPEAT_MS the same words may come again.
+      advance(REPEAT_MS);
+      arbiter.submit(item('task-failed', P1, { said: 'Terminal has no window open, so it did not work.' }));
+      advance(200);
+      expect(sent).toHaveLength(2);
+    });
+
+    it("says a task's event once: its result never twice, whoever brings it", () => {
+      const { arbiter, sent, item, advance, speak } = timeline();
+      arbiter.submit(item('task-done', P2, { event: 't1:end', said: 'Filled the form.' }));
+      advance(200);
+      speak('I filled the form.', 600);
+      advance(GAP_MS + 10);
+      arbiter.submit(item('task-done', P2, { event: 't1:end', said: 'All set, the contact form has your details.' }));
+      advance(200);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('keeps what was heard for "what did you just say?", and hands each line on', () => {
+      let t = 0;
+      const lines = [];
+      const arbiter = createSpeechArbiter({ now: () => t, setTimer: () => null, clearTimer: () => {}, onSaid: (l) => lines.push(l) });
+      arbiter.agentAudio(true);
+      arbiter.agentDelta('Chrome has three tabs ');
+      arbiter.agentDelta('open.');
+      t = 500;
+      arbiter.agentAudio(false);
+      expect(arbiter.said()).toEqual([{ text: 'Chrome has three tabs open.', at: 500 }]);
+      expect(lines).toEqual(['Chrome has three tabs open.']);
+      // Cut by the person: what they heard of it.
+      arbiter.agentAudio(true);
+      arbiter.agentDelta('The first one is');
+      t = 2000;
+      arbiter.personSpeech();
+      expect(arbiter.said().map((h) => h.text)).toEqual(['Chrome has three tabs open.', 'The first one is']);
+      t = 2000 + REPEAT_MS;
+      expect(arbiter.said()).toEqual([]);
+    });
+
+    it('likeness and acknowledgements', () => {
+      expect(likeness('It is done.', 'Done.')).toBe(1);
+      expect(likeness('I filled the contact form.', 'The contact form is filled.')).toBeGreaterThanOrEqual(0.6);
+      expect(likeness('Chrome has three tabs.', 'Slack has five channels.')).toBeLessThan(0.6);
+      expect(['On it.', 'Okay.', 'Sure, one moment.', 'Let me look into that.', 'Got it!'].every(isAck)).toBe(true);
+      expect(isAck('On it, opening Chrome.')).toBe(false);
+    });
+  });

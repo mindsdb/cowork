@@ -223,7 +223,7 @@ import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSe
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
-import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, runOperator, seedComputerResults } from './lib/voice/operator';
+import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, noteSpoken, runOperator, seedComputerResults } from './lib/voice/operator';
 import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/voice/callProjects';
 import { useSharingOrgName } from './hooks/useOrgSharing';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
@@ -899,6 +899,8 @@ function AppCore() {
     },
     context: () => callContextRef.current?.() || '',
     recap: () => computerRecapRef.current,
+    // What the person heard, every line, for the operator: "what did you just say?", and no repeats.
+    onSaid: (line) => noteSpoken(voiceHistoryRef.current, line),
     // Work running for the call: a quiet call hangs up and calls back once it's done.
     busy: () => callWorkRef.current.busy(),
     // A computer task runs: the call keeps listening, so the person can change it, ask, or stop it.

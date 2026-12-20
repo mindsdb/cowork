@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../api', () => ({ voiceOperate: vi.fn() }));
 
-import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, runOperator, seedComputerResults, computerRecap, toolContent } from './operator';
+import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, noteSpoken, runOperator, seedComputerResults, computerRecap, toolContent } from './operator';
 
 describe('the voice operator', () => {
   it('runs the calls in order, sends their results back and returns what to say', async () => {
@@ -46,6 +46,27 @@ describe('the voice operator', () => {
     expect(actions.ask_anton).toHaveBeenCalledWith({ request: 'Book it.', task_id: 'new' }, { now: false, said: '' });
     expect(operate).toHaveBeenCalledTimes(2);
     expect(said).toBe('On it.');
+  });
+
+  it("adds nothing after a computer task starts: its narrator owns the one result line, so an empty answer stays empty (ENG-5770 overnight)", async () => {
+    const operate = vi.fn()
+      .mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'c1', name: 'operate_computer', arguments: { goal: 'open Finder' } }] })
+      .mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [] });
+    const said = await runOperator({ request: 'Open Finder.', history: [], snapshot: () => 'Home', actions: { operate_computer: vi.fn(async () => 'Started on the computer.') }, operate });
+    expect(said).toBe('');
+    // Any other action still says it is done.
+    const other = vi.fn()
+      .mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'c2', name: 'create_project', arguments: { name: 'Sales' } }] })
+      .mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [] });
+    expect(await runOperator({ request: 'Make Sales.', history: [], snapshot: () => 'Home', actions: { create_project: vi.fn(async () => 'Created.') }, operate: other })).toBe('Done.');
+  });
+
+  it('keeps every line the person heard in the history, as the server takes it (name "spoken"), never the answer twice', () => {
+    const history = [{ role: 'user', content: 'what tabs are open?' }, { role: 'assistant', content: 'Three: GitHub, Docs and Mail.' }];
+    noteSpoken(history, 'Three: GitHub, Docs and Mail.');
+    noteSpoken(history, '  Let me look   into that. ');
+    noteSpoken(history, '');
+    expect(history.slice(2)).toEqual([{ role: 'assistant', name: 'spoken', content: 'Let me look into that.' }]);
   });
 
   it('a decided hang_up ends the call at once: no goodbye to wait for, nothing more to say', async () => {
