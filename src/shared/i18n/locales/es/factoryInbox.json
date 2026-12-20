@@ -612,7 +612,7 @@
       "pick": "Elige una en Configuración del proyecto"
     },
     "mode": {
-      "autoNote": "Automático solo responde lo que se abra a partir de ahora, y solo en MindsHub. Con tu propio inicio de sesión o tu propia clave, sigue esperándote. Automático solo inicia el siguiente agente si tanto la propuesta como la fila del tipo de trabajo eligen un entorno de MindsHub. Si esa fila no está disponible, se usa el entorno predeterminado. Automático puede seguir aprobando planes, dando el visto bueno al trabajo y respondiendo preguntas con una opción sugerida para los agentes que usan MindsHub."
+      "autoNote": "Automático solo responde lo que se abra a partir de ahora, y solo en MindsHub. Con tu propio inicio de sesión o tu propia clave, lo que llega a la bandeja de entrada sigue esperándote. Con cualquier inicio de sesión, cada agente de Claude Code que se inicie a partir de ahora funciona en el modo auto de Claude Code, que decide las solicitudes que puede. Linear, GitHub y push siguen esperándote. Automático solo inicia el siguiente agente si tanto la propuesta como la fila del tipo de trabajo eligen un entorno de MindsHub. Si esa fila no está disponible, se usa el entorno predeterminado. Automático puede seguir aprobando planes, dando el visto bueno al trabajo y respondiendo preguntas con una opción sugerida para los agentes que usan MindsHub."
     },
     "startCard": {
       "kind": "Tipo",

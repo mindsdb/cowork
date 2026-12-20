@@ -263,6 +263,26 @@ describe('Select', () => {
 
     expect(screen.getByText('Permissions')).toBeInTheDocument();
   });
+
+  it('names the open list with ariaLabel, and the footer under it describes it', async () => {
+    const user = userEvent.setup();
+    const footer = 'Your pick stays for this project.';
+    render(<Harness ariaLabel="Mode for this work item" menuFooter={<div className="note">{footer}</div>} />);
+    await user.click(screen.getByRole('combobox', { name: 'Mode for this work item' }));
+    const list = screen.getByRole('listbox', { name: 'Mode for this work item' });
+    expect(list).toHaveAccessibleDescription(footer);
+    expect(list).not.toContainElement(screen.getByText(footer));
+    expect(screen.getByText(footer)).toHaveClass('note');
+  });
+
+  it('draws no footer, and describes the list with nothing, without menuFooter', async () => {
+    const user = userEvent.setup();
+    render(<Harness ariaLabel="Sort order" />);
+    await user.click(screen.getByRole('combobox', { name: 'Sort order' }));
+    const list = screen.getByRole('listbox', { name: 'Sort order' });
+    expect(list).not.toHaveAttribute('aria-describedby');
+    expect(list.parentElement?.lastElementChild).toBe(list);
+  });
 });
 
 describe('Select over the desktop browser pane', () => {

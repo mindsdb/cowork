@@ -602,7 +602,7 @@
       },
       "mode": {
         "label": "Modo para nuevos elementos de trabajo",
-        "description": "Manual te espera en cada solicitud. Automático inicia cada siguiente agente con sus opciones sugeridas, aprueba los planes de Build, Debug y Review y da el visto bueno a su trabajo, y responde una pregunta con la opción que sugiere su agente. Te espera para el borrador de Planificación, para lo que llega a otras personas, para una solicitud que sus reglas no cubren y ante un fallo. Automático solo funciona en MindsHub: no inicia ningún agente con tu propio inicio de sesión de Claude o ChatGPT y no responde nada de lo que pregunte un agente así."
+        "description": "Manual te espera en cada solicitud. Automático inicia cada siguiente agente con sus opciones sugeridas, aprueba los planes de Build, Debug y Review y da el visto bueno a su trabajo, y responde una pregunta con la opción que sugiere su agente. Te espera para el borrador de Planificación, para lo que llega a otras personas, para una solicitud que sus reglas no cubren y ante un fallo. Automático solo inicia y responde en MindsHub: no inicia ningún agente con tu propio inicio de sesión de Claude o ChatGPT y no responde nada de lo que pregunte un agente así. Con cualquier inicio de sesión, cada agente de Claude Code de un elemento de trabajo en Automático se inicia en el modo auto de Claude Code, que decide las solicitudes que puede. Linear, GitHub y push siguen esperándote."
       },
       "readFailed": "No se pudieron leer los ajustes de trabajo.",
       "retry": "Reintentar",

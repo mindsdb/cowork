@@ -612,7 +612,7 @@
       "pick": "In den Projekteinstellungen eine auswählen"
     },
     "mode": {
-      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird, und nur mit MindsHub. Mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel wartet es weiterhin auf Sie. Automatisch startet den nächsten Agenten nur, wenn der Vorschlag und die Zeile der Arbeitsart beide einen Agententyp auf MindsHub vorsehen. Ist die Zeile nicht verfügbar, gilt die Standardauswahl. Für Agenten auf MindsHub kann Automatisch weiterhin Pläne genehmigen, Arbeit abnehmen und Fragen mit einer vorgeschlagenen Option beantworten."
+      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird, und nur mit MindsHub. Mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel wartet weiterhin auf Sie, was im Posteingang ankommt. Unabhängig von der Anmeldung läuft jeder Claude-Code-Agent, der ab jetzt startet, im Auto-Modus von Claude Code, der die Anfragen entscheidet, die er kann. Linear, GitHub und Push warten weiterhin auf Sie. Automatisch startet den nächsten Agenten nur, wenn der Vorschlag und die Zeile der Arbeitsart beide einen Agententyp auf MindsHub vorsehen. Ist die Zeile nicht verfügbar, gilt die Standardauswahl. Für Agenten auf MindsHub kann Automatisch weiterhin Pläne genehmigen, Arbeit abnehmen und Fragen mit einer vorgeschlagenen Option beantworten."
     },
     "startCard": {
       "kind": "Art",

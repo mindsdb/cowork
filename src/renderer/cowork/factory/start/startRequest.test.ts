@@ -1,9 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
-  createStartWorkItem, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused, startRefusal, startRequestBody, StartRequestError,
-  StartSignInRequired,
+  createStartWorkItem, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused, StartModeChanged, startRefusal, startRequestBody,
+  StartRequestError, StartSignInRequired,
 } from './startRequest';
+import { sharedTranslator } from '../../../lib/i18n';
 import type { FactoryStartRequest } from '../../../../shared/factory-contract';
 import { subscribeStartedRows } from './startedRows';
 import { diagnostic } from '../../../../shared/diagnostics';
@@ -199,6 +200,25 @@ it('reads a 409 no_coordinator as a definite refusal that made nothing', async (
   expect(startRefusal(500, JSON.stringify({ reason: 'no_coordinator' }))).toBeNull();
   vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'no_coordinator' }, { status: 500 }));
   const other = await createStartWorkItem({ ...request, coordinator_prepares: true }, signal, 'Alpha').catch(cause => cause);
+  expect(other).not.toBeInstanceOf(StartCreateRefused);
+});
+
+/* The sidecar refuses a Start whose shown mode isn't the mode its work item
+   would start in, and makes nothing, so the refusal is definite. Another
+   status with the same reason stays an ambiguous failure. */
+it('reads a 409 mode_changed as a definite refusal that made nothing', async () => {
+  const body = { reason: 'mode_changed', mode: 'auto' };
+  vi.mocked(authFetch).mockResolvedValue(Response.json(body, { status: 409 }));
+  const error = await createStartWorkItem({ ...request, shown_mode: 'manual' }, signal, 'Alpha').catch(cause => cause);
+  expect(error).toBeInstanceOf(StartModeChanged);
+  expect(error).toBeInstanceOf(StartCreateRefused);
+  expect(error.refusal).toBeNull();
+  expect(error.message).toBe(sharedTranslator('factory')('startBox.errors.modeChanged'));
+  expect(error.message).toBe('The project’s Mode changed after this box showed it, so nothing started. Check the Mode, then click Start.');
+  expect(startRefusal(409, JSON.stringify(body))).toBe('mode_changed');
+  expect(startRefusal(500, JSON.stringify(body))).toBeNull();
+  vi.mocked(authFetch).mockResolvedValue(Response.json(body, { status: 500 }));
+  const other = await createStartWorkItem({ ...request, shown_mode: 'manual' }, signal, 'Alpha').catch(cause => cause);
   expect(other).not.toBeInstanceOf(StartCreateRefused);
 });
 

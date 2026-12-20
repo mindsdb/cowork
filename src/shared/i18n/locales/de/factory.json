@@ -207,7 +207,8 @@
       "updatePageNotFound": "Diese Seite ist nicht mehr in der Bibliothek. Entfernen Sie ihre Adresse, um ohne sie zu starten.",
       "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Fügen Sie sie wieder ein und klicken Sie dann auf „Starten“.",
       "notADraftTodo": "Dieses To-do wurde bereits gestartet oder geschlossen.",
-      "todoGone": "Dieses To-do gibt es nicht mehr."
+      "todoGone": "Dieses To-do gibt es nicht mehr.",
+      "modeChanged": "Der Modus des Projekts hat sich geändert, nachdem dieser Dialog ihn angezeigt hat, daher wurde nichts gestartet. Prüfen Sie den Modus und klicken Sie dann auf „Starten“."
     },
     "prFixRefusals": {
       "pr_link_missing": "Fügen Sie einen Link zu Ihrem PR ein, um „Meinen PR korrigieren“ zu verwenden.",
@@ -245,9 +246,10 @@
     "mode": {
       "menu": "Modus für dieses Arbeitselement",
       "pill": "Modus: {mode}",
+      "foot": "Ihre Auswahl bleibt für dieses Projekt erhalten.",
       "notes": {
         "manual": "Wartet bei jeder Anfrage auf Sie.",
-        "auto": "Beantwortet die Anfragen, die es kann, für Agenten auf MindsHub. Was andere Personen erreicht, wartet auf Sie."
+        "auto": "Der Auto-Modus von Claude Code entscheidet die Anfragen, die er kann. Linear, GitHub und Push warten weiterhin auf Sie."
       }
     }
   },
@@ -1315,6 +1317,7 @@
       "branch_missing": "Cowork hat den Branch des Arbeitselements vor diesem Start nicht angelegt",
       "port_name_reserved": "ein Port-Name des Projekts würde eine Variable ersetzen, die der Agent braucht",
       "permission_changed": "der Berechtigungsmodus des Code-Projekts hat sich geändert, nachdem diese Karte ihn angezeigt hat",
+      "work_item_mode_changed": "der Modus des Arbeitselements hat sich geändert, nachdem diese Karte ihn angezeigt hat",
       "own_login_changed": "seine Laufzeitumgebung läuft jetzt außerhalb von MindsHub. Klicken Sie auf „Starten“, um ihn zu starten",
       "sideload_unconfirmed": "er würde ohne Skills und die Werkzeuge von Cowork starten, und dieser Start hat nicht gezeigt, warum. Klicken Sie auf „Starten“, um die Warnung zu sehen",
       "extra_folder_unavailable": "einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder ist nicht lesbar"
@@ -1881,7 +1884,7 @@
     "for": "Für",
     "allProjects": "alle Ihre Projekte",
     "editSkills": "In Skills bearbeiten",
-    "intro": "Jede Arbeitsart ist ein Skill. Ihre Zeile legt mit denselben Menüs wie im Startdialog die Auswahl für „Planung“ fest. Sie bestimmt auch den Startmodus neuer Arbeitselemente.",
+    "intro": "Jede Arbeitsart ist ein Skill. Ihre Zeile legt mit denselben Menüs wie im Startdialog die Auswahl für „Planung“ fest. Sie bestimmt auch den Startmodus neuer Arbeitselemente, sofern der Startdialog des Projekts keine Modusauswahl behalten hat.",
     "projectPriority": "Die Zeile für dieses Projekt hat hier Vorrang vor Ihrer projektübergreifenden Zeile.",
     "enginePriority": "Eine Zeile hier hat Vorrang vor den Code-Modus-Vorgaben des Projekts.",
     "kind": "Art",
@@ -1940,18 +1943,7 @@
     }
   },
   "permission": {
-    "claudeLine": "Berechtigungen: {mode}, aus Ihren Claude-Code-Einstellungen.",
-    "claudeLineUntilGo": "Berechtigungen: {mode}, bis Sie den Plan genehmigen, aus Ihren Claude-Code-Einstellungen.",
-    "claudeBuiltin": "Berechtigungen: die integrierte Standardeinstellung von Claude Code (Auto-Modus ab v2.1.283).",
-    "claudeFallbackMode": "Berechtigungen: {mode}, da keine Ihrer Claude-Code-Einstellungsdateien einen Modus setzt, den Claude Code anwendet.",
-    "claudeUnknownNotJson": "Berechtigungen: unbekannt, da {file} kein gültiges JSON ist. Claude Code überspringt diese Datei, daher kann der Agent erst starten, wenn Sie sie korrigieren.",
-    "claudeUnknownBadShape": "Berechtigungen: unbekannt, da die Einstellungsprüfung von Claude Code {file} ablehnt. Claude Code überspringt diese Datei, daher kann der Agent erst starten, wenn Sie sie korrigieren.",
-    "claudeUnknownUnreadable": "Berechtigungen: unbekannt, da Cowork {file} nicht lesen konnte. Der Agent kann erst starten, wenn Cowork die Datei lesen kann.",
     "claudeUnreadableRow": "Cowork konnte {file} nicht verwenden, daher kann der Agent erst starten, wenn Sie die Datei korrigieren.",
-    "claudeFolderUnknown": "Ordnereinstellungen: unbekannt, da Cowork nicht erkennen kann, in welchem Ordner {agent} starten wird.",
-    "claudeSharedUnread": "Ordnereinstellungen: unbekannt, da Cowork {file} auf dem Branch, von dem aus {agent} starten wird, nicht lesen konnte.",
-    "notApplied": "Die Datei {file} dieses Ordners setzt {mode}, was Claude Code nicht anwendet.",
-    "outranksUserFile": "Die Datei {file} dieses Ordners setzt {mode}, und das hat Vorrang vor {userFile}.",
     "codexLine": "Berechtigungen: {setting}, aus Ihren Codex-Einstellungen.",
     "codexDefaults": "Berechtigungen: die Standardwerte von Codex, da Ihre Codex-Einstellungen keinen seiner Berechtigungsschlüssel setzen.",
     "codexUnknown": "Berechtigungen: unbekannt, da Cowork {file} nicht lesen konnte.",
@@ -1967,9 +1959,6 @@
     "engineReadOnly": "Berechtigungen: {mode}, da {agent} keinen Code ändert.",
     "recommended": "Empfohlen für {agent}: {setting}.",
     "recommendedUntilGo": "Empfohlen für {agent}: {setting}, dann {after}, sobald Sie den Plan genehmigen.",
-    "autoNote": "Im Auto-Berechtigungsmodus von Claude Code entscheidet ein Klassifikator, statt Sie zu fragen, daher zeigt der Posteingang von diesem Agenten wenige oder keine Berechtigungsanfragen.",
-    "dontAsk": "Ihr Claude Code ist im dontAsk-Modus und lehnt daher alles ab, was eine Anfrage auslösen würde. Der Posteingang erhält keine Berechtigungsanfragen von {agent}.",
-    "claudeSkipsAsks": "Dieser Agent läuft ohne die Anfragen von Claude Code, daher erhält der Posteingang keine von ihm, abgesehen von seinen Linear- und GitHub-Tools und {push}, die weiterhin zuerst fragen.",
     "codexSkipsAsks": "Dieser Agent läuft ohne die Anfragen von Codex, daher erhält der Posteingang keine von ihm, abgesehen von seinen Linear- und GitHub-Tools und {push}, die weiterhin zuerst fragen.",
     "codexSkipsAsksRefuses": "Dieser Agent läuft ohne die Anfragen von Codex, daher erhält der Posteingang keine von ihm. Codex verweigert seine Linear- und GitHub-Tools, {push} und Schreibvorgänge von {gh}.",
     "codexSkipsAsksUnclear": "Dieser Agent läuft ohne die Anfragen von Codex, daher erhält der Posteingang keine von ihm.",
@@ -1983,21 +1972,15 @@
     "untrustedSystem": "Codex unterstützt {setting} nicht mehr, das {file} festlegt, und startet damit nicht. Legen Sie {key} in {userFile} fest, das Vorrang vor dieser Datei hat.",
     "untrustedManaged": "Codex unterstützt {setting} nicht mehr, das {file} festlegt, und startet damit nicht. Nur ein Administrator kann diese Datei ändern.",
     "askInInbox": "Für diesen Agenten im Posteingang fragen",
-    "askInInboxClaude": "{agent} startet im Standardmodus von Claude Code, daher landen seine Berechtigungsfragen im Posteingang. Neue Claude-Code-Agenten starten so, bis Sie das ausschalten. Ihre Claude-Code-Einstellungen bleiben, wie Sie sie festgelegt haben.",
-    "askOffClaude": "{agent} startet im Modus {mode} aus Ihren Claude-Code-Einstellungen. Neue Claude-Code-Agenten starten so, bis Sie „Für diesen Agenten im Posteingang fragen“ wieder einschalten.",
-    "askOffClaudeBuiltin": "{agent} startet mit der eingebauten Voreinstellung von Claude Code, dem Auto-Modus ab v2.1.283. Neue Claude-Code-Agenten starten so, bis Sie „Für diesen Agenten im Posteingang fragen“ wieder einschalten.",
-    "askSaveFailed": "Cowork konnte diese Wahl für neue Agenten nicht speichern. {agent} startet trotzdem so, wie diese Karte es zeigt.",
+    "askInInboxClaude": "{agent} startet im Standardmodus von Claude Code, daher landen seine Berechtigungsfragen im Posteingang.",
+    "autoModeClaude": "{agent} startet im Auto-Modus von Claude Code, der die Anfragen entscheidet, die er kann. Linear, GitHub und Push fragen weiterhin im Posteingang.",
     "askInInboxCodex": "Damit läuft {agent} nur für diesen Agenten mit Berechtigungen, die zuerst fragen. Ihre Codex-Einstellungen bleiben, wie Sie sie festgelegt haben.",
     "askInInboxEngine": "Damit läuft {agent} nur für diesen Agenten mit „{mode}“. Der Modus des Code-Projekts bleibt, wie Sie ihn festgelegt haben.",
     "copySetting": "Einstellung kopieren",
     "copyFailed": "Die Einstellung konnte nicht kopiert werden. Markieren Sie die Zeilen oben und kopieren Sie sie selbst.",
-    "pasteMode": "Setzen Sie im Objekt {permissions} in {file} den Schlüssel {defaultMode} auf diesen Wert, anstelle eines vorhandenen Werts.",
-    "pasteAllowRules": "Fügen Sie diese Einträge am Anfang der Liste {allow} im Objekt {permissions} in {file} ein, vor Ihren eigenen Regeln.",
-    "pasteAllowList": "Setzen Sie {allow} im Objekt {permissions} in {file} auf diese Liste.",
     "pasteConfig": "Fügen Sie dies oben in {file} ein, um es zu Ihrer Standardeinstellung für jeden Agenten zu machen.",
     "pasteConfigReplace": "Ersetzen Sie {keys} in {file} durch diese Zeilen.",
-    "pasteRules": "Fügen Sie dies in {file} ein, damit Codex vor diesen Git-Befehlen nicht mehr fragt.",
-    "runConfig": "Führen Sie dies in Claude Code aus, um nur den Standardmodus festzulegen."
+    "pasteRules": "Fügen Sie dies in {file} ein, damit Codex vor diesen Git-Befehlen nicht mehr fragt."
   },
   "coordinatorPage": {
     "views": "Koordinator-Ansichten",

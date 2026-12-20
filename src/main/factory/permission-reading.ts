@@ -1,7 +1,7 @@
 /*
- * The user's own permission setting for a next-agent ask's harness
- * (PermissionReading in src/shared/factory-permission.ts), read from the
- * user's files at each call and never written, logged or stored.
+ * What a next-agent ask's permission line reads from the user's files for
+ * its harness (PermissionReading in src/shared/factory-permission.ts), read
+ * at each call and never written, logged or stored.
  *
  * Claude Code: readClaudeSettingsKeys() in permission-keys.ts reads the
  * settings files the launcher reads at a go, for the working folder, its
@@ -9,11 +9,11 @@
  * a base ref, the shared .claude/settings.json comes from that ref in the
  * folder's repository, the file the agent's worktree will hold; a ref that
  * isn't a Git ref name or that Git can't read leaves that file unread, and
- * the reading says so. The reading keeps only the defaultMode Claude Code
- * applies at the tab's Claude Code version, where it comes from, a default
- * it doesn't apply, which of the user's three settings files couldn't be
- * read and why, and whether the user's file has allow rules. The allow, ask
- * and deny lists themselves, the MCP servers and every other key go.
+ * it stops nothing, as the launcher reads the worktree's own copy. The
+ * reading keeps only which of the user's three settings files couldn't be
+ * read and why, whether any settings file turns auto mode off, and whether
+ * the login shell sets CLAUDE_CONFIG_DIR. The modes, the allow, ask and deny
+ * lists, the MCP servers and every other key go.
  *
  * Codex: the system file /etc/codex/config.toml, then config.toml in
  * $CODEX_HOME when the tab's environment sets it to an absolute path, else
@@ -46,10 +46,8 @@
 import { isAbsolute, join } from 'node:path';
 import { parse as parseToml, TomlDate } from 'smol-toml';
 import {
-  effectiveClaudeMode,
   isClaudeOwnScope,
   PERMISSION_HARNESSES,
-  type ClaudeOwnScope,
   type ClaudePermissionReading,
   type ClaudeSettingsProblem,
   type ClaudeUnreadableSettings,
@@ -59,7 +57,6 @@ import {
   type CodexUnknownCause,
   type PermissionReading,
   type PermissionReadRequest,
-  type ScopedDefaultMode,
 } from '../../shared/factory-permission';
 import { BRANCH_NAME_MAX_CHARS } from '../../shared/factory-branch';
 import { isOneOf } from '../../shared/factory-contract';
@@ -72,8 +69,6 @@ import {
   errorCode,
   isMissingConfig,
   readClaudeSettingsKeys,
-  scopedDefaultModes,
-  userSettingsFile,
   type ClaudeSettingsKeys,
   type ConfigFiles,
   type SettingsSource,
@@ -127,9 +122,6 @@ export interface PermissionReadingSources {
   /* mainCheckoutRoot() in launch-wiring.ts. */
   readonly mainCheckoutRoot: (workingFolder: string, env: Readonly<Record<string, string>>) => Promise<string | null>;
   readonly readGitBlob: GitBlobReader;
-  /* The tab's Claude Code version, or null when it can't be read. Cached
-     by the caller, so a window focus never waits on `claude --version`. */
-  readonly claudeVersion: (env: Readonly<Record<string, string>>) => Promise<string | null>;
   readonly files?: ConfigFiles;
   /* Codex's system and managed files, CODEX_ADMIN_FILES unless a test names others. */
   readonly codexAdminFiles?: CodexAdminFiles;
@@ -169,10 +161,6 @@ export function parsePermissionReadRequest(value: unknown): PermissionReadReques
   return { harness: knownHarness, workingFolder, baseRef, ...hosted };
 }
 
-function isOwnFile(file: ScopedDefaultMode): file is ScopedDefaultMode<ClaudeOwnScope> {
-  return isClaudeOwnScope(file.scope);
-}
-
 function settingsProblem(reason: UnreadableReason): ClaudeSettingsProblem {
   return reason === 'not_json' || reason === 'bad_shape' ? reason : 'unreadable';
 }
@@ -185,43 +173,18 @@ function unreadableSettings(unreadable: readonly UnreadableFile[]): ClaudeUnread
   return null;
 }
 
-/* Whether the user's settings file has rules in its "allow" list, or may
-   have them: a file that couldn't be read counts. */
-function userAllowRules(keys: ClaudeSettingsKeys): boolean {
-  const user = keys.settings.find((file) => file.scope === 'user');
-  return user ? user.permissions.allow.length > 0 : keys.unreadable.some((file) => file.scope === 'user');
-}
-
-/* The Claude Code reading of the keys readClaudeSettingsKeys() read, at the
-   tab's Claude Code version. Managed settings count only for
-   disableAutoMode: the line names the user's own setting. `sharedLabel`
-   names the shared settings file read at the base ref: Git's failure to
-   read it is no file the launcher reads, so it is said apart from the files
-   that stop Start. A file there that isn't JSON or that is too large stops
-   Start as the worktree's copy, so it counts with them. */
-export function claudePermissionReading(
-  keys: ClaudeSettingsKeys,
-  configDir: string,
-  configDirFromEnv: boolean,
-  claudeVersion: string | null,
-  sharedLabel: string | null = null,
-): ClaudePermissionReading {
-  const effective = effectiveClaudeMode(scopedDefaultModes(keys.settings).filter(isOwnFile), {
-    version: claudeVersion,
-    autoModeDisabled: autoModeDisabled(keys.settings),
-  });
+/* The Claude Code reading of the keys readClaudeSettingsKeys() read.
+   Managed settings count only for disableAutoMode: the line names the
+   user's own files. `sharedLabel` names the shared settings file read at
+   the base ref: Git's failure to read it is no file the launcher reads, so
+   it stops nothing. A file there that isn't JSON or that is too large stops
+   Start as the worktree's copy, so it counts with the files that do. */
+export function claudePermissionReading(keys: ClaudeSettingsKeys, configDirFromEnv: boolean, sharedLabel: string | null = null): ClaudePermissionReading {
   const sharedUnread = (file: UnreadableFile): boolean => file.path === sharedLabel && file.reason === 'io_error';
   return {
     harness: 'claude_code',
-    defaultMode: effective.defaultMode,
-    source: effective.source,
-    refusedBypassFallback: effective.refusedBypassFallback,
-    notApplied: effective.notApplied,
     unreadable: unreadableSettings(keys.unreadable.filter((file) => !sharedUnread(file))),
-    sharedSettingsUnread: keys.unreadable.some(sharedUnread),
-    userAllowRules: userAllowRules(keys),
-    claudeVersion,
-    settingsFile: userSettingsFile(configDir),
+    autoModeDisabled: autoModeDisabled(keys.settings),
     configDirFromEnv,
   };
 }
@@ -254,12 +217,12 @@ export async function readAskClaudeKeys(request: Pick<PermissionReadRequest, 'wo
     sharedSettings,
     files: sources.files,
   });
-  return { keys, configDir: locations.configDir, sharedLabel: sharedSettings?.label };
+  return { keys, sharedLabel: sharedSettings?.label };
 }
 
 async function readClaudePermissionReading(request: PermissionReadRequest, sources: PermissionReadingSources): Promise<ClaudePermissionReading> {
-  const [read, claudeVersion] = await Promise.all([readAskClaudeKeys(request, sources), sources.claudeVersion(sources.env)]);
-  return claudePermissionReading(read.keys, read.configDir, claudeConfigDirFromEnv(sources.env) !== null, claudeVersion, read.sharedLabel);
+  const read = await readAskClaudeKeys(request, sources);
+  return claudePermissionReading(read.keys, claudeConfigDirFromEnv(sources.env) !== null, read.sharedLabel);
 }
 
 export interface CodexLocations {
