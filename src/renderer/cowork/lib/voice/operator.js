@@ -54,18 +54,22 @@ export async function runOperator({
 }) {
   // GPT-Live's own line as it handed the request over ("One moment"): the
   // operator sees it as said, so its answer doesn't say it again. It goes
-  // before the request, which the server reads as the last message.
-  const said = String(filler || '').trim();
-  const exchange = [...(said ? [{ role: 'assistant', content: said.slice(0, 400) }] : []), { role: 'user', content: fitRequest(request) }];
-  const settle = (said) => {
+  // before the request, which the server reads as the last message. The
+  // history gets it once, as heard (noteSpoken), never from here.
+  const said = String(filler || '').trim().slice(0, 400);
+  const heardAlready = said && history.some((m) => m.role === 'assistant' && m.name === 'spoken' && m.content === said);
+  const lead = said && !heardAlready ? [{ role: 'assistant', content: said }] : [];
+  const exchange = [{ role: 'user', content: fitRequest(request) }];
+  // The history keeps the request and its tool calls; the answer joins it as heard (noteSpoken), once, and only if said.
+  const settle = (answer) => {
     // A picture is for the round that asked for it: the history keeps its words.
-    history.push(...exchange.map(withoutImages), { role: 'assistant', content: said });
-    return said;
+    history.push(...exchange.map(withoutImages));
+    return answer;
   };
-  // A computer task started in this exchange: its narrator says how it went, so an empty answer stays empty.
+  // A computer task started (or took the request) in this exchange: its narrator says how it goes, so nothing more is said.
   let narrated = false;
   for (let round = 0; round < maxRounds; round += 1) {
-    const messages = [...history, ...exchange].slice(-MAX_HISTORY);
+    const messages = [...history, ...lead, ...exchange].slice(-MAX_HISTORY);
     let turn;
     // The screen and Anton's work (Computer control on), read once a round; never waited on long.
     const extra = context ? await context() : null;
@@ -73,7 +77,6 @@ export async function runOperator({
     else if (taskState) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState() || undefined);
     else turn = await (widgets ? operate(messages, snapshot(), widgets()) : operate(messages, snapshot()));
     const calls = turn?.tool_calls || [];
-    if (calls.some((c) => NARRATED_CALLS.has(c.name))) narrated = true;
     if (!calls.length) {
       // The server's longer answer (a look at the screen), for showing, not saying.
       if (turn?.detail) onDetail?.(String(turn.detail));
@@ -95,9 +98,15 @@ export async function runOperator({
       } catch (err) {
         result = `That failed: ${err?.message || err}`;
       }
+      // A result the computer task speaks for ({text, narrated: true}): no round after it, so nothing more is said.
+      if (result && typeof result === 'object' && result.narrated === true) {
+        narrated = true;
+        result = result.text;
+      }
       exchange.push({ role: 'tool', tool_call_id: call.id, content: toolContent(result) });
       if (hangUpNow) return settle('');
     }
+    if (narrated) return settle('');
   }
   return settle('That took more steps than I can take on a call. Have a look at the screen.');
 }
@@ -121,14 +130,14 @@ export function noteComputerResult(history, result, id) {
  * A line the person heard (the speech arbiter's `onSaid`: GPT-Live's words,
  * whoever prompted them), into the call's history as the server takes it
  * (cowork-server #1449: `name: "spoken"`), so "what did you just say?" and
- * the repeat guard know everything said. The operator's own answer, said as
- * it was, isn't added twice.
+ * the repeat guard know everything said. The only way a said line joins the
+ * history: each once, never empty.
  */
 export function noteSpoken(history, line) {
   const text = String(line || '').replace(/\s+/g, ' ').trim().slice(0, MAX_SPOKEN_LINE);
   if (!text) return;
-  const last = [...history].reverse().find((m) => m.role === 'assistant');
-  if (last && String(last.content || '').replace(/\s+/g, ' ').trim() === text) return;
+  const last = [...history].reverse().find((m) => m.role === 'assistant' && m.name === 'spoken');
+  if (last && last.content === text) return;
   history.push({ role: 'assistant', name: 'spoken', content: text });
 }
 // A spoken line in the history, at most.
@@ -172,9 +181,6 @@ export function toolContent(result) {
   }
   return String(result ?? 'Done.').slice(0, MAX_RESULT_CHARS);
 }
-
-// Calls whose outcome the computer task's narrator says (one result line): the operator adds none.
-const NARRATED_CALLS = new Set(['operate_computer', 'call_contact']);
 
 /** A message with its pictures replaced by a note, for the history. */
 function withoutImages(message) {

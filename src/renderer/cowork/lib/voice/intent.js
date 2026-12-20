@@ -213,11 +213,10 @@ export const isActive = (task) => !!task && !FINISHED.has(task.get().status);
 export async function routeIntent({ utterance, recent = [], task }, { decide, endCall = null, log = null, findApp = null, apps = null, back = null }) {
   const said = String(utterance || '').trim();
   if (!said || !isActive(task)) return { tool: null };
-  // "Go to the web browser", "no, not in Chrome, my terminal": the task moves to that app, and goes on
-  // there (a question waiting included). Only a short line: a longer one is an amendment, which moves
-  // the task once it is folded in (below).
-  const moved = said.length <= MOVE_SAID_MAX ? await moveToApp(task, said, { findApp, log }) : null;
-  if (moved) return moved;
+  // The server's verdict moves a task (switch_to); with none (an older server, nothing clear, no answer),
+  // "go to the web browser", "no, not in Chrome, my terminal" said on its own still does. Only a short
+  // line: a longer one is an amendment, which moves the task once it is folded in (applyIntent).
+  const moveSaid = () => (said.length <= MOVE_SAID_MAX ? moveToApp(task, said, { findApp, log }) : null);
   if (task.get().status === 'waiting_help') {
     // Stuck, it asked where to go: the answer joins the objective as said, and it goes on.
     // "Stop", or a plain "no" to "can you point me to it?": the wait ends, and the task with it.
@@ -243,6 +242,8 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
       const verdict = await intentOf(said, recent, task, { decide, apps, log });
       if (verdict && TAKES_OVER_HELP.has(verdict.name)) return applyIntent(verdict, said, task, { decide, endCall, log, findApp, back });
       if (!isActive(task) || task.get().status !== 'waiting_help') return { tool: null };
+      const moved = verdict ? null : await moveSaid();
+      if (moved) return moved;
     }
     // The objective said again is no answer: it is never joined to itself.
     if (!task.answerHelp(help, { heard: true })) {
@@ -262,7 +263,7 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
     }
   }
   const call = await intentOf(said, recent, task, { decide, apps, log });
-  if (!call) return { tool: null };
+  if (!call) return (await moveSaid()) || { tool: null };
   return applyIntent(call, said, task, { decide, endCall, log, findApp, back });
 }
 
@@ -339,11 +340,7 @@ async function applyIntent(call, said, task, { decide, endCall, log, findApp, ba
       let name = '';
       if (args.back === true || args.back === 'yes') name = String((await Promise.resolve(back?.()).catch(() => null))?.name || '');
       else if (findApp && String(args.app || '').trim()) name = String((await Promise.resolve(findApp(BROWSER_WORDS.test(String(args.app).trim()) ? { browser: true } : { name: String(args.app).trim() })).catch(() => null))?.name || '');
-      if (!name || !isActive(task)) return { tool: null };
-      if (name.toLowerCase() !== String(task.get().objective.app || '').toLowerCase()) task.setObjective({ text: '', app: name, heard: true });
-      else task.update({ heard: true });
-      // Waiting on the person: a move is an answer, and it goes on there.
-      if (task.get().status === 'waiting_help') task.answerHelp?.(`Go on in ${name}.`, { heard: true });
+      if (!switchTask(task, name)) return { tool: null };
       break;
     }
     case 'confirm':
@@ -372,8 +369,25 @@ export async function moveToApp(task, utterance, { findApp = null, log = null } 
     // The app it is in already, or none: the next one said, if any.
     if (!name || name.toLowerCase() === String(task.get().objective.app || '').toLowerCase()) continue;
     log?.({ intent: 'move_app', local: true });
-    task.setObjective({ text: '', app: name, heard: true });
+    switchTask(task, name);
     return { tool: 'update_objective', p: 1, rewritten: null, app: name };
   }
   return null;
+}
+
+/**
+ * The one way a task moves to an app (the server's switch_to, "go back", and
+ * an app said or folded into the objective): the executor brings it to the
+ * front at its next step, never in the middle of one. Waiting on the person,
+ * a move is their answer, and it goes on there. Whether it moved (or, in the
+ * app already, went on).
+ */
+export function switchTask(task, name) {
+  const app = String(name || '').trim();
+  if (!app || !isActive(task)) return false;
+  const here = app.toLowerCase() === String(task.get().objective.app || '').toLowerCase();
+  if (!here) task.setObjective({ text: '', app, heard: true });
+  else if (task.get().status === 'waiting_help') task.answerHelp?.(`Go on in ${app}.`, { heard: true });
+  else task.update({ heard: true });
+  return true;
 }

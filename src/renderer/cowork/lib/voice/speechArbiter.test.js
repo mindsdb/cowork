@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACK_MS, END_MS_TRUST_MS, EXPIRE_MS, GAP_MS, P1, P2, P3, P4, QUESTION_HOLD_MS, REPEAT_MS, createSpeechArbiter, isAck, likeness } from './speechArbiter';
+import { ACK_MS, END_MS_TRUST_MS, EXPIRE_MS, GAP_MS, P1, P2, P3, P4, QUESTION_HOLD_MS, REPEAT_MS, SAY_NOTHING, asksAgain, createSpeechArbiter, isAck, likeness } from './speechArbiter';
 
 /* A fake timeline: a clock, timers that run as it moves, and what was sent when. */
 function timeline() {
@@ -361,3 +361,85 @@ describe('the speech arbiter, one thing said once', () => {
       expect(isAck('On it, opening Chrome.')).toBe(false);
     });
   });
+
+describe('the speech arbiter, review of one thing said once (ENG-5770 overnight)', () => {
+  it('a dropped answer still answers its delegation, silent: "Is Slack open?" → "Sure." → "Yes." is said, and a repeat goes out as "Say nothing."', () => {
+    const { arbiter, sent, item, speak, advance } = timeline();
+    speak('Sure.', 400);
+    advance(GAP_MS + 10);
+    // "Yes." answers something: never dropped as an acknowledgement.
+    arbiter.submit(item('delegation-result', P2, { said: 'Yes.', closes: true }));
+    advance(200);
+    expect(sent.at(-1).content).toBe('delegation-result');
+    speak('Yes, Slack is open.', 800);
+    advance(GAP_MS + 10);
+    arbiter.submit(item('delegation-result', P2, { said: 'Slack is open.', closes: true }));
+    advance(200);
+    expect(sent.at(-1).content).toBe(SAY_NOTHING);
+    // A line that closes nothing just drops.
+    arbiter.submit(item('delegation-line', P2, { said: 'Slack is open.' }));
+    advance(200);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('"say that again": the same words go out, on purpose', () => {
+    const { arbiter, sent, item, speak, advance } = timeline();
+    speak('Chrome has three tabs: GitHub, Docs and Mail.', 1500);
+    advance(GAP_MS + 10);
+    arbiter.submit(item('delegation-result', P2, { said: 'Chrome has three tabs: GitHub, Docs and Mail.', closes: true, again: true }));
+    advance(200);
+    expect(sent.at(-1).content).toBe('delegation-result');
+    expect(['Say that again?', 'what did you just say', 'Sorry, I didn\'t catch that.', 'Can you repeat that?'].every(asksAgain)).toBe(true);
+    expect(asksAgain('Say hello to Ana.')).toBe(false);
+  });
+
+  it("a task's questions are keyed by their event, never by their words: the Company field's question after the Title field's", () => {
+    const { arbiter, sent, item, speak, advance } = timeline();
+    arbiter.submit(item('task-waiting_help', P1, { question: true, event: 't1:waiting_help:title', said: 'What should I put in the Title field?' }));
+    advance(200);
+    speak('What should I put in the Title field?', 1000);
+    advance(QUESTION_HOLD_MS);
+    arbiter.submit(item('task-waiting_help', P1, { question: true, event: 't1:waiting_help:company', said: 'What should I put in the Company field?' }));
+    advance(200);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('what plays while the barge-in mutes the agent is not heard', () => {
+    let t = 0;
+    const arbiter = createSpeechArbiter({ now: () => t, setTimer: () => null, clearTimer: () => {} });
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('Chrome has three tabs. ');
+    arbiter.agentMuted(true);
+    arbiter.agentDelta('The first is GitHub.');
+    arbiter.agentMuted(false);
+    arbiter.agentDelta(' The last is Mail.');
+    t = 500;
+    arbiter.agentAudio(false);
+    expect(arbiter.said().map((h) => h.text)).toEqual(['Chrome has three tabs.', 'The last is Mail.']);
+  });
+
+  it('a line already playing counts: the same answer sent again while it plays drops', () => {
+    const { arbiter, sent, item, advance } = timeline();
+    arbiter.submit(item('delegation-result', P2, { said: 'Chrome has three tabs open.', closes: true }));
+    advance(100);
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('Chrome has');
+    arbiter.submit(item('delegation-result', P2, { said: 'Three tabs are open in Chrome.', closes: true }));
+    advance(100);
+    arbiter.agentAudio(false);
+    advance(GAP_MS + 200);
+    expect(sent.map((x) => x.content)).toEqual(['delegation-result', SAY_NOTHING]);
+  });
+
+  it('likeness hears a no, what is about to happen, and any script', () => {
+    expect(likeness('Chrome is open.', 'Chrome is not open.')).toBe(0);
+    expect(likeness("Slack isn't running.", 'Slack is running.')).toBe(0);
+    expect(likeness('Let me open Clock.', 'Clock is open.')).toBe(0);
+    expect(likeness('Chrome est ouvert.', 'Chrome est ouvert.')).toBe(1);
+    expect(likeness('Chrome ist nicht offen.', 'Chrome ist offen.')).toBe(0);
+    expect(likeness('浏览器已经打开了', '浏览器已经打开了')).toBe(1);
+    expect(likeness('浏览器已经打开了', '终端没有窗口')).toBeLessThan(0.6);
+    expect(likeness('Chrome にタブが三つあります', 'Chrome にタブが三つあります')).toBe(1);
+    expect(['Yes.', 'Done.', 'Right.'].some(isAck)).toBe(false);
+  });
+});

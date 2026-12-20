@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createComputerTasks, isOwnApp, itemLines, outcomeOf, readFirstOf, taskResult } from './computerTasks';
+import { HANDOVER_MS, createComputerTasks, isOwnApp, itemLines, outcomeOf, readFirstOf, taskResult } from './computerTasks';
 
 // The helper's table as main observes it: one "Meet" button.
 const OBS = {
@@ -10,6 +10,9 @@ const call = (name, args = {}) => ({
   tool_calls: [{ id: 'x', name, arguments: args, p: 0.9 }],
   act: name === 'click' ? { frame_seq: 1, table_id: 't1', commands: [{ op: 'el_press', n: 1 }] } : null,
 });
+
+// What a tool result says: a result the task speaks for comes as {text, narrated: true}.
+const words = (result) => (result && typeof result === 'object' ? result.text : result);
 
 function setup(decide) {
   const nav = vi.fn(async (op) => (op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true, label: 'Meet' }));
@@ -24,7 +27,8 @@ describe('createComputerTasks', () => {
   it('call_contact starts the executor on a Zoom call goal and answers at once', async () => {
     const { tasks, nav } = setup(vi.fn().mockResolvedValueOnce(call('click', { target: 'c1' })).mockResolvedValue(call('done')));
     const said = tasks.callContact({ name: 'Sam' });
-    expect(said).toBe('Started on the computer in zoom.us. Say only "On it." or as few words, nothing about the task, the steps or what you will look at; the result comes when it is done.');
+    // The task speaks for itself: no round after it, nothing more said.
+    expect(said).toEqual({ text: 'Started on the computer in zoom.us. The result comes when it is done.', narrated: true });
     const t = tasks.current();
     expect(t.get().objective).toMatchObject({ app: 'zoom.us', inputs: { contact: 'Sam' } });
     // A call waits for the person before its click.
@@ -32,7 +36,7 @@ describe('createComputerTasks', () => {
     expect(nav.mock.calls.some((c) => c[0] === 'act_body')).toBe(false);
     expect(tasks.state()).toMatchObject({ status: 'waiting_confirm', note: 'Meet Sam?' });
     // The voice model saying "confirmed" answers nothing: the question waits.
-    expect(tasks.operate({ goal: 'start a Zoom video call with Sam', confirmed: true })).toMatch(/^That waits for the person's own yes or no/);
+    expect(words(await tasks.operate({ goal: 'start a Zoom video call with Sam', confirmed: true }))).toMatch(/^That waits for the person's own yes or no/);
     expect(t.get().status).toBe('waiting_confirm');
     expect(nav.mock.calls.some((c) => c[0] === 'act_body')).toBe(false);
     // The person's own yes (the intent router) resumes it.
@@ -101,7 +105,7 @@ describe('createComputerTasks', () => {
   it('reports what a finished task did: objective, app, outcome', async () => {
     const onFinished = vi.fn();
     const tasks = createComputerTasks({ nav: vi.fn(async (op) => (op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true })), decide: vi.fn(async () => { throw new Error('409'); }), openApp: vi.fn(), tell: vi.fn(), endCall: vi.fn(), onFinished });
-    expect(tasks.operate({ goal: 'start a meeting', app: 'zoom.us' })).toMatch(/^Started on the computer in zoom.us\. Say only "On it\."/);
+    expect(words(tasks.operate({ goal: 'start a meeting', app: 'zoom.us' }))).toMatch(/^Started on the computer in zoom.us\./);
     await vi.waitFor(() => expect(onFinished).toHaveBeenCalled());
     const [result, id] = onFinished.mock.calls[0];
     expect(result).toMatchObject({ objective: 'start a meeting', status: 'failed', outcome: expect.stringMatching(/409/) });
@@ -109,17 +113,18 @@ describe('createComputerTasks', () => {
     expect(id).toBe(tasks.current().get().id);
   });
 
-  it("the operator's hand-back of the person's answer to a stuck question goes into the task, never a new task", () => {
+  it("the operator's hand-back of the person's answer to a stuck question goes into the task, never a new task", async () => {
     const { tasks } = setup(() => new Promise(() => {}));
     tasks.operate({ goal: 'start a meeting', app: 'zoom.us' });
     const t = tasks.current();
     void t.waitForHelp('Where should I click?');
-    expect(tasks.operate({ goal: 'click the orange button' })).toBe('Going on with that.');
+    // The router had none of it (no routing of these words): the operator's hand-back is the answer.
+    expect(await tasks.operate({ goal: 'click the orange button' })).toEqual({ text: 'Going on with that.', narrated: true });
     expect(tasks.current()).toBe(t);
     expect(t.get()).toMatchObject({ status: 'running' });
     expect(t.get().objective.text).toMatch(/The person's help: click the orange button/);
     // The same answer, handed back again a moment later: not a new task.
-    expect(tasks.operate({ goal: 'the orange one' })).toMatch(/^Already going on/);
+    expect(words(await tasks.operate({ goal: 'the orange one' }))).toMatch(/^Already going on/);
     expect(tasks.current()).toBe(t);
   });
 
@@ -206,7 +211,7 @@ describe('talking to it while it works (owner retest)', () => {
     await routed.rewritten;
     const running = tasks.current();
     // GPT-Live hands the same words to the operator, which asks for a task: the running one already took them.
-    expect(await tasks.operate({ goal: 'open the Work calendar', app: 'zoom.us' })).toMatch(/already took that change/);
+    expect(words(await tasks.operate({ goal: 'open the Work calendar', app: 'zoom.us' }))).toMatch(/already took that change/);
     expect(tasks.current()).toBe(running);
     first.go({ ...call('press_key', { key: 'down' }), act: { frame_seq: 1, table_id: 't1', commands: [{ op: 'press', keys: ['down'] }] } });
     const second = await nextStep(2);
@@ -269,9 +274,9 @@ describe('a hand-back of noise while it waits for help', () => {
     tasks.operate({ goal: 'open the channel', app: 'zoom.us' });
     const t = tasks.current();
     void t.waitForHelp("I'm stuck. Where should I go?");
-    expect(tasks.operate({ goal: '[tongue click' })).toMatch(/no answer/);
+    expect(words(await tasks.operate({ goal: '[tongue click' }))).toMatch(/no answer/);
     expect(t.get()).toMatchObject({ status: 'waiting_help', objective: { text: 'open the channel' } });
-    expect(tasks.operate({ goal: 'under Channels, at the bottom' })).toBe('Going on with that.');
+    expect(words(await tasks.operate({ goal: 'under Channels, at the bottom' }))).toBe('Going on with that.');
     expect(t.get().status).toBe('running');
     t.stop();
   });
@@ -294,7 +299,7 @@ describe('which routing a hand-back is (review)', () => {
     await tasks.heard('actually make it the Work calendar');
     await tasks.heard('how far along are you?');
     // The amendment's hand-back: the router took it.
-    expect(await tasks.operate({ goal: 'open the Work calendar', app: 'zoom.us' })).toMatch(/already took that change/);
+    expect(words(await tasks.operate({ goal: 'open the Work calendar', app: 'zoom.us' }))).toMatch(/already took that change/);
     // The question's hand-back is not the amendment's routing (that one is used): the operator's own.
     const first = tasks.current();
     await tasks.operate({ goal: 'tell how far along the task is' });
@@ -309,7 +314,7 @@ describe('which routing a hand-back is (review)', () => {
     tasks.operate({ goal: 'open my calendar', app: 'zoom.us' });
     const answer = tasks.operate({ goal: 'stop the calendar task' });
     await tasks.heard('stop the calendar task');
-    expect(await answer).toMatch(/stopped/);
+    expect(words(await answer)).toMatch(/stopped/);
   });
 });
 
@@ -341,11 +346,12 @@ describe('a result that says what it did and saw (ENG-5770 owner retest)', () =>
       if (op === 'observe') return { observation: OBS, window_title: 'Zoom', read_ms: 30 };
       return {};
     });
-    const decide = vi.fn(() => new Promise(() => {}));
+    // The router has no verdict (nothing clear); the executor's steps never come back.
+    const decide = vi.fn(async ({ purpose }) => (purpose === 'voice_intent' ? { tool_calls: [] } : new Promise(() => {})));
     const extract = vi.fn(() => new Promise(() => {}));
     const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), extract });
     const said = tasks.operate({ goal: 'fill the form with the info from the terminal', app: 'Chrome', read_first: { app: 'Terminal', what: 'the card' } });
-    expect(said).toMatch(/^Started on the computer \(reading Terminal first\) in Chrome\./);
+    expect(words(said)).toMatch(/^Started on the computer \(reading Terminal first\) in Chrome\./);
     const t = tasks.current();
     expect(t.get().objective.read_first).toEqual({ app: 'Terminal', what: 'the card' });
     await vi.waitFor(() => expect(extract).toHaveBeenCalled());
@@ -354,11 +360,12 @@ describe('a result that says what it did and saw (ENG-5770 owner retest)', () =>
     tasks.operate({ goal: 'fill the form', app: 'Terminal' });
     const stuck = tasks.current();
     void stuck.waitForHelp('Can you point me to it?');
-    expect(await tasks.operateNow({ goal: 'To the web browser' })).toBe('Going on in Google Chrome.');
+    // "To the web browser" while it waits: the router moves it (switch_to, or the line said alone).
+    await tasks.heard('To the web browser');
     expect(stuck.get()).toMatchObject({ status: 'running', objective: { app: 'Google Chrome', text: 'fill the form' } });
     void stuck.waitForHelp('Can you point me to it?');
     // The objective handed back again is no answer: never joined to itself.
-    expect(tasks.operateNow({ goal: 'fill the form' })).toMatch(/no answer/);
+    expect(words(tasks.operateNow({ goal: 'fill the form' }))).toMatch(/no answer/);
     expect(stuck.get().objective.text).toBe('fill the form');
     stuck.stop();
   });
@@ -402,5 +409,84 @@ describe('go back to where the person was (ENG-5770 overnight)', () => {
     const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), showApp });
     expect(await tasks.operateNow({ goal: 'go back to what I had before' })).toMatch(/^I don't know where they were before/);
     expect(await tasks.operateNow({ goal: 'go back' })).toBe('Cowork is in front.');
+  });
+});
+
+describe('one reconciliation of what the person said (ENG-5770 overnight review)', () => {
+  const stepper = (intent) => {
+    const steps = [];
+    const decide = vi.fn((req) => {
+      if (req.purpose === 'voice_intent') return Promise.resolve(intent(req.state));
+      return new Promise((resolve, reject) => {
+        steps.push({ req, go: resolve });
+        req.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+    });
+    return { decide, steps };
+  };
+  const verdict = (name, args = {}) => ({ tool_calls: [{ id: 'i', name, arguments: args, p: 0.95 }] });
+
+  it("a routed switch_to moves the running task, and the operator's hand-back of the same words starts nothing", async () => {
+    const { decide, steps } = stepper(() => verdict('switch_to', { app: 'Slack', back: false }));
+    const nav = vi.fn(async (op) => {
+      if (op === 'observe') return { observation: OBS, window_title: 'Zoom', read_ms: 30 };
+      if (op === 'apps') return { apps: ['zoom.us', 'Slack'] };
+      return { ok: true };
+    });
+    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), resolveApp: vi.fn(async (name) => ({ app: { name, bundle: '' } })), tell: vi.fn(() => true), endCall: vi.fn() });
+    tasks.operate({ goal: 'read the latest message', app: 'zoom.us' });
+    const running = tasks.current();
+    await vi.waitFor(() => expect(steps.length).toBe(1));
+    await tasks.heard('switch to Slack');
+    expect(running.get().objective.app).toBe('Slack');
+    // The router read the running apps for this utterance, and sent them.
+    expect(decide.mock.calls.find(([r]) => r.purpose === 'voice_intent')[0].state.apps).toEqual(['zoom.us', 'Slack']);
+    expect(await tasks.operate({ goal: 'switch to Slack', app: 'Slack' })).toEqual({ text: expect.stringMatching(/already moved there/), narrated: true });
+    expect(tasks.current()).toBe(running);
+    running.stop();
+  });
+
+  it('"go back" while a task runs comes off the focus history once, and the task goes there at its next step', async () => {
+    const { decide, steps } = stepper(() => verdict('switch_to', { app: '', back: true }));
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'observe') return { observation: OBS, window_title: 'Zoom', read_ms: 30 };
+      if (op === 'focus_back') return { app: 'Slack', window: 'general', ...(args?.take ? {} : { brought: true }) };
+      return { ok: true };
+    });
+    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn() });
+    tasks.operate({ goal: 'read the latest message', app: 'zoom.us' });
+    const running = tasks.current();
+    await vi.waitFor(() => expect(steps.length).toBe(1));
+    await tasks.heard('go back to what I had before');
+    expect(running.get().objective.app).toBe('Slack');
+    expect(await tasks.operate({ goal: 'go back to what I had before' })).toMatchObject({ narrated: true });
+    const backs = nav.mock.calls.filter(([op]) => op === 'focus_back');
+    expect(backs).toEqual([['focus_back', { take: true }]]);
+    expect(nav).not.toHaveBeenCalledWith('bring_to_front', expect.anything());
+    running.stop();
+  });
+
+  it('a new task waits for the one it replaces to finish its step: never two on the screen at once', async () => {
+    vi.useFakeTimers();
+    try {
+      let release;
+      const decide = vi.fn((req) => (req.purpose === 'voice_step' && !release
+        ? new Promise((resolve) => { release = () => resolve({ tool_calls: [{ id: 'x', name: 'done', arguments: {}, p: 0.9 }] }); })
+        : new Promise(() => {})));
+      const nav = vi.fn(async (op) => (op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true }));
+      const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn() });
+      tasks.operateNow({ goal: 'open my calendar', app: 'zoom.us' });
+      await vi.waitFor(() => expect(release).toBeDefined());
+      const reads = () => nav.mock.calls.filter(([op]) => op === 'observe').length;
+      const before = reads();
+      tasks.operateNow({ goal: 'open my mail', app: 'zoom.us' });
+      await vi.advanceTimersByTimeAsync(HANDOVER_MS / 2);
+      // The old task's step is still out: the new one hasn't read the screen.
+      expect(reads()).toBe(before);
+      release();
+      await vi.waitFor(() => expect(reads()).toBeGreaterThan(before));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

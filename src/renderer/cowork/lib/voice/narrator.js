@@ -108,13 +108,8 @@ export function doneInstruction(state) {
  * Returns `observe(state, before)`, to subscribe to the TaskState, `say(line,
  * state)`, and `stop()`. `setTimer`/`clearTimer`: for tests.
  */
-/** The same question is never asked again this soon (a task that goes back to waiting on the same thing). */
-export const QUESTION_REPEAT_MS = 30_000;
-
-export function createNarrator({ send, slowStepMs = SLOW_STEP_MS, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now }) {
+export function createNarrator({ send, slowStepMs = SLOW_STEP_MS, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let latest = null;
-  // When each question was last asked, by its words: the same one isn't asked again so soon; another one is.
-  const askedAt = new Map();
   let stopped = false;
   let slow = null;
   // One line of what the task is doing, for "what are you doing?": never its steps or plan, which came out as speech.
@@ -164,14 +159,9 @@ export function createNarrator({ send, slowStepMs = SLOW_STEP_MS, setTimer = set
       const asks = why === 'waiting_confirm' || why === 'waiting_help';
       // The state, for questions about it: context beside the line, never read out.
       send(context(state), { source: 'task-state', priority: 4, silent: true });
-      // Stuck again on the same thing so soon: it asked already; once is enough.
-      if (why === 'waiting_help') {
-        const question = String(state.note || '').trim().toLowerCase();
-        if (now() - (askedAt.get(question) ?? -Infinity) < QUESTION_REPEAT_MS) return;
-        askedAt.set(question, now());
-      }
       const id = state.id;
-      // One event, said once by whoever says it first (the speech arbiter): its end, a question, a change of course.
+      // One event, said once by whoever says it first (the speech arbiter): its end, a question (the same
+      // one asked again within REPEAT_MS is not said again), a change of course.
       const ended = ENDED.has(why);
       let event = `${id}:${why}:${state.note || ''}`;
       if (ended) event = `${id}:end`;

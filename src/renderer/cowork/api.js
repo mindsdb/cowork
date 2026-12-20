@@ -3696,6 +3696,9 @@ async function zdrNoted(request) {
    arguments}]}) out, with `route`: how the server routed it (its
    X-Operator-Route; "decision" when the decisions model chose the calls and
    no words come with them). The app runs the calls (lib/voice/operator.js). */
+/** What this client does itself, for /voice/operate's `client_caps`. */
+const VOICE_CLIENT_CAPS = ['silent_after_task'];
+
 export async function voiceOperate(messages, snapshot, widgets, taskState, extra = null) {
   // The actions on this computer the operator may offer (ENG-5766): only the
   // desktop app on a Mac has any. None is no field, as an older client sends.
@@ -3710,6 +3713,9 @@ export async function voiceOperate(messages, snapshot, widgets, taskState, extra
     // lib/voice/screenWidgets.js), when the caller reads them.
     body: JSON.stringify({
       messages, snapshot, widgets, ...(capabilities.length ? { capabilities } : {}),
+      // What this client does itself (cowork-server #1449): a computer task's narrator says its start and
+      // result, so the operator answers operate_computer's results with no words. Older servers ignore it.
+      client_caps: VOICE_CLIENT_CAPS,
       // The running computer task, compact (ENG-5770, lib/voice/taskState.js).
       ...(taskState ? { task_state: taskState } : {}),
       // With Computer control on: the frontmost app that isn't this one

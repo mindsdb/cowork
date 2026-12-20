@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createSpeechArbiter, P4 } from './speechArbiter';
-import { QUESTION_REPEAT_MS, createNarrator } from './narrator';
+import { createSpeechArbiter, P4, REPEAT_MS } from './speechArbiter';
+import { createNarrator } from './narrator';
 import { createTaskState } from './taskState';
 import { stuckQuestion } from './stuck';
 
@@ -108,7 +108,7 @@ describe('what the call says of a computer task', () => {
     expect(spoken.filter((x) => x.includes('Can you point me to it?'))).toHaveLength(2);
   });
 
-  it('asks its question once, not again within 30 s, then again after', () => {
+  it('asks its question once, not again within 30 s, then again after: the speech arbiter keys it by event', () => {
     const { narrator, spoken, advance } = call();
     const t = task();
     narrator.observe(t.get(), null);
@@ -127,7 +127,7 @@ describe('what the call says of a computer task', () => {
     advance(12_000);
     ask();
     expect(questions()).toBe(1);
-    advance(QUESTION_REPEAT_MS);
+    advance(REPEAT_MS);
     ask();
     expect(questions()).toBe(2);
   });

@@ -239,6 +239,24 @@ describe('a voice call', () => {
     expect(chrome.content).toBe('Chrome is in front.');
   });
 
+  it('a repeated delegation of the same words overtakes nothing: the real answer is still said (review)', async () => {
+    let first;
+    const onAsk = vi.fn().mockImplementationOnce(() => new Promise((r) => { first = r; }));
+    await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Is Slack open?' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_a', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    // GPT-Live hands the same words over again: a repeat, answered silently.
+    act(() => peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_b', target: 'client' } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    await act(async () => { first('Yes, Slack is open.'); await vi.advanceTimersByTimeAsync(5000); });
+    await waitFor(() => expect(peer.channel.sent.filter((e) => e.type === 'session.commentary.append')).toHaveLength(2));
+    expect(peer.channel.sent.find((e) => e.delegation_id === 'item_b').content).toBe('Say nothing.');
+    expect(peer.channel.sent.find((e) => e.delegation_id === 'item_a').content).toBe('Yes, Slack is open.');
+  });
+
   it('hangs up with session.close and closes quietly once the session confirms', async () => {
     const { result } = await started({ onAsk: vi.fn(), context: () => '' });
     act(() => peer.channel.emit({ type: 'session.started' }));
@@ -1107,7 +1125,7 @@ describe('levelOf', () => {
 });
 
 describe('the barge-in mute (ENG-5770 overnight)', () => {
-  it("mutes the agent once the person speaks over it for a moment, and keeps it muted until the agent stops", () => {
+  it('mutes the agent once the person speaks over it for a moment, and gives the voice back when the agent stops', () => {
     let t = 0;
     const barge = createBargeIn({ now: () => t });
     expect(barge.sample(true, 0.2)).toBeNull();
@@ -1115,13 +1133,29 @@ describe('the barge-in mute (ENG-5770 overnight)', () => {
     expect(barge.sample(true, 0.2)).toBeNull();
     t = BARGE_HOLD_MS;
     expect(barge.sample(true, 0.2)).toBe('mute');
+    t += 300;
     barge.heard();
-    t += BARGE_CONFIRM_MS * 2;
-    expect(barge.sample(true, 0)).toBeNull();
+    t += 500;
+    expect(barge.sample(true, 0.2)).toBeNull();
+    expect(barge.muted()).toBe(true);
     expect(barge.sample(false, 0)).toBe('unmute');
   });
 
-  it('a sound that was no speech (no transcript) gives the agent its voice back; quiet sounds and silence never mute', () => {
+  it('"mm-hm" over a reply that plays on: the voice comes back once they stop talking', () => {
+    let t = 0;
+    const barge = createBargeIn({ now: () => t });
+    barge.sample(true, 0.3);
+    t = BARGE_HOLD_MS;
+    expect(barge.sample(true, 0.3)).toBe('mute');
+    t += 400;
+    barge.heard();
+    t += BARGE_CONFIRM_MS - 1;
+    expect(barge.sample(true, 0)).toBeNull();
+    t += 1;
+    expect(barge.sample(true, 0)).toBe('unmute');
+  });
+
+  it('a sound with no speech (the speaker\'s echo) gives the voice back once, and that response is not muted again', () => {
     let t = 0;
     const barge = createBargeIn({ now: () => t });
     expect(barge.sample(true, BARGE_LEVEL / 2)).toBeNull();
@@ -1132,6 +1166,13 @@ describe('the barge-in mute (ENG-5770 overnight)', () => {
     t += BARGE_HOLD_MS;
     expect(barge.sample(true, 0.3)).toBe('mute');
     t += BARGE_CONFIRM_MS;
-    expect(barge.sample(true, 0)).toBe('unmute');
+    expect(barge.sample(true, 0.3)).toBe('unmute');
+    t += BARGE_HOLD_MS * 3;
+    expect(barge.sample(true, 0.3)).toBeNull();
+    // The next response can be muted again.
+    expect(barge.sample(false, 0)).toBeNull();
+    barge.sample(true, 0.3);
+    t += BARGE_HOLD_MS;
+    expect(barge.sample(true, 0.3)).toBe('mute');
   });
 });

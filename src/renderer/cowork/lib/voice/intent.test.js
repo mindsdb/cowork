@@ -276,13 +276,23 @@ describe('moving a task to another app (ENG-5770 owner retest)', () => {
   const reading = () => createTaskState({ text: 'fill the contact form with the info from the terminal', app: 'Terminal' });
   const findApp = vi.fn(async (asked) => (asked.browser ? { name: 'Google Chrome' } : asked.name === 'Terminal' ? { name: 'Terminal' } : null));
 
-  it('moves the running task, and the router asks no model', async () => {
+  it('with no verdict (an older server, nothing clear), the line said alone still moves the running task', async () => {
     const t = reading();
-    const decide = vi.fn();
+    const decide = vi.fn(async () => ({ tool_calls: [] }));
     expect(await routeIntent({ utterance: 'go to the web browser', task: t }, { decide, findApp })).toEqual({ tool: 'update_objective', p: 1, rewritten: null, app: 'Google Chrome' });
     expect(t.get().objective).toMatchObject({ app: 'Google Chrome', version: 2, text: 'fill the contact form with the info from the terminal' });
     expect(t.get().heard).toBe(true);
-    expect(decide).not.toHaveBeenCalled();
+    // The server's verdict is asked first: one app-switch path, the line said alone only its fallback.
+    expect(decide).toHaveBeenCalledTimes(1);
+  });
+
+  it("the server's switch_to wins over the line said alone: one move, to the app it names", async () => {
+    const t = reading();
+    const decide = vi.fn(async () => call('switch_to', { app: 'Slack', back: false }));
+    const find = vi.fn(async (asked) => ({ name: asked.browser ? 'Google Chrome' : asked.name }));
+    expect(await routeIntent({ utterance: 'go to the web browser', task: t }, { decide, findApp: find })).toMatchObject({ tool: 'switch_to' });
+    expect(t.get().objective).toMatchObject({ app: 'Slack', version: 2 });
+    expect(find).toHaveBeenCalledTimes(1);
   });
 
   it('answers a waiting question with the move, never by joining the words to the objective', async () => {
@@ -298,12 +308,11 @@ describe('moving a task to another app (ENG-5770 owner retest)', () => {
     const t = createTaskState({ text: 'open the Terminal app', app: 'Google Chrome' });
     const waiting = t.waitForHelp("I'm stuck in Google Chrome. Where should I go?");
     const find = vi.fn(async (asked) => (/^terminal$/i.test(asked.name || '') ? { name: 'Terminal' } : null));
-    const decide = vi.fn();
+    const decide = vi.fn(async () => ({ tool_calls: [] }));
     expect(await routeIntent({ utterance: 'No, not in Chrome, my terminal on my computer', task: t }, { decide, findApp: find })).toMatchObject({ tool: 'update_objective', app: 'Terminal' });
     await expect(waiting).resolves.toBe(true);
     expect(t.get()).toMatchObject({ status: 'running', objective: { app: 'Terminal', text: 'open the Terminal app' } });
     expect(t.get().objective.text).not.toMatch(/person's help/);
-    expect(decide).not.toHaveBeenCalled();
   });
 
   it('an amended objective that names another app moves the task there before its next step (owner retest)', async () => {

@@ -2512,6 +2512,8 @@ describe('voiceOperate', () => {
     expect(JSON.parse(init.body)).toEqual({
       messages: [{ role: 'user', content: 'Flights the weekend after Thanksgiving.' }],
       snapshot: 'Projects: general',
+      // A computer task's narrator speaks for itself: the operator answers its results with no words (cowork-server #1449).
+      client_caps: ['silent_after_task'],
       timezone: zone,
     });
   });

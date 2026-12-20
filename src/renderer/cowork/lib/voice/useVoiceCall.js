@@ -44,7 +44,7 @@
 import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { startVoiceSession, voiceSessionHeaders } from '../../api';
 import { startPreroll } from './preroll';
-import { P1, P2, P4, createSpeechArbiter } from './speechArbiter';
+import { P1, P2, P4, SAY_NOTHING, asksAgain, createSpeechArbiter } from './speechArbiter';
 import { createTranscriptLog } from './transcriptLog';
 import i18n from '../../../lib/i18n';
 import { isGoodbye, isStopListening } from './goodbye';
@@ -133,35 +133,42 @@ const AGENT_AUDIBLE = 0.015;
 const PERSON_AUDIBLE = 0.04;
 
 // Barge-in, heard here first (ENG-5770 overnight: GPT-Live took a median 1.2 s to stop
-// talking once the person spoke over it). The person's voice this loud for this long while
-// the agent plays: the agent's audio is muted at once. GPT-Live cuts its response soon
-// after; a sound that was no speech (no transcript within BARGE_CONFIRM_MS) unmutes it.
+// talking once the person spoke over it). The person's voice this loud for BARGE_HOLD_MS while
+// the agent plays: the agent's audio is muted at once, and GPT-Live cuts its response soon
+// after. It is kept only for speech: with no transcript of theirs within BARGE_CONFIRM_MS (a
+// sound, or the speaker's echo) the voice comes back and this response is not muted again; and
+// once they stop talking, a response that plays on BARGE_CONFIRM_MS later ("mm-hm": GPT-Live
+// didn't cut) gets its voice back.
 export const BARGE_LEVEL = 0.08;
 export const BARGE_HOLD_MS = 180;
 export const BARGE_CONFIRM_MS = 1_500;
 
 /**
  * The barge-in mute: `sample(agentOn, userLevel)` every sample says 'mute',
- * 'unmute' or null; `heard()` when the person's transcript moves (it was
- * speech: the mute holds until the agent stops).
+ * 'unmute' or null; `heard()` when the person's transcript moves.
  */
 export function createBargeIn({ now = Date.now } = {}) {
   let loudSince = null;
   let mutedAt = null;
   let heardAt = -Infinity;
+  // An unconfirmed mute (no speech): this response isn't muted again.
+  let spent = false;
+  const unmute = () => { mutedAt = null; loudSince = null; return 'unmute'; };
   return {
     sample(agentOn, userLevel) {
       const t = now();
+      if (!agentOn) {
+        loudSince = null;
+        spent = false;
+        return mutedAt !== null ? unmute() : null;
+      }
       if (mutedAt !== null) {
-        // The agent stopped (GPT-Live cut it), or it was no speech after all: its voice back.
-        if (!agentOn || (heardAt < mutedAt && t - mutedAt >= BARGE_CONFIRM_MS)) {
-          mutedAt = null;
-          loudSince = null;
-          return 'unmute';
-        }
+        const spoke = heardAt >= mutedAt;
+        if (!spoke && t - mutedAt >= BARGE_CONFIRM_MS) { spent = true; return unmute(); }
+        if (spoke && t - heardAt >= BARGE_CONFIRM_MS) return unmute();
         return null;
       }
-      if (!agentOn || !(userLevel > BARGE_LEVEL)) { loudSince = null; return null; }
+      if (spent || !(userLevel > BARGE_LEVEL)) { loudSince = null; return null; }
       if (loudSince === null) loudSince = t;
       if (t - loudSince < BARGE_HOLD_MS) return null;
       mutedAt = t;
@@ -475,6 +482,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     const barge = owner.barge?.sample(agent > AGENT_AUDIBLE, user);
     if (barge && owner.audio) {
       owner.audio.muted = barge === 'mute';
+      // What plays muted is not heard: not in the call's history, not a reason to drop a line.
+      owner.arbiter.agentMuted(barge === 'mute');
       owner.transcript?.mark?.(barge === 'mute' ? 'barge_mute' : 'barge_unmute');
     }
     owner.transcript?.levels(agent === null ? null : agent > AGENT_AUDIBLE, user === null ? null : user > PERSON_AUDIBLE);
@@ -527,16 +536,14 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   // (hung up, or moved to another voice) drops it.
   const handleDelegation = useCallback(async (delegationId) => {
     const asking = call.current;
-    // Which delegation this is: a later one (the person said something else since) makes this one's answer old news.
-    delegations.current += 1;
-    const mine = delegations.current;
     await new Promise((r) => { setTimeout(r, TRANSCRIPT_SETTLE_MS); });
     if (call.current !== asking) return;
     const { request, repeat } = requestFor(heard.current, Date.now());
     heard.current.pending = '';
-    const reply = (kind, content, item = {}) => speak(asking, { type: 'session.commentary.append', kind, delegationId, content, source: `delegation-${kind}`, priority: P2, ...item });
+    // Every reply but a line before the answer closes the delegation: dropped, it still goes out, silent.
+    const reply = (kind, content, item = {}) => speak(asking, { type: 'session.commentary.append', kind, delegationId, content, source: `delegation-${kind}`, priority: P2, closes: kind !== 'line', ...item });
     if (repeat) {
-      reply('repeat', 'Say nothing.', { silent: true });
+      reply('repeat', SAY_NOTHING, { silent: true });
       return;
     }
     if (request) heard.current = { ...heard.current, lastTurn: request, lastAt: Date.now() };
@@ -555,6 +562,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       void goodbyeRef.current?.(asking);
       return;
     }
+    // Which request this is: a later one (the person asked something else since) makes this one's answer old news.
+    delegations.current += 1;
+    const mine = delegations.current;
     setWorking(true);
     workingRef.current = true;
     // What GPT-Live said as it handed this over, for the operator's history;
@@ -582,8 +592,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     // Overtaken (ENG-5770 overnight: "Slack… no, Chrome… back to Terminal" said all three results): the
     // person asked something since, so this one's answer is old news, unless it asks them something.
     const overtaken = delegations.current !== mine && !/\?\s*$/.test(String(content || '').trim());
-    if (!String(content || '').trim() || overtaken) reply('result', 'Say nothing.', { silent: true });
-    else reply('result', content, { said: content });
+    if (!String(content || '').trim() || overtaken) reply('result', SAY_NOTHING, { silent: true });
+    // "Say that again": the same words, on purpose.
+    else reply('result', content, { said: content, again: asksAgain(request) });
     // The person asked to hang up (hangUpAfterAnswer): the goodbye, then the card's X.
     if (asking.hangUpAfter && !asking.goodbye) {
       await afterLineRef.current?.(asking);
