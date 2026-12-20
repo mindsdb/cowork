@@ -5,7 +5,7 @@ import { logIfSlow } from './slow-step';
 // then starts the crash reporter so a native crash while the rest loads leaves
 // a minidump.
 import './app-identity';
-import { app, autoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, systemPreferences, Tray } from 'electron';
+import { app, autoUpdater, BrowserWindow, clipboard as systemClipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, systemPreferences, Tray } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { httpRequest } from './http-request';
@@ -2063,6 +2063,8 @@ function setupIPC() {
         await fs.promises.appendFile(path.join(dir, file), line, 'utf8');
       }
       : null,
+    // A step's copy and paste: the plain-text clipboard (never logged).
+    clipboard: { readText: () => systemClipboard.readText(), writeText: (text) => systemClipboard.writeText(text) },
     // Dev builds, always: one JSONL per call under the home (memory/voice_calls), what it heard, said and did.
     callLog: !app.isPackaged
       ? async (file, line) => {

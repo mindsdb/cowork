@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   APP_POLL_MS, APP_READY_MS, CLIENT_SLIP, CONFIRM_TIMEOUT_S, LOOK_CLOSER, LOOK_CLOSER_MS, MAX_NONE, MAX_STEPS, READS, RESCUES, STEP_FORMAT, TAB_BROWSER, confirmQuestion, confirmStep, foundInputs, itemFor, missingQuestion, needsConfirmation,
-  leavesFieldsEmpty, objectiveNames, readLines, readsAgain, readResult, readText, recordedObserve, runComputerTask, stepState, stepTabs, stuckContext, tabAsked, withText,
+  STEP_CAN, leavesFieldsEmpty, objectiveNames, onScreen, readLines, readsAgain, readResult, readText, recordedObserve, runComputerTask, stepState, stepTabs, stuckContext, tabAsked, withText,
 } from './computerNav';
 import { createTaskState } from './taskState';
 import { routeIntent } from './intent';
@@ -1302,5 +1302,68 @@ describe('look, then act (ENG-5770 owner retest)', () => {
     expect(objectiveNames('fill the form in my browser', 'Safari')).toBe(true);
     expect(objectiveNames('fill the form in my browser', 'Slack')).toBe(false);
     expect(objectiveNames('read the terminal', 'Terminal')).toBe(true);
+  });
+});
+
+
+/* Owner live test: "Ask Claude in the terminal to summarize…" failed typing into the terminal's
+   read-only output; the clipboard didn't work at all. */
+describe('typing where the keyboard is, and the clipboard, in a step', () => {
+  const lines = (texts) => ({ ...observation(), elements: { ...observation().elements, text: { lines: texts.map((text) => ({ text })) } } });
+  const withLines = { observation: lines(['work: jane@work.test', 'home: jane@home.test']), window_title: 'Terminal', read_ms: 20 };
+  function run(answers, { clipboard = {}, inputs = {}, text = 'copy the work email from the terminal' } = {}) {
+    let reads = 0;
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'observe' && args.window) return SHOT;
+      // Each read a little different, as after an act.
+      if (op === 'observe') {
+        reads += 1;
+        const seen = lines(['work: jane@work.test', 'home: jane@home.test']);
+        return { ...withLines, observation: { ...seen, elements: { ...seen.elements, items: TABLE.map((c) => ({ ...c, value: `${reads}` })) } } };
+      }
+      if (op === 'clipboard') return clipboard[args.op] ?? { ok: true };
+      if (op === 'act_body') return { ok: true };
+      return {};
+    });
+    const decide = vi.fn(async ({ purpose }) => (purpose === 'voice_step' ? (answers.shift() ?? (() => call('done')))() : none()));
+    const t = createTaskState({ text, inputs, app: 'zoom.us' });
+    return { nav, decide, t, end: runComputerTask(t, { nav, decide, frames: false, maxSteps: 6, wait: async () => {} }) };
+  }
+
+  it('tells the server what it can do beyond the controls', () => {
+    expect(stepState(createTaskState({ text: 'x', app: 'a' }).get(), {}).can).toEqual(STEP_CAN);
+    expect(STEP_CAN).toEqual(['keyboard', 'clipboard']);
+  });
+
+  it("types with no control where the keyboard is: the input's text in place, then return", async () => {
+    const typed = { tool_calls: [{ id: 'x', name: 'type', arguments: { input: 'command' }, p: 0.9 }], model: 'jev', act: { frame_seq: 1, table_id: 't1', commands: [{ op: 'type', input: 'command' }] } };
+    const { nav, end } = run([() => typed, () => call('press_key', { key: 'return' })], { inputs: { command: 'ls' }, text: 'type ls in the terminal and press enter' });
+    expect((await end).status).toBe('done');
+    expect(acts(nav).map(([, a]) => a.body.commands)).toEqual([[{ op: 'type', text: 'ls' }], [{ op: 'press', keys: ['return'] }]]);
+    expect(withText({ commands: [{ op: 'type', input: 'nope' }] }, {})).toBeNull();
+  });
+
+  it('copies only text that is on screen, and never says or keeps it', async () => {
+    expect(onScreen(withLines.observation, 'jane@work.test')).toBe(true);
+    expect(onScreen(withLines.observation, 'jane@made.up')).toBe(false);
+    const { nav, end } = run([() => call('copy', { text: 'jane@made.up' }), () => call('copy', { text: 'jane@work.test' })]);
+    const done = await end;
+    expect(nav.mock.calls.filter(([op]) => op === 'clipboard').map(([, a]) => a)).toEqual([{ op: 'write', text: 'jane@work.test' }]);
+    expect(done.steps.filter((x) => x.action === 'copy').map((x) => x.result)).toEqual(['that text is not on screen', 'ok']);
+    expect(JSON.stringify(done.steps)).not.toContain('jane@');
+  });
+
+  it('copies a control or the selection, and pastes into a control or where the keyboard is', async () => {
+    const { nav, end } = run([() => call('copy', { target: 'c1' }), () => call('copy'), () => call('paste', { target: 'c1' }), () => call('paste'), () => call('copy', { target: 'c9' })]);
+    await end;
+    expect(nav.mock.calls.filter(([op]) => op === 'clipboard').map(([, a]) => a)).toEqual([{ op: 'copy', n: 1 }, { op: 'copy' }, { op: 'paste', n: 1 }, { op: 'paste' }]);
+  });
+
+  it('reads what they copied as the input "clipboard", by length in the steps; a failed paste is a step that failed', async () => {
+    const { end } = run([() => call('clipboard_text'), () => call('paste')], { clipboard: { read: { text: 'Lighthouse' }, paste: { error: "That didn't work." } } });
+    const done = await end;
+    expect(done.objective.inputs.clipboard).toBe('Lighthouse');
+    expect(done.steps.map((x) => `${x.action}: ${x.result}`)).toEqual(expect.arrayContaining(['clipboard_text: ok, 10 characters', "paste: failed: That didn't work."]));
+    expect(JSON.stringify(done.steps)).not.toContain('Lighthouse');
   });
 });

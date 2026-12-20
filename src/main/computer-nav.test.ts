@@ -1140,3 +1140,73 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await nav.goToWindow('Terminal', 'the terminal on desktop 2')).toEqual({ went: false });
   });
 });
+
+/* Owner live test: "Ask Claude in the terminal to summarize…" failed on the terminal's read-only
+   output, and the clipboard didn't work at all. */
+describe('typing into a terminal, and the clipboard', () => {
+  const items = [
+    { n: 1, role: 'terminal', name: 'Terminal output', value: '', enabled: true, focused: true, path: 'terminal', x: 400, y: 300, w: 800, h: 600 },
+    { n: 2, role: 'textfield', name: 'Email', value: 'sam@work.test', enabled: true, focused: false, path: '', x: 100, y: 100, w: 200, h: 20 },
+    { n: 3, role: 'textfield', name: 'Password', value: '', secure: true, enabled: true, focused: false, path: '', x: 100, y: 140, w: 200, h: 20 },
+  ];
+  function setup() {
+    let board = 'owner text';
+    const clipboard = { readText: vi.fn(async () => board), writeText: vi.fn(async (t: string) => { board = t; }) };
+    const { deps, ops } = navDeps({ clipboard });
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal', bundle: 'com.apple.Terminal', items } });
+    return { nav: createComputerNav(deps), ops, clipboard, board: () => board, set: (t: string) => { board = t; } };
+  }
+
+  it("types at the terminal's prompt by keystrokes: nothing focused, selected or cleared", async () => {
+    const { nav, ops } = setup();
+    await nav.observe('Terminal');
+    expect(await nav.actBody({ table_id: 't9', frame_seq: 9, commands: [{ op: 'el_type', n: 1, text: 'ls' }, { op: 'press', keys: ['return'] }] })).toMatchObject({ ok: true });
+    expect(ops.act.mock.calls[0][0].commands).toEqual([{ op: 'type', text: 'ls' }, { op: 'press', keys: ['return'] }]);
+    // A field still gets focus, select all, then the text.
+    await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 2, text: 'x' }] });
+    expect(ops.act.mock.calls[1][0].commands).toEqual([{ op: 'el_focus', n: 2 }, { op: 'press', keys: ['cmd', 'a'] }, { op: 'el_type', n: 2, text: 'x' }]);
+    // Where the keyboard is, with no control: the same keystrokes.
+    await nav.actBody({ table_id: 't9', commands: [{ op: 'type', text: 'pwd' }] });
+    expect(ops.act.mock.calls[2][0].commands).toEqual([{ op: 'type', text: 'pwd' }]);
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'type' }] })).toEqual({ error: 'There was nothing to type.' });
+  });
+
+  it("copies a field's text, never a password's; sets and reads the clipboard", async () => {
+    const { nav, ops, board } = setup();
+    await nav.observe('Terminal');
+    expect(await nav.clipboard({ op: 'copy', n: 2 })).toEqual({ ok: true, chars: 13 });
+    expect(board()).toBe('sam@work.test');
+    expect(await nav.clipboard({ op: 'copy', n: 3 })).toEqual({ error: "I won't copy a password field." });
+    expect(await nav.clipboard({ op: 'write', text: 'jane@work.test' })).toEqual({ ok: true, chars: 14 });
+    expect(await nav.clipboard({ op: 'read' })).toEqual({ text: 'jane@work.test' });
+    expect(await nav.clipboard({ op: 'copy', n: 99 })).toEqual({ error: 'The window changed before I could act.' });
+    expect(ops.act).not.toHaveBeenCalled();
+  });
+
+  it('copies the selection by the copy key and reads it back; with nothing selected, the clipboard is as it was', async () => {
+    const { nav, ops, set, board } = setup();
+    await nav.observe('Terminal');
+    ops.act.mockImplementationOnce(async (body: { commands: unknown[] }) => { set('selected words'); return { ok: true, results: body.commands.map((_, i) => ({ i, ok: true })) }; });
+    expect(await nav.clipboard({ op: 'copy' })).toEqual({ ok: true, chars: 14 });
+    expect(ops.act.mock.calls[0][0].commands).toEqual([{ op: 'press', keys: ['cmd', 'c'] }]);
+    set('before');
+    expect(await nav.clipboard({ op: 'copy' })).toEqual({ error: 'Nothing was selected to copy.' });
+    expect(board()).toBe('before');
+  });
+
+  it('pastes into a field (focused first) or at the terminal prompt', async () => {
+    const { nav, ops } = setup();
+    await nav.observe('Terminal');
+    expect(await nav.clipboard({ op: 'paste', n: 2 })).toEqual({ ok: true });
+    expect(ops.act.mock.calls[0][0].commands).toEqual([{ op: 'el_focus', n: 2 }, { op: 'press', keys: ['cmd', 'v'] }]);
+    await nav.clipboard({ op: 'paste', n: 1 });
+    expect(ops.act.mock.calls[1][0].commands).toEqual([{ op: 'press', keys: ['cmd', 'v'] }]);
+  });
+
+  it('without a clipboard, or when it throws, says so', async () => {
+    const { deps } = navDeps();
+    expect(await createComputerNav(deps).clipboard({ op: 'read' })).toEqual({ error: "I can't use the clipboard here." });
+    const broken = navDeps({ clipboard: { readText: async () => { throw new Error('x'); }, writeText: async () => {} } });
+    expect(await createComputerNav(broken.deps).clipboard({ op: 'read' })).toEqual({ error: "I couldn't use the clipboard." });
+  });
+});

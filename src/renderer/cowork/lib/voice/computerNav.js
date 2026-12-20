@@ -286,7 +286,23 @@ export function stepState(state, observe, plan = null) {
     objective: compact.objective,
     inputs: compact.inputs.slice(0, MAX_INPUTS),
     last_steps: [...planned, ...steps.slice(-(MAX_LAST_STEPS - planned.length))],
+    // What this client does beyond the controls (server #1449's step_can): type at a terminal's
+    // prompt with no control, and copy, paste and read the clipboard. An older server ignores it.
+    can: STEP_CAN,
   };
+}
+export const STEP_CAN = ['keyboard', 'clipboard'];
+
+/* Whether `text` is on screen as the step read it: a line of the window's text, or a control's
+   name or (unless secret) value. Copy copies only what is there, never words the model made up. */
+export function onScreen(observe, text) {
+  const want = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!want) return false;
+  const seen = [
+    ...(observe?.elements?.text?.lines || []).map((l) => l?.text),
+    ...itemsOf(observe).flatMap((i) => [i.name, i.secure ? '' : i.value]),
+  ].map((s) => String(s || '').replace(/\s+/g, ' '));
+  return seen.some((s) => s.includes(want)) || seen.join(' ').includes(want);
 }
 
 /** The observe answer without its picture: what the consult's plan rung sees. */
@@ -340,7 +356,7 @@ export const itemFor = (items, target) => {
 export function withText(body, inputs = {}) {
   const commands = [];
   for (const command of body?.commands || []) {
-    if (command?.op === 'el_type' && typeof command.input === 'string') {
+    if ((command?.op === 'el_type' || command?.op === 'type') && typeof command.input === 'string') {
       if (!(command.input in inputs)) return null;
       const { input, ...rest } = command;
       commands.push({ ...rest, text: String(inputs[input]) });
@@ -856,7 +872,8 @@ export async function runComputerTask(task, {
       ...(answer.result ? { result: { summary_chars: String(answer.result.summary || '').length, items: Array.isArray(answer.result.items) ? answer.result.items.length : 0 } } : {}),
       candidates: recordedCandidates(items),
       frame,
-      chosen: call ? { name: call.name, arguments: call.arguments, p: call.p } : null,
+      // Copy's text is what was on screen for the clipboard: never recorded.
+      chosen: call ? { name: call.name, arguments: call.name === 'copy' && call.arguments.text ? { ...call.arguments, text: '[redacted]' } : call.arguments, p: call.p } : null,
       act: answer.act ?? null,
       // How the previous step's act ran (the helper's route per command: ax-press, hid-events, ...).
       ran_before: lastRan,
@@ -936,9 +953,45 @@ export async function runComputerTask(task, {
       task.addStep({ action: 'switch_app', target_label: went.app.name, result: 'ok', ms });
       continue;
     }
+    if (call?.name === 'copy' || call?.name === 'paste' || call?.name === 'clipboard_text') {
+      // The clipboard (owner live test): through main, which never logs its text; nor does the step.
+      const at = call.arguments.target ? itemFor(items, call.arguments.target) : null;
+      const text = call.name === 'copy' ? String(call.arguments.text || '').trim() : '';
+      let asked;
+      if (call.arguments.target && !at) asked = null;
+      else if (call.name === 'clipboard_text') asked = { op: 'read' };
+      else if (call.name === 'paste') asked = { op: 'paste', ...(at ? { n: at.n } : {}) };
+      else if (text) asked = onScreen(observe, text) ? { op: 'write', text } : null;
+      else asked = { op: 'copy', ...(at ? { n: at.n } : {}) };
+      const label = at?.name || (call.name === 'copy' && text ? 'text on screen' : '');
+      if (!asked) {
+        unsure += 1;
+        task.addStep({ action: call.name, target_label: label, result: text ? 'that text is not on screen' : 'that control is gone', ms });
+        continue;
+      }
+      task.update({ doing: { action: call.name, target: label } });
+      const done = await Promise.resolve(nav('clipboard', asked)).catch((err) => ({ error: err?.message || 'no answer' }));
+      if (halted()) return task.get();
+      if (done?.error) {
+        task.addStep({ action: call.name, target_label: label, result: `failed: ${done.error}`, ms });
+        unsure += 1;
+        continue;
+      }
+      if (call.name === 'clipboard_text') {
+        // What they copied, as the input "clipboard" for the steps after (never shown to the model).
+        const copied = String(done?.text || '');
+        task.update((s) => ({ objective: { ...s.objective, inputs: taskInputs({ ...s.objective.inputs, clipboard: copied }) } }));
+        task.addStep({ action: call.name, target_label: '', result: copied ? `ok, ${copied.length} characters` : 'the clipboard is empty', ms });
+        continue;
+      }
+      log?.({ step: i + 1, ran: call.name });
+      task.addStep({ action: call.name, target_label: label, result: 'ok', ms });
+      continue;
+    }
     if (call?.name === 'ask_person') return task.finish('blocked', `I need you to take over in ${where}.`);
     let target = call?.arguments.target ? itemFor(items, call.arguments.target) : null;
-    const missing = Boolean(call) && call.name !== 'press_key' && !target;
+    // Type with no target goes where the keyboard is (a terminal's prompt): only a target named and gone is missing.
+    const missing = Boolean(call) && call.name !== 'press_key' && !target && !(call.name === 'type' && !call.arguments.target);
     if (call && !missing) entry.act = `${call.name} ${target ? `c${target.n}` : String(call.arguments.key || '')}`;
     seen.push(entry);
     const stuck = stuckReason({ seen, unsure, missing });

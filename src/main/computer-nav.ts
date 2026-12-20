@@ -149,6 +149,8 @@ export interface NavDeps {
   tabs?: BrowserTabs | null;
   /** open_app (computer-actions.ts openApp): activates an installed app, or launches it; its sentence back. */
   openApp?: (name: string) => Promise<string>;
+  /** The system clipboard's plain text (Electron's clipboard): copy, paste and "what I copied". Its text is never logged. */
+  clipboard?: { readText: () => Promise<string>; writeText: (text: string) => Promise<void> } | null;
   /** The default web browser's name (Electron's app.getApplicationNameForProtocol), '' when unknown. */
   defaultBrowser?: () => string;
   /** What the call's computer tasks did lately, kept across calls (computer-results.ts), and whose they are. */
@@ -339,6 +341,11 @@ export function paneTable(page: PageSnapshot): { items: HelperItem[]; ids: Map<n
 
 /** How long a string in a dev text row may be, and how many fields a row keeps. */
 export const DEV_TEXT_MAX = 2_000;
+// The most of the clipboard a step reads or writes, and how long a copy key may take to land.
+export const CLIPBOARD_MAX = 2_000;
+const CLIPBOARD_WAIT_MS = 600;
+// A terminal's output in the element table (contract v1.7: role "terminal", read only).
+const isTerminalItem = (item: HelperItem | undefined): boolean => item?.role === 'terminal';
 // Keys a call log row never keeps: what was typed, or could be.
 const TYPED_KEYS = new Set(['value', 'values', 'typed', 'password', 'secret', 'inputs']);
 
@@ -605,7 +612,7 @@ export function createComputerNav(deps: NavDeps) {
     if (!asked.length) return { error: "That step wasn't one I can take." };
     let label = '';
     for (const command of asked) {
-      if (command.op === 'el_type' && typeof command.text !== 'string') return { error: 'There was nothing to type.' };
+      if ((command.op === 'el_type' || command.op === 'type') && typeof command.text !== 'string') return { error: 'There was nothing to type.' };
       const item = itemFor(command);
       const presses = command.op === 'el_press' || command.op === 'click';
       // A press on nothing in the table could be anything: never run it unchecked.
@@ -620,9 +627,16 @@ export function createComputerNav(deps: NavDeps) {
     if (!label) label = String((asked[0].keys as unknown[] | undefined)?.join('+') ?? '');
     // The page's own typing step clears the field first.
     if (last.source === 'pane') return actPane(asked, last.ids, label);
-    // Replaces what the field holds: focus, select all, then insert.
-    const commands = asked.flatMap((c) => (c.op === 'el_type' && typeof c.n === 'number'
-      ? [{ op: 'el_focus', n: c.n }, { op: 'press', keys: ['cmd', 'a'] }, c] : [c]));
+    // Replaces what the field holds: focus, select all, then insert. A terminal's output (read only,
+    // contract v1.7) takes keystrokes at its prompt instead, with nothing selected or cleared.
+    const commands = asked.flatMap((c) => {
+      if (isTerminalItem(itemFor(c))) {
+        if (c.op === 'el_type') return [{ op: 'type', text: c.text }];
+        if (c.op === 'el_focus') return [];
+      }
+      return c.op === 'el_type' && typeof c.n === 'number' ? [{ op: 'el_focus', n: c.n }, { op: 'press', keys: ['cmd', 'a'] }, c] : [c];
+    });
+    if (!commands.length) return { ok: true, label, results: [] };
     const gate = await ready();
     if ('error' in gate) return gate;
     try {
@@ -645,6 +659,60 @@ export function createComputerNav(deps: NavDeps) {
       if (error instanceof ComputerError && error.code === 'bad_command') return { error: "That step wasn't one I can take.", label };
       return { error: "That didn't work.", label };
     }
+  }
+
+  /* The clipboard, for a step (owner live test: "copy the work email from the terminal", "paste it
+     into the email field"). read: its text, as data for the next step; write: set it; copy: a
+     field's text from the table (never a secret's), else the selection by the copy key, then read;
+     paste: the paste key into a field (focused first) or the terminal, or wherever the keyboard is.
+     The text never goes to a log. */
+  async function clipboard(input: { op: 'read' | 'write' | 'copy' | 'paste'; text?: string; n?: number }): Promise<Record<string, unknown>> {
+    return clipboardOp(input).catch(() => ({ error: "I couldn't use the clipboard." }));
+  }
+  async function clipboardOp(input: { op: 'read' | 'write' | 'copy' | 'paste'; text?: string; n?: number }): Promise<Record<string, unknown>> {
+    const board = deps.clipboard;
+    if (!board) return { error: "I can't use the clipboard here." };
+    const read = async () => String((await board.readText()) ?? '').slice(0, CLIPBOARD_MAX);
+    if (input.op === 'read') return { text: await read() };
+    if (input.op === 'write') {
+      if (typeof input.text !== 'string' || !input.text) return { error: 'There was nothing to copy.' };
+      await board.writeText(input.text.slice(0, CLIPBOARD_MAX));
+      return { ok: true, chars: Math.min(input.text.length, CLIPBOARD_MAX) };
+    }
+    const item = typeof input.n === 'number' && last ? last.items.get(input.n) : undefined;
+    if (typeof input.n === 'number' && !item) return { error: 'The window changed before I could act.' };
+    if (input.op === 'copy' && item && !isTerminalItem(item)) {
+      if (item.secure) return { error: "I won't copy a password field." };
+      const value = String(item.value ?? '');
+      if (!value) return { error: 'That field is empty.' };
+      await board.writeText(value.slice(0, CLIPBOARD_MAX));
+      return { ok: true, chars: Math.min(value.length, CLIPBOARD_MAX) };
+    }
+    if (!last) return { error: 'The window changed before I could act.' };
+    const key = input.op === 'copy' ? 'c' : 'v';
+    const before = input.op === 'copy' ? await read() : '';
+    if (input.op === 'copy') await board.writeText('');
+    const done = await actBody({
+      frame_seq: last.source === 'app' ? last.frame_seq : undefined, table_id: last.table_id,
+      commands: [...(item && input.op === 'paste' && !isTerminalItem(item) ? [{ op: 'el_focus', n: item.n }] : []), { op: 'press', keys: ['cmd', key] }],
+    });
+    if ('error' in done && done.error) {
+      if (input.op === 'copy') await board.writeText(before);
+      return { error: done.error };
+    }
+    if (input.op === 'paste') return { ok: true };
+    // The copy key lands a moment later: wait for it, else the clipboard is as it was.
+    const until = deps.now() + CLIPBOARD_WAIT_MS;
+    let got = await read();
+    while (!got && deps.now() < until) {
+      await new Promise((r) => { setTimeout(r, 25); });
+      got = await read();
+    }
+    if (!got) {
+      await board.writeText(before);
+      return { error: 'Nothing was selected to copy.' };
+    }
+    return { ok: true, chars: got.length };
   }
 
   /* The confirm pill for a risky step, beside the control when it has one:
@@ -1211,7 +1279,7 @@ export function createComputerNav(deps: NavDeps) {
   }
   const traceMain = (event: string, fields: Record<string, unknown>) => { void trace({ event, source: 'main', ...fields }); };
 
-  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
@@ -1270,6 +1338,11 @@ export function registerComputerNav(
       const to = typeof given.to === 'number' && Number.isInteger(given.to) && given.to > 0 && given.to < 100 ? given.to : undefined;
       const space = typeof given.space === 'number' && Number.isSafeInteger(given.space) && given.space > 0 ? given.space : undefined;
       return nav.desktop({ ...(index ? { index } : {}), ...(to ? { to } : {}), ...(space ? { space } : {}), ...(given.step === 1 || given.step === -1 ? { step: given.step } : {}), other: given.other === true, scan: given.scan === true });
+    }
+    if (op === 'clipboard') {
+      const which = given.op === 'read' || given.op === 'write' || given.op === 'copy' || given.op === 'paste' ? given.op : null;
+      if (!which) return { error: "That step wasn't one I can take." };
+      return nav.clipboard({ op: which, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.n === 'number' && Number.isInteger(given.n) ? { n: given.n } : {}) });
     }
     if (op === 'remember_result') return nav.rememberResult(given.result);
     if (op === 'recent_results') return nav.recentResults();
