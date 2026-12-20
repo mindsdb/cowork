@@ -34,14 +34,18 @@
 //   CONFIRM_TIMEOUT_S stops it. The objective alone never asks, and nothing
 //   asks before the task starts. A dry run (COWORK_COMPUTER_DRY_RUN=1, main)
 //   stops before such a click.
-// - Stuck (stuck.js: unsure twice, a loop, no progress, a target missing),
-//   it climbs a ladder instead of clicking around: (1) a plan from Anton
-//   (POST /voice/consult mode "plan", elements only), fed into the next
-//   steps' last_steps; (2) still stuck, Anton gets a look at the window
-//   (mode "help", with a frame); (3) still stuck, Anton not confident, or no
-//   consult on the server (404), it asks the person where it is stuck
-//   (status waiting_help) and goes on with their answer. No line of its own
-//   on the way: a step that runs long has the narrator's "Still looking.".
+// - Stuck (stuck.js: unsure twice, a loop, no progress, a target missing;
+//   or a done while a text field is empty and an input is still untyped),
+//   it asks the person's own reasoning model before clicking around
+//   (POST /voice/consult mode "help": the steps tried, why it is stuck, the
+//   running apps, the other windows and terminal lines, the elements and the
+//   window's picture, with the last one before it). Its `next` is a step
+//   call over the same table, run at once through the same checks as a
+//   decided step; else its plan leads the next steps. Up to RESCUES looks per
+//   stuck point; then, or with Anton not confident, or no consult on the
+//   server (404), it asks the person where it is stuck (status waiting_help)
+//   and goes on with their answer. One line at most on the way, and only when
+//   the look takes a while: "Let me look more closely.".
 // - Reading: every read asks for what the windows say (observe `text`). A
 //   `done` carries what it found (`answer`), or, for an objective that reads
 //   (READS), the screen's text goes to the narrator for the call to sum up.
@@ -67,6 +71,42 @@ import { stuckQuestion, stuckReason } from './stuck';
 import { arrived, jumpFor, stillOpen, switcherField } from './quickSwitch';
 
 export const MAX_STEPS = 15;
+/** How many looks by the person's reasoning model one stuck point gets before the person is asked. */
+export const RESCUES = 3;
+// Steps that act on a control of the table read (their act is built from it); the rest need no table.
+const TABLE_CALLS = new Set(['click', 'type', 'press_key', 'scroll']);
+/** A look slower than this says so, once a task. */
+export const LOOK_CLOSER_MS = 2_000;
+export const LOOK_CLOSER = 'Let me look more closely.';
+// Why it is stuck, in the consult's words.
+const STUCK_WHY = {
+  unsure: 'the step model had no confident step, twice in a row',
+  loop: 'the steps are going round in a loop',
+  no_progress: 'nothing on screen changed over the last steps',
+  missing: 'the step named a control that is not on screen',
+  empty_fields: 'the step model said done, but a text field is still empty and an input was never typed',
+};
+
+/** What the consult is told besides the steps: why it is stuck, the running apps, the other windows, the terminal's last lines. */
+export function stuckContext(reason, observe, apps = []) {
+  const others = Array.isArray(observe?.elements?.other_windows) ? observe.elements.other_windows.map(String).filter(Boolean) : [];
+  const lines = readLines(observe, { most: 20, chars: 200 });
+  return [
+    `Why it is stuck: ${STUCK_WHY[reason] || reason}.`,
+    apps.length ? `Running apps: ${apps.slice(0, 20).join(', ')}.` : '',
+    others.length ? `The app's other windows: ${others.slice(0, 10).join('; ')}.` : '',
+    lines.length ? `The window's last lines:\n${lines.join('\n')}` : '',
+  ].filter(Boolean).join('\n').slice(0, 2000);
+}
+
+/** A done that leaves work: an empty text field on screen while fewer type steps ran than the task has inputs. */
+export function leavesFieldsEmpty(state, items) {
+  const inputs = Object.keys(state?.objective?.inputs || {}).length;
+  if (!inputs) return false;
+  const typed = (state.steps || []).filter((st) => st.action === 'type' && st.result?.startsWith('ok')).length;
+  const empty = (items || []).some((it) => /^(?:textfield|textarea|searchfield|combobox)$/.test(String(it.role || '')) && it.enabled !== false && !String(it.value || '').trim());
+  return empty && typed < inputs;
+}
 export const MAX_NONE = 2;
 // After open_app starts the app it was asked for: time for its window.
 // An app launched for the task: its window is looked for every APP_POLL_MS, up to APP_READY_MS.
@@ -378,6 +418,13 @@ export async function runComputerTask(task, {
   let seen = [];
   let rung = 0;
   let plan = null;
+  // The window's picture at the last look, sent with the next one; the look-closer line, once a task.
+  let lastPicture = null;
+  let lookedCloser = false;
+  // A rescue's step that needs no table (switch_app, done, ...): taken at the next step instead of a decision.
+  let forced = null;
+  // The objective version a done with empty fields last got a look for.
+  let emptyLookedFor = 0;
   // Consults whose fix isn't judged yet: it worked if the task gets done, not if it ends otherwise or asks the person.
   let consulted = [];
   const judge = (worked) => {
@@ -480,9 +527,10 @@ export async function runComputerTask(task, {
     return answered && !halted();
   }
 
-  /* One rung up the stuck ladder. Resolves true to go on (with a plan, or
-     the person's answer), false when the task ended meanwhile. */
-  async function climb({ observe, app, source }) {
+  /* One look up the stuck ladder. Resolves false when the task ended meanwhile;
+     {call, act} for a rescue step to run now on this same read; true to go on
+     (with a plan, or the person's answer). */
+  async function climb({ reason, observe, app, source }) {
     rung += 1;
     seen = [];
     unsure = 0;
@@ -490,6 +538,7 @@ export async function runComputerTask(task, {
     const ask = async () => {
       judge(false);
       rung = 0;
+      lastPicture = null;
       // What it last tried to reach, named as on screen: the question's one detail.
       const tried = [...task.get().steps].reverse().find((s) => s.target_label)?.target_label || '';
       const question = stuckQuestion({ app, tried });
@@ -497,25 +546,31 @@ export async function runComputerTask(task, {
       const answered = await task.waitForHelp(question);
       return answered && !halted();
     };
-    if (rung >= 3 || !consult) return ask();
+    if (rung > RESCUES || !consult) return ask();
     const { last_steps: lastSteps, inputs } = stepState(task.get(), observe, plan);
-    let answer;
-    // No line of its own on the way up: the narrator's "Still looking." covers a long wait.
-    if (rung === 1) {
-      task.update({ doing: { action: 'plan', target: '' } });
-      answer = await consult({ mode: 'plan', objective: objective.text, app, last_steps: lastSteps, inputs, observe: elementsOnly(observe) }).catch(() => null);
-    } else {
-      task.update({ doing: { action: 'help', target: '' } });
-      const shot = await nav('observe', { app: source === 'pane' ? 'browser' : app, window: true, quiet: true });
-      const picture = shot?.observation?.frame;
-      const images = picture?.jpeg_b64 ? [`data:image/jpeg;base64,${picture.jpeg_b64}`] : [];
-      answer = await consult({ mode: 'help', objective: objective.text, app, last_steps: lastSteps, inputs, observe: elementsOnly(observe), images }).catch(() => null);
-    }
+    task.update({ doing: { action: 'help', target: '' } });
+    const shot = await nav('observe', { app: source === 'pane' ? 'browser' : app, window: true, quiet: true });
+    if (halted()) return false;
+    const picture = shot?.observation?.frame?.jpeg_b64 ? `data:image/jpeg;base64,${shot.observation.frame.jpeg_b64}` : null;
+    // The window now, then as it was at the last look (a server takes 2 at most).
+    const images = [picture, lastPicture].filter(Boolean).slice(0, 2);
+    lastPicture = picture || lastPicture;
+    const started = now();
+    const slow = say && !lookedCloser ? setTimeout(() => { lookedCloser = true; say(LOOK_CLOSER); }, LOOK_CLOSER_MS) : null;
+    const answer = await consult({
+      mode: 'help', objective: objective.text, app, last_steps: lastSteps, inputs, observe: elementsOnly(observe), images,
+      stuck: stuckContext(reason, observe, stepApps || []),
+    }).catch(() => null);
+    clearTimeout(slow);
+    log?.({ rescue: rung, reason, ms: now() - started, next: answer?.next?.name || null, confident: answer?.confident ?? null, images: images.length });
     if (halted()) return false;
     if (answer?.id) consulted.push(String(answer.id));
     // No consult on this server, no answer, or Anton unsure: the person.
     if (!answer || answer.unavailable || answer.confident === false) return ask();
     plan = Array.isArray(answer.plan) ? answer.plan.map(String).filter(Boolean).slice(0, 8) : plan;
+    const next = answer.next?.name ? { name: String(answer.next.name), arguments: answer.next.arguments || {}, p: 1 } : null;
+    if (next && answer.act) return { call: next, act: answer.act };
+    if (next && !TABLE_CALLS.has(next.name)) forced = next;
     return true;
   }
 
@@ -723,7 +778,9 @@ export async function runComputerTask(task, {
     if (moved()) stopDeciding();
     try {
       if (signal.aborted) throw new Error('moved');
-      answer = await decide({ state, purpose: 'voice_step', signal });
+      // A rescue's step that needed no table: taken now, with no decision.
+      answer = forced ? { tool_calls: [forced], model: 'rescue' } : await decide({ state, purpose: 'voice_step', signal });
+      forced = null;
       const first = answer.tool_calls?.[0];
       const labelled = items.some((i) => i.name);
       if (frames && (!first || !labelled)) {
@@ -757,7 +814,7 @@ export async function runComputerTask(task, {
     if (halted()) return task.get();
     // Moved while it decided (the answer came first): that decision was for the app it left.
     if (moved()) { log?.({ step: i + 1, moved: 'decision dropped' }); continue; }
-    const call = answer.tool_calls?.[0] || null;
+    let call = answer.tool_calls?.[0] || null;
     const ms = now() - started;
     log?.({ step: i + 1, app: where, controls: items.length, read_ms: read.read_ms, framed: Boolean(frame?.width), frame, tool: call?.name || 'none', p: call?.p, ms, model: answer.model });
     void record?.({
@@ -793,6 +850,17 @@ export async function runComputerTask(task, {
       unsure += 1;
       task.addStep({ action: 'none', target_label: '', result: 'no confident step', ms });
     } else unsure = 0;
+    // Done with a field still empty and an input never typed (S4): a look, not the end.
+    // Once per objective (amended, it may look again): the model's own done after the look stands.
+    if (call?.name === 'done' && consult && rung < RESCUES && emptyLookedFor !== objective.version && leavesFieldsEmpty(task.get(), items)) {
+      emptyLookedFor = objective.version;
+      log?.({ step: i + 1, stuck: 'empty_fields', rung: rung + 1 });
+      const went = await climb({ reason: 'empty_fields', observe, app: where, source });
+      if (!went) return task.get();
+      if (!went.call) continue;
+      call = went.call;
+      answer = { ...answer, act: went.act };
+    }
     if (call?.name === 'done' || call?.name === 'read') {
       // A read: what it found (the server's result: a summary and the latest items),
       // or, from a server without one, what the screen says for the call to sum up.
@@ -846,7 +914,7 @@ export async function runComputerTask(task, {
       continue;
     }
     if (call?.name === 'ask_person') return task.finish('blocked', `I need you to take over in ${where}.`);
-    const target = call?.arguments.target ? itemFor(items, call.arguments.target) : null;
+    let target = call?.arguments.target ? itemFor(items, call.arguments.target) : null;
     const missing = Boolean(call) && call.name !== 'press_key' && !target;
     if (call && !missing) entry.act = `${call.name} ${target ? `c${target.n}` : String(call.arguments.key || '')}`;
     seen.push(entry);
@@ -856,7 +924,11 @@ export async function runComputerTask(task, {
       log?.({ step: i + 1, stuck, rung: rung + 1 });
       const went = await climb({ reason: stuck, observe, app: where, source });
       if (!went) return task.get();
-      continue;
+      if (!went.call) continue;
+      // The reasoning model's step, on this same read: through the same checks as a decided one.
+      call = went.call;
+      answer = { ...answer, act: went.act };
+      target = call.arguments.target ? itemFor(items, call.arguments.target) : null;
     }
     if (!call) continue;
     const label = target?.name || String(call.arguments.key || '');

@@ -3735,8 +3735,11 @@ export async function voiceOperate(messages, snapshot, widgets, taskState, extra
 
 /* The stuck ladder's consult (ENG-5770, cowork-server POST /voice/consult):
    {mode: "plan" | "help", objective, app, last_steps, observe (elements
-   only), images (help: the window's frame)} in, {plan: [step], next,
-   confident, where?} out. A server without it (404) answers
+   only), images (help: the window now, and at the last look), stuck (why,
+   and what else is on screen)} in, {plan: [step], next, act?, confident,
+   where?} out: `act` is `next`'s /act body over the observe sent, run as a
+   decided step's is (a server without it: `next` alone, run only when it
+   needs no table). A server without it (404) answers
    {unavailable: true}: the ladder then asks the person. */
 export async function voiceConsult(body) {
   try {

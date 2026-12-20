@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  APP_POLL_MS, APP_READY_MS, CONFIRM_TIMEOUT_S, MAX_NONE, MAX_STEPS, READS, STEP_FORMAT, TAB_BROWSER, confirmQuestion, confirmStep, foundInputs, itemFor, missingQuestion, needsConfirmation,
-  objectiveNames, readLines, readsAgain, readResult, readText, recordedObserve, runComputerTask, stepState, stepTabs, tabAsked, withText,
+  APP_POLL_MS, APP_READY_MS, CONFIRM_TIMEOUT_S, LOOK_CLOSER, LOOK_CLOSER_MS, MAX_NONE, MAX_STEPS, READS, RESCUES, STEP_FORMAT, TAB_BROWSER, confirmQuestion, confirmStep, foundInputs, itemFor, missingQuestion, needsConfirmation,
+  leavesFieldsEmpty, objectiveNames, readLines, readsAgain, readResult, readText, recordedObserve, runComputerTask, stepState, stepTabs, stuckContext, tabAsked, withText,
 } from './computerNav';
 import { createTaskState } from './taskState';
 import { routeIntent } from './intent';
@@ -592,11 +592,30 @@ describe('runComputerTask', () => {
   });
 });
 
+describe('stuckContext and leavesFieldsEmpty (the rescue)', () => {
+  it('tells why, the running apps, the other windows and the last terminal lines, within 2000 characters', () => {
+    const observe = { ...TERMINAL_OBSERVE, elements: { ...TERMINAL_OBSERVE.elements, other_windows: ['Notes'] } };
+    const text = stuckContext('loop', observe, ['Terminal', 'Google Chrome']);
+    expect(text).toMatch(/^Why it is stuck: the steps are going round in a loop\.\nRunning apps: Terminal, Google Chrome\.\nThe app's other windows: Notes\./);
+    expect(text).toContain("The window's last lines:");
+    expect(stuckContext('x'.repeat(3000), {}, []).length).toBe(2000);
+  });
+
+  it('a done leaves fields empty only with an empty text field and fewer typed steps than inputs', () => {
+    const state = { objective: { inputs: { name: 'A', email: 'b' } }, steps: [{ action: 'type', result: 'ok' }] };
+    const field = (value) => [{ role: 'textfield', value, enabled: true }];
+    expect(leavesFieldsEmpty(state, field(''))).toBe(true);
+    expect(leavesFieldsEmpty(state, field('A'))).toBe(false);
+    expect(leavesFieldsEmpty({ ...state, steps: [...state.steps, { action: 'type', result: 'ok' }] }, field(''))).toBe(false);
+    expect(leavesFieldsEmpty({ objective: { inputs: {} }, steps: [] }, field(''))).toBe(false);
+  });
+});
+
 describe('the stuck ladder (ENG-5770)', () => {
   // Unsure twice in a row (frames off): stuck. Then done.
   const unsureTwice = (then = call('done')) => vi.fn().mockResolvedValueOnce(none()).mockResolvedValueOnce(none()).mockResolvedValueOnce(then);
 
-  it('first asks Anton for a plan, elements only, says nothing of it, and steps with the plan', async () => {
+  it('first asks the reasoning model, with the window and why it is stuck; says nothing when quick; steps with its plan', async () => {
     const consult = vi.fn(async () => ({ id: 'k1', plan: ['Click Contacts', 'Search for Ana'], next: null, confident: true }));
     const consultOutcome = vi.fn();
     const say = vi.fn();
@@ -610,37 +629,65 @@ describe('the stuck ladder (ENG-5770)', () => {
     expect(final.status).toBe('done');
     expect(consult).toHaveBeenCalledTimes(1);
     const body = consult.mock.calls[0][0];
-    expect(body).toMatchObject({ mode: 'plan', objective: 'open contacts and search for Ana', app: 'zoom.us', inputs: ['contact'] });
+    expect(body).toMatchObject({ mode: 'help', objective: 'open contacts and search for Ana', app: 'zoom.us', inputs: ['contact'], images: ['data:image/jpeg;base64,QUJD'] });
+    expect(body.stuck).toMatch(/^Why it is stuck: the step model had no confident step, twice in a row\./);
     expect(body.observe.frame.jpeg_b64).toBeNull();
-    expect(body).not.toHaveProperty('images');
-    // No line of its own: a slow step has the narrator's "Still looking.".
+    // A quick look: no line of its own.
     expect(say).not.toHaveBeenCalled();
-    expect(doing).toContain('plan');
+    expect(doing).toContain('help');
     expect(decide.mock.calls[2][0].state.last_steps[0]).toBe('Plan: Click Contacts; Search for Ana');
   });
 
-  it('still stuck, sends Anton a look at the window; still stuck, asks the person where it is, and goes on with their answer', async () => {
-    const consult = vi.fn()
-      .mockResolvedValueOnce({ plan: ['Click Contacts'], confident: true })
-      .mockResolvedValueOnce({ plan: ['Open the Meetings tab'], confident: true, where: 'Zoom on the Meetings tab' });
+  it("runs the reasoning model's step at once, on the same read and through the same act path, then goes back to the fast path", async () => {
+    const consult = vi.fn(async () => ({ id: 'k2', plan: [], next: { name: 'click', arguments: { target: 'c2' } }, act: actOf('click', { target: 'c2' }), confident: true }));
+    const decide = unsureTwice();
+    const nav = fakeNav();
+    const log = vi.fn();
+    const final = await runComputerTask(task(), { nav, decide, frames: false, consult, log });
+    expect(final.status).toBe('done');
+    expect(acts(nav)).toHaveLength(1);
+    expect(nav).toHaveBeenCalledWith(...actedOn(2));
+    expect(final.steps.find((st) => st.action === 'click')).toMatchObject({ target_label: 'Contacts', result: 'ok' });
+    // Back to the fast path: the step after it was decided.
+    expect(decide).toHaveBeenCalledTimes(3);
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ rescue: 1, reason: 'unsure', next: 'click', confident: true }));
+  });
+
+  it(`still stuck after ${RESCUES} looks, each with the window now and as it was at the last one, asks the person`, async () => {
+    const consult = vi.fn(async () => ({ plan: ['Open the Meetings tab'], confident: true }));
     const say = vi.fn();
-    const decide = vi.fn()
-      .mockResolvedValueOnce(none()).mockResolvedValueOnce(none())
-      .mockResolvedValueOnce(none()).mockResolvedValueOnce(none())
-      .mockResolvedValueOnce(none()).mockResolvedValueOnce(none())
-      .mockResolvedValueOnce(call('done'));
+    const decide = vi.fn(async () => none());
     const nav = fakeNav();
     const t = task();
     const running = runComputerTask(t, { nav, decide, frames: false, consult, say });
     await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
-    expect(consult.mock.calls[1][0]).toMatchObject({ mode: 'help', images: ['data:image/jpeg;base64,QUJD'] });
-    expect(say).not.toHaveBeenCalled();
-    // One short sentence: never Anton's plan, the window or the objective.
+    expect(consult).toHaveBeenCalledTimes(RESCUES);
+    expect(consult.mock.calls[1][0].images).toEqual(['data:image/jpeg;base64,QUJD', 'data:image/jpeg;base64,QUJD']);
+    // One short sentence: never the plan, the window or the objective.
     expect(t.get().note).toBe('I\'m stuck in zoom.us. Where should I go?');
     expect(acts(nav)).toHaveLength(0);
-    t.setObjective({ text: '(The person\'s help: the green button)', append: true, heard: true });
-    expect((await running).status).toBe('done');
+    t.stop();
+    await running;
   });
+
+  it('a done that leaves a field empty with an input never typed gets a look first (S4), and its step is typed', async () => {
+    const consult = vi.fn(async () => ({ id: 'k3', plan: [], next: { name: 'type', arguments: { target: 'c1', input: 'contact' } }, act: actOf('type', { target: 'c1', input: 'contact' }), confident: true }));
+    const decide = vi.fn().mockResolvedValueOnce(call('done')).mockResolvedValueOnce(call('done'));
+    const nav = fakeNav({ still: true });
+    const final = await runComputerTask(task(), { nav, decide, frames: false, consult });
+    expect(consult).toHaveBeenCalledTimes(1);
+    expect(consult.mock.calls[0][0].stuck).toMatch(/said done, but a text field is still empty/);
+    expect(nav).toHaveBeenCalledWith(...actedOn(1));
+    expect(final.status).toBe('done');
+  });
+
+  it('a slow look says once, "Let me look more closely."', async () => {
+    const consult = vi.fn(() => new Promise((r) => { setTimeout(() => r({ plan: ['Click Contacts'], confident: true }), LOOK_CLOSER_MS + 100); }));
+    const say = vi.fn();
+    const final = await runComputerTask(task(), { nav: fakeNav(), decide: unsureTwice(), frames: false, consult, say });
+    expect(final.status).toBe('done');
+    expect(say.mock.calls).toEqual([[LOOK_CLOSER]]);
+  }, 10_000);
 
   it('with no consult on the server (404), or Anton unsure, asks the person at once', async () => {
     for (const answer of [{ unavailable: true }, { plan: [], confident: false }]) {
