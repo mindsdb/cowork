@@ -3,6 +3,8 @@ import {
   CONFIRM_COUNTDOWN_S,
   CONTROL_OFF,
   createComputerNav,
+  DEV_TEXT_MAX,
+  devTextRow,
   frameSize,
   needsAccessibility,
   needsScreen,
@@ -413,6 +415,7 @@ describe('registerComputerNav', () => {
       record: vi.fn(async () => ({})),
       confirm: vi.fn(async () => ({})), dismissConfirm: vi.fn(() => ({ ok: true })),
       observe: vi.fn(async () => ({})), actBody: vi.fn(async () => ({})), tabs: vi.fn(async () => ({})),
+      devLog: vi.fn(async () => ({ ok: true })),
     };
     registerComputerNav(
       { handle: (_c, fn) => { handler = fn; } },
@@ -422,6 +425,12 @@ describe('registerComputerNav', () => {
     );
     return { call: (frame: unknown, ...args: unknown[]) => handler!({ senderFrame: frame }, ...args), mainFrame, nav };
   }
+
+  it('hands a dev text row to the text log', async () => {
+    const { call, mainFrame, nav } = setup();
+    await call(mainFrame, 'voice_text', { row: { event: 'heard', text: 'hi' } });
+    expect(nav.devLog).toHaveBeenCalledWith('text', { event: 'heard', text: 'hi' });
+  });
 
   it('answers the main frame only', async () => {
     const { call, nav } = setup();
@@ -758,6 +767,27 @@ describe('the dev logs, in the recording folder', () => {
     recordDev.mockRejectedValueOnce(new Error('disk'));
     expect(await nav.devLog('timing', {})).toEqual({ error: "I couldn't write the log." });
     expect(await createComputerNav(navDeps().deps).devLog('timing', {})).toEqual({ error: 'Recording is off.' });
+  });
+
+  it('writes the words said and heard to voice-text.jsonl only when text recording is on as well', async () => {
+    const recordDev = vi.fn(async () => {});
+    expect(await createComputerNav(navDeps({ recordDev }).deps).devLog('text', { event: 'said', text: 'On it.' })).toEqual({ error: 'Recording is off.' });
+    expect(recordDev).not.toHaveBeenCalled();
+    const nav = createComputerNav(navDeps({ recordDev, recordText: true }).deps);
+    expect(await nav.devLog('text', { event: 'said', text: 'On it.', t: 12, cut: false })).toEqual({ ok: true });
+    const [file, line] = recordDev.mock.calls[0] as unknown as [string, string];
+    expect(file).toBe('voice-text.jsonl');
+    expect(JSON.parse(line)).toMatchObject({ event: 'said', text: 'On it.', t: 12, cut: false });
+    expect(await nav.devLog('text', { text: 'no event' })).toEqual({ error: 'There is no such log.' });
+    recordDev.mockRejectedValueOnce(new Error('disk'));
+    expect(await nav.devLog('text', { event: 'heard' })).toEqual({ error: "I couldn't write the log." });
+  });
+
+  it('keeps a dev text row flat and short', () => {
+    const row = devTextRow({ event: 'route', said: 'x'.repeat(DEV_TEXT_MAX + 10), n: Number.NaN, list: [1], nested: { a: 1 }, ok: true, none: null, at: 'forged' }, 0);
+    expect(row).toEqual({ at: new Date(0).toISOString(), event: 'route', said: 'x'.repeat(DEV_TEXT_MAX), ok: true, none: null });
+    expect(devTextRow(null, 0)).toBeNull();
+    expect(devTextRow(['event'], 0)).toBeNull();
   });
 });
 

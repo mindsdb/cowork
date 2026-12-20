@@ -82,6 +82,7 @@ import { resolveRendererLoad, resolveBundledRendererLoad, getCachedVersion, roll
 import { registerUiFileProtocol } from './ui-file-protocol';
 import { loadRendererUrl, reloadFocusedPage } from './renderer-reload';
 import { isPackagedRun } from './launch-guard';
+import { fakeMicSwitches } from './voice-fake-mic';
 import { trustSystemCertificates } from './system-trust';
 import {
   accountDataHome,
@@ -381,6 +382,9 @@ function clearStoredProviderState(accountRoot: string): void {
    counts a copy of the signed binary renamed to `electron` as packaged, which
    `app.isPackaged` alone does not. */
 const packagedRun = isPackagedRun({ isPackaged: app.isPackaged, defaultApp: process.defaultApp });
+
+/* Dev only (voice test harness): COWORK_VOICE_FAKE_MIC=<wav> is the microphone. Before `ready`. */
+for (const [name, value] of fakeMicSwitches(process.env, packagedRun)) app.commandLine.appendSwitch(name, value);
 
 /* Set once a packaged run has logged that it ignores DEV_MODE=live. */
 let devModeLiveIgnoredLogged = false;
@@ -2054,6 +2058,8 @@ function setupIPC() {
         await fs.promises.appendFile(path.join(dir, file), line, 'utf8');
       }
       : null,
+    // Dev only (voice test harness): the words said and heard, to voice-text.jsonl, when asked for as well.
+    recordText: !app.isPackaged && Boolean(process.env.COWORK_VOICE_RECORD_DIR) && process.env.COWORK_VOICE_RECORD_TEXT === '1',
     // The displays as the helper's window list measures them (global points on a Mac, physical pixels on Windows).
     displays: () => screen.getAllDisplays().map((d) => ({ id: d.id, ...(computerOs ? computerOs.toHelperRect(d.bounds) : d.bounds) })),
     // This app's main window, when it is the one in front: its title, and a picture of it for look_at_screen.

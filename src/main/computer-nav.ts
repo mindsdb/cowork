@@ -135,7 +135,9 @@ export interface NavDeps {
   /** How this OS matches app names (ComputerPlatform.appMatch); the shared ranking alone when absent. */
   appMatch?: AppMatchOptions;
   /** Appends a call start's timing to the recording folder (dev only), when it is set. */
-  recordDev?: ((file: 'call-timing.jsonl' | 'voice-turns.jsonl', line: string) => Promise<void>) | null;
+  recordDev?: ((file: 'call-timing.jsonl' | 'voice-turns.jsonl' | 'voice-text.jsonl', line: string) => Promise<void>) | null;
+  /** Dev only, for the voice test harness: whether the words said and heard may go to voice-text.jsonl (COWORK_VOICE_RECORD_TEXT=1). */
+  recordText?: boolean;
   /** The displays, in global points (Electron's screen; ids are CoreGraphics'). */
   displays?: () => DisplayBounds[];
   /** This app's own focused window: its title, and a JPEG of it for look_at_screen asked about Cowork itself. */
@@ -286,7 +288,24 @@ export function paneTable(page: PageSnapshot): { items: HelperItem[]; ids: Map<n
   return { items, ids };
 }
 
-/** One navigation session: the table last read, so an /act body runs on what /decide saw. */
+/** How long a string in a dev text row may be, and how many fields a row keeps. */
+export const DEV_TEXT_MAX = 2_000;
+export const DEV_TEXT_FIELDS = 24;
+
+/** A dev text row (the voice test harness): `event` and flat fields (strings cut to DEV_TEXT_MAX, finite numbers, flags, null), stamped `at`; null without an event. */
+export function devTextRow(value: unknown, now: number): Record<string, unknown> | null {
+  const given = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>;
+  if (typeof given.event !== 'string' || !given.event) return null;
+  const row: Record<string, unknown> = { at: new Date(now).toISOString() };
+  for (const [key, v] of Object.entries(given).slice(0, DEV_TEXT_FIELDS)) {
+    if (key === 'at') continue;
+    if (typeof v === 'string') row[key.slice(0, 40)] = v.slice(0, DEV_TEXT_MAX);
+    else if (typeof v === 'number' && Number.isFinite(v)) row[key.slice(0, 40)] = v;
+    else if (typeof v === 'boolean' || v === null) row[key.slice(0, 40)] = v;
+  }
+  return row;
+}
+
 /**
  * Whether Cowork's own window may show a secret, from what the renderer says
  * with a look: fail closed. Only an explicit `false` lets it be captured; a
@@ -296,6 +315,7 @@ export function ownWindowMayShowSecret(said: unknown): boolean {
   return said !== false;
 }
 
+/** One navigation session: the table last read, so an /act body runs on what /decide saw. */
 export function createComputerNav(deps: NavDeps) {
   type AppTable = { source: 'app'; app: string; frame_seq: number; table_id: string; items: Map<number, HelperItem> };
   type PaneTable = { source: 'pane'; table_id: string; items: Map<number, HelperItem>; ids: Map<number, PageElement> };
@@ -843,6 +863,7 @@ export function createComputerNav(deps: NavDeps) {
      short words; never what anyone said or a window's title. */
   async function devLog(kind: unknown, value: unknown): Promise<{ ok: true } | { error: string }> {
     if (!deps.recordDev) return { error: 'Recording is off.' };
+    if (kind === 'text') return textLog(value);
     if (kind !== 'timing' && kind !== 'turn' && kind !== 'speech') return { error: 'There is no such log.' };
     const given = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     const row: Record<string, unknown> = { at: new Date(deps.now()).toISOString() };
@@ -868,6 +889,21 @@ export function createComputerNav(deps: NavDeps) {
     }
     try {
       await deps.recordDev(kind === 'timing' ? 'call-timing.jsonl' : 'voice-turns.jsonl', `${JSON.stringify(row)}\n`);
+      return { ok: true };
+    } catch {
+      return { error: "I couldn't write the log." };
+    }
+  }
+
+  /* Dev only, for the voice test harness (COWORK_VOICE_RECORD_TEXT=1 as
+     well as the recording folder): one row of what was said or heard, with
+     its words, to voice-text.jsonl. Flat rows of strings, numbers, flags. */
+  async function textLog(value: unknown): Promise<{ ok: true } | { error: string }> {
+    if (!deps.recordDev || !deps.recordText) return { error: 'Recording is off.' };
+    const row = devTextRow(value, deps.now());
+    if (!row) return { error: 'There is no such log.' };
+    try {
+      await deps.recordDev('voice-text.jsonl', `${JSON.stringify(row)}\n`);
       return { ok: true };
     } catch {
       return { error: "I couldn't write the log." };
@@ -921,6 +957,7 @@ export function registerComputerNav(
     if (op === 'timing') return nav.devLog('timing', given.timing);
     if (op === 'turn_debug') return nav.devLog('turn', given.turn);
     if (op === 'speech_debug') return nav.devLog('speech', given.speech);
+    if (op === 'voice_text') return nav.devLog('text', given.row);
     if (op === 'resolve_app') return nav.resolve(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
     if (op === 'resolve_browser') return nav.browser();
     if (op === 'front_app') return nav.front();
