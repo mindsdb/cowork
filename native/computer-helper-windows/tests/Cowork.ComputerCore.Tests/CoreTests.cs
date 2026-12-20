@@ -737,3 +737,27 @@ public class WindowStackTests
         Assert.Equal([20, 40, 50, 60], WindowStack.RunningPids(7, windows, new HashSet<int> { 7 }));
     }
 }
+
+public class WindowScopeTests
+{
+    [Fact]
+    public void WalksTheWindowInFrontAndWhatFloatsOnItOnlyNamingTheOthers()
+    {
+        // Two Chrome windows and a dialog: the front one and the dialog are read, the other is named.
+        var (walked, named) = WindowScope.Split(3, new HashSet<int> { 2 });
+        Assert.Equal([0, 2], walked);
+        Assert.Equal([1], named);
+        // A dialog window in front: it and the window it belongs to are read.
+        (walked, named) = WindowScope.Split(3, new HashSet<int> { 0 });
+        Assert.Equal([0, 1], walked);
+        Assert.Equal([2], named);
+        Assert.Empty(WindowScope.Split(0, new HashSet<int>()).Walked);
+    }
+
+    [Fact]
+    public void NamesAtMostTenOtherWindowsByTitle()
+    {
+        Assert.Equal(WindowScope.MaxNamed, WindowScope.Split(15, new HashSet<int>()).Named.Count);
+        Assert.Equal(["Signup form - Google Chrome", "Docs"], WindowScope.Titles(["Signup form - Google Chrome", "", "  Docs  "]));
+    }
+}

@@ -234,7 +234,8 @@ export function recordedObserve(observe) {
   return {
     ...observe,
     frame: observe?.frame ? { ...observe.frame, jpeg_b64: null } : null,
-    ...(elements ? { elements: { ...elements, text: text ? { lines: [], cut: Boolean(text.cut), count: (text.lines || []).length } : undefined } } : {}),
+    // The app's other windows (contract v1.7) by title may be anything the person has open: only how many.
+    ...(elements ? { elements: { ...elements, text: text ? { lines: [], cut: Boolean(text.cut), count: (text.lines || []).length } : undefined, ...(elements.other_windows ? { other_windows: elements.other_windows.map(() => '[window]') } : {}) } } : {}),
   };
 }
 

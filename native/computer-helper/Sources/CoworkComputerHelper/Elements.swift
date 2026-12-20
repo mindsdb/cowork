@@ -69,7 +69,7 @@ enum ElementReader {
     /// (ReadText). An app read for the first time waits for its page's tree.
     static func table(pid: pid_t, mapping: Mapping, limit: Int = ElementOrdering.defaultLimit,
                       maxNodes: Int = 4000, deadline: Double = 0.8,
-                      withText: Bool = false) -> (entries: [ElementEntry<AXNode>], truncated: Bool, text: ReadText?) {
+                      withText: Bool = false) -> (entries: [ElementEntry<AXNode>], truncated: Bool, text: ReadText?, otherWindows: [String]) {
         if ManualAccessibility.enable(pid) { ManualAccessibility.settle(pid) }
         var text = withText ? ReadText() : nil
         // A terminal app (contract v1.7): its output area is read apart, and listed as one read-only element.
@@ -77,8 +77,13 @@ enum ElementReader {
         var terminal: (node: AXNode, attrs: AXAttrs, rect: (x: Int, y: Int, w: Int, h: Int), path: String, area: Double)?
         let root = AXNode.application(pid: pid)
         let started = Date()
-        // The focused window first, so the caps cut the windows behind it, not it.
-        let windows = root.windowsFocusedFirst
+        // The window the person is in (focused, else main) and what floats on the app; the app's
+        // other windows are only named (WindowScope): two Chrome windows never read as one.
+        let all = root.windowsFocusedFirst
+        let floating = Set(all.indices.filter { ElementNaming.layer(role: all[$0].role, subrole: all[$0].subrole) != nil })
+        let scope = WindowScope.split(count: all.count, transient: floating)
+        let windows = scope.walked.map { all[$0] }
+        let otherWindows = WindowScope.titles(scope.named.map { all[$0].string(kAXTitleAttribute) ?? "" })
         // Transient roots: context menus off the app, dialog windows, sheets and popovers in windows.
         var transient: [(AXNode, String)] = []
         func addTransient(_ n: AXNode) {
@@ -176,7 +181,7 @@ enum ElementReader {
             if withText { text = ReadText.withTerminal(lines, cut: linesCut, then: text) }
         }
         let (numbered, over) = ElementOrdering.numbered(out, limit: limit)
-        return (numbered, over || cut, text)
+        return (numbered, over || cut, text, otherWindows)
     }
 }
 

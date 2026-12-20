@@ -732,6 +732,8 @@ describe('reading (ENG-5770 owner retest)', () => {
     expect(withResult.mock.calls[0][0].result).toEqual({ summary_chars: 15, items: 1 });
     expect(JSON.stringify(withResult.mock.calls[0][0])).not.toMatch(/Lunch|Sam/);
     expect(recordedObserve({ frame: { seq: 1, jpeg_b64: 'QUJD' }, elements: null })).toEqual({ frame: { seq: 1, jpeg_b64: null }, elements: null });
+    // The app's other windows (contract v1.7): how many, never their titles.
+    expect(recordedObserve({ frame: null, elements: { items: [], other_windows: ['Bank statement - Google Chrome'] } }).elements.other_windows).toEqual(['[window]']);
   });
 });
 

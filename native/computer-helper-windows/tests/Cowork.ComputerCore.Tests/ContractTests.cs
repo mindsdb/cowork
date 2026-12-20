@@ -161,6 +161,16 @@ public class ContractShapeTests
     }
 
     [Fact]
+    public void OtherWindowsAreNamedOnlyWhenThereAreAny()
+    {
+        // Contract v1.7 (observe-other-windows.json): the app's other windows, by title.
+        var e = Serialized(Contract.Elements("t1", false, "Google Chrome", "chrome.exe", 1, [], null, ["Signup form - Google Chrome"]));
+        Assert.Equal("Signup form - Google Chrome", (string)e["other_windows"]![0]!);
+        Assert.Null(Serialized(Contract.Elements("t1", false, "Notepad", "notepad.exe", 1, []))["other_windows"]);
+        Assert.Null(Serialized(Contract.Elements("t1", false, "Notepad", "notepad.exe", 1, [], null, []))["other_windows"]);
+    }
+
+    [Fact]
     public void HealthzDisplaysShape()
     {
         var fixture = Fixtures.Load("healthz.json")["displays"]![0]!.AsObject();

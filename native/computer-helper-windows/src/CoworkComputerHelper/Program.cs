@@ -300,10 +300,10 @@ sealed class Helper
     Dictionary<string, object?>? ElementsOf(AppInfo app, Mapping mapping, int seq, double deadline = 0.8, bool withText = false)
     {
         if (ownerPids.Contains(app.Pid)) return null;
-        var (entries, truncated, text) = ElementReader.Table(app.Pid, mapping, deadline: deadline, withText: withText);
+        var (entries, truncated, text, otherWindows) = ElementReader.Table(app.Pid, mapping, deadline: deadline, withText: withText);
         var tableId = $"t{seq}";
         lock (stateLock) tables.Add(tableId, app.Pid, entries);
-        var output = Contract.Elements(tableId, truncated, app.Name, app.Bundle, app.Pid, entries.Select(e => e.Item), text);
+        var output = Contract.Elements(tableId, truncated, app.Name, app.Bundle, app.Pid, entries.Select(e => e.Item), text, otherWindows);
         // UIPI: an app running as administrator shows little or nothing to a helper that isn't.
         if (Apps.BlockedByElevation(app.Pid)) output["blocked"] = "elevated";
         return output;

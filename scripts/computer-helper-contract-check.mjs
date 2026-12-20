@@ -57,7 +57,7 @@ export function shapeDiff(expected, actual, at = '$', extras = new Set()) {
 }
 
 /** The helper's observe answer is the bridge's minus `ok`, plus what main keeps for itself. */
-export const HELPER_EXTRAS = new Set(['$.frame.capture', '$.frame.geometry', '$.elements.blocked', '$.elements.text']);
+export const HELPER_EXTRAS = new Set(['$.frame.capture', '$.frame.geometry', '$.elements.blocked', '$.elements.text', '$.elements.other_windows']);
 
 export function fixture(name) {
   const json = JSON.parse(readFileSync(join(FIXTURES, name), 'utf8'));

@@ -65,6 +65,9 @@ describe('the contract fixtures', () => {
     const only = fixture('observe-elements-only.json') as { frame: Record<string, unknown>; elements: { items: Array<{ path: string }> } };
     expect(only.frame.jpeg_b64).toBeNull();
     expect(only.elements.items.map((i) => i.path)).toContain('Sound > Output');
+    // v1.7: an app's other windows are named, never read.
+    const others = fixture('observe-other-windows.json') as { elements: { other_windows: string[]; items: unknown[] } };
+    expect(others.elements.other_windows).toEqual(['Signup form - Google Chrome', 'Project plan - Fixture Docs - Google Chrome']);
     const windowed = fixture('observe-window.json') as { frame: { width: number; height: number }; elements: unknown };
     expect(Math.max(windowed.frame.width, windowed.frame.height)).toBeLessThanOrEqual(WINDOW_MAX_EDGE);
     expect(windowed.elements).toBeNull();

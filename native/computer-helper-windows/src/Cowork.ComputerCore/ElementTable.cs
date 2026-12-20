@@ -74,6 +74,30 @@ public static class ElementNaming
     public static string Path(IReadOnlyList<string> names) => string.Join(" > ", names.Skip(Math.Max(0, names.Count - 3)));
 }
 
+/// <summary>
+/// Which of an app's windows a read walks (contract v1.7, `other_windows`): the window the
+/// person is in (the first that doesn't float, the foreground one first) and the ones that
+/// float on the app (a dialog, a menu: `transient`), all of them. The app's other windows are only named, so two windows of one
+/// app (two Chrome windows, each with a form) never read as one.
+/// </summary>
+public static class WindowScope
+{
+    /// <summary>At most this many other windows are named.</summary>
+    public const int MaxNamed = 10;
+
+    public static (List<int> Walked, List<int> Named) Split(int count, ISet<int> transient)
+    {
+        var main = Enumerable.Range(0, count).Where(i => !transient.Contains(i)).DefaultIfEmpty(-1).First();
+        var walked = Enumerable.Range(0, count).Where(i => i == main || transient.Contains(i)).ToList();
+        var named = Enumerable.Range(0, count).Where(i => i != main && !transient.Contains(i)).Take(MaxNamed).ToList();
+        return (walked, named);
+    }
+
+    /// <summary>The other windows' titles, as the read lists them: capped, untitled ones left out.</summary>
+    public static List<string> Titles(IEnumerable<string> raw) =>
+        raw.Select(ElementNaming.Capped).Where(t => t.Length > 0).ToList();
+}
+
 public static class ElementOrdering
 {
     public const int DefaultLimit = 150;

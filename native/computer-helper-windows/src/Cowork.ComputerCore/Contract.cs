@@ -25,7 +25,7 @@ public static class Contract
     };
 
     public static Dictionary<string, object?> Elements(string tableId, bool truncated, string app, string bundle, int pid,
-        IEnumerable<ElementItem> items, ReadText? text = null)
+        IEnumerable<ElementItem> items, ReadText? text = null, IReadOnlyList<string>? otherWindows = null)
     {
         var output = new Dictionary<string, object?>
         {
@@ -33,6 +33,8 @@ public static class Contract
             ["items"] = items.Select(i => i.Json()).ToList(),
         };
         if (text is not null) output["text"] = text.Json();
+        // Contract v1.7: the app's other windows, by title only (the read is of the one in front).
+        if (otherWindows is { Count: > 0 }) output["other_windows"] = otherWindows.ToList();
         return output;
     }
 

@@ -85,7 +85,7 @@ static class ElementReader
     sealed record Frame(Uia.Node Node, string Dialog, string? Layer, bool IsRoot, List<string> Above, bool IsTab);
 
     /// <summary>The element table and, with `withText`, the text the windows show.</summary>
-    public static (List<ElementEntry<Uia.Node>> Entries, bool Truncated, ReadText? Text) Table(
+    public static (List<ElementEntry<Uia.Node>> Entries, bool Truncated, ReadText? Text, List<string> OtherWindows) Table(
         int pid, Mapping mapping, int limit = ElementOrdering.DefaultLimit, int maxNodes = 4000, double deadline = 0.8, bool withText = false)
     {
         var text = withText ? new ReadText() : null;
@@ -99,8 +99,7 @@ static class ElementReader
         var fg = Native.GetAncestor(Native.GetForegroundWindow(), Native.GA_ROOT);
         windows = windows.OrderBy(w => w.Hwnd == fg ? 0 : 1).ToList();
         var stack = new Stack<Frame>();
-        var roots = new List<Frame>();
-        var transient = new List<Frame>();
+        var all = new List<Frame>();
         foreach (var w in windows)
         {
             var node = Uia.FromHandle(w.Hwnd);
@@ -109,9 +108,14 @@ static class ElementReader
                 : (w.Listed.Owned && (w.Class == "#32770" || node.Dialog || node.Modal)) ? "dialog"
                 : RoleMap.Layer(node.ControlType, node.Dialog, node.Modal);
             var dialog = layer == "dialog" ? node.Name : "";
-            var frame = new Frame(node, dialog, layer, layer is not null, [], false);
-            if (layer is not null) transient.Add(frame); else roots.Add(frame);
+            all.Add(new Frame(node, dialog, layer, layer is not null, [], false));
         }
+        // The window the person is in (the foreground one, first) and what floats on the app; the
+        // app's other windows are only named (WindowScope): two Chrome windows never read as one.
+        var scope = WindowScope.Split(all.Count, Enumerable.Range(0, all.Count).Where(i => all[i].Layer is not null).ToHashSet());
+        var roots = scope.Walked.Select(i => all[i]).Where(f => f.Layer is null).ToList();
+        var transient = scope.Walked.Select(i => all[i]).Where(f => f.Layer is not null).ToList();
+        var otherWindows = WindowScope.Titles(scope.Named.Select(i => all[i].Node.Name));
         // Popped first: the transient windows, then the windows in order.
         for (var i = roots.Count - 1; i >= 0; i--) stack.Push(roots[i]);
         for (var i = transient.Count - 1; i >= 0; i--) stack.Push(transient[i]);
@@ -189,6 +193,6 @@ static class ElementReader
             if (withText) text = TerminalText.WithTerminal(lines, linesCut, text);
         }
         var (numbered, over) = ElementOrdering.Numbered(output, limit);
-        return (numbered, over || cut, text);
+        return (numbered, over || cut, text, otherWindows);
     }
 }

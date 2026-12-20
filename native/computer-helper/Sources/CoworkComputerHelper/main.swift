@@ -301,7 +301,7 @@ final class Helper: @unchecked Sendable {
 
     private func elements(of app: NSRunningApplication, mapping: Mapping, seq: Int, deadline: Double = 0.8, withText: Bool = false) -> [String: Any]? {
         guard !ownerPids.contains(app.processIdentifier) else { return nil }
-        let (entries, truncated, text) = ElementReader.table(pid: app.processIdentifier, mapping: mapping, deadline: deadline, withText: withText)
+        let (entries, truncated, text, otherWindows) = ElementReader.table(pid: app.processIdentifier, mapping: mapping, deadline: deadline, withText: withText)
         let tableId = "t\(seq)"
         stateLock.lock()
         tables.add(id: tableId, pid: app.processIdentifier, entries: entries)
@@ -313,6 +313,8 @@ final class Helper: @unchecked Sendable {
         ]
         // Contract v1.5: `text: true` adds what the windows say, for a read.
         if let text { out["text"] = text.json }
+        // Contract v1.7: the app's other windows, by title only (the read is of the one in front).
+        if !otherWindows.isEmpty { out["other_windows"] = otherWindows }
         return out
     }
 

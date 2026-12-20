@@ -310,3 +310,22 @@ import Testing
         #expect(taken == .escape)
     }
 }
+
+@Suite struct WindowScopeTests {
+    @Test func walksTheWindowInFrontAndWhatFloatsOnItOnlyNamingTheOthers() {
+        // Two Chrome windows and a dialog: the front one and the dialog are read, the other is named.
+        let (walked, named) = WindowScope.split(count: 3, transient: [2])
+        #expect(walked == [0, 2])
+        #expect(named == [1])
+        #expect(WindowScope.split(count: 1, transient: []) == ([0], []))
+        #expect(WindowScope.split(count: 0, transient: []) == ([], []))
+        // A dialog window in front: it and the window it belongs to are read.
+        #expect(WindowScope.split(count: 3, transient: [0]) == ([0, 1], [2]))
+    }
+
+    @Test func namesAtMostTenOtherWindowsByTitle() {
+        let (_, named) = WindowScope.split(count: 15, transient: [])
+        #expect(named.count == WindowScope.maxNamed)
+        #expect(WindowScope.titles(["Signup form - Google Chrome", "", "  Docs  "]) == ["Signup form - Google Chrome", "Docs"])
+    }
+}
