@@ -135,6 +135,23 @@ public enum SpaceKeys {
     public static let right = 81
     public static func desktop(_ index: Int) -> Int? { (1...9).contains(index) ? 117 + index : nil }
 
+    /// The key and modifier flags a shortcut is bound to: the entry's own
+    /// "value" "parameters" ([char, key code, modifiers]) when it has them,
+    /// else what macOS ships: ctrl+fn+arrow (the arrows carry fn), ctrl+1-9.
+    public static func binding(_ id: Int, in hotkeys: [String: Any]?) -> (code: UInt16, flags: UInt64)? {
+        if let entry = hotkeys?[String(id)] as? [String: Any], let value = entry["value"] as? [String: Any],
+           let p = value["parameters"] as? [Int], p.count == 3, p[1] >= 0, p[1] < 128, p[2] > 0 {
+            return (UInt16(p[1]), UInt64(p[2]))
+        }
+        let control: UInt64 = 0x40000, fn: UInt64 = 0x800000
+        switch id {
+        case left: return (123, control | fn)
+        case right: return (124, control | fn)
+        case 118...126: return ([18, 19, 20, 21, 23, 22, 26, 28, 25][id - 118], control)
+        default: return nil
+        }
+    }
+
     public static func enabled(_ id: Int, in hotkeys: [String: Any]?) -> Bool {
         if let entry = hotkeys?[String(id)] as? [String: Any], let on = entry["enabled"] as? Bool { return on }
         return id == left || id == right

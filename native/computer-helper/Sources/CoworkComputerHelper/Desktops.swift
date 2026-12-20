@@ -95,18 +95,26 @@ enum Desktops {
         UserDefaults(suiteName: "com.apple.symbolichotkeys")?.dictionary(forKey: "AppleSymbolicHotKeys")
     }
 
-    /// ctrl plus a key, as Mission Control's shortcuts take it, tagged as ours.
-    private static func pressControl(_ code: CGKeyCode, poster: EventPoster) {
-        for down in [true, false] {
-            guard let ev = CGEvent(keyboardEventSource: poster.source, virtualKey: code, keyDown: down) else { return }
-            ev.flags = .maskControl
+    /// A Mission Control shortcut as it is bound (SpaceKeys.binding), tagged
+    /// as ours. The Dock matches it against the modifier keys held, not just
+    /// the key's flags: each modifier goes down first and up after.
+    private static func press(_ id: Int, keys: [String: Any]?, poster: EventPoster) {
+        guard let (code, flags) = SpaceKeys.binding(id, in: keys) else { return }
+        let modifiers: [(CGEventFlags, CGKeyCode)] = [(.maskControl, 59), (.maskAlternate, 58), (.maskShift, 56), (.maskCommand, 55)]
+            .filter { flags & $0.0.rawValue != 0 }
+        func post(_ key: CGKeyCode, _ down: Bool, _ f: UInt64) {
+            guard let ev = CGEvent(keyboardEventSource: poster.source, virtualKey: key, keyDown: down) else { return }
+            ev.flags = CGEventFlags(rawValue: f)
             ev.setIntegerValueField(.eventSourceUserData, value: coworkEventTag)
             ev.post(tap: .cghidEventTap)
             usleep(12_000)
         }
+        let held = modifiers.reduce(UInt64(0)) { $0 | $1.0.rawValue }
+        for (_, key) in modifiers { post(key, true, held) }
+        post(CGKeyCode(code), true, flags)
+        post(CGKeyCode(code), false, flags)
+        for (_, key) in modifiers.reversed() { post(key, false, 0) }
     }
-
-    private static let digitCodes: [CGKeyCode] = [18, 19, 20, 21, 23, 22, 26, 28, 25]  // 1-9 on any layout's number row
 
     /// To desktop `target` with the keys: ctrl+arrow a Space at a time (on as
     /// macOS ships), then ctrl+N when that shortcut is on. Each press waits
@@ -121,14 +129,14 @@ enum Desktops {
                 for _ in 0..<abs(steps) {
                     at += steps > 0 ? 1 : -1
                     guard let next = line.first(where: { $0.position == at }) else { break }
-                    pressControl(steps > 0 ? 124 : 123, poster: poster)
+                    press(id, keys: keys, poster: poster)
                     if !waitActive([next.id]) { break }
                 }
                 if waitActive([target.id], timeout: 0.1) { return "keys" }
             }
         }
         if let id = SpaceKeys.desktop(target.index), SpaceKeys.enabled(id, in: keys) {
-            pressControl(digitCodes[target.index - 1], poster: poster)
+            press(id, keys: keys, poster: poster)
             if waitActive([target.id]) { return "desktop_key" }
         }
         return nil

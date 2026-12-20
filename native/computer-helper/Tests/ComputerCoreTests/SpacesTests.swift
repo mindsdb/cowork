@@ -73,3 +73,13 @@ private let managed: [[String: Any]] = [
     #expect(SpaceKeys.enabled(119, in: nil) == false)
     #expect(SpaceKeys.enabled(119, in: ["119": ["enabled": true]]))
 }
+
+@Test func spaceShortcutsAreSentAsTheyAreBound() {
+    // As macOS ships them: the arrows carry fn as well as ctrl.
+    #expect(SpaceKeys.binding(SpaceKeys.left, in: nil)! == (123, 0x840000))
+    #expect(SpaceKeys.binding(SpaceKeys.right, in: ["81": ["enabled": true]])! == (124, 0x840000))
+    #expect(SpaceKeys.binding(119, in: nil)! == (19, 0x40000))
+    // Rebound in Keyboard Shortcuts: the entry's own key and modifiers.
+    #expect(SpaceKeys.binding(81, in: ["81": ["enabled": true, "value": ["parameters": [65535, 2, 1_179_648]]]])! == (2, 1_179_648))
+    #expect(SpaceKeys.binding(5, in: nil) == nil)
+}
