@@ -603,6 +603,44 @@ describe('"the browser", the app in front, and what tasks did lately (ENG-5770 o
     expect(await nav.focusBack()).toEqual({ error: "I don't know where you were before." });
   });
 
+  it('notes a place only on a switch, never on a read; tabs listed once; a running task takes the place without a switch', async () => {
+    const focus = createFocusHistory();
+    let front = 'Google Chrome';
+    const openApp = vi.fn(async (name: string) => { front = name; return `Opened ${name}.`; });
+    const tabs = { handles: (a: string) => a === 'Google Chrome', allowed: () => true,
+      list: vi.fn(async () => ({ tabs: [{ window: 1, tab: 1, title: 'GitHub', url: 'https://github.example', active: true }] })),
+      switchTo: vi.fn(async () => ({ ok: true as const })) };
+    const { deps, ops } = navDeps({ apps: { list }, openApp, focus, tabs });
+    ops.windows.mockImplementation(async () => ({ frontmost: { app: front, pid: 20, own: false }, pointer: null, windows: [win(20, front, 'w', 0)] }));
+    ops.observe.mockResolvedValue({ elements: { app: 'Google Chrome', items: [{ n: 1, role: 'button', name: 'Go', value: '', enabled: true, focused: false, path: '', x: 1, y: 1 }] } } as never);
+    const nav = createComputerNav(deps);
+    // A task's reads fill nothing.
+    await nav.screen();
+    await nav.screen();
+    expect(focus.all()).toEqual([]);
+    tabs.list.mockClear();
+    await nav.bringToFront('Terminal', { settleMs: 20, pollMs: 1 });
+    expect(tabs.list).toHaveBeenCalledTimes(1);
+    expect(focus.all()).toEqual([{ app: 'Google Chrome', window: 'w', tab: { title: 'GitHub', url: 'https://github.example' } }]);
+    // take: off the history, nothing brought up (the task goes there at its next step).
+    openApp.mockClear();
+    expect(await nav.focusBack({ take: true })).toEqual({ app: 'Google Chrome', window: 'w', tab: 'GitHub' });
+    expect(openApp).not.toHaveBeenCalled();
+    expect(focus.all()).toEqual([]);
+  });
+
+  it('compares places the same way when noting and going back: app, window and tab', () => {
+    const focus = createFocusHistory();
+    focus.note({ app: 'Google Chrome', window: 'w', tab: { title: 'GitHub', url: 'https://github.example' } });
+    focus.note({ app: 'Google Chrome', window: 'w', tab: { title: 'GitHub', url: 'https://github.example' } });
+    expect(focus.all()).toHaveLength(1);
+    // Where they are now is never where "back" goes.
+    expect(focus.back({ app: 'Google Chrome', window: 'w', tab: { title: 'GitHub', url: 'https://github.example' } })).toBeNull();
+    focus.note({ app: 'Slack', window: 'general' });
+    focus.note({ app: 'Google Chrome', window: 'w', tab: { title: 'Docs', url: '' } });
+    expect(focus.back({ app: 'Google Chrome', window: 'w', tab: { title: 'Docs', url: '' } })).toEqual({ app: 'Slack', window: 'general' });
+  });
+
   it('lists apps running on other Spaces before the installed ones (the helper\'s running, v1.7)', async () => {
     const { deps, ops } = navDeps({ apps: { list } });
     // One app on this Space; Safari and Chrome on others, or full screen.

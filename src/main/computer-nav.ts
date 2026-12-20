@@ -163,23 +163,30 @@ export interface FocusPlace {
 }
 export const FOCUS_HISTORY_MAX = 10;
 
-/** The places the person was, newest last (ENG-5770 overnight: "go back to what I had before"). */
+/** Whether two places are the same: the app, its window and its shown tab (by address, else title). */
+export const samePlace = (a: FocusPlace, b: FocusPlace): boolean => a.app === b.app && a.window === b.window
+  && (a.tab?.url || a.tab?.title || '') === (b.tab?.url || b.tab?.title || '');
+
+/**
+ * The places the person was, newest last (ENG-5770 overnight: "go back to
+ * what I had before"). A place is noted only when the app in front changes
+ * (bringToFront), never on a read, so a task's own reads don't fill it.
+ */
 export function createFocusHistory(most = FOCUS_HISTORY_MAX) {
   let places: FocusPlace[] = [];
-  const same = (a: FocusPlace, b: FocusPlace) => a.app === b.app && a.window === b.window && (a.tab?.url || '') === (b.tab?.url || '');
   return {
     /** Where they are now: kept unless it is where they were last. */
     note(place: FocusPlace | null): void {
       if (!place?.app) return;
       const top = places.at(-1);
-      if (top && same(top, place)) return;
+      if (top && samePlace(top, place)) return;
       places = [...places, place].slice(-most);
     },
     /** The last place that isn't `now`, taken off; null when there is none. */
     back(now: FocusPlace | null): FocusPlace | null {
       while (places.length) {
         const place = places.pop() as FocusPlace;
-        if (!now || place.app !== now.app || (place.tab?.url || '') !== (now.tab?.url || '')) return place;
+        if (!now || !samePlace(place, now)) return place;
       }
       return null;
     },
@@ -719,8 +726,6 @@ export function createComputerNav(deps: NavDeps) {
       }
       const context = screenContext(app, elements.items.map(sendable));
       const tabs = await screenTabs(app);
-      // Where the person is, for "go back" (the front app they chose, its window and shown tab).
-      if (front && !front.own) deps.focus?.note({ app: front.app, window: front.title || '', ...(tabs?.active ? { tab: { title: tabs.active, url: '' } } : {}) });
       return { screen: { ...context, window_title: context.window_title || front?.title || '', ...around, ...(tabs ? { tabs } : {}) } };
     } catch {
       return front ? { screen: { app: front.app, window_title: front.title, focused: null, summary: [], ...around } } : { error: "I couldn't read the screen." };
@@ -839,16 +844,15 @@ export function createComputerNav(deps: NavDeps) {
 
   /* Where the person is now, for the focus history: the front app that isn't
      this one, its window's title, and a browser's shown tab when its tabs
-     were read this session (so reading asks for nothing). */
+     may be read (so reading asks for nothing), listed once. */
   async function placeNow(computer: ComputerAccess): Promise<FocusPlace | null> {
     const front = (await layoutOf(computer))?.layout.front;
     if (!front || front.own || !front.app) return null;
-    const tabs = await screenTabs(front.app).catch(() => null);
-    const shown = tabs && deps.tabs ? await shownTab(front.app) : null;
+    const shown = await shownTab(front.app);
     return { app: front.app, window: front.title || '', ...(shown ? { tab: shown } : {}) };
   }
   async function shownTab(app: string): Promise<{ title: string; url: string } | null> {
-    if (!deps.tabs) return null;
+    if (!deps.tabs || !deps.tabs.handles(app) || !deps.tabs.allowed(app)) return null;
     const answer = await Promise.race([deps.tabs.list(app), new Promise<null>((r) => { setTimeout(() => r(null), 600); })]).catch(() => null);
     const tab = answer && 'tabs' in answer ? answer.tabs.find((t) => t.window === 1 && t.active) : null;
     return tab ? { title: tab.title, url: tab.url } : null;
@@ -857,8 +861,10 @@ export function createComputerNav(deps: NavDeps) {
   /* "Go back to what I had before": the last place in the focus history that
      isn't where the person is, brought back: its app to the front, then a
      browser's tab by its address (or title). Where they are goes on the
-     history first (bringToFront notes it), so asking again goes back again. */
-  async function focusBack(): Promise<{ app: string; window: string; tab?: string } | { error: string; not_front?: true }> {
+     history first (bringToFront notes it), so asking again goes back again.
+     `take`: only taken off the history, for a running task to go to at its
+     next step (it brings the app up itself, never in the middle of a step). */
+  async function focusBack({ take = false }: { take?: boolean } = {}): Promise<{ app: string; window: string; tab?: string } | { error: string; not_front?: true }> {
     if (!deps.supported()) return notHere;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
@@ -866,6 +872,7 @@ export function createComputerNav(deps: NavDeps) {
     const now = await placeNow(computer);
     const place = deps.focus.back(now);
     if (!place) return { error: "I don't know where you were before." };
+    if (take) return { app: place.app, window: place.window, ...(place.tab ? { tab: place.tab.title } : {}) };
     const went = await bringToFront(place.app);
     if ('error' in went) return went;
     let tab: string | undefined;
@@ -1045,7 +1052,7 @@ export function registerComputerNav(
     if (op === 'resolve_app') return nav.resolve(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
     if (op === 'resolve_browser') return nav.browser();
     if (op === 'front_app') return nav.front();
-    if (op === 'focus_back') return nav.focusBack();
+    if (op === 'focus_back') return nav.focusBack({ take: given.take === true });
     if (op === 'bring_to_front') return nav.bringToFront(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
     if (op === 'remember_result') return nav.rememberResult(given.result);
     if (op === 'recent_results') return nav.recentResults();
