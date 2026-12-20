@@ -117,22 +117,28 @@ export default {
         '2xs':  'var(--text-2xs)',
         'xs':   'var(--text-xs)',
         'sm':   'var(--text-sm)',
+        // Off-scale on purpose: see --text-13 in globals.css.
+        '13':   'var(--text-13)',
         'base': 'var(--text-base)',
         'md':   'var(--text-md)',
         'lg':   'var(--text-lg)',
         'xl':   'var(--text-xl)',
         '2xl':  'var(--text-2xl)',
         '3xl':  'var(--text-3xl)',
-        // mdb-ai uses text-detail, text-body, text-small. Map to px sizes
-        // close to ours so the ports don't look out of place.
-        detail: ['11px',   { lineHeight: '1.4' }],
-        body:   ['14px',   { lineHeight: '1.5' }],
-        small:  ['12.5px', { lineHeight: '1.4' }],
+        // mdb-ai uses text-detail, text-body, text-small. Map them onto our
+        // scale so the ports don't look out of place.
+        detail: ['var(--text-xs)',   { lineHeight: 'var(--leading-snug)' }],
+        body:   ['var(--text-base)', { lineHeight: 'var(--leading-normal)' }],
+        small:  ['var(--text-sm)',   { lineHeight: 'var(--leading-snug)' }],
       },
       spacing: {
+        '0.5': 'var(--space-0-5)',
         '1':  'var(--space-1)',
+        '1.5': 'var(--space-1-5)',
         '2':  'var(--space-2)',
+        '2.5': 'var(--space-2-5)',
         '3':  'var(--space-3)',
+        '3.5': 'var(--space-3-5)',
         '4':  'var(--space-4)',
         '5':  'var(--space-5)',
         '6':  'var(--space-6)',
@@ -143,9 +149,26 @@ export default {
       // Card-system tokens (ENG-791) — so Tailwind-styled cards can use
       // `rounded-card` / `shadow-card` instead of arbitrary `rounded-[8px]`
       // or hardcoded hex. Bound to the same CSS vars as the .card classes.
+      // Tailwind's own names keep their default px but read the --r-*
+      // tokens, so the 8-bit skin and custom themes (which override some
+      // of those tokens) reach Tailwind-styled surfaces too.
       borderRadius: {
+        sm:         'var(--r-2)',              // 2
+        DEFAULT:    'var(--r-sm)',             // 4
+        md:         'var(--r)',                // 6
+        lg:         'var(--r-8)',              // 8
+        xl:         'var(--r-12)',             // 12
+        '2xl':      'var(--r-xl)',             // 16
+        '3xl':      'var(--r-24)',             // 24
+        full:       'var(--r-pill)',
         card:       'var(--card-radius)',      // rounded-card      → 12
         'card-row': 'var(--card-radius-row)',  // rounded-card-row  → 8
+      },
+      lineHeight: {
+        tight:   'var(--leading-tight)',
+        snug:    'var(--leading-snug)',
+        normal:  'var(--leading-normal)',
+        relaxed: 'var(--leading-relaxed)',
       },
       boxShadow: {
         'sh-1':       'var(--sh-1)',

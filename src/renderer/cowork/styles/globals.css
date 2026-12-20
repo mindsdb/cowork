@@ -104,7 +104,11 @@
   /* ─── Type scale ─────────────────────────────────────────────────────── */
   --text-2xs:  10px;   /* timestamps, mono badges, kbd labels */
   --text-xs:   11px;   /* small meta text */
-  --text-sm:   12.5px; /* secondary body, captions, helper text */
+  --text-sm:   12px;   /* secondary body, captions, helper text, tables */
+  /* 13px is the app's control size (menu, select and combobox items, row
+     titles). It sits between sm and base with no name of its own yet, so it
+     keeps a deliberately off-scale name until the scale is renamed. */
+  --text-13:   13px;
   --text-base: 14px;   /* primary body, buttons, form inputs */
   --text-md:   15px;   /* slightly emphasized body, composer */
   --text-lg:   17px;   /* subheadings, card titles */
@@ -113,15 +117,27 @@
   --text-3xl:  36px;   /* home greeting, hero text */
 
   /* ─── Spacing scale (4px base) ───────────────────────────────────────── */
+  /* The half steps are Tailwind's 0.5/1.5/2.5/3.5; px-4 py-2.5 is the
+     agreed row spacing, so they are part of the scale, not exceptions. */
+  --space-0-5: 2px;
   --space-1:  4px;
+  --space-1-5: 6px;
   --space-2:  8px;
+  --space-2-5: 10px;
   --space-3:  12px;
+  --space-3-5: 14px;
   --space-4:  16px;
   --space-5:  20px;
   --space-6:  24px;
   --space-8:  32px;
   --space-10: 40px;
   --space-12: 48px;
+
+  /* ─── Line height ────────────────────────────────────────────────────── */
+  --leading-tight:   1.3;  /* headings, titles */
+  --leading-snug:    1.4;  /* dense UI text: rows, menus, captions */
+  --leading-normal:  1.5;  /* body text */
+  --leading-relaxed: 1.6;  /* long-form reading: markdown, docs */
 }
 
 /* ─── Light mode (default) ────────────────────────────────────────────────
