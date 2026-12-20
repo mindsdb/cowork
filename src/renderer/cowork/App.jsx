@@ -914,6 +914,8 @@ function AppCore() {
     onPartial: (soFar) => computerTasksRef.current?.partial(soFar),
     // Each segment the person finished saying: what it means for a running computer task.
     onUtterance: (said) => {
+      // Where they were looking: the timeline runs a moment more, then stops (main's attention).
+      if (host.computerCapabilities().includes('open_app')) void Promise.resolve(host.computerNav?.('attention', { op: 'stop' })).catch(() => {});
       const routed = computerTasksRef.current?.heard(said);
       // Dev (the voice test harness): what was heard, and what the intent router made of it.
       if (import.meta.env?.DEV) {
@@ -925,6 +927,8 @@ function AppCore() {
     onSpeechStart: () => {
       if (import.meta.env?.DEV) sendDevText(host.computerNav, 'person_start', {});
       void screenContextRef.current?.refresh(); void appListRef.current?.refresh();
+      // Where they are looking as they start to speak, and what changes while they do (main's attention, read-only, beside the call).
+      if (host.computerCapabilities().includes('open_app')) void Promise.resolve(host.computerNav?.('attention', { op: 'start' })).catch(() => {});
     },
     // How long the start took, ask to live microphone (dev: the console, and the recording folder when set).
     onTiming: (timing) => {

@@ -12,7 +12,7 @@
 // to the front with the result, unless the task's point was to show the
 // person another app (open, show, start or join something there).
 
-import { compactState, createTaskState } from './taskState';
+import { compactState, createTaskState, taskInputs } from './taskState';
 import { runComputerTask } from './computerNav';
 import { BROWSER_WORDS, MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isActive, routeIntent, saysNo, saysStop, spokenValue, switchTask } from './intent';
 import { createNarrator } from './narrator';
@@ -165,6 +165,8 @@ export const QUICK_SETTLE_MS = 250;
 const upLine = (name) => `${name}'s up. Say only that, in a few words, then wait for what they say next.`;
 // A task started this soon after the call brought its app up acts where the person is looking.
 const STAY_AFTER_MOVE_MS = 5 * 60_000;
+// How long what was said stays paired with what was pointed at (main keeps its timeline as long).
+const SPOKEN_KEEP_MS = 30_000;
 const plainWords = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** How long the hand-back waits for the router, and how recent its words must be to be these. */
 export const ROUTED_WAIT_MS = 2_500;
@@ -322,6 +324,35 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     return quick.moved;
   };
   let partialTimer = null;
+  /* What the person said as it grew, with times (the transcript across their pauses): main pairs it
+     with what they pointed at or selected meanwhile (computer-attention.ts). Kept 30 s. */
+  let spoken = { done: '', words: [] };
+  const noteSpoken = (text, final = false) => {
+    const t = Date.now();
+    if (spoken.words.length && t - spoken.words.at(-1).t > SPOKEN_KEEP_MS) spoken = { done: '', words: [] };
+    const all = `${spoken.done} ${text}`.trim();
+    spoken.words = [...spoken.words, { t, text: all.slice(-2000) }].slice(-60);
+    if (final) spoken.done = all.slice(-2000);
+  };
+  /* Where the person was looking as they said it (main's attention take): the task's lead line,
+     what they selected as the input "selection", their app when the words point and name none,
+     and the window brought back first when another came up meanwhile. Never in the way: no answer, nothing. */
+  const attend = async (current, text, app) => {
+    const said = spoken.words;
+    spoken = { done: '', words: [] };
+    const took = await Promise.resolve(nav('attention', { op: 'take', words: text, said })).catch(() => null);
+    if (!took || took.none || took.error || !isActive(current)) return null;
+    current.update((s) => ({
+      ...(took.line ? { attention: String(took.line).slice(0, 1200) } : {}),
+      objective: {
+        ...s.objective,
+        ...(took.deictic && !app && took.app && !isOwnApp(took.app) ? { app: String(took.app) } : {}),
+        ...(took.deictic && took.selection ? { inputs: taskInputs({ ...s.objective.inputs, selection: String(took.selection) }) } : {}),
+      },
+    }));
+    log?.({ attention: true, pointed: Array.isArray(took.pointed) ? took.pointed.length : 0, deictic: Boolean(took.deictic), frame: Boolean(took.image), restored: Boolean(took.restored) });
+    return took.image ? `data:image/jpeg;base64,${took.image}` : null;
+  };
 
   const release = () => {
     unsubscribe?.();
@@ -378,7 +409,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     });
     seen.observe(current.get(), null);
     const say = (line) => seen.say(line, current.get());
-    const run = () => runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, extract, recent: () => recent.slice(), say, announced, ...(askBefore ? { askBefore } : {}) });
+    const attending = attend(current, text, app).catch(() => null);
+    const run = () => attending.then((lookFirst) => runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, extract, recent: () => recent.slice(), say, announced, lookFirst, ...(askBefore ? { askBefore } : {}) }));
     const handedOver = prior ? new Promise((resolve) => {
       const gaveUp = setTimeout(resolve, HANDOVER_MS);
       prior.then(() => { clearTimeout(gaveUp); resolve(); });
@@ -467,6 +499,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     partial(soFar) {
       clearTimeout(partialTimer);
       const said = String(soFar || '').trim();
+      if (said) noteSpoken(said);
       if (!said || said.length > MOVE_SAID_MAX) return;
       partialTimer = setTimeout(() => {
         // "Stop", as soon as it stops moving: the task ends before its next step, not after the pause that ends the line.
@@ -482,6 +515,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     heard(utterance) {
       const said = String(utterance || '').trim();
       if (!said) return Promise.resolve({ tool: null });
+      noteSpoken(said, true);
       clearTimeout(partialTimer);
       const before = recent.slice();
       recent.push(said);

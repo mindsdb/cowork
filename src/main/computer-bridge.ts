@@ -208,6 +208,8 @@ export interface ComputerOps {
   windows(): Promise<Record<string, unknown>>;
   /** To another desktop ({op: "switch", to}) or one window wherever it is ({op: "window", id, title}): contract v1.8, a Mac's helper only. Voice only. */
   desktop(input: { op: 'switch'; to?: number; space?: number } | { op: 'window'; id: number; title: string }): Promise<Record<string, unknown>>;
+  /** Where the person's attention is (contract v1.9): front window, focused element and selection, the element under the pointer, the clipboard's change count. A Mac's helper only. Voice only. */
+  attention(): Promise<Record<string, unknown>>;
   /** The geometry of the frames still mapped. */
   geometry: FrameGeometryRing;
 }
@@ -216,6 +218,8 @@ export interface ComputerOps {
 const WINDOWS_TIMEOUT_MS = 3000;
 // A desktop switch: a Space at a time, each waited for (1.5 s at most), then the window raised.
 const DESKTOP_TIMEOUT_MS = 12_000;
+// An attention read is a few Accessibility reads, each timed out at 0.1 s.
+const ATTENTION_TIMEOUT_MS = 1500;
 
 export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
   const ring = new FrameGeometryRing();
@@ -223,6 +227,7 @@ export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
   return {
     windows: () => deps.helperRequest('windows', {}, WINDOWS_TIMEOUT_MS),
     desktop: (input) => deps.helperRequest('desktop', { ...input }, DESKTOP_TIMEOUT_MS),
+    attention: () => deps.helperRequest('attention', {}, ATTENTION_TIMEOUT_MS),
     geometry: ring,
     async healthz() {
       const [permissions, displays] = await Promise.all([deps.permissions(), deps.displays().catch(() => [])]);

@@ -65,7 +65,7 @@ describe('createComputerTasks', () => {
     const t = tasks.current();
     await vi.waitFor(() => expect(t.get().status).toBe('failed'));
     expect(t.get().note).toBe('That only works in the desktop app on a Mac.');
-    expect(nav.mock.calls.map((c) => c[0]).filter((op) => op !== 'go_to_window')).toEqual(['observe']);
+    expect(nav.mock.calls.map((c) => c[0]).filter((op) => op !== 'go_to_window' && op !== 'attention')).toEqual(['observe']);
     expect(decide).not.toHaveBeenCalled();
   });
 
@@ -848,5 +848,50 @@ describe('"bring up my X": it comes up and stays, on every path', () => {
     await settle();
     expect(read.moves().map(([, a]) => a)).toEqual([{ space: 3 }]);
     await vi.waitFor(() => expect(read.showApp).toHaveBeenCalled());
+  });
+});
+
+/* Owner request B/C: where the person was looking as they asked goes on the task; the words they
+   said, with times, go to main to pair with what they pointed at. */
+describe('attention on the task', () => {
+  function make(took) {
+    const nav = vi.fn(async (op) => {
+      if (op === 'attention') return took;
+      if (op === 'observe') return { observation: OBS, window_title: 'form', read_ms: 30 };
+      return { ok: true };
+    });
+    const decide = vi.fn().mockResolvedValue(call('done'));
+    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn() });
+    return { tasks, nav, decide };
+  }
+
+  it('"type Lighthouse here": the line leads the steps, their app and selection are the task\'s, the frame goes once', async () => {
+    const { tasks, nav, decide } = make({ line: 'While saying it the person was looking at Google Chrome, the pointer over the textfield "Company".', app: 'Google Chrome', deictic: true, selection: 'Acme', image: 'QUJD', pointed: [] });
+    tasks.partial('type Lighthouse');
+    await tasks.heard('type Lighthouse here');
+    tasks.operate({ goal: 'type Lighthouse here', inputs: { text: 'Lighthouse' } });
+    await vi.waitFor(() => expect(decide).toHaveBeenCalled());
+    const took = nav.mock.calls.find(([op]) => op === 'attention')[1];
+    expect(took).toMatchObject({ op: 'take', words: 'type Lighthouse here' });
+    expect(took.said.map((w) => w.text)).toEqual(['type Lighthouse', 'type Lighthouse here']);
+    const [{ state, images }] = decide.mock.calls[0];
+    expect(state.last_steps[0]).toMatch(/^Attention: While saying it the person was looking at Google Chrome/);
+    expect(images).toEqual(['data:image/jpeg;base64,QUJD']);
+    await vi.waitFor(() => expect(tasks.state()).toBeNull());
+    const t = tasks.current().get();
+    expect(t.objective.app).toBe('Google Chrome');
+    expect(t.objective.inputs).toMatchObject({ text: 'Lighthouse', selection: 'Acme' });
+  });
+
+  it('words that name their app, or point nowhere, keep it; with no attention at all the task runs as before', async () => {
+    const named = make({ line: 'While saying it the person was looking at Notes.', app: 'Notes', deictic: false, pointed: [] });
+    named.tasks.operate({ goal: 'go to my terminal and type ls', app: 'Terminal', inputs: { command: 'ls' } });
+    await vi.waitFor(() => expect(named.decide).toHaveBeenCalled());
+    expect(named.tasks.current().get().objective).toMatchObject({ app: 'Terminal', inputs: { command: 'ls' } });
+    expect(named.decide.mock.calls[0][0].images).toBeUndefined();
+    const none = make({ none: true });
+    none.tasks.operate({ goal: 'turn on dark mode', app: 'System Settings' });
+    await vi.waitFor(() => expect(none.decide).toHaveBeenCalled());
+    expect(none.decide.mock.calls[0][0].state.last_steps.some((l) => l.startsWith('Attention'))).toBe(false);
   });
 });

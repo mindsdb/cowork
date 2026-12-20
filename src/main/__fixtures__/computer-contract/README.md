@@ -248,6 +248,18 @@ Not a bridge route: Electron main asks its helper, for the voice call only. A PC
 - `window`: window `id` (an `everywhere` id) in front on whatever desktop it is: its app activated (macOS moves to a Space with its windows), else the keys to its desktop; then that window raised (AXRaise), found by its number, else by `title`, once Accessibility lists it. `via`: `here`, `activate`, `keys`, `desktop_key` or `none`.
 - Both run on the act queue, never in the middle of an act, and post only tagged events.
 
+### Helper request `attention` (contract v1.9, a Mac only)
+Where the person's attention is while they speak, for the voice call (never over HTTP). Accessibility reads only, each with a 0.1 s timeout: no capture, no input.
+```
+→ {"id": 7, "method": "attention", "params": {}}
+← see attention.json
+```
+- `front`: the frontmost app (`own` for Cowork's). `window`: its focused window's `title` and `id` (the window number, as `everywhere` has it).
+- `focused`: the focused element's table `role` and `name`. A secure field gets `secure: true` and nothing else. For any other field, `selection` (its selected text, at most 500 characters) and `range` ([location, length]) when something is selected.
+- `under_pointer`: the element under the pointer (AXUIElementCopyElementAtPosition): `role`, `name`, `app`, `pid`, `window_id`. Absent over Cowork's own windows.
+- `pointer`, `space` (CGSGetActiveSpace's id), `clipboard_count` (NSPasteboard's change count: never the contents), `ms`.
+- A PC's helper answers `bad_command`, and main uses `windows` instead (front app, pointer).
+
 ### Stop and pause, detected by the helper
 
 The helper runs a listen-only event tap at session level.
@@ -346,6 +358,7 @@ A confirm goes to the bridge's `/confirm`, so the widget pill shows it. A "no" s
 - `observe-terminal.json`: a sample `/observe` response to `{"frame": false, "text": true}` on a terminal (contract v1.7): its output element and its last lines, one masked.
 - `observe-other-windows.json`: a sample `/observe` response to `{"frame": false}` on an app with other windows (contract v1.7): they are named in `other_windows`, never read.
 - `windows.json`: a sample answer to the helper request `windows` (contract v1.8): the one app on this Space, the apps that run on others in `running`, three desktops (one a full-screen app's) and every window on them in `everywhere`.
+- `attention.json`: a sample answer to the helper request `attention` (contract v1.9): a form field focused with text selected, the pointer over another field.
 - `act-request.json` and `act-response.json`
 - `confirm-request.json` and `confirm-response.json`
 - `healthz.json`

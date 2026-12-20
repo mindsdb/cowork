@@ -280,7 +280,11 @@ export function stepState(state, observe, plan = null) {
   const compact = compactState(state);
   const steps = compact.earlier_steps ? [compact.earlier_steps, ...compact.steps] : compact.steps;
   // Anton's plan, when the ladder asked for one, leads the steps.
-  const planned = plan?.length ? [`Plan: ${plan.join('; ')}`] : [];
+  const planned = [
+    // Where the person was looking as they asked (main's attention take), and what they showed.
+    ...(state.attention ? [`Attention: ${String(state.attention).slice(0, 1200)}`] : []),
+    ...(plan?.length ? [`Plan: ${plan.join('; ')}`] : []),
+  ];
   return {
     observe,
     objective: compact.objective,
@@ -404,7 +408,7 @@ const signature = (items) => items.map((i) => `${i.role}|${i.name}|${i.value}|${
  * final state.
  */
 export async function runComputerTask(task, {
-  nav, decide, openApp = null, resolveApp = null, announced = '', record = null, log = null, frames = true, confirmTimeoutS = CONFIRM_TIMEOUT_S,
+  nav, decide, openApp = null, resolveApp = null, announced = '', record = null, log = null, frames = true, confirmTimeoutS = CONFIRM_TIMEOUT_S, lookFirst = null,
   consult = null, consultOutcome = null, say = null, extract = null, recent = () => [],
   askBefore = () => ASK_BEFORE_DEFAULTS,
   wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), maxSteps = MAX_STEPS, now = Date.now,
@@ -811,7 +815,11 @@ export async function runComputerTask(task, {
     try {
       if (signal.aborted) throw new Error('moved');
       // A rescue's step that needed no table: taken now, with no decision.
-      answer = forced ? { tool_calls: [forced], model: 'rescue' } : await decide({ state, purpose: 'voice_step', signal });
+      // The words pointed ("this", "here") and the attention read said too little: the frame from when
+      // they spoke goes with the first decision, once.
+      const shown = lookFirst && !forced ? lookFirst : null;
+      lookFirst = null;
+      answer = forced ? { tool_calls: [forced], model: 'rescue' } : await decide({ state, purpose: 'voice_step', signal, ...(shown ? { images: [shown] } : {}) });
       forced = null;
       const first = answer.tool_calls?.[0];
       const labelled = items.some((i) => i.name);

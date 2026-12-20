@@ -188,6 +188,9 @@ final class Helper: @unchecked Sendable {
                 default: Out.fail(id, "bad_command", "desktop op is switch or window")
                 }
             }
+        case "attention":
+            // Contract v1.9: where the person's attention is, read-only, no capture.
+            DispatchQueue.global(qos: .userInitiated).async { Out.respond(id, AttentionRead.now(owners: self.ownerPids)) }
         case "observe":
             observeQueue.async { self.observe(id, params) }
         case "act":

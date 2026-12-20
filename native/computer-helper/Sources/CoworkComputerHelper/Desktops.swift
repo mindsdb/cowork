@@ -33,6 +33,13 @@ enum Desktops {
         return SpaceMap.parse(displays, active: active(cid))
     }
 
+    /// The window number of an AX window (or element in one), when the private call is there.
+    static func windowNumber(_ node: AXNode) -> Int? {
+        var number: UInt32 = 0
+        guard windowOfElement?(node.element, &number) == .success, number > 0 else { return nil }
+        return Int(number)
+    }
+
     static func active() -> UInt64? {
         guard let cid = connection?(), let active = activeSpace else { return nil }
         return active(cid)

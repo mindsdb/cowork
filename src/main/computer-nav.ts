@@ -29,6 +29,7 @@
 //   takes is appended to steps.jsonl there, for evals/voice_agent.
 
 import * as path from 'path';
+import { attentionEntry, createAttention } from './computer-attention';
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
 import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
@@ -1279,7 +1280,58 @@ export function createComputerNav(deps: NavDeps) {
   }
   const traceMain = (event: string, fields: Record<string, unknown>) => { void trace({ event, source: 'main', ...fields }); };
 
-  return { clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  /* Where the person's attention is while they speak (computer-attention.ts): read on the helper
+     (contract v1.9; a helper without it, the window list), a frame beside it. Never in the call's way. */
+  const attentionReads = createAttention({
+    read: async () => {
+      const computer = deps.supported() ? deps.computer() : null;
+      if (!computer) return null;
+      try {
+        return await computer.ops.attention();
+      } catch {
+        return computer.ops.windows().catch(() => null);
+      }
+    },
+    now: () => deps.now(),
+    frame: async (app) => {
+      // Passive: never a permission prompt. Without Screen Recording, no frame.
+      const computer = deps.supported() ? deps.computer() : null;
+      if (!computer?.permissions().screen) return null;
+      const shot = await look({ app }).catch(() => null);
+      return shot?.image ? { image: shot.image, width: shot.width, height: shot.height } : null;
+    },
+    trace: (event, fields) => traceMain(event, fields),
+  });
+  async function attention(input: { op: 'start' | 'stop' | 'take' | 'discard'; words?: string; said?: { t: number; text: string }[] }): Promise<Record<string, unknown>> {
+    if (input.op === 'start') return attentionReads.start();
+    if (input.op === 'stop') return attentionReads.stop();
+    if (input.op === 'discard') { attentionReads.discard(); return { ok: true }; }
+    const take = attentionReads.take(String(input.words || ''), input.said ?? []);
+    if (!take) return { none: true };
+    // Pointing words, and the window they looked at isn't the one in front now (another came up
+    // while they spoke): that window back first, wherever it is, then the task acts on it.
+    let restored = false;
+    const computer = deps.supported() ? deps.computer() : null;
+    if (take.deictic && take.at.window_id !== null && computer) {
+      const now = attentionEntry(await computer.ops.attention().catch(() => null), deps.now());
+      if (now.window_id !== null && now.window_id !== take.at.window_id) {
+        const went = await moveDesktop(computer, { op: 'window', id: take.at.window_id, title: take.at.window });
+        restored = went.ok === true;
+        traceMain('attention_restore', { app: take.at.app, window_id: take.at.window_id, ok: restored, ms: went.ms ?? null });
+      }
+    }
+    return {
+      line: take.line,
+      app: take.at.app,
+      deictic: take.deictic,
+      ...(take.last.focused?.selection || take.at.focused?.selection ? { selection: take.last.focused?.selection || take.at.focused?.selection } : {}),
+      pointed: take.pointed.map(({ kind, role, name, app, words }) => ({ kind, role, name, app, words })),
+      ...(take.frame ? { image: take.frame.image } : {}),
+      restored,
+    };
+  }
+
+  return { attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
@@ -1338,6 +1390,15 @@ export function registerComputerNav(
       const to = typeof given.to === 'number' && Number.isInteger(given.to) && given.to > 0 && given.to < 100 ? given.to : undefined;
       const space = typeof given.space === 'number' && Number.isSafeInteger(given.space) && given.space > 0 ? given.space : undefined;
       return nav.desktop({ ...(index ? { index } : {}), ...(to ? { to } : {}), ...(space ? { space } : {}), ...(given.step === 1 || given.step === -1 ? { step: given.step } : {}), other: given.other === true, scan: given.scan === true });
+    }
+    if (op === 'attention') {
+      const which = given.op === 'start' || given.op === 'stop' || given.op === 'take' || given.op === 'discard' ? given.op : null;
+      if (!which) return { error: "That step wasn't one I can take." };
+      const said = Array.isArray(given.said)
+        ? given.said.slice(-60).filter((w): w is { t: number; text: string } => !!w && typeof w === 'object' && typeof (w as { t?: unknown }).t === 'number' && typeof (w as { text?: unknown }).text === 'string')
+          .map((w) => ({ t: w.t, text: w.text.slice(0, 500) }))
+        : [];
+      return nav.attention({ op: which, words: typeof given.words === 'string' ? given.words.slice(0, 500) : '', said });
     }
     if (op === 'clipboard') {
       const which = given.op === 'read' || given.op === 'write' || given.op === 'copy' || given.op === 'paste' ? given.op : null;

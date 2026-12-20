@@ -1210,3 +1210,47 @@ describe('typing into a terminal, and the clipboard', () => {
     expect(await createComputerNav(broken.deps).clipboard({ op: 'read' })).toEqual({ error: "I couldn't use the clipboard." });
   });
 });
+
+describe('attention while the person speaks (contract v1.9)', () => {
+  const read = (id: number, title: string) => ({
+    front: { app: 'Google Chrome', pid: 710, own: false }, window: { title, id }, space: 6,
+    focused: { role: 'textfield', name: 'Email' }, under_pointer: null, clipboard_count: 3, ms: 5,
+  });
+  function setup() {
+    const lines: Record<string, unknown>[] = [];
+    const { deps, ops } = navDeps({ callLog: async (_f, line) => { lines.push(JSON.parse(line)); } });
+    const attention = vi.fn(async () => read(7, 'harness form'));
+    const desktop = vi.fn(async () => ({ ok: true, ms: 300 }));
+    Object.assign(ops as unknown as Record<string, unknown>, { attention, desktop });
+    return { nav: createComputerNav(deps), attention, desktop, lines };
+  }
+
+  it('"paste what I copied into this" while another window came up: the form they looked at comes back first', async () => {
+    const { nav, attention, desktop, lines } = setup();
+    await nav.attention({ op: 'start' });
+    attention.mockResolvedValue(read(9, 'harness decoy'));
+    const took = await nav.attention({ op: 'take', words: 'paste what I copied into this' });
+    expect(took).toMatchObject({ app: 'Google Chrome', deictic: true, restored: true, line: expect.stringContaining('the textfield "Email" focused') });
+    expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 7, title: 'harness form' });
+    expect(lines.map((l) => l.event)).toEqual(expect.arrayContaining(['attention_take', 'attention_restore']));
+  });
+
+  it('words that point nowhere move nothing; nothing to take answers none', async () => {
+    const { nav, attention, desktop } = setup();
+    await nav.attention({ op: 'start' });
+    attention.mockResolvedValue(read(9, 'harness decoy'));
+    expect(await nav.attention({ op: 'take', words: 'go to my terminal and type ls' })).toMatchObject({ deictic: false, restored: false });
+    expect(desktop).not.toHaveBeenCalled();
+    expect(await nav.attention({ op: 'take', words: 'copy this' })).toEqual({ none: true });
+  });
+
+  it("a helper without attention (a PC's): the window list stands in", async () => {
+    const lines: Record<string, unknown>[] = [];
+    const { deps, ops } = navDeps({ callLog: async (_f, line) => { lines.push(JSON.parse(line)); } });
+    Object.assign(ops as unknown as Record<string, unknown>, { attention: vi.fn(async () => { throw new ComputerError('bad_command', 'unknown method attention'); }) });
+    ops.windows.mockResolvedValue({ frontmost: { app: 'Notepad', pid: 4, own: false }, pointer: { x: 1, y: 1 }, windows: [] });
+    const nav = createComputerNav(deps);
+    await nav.attention({ op: 'start' });
+    expect(await nav.attention({ op: 'take', words: 'what is this' })).toMatchObject({ app: 'Notepad', deictic: true, restored: false });
+  });
+});
