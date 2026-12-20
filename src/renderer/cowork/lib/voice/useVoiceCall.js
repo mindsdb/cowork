@@ -45,6 +45,7 @@ import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 're
 import { startVoiceSession, voiceSessionHeaders } from '../../api';
 import { startPreroll } from './preroll';
 import { P1, P2, P4, createSpeechArbiter } from './speechArbiter';
+import { createTranscriptLog } from './transcriptLog';
 import i18n from '../../../lib/i18n';
 import { isGoodbye, isStopListening } from './goodbye';
 import { offersBilling } from '../billingLinks';
@@ -398,6 +399,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     setWorking(false);
     if (!current) return;
     current.arbiter?.stop();
+    current.transcript?.stop();
     stopTracks(current);
     if (current.connecting) {
       // The server is making its session: the start that asked for it closes
@@ -422,6 +424,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     else owner.arbiter.agentAudio(agent > AGENT_AUDIBLE);
     const user = levelOf(meters.current.user);
     if (user !== null && user > PERSON_AUDIBLE && !(agent > AGENT_AUDIBLE)) owner.arbiter.personSound();
+    owner.transcript?.levels(agent === null ? null : agent > AGENT_AUDIBLE, user === null ? null : user > PERSON_AUDIBLE);
   }, []);
 
   // The call is live once the session has started and the microphone has
@@ -584,6 +587,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         wake();
         // The person speaks: GPT-Live cuts its own speech; what waits, waits for them.
         call.current?.arbiter?.personSpeech();
+        call.current?.transcript?.person();
         agentLine.current = '';
         lastActive.current = Date.now();
         const delta = String(event.delta || '');
@@ -615,6 +619,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         const delta = String(event.delta || '');
         agentLine.current = (agentLine.current + delta).slice(-400);
         call.current?.arbiter?.agentDelta(delta, { end_ms: typeof event.end_ms === 'number' ? event.end_ms : null });
+        call.current?.transcript?.agent(delta);
         // Anton is speaking: from here the person can answer.
         stopAnalyzing();
         // His reply to a goodbye he answered himself, as small talk: GPT-Live
@@ -725,6 +730,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       mine = { peer, audio, listening, timing, attached: kind === 'preview' };
       // The call's one speaker: everything that can make it speak goes through it.
       mine.arbiter = createSpeechArbiter({ log: (e) => onSpeechLogRef.current?.(e) });
+      // Dev only (a speech log is given): what it said and heard, with times, for the voice test harness.
+      if (onSpeechLogRef.current) mine.transcript = createTranscriptLog({ emit: (row) => onSpeechLogRef.current?.(row) });
       call.current = mine;
       const meter = (stream) => {
         if (!listening) return null;

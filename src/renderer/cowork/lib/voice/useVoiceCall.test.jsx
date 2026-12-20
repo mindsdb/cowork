@@ -1041,6 +1041,15 @@ describe('one speaker: everything said goes through the speech arbiter', () => {
     expect(onSpeechLog.mock.calls.filter(([e]) => e.event === 'event_type')).toEqual([[{ event: 'event_type', source: 'session.response.done' }]]);
   });
 
+  it('the dev speech log gets each response the agent said, with its words, and whether the person spoke over it', async () => {
+    const { onSpeechLog } = await live();
+    expect(onSpeechLog).toHaveBeenCalledWith(expect.objectContaining({ event: 'said', source: 'gpt-live', text: 'Hi, what can I do?', interrupted: false }));
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Opening it' }));
+    act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Stop' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    expect(onSpeechLog).toHaveBeenCalledWith(expect.objectContaining({ event: 'said', text: 'Opening it', interrupted: true }));
+  });
+
   it('skips the greeting when the person already spoke while it connected', async () => {
     const outTrack = { stop: vi.fn(), enabled: true };
     let node = null;

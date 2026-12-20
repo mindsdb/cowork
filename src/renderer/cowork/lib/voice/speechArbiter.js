@@ -58,7 +58,7 @@ const norm = (text) => String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '
 export const BRIDGES = { change: 'Change of plan:', update: 'Quick update:', correction: 'Actually,' };
 
 /**
- * `log(event)` gets `{event: 'speech_start' | 'speech_cut' | 'speech_drop', source, priority, by?, why?, waited_ms?}`
+ * `log(event)` gets `{event: 'speech_submit' | 'speech_start' | 'speech_cut' | 'speech_drop', source, priority, by?, why?, waited_ms?, key?, said?, text?}`
  * (dev). Returns the arbiter: `submit(item)`, and the signals it decides on.
  *
  * An item: `{ source, priority, content, send(content) => bool, key?, stale?() => bool,
@@ -92,8 +92,11 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     timer = setTimer(() => { timer = null; pump(); }, PUMP_MS);
   };
 
+  // Dev: what an item is, for the voice test harness's text log (its key, its words, what it sends).
+  const about = (item, content = item.content) => ({ key: item.key || null, said: item.said || null, text: typeof content === 'string' ? content : null });
+
   const drop = (item, why) => {
-    note({ event: 'speech_drop', source: item.source, priority: item.priority, why, waited_ms: now() - item.at });
+    note({ event: 'speech_drop', source: item.source, priority: item.priority, why, waited_ms: now() - item.at, ...about(item) });
   };
 
   const repeated = (item) => {
@@ -112,7 +115,7 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     if (item.question) questionAt = now();
     if (item.priority === P3) lastProgressAt = now();
     if (item.said) recent = [...recent.filter((r) => now() - r.at < REPEAT_MS), { said: norm(item.said), at: now() }];
-    note({ event: 'speech_start', source: item.source, priority: item.priority, waited_ms: now() - item.at, ...(words ? { why: 'bridge' } : {}) });
+    note({ event: 'speech_start', source: item.source, priority: item.priority, waited_ms: now() - item.at, ...(words ? { why: 'bridge' } : {}), ...about(item, content) });
   }
 
   function prune() {
@@ -200,6 +203,7 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
           return false;
         });
       }
+      if (log) note({ event: 'speech_submit', source: entry.source, priority: entry.priority, question: Boolean(entry.question), silent: Boolean(entry.silent), ...about(entry, typeof entry.content === 'function' ? entry.content('') : entry.content) });
       queue.push(entry);
       pump();
       return true;

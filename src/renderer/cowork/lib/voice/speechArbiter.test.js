@@ -39,6 +39,16 @@ function timeline() {
 }
 
 describe('the speech arbiter', () => {
+  it('logs what each item is: its key, its words and what it sends (dev, the voice test harness)', () => {
+    const { arbiter, log, item } = timeline();
+    arbiter.submit(item('task-done', P1, { key: 't1:done', said: 'Filled the form.' }));
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_submit', source: 'task-done', key: 't1:done', said: 'Filled the form.', text: 'task-done', question: false, silent: false }));
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_start', source: 'task-done', key: 't1:done', text: 'task-done' }));
+    arbiter.submit(item('progress', P3));
+    arbiter.submit(item('progress', P3));
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_drop', why: 'coalesced', key: 'progress', text: null }));
+  });
+
   it('says an item at once when nothing plays, and waits for the end plus the gap otherwise', () => {
     const { arbiter, sent, advance, item, speak } = timeline();
     arbiter.submit(item('answer', P2));

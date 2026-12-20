@@ -247,8 +247,12 @@ import {
 } from './lib/browserApproval';
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
 import { reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
+import { sendDevText } from './lib/voice/devText';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+
+// Dev: the speech log's rows that go to the text log only (voice-text.jsonl), not to voice-turns.jsonl.
+const DEV_TEXT_ONLY = new Set(['speech_submit', 'said', 'agent_audio', 'mic']);
 
 /* One-of-ten encouraging follow-ups picked when a connect task is
  * created. Reads as a friendly nudge after the connect-intro card —
@@ -889,7 +893,10 @@ function AppCore() {
   const agentLabelRef = useRef(agentLabel);
   agentLabelRef.current = agentLabel;
   const voiceCall = useVoiceCall({
-    onAsk: (request, spoken) => operateFromCallRef.current(request, spoken),
+    onAsk: (request, spoken) => {
+      if (import.meta.env?.DEV) sendDevText(host.computerNav, 'delegation', { request });
+      return operateFromCallRef.current(request, spoken);
+    },
     context: () => callContextRef.current?.() || '',
     recap: () => computerRecapRef.current,
     // Work running for the call: a quiet call hangs up and calls back once it's done.
@@ -900,9 +907,19 @@ function AppCore() {
     // A tap on the card: what Anton is doing for the call, said in a sentence or two (ENG-5766).
     update: () => describeCallActivity({ works: callWorkRef.current.all(), tasks: tasksRef.current }),
     // Each segment the person finished saying: what it means for a running computer task.
-    onUtterance: (said) => { void computerTasksRef.current?.heard(said); },
+    onUtterance: (said) => {
+      const routed = computerTasksRef.current?.heard(said);
+      // Dev (the voice test harness): what was heard, and what the intent router made of it.
+      if (import.meta.env?.DEV) {
+        sendDevText(host.computerNav, 'heard', { text: said, task: computerTasksRef.current?.state()?.status || null });
+        void Promise.resolve(routed).then((verdict) => sendDevText(host.computerNav, 'route', { said, tool: verdict?.tool || null })).catch(() => {});
+      }
+    },
     // The person started speaking: read the screen now, so their request has it (Computer control on).
-    onSpeechStart: () => { void screenContextRef.current?.refresh(); void appListRef.current?.refresh(); },
+    onSpeechStart: () => {
+      if (import.meta.env?.DEV) sendDevText(host.computerNav, 'person_start', {});
+      void screenContextRef.current?.refresh(); void appListRef.current?.refresh();
+    },
     // How long the start took, ask to live microphone (dev: the console, and the recording folder when set).
     onTiming: (timing) => {
       if (!import.meta.env?.DEV) return;
@@ -910,11 +927,13 @@ function AppCore() {
       void host.computerNav?.('timing', { timing }).catch?.(() => {});
     },
     // The speech arbiter's starts, cuts (by whom) and drops (dev: the console, and voice-turns.jsonl).
-    onSpeechLog: (speech) => {
-      if (!import.meta.env?.DEV) return;
+    // Dev also: every item with its words, and what the call said and heard (voice-text.jsonl, the voice test harness).
+    onSpeechLog: import.meta.env?.DEV ? (speech) => {
+      sendDevText(host.computerNav, speech.event, speech);
+      if (DEV_TEXT_ONLY.has(speech.event)) return;
       console.debug('[voice] speech', speech);
       void host.computerNav?.('speech_debug', { speech }).catch?.(() => {});
-    },
+    } : undefined,
   });
   if (!computerTasksRef.current) {
     computerTasksRef.current = createComputerTasks({
@@ -949,7 +968,10 @@ function AppCore() {
       // Dev only: each step for evals/voice_agent, written by main when
       // COWORK_VOICE_RECORD_DIR is set (computer-nav.ts).
       record: import.meta.env.DEV ? (step) => host.computerNav('record', { step }) : null,
-      log: import.meta.env.DEV ? (line) => console.debug('[computer-task]', line) : null,
+      log: import.meta.env.DEV ? (line) => {
+        console.debug('[computer-task]', line);
+        sendDevText(host.computerNav, line && typeof line === 'object' && 'intent' in line ? 'route_log' : 'task_log', line && typeof line === 'object' ? line : { line: String(line) });
+      } : null,
     });
   }
   if (!seenCallBackRef.current) {
