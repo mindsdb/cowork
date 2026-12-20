@@ -14,7 +14,7 @@
 
 import { compactState, createTaskState } from './taskState';
 import { runComputerTask } from './computerNav';
-import { forOperator, helpAnswer, isActive, routeIntent, saysNo, spokenValue } from './intent';
+import { MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isActive, routeIntent, saysNo, spokenValue, switchTask } from './intent';
 import { createNarrator } from './narrator';
 
 // What a person calls this app (main's computer-actions.ts isOwnApp knows the running app's own names too).
@@ -118,6 +118,9 @@ const TAKEN_LINES = {
 const narrated = (text) => ({ text, narrated: true });
 // How long a new task waits for the one it replaces to finish its step: never two on the screen at once.
 export const HANDOVER_MS = 8_000;
+// A switch said plainly is taken this long after the transcript stops moving, not at the end of the utterance.
+export const QUICK_SETTLE_MS = 250;
+const plainWords = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** How long the hand-back waits for the router, and how recent its words must be to be these. */
 export const ROUTED_WAIT_MS = 2_500;
 export const ROUTED_RECENT_MS = 8_000;
@@ -220,6 +223,42 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     return went?.app ? { name: String(went.app), tab: went.tab || '' } : null;
   };
 
+  /* The one way the call brings an app up for what the person said: a task going moves there
+     (switchTask: its executor brings it up at its next step, dropping a decision for the app it
+     left); with none, main brings it to the front now (bring_to_front: nothing when it is in
+     front already, so the operator's own open_app after it changes nothing). */
+  const switchTo = (name) => {
+    if (isActive(task)) return switchTask(task, name);
+    void Promise.resolve(nav('bring_to_front', { name })).catch(() => null);
+    return true;
+  };
+  /* "Switch to Slack", "go to the browser", "open Terminal": one app, named plainly (an installed
+     app by its name or a whole word of it, or the browser), in a short line, goes up at once,
+     before GPT-Live's delegation and the operator, or the router (ENG-5770 overnight: a switch
+     took a median 3.8 s). The routing, or null. Each line once: from the transcript as it comes
+     (partial) or when it ends (heard). */
+  let quick = { said: '', moved: Promise.resolve(null) };
+  const moveFor = async (said) => {
+    if (said.length > MOVE_SAID_MAX) return null;
+    if (isActive(task) && (task.wants?.() || task.get().status === 'waiting_confirm')) return null;
+    const asked = appsAsked(said);
+    if (asked.length !== 1) return null;
+    const found = await findApp(asked[0]);
+    const name = String(found?.name || '').trim();
+    if (!name || isOwnApp(name) || plainWords(name) === plainWords(isActive(task) ? task.get().objective.app : '')) return null;
+    if (!switchTo(name)) return null;
+    log?.({ intent: 'move_app', local: true, quick: true, task: isActive(task) });
+    return { tool: 'update_objective', p: 1, rewritten: null, app: name };
+  };
+  const quickSwitch = (utterance) => {
+    const said = String(utterance || '').trim();
+    const key = plainWords(said);
+    if (!key) return Promise.resolve(null);
+    if (key !== quick.said) quick = { said: key, moved: moveFor(said).catch(() => null) };
+    return quick.moved;
+  };
+  let partialTimer = null;
+
   const release = () => {
     unsubscribe?.();
     narrator?.stop();
@@ -314,15 +353,28 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const appName = String(app || 'zoom').toLowerCase() === 'zoom' ? 'zoom.us' : String(app);
       return this.operate({ goal: `start a Zoom video call with ${who}`, app: appName, inputs: { contact: who }, announced });
     },
-    /** One final segment of what the person said: routed only while a task runs. */
+    /** What the person is saying, as the transcript comes: a switch said plainly goes up once it stops moving. */
+    partial(soFar) {
+      clearTimeout(partialTimer);
+      const said = String(soFar || '').trim();
+      if (!said || said.length > MOVE_SAID_MAX) return;
+      partialTimer = setTimeout(() => { void quickSwitch(said); }, QUICK_SETTLE_MS);
+    },
+    /** One final segment of what the person said: a switch said plainly goes up; the rest is routed only while a task runs. */
     heard(utterance) {
       const said = String(utterance || '').trim();
       if (!said) return Promise.resolve({ tool: null });
+      clearTimeout(partialTimer);
       const before = recent.slice();
       recent.push(said);
       if (recent.length > 8) recent.shift();
-      if (!isActive(task)) return Promise.resolve({ tool: null });
-      const routed = routeIntent({ utterance: said, recent: before, task }, { decide, endCall, log, findApp, apps: runningApps, back: () => goBack({ take: true }) });
+      // Once this line is heard, the same words said again later are a new request.
+      const quickly = quickSwitch(said).finally(() => { quick = { said: '', moved: Promise.resolve(null) }; });
+      if (!isActive(task)) return quickly.then(() => ({ tool: null }));
+      const working = task;
+      // The router's verdict still lands after a quick switch: the same app is a no-op (switchTask), another verdict overrides it.
+      const routed = quickly.then((moved) => routeIntent({ utterance: said, recent: before, task: working }, { decide, endCall, log, findApp, apps: runningApps, back: () => goBack({ take: true }) })
+        .then((verdict) => (verdict?.tool ? verdict : moved || verdict)));
       routings.push({ at: Date.now(), said, used: false, result: routed.catch(() => ({ tool: null })) });
       while (routings.length > 8) routings.shift();
       onRouted?.();
@@ -337,6 +389,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     },
     /** The call ended: the task stops with it. */
     end() {
+      clearTimeout(partialTimer);
       if (task && isActive(task)) task.stop('The call ended.');
       release();
     },

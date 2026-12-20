@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HANDOVER_MS, createComputerTasks, isGoBack, isOwnApp, itemLines, outcomeOf, readFirstOf, taskResult } from './computerTasks';
+import { HANDOVER_MS, QUICK_SETTLE_MS, createComputerTasks, isGoBack, isOwnApp, itemLines, outcomeOf, readFirstOf, taskResult } from './computerTasks';
 
 // The helper's table as main observes it: one "Meet" button.
 const OBS = {
@@ -537,4 +537,43 @@ describe('"go back", as the person or the operator words it (live harness)', () 
   ])('%s', (goal) => expect(isGoBack(goal)).toBe(true));
 
   it.each(['go back', 'go back to the app', 'Go back to the inbox.', 'go back one page in Chrome'])('not "%s"', (goal) => expect(isGoBack(goal)).toBe(false));
+});
+
+describe('a switch said plainly with no task going (ENG-5770 overnight: idle switch ~3.5-4 s)', () => {
+  const make = () => {
+    const nav = vi.fn(async (op) => (op === 'resolve_browser' ? { app: { name: 'Google Chrome', bundle: '' } } : { ok: true }));
+    const resolveApp = vi.fn(async (name) => ({ app: { name: /slack/i.test(name) ? 'Slack' : /notes/i.test(name) ? 'Notes' : name, bundle: '' } }));
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), resolveApp, tell: vi.fn(() => true), endCall: vi.fn() });
+    return { nav, tasks };
+  };
+  const fronts = (nav) => nav.mock.calls.filter(([op]) => op === 'bring_to_front').map(([, a]) => a.name);
+
+  it('brings the app up from the transcript as it comes, once, and the heard line changes nothing more', async () => {
+    vi.useFakeTimers();
+    try {
+      const { nav, tasks } = make();
+      tasks.partial('Go to');
+      tasks.partial('Go to Slack');
+      await vi.advanceTimersByTimeAsync(QUICK_SETTLE_MS - 1);
+      expect(fronts(nav)).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fronts(nav)).toEqual(['Slack']);
+      expect(await tasks.heard('Go to Slack.')).toEqual({ tool: null });
+      expect(fronts(nav)).toEqual(['Slack']);
+      // Said again later: a new request.
+      await tasks.heard('Go to Slack.');
+      expect(fronts(nav)).toEqual(['Slack', 'Slack']);
+      expect(tasks.current()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('only one app named plainly: never two, a long line, this app, or a place inside an app', async () => {
+    const { nav, tasks } = make();
+    await tasks.heard('go to the browser');
+    expect(fronts(nav)).toEqual(['Google Chrome']);
+    for (const said of ['open Slack and then Notes', 'go to Slack, read the latest message from the design channel and tell me', 'open Cowork', 'go to settings']) await tasks.heard(said);
+    expect(fronts(nav)).toEqual(['Google Chrome']);
+  });
 });

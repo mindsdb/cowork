@@ -320,7 +320,7 @@ const eventId = (prefix) => `${prefix}_${Date.now().toString(36)}_${(eventSeq +=
  * computer did on earlier calls, or '': known from the start, and never
  * silencing the greeting (the task's context does).
  */
-export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, update, onUtterance, onSpeechStart, onTiming, onSpeechLog, onSaid = null, keepListening }) {
+export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, update, onUtterance, onPartial = null, onSpeechStart, onTiming, onSpeechLog, onSaid = null, keepListening }) {
   // idle | starting | live | ending | ended
   const [phase, setPhase] = useState('idle');
   const [notice, setNotice] = useState('');
@@ -400,10 +400,12 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   // Each segment the person finished saying (a pause of STOP_SETTLE_MS), for
   // the computer task's intent router (ENG-5770, lib/voice/intent.js).
   const onUtteranceRef = useRef(onUtterance);
+  const onPartialRef = useRef(onPartial);
   // The person started speaking: what depends on the screen reads it now (screenContext.js).
   const onSpeechStartRef = useRef(onSpeechStart);
   useInsertionEffect(() => {
     onUtteranceRef.current = onUtterance;
+    onPartialRef.current = onPartial;
     onSpeechStartRef.current = onSpeechStart;
   });
   // How much of `heard.utterance` already went out as a segment.
@@ -674,6 +676,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         if (!heard.current.utterance) onSpeechStartRef.current?.();
         heard.current.utterance += delta;
         heardAt.current = Date.now();
+        // What they are saying so far, before the pause that ends it: a plain "switch to Slack" goes up sooner.
+        onPartialRef.current?.(heard.current.utterance.slice(segmentSent.current).trim());
         // Once they pause: "stop listening" hangs up at once.
         clearTimeout(stopTimer.current);
         stopTimer.current = setTimeout(() => {

@@ -199,7 +199,7 @@ export function appAsked(utterance) {
 const GIVE_UP = /^(?:no,?\s+)?(?:stop|cancel|never ?mind|forget (?:it|about it)|leave it)\b/i;
 
 // The longest line that is taken as a move on its own.
-const MOVE_SAID_MAX = 60;
+export const MOVE_SAID_MAX = 60;
 
 /** Whether a task is still going, so what the person says may be about it. */
 export const isActive = (task) => !!task && !FINISHED.has(task.get().status);
@@ -217,13 +217,9 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
   // "go to the web browser", "no, not in Chrome, my terminal" said on its own still does. Only a short
   // line: a longer one is an amendment, which moves the task once it is folded in (applyIntent).
   const moveSaid = () => (said.length <= MOVE_SAID_MAX ? moveToApp(task, said, { findApp, log }) : null);
-  // The running apps, read once for this utterance: the router's `apps`, and the quick move's check.
+  // The running apps, read once for this utterance: the router's `apps`.
   const running = apps ? await Promise.resolve(apps()).catch(() => []) : [];
-  // "Switch to Slack", Slack running: the task moves now, not after the router (ENG-5770 overnight:
-  // a switch took a median 3.8 s). The router's verdict still lands: the same app is a no-op
-  // (switchTask), another verdict overrides it.
-  const quick = !task.wants?.() && task.get().status !== 'waiting_confirm' ? await quickMove(task, said, running, { findApp, log }) : null;
-  if (task.get().status === 'waiting_help' && !quick) {
+  if (task.get().status === 'waiting_help') {
     // Stuck, it asked where to go: the answer joins the objective as said, and it goes on.
     // "Stop", or a plain "no" to "can you point me to it?": the wait ends, and the task with it.
     if (GIVE_UP.test(said) || saysNo(said)) {
@@ -269,22 +265,8 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
     }
   }
   const call = await intentOf(said, recent, task, { decide, running, log });
-  if (!call) return quick || (await moveSaid()) || { tool: null };
+  if (!call) return (await moveSaid()) || { tool: null };
   return applyIntent(call, said, task, { decide, endCall, log, findApp, back });
-}
-
-/* The quick move: one app said plainly ("switch to Slack", "go to the browser", "open Terminal"),
-   that app running, the line short. Moves the task (switchTask) and resolves the routing, or null. */
-async function quickMove(task, said, running, { findApp, log }) {
-  if (said.length > MOVE_SAID_MAX || !findApp || !running?.length) return null;
-  const asked = appsAsked(said);
-  if (asked.length !== 1) return null;
-  const found = await Promise.resolve(findApp(asked[0])).catch(() => null);
-  const name = String(found?.name || '').trim();
-  if (!name || !running.some((app) => String(app).toLowerCase() === name.toLowerCase())) return null;
-  if (name.toLowerCase() === String(task.get().objective.app || '').toLowerCase() || !switchTask(task, name)) return null;
-  log?.({ intent: 'move_app', local: true, quick: true });
-  return { tool: 'update_objective', p: 1, rewritten: null, app: name };
 }
 
 // Verdicts that take over from help while a task waits on the person.

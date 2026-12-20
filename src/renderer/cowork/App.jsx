@@ -908,6 +908,8 @@ function AppCore() {
     onAway: () => { callBackRef.current = true; setCallBackPending(true); },
     // A tap on the card: what Anton is doing for the call, said in a sentence or two (ENG-5766).
     update: () => describeCallActivity({ works: callWorkRef.current.all(), tasks: tasksRef.current }),
+    // What the person is saying, as it comes: a switch said plainly ("go to Slack") goes up before the pause ends it.
+    onPartial: (soFar) => computerTasksRef.current?.partial(soFar),
     // Each segment the person finished saying: what it means for a running computer task.
     onUtterance: (said) => {
       const routed = computerTasksRef.current?.heard(said);
