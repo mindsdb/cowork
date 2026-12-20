@@ -951,6 +951,8 @@ function AppCore() {
       showApp: () => host.runComputerAction('show_cowork', {}),
       // What a finished task did, in the call's history for the server to remember.
       onFinished: (result, id) => {
+        // Dev (the voice test harness): how each task ended.
+        if (import.meta.env.DEV) sendDevText(host.computerNav, 'task_end', { id, status: result?.status || null, app: result?.app || null, objective: result?.objective || null, outcome: result?.outcome || null });
         noteComputerResult(voiceHistoryRef.current, result, id);
         // Kept by main for the next calls (30 minutes, this account's only).
         void Promise.resolve(host.computerNav?.('remember_result', { result })).catch(() => {});
