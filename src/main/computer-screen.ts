@@ -44,7 +44,9 @@ export interface HelperRunningApp {
 
 /** One desktop (a Mission Control Space) as the helper lists it (contract v1.8). */
 export interface HelperDesktop {
-  /** From 1 across every display: what `desktop` {op: "switch", to} takes. */
+  /** The Space's own id: it never changes, while numbers move when macOS rearranges Spaces by recent use. */
+  id?: number;
+  /** From 1 across every display, in Mission Control's order now. */
   number: number;
   display: number;
   /** "Desktop N" on its display, as Mission Control names it; 0 for a full-screen app's Space. */
@@ -107,8 +109,8 @@ export function desktopsSummary(read: HelperWindows | null | undefined): { deskt
   });
 }
 
-/** A desktop asked for: "Desktop N" on the current display, the next or previous one, "my other desktop", or one by its `number` (`to`: the way back). */
-export interface DesktopAsk { index?: number; step?: 1 | -1; other?: boolean; to?: number }
+/** A desktop asked for: "Desktop N" on the current display, the next or previous one, "my other desktop", one by its `number` (`to`), or by its Space id (`space`: the way back). */
+export interface DesktopAsk { index?: number; step?: 1 | -1; other?: boolean; to?: number; space?: number }
 
 /** The desktop an ask means, from the current one; null when there is none such (or it is the current one). */
 export function desktopTarget(read: HelperWindows | null | undefined, ask: DesktopAsk): HelperDesktop | null {
@@ -118,7 +120,8 @@ export function desktopTarget(read: HelperWindows | null | undefined, ask: Deskt
   const line = list.filter((d) => d.display === here.display);
   const at = line.indexOf(here);
   let target: HelperDesktop | undefined;
-  if (ask.to) target = list.find((d) => d.number === ask.to);
+  if (ask.space) target = list.find((d) => d.id === ask.space);
+  else if (ask.to) target = list.find((d) => d.number === ask.to);
   else if (ask.index) target = line.find((d) => !d.full_screen && d.index === ask.index);
   else if (ask.step) target = line[at + ask.step];
   else if (ask.other) target = line.length === 2 ? line[1 - at] : line[at + 1] ?? line[at - 1];

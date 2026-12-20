@@ -207,7 +207,7 @@ export interface ComputerOps {
   /** What the person can see (contract v1.4): the frontmost app, Cowork included, and the windows on screen. Voice only, never over HTTP. */
   windows(): Promise<Record<string, unknown>>;
   /** To another desktop ({op: "switch", to}) or one window wherever it is ({op: "window", id, title}): contract v1.8, a Mac's helper only. Voice only. */
-  desktop(input: { op: 'switch'; to: number } | { op: 'window'; id: number; title: string }): Promise<Record<string, unknown>>;
+  desktop(input: { op: 'switch'; to?: number; space?: number } | { op: 'window'; id: number; title: string }): Promise<Record<string, unknown>>;
   /** The geometry of the frames still mapped. */
   geometry: FrameGeometryRing;
 }

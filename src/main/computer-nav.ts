@@ -155,12 +155,12 @@ export interface NavDeps {
   focus?: FocusHistory | null;
 }
 
-/** A place the person was: the app, its front window's title, a browser's shown tab, and the desktop (contract v1.8). */
+/** A place the person was: the app, its front window's title, a browser's shown tab, and its desktop's Space id (contract v1.8). */
 export interface FocusPlace {
   app: string;
   window: string;
   tab?: { title: string; url: string };
-  desktop?: number;
+  space?: number;
 }
 export const FOCUS_HISTORY_MAX = 10;
 
@@ -855,8 +855,8 @@ export function createComputerNav(deps: NavDeps) {
     const front = seen?.layout.front;
     if (!front || front.own || !front.app) return null;
     const shown = await shownTab(front.app);
-    const desktop = seen?.raw.desktops?.current;
-    return { app: front.app, window: front.title || '', ...(shown ? { tab: shown } : {}), ...(typeof desktop === 'number' ? { desktop } : {}) };
+    const space = currentDesktop(seen?.raw)?.id;
+    return { app: front.app, window: front.title || '', ...(shown ? { tab: shown } : {}), ...(typeof space === 'number' ? { space } : {}) };
   }
   /* Where the person is, noted before an app opens over it (open_app, whoever asked):
      "go back" after the operator's open_app knew nowhere (ENG-5770 overnight, S7). */
@@ -888,7 +888,7 @@ export function createComputerNav(deps: NavDeps) {
     if (!place) return { error: "I don't know where you were before." };
     if (take) return { app: place.app, window: place.window, ...(place.tab ? { tab: place.tab.title } : {}) };
     // On another desktop: back to it first (the app may have windows on this one too).
-    if (place.desktop && now?.desktop && place.desktop !== now.desktop) await moveDesktop(computer, { op: 'switch', to: place.desktop });
+    if (place.space && now?.space && place.space !== now.space) await moveDesktop(computer, { op: 'switch', space: place.space });
     const went = await bringToFront(place.app);
     if ('error' in went) return went;
     let tab: string | undefined;
@@ -951,6 +951,9 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
   const NO_DESKTOPS = "I can only move between desktops on a Mac.";
+  const currentDesktop = (read: HelperWindows | undefined) => read?.desktops?.list.find((d) => d.number === read.desktops?.current);
+  // By the Space's id when the helper gives one: numbers move as macOS rearranges Spaces by recent use.
+  const switchTo = (d: HelperDesktop) => ({ op: 'switch' as const, to: d.number, ...(typeof d.id === 'number' ? { space: d.id } : {}) });
   const windowsOn = (read: HelperWindows | undefined, number: number) => [...new Set((read?.everywhere ?? [])
     .filter((w) => w.desktop === number && !w.own && w.app).map((w) => (w.title ? `${w.app}: ${w.title.slice(0, 80)}` : w.app)))].slice(0, 6);
 
@@ -969,7 +972,7 @@ export function createComputerNav(deps: NavDeps) {
     const target = desktopTarget(seen.raw, ask);
     if (!target) return { error: list.length < 2 ? 'There is only one desktop.' : "There's no such desktop." };
     deps.focus?.note(await placeNow(computer));
-    const went = await moveDesktop(computer, { op: 'switch', to: target.number });
+    const went = await moveDesktop(computer, switchTo(target));
     const label = desktopLabel(target, seen.raw);
     if (went.error === 'unsupported') return { error: NO_DESKTOPS };
     if (went.ok !== true) return { error: `I couldn't switch to ${label}.` };
@@ -988,7 +991,7 @@ export function createComputerNav(deps: NavDeps) {
     for (const d of list.filter((x) => x.display === start.display)) {
       const began = deps.now();
       if (d !== start) {
-        const went = await moveDesktop(computer, { op: 'switch', to: d.number });
+        const went = await moveDesktop(computer, switchTo(d));
         if (went.error === 'unsupported') return { error: NO_DESKTOPS };
         if (went.ok !== true) { out.push({ desktop: desktopLabel(d, read), reached: false }); continue; }
       }
@@ -1006,7 +1009,7 @@ export function createComputerNav(deps: NavDeps) {
       out.push({ desktop: desktopLabel(d, read), current: d === start, ms: deps.now() - began, front: front && !front.own ? `${front.app}${front.title ? `: ${front.title.slice(0, 80)}` : ''}` : '', windows: windowsOn(here?.raw ?? read, d.number), lines });
     }
     const began = deps.now();
-    const back = await moveDesktop(computer, { op: 'switch', to: start.number });
+    const back = await moveDesktop(computer, switchTo(start));
     return { desktops: out, back: back.ok === true, back_ms: deps.now() - began };
   }
 
@@ -1036,7 +1039,7 @@ export function createComputerNav(deps: NavDeps) {
     const went = await moveDesktop(computer, { op: 'window', id: target.id, title: target.title });
     if (went.error === 'unsupported') return { went: false };
     if (went.ok !== true) return { error: `I couldn't bring up ${found.app.name} on ${desktopLabel(there, seen.raw)}.` };
-    return { went: true, app: found.app.name, window: target.title, desktop: desktopLabel(there, seen.raw), from: went.from, to: went.to, ms: went.ms, via: went.via };
+    return { went: true, app: found.app.name, window: target.title, desktop: desktopLabel(there, seen.raw), from: went.from, from_space: went.from_space, to: went.to, ms: went.ms, via: went.via };
   }
 
   /* The app in front, by name, and whether it is this one: for a task that
@@ -1176,7 +1179,8 @@ export function registerComputerNav(
     if (op === 'desktop') {
       const index = typeof given.index === 'number' && Number.isInteger(given.index) && given.index > 0 && given.index < 20 ? given.index : undefined;
       const to = typeof given.to === 'number' && Number.isInteger(given.to) && given.to > 0 && given.to < 100 ? given.to : undefined;
-      return nav.desktop({ ...(index ? { index } : {}), ...(to ? { to } : {}), ...(given.step === 1 || given.step === -1 ? { step: given.step } : {}), other: given.other === true, scan: given.scan === true });
+      const space = typeof given.space === 'number' && Number.isSafeInteger(given.space) && given.space > 0 ? given.space : undefined;
+      return nav.desktop({ ...(index ? { index } : {}), ...(to ? { to } : {}), ...(space ? { space } : {}), ...(given.step === 1 || given.step === -1 ? { step: given.step } : {}), other: given.other === true, scan: given.scan === true });
     }
     if (op === 'remember_result') return nav.rememberResult(given.result);
     if (op === 'recent_results') return nav.recentResults();

@@ -1000,10 +1000,13 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
         everywhere: sample.everywhere.map((w) => ({ ...w, on_screen: w.desktop === at })),
       };
     });
-    const desktop = vi.fn(async (input: { op: string; to?: number; id?: number }) => {
+    const ids: Record<number, number> = { 1: 3, 2: 7, 3: 11 };
+    const desktop = vi.fn(async (input: { op: string; to?: number; space?: number; id?: number }) => {
       const from = at;
-      at = input.op === 'switch' ? Number(input.to) : Number(sample.everywhere.find((w) => (w as { id?: number }).id === input.id)?.desktop);
-      return { ok: true, from, to: at, via: input.op === 'switch' ? 'keys' : 'activate', ms: 400 };
+      at = input.op === 'switch'
+        ? Number(Object.keys(ids).find((n) => ids[Number(n)] === input.space) ?? input.to)
+        : Number(sample.everywhere.find((w) => (w as { id?: number }).id === input.id)?.desktop);
+      return { ok: true, from, from_space: ids[from], to: at, via: input.op === 'switch' ? 'keys' : 'activate', ms: 400 };
     });
     return { windows, desktop, at: () => at };
   }
@@ -1026,11 +1029,11 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
   it('"go to my other desktop": there, with what is on it, and the place before noted for "go back"', async () => {
     const { nav, desktop, focus, at } = setup();
     expect(await nav.desktop({ other: true })).toMatchObject({ desktop: 'Desktop 2', via: 'keys', front: 'Terminal', windows: ['Terminal: build — zsh', 'Slack: general'] });
-    expect(desktop).toHaveBeenCalledWith({ op: 'switch', to: 2 });
-    expect(focus.all()).toEqual([{ app: 'Terminal', window: '', desktop: 1 }]);
-    // "Go back" crosses back to desktop 1.
+    expect(desktop).toHaveBeenCalledWith({ op: 'switch', to: 2, space: 7 });
+    expect(focus.all()).toEqual([{ app: 'Terminal', window: '', space: 3 }]);
+    // "Go back" crosses back to desktop 1, by its Space id (numbers move as macOS rearranges Spaces).
     await nav.focusBack();
-    expect(desktop).toHaveBeenLastCalledWith({ op: 'switch', to: 1 });
+    expect(desktop).toHaveBeenLastCalledWith({ op: 'switch', space: 3 });
     expect(at()).toBe(1);
     expect(await nav.desktop({ index: 7 })).toEqual({ error: "There's no such desktop." });
   });
@@ -1042,13 +1045,13 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(scan.desktops[1]).toMatchObject({ current: false, front: 'Terminal: build — zsh', lines: ['two', 'three', 'four'] });
     expect(typeof scan.desktops[1].ms).toBe('number');
     expect(scan.back).toBe(true);
-    expect(desktop.mock.calls.map(([c]) => c)).toEqual([{ op: 'switch', to: 2 }, { op: 'switch', to: 3 }, { op: 'switch', to: 1 }]);
+    expect(desktop.mock.calls.map(([c]) => c)).toEqual([{ op: 'switch', to: 2, space: 7 }, { op: 'switch', to: 3, space: 11 }, { op: 'switch', to: 1, space: 3 }]);
     expect(at()).toBe(1);
   });
 
   it("reads Terminal on the other desktop, not this desktop's stray one; stays put when the one meant is here", async () => {
     const { nav, desktop } = setup();
-    expect(await nav.goToWindow('Terminal', 'read my Terminal on the other desktop')).toMatchObject({ went: true, app: 'Terminal', window: 'build — zsh', desktop: 'Desktop 2', from: 1, to: 2 });
+    expect(await nav.goToWindow('Terminal', 'read my Terminal on the other desktop')).toMatchObject({ went: true, app: 'Terminal', window: 'build — zsh', desktop: 'Desktop 2', from: 1, from_space: 3, to: 2 });
     expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 102, title: 'build — zsh' });
     const here = setup();
     expect(await here.nav.goToWindow('Terminal', 'read the terminal')).toEqual({ went: false });

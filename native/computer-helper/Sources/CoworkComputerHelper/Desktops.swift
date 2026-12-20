@@ -69,7 +69,7 @@ enum Desktops {
         let desktops: [String: Any] = [
             "current": map.current?.number ?? NSNull(),
             "list": map.desktops.map { d in
-                ["number": d.number, "display": d.display, "index": d.index, "full_screen": d.fullScreen, "shown": d.shown] as [String: Any]
+                ["id": d.id, "number": d.number, "display": d.display, "index": d.index, "full_screen": d.fullScreen, "shown": d.shown] as [String: Any]
             },
         ]
         return (desktops, everywhere)
@@ -142,14 +142,19 @@ enum Desktops {
         return nil
     }
 
-    /// `desktop` {op: "switch", to: number}: to that desktop. {ok, from, to, via, ms}.
-    static func switchTo(number: Int, poster: EventPoster) -> [String: Any] {
+    /// `desktop` {op: "switch", space: id} (or `to`: a number): to that desktop.
+    /// Numbers move when macOS rearranges Spaces by most recent use; a Space's
+    /// id never does, so the way back goes by id. {ok, from, to, from_space, to_space, via, ms}.
+    static func switchTo(space: UInt64?, number: Int, poster: EventPoster) -> [String: Any] {
         let started = Date()
         guard let map = map(), let here = map.current else { return ["ok": false, "error": "no_spaces"] }
-        guard let target = map.desktop(number: number) else { return ["ok": false, "error": "no_such_desktop", "from": here.number] }
-        if target.id == here.id { return ["ok": true, "from": here.number, "to": number, "via": "here", "ms": 0] }
+        guard let target = space.flatMap({ map.desktop(id: $0) }) ?? map.desktop(number: number) else {
+            return ["ok": false, "error": "no_such_desktop", "from": here.number, "from_space": here.id]
+        }
+        if target.id == here.id { return ["ok": true, "from": here.number, "to": target.number, "from_space": here.id, "to_space": here.id, "via": "here", "ms": 0] }
         let via = keys(to: target, in: map, poster: poster)
-        return ["ok": via != nil, "from": here.number, "to": active().flatMap { map.desktop(id: $0)?.number } ?? NSNull(),
+        let now = active().flatMap { map.desktop(id: $0) }
+        return ["ok": via != nil, "from": here.number, "from_space": here.id, "to": now?.number ?? NSNull(), "to_space": now?.id ?? NSNull(),
                 "via": via ?? NSNull(), "ms": Int(Date().timeIntervalSince(started) * 1000)]
     }
 
@@ -177,7 +182,8 @@ enum Desktops {
         let raised = raise(pid: w.pid, window: id, title: title.isEmpty ? w.title : title)
         app.activate(options: [])
         let to = active().flatMap { a in map?.desktop(id: a)?.number }
-        return ["ok": via != "none" && raised, "raised": raised, "via": via, "from": from?.number ?? NSNull(), "to": to ?? NSNull(), "ms": ms()]
+        return ["ok": via != "none" && raised, "raised": raised, "via": via, "from": from?.number ?? NSNull(), "from_space": from?.id ?? NSNull(),
+                "to": to ?? NSNull(), "ms": ms()]
     }
 
     /// AXRaise on the app's window with that number (else that title), waited

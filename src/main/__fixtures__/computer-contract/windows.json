@@ -9,9 +9,9 @@
   {"app": "Notes", "bundle": "com.apple.Notes", "pid": 901, "hidden": true, "on_screen": false, "desktops": []}
  ],
  "desktops": {"current": 1, "list": [
-  {"number": 1, "display": 0, "index": 1, "full_screen": false, "shown": true},
-  {"number": 2, "display": 0, "index": 2, "full_screen": false, "shown": false},
-  {"number": 3, "display": 0, "index": 0, "full_screen": true, "shown": false}
+  {"id": 3, "number": 1, "display": 0, "index": 1, "full_screen": false, "shown": true},
+  {"id": 7, "number": 2, "display": 0, "index": 2, "full_screen": false, "shown": false},
+  {"id": 11, "number": 3, "display": 0, "index": 0, "full_screen": true, "shown": false}
  ]},
  "everywhere": [
   {"id": 101, "pid": 662, "app": "Terminal", "title": "", "own": false, "on_screen": true, "desktop": 1, "x": 0.0, "y": 25.0, "width": 1512.0, "height": 917.0},

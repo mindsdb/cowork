@@ -229,7 +229,7 @@ Not a bridge route: Electron main asks its helper directly, to describe the pers
 - `running` (v1.7): every regular app that runs, wherever its windows are (another Space or virtual desktop, full screen, minimised, hidden), each once, the front one first, then those with a window in `windows`, then the rest. Never one of the helper's owner apps. On a Mac, the regular apps NSWorkspace lists and the owners of normal windows on any Space; on Windows, the apps with a top-level window of their own, cloaked or minimised included. `hidden` is always `false` on Windows. A helper before v1.7 leaves it out.
 - `windows`: the normal windows on screen, front to back, in global points: layer 0, not transparent, at least 50 pt each way. A minimised window, or one on another Space, isn't listed. `title` is empty without Screen Recording.
 - `pointer`: the mouse, in global points.
-- `desktops` (v1.8, a Mac): every desktop (Mission Control Space) on every display, from CGSCopyManagedDisplaySpaces and CGSGetActiveSpace (private calls looked up at run time, read only): `current` is the number of the one the person is on, and each of `list` has `number` (from 1 across displays: what `desktop` takes), `display` (from 0), `index` ("Desktop N" on its display, as ctrl+N switches to it; 0 for a full-screen app's Space), `full_screen` and `shown` (what its display shows now). `null` when the calls are missing; absent from a PC's helper and a helper before v1.8.
+- `desktops` (v1.8, a Mac): every desktop (Mission Control Space) on every display, from CGSCopyManagedDisplaySpaces and CGSGetActiveSpace (private calls looked up at run time, read only): `current` is the number of the one the person is on, and each of `list` has `id` (the Space's own id, which never changes), `number` (from 1 across displays, in Mission Control's order now: it changes when macOS rearranges Spaces by recent use), `display` (from 0), `index` ("Desktop N" on its display, as ctrl+N switches to it; 0 for a full-screen app's Space), `full_screen` and `shown` (what its display shows now). `null` when the calls are missing; absent from a PC's helper and a helper before v1.8.
 - `everywhere` (v1.8, a Mac): every normal window of a regular app on any desktop, minimised ones included, front to back, at most 80, from CGWindowListCopyWindowInfo with kCGWindowListOptionAll: `id` (the window number), `on_screen`, and `desktop` (its desktop's number, from CGSCopySpacesForWindows; `null` when minimised or unknown). `title` is empty without Screen Recording.
 - `running[].on_screen` and `running[].desktops` (v1.8, a Mac): whether the app has a window on the current desktop, and the desktops its windows are on.
 
@@ -238,13 +238,13 @@ Not a bridge route: Electron main asks its helper directly, to describe the pers
 Not a bridge route: Electron main asks its helper, for the voice call only. A PC's helper answers `bad_command`: Windows can tell whether a window is on the current virtual desktop (IVirtualDesktopManager) but has no documented call that switches to another.
 
 ```json
-→ {"op": "switch", "to": 2}
-← {"ok": true, "from": 1, "to": 2, "via": "keys", "ms": 640}
+→ {"op": "switch", "space": 7}
+← {"ok": true, "from": 1, "to": 2, "from_space": 3, "to_space": 7, "via": "keys", "ms": 640}
 → {"op": "window", "id": 102, "title": "build — zsh"}
-← {"ok": true, "raised": true, "from": 1, "to": 2, "via": "activate", "ms": 410}
+← {"ok": true, "raised": true, "from": 1, "from_space": 3, "to": 2, "via": "activate", "ms": 410}
 ```
 
-- `switch`: to desktop `to` (a `desktops.list` number): ctrl+arrow a Space at a time (on as macOS ships; never when turned off in Keyboard Shortcuts), then ctrl+N when "Switch to Desktop N" is on. Each press waits for CGSGetActiveSpace to change (1.5 s at most), never a fixed sleep. `via`: `here`, `keys` or `desktop_key`; null when it didn't get there (`ok: false`). A desktop on another display isn't reached by the keys.
+- `switch`: to the desktop with Space id `space` (else number `to`). The way back goes by `space`: with "Automatically rearrange Spaces based on most recent use" on (as macOS ships), visiting a desktop moves it, and the numbers after it shift. It gets there with ctrl+arrow a Space at a time (on as macOS ships; never when turned off in Keyboard Shortcuts), then ctrl+N when "Switch to Desktop N" is on. Each press waits for CGSGetActiveSpace to change (1.5 s at most), never a fixed sleep. `via`: `here`, `keys` or `desktop_key`; null when it didn't get there (`ok: false`). A desktop on another display isn't reached by the keys.
 - `window`: window `id` (an `everywhere` id) in front on whatever desktop it is: its app activated (macOS moves to a Space with its windows), else the keys to its desktop; then that window raised (AXRaise), found by its number, else by `title`, once Accessibility lists it. `via`: `here`, `activate`, `keys`, `desktop_key` or `none`.
 - Both run on the act queue, never in the middle of an act, and post only tagged events.
 

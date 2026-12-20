@@ -181,7 +181,9 @@ final class Helper: @unchecked Sendable {
             actQueue.async {
                 let poster = self.executor.poster
                 switch params["op"] as? String {
-                case "switch": Out.respond(id, Desktops.switchTo(number: params["to"] as? Int ?? 0, poster: poster))
+                case "switch":
+                    let space = (params["space"] as? Int).flatMap { $0 > 0 ? UInt64($0) : nil }
+                    Out.respond(id, Desktops.switchTo(space: space, number: params["to"] as? Int ?? 0, poster: poster))
                 case "window": Out.respond(id, Desktops.goToWindow(params["id"] as? Int ?? 0, title: params["title"] as? String ?? "", poster: poster))
                 default: Out.fail(id, "bad_command", "desktop op is switch or window")
                 }

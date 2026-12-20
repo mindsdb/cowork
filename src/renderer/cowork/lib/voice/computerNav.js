@@ -488,7 +488,9 @@ export async function runComputerTask(task, {
   const toItsDesktop = async (name) => {
     const went = await Promise.resolve(nav('go_to_window', { name, words: task.get().objective.text })).catch(() => null);
     if (!went?.went) return false;
-    if (typeof went.from === 'number' && task.get().came_from_desktop == null) task.update({ came_from_desktop: went.from });
+    // The Space's id when main gives it: a desktop's number moves as macOS rearranges Spaces.
+    const from = typeof went.from_space === 'number' ? { space: went.from_space } : typeof went.from === 'number' ? { to: went.from } : null;
+    if (from && task.get().came_from_desktop == null) task.update({ came_from_desktop: from });
     log?.({ desktop: 'moved', ms: went.ms ?? null, via: went.via ?? null });
     return true;
   };

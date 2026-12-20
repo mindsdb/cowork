@@ -124,6 +124,7 @@ describe('desktops across Spaces (contract v1.8, ENG-5822 owner retest)', () => 
     expect(desktopTarget({ ...read, desktops: { current: 2, list: read.desktops!.list } }, { other: true })?.number).toBe(3);
     expect(desktopTarget(read, { to: 3 })?.number).toBe(3);
     expect(desktopTarget(read, { to: 1 })).toBeNull();
+    expect(desktopTarget(read, { space: 11 })?.number).toBe(3);
     expect(desktopTarget({ ...read, desktops: null }, { other: true })).toBeNull();
   });
 

@@ -708,9 +708,9 @@ describe('desktops (ENG-5822 owner retest: "not capable of switching between des
   });
 
   it('a task that went to another desktop to read comes back after; one to bring it up stays', async () => {
-    const run = async (goal) => {
+    const run = async (goal, went = { went: true, from: 1, to: 2, ms: 300 }) => {
       const nav = vi.fn(async (op) => {
-        if (op === 'go_to_window') return { went: true, from: 1, to: 2, ms: 300 };
+        if (op === 'go_to_window') return went;
         if (op === 'observe') return { observation: OBS, window_title: 'Zoom', read_ms: 30 };
         return { ok: true };
       });
@@ -721,6 +721,8 @@ describe('desktops (ENG-5822 owner retest: "not capable of switching between des
       return nav.mock.calls.filter(([op]) => op === 'desktop').map(([, a]) => a);
     };
     expect(await run('read my Terminal on the other desktop')).toEqual([{ to: 1 }]);
+    // By the Space's id when main gives it: the numbers move as macOS rearranges Spaces.
+    expect(await run('read my Terminal on the other desktop', { went: true, from: 1, from_space: 3, to: 2 })).toEqual([{ space: 3 }]);
     expect(await run('bring up my Terminal from the other desktop')).toEqual([]);
   });
 });

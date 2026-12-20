@@ -346,8 +346,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         const end = current.get();
         onFinished?.(taskResult(end), end.id);
         // It went to another desktop to read: back where the person was, unless the point was to bring it up.
-        if (typeof end.came_from_desktop === 'number' && !SHOWS_ANOTHER_APP.test(end.objective.text)) {
-          return Promise.resolve(nav('desktop', { to: end.came_from_desktop })).catch(() => null).then(() => end);
+        if (end.came_from_desktop && !SHOWS_ANOTHER_APP.test(end.objective.text)) {
+          return Promise.resolve(nav('desktop', end.came_from_desktop)).catch(() => null).then(() => end);
         }
         return end;
       })
