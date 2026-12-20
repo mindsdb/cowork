@@ -13,65 +13,65 @@
   "elements": {
     "table_id": "t43",
     "truncated": false,
-    "app": "System Settings",
-    "bundle": "com.apple.systempreferences",
-    "pid": 502,
+    "app": "Google Chrome",
+    "bundle": "com.google.Chrome",
+    "pid": 611,
     "items": [
       {
         "n": 1,
-        "role": "searchfield",
-        "name": "Search",
+        "role": "textfield",
+        "name": "Full name",
+        "x": 420,
+        "y": 300,
+        "path": "Signup form A > Signup",
         "value": "",
         "enabled": true,
         "layer": null,
         "dialog": null,
-        "x": 120,
-        "y": 60,
-        "w": 180,
-        "h": 22,
-        "secure": false,
-        "path": "System Settings"
+        "w": 240,
+        "h": 24,
+        "secure": false
       },
       {
         "n": 2,
-        "role": "row",
-        "name": "Sound",
+        "role": "textfield",
+        "name": "Email",
+        "x": 420,
+        "y": 340,
+        "path": "Signup form A > Signup",
+        "value": "",
+        "enabled": true,
+        "layer": null,
+        "dialog": null,
+        "w": 240,
+        "h": 24,
+        "secure": false
+      },
+      {
+        "n": 3,
+        "role": "button",
+        "name": "Submit",
         "value": null,
         "enabled": true,
         "layer": null,
         "dialog": null,
-        "x": 120,
-        "y": 420,
-        "w": 200,
-        "h": 24,
+        "x": 420,
+        "y": 390,
+        "w": 90,
+        "h": 28,
         "secure": false,
-        "path": "System Settings > Sidebar"
-      },
-      {
-        "n": 3,
-        "role": "checkbox",
-        "name": "Mute",
-        "value": "0",
-        "enabled": true,
-        "layer": null,
-        "dialog": null,
-        "x": 860,
-        "y": 300,
-        "w": 40,
-        "h": 22,
-        "secure": false,
-        "path": "Sound > Output"
+        "path": "Signup form A > Signup"
       }
     ],
     "other_windows": [
-      "Signup form - Google Chrome",
-      "Project plan - Fixture Docs - Google Chrome"
+      "Signup form B",
+      "Project plan - Fixture Docs"
     ]
   },
   "frontmost": {
-    "app": "System Settings",
-    "bundle": "com.apple.systempreferences",
-    "pid": 502
+    "app": "Google Chrome",
+    "bundle": "com.google.Chrome",
+    "pid": 611
   },
   "pointer": {
     "x": 700,

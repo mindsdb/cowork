@@ -100,6 +100,8 @@ describe('Windows keys', () => {
     expect(windowsRefusesChord(['ctrl', 'l'])).toBe(false);
     // The contract's refusals still run first, on its own names.
     expect(isRefusedChord(['cmd', 'alt', 'escape'])).toBe(true);
+    // A Mac's next-window key (the switch step's cmd+`) is sent.
+    expect(isRefusedChord(['cmd', '`'])).toBe(false);
   });
 });
 
