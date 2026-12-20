@@ -235,7 +235,7 @@ describe('a voice call', () => {
     await waitFor(() => expect(peer.channel.sent.filter((e) => e.type === 'session.commentary.append')).toHaveLength(2));
     const slack = peer.channel.sent.find((e) => e.delegation_id === 'item_s');
     const chrome = peer.channel.sent.find((e) => e.delegation_id === 'item_c');
-    expect(slack.content).toMatch(/say nothing/);
+    expect(slack.content).toBe('Say nothing.');
     expect(chrome.content).toBe('Chrome is in front.');
   });
 

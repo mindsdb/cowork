@@ -490,7 +490,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     heard.current.pending = '';
     const reply = (kind, content, item = {}) => speak(asking, { type: 'session.commentary.append', kind, delegationId, content, source: `delegation-${kind}`, priority: P2, ...item });
     if (repeat) {
-      reply('repeat', 'That request is already being handled and answered. Say nothing more about it.', { silent: true });
+      reply('repeat', 'Say nothing.', { silent: true });
       return;
     }
     if (request) heard.current = { ...heard.current, lastTurn: request, lastAt: Date.now() };
@@ -536,7 +536,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     // Overtaken (ENG-5770 overnight: "Slack… no, Chrome… back to Terminal" said all three results): the
     // person asked something since, so this one's answer is old news, unless it asks them something.
     const overtaken = delegations.current !== mine && !/\?\s*$/.test(String(content || '').trim());
-    if (!String(content || '').trim() || overtaken) reply('result', 'Nothing more to say about that now; say nothing.', { silent: true });
+    if (!String(content || '').trim() || overtaken) reply('result', 'Say nothing.', { silent: true });
     else reply('result', content, { said: content });
     // The person asked to hang up (hangUpAfterAnswer): the goodbye, then the card's X.
     if (asking.hangUpAfter && !asking.goodbye) {
