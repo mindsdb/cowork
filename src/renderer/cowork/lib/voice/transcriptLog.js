@@ -63,6 +63,10 @@ export function createTranscriptLog({ emit, now = Date.now, setTimer = setTimeou
       if (agentOn !== null) level('agent', agentOn, AUDIO_OFF_MS);
       if (micOn !== null) level('mic', micOn, MIC_OFF_MS);
     },
+    /** A moment worth a row (the barge-in mute going on or off). */
+    mark(event) {
+      out({ event, t: now() });
+    },
     /** The call ended: what is open goes out. */
     stop() {
       flush();

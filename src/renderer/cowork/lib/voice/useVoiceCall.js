@@ -132,6 +132,46 @@ const SAMPLE_MS = 60;
 const AGENT_AUDIBLE = 0.015;
 const PERSON_AUDIBLE = 0.04;
 
+// Barge-in, heard here first (ENG-5770 overnight: GPT-Live took a median 1.2 s to stop
+// talking once the person spoke over it). The person's voice this loud for this long while
+// the agent plays: the agent's audio is muted at once. GPT-Live cuts its response soon
+// after; a sound that was no speech (no transcript within BARGE_CONFIRM_MS) unmutes it.
+export const BARGE_LEVEL = 0.08;
+export const BARGE_HOLD_MS = 180;
+export const BARGE_CONFIRM_MS = 1_500;
+
+/**
+ * The barge-in mute: `sample(agentOn, userLevel)` every sample says 'mute',
+ * 'unmute' or null; `heard()` when the person's transcript moves (it was
+ * speech: the mute holds until the agent stops).
+ */
+export function createBargeIn({ now = Date.now } = {}) {
+  let loudSince = null;
+  let mutedAt = null;
+  let heardAt = -Infinity;
+  return {
+    sample(agentOn, userLevel) {
+      const t = now();
+      if (mutedAt !== null) {
+        // The agent stopped (GPT-Live cut it), or it was no speech after all: its voice back.
+        if (!agentOn || (heardAt < mutedAt && t - mutedAt >= BARGE_CONFIRM_MS)) {
+          mutedAt = null;
+          loudSince = null;
+          return 'unmute';
+        }
+        return null;
+      }
+      if (!agentOn || !(userLevel > BARGE_LEVEL)) { loudSince = null; return null; }
+      if (loudSince === null) loudSince = t;
+      if (t - loudSince < BARGE_HOLD_MS) return null;
+      mutedAt = t;
+      return 'mute';
+    },
+    heard() { heardAt = now(); },
+    muted: () => mutedAt !== null,
+  };
+}
+
 /** An analyser's level now (RMS, 0..1), or null where there is none to read. */
 export function levelOf(analyser) {
   if (!analyser || typeof analyser.getByteTimeDomainData !== 'function') return null;
@@ -431,6 +471,12 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     else owner.arbiter.agentAudio(agent > AGENT_AUDIBLE);
     const user = levelOf(meters.current.user);
     if (user !== null && user > PERSON_AUDIBLE && !(agent > AGENT_AUDIBLE)) owner.arbiter.personSound();
+    // The person speaks over the agent: its voice goes quiet at once, not when GPT-Live gets to it.
+    const barge = owner.barge?.sample(agent > AGENT_AUDIBLE, user);
+    if (barge && owner.audio) {
+      owner.audio.muted = barge === 'mute';
+      owner.transcript?.mark?.(barge === 'mute' ? 'barge_mute' : 'barge_unmute');
+    }
     owner.transcript?.levels(agent === null ? null : agent > AGENT_AUDIBLE, user === null ? null : user > PERSON_AUDIBLE);
   }, []);
 
@@ -602,6 +648,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         wake();
         // The person speaks: GPT-Live cuts its own speech; what waits, waits for them.
         call.current?.arbiter?.personSpeech();
+        call.current?.barge?.heard();
         call.current?.transcript?.person();
         agentLine.current = '';
         lastActive.current = Date.now();
@@ -742,7 +789,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       // Started by the click that started the call, so the browser lets it run.
       const listening = typeof AudioContext === 'function' ? new AudioContext() : null;
       // A preview has no microphone to wait for.
-      mine = { peer, audio, listening, timing, attached: kind === 'preview' };
+      mine = { peer, audio, listening, timing, attached: kind === 'preview', barge: createBargeIn() };
       // The call's one speaker: everything that can make it speak goes through it.
       mine.arbiter = createSpeechArbiter({ log: (e) => onSpeechLogRef.current?.(e), onSaid: (line) => onSaidRef.current?.(line) });
       // Dev only (a speech log is given): what it said and heard, with times, for the voice test harness.

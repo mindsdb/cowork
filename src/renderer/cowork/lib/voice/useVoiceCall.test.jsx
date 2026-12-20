@@ -12,7 +12,7 @@ vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 
 import { startVoiceSession } from '../../api';
 import {
-  ABANDONED_CONNECT_MS, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor,
+  ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor,
 } from './useVoiceCall';
 
 class FakeChannel {
@@ -1103,5 +1103,35 @@ describe('levelOf', () => {
     expect(levelOf(null)).toBeNull();
     expect(levelOf({ fftSize: 4, getByteTimeDomainData: (d) => d.fill(128) })).toBe(0);
     expect(levelOf({ fftSize: 4, getByteTimeDomainData: (d) => d.fill(192) })).toBeCloseTo(0.5);
+  });
+});
+
+describe('the barge-in mute (ENG-5770 overnight)', () => {
+  it("mutes the agent once the person speaks over it for a moment, and keeps it muted until the agent stops", () => {
+    let t = 0;
+    const barge = createBargeIn({ now: () => t });
+    expect(barge.sample(true, 0.2)).toBeNull();
+    t = BARGE_HOLD_MS - 1;
+    expect(barge.sample(true, 0.2)).toBeNull();
+    t = BARGE_HOLD_MS;
+    expect(barge.sample(true, 0.2)).toBe('mute');
+    barge.heard();
+    t += BARGE_CONFIRM_MS * 2;
+    expect(barge.sample(true, 0)).toBeNull();
+    expect(barge.sample(false, 0)).toBe('unmute');
+  });
+
+  it('a sound that was no speech (no transcript) gives the agent its voice back; quiet sounds and silence never mute', () => {
+    let t = 0;
+    const barge = createBargeIn({ now: () => t });
+    expect(barge.sample(true, BARGE_LEVEL / 2)).toBeNull();
+    t = 1000;
+    expect(barge.sample(true, BARGE_LEVEL / 2)).toBeNull();
+    expect(barge.sample(false, 0.5)).toBeNull();
+    barge.sample(true, 0.3);
+    t += BARGE_HOLD_MS;
+    expect(barge.sample(true, 0.3)).toBe('mute');
+    t += BARGE_CONFIRM_MS;
+    expect(barge.sample(true, 0)).toBe('unmute');
   });
 });
