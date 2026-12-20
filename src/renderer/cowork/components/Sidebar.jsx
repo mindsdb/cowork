@@ -778,10 +778,9 @@ export default function Sidebar({
             left edge (ENG-4415). */}
         {(host.isWeb || hasTrafficLights) && <div className="flex-1" />}
         <div
-          className={host.isWeb || hasTrafficLights ? 'anton-sidebar__chrome-left ml-auto' : 'anton-sidebar__chrome-left'}
+          className={cn(host.isWeb || hasTrafficLights ? 'anton-sidebar__chrome-left ml-auto' : 'anton-sidebar__chrome-left', 'gap-1')}
           // cascade-forced: overrides .anton-sidebar__chrome-left's default
           // `gap: 14px` with a tighter 4px for this cluster.
-          style={{ gap: 4 }}
         >
           <div className="anton-sidebar__chrome-buttons">
             {/* Collapse button — always mounted so the search icon
@@ -1069,7 +1068,7 @@ export default function Sidebar({
           {tasksStatus === 'failed' && tasksWithPin.length === 0 && (
             // Distinct from "No tasks yet" on purpose: an empty list after a
             // failed fetch reads as lost work, which is the bug this fixes.
-            <div role="alert" className="px-2.5 py-3 text-xs" style={{ color: 'var(--text-secondary, #6b7280)' }}>
+            <div role="alert" className="px-2.5 py-3 text-xs text-ink-2">
               <div>{t('sidebar.loadFailed')}</div>
               {onRetryTasks && (
                 <button
@@ -1084,7 +1083,7 @@ export default function Sidebar({
             </div>
           )}
           {tasksStatus === 'ready' && tasksWithPin.length === 0 && (
-            <div className="px-2.5 py-3 text-xs" style={{ color: 'var(--text-secondary, #6b7280)' }}>
+            <div className="px-2.5 py-3 text-xs text-ink-2">
               <div>{t('sidebar.noTasks')}</div>
               {/* Where a returning user looks for missing work. The two apps
                   keep separate work by design, so the honest answer is to

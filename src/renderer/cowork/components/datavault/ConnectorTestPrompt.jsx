@@ -67,8 +67,7 @@ function TestPreview({ preview }) {
       {preview.first_item != null && (
         <pre
           data-testid="connector-test-preview-item"
-          className="m-0 p-2.5 rounded-card-row text-sm leading-normal text-ink-2 whitespace-pre-wrap break-words max-h-[220px] overflow-auto"
-          style={{ background: 'var(--surface-2)' }}
+          className="m-0 p-2.5 rounded-card-row text-sm leading-normal text-ink-2 whitespace-pre-wrap break-words max-h-[220px] overflow-auto bg-surface-2"
         >{preview.first_item}</pre>
       )}
     </div>

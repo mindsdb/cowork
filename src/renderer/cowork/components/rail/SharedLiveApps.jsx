@@ -200,7 +200,7 @@ export function SharedLiveApps({ projectId, refreshKey = null, onDuplicated }) {
                   className="grid grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 rounded-md px-1 py-1"
                   title={app.description || undefined}
                 >
-                  <span className="inline-flex" style={{ color: 'var(--ink-4)' }}>{Ico.globe(14)}</span>
+                  <span className="inline-flex text-ink-4">{Ico.globe(14)}</span>
                   <span className="flex flex-col min-w-0">
                     <span className="text-sm text-ink truncate">{app.name}</span>
                     <span className="text-xs leading-[1.35] text-ink-4 [overflow-wrap:anywhere]">{sharedByLine(app)}</span>

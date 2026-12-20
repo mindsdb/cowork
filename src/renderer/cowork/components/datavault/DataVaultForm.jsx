@@ -382,12 +382,8 @@ export function DataVaultForm({
     return (
       <div className="flex flex-col gap-3.5 font-[family-name:var(--font-body)] py-3.5 px-0">
         <div className="flex items-start gap-3">
-          <span className="inline-grid place-items-center w-[36px] h-[36px] rounded-card-row"
-            style={{
-              background: 'color-mix(in srgb, var(--ink-4) 14%, var(--surface))',
-              color: 'var(--ink-2)',
-              border: '1px solid var(--line)',
-            }}
+          <span className="inline-grid place-items-center w-[36px] h-[36px] rounded-card-row text-ink-2"
+            style={{ background: 'color-mix(in srgb, var(--ink-4) 14%, var(--surface))', border: '1px solid var(--line)' }}
           >{Ico.link(20)}</span>
           <div className="min-w-0 flex-1 flex flex-col gap-0.5">
             <div className="s-h3">{spec.title || t('dataVault.pending.title')}</div>

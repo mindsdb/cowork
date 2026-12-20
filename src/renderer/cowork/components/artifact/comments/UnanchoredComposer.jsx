@@ -77,9 +77,8 @@ export function UnanchoredComposer({
         placeholder={placeholder}
         aria-label={ariaLabel}
         disabled={pending}
-        className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent
-          text-base leading-[24px] text-ink placeholder:text-ink-4 px-1"
-        style={{ fontFamily: 'inherit', height: 24, overflowY: 'hidden' }}
+        className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent\n          text-base leading-[24px] text-ink placeholder:text-ink-4 px-1 overflow-y-hidden"
+        style={{ fontFamily: 'inherit', height: 24 }}
         onChange={(e) => { setText(e.target.value); requestAnimationFrame(grow); }}
         onPaste={attachments.onPaste}
         onKeyDown={(e) => {

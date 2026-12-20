@@ -217,7 +217,7 @@ export function LiveAppShareDialog({ artifact, onClose }) {
                 </ul>
               </section>
             )}
-            <div className="s-body" style={{ color: 'var(--ink-3)' }}>
+            <div className="s-body text-ink-3">
               {`${t(AUDIENCE_NOTE_KEY[audience])} ${t('liveAppShare.copyNote')}`}
             </div>
           </form>
