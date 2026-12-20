@@ -222,6 +222,11 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     const went = await Promise.resolve(nav('focus_back', take ? { take: true } : {})).catch(() => null);
     return went?.app ? { name: String(went.app), tab: went.tab || '' } : null;
   };
+  const backLine = (went) => (went ? `Back in ${went.name}${went.tab ? `, on ${went.tab}` : ''}. Say only that, in a few words.` : "I don't know where they were before; say so in a few words.");
+  /* "Go back to what I had before" heard with no task: main goes back now, from the person's words
+     (ENG-5770 overnight: the operator reworded it, "Return to the previous app", and it became a task
+     stuck in the app it should have left). The operator's hand-back that follows only says where. */
+  let back = { at: 0, went: Promise.resolve(null) };
 
   /* The one way the call brings an app up for what the person said: a task going moves there
      (switchTask: its executor brings it up at its next step, dropping a decision for the app it
@@ -347,9 +352,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // Just helped on a stuck question: the hand-back of the same answer is no new request.
       if (task && isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return narrated('Already going on with what they said.');
       // "Go back to what I had before": the last place they were, by main's focus history; never this app.
-      if (isGoBack(goal)) {
-        return goBack().then((went) => (went ? `Back in ${went.name}${went.tab ? `, on ${went.tab}` : ''}. Say only that, in a few words.` : "I don't know where they were before; say so in a few words."));
-      }
+      if (!isActive(task) && Date.now() - back.at < HELP_ANSWER_MS) return back.went.then(backLine);
+      if (isGoBack(goal)) return goBack().then(backLine);
       if (showApp && (isOwnApp(app) || ABOUT_THIS_APP.test(String(goal || '').trim()))) return Promise.resolve(showApp()).then((said) => String(said || 'Cowork is in front.'));
       // Look, then act: `read_first` {app, what}, an app to read for what it then types.
       return start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) });
@@ -394,6 +398,11 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         while (routings.length > 8) routings.shift();
         onRouted?.();
         return stopped;
+      }
+      if (!isActive(task) && isGoBack(said)) {
+        back = { at: Date.now(), went: goBack().catch(() => null) };
+        log?.({ intent: 'go_back', local: true, task: false });
+        return back.went.then(() => ({ tool: null }));
       }
       // Once this line is heard, the same words said again later are a new request.
       const quickly = quickSwitch(said).finally(() => { quick = { said: '', moved: Promise.resolve(null) }; });

@@ -446,6 +446,20 @@ describe('go back to where the person was (ENG-5770 overnight)', () => {
   });
 });
 
+describe('go back said with no task (ENG-5770 overnight: S7 became a task stuck in Slack)', () => {
+  it('goes back from the words heard, once; the operator\'s reworded hand-back only says where', async () => {
+    const nav = vi.fn(async (op) => (op === 'focus_back' ? { app: 'Google Chrome', window: 'GitHub', tab: 'GitHub' } : {}));
+    const decide = vi.fn();
+    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn() });
+    expect(await tasks.heard('Go back to what I had before.')).toEqual({ tool: null });
+    expect(nav.mock.calls.filter(([op]) => op === 'focus_back')).toEqual([['focus_back', {}]]);
+    expect(await tasks.operateNow({ goal: 'Return to the previous app the person had open' })).toBe('Back in Google Chrome, on GitHub. Say only that, in a few words.');
+    expect(nav.mock.calls.filter(([op]) => op === 'focus_back')).toHaveLength(1);
+    expect(tasks.state()).toBeNull();
+    expect(decide).not.toHaveBeenCalled();
+  });
+});
+
 describe('one reconciliation of what the person said (ENG-5770 overnight review)', () => {
   const stepper = (intent) => {
     const steps = [];
