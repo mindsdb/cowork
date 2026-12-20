@@ -32,6 +32,8 @@ const SKIP = [
   /\/__(fixtures|mocks)__\//,
 ];
 const IGNORE = 'ds-ignore';
+// A line that is only a comment describes markup rather than rendering it.
+const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*|\{\s*\/\*)/;
 
 // Tailwind utilities that take spacing values.
 const SPACING_UTIL = '(?:-?(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|inset|inset-x|inset-y|top|right|bottom|left)|gap|gap-x|gap-y|space-x|space-y)';
@@ -138,7 +140,7 @@ function walk(dir, files = []) {
 export function countFile(file, text, out = {}) {
   const rules = file.endsWith('.css') ? CSS_RULES : CODE_RULES;
   for (const line of text.split('\n')) {
-    if (line.includes(IGNORE)) continue;
+    if (line.includes(IGNORE) || COMMENT_LINE.test(line)) continue;
     for (const rule of rules) {
       const n = rule.match(line);
       if (!n) continue;
