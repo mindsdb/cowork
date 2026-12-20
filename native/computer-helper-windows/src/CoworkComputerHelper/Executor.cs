@@ -313,31 +313,15 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
     static string? Insert(string text, Uia.Node node)
     {
         if (text.Length == 0 || node.Password || !Uia.CanSetValue(node.El)) return null;
-        var before = Uia.CurrentText(node.El) ?? "";
-        var baseText = before == "\n" ? "" : before;
-        // Text selected (a select-all before typing) is replaced, as inserting at the selection
-        // does on the Mac; a part selected can't be replaced through the value: typed instead.
-        var replacing = false;
-        if (Uia.SelectedText(node.El) is { Length: > 0 } selected)
-        {
-            if (selected.TrimEnd('\r', '\n') != before.TrimEnd('\r', '\n')) return null;
-            baseText = "";
-            replacing = true;
-        }
-        if (!Uia.SetValue(node.El, baseText + text)) return null;
+        // el_type replaces what the field holds, as the Mac does by selecting all of it first: the
+        // select-all key press sent before it can miss, and the old value must not stay in front.
+        if (!Uia.SetValue(node.El, text)) return null;
         for (var i = 0; i < 30; i++)
         {
             if (Uia.CurrentText(node.El) is { } after && after.Contains(text, StringComparison.Ordinal)
-                && (replacing ? after.Length <= text.Length + 2 : after != before && Count(after, text) > Count(before, text))) return after;
+                && after.Length <= text.Length + 2) return after;
             Thread.Sleep(10);
         }
         return null;
-    }
-
-    static int Count(string hay, string needle)
-    {
-        var n = 0;
-        for (var at = hay.IndexOf(needle, StringComparison.Ordinal); at >= 0; at = hay.IndexOf(needle, at + needle.Length, StringComparison.Ordinal)) n++;
-        return n;
     }
 }

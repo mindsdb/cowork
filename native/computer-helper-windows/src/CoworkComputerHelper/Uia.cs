@@ -259,18 +259,6 @@ static class Uia
         catch (InvalidCastException) { return null; }
     }
 
-    public static string? SelectedText(IUIAutomationElement el)
-    {
-        try
-        {
-            if (Pattern<IUIAutomationTextPattern>(el, TextPattern) is not { } t) return null;
-            var ranges = t.GetSelection();
-            if (ranges is null || ranges.Length == 0) return "";
-            return ranges.GetElement(0).GetText(20_000);
-        }
-        catch (Exception) { return null; }
-    }
-
     public static bool CanSetValue(IUIAutomationElement el)
     {
         try { return Pattern<IUIAutomationValuePattern>(el, ValuePattern) is { } v && v.CurrentIsReadOnly == 0; }
