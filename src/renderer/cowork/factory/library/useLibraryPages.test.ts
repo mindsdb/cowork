@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
+import { folderLevelAnswer } from './folderTreeFixtures';
 import { LibraryHttpError, type PageSummary } from './pages';
 import { useLibraryPages } from './useLibraryPages';
 
@@ -38,12 +39,12 @@ function sidecar() {
   };
   vi.mocked(authFetch).mockImplementation(async (url, options = {}) => {
     const { pathname } = new URL(url);
-    if (pathname.endsWith('/factory/state')) return json({ epoch: 1, as_of_seq: 0 });
+    if (pathname.split('?')[0].endsWith('/factory/state')) return json({ epoch: 1, as_of_seq: 0 });
     if (pathname.endsWith('/library/pages')) {
       return new Promise<Response>(resolve => { state.reads.push(rows => resolve(json({ pages: rows }))); });
     }
     if (options.method === 'DELETE') return new Response(null, { status: state.deleteStatus });
-    return json({}, 404);
+    return folderLevelAnswer([], url) ?? json({}, 404);
   });
   return state;
 }
@@ -130,4 +131,76 @@ it("counts each page's tray_send.changed frames, and reads the list again for th
   frame(4, 'library.watcher_stopped', {});
   await waitFor(() => expect(state.reads).toHaveLength(2));
   expect(result.current.trayChanges).toEqual({ p1: 2 });
+});
+
+/* The folder group's reads: a sidecar whose list reads answer at once and
+   whose level reads each wait until the test answers them, in the order
+   they started, from `pages`. */
+function treeSidecar(pages: PageSummary[]) {
+  const state = { levels: [] as { dir: string; after: string | null; answer: () => void }[] };
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith('/factory/state')) return json({ epoch: 1, as_of_seq: 0 });
+    if (pathname.endsWith('/library/pages')) return json({ pages: [] });
+    const level = folderLevelAnswer(pages, url);
+    if (!level) return json({}, 404);
+    return new Promise<Response>(resolve => {
+      state.levels.push({ dir: searchParams.get('dir') ?? '', after: searchParams.get('after'), answer: () => resolve(level) });
+    });
+  });
+  return state;
+}
+const folderSource = (page_id: string, path: string, updated_at = '2026-12-03T11:10:00Z'): PageSummary =>
+  ({ ...page, page_id, path, kind: 'source', file_origin: 'folder', writer_session_id: null, writer_flow_agent: null, updated_at });
+/* Answers every level read still waiting, oldest first. */
+async function answerLevels(state: ReturnType<typeof treeSidecar>) {
+  await act(async () => { for (const read of state.levels.splice(0)) read.answer(); });
+}
+
+it('keeps a folder opened while a refresh runs, and forgets one folded while it runs', async () => {
+  const state = treeSidecar([folderSource('a1', 'a/one.md'), folderSource('b1', 'b/one.md')]);
+  const { result } = renderHook(() => useLibraryPages('auth', true));
+  await waitFor(() => expect(state.levels.length).toBeGreaterThan(0));
+  await answerLevels(state);
+  await waitFor(() => expect(result.current.tree.levels.get('')?.level.total).toBe(2));
+  act(() => result.current.tree.openFolder('b'));
+  await answerLevels(state);
+  await waitFor(() => expect(ids(result.current.treePages)).toEqual(['b1']));
+  /* A refresh starts with b open. While it reads, a opens and b folds. */
+  act(() => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
+  await waitFor(() => expect(state.levels.map(read => read.dir)).toEqual(['', 'b']));
+  const refresh = state.levels.splice(0);
+  act(() => { result.current.tree.openFolder('a'); });
+  act(() => { result.current.tree.closeFolder('b'); });
+  await answerLevels(state);
+  await act(async () => { for (const read of refresh) read.answer(); });
+  await waitFor(() => expect(ids(result.current.treePages)).toEqual(['a1']));
+  expect([...result.current.tree.open]).toEqual(['a']);
+  expect([...result.current.tree.levels.keys()].sort()).toEqual(['', 'a']);
+});
+
+it('reads a level\'s next part again when a refresh replaces the rows that part follows', async () => {
+  const files = Array.from({ length: 450 }, (_, n) => folderSource('m' + n, `memos/m${n}.md`,
+    new Date(Date.UTC(2026, 0, 1) + n * 60_000).toISOString()));
+  const state = treeSidecar(files);
+  const { result } = renderHook(() => useLibraryPages('auth', true));
+  await waitFor(() => expect(state.levels.length).toBeGreaterThan(0));
+  await answerLevels(state);
+  act(() => result.current.tree.openFolder('memos'));
+  await answerLevels(state);
+  await waitFor(() => expect(result.current.treePages).toHaveLength(200));
+  /* The next part's read starts, then a refresh reads the 200 loaded rows again and lands first. */
+  act(() => { void result.current.tree.loadMore('memos'); });
+  await waitFor(() => expect(state.levels.map(read => [read.dir, read.after])).toEqual([['memos', '200']]));
+  const part = state.levels.splice(0);
+  act(() => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
+  await waitFor(() => expect(state.levels).toHaveLength(2));
+  await answerLevels(state);
+  await act(async () => { part[0].answer(); });
+  // The overtaken part joins nothing, and the next part is read again after the refreshed rows.
+  await waitFor(() => expect(state.levels.map(read => [read.dir, read.after])).toEqual([['memos', '200']]));
+  expect(result.current.treePages).toHaveLength(200);
+  await answerLevels(state);
+  await waitFor(() => expect(result.current.treePages).toHaveLength(400));
+  expect(new Set(ids(result.current.treePages)).size).toBe(400);
 });

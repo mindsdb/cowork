@@ -5,7 +5,7 @@ import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
 import { snoozeWorkItem, WorkItemPatchError } from '../workItems';
 import { WorkItemRemindHost } from './WorkItemRemindHost';
-import { ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { answeredWorkItem, ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries } from './inboxModel';
 
 vi.mock('../workItems', async importOriginal => ({ ...await importOriginal<typeof import('../workItems')>(), snoozeWorkItem: vi.fn() }));
@@ -15,13 +15,15 @@ const retry = vi.fn();
 const applyUpdates = vi.fn();
 const markAsksSeen = vi.fn();
 
-/* Work item 14 waits on an ask; work item 16 is closed. */
-function inbox(fields: { updated?: string } = {}) {
-  const latest = buildEntries(snapshot({
-    work_items: [workItem(12), workItem(14, { updated_at: fields.updated }), workItem(16, { state: 'done', title: 'Release notes' })],
+/* Work item 14 waits on an ask; work item 16 is closed. `updated` is work
+   item 14's updated_at in the snapshot, and `shown` the one its entry shows,
+   as when a pending move lays the click's time over it (withMoves). */
+function inbox(fields: { updated?: string; shown?: string } = {}) {
+  const data = (updated: string | undefined) => snapshot({
+    work_items: [workItem(12), workItem(14, { updated_at: updated }), workItem(16, { state: 'done', title: 'Release notes' })],
     open_asks: [ask('ask-14', { work_item_id: ids[1] })],
-  }));
-  return { latest, applyUpdates, markAsksSeen, load: { retry } };
+  });
+  return { latest: buildEntries(data(fields.shown ?? fields.updated)), applyUpdates, markAsksSeen, load: { retry, snapshot: data(fields.updated) } };
 }
 
 /* A row of a closed work item, whose Z the list's keys skip; the host refuses it too. */
@@ -39,11 +41,15 @@ function Row() {
   </>;
 }
 
-function mount() {
-  return render(<ToastProvider><FactoryWorkItemActions>
+function shell(fields: Parameters<typeof inbox>[0] = {}) {
+  return <ToastProvider><FactoryWorkItemActions>
     <WorkItemBulkBar ids={ids} onClear={vi.fn()} /><Row />
-    <WorkItemRemindHost inbox={inbox()} />
-  </FactoryWorkItemActions></ToastProvider>);
+    <WorkItemRemindHost inbox={inbox(fields)} />
+  </FactoryWorkItemActions></ToastProvider>;
+}
+
+function mount() {
+  return render(shell());
 }
 
 beforeEach(() => {
@@ -51,7 +57,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 10, 28, 8));
   /* The host reads the snapshot again and keeps only the answer's `updated_at`. */
-  vi.mocked(snoozeWorkItem).mockImplementation(async id => ({ ...workItem(12), id, updated_at: new Date().toISOString() }));
+  vi.mocked(snoozeWorkItem).mockImplementation(async id => ({ ...answeredWorkItem(12), id, updated_at: new Date().toISOString() }));
 });
 afterEach(() => vi.useRealTimers());
 
@@ -118,16 +124,25 @@ it('advances a held list once the snapshot holds the reminder', async () => {
   await userEvent.click(await screen.findByRole('menuitem', { name: /Tomorrow/ }));
   await waitFor(() => expect(retry).toHaveBeenCalledOnce());
   expect(applyUpdates).not.toHaveBeenCalled();
-  const shell = (updated: string) => <ToastProvider><FactoryWorkItemActions>
-    <WorkItemBulkBar ids={ids} onClear={vi.fn()} /><Row />
-    <WorkItemRemindHost inbox={inbox({ updated })} />
-  </FactoryWorkItemActions></ToastProvider>;
   /* A snapshot from before the write leaves the hold. */
-  view.rerender(shell(new Date(2026, 10, 28, 7).toISOString()));
+  view.rerender(shell({ updated: new Date(2026, 10, 28, 7).toISOString() }));
   expect(applyUpdates).not.toHaveBeenCalled();
-  view.rerender(shell(new Date(2026, 10, 28, 8).toISOString()));
+  view.rerender(shell({ updated: new Date(2026, 10, 28, 8).toISOString() }));
   expect(applyUpdates).toHaveBeenCalledOnce();
-  view.rerender(shell(new Date(2026, 10, 28, 8, 1).toISOString()));
+  view.rerender(shell({ updated: new Date(2026, 10, 28, 8, 1).toISOString() }));
+  expect(applyUpdates).toHaveBeenCalledOnce();
+});
+
+it('keeps a held list while only a move the window lays over the snapshot is newer than the reminder', async () => {
+  const view = mount();
+  await userEvent.click(screen.getByRole('button', { name: 'Row 14' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: /Tomorrow/ }));
+  await waitFor(() => expect(retry).toHaveBeenCalledOnce());
+  /* A Close of the same work item shows it with the click's time, while the
+     snapshot is still from before the reminder. */
+  view.rerender(shell({ updated: new Date(2026, 10, 28, 7).toISOString(), shown: new Date(2026, 10, 28, 8, 1).toISOString() }));
+  expect(applyUpdates).not.toHaveBeenCalled();
+  view.rerender(shell({ updated: new Date(2026, 10, 28, 8).toISOString(), shown: new Date(2026, 10, 28, 8, 1).toISOString() }));
   expect(applyUpdates).toHaveBeenCalledOnce();
 });
 

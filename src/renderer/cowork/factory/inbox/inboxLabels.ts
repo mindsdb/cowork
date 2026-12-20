@@ -38,9 +38,24 @@ export function hoursAndMinutes(t: Translate, seconds: number): string {
   return minutes % 60 === 0 ? t('time.hours', { count: hours }) : t('time.hoursMinutes', { hours, minutes: minutes % 60 });
 }
 
+/* One Intl.DateTimeFormat per locale and set of options, since a list of
+   thousands of rows writes a date or two for each row it draws, and
+   toLocaleString builds a new formatter on every call. Each formatter writes
+   UTC, and each time is moved by the user's clock's offset at that time, so
+   the words follow the clock's zone even after it changes, as on a trip. */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function formatDate(when: Date, locale: string, options: Intl.DateTimeFormatOptions): string {
+  // An unparsed time reads "Invalid Date", as toLocaleString writes it, where format() throws.
+  if (Number.isNaN(when.getTime())) return String(when);
+  const key = locale + JSON.stringify(options);
+  let format = formatters.get(key);
+  if (!format) formatters.set(key, format = new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }));
+  return format.format(new Date(when.getTime() - when.getTimezoneOffset() * MINUTE));
+}
+
 /* The clock time alone, on the user's clock: "9:41 PM". */
 export function clockTime(at: string, locale: string): string {
-  return new Date(at).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+  return formatDate(new Date(at), locale, { hour: 'numeric', minute: '2-digit' });
 }
 
 /* When something happened, as every Factory date reads, seen from Tue Dec
@@ -58,21 +73,21 @@ export function dayLabel(at: string, now: number, locale: string): string {
   if (daysBack === 0) return i18n.t('time.todayAt', { ns: 'factoryInbox', lng: locale, time: clockTime(at, locale) });
   const otherYear = when.getFullYear() !== new Date(now).getFullYear();
   const date: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', ...(otherYear && { year: 'numeric' }) };
-  if (daysBack >= 1 && daysBack <= 6) return when.toLocaleDateString(locale, { weekday: 'short', ...date });
-  return when.toLocaleDateString(locale, date);
+  if (daysBack >= 1 && daysBack <= 6) return formatDate(when, locale, { weekday: 'short', ...date });
+  return formatDate(when, locale, date);
 }
 
 /* The full date and time, for a time's hover: "Saturday, December 12, 2026
    at 9:02 PM". A time that doesn't parse reads "Invalid Date" rather than
    throwing, as Intl.DateTimeFormat's format() would. */
 export function dateTitle(at: string, locale: string): string {
-  return new Date(at).toLocaleString(locale, { dateStyle: 'full', timeStyle: 'short' });
+  return formatDate(new Date(at), locale, { dateStyle: 'full', timeStyle: 'short' });
 }
 
 /* The full date alone, for a day heading's hover: "Saturday, December 12,
    2026". */
 export function dayTitle(at: string, locale: string): string {
-  return new Date(at).toLocaleDateString(locale, { dateStyle: 'full' });
+  return formatDate(new Date(at), locale, { dateStyle: 'full' });
 }
 
 /* Whether an agent waits on something other than the user: an idle one that

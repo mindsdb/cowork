@@ -63,24 +63,28 @@ export function menuPick(pick: FactoryStartPick): FactoryStartPick {
   return { ...(pick.harness && { harness: pick.harness }), ...(pick.launch_mode === 'mindshub' && { launch_mode: pick.launch_mode }), model: pick.model, effort: pick.effort, ultracode: pick.ultracode };
 }
 
-/* The pick a Start box start sends. A Claude Code agent the Start box starts
-   asks first while the user's remembered "Ask in the Inbox for this agent"
-   is on (`askFirst`, rememberedAskFirst.ts), in Claude Code's `default`
-   permission mode for its own session, which cowork-server's
-   cowork/factory/first_start.py sets from `ask_first`; with it off, the agent
-   starts on the user's own setting. A Codex pick goes as it is: the box adds
-   nothing to it, and a reopened opening keeps the ask-first choice its card
-   recorded. */
-export function startBoxPick(pick: FactoryStartPick, askFirst: boolean): FactoryStartPick {
+/* The pick a Start box start sends. A Claude Code pick goes with no
+   ask_first, since its work item's Mode sets its permission mode at the go
+   (FactoryStartPick.go_pick in cowork-server's cowork/factory/first_start.py).
+   A Codex pick goes as it is: the box adds nothing to it, and a reopened
+   opening keeps the ask-first choice its card recorded. */
+export function startBoxPick(pick: FactoryStartPick): FactoryStartPick {
   if ((pick.harness ?? 'claude_code') !== 'claude_code') return pick;
   const { ask_first: _dropped, ...rest } = pick;
-  return askFirst ? { ...rest, ask_first: true } : rest;
+  return rest;
 }
 
+/* Whether two picks start the same agent. A Claude Code pick's ask_first
+   isn't compared: the window sends none, and the go records the one its work
+   item's Mode sets (claude_permission in cowork-server's
+   cowork/factory/first_start.py), so a recorded go matches the click that
+   made it in either Mode. */
 export function samePick(a: FactoryStartPick, b: FactoryStartPick): boolean {
-  return (a.harness ?? 'claude_code') === (b.harness ?? 'claude_code') && (a.launch_mode ?? 'own_login') === (b.launch_mode ?? 'own_login')
+  const harness = a.harness ?? 'claude_code';
+  return harness === (b.harness ?? 'claude_code') && (a.launch_mode ?? 'own_login') === (b.launch_mode ?? 'own_login')
     && a.model === b.model && a.effort === b.effort && a.ultracode === b.ultracode
-    && (a.ask_first ?? false) === (b.ask_first ?? false) && (a.engine_permission_mode ?? null) === (b.engine_permission_mode ?? null);
+    && (harness === 'claude_code' || (a.ask_first ?? false) === (b.ask_first ?? false))
+    && (a.engine_permission_mode ?? null) === (b.engine_permission_mode ?? null);
 }
 
 export type LaunchOpening = FactoryLaunchOpening | (FactoryFirstStart & { start_line?: never });

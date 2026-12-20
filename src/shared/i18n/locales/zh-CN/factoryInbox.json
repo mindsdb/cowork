@@ -24,6 +24,11 @@
     "changed": "检查结果已更改。请重新确认。",
     "failure": "无法更新工作项。请检查其当前状态，然后重试。",
     "todoFailure": "无法更新待办事项。请检查其当前状态，然后重试。",
+    "alreadyDone": "它已完成。",
+    "alreadyDropped": "它已放弃。",
+    "undoExpired": "已无法撤销。",
+    "stale": "Cowork 保存你的更改时，工作项发生了变化。请重试。",
+    "todoStale": "Cowork 保存你的更改时，待办事项发生了变化。请重试。",
     "stopFailed": "无法停止 {name}。请打开该智能体，然后重试。",
     "closedRunning": "{count, plural, other {已关闭，仍有 # 个智能体在运行}}",
     "droppedRunning": "{count, plural, other {已放弃，仍有 # 个智能体在运行}}",
@@ -544,6 +549,7 @@
         "permission": "{agent} 请求你的许可",
         "reachesPeople": "{agent} 在联系他人之前征求你的同意",
         "draftPr": "{agent} 请求推送 {head} 并在 {repo} 上创建草稿 PR",
+        "repositoryAdd": "{agent} 请求添加 {name}",
         "sessionClose": "{agent} 请求结束",
         "other": "{agent} 向你询问"
       }
@@ -606,7 +612,7 @@
       "pick": "在项目设置中选择一个"
     },
     "mode": {
-      "autoNote": "自动模式只回答从现在起打开的内容，且仅在 MindsHub 上运行。使用你自己的登录或密钥时，它仍会等你。只有当提案和工作类型对应的设置行都选择了 MindsHub 上的运行环境时，自动模式才会启动下一个智能体。如果该行不可用，则采用默认设置。对于在 MindsHub 上运行的智能体，自动模式仍可批准计划、确认工作并用建议选项回答问题。"
+      "autoNote": "自动模式只回答从现在起打开的内容，且仅在 MindsHub 上运行。使用你自己的登录或密钥时，进入收件箱的内容仍会等你处理。无论使用哪种登录，从现在起启动的每个 Claude Code 智能体都会以 Claude Code 的 auto 模式运行，由该模式决定它能决定的请求。Linear、GitHub 和 push 仍会等你处理。只有当提案和工作类型对应的设置行都选择了 MindsHub 上的运行环境时，自动模式才会启动下一个智能体。如果该行不可用，则采用默认设置。对于在 MindsHub 上运行的智能体，自动模式仍可批准计划、确认工作并用建议选项回答问题。"
     },
     "startCard": {
       "kind": "类型",
@@ -614,7 +620,22 @@
       "failed": "无法启动“规划”。请重试。",
       "kindChanged": "工作类型已改为{kind}，因此未启动任何内容。请检查所选项，然后点击“开始工作”。",
       "kindCleared": "工作类型已清除，因此未启动任何内容。请检查所选项，然后点击“开始工作”。",
-      "noReopen": "卡片未按新的工作类型重新打开，因此未启动任何内容。请重试。"
+      "noReopen": "卡片未按新的工作类型重新打开，因此未启动任何内容。请重试。",
+      "repositories": {
+        "label": "仓库",
+        "chips": "此工作项的仓库",
+        "remove": "移除 {name}",
+        "add": "添加",
+        "others": "项目的其他仓库",
+        "search": "搜索仓库…",
+        "more": "{count, plural, other {+ 另外 # 个仓库}}",
+        "count": "{count}/{total}",
+        "picked": "{count}/{total} · 由协调员{from, select, ticket {根据工单} start_text {根据你的开始文本} other {根据项目上下文}}选择",
+        "mixed": "{count}/{total} · {picked} 个由协调员{from, select, ticket {根据工单} start_text {根据你的开始文本} other {根据项目上下文}}选择，{yours} 个由你选择",
+        "fixed": "{agent} 已在准备这些仓库的文件夹，因此现在无法更改。",
+        "failed": "Cowork 无法保存仓库。请重试。",
+        "noReopen": "卡片没有以新仓库重新打开，因此没有启动任何内容。请重试。"
+      }
     },
     "planLine": {
       "approved": "{agent} 还没有收到你对计划的批准。",

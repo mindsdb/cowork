@@ -49,7 +49,7 @@
 //   - `variant="unstyled"` — wiring only, for domain controls that use an
 //     established trigger treatment such as Composer's `meta-pill`.
 
-import { useMemo, useState } from 'react';
+import { cloneElement, useId, useMemo, useState } from 'react';
 import { useCloseOnFrameFocus } from './useCloseOnFrameFocus';
 import { Select as BaseSelect } from '@base-ui/react/select';
 import { ChevronDown, ChevronsUpDown, Check } from 'lucide-react';
@@ -219,6 +219,10 @@ export function Select({
   // Optional identity shown only inside the open popup. Composer controls
   // use this to stay terse when closed without making a menu ambiguous.
   menuLabel,
+  // An element drawn under the list inside the popup, such as a note on what
+  // a pick does. It takes the id the list's aria-describedby names, so a
+  // screen reader reads it with the list. Unset draws nothing.
+  menuFooter,
   // Quiet-variant icon before the value (the sort arrows).
   leading,
   // Drawn after the value, before the chevron, such as a "Suggested" tag.
@@ -257,6 +261,8 @@ export function Select({
   // Controlled or not is decided at mount, as Base UI decides it: a caller
   // that starts uncontrolled and later passes `open` is still ignored.
   const [controlled] = useState(open !== undefined);
+  const footerId = useId();
+  const footer = menuFooter ? cloneElement(menuFooter, { id: footerId }) : null;
   const shownOpen = controlled ? open : popupOpen;
   // A click into the artifact preview (an iframe) is outside the popup too.
   useCloseOnFrameFocus(shownOpen, () => {
@@ -350,9 +356,11 @@ export function Select({
             )}
           >
             <PickerMenuHeading>{menuLabel}</PickerMenuHeading>
-            <BaseSelect.List>
+            {/* ariaLabel names the list as it names the trigger, and the footer describes the list. */}
+            <BaseSelect.List aria-label={ariaLabel} aria-describedby={footer ? footerId : undefined}>
               {renderOptions(options)}
             </BaseSelect.List>
+            {footer}
           </BaseSelect.Popup>
         </BaseSelect.Positioner>
       </BaseSelect.Portal>

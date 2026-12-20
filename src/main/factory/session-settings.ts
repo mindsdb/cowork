@@ -53,10 +53,16 @@
  * - permissions: `mcp__cowork__*` allowed, a Read rule for each folder the
  *   launch answer names for reading (readFolderRule()), the ask rules of
  *   ask-rules.ts (claudeAsks()), and no deny rule. Permission arrays merge
- *   with the user's own, and an ask rule wins over any allow rule. A writer
- *   that asks first in the Inbox, once the user approved its plan, also gets
- *   an `Edit` allow for each of its worktrees and four ask rules inside each
- *   (worktreeEditRules() below).
+ *   with the user's own, and an ask rule wins over any allow rule. A writer,
+ *   once the user approved its plan or the split plan that started a Build
+ *   part, also gets an `Edit` allow for each of its worktrees and four ask
+ *   rules inside each (worktreeEditRules() below). An agent that may run in
+ *   auto mode gets the same four ask rules inside each folder Cowork made for
+ *   it, and an `Edit` ask for each folder it works in in place, the person's
+ *   own (launchEditRules() below): auto mode approves an edit inside the
+ *   working folders with no ask, apart from Claude Code's own protected
+ *   paths, and an explicit ask rule still asks there. A command that writes
+ *   the same paths still goes to auto mode's classifier.
  * - `"useAutoModeDuringPlan": false` for an agent that asks first in the
  *   Inbox, so Claude Code's plan mode asks for a test or a script as
  *   `default` does, rather than letting the auto mode classifier run it.
@@ -110,10 +116,11 @@ export const COWORK_ALLOW_RULE = `mcp__${COWORK_MCP_SERVER}__*`;
 export const RULE_PATH_SPECIALS = '*?[]\\!#()';
 
 /* The paths inside a worktree whose edits keep asking after the user
-   approves the writer's plan, since each one runs code later: a `.git`
-   pointer file can name a Git folder whose `core.fsmonitor` runs on the next
-   `git status`, `.codex/` and `.agents/` change what a Codex agent in the
-   same worktree runs, and `.mcp.json` starts MCP servers. Claude Code
+   approves the writer's plan, and in auto mode, since each one runs code
+   later: a `.git` pointer file can name a Git folder whose `core.fsmonitor`
+   runs on the next `git status`, `.codex/` and `.agents/` change what a
+   Codex agent in the same worktree runs, and `.mcp.json` starts MCP
+   servers. Claude Code
    2.1.351 already asks for the `.git` file and `.mcp.json`, but not for
    `.codex/` or `.agents/`. Mirrored in cowork-server's
    cowork/factory/worktree_edit_rules.py. */
@@ -144,6 +151,30 @@ function ruleFolder(realPath: string): string | null {
   return realPath;
 }
 
+/* The CARVE_OUTS ask rules inside the folder whose rule path is `pattern`,
+   an absolute path or askPattern()'s answer. */
+function carveOutAsks(pattern: string): string[] {
+  return CARVE_OUTS.map((carveOut) => `${RULE_TOOL}(/${pattern}/${carveOut})`);
+}
+
+/* The path an ask rule names the real path `realPath` by, with its leading
+   `/`: the path itself when ruleFolder() takes it, else the nearest folder
+   above it that ruleFolder() takes followed by `/**`, which stands for the
+   names below that folder. A path that isn't absolute on POSIX, or with no
+   such folder above it, takes `/**`, which covers every folder. An ask rule
+   on the answer covers the folder and may cover more, never less. An allow
+   rule can leave out a folder that ruleFolder() refuses, since its edits
+   then keep asking, but an ask rule that left one out would ask for
+   nothing there. */
+function askPattern(realPath: string): string {
+  if (!realPath.startsWith('/')) return '/**';
+  if (ruleFolder(realPath) !== null) return realPath;
+  for (let folder = posix.dirname(realPath); folder !== '/'; folder = posix.dirname(folder)) {
+    if (ruleFolder(folder) !== null) return `${folder}/**`;
+  }
+  return '/**';
+}
+
 /* The allow and ask rules for a writer's worktrees, each named by its real
    path, as cowork-server's worktree_edit_rules() names them in the
    approval's hook answer. A leading `//` makes a rule's path absolute. A
@@ -162,9 +193,52 @@ export async function worktreeEditRules(
     const rule = `${RULE_TOOL}(/${real}/**)`;
     if (allow.includes(rule)) continue;
     allow.push(rule);
-    ask.push(...CARVE_OUTS.map((carveOut) => `${RULE_TOOL}(/${real}/${carveOut})`));
+    ask.push(...carveOutAsks(real));
   }
   return { allow, ask };
+}
+
+/* The folders a Claude Code agent edits in, by who owns them. */
+export interface AgentFolders {
+  /* The worktrees and the private folder Cowork made for the agent. */
+  readonly made: readonly string[];
+  /* The folders it works in in place, which are the person's own: the
+     Project's own folder, a folder the Project lists, or a checkout with no
+     remote (in_place_folder in cowork-server's
+     cowork/factory/work_item_repositories.py). */
+  readonly inPlace: readonly string[];
+}
+
+export const NO_AGENT_FOLDERS: AgentFolders = { made: [], inPlace: [] };
+
+/* The folders a launch's edit rules name. */
+export interface LaunchEditFolders {
+  /* The writer's worktrees whose edits the user's plan approval allows. */
+  readonly approvedWorktrees: readonly string[];
+  /* The folders of an agent that may run in auto mode, else
+     NO_AGENT_FOLDERS. */
+  readonly autoMode: AgentFolders;
+}
+
+/* A launch's edit rules: worktreeEditRules() of the worktrees the user's
+   plan approval allows, and for an agent that may run in auto mode, ask
+   rules on the folders auto mode would let it edit with no ask: CARVE_OUTS
+   inside each folder Cowork made for it, and every edit inside each folder
+   it works in in place, which may hold work that no Git history keeps. Each
+   ask names its folder by askPattern() of the folder's real path, which
+   resolves the nearest folder that exists as worktreeEditRules() does. No
+   rule repeats. */
+export async function launchEditRules(
+  folders: LaunchEditFolders, readRealPath: (folder: string) => Promise<string> = realpath,
+): Promise<WorktreeEditRules> {
+  const approved = await worktreeEditRules(folders.approvedWorktrees, readRealPath);
+  const pattern = async (path: string): Promise<string> => askPattern(
+    path.startsWith('/') ? await realPathOfNearest(path, readRealPath) : path,
+  );
+  const ask = [...approved.ask];
+  for (const path of folders.autoMode.made) ask.push(...carveOutAsks(await pattern(path)));
+  for (const path of folders.autoMode.inPlace) ask.push(`${RULE_TOOL}(/${await pattern(path)}/**)`);
+  return { allow: approved.allow, ask: [...new Set(ask)] };
 }
 
 /* The characters a Read rule's path can't hold as plain text: the glob
@@ -296,8 +370,9 @@ export interface SessionSettingsInput {
   readonly autoMemoryDirectory: string | null;
   /* The go's Ask in the Inbox. */
   readonly askFirst: boolean;
-  /* worktreeEditRules() of the writer's worktrees once the user approved its
-     plan under Ask in the Inbox, else NO_EDIT_RULES. */
+  /* launchEditRules() of the launch's folders: the writer's worktree edit
+     rules once the user approved its plan, and the ask rules of an agent
+     that may run in auto mode. NO_EDIT_RULES when neither holds. */
   readonly editRules: WorktreeEditRules;
   /* The folders the agent reads and never writes, as the go's or the
      relaunch's answer names them (GoCheckPick.read_folders). */

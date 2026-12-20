@@ -8,8 +8,9 @@
    This module imports only what b01853b9 had, apart from types, which no
    run loads, so the table in src/main/factory/permission-reading.test.ts
    runs it at the head, and the same module ran once in an export of
-   b01853b9 to capture the base column (captureBase below). The one thing
-   b01853b9 lacks, settingsStopStart, is looked up at run time (startOffFor
+   b01853b9 to capture the base column (captureBase below). What b01853b9
+   lacks, settingsStopStart, and what takes another reading there,
+   readingSkipsAsks, are looked up at run time (startOffFor and skipsAsksFor
    below). */
 import { execFile } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
@@ -19,7 +20,7 @@ import { promisify } from 'node:util';
 
 import { START_HARNESSES, type GoCheckAnswer, type PermissionModeFlag } from '../../src/shared/factory-contract';
 import type { LaunchResult } from '../../src/shared/factory-launch';
-import { readingSkipsAsks, type PermissionReading } from '../../src/shared/factory-permission';
+import type { PermissionReading } from '../../src/shared/factory-permission';
 import { parseGoCheckAnswer, type LaunchClient } from '../../src/main/factory/launch-client';
 import type { ScreenRead } from '../../src/main/factory/claude-screen';
 import {
@@ -81,9 +82,6 @@ export interface ClaudeCell {
   /* The card keeps Start off before the go: the reading names one of the
      user's own settings files as unusable, which the launch would refuse. */
   readonly stopsStart?: boolean;
-  /* The reading says Git couldn't read the shared settings file at the base
-     ref. */
-  readonly sharedSettingsUnread?: boolean;
 }
 
 /* Whether Codex, started on a config.toml, runs with no asks: 'asks' also
@@ -130,11 +128,11 @@ export const CLAUDE_CELLS: readonly ClaudeCell[] = [
   // The reading names only the user's own files, so a managed file meets
   // only the launcher's own check.
   { name: 'a managed settings file that is not JSON', managed: NOT_JSON, folder: 'as_is', claudeCode: null, rejectsFile: true },
-  // The reading reads the user's files and says the shared file went unread;
-  // the worktree's own copy is fine, so the launch goes.
+  // The reading reads the user's files, and the shared file Git can't read
+  // stops nothing: the worktree's own copy is fine, so the launch goes.
   {
     name: 'a shared settings file Git can\'t read at the base ref', project: READ_ONLY_RULES, folder: 'base_ref', baseRef: 'no-such-branch',
-    claudeCode: null, sharedSettingsUnread: true,
+    claudeCode: null,
   },
   { name: 'a lone project auto', project: settings('auto'), folder: 'as_is', claudeCode: null },
   // From 2.1.257 Claude Code refuses a repository's bypassPermissions and,
@@ -456,14 +454,17 @@ export function codexTabLaunches(): boolean {
 /* What the window's permission read is given for a cell's folders, as
    desktop main wires it (launch-wiring.ts). */
 export function cellSources(layout: CellLayout, version: string): PermissionReadingSources {
-  return {
+  /* b01853b9's reading asks for the tab's Claude Code version, so the base
+     capture needs claudeVersion, while the head's reading reads none. */
+  const sources = {
     env: layout.env, homeDir: '/nonexistent-home', managedDir: layout.managed,
-    mainCheckoutRoot: (folder) => layout.mainCheckoutRoot(folder),
-    readGitBlob: (folder, ref, path) => gitBlob(folder, ref, path),
+    mainCheckoutRoot: (folder: string) => layout.mainCheckoutRoot(folder),
+    readGitBlob: (folder: string, ref: string, path: string) => gitBlob(folder, ref, path),
     claudeVersion: async () => version,
     /* Codex's system and managed files inside the cell, so no cell reads the machine's own. */
     codexAdminFiles: { system: join(layout.root, 'etc', 'codex', 'config.toml'), managed: join(layout.root, 'etc', 'codex', 'managed_config.toml') },
   };
+  return sources;
 }
 
 /* A Claude Code cell's reading, for the folder and base ref its ask names. */
@@ -489,6 +490,16 @@ export async function startOffFor(): Promise<(reading: PermissionReading) => boo
   const permission: object = await import('../../src/shared/factory-permission');
   if (!('settingsStopStart' in permission) || typeof permission.settingsStopStart !== 'function') return () => false;
   return permission.settingsStopStart as (reading: PermissionReading) => boolean;
+}
+
+/* Whether the card warns that the agent's asks skip the Inbox, as the commit
+   this module runs in decides it: by readingSkipsAsks, which takes a Claude
+   Code or a Codex reading at b01853b9 and only a Codex reading at the head.
+   Looked up at run time, so this module typechecks at both. */
+export async function skipsAsksFor(): Promise<(reading: PermissionReading) => boolean> {
+  const permission: object = await import('../../src/shared/factory-permission');
+  if (!('readingSkipsAsks' in permission) || typeof permission.readingSkipsAsks !== 'function') throw new Error('readingSkipsAsks is missing');
+  return permission.readingSkipsAsks as (reading: PermissionReading) => boolean;
 }
 
 /* One Claude Code row at a commit: its launch with no permission pick, and
@@ -520,6 +531,7 @@ export interface LaunchCapture {
    permission pick, at the commit this module runs in. */
 export async function captureBase(commit: string): Promise<LaunchCapture> {
   const startOff = await startOffFor();
+  const skipsAsks = await skipsAsksFor();
   const parent = await mkdtemp(join(tmpdir(), 'permission-both-ways-'));
   try {
     const claude: ClaudeCapture[] = [];
@@ -529,13 +541,13 @@ export async function captureBase(commit: string): Promise<LaunchCapture> {
       for (const agent of CLAUDE_AGENTS) {
         claude.push({
           cell: cell.name, agent, launched: await launchCell(layout, agent, null, cell.version ?? CLAUDE_CODE_VERSION),
-          warns: readingSkipsAsks(reading), startOff: startOff(reading),
+          warns: skipsAsks(reading), startOff: startOff(reading),
         });
       }
     }
     const codex: CodexCapture[] = [];
     for (const cell of CODEX_CELLS) {
-      codex.push({ cell: cell.name, warns: readingSkipsAsks(await codexCellReading(await layOut(cell, parent))) });
+      codex.push({ cell: cell.name, warns: skipsAsks(await codexCellReading(await layOut(cell, parent))) });
     }
     return { commit, readsPermission: bridgeReadsPermission(), codexTabLaunches: codexTabLaunches(), claude, codex };
   } finally {

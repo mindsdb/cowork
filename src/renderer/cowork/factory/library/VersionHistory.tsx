@@ -103,7 +103,9 @@ export function VersionHistory({
       <span className="font-body text-[12.5px] font-medium text-danger">{t('history.loadError')}</span>
       <Button size="sm" onClick={reload}>{t('retry')}</Button>
     </div>
-      : !versions || !head ? <Placeholder />
+      : !versions ? <Placeholder />
+      /* A page whose first read the sidecar refused is still at version 0. */
+      : !head ? <p className="m-0 font-body text-[12.5px] text-ink-2">{t('history.empty')}</p>
       : <>
         <ol className="m-0 grid list-none gap-2 p-0">
           {versions.map(version => {

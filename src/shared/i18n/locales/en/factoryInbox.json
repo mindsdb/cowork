@@ -24,6 +24,11 @@
     "changed": "The checks changed. Review them again.",
     "failure": "Could not update the work item. Check its current state and try again.",
     "todoFailure": "Could not update the to-do. Check its current state and try again.",
+    "alreadyDone": "It is already done.",
+    "alreadyDropped": "It is already dropped.",
+    "undoExpired": "Undo is no longer available.",
+    "stale": "The work item changed while Cowork was saving your change. Try again.",
+    "todoStale": "The to-do changed while Cowork was saving your change. Try again.",
     "stopFailed": "Could not stop {name}. Open the agent to try again.",
     "closedRunning": "{count, plural, one {Closed, # agent still running} other {Closed, # agents still running}}",
     "droppedRunning": "{count, plural, one {Dropped, # agent still running} other {Dropped, # agents still running}}",
@@ -493,7 +498,7 @@
       "none": "No steps yet.",
       "done": "Done",
       "notStarted": "Not started",
-      "waitsOnYou": "waiting on you",
+      "waitsOnYou": "Waiting on you",
       "waitsOnYouStep": "{step} · waiting on you",
       "current": "In progress"
     },
@@ -544,6 +549,7 @@
         "permission": "{agent} asks for your permission",
         "reachesPeople": "{agent} asks before it reaches people",
         "draftPr": "{agent} asks to push {head} and open a draft PR on {repo}",
+        "repositoryAdd": "{agent} asks to add {name}",
         "sessionClose": "{agent} asks to end",
         "other": "{agent} asks you"
       }
@@ -606,7 +612,7 @@
       "pick": "Pick one in Project settings"
     },
     "mode": {
-      "autoNote": "Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, it still waits on you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
+      "autoNote": "Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still waits on you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still wait on you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
     },
     "startCard": {
       "kind": "Kind",
@@ -614,7 +620,22 @@
       "failed": "Couldn’t start Plan. Try again.",
       "kindChanged": "The kind of work changed to {kind}, so nothing started. Check the picks, then click Start work.",
       "kindCleared": "The kind of work was cleared, so nothing started. Check the picks, then click Start work.",
-      "noReopen": "The card didn’t reopen on the new kind of work, so nothing started. Try again."
+      "noReopen": "The card didn’t reopen on the new kind of work, so nothing started. Try again.",
+      "repositories": {
+        "label": "Repositories",
+        "chips": "Repositories for this work item",
+        "remove": "Remove {name}",
+        "add": "Add",
+        "others": "The project’s other repositories",
+        "search": "Search repositories…",
+        "more": "{count, plural, one {+ # more repository} other {+ # more repositories}}",
+        "count": "{count} of {total}",
+        "picked": "{count} of {total} · picked by the coordinator {from, select, ticket {from the ticket} start_text {from your Start text} other {from the project’s Context}}",
+        "mixed": "{count} of {total} · {picked} picked by the coordinator {from, select, ticket {from the ticket} start_text {from your Start text} other {from the project’s Context}}, {yours} by you",
+        "fixed": "{agent} is already preparing the folders of these repositories, so they can’t change now.",
+        "failed": "Cowork couldn’t save the repositories. Try again.",
+        "noReopen": "The card didn’t reopen with the new repositories, so nothing started. Try again."
+      }
     },
     "planLine": {
       "approved": "{agent} hasn’t got your approval of its plan yet.",

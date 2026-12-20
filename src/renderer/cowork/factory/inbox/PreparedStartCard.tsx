@@ -16,12 +16,16 @@
  * agent's skill preview, for the kind the card shows. Under the picks, the
  * card shows each blocker as the next-agent card does (HostedStartNotes),
  * and Start stays off while one blocks; a warning turns Start into Start
- * anyway. The user's own permission setting shows there, as the next-agent
- * card words it (PermissionLine), only while it warns that the Inbox gets no
- * asks from the agent or names a settings file that keeps Start off; a
- * "Claude · MindsHub" pick also says when Auto can't start it. With nothing
- * to warn of, the card sends "Ask in the Inbox for this agent" as the Start
- * box does: on for Claude Code, off for Codex. The go goes through the
+ * anyway. The permission line shows there too, as the next-agent card words
+ * it (PermissionLine). A Claude Code agent's line names the mode its work
+ * item's Mode starts it in, while the card knows the Mode. A Codex agent's
+ * line shows only while it warns that the Inbox gets no asks from the agent,
+ * with "Ask in the Inbox for this agent" beside the warning. Either line
+ * names a settings file that keeps Start off. A "Claude · MindsHub" pick
+ * also says when Auto can't start it. A Claude Code pick carries no
+ * ask_first, since the sidecar sets the agent's permission mode from the
+ * work item's Mode at the go, and a Codex pick carries it only while its
+ * line shows and the user turned it on. The go goes through the
  * Inbox's answer, the next-agent Start every card uses, with the checks it
  * showed. A kind other than the work item's, or no kind where the work item
  * holds one, is set first, which reopens the ask on that kind or with none,
@@ -31,10 +35,15 @@
  * Start, where the ask's row shows it beside its buttons (AutoTag). It reads
  * the ask's `auto` field, which the sidecar leaves empty on a first start,
  * so the card says "Waits on you".
+ *
+ * Its last row lists the work item's repositories, which the user can change
+ * before Start (StartCardRepositories). Each change saves at once, which
+ * reopens the ask with the new ones, and a Start clicked meanwhile goes to
+ * the reopened ask. With no repository left, Start stays off.
  */
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import {
-  WORK_KINDS, type FactoryStartPick, type FlowAgent, type MemoryLevel, type StartHarness, type WorkItemMode, type WorkKind,
+  WORK_KINDS, isEditReopenReason, type FactoryStartPick, type FlowAgent, type MemoryLevel, type StartHarness, type WorkItemMode, type WorkKind,
 } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchAnswer, LaunchResult } from '../../../../shared/factory-launch';
 import { settingsStopStart } from '../../../../shared/factory-permission';
@@ -44,7 +53,7 @@ import Button from '../../components/ui/Button';
 import Select from '../../components/ui/Select';
 import { AutoTag, autoTagKind } from '../asks/AutoTag';
 import type { FactoryAsk } from '../asks/types';
-import { hasOpeningSequence, KIND_CHANGED_REOPEN } from '../asks/types';
+import { hasOpeningSequence } from '../asks/types';
 import { changedPicks, heldPicks, layeredPick, shownOwnPicks, suggestionHolds, switchedPicks, type OwnPicks } from '../start/coordinatorSuggestion';
 import { menuPick, proposalPick } from '../start/firstStart';
 import { keepSpawnChecks } from '../start/spawnChecks';
@@ -52,7 +61,6 @@ import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import {
   needsAutoClick, PermissionLine, permissionPick, permissionTarget, permissionWarns, useAskFirst, usePermissionView,
 } from '../start/PermissionLine';
-import { useRememberedAskFirst } from '../start/rememberedAskFirst';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { DEFAULT_START_PICK, startEffortLevels, StartPicks, SuggestedTag, useOpeningPick, type StartCatalog } from '../start/StartPicks';
 import type { ShownChecks } from '../start/useHostedPreflight';
@@ -60,19 +68,22 @@ import { useStartPrefill } from '../start/useStartPrefill';
 import { patchWorkItem } from '../workItems';
 import { StartRequestError } from '../start/startRequest';
 import type { InboxWorkItem } from './inboxModel';
+import { REOPEN_WAIT_MS, reopenedSince, type AwaitedReopen } from './startCardReopen';
+import { StartCardRepositories, useStartCardRepositories } from './StartCardRepositories';
 import './prepared-start-card.css';
 
 /* Whether `ask` is the Start box's own first start of Start work, open with
    no go and no failed launch: the card the coordinator's preparation leaves
-   waiting. The sidecar reopens it with "work_kind_changed" when the work
-   item's kind changes, as the card's own Start does before its go, and it
-   stays this card. A reopened ask after a failed launch keeps its row, which
-   says why. */
+   waiting. The sidecar reopens it for an edit of the card
+   (EDIT_REOPEN_REASONS): "work_kind_changed" when the work item's kind
+   changes, as the card's own Start does before its go, and
+   "repositories_changed" when its repositories do. It stays this card. A
+   reopened ask after a failed launch keeps its row, which says why. */
 export function isPreparedStart(ask: FactoryAsk): boolean {
   const { proposal } = ask;
   const reopened = ask.launch_failure_reason ?? null;
   return ask.state === 'open' && ask.kind === 'next_agent' && !ask.handoff && proposal?.flow_agent === 'start_work'
-    && proposal.proposed_by_session_id === null && (reopened === null || reopened === KIND_CHANGED_REOPEN)
+    && proposal.proposed_by_session_id === null && (reopened === null || isEditReopenReason(reopened))
     && hasOpeningSequence(ask.opened_seq);
 }
 
@@ -101,39 +112,28 @@ function startBoxPicks({ proposal }: FactoryAsk): CardPicks {
   return { ...own, pick, ...(own.harness && { rowHarness: pick.harness ?? 'claude_code' }) };
 }
 
-/* The ask a card's Start waits for: `ask` reopened on the kind the click
-   set. `arrived` once it reopened. */
-export interface AwaitedReopen {
-  readonly ask: FactoryAsk;
-  readonly kind: WorkKind | null;
-  readonly arrived?: boolean;
-}
-
-const reopenedSince = (ask: FactoryAsk, before: FactoryAsk) => ask.ask_id === before.ask_id && ask.state === 'open'
-  && hasOpeningSequence(ask.opened_seq) && hasOpeningSequence(before.opened_seq) && ask.opened_seq > before.opened_seq;
-
-/* Whether `ask` is the card's own ask reopened for a change of kind since
-   its Start, on any kind: the card stays for it, and says so when the kind
-   isn't the one the click set. A reopen after a failed launch keeps its row,
-   as in isPreparedStart. */
-export function isKindReopen(ask: FactoryAsk, awaited: AwaitedReopen): boolean {
-  return reopenedSince(ask, awaited.ask) && ask.launch_failure_reason === KIND_CHANGED_REOPEN;
+/* Whether `ask` is the card's own ask reopened for an edit of the card
+   since the card began to wait, on any kind: the card stays for it, and
+   says so when the kind isn't the one the click set. A reopen after a
+   failed launch keeps its row, as in isPreparedStart. */
+export function isEditReopen(ask: FactoryAsk, awaited: AwaitedReopen): boolean {
+  return reopenedSince(ask, awaited.ask) && isEditReopenReason(ask.launch_failure_reason);
 }
 
 /* Whether `ask` is the reopen a card's Start waits for, whichever agent the
    kind starts: PR review's card reopens for the PR review agent. */
 export function isAwaitedReopen(ask: FactoryAsk, awaited: AwaitedReopen): boolean {
-  return isKindReopen(ask, awaited) && (ask.proposal?.work_kind ?? null) === awaited.kind;
+  return isEditReopen(ask, awaited) && (ask.proposal?.work_kind ?? null) === awaited.kind;
 }
 
-/* The opening a card keeps between the close and the reopen its Start waits
-   for, which the sidecar writes together and the window draws one at a time.
-   None once the ask reopened, or closed for any reason but the new kind, as
-   when another window started it. */
+/* The opening a card keeps between the close and the reopen it waits for,
+   which the sidecar writes together and the window draws one at a time.
+   None once the ask reopened, or closed for any reason but an edit of the
+   card, as when another window started it. */
 export function openingBetween(asks: readonly FactoryAsk[], awaited: AwaitedReopen | null): FactoryAsk | undefined {
   if (!awaited || awaited.arrived) return undefined;
   const { ask } = awaited;
-  return asks.some(row => row.ask_id === ask.ask_id && !(row.state === 'withdrawn' && row.withdrawal_reason === KIND_CHANGED_REOPEN))
+  return asks.some(row => row.ask_id === ask.ask_id && !(row.state === 'withdrawn' && isEditReopenReason(row.withdrawal_reason)))
     ? undefined : ask;
 }
 
@@ -146,24 +146,21 @@ interface HeldGo {
   readonly fail: (cause: unknown, reopened: boolean) => void;
 }
 
-/* How long a held go waits for its reopen once the kind saved. The save
-   reopens the ask in its own write, so a reopen that hasn't come by then
-   won't, as when the window's list was rebuilt meanwhile. */
-export const REOPEN_WAIT_MS = 10_000;
-
 export function PreparedStartCard({ ask, item, workItemMode, live, revealed = false, onAwaitReopen, onAnswer, onOutcome, models, modelMeta }: StartCatalog & {
   ask: FactoryAsk;
-  item: Pick<InboxWorkItem, 'id' | 'project_id' | 'work_kind' | 'suggestion'>;
-  /* The work item's mode: in Auto, the head ends with the Auto line. */
+  item: Pick<InboxWorkItem, 'id' | 'project_id' | 'work_kind' | 'suggestion' | 'repositories'>;
+  /* The work item's mode: in Auto, the head ends with the Auto line, and a
+     Claude Code agent's permission line names it. */
   workItemMode?: WorkItemMode;
   /* The Inbox's stream runs, so an answer can go. */
   live: boolean;
   /* The notification the user opened the page from names this ask, so the
      card scrolls into view. */
   revealed?: boolean;
-  /* The reopen this card's Start waits for, and null when no reopen comes.
-     The page keeps the card until that opening and for it, since a card that
-     leaves drops its Start and the refusal it shows. */
+  /* The reopen this card's Start or its change of repositories waits for,
+     and null when no reopen comes. The page keeps the card until that
+     opening and for it, since a card that leaves drops its Start, its open
+     list and the refusal it shows. */
   onAwaitReopen: (awaited: AwaitedReopen | null) => void;
   onAnswer: AnswerAsk;
   /* The launch's result, which opens Start work's page once it starts. */
@@ -186,7 +183,7 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
   const agent = writer('writers.' + flowAgent);
   const claude = factoryLaunch.supportsHostedClaude();
   const engine = factoryLaunch.supportsEngine?.() === true;
-  const row = useStartPrefill(item.project_id, kind, own.rowHarness ?? (engine ? undefined : 'claude_code'), engine && !claude).opening;
+  const row = useStartPrefill(item.project_id, kind, own.rowHarness ?? (engine ? undefined : 'claude_code'), { serviceOnly: engine && !claude }).opening;
   const levelsFor = (pick: FactoryStartPick) => startEffortLevels(pick, modelMeta);
   /* A recommended row shows as this card's menus offer it, as in the Start box. */
   const rowPick: FactoryStartPick | null = useOpeningPick(row ? {
@@ -207,28 +204,31 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
         ? menuPick({ ...pick, launch_mode: userPick.launch_mode }) : userPick;
     }
   }
-  /* The user's own permission setting for the picked harness, which the
-     card shows only while it warns or stops Start. */
+  /* The permission line for the picked harness: a Claude Code agent's names
+     the mode the work item's Mode starts it in, while the card knows the
+     Mode, and a Codex agent's shows only while it warns. Either shows while
+     a settings file stops Start. */
   const harness = pick?.harness ?? 'claude_code';
   const { askFirst, keepAskFirst, forgetAskFirst } = useAskFirst(harness);
   const { view: permission } = usePermissionView(pick && permissionTarget(ask, harness, pick.launch_mode, item.project_id), ask.agent_folder);
   /* A settings file the reading names as unknown stops the launch after the
      branch and worktree exist, so Start stays off until it reads again. */
   const settingsStop = permission?.kind === 'reading' && settingsStopStart(permission.reading);
-  const permissionShown = permission !== null && (permissionWarns(permission) || settingsStop);
+  const namesMode = permission?.kind === 'reading' && permission.reading.harness === 'claude_code' && workItemMode !== undefined;
+  const permissionShown = permission !== null && (permissionWarns(permission) || settingsStop || namesMode);
   const autoClick = pick !== null && needsAutoClick(pick, ask);
   /* "Ask in the Inbox for this agent" goes as the user set it only while
-     its line shows; otherwise it goes as the Start box sends it, on the
-     remembered choice for Claude Code. */
-  const remembered = useRememberedAskFirst().on ?? true;
-  const goPick = pick && permissionPick(pick, permissionShown ? askFirst : harness === 'claude_code' && remembered, ask.permission);
+     its line shows. A Claude Code agent's line offers none: its work item's
+     Mode sets its permission mode at the go. */
+  const goPick = pick && permissionPick(pick, permissionShown && askFirst, ask.permission);
+  const repositories = useStartCardRepositories({ item, ask, agent, onAwaitReopen });
   /* The checks every next-agent Start reads, for the picks and kind the
      card shows. Until the kind's row answers, the card shows no picks and
      Start stays off. */
   const start = useHostedStart({
     projectId: item.project_id, flowAgent, workKind: kind, repositories: ask.proposal?.repositories,
     agentFolder: ask.agent_folder ?? null, pick: goPick ?? DEFAULT_START_PICK, modelMeta, ready: live && goPick !== null,
-    startOff: settingsStop || switching, failureMessage: t('workItemPage.startCard.failed'), onStart: go,
+    startOff: settingsStop || switching || repositories.unread || repositories.blocksStart, failureMessage: t('workItemPage.startCard.failed'), onStart: go,
   });
   const shownPick = goPick && start.shownPick;
   const suggested = suggestion && rowPick && shownPick ? suggestionHolds(shownPick, rowPick, suggestion, levelsFor) : null;
@@ -241,14 +241,15 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
 
   /* The Start useHostedStart sends once the checks allow it: on the ask
      that reopened on the card's kind when the kind changed, else on this
-     one. "Plan decides" clears a kind the work item holds. */
+     one, once a change of repositories under way reopened it. "Plan
+     decides" clears a kind the work item holds. */
   async function go(chosen: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, _action: unknown,
     shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]): Promise<LaunchResult | null> {
-    let target = ask;
+    let target = await repositories.settled(signal);
     /* An ask already on the kind, as when another window saved it first,
        reopens for no save, so the go goes to it. */
-    if (kind !== item.work_kind && (ask.proposal?.work_kind ?? null) !== kind) {
-      const reopened = reopenedAsk({ ask, kind }, signal);
+    if (kind !== item.work_kind && (target.proposal?.work_kind ?? null) !== kind) {
+      const reopened = reopenedAsk({ ask: target, kind }, signal);
       /* After a failed patch nothing awaits the wait, so its end must not
          surface as an unhandled rejection. */
       void reopened.catch(() => undefined);
@@ -359,11 +360,15 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
         engineSupported={engine} disabled={start.busy} flexibleUltracode={start.flexibleUltracode} models={models} modelMeta={modelMeta}
         coordinatorTags={holds ?? undefined} />}
     </div>
+    {repositories.shown && <StartCardRepositories edits={repositories} suggestion={suggestion} disabled={start.busy} />}
     {/* Empty, and so drawn as nothing, while nothing warns or blocks Start. */}
     <div className="factory-wi-prepared__notes">
+      {repositories.blocksStart && <p role="note">{factory('worktree.refused.noRepository')}</p>}
+      {repositories.error && <p role="alert">{repositories.error}</p>}
       {autoClick && <p role="note">{factory('launch.refusals.go_auto_skips_asks')}</p>}
       {permission && permissionShown && <PermissionLine key={permission.kind === 'engine' ? 'engine' : permission.reading.harness} view={permission}
-        flowAgent={flowAgent} agent={agent} askFirst={askFirst} onAskFirst={keepAskFirst} disabled={start.busy} />}
+        flowAgent={flowAgent} agent={agent} workItemMode={workItemMode} model={goPick?.model} askFirst={askFirst} onAskFirst={keepAskFirst}
+        disabled={start.busy} />}
       <HostedStartNotes start={start} agent={agent} />
     </div>
   </section>;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
@@ -17,7 +17,8 @@ function inbox(data = fourGroups()): FactoryInbox {
   return {
     chips: [], setChips: vi.fn(), openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(), markRead: vi.fn(),
     entries, latest: entries, asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), pendingUpdates: 0, applyUpdates: vi.fn(), showItem: vi.fn(), showList: vi.fn(), showTab: vi.fn(),
-    moveItems: vi.fn(), clearMoves: vi.fn(),
+    pendingMoves: { moves: new Map(), stopping: new Set() }, moveItems: vi.fn(), clearMoves: vi.fn(),
+    windowAsks: { asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), error: false, snapshot: data, subscribeStoreMoved: vi.fn(() => () => {}), followPart: vi.fn(() => () => {}) },
     load: { snapshot: data, stale: false, failed: false, live: true, loading: false, syncedAt: null, retry: vi.fn() }, listSnapshot: data, listRestored: false,
     view: { kind: 'list', tab: 'open' }, releaseList: vi.fn(),
     holdHandlers: (list: string) => ({ onFocus: vi.fn(), onBlur: vi.fn(), onPointerEnter: vi.fn(), onPointerLeave: vi.fn(), 'data-factory-hold': list }),
@@ -421,6 +422,23 @@ describe('Factory work item list shortcuts', () => {
     expect(drop).not.toHaveBeenCalled();
     press('j');
     expect(row('A asks')).toHaveFocus();
+  });
+
+  it('gives the focus back to a row that left the list and came back, once the focus returns from outside the list', () => {
+    const view = render(list(inbox()));
+    fireEvent.click(row('B runs'));
+    const without = fourGroups();
+    without.work_items = without.work_items.filter(item => item.id !== workItemUuid(2));
+    /* A Close's move takes the row out at the click, and the confirm takes the focus. */
+    view.rerender(list(inbox(without)));
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    act(() => outside.focus());
+    /* The confirm puts the row back as it opens, and its Cancel gives the focus back to the list. */
+    view.rerender(list(inbox()));
+    act(() => document.querySelector<HTMLElement>('[data-work-item-list-focus]')!.focus());
+    expect(row('B runs')).toHaveFocus();
+    outside.remove();
   });
 
   it('lets the user pick the next row when the focused one disappears', () => {

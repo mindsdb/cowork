@@ -72,7 +72,10 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
   const isItem = route.kind === 'workItem';
   const item = isItem && inbox.latest.find(entry => entry.item.id === route.id);
   const load = inbox.load;
-  const itemOutcome = item ? 'ready' : load.failed ? 'error' : load.snapshot && !load.stale ? 'missing' : null;
+  /* A snapshot that left the dropped items out (followPart) can't say the
+     item is gone: the page asks for them, and the next read says. */
+  const itemOutcome = item ? 'ready' : load.failed ? 'error'
+    : load.snapshot && !load.stale && !load.snapshot.left_out.includes('dropped') ? 'missing' : null;
   useEffect(() => {
     if (isItem && itemOutcome) onOutcome(route, { outcome: itemOutcome });
   }, [isItem, itemOutcome, onOutcome, route]);
@@ -107,7 +110,7 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
         projectName={projectName} storeKey={storeKey} onOpenMemories={onOpenMemories} onBack={back}
         visible={visible && keysActive} connected={serverOnline && !load.stale && !load.failed} />;
     case 'agents':
-      return <FactoryAgentsView load={scopeLoad(load, projectScope)} storeKey={storeKey} serverOnline={serverOnline} projectName={projectName} onOpenAgent={onAgent}
+      return <FactoryAgentsView load={scopeLoad(load, projectScope)} pendingMoves={inbox.pendingMoves} storeKey={storeKey} serverOnline={serverOnline} projectName={projectName} onOpenAgent={onAgent}
         onOpenPage={onPage} onOpenArtifact={onOpenArtifact} onOpenWorkItem={onItem} models={models} onOpenCoordinator={onCoordinator} canOpenCoordinator={canOpenCoordinator} revealAgent={context.active && keysActive ? route.revealAgent : undefined}
         harnessFilter={route.harnessFilter} />;
     case 'coordinator':
@@ -132,7 +135,7 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
       </InboxEntriesProvider></WorkItemOpenerProvider>;
     case 'page':
       return route.id && <WorkItemOpenerProvider value={onItem}>
-        <FactoryLibraryTab pageId={route.id} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading}
+        <FactoryLibraryTab pageId={route.id} title={route.title} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading}
           fallbackHeading={route.fallbackHeading} sendId={route.sendId}
           active={visible && keysActive} focused={context.active && keysActive} requests={requests} serverOnline={serverOnline} onOpenPage={onPage} onList={onList}
           epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={reportPage} />

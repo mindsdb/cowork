@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { WORK_KIND_FIXED } from '../../../../shared/factory-contract';
-import { patchWorkItem, WorkItemPatchError } from '../workItems';
+import { patchWorkItem, WorkItemPatchError, type WorkItem } from '../workItems';
 import type { InboxWorkItem } from './inboxModel';
 import { workItem, workItemUuid } from './inboxFixtures';
 import { WorkItemKind } from './WorkItemKind';
@@ -89,7 +89,7 @@ describe("a work item's kind of work", () => {
   it('sends the picked kind to the work item', async () => {
     const user = userEvent.setup();
     const item = picked({ work_kind: 'feature' });
-    vi.mocked(patchWorkItem).mockResolvedValue({ ...item, work_kind: 'tests', work_kind_fixed: true });
+    vi.mocked(patchWorkItem).mockResolvedValue({ ...item, repositories: [], work_kind: 'tests', work_kind_fixed: true });
     render(<WorkItemKind item={item} />);
     await user.click(change());
     await user.click(await screen.findByRole('menuitemradio', { name: 'Tests' }));
@@ -109,7 +109,7 @@ describe("a work item's kind of work", () => {
 
   it('keeps Change focusable while a pick is sent, with every kind off', async () => {
     const user = userEvent.setup();
-    let answer!: (item: InboxWorkItem) => void;
+    let answer!: (item: WorkItem) => void;
     const item = picked({ work_kind: 'feature' });
     vi.mocked(patchWorkItem).mockReturnValue(new Promise(resolve => { answer = resolve; }));
     render(<WorkItemKind item={item} />);
@@ -120,7 +120,7 @@ describe("a work item's kind of work", () => {
     await user.click(change());
     expect((await screen.findAllByRole('menuitemradio')).every(row => row.getAttribute('aria-disabled') === 'true')).toBe(true);
     await user.keyboard('{Escape}');
-    answer({ ...item, work_kind: 'tests', work_kind_fixed: true });
+    answer({ ...item, repositories: [], work_kind: 'tests', work_kind_fixed: true });
     await vi.waitFor(() => expect(change()).not.toHaveAttribute('aria-disabled'));
     expect(patchWorkItem).toHaveBeenCalledOnce();
   });

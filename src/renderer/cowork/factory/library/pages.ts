@@ -1,5 +1,5 @@
 import { authFetch, BASE } from '../../api';
-import type { FlowAgent, TrayWriterContext } from '../../../../shared/factory-contract';
+import { FACTORY_LIBRARY_FOLDER_TREE_PATH, type FlowAgent, type TrayWriterContext } from '../../../../shared/factory-contract';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { pagePathKey, samePagePath, type RelativePageTarget } from './relativePage';
 
@@ -348,6 +348,70 @@ export interface PageList {
   watcher_stopped?: WatcherStopped | null;
 }
 
+/* A folder inside a level of the project's own Library folder, as the
+   Library list's folder group shows it folded (cowork-server's FolderNode,
+   cowork/factory/library_contracts.py): its name as the disk spells it, its
+   path from the Library folder's root, and how many of the group's pages it
+   holds at any depth, and how many of those are unread. */
+export interface FolderNode {
+  name: string;
+  path: string;
+  total: number;
+  unread: number;
+}
+
+/* One level of the project's own Library folder (cowork-server's
+   FolderLevel). The folder group holds the folder's listed Sources that
+   belong to no work item and wait for no reminder (isFolderTreePage).
+   `total` and `unread` count the level's pages at any depth, `folders` its
+   folders by name, and `pages` a part of its own files, unread first and
+   then the newest change first; `next` reads the part after it, and is null
+   after the last part. `folder_name` names the Library folder, and is null
+   for a project whose pages live in Cowork's data folder. `away` says the
+   folder isn't there, so each of its pages counts as missing. */
+export interface FolderLevel {
+  dir: string;
+  folder_name: string | null;
+  total: number;
+  unread: number;
+  away: boolean;
+  folders: FolderNode[];
+  pages: PageSummary[];
+  next: string | null;
+}
+
+/* Whether the Library list shows the page in the folder group, not in the
+   main list: a listed Source that the listing found in the project's own
+   Library folder, with no work item and no reminder. It mirrors the rule
+   cowork-server's list leaves out under `folder_tree=true`
+   (cowork/factory/library.py). An archived or a reminded one shows in
+   Archived or Reminders, as any page does. */
+export function isFolderTreePage(page: Pick<PageSummary, 'kind' | 'file_origin' | 'work_item_id' | 'remind_later' | 'trashed_at'>): boolean {
+  return page.kind === 'source' && page.file_origin === 'folder' && !page.work_item_id && !page.remind_later && !page.trashed_at;
+}
+
+/* The folder of the Library folder that holds a page at `path`: '' for a file
+   at the folder's root. */
+export function folderOfPath(path: string): string {
+  const end = path.lastIndexOf('/');
+  return end < 0 ? '' : path.slice(0, end);
+}
+
+/* One level of the project's own Library folder: `dir` is '' for its root.
+   `limit` caps the level's own files in the answer, and `after` reads the
+   part after the one whose `next` it is. */
+export async function readFolderLevel(
+  projectId: string, dir: string, part: { limit?: number; after?: string | null }, signal: AbortSignal,
+): Promise<FolderLevel> {
+  const params = new URLSearchParams({ project_id: projectId, dir });
+  if (part.limit !== undefined) params.set('limit', String(part.limit));
+  if (part.after) params.set('after', part.after);
+  const response = await read(FACTORY_LIBRARY_FOLDER_TREE_PATH.replace(/^\/api\/v1/, '') + '?' + params, signal);
+  if (!response.ok) throw await refusal(response);
+  const level = await response.json() as FolderLevel;
+  return { ...level, pages: level.pages.filter(page => page.project_id === projectId && pageGroup(page.kind)) };
+}
+
 async function readPageList(projectId: string, params: URLSearchParams, signal: AbortSignal): Promise<PageList> {
   const response = await read('/factory/library/pages?' + params, signal);
   if (!response.ok) throw await refusal(response);
@@ -402,18 +466,32 @@ export async function readRelativeLinkPage(
   if (named?.path === target.path) return named;
   async function readListedAt(pages: readonly PageSummary[]): Promise<PageDetail | null> {
     const id = pageIdAt(pages, target.path);
-    const page = !id ? null : id === named?.page_id ? named : await readPage(id, signal, projectId);
+    const page = !id ? null : id === named?.page_id ? named : await readListed(id);
     return page && samePagePath(page.path, target.path) ? page : null;
   }
+  /* A refused first read names the page the link found, so the caller can
+     open that page in a tab that says why (RefusedLinkPage). */
+  async function readListed(id: string): Promise<PageDetail | null> {
+    try {
+      return await readPage(id, signal, projectId);
+    } catch (error) {
+      throw firstReadRefusal(error) ? new RefusedLinkPage(id, error) : error;
+    }
+  }
+  /* The list leaves the folder group's pages out, so a link reads the one
+     page at its path (`path`), as the folder's volume compares names. */
   const page = (listed && await readListedAt(listed)) || await readListedAt((await readPageList(projectId,
-    new URLSearchParams({ project_id: projectId, include_reminded: 'true' }), signal)).pages);
+    new URLSearchParams({ project_id: projectId, include_reminded: 'true', path: target.path }), signal)).pages);
   return page ?? (named && samePagePath(named.path, target.path) ? named : null);
 }
 
-/* The project's listed pages and its archived pages, in one read. Only the
-   Library list asks for the archived pages. */
+/* The project's listed pages and its archived pages, in one read, without
+   the folder group's pages (isFolderTreePage), which readFolderLevel reads a
+   folder at a time. Only the Library list asks for the archived pages. */
 export async function listPagesWithTrash(projectId: string, signal: AbortSignal): Promise<PageList> {
-  return readPageList(projectId, new URLSearchParams({ project_id: projectId, include_trashed: 'true', include_reminded: 'true' }), signal);
+  return readPageList(projectId, new URLSearchParams({
+    project_id: projectId, include_trashed: 'true', include_reminded: 'true', folder_tree: 'true',
+  }), signal);
 }
 
 /* Reads the page and its head version's text, or null for a page the
@@ -545,14 +623,58 @@ export function refusedFileState(error: unknown): UnkeptFileState | null {
   return FILE_REFUSALS.get(error.code) ?? null;
 }
 
-/* Why the sidecar refused the first read of a page with no version yet
-   (head_version 0): a file state no version can keep, or `missing` for 409
-   `page_file_missing`, when no file is there. Null for any other failure. */
-export type FirstReadRefusal = UnkeptFileState | 'missing';
+/* The code of each refusal that the first read of a page with no version yet
+   (head_version 0) answers with a status of its own: a file Cowork won't keep
+   as version 1 (409), no file there (409 `page_file_missing`), a store
+   another process holds (503), and a disk without room (507). Mirrors the
+   sidecar's FirstReadRefusal (cowork-server, cowork/factory/contract.py). */
+export const FIRST_READ_REFUSALS = [
+  'page_file_unreadable', 'page_file_link', 'page_file_too_large', 'page_file_not_text', 'page_file_missing',
+  'store_busy', 'disk_full',
+] as const;
+export type FirstReadRefusal = (typeof FIRST_READ_REFUSALS)[number];
 
-export function firstReadRefusal(error: unknown): FirstReadRefusal | null {
+/* The file state a refused first read names: a file state no version can
+   keep, or `missing` for 409 `page_file_missing`, when no file is there. A
+   read of the same file gets the same refusal. A busy store or a full disk
+   names none, since a later read can succeed. */
+export type FirstReadFileState = UnkeptFileState | 'missing';
+
+/* A relative link's page whose first read the sidecar refused: the link
+   named a path, and this names the page the path led to, with the
+   sidecar's refusal as its cause. */
+export class RefusedLinkPage extends Error {
+  constructor(readonly pageId: string, cause: unknown) {
+    super(`The first read of ${pageId} was refused`, { cause });
+    this.name = 'RefusedLinkPage';
+  }
+}
+
+/* The file state the sidecar's refusal of a first read names, or null for
+   any other failure. */
+export function firstReadRefusal(error: unknown): FirstReadFileState | null {
+  if (error instanceof RefusedLinkPage) return firstReadRefusal(error.cause);
   if (error instanceof LibraryHttpError && error.status === 409 && error.code === 'page_file_missing') return 'missing';
   return refusedFileState(error);
+}
+
+/* The page a link's refused first read names: the relative link's page
+   (RefusedLinkPage), else the page an absolute link names; null when the
+   read wasn't refused. */
+export function refusedLinkPageId(error: unknown, linkedPageId: string | undefined): string | null {
+  if (!firstReadRefusal(error)) return null;
+  return error instanceof RefusedLinkPage ? error.pageId : linkedPageId ?? null;
+}
+
+/* Why a page's read failed: `notFound` for a page the sidecar doesn't hold,
+   `refused` for a first read it refused (firstReadRefusal), and `error` for
+   any other failure, which a Retry can fix. */
+export type ReadFailure = { kind: 'error' } | { kind: 'notFound' } | { kind: 'refused'; refusal: FirstReadFileState };
+
+/* The failure a page read's thrown error names. */
+export function readFailure(error: unknown): ReadFailure {
+  const refusal = firstReadRefusal(error);
+  return refusal ? { kind: 'refused', refusal } : { kind: 'error' };
 }
 
 /* Leaving the Library lets sent writes, a save among them, finish, so only

@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch, submitAnswer } from '../../api';
-import { resetRememberedAskFirstForTests } from '../start/rememberedAskFirst';
 import { ToastProvider } from '../../components/ui/Toast';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -72,17 +71,15 @@ beforeEach(() => {
   envAnswer = () => json({ events: [] });
   vi.mocked(authFetch).mockImplementation(async (url: RequestInfo | URL) => {
     const path = String(url);
-    if (path.endsWith('/factory/state')) return json(state, stateStatus);
+    if (path.split('?')[0].endsWith('/factory/state')) return json(state, stateStatus);
     if (path.endsWith('/security/events')) return envAnswer();
     return json({ detail: 'not_found' }, 404);
   });
 });
 afterEach(() => {
-  /* Unmount before the mocks reset: a component still mounted can start a read,
-     such as the remembered Ask first setting, and a reset authFetch answers it
-     with undefined. */
+  /* Unmount before the mocks reset: a component still mounted can start a
+     read, and a reset authFetch answers it with undefined. */
   cleanup();
-  resetRememberedAskFirstForTests();
   vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
 });
 
@@ -441,7 +438,7 @@ describe('the side bar', () => {
       state.open_asks = [build];
       vi.mocked(authFetch).mockImplementation(async (url) => {
         const path = String(url);
-        if (path.endsWith('/factory/state')) return json(state);
+        if (path.split('?')[0].endsWith('/factory/state')) return json(state);
         if (path.includes('/launch-opening?ask_id=offer')) return json({ ...savedGo, flow_agent: 'build', work_kind: 'feature' });
         return json({ detail: 'not_found' }, 404);
       });
@@ -506,7 +503,7 @@ describe('the side bar', () => {
 
   it('shares one snapshot and stream across the list and cards and releases them when Factory closes', async () => {
     const view = render(<Window inboxEnabled={false} />);
-    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state'));
+    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.split('?')[0].endsWith('/factory/state'));
     expect(reads()).toHaveLength(0);
     view.rerender(<Window storeKey="account-1" />);
     await openStream();
@@ -557,7 +554,7 @@ describe('the side bar', () => {
       if (url.endsWith(`/factory/work-items/${workItemUuid(1)}/done`) && init?.method === 'POST') {
         return json({ kind: 'transition', closed: false, dropped: false, needs_confirm: true, results: [],
           open_asks: [{ work_item_id: workItemUuid(1), ask_id: 'signoff', summary: 'Review the parser change.' }], running_agents: [],
-          uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'confirm-1', undo_token: null });
+          uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'confirm-1', undo_token: null, undo_until: null });
       }
       return original(url, init);
     });
@@ -618,7 +615,7 @@ describe('the side bar', () => {
     expect(await within(overview()).findByText('Description version 1')).toBeInTheDocument();
     expect(await within(overview()).findByRole('textbox', { name: 'Markdown' })).toBeInTheDocument();
 
-    const snapshotReads = () => fetch.mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
+    const snapshotReads = () => fetch.mock.calls.filter(([url]) => url.split('?')[0].endsWith('/factory/state')).length;
     const previousReads = snapshotReads();
     const noteReads = () => fetch.mock.calls.filter(([url]) => url.endsWith('/factory/library/pages/note-2')).length;
     const previousNoteReads = noteReads();
@@ -1171,7 +1168,7 @@ describe('the side bar', () => {
     expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();
     vi.mocked(authFetch).mockClear();
     await act(async () => { window.dispatchEvent(new Event('focus')); });
-    const snapshots = vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state'));
+    const snapshots = vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).split('?')[0].endsWith('/factory/state'));
     expect(snapshots).toHaveLength(1);
   });
 
@@ -1690,6 +1687,88 @@ describe('Work items and the work item page', () => {
     return all;
   }
 
+  /* The state sends dropped work items and repositories only on a read that
+     asks (followPart): Open asks for neither and counts no Dropped or All,
+     the Dropped pill asks for dropped items, and a work item's page for its
+     repositories. */
+  it('asks the state for dropped items on the Dropped pill and for repositories on a work item page, and for neither on Open', async () => {
+    state = withClosed();
+    serveLeanState();
+    render(<Window />);
+    await openStream();
+    const main = within(screen.getByRole('main'));
+    await waitFor(() => expect(main.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Open 4', 'Done 1', 'Dropped or combined', 'All']));
+    expect(asked().every(parts => parts === '')).toBe(true);
+    await userEvent.click(main.getByRole('tab', { name: /^Dropped/ }));
+    await waitFor(() => expect(main.getByRole('tab', { name: /^Dropped/ })).toHaveTextContent('Dropped or combined 1'));
+    expect(main.getByText('F dropped')).toBeVisible();
+    expect(asked().at(-1)).toBe('dropped');
+    await userEvent.click(main.getByRole('tab', { name: /^Open/ }));
+    const sidebar = screen.getByRole('navigation', { name: 'Test sidebar' });
+    await userEvent.click(await within(sidebar).findByRole('button', { name: /A asks/ }));
+    /* The page asks for the dropped items too, so a drop from elsewhere keeps it on its item. */
+    await waitFor(() => expect(asked().at(-1)).toBe('dropped+repositories'));
+  });
+
+  /* The pointer over Work items holds the list, and a read the Dropped pill
+     asks for still brings its rows into the held list (withReadParts). */
+  it('shows the dropped items a read brings while the pointer holds the list', async () => {
+    state = withClosed();
+    serveLeanState();
+    render(<Window />);
+    await openStream();
+    const main = within(screen.getByRole('main'));
+    await waitFor(() => expect(main.getAllByRole('tab').map(tab => tab.textContent)).toContain('Open 4'));
+    fireEvent.pointerEnter(screen.getByTestId('factory-work-items'));
+    await userEvent.click(main.getByRole('tab', { name: /^Dropped/ }));
+    expect(await main.findByText('F dropped')).toBeVisible();
+    expect(main.getByRole('tab', { name: /^Dropped/ })).toHaveTextContent('Dropped or combined 1');
+  });
+
+  /* Until the read with the dropped items lands, the Dropped pill shows it
+     loads: the lean list it holds has none of them. */
+  it('shows the Dropped pill loading, not empty, until the read with the dropped items lands', async () => {
+    state = withClosed();
+    serveLeanState();
+    const lean = vi.mocked(authFetch).getMockImplementation()!;
+    let land!: () => void;
+    const held = new Promise<void>(resolve => { land = resolve; });
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (new URL(String(url)).searchParams.getAll('include').includes('dropped')) await held;
+      return lean(url, init);
+    });
+    render(<Window />);
+    await openStream();
+    const main = within(screen.getByRole('main'));
+    await userEvent.click(await main.findByRole('tab', { name: /^Dropped/ }));
+    await waitFor(() => expect(asked().at(-1)).toBe('dropped'));
+    expect(main.queryByText(/^No work items in/)).toBeNull();
+    expect(main.getByLabelText(/loading/i)).toHaveAttribute('aria-busy', 'true');
+    land();
+    expect(await main.findByText('F dropped')).toBeVisible();
+  });
+
+  /* A drop the page didn't make, from another window or an agent, leaves the
+     page on its item, now dropped, instead of a blank "Loading" page. */
+  it('keeps a work item page on its item when a drop from elsewhere lands', async () => {
+    state = fourGroups();
+    serveLeanState();
+    render(<Window />);
+    await openStream();
+    const sidebar = screen.getByRole('navigation', { name: 'Test sidebar' });
+    await userEvent.click(await within(sidebar).findByRole('button', { name: /A asks/ }));
+    const main = within(screen.getByRole('main'));
+    await waitFor(() => expect(asked().at(-1)).toBe('dropped+repositories'));
+    const heading = await main.findByRole('heading', { name: 'A asks' });
+    const dropped = fourGroups();
+    dropped.work_items[0] = { ...dropped.work_items[0], state: 'dropped', closed_reason: 'dropped' };
+    dropped.as_of_seq = 41;
+    await frame(dropped, 'work_item.updated', { work_item_id: dropped.work_items[0].id });
+    await waitFor(() => expect(asked().length).toBeGreaterThan(1));
+    expect(main.queryByText(/Loading the Inbox/)).toBeNull();
+    expect(heading).toBeInTheDocument();
+  });
+
   it('opens on Open again when Inbox is clicked while another tab shows', async () => {
     state = withClosed();
     render(<Window />);
@@ -1821,7 +1900,7 @@ describe('Work items and the work item page', () => {
     const page = await openFirstItem();
     /* The Start box's open first start, with no go, is Start work's card while the coordinator prepares the work item. */
     expect(await page.findByRole('region', { name: 'Plan' })).toBeVisible();
-    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
+    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.split('?')[0].endsWith('/factory/state')).length;
     const prior = reads();
     const permission = commandAsk();
     await frame({ ...state, as_of_seq: 41, open_asks: [proposal, question, permission] }, 'ask.opened', permission);
@@ -1841,7 +1920,7 @@ describe('Work items and the work item page', () => {
     await openFirstItem();
     expect(Stream.instances).toHaveLength(1);
     view.rerender(<Window showInbox={false} />);
-    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
+    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.split('?')[0].endsWith('/factory/state')).length;
     const before = reads();
     await frame({ ...state, as_of_seq: 41, open_asks: [] }, 'ask.answered', {
       ask_id: 'ask-a', opened_seq: 37, answered_in: 'tab',
@@ -2407,6 +2486,44 @@ it('keeps a second Build’s name on its card while the first Build’s ask come
     view.unmount();
     Stream.instances = [];
   }
+});
+
+/* The state as the sidecar sends it on `include` (factory-state-include.md):
+   without `repositories` each work item's are null, and without `dropped` no
+   dropped work item is listed. */
+function serveLeanState() {
+  const prior = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, init) => {
+    const read = new URL(String(url));
+    if (!read.pathname.endsWith('/factory/state')) return prior(url, init);
+    const included = read.searchParams.getAll('include');
+    return json({ ...state, included,
+      work_items: state.work_items.filter(item => included.includes('dropped') || item.state !== 'dropped')
+        .map(item => ({ ...item, repositories: included.includes('repositories') ? item.repositories : null })) });
+  });
+}
+
+/* Each state read's parts, joined by "+". */
+function asked() {
+  return vi.mocked(authFetch).mock.calls.flatMap(([url]) => {
+    const read = new URL(String(url));
+    return read.pathname.endsWith('/factory/state') ? [read.searchParams.getAll('include').join('+')] : [];
+  });
+}
+
+/* The side bar marks a work item a repository's outside edit names, which
+   needs the repositories, so the Inbox asks for them while such an edit waits. */
+it('asks the state for repositories while a repository-scoped outside edit waits', async () => {
+  state = snapshot({ work_items: [workItem(1, { repositories: [{ resource_id: 'r1', repo: 'repo-a', base_branch: 'main', branch_created_at: null, tier_key: 'repo-a' }] })] });
+  serveLeanState();
+  render(<Window />);
+  await openStream();
+  expect(asked().every(parts => parts === '')).toBe(true);
+  const reads = asked().length;
+  await frame({ ...state, as_of_seq: 41, open_asks: [ask('mem1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 41,
+    memory_change: { scope: 'repository', repo: 'repo-a', slot: 'rules', external_version_id: '2', diff: '+rule', initial_snapshot: false } })] },
+  'ask.opened', { ask_id: 'mem1', opened_seq: 41 });
+  await waitFor(() => expect(asked().slice(reads)).toContain('repositories'));
 });
 
 it('projects one outside edit onto each open project item and closes every projection on the first answer', async () => {
@@ -3283,7 +3400,7 @@ describe('the side bar while Factory is signed out', () => {
     expect(sidebar().queryByText(/^Reconnecting/)).toBeNull();
     expect(sidebar().getByText(SIGNED_OUT)).toBeVisible();
 
-    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state')).length;
+    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).split('?')[0].endsWith('/factory/state')).length;
     const readsBefore = reads();
     await act(async () => { account.push('signed_in'); });
     await waitFor(() => expect(reads()).toBeGreaterThan(readsBefore));
@@ -3336,7 +3453,7 @@ describe('the side bar while Factory is signed out', () => {
     Object.assign(host, fakeFactoryAccount(state).host);
     const prior = vi.mocked(authFetch).getMockImplementation()!;
     vi.mocked(authFetch).mockImplementation(async (url, init) =>
-      String(url).endsWith('/factory/state') ? json({ detail }, 401) : prior(url, init));
+      String(url).split('?')[0].endsWith('/factory/state') ? json({ detail }, 401) : prior(url, init));
     render(<FactorySignInProvider signIn={vi.fn()}><Window /></FactorySignInProvider>);
     await waitFor(() => expect(host.getFactoryAccountState).toHaveBeenCalled());
     const alert = await sidebar().findByRole('alert');

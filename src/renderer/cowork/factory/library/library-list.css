@@ -152,3 +152,72 @@
 body[data-theme="dark"] .factory-library__groups > section:last-child .factory-library-row:last-child {
   border-bottom-color: var(--surface-2);
 }
+
+/* The folder group: the project's own Library folder, drawn as one list of
+   folders and pages. Each row sits one 16px step in for each folder it sits
+   inside (`--library-depth`), past the unread dot's slot, so a folder's caret
+   lines up with its pages' book icons. */
+.factory-library-tree .factory-row__line {
+  padding-left: calc(22px + var(--library-depth, 0) * 16px);
+}
+.factory-library-tree__caret {
+  flex: none;
+  color: var(--ink-3);
+  transition: transform 120ms ease;
+}
+.factory-library-tree__folder[data-open] .factory-library-tree__caret {
+  transform: rotate(90deg);
+}
+/* The folder's name opens and folds it from anywhere on its row. It sits at
+   the top of its line, or the line's baseline lifts it 1px above the caret. */
+.factory-library-tree__name {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: top;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.factory-library-tree__name::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.factory-library-tree__name:focus-visible {
+  outline: none;
+}
+.factory-library-tree__icon {
+  flex: none;
+  color: var(--ink-3);
+}
+.factory-library-tree__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-library-tree__count {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+/* The row that loads: an opened folder's first part, or a level's next part
+   as the list scrolls to it, in the muted ink, where the next row starts. */
+.factory-library-tree__more {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding-left: calc(22px + 24px + var(--library-depth, 0) * 16px);
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 13px;
+}
+body[data-theme="dark"] .factory-library-tree__more {
+  border-top-color: var(--surface-2);
+}

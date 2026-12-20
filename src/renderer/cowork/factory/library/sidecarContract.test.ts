@@ -14,15 +14,16 @@ import {
 } from './imageIntake';
 import { usePageImages } from './usePageImages';
 import { STATE_ANSWERS, WAITING_ASK_KINDS, type TrayRowAnswer } from './trayModel';
-import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
+import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_FOLDER_TREE_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_FOLDER_LEVEL_MAX, LIBRARY_FOLDER_LEVEL_PART, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
 import {
-  ANALYSIS_KINDS, applyPageAction, deleteArchivedPage, DELETABLE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_ORIGINS, PAGE_FILE_STATES,
-  PASTED_IMAGE_MEDIA_TYPES, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
+  ANALYSIS_KINDS, applyPageAction, deleteArchivedPage, DELETABLE_KINDS, FIRST_READ_REFUSALS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_ORIGINS,
+  PAGE_FILE_STATES, PASTED_IMAGE_MEDIA_TYPES, readFailure, readPage, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
   restoreVersion, savePageVersion, uploadPageImage, uploadProjectImage, type ArchivedPageDelete, type FileRestore, type PastedImage,
   type PageActor, type PageDetail, type ProjectImage,
   type PageFileState, type PageRestore,
   type PageAction, type PageActionRequest, type PageActionTarget, type PageActionResult, type PageReminder, type PageSave,
   type PageList, type PageSummary, type PageVersion, type PageVersionList, type PageWriteResult, type WatcherStopped, type WrittenVersion,
+  type FolderLevel, type FolderNode,
 } from './pages';
 import { saveFailure, type SaveFailure } from './usePageSave';
 import { openedAhead, type AskKind } from '../asks/types';
@@ -50,6 +51,11 @@ const WRITE_RESULT_FIELDS = {
 } satisfies Record<keyof PageWriteResult, true>;
 const ACTOR_FIELDS = { kind: true, id: true, name: true } satisfies Record<keyof PageActor, true>;
 const PAGE_LIST_FIELDS = { pages: true, watcher_stopped: true } satisfies Record<keyof PageList, true>;
+/* A level of the project's own Library folder, and a folder in it, as the folder group reads them. */
+const FOLDER_LEVEL_FIELDS = {
+  dir: true, folder_name: true, total: true, unread: true, away: true, folders: true, pages: true, next: true,
+} satisfies Record<keyof FolderLevel, true>;
+const FOLDER_NODE_FIELDS = { name: true, path: true, total: true, unread: true } satisfies Record<keyof FolderNode, true>;
 const WATCHER_STOP_FIELDS = { entries: true, largest_folder: true } satisfies Record<keyof WatcherStopped, true>;
 /* The list route's answer, the restore route's body and the save route's body. */
 const VERSION_LIST_FIELDS = { versions: true } satisfies Record<keyof PageVersionList, true>;
@@ -104,6 +110,16 @@ interface SidecarContract {
   action_receipt_retention_ms: number;
   page_list_item_fields: string[];
   page_list_fields: string[];
+  /* The folder group's level read: its path, part sizes, answer fields and
+     the query parameters its route and the list route take. */
+  folder_tree: {
+    source: Record<string, string | number>;
+    level_fields: string[];
+    node_fields: string[];
+    routes: [string, string][];
+    level_params: string[];
+    list_params: string[];
+  };
   watcher_stop_fields: string[];
   watcher_event_fields: string[];
   page_detail_fields: string[];
@@ -119,6 +135,9 @@ interface SidecarContract {
   /* What a write route answers when its Library call refuses with the code
      that keys it, or null when it answers nothing. */
   refusals: Record<string, SidecarRefusal | null>;
+  /* What the page route answers to each refusal of a first read, the
+     sidecar's FirstReadRefusal, which keys it. */
+  first_read_refusals: Record<string, SidecarRefusal | null>;
   /* The same for the save route, which answers each of its refusals with
      its own status, and for the version restore's refusals it shares. */
   save_refusals: Record<string, SidecarRefusal | null>;
@@ -220,6 +239,11 @@ def version_refusal(code):
 
 #: The details save_page_version raises a refusal with: a body over the limit names its size and the limit.
 SAVE_REFUSAL_DETAILS = {"too_large": {"size": 1, "limit": 1}}
+
+def first_read_refusal(code):
+    # The page route's answer, in a desktop launch, to a first read that its
+    # store refuses with code.
+    return answer(routes.read_library_page, "get_page", LibraryError(code))
 
 def save_refusal(code):
     return answer(
@@ -354,6 +378,22 @@ print(json.dumps({
     "deletable_kinds": sorted(contracts.DELETABLE_KINDS),
     "page_list_item_fields": sorted(contracts.PageListItem.model_fields),
     "page_list_fields": sorted(routes.PageList.model_fields),
+    "folder_tree": {
+        "source": {name: getattr(factory, name) for name in ("FACTORY_LIBRARY_FOLDER_TREE_PATH", "LIBRARY_FOLDER_LEVEL_PART", "LIBRARY_FOLDER_LEVEL_MAX")},
+        "level_fields": sorted(contracts.FolderLevel.model_fields),
+        "node_fields": sorted(contracts.FolderNode.model_fields),
+        "routes": sorted(
+            [method, "/api/v1/factory" + route.path]
+            for route in routes.folder_tree_router.routes if isinstance(route, APIRoute) for method in route.methods
+        ),
+        "level_params": sorted(
+            p.alias for route in routes.folder_tree_router.routes if isinstance(route, APIRoute) for p in route.dependant.query_params
+        ),
+        "list_params": sorted(
+            p.alias for route in routes.pages_router.routes if isinstance(route, APIRoute) and route.endpoint is routes.read_library_pages
+            for p in route.dependant.query_params
+        ),
+    },
     "watcher_stop_fields": sorted(routes.WatcherStopStatus.model_fields)
         if watcher_status == (routes.WatcherStopStatus | None) else None,
     "watcher_event_fields": sorted(LibraryWatcherStoppedData.model_fields),
@@ -380,6 +420,7 @@ print(json.dumps({
         "file_state_changed": refusal(routes.restore_library_page_file, "restore_page_file", "file_state_changed"),
         **{code: version_refusal(code) for code in ("page_file_unreadable", "page_file_not_text", "page_file_too_large", "page_file_link")},
     },
+    "first_read_refusals": {code: first_read_refusal(code) for code in typing.get_args(factory.FirstReadRefusal)},
     "save_refusals": {code: save_refusal(code) for code in typing.get_args(factory.SaveRefusal)},
     "restore_refusals": {code: version_refusal(code) for code in ("page_file_read_only", "disk_full", "store_busy")},
     "window_proof_refusal": window_proof_refusal(),
@@ -476,6 +517,14 @@ it.skipIf(!sidecar)('mirrors the paired sidecar\'s anchor limits, report.written
   expect(contract.deletable_kinds).toEqual([...DELETABLE_KINDS].sort());
   expect(contract.page_list_item_fields).toEqual(expect.arrayContaining(Object.keys(LIST_ITEM_FIELDS)));
   expect(contract.page_list_fields).toEqual(expect.arrayContaining(Object.keys(PAGE_LIST_FIELDS)));
+  expect(contract.folder_tree.source).toEqual({ FACTORY_LIBRARY_FOLDER_TREE_PATH, LIBRARY_FOLDER_LEVEL_PART, LIBRARY_FOLDER_LEVEL_MAX });
+  expect(contract.folder_tree.level_fields).toEqual(Object.keys(FOLDER_LEVEL_FIELDS).sort());
+  expect(contract.folder_tree.node_fields).toEqual(Object.keys(FOLDER_NODE_FIELDS).sort());
+  expect(contract.folder_tree.routes).toEqual([['GET', FACTORY_LIBRARY_FOLDER_TREE_PATH]]);
+  expect(contract.folder_tree.level_params).toEqual(['after', 'dir', 'limit', 'project_id']);
+  expect(contract.folder_tree.list_params).toEqual(expect.arrayContaining(['folder_tree', 'path']));
+  // The desktop binds the level read to the document store as a read.
+  expect(documentStoreRequest(FACTORY_LIBRARY_FOLDER_TREE_PATH, 'GET')).toBe('read');
   expect(contract.watcher_stop_fields).toEqual(Object.keys(WATCHER_STOP_FIELDS).sort());
   expect(contract.watcher_event_fields).toEqual([...Object.keys(WATCHER_STOP_FIELDS), 'project_id'].sort());
   expect(contract.page_detail_fields).toEqual(expect.arrayContaining([...Object.keys(LIST_ITEM_FIELDS), ...Object.keys(DETAIL_FIELDS)]));
@@ -771,6 +820,16 @@ it.skipIf(!sidecar)('reads each refusal the paired sidecar\'s project image rout
   for (const [code, outcome] of outcomes) {
     vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.project_image_refusals, code));
     await expect(storeProjectImage('pj_1', file)).resolves.toEqual(outcome);
+  }
+}, 30_000);
+
+it.skipIf(!sidecar)('mirrors the paired sidecar\'s first read refusals, and offers Retry only on a busy store or a full disk', async () => {
+  const contract = readContract();
+  expect(Object.keys(contract.first_read_refusals).sort()).toEqual([...FIRST_READ_REFUSALS].sort());
+  for (const code of FIRST_READ_REFUSALS) {
+    vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.first_read_refusals, code));
+    const failure = readFailure(await readPage('pg_1', new AbortController().signal).catch((error: unknown) => error));
+    expect([code, failure.kind]).toEqual([code, code === 'store_busy' || code === 'disk_full' ? 'error' : 'refused']);
   }
 }, 30_000);
 

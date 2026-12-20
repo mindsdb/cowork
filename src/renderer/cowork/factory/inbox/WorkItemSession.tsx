@@ -73,8 +73,12 @@ export interface WorkItemSessionProps {
   agent: InboxAgent | undefined;
   /* Which content the window shows. An agent with no terminal shows its chat in both. */
   view: SessionView;
-  /* The page is the visible, focused tab: keys and focus may go to the terminal. */
+  /* The page shows the window on a visible tab. */
   active: boolean;
+  /* The page's pane holds the user's focus, so the terminal takes focus as it
+     opens, sizes the agent's process and answers Cmd+F. In a split, the other
+     pane's view of the same agent does that. True when absent. */
+  focused?: boolean;
   load: WorkItemPageProps['load'];
   models: readonly ModelPickerSource[] | undefined;
   modelMeta?: StartCatalog['modelMeta'];
@@ -112,7 +116,7 @@ function SessionInfoLine({ agent, hosted, branch, models }: {
   </p>;
 }
 
-function SessionWindow({ item, agent, view, active, load, models, modelMeta, onOpenPage, inbox, onViewChange }: WorkItemSessionProps & { agent: InboxAgent }) {
+function SessionWindow({ item, agent, view, active, focused = true, load, models, modelMeta, onOpenPage, inbox, onViewChange }: WorkItemSessionProps & { agent: InboxAgent }) {
   const { t } = useTranslation('factory');
   const { t: translateInbox } = useTranslation('factoryInbox');
   const { t: translateAgents } = useTranslation('factoryAgents');
@@ -196,7 +200,7 @@ function SessionWindow({ item, agent, view, active, load, models, modelMeta, onO
   if (hostedHarness) {
     if (terminalKept && hosted) {
       terminal = <AgentTerminal key={`${recordsCleared ? 'cleared' : 'kept'}-${hosted.launchSeq}`} sessionId={sessionId} launchSeq={hosted.launchSeq}
-        focused={terminalShows} projectId={agent.project_id} running={hosted.running} findable={(hosted.harness ?? 'claude_code') === 'claude_code'}
+        focused={terminalShows && focused} projectId={agent.project_id} running={hosted.running} findable={(hosted.harness ?? 'claude_code') === 'claude_code'}
         readOnly={readOnly} keysOff={restarting !== null} />;
     } else if (registry === 'failed') {
       terminal = <Alert role="alert" variant="danger" className="m-3"

@@ -6,12 +6,12 @@ import {
 
 describe('the Factory open-ask count', () => {
   it('counts each open card once across work items and coordinators', () => {
-    const kinds = ['permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change', 'kept_ask',
-      'coordinator_replace', 'coordinator_restart'];
+    const kinds = ['permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'repository_add', 'work_item_change',
+      'kept_ask', 'coordinator_replace', 'coordinator_restart'];
     const asks = kinds.map(kind => ({ ask_id: kind, kind, state: 'open' }));
     const other = ['rule_proposal', 'memory_change', 'coordinator_start', 'unknown']
       .map(kind => ({ ask_id: kind, kind, state: 'open' }));
-    expect(countOpenFactoryAsks([...asks, ...asks, ...other, { ask_id: 'done', kind: 'question', state: 'answered' }], [])).toBe(10);
+    expect(countOpenFactoryAsks([...asks, ...asks, ...other, { ask_id: 'done', kind: 'question', state: 'answered' }], [])).toBe(11);
     expect(countOpenFactoryAsks([], [])).toBe(0);
   });
 
@@ -44,7 +44,8 @@ describe('the Factory open-ask count', () => {
 
 describe("a coordinator's request", () => {
   const sessions = [{ session_id: 'coord', work_item_id: null }, { session_id: 'build', work_item_id: 'w1' }];
-  const counted = ['permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change', 'coordinator_replace', 'coordinator_restart'];
+  const counted = ['permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'repository_add', 'work_item_change',
+    'coordinator_replace', 'coordinator_restart'];
   const request = (kind: string, fields: Partial<NotificationAsk> = {}) =>
     ({ ask_id: kind, kind, state: 'open', session_id: 'coord', work_item_id: null, ...fields });
 

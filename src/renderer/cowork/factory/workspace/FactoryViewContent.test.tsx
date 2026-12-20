@@ -70,7 +70,7 @@ it('hands a Library page step’s send to the page, so it opens with that thread
   const detail = { page_id: 'pg_one', project_id: 'auth', project_name: 'Auth', title: 'Login flake', work_item_id: null };
   const props = {
     route, context: { viewKey: 'page:pg_one', visible: true, active: true, back: vi.fn(), open: vi.fn(), pageOpen: 0 },
-    inbox: { latest: [], load: { snapshot: { epoch: 1 } } }, keysActive: true, storeKey: 'one', serverOnline: true,
+    inbox: { latest: [], load: { snapshot: { epoch: 1, left_out: [] } } }, keysActive: true, storeKey: 'one', serverOnline: true,
     requests: { pageSeed: () => detail, forgetSeed: vi.fn(), readingPositions: new Map() },
     projectName: () => undefined, onOutcome: vi.fn(),
   } as unknown as ComponentProps<typeof FactoryViewContent>;
@@ -170,6 +170,14 @@ describe("a work item's or a to-do's page with no item to show", () => {
     expect(retry).toHaveBeenCalledOnce();
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(back).toHaveBeenCalledOnce();
+  });
+
+  /* A lean read leaves dropped work items out, so the page waits for the
+     read that asks for them before it calls the item gone. */
+  it('waits on a work item a read that left out the dropped ones lacks, and calls it missing only once they come', () => {
+    const view = show({ snapshot: { ...snapshot(), left_out: ['dropped'] } });
+    expect(screen.getByRole('heading', { name: 'Loading the Inbox…' })).toBeVisible();
+    expect(view.onOutcome).not.toHaveBeenCalled();
   });
 
   it('keeps Retry and Back under the title of a work item the Inbox leaves out', () => {

@@ -24,6 +24,11 @@
     "changed": "Os resultados das verificações mudaram. Confira-os novamente.",
     "failure": "Não foi possível atualizar o item de trabalho. Verifique o estado atual e tente novamente.",
     "todoFailure": "Não foi possível atualizar o afazer. Verifique o estado atual e tente novamente.",
+    "alreadyDone": "Já está concluído.",
+    "alreadyDropped": "Já está descartado.",
+    "undoExpired": "Não é mais possível desfazer.",
+    "stale": "O item de trabalho mudou enquanto o Cowork salvava sua alteração. Tente novamente.",
+    "todoStale": "O afazer mudou enquanto o Cowork salvava sua alteração. Tente novamente.",
     "stopFailed": "Não foi possível parar {name}. Abra o agente para tentar novamente.",
     "closedRunning": "{count, plural, one {Fechado, # agente ainda em execução} other {Fechado, # agentes ainda em execução}}",
     "droppedRunning": "{count, plural, one {Descartado, # agente ainda em execução} other {Descartado, # agentes ainda em execução}}",
@@ -493,7 +498,7 @@
       "none": "Ainda não há etapas.",
       "done": "Concluída",
       "notStarted": "Não iniciada",
-      "waitsOnYou": "aguarda você",
+      "waitsOnYou": "Aguarda você",
       "waitsOnYouStep": "{step} · aguarda você",
       "current": "Em andamento"
     },
@@ -544,6 +549,7 @@
         "permission": "{agent} pede sua permissão",
         "reachesPeople": "{agent} pergunta antes de contatar pessoas",
         "draftPr": "{agent} pede para fazer push de {head} e abrir um PR em rascunho em {repo}",
+        "repositoryAdd": "{agent} pede para adicionar {name}",
         "sessionClose": "{agent} pede para encerrar",
         "other": "{agent} pergunta a você"
       }
@@ -606,7 +612,7 @@
       "pick": "Escolha uma nas Configurações do projeto"
     },
     "mode": {
-      "autoNote": "O Automático responde apenas ao que abrir daqui em diante, e só no MindsHub. Com seu próprio login ou sua própria chave, ele ainda espera por você. Ele só inicia o próximo agente se tanto a proposta quanto a linha do tipo de trabalho indicarem um ambiente do MindsHub. Se a linha estiver indisponível, vale a configuração padrão. Para agentes em execução no MindsHub, o modo automático ainda pode aprovar planos, dar o aval ao trabalho e responder a perguntas com uma opção sugerida."
+      "autoNote": "O Automático responde apenas ao que abrir daqui em diante, e só no MindsHub. Com seu próprio login ou sua própria chave, o que chega à caixa de entrada ainda espera por você. Com qualquer login, cada agente do Claude Code que iniciar daqui em diante roda no modo auto do Claude Code, que decide as solicitações que pode. Linear, GitHub e push ainda aguardam você. O Automático só inicia o próximo agente se tanto a proposta quanto a linha do tipo de trabalho indicarem um ambiente do MindsHub. Se a linha estiver indisponível, vale a configuração padrão. Para agentes em execução no MindsHub, o modo automático ainda pode aprovar planos, dar o aval ao trabalho e responder a perguntas com uma opção sugerida."
     },
     "startCard": {
       "kind": "Tipo",
@@ -614,7 +620,22 @@
       "failed": "Não foi possível iniciar o Planejamento. Tente de novo.",
       "kindChanged": "O tipo de trabalho mudou para {kind}, então nada foi iniciado. Confira as opções e clique em Iniciar trabalho.",
       "kindCleared": "O tipo de trabalho foi removido, então nada foi iniciado. Confira as opções e clique em Iniciar trabalho.",
-      "noReopen": "O cartão não reabriu no novo tipo de trabalho, então nada foi iniciado. Tente de novo."
+      "noReopen": "O cartão não reabriu no novo tipo de trabalho, então nada foi iniciado. Tente de novo.",
+      "repositories": {
+        "label": "Repositórios",
+        "chips": "Repositórios deste item de trabalho",
+        "remove": "Remover {name}",
+        "add": "Adicionar",
+        "others": "Os outros repositórios do projeto",
+        "search": "Buscar repositórios…",
+        "more": "{count, plural, one {+ # repositório a mais} other {+ # repositórios a mais}}",
+        "count": "{count} de {total}",
+        "picked": "{count} de {total} · escolhidos pela coordenação {from, select, ticket {com base no ticket} start_text {com base no seu texto de início} other {com base no contexto do projeto}}",
+        "mixed": "{count} de {total} · {picked} escolhidos pela coordenação {from, select, ticket {com base no ticket} start_text {com base no seu texto de início} other {com base no contexto do projeto}}, {yours} por você",
+        "fixed": "{agent} já está preparando as pastas destes repositórios, então eles não podem mudar agora.",
+        "failed": "O Cowork não conseguiu salvar os repositórios. Tente novamente.",
+        "noReopen": "O cartão não foi reaberto com os novos repositórios, então nada foi iniciado. Tente novamente."
+      }
     },
     "planLine": {
       "approved": "{agent} ainda não recebeu sua aprovação do plano.",

@@ -60,7 +60,7 @@ vi.mock('../../api', async (importOriginal) => ({
   ...(await importOriginal()),
   authFetch: vi.fn(async (url) => {
     const path = String(url);
-    if (path.endsWith('/factory/state')) return answer(spies.inboxState);
+    if (path.split('?')[0].endsWith('/factory/state')) return answer(spies.inboxState);
     if (path.endsWith('/security/events')) return answer({ events: [] });
     const coordinator = path.match(/\/factory\/coordinator\?project_id=([^&]+)/);
     if (coordinator) {
@@ -315,6 +315,9 @@ beforeEach(() => {
   });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+/* Whether `target` has the focus, itself or through the list row that holds it. */
+const holdsFocus = target => document.activeElement === target || document.activeElement === target.closest('[data-work-item-id]');
 
 describe('Factory on the switch', { timeout: 30_000 }, () => {
   it('restores the last Factory work item when the sidecar becomes available', async () => {
@@ -791,13 +794,14 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
           running_agents: [{ work_item_id: changed.id, session_id: 'a1', name: 'Build', harness: 'claude_code', launch_seq: 1, stop_capability: 'graceful' }],
           uncommitted_files: [], unpushed_branches: [], unavailable: [],
           confirmation_token: committed ? null : 'checked', undo_token: committed ? 'operation-undo' : null,
+          undo_until: committed ? new Date(Date.now() + 15_000).toISOString() : null,
         });
       }
       if (options?.method === 'POST' && (path.endsWith('/work-items/' + changed.id + '/reopen') || path.endsWith('/work-items/bulk/undo'))) {
         restoring = true;
         return answer({ results: [restored] });
       }
-      if (committed && path.endsWith('/factory/state')) return (restoring ? restoredRead : changedRead).then(answer);
+      if (committed && path.split('?')[0].endsWith('/factory/state')) return (restoring ? restoredRead : changedRead).then(answer);
       return normalRead(url, options);
     }, async () => {
       render(<App />);
@@ -892,18 +896,22 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       expect(pane.getByTitle('Set priority (P)')).toBeVisible();
       expect(pane.getByTitle('Set due date (D)')).toBeVisible();
       expect(pane.getByTitle('Rename (F2)')).toBeVisible();
-      async function checkLifecycleKeys(target) {
+      /* The key's click moves the item at once, and the confirm puts it back as
+         it opens, so a list draws the item's row anew: `targetOf` reads it
+         each time, and Cancel gives the focus back to the item's row. */
+      async function checkLifecycleKeys(targetOf) {
         for (const [key, action] of [['e', 'Close'], ['x', 'Drop']]) {
-          act(() => target.focus());
-          expect(fireEvent.keyDown(target, { key })).toBe(false);
+          act(() => targetOf().focus());
+          expect(fireEvent.keyDown(targetOf(), { key })).toBe(false);
           const dialog = await screen.findByRole('dialog', { name: action + ' Updated import?' });
           expect(within(dialog).getByText('Build is still running.')).toBeVisible();
           await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
           await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+          await waitFor(() => expect(holdsFocus(targetOf())).toBe(true));
         }
       }
-      const titleButton = within(renamed).getByRole('button');
-      await checkLifecycleKeys(titleButton);
+      await checkLifecycleKeys(() => within(pane.getByRole('heading', { name: 'Updated import' })).getByRole('button'));
+      const titleButton = within(pane.getByRole('heading', { name: 'Updated import' })).getByRole('button');
       // Z on the page opens Remind me later for this work item; S stays unbound.
       expect(fireEvent.keyDown(titleButton, { key: 'z' })).toBe(false);
       expect(await screen.findByRole('menu', { name: 'Remind me later' })).toBeVisible();
@@ -924,7 +932,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       expect(await screen.findByRole('menu', { name: 'Remind me later' })).toBeVisible();
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('menu', { name: 'Remind me later' })).toBeNull());
-      await checkLifecycleKeys(row);
+      await checkLifecycleKeys(() => list.getByRole('button', { name: 'Updated import' }));
       expect(lifecycleRequests).toEqual(['done', 'drop', 'done', 'drop'].map(action =>
         ['/api/v1/factory/work-items/' + itemId + '/' + action, { operation_id: expect.any(String) }]));
     });
@@ -948,7 +956,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
     const itemId = spies.inboxState.work_items[0].id;
     await authFetch.withImplementation(async (url, options) => {
       const path = new URL(url, 'http://localhost').pathname;
-      if (holdRead && path.endsWith('/factory/state')) {
+      if (holdRead && path.split('?')[0].endsWith('/factory/state')) {
         holdRead = false;
         const read = answer(spies.inboxState);
         return new Promise(resolve => { releaseRead = () => resolve(read); });
@@ -966,7 +974,8 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       render(<App />);
       fireEvent.click(await factorySwitch());
       fireEvent.click(inboxRow());
-      const row = await within(await screen.findByTestId('factory-work-items')).findByRole('button', { name: 'A asks' });
+      const list = within(await screen.findByTestId('factory-work-items'));
+      const row = await list.findByRole('button', { name: 'A asks' });
       await waitFor(() => expect(streams.length).toBeGreaterThan(0));
 
       for (const key of ['e', 'x']) {
@@ -989,12 +998,16 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       expect(lifecycleRequests).toEqual([]);
 
       await act(async () => { releaseRead(); });
+      /* Each key moves the item at once and the confirm puts it back as it
+         opens, so the list draws its row anew, and Cancel gives that row the focus. */
+      const rowOf = () => list.getByRole('button', { name: 'A asks' });
       for (const [key, action] of [['e', 'Close'], ['x', 'Drop']]) {
-        act(() => row.focus());
-        fireEvent.keyDown(row, { key });
+        act(() => rowOf().focus());
+        fireEvent.keyDown(rowOf(), { key });
         const dialog = await screen.findByRole('dialog', { name: action + ' A asks?' });
         await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await waitFor(() => expect(holdsFocus(rowOf())).toBe(true));
       }
       expect(lifecycleRequests).toEqual(['done', 'drop'].map(action => '/api/v1/factory/work-items/' + itemId + '/' + action));
     });
@@ -1214,7 +1227,7 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
     expect(await screen.findByRole('heading', { name: 'Start in other-id' })).toBeVisible();
   });
 
-  it('offers only runnable projects and opens the new agent as a step after its work item', async () => {
+  it('offers only runnable projects and opens the work item of the new agent on its Overview', async () => {
     spies.inboxState = fourGroups();
     const shared = { id: 'shared-id', shared: true, capabilities: { canRun: false } };
     spies.fetchProjects.mockResolvedValue([general, shared, other]);
@@ -1228,17 +1241,14 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
     expect(projects.map((project) => project.id)).toEqual(['general-id', 'other-id']);
     spies.hostedAgents = [launched];
     act(() => onStarted(workItemUuid(2), launched));
-    /* The new agent opens on its Chat, after its work item, so Back from it shows the work item's page. */
-    expect(await screen.findByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    /* The work item's page opens on its Overview, where the new session
+       shows beside the document, and Back from it shows the Start box. */
+    expect(await screen.findByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('heading', { name: 'Start in other-id' })).toBeNull();
-    expect(breadcrumb()).toHaveTextContent(/^B runs›/);
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Chat', 'Terminal', 'Messages', 'History']);
-    /* This sidecar serves no events route, so the Chat says it isn't on this build. */
-    expect(await screen.findByText('Chat: not on this build yet')).toBeVisible();
-    await user.click(screen.getByRole('tab', { name: 'Terminal' }));
-    expect(await screen.findByText('Terminal session-2')).toBeVisible();
-    await user.click(paneBack());
     expect(shownView('B runs')).toBeVisible();
+    expect(breadcrumb()).not.toHaveTextContent('›');
+    await user.click(paneBack());
+    expect(await screen.findByRole('heading', { name: 'Start in other-id' })).toBeVisible();
   });
 
   it('discards a receipt that comes back after the user moved on', async () => {
@@ -1333,7 +1343,7 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     expect(shownView('B runs')).toBeVisible();
   });
 
-  it.each(['Start work', 'a hosted agent'])('opens Keys from %s, and A focuses the oldest proposal on its work item', async (origin) => {
+  it.each(['Start work', "a started work item's Terminal"])('opens Keys from %s, and A focuses the oldest proposal on its work item', async (origin) => {
     spies.inboxState = withProposal();
     const user = userEvent.setup();
     render(<App />);
@@ -1341,7 +1351,7 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     await within(groups()).findByText('B runs');
     await user.click(startWork());
     await screen.findByRole('heading', { name: /Start in/ });
-    if (origin === 'a hosted agent') {
+    if (origin !== 'Start work') {
       spies.hostedAgents = [launched];
       act(() => spies.startBox.mock.lastCall[0].onStarted(workItemUuid(2), launched));
       const terminal = await screen.findByRole('tab', { name: 'Terminal' });
@@ -1598,11 +1608,6 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
 
 // ENG-4849's notification clicks open their target in Factory's Inbox, from any workspace.
 describe('a notification click', { timeout: 30_000 }, () => {
-  const launched = {
-    sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: workItemUuid(2),
-    cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
-    cwd: '/project', commit: null, running: true, exitCode: null,
-  };
   const withAsks = (...asks) => {
     const state = fourGroups();
     state.open_asks = [...state.open_asks, ...asks];
@@ -1640,12 +1645,12 @@ describe('a notification click', { timeout: 30_000 }, () => {
     );
     render(<App />);
     fireEvent.click(await factorySwitch());
-    fireEvent.click(within(factoryNav()).getByRole('button', { name: /^Start work/ }));
-    await screen.findByRole('heading', { name: /Start in/ });
-    spies.hostedAgents = [launched];
-    act(() => spies.startBox.mock.lastCall[0].onStarted(workItemUuid(2), launched));
-    expect(await screen.findByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'false');
+    /* A Claude Code agent's ask opens that agent on its Terminal as one step, with the card above. */
+    act(() => spies.openNotification({ kind: 'agent', workItemId: workItemUuid(2), sessionId: 'b1', askId: 'permission', openedSeq: 39 }));
+    expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'false');
+    expect(breadcrumb()).toHaveTextContent(/^B runs›/);
 
     act(() => spies.openNotification({ kind: 'work-item', workItemId: workItemUuid(2), askId: 'proposal', openedSeq: 38 }));
 
@@ -1657,12 +1662,6 @@ describe('a notification click', { timeout: 30_000 }, () => {
     const answers = within(await screen.findByRole('dialog', { name: 'What Build asks' }));
     expect(await answers.findByRole('heading', { name: 'Review this change' })).toBeVisible();
     expect(screen.getAllByRole('heading', { name: 'Review this change' })).toHaveLength(1);
-    /* A Claude Code agent's ask opens that agent on its Terminal as one step, with the card above. */
-    act(() => spies.openNotification({ kind: 'agent', workItemId: workItemUuid(2), sessionId: 'b1', askId: 'permission', openedSeq: 39 }));
-    expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();
-    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'false');
-    expect(breadcrumb()).toHaveTextContent(/^B runs›/);
   });
 
   it('opens Work items from the folded side bar, and unfolds it only for Needs you', async () => {
@@ -1767,7 +1766,7 @@ describe('the Factory connection', () => {
     let finishRead;
     const freshRead = new Promise(resolve => { finishRead = resolve; });
     await authFetch.withImplementation((url, ...args) =>
-      String(url).endsWith('/factory/state') ? freshRead.then(answer) : normalRead(url, ...args), async () => {
+      String(url).split('?')[0].endsWith('/factory/state') ? freshRead.then(answer) : normalRead(url, ...args), async () => {
       await act(async () => { streams[1].onopen(); });
       expect(footerNotice).toBeVisible();
       expect(listNotice).toBeVisible();
@@ -1826,7 +1825,7 @@ describe('the Factory connection', () => {
       expect(sidebar.getByText('Signed out of Cowork. Sign in to see your work items.')).toBeVisible();
 
       /* Signing in reads again at once, and a later drop says Reconnecting as before. */
-      const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state')).length;
+      const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).split('?')[0].endsWith('/factory/state')).length;
       const readsBefore = reads();
       await act(async () => { account.push('signed_in'); });
       await waitFor(() => expect(reads()).toBeGreaterThan(readsBefore));

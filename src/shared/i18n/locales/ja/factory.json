@@ -19,7 +19,7 @@
     "for": "対象",
     "allProjects": "すべてのプロジェクト",
     "editSkills": "スキルで編集",
-    "intro": "作業の種類ごとにスキルがあります。各行では、開始ボックスと同じメニューで「計画」の選択と、新しい作業項目の開始モードを設定します。",
+    "intro": "作業の種類ごとにスキルがあります。各行では、開始ボックスと同じメニューで「計画」の選択と、新しい作業項目の開始モードを設定します。ただし、プロジェクトの開始ボックスで選んだモードが引き継がれている場合は、そちらが優先されます。",
     "projectPriority": "このプロジェクトに設定した行が、全プロジェクト用の行より優先されます。",
     "enginePriority": "この行は、プロジェクトのコードモードの既定値より優先されます。",
     "kind": "種類",
@@ -273,7 +273,8 @@
       "updatePageNotFound": "このページはもうライブラリにありません。ページなしで開始するには、ページのアドレスを削除してください。",
       "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。アドレスを戻してから、「開始」をクリックしてください。",
       "notADraftTodo": "このToDoはすでに開始されたか閉じられています。",
-      "todoGone": "このToDoはもうありません。"
+      "todoGone": "このToDoはもうありません。",
+      "modeChanged": "このボックスに表示された後でプロジェクトのモードが変わったため、何も開始されませんでした。モードを確認してから、「開始」をクリックしてください。"
     },
     "prFixRefusals": {
       "pr_link_missing": "「自分のPRを修正」を使うには、自分のPRへのリンクを貼り付けてください。",
@@ -309,9 +310,10 @@
     "mode": {
       "menu": "この作業項目のモード",
       "pill": "モード：{mode}",
+      "foot": "選んだモードはこのプロジェクトで引き継がれます。",
       "notes": {
         "manual": "質問のたびにあなたの対応を待ちます。",
-        "auto": "MindsHub 上のエージェントの質問のうち、回答できるものに回答します。他の人に届くものはあなたの対応を待ちます。"
+        "auto": "Claude Code の auto モードが、判断できる質問を判断します。Linear、GitHub、push は引き続きあなたの対応を待ちます。"
       }
     }
   },
@@ -502,6 +504,7 @@
       "next_agent": "次のエージェント",
       "sign_off": "最終承認",
       "reaches_people": "他の人に届く操作",
+      "repository_add": "リポジトリ",
       "rule_proposal": "提案されたルール",
       "work_item_change": "作業項目の変更",
       "memory_change": "メモリの変更",
@@ -523,12 +526,18 @@
         "organization": "PR は作成されませんでした。GitHub の組織 {owner} がこのプロジェクトのGitHub接続を許可していません。{owner} のオーナーが GitHub で承認できます。{owner} がシングルサインオンを必須にしている場合は、ご自身で接続のトークンを {owner} 向けに承認することもできます。"
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent} が {name} の追加を求めています",
+      "asksNoAgent": "エージェントが {name} の追加を求めています",
+      "allow": "許可"
+    },
     "states": {
       "open": "未回答",
       "sent": "送信済み",
       "answered": "回答済み",
       "answeredByAuto": "Auto が回答済み",
       "allowed": "あなたが今回のみ許可",
+      "allowedByYou": "あなたが許可",
       "answered_in_tab": "エージェントは次の処理に進んだと報告しています",
       "answeredInChat": "エージェントのチャットで回答済み",
       "withdrawn": "取り下げ済み",
@@ -871,13 +880,12 @@
       "look": "新しいファイルを探す",
       "looking": "検索中…",
       "listed": "{count, plural, =0 {新しいファイルはありません。} other {新しいファイル#件を一覧に追加しました。}}",
-      "unlistedFiles": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした。UTF-8 テキストではない、{limit} MB を超えている、または Cowork が読み取れないファイルです。}}",
+      "unlistedFiles": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした。{limit} MB を超えている、Cowork が読み取れない、または Cowork がその名前を使えないファイルです。}}",
       "unlistedCount": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした：}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "{limit} MB を超えています",
-          "notUtf8": "UTF-8 テキストではありません",
           "unreadable": "Cowork が読み取れません",
           "name": "Cowork がこの名前を使えません"
         },
@@ -1373,6 +1381,7 @@
       "branch_missing": "Coworkはこの開始の前に作業項目のブランチを作成しませんでした",
       "port_name_reserved": "プロジェクトのポート名が、エージェントに必要な変数を置き換えてしまいます",
       "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました",
+      "work_item_mode_changed": "このカードの表示後に、作業項目のモードが変更されました",
       "own_login_changed": "実行環境が現在 MindsHub の外にあります。「開始」をクリックして起動してください",
       "sideload_unconfirmed": "スキルとCoworkのツールなしで開始されるところでしたが、この開始ではその理由が表示されていませんでした。「開始」をクリックすると警告が表示されます",
       "extra_folder_unavailable": "プロジェクトの追加フォルダーのいずれかが見つからないか、移動されたか、読み取れません"
@@ -1934,18 +1943,7 @@
     }
   },
   "permission": {
-    "claudeLine": "権限: {mode}（Claude Code の設定より）。",
-    "claudeLineUntilGo": "権限: プランを承認するまで {mode}（Claude Code の設定より）。",
-    "claudeBuiltin": "権限: Claude Code の組み込みのデフォルト（v2.1.283 以降は auto モード）。",
-    "claudeFallbackMode": "権限: {mode}。Claude Code の設定ファイルのどれも、Claude Code が適用するモードを設定していません。",
-    "claudeUnknownNotJson": "権限: 不明。{file} が有効な JSON ではありません。Claude Code はこのファイルをスキップするため、修正するまでエージェントは開始できません。",
-    "claudeUnknownBadShape": "権限: 不明。Claude Code の設定チェックで {file} が拒否されます。Claude Code はこのファイルをスキップするため、修正するまでエージェントは開始できません。",
-    "claudeUnknownUnreadable": "権限: 不明。Cowork が {file} を読み取れませんでした。Cowork が読み取れるようになるまで、エージェントは開始できません。",
     "claudeUnreadableRow": "Cowork が {file} を使用できなかったため、修正するまでエージェントは開始できません。",
-    "claudeFolderUnknown": "フォルダーの設定: 不明。{agent}がどのフォルダーで開始するかを Cowork が判断できません。",
-    "claudeSharedUnread": "フォルダーの設定: 不明。{agent}が開始するブランチの {file} を Cowork が読み取れませんでした。",
-    "notApplied": "このフォルダーの {file} は {mode} を設定していますが、Claude Code では適用されません。",
-    "outranksUserFile": "このフォルダーの {file} は {mode} を設定しており、{userFile} より優先されます。",
     "codexLine": "権限: {setting}（Codex の設定より）。",
     "codexDefaults": "権限: Codex のデフォルト。Codex の設定で権限キーが設定されていません。",
     "codexUnknown": "権限: 不明。Cowork が {file} を読み取れませんでした。",
@@ -1961,9 +1959,6 @@
     "engineReadOnly": "権限: {mode}。{agent}はコードを変更しません。",
     "recommended": "{agent}の推奨: {setting}。",
     "recommendedUntilGo": "{agent}の推奨: {setting}、プランを承認したら {after}。",
-    "autoNote": "Claude Code の auto 権限モードでは、確認する代わりに分類器が判断するため、このエージェントからの権限リクエストは受信トレイにほとんど、またはまったく表示されません。",
-    "dontAsk": "Claude Code が dontAsk モードのため、確認が必要な操作はすべて拒否されます。{agent}からの権限リクエストは受信トレイに届きません。",
-    "claudeSkipsAsks": "このエージェントは Claude Code の確認なしで実行されるため、受信トレイにリクエストは届きません。ただし、Linear と GitHub のツールと {push} は引き続き先に確認します。",
     "codexSkipsAsks": "このエージェントは Codex の確認なしで実行されるため、受信トレイにリクエストは届きません。ただし、Linear と GitHub のツールと {push} は引き続き先に確認します。",
     "codexSkipsAsksRefuses": "このエージェントは Codex の確認なしで実行されるため、受信トレイにリクエストは届きません。Codex は Linear と GitHub のツール、{push}、{gh} の書き込みを拒否します。",
     "codexSkipsAsksUnclear": "このエージェントは Codex の確認なしで実行されるため、受信トレイにリクエストは届きません。",
@@ -1977,21 +1972,15 @@
     "untrustedSystem": "Codex は {file} が設定している {setting} をサポートしなくなったため、これがあると起動しません。そのファイルより優先される {userFile} で {key} を設定してください。",
     "untrustedManaged": "Codex は {file} が設定している {setting} をサポートしなくなったため、これがあると起動しません。そのファイルを変更できるのは管理者だけです。",
     "askInInbox": "このエージェントは受信トレイで確認する",
-    "askInInboxClaude": "{agent}は Claude Code の default モードで起動するため、権限の確認は受信トレイに届きます。オフにするまで、新しい Claude Code エージェントもこの方法で起動します。Claude Code の設定は変わりません。",
-    "askOffClaude": "{agent}は Claude Code の設定にある {mode} モードで起動します。「このエージェントは受信トレイで確認する」を再びオンにするまで、新しい Claude Code エージェントもこの方法で起動します。",
-    "askOffClaudeBuiltin": "{agent}は Claude Code の組み込みの既定値（v2.1.283 以降は auto モード）で起動します。「このエージェントは受信トレイで確認する」を再びオンにするまで、新しい Claude Code エージェントもこの方法で起動します。",
-    "askSaveFailed": "Cowork はこの選択を新しいエージェント用に保存できませんでした。{agent}はこのカードの表示どおりに起動します。",
+    "askInInboxClaude": "{agent}は Claude Code の default モードで起動するため、権限の確認は受信トレイに届きます。",
+    "autoModeClaude": "{agent}は Claude Code の auto モードで起動し、判断できる権限の確認はこのモードが判断します。Linear、GitHub、push は引き続き受信トレイで確認します。",
     "askInInboxCodex": "このエージェントに限り、{agent}を先に確認する権限で実行します。Codex の設定は変更されません。",
     "askInInboxEngine": "このエージェントに限り、{agent}を「{mode}」で実行します。コードプロジェクトのモードは変更されません。",
     "copySetting": "設定をコピー",
     "copyFailed": "設定をコピーできませんでした。上の行を選択して、手動でコピーしてください。",
-    "pasteMode": "{file} の {permissions} オブジェクトで、{defaultMode} をこの値に設定してください。既存の値がある場合は置き換えます。",
-    "pasteAllowRules": "{file} の {permissions} オブジェクトにある {allow} リストの先頭、既存のルールより前に、これらの項目を追加してください。",
-    "pasteAllowList": "{file} の {permissions} オブジェクトで、{allow} をこのリストに設定してください。",
     "pasteConfig": "これを {file} の先頭に貼り付けると、すべてのエージェントのデフォルトになります。",
     "pasteConfigReplace": "{file} の {keys} をこれらの行に置き換えてください。",
-    "pasteRules": "これを {file} に貼り付けると、Codex はこれらの Git コマンドの前に確認しなくなります。",
-    "runConfig": "Claude Code でこれを実行すると、デフォルトのモードだけを設定できます。"
+    "pasteRules": "これを {file} に貼り付けると、Codex はこれらの Git コマンドの前に確認しなくなります。"
   },
   "coordinatorPage": {
     "views": "コーディネーターの表示",

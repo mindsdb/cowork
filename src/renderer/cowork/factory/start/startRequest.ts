@@ -1,13 +1,19 @@
 import { authFetch } from '../../api';
 import { factoryRouteUrl } from '../factoryRead';
 import {
-  FACTORY_ASSERTION_REQUIRED, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_START_PREFILL_PATH, FACTORY_WORK_ITEMS_PATH, NO_COORDINATOR, PR_FIX_REFUSALS, START_REFUSALS as UPDATE_PAGE_REFUSALS, TODO_NOTE_REFUSALS,
-  type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type PrFixRefusal, type StartHarness, type StartOwnPicks,
+  FACTORY_ASSERTION_REQUIRED, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_START_PREFILL_PATH, FACTORY_WORK_ITEMS_PATH, NO_COORDINATOR, PR_FIX_REFUSALS, START_MODE_CHANGED,
+  START_REFUSALS as UPDATE_PAGE_REFUSALS, TODO_NOTE_REFUSALS,
+  type FactoryStartAnswer, type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type PrFixRefusal, type StartHarness, type StartOwnPicks,
   type StartPrefill, type StartRefusal as UpdatePageRefusal, type TodoNoteRefusal, type TodoRefusal, type WorkKind,
 } from '../../../../shared/factory-contract';
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody } from '../../lib/httpRefusal';
 import { validStartPrefill, type ResolvedStartPrefill } from './firstStart';
+import { showStartedRows } from './startedRows';
+import { parseStartedRows } from '../inbox/inboxModel';
+import { diagnostic } from '../../../../shared/diagnostics';
+
+const LOGGER = 'renderer.factory';
 
 const t = sharedTranslator('factory');
 
@@ -42,6 +48,15 @@ export class MindsHubCostRecordsPending extends StartCreateRefused {
    can't start. */
 export class NoCoordinatorRefused extends StartCreateRefused {
   constructor(project: string) { super(t('startBox.coordinator.missed', { project })); }
+}
+
+/* The sidecar refused a Start that sent the mode its Mode pill showed
+   (`shown_mode`), since the work item would start in another mode, as after a
+   pick in another Start box of the project (START_MODE_CHANGED). The sidecar
+   made nothing. The Start box reads the project's mode again, and the next
+   click sends the mode the pill shows then. */
+export class StartModeChanged extends StartCreateRefused {
+  constructor() { super(t('startBox.errors.modeChanged')); }
 }
 
 /* The sidecar refused a Fix my PR because of the pasted PR. The Start box
@@ -128,7 +143,7 @@ export async function readStartPrefill(projectId: string | null, kind: WorkKind 
    start the user tries again. */
 export type StartRefusal =
   | 'request_conflict' | 'sign_in' | 'reopen' | 'project_unavailable' | 'clone_required' | 'invalid_input'
-  | 'mindshub_cost_records_pending' | typeof NO_COORDINATOR | UpdatePageRefusal | TodoStartRefusal | PrFixRefusal;
+  | 'mindshub_cost_records_pending' | typeof NO_COORDINATOR | typeof START_MODE_CHANGED | UpdatePageRefusal | TodoStartRefusal | PrFixRefusal;
 
 export function startRefusal(status: number, text: string, todoStart = false): StartRefusal | null {
   const { code, message, body } = parseRefusalBody(text);
@@ -138,6 +153,7 @@ export function startRefusal(status: number, text: string, todoStart = false): S
   if (todoStart && status === 409 && noteRefusal) return noteRefusal;
   if (status === 409 && reason === 'mindshub_cost_records_pending') return reason;
   if (status === 409 && reason === NO_COORDINATOR) return NO_COORDINATOR;
+  if (status === 409 && reason === START_MODE_CHANGED) return START_MODE_CHANGED;
   const prRefusal = PR_FIX_REFUSALS.find(code => code === reason);
   if (status === 409 && prRefusal) return prRefusal;
   if (reason === 'start_request_conflict') return 'request_conflict';
@@ -154,6 +170,7 @@ export function startRefusal(status: number, text: string, todoStart = false): S
 const CREATE_REFUSALS: Record<StartRefusal, string> = {
   mindshub_cost_records_pending: 'mindsHubLaunch.costPending',
   no_coordinator: 'startBox.coordinator.missed',
+  mode_changed: 'startBox.errors.modeChanged',
   request_conflict: 'startBox.errors.existingItem',
   sign_in: 'startBox.errors.signIn',
   reopen: 'startBox.errors.reopen',
@@ -186,6 +203,7 @@ function createRefusal(status: number, text: string, project: string, todoStart:
   if (refusal === 'sign_in') return new StartSignInRequired();
   if (refusal === 'mindshub_cost_records_pending') return new MindsHubCostRecordsPending();
   if (refusal === NO_COORDINATOR) return new NoCoordinatorRefused(project);
+  if (refusal === START_MODE_CHANGED) return new StartModeChanged();
   if (!refusal) return new StartRequestError(t('startBox.createFailed'));
   if (refusal === 'request_conflict') return new StartRequestError(t(CREATE_REFUSALS[refusal]));
   const prRefusal = PR_FIX_REFUSALS.find(code => code === refusal);
@@ -199,9 +217,19 @@ export async function createStartWorkItem(body: FactoryStartRequest, signal: Abo
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
   });
   if (!response.ok) throw createRefusal(response.status, await response.text(), project, body.work_item_id !== undefined);
-  const result = await response.json().catch(() => null);
+  const result: Partial<FactoryStartAnswer> | null = await response.json().catch(() => null);
   if (!result || typeof result.id !== 'string' || !result.id
     || typeof result.proposal_ask_id !== 'string' || !result.proposal_ask_id
-    || !Number.isSafeInteger(result.last_seq) || result.last_seq < 0) throw new StartRequestError(t('startBox.createFailed'));
+    || typeof result.last_seq !== 'number' || !Number.isSafeInteger(result.last_seq) || result.last_seq < 0) throw new StartRequestError(t('startBox.createFailed'));
+  /* An older sidecar's answer brings no row, a sidecar that couldn't read the
+     row sends null, and a row this window can't read waits for the next read
+     of the state: the work item exists either way. */
+  if (result.started != null) {
+    try {
+      showStartedRows(parseStartedRows(result.started));
+    } catch (error) {
+      diagnostic(LOGGER, 'WARNING', 'factory_start_rows_unread', error);
+    }
+  }
   return { id: result.id, proposal_ask_id: result.proposal_ask_id, last_seq: result.last_seq };
 }

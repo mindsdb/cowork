@@ -5,19 +5,20 @@
  * progress line still changes in place.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
-import { HOSTED_HARNESSES, isOneOf } from '../../../../shared/factory-contract';
+import { HOSTED_HARNESSES, isOneOf, type FactoryStateInclude } from '../../../../shared/factory-contract';
 import {
   countOpenFactoryAsks, isCoordinatorRequest, remindedWorkItemIds, type FactoryNotificationTarget,
 } from '../../../../shared/factory-notifications';
 
 import type { FactoryAsk } from '../asks/types';
 import { useAutoAnswers, type AutoStarts } from '../asks/useAutoAnswers';
-import { useFactoryAsks, type LibraryWrites } from '../asks/useFactoryAsks';
+import { useFactoryAsks, useFollowPart, type LibraryWrites, type WindowAsks } from '../asks/useFactoryAsks';
 import { useFactorySignedOut } from '../account/useFactoryAccount';
 import type { WorkItemFrameCounter } from '../asks/workItemChanges';
 import type { WorkItem } from '../workItems';
 import {
-  agentPageAsks, buildEntries, countRequestUpdates, countUpdates, withLatestProgress, type InboxAgent, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
+  agentPageAsks, buildEntries, countRequestUpdates, heldStops, isOpenSlotChange, withReadParts, countUpdates, withLatestProgress, type InboxAgent, type InboxEntry, type InboxSnapshot,
+  type WorkItemsTab,
 } from './inboxModel';
 import { matchesNotificationOpening } from './NotificationAsk';
 import { useBelowFoldAsks } from './useBelowFoldAsks';
@@ -54,6 +55,10 @@ export interface InboxLoad {
      shows costs, until the returned release (useFactoryAsks). Absent on a
      fixture load. */
   followUsage?: () => () => void;
+  /* Makes each read ask for a part the state leaves out unless asked, such as
+     the work items' repositories, for a view that shows it (followPart in
+     useFactoryAsks). Absent on a fixture load. */
+  followPart?: (part: FactoryStateInclude) => () => void;
   /* How many frames named each work item, for a work item's page
      (useWorkItemFrameCounts). Absent on a fixture load. */
   workItemChanges?: WorkItemFrameCounter;
@@ -165,6 +170,9 @@ export interface FactoryInbox {
      (useAutoAnswers). Absent on a fixture inbox. */
   autoStarts?: AutoStarts;
   undoRuleSave: ReturnType<typeof useFactoryAsks>['undoRuleSave'];
+  /* The window's one asks store, for a view beside the Inbox that reads it,
+     such as the coordinator's chat. */
+  windowAsks: WindowAsks;
   /* The Work items list's filter chips. They belong to the store and reset
      when Cowork relaunches. */
   chips: FilterChip[];
@@ -198,6 +206,9 @@ export interface FactoryInbox {
      New at once, and the next snapshot confirms it. The workspace calls it on
      every open of the work item's page (useFactoryWindow). */
   markRead: (workItemId: string) => void;
+  /* The moves and Stops the window shows, for a view that builds its own
+     entries from `load.snapshot`, such as the Agents list (movedEntries). */
+  pendingMoves: PendingMoveView;
   /* Shows each work item in `moves` in its new state at once, in the side
      bar, every list and its page, until clearMoves drops the move
      (WorkItemLifecycleHost). The agent launches `stopping` names (stopKey)
@@ -225,10 +236,12 @@ function withReads(snapshot: InboxSnapshot, reads: ReadonlyMap<string, number>):
 /* The fields a Close, Drop, Mark done, Undo or Reopen that the window asked
    for gives a work item, as `_commit` in cowork-server's
    cowork/factory/work_item_lifecycle.py sets them: Close sets closed_reason
-   to "done", Drop to "dropped", and a reopen clears it. Of the item's own
-   fields, its state and its type decide its group (buildEntries), and no
-   move changes its type. */
-export type PendingMove = Pick<WorkItem, 'state' | 'closed_reason'>;
+   to "done", Drop sets it to "dropped" and keeps the open state the item
+   leaves in dropped_from, and a reopen clears both. updated_at is the
+   click's time, which a done or dropped row shows as its day. Of the item's
+   own fields, its state and its type decide its group (buildEntries), and
+   no move changes its type. */
+export type PendingMove = Required<Pick<WorkItem, 'state' | 'closed_reason' | 'dropped_from' | 'updated_at'>>;
 /* The pending moves by work item id. */
 export type PendingMoves = ReadonlyMap<string, PendingMove>;
 const NO_MOVES: PendingMoves = new Map();
@@ -239,17 +252,29 @@ export function withMoves(snapshot: InboxSnapshot, moves: PendingMoves): InboxSn
   return {
     ...snapshot, work_items: snapshot.work_items.map(item => {
       const move = moves.get(item.id);
-      return move ? { ...item, state: move.state, closed_reason: move.closed_reason } : item;
+      return move ? { ...item, ...move } : item;
     }),
   };
 }
 
 const NO_STOPS: ReadonlySet<string> = new Set();
 
-export interface PendingMoveLayer {
+/* The moves and Stops the window shows over the snapshot. */
+export interface PendingMoveView {
   moves: PendingMoves;
-  /* The agent launches whose Stop the window asked for (stopKey). */
+  /* The agent launches whose Stop the window asked for and that still hold
+     (heldStops), by stopKey. */
   stopping: ReadonlySet<string>;
+}
+
+/* The entries of `snapshot` with the window's moves and Stops laid over it,
+   as the side bar, every list, the work item's page and the Agents list show
+   them. */
+export function movedEntries(snapshot: InboxSnapshot, pending: PendingMoveView, now: number): InboxEntry[] {
+  return buildEntries(withMoves(snapshot, pending.moves), now, pending.stopping);
+}
+
+export interface PendingMoveLayer extends PendingMoveView {
   moveItems: FactoryInbox['moveItems'];
   clearMoves: FactoryInbox['clearMoves'];
 }
@@ -261,16 +286,24 @@ interface PendingLayer {
   stopping: ReadonlySet<string>;
 }
 
-/* The window's pending moves, kept for one store and epoch as the reads are:
-   a restore can bring a work item back in another state. A clear drops only
-   the very move it names, so a request that ends never drops the move of a
-   later request on the same work item. A Stop names one launch, so it stays
-   until the store or epoch changes: the stopped launch never runs again. */
-export function usePendingMoves(store: object, epoch: number | undefined): PendingMoveLayer {
+/* The window's pending moves over `snapshot`, the store's latest, kept for
+   one store and epoch as the reads are: a restore can bring a work item back
+   in another state. A clear drops only the very move it names, so a request
+   that ends never drops the move of a later request on the same work item.
+   A Stop names one launch, so it stays until the store or epoch changes, or
+   until the snapshot says it no longer holds (heldStops): a launch that
+   ended never runs again. */
+export function usePendingMoves(store: object, snapshot: InboxSnapshot | null): PendingMoveLayer {
+  const epoch = snapshot?.epoch;
   const [layer, setLayer] = useState<PendingLayer | null>(null);
   const current = layer?.store === store && layer.epoch === epoch ? layer : null;
   const moves = current?.moves ?? NO_MOVES;
-  const stopping = current?.stopping ?? NO_STOPS;
+  const asked = current?.stopping ?? NO_STOPS;
+  const stopping = useMemo(() => (snapshot && asked.size ? heldStops(snapshot, asked, moves) : asked),
+    [snapshot, moves, asked]);
+  /* A Stop that no longer holds goes for good, so a later close of its work
+     item counts its launch as running again unless that close stops it too. */
+  if (current && stopping !== asked) setLayer({ ...current, stopping });
   const moveItems = useCallback((next: PendingMoves, stops: readonly string[] = []) => {
     if (epoch === undefined || (!next.size && !stops.length)) return;
     setLayer(previous => {
@@ -319,16 +352,21 @@ function rowKeepsFocus(list: HTMLElement, target: EventTarget | null, relatedTar
 /** Mount once per window: the side bar's groups and the main area share it. */
 export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOptions): FactoryInbox {
   const {
-    asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, live, epoch,
-    workItemChanges,
+    asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, followPart, live, epoch,
+    workItemChanges, subscribeStoreMoved,
   } = useFactoryAsks(storeKey, { enabled, followInbox: true });
+  const windowAsks: WindowAsks = useMemo(() => ({ asks, answer, undoRuleSave, error, snapshot: latestSnapshot, subscribeStoreMoved, followPart }),
+    [asks, answer, undoRuleSave, error, latestSnapshot, subscribeStoreMoved, followPart]);
   const signedOut = useFactorySignedOut();
   /* The one Auto sender of the window, over the open asks the window holds. */
   const autoStarts = useAutoAnswers(asks, answer, live);
   /* The window's one asker for the agents the sidecar says to start again. */
   usePlanRestarts(latestSnapshot?.sessions ?? NO_AGENTS, live);
+  /* The side bar marks a work item that a repository's outside edit names,
+     so the store reads the repositories while such an edit waits. */
+  useFollowPart(followPart, 'repositories', asks.some(ask => isOpenSlotChange(ask) && ask.memory_change.scope === 'repository'));
   const load: InboxLoad = {
-    snapshot: latestSnapshot, loading, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, live, workItemChanges,
+    snapshot: latestSnapshot, loading, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, followPart, live, workItemChanges,
     failed: error && !latestSnapshot, stale: error && latestSnapshot !== null && !signedOut,
   };
   const latestRef = useRef(latestSnapshot);
@@ -346,6 +384,9 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   // Keep an active pointer or focus hold, using the restored store's rows.
   if (held && latestSnapshot && held.epoch !== latestSnapshot.epoch) {
     setHeldFor({ scope: holdScope, snapshot: latestSnapshot, restored: true });
+  } else if (heldFor && held && latestSnapshot && withReadParts(held, latestSnapshot) !== held) {
+    /* A part a view asked for since the hold (followPart) shows at once. */
+    setHeldFor({ ...heldFor, snapshot: withReadParts(held, latestSnapshot) });
   }
   const listRestored = held !== null && heldFor?.restored === true;
   const freeze = useCallback(() => {
@@ -358,13 +399,19 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   if (viewFor?.store === store && latestSnapshot && (viewFor.epoch !== epoch || staleOpening)) {
     // A deep link can arrive before the first read. On restore, reopen only
     // an item that still exists in this store.
+    let unsure = false;
     if (staleOpening) {
       view = OPEN_LIST;
     } else if (viewFor.epoch !== undefined && view.kind === 'item') {
       const selected = view.id;
-      if (!latestSnapshot.work_items.some(item => item.id === selected)) view = OPEN_LIST;
+      if (!latestSnapshot.work_items.some(item => item.id === selected)) {
+        /* A read that left the dropped items out can't say the item is gone,
+           so the check waits for the read the item's page asks for. */
+        if (latestSnapshot.left_out.includes('dropped')) unsure = true;
+        else view = OPEN_LIST;
+      }
     }
-    setViewFor({ store, epoch, view });
+    if (!unsure) setViewFor({ store, epoch, view });
   }
   const openRef = useRef(onOpen);
   useLayoutEffect(() => {
@@ -425,14 +472,15 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   const readsRef = useRef(reads);
   useLayoutEffect(() => { readsRef.current = reads; }, [reads]);
   /* The moves this window asked for, over the latest snapshot and the held one alike. */
-  const { moves, stopping, moveItems, clearMoves } = usePendingMoves(store, epoch);
+  const { moves, stopping, moveItems, clearMoves } = usePendingMoves(store, latestSnapshot);
+  const pendingMoves: PendingMoveView = useMemo(() => ({ moves, stopping }), [moves, stopping]);
   /* The time a reminder counts against: it moves when the nearest reminder comes due. */
   const [clock, setClock] = useState(() => Date.now());
-  const latest = useMemo(() => (latestSnapshot ? buildEntries(withMoves(withReads(latestSnapshot, reads), moves), clock, stopping) : []),
-    [latestSnapshot, reads, moves, stopping, clock]);
+  const latest = useMemo(() => (latestSnapshot ? movedEntries(withReads(latestSnapshot, reads), pendingMoves, clock) : []),
+    [latestSnapshot, reads, pendingMoves, clock]);
   const { newAskCount, markAsksSeen } = useBelowFoldAsks(storeKey, latestSnapshot?.epoch, latest);
-  const shown = useMemo(() => (held ? withLatestProgress(buildEntries(withMoves(withReads(held, reads), moves), clock, stopping), latest) : latest),
-    [held, reads, moves, stopping, clock, latest]);
+  const shown = useMemo(() => (held ? withLatestProgress(movedEntries(withReads(held, reads), pendingMoves, clock), latest) : latest),
+    [held, reads, pendingMoves, clock, latest]);
   const retryRef = useRef(retry);
   useLayoutEffect(() => { retryRef.current = retry; }, [retry]);
   /* A reminder that comes due brings its work item back into the side bar
@@ -542,7 +590,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   return {
     load, asks, answer, autoStarts, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest,
     listSnapshot: held ?? latestSnapshot, listRestored, pendingUpdates, applyUpdates, holdHandlers, releaseList, view, showList, showTab, showItem, markRead,
-    moveItems, clearMoves,
+    pendingMoves, moveItems, clearMoves, windowAsks,
   };
 }
 

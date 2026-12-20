@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult } from '../../../../shared/factory-launch';
 import { authFetch, fetchArtifactsStrict } from '../../api';
@@ -7,9 +8,9 @@ import type { ArtifactViewerArtifact } from '../../components/artifact';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { onOpenFactoryAgentPage } from '../agent/agentPage';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
-import type { AgentHarness, InboxAgent, InboxSnapshot, SessionCost } from '../inbox/inboxModel';
+import { stopKey, type AgentHarness, type InboxAgent, type InboxSnapshot, type SessionCost } from '../inbox/inboxModel';
 import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
-import { useFactoryInbox } from '../inbox/useFactoryInbox';
+import { useFactoryInbox, type PendingMoves } from '../inbox/useFactoryInbox';
 import type { AgentsPreferences } from './agentsModel';
 import { FactoryAgentsView, todayTotal } from './FactoryAgentsView';
 
@@ -120,7 +121,7 @@ beforeEach(() => {
   vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
   vi.mocked(authFetch).mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
-    if (path.endsWith('/factory/state')) return json(state, stateStatus);
+    if (path.split('?')[0].endsWith('/factory/state')) return json(state, stateStatus);
     if (path.endsWith('/factory/agents/preferences')) {
       if (init?.method === 'PATCH') {
         const patch = JSON.parse(String(init.body)) as Partial<AgentsPreferences>;
@@ -157,14 +158,17 @@ const onOpenWorkItem = vi.fn();
 const onOpenPage = vi.fn();
 const onOpenArtifact = vi.fn();
 
-function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models, serverOnline = true, harnessFilter, linked = false }: {
+function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models, serverOnline = true, harnessFilter, linked = false, moved }: {
   storeKey?: string; canOpenCoordinator?: (projectId: string) => boolean; revealAgent?: { id: string };
   models?: ModelPickerSource[]; serverOnline?: boolean; harnessFilter?: { harness: AgentHarness };
   /* Whether the host can show a work item's page, which makes each work item's title a link. */
   linked?: boolean;
+  /* Moves and Stops the window shows once the snapshot loads, as a Close's click lays them. */
+  moved?: { moves: PendingMoves; stops: readonly string[] };
 }) {
-  const { load } = useFactoryInbox({ enabled: true, storeKey, onOpen: () => {} });
-  return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline={serverOnline} onOpenCoordinator={onOpenCoordinator}
+  const { load, pendingMoves, moveItems } = useFactoryInbox({ enabled: true, storeKey, onOpen: () => {} });
+  useEffect(() => { if (moved) moveItems(moved.moves, moved.stops); }, [moveItems, moved]);
+  return <FactoryAgentsView load={load} pendingMoves={pendingMoves} storeKey={storeKey} serverOnline={serverOnline} onOpenCoordinator={onOpenCoordinator}
     onOpenPage={onOpenPage} onOpenArtifact={onOpenArtifact} onOpenWorkItem={linked ? onOpenWorkItem : undefined} canOpenCoordinator={canOpenCoordinator} revealAgent={revealAgent} projectName={id => (id === 'p1' ? 'general' : undefined)}
     models={models} harnessFilter={harnessFilter} />;
 }
@@ -198,6 +202,21 @@ const pill = (name: RegExp) => screen.getByRole('tab', { name });
 const displayOptions = () => screen.getByRole('button', { name: /^Display options/ });
 const filterBar = () => screen.getByRole('group', { name: 'Filters' });
 const clock = (at: string) => new Intl.DateTimeFormat('en', { timeStyle: 'short' }).format(Date.parse(at));
+
+/* The state as the sidecar sends it on `include`: without `dropped` no
+   dropped work item is listed. */
+function serveLeanState() {
+  const prior = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, init) => {
+    const read = new URL(String(url), 'http://localhost');
+    if (!read.pathname.endsWith('/factory/state')) return prior(url, init);
+    const included = read.searchParams.getAll('include');
+    return json({ ...state, included, work_items: state.work_items.filter(item => included.includes('dropped') || item.state !== 'dropped') });
+  });
+}
+
+/* Whether a state read asked for the dropped items. */
+const askedDropped = () => vi.mocked(authFetch).mock.calls.some(([url]) => new URL(String(url), 'http://localhost').searchParams.getAll('include').includes('dropped'));
 
 /* Renders the list and waits until its first group shows and the saved view can take a change. */
 async function loaded(firstGroup = 'Coordinator') {
@@ -247,7 +266,7 @@ describe('the Agents list', () => {
     const held = new Promise<void>(done => { answer = done; });
     const answerState = vi.mocked(authFetch).getMockImplementation()!;
     vi.mocked(authFetch).mockImplementation(async (url, init) => {
-      if (String(url).endsWith('/factory/state')) await held;
+      if (String(url).split('?')[0].endsWith('/factory/state')) await held;
       return answerState(url, init);
     });
     render(<Window />);
@@ -567,7 +586,7 @@ describe('the Agents list', () => {
     const held = new Promise<void>(done => { answer = done; });
     const answerState = vi.mocked(authFetch).getMockImplementation()!;
     vi.mocked(authFetch).mockImplementation(async (url, init) => {
-      if (String(url).endsWith('/factory/state')) await held;
+      if (String(url).split('?')[0].endsWith('/factory/state')) await held;
       return answerState(url, init);
     });
     render(<Window />);
@@ -715,6 +734,20 @@ describe("the Agents list's work item bars", () => {
     await userEvent.click(screen.getByRole('button', { name: 'Fix the flaky login test Needs you' }));
     expect(row('n1')).toBeNull();
     expect(onOpenWorkItem).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['with the Stop of each of its agents', ['n1', 'w2'], 'Done'],
+    ['while its agents keep running', [], 'In progress'],
+  ])('shows where a Close the snapshot doesn’t carry yet moved a work item, %s', async (_, stopped, words) => {
+    /* The work item names both its agents, so a running one keeps a closed work item under In progress. */
+    state.work_items[0] = { ...state.work_items[0], session_ids: ['n1', 'w2'] };
+    const launches = state.sessions.filter(row => stopped.includes(row.session_id));
+    const moved = { moves: new Map([[workItemUuid(1), { state: 'done', closed_reason: 'done', dropped_from: null, updated_at: minutesAgo(0) }]]) as PendingMoves,
+      stops: launches.map(row => stopKey(row.session_id, row.launch_seq)) };
+    render(<Window moved={moved} />);
+    expect(await screen.findByRole('list', { name: 'Fix the flaky login test, ' + words })).toBeVisible();
+    expect(names('Fix the flaky login test, ' + words)).toEqual(['n1', 'w2']);
   });
 
   it('draws no step marks for a work item that names no step', async () => {
@@ -1986,4 +2019,21 @@ describe("All's quiet rows", () => {
     expect(row('e1')).not.toHaveClass('factory-agents__row--quiet');
     expect(within(row('e1')).getByRole('button', { name: /Open Terminal/ })).toBeVisible();
   });
+});
+
+/* A lean read leaves a dropped work item out, so the list asks for the
+   dropped items while one of its agents names a work item the state lacks,
+   and asks for nothing while none does. */
+it('asks the state for the dropped items only while an agent names a work item the lean read left out', async () => {
+  serveLeanState();
+  const view = render(<Window />);
+  await screen.findByRole('list', { name: 'Coordinator' });
+  expect(askedDropped()).toBe(false);
+  view.unmount();
+  Stream.instances = [];
+  const named = board().sessions.find(agent => agent.work_item_id !== null)!;
+  state = { ...board(), work_items: board().work_items.map(item => (item.id === named.work_item_id
+    ? { ...item, state: 'dropped' as const, closed_reason: 'dropped' as const } : item)) };
+  render(<Window />);
+  await waitFor(() => expect(askedDropped()).toBe(true));
 });

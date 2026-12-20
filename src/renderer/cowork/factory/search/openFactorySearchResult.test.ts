@@ -39,7 +39,7 @@ describe('opening Factory search results in the workspace', () => {
     expect(result.current.route).toEqual({ kind: 'agent', id: agent.id });
     act(() => openFactorySearchResult(page, result.current.open));
     expect(result.current.layout.activePane).toBe(1);
-    expect(result.current.route).toEqual({ kind: 'page', id: page.id });
+    expect(result.current.route).toEqual({ kind: 'page', id: page.id, title: page.title });
   });
 
   it('uses the original ID for a combined item and opens a to-do in its own page', () => {

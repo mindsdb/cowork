@@ -6,11 +6,14 @@ import type { OpenLibraryTab } from './LibraryPage';
 import type { LibraryRequests } from './libraryRequests';
 import { LoadError } from './LoadError';
 import { FirstReadRefusedLine, MissingFileLine } from './PageFileLines';
-import { firstReadRefusal, readPage, type FirstReadRefusal, type PageDetail } from './pages';
+import { readFailure, readPage, type PageDetail, type ReadFailure } from './pages';
 import type { Report } from '../workspace/useRestoredPanes';
 
 interface Props {
   pageId: string;
+  /* The page's title as the open that showed it knew it, which the line
+     about a missing file names. Absent when the open knew only the id. */
+  title?: string;
   line?: number;
   heading?: string;
   fallbackHeading?: string;
@@ -64,7 +67,7 @@ export function FactoryLibraryTab(props: Props) {
     epoch={store.epoch} onListingEpoch={observeListingEpoch} onOutcome={report} />;
 }
 
-function PageVisit({ pageId, line, heading, fallbackHeading, sendId, navigation, readVisit, epoch, onListingEpoch, active = true, focused = active,
+function PageVisit({ pageId, title, line, heading, fallbackHeading, sendId, navigation, readVisit, epoch, onListingEpoch, active = true, focused = active,
   requests, serverOnline, onOpenPage, onList, onBack, onRemoved, onOutcome }: Props & { onListingEpoch: (epoch: number) => void }) {
   const { t } = useTranslation('factoryLibrary');
   const [seed] = useState(() => requests.pageSeed(navigation, pageId, epoch));
@@ -74,11 +77,10 @@ function PageVisit({ pageId, line, heading, fallbackHeading, sendId, navigation,
   const savedTop = useMemo(() => navigation && requests.readingPositions.get(navigation), [navigation, requests]);
   const [attempt, retry] = useReducer(n => n + 1, 0);
   const request = useMemo(() => ({ pageId, serverOnline, attempt }), [pageId, serverOnline, attempt]);
-  /* Why the read failed: `error`, `missing` for a page the sidecar doesn't
-     have, or why it refused the first read of a page with no version yet. */
-  const [failure, setFailure] = useState<{ request: typeof request; reason: 'error' | 'missing' | { refused: FirstReadRefusal } } | null>(null);
+  /* Why the read of this request failed. */
+  const [failure, setFailure] = useState<{ request: typeof request; reason: ReadFailure } | null>(null);
   const problem = failure?.request === request ? failure.reason : null;
-  const refusal = typeof problem === 'object' && problem !== null ? problem.refused : null;
+  const refusal = problem?.kind === 'refused' ? problem.refusal : null;
   /* A refused first read offers no Retry, since a read of the same file gets
      the same refusal, and the sidecar may publish no change once the file is
      fixed. Opening the page again reads it again. */
@@ -104,7 +106,7 @@ function PageVisit({ pageId, line, heading, fallbackHeading, sendId, navigation,
       if (controller.signal.aborted) return;
       if (!page) {
         setDetail(null);
-        setFailure({ request, reason: 'missing' });
+        setFailure({ request, reason: { kind: 'notFound' } });
         report.current({ outcome: 'missing' });
       } else {
         setDetail(page);
@@ -112,8 +114,7 @@ function PageVisit({ pageId, line, heading, fallbackHeading, sendId, navigation,
       }
     }).catch(cause => {
       if (controller.signal.aborted) return;
-      const refused = firstReadRefusal(cause);
-      setFailure({ request, reason: refused ? { refused } : 'error' });
+      setFailure({ request, reason: readFailure(cause) });
       report.current({ outcome: 'error' });
     });
     return () => controller.abort();
@@ -126,9 +127,9 @@ function PageVisit({ pageId, line, heading, fallbackHeading, sendId, navigation,
       onScrollPosition: navigation ? top => requests.readingPositions.set(navigation, top) : undefined,
       onList, onListingEpoch, onRemoved: onRemoved ?? onBack }} />;
   if (problem || !serverOnline) return <div>{refusal === 'missing'
-    ? <MissingFileLine title={heading ?? fallbackHeading ?? ''} restoreDisabled />
+    ? <MissingFileLine title={title ?? ''} />
     : refusal ? <FirstReadRefusedLine state={refusal} /> : <LoadError
-    message={problem === 'missing' ? t('reader.pageNotFound', { ns: 'factory' }) : undefined} retry={retry} />}<Button size="sm" variant="subtle" onClick={onBack}>
+    message={problem?.kind === 'notFound' ? t('reader.pageNotFound', { ns: 'factory' }) : undefined} retry={retry} />}<Button size="sm" variant="subtle" onClick={onBack}>
     {t('workspace.back', { ns: 'factory' })}</Button></div>;
   return <p role="status">{t('loading')}</p>;
 }
