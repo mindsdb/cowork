@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { ConfirmModal } from '../components/ConfirmModal';
 import { useTranslation } from '../../lib/i18n';
@@ -9,7 +9,11 @@ export function DeleteProjectModal({ open, onClose, onDelete }: { open: boolean;
   const { t } = useTranslation('code');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { if (open) setError(''); }, [open]);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) setError('');
+  }
 
   return (
     <ConfirmModal

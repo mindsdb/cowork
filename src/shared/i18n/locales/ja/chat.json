@@ -22,19 +22,22 @@
       "copyResponse": "回答をコピー",
       "agentFallback": "エージェント",
       "submittedData": "送信したデータ",
-      "plan": "計画"
+      "deckCopyPptx": "このプレゼンテーションの編集できる PowerPoint のコピーを作成して。",
+      "deckCopyGoogleSlides": "このプレゼンテーションの Google スライドのコピーを作成して。",
+      "plan": "計画",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} がこの返信を {model} に振り分けました",
+      "servedModelAlso": "ほかに使用: {models}"
     },
     "incomplete": {
-      "spendCeiling": "途中で停止しました：このタスクはトークン予算の上限に達しました。",
-      "roundCap": "途中で停止しました：このタスクはステップ数の上限に達しました。",
-      "handbackBudget": "途中で停止しました：タスクの完了前に自動継続の回数を使い切りました。",
-      "handbackVerifierFailure": "途中で停止しました：エージェントがタスクの完了を確認できませんでした。",
-      "handbackStuck": "途中で停止しました：エージェントがタスクの行き詰まりを判断しました。",
-      "retryExhausted": "途中で停止しました：タスクが繰り返し失敗しました。",
+      "spendCeiling": "このタスクのトークン上限で停止しました。「続けて」と返信すると、中断したところから再開します。",
+      "roundCap": "このタスクのステップ数の上限で停止しました。「続けて」と返信すると、中断したところから再開します。",
+      "timeLimit": "このタスクの時間制限で停止しました。「続けて」と返信すると、中断したところから再開します。",
+      "taskRefused": "アシスタントはこのタスクを拒否しました。",
+      "partialRefusal": "アシスタントはタスクの一部を完了し、残りを拒否しました。",
       "questionUnanswered": "途中で停止しました：質問への回答がありませんでした。",
-      "contentFilter": "途中で停止しました：モデルのコンテンツフィルターにより回答がブロックされました。",
-      "userStopped": "停止しました。",
-      "fallback": "完了前に停止しました。"
+      "contentFilter": "モデルの安全フィルターにより、この回答の一部がブロックされました。依頼の言い方を変えてお試しください。",
+      "userStopped": "停止しました。"
     },
     "figureFile": {
       "attachedFile": "添付ファイル",
@@ -288,7 +291,15 @@
       "makePage": "ページにする",
       "schedule": "スケジュールで実行する",
       "scheduled": "「{title}」をスケジュールしました",
-      "scheduledDone": "スケジュール済み ✓"
+      "scheduledDone": "スケジュール済み ✓",
+      "keepUpdated": "毎週月曜日に更新する",
+      "anotherTopic": "別のテーマで作る",
+      "forWhatISell": "自分の商品で同じことをする",
+      "forMyProduct": "自分の製品用に書く",
+      "withMyEmail": "自分のメールで同じことをする",
+      "saveDrafts": "メールに下書きとして保存",
+      "newLeads": "平日ごとに新しい候補を追加",
+      "followUpsWeekdays": "平日の毎朝チェックする"
     }
   },
   "composer": {
@@ -297,6 +308,7 @@
     "attachment": {
       "connector": "コネクタ",
       "image": "画像",
+      "imageRef": "画像 {n}",
       "file": "ファイル",
       "queued": "待機中",
       "remove": "添付ファイルを削除"
@@ -350,7 +362,8 @@
       "noConnectors": "コネクタはまだありません。{link}から追加できます。",
       "connectAppsAndData": "アプリとデータを接続",
       "enableConnector": "このチャットで{name}を有効にする",
-      "disableConnector": "このチャットで{name}を無効にする"
+      "disableConnector": "このチャットで{name}を無効にする",
+      "sharedWithYou": "共有されたもの"
     },
     "stop": "生成を停止",
     "send": "送信",
@@ -371,6 +384,7 @@
   },
   "askUser": {
     "announcement": "エージェントから質問があります",
+    "needsAnswer": "回答が必要",
     "hintCustom": "…または、下に回答を入力してください。",
     "hintSelectOnly": "上の選択肢から選んでください。入力した回答は受け付けられません。別の内容を入力するにはスキップしてください。",
     "skip": "スキップ",
@@ -606,6 +620,54 @@
         }
       }
     },
+    "reports": {
+      "pillLabel": "レポート",
+      "chipLabel": "レポート",
+      "placeholder": "何についてのレポートを作りますか？",
+      "summary": "リンクで共有でき、最新の状態に保てる回答、レポート、ダッシュボード。",
+      "samples": {
+        "0": "自動で更新されるレポート",
+        "1": "売上が落ちた理由を調べる",
+        "2": "部門ごとの月次KPIを追跡",
+        "3": "今月と先月の売上を比較",
+        "4": "フィルター付きのマーケティングダッシュボードを作成"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "自動で更新されるレポートを見てみましょう"
+        },
+        "analyze": {
+          "heading": "データから何がわかるか見てみましょう"
+        },
+        "dashboard": {
+          "heading": "1分でできるダッシュボードを見てみましょう"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "メール",
+      "chipLabel": "メール",
+      "placeholder": "誰に、何のために書きますか？",
+      "summary": "キャンペーン、最初のメール、フォローアップを、送信できる形で用意します。",
+      "samples": {
+        "0": "新しい見込み客を見つけて最初のメールを書く",
+        "1": "製品の発売を4通のメールで書く",
+        "2": "返信のないメールを見つける",
+        "3": "見込み客を調べて最初の連絡文を下書き",
+        "4": "優先順位付きのリード一覧を作る"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "次の顧客を見つける様子を見る"
+        },
+        "marketing": {
+          "heading": "メールキャンペーン一式ができあがる様子を見る"
+        },
+        "follow-ups": {
+          "heading": "フォローアップが必要なメールを見る"
+        }
+      }
+    },
     "website": {
       "pillLabel": "Webサイトを作成",
       "chipLabel": "Webサイト",
@@ -704,6 +766,8 @@
       "placeholder": "サンプルを選ぶか、自分のタスクを入力してください"
     },
     "samplePrompts": "プロンプトの例",
+    "startNew": "新しいタスクを始める",
+    "allActions": "すべてのアクション",
     "pillsAriaLabel": "タスクの種類",
     "own-work": {
       "chipLabel": "自分の仕事",
@@ -875,10 +939,16 @@
     "noMicrophone": "マイクが見つかりません。",
     "couldNotStart": "音声通話を開始できませんでした。",
     "endedReason": "通話が終了しました（{reason}）。",
+    "endedZdr": "データ保持ゼロが有効になったため、通話を終了しました。",
     "needsCredits": "音声モードを使うには、アカウントにクレジットを追加してください。",
     "needsCreditsMobile": "音声モードにはアカウントのクレジットが必要です。",
     "addCredits": "クレジットを追加",
-    "askAdmin": "組織の管理者に残高の追加を依頼してください。"
+    "askAdmin": "組織の管理者に残高の追加を依頼してください。",
+    "stop": "停止",
+    "stopListening": "聞き取りを止めて通話を終了",
+    "tapForUpdate": "タップすると進み具合を音声で伝えます",
+    "activityStep": "現在: {step}",
+    "activityRequest": "対応中: {request}"
   },
   "connectorDraft": {
     "notSaved": "コネクタのテンプレート · 未保存",

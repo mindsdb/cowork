@@ -1,0 +1,153 @@
+// The voice call's computer task (ENG-5770): one at a time, held here with
+// its narrator, so the operator's tools (operate_computer, call_contact), the
+// intent router and the call all reach the same TaskState.
+//
+// operate_computer starts the executor and answers at once ("Started: ..."):
+// the narrator says how it goes, and what the person says next goes through
+// the intent router. A new operate_computer while one runs takes its place.
+//
+// This app itself is never a target: "open Cowork", "go back to the app",
+// "show me what you did" bring its own window to the front (`showApp`, main's
+// show_cowork), never through the helper. When a task ends the window comes
+// to the front with the result, unless the task's point was to show the
+// person another app (open, show, start or join something there).
+
+import { compactState, createTaskState } from './taskState';
+import { runComputerTask } from './computerNav';
+import { isActive, routeIntent } from './intent';
+import { createNarrator } from './narrator';
+
+// What a person calls this app (main's computer-actions.ts isOwnApp knows the running app's own names too).
+const OWN_APP = /^(?:the\s+|this\s+)?(?:mindshub\s+)?(?:cowork|mindshub|minds\s+hub|anton|app)(?:\s+app)?$/i;
+/** Whether an app name is this app. */
+export const isOwnApp = (app) => OWN_APP.test(String(app || '').trim().replace(/\.app$/i, ''));
+// A goal that is only to see this app: "open Cowork", "go back to the app", "show me what you did".
+const ABOUT_THIS_APP = /^(?:(?:open|show|switch\s+to|go\s+(?:back\s+)?to|bring\s+(?:up|back)|focus)\s+(?:me\s+)?(?:the\s+|this\s+)?(?:mindshub\s+)?(?:cowork|mindshub|anton|app)(?:\s+app)?|show\s+me(?:\s+what\s+you\s+(?:did|found|made))?|go\s+back(?:\s+to\s+the\s+app)?)[.!]?$/i;
+// A goal whose point is another app on screen: when it is done, that app stays in front.
+const SHOWS_ANOTHER_APP = /^(?:open|show|start|join|call|go\s+to|switch\s+to|bring\s+up)\b/i;
+
+/** What a finished task did: its objective, app, how it ended and what it says about it. */
+export function taskResult(state) {
+  const outcome = state.note || (state.status === 'done' ? 'Done.' : '');
+  return {
+    objective: state.objective.text,
+    app: state.observation?.app || state.objective.app || '',
+    status: state.status,
+    outcome: outcome.slice(0, 500),
+    steps: state.steps.filter((s) => s.action !== 'none').length,
+    ...(state.items?.length ? { items: state.items } : {}),
+  };
+}
+
+/** A read's items for the answer card: one line each, who it is from and the gist. */
+export function itemLines(items) {
+  return (items || []).map((i) => [i.from, i.gist].filter(Boolean).join(': ')).filter(Boolean).join('\n');
+}
+
+/**
+ * `nav`, `decide`, `openApp`: as runComputerTask takes them. `tell(content,
+ * item)` hands GPT-Live instructions to the call's speech arbiter (the
+ * narrator's item: its priority, and when it is stale), `endCall()` hangs up. `askBefore()`: the "Ask before" switches
+ * now (computerAskPrefs.js). `onFinished(result)`: a task ended, with
+ * {objective, app, status, outcome}, for the call's operator history (so the
+ * server can remember what was done). `consult(body)`: POST /voice/consult
+ * for the stuck ladder ({unavailable: true} where the server has none);
+ * `record`: dev only.
+ */
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, record = null, log = null }) {
+  let task = null;
+  let narrator = null;
+  let unsubscribe = null;
+  const recent = [];
+  // When the person last answered a stuck task's question: the operator's
+  // hand-back of the same words must not start a new task over it.
+  let helpedAt = -Infinity;
+  const HELP_ANSWER_MS = 15_000;
+
+  const release = () => {
+    unsubscribe?.();
+    narrator?.stop();
+    unsubscribe = null;
+    narrator = null;
+  };
+
+  function start({ goal, app = '', inputs = {}, announced = '' }) {
+    const text = String(goal || '').trim();
+    if (!text) return 'Say what to do on the computer.';
+    if (task && isActive(task)) task.stop('Replaced by a new request.');
+    release();
+    const values = {};
+    Object.entries(inputs && typeof inputs === 'object' ? inputs : {}).forEach(([k, v]) => {
+      if (typeof v === 'string' || typeof v === 'number') values[k] = String(v);
+    });
+    const current = createTaskState({ text, inputs: values, app });
+    task = current;
+    narrator = createNarrator({ send: (content, item) => tell(content, item) });
+    const seen = narrator;
+    unsubscribe = current.subscribe((state, before) => {
+      if (before?.status === 'waiting_help' && state.status === 'running') helpedAt = Date.now();
+      seen.observe(state, before);
+    });
+    seen.observe(current.get(), null);
+    const say = (line) => seen.say(line, current.get());
+    void runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, say, announced, ...(askBefore ? { askBefore } : {}) })
+      .catch((err) => current.finish('failed', `It stopped on an error (${err?.message || err}).`))
+      .then(() => {
+        const end = current.get();
+        onFinished?.(taskResult(end), end.id);
+        // The result is in this app's window: in front, unless the task was to show another app.
+        if (task === current && !(end.status === 'done' && SHOWS_ANOTHER_APP.test(end.objective.text))) void showApp?.();
+      });
+    // Said in a few words: what it found or did comes when it ends, and nothing in between unless it is slow or needs them.
+    return `Started on the computer${app ? ` in ${app}` : ''}: ${text}. Say only "On it." or as few words, nothing about the steps or what you will look at; the result comes when it is done.`;
+  }
+
+  return {
+    /**
+     * operate_computer: a new task, or the person's help when it is stuck.
+     * It never answers a question that waits for the person's yes: only the
+     * pill or their own spoken yes, through the intent router, can.
+     * `confirmed` confirms nothing.
+     */
+    operate({ goal, app, inputs, announced = '' }) {
+      if (task?.get().status === 'waiting_confirm') return "That waits for the person's own yes or no, said out loud or on the pill; say nothing more.";
+      // Stuck and asking where to go: this is the answer, and the task goes on.
+      if (task?.get().status === 'waiting_help' && String(goal || '').trim()) {
+        task.setObjective({ text: `(The person's help: ${String(goal).trim()})`, append: true });
+        return 'Going on with that.';
+      }
+      if (task && isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return 'Already going on with what they said; say nothing more.';
+      if (showApp && (isOwnApp(app) || ABOUT_THIS_APP.test(String(goal || '').trim()))) return Promise.resolve(showApp()).then((said) => String(said || 'Cowork is in front.'));
+      return start({ goal, app, inputs, announced });
+    },
+    /** call_contact, kept for the operator's tool: the executor starts the call. */
+    callContact({ app = 'zoom', name, announced = '' }) {
+      const who = String(name || '').trim();
+      if (!who) return 'Say who to call.';
+      const appName = String(app || 'zoom').toLowerCase() === 'zoom' ? 'zoom.us' : String(app);
+      return this.operate({ goal: `start a Zoom video call with ${who}`, app: appName, inputs: { contact: who }, announced });
+    },
+    /** One final segment of what the person said: routed only while a task runs. */
+    heard(utterance) {
+      const said = String(utterance || '').trim();
+      if (!said) return Promise.resolve({ tool: null });
+      const before = recent.slice();
+      recent.push(said);
+      if (recent.length > 8) recent.shift();
+      if (!isActive(task)) return Promise.resolve({ tool: null });
+      return routeIntent({ utterance: said, recent: before, task }, { decide, endCall, log });
+    },
+    /** The running task, compact, for the operator's request (task_state), or null. */
+    state: () => (isActive(task) ? compactState(task.get()) : null),
+    current: () => task,
+    /** The person's stop (the menu bar, a takeover, the widget's Stop): the task ends, the call goes on. */
+    stop(note = 'Stopped by the person.') {
+      if (task && isActive(task)) task.stop(note);
+    },
+    /** The call ended: the task stops with it. */
+    end() {
+      if (task && isActive(task)) task.stop('The call ended.');
+      release();
+    },
+  };
+}

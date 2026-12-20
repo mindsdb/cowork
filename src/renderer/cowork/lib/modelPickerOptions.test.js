@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildModelPickerOptions, modelRouterDetail, modelRouterStatus, offeredModelId, offeredModels, withModelPickerFallback } from './modelPickerOptions';
+import { buildModelPickerOptions, modelRouterDetail, modelRouterModelId, modelRouterStatus, offeredModelId, offeredModels, sendableModelPick, shownModelPick, splitRouterOptions, withModelPickerFallback, zdrBlockedPick } from './modelPickerOptions';
 import { host } from '../../platform/host';
 import { MODEL_ROUTER_ID } from './modelCatalog';
 
@@ -158,6 +158,81 @@ describe('offeredModelId', () => {
   });
 });
 
+describe('sendableModelPick', () => {
+  const models = [{ id: 'gpt-5.6-luna', name: 'GPT 5.6 Luna' }, { id: 'opus-5-5', name: 'Opus 5.5' }];
+  // What a refetch of recommended-models holds once ZDR turns on: the refused model blocked for ZDR.
+  const zdrBlocked = { modelEnabled: { 'opus-5-5': false }, modelDisabledReasons: { 'opus-5-5': 'zdr_restricted' } };
+
+  it('sends a pinned model ZDR now blocks as Model Router, with or without a picker', () => {
+    expect(sendableModelPick('opus-5-5', { pickerMode: 'off', models, ...zdrBlocked })).toBe(MODEL_ROUTER_ID);
+    expect(sendableModelPick('opus-5-5', { pickerMode: 'open', models, ...zdrBlocked })).toBe(MODEL_ROUTER_ID);
+  });
+
+  it('keeps the pin until the refetch reports the block', () => {
+    expect(sendableModelPick('opus-5-5', { pickerMode: 'off', models })).toBe('opus-5-5');
+    expect(sendableModelPick('gpt-5.6-luna', { pickerMode: 'off', models, ...zdrBlocked })).toBe('gpt-5.6-luna');
+  });
+
+  it('leaves a model locked for another reason to its own card', () => {
+    const credits = { modelEnabled: { 'opus-5-5': false }, modelDisabledReasons: { 'opus-5-5': 'wallet_empty' } };
+    expect(sendableModelPick('opus-5-5', { pickerMode: 'off', models, ...credits })).toBe('opus-5-5');
+  });
+
+  it("follows the operator's picker otherwise, and keeps no model as none", () => {
+    expect(sendableModelPick('gone', { pickerMode: 'open', models })).toBe(MODEL_ROUTER_ID);
+    expect(sendableModelPick(null, { pickerMode: 'off', models, ...zdrBlocked })).toBeNull();
+  });
+});
+
+describe('shownModelPick', () => {
+  const zdrBlocked = { modelEnabled: { 'opus-5-5': false }, modelDisabledReasons: { 'opus-5-5': 'zdr_restricted' } };
+  const router = { id: MODEL_ROUTER_ID, name: 'Model Router' };
+  const opus = { id: 'opus-5-5', name: 'Opus 5.5' };
+
+  it('shows Model Router for a pick ZDR rules out, as the send does', () => {
+    expect(shownModelPick(opus, zdrBlocked, router)).toBe(router);
+    expect(sendableModelPick(opus.id, { pickerMode: 'off', ...zdrBlocked })).toBe(router.id);
+  });
+
+  it('shows the pick otherwise, including one locked for credits', () => {
+    expect(shownModelPick(opus, {}, router)).toBe(opus);
+    expect(shownModelPick(opus, { modelEnabled: { 'opus-5-5': false }, modelDisabledReasons: { 'opus-5-5': 'wallet_empty' } }, router)).toBe(opus);
+    expect(shownModelPick(router, zdrBlocked, router)).toBe(router);
+    expect(shownModelPick(null, zdrBlocked, router)).toBeNull();
+  });
+});
+
+describe('zdrBlockedPick', () => {
+  it('is a pick MindsHub lists as closed for ZDR', () => {
+    expect(zdrBlockedPick('opus-5-5', { modelEnabled: { 'opus-5-5': false }, modelDisabledReasons: { 'opus-5-5': 'zdr_restricted' } })).toBe(true);
+    expect(zdrBlockedPick('opus-5-5', { modelEnabled: { 'opus-5-5': true } })).toBe(false);
+    expect(zdrBlockedPick(null, {})).toBe(false);
+  });
+});
+
+describe('modelRouterModelId', () => {
+  const astra = { id: 'gpt-6-astra', name: 'GPT-6 Astra' };
+  const air = { id: 'mindshub_air', name: 'MindsHub Air' };
+  const models = [air, astra];
+  const meta = { planningProvider: 'minds-cloud', planningModel: astra.id };
+
+  it('is the planning model while it can run', () => {
+    expect(modelRouterModelId(models, { ...meta, modelEnabled: { [air.id]: true, [astra.id]: true } })).toBe(astra.id);
+    expect(modelRouterModelId(models, { ...meta, planningModel: `latest:${astra.id}` })).toBe(astra.id);
+  });
+
+  it('is the model that answers instead when the planning model is locked or not served', () => {
+    expect(modelRouterModelId(models, { ...meta, modelEnabled: { [astra.id]: false, [air.id]: true } })).toBe(air.id);
+    expect(modelRouterModelId(models, { ...meta, modelEnabled: { [air.id]: true } })).toBe(air.id);
+  });
+
+  it('is nothing when no model can run, or none is known yet', () => {
+    expect(modelRouterModelId(models, { ...meta, modelEnabled: { [astra.id]: false, [air.id]: false } })).toBeNull();
+    expect(modelRouterModelId([], meta)).toBeNull();
+    expect(modelRouterModelId(models, {})).toBeNull();
+  });
+});
+
 describe('modelRouterDetail', () => {
   const astra = { id: 'gpt-6-astra', name: 'GPT-6 Astra' };
   const air = { id: 'mindshub_air', name: 'MindsHub Air' };
@@ -221,6 +296,21 @@ describe('modelRouterDetail', () => {
     expect(modelRouterStatus(models, { ...meta, modelEnabled: { [astra.id]: false } }))
       .toEqual({ text: 'GPT-6 Astra · Needs credits', warning: true });
     expect(modelRouterStatus(models, { ...meta, modelEnabled: { [astra.id]: true } })?.warning).toBe(false);
+  });
+
+  it('never names a router model as the one that answers', () => {
+    const auto = { id: 'auto', name: 'Auto' };
+    const enabled = { [auto.id]: true, [astra.id]: false, [air.id]: true };
+    expect(modelRouterDetail([auto, ...models], {
+      planningModel: astra.id, modelEnabled: enabled, routerModels: [auto.id],
+    })).toBe('MindsHub Air · GPT-6 Astra needs credits');
+    // An older server sends no routerModels: auto on mindshub still counts.
+    expect(modelRouterDetail([auto, ...models], {
+      planningModel: astra.id, modelEnabled: enabled, modelProviders: { [auto.id]: 'mindshub' },
+    })).toBe('MindsHub Air · GPT-6 Astra needs credits');
+    expect(modelRouterDetail([auto, ...models], {
+      planningModel: astra.id, modelEnabled: { [auto.id]: true, [astra.id]: false }, routerModels: [auto.id],
+    })).toBe('GPT-6 Astra · Needs credits');
   });
 
   it('never names an image model as the one that answers', () => {
@@ -302,5 +392,44 @@ describe('modelRouterDetail on a stored pin MindsHub does not serve', () => {
     })).toBe('claude-opus-4-8');
     expect(modelRouterDetail(models, { ...minds, planningModel: 'claude-opus-4-8', modelEnabled: {} }))
       .toBe('claude-opus-4-8');
+  });
+});
+
+describe('buildModelPickerOptions with a router model', () => {
+  const models = [
+    { id: 'sonnet', name: 'Claude Sonnet 5' },
+    { id: 'mindshub_air', name: 'MindsHub Air' },
+    { id: 'auto', name: 'Auto' },
+  ];
+
+  it('lists auto first, with the MindsHub mark and a description', () => {
+    const options = buildModelPickerOptions(models, {
+      modelProviders: { sonnet: 'anthropic', auto: 'mindshub' },
+      routerModels: ['auto'],
+    });
+    expect(options.map((o) => o.value)).toEqual(['auto', 'sonnet', 'mindshub_air']);
+    expect(options[0]).toEqual({
+      value: 'auto',
+      label: 'Auto',
+      provider: 'mindshub',
+      maker: 'mindshub',
+      info: 'Picks the best model for each task',
+      description: 'Picks the best model for each task',
+    });
+    expect(options[1]).not.toHaveProperty('description');
+  });
+
+  it('treats auto on mindshub as a router when the server sends no routerModels', () => {
+    const options = buildModelPickerOptions(models, { modelProviders: { auto: 'mindshub' } });
+    expect(options[0]).toMatchObject({ value: 'auto', maker: 'mindshub' });
+  });
+});
+
+describe('splitRouterOptions', () => {
+  it('separates router rows from the rest, keeping order', () => {
+    const options = [{ value: 'auto' }, { value: 'sonnet' }, { value: 'air' }];
+    expect(splitRouterOptions(options, { routerModels: ['auto'] }))
+      .toEqual([[{ value: 'auto' }], [{ value: 'sonnet' }, { value: 'air' }]]);
+    expect(splitRouterOptions(options, {})).toEqual([[], options]);
   });
 });

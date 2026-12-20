@@ -50,7 +50,7 @@
 // sets the controls again when the page does not keep its own state. It never
 // touches the state above.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useInsertionEffect } from 'react';
 import { previewReportFrom } from './usePreviewFit';
 import { postPreviewSnapshot, postPreviewState } from './usePreviewView';
 import {
@@ -233,9 +233,13 @@ export async function saveInlineState(artifact, content, revisionId, path = INLI
  */
 export function useInlineArtifactState(iframeRef, artifact, { enabled, onSubmit }) {
   const onSubmitRef = useRef(onSubmit);
-  onSubmitRef.current = onSubmit;
+  useInsertionEffect(() => {
+    onSubmitRef.current = onSubmit;
+  });
   const artifactRef = useRef(artifact);
-  artifactRef.current = artifact;
+  useInsertionEffect(() => {
+    artifactRef.current = artifact;
+  });
   // The revision state.json is at, as last read or saved; null before.
   const revisionRef = useRef(null);
   // The latest state the page set and the server may not have yet.

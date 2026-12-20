@@ -23,7 +23,8 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId }));
 const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn() }));
 vi.mock('./lib/organizationTransition', () => transitionMock);
 
-import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, readBrowserApproveSteps } from './api';
+import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, voiceConsult, voiceConsultOutcome, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
+import { onZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { setOrgMode } from '../lib/orgMode';
 import { changeLocale } from '../lib/i18n';
@@ -1064,6 +1065,33 @@ describe('streamNewSession — harness pick', () => {
 
 });
 
+// ENG-5766: a request a voice call hands to Anton is marked, so the server
+// keeps the mark on the message and the chat leaves it out.
+describe('the responses body - voice origin', () => {
+  const closedStreamResponse = () => ({
+    ok: true,
+    status: 200,
+    body: { getReader: () => ({ read: async () => ({ done: true, value: undefined }) }) },
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it.each([
+    ['a new task', (opts) => streamNewSession('Book a hotel.', opts)],
+    ['a reply', (opts) => streamMessage('11111111-1111-4111-8111-111111111111', 'Book a hotel.', opts)],
+  ])('sends origin "voice" next to input for %s, and nothing for a typed one', async (_label, send) => {
+    const fetchMock = vi.fn(async () => closedStreamResponse());
+    vi.stubGlobal('fetch', fetchMock);
+    await new Promise((resolve) => { send({ origin: 'voice', onDone: resolve, onError: resolve }); });
+    await new Promise((resolve) => { send({ onDone: resolve, onError: resolve }); });
+    await new Promise((resolve) => { send({ origin: 'typed', onDone: resolve, onError: resolve }); });
+    const [voice, typed, other] = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body));
+    expect(voice.origin).toBe('voice');
+    expect(voice).toHaveProperty('input');
+    expect(typed).not.toHaveProperty('origin');
+    expect(other).not.toHaveProperty('origin');
+  });
+});
+
 // A dropped connection mid-stream must carry a code distinct from a stalled
 // tail or a reconnect failure, so chat_turn_failed can tell them apart
 // instead of bucketing every client-side drop as unknown.
@@ -1151,6 +1179,19 @@ describe('streamNewSession: a refusal before the stream', () => {
     expect(event.retry_at).toBe(at.toISOString());
     expect(event.retry_after).toBeGreaterThanOrEqual(Math.ceil((at.getTime() - after) / 1000));
     expect(event.retry_after).toBeLessThanOrEqual(Math.ceil((at.getTime() - before) / 1000));
+  });
+
+  it('tells the app once about a turn refused for ZDR, and not about other refusals (ENG-5272)', async () => {
+    const heard = vi.fn();
+    const stop = onZdrRefusal(heard);
+    vi.stubGlobal('fetch', refuse(403, { detail: { code: 'zdr_restricted', message: 'Not under zero data retention.' } }));
+    const { event } = await failure();
+    vi.stubGlobal('fetch', refuse(409, { detail: SECOND, code: 'turn_in_progress' }));
+    await failure();
+    stop();
+    expect(event.code).toBe('zdr_restricted');
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveBeenCalledWith(expect.objectContaining({ code: 'zdr_restricted' }));
   });
 
   it("keeps a second question's 409 and its sentence, with no wait to count down", async () => {
@@ -2085,6 +2126,26 @@ describe('fetchHubUsage', () => {
     expect(calls[0]).toMatch(/\/api\/v1\/hub\/usage\/$/);
     expect(calls[1]).toMatch(/\/api\/v1\/hub\/usage\/\?refresh=true$/);
   });
+
+  // ENG-2952: a read that never answers must fail, or the hook holds its last figure forever.
+  it('gives up on a stalled read and reports it unreachable', async () => {
+    vi.useFakeTimers();
+    try {
+      let signal;
+      vi.stubGlobal('fetch', vi.fn((url, opts) => {
+        signal = opts.signal;
+        return new Promise((_resolve, reject) => {
+          opts.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        });
+      }));
+      const pending = fetchHubUsage();
+      await vi.advanceTimersByTimeAsync(SHORT_REQUEST_TIMEOUT_MS);
+      expect(await pending).toEqual({ reachable: false });
+      expect(signal.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 // /artifacts/status is desktop-only (require_local_tenancy on the server), and
@@ -2427,6 +2488,19 @@ describe('SharePoint routes', () => {
 });
 
 describe('voiceOperate', () => {
+  it("tells the app about a ZDR refusal with the server's own sentence, marked as voice", async () => {
+    const heard = vi.fn();
+    const stop = onZdrRefusal(heard);
+    const neutral = "Voice calls aren't available right now.";
+    globalThis.fetch = vi.fn(async () => new Response(
+      JSON.stringify({ detail: { code: 'zdr_restricted', message: neutral } }),
+      { status: 403, headers: { 'Content-Type': 'application/json' } },
+    ));
+    await expect(voiceOperate([], 'Projects: general')).rejects.toMatchObject({ code: 'zdr_restricted' });
+    stop();
+    expect(heard).toHaveBeenCalledWith({ code: 'zdr_restricted', message: neutral, voice: true });
+  });
+
   it("sends the browser's time zone so dates count from the person's today", async () => {
     globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -2440,5 +2514,127 @@ describe('voiceOperate', () => {
       snapshot: 'Projects: general',
       timezone: zone,
     });
+  });
+
+  it('says how the server routed the round: a decided turn has calls and no words (ENG-5770)', async () => {
+    const decided = { content: '', tool_calls: [{ id: 'jev_1', name: 'hang_up', arguments: {} }] };
+    globalThis.fetch = vi.fn(async () => ({
+      ...jsonRes(decided),
+      headers: new Headers({ 'Content-Type': 'application/json', 'X-Operator-Route': 'decision', 'X-Operator-Model': 'jev-1.13.0' }),
+    }));
+    expect(await voiceOperate([{ role: 'user', content: 'That is all, bye.' }], 'Home')).toEqual({ ...decided, route: 'decision' });
+    globalThis.fetch = vi.fn(async () => ({ ...jsonRes({ content: 'Sure.', tool_calls: [] }), headers: new Headers({ 'Content-Type': 'application/json' }) }));
+    expect(await voiceOperate([{ role: 'user', content: 'Hi.' }], 'Home')).toEqual({ content: 'Sure.', tool_calls: [], route: '' });
+  });
+
+  it("lists this computer's actions only where the host offers them (ENG-5766)", async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
+    hostMock.computerCapabilities = () => ['open_app', 'call_contact'];
+    try {
+      await voiceOperate([{ role: 'user', content: 'Open Zoom.' }], 'Projects: general');
+    } finally {
+      delete hostMock.computerCapabilities;
+    }
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).capabilities).toEqual(['open_app', 'call_contact']);
+  });
+
+  it("carries the screen and Anton's work when given, and leaves them out when not", async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
+    await voiceOperate([{ role: 'user', content: "what's on my screen?" }], 'Home', undefined, undefined, { screen: { app: 'Notes' }, work: { task: 'Q3', status: 'idle' } });
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toMatchObject({ screen: { app: 'Notes' }, work: { task: 'Q3', status: 'idle' } });
+    await voiceOperate([{ role: 'user', content: 'hi' }], 'Home', undefined, undefined, { screen: null, work: null, installed_apps: [] });
+    const body = JSON.parse(globalThis.fetch.mock.calls[1][1].body);
+    expect(body).not.toHaveProperty('screen');
+    expect(body).not.toHaveProperty('work');
+    expect(body).not.toHaveProperty('installed_apps');
+    await voiceOperate([{ role: 'user', content: 'set an alarm' }], 'Home', undefined, undefined, { installed_apps: ['Clock', 'Notes'] });
+    expect(JSON.parse(globalThis.fetch.mock.calls[2][1].body).installed_apps).toEqual(['Clock', 'Notes']);
+  });
+
+  it('on web (no computer actions, no task) sends neither capabilities nor a task state, as before', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
+    hostMock.computerCapabilities = () => [];
+    try {
+      await voiceOperate([{ role: 'user', content: 'Open Zoom.' }], 'Projects: general', undefined, null);
+    } finally {
+      delete hostMock.computerCapabilities;
+    }
+    const body = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
+    expect(body).not.toHaveProperty('capabilities');
+    expect(body).not.toHaveProperty('task_state');
+  });
+
+});
+
+describe('decide (ENG-5770)', () => {
+  it('posts the tools and the state, and reads either call form', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({
+      tool_calls: [
+        { id: 'a', type: 'function', function: { name: 'click', arguments: '{"target":"c2"}' }, p: 0.91 },
+        { id: 'b', name: 'done', arguments: {}, p: 0.5 },
+        { id: 'c', function: { name: '', arguments: '{}' } },
+      ],
+      ms: 310, model: 'jev-latest', fast_path: false,
+    }));
+    const answer = await decide({ state: { objective: 'x' }, purpose: 'voice_step' });
+    const [url, init] = globalThis.fetch.mock.calls[0];
+    expect(String(url)).toMatch(/\/api\/v1\/decide$/);
+    // A named purpose: the server builds its tools, so none are sent.
+    expect(JSON.parse(init.body)).toEqual({ state: { objective: 'x' }, purpose: 'voice_step' });
+    // Other callers send their own tools (the objective rewrite).
+    const tools = [{ type: 'function', function: { name: 'set_objective', parameters: { type: 'object', properties: {} } } }];
+    await decide({ tools, state: { objective: 'x' }, purpose: 'objective_rewrite', threshold: 0 });
+    expect(JSON.parse(globalThis.fetch.mock.calls[1][1].body)).toEqual({ tools, state: { objective: 'x' }, purpose: 'objective_rewrite', threshold: 0 });
+    expect(answer.tool_calls).toEqual([
+      { id: 'a', name: 'click', arguments: { target: 'c2' }, p: 0.91 },
+      { id: 'b', name: 'done', arguments: {}, p: 0.5 },
+    ]);
+    expect(answer).toMatchObject({ ms: 310, model: 'jev-latest', fast_path: false });
+  });
+
+  it('reads no call as none', () => {
+    expect(toolCallsOf({ tool_calls: [], fast_path: true })).toEqual([]);
+    expect(toolCallsOf(null)).toEqual([]);
+    expect(toolCallsOf({ tool_calls: [{ name: 'x', arguments: 'not json' }] })).toEqual([{ id: '', name: 'x', arguments: {}, p: 0 }]);
+  });
+
+  it('voiceOperate sends the running computer task as task_state', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
+    await voiceOperate([{ role: 'user', content: 'how is it going' }], 's', undefined, { objective: 'x', status: 'running' });
+    const body = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
+    expect(body.task_state).toEqual({ objective: 'x', status: 'running' });
+    expect(body).not.toHaveProperty('call_context');
+  });
+});
+
+describe('operatorRound (ENG-5766)', () => {
+  const headers = (values) => ({ get: (name) => values[name] ?? null });
+  it('reads the model and the round time the server says', () => {
+    expect(operatorRound(headers({ 'X-Operator-Route': 'llm', 'X-Operator-Model': 'gpt-5-mini', 'X-Operator-Ms': '812' })))
+      .toEqual({ route: 'llm', model: 'gpt-5-mini', ms: 812 });
+    expect(operatorRound(headers({ 'X-Operator-Model': 'm' }))).toEqual({ route: '', model: 'm', ms: null });
+    expect(operatorRound(headers({ 'X-Operator-Route': 'end_call' }))).toEqual({ route: 'end_call', model: '', ms: null });
+  });
+  it('is null when the server says neither', () => {
+    expect(operatorRound(headers({}))).toBeNull();
+    expect(operatorRound(null)).toBeNull();
+  });
+});
+
+describe('voiceConsult (ENG-5770)', () => {
+  it('posts the stuck step and answers the plan; a server without it (404) is unavailable', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ id: 'k1', plan: ['Click New Meeting'], next: null, confident: true, where: '' }));
+    const body = { mode: 'plan', objective: 'start a meeting', app: 'zoom.us', last_steps: [], inputs: [], observe: { elements: { items: [] } } };
+    expect(await voiceConsult(body)).toMatchObject({ id: 'k1', confident: true });
+    expect(globalThis.fetch.mock.calls[0][0]).toMatch(/\/voice\/consult$/);
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual(body);
+    globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Not Found' }, false, 404));
+    expect(await voiceConsult(body)).toEqual({ unavailable: true });
+  });
+
+  it('reports whether a plan worked, and never throws', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({}, false, 500));
+    await expect(voiceConsultOutcome('k1', true)).resolves.toBeUndefined();
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual({ id: 'k1', worked: true });
   });
 });

@@ -17,22 +17,26 @@
 //
 // `usecase` is a task mode id and is required; `start` is one of SITE_STARTS;
 // the other three are short slugs. Home selects the use case in the box and
-// opens the Use Case Gallery on it, and records the rest with the arrival.
+// opens the Use Case Gallery on it, and records the rest with the arrival. Where
+// the start is one of the use case's examples (taskModes.js `arrivals`), that
+// example is also placed in the box, ready to run, and opened in the gallery.
 //
 // The URL names a sample, a use case or a start the app owns, by id and never
 // carries prompt text. It has to be captured before the Keycloak redirect, because
-// web-main.tsx's redirectUri is the bare pathname and the query string does
+// web-main.tsx's redirectUri is the site root and the query string does
 // not survive login. It is then consumed once by HomeView. Nothing here sends
 // a message: a sample is only placed in the composer, the own-work start only
 // opens the own-work mode, and the user still presses Send.
 import { TASK_MODES, OWN_WORK_MODE } from '../components/taskmodes/taskModes';
+import { isFirstVisit } from './accountVisit';
+import { decodeJwtPayload } from './jwtClaims';
 
 const STORAGE_KEY = 'anton.consoleHandoff';
 export const CONSOLE_ENTRY_SOURCE = 'console';
 export const SITE_ENTRY_SOURCE = 'site';
 // Long enough to cover a real login round trip, short enough that a handoff
 // abandoned mid-login does not prefill a composer the user opens much later.
-const MAX_AGE_MS = 10 * 60 * 1000;
+export const HANDOFF_MAX_AGE_MS = 10 * 60 * 1000;
 const HANDOFF_PARAMS = ['from', 'mode', 'sample', 'start', 'placement'];
 const SITE_PARAMS = ['from', 'usecase', 'start', 'landing', 'campaign', 'content'];
 
@@ -50,7 +54,7 @@ export const PLACEMENTS = ['gallery', SIGN_IN_PLACEMENT];
 
 // What a website visitor came to do with the use case. Anything else is
 // dropped and the use case still opens.
-export const SITE_STARTS = ['make', 'improve', 'document'];
+export const SITE_STARTS = ['make', 'improve', 'document', 'analyze', 'automate', 'dashboard', 'prospecting', 'marketing', 'follow-ups'];
 // The landing page, campaign and ad content are the website's own names. They
 // are recorded as analytics properties and never shown, and anything that is
 // not a short slug is dropped.
@@ -58,6 +62,11 @@ const SITE_SLUG = /^[A-Za-z0-9_~.-]{1,64}$/;
 const siteSlug = (value) => (typeof value === 'string' && SITE_SLUG.test(value) ? value : null);
 const siteStart = (value) => (SITE_STARTS.includes(value) ? value : null);
 const findUseCase = (modeId) => TASK_MODES.find((m) => m.id === modeId) ?? null;
+
+// How a website arrival reached Cowork: the link itself, or the account's
+// sign-up entry, read back from the token on a visit the link didn't reach.
+export const LINK_VIA = 'link';
+export const ACCOUNT_VIA = 'account';
 
 /** Where a website arrival's use case opens: beside Home in the Use Case
     Gallery where the gallery is offered, or on Home alone where it is not (a
@@ -124,6 +133,9 @@ function siteHandoff(params) {
     landing: siteSlug(params.get('landing')),
     campaign: siteSlug(params.get('campaign')),
     content: siteSlug(params.get('content')),
+    // The sign-up button's own link (`signup=1` beside it), so only that
+    // sign-up request may carry this handoff (signUpRequest.ts).
+    signUp: params.get('signup') === '1',
     at: Date.now(),
   };
 }
@@ -167,12 +179,12 @@ export function captureConsoleHandoff(loc = window.location, storage = sessionSt
 }
 
 function readHandoff(storage, now) {
-  let raw = null;
+  let raw;
   try { raw = storage?.getItem(STORAGE_KEY) ?? null; } catch { return null; }
   if (!raw) return null;
   let handoff;
   try { handoff = JSON.parse(raw); } catch { return null; }
-  if (!handoff || typeof handoff.at !== 'number' || now - handoff.at > MAX_AGE_MS) return null;
+  if (!handoff || typeof handoff.at !== 'number' || now - handoff.at > HANDOFF_MAX_AGE_MS) return null;
   if (handoff.entrySource === SITE_ENTRY_SOURCE) {
     const mode = findUseCase(handoff.modeId);
     if (!mode) return null;
@@ -185,6 +197,7 @@ function readHandoff(storage, now) {
       landing: siteSlug(handoff.landing),
       campaign: siteSlug(handoff.campaign),
       content: siteSlug(handoff.content),
+      via: LINK_VIA,
       recorded: handoff.recorded === true,
     };
   }
@@ -207,8 +220,8 @@ function readHandoff(storage, now) {
     trackComposerReady), or null for any other handoff. */
 export function siteArrivalProps(handoff) {
   if (handoff?.entrySource !== SITE_ENTRY_SOURCE || !handoff.mode) return null;
-  const { start, landing, campaign, content } = handoff;
-  return { useCase: handoff.mode.id, start, landing, campaign, content };
+  const { start, landing, campaign, content, via } = handoff;
+  return { useCase: handoff.mode.id, start, landing, campaign, content, via };
 }
 
 /** Whether a website link with a use case is waiting to be taken. */
@@ -238,4 +251,96 @@ export function takeConsoleHandoff(storage = sessionStore(), now = Date.now()) {
   const handoff = readHandoff(storage, now);
   try { storage?.removeItem(STORAGE_KEY); } catch { return null; }
   return handoff;
+}
+
+// An account created from a website sign-up keeps what the visitor came for:
+// Keycloak stores the sign-up request's `signup_entry` and hands it back as a
+// token claim of the same name, `usecase=…&start=…&campaign=…`. It reaches a
+// browser the link never did, such as the one the email was verified in. On
+// the account's first visit in a browser with no link waiting, it is held in
+// the tab like a link; Home opens it only once the task list shows no task yet.
+// It belongs to that account: another account signing in to the tab before
+// Home takes it drops it, and Home takes it only for the account it was held for.
+const ACCOUNT_ENTRY_KEY = 'anton.accountEntry';
+const accountEntriesHeld = new Set();
+let signedInAccount = null;
+
+function dropOtherAccountsEntry(storage, sub) {
+  let held;
+  try { held = JSON.parse(storage?.getItem(ACCOUNT_ENTRY_KEY) ?? 'null'); } catch { held = undefined; }
+  if (held !== null && held?.sub !== sub) storage?.removeItem(ACCOUNT_ENTRY_KEY);
+}
+
+/** The claim's use case, start and campaign, each checked as a link's are;
+    null when it is missing, malformed or names a use case Cowork doesn't have. */
+export function parseAccountEntry(claim) {
+  if (typeof claim !== 'string' || !claim) return null;
+  let params;
+  try { params = new URLSearchParams(claim); } catch { return null; }
+  const mode = findUseCase(params.get('usecase'));
+  if (!mode) return null;
+  return { modeId: mode.id, start: siteStart(params.get('start')), campaign: siteSlug(params.get('campaign')) };
+}
+
+/** Hold the token's sign-up entry for Home, once per account per document, on
+    the account's first visit in this browser. A website link waiting in the
+    tab with the same values is the account's own and opens as the link. One
+    with other values can't be tied to this account (another account's
+    abandoned sign-up leaves one, for an hour), so the account's entry
+    replaces it. Called with every token, so it also drops an entry another
+    account left in the tab. Never throws. */
+export function holdAccountEntry(accessToken, storage = sessionStore(), now = Date.now()) {
+  try {
+    const claims = decodeJwtPayload(accessToken);
+    const sub = typeof claims?.sub === 'string' && claims.sub ? claims.sub : null;
+    signedInAccount = sub;
+    dropOtherAccountsEntry(storage, sub);
+    if (!sub || accountEntriesHeld.has(sub)) return;
+    accountEntriesHeld.add(sub);
+    if (isFirstVisit(sub) !== true) return;
+    const entry = parseAccountEntry(claims.signup_entry);
+    if (!entry) return;
+    const link = peekConsoleHandoff(storage, now);
+    if (link?.entrySource === SITE_ENTRY_SOURCE && link.mode) {
+      if (link.mode.id === entry.modeId && link.start === entry.start && link.campaign === entry.campaign) return;
+      storage?.removeItem(STORAGE_KEY);
+    }
+    storage?.setItem(ACCOUNT_ENTRY_KEY, JSON.stringify({ ...entry, sub, at: now }));
+  } catch {
+    // Home opens as on any first visit.
+  }
+}
+
+/** The held sign-up entry as a website arrival, and forget it, so it applies
+    at most once; null when none is held, it was held for another account than
+    the one signed in, or it has outlived a round trip. */
+export function takeAccountEntry(storage = sessionStore(), now = Date.now(), account = signedInAccount) {
+  let raw;
+  try {
+    raw = storage?.getItem(ACCOUNT_ENTRY_KEY) ?? null;
+    storage?.removeItem(ACCOUNT_ENTRY_KEY);
+  } catch { return null; }
+  let held;
+  try { held = JSON.parse(raw ?? 'null'); } catch { return null; }
+  if (!held || !account || held.sub !== account) return null;
+  if (typeof held.at !== 'number' || now - held.at > HANDOFF_MAX_AGE_MS) return null;
+  const mode = findUseCase(held.modeId);
+  if (!mode) return null;
+  return {
+    entrySource: SITE_ENTRY_SOURCE,
+    mode,
+    sample: null,
+    start: siteStart(held.start),
+    placement: null,
+    landing: null,
+    campaign: siteSlug(held.campaign),
+    content: null,
+    via: ACCOUNT_VIA,
+    recorded: false,
+  };
+}
+
+export function __resetAccountEntriesForTests() {
+  accountEntriesHeld.clear();
+  signedInAccount = null;
 }

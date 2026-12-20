@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as net from 'net';
 import * as http from 'http';
 
-const openExternalMock = vi.fn(async (_url: string) => {});
+const openExternalMock = vi.fn<(url: string) => Promise<void>>(async () => {});
 vi.mock('electron', () => ({
   shell: { openExternal: (url: string) => openExternalMock(url) },
 }));

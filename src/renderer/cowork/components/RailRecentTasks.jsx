@@ -12,7 +12,12 @@ import { useTranslation } from '../../lib/i18n';
    Popover.Trigger's own `openOnHover` drives off Floating UI's async rest
    detection, which tests can't drive deterministically. A short delay keeps
    a pointer passing along the rail from opening it; a grace period lets the
-   pointer cross the gap into the list. */
+   pointer cross the gap into the list.
+
+   The list is what the app already has, shown at once; the pointer reaching
+   the button asks the app for a background refresh (`onPeek`), which usually
+   lands within the open delay, and a fresh list swaps in place (ENG-5491).
+   A task running anywhere shows the sidebar's working dot. */
 
 export const RAIL_RECENTS_LIMIT = 8;
 const OPEN_DELAY_MS = 150;
@@ -45,11 +50,14 @@ export function railRecents(pinned, recents, limit = RAIL_RECENTS_LIMIT) {
  *   active?: boolean,
  *   tasks: Array<{ id: string, title?: string, _scheduleGroup?: { scheduleId: string } }>,
  *   selectedId?: string | null,
+ *   activeIds?: Set<string> | null,
+ *   agentLabel?: string,
+ *   onPeek?: (() => void) | null,
  *   onViewAll: () => void,
  *   onOpenTask: (task: object) => void,
  * }} props
  */
-export default function RailRecentTasks({ icon, label, active = false, tasks, selectedId = null, onViewAll, onOpenTask }) {
+export default function RailRecentTasks({ icon, label, active = false, tasks, selectedId = null, activeIds = null, agentLabel, onPeek = null, onViewAll, onOpenTask }) {
   const { t } = useTranslation('shell');
   const [open, setOpen] = useState(false);
   const timer = useRef(null);
@@ -61,6 +69,11 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
     timer.current = setTimeout(fn, ms);
   };
   const hoverIn = () => later(() => setOpen(true), open ? 0 : OPEN_DELAY_MS);
+  // The pointer reached the button: refresh the list behind it, then open.
+  const peek = () => {
+    onPeek?.();
+    if (tasks.length) hoverIn();
+  };
   const hoverOut = () => later(() => setOpen(false), CLOSE_GRACE_MS);
   const go = (fn) => {
     clearTimeout(timer.current);
@@ -75,7 +88,7 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
       aria-label={label}
       aria-current={active ? 'page' : undefined}
       onClick={() => go(onViewAll)}
-      onMouseEnter={tasks.length ? hoverIn : undefined}
+      onMouseEnter={peek}
       onMouseLeave={tasks.length ? hoverOut : undefined}
     >
       {icon}
@@ -117,6 +130,13 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
                     onClick={() => go(() => onOpenTask(task))}
                   >
                     <span className="recent-row__title flex-1 min-w-0 text-left">{task.title || t('recents.untitled')}</span>
+                    {activeIds?.has?.(task.id) && (
+                      <span
+                        className="pulse-dot inline-block w-[7px] h-[7px] mx-[7.5px] shrink-0 rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--sage-500)_18%,transparent)]"
+                        title={t('sidebar.agentWorking', { agent: agentLabel || 'Anton' })}
+                        aria-label={t('sidebar.active')}
+                      />
+                    )}
                   </button>
                 </li>
               ))}

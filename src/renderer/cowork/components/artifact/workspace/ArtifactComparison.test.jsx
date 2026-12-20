@@ -30,6 +30,34 @@ const HTML_COMPARISON = {
   },
 };
 
+// ENG-5509: each side shows its own images, styles and data.
+describe('ArtifactComparison: each side\'s files', () => {
+  it("reads a saved revision's files from that revision, and the draft's for the draft", async () => {
+    inlineHtmlFromApi.mockImplementation(async (html) => `${html}${INLINED}`);
+    render(
+      <ArtifactComparison
+        comparison={{ ...HTML_COMPARISON, kind: 'revision', afterContent: HTML_COMPARISON.after.content }}
+        contentType="html"
+        baseUrl={DRAFT_URL}
+        busy={false}
+        onClose={vi.fn()}
+        onRestore={vi.fn()}
+      />,
+    );
+    await screen.findByTitle('Artifact before Revision 4');
+
+    const roots = inlineHtmlFromApi.mock.calls.map(([, options]) => options.rootUrl).sort();
+    expect(roots).toEqual([
+      'http://127.0.0.1:4000/api/v1/artifacts/drafts/p/a/',
+      'http://127.0.0.1:4000/api/v1/artifacts/workspace/p/a/revisions/before/files/',
+    ]);
+    // Both panes stay opaque, sandboxed without allow-same-origin.
+    for (const frame of document.querySelectorAll('iframe')) {
+      expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+    }
+  });
+});
+
 describe('ArtifactComparison', () => {
   function renderHtmlComparison() {
     render(

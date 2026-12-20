@@ -5,7 +5,7 @@
 // screen runs the two sides' streams itself rather than through App's
 // single app-wide stream slot, which holds one turn at a time.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { host } from '../../platform/host';
 import ChatView from './ChatView';
@@ -143,6 +143,17 @@ function useCreditNotices(modelIds, modelCoveredByTier = null) {
   return { notices, isBillingOwner: !!usage?.isBillingOwner, asksAdmin: asksAdminForFunds(usage), asksOwner: asksOwnerForPlan(usage) };
 }
 
+/** Tells the rail's usage gauge which models this comparison runs, while it is on screen. */
+function useGaugeCompareModels(active, a, b) {
+  const setCompareModels = useHubUsageContext()?.setCompareModels;
+  const key = active ? [a, b].filter(Boolean).join('\n') : '';
+  useEffect(() => {
+    if (!setCompareModels || !key) return undefined;
+    setCompareModels(key.split('\n'));
+    return () => setCompareModels(null);
+  }, [setCompareModels, key]);
+}
+
 function openBilling(action, isBillingOwner, trigger, consoleLink) {
   trackBillingOpened(trigger);
   host.openExternal(consoleLink(usageActionUrl(action, { isBillingOwner })));
@@ -214,7 +225,9 @@ function useComparisonUsage(comparisonId, busy) {
   const [finishes, setFinishes] = useState(0);
   const wasBusy = useRef({});
   const busyNow = useRef(busy);
-  busyNow.current = busy;
+  useInsertionEffect(() => {
+    busyNow.current = busy;
+  });
   const busyKey = SIDE_LABELS.map((l) => (busy[l] ? '1' : '0')).join('');
   useEffect(() => {
     const finished = SIDE_LABELS.some((l) => wasBusy.current[l] && !busy[l]);
@@ -308,7 +321,7 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
       setHasMore(!!page?.hasMore);
       setLoadError('');
     } catch (err) {
-      setLoadError(err?.message || t('compare.loadFailed'));
+      setLoadError(err?.message || tr('loadFailed'));
     }
   }, []);
 
@@ -325,7 +338,7 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
         setHasMore(page.hasMore);
       }
     } catch (err) {
-      setLoadError(err?.message || t('compare.loadOlderFailed'));
+      setLoadError(err?.message || tr('loadOlderFailed'));
     } finally {
       setLoadingOlder(false);
     }
@@ -498,7 +511,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
         actions={newButton}
       />
       <div className="flex-1 min-h-0 overflow-y-auto pb-8">
-        <div ref={listRef} className="max-w-[1080px] mx-auto w-full px-7 flex flex-col gap-3">
+        <div ref={listRef} className="max-w-[1080px] mx-auto w-full px-7 max-sm:px-3.5 flex flex-col gap-3">
           {error && <Alert variant="danger">{error}</Alert>}
           {comparisons === undefined && !error && <div className="py-10 text-center"><Spinner /></div>}
           {filtering && (
@@ -622,6 +635,7 @@ export function useNewComparison(active, { models, modelMeta }) {
   const { t } = useTranslation('artifacts');
   const [sides, setSides] = useState(NO_SIDES);
   const credits = useCreditNotices(active ? [sides.a.model, sides.b.model] : [], modelMeta?.modelCoveredByTier);
+  useGaugeCompareModels(active, sides.a.model, sides.b.model);
   const creditNotice = active ? compareCreditNotice(credits.notices) : null;
   // A side that could not run at all would stop on its first step.
   const ready = Boolean(active && sides.a.model && sides.b.model && !creditNotice?.blocks);
@@ -715,7 +729,9 @@ function useComparisonSides(comparison, { onRefused } = {}) {
   const [ready, setReady] = useState({});
   const [unknown, setUnknown] = useState({});
   const onRefusedRef = useRef(onRefused);
-  onRefusedRef.current = onRefused;
+  useInsertionEffect(() => {
+    onRefusedRef.current = onRefused;
+  });
   const [lastEventAt, setLastEventAt] = useState({});
   const streams = useRef({});
 
@@ -829,7 +845,9 @@ function useComparisonSides(comparison, { onRefused } = {}) {
   const recheck = useCallback(async (labels) => {
     for (const label of labels) settle(label, await followRunning(label));
   }, [followRunning, settle]);
-  followRunningRef.current = followRunning;
+  useInsertionEffect(() => {
+    followRunningRef.current = followRunning;
+  });
 
   // Load one side, or say it could not be loaded; then re-attach to a turn it
   // is still running.
@@ -908,7 +926,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
     try {
       setComparison(await fetchComparison(comparisonId));
     } catch (err) {
-      setError(err?.message || t('compare.loadOneFailed'));
+      setError(err?.message || tr('loadOneFailed'));
     }
   }, [comparisonId]);
 
@@ -948,7 +966,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
         const uploaded = await uploadAttachments(files, { projectName: tasks[label]?.projectName, sessionId: sides[label].conversationId });
         attachmentIds[label] = uploaded.map((a) => a.id).filter(Boolean);
       } catch (err) {
-        setError(err?.message || t('compare.attachFailed'));
+        setError(err?.message || tr('attachFailed'));
         return false;
       }
     }
@@ -984,6 +1002,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
   // side that happens to be free, which would make the two diverge.
   const names = namesFor(models, sides.a, sides.b);
   const credits = useCreditNotices([sides.a?.model, sides.b?.model], modelMeta?.modelCoveredByTier);
+  useGaugeCompareModels(true, sides.a?.model, sides.b?.model);
   const consoleLink = useConsoleLink();
   // A side whose state is unknown may still be mid-turn: its cost waits too.
   const holding = Object.fromEntries(SIDE_LABELS.map((label) => [label, !!busy[label] || !!unknown[label]]));
@@ -1055,7 +1074,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
     return (
       <div className="flex-1 min-h-0 flex flex-col">
         <PageHeader onBack={onBack} backLabel={t('compare.historyTitle')} current={t('compare.comparison')} />
-        {error ? <div className="px-7"><Alert variant="danger">{error}</Alert></div> : <div className="py-10 text-center"><Spinner /></div>}
+        {error ? <div className="px-7 max-sm:px-3.5"><Alert variant="danger">{error}</Alert></div> : <div className="py-10 text-center"><Spinner /></div>}
       </div>
     );
   }
@@ -1076,7 +1095,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
           />
         )}
       />
-      <div className="px-7 pb-3 flex flex-col gap-1">
+      <div className="px-7 max-sm:px-3.5 pb-3 flex flex-col gap-1">
         <h1 className="m-0 font-[family-name:var(--font-display)] text-[22px] leading-7 font-semibold text-strong" title={firstPrompt || comparison.title}>
           {comparison.title}
         </h1>
@@ -1090,7 +1109,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
         </span>
       </div>
       {error && (
-        <div className="px-7 pb-2">
+        <div className="px-7 max-sm:px-3.5 pb-2">
           <Alert variant="danger">
             <span className="flex flex-wrap items-center gap-3">
               <span>{firstSendFailed ? t('compare.firstSendFailed', { error }) : error}</span>
@@ -1100,11 +1119,11 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
         </div>
       )}
       {diverged !== null && (
-        <div className="px-7 pb-2 text-xs text-ink-3" role="status">
+        <div className="px-7 max-sm:px-3.5 pb-2 text-xs text-ink-3" role="status">
           {t('compare.diverged', { turn: diverged + 1 })}
         </div>
       )}
-      <div className="flex-1 min-h-0 grid grid-cols-2 max-md:grid-cols-1 gap-3 px-4">
+      <div className="flex-1 min-h-0 grid grid-cols-2 max-md:grid-cols-1 gap-3 px-4 max-sm:px-3.5">
         {SIDE_LABELS.map((label) => (
           <SidePane
             key={label}
@@ -1144,7 +1163,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
           />
         ))}
       </div>
-      <div className="px-7 pt-3 pb-5 flex flex-col gap-2 max-w-[1100px] w-full mx-auto">
+      <div className="px-7 max-sm:px-3.5 pt-3 pb-5 flex flex-col gap-2 max-w-[1100px] w-full mx-auto">
         {judgeable === null && cannotJudge && (
           <div role="status" className="px-4 py-2.5 rounded-[12px] border border-solid border-line bg-surface text-[13px] text-ink-3">
             {cannotJudge}

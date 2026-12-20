@@ -528,6 +528,24 @@
       "subtitle": "Wie Anton Ihre Marke in Präsentationen, Dokumenten, Apps und Diagrammen einsetzen soll: Tonalität, Begriffe, die verwendet oder vermieden werden sollen, Platzierung des Logos. Ihre Farben, Schriftart und Ihr Logo von oben erhält Anton ebenfalls.",
       "placeholder": "Markdown. Zum Beispiel:\n- Überschriften in normaler Groß- und Kleinschreibung\n- Logo auf Titelfolien oben links platzieren"
     },
+    "advanced": {
+      "title": "Erweitert"
+    },
+    "houseStyle": {
+      "title": "Hausstil",
+      "subtitle": "Der Stil, den Anton für Präsentationen, Dokumente und Seiten verwendet, wenn niemand einen wünscht.",
+      "none": "Keiner"
+    },
+    "allowedStyles": {
+      "title": "Erlaubte Stile",
+      "subtitle": "Die Stile, die Anton für Ihre Organisation verwenden darf. Leer lassen, um alle Stile zu erlauben.",
+      "all": "Alle Stile",
+      "add": "Stil hinzufügen",
+      "remove": "{name} entfernen"
+    },
+    "styles": {
+      "search": "Stile suchen"
+    },
     "footer": {
       "ariaLabel": "Nicht gespeicherte Branding-Änderungen",
       "saving": "Wird gespeichert…",

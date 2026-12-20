@@ -44,9 +44,12 @@ const OPTION_SELECTED = 'bg-accent-bg text-ink font-medium';
  * A `reopened` card belongs to a finished turn whose question timed out: no
  * broker waits on it, so a pick goes out as a normal message instead.
  */
+// One object, so a step with no data doesn't change the memos' deps each render.
+const NO_DATA = {};
+
 export default function AskUserCard({ step, conversationId, onAnswered, onAnswerAsMessage, expired = false, reopened = false, lateAnswer = null }) {
   const { t } = useTranslation('chat');
-  const q = step?.data || {};
+  const q = step?.data || NO_DATA;
   const answer = lateAnswer || q.answer || null;
   const isMany = q.select === 'many';
   const [picked, setPicked] = useState([]);
@@ -254,10 +257,9 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   if (positionCard && (answer || !positionLate)) return null;
 
   return (
-    // No kind row: the turn's "Question for you" step already names the card.
     <ChatCardShell
       tone="question"
-      kind={false}
+      kind={!settled && t('askUser.needsAnswer')}
       actions={actions}
       footer={settled ? (
         <>

@@ -1,0 +1,140 @@
+/* The "Talk to your Mac" widget. The window is transparent and covers the
+   display; only the shell (orb, pill, cards) takes the pointer. */
+html, body, #root { margin: 0; height: 100%; background: transparent !important; overflow: hidden; }
+/* The rings reach past the orb; with the orb 5 px from the edge they are cut there, which is fine. */
+/* One product with the in-app voice card (voice-call.css): the app's own
+   tokens (--surface, --ink, --line, --accent, its radius and shadow) for the
+   theme and skin the person picked, read in look.ts. */
+body, body[data-theme] {
+  --cw-surface: var(--surface);
+  --cw-ink: var(--ink);
+  --cw-ink-2: var(--ink-3);
+  --cw-line: var(--line);
+  font: 13px/1.4 var(--font-sans, Inter, system-ui, -apple-system, sans-serif);
+  color: var(--cw-ink);
+  user-select: none;
+  background: transparent !important;
+}
+.cw-root { position: fixed; inset: 0; pointer-events: none; }
+.cw-shell {
+  position: absolute; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  max-width: min(420px, calc(100vw - 56px)); pointer-events: auto;
+}
+.cw-row { display: flex; align-items: center; gap: 10px; }
+/* Near the left edge the pill opens to the orb's right; near the top the cards open below it. */
+.cw-shell.is-left { align-items: flex-start; }
+.cw-shell.is-left .cw-row { flex-direction: row-reverse; }
+.cw-shell.is-top { flex-direction: column-reverse; }
+/* While the orb flies to a target its home slot stays, empty. */
+.cw-shell.is-away .cw-orb { visibility: hidden; }
+.cw-pill, .cw-answer, .cw-confirm {
+  background: var(--cw-surface); color: var(--cw-ink); border: 1px solid var(--cw-line);
+  border-radius: var(--r-xl, 16px); box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+}
+.cw-pill { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 14px; max-width: 360px; }
+/* The status, as the voice card's status line: the accent dot, then a word. */
+.cw-line { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.cw-status { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--cw-ink-2); letter-spacing: 0.01em; }
+.cw-status .voice-call__dot { flex: none; }
+.cw-status[data-status="failed"] .voice-call__dot, .cw-status[data-status="blocked"] .voice-call__dot { background: var(--danger, #d64545); animation: none; }
+.cw-status[data-status="needHelp"] .voice-call__dot, .cw-status[data-status="waiting"] .voice-call__dot { background: var(--warn, #d89614); }
+.cw-legend { font-size: 13px; font-weight: 600; color: var(--cw-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-detail {
+  font-size: 12px; color: var(--cw-ink); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
+.cw-waves { width: 96px; height: 28px; overflow: hidden; display: inline-flex; align-items: center; }
+.cw-waves canvas { width: 96px !important; height: 28px !important; }
+.cw-note { color: var(--cw-ink-2); font-size: 11px; }
+.cw-answer {
+  padding: 10px 14px; max-height: 40vh; overflow: auto; white-space: pre-wrap; user-select: text;
+  animation: cw-in 180ms ease-out;
+}
+.cw-type { display: flex; flex: 1; }
+.cw-type input {
+  flex: 1; min-width: 240px; border: 0; outline: none; background: transparent; color: var(--cw-ink); font: inherit;
+}
+.cw-confirm { max-width: 420px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; border-color: color-mix(in srgb, var(--accent) 60%, var(--cw-line)); }
+.cw-confirm__text { display: flex; flex-direction: column; gap: 2px; }
+.cw-confirm__text span {
+  /* The detail can be the exact command Return will run: shown whole, up to three lines. */
+  color: var(--cw-ink-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
+.cw-confirm__actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.cw-confirm__count { color: var(--cw-ink-2); margin-right: auto; font-variant-numeric: tabular-nums; }
+/* Clicks in the pill's first half second are ignored; the buttons say so by staying dim. */
+.cw-confirm .cw-btn { animation: cw-arm var(--cw-arm, 500ms) step-end; }
+.cw-btn {
+  border: 1px solid var(--cw-line); background: transparent; color: var(--cw-ink); border-radius: var(--r-8, 8px);
+  padding: 5px 12px; font: inherit; cursor: pointer;
+}
+.cw-btn--go { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cw-orb { position: relative; overflow: visible; touch-action: none; }
+/* The brand, centred in the orb: a silhouette in the ink colour (CSS mask),
+   about half the orb, above the fill so the listening, working and done
+   visuals still show around it. */
+.cw-orb-icon {
+  position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px;
+  display: flex; align-items: center; justify-content: center; pointer-events: none;
+}
+.cw-orb-mark {
+  width: 26px; height: 26px; background: var(--cw-ink);
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-position: center; mask-position: center;
+  -webkit-mask-size: contain; mask-size: contain;
+}
+.cw-ring {
+  position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--accent, #1F9CB0); opacity: 0;
+  transform: scale(calc(1 + var(--orb-level) * 0.5)); pointer-events: none;
+}
+.cw-ring--2 { inset: -14px; transform: scale(calc(1 + var(--orb-level) * 0.9)); }
+.cw-orb[data-phase="listening"] .cw-ring { opacity: calc(0.3 + var(--orb-level) * 0.7); }
+.cw-orb[data-phase="listening"] .cw-ring--2 { opacity: calc(var(--orb-level) * 0.5); }
+.cw-orb[data-phase="done"] .voice-orb__fill { transform: scale(0.5); }
+.cw-orb-flying { position: absolute; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.cw-orb-flying .voice-orb { display: block; cursor: default; }
+.cw-preview-label {
+  background: var(--cw-surface); color: var(--cw-ink); border: 1px solid var(--cw-line); border-radius: var(--r-8, 8px); padding: 3px 8px; white-space: nowrap;
+}
+body[data-skin="8bit"] .cw-pill, body[data-skin="8bit"] .cw-answer, body[data-skin="8bit"] .cw-confirm,
+body[data-skin="8bit"] .cw-preview-label { border-radius: 0; border: 2px solid var(--ink); box-shadow: none; }
+@keyframes cw-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes cw-arm { from { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) {
+  .cw-answer, .cw-confirm .cw-btn { animation: none; }
+  .cw-ring { transition: none; }
+}
+
+/* The call's controls, inside the bubble as on the app's voice card: Stop
+   (a task runs), Mute, End; a compact row after the status, same glass. */
+.cw-pill.has-controls { padding-right: 8px; }
+.cw-controls {
+  display: flex; align-items: center; gap: 2px; margin-left: auto; flex: none;
+  padding-left: 8px; border-left: 1px solid var(--cw-line);
+}
+.cw-ctl {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px;
+  border: 0; background: transparent; color: var(--cw-ink-2);
+  font: inherit; font-size: 12px; cursor: pointer;
+}
+.cw-ctl:hover { background: var(--cw-line); color: var(--cw-ink); }
+.cw-ctl.is-off { color: var(--danger, #d64545); }
+.cw-ctl--task { color: var(--cw-ink); font-weight: 600; }
+.cw-ctl--end:hover { color: var(--danger, #d64545); }
+.cw-ctl:focus-visible { outline: 2px solid var(--accent, #1F9CB0); outline-offset: 1px; }
+body[data-skin="8bit"] .cw-ctl { border-radius: 0; }
+
+/* Connecting: the bubble opens from the orb and the rings grow outward,
+   until the microphone is live ("Listening"). */
+.cw-pill.is-opening { animation: cw-open 260ms cubic-bezier(.2,.8,.2,1) both; transform-origin: right center; }
+.cw-shell.is-left .cw-pill.is-opening { transform-origin: left center; }
+.cw-orb[data-phase="connecting"] .cw-ring { animation: cw-ring-open 1.1s ease-out infinite; }
+.cw-orb[data-phase="connecting"] .cw-ring--2 { animation-delay: 0.45s; }
+@keyframes cw-open { from { opacity: 0; transform: scaleX(0.55); } to { opacity: 1; transform: none; } }
+@keyframes cw-ring-open { from { opacity: 0.7; transform: scale(0.85); } to { opacity: 0; transform: scale(1.6); } }
+@media (prefers-reduced-motion: reduce) {
+  .cw-pill.is-opening, .cw-orb[data-phase="connecting"] .cw-ring { animation: none; }
+  .cw-orb[data-phase="connecting"] .cw-ring { opacity: 0.6; }
+}

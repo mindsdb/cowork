@@ -65,7 +65,8 @@
 // since the footer is plain content, not a selectable item (see
 // ui/Combobox.jsx's `footer` slot docs).
 //
-// Option shape: { value, label, disabled?, locked?, restricted?, zdr?, budgetReached?, title?, tag?, note?, maker?, provider?, pin? }.
+// Option shape: { value, label, disabled?, locked?, restricted?, zdr?, budgetReached?, title?, tag?, note?, maker?, provider?, pin?, description? }.
+//   - `description`: hover text and accessible description (Auto's "Picks the best model for each task").
 //   - `provider`: MindsHub's serving-vendor field (the ENG-1111 backend
 //     contract), which decides the section.
 //   - `maker`: explicit maker key, trusted over inference when present. It is
@@ -638,12 +639,12 @@ export function ModelSelect({
   // the OLD model's footer one last time with a fade-out, then closes the
   // popup on a timer. `pendingFooterExitRef` is the synchronous pick-time
   // signal (same ref pattern as pendingEffortModelRef above);
-  // `exitFooterDataRef` snapshots the outgoing model's footer content, since
+  // `exitFooterData` snapshots the outgoing model's footer content, since
   // by exit-render time `value` already points at the new, effort-less model
   // and the live derivations have nothing to show; `footerExiting` is state
   // because the exit render itself must happen.
   const pendingFooterExitRef = useRef(false);
-  const exitFooterDataRef = useRef(null);
+  const [exitFooterData, setExitFooterData] = useState(null);
   const footerExitTimerRef = useRef(null);
   const [footerExiting, setFooterExiting] = useState(false);
   useEffect(() => () => { if (footerExitTimerRef.current) clearTimeout(footerExitTimerRef.current); }, []);
@@ -695,7 +696,7 @@ export function ModelSelect({
         footerExitTimerRef.current = setTimeout(() => {
           footerExitTimerRef.current = null;
           setFooterExiting(false);
-          exitFooterDataRef.current = null;
+          setExitFooterData(null);
           closePopup();
         }, FOOTER_EXIT_MS);
         return;
@@ -720,7 +721,7 @@ export function ModelSelect({
         clearTimeout(footerExitTimerRef.current);
         footerExitTimerRef.current = null;
         setFooterExiting(false);
-        exitFooterDataRef.current = null;
+        setExitFooterData(null);
       }
       // Effort model → no-effort model, footer on screen: snapshot the
       // OUTGOING model's footer for the exit render (the live derivations
@@ -728,12 +729,12 @@ export function ModelSelect({
       // the item-press veto that gives the fade-out its moment.
       if (!nextHasEfforts && showEffortFooter && comboboxOpen) {
         pendingFooterExitRef.current = true;
-        exitFooterDataRef.current = {
+        setExitFooterData({
           valueLabel: effortLabel(t, resolvedEffort),
           effortOptions,
           resolvedEffort,
           defaultEffort: effortEntry?.default,
-        };
+        });
       }
       onValueChange?.(nextValue);
     }
@@ -783,17 +784,17 @@ export function ModelSelect({
           onPick={(lvl) => { onEffortChange?.(lvl); closePopup(); }}
           zIndex={(rest.zIndex ?? 95) + 1}
         />
-      ) : (footerExiting && exitFooterDataRef.current ? (
+      ) : (footerExiting && exitFooterData ? (
         // The outgoing model's footer, played out one last time with a
         // fade — inert (onPick no-ops; there's nothing to pick for the
         // newly selected model), snapshotted content, unmounted when the
         // exit timer closes the popup.
         <div className="animate-fade-out">
           <EffortFooter
-            valueLabel={exitFooterDataRef.current.valueLabel}
-            effortOptions={exitFooterDataRef.current.effortOptions}
-            resolvedEffort={exitFooterDataRef.current.resolvedEffort}
-            defaultEffort={exitFooterDataRef.current.defaultEffort}
+            valueLabel={exitFooterData.valueLabel}
+            effortOptions={exitFooterData.effortOptions}
+            resolvedEffort={exitFooterData.resolvedEffort}
+            defaultEffort={exitFooterData.defaultEffort}
             onPick={() => {}}
             zIndex={(rest.zIndex ?? 95) + 1}
           />

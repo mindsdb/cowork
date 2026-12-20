@@ -22,19 +22,22 @@
       "copyResponse": "Copiar respuesta",
       "agentFallback": "Agente",
       "submittedData": "Datos enviados",
-      "plan": "Plan"
+      "deckCopyPptx": "Haz una copia editable en PowerPoint de esta presentación.",
+      "deckCopyGoogleSlides": "Haz una copia en Presentaciones de Google de esta presentación.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} envió esta respuesta a {model}",
+      "servedModelAlso": "También se usó: {models}"
     },
     "incomplete": {
-      "spendCeiling": "Se detuvo antes: esta tarea alcanzó su presupuesto de tokens.",
-      "roundCap": "Se detuvo antes: esta tarea alcanzó su límite de pasos.",
-      "handbackBudget": "Se detuvo antes: las continuaciones automáticas se agotaron antes de terminar la tarea.",
-      "handbackVerifierFailure": "Se detuvo antes: el agente no pudo confirmar que la tarea estuviera terminada.",
-      "handbackStuck": "Se detuvo antes: el agente consideró que la tarea estaba atascada.",
-      "retryExhausted": "Se detuvo antes: la tarea siguió fallando.",
+      "spendCeiling": "Se detuvo en el límite de tokens de esta tarea. Responde «continúa» para retomarla donde se quedó.",
+      "roundCap": "Se detuvo en el límite de pasos de esta tarea. Responde «continúa» para retomarla donde se quedó.",
+      "timeLimit": "Se detuvo en el límite de tiempo de esta tarea. Responde «continúa» para retomarla donde se quedó.",
+      "taskRefused": "El asistente rechazó esta tarea.",
+      "partialRefusal": "El asistente completó parte de la tarea y rechazó el resto.",
       "questionUnanswered": "Se detuvo antes: una pregunta quedó sin respuesta.",
-      "contentFilter": "Se detuvo antes: el filtro de contenido del modelo bloqueó una respuesta.",
-      "userStopped": "Se detuvo.",
-      "fallback": "Se detuvo antes de terminar."
+      "contentFilter": "El filtro de seguridad del modelo bloqueó parte de esta respuesta. Prueba a reformular la solicitud.",
+      "userStopped": "Se detuvo."
     },
     "figureFile": {
       "attachedFile": "Archivo adjunto",
@@ -288,7 +291,15 @@
       "makePage": "Convertirlo en una página",
       "schedule": "Ejecutar esto de forma programada",
       "scheduled": "Se programó «{title}»",
-      "scheduledDone": "Programado ✓"
+      "scheduledDone": "Programado ✓",
+      "keepUpdated": "Mantenerlo actualizado cada lunes",
+      "anotherTopic": "Hacer uno sobre otro tema",
+      "forWhatISell": "Haz esto para lo que vendo",
+      "forMyProduct": "Escribe una para mi producto",
+      "withMyEmail": "Haz esto con mi correo",
+      "saveDrafts": "Guarda estos como borradores en mi correo",
+      "newLeads": "Añade nuevos cada día laborable",
+      "followUpsWeekdays": "Revisarlo cada mañana de lunes a viernes"
     }
   },
   "composer": {
@@ -297,6 +308,7 @@
     "attachment": {
       "connector": "Conector",
       "image": "Imagen",
+      "imageRef": "imagen {n}",
       "file": "Archivo",
       "queued": "En cola",
       "remove": "Quitar adjunto"
@@ -350,7 +362,8 @@
       "noConnectors": "Aún no hay conectores. Agrega uno en {link}.",
       "connectAppsAndData": "Conectar apps y datos",
       "enableConnector": "Activar {name} para este chat",
-      "disableConnector": "Desactivar {name} para este chat"
+      "disableConnector": "Desactivar {name} para este chat",
+      "sharedWithYou": "Compartido contigo"
     },
     "stop": "Detener generación",
     "send": "Enviar",
@@ -371,6 +384,7 @@
   },
   "askUser": {
     "announcement": "El agente te está haciendo una pregunta",
+    "needsAnswer": "Necesita tu respuesta",
     "hintCustom": "…o escribe tu propia respuesta abajo.",
     "hintSelectOnly": "Elige una opción de arriba; no se aceptará una respuesta escrita. Omite la pregunta para escribir otra cosa.",
     "skip": "Omitir",
@@ -606,6 +620,54 @@
         }
       }
     },
+    "reports": {
+      "pillLabel": "Informes",
+      "chipLabel": "Informes",
+      "placeholder": "¿Sobre qué quieres hacer un informe?",
+      "summary": "Respuestas, informes y paneles que puedes compartir con un enlace y mantener al día.",
+      "samples": {
+        "0": "Un informe que se actualiza solo",
+        "1": "Descubrir por qué cayeron las ventas",
+        "2": "Seguir KPI mensuales por departamento",
+        "3": "Comparar las ventas de este mes con las del mes pasado",
+        "4": "Crear un panel de marketing con filtros"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Mira un informe que se actualiza solo"
+        },
+        "analyze": {
+          "heading": "Mira lo que tus datos podrían decirte"
+        },
+        "dashboard": {
+          "heading": "Mira un panel creado en un minuto"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "Correo",
+      "chipLabel": "Correo",
+      "placeholder": "¿A quién le escribes y por qué?",
+      "summary": "Campañas, primeros correos y seguimientos, listos para que los envíes.",
+      "samples": {
+        "0": "Encuentra nuevos clientes potenciales y escribe el primer correo",
+        "1": "Escribe el lanzamiento de un producto en cuatro correos",
+        "2": "Encuentra los correos que nadie respondió",
+        "3": "Investigar un prospecto y redactar el primer contacto",
+        "4": "Crear una lista priorizada de clientes potenciales"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Mira cómo encuentra a tus próximos clientes"
+        },
+        "marketing": {
+          "heading": "Mira una campaña de correo completa escrita para ti"
+        },
+        "follow-ups": {
+          "heading": "Mira qué correos necesitan seguimiento"
+        }
+      }
+    },
     "website": {
       "pillLabel": "Crear sitio web",
       "chipLabel": "Sitio web",
@@ -704,6 +766,8 @@
       "placeholder": "Elige un ejemplo o describe tu propia tarea"
     },
     "samplePrompts": "Ejemplos de instrucciones",
+    "startNew": "Empieza algo nuevo",
+    "allActions": "Todas las acciones",
     "pillsAriaLabel": "Tipos de tarea",
     "own-work": {
       "chipLabel": "Tu trabajo",
@@ -875,10 +939,16 @@
     "noMicrophone": "No se encontró ningún micrófono.",
     "couldNotStart": "No se pudo iniciar la llamada de voz.",
     "endedReason": "La llamada terminó ({reason}).",
+    "endedZdr": "La llamada terminó porque la retención cero de datos está activada.",
     "needsCredits": "Necesitas agregar créditos a tu cuenta para usar el modo de voz.",
     "needsCreditsMobile": "El modo de voz necesita créditos en tu cuenta.",
     "addCredits": "Agregar créditos",
-    "askAdmin": "Pide a un administrador de tu organización que agregue fondos."
+    "askAdmin": "Pide a un administrador de tu organización que agregue fondos.",
+    "stop": "Detener",
+    "stopListening": "Dejar de escuchar y terminar la llamada",
+    "tapForUpdate": "Toca para escuchar cómo va",
+    "activityStep": "Ahora: {step}",
+    "activityRequest": "En ello: {request}"
   },
   "connectorDraft": {
     "notSaved": "Plantilla de conector · sin guardar",

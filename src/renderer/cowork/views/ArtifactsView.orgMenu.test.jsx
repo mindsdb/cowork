@@ -13,6 +13,7 @@
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { confirmDialog } from '../../../../tests/helpers/confirmDialog';
 import userEvent from '@testing-library/user-event';
 
 // Sharing off and already known, so the page doesn't hold its skeleton
@@ -268,7 +269,7 @@ describe.each([
   it('does not offer delete to a reviewer', () => {
     render(<ArtifactsView artifacts={[{
       ...cloudDraft,
-      capabilities: { role: 'reviewer', canEdit: false },
+      capabilities: { role: 'commenter', canEdit: false },
     }]} />);
     openKebab();
     expect(screen.queryByText(/Delete/)).toBeNull();
@@ -535,6 +536,7 @@ describe('deleting a published artifact', () => {
     openKebab();
 
     fireEvent.click(screen.getByText(/Delete/));
+    await confirmDialog();
 
     expect(api.unpublishArtifact).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(api.deleteArtifact).toHaveBeenCalled());
@@ -547,6 +549,7 @@ describe('deleting a published artifact', () => {
     openKebab();
 
     fireEvent.click(screen.getByText(/Delete/));
+    await confirmDialog();
 
     await vi.waitFor(() => expect(api.unpublishArtifact).toHaveBeenCalled());
   });
@@ -564,7 +567,7 @@ describe('delete gives feedback while it runs', () => {
     return { promise, resolve };
   };
 
-  it('marks the card Deleting… and disables the menu item', async () => {
+  it('closes the confirm at once and marks the card Deleting… until the delete ends', async () => {
     const gate = deferred();
     api.deleteArtifact.mockReturnValueOnce(gate.promise);
     toastAdd.mockClear();
@@ -574,8 +577,10 @@ describe('delete gives feedback while it runs', () => {
     openKebab();
 
     fireEvent.click(screen.getByText('Delete'));
+    await confirmDialog();
 
-    await screen.findByText('Deleting…');          // the menu item
+    // The page stays usable while the delete runs; the card says so.
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getAllByText('Deleting…').length).toBeGreaterThan(0);
 
     gate.resolve();
@@ -593,6 +598,7 @@ describe('delete gives feedback while it runs', () => {
     openKebab();
 
     fireEvent.click(screen.getByText('Delete'));
+    await confirmDialog();
 
     // The row survives a failure, and must not be left stuck in Deleting….
     await vi.waitFor(() => expect(screen.queryByText('Deleting…')).toBeNull());

@@ -5,7 +5,7 @@ import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'ele
 import yaml from 'js-yaml';
 import { describe, expect, it, vi } from 'vitest';
 
-import { PREVIEW_FRAME_NAME } from '../shared/document-preview';
+import { PREVIEW_FRAME_NAME, PROJECT_HTML_PREVIEW_FRAME_NAME } from '../shared/document-preview';
 import { WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import { guardDocumentPreviewFrames, type DocumentPreviewGuard, type GuardedFrame } from './document-preview-guard';
 import {
@@ -207,6 +207,65 @@ describe('the server token listener', () => {
     const request = mainWindowFetch(main, { url: 'not a url', requestHeaders: { [WINDOW_PROOF_HEADER]: FORGED } });
 
     expect(send(listenerWith({ guard }), request)).toEqual([{ requestHeaders: { [WINDOW_PROOF_HEADER]: FORGED } }]);
+  });
+});
+
+describe('a request from the project HTML preview frame', () => {
+  const ASSET_URL = `http://127.0.0.1:${SERVER_PORT}/api/v1/projects/preview-asset/mount/report.html`;
+  const UPLOAD_URL = `http://127.0.0.1:${SERVER_PORT}/api/v1/projects/acme/files`;
+
+  /* The real guard with the main window's top-level frame, the project HTML
+     preview frame loaded from the preview-asset route, and a frame the
+     previewed page opened inside it. */
+  function projectPreviewFrames() {
+    const contents = new EventEmitter();
+    const guard = guardDocumentPreviewFrames(contents);
+    const main: GuardedFrame = { frameTreeNodeId: 1, name: '', url: 'file:///app/index.html', parent: null };
+    const projectPreview: GuardedFrame = { frameTreeNodeId: 4, name: PROJECT_HTML_PREVIEW_FRAME_NAME, url: ASSET_URL, parent: main };
+    const inside: GuardedFrame = { frameTreeNodeId: 5, name: '', url: 'about:blank', parent: projectPreview };
+    for (const frame of [main, projectPreview, inside]) contents.emit('frame-created', {}, { frame });
+    return { guard, main, projectPreview, inside };
+  }
+
+  function request(frame: GuardedFrame, method: string, url: string, resourceType: ResourceType = 'xhr'): TokenRequestDetails {
+    return { url, method, frame, resourceType, webContentsId: MAIN_CONTENTS_ID, requestHeaders: {} };
+  }
+
+  it.each([
+    ['an upload POST from the previewed page', 'projectPreview', 'POST', UPLOAD_URL],
+    ['a GET of another route from the previewed page', 'projectPreview', 'GET', `http://127.0.0.1:${SERVER_PORT}/api/v1/conversations`],
+    ['a POST to the preview-asset route', 'projectPreview', 'POST', ASSET_URL],
+    ['a dot-segment path that leaves the preview-asset route', 'projectPreview', 'GET', `http://127.0.0.1:${SERVER_PORT}/api/v1/projects/preview-asset/../acme/files-raw/secret.txt`],
+    ['an upload POST from a frame inside the preview', 'inside', 'POST', UPLOAD_URL],
+  ] as const)('goes without the token: %s', (_label, which, method, url) => {
+    const frames = projectPreviewFrames();
+    expect(send(listenerWith({ guard: frames.guard }), request(frames[which], method, url))).toEqual([withoutToken]);
+  });
+
+  it.each([
+    ['the previewed page itself', 'projectPreview', 'subFrame'],
+    ['a relative asset of the page', 'projectPreview', 'image'],
+    ['an asset loaded by a frame inside the preview', 'inside', 'script'],
+  ] as const)('gets the token, without the proof, to read the preview-asset route: %s', (_label, which, resourceType) => {
+    const frames = projectPreviewFrames();
+    expect(send(listenerWith({ guard: frames.guard }), request(frames[which], 'GET', ASSET_URL, resourceType))).toEqual([withToken(TOKEN)]);
+  });
+
+  it('leaves an ordinary main-window fetch its token and proof', () => {
+    const frames = projectPreviewFrames();
+    expect(send(listenerWith({ guard: frames.guard }), request(frames.main, 'POST', UPLOAD_URL))).toEqual([withToken(TOKEN, PROOF)]);
+  });
+
+  it('leaves the preview frame free to navigate within the preview-asset route', () => {
+    const contents = new EventEmitter();
+    guardDocumentPreviewFrames(contents);
+    const main: GuardedFrame = { frameTreeNodeId: 1, name: '', url: 'file:///app/index.html', parent: null };
+    const projectPreview: GuardedFrame = { frameTreeNodeId: 4, name: PROJECT_HTML_PREVIEW_FRAME_NAME, url: 'about:blank', parent: main };
+    for (const frame of [main, projectPreview]) contents.emit('frame-created', {}, { frame });
+    const preventDefault = vi.fn();
+    contents.emit('will-frame-navigate', { url: ASSET_URL, isMainFrame: false, frame: projectPreview, initiator: main, preventDefault });
+    contents.emit('will-frame-navigate', { url: ASSET_URL.replace('report.html', 'other.html'), isMainFrame: false, frame: projectPreview, initiator: projectPreview, preventDefault });
+    expect(preventDefault).not.toHaveBeenCalled();
   });
 });
 

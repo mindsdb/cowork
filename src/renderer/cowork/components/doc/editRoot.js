@@ -205,7 +205,17 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     }
     // Not a return on defaultPrevented: the pane takes Cmd+B, I and K from the
     // app's shortcuts that way, and the leaf still formats with them.
-    if (!ours(e)) return;
+    const selectAll = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a';
+    if (!ours(e)) {
+      // A field of its own in a block (a table's cell) keeps select-all to
+      // itself: the browser would take the whole doc, for the next key to replace.
+      const host = editingHost(e.target, root);
+      if (selectAll && host && host !== root && host.isContentEditable) {
+        e.preventDefault();
+        placeCaret(host, 'all');
+      }
+      return;
+    }
     const span = sync() ?? selectionSpan(root);
     if (span.cross) {
       // A composition cannot be cancelled: the selection goes before it starts.
@@ -216,8 +226,7 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     }
     const leaf = leafFor(e, span);
     if (!leaf) return;
-    const mod = e.metaKey || e.ctrlKey;
-    if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a' && span.range?.toString() !== leaf.textContent) {
+    if (selectAll && span.range?.toString() !== leaf.textContent) {
       // Select all takes the block's text first, then everything.
       e.preventDefault();
       placeCaret(leaf, 'all');

@@ -434,16 +434,6 @@
     "signedIn": "Accesso effettuato",
     "logOut": "Esci"
   },
-  "dispatch": {
-    "qrAriaLabel": "Codice di abbinamento decorativo",
-    "defaultAgent": "l’agente",
-    "title": "Dispatch",
-    "heading": "Abbina l’app {product} Mobile",
-    "body": "Usa l’app mobile per parlare con {agent} mentre lavora dal tuo computer. Scansiona il codice per scaricarla sul telefono.",
-    "signedIn": "Ho effettuato l’accesso sul telefono",
-    "comingSoon": "Presto disponibile",
-    "later": "Configura più tardi"
-  },
   "tasks": {
     "sort": {
       "recent": "Recenti",
@@ -471,6 +461,7 @@
       "bodyMobile": "Collega il tuo provider in Impostazioni."
     },
     "handoffHint": "Modifica questo prompt, poi invialo quando sei pronto.",
+    "siteExampleHint": "Questo esempio è pronto. Premi Invia: non servono file né account da collegare.",
     "signupWelcome": {
       "fromDesktop": "Il tuo account è pronto. Inizia qui nel browser, oppure apri l’app desktop di {product} e accedi lì.",
       "dismiss": "Chiudi"
@@ -542,15 +533,18 @@
     "tryIt": "Prova questo esempio",
     "startNote": "Mette il messaggio nella casella. Non parte nulla finché non premi Invia.",
     "tryItNote": "Lo esegue subito con dati di esempio, come una nuova attività.",
+    "tryItPublicNote": "Lo esegue subito con dati pubblici, come una nuova attività.",
     "ownFile": "Usa il mio file",
     "makeSomethingNew": "Crea qualcosa di nuovo",
     "howToStart": "Come vuoi iniziare?",
     "seeFinished": "Guardane uno finito",
+    "seeWorking": "Guardalo in azione",
     "fromPrompt": "Oppure parti da un prompt",
     "useCases": "Casi d'uso",
     "backToUseCases": "Torna ai casi d'uso",
     "useCaseStarts": "{count, plural, one {# modo per iniziare} other {# modi per iniziare}}",
-    "useCaseExamples": "{count, plural, one {# esempio completo} other {# esempi completi}}"
+    "useCaseExamples": "{count, plural, one {# esempio completo} other {# esempi completi}}",
+    "useCaseIdeas": "{count, plural, one {# idea da provare} other {# idee da provare}}"
   },
   "usageGauge": {
     "window": {
@@ -573,6 +567,7 @@
     "balanceShortPaying": "Saldo · in uso",
     "balanceEmpty": "Saldo esaurito",
     "balanceUseOff": "L’uso del saldo è disattivato",
+    "balanceUnknown": "Impossibile verificare il saldo",
     "useBalance": "Usa saldo",
     "noLimits": "Nessun limite di utilizzo",
     "loading": "Caricamento dell'utilizzo",
@@ -584,7 +579,12 @@
       "limitSpent": "La tua quota è esaurita per ora",
       "limitSpentAt": "La tua quota: altro disponibile alle {time}",
       "planLimitSpent": "Il limite del piano è esaurito per ora",
-      "planLimitSpentAt": "Limite del piano: altro disponibile alle {time}"
+      "planLimitSpentAt": "Limite del piano: altro disponibile alle {time}",
+      "outsideFreeNamed": "{count, plural, one {{models} non è incluso} other {{models} non sono inclusi}} nella quota gratuita",
+      "outsidePlanNamed": "{count, plural, one {{models} non è incluso} other {{models} non sono inclusi}} nel tuo {tier, select, plus {piano Plus} pro {piano Pro} other {piano}}",
+      "mixedFree": "{model} non è incluso nella quota gratuita, quindi lo paga il saldo",
+      "mixedPlan": "{model} non è incluso nel tuo piano, quindi lo paga il saldo",
+      "mixedBlocked": "{model} non può essere eseguito: il saldo non basta per pagarlo"
     },
     "pausedUntil": "Le attività sono in pausa fino alle {time}.",
     "paused": "Le attività sono in pausa per ora.",
@@ -593,7 +593,9 @@
       "plan": "{tier, select, plus {Il tuo piano Plus} pro {Il tuo piano Pro} other {Il tuo piano}}",
       "free": "La tua quota gratuita",
       "balance": "Il tuo saldo",
-      "orgBalance": "Il saldo della tua organizzazione"
+      "orgBalance": "Il saldo della tua organizzazione",
+      "freeAndBalance": "La tua quota gratuita e il saldo",
+      "planAndBalance": "{tier, select, plus {Il tuo piano Plus} pro {Il tuo piano Pro} other {Il tuo piano}} e il saldo"
     },
     "balance": "Saldo",
     "askOwner": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
@@ -605,6 +607,9 @@
       "title": "Impossibile caricare l'utilizzo",
       "body": "L'utilizzo tornerà visibile non appena potrà essere letto.",
       "tryAgain": "Riprova"
-    }
+    },
+    "mixedBlockedNote": "{model} non può essere eseguito finché non aggiungi fondi. Puoi comunque usare {other} separatamente.",
+    "mixedBlockedBalanceOffNote": "{model} non può essere eseguito finché l'uso del saldo è disattivato. Puoi comunque usare {other} separatamente.",
+    "addFunds": "Aggiungi fondi"
   }
 }

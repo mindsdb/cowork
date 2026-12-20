@@ -13,7 +13,7 @@ import {
 import { setForm, clearForm, getForm, getSelectedMethod, moveForm, patchForm, setSelectedMethod } from './formStore';
 
 const CID = 'conv-connector-test';
-const events = (stream) => stream.map(([type, data]) => ({ type, ...data, type: data.type || type }));
+const events = (stream) => stream.map(([type, data]) => ({ ...data, type: data.type || type }));
 const previewEvent = events(fixture.stream).find((e) => e.type === 'connector.test_preview');
 const askEvent = events(fixture.private.stream).find((e) => e.type === 'connector.private_host_request');
 

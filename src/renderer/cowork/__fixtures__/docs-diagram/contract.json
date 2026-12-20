@@ -1,0 +1,56 @@
+{
+  "mermaid_version": "11.17.2",
+  "config": {
+    "startOnLoad": false,
+    "securityLevel": "strict",
+    "theme": "base",
+    "fontFamily": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
+    "htmlLabels": false,
+    "flowchart": {
+      "htmlLabels": false
+    },
+    "gantt": {
+      "useWidth": 648,
+      "axisFormat": "%m-%d"
+    },
+    "maxTextSize": 20000,
+    "suppressErrorRendering": true,
+    "secure": [
+      "secure",
+      "securityLevel",
+      "startOnLoad",
+      "maxTextSize",
+      "suppressErrorRendering",
+      "maxEdges",
+      "theme",
+      "themeVariables",
+      "themeCSS",
+      "fontFamily",
+      "htmlLabels",
+      "flowchart"
+    ]
+  },
+  "theme_variables": {
+    "background": "--surface-2",
+    "primaryColor": "--surface",
+    "primaryTextColor": "--ink",
+    "primaryBorderColor": "--accent",
+    "secondaryColor": "--surface-2",
+    "tertiaryColor": "--surface-2",
+    "lineColor": "--ink-3",
+    "textColor": "--ink-2",
+    "mainBkg": "--surface",
+    "nodeBorder": "--accent",
+    "clusterBkg": "--surface-2",
+    "clusterBorder": "--line",
+    "edgeLabelBackground": "--surface-2",
+    "actorBkg": "--surface",
+    "actorBorder": "--accent",
+    "actorTextColor": "--ink",
+    "signalColor": "--ink-3",
+    "signalTextColor": "--ink-2",
+    "noteBkgColor": "--surface-2",
+    "noteTextColor": "--ink-2",
+    "noteBorderColor": "--line"
+  }
+}

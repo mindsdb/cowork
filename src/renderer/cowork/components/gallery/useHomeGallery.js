@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { host } from '../../../platform/host';
 import { PLATFORM_UI } from '../../../lib/deployment';
 import { MINDS_CONSOLE_URL } from '../../../lib/mindsUrls';
 import { fetchGalleryManifest } from './galleryManifest';
-import { ALL_CATEGORIES } from './galleryFilter';
+import { ALL_CATEGORIES, finishedEntries } from './galleryFilter';
 import {
   galleryOffered, forgetGallerySettled, sendsAtOnce, opensByItself, readGalleryOpen, writeGalleryOpen,
 } from './galleryRules';
 import {
   trackGalleryShown, trackGalleryClosed, trackGalleryExampleStarted, trackGalleryUnavailable,
-  trackUseCaseStartPicked,
+  trackGalleryExampleOpened, trackUseCaseStartPicked,
 } from '../../lib/analytics';
 
 const OFFERED = galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isMobileShell: host.isMobileShell });
@@ -75,7 +75,9 @@ export function useHomeGallery({
   const requestedRef = useRef(false);
   const openRef = useRef(false);
   const shownItselfRef = useRef(false);
-  openRef.current = offered && open;
+  useInsertionEffect(() => {
+    openRef.current = offered && open;
+  });
 
   const load = useCallback(async () => {
     setList((prev) => ({ ...prev, failure: null }));
@@ -150,11 +152,14 @@ export function useHomeGallery({
   // `start` is how to begin with it, when the opening named one. Only a
   // website link names one, and the link is the opening a held column waits
   // for, so either makes it the link's (`fromLink`) unless said otherwise.
-  const showFor = useCallback((modeId, { start = null, fromLink = Boolean(start) || heldForLink } = {}) => {
-    setPlace({ ...START_PLACE, mode: modeId });
+  // `sample` opens it on that sample's finished example, when the list has it.
+  const showFor = useCallback((modeId, { start = null, sample = null, fromLink = Boolean(start) || heldForLink } = {}) => {
+    const example = sample ? finishedEntries(list.manifest, modeId).find((entry) => entry.sample === sample) : null;
+    setPlace({ ...START_PLACE, mode: modeId, openId: example?.id ?? null });
+    if (example) trackGalleryExampleOpened(example.id, 'link');
     setPickedStart(typeof start === 'string' && start ? start : null);
     show('mode', { remember: !fromLink, fromLink });
-  }, [show, heldForLink]);
+  }, [show, heldForLink, list.manifest]);
 
   // The link that held the column won't open it after all.
   const letLinkGo = useCallback(() => setLinkSettled(true), []);

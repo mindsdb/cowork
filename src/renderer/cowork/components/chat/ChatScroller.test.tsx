@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeScrollBox, type FakeScrollBox } from '../../../../../tests/helpers/scrollBox';
@@ -54,8 +54,9 @@ describe('the scroll-to-latest button', () => {
   it('appears when the answer grows below a reader who stopped short of the end', () => {
     let stick!: ReturnType<typeof useStickToBottom>;
     function Exposed() {
-      stick = useStickToBottom();
-      return <ChatScroller stick={stick} scrollProps={{ 'data-scroll': 'true' }}><p>Conversation</p></ChatScroller>;
+      const own = useStickToBottom();
+      useEffect(() => { stick = own; });
+      return <ChatScroller stick={own} scrollProps={{ 'data-scroll': 'true' }}><p>Conversation</p></ChatScroller>;
     }
     render(<Exposed />);
     act(() => fake.scrollReaderTo(box(), 1400));
@@ -88,9 +89,10 @@ describe('when following pauses', () => {
   let fake: FakeScrollBox;
   let probe: StickToBottom;
   function Probe({ children }: { children?: ReactNode }) {
-    probe = useStickToBottom();
+    const own = useStickToBottom();
+    useEffect(() => { probe = own; });
     return (
-      <ChatScroller stick={probe} scrollProps={{ 'data-scroll': 'true' }}>
+      <ChatScroller stick={own} scrollProps={{ 'data-scroll': 'true' }}>
         <p>Conversation</p>
         {children}
       </ChatScroller>
@@ -173,9 +175,10 @@ describe('a sent message held at the top', () => {
   const reserved = () => parseFloat(reserve()?.style.height || '') || 0;
 
   function Sent() {
-    stick = useStickToBottom();
+    const own = useStickToBottom();
+    useEffect(() => { stick = own; });
     return (
-      <ChatScroller stick={stick} scrollProps={{ 'data-scroll': 'true' }}>
+      <ChatScroller stick={own} scrollProps={{ 'data-scroll': 'true' }}>
         <div data-turn-id="t0">Plan the launch</div>
       </ChatScroller>
     );

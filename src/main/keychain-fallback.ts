@@ -58,8 +58,8 @@ function readStore(): Record<string, string> {
   let raw: string;
   try {
     raw = fs.readFileSync(FALLBACK_FILE, 'utf8');
-  } catch (err: any) {
-    if (err?.code !== 'ENOENT') {
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
       diagnostic("main.keychain-fallback", "WARNING", "keychain_fallback_could_not_read_fallback_store_treating_as_empty", '[keychain-fallback] could not read fallback store, treating as empty:', err);
     }
     return {};

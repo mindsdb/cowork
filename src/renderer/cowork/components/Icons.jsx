@@ -26,6 +26,7 @@ import {
   Building2,
   CalendarClock,
   ChartColumn,
+  FileChartColumn,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -55,6 +56,7 @@ import {
   Link,
   Plug,
   List,
+  ListChecks,
   Lock,
   Maximize2,
   Mail,
@@ -117,6 +119,8 @@ const Ico = {
   search:   ico(Search),
   chats:    ico(MessagesSquare),
   list:     ico(List),
+  // A plan: the page builder's brief card in a chat.
+  listChecks: ico(ListChecks),
   // 2x2 grid — used in the Projects page view-toggle.
   grid:     ico(LayoutGrid),
   image:    ico(Image),
@@ -239,6 +243,7 @@ const Ico = {
   appWindow:    ico(AppWindow),
   table:        ico(Table),
   chartColumn:  ico(ChartColumn),
+  report:       ico(FileChartColumn),
   telescope:    ico(Telescope),
   // Save — thinking-step marker (mdb-ai adapter `step.icon` string).
   save:     ico(Save),

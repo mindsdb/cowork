@@ -87,6 +87,16 @@ describe('NewProjectModal file upload', () => {
     expect(shown.title).toBe('"billing" was created, but not all of its files uploaded.');
   });
 
+  it("shows the server's reason for a file it refused inside a successful upload", async () => {
+    const refusal = "quarterly-report.pdf can't be uploaded: it isn't a valid .pdf file.";
+    api.uploadProjectFiles.mockResolvedValue({ results: [{ name: 'quarterly-report.pdf', ok: false, error: refusal }] });
+    const { onCreated } = await createWithOneFile();
+
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(toast.add).toHaveBeenCalledTimes(1);
+    expect(toast.add.mock.calls[0][0]).toMatchObject({ type: 'danger', description: refusal });
+  });
+
   it('raises no toast when the upload succeeds', async () => {
     api.uploadProjectFiles.mockResolvedValue({ results: [{ name: 'quarterly-report.pdf', ok: true, size: 8 }] });
     const { onClose, onCreated, file } = await createWithOneFile();

@@ -1,9 +1,11 @@
 // ChartBlock draws every kind from its table or its own data, says what is
 // missing, and changes through ops.
+import { useRef, useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ChartBlock from './ChartBlock';
+import { applyLocal, settleOps } from './docModel';
 
 const table = {
   id: 'b_t', type: 'table',
@@ -76,25 +78,123 @@ describe('ChartBlock', () => {
     expect(screen.getByText('No numbers to draw yet.')).toBeInTheDocument();
   });
 
-  it('turns its own data into a table it then draws from', async () => {
-    const user = userEvent.setup();
-    const onOps = vi.fn();
-    const block = { id: 'b_c', type: 'chart', chart: 'bar', title: 'Q', x: ['Q1', 'Q2'], series: [{ name: 'Value', values: [12, null] }] };
-    render(<ChartBlock block={block} tab={tab(block)} editable onOps={onOps} />);
-    await user.click(screen.getByRole('button', { name: 'Turn data into a table' }));
-    const [insert, update] = onOps.mock.calls[0][0];
-    const [xCol, yCol] = insert.blocks[0].columns;
-    expect(insert).toMatchObject({ op: 'insert', position: { before: 'b_c' }, blocks: [{ type: 'table' }] });
-    expect(insert.blocks[0].rows.map((r) => [r.cells[xCol.id], r.cells[yCol.id]])).toEqual([['Q1', '12'], ['Q2', '']]);
-    expect(update).toEqual({ op: 'update', id: 'b_c', set: { source: { table: insert.blocks[0].id, x: 'Label', y: ['Value'] } } });
-  });
+  describe('the Data view', () => {
+    const own = { id: 'b_c', type: 'chart', chart: 'bar', title: 'Q', x: ['Q1', 'Q2'], series: [{ name: 'Value', values: [12, null] }] };
+    /** The chart in a doc that applies its edits, as useDoc does. */
+    function Live({ start, onOps, ...rest }) {
+      const [doc, setDoc] = useState({ tabs: [start] });
+      const now = useRef(doc);
+      const run = (asked) => {
+        const ops = settleOps(now.current, asked, { tab: start.id });
+        onOps(ops);
+        now.current = applyLocal(now.current, ops, { tab: start.id });
+        setDoc(now.current);
+      };
+      return <ChartBlock block={doc.tabs[0].blocks.find((b) => b.type === 'chart')} tab={doc.tabs[0]} editable onOps={run} {...rest} />;
+    }
+    const open = async (start, props) => {
+      const user = userEvent.setup();
+      const onOps = vi.fn();
+      render(<Live start={start} onOps={onOps} {...props} />);
+      await user.click(screen.getByRole('button', { name: 'Data' }));
+      return { user, onOps };
+    };
+    const type = async (user, cell, text) => {
+      await user.clear(screen.getByRole('textbox', { name: cell }));
+      await user.type(screen.getByRole('textbox', { name: cell }), text);
+    };
+    const last = (onOps) => onOps.mock.lastCall[0];
 
-  it('shows its table on request', async () => {
-    const user = userEvent.setup();
-    const onShowTable = vi.fn();
-    const block = fromTable('bar');
-    render(<ChartBlock block={block} tab={tab(block)} editable onOps={() => {}} onShowTable={onShowTable} />);
-    await user.click(screen.getByRole('button', { name: 'Show its table' }));
-    expect(onShowTable).toHaveBeenCalledWith('b_t');
+    it('edits the chart\'s own numbers, and the chart draws them', async () => {
+      const { user, onOps } = await open(tab(own));
+      expect(screen.queryByRole('img')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Donut' })).toBeNull();
+      await type(user, 'Value, row 2', '1,500');
+      await user.click(screen.getByRole('button', { name: 'Chart' }));
+      expect(last(onOps)).toEqual([{ op: 'update', id: 'b_c', set: { x: ['Q1', 'Q2'], series: [{ name: 'Value', values: [12, 1500] }] } }]);
+      expect(screen.getByRole('img', { name: 'Q' })).toBeInTheDocument();
+      expect(screen.getByText('1,500')).toBeInTheDocument();
+    });
+
+    it('puts back a number typed as words', async () => {
+      const { user, onOps } = await open(tab(own));
+      await type(user, 'Value, row 1', 'many');
+      await user.tab();
+      expect(onOps).not.toHaveBeenCalled();
+      expect(screen.getByRole('textbox', { name: 'Value, row 1' }).textContent).toBe('12');
+    });
+
+    it('keeps the last cell when Enter commits it and adds a row', async () => {
+      const { user, onOps } = await open(tab(own));
+      await type(user, 'Value, row 2', '7');
+      await user.keyboard('{Enter}');
+      expect(last(onOps)[0].set).toEqual({ x: ['Q1', 'Q2', ''], series: [{ name: 'Value', values: [12, 7, null] }] });
+      expect(screen.getByRole('textbox', { name: 'Value, row 2' }).textContent).toBe('7');
+    });
+
+    it('drops an edit of a row the agent has since taken away, or of data now in a table', async () => {
+      const user = userEvent.setup();
+      const onOps = vi.fn();
+      const { rerender } = render(<ChartBlock block={own} tab={tab(own)} editable onOps={onOps} />);
+      await user.click(screen.getByRole('button', { name: 'Data' }));
+      await user.type(screen.getByRole('textbox', { name: 'Value, row 2' }), '7');
+      const shorter = { ...own, x: ['H1'], series: [{ name: 'Value', values: [5] }] };
+      rerender(<ChartBlock block={shorter} tab={tab(shorter)} editable onOps={onOps} />);
+      const [[op]] = onOps.mock.lastCall;
+      expect(op.set(own)).toEqual({ x: ['Q1', 'Q2'], series: [{ name: 'Value', values: [12, 7] }] });
+      expect(op.set(shorter)).toBeNull();
+      expect(op.set(fromTable('bar'))).toBeNull();
+    });
+
+    it('refuses a name another column of the table has, shown or not', async () => {
+      const block = fromTable('bar', { source: { table: 'b_t', x: 'Vendor', y: ['Price'] } });
+      const { user, onOps } = await open(tab(block));
+      const header = screen.getAllByRole('textbox', { name: 'Column name' })[1];
+      await user.clear(header);
+      await user.type(header, 'quote');
+      await user.tab();
+      expect(onOps).not.toHaveBeenCalled();
+      expect(header.textContent).toBe('Price');
+    });
+
+    it('edits only the columns it draws of the doc\'s table, in that table', async () => {
+      const block = fromTable('bar', { source: { table: 'b_t', x: 'Vendor', y: ['Price'] } });
+      const { user, onOps } = await open(tab(block));
+      expect(screen.queryByRole('textbox', { name: 'Quote, row 1' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Add column' })).toBeNull();
+      await type(user, 'Price, row 2', '300');
+      await user.click(screen.getByRole('button', { name: 'Chart' }));
+      expect(last(onOps)).toEqual([{ op: 'update_cell', table: 'b_t', row: 'r_2', col: 'c_p', value: '300' }]);
+    });
+
+    it('shows its table in the doc on request', async () => {
+      const onShowTable = vi.fn();
+      const { user } = await open(tab(fromTable('bar')), { onShowTable });
+      await user.click(screen.getByRole('button', { name: 'Show its table' }));
+      expect(onShowTable).toHaveBeenCalledWith('b_t');
+    });
+
+    it('only shows a table the agent is editing', async () => {
+      await open(tab(fromTable('bar')), { locked: new Set(['b_t']) });
+      expect(screen.getByText('12,000')).toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'Price, row 1' })).toBeNull();
+    });
+
+    it('can be left when the chart is locked while it is open', async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(<ChartBlock block={own} tab={tab(own)} editable onOps={() => {}} />);
+      await user.click(screen.getByRole('button', { name: 'Data' }));
+      rerender(<ChartBlock block={own} tab={tab(own)} editable={false} onOps={() => {}} />);
+      await user.click(screen.getByRole('button', { name: 'Chart' }));
+      expect(screen.getByRole('img', { name: 'Q' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Data' })).toBeNull();
+    });
+
+    it('is not offered while the chart\'s table is gone', () => {
+      const block = fromTable('bar', { source: { table: 'b_x', x: 'Gone', y: ['Price'] } });
+      render(<ChartBlock block={block} tab={tab(block)} editable onOps={() => {}} />);
+      expect(screen.queryByRole('button', { name: 'Data' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Donut' })).toBeInTheDocument();
+    });
   });
 });

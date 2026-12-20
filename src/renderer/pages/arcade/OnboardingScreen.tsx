@@ -7,7 +7,9 @@ import { diagnostic } from '../../../shared/diagnostics';
 // stage where you plug a power source into the agent.
 
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { host } from '../../platform/host';
+import { host, type ServerDiagnostics } from '../../platform/host';
+import { lastStartFailed } from '../../../shared/server-status';
+import StartFailureScreen from './StartFailureScreen';
 import { type MindsOrg, needsOrgPick, organizationLabel, rankMindsOrgs } from '../../../shared/minds-orgs';
 import { fetchRecommendedModels } from '../../cowork/api';
 import { recommendedModelOptions, type ProviderModel } from '../../cowork/lib/settingsTransform';
@@ -96,6 +98,7 @@ export async function persistOnboarding(
 export type FinalizeOutcome =
   | { action: 'success' }
   | { action: 'defer' }
+  | { action: 'start-failed'; diagnostics: ServerDiagnostics }
   | { action: 'error'; error: string };
 
 // Decide what finalizeSettings should do with a persistOnboarding result. A
@@ -104,17 +107,21 @@ export type FinalizeOutcome =
 // to answer until the server finishes starting) — defer rather than error,
 // so the caller proceeds to onComplete and lets handleAuthComplete's own
 // checkInstall gate route to the setup screen (handlePostAuth retries this
-// same sync once install finishes). Any other failure — a real .env/IPC
-// error, or a DB sync that failed against an ALREADY-ready server — is a
-// genuine, user-facing failure. Exported pure so the branch is unit-tested
-// without an install IPC round-trip.
+// same sync once install finishes). A `dbSyncFailed` result on a ready install
+// whose last server start failed (lastStartFailed, from main's `diagnostics`)
+// has a cause the "could not save" error does not name, so the caller shows
+// the start failure instead. Any other failure (a real .env/IPC error, or a DB
+// sync that a RUNNING server refused) is a genuine, user-facing failure.
+// Exported pure so the branch is unit-tested without an install IPC round-trip.
 export function resolveFinalizeOutcome(
   res: PersistResult,
   installStatus: { antonInstalled: boolean; serverDepsReady: boolean } | null,
+  diagnostics: ServerDiagnostics | null = null,
 ): FinalizeOutcome {
   if (res.ok) return { action: 'success' };
   const notReady = Boolean(installStatus) && (!installStatus!.antonInstalled || !installStatus!.serverDepsReady);
   if (res.dbSyncFailed && notReady) return { action: 'defer' };
+  if (res.dbSyncFailed && diagnostics && lastStartFailed(diagnostics)) return { action: 'start-failed', diagnostics };
   return { action: 'error', error: res.error };
 }
 
@@ -190,6 +197,10 @@ export default function OnboardingScreen({
   const [customBaseUrl, setCustomBaseUrl] = useState('');
   const [phase, setPhase] = useState<Phase>('choose');
   const [errorMsg, setErrorMsg] = useState('');
+  /* Set while the settings could not be saved because the backend did not
+     start: main's diagnostics for the page that says so, and the settings
+     lines to save once a server is up. */
+  const [startFailure, setStartFailure] = useState<{ diagnostics: ServerDiagnostics; lines: string[] } | null>(null);
   const [skippedMinds, setSkippedMinds] = useState(false);
   // Which stage's layout to render. Decoupled from `phase` so the
   // validating spinner shows in the right place without inferring it
@@ -334,7 +345,9 @@ export default function OnboardingScreen({
   // installed/ready yet is deferred (not errored) to onComplete, whose own
   // checkInstall gate correctly routes to the setup screen instead of
   // stranding the user on a "could not save" error mid-download (see
-  // resolveFinalizeOutcome). Any other failure surfaces as a retryable error.
+  // resolveFinalizeOutcome). A failed DB sync after a server start that failed
+  // shows that failure (StartFailureScreen), which saves these lines again once
+  // a server is up. Any other failure surfaces as a retryable error.
   // Shared by every finalize path so they can't drift.
   const finalizeSettings = async (lines: string[]) => {
     const res = await persistOnboarding(
@@ -346,7 +359,15 @@ export default function OnboardingScreen({
       lines,
     );
     const installStatus = res.ok ? null : await host.checkInstall().catch(() => null);
-    const outcome = resolveFinalizeOutcome(res, installStatus);
+    /* Read only for a save no server answered: nothing else can be explained
+       by a failed start. */
+    const diagnostics = !res.ok && res.dbSyncFailed ? await host.serverDiagnostics().catch(() => null) : null;
+    const outcome = resolveFinalizeOutcome(res, installStatus, diagnostics);
+    if (outcome.action === 'start-failed') {
+      finalizedRef.current = false; // the save runs again once a server is up
+      setStartFailure({ diagnostics: outcome.diagnostics, lines });
+      return;
+    }
     if (outcome.action === 'error') {
       finalizedRef.current = false; // allow a retry
       setPhase('error');
@@ -373,6 +394,24 @@ export default function OnboardingScreen({
     if (finalizedRef.current) return; // guard double-finalize (see finalizedRef)
     finalizedRef.current = true;
     await finalizeSettings(lines);
+  };
+
+  /* A server came up from the start-failure page: save the settings the
+     failed start left unsaved, through the same path as the first try. */
+  const saveAfterStart = async () => {
+    if (!startFailure) return;
+    const { lines } = startFailure;
+    setStartFailure(null);
+    setErrorMsg('');
+    setPhase('validating');
+    await saveFinal(lines);
+  };
+
+  // Back to the form of the step the save was made from.
+  const leaveStartFailure = () => {
+    setStartFailure(null);
+    setErrorMsg('');
+    setPhase(step === 'byok' ? 'minds-no-llm' : 'choose');
   };
 
   const handleConnect = async () => {
@@ -461,7 +500,7 @@ export default function OnboardingScreen({
     // flow the cowork-server may not be installed yet (install runs after
     // auth), so a network failure here isn't a rejection — defer validation
     // and let the backend validate on first use.
-    let result: { ok: boolean; error?: string } | null = null;
+    let result: { ok: boolean; error?: string } | null;
     try {
       result = await host.validateProvider(
         validationProvider,
@@ -587,9 +626,9 @@ export default function OnboardingScreen({
     let finalizeResult: { ok: boolean; reason?: string; upgradeRequired?: boolean; organization?: MindsOrg };
     try {
       finalizeResult = await host.mindshubFinalize(pick?.organizationId, pick?.chosenByUser);
-    } catch (e: any) {
+    } catch (e) {
       setPhase('error');
-      setErrorMsg(t('onboarding.errors.mindsSetupFailed', { reason: e?.message || t('onboarding.errors.unexpected') }));
+      setErrorMsg(t('onboarding.errors.mindsSetupFailed', { reason: (e instanceof Error ? e.message : '') || t('onboarding.errors.unexpected') }));
       return;
     }
     // No LLM credits — account authenticated but the app could not set MindsHub
@@ -661,6 +700,17 @@ export default function OnboardingScreen({
     });
     return () => { cancelled = true; };
   }, [provider, orgMode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The settings save found no server because its start failed.
+  if (startFailure) {
+    return (
+      <StartFailureScreen
+        diagnostics={startFailure.diagnostics}
+        onStarted={saveAfterStart}
+        onBack={leaveStartFailure}
+      />
+    );
+  }
 
   // Full-screen Terms/Privacy reader (opened from the consent line).
   if (legalDoc) {

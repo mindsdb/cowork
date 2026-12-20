@@ -20,6 +20,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { listCommentThreads } from '../api';
 import { artifactCommentsKey, artifactIdentity } from '../lib/artifactIdentity';
+import { isSharedArtifactRole } from '../lib/artifactAuthorship';
 import { documentPreviewType } from '../preview/kinds';
 
 const CONCURRENCY = 4;
@@ -87,11 +88,11 @@ function cacheKeyOf(artifact) {
 
 /**
  * Whether the list should count this card's open comments: the caller's own
- * (no reviewer role), with a comment key, and not a document the viewer shows
+ * (not a commenter's or a viewer's), with a comment key, and not a document the viewer shows
  * read-only without comments (.xlsx, .docx, .pptx, .pdf).
  */
 export function countsOpenComments(artifact) {
-  if (!artifact || artifact.capabilities?.role === 'reviewer') return false;
+  if (!artifact || isSharedArtifactRole(artifact.capabilities?.role)) return false;
   if (!commentKeyOf(artifact)) return false;
   return documentPreviewType(artifact) === null;
 }
@@ -153,5 +154,3 @@ export function useOpenCommentCounts(list, { enabled = true, refresh } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, version]);
 }
-
-export default useOpenCommentCounts;

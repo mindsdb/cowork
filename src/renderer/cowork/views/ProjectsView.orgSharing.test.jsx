@@ -2,7 +2,6 @@
 // Artifacts page and tag each project; an open project gets Share / Shared.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import userEvent from '@testing-library/user-event';
 
 const sharing = vi.hoisted(() => ({ capabilities: { enabled: true, canShareArtifactsOrg: true } }));
 vi.mock('../hooks/useOrgSharing', async (importOriginal) => ({
@@ -21,7 +20,7 @@ vi.mock('../api', () => ({
   fetchProjectSharing: vi.fn(async () => ({ access: null })), setProjectSharing: vi.fn(), dismissProjectSharingNotice: vi.fn(),
 }));
 vi.mock('../components/rail', () => ({ WorkingFolderBox: () => null, ContextBox: () => null, ScheduledBox: () => null }));
-vi.mock('../components/Composer', () => ({ default: () => <div>Agent composer</div> }));
+vi.mock('../components/Composer', () => ({ default: ({ metaProjectTag }) => <div>Agent composer{metaProjectTag}</div> }));
 vi.mock('../components/task', () => ({ TaskList: () => null }));
 vi.mock('../components/project/NewProjectModal', () => ({ default: () => null }));
 vi.mock('../../platform/host', () => ({ host: { isWeb: true, isMobileShell: false } }));
@@ -63,7 +62,8 @@ describe('Projects page', () => {
     expect(within(yours).getAllByTestId('project-access-tag').map((tag) => tag.textContent))
       .toEqual(expect.arrayContaining(['Only you', 'Everyone at Acme']));
     expect(within(others).getByTestId('project-owner-tag')).toHaveTextContent('Ana Ruiz');
-    expect(within(others).getByTestId('project-access-tag')).toHaveTextContent('Restricted');
+    // Someone else's project: its lists aren't sent, so no count (ENG-5823).
+    expect(within(others).getByTestId('project-access-tag')).toHaveTextContent(/^Shared$/);
   });
 
   /* ENG-5106: a project shared by others reads as its own name (no `org-`
@@ -115,23 +115,125 @@ describe('Projects page', () => {
     expect(screen.queryByTestId('project-shared-notice')).toBeNull();
   });
 
-  /* The caller's own General is theirs alone: no Share, a "Not shareable"
-     that says why on hover and opens nothing. */
-  it('says the own General is not shareable, and why on hover', async () => {
-    const general = {
-      id: 'p-general', name: '_general-abc', display_name: 'General', display_label: 'General',
-      is_default: true, access: access(),
+  /* ENG-5823: who can see the project sits beside its name, and opens Share. */
+  it('shows who can see the project beside its name, and opens Share from it', async () => {
+    render(<ProjectsView projects={[mineOrg]} selectedProject={mineOrg} />);
+    const tag = screen.getByTestId('project-header-access-tag');
+    expect(tag).toHaveTextContent('Everyone at Acme');
+    // Beside the name, in the breadcrumb, before the Share button.
+    expect(tag.closest('div').textContent).toContain('Launch');
+    fireEvent.click(tag);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('reads Shared with a count for specific people and teams', () => {
+    const team = {
+      ...mine, id: 'p-team', name: 'team', display_label: 'Team',
+      access: access({ mode: 'specific', allowed_user_ids: ['u-ana', 'u-bo'] }),
     };
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(<ProjectsView projects={[general]} selectedProject={general} />);
+    render(<ProjectsView projects={[team]} selectedProject={team} />);
+    expect(screen.getByTestId('project-header-access-tag')).toHaveTextContent('Shared · 2');
+  });
+
+  /* The default project stays private: no Share, and its tag says why when
+     clicked instead of opening anything. Replaces "Not shareable". */
+  it('says the default project stays private instead of sharing it', async () => {
+    const workspace = {
+      id: 'p-own', name: '_general-abc', display_name: 'My workspace', display_label: 'My workspace',
+      is_default: true, is_personal: true, access: access(),
+    };
+    render(<ProjectsView projects={[workspace]} selectedProject={workspace} />);
     expect(screen.queryByTestId('project-share-trigger')).toBeNull();
-    const button = screen.getByTestId('project-not-shareable');
-    expect(button).toHaveTextContent('Not shareable');
-    expect(button).toHaveAttribute('aria-disabled', 'true');
-    await user.hover(button);
-    expect(await screen.findByText(/General is your own private space/)).toBeInTheDocument();
-    fireEvent.click(button);
+    expect(screen.queryByTestId('project-not-shareable')).toBeNull();
+    const tag = screen.getByTestId('project-header-access-tag');
+    expect(tag).toHaveTextContent('Only you');
+    expect(screen.getByTestId('project-default-badge')).toHaveTextContent('Default');
+    fireEvent.click(tag);
+    expect(await screen.findByText('Your default project stays private. To share it, choose another default first.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+/* The built-in project is always private, default or not (server: 403 on
+   sharing it): no Share, and its tag says why. */
+describe('built-in project', () => {
+  it('has no Share once another project is the default, and says why', async () => {
+    const workspace = {
+      id: 'p-own', name: '_general-abc', display_label: 'My workspace', is_default: false, is_personal: true, access: access(),
+    };
+    render(<ProjectsView projects={[workspace]} selectedProject={workspace} />);
+    expect(screen.queryByTestId('project-share-trigger')).toBeNull();
+    expect(screen.queryByTestId('project-default-badge')).toBeNull();
+    fireEvent.click(screen.getByTestId('project-header-access-tag'));
+    expect(await screen.findByText(/Your built-in project is always private/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+/* ENG-5823: "Use as default for new tasks" only on a private project the
+   caller owns that isn't the default already; the built-in project can be
+   renamed but not deleted; the org's General has no menu at all. */
+describe('default project menu', () => {
+  const workspace = {
+    id: 'p-own', name: '_general-abc', display_name: 'My workspace', display_label: 'My workspace',
+    is_default: true, is_personal: true, access: access(), capabilities: { canRename: true, canDelete: false },
+  };
+  const research = { ...mine, id: 'p-research', name: 'research', display_label: 'Research', capabilities: { canRename: true, canDelete: true, canSetDefault: true } };
+
+  it('offers the default action on a private project the caller owns, and calls it', () => {
+    const onMakeDefaultProject = vi.fn();
+    render(<ProjectsView projects={[workspace, research]} selectedProject={research} onMakeDefaultProject={onMakeDefaultProject} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Project menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Use as default for new tasks/ }));
+    expect(onMakeDefaultProject).toHaveBeenCalledWith(research);
+  });
+
+  // An older server sends no canSetDefault and has no route to set one.
+  it('does not offer it when the server does not say the caller can', () => {
+    const old = { ...research, capabilities: { canRename: true, canDelete: true } };
+    render(<ProjectsView projects={[old]} selectedProject={old} onMakeDefaultProject={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Project menu' }));
+    expect(screen.queryByRole('menuitem', { name: /Use as default/ })).toBeNull();
+  });
+
+  it('does not offer it on the default, a shared project, or someone else’s', () => {
+    const { unmount } = render(<ProjectsView projects={[workspace]} selectedProject={workspace} onMakeDefaultProject={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Project menu' }));
+    expect(screen.queryByRole('menuitem', { name: /Use as default/ })).toBeNull();
+    // The built-in project renames, but never deletes.
+    expect(screen.getByRole('menuitem', { name: /Rename/ })).not.toHaveAttribute('data-disabled');
+    expect(screen.getByRole('menuitem', { name: /Delete/ })).toHaveAttribute('data-disabled');
+    unmount();
+
+    const { unmount: unmount2 } = render(<ProjectsView projects={[mineOrg]} selectedProject={mineOrg} onMakeDefaultProject={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Project menu' }));
+    expect(screen.queryByRole('menuitem', { name: /Use as default/ })).toBeNull();
+    unmount2();
+
+    render(<ProjectsView projects={[theirs]} selectedProject={theirs} onMakeDefaultProject={() => {}} />);
+    const trigger = screen.queryByRole('button', { name: 'Project menu' });
+    if (trigger) {
+      fireEvent.click(trigger);
+      expect(screen.queryByRole('menuitem', { name: /Use as default/ })).toBeNull();
+    }
+  });
+
+  it('keeps the org General without a menu', () => {
+    render(<ProjectsView projects={[orgGeneral]} selectedProject={{ ...orgGeneral, access: access({ mode: 'org', org_allowed: true }) }} />);
+    expect(screen.queryByRole('button', { name: 'Project menu' })).toBeNull();
+  });
+
+  it('shows the composer chip with the same access tag as the header', () => {
+    render(<ProjectsView projects={[workspace]} selectedProject={workspace} />);
+    const chip = screen.getByTestId('composer-project-access');
+    expect(chip).toHaveAttribute('data-access', 'private');
+    expect(chip).toHaveTextContent('Only you');
+  });
+
+  it('marks the default in the projects list', () => {
+    render(<ProjectsView projects={[workspace, research]} />);
+    const yours = screen.getByRole('region', { name: 'Yours' });
+    expect(within(yours).getAllByTestId('project-default-badge')).toHaveLength(1);
   });
 });
 
@@ -144,5 +246,21 @@ describe('project picker', () => {
     const others = screen.getByRole('group', { name: 'Shared by others' });
     expect(within(others).getByTestId('project-owner-tag')).toHaveTextContent('Ana Ruiz');
     expect(within(screen.getByRole('group', { name: 'Yours' })).getByTestId('project-access-tag')).toHaveTextContent('Only you');
+  });
+});
+
+/* Desktop: the server marks its one General `is_default`, but nothing about
+   who can see a project shows there, so it looks as it did before. */
+describe('desktop (no access)', () => {
+  it('shows no Default marker, tag or chip tag on the General', () => {
+    sharing.capabilities = { enabled: false };
+    const general = { id: 'p-g', name: 'general', is_default: true, capabilities: { canRename: false } };
+    const { unmount } = render(<ProjectsView projects={[general, { id: 'p-x', name: 'reports' }]} />);
+    expect(screen.queryByTestId('project-default-badge')).toBeNull();
+    unmount();
+    render(<ProjectsView projects={[general]} selectedProject={general} />);
+    expect(screen.queryByTestId('project-default-badge')).toBeNull();
+    expect(screen.queryByTestId('project-header-access-tag')).toBeNull();
+    expect(screen.queryByTestId('composer-project-access')).toBeNull();
   });
 });

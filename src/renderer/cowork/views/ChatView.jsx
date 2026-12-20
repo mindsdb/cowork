@@ -10,22 +10,26 @@ import { diagnostic } from '../../../shared/diagnostics';
    plus _streaming) and our real Composer + project/model state. Tokens come
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
 import { retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
+import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible';
+import { planSummary } from '../lib/planSummary';
 import Ico from '../components/Icons';
 import { CircleAlert } from 'lucide-react';
 import { Icon } from '../components/ui/Icon';
 import ArtifactRepairCard from '../components/ArtifactRepairCard';
 import { parseArtifactRepairPrompt } from '../lib/artifactRepairPrompt';
 import { inlineSubmitChatPrompt, parseQuickEditPrompt } from '../lib/quickEditPrompt';
-import { MESSAGE_CARD_SLOT, cardRevisionId, inlineArtifactKey, isSupersededInline, latestInlineArtifactByKey } from '../lib/inlineArtifactCards';
+import { deckCopyLineKey, parseDeckCopyPrompt } from '../lib/deckExport';
+import { MESSAGE_CARD_SLOT, cardRevisionId, inlineArtifactKey, isSupersededInline, latestInlineArtifactByKey, widgetSubmitNames } from '../lib/inlineArtifactCards';
 import { artifactShareState } from '../lib/orgSharing';
 import { planQuickEditCards } from '../lib/quickEditGroup';
 import { QuickEditGroupCard } from '../components/chat/QuickEditGroupCard';
 import { ArtifactRefPill } from '../components/artifacts/ArtifactRefPill';
 import Composer from '../components/Composer';
+import { ChatHeaderPlacement, MobileChatHeaderTarget } from '../components/MobileChatHeader';
 import CodingTerminal from '../components/CodingTerminal';
 import { ActionBar, Alert, Badge, Card, Collapsible, Tooltip } from '../components/ui';
 import { Modal, ModalBody } from '../components/ui/Modal';
@@ -73,7 +77,7 @@ import ProjectBrowsers from '../components/browser/ProjectBrowsers';
 import { browserInsteadRequest } from '../lib/connectorWebsites';
 import TopShortcuts from '../components/TopShortcuts';
 import VoiceOrb from '../components/VoiceOrb';
-import { isPersonsBrowserTurn, isPositionClickCard } from '../lib/browserApproval';
+import { isAutoApprovedCard, isPersonsBrowserTurn, isPositionClickCard } from '../lib/browserApproval';
 import { BROWSER_ACTION_BADGE, groupBrowserSteps } from '../lib/browserSteps';
 import { BROWSER_APPROVAL_BADGE, answeredBrowserStep } from '../lib/browserStepPrompt';
 import { BROWSER_HANDOVER_BADGE, finishedHandOverStep, isHandOverCard } from '../lib/browserHandOverPrompt';
@@ -88,13 +92,13 @@ import { nextScrollAnchor } from '../lib/scrollAnchor';
 import { host, isWeb } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { Crumb as CrumbButton, CrumbSep } from '../components/ui/Crumb';
-import { OPEN_TASK_MENU_EVENT } from '../components/MobileShell';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useIntersection } from '../hooks/useIntersection';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { harnessLabel } from '../lib/agentLabel';
 import { artifactOpenTarget, noPreviewDownloadedNote } from '../lib/artifactActions';
-import { revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
+import { revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardById, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
+import { artifactIdentity } from '../lib/artifactIdentity';
 import { useOrgMode } from '../../lib/orgMode';
 import { displayModelLabel } from '../lib/settingsTransform';
 import { providerOverloadedButtons } from '../lib/turnErrorActions';
@@ -120,8 +124,14 @@ import { useStickToBottom } from '../components/chat/useStickToBottom';
 import { useDockInset } from '../components/chat/useDockInset';
 import { ReportContentButton } from '../components/chat/ReportContentButton';
 import { TurnActions } from '../components/chat/TurnActions';
+import { ServedModelLabel } from '../components/chat/ServedModelLabel';
 import { NextSteps } from '../components/chat/NextSteps';
-import { nextStepsFor, offersNextSteps, scheduledPromptFor } from '../lib/nextSteps';
+import { getDraft } from '../lib/draftStore';
+import {
+  followUpsScheduleFor, followUpsScheduleState, hasEmailConnection, newLeadsScheduleFor, nextStepsFor, offersNextSteps, refreshRequestOf, refreshScheduleFor,
+  reportScheduleState, scheduledPromptFor,
+} from '../lib/nextSteps';
+import { shownStopReason } from '../lib/stopReasons';
 import { UserTurn } from '../components/chat/UserTurn';
 import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
 import { productName } from '../../lib/deploymentBrand';
@@ -359,7 +369,7 @@ function AddonRow({ step, agentLabel, onMoveToQueue }) {
 
 // The user's side of a Cowork turn: the shared UserTurn bubble, plus the
 // attachments and artifact-repair card only Cowork messages carry.
-function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, isLast, projectName, projectId, conversationId, turnId, streaming = false, deleting = false, addonLabel = null, onOpenArtifact = null }) {
+function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, isLast, projectName, projectId, conversationId, turnId, streaming = false, deleting = false, addonLabel = null, onOpenArtifact = null, widgetNames = null }) {
   // An "Address with agent" handoff is a machine prompt — ids, a base revision
   // and the raw thread JSON — so it renders as a card rather than as the wall of
   // identifiers it literally is. Null for every ordinary message.
@@ -367,8 +377,16 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
   // A message from the artifact viewer's chat bar (ENG-4227) ends in
   // "(About the artifact `<slug>`.)" for the agent; the turn shows the user's
   // words and names the artifact as a pill under them instead.
-  const aboutArtifact = parseQuickEditPrompt(rawContent);
+  // Export's PowerPoint or Google Slides request is written for the agent: the
+  // turn shows a short line and the deck as the same pill.
+  const deckCopy = parseDeckCopyPrompt(rawContent);
+  const aboutArtifact = deckCopy
+    ? { text: t(deckCopyLineKey(deckCopy.format)), slug: deckCopy.slug }
+    : parseQuickEditPrompt(rawContent);
   const content = aboutArtifact ? aboutArtifact.text : rawContent;
+  // A widget's Submit (a control in the conversation) shows its words alone:
+  // no artifact pill and no submitted data. The agent still got both.
+  const widgetSubmit = aboutArtifact?.json != null && !!widgetNames?.has(aboutArtifact.slug);
   const repair = parseArtifactRepairPrompt(content);
   const attachmentRows = attachments?.map((a) => {
     // Image attachments preview inline as a thumbnail (fetched as a
@@ -401,14 +419,14 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
       </div>
     );
   });
-  const artifactPill = aboutArtifact ? (
+  const artifactPill = aboutArtifact && !widgetSubmit ? (
     <div className="user-turn-artifact-ref">
       <ArtifactRefPill slug={aboutArtifact.slug} onOpen={onOpenArtifact} />
     </div>
   ) : null;
   // An inline artifact's Submit (ENG-4684) also carries the page's state as
   // JSON for the agent: folded under the pill, not shown as a wall of it.
-  const submittedState = aboutArtifact?.json != null ? (
+  const submittedState = aboutArtifact?.json != null && !widgetSubmit ? (
     <div className="user-turn-artifact-state" data-testid="user-turn-artifact-state">
       <Collapsible variant="compact" title={t('chatView.turn.submittedData')}>
         <pre className="m-0 max-h-60 overflow-auto rounded-md bg-surface-2 p-2 font-mono text-xs text-ink-2">{aboutArtifact.json}</pre>
@@ -427,7 +445,8 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
     <TurnActions
       text={content || ''}
       copyLabel={t('chatView.turn.copyMessage')}
-      onEdit={onEdit ? () => onEdit(content) : null}
+      // Export asks again; an edit would resend the short line without the request.
+      onEdit={onEdit && !deckCopy ? () => onEdit(content) : null}
       onDelete={onDelete}
       isLast={isLast}
       align="right"
@@ -456,16 +475,15 @@ const CHAT_ORB_SIZE = 22;
 // reading column of at least 640px, its 40px gutters, and the 320px rail.
 const RAIL_DOCK_MIN_PX = 640 + 40 * 2 + 320;
 
-// Why an answer stopped early, keyed by response.completed's incomplete_details.reason,
-// or user_stopped when the turn ended on response.cancelled (someone pressed Stop).
+// The line under an answer that stopped early, for the reasons shownStopReason
+// lets through (lib/stopReasons). user_stopped is a Stop (response.cancelled).
 // Values are chat-namespace keys, translated at render.
 const INCOMPLETE_REASON_KEYS = {
   spend_ceiling: 'chatView.incomplete.spendCeiling',
   round_cap: 'chatView.incomplete.roundCap',
-  handback_budget: 'chatView.incomplete.handbackBudget',
-  handback_verifier_failure: 'chatView.incomplete.handbackVerifierFailure',
-  handback_stuck: 'chatView.incomplete.handbackStuck',
-  retry_exhausted: 'chatView.incomplete.retryExhausted',
+  time_limit: 'chatView.incomplete.timeLimit',
+  task_refused: 'chatView.incomplete.taskRefused',
+  partial_refusal: 'chatView.incomplete.partialRefusal',
   question_unanswered: 'chatView.incomplete.questionUnanswered',
   content_filter: 'chatView.incomplete.contentFilter',
   user_stopped: 'chatView.incomplete.userStopped',
@@ -475,7 +493,7 @@ const INCOMPLETE_REASON_KEYS = {
 // No eyebrow header: while in flight the ThinkingBlock / WorkingIndicator
 // is the single indicator; once done, a hover-only footer (bottom-right)
 // names the agent that answered and when.
-function AnswerTurn({ state = 'done', time, children, showActions = true, copyText, onDelete, agentLabel, isLast, conversationId, messageId, deleting = false }) {
+function AnswerTurn({ state = 'done', time, children, showActions = true, copyText, onDelete, agentLabel, isLast, conversationId, messageId, deleting = false, served = null }) {
   const { t } = useTranslation('chat');
   return (
     <div
@@ -486,7 +504,9 @@ function AnswerTurn({ state = 'done', time, children, showActions = true, copyTe
     >
       {children}
       {state !== 'thinking' && (
-        <div className="flex items-center gap-2">
+        <div className="answer-turn-footer flex items-center gap-2">
+          {/* Before the actions, which are invisible but still take space on older turns. */}
+          {served}
           {showActions && !deleting && (
             <TurnActions text={copyText || ''} copyLabel={t('chatView.turn.copyResponse')} onDelete={onDelete} isLast={isLast}>
               <ReportContentButton conversationId={conversationId} messageId={messageId} />
@@ -729,24 +749,60 @@ const prefixId = (msgKey, stepId) => `${msgKey}::${stepId}`;
 // The page builder's plan (generate_artifact's brief): a card open while the
 // turn works, folded once its answer is done. A person's own open or close
 // wins from then on.
+//
+// Folded, it is a small card the width of its line: the plan icon, "Plan",
+// the plan's first line, and the chevron right after them, not across the
+// column. Open, it takes the column, with the plan under a hairline.
 const PLAN_TOOL = 'generate_artifact';
 function PlanCard({ markdown, id, conversationId, finished }) {
   const { t } = useTranslation('chat');
   const [chosen, setChosen] = useState(null);
   const open = chosen ?? !finished;
+  const summary = planSummary(markdown);
   return (
-    <div className="rounded-lg border border-[var(--line)] px-3 py-1" data-testid="plan-card">
-      <Collapsible open={open} onOpenChange={setChosen} title={t('chatView.turn.plan')}>
-        <MarkdownContent
-          text={markdown}
-          id={id}
-          complete
-          conversationId={conversationId}
-          isAssistant
-          enableForms={false}
-        />
-      </Collapsible>
-    </div>
+    <BaseCollapsible.Root
+      open={open}
+      onOpenChange={setChosen}
+      data-testid="plan-card"
+      className={cn(
+        'group/plan max-w-full overflow-hidden rounded-xl border border-[var(--line)]',
+        'bg-[color-mix(in_srgb,var(--ink)_2.5%,var(--surface))]',
+        'transition-[border-color,background-color] duration-[var(--dur-hover)]',
+        open ? 'w-full' : 'w-fit hover:border-[var(--line-2)]',
+      )}
+    >
+      <BaseCollapsible.Trigger
+        className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 border-0 bg-transparent py-2 pl-2 pr-3 text-left text-[13px] text-ink-2 hover:text-ink"
+      >
+        <span
+          aria-hidden="true"
+          className="inline-flex h-6 w-6 flex-none items-center justify-center rounded-md text-accent bg-[color-mix(in_srgb,var(--accent)_12%,transparent)]"
+        >
+          {Ico.listChecks(14)}
+        </span>
+        <span className="flex-none font-medium text-ink">{t('chatView.turn.plan')}</span>
+        {summary && !open && (
+          <span className="min-w-0 max-w-[48ch] truncate text-ink-3">{summary}</span>
+        )}
+        <span className="inline-flex flex-none text-ink-4 transition-transform duration-layout group-data-[open]/plan:rotate-180">
+          {Ico.chevDown(14)}
+        </span>
+      </BaseCollapsible.Trigger>
+      <BaseCollapsible.Panel
+        className="h-[var(--collapsible-panel-height)] overflow-hidden transition-[height] duration-layout ease-out data-[starting-style]:h-0 data-[ending-style]:h-0"
+      >
+        <div className="border-t border-[var(--line)] px-3.5 pb-3 pt-2.5">
+          <MarkdownContent
+            text={markdown}
+            id={id}
+            complete
+            conversationId={conversationId}
+            isAssistant
+            enableForms={false}
+          />
+        </div>
+      </BaseCollapsible.Panel>
+    </BaseCollapsible.Root>
   );
 }
 
@@ -780,7 +836,8 @@ const followsBrowserRow = (step) => answeredBrowserStep(step) || finishedHandOve
 function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conversationLive, reopenable = false, reply = null, onAnswered, onAnswerAsMessage, onActivateStep, live = null, idPrefix = '', collapseOnMount = false, agentLabel = null, onMoveAddonToQueue = null, imageSource = null }) {
   // Only show the browser when I'm needed (Settings): a turn's browser steps
   // are one row, labelled by the latest (lib/browserSteps.js).
-  const { onlyWhenNeeded } = useBrowserPrefs();
+  const browserPrefs = useBrowserPrefs();
+  const { onlyWhenNeeded } = browserPrefs;
   const segments = useMemo(
     () => splitTurnSegments(onlyWhenNeeded ? groupBrowserSteps(steps, { follows: followsBrowserRow }) : steps, { startedAt, endedAt, conversationLive, reopenable, reply }),
     [steps, startedAt, endedAt, conversationLive, reopenable, reply, onlyWhenNeeded],
@@ -789,6 +846,9 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
   // The live segment sits right before a pending question, if there is one.
   const next = live ? segments[liveIdx + 1] : null;
   const pendingQuestion = next?.kind === 'question' && !next.step.data?.answer ? next.step : null;
+  // The turn is waiting on the person, so nothing says it is working: the
+  // block settles and the card asks. A card the app answers doesn't count.
+  const waiting = Boolean(pendingQuestion) && !isAutoApprovedCard(pendingQuestion.data, browserPrefs);
   // Any boundary — a question card or a tool's message — keeps the live
   // header up for the rest of the turn: without it the working indicator
   // vanishes while the segment below the boundary is still empty.
@@ -873,28 +933,25 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
       // with no steps of its own: before the split the AskUser step counted
       // as a step and kept this header — and the orb slot it carries — up to
       // the end of the turn. Without that the working indicator would vanish
-      // while a question waits after streamed text, or once the closing text
-      // starts streaming below the answered card.
+      // once the closing text starts streaming below the answered card.
       const show = seg.steps.length > 0
         || live.currentThought?.text
         || (live.isActive && !live.hasBodyText)
-        || pendingQuestion
         || (live.isActive && hasBoundary);
       if (!show) return;
       // The header stays the WORKING message — never the live thought text.
       // When collapsed, ThinkingBlock appends the model-wait status after it.
-      // While a question waits, it is the question's label, as before this
-      // split (the AskUser step was the last in-progress step).
       const active = [...seg.steps].reverse().find((s) => s.status === 'in_progress');
       out.push(
         <ThinkingBlock
           key={seg.key}
           steps={seg.steps}
           startedAt={seg.startedAt}
-          isActive={live.isActive}
+          endedAt={waiting ? pendingQuestion.startedAt : null}
+          isActive={live.isActive && !waiting}
           slotId={live.slotId}
           currentThought={live.currentThought}
-          currentLabel={pendingQuestion ? pendingQuestion.label : ((active && stepDisplayLabel(active)) || live.placeholderLabel || null)}
+          currentLabel={(active && stepDisplayLabel(active)) || live.placeholderLabel || null}
           onActivateStep={onActivateStep}
         />,
       );
@@ -953,7 +1010,16 @@ function StepConnectorDrafts({ steps, onConnect }) {
   );
 }
 
-export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
+// The list's card for an artifact: by its full id, since old slugs are not
+// unique across projects; by slug only for a card without a full id.
+function useListedArtifactCard(artifact) {
+  const fullId = artifactIdentity(artifact);
+  const byId = useArtifactCardById(fullId || '');
+  const bySlug = useArtifactCardBySlug(fullId ? '' : artifact.slug);
+  return byId || bySlug;
+}
+
+export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
   // This card is an artifact surface like the panel's rows, so it answers to the
   // same deployment gate. Without it the chat offered a local preview, Export
   // and Show in Finder for content an org deployment does not serve, while the
@@ -961,19 +1027,26 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
   const { t } = useTranslation('chat');
   const orgMode = useOrgMode();
   const liveApps = useLiveApps();
+  // The card is drawn from the turn's stream events, which a rename never
+  // rewrites; the list has the current name. A chat card carries no
+  // capabilities either (only the artifacts list adds them).
+  const listedCard = useListedArtifactCard(streamArtifact);
+  const artifact = listedCard?.title && listedCard.title !== streamArtifact.title
+    ? { ...streamArtifact, title: listedCard.title }
+    : streamArtifact;
   // Same question the artifacts panel answers by simply not listing the row:
   // is this artifact still there? The card outlives the artifact because it is
   // rendered from the turn's persisted stream events, which no delete rewrites.
   const deleted = useArtifactLiveness(artifact, { live });
-  // A chat card carries no capabilities (only the artifacts list adds them),
-  // so the listed card for the same artifact says whether the person may edit it.
-  const listedCard = useArtifactCardBySlug(artifact.capabilities ? '' : artifact.slug);
   const capabilities = artifact.capabilities || listedCard?.capabilities || null;
   const [status, setStatus] = useState(null);
-  const statusTimerRef = useRef(null);
-  useLayoutEffect(() => () => {
-    if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
-  }, []);
+  // `note` reads like `ok` but stays as long as an error, since it is a sentence.
+  // Each status is a new object, so a second one restarts the clock.
+  useEffect(() => {
+    if (!status) return undefined;
+    const timer = setTimeout(() => setStatus(null), status.kind === 'ok' ? 1800 : 3200);
+    return () => clearTimeout(timer);
+  }, [status]);
 
   const path = artifact.canonicalPath || artifact.file_path || artifact.path;
   const displayPath = artifact.displayPath || path;
@@ -982,12 +1055,7 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
   const platform = host.getPlatform();
   const revealLabel = platform === 'darwin' ? t('chatView.artifactCard.showInFinder') : t('chatView.artifactCard.showInFolder');
 
-  // `note` reads like `ok` but stays as long as an error, since it is a sentence.
-  const showStatus = (kind, text) => {
-    if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
-    setStatus({ kind, text });
-    statusTimerRef.current = setTimeout(() => setStatus(null), kind === 'ok' ? 1800 : 3200);
-  };
+  const showStatus = (kind, text) => setStatus({ kind, text });
 
   // An action that failed may have failed because the artifact is gone. Ask the
   // server rather than guess from the error: a 404 detail, an Electron bridge
@@ -1072,7 +1140,9 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
   const handleOpenPublished = async () => {
     try { await host.openExternal(artifact.publishedUrl); } catch {}
   };
-  const handleOpen = async () => {
+  // `view` is where the user is in a live inline page (its tab or slide,
+  // scroll, hash), for the viewer to open on the same place.
+  const openArtifact = async (view) => {
     /*
      * The branches that need no local file return before the `canAct` check, so
      * they would survive a deletion. Their buttons are not rendered in that
@@ -1088,9 +1158,6 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
        * The viewer reads the draft URL in org mode and the local bytes on
        * desktop, so it opens on either without a canonical path of its own.
        */
-      // A live inline page hands over where the user is in it (its tab or
-      // slide, scroll, hash), for the viewer to open on the same place.
-      const view = liveInline ? liveInlineViewRef.current : null;
       if (view) onOpen(artifact, { view });
       else onOpen(artifact);
       return;
@@ -1114,6 +1181,7 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
     }
     await openInDefaultApp();
   };
+  const handleOpen = () => openArtifact(null);
   const openInDefaultApp = async () => {
     if (!canAct) {
       showStatus('error', disabledReason || t('chatView.artifactCard.noPathAvailable'));
@@ -1135,7 +1203,7 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
       showStatus('error', disabledReason || t('chatView.artifactCard.noPathAvailable'));
       return;
     }
-    let bridgeError = null;
+    let bridgeError;
     try {
       const result = await host.showItemInFolder(path);
       if (result?.ok) {
@@ -1237,7 +1305,7 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
     : null;
   const secondaryAction = sharedLinkAction || downloadAction || openInAppAction;
   /*
-   * Share offers the viewer's own Share panel, so it follows the viewer's rule
+   * Share offers the viewer's own Share dialog, so it follows the viewer's rule
    * for showing it: a page or document the person may edit, and not a full-stack
    * live app without a page (those share through "Share with…"). Where nothing
    * says whether they may edit it yet (an artifact the list hasn't loaded), the
@@ -1281,7 +1349,8 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
   const versionRevisionId = superseded ? cardRevisionId(artifact) : '';
   const [versionOpen, setVersionOpen] = useState(false);
   const framed = liveInline || (!!versionRevisionId && versionOpen);
-  // The live frame's latest view report (usePreviewView), read by handleOpen.
+  // The live frame's latest view report (usePreviewView), read when the title
+  // opens the viewer: a live card has no other way in.
   const liveInlineViewRef = useRef(null);
   const primaryDisabled = needsLocalPath && !canAct;
   const primaryReason = primaryDisabled ? (disabledReason || t('chatView.artifactCard.noFilePath')) : '';
@@ -1298,6 +1367,46 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
       ? { ...primaryAction, disabled: primaryDisabled, tooltip: primaryDisabled ? undefined : primaryAction.tooltip }
       : null;
   const previewText = artifact.preview?.[0]?.heading || artifact.preview?.[0]?.text || displayPath;
+  /*
+   * A widget is a control in the conversation, not a deliverable: its live
+   * page alone, under a quiet title line when it has a title, with none of
+   * the card's file chrome (tile, type, path, Preview, Download). An earlier
+   * copy of it that a later card supersedes keeps only that line, pointing
+   * at the live one. Anywhere the page cannot show (deleted, or a deployment
+   * that can't render it) it keeps the ordinary card, which says why.
+   */
+  if (widget && (liveInline || superseded)) {
+    return (
+      <div
+        className="chat-widget flex min-w-0 flex-col gap-1.5"
+        role="group"
+        aria-label={artifact.title || undefined}
+        data-inline-artifact={liveInline ? inlineArtifactKey(artifact) || undefined : undefined}
+        data-testid={superseded ? 'widget-superseded' : 'widget'}
+      >
+        {(artifact.title || superseded) && (
+          <div className="flex min-w-0 items-baseline gap-2 font-body text-xs text-ink-3">
+            {artifact.title && <span className="min-w-0 truncate font-medium">{artifact.title}</span>}
+            {superseded && (
+              <button
+                type="button"
+                onClick={() => scrollToLiveInlineArtifact(inlineArtifactKey(artifact))}
+                title={t('chatView.artifactCard.goToLatestTooltip')}
+                className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
+              >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+            )}
+          </div>
+        )}
+        {liveInline && (
+          <ArtifactInlinePreview
+            artifact={artifact}
+            title={artifact.title || ''}
+            onSubmit={onInlineSubmit ? (submission) => onInlineSubmit(artifact, submission) : null}
+          />
+        )}
+      </div>
+    );
+  }
   /*
    * Whole-card click → preview. The inner buttons (the primary action,
    * Title) all stopPropagation so their own handlers run instead of
@@ -1351,7 +1460,7 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
             go. Preflight is off, so the native button chrome is reset here. */}
         <button
           type="button"
-          onClick={(e) => { e.stopPropagation(); if (canActivate) handleOpen(); }}
+          onClick={(e) => { e.stopPropagation(); if (canActivate) openArtifact(liveInline ? liveInlineViewRef.current : null); }}
           disabled={!canActivate}
           title={deleted ? t('chatView.artifactCard.deletedTitle') : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
           className="m-0 block min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-base font-semibold text-ink underline-offset-[3px] enabled:hover:underline disabled:cursor-not-allowed disabled:opacity-70"
@@ -2573,6 +2682,27 @@ export function redirectForTask(redirects, taskId) {
 // Module-level so the per-task debounce survives switching tasks (ENG-3188).
 export const warmBrowser = createBrowserWarmUp(() => provisionBrowser());
 
+/* The browser pane's footer, overlay mode only: a live region, mounted whether
+   or not anything is waiting (so its first text change is heard, not its
+   first mount), plus the visible strip while something is. A hand-over
+   gets the message and no button (no `goLabel`): its whole instruction is to
+   work in the page, so a button whose only effect takes the page away is the
+   wrong offer; a plain question's button closes the pane it sits on (each
+   panel closes itself differently) and returns to the card. */
+function BrowserWaitFooter({ announcement, message, goLabel, onGo }) {
+  return (
+    <>
+      <div className="sr-only" role="status" aria-live="polite">{announcement}</div>
+      {message && (
+        <div className="browser-panel__wait-strip">
+          <p>{message}</p>
+          {goLabel && <Button size="sm" onClick={onGo}>{goLabel}</Button>}
+        </div>
+      )}
+    </>
+  );
+}
+
 // ─── Main view ───────────────────────────────────────────────────────────
 /** Sent for the person when they click Done after the turn that handed them the browser ended. */
 export const BROWSER_DONE_MESSAGE = 'Done: I handed the browser back to you. Carry on from where you stopped.';
@@ -2585,7 +2715,6 @@ export default function ChatView({
   health,
   onSend,
   onSwitchToAirAndResend,
-  onBack,
   project,
   model,
   onModelChange,
@@ -2696,6 +2825,9 @@ export default function ChatView({
   // in with the message a finished answer replied to; a save marks that
   // answer scheduled (lib/scheduledAnswers). Without it, no schedule step.
   onScheduleFromChat = null,
+  schedules = null,
+  // Starts connecting the person's email, for a next step that works in it.
+  onConnectEmail = null,
   // Pending composer redirects from App.jsx, keyed by conversation id:
   // {[taskId]: {text, attachments, bump}}. A question appeared while messages
   // were queued for that task, so their text and files are handed back to its
@@ -2795,11 +2927,12 @@ export default function ChatView({
   });
   // A doc the app brought this chat up for ("Edit with agent" or Open chat on
   // a doc from the library) opens beside it, once.
+  const openDocBeside = docSide.open;
   useEffect(() => {
     if (!dockDoc) return;
-    docSide.open(dockDoc.artifact, { tabId: dockDoc.tabId });
+    openDocBeside(dockDoc.artifact, { tabId: dockDoc.tabId });
     onDocDocked?.();
-  }, [dockDoc, docSide.open, onDocDocked]);
+  }, [dockDoc, openDocBeside, onDocDocked]);
   // A new object per Share click, so the viewer opens its panel once per click.
   const [previewShare, setPreviewShare] = useState(null);
   // Where a live inline page was when its Preview was clicked (a new object
@@ -2830,17 +2963,6 @@ export default function ChatView({
   const settingsBtnRef = useRef(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsAnchor, setSettingsAnchor] = useState(null);
-  // On a phone the task menu opens from the top bar's title (MobileShell),
-  // anchored under it. A Compare pane has no task menu of its own.
-  useEffect(() => {
-    if (!isMobile || pane) return undefined;
-    const onOpen = (e) => {
-      setSettingsAnchor(e.detail?.rect || null);
-      setSettingsOpen(true);
-    };
-    window.addEventListener(OPEN_TASK_MENU_EVENT, onOpen);
-    return () => window.removeEventListener(OPEN_TASK_MENU_EVENT, onOpen);
-  }, [isMobile, pane]);
   // Whether a data-vault form is currently active for this conversation.
   // useSyncExternalStore keeps this in sync without useEffect: React
   // re-reads the snapshot whenever the formStore notifies subscribers.
@@ -2889,8 +3011,11 @@ export default function ChatView({
   // A mid-task send holds its queue slot while the server decides (ENG-4194);
   // the running turn already shows it as "Sending…", so the chip appears only
   // if that turn ends first.
-  const shownQueue = queuedMessages.filter((q) => !(q.addonOffer && isStreaming));
-  const visibleMessages = task.messages.filter((m) => m.role !== '_streaming');
+  // A request spoken on a voice call isn't shown as typed (ENG-5766): the call's card shows the work.
+  const shownQueue = queuedMessages.filter((q) => !(q.addonOffer && isStreaming) && q.origin !== 'voice');
+  // Memoised so the transcript memos keyed on it hold between renders that
+  // leave the messages alone.
+  const visibleMessages = useMemo(() => task.messages.filter((m) => m.role !== '_streaming'), [task.messages]);
   // Usage state (ENG-1782): decides where "Add funds" lands and whether the
   // stopped-task cards offer auto top up. Null outside the provider (tests).
   const hubUsage = useHubUsageContext();
@@ -2920,12 +3045,11 @@ export default function ChatView({
   // when messages.length changes. Replacing `_streaming` with `assistant`
   // often leaves length unchanged, which previously skipped memory refresh.
   const contextRefreshKey = useMemo(() => {
-    const msgs = task?.messages ?? [];
+    const msgs = task.messages ?? [];
     const assistants = msgs.filter((m) => m.role === 'assistant').length;
-    return `${task?.status ?? 'idle'}:${assistants}:${msgs.length}`;
-  }, [task?.status, task?.messages]);
-  const dialogMessageCount = visibleMessages.filter((m) => ['user', 'assistant', 'error', 'provider_required'].includes(m.role)).length;
-  const streamingMsg = task.messages.find((m) => m.role === '_streaming');
+    return `${task.status ?? 'idle'}:${assistants}:${msgs.length}`;
+  }, [task.status, task.messages]);
+  const streamingMsg = useMemo(() => task.messages.find((m) => m.role === '_streaming'), [task.messages]);
   const artifactProjectPath = task.projectPath || project?.path || '';
   // Where an inline generated image (ENG-4024) is read from: the project the
   // chat runs in, whose folder is Anton's workspace. The project's slug
@@ -2943,7 +3067,6 @@ export default function ChatView({
   useEffect(() => {
     setArtifactsScope({ projectId: project?.id || '', projectPath: artifactProjectPath });
   }, [project?.id, artifactProjectPath]);
-  const taskAttachments = task.attachments || visibleMessages.flatMap((m) => m.attachments || []);
   /* The shared browser's pane shows one session: the live turn's, when its
      Browser step appears, or the one whose Browser step the person clicks.
      Past turns never open it on their own. Closing it sets null, so a pane
@@ -2956,7 +3079,9 @@ export default function ChatView({
      Browser step stays clickable, until that turn ends. */
   const [shownBrowserId, setShownBrowserId] = useState(null);
   const shownBrowserRef = useRef(null);
-  shownBrowserRef.current = shownBrowserId;
+  useInsertionEffect(() => {
+    shownBrowserRef.current = shownBrowserId;
+  });
   /* Bumped when a hand-back asks the pane to show its browser, so a pane
      that already gave up on its viewer asks again (BrowserPanel's
      `retrySignal`). */
@@ -3011,7 +3136,6 @@ export default function ChatView({
      tab it opened (`blankOpenedId`). */
   const [openingBrowser, setOpeningBrowser] = useState(false);
   const [blankOpenedId, setBlankOpenedId] = useState(null);
-  useEffect(() => { setOpeningBrowser(false); setBlankOpenedId(null); }, [task.id]);
   // A doc open beside the chat holds the right-hand column; the browser pane,
   // in any of its states, comes back when the doc closes.
   const docHoldsColumn = Boolean(docSide.doc);
@@ -3021,7 +3145,16 @@ export default function ChatView({
      not open: a blank page that asks where to go. The real pane takes its
      place as soon as the turn's Browser step arrives. */
   const [blankBrowser, setBlankBrowser] = useState(false);
-  useEffect(() => { setBlankBrowser(false); }, [task.id]);
+  // ChatView isn't keyed by task: a task change starts these three over, in
+  // the render that brings the new task, so its first paint has no pane left
+  // from the last one.
+  const [paneTaskId, setPaneTaskId] = useState(task.id);
+  if (paneTaskId !== task.id) {
+    setPaneTaskId(task.id);
+    setOpeningBrowser(false);
+    setBlankOpenedId(null);
+    setBlankBrowser(false);
+  }
   useEffect(() => { if (browserOpen) setBlankBrowser(false); }, [browserOpen]);
   const blankBrowserOpen = !pane && !docHoldsColumn && blankBrowser && !browserOpen && (host.isWeb || host.supportsInAppBrowser);
   const browserPaneOpen = browserOpen || blankBrowserOpen || openingBrowserOpen;
@@ -3055,8 +3188,10 @@ export default function ChatView({
   const heldThroughTurnRef = useRef(false);
   const stoppedFromCardRef = useRef(false);
   const streamingRef = useRef(isStreaming);
-  streamingRef.current = isStreaming;
-  if (browserHandoff && isStreaming && !stoppedFromCardRef.current) heldThroughTurnRef.current = true;
+  useInsertionEffect(() => {
+    streamingRef.current = isStreaming;
+    if (browserHandoff && isStreaming && !stoppedFromCardRef.current) heldThroughTurnRef.current = true;
+  });
   useEffect(() => { if (!isStreaming) stoppedFromCardRef.current = false; }, [isStreaming]);
   useEffect(() => {
     setBrowserHandoff(null);
@@ -3231,28 +3366,11 @@ export default function ChatView({
     setShownBrowserId(null);
   };
   const closeBlankBrowser = () => { openSeqRef.current += 1; setBlankBrowser(false); };
-  /* The pane's footer, overlay mode only: a live region, mounted whether or
-     not anything is waiting (so its first text change is heard, not its
-     first mount), plus the visible strip while something is. A hand-over
-     gets the message and no button: its whole instruction is to work in the
-     page, so a button whose only effect takes the page away is the wrong
-     offer; a plain question's button closes the pane it sits on (each panel
-     closes itself differently) and returns to the card. */
-  const browserWaitFooter = (closePane) => (browserPaneOverlay ? (
-    <>
-      <div className="sr-only" role="status" aria-live="polite">{browserWaitAnnouncement}</div>
-      {browserWaitMessage && (
-        <div className="browser-panel__wait-strip">
-          <p>{browserWaitMessage}</p>
-          {!browserWaitIsHandOver && (
-            <Button size="sm" onClick={() => { closePane(); scrollToBottom(); }}>
-              {tc('browser.overlayGoToQuestion')}
-            </Button>
-          )}
-        </div>
-      )}
-    </>
-  ) : null);
+  const browserWaitFooter = {
+    announcement: browserWaitAnnouncement,
+    message: browserWaitMessage,
+    goLabel: browserWaitIsHandOver ? null : tc('browser.overlayGoToQuestion'),
+  };
   const browserNode = (
     <>
       {(browserOpen || openingBrowserOpen) && (
@@ -3269,7 +3387,7 @@ export default function ChatView({
           onSend={onSend ? (text) => onSend(text) : undefined}
           onDraft={(text) => setComposerPrefill((prev) => ({ text, bump: (prev?.bump || 0) + 1, append: true }))}
           onOpenUrl={openUrlInTask}
-          footer={browserWaitFooter(closeBrowserPanel)}
+          footer={browserPaneOverlay ? <BrowserWaitFooter {...browserWaitFooter} onGo={() => { closeBrowserPanel(); scrollToBottom(); }} /> : null}
         />
       )}
       {blankBrowserOpen && (
@@ -3281,7 +3399,7 @@ export default function ChatView({
           onOpenUrl={openUrlInTask}
           onClose={closeBlankBrowser}
           dock={browserDock}
-          footer={browserWaitFooter(closeBlankBrowser)}
+          footer={browserPaneOverlay ? <BrowserWaitFooter {...browserWaitFooter} onGo={() => { closeBlankBrowser(); scrollToBottom(); }} /> : null}
         />
       )}
     </>
@@ -3311,7 +3429,7 @@ export default function ChatView({
       {phoneBrowserExpanded && (
         <div className={`phone-browser-strip${needsUser ? ' is-asking' : ''}`}>
           {callLive ? (
-            <VoiceOrb call={phoneCall} onClick={() => setBrowserMinimized(true)} />
+            <VoiceOrb call={phoneCall} onClick={() => { setBrowserMinimized(true); phoneCall.giveUpdate?.(); }} />
           ) : onStartVoiceCall ? (
             <button
               type="button"
@@ -3332,12 +3450,9 @@ export default function ChatView({
   ) : null;
   // The floating Expand button's spot, when it shows; the icons sit beside it.
   const expandShown = !pane && !railHidden && !(effectiveRailOpen || railOverlayOpen);
-  // A phone's top bar already names the task, and its title opens the task
-  // menu (MobileShell's 'anton:open-task-menu'), so the chat starts with the
-  // conversation, not a second header. Rename edits the title in place, so
-  // the header comes back for as long as that takes.
-  const showHeader = !pane && (!isMobile || titleEditing);
-  const headerRows = showHeader
+  // The header takes a grid row only when it renders inside the chat.
+  const headerTarget = useContext(MobileChatHeaderTarget);
+  const headerRows = !pane && !headerTarget
     ? (phoneDock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]')
     : (phoneDock ? 'grid-rows-[auto_1fr]' : 'grid-rows-[1fr]');
   /* The web browser takes a while to wake, so a task that used it starts it
@@ -3447,6 +3562,12 @@ export default function ChatView({
   // inline keeps the frame, earlier ones fold to a chip. Same order as skills.
   const latestInlineArtifact = useMemo(
     () => latestInlineArtifactByKey(streamingMsg ? [...visibleMessages, streamingMsg] : visibleMessages),
+    [visibleMessages, streamingMsg],
+  );
+  // The widgets in the conversation, so a turn one of them submitted shows
+  // only its words (CoworkUserTurn).
+  const widgetNames = useMemo(
+    () => widgetSubmitNames(streamingMsg ? [...visibleMessages, streamingMsg] : visibleMessages),
     [visibleMessages, streamingMsg],
   );
   // An inline page's Submit is a chat turn, sent the way a question card's
@@ -3614,6 +3735,13 @@ export default function ChatView({
   // Quick edits from the artifact viewer, adjacent ones merged into one card.
   const quickEditPlan = planQuickEditCards(visibleMessages);
   const chatTranscript = useTaskTranscript(task);
+  const connectFormNavigation = formActive && task.messages?.some((m) => m?._kind === 'connect_intro');
+  const mobileNavigation = connectFormNavigation
+    ? [{ id: 'apps', label: t('chatView.header.connectAppsAndData'), onClick: onNavigateToConnectors }]
+    : [
+        project?.name && { id: 'project', label: t('chatView.header.openProject', { project: projectLabel(project) }), onClick: () => onOpenProject?.(project) },
+        { id: 'projects', label: t('chatView.header.allProjects'), onClick: onOpenProjectsList },
+      ].filter(Boolean);
 
   return (
     <ChatTranscriptContext.Provider value={chatTranscript}>
@@ -3650,7 +3778,7 @@ export default function ChatView({
         // for the "header + scrollable body" layout — the 1fr row pins
         // the scroll area to the column's available height, so the inner
         // overflowY can actually scroll.
-        className={`relative overflow-hidden grid ${pane ? 'grid-rows-[1fr]' : headerRows} min-w-0 min-h-0`}
+        className={`relative overflow-hidden grid ${headerRows} min-w-0 min-h-0`}
       >
         {/* Floating expand-rail button — appears on the right edge of
             the conv column when the rail is collapsed. Mirror of the
@@ -3695,12 +3823,12 @@ export default function ChatView({
             corner, staying left-aligned with the transcript below. `--titlebar-
             safe-top` is set on <main> by the shell and is 0 when the sidebar/
             rail covers the zone, so max() keeps the normal 14px padding then. */}
-        {showHeader && (<div
+        {!pane && (<ChatHeaderPlacement><div
           // Belt + suspenders: even if a flex child miscalculates by a
           // pixel, min-w-0 + overflow-hidden prevents the header from
           // visually pushing past the conv-col grid track (which is what
           // was making the icons appear to slide behind the right rail).
-          className="flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 pr-7 pl-7 max-sm:pr-3.5 max-sm:pl-3.5 bg-transparent flex-shrink-0 min-w-0 overflow-hidden transition-[padding] duration-layout ease-out"
+          className="chat-route-header flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 pr-7 pl-7 max-sm:pr-3.5 max-sm:pl-3.5 max-sm:py-0 bg-transparent flex-shrink-0 min-w-0 overflow-hidden transition-[padding] duration-layout ease-out"
         >
           {/* Left side: [Project] › [Task] for chat tasks, or
               [Apps] › [Task] for connect-data flows (Connect Gmail,
@@ -3710,7 +3838,8 @@ export default function ChatView({
               inject as the first assistant message — that's stable
               across the lifetime of the task whether or not the
               form is currently mounted in the rail. */}
-          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+          <div className="chat-route-heading flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+            {!isMobile && <div className="chat-route-ancestors contents">
             {(() => {
               // The "Apps" crumb only makes sense while the form
               // panel is on screen — the user is mid-flow connecting
@@ -3719,11 +3848,10 @@ export default function ChatView({
               // pinned to a project, so the breadcrumb pivots to the
               // standard `Projects > <project>` shape and the Apps
               // context falls away.
-              const hasConnectIntro = Array.isArray(task?.messages)
-                && task.messages.some((m) => m && m._kind === 'connect_intro');
-              if (hasConnectIntro && formActive) {
+              if (connectFormNavigation) {
                 return (
                   <CrumbButton
+                    className="max-sm:min-h-11"
                     label={t('chatView.header.apps')}
                     onClick={() => onNavigateToConnectors?.()}
                     title={t('chatView.header.connectAppsAndData')}
@@ -3733,6 +3861,7 @@ export default function ChatView({
               return (
                 <>
                   <CrumbButton
+                    className="max-sm:min-h-11"
                     label={t('chatView.header.projects')}
                     onClick={() => onOpenProjectsList?.()}
                     title={t('chatView.header.allProjects')}
@@ -3741,6 +3870,7 @@ export default function ChatView({
                     <>
                       <CrumbSep />
                       <CrumbButton
+                        className="max-sm:min-h-11"
                         label={projectLabel(project)}
                         onClick={() => onOpenProject?.(project)}
                         title={t('chatView.header.openProject', { project: projectLabel(project) })}
@@ -3751,10 +3881,11 @@ export default function ChatView({
                 </>
               );
             })()}
-            <CrumbSep />
+            </div>}
+            {!isMobile && <CrumbSep />}
             <div
               {...titleHoverProps}
-              className="flex items-center gap-1 min-w-0 flex-1"
+              className="chat-route-title flex items-center gap-1 min-w-0 flex-1 max-sm:justify-end"
             >
               {titleEditing ? (
                 <input
@@ -3831,10 +3962,10 @@ export default function ChatView({
                     // inline — resting/hover background+color moved to className
                     // so hover: can win (see the rail-toggle button above for why).
                     style={{
-                      opacity: titleControlsShown ? 1 : 0,
-                      pointerEvents: titleControlsShown ? 'auto' : 'none',
+                      opacity: isMobile || titleControlsShown ? 1 : 0,
+                      pointerEvents: isMobile || titleControlsShown ? 'auto' : 'none',
                     }}
-                    className={`w-[22px] h-[22px] rounded-[5px] border-0 inline-grid place-items-center flex-shrink-0 cursor-pointer transition-[opacity,color,background] duration-hover ease-[ease] [-webkit-app-region:no-drag] text-ink-3 hover:text-ink hover:bg-surface-2 ${settingsOpen ? 'bg-surface-2' : 'bg-transparent'}`}
+                    className={`w-[22px] h-[22px] max-sm:w-11 max-sm:h-11 rounded-[5px] border-0 inline-grid place-items-center flex-shrink-0 cursor-pointer transition-[opacity,color,background] duration-hover ease-[ease] [-webkit-app-region:no-drag] text-ink-3 hover:text-ink hover:bg-surface-2 ${settingsOpen ? 'bg-surface-2' : 'bg-transparent'}`}
                   >
                     {Ico.moreVert(14)}
                   </button>
@@ -3848,13 +3979,14 @@ export default function ChatView({
               title now (above) so it stays visually attached to the
               task it acts on. */}
           <div className="flex items-center gap-1 flex-shrink-0" />
-        </div>)}
+        </div></ChatHeaderPlacement>)}
         {/* Task menu — anchored to the kebab next to the title.
             Items: Pin/Unpin · Rename · Delete. Move-to-project,
             Schedule and Turn-into-skill are intentionally excluded
             here — the focused three-action set matches the project
             detail header's pattern. */}
         <TaskMenu
+          navigationItems={isMobile ? mobileNavigation : undefined}
           task={task}
           projects={projects}
           agentLabel={agentLabel}
@@ -3899,7 +4031,7 @@ export default function ChatView({
           stick={stick}
           minimap={!pane}
           scrollProps={{ 'data-scroll': 'true' }}
-          className={`scroll-clean ${pane ? 'pt-4' : 'pt-8'} bg-transparent [-webkit-app-region:no-drag] select-text`}
+          className={`scroll-clean ${pane ? 'pt-4' : 'pt-8 max-sm:pt-4'} bg-transparent [-webkit-app-region:no-drag] select-text`}
         >
           <div className="chat-transcript-col chat-column flex flex-col gap-7">
             {task.hasMoreMessages && (
@@ -3949,6 +4081,9 @@ export default function ChatView({
               if (m.role === 'user') {
                 // An old quick-edit request: the card after it shows it.
                 if (quickEditPlan.hidden.has(i)) return null;
+                // Spoken on a voice call (`origin: 'voice'`, kept by the
+                // server): Anton got it, but it isn't shown as if typed (ENG-5766).
+                if (m.origin === 'voice') return null;
                 const orphan = isOrphanUser(i);
                 // A question the server never saw has no id; it is removed
                 // locally, by the row itself, once nothing is streaming.
@@ -3976,6 +4111,7 @@ export default function ChatView({
                     isLast={i === lastTurnIdx}
                     addonLabel={m._addon ? t(`chatView.addon.${addonRowLabel('saved').key}`, { agent: agentLabel || 'Anton' }) : null}
                     onOpenArtifact={handleArtifactOpen}
+                    widgetNames={widgetNames}
                     onEdit={pane ? null : (text) => {
                       // Pull the message text back into the composer
                       // for refine-and-resend. Each click bumps the
@@ -4609,6 +4745,7 @@ export default function ChatView({
                   deleting={deletingThisTurn}
                   agentLabel={harnessLabel(m.harness) || t('chatView.turn.agentFallback')}
                   isLast={i === lastTurnIdx}
+                  served={<ServedModelLabel servedModels={m.servedModels} modelLabels={modelLabels} />}
                 >
                   {/* Above the text: a question is asked, then answered, then
                       (at most) the turn's closing text streams — so every
@@ -4681,6 +4818,13 @@ export default function ChatView({
                     while (u >= 0 && visibleMessages[u].role !== 'user') u -= 1;
                     const userMessage = u >= 0 ? visibleMessages[u] : null;
                     const firstUserIdx = visibleMessages.findIndex((row) => row.role === 'user');
+                    const refreshRequest = refreshRequestOf(visibleMessages, m);
+                    const refresh = refreshScheduleFor({ refreshRequest, answer: m })
+                      ?? newLeadsScheduleFor({ userMessage, answer: m })
+                      ?? followUpsScheduleFor({ userMessage });
+                    const reportState = refresh?.slug
+                      ? reportScheduleState(schedules, refresh.slug)
+                      : refresh ? followUpsScheduleState(schedules) : null;
                     const { resultKind, steps } = nextStepsFor({
                       firstUserText: firstUserIdx >= 0 ? visibleMessages[firstUserIdx].content : '',
                       userMessage,
@@ -4688,23 +4832,38 @@ export default function ChatView({
                       // the first loaded message be the conversation's first.
                       isFirstTurn: !task.hasMoreMessages && u >= 0 && u === firstUserIdx,
                       answer: m,
-                    }, { canSchedule: !!onScheduleFromChat && !!scheduledPromptFor(userMessage) });
+                      refreshRequest,
+                    }, {
+                      // A paused schedule is resumed on its own page, not doubled.
+                      canSchedule: !!onScheduleFromChat && !!scheduledPromptFor(userMessage) && reportState !== 'paused',
+                      canEmail: !!onConnectEmail || hasEmailConnection(connectors),
+                    });
                     const answerKey = `${task.id}:${messageKey(m, i)}`;
+                    const scheduleKey = refresh?.slug ? `${task.id}:report:${refresh.slug}` : answerKey;
                     return (
                       <NextSteps
                         answerKey={answerKey}
+                        scheduleKey={scheduleKey}
+                        alreadyScheduled={reportState === 'active'}
                         resultKind={resultKind}
                         steps={steps}
                         onSend={onSend}
+                        emailConnected={hasEmailConnection(connectors)}
+                        onConnectEmail={onConnectEmail}
+                        onCompose={(text) => {
+                          // A second click finds it already there.
+                          if (getDraft(task.id).includes(text.trim())) return;
+                          setComposerPrefill((prev) => ({ text, bump: (prev?.bump || 0) + 1, append: true }));
+                        }}
                         onSchedule={() => onScheduleFromChat?.({
-                          prompt: scheduledPromptFor(userMessage),
+                          ...(refresh?.form ?? { prompt: scheduledPromptFor(userMessage) }),
                           projectId: task.projectId ?? null,
-                          answerKey,
+                          answerKey: scheduleKey,
                         })}
                       />
                     );
                   })()}
-                  {m.incompleteReason && (
+                  {shownStopReason(m.incompleteReason) && (
                     // role="note": a saved answer's notice must not be announced again on every reload.
                     // A Stop is the person's own choice, so it reads as a plain note, not a warning.
                     <Alert
@@ -4714,7 +4873,7 @@ export default function ChatView({
                       className="mt-2"
                       data-testid="incomplete-reason"
                     >
-                      {t(INCOMPLETE_REASON_KEYS[m.incompleteReason] || 'chatView.incomplete.fallback')}
+                      {t(INCOMPLETE_REASON_KEYS[m.incompleteReason])}
                     </Alert>
                   )}
                 </AnswerTurn>

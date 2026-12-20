@@ -315,20 +315,28 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
 
   // Load + reset on each open. Cheap call (cached server-side); we
   // refetch in case new JSONs were dropped in during dev.
+  // Starts null, so a picker that mounts open shows its loading state too.
+  const openFor = open ? `open:${orgMode}` : 'closed';
+  const [loadedFor, setLoadedFor] = useState(null);
+  if (loadedFor !== openFor) {
+    setLoadedFor(openFor);
+    if (open) {
+      setLoading(true);
+      setError('');
+      setQuery('');
+      setCategory('all');
+      setSortBy('default');
+    }
+  }
   useEffect(() => {
     if (!open) return;
-    setLoading(true);
-    setError('');
-    setQuery('');
-    setCategory('all');
-    setSortBy('default');
     // Cloud: also pull what only the desktop app can run, so the directory
     // can list it under the desktop-only section. Desktop already gets everything.
     fetchConnectors({ includeUnavailable: PLATFORM_UI && orgMode })
       .then((list) => setConnectors(Array.isArray(list)
         ? list.filter((connector) => PLATFORM_UI || connector.cloud_available !== false)
         : []))
-      .catch((e) => setError(e?.message || t('connectorPicker.loadFailed')))
+      .catch((e) => setError(e?.message || i18n.t('connectorPicker.loadFailed', { ns: 'library' })))
       .finally(() => setLoading(false));
   }, [open, orgMode]);
 
@@ -341,7 +349,6 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
   useEffect(() => {
     if (!open || !offersBuild) return undefined;
     let live = true;
-    setBuildAllowed(false);
     fetchCanBuildCustomConnector().then((allowed) => {
       if (live) setBuildAllowed(allowed);
     });

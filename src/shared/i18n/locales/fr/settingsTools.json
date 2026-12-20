@@ -189,7 +189,8 @@
     "patternPlaceholder": "motif",
     "instructionsPlaceholder": "persona / ton pour cette discussion",
     "save": "Enregistrer",
-    "removeRoute": "Retirer la route"
+    "removeRoute": "Retirer la route",
+    "lockedRoute": "Seul un administrateur de l'organisation, ou la personne qui a ajouté cette route, peut la modifier ou la supprimer."
   },
   "decisionModel": {
     "title": "Modèle de décision",
@@ -208,6 +209,7 @@
     "jev": "Jev",
     "modelLabel": "Modèle :",
     "subtitle": "Sert à router et à décider des actions dans l'agent.",
+    "notSaved": "Impossible d'enregistrer le modèle de décision ({error}). Réessayez.",
     "showMore": "Afficher plus",
     "showLess": "Afficher moins"
   }

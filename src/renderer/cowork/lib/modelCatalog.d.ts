@@ -33,11 +33,65 @@ export interface UnavailableModelFields {
   title?: string;
 }
 
+/** The company that trains a model: the picker's icon identity. */
+export interface ModelMaker {
+  key: string;
+  name: string;
+  /** Matches the maker in a normalised id and label; absent on `OTHER_MAKER`. */
+  test?: RegExp;
+}
+
+/** A heading the picker lists models under. */
+export interface ModelSection {
+  key: string;
+  name: string;
+  /** The makers the section collects; absent on `OTHER_SECTION`. */
+  makers?: string[];
+}
+
+/** What sectioning reads off a picker option. */
+export interface ModelSectionOption {
+  value?: string;
+  label?: string;
+  /** MindsHub's serving-vendor field; decides the section. */
+  provider?: string;
+  /** Explicit maker key; skips the inference. */
+  maker?: string;
+}
+
+export const OTHER_MAKER: ModelMaker;
 export const MODEL_ROUTER_ID: 'model-router';
+export const MODEL_ROUTER_LABEL: 'Model Router';
+export const OPERATOR_DEFAULT_LABEL: 'Operator default';
+/** The Model Router row; `name` and `desc` follow the viewer's language. */
+export const MODEL_ROUTER: { id: 'model-router'; readonly name: string; readonly desc: string };
+export const OTHER_SECTION: ModelSection;
+export const MINDSHUB_AIR_MODEL_ID: 'mindshub_air';
+/** MindsHub's own models, by id. */
+export const MINDSHUB_MODEL_IDS: Set<string>;
+/** The picker section an option belongs under; Other when unrecognised. */
+export function modelSection(option: ModelSectionOption | null | undefined): ModelSection;
+/** The maker inferred from a model's id and label; `OTHER_MAKER` when unknown. */
+export function modelMaker(id: string | null | undefined, label?: string | null): ModelMaker;
+/** Flat options grouped into sections in display order, option order kept. */
+export function groupModelOptions<T extends ModelSectionOption>(
+  options: ReadonlyArray<T | null | undefined> | null | undefined,
+): Array<{ key: string; name: string; items: T[] }>;
+export const AUTO_MODEL_ID: 'auto';
+/** Where router ids come from: cowork-server's `routerModels`, else `auto` on `mindshub`. */
+export interface RouterModelMeta {
+  routerModels?: string[];
+  modelProviders?: Record<string, string>;
+}
+export function isRouterModel(id: string, meta?: RouterModelMeta): boolean;
+export function isClaudeCodeModel(id: string | null | undefined, meta?: RouterModelMeta): boolean;
+export function withoutRouterModels(ids: string[], meta?: RouterModelMeta): string[];
+export function withoutRouterModelEntries<T extends { id: string }>(models: T[], meta?: RouterModelMeta): T[];
+export function routerModelsFirst(ids: string[], meta?: RouterModelMeta): string[];
+export function routerModelFields(): { maker: 'mindshub'; info: string; description: string };
 export const MODEL_RESTRICTED_REASON: 'model_restricted';
 export const RESTRICTED_MODEL_TITLE: string;
 export const ZDR_RESTRICTED_REASON: 'zdr_restricted';
-export const ZDR_RESTRICTED_MODEL_TITLE: string;
 export function zdrRestrictedModelTitle(): string;
 export function restrictedModelTitle(): string;
 export function modelRouterLabel(): string;
@@ -52,7 +106,6 @@ export function isModelNotInTier(
   modelDisabledReasons: Record<string, ModelDisabledReason> | undefined,
   id: string,
 ): boolean;
-export const BUDGET_REACHED_MODEL_TITLE: string;
 export function budgetReachedModelTitle(): string;
 
 /**

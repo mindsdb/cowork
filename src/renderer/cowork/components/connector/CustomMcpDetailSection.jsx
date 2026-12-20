@@ -4,7 +4,7 @@
 // keychain entries and the app secret; on the web, cowork-server's routes.
 // Tools the server adds later stay off until switched on here.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Alert, Badge, Button } from '../ui';
 import { Switch } from '../ui/Switch';
 import Spinner from '../ui/Spinner';
@@ -93,9 +93,10 @@ export default function CustomMcpDetailSection({ connection, onDisconnect, confi
     }
   }
 
+  const loadShown = useEffectEvent(load);
   useEffect(() => {
     liveRef.current = true;
-    void load();
+    void loadShown();
     return () => { liveRef.current = false; };
   }, [connection.name]);
 

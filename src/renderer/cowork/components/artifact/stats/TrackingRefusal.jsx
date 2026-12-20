@@ -1,7 +1,7 @@
 // Why a viewer-analytics setting did not save (ENG-4455). Turning analytics
 // on needs credits: that refusal (402 `credits_required`) says so and links
 // to where credits are added, the same billing deep link the usage notices
-// use. Shared by the Share panel and the Stats panel.
+// use. Shared by the Share dialog and the Stats panel.
 
 import { host } from '../../../../platform/host';
 import { useTranslation } from '../../../../lib/i18n';
@@ -42,5 +42,3 @@ export function TrackingRefusal({ error, className = '' }) {
     </div>
   );
 }
-
-export default TrackingRefusal;

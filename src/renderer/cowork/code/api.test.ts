@@ -57,7 +57,7 @@ describe('coding API boundary', () => {
   });
 
   it('encodes Windows paths as query data rather than URL structure', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => ({
+    const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Partial<Response>>>(async () => ({
       ok: true,
       status: 200,
       json: async () => ({ exists: true }),

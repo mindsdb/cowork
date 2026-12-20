@@ -17,7 +17,10 @@ import { diagnostic } from '../../shared/diagnostics';
 import type { MindsOrg } from '../../shared/minds-orgs';
 import type { ArtifactSharePermission } from '../../shared/artifact-share-permission';
 import type { InAppBrowserBridge } from '../../shared/browser-contract';
-import type { ServerStartErrorKind } from '../../shared/server-status';
+import type { ComputerControlBridge } from '../../shared/computer-contract';
+import { classifyStartFailure, type ServerStartErrorKind } from '../../shared/server-status';
+import type { DataStoreRefusal } from '../../shared/server-launch';
+import type { DataStoreStartFreshResult, DataStoreUpgradeResult } from '../../shared/data-store-recovery';
 import type { UpdateCheckSummary } from '../../shared/update-types';
 import type { UpdatePhaseEntry } from '../../shared/update-journal-types';
 import { parseCalVer, compareCalVer } from '../../shared/version';
@@ -71,8 +74,6 @@ const ANTON_SERVER_PORT = 26866;
 // purpose: the renderer-side shell check exists precisely for shells too old to
 // tell us the manifest URL over the bridge (ENG-1103).
 const SHELL_MANIFEST_URL = 'https://mindsdb.github.io/antontron-releases/latest.json';
-
-type Bridge = typeof window extends { antontron?: infer T } ? T : never;
 
 const bridge: any =
   typeof window !== 'undefined' ? (window as any).antontron : undefined;
@@ -140,6 +141,45 @@ export function onInAppBrowserRegistered(cb: () => void): () => void {
   }
   return () => {};
 }
+
+/* "Talk to your Mac" (ENG-5748): a macOS shell that ships the helper says so
+   with exactly true and exposes the computer bridge. Settings shows its
+   section only then; the floating widget runs only there. */
+/** An unpackaged run on macOS whose "Talk to your Mac" helper isn't built. */
+export const computerHelperMissing: boolean = isElectron && !(bridge.supportsComputerControl === true) && bridge.computerHelperMissing === true;
+
+export const supportsComputerControl: boolean =
+  isElectron && bridge.supportsComputerControl === true && typeof bridge.computer === 'object' && bridge.computer !== null;
+
+const NO_COMPUTER: ComputerControlBridge = {
+  getStatus: async () => ({
+    supported: false, enabled: false, helper: 'missing', shortcut: 'ctrl+space', talk: 'none', registered: false, reason: null, stopControls: false, widgetShown: false,
+    permissions: { screen: false, accessibility: false, microphone: false },
+  }),
+  refresh: async () => NO_COMPUTER.getStatus(),
+  setShortcut: async () => NO_COMPUTER.getStatus(),
+  openPrivacy: async () => {},
+  requestPermission: async () => NO_COMPUTER.getStatus(),
+  onStatus: () => () => {},
+  onOpenSettings: () => () => {},
+  onWidgetEvent: () => () => {},
+  onTalk: () => () => {},
+  answerConfirm: () => {},
+  setPill: () => {},
+  submitText: async () => false,
+  turnEnded: () => {},
+  turnActivity: () => {},
+  setTrayLabels: () => {},
+  orbMenu: () => {},
+  cancelTurn: () => {},
+  callControl: () => {},
+  setVoiceAvailable: () => {},
+  onCallControl: () => () => {},
+  reportCallState: () => {},
+};
+
+/** The computer-control bridge, or one that does nothing where there is none. */
+export const computerControl: ComputerControlBridge = supportsComputerControl ? bridge.computer : NO_COMPUTER;
 
 // ---- Platform identity --------------------------------------------------
 
@@ -300,11 +340,28 @@ export interface ServerDiagnostics {
   recentLog: string;
   /** True when the backend went down because the user asked it to. */
   lastStopIntentional: boolean | null;
+  /** Why the backend would not open its local data store; set exactly when
+   *  `lastErrorKind` is `data-store`. */
+  dataStoreRefusal: DataStoreRefusal | null;
+  /** The data store file that refusal is about, when the shell reports it. */
+  dataStorePath: string | null;
 }
 
+/* The one place the window classifies a failed start. A shell that predates
+   the `data-store` kind reports that start as `exited` with the server's
+   refusal line in `lastError`, and no code or path; classifyStartFailure
+   reads the kind and the code from that line, so every screen that calls
+   this sees the same answer on every shell. */
 export async function serverDiagnostics(): Promise<ServerDiagnostics> {
   if (isElectron && typeof bridge.serverDiagnostics === 'function') {
-    return bridge.serverDiagnostics();
+    const reported = await bridge.serverDiagnostics();
+    const { kind, dataStoreRefusal } = classifyStartFailure(reported);
+    return {
+      ...reported,
+      lastErrorKind: kind,
+      dataStoreRefusal,
+      dataStorePath: dataStoreRefusal ? reported.dataStorePath ?? null : null,
+    };
   }
   return {
     running: true,
@@ -317,7 +374,43 @@ export async function serverDiagnostics(): Promise<ServerDiagnostics> {
     lastStartAt: null,
     recentLog: '',
     lastStopIntentional: null,
+    dataStoreRefusal: null,
+    dataStorePath: null,
   };
+}
+
+/**
+ * Whether this shell can act on a data store the backend would not open:
+ * set it aside, upgrade it, or quit. Those run in the main process, which
+ * arrives only with a new installer, while this window updates without one.
+ * On a shell without them the window shows the reason and no buttons. False
+ * on web, which has no local data store.
+ */
+export function canRecoverDataStore(): boolean {
+  return isElectron
+    && typeof bridge.dataStoreStartFresh === 'function'
+    && typeof bridge.dataStoreUpgrade === 'function'
+    && typeof bridge.quitApp === 'function';
+}
+
+/** "Back up and start fresh": main renames the store's files aside and
+ *  starts a server. Main refuses unless its own record says the last start
+ *  failed on the data store. */
+export async function dataStoreStartFresh(): Promise<DataStoreStartFreshResult> {
+  if (!canRecoverDataStore()) return { ok: false, reason: 'not-a-data-store-failure' };
+  return bridge.dataStoreStartFresh();
+}
+
+/** "Upgrade this data": main starts one server that upgrades the store in
+ *  place. Answers like serverStart. */
+export async function dataStoreUpgrade(): Promise<DataStoreUpgradeResult> {
+  if (!canRecoverDataStore()) return { running: false, error: 'unsupported' };
+  return bridge.dataStoreUpgrade();
+}
+
+/** Quit the app, as its menu does. A no-op where the shell has no such call. */
+export async function quitApp(): Promise<void> {
+  if (canRecoverDataStore()) await bridge.quitApp();
 }
 
 // ---- OS shell -----------------------------------------------------------
@@ -350,7 +443,7 @@ export interface PendingTab {
 // the address. The address passes the same scheme rule as openExternal. Null
 // when the browser blocks the tab.
 export function openPendingTab(): PendingTab | null {
-  let tab: Window | null = null;
+  let tab: Window | null;
   try { tab = window.open('', '_blank'); } catch { tab = null; }
   if (!tab) return null;
   const opened = tab;
@@ -366,6 +459,65 @@ export function openPendingTab(): PendingTab | null {
       try { opened.close(); } catch { /* the tab is already gone */ }
     },
   };
+}
+
+// ---- The voice call's actions on this computer (ENG-5766) ---------------
+
+/* Whether Computer control (Settings > Agent > Computer control, ENG-5748)
+   is on: the voice call's steps run on its helper. Kept from main's status. */
+let computerControlOn = false;
+if (supportsComputerControl) {
+  void computerControl.getStatus().then((status) => { computerControlOn = status.enabled === true; }).catch(() => {});
+  computerControl.onStatus((status) => { computerControlOn = status.enabled === true; });
+}
+
+/* Whether the voice call's steps can run here: a Mac shell with the helper
+   and the computerNav call, and Computer control on. */
+function computerStepsReady(): boolean {
+  return isElectron && isMac() && typeof bridge.computerNav === 'function' && supportsComputerControl && computerControlOn;
+}
+
+/** Whether the voice call may read the screen here: the same as its steps (Computer control on, on a Mac). */
+export function computerScreenReady(): boolean {
+  return computerStepsReady();
+}
+
+/* The actions the voice operator may offer here: open an installed app,
+   bring this app's own window to the front (show_cowork), and, with Computer
+   control on, start a Zoom call with a contact and look at the frontmost
+   window that isn't this app's (look_at_screen). Only a desktop
+   shell on a Mac whose preload has the bridge calls; elsewhere none.
+   Operating an app is not listed: the server offers it from Computer
+   control's switch, the bridge's registration, the org's switch and the
+   decisions model. */
+export function computerCapabilities(): string[] {
+  if (!isElectron || typeof bridge.computerAction !== 'function' || !isMac()) return [];
+  return computerStepsReady() ? ['open_app', 'show_cowork', 'call_contact', 'look_at_screen'] : ['open_app', 'show_cowork'];
+}
+
+/** Runs open_app or show_cowork in main; resolves the sentence for the operator. */
+export async function runComputerAction(action: string, args: Record<string, unknown>): Promise<string> {
+  if ((action !== 'open_app' && action !== 'show_cowork') || !computerCapabilities().includes(action)) return 'That only works in the desktop app on a Mac.';
+  return String(await bridge.computerAction(action, args));
+}
+
+export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen' | 'apps' | 'resolve_app' | 'confirm_spoken' | 'ask_before' | 'set_ask_before' | 'timing' | 'turn_debug' | 'speech_debug' | 'tabs';
+
+/* One operation of operate_computer's loop in main (ENG-5770): `observe`
+   the app's element table (or with `window`, its window's frame), run the
+   /act body /decide answered (`act_body`), show the `confirm` pill (or
+   `dismiss_confirm` it), `record` a step. Resolves the main side's
+   answer, or {error} where the shell can't or Computer control is off. */
+export async function computerNav(op: ComputerNavOp, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (!computerStepsReady()) {
+    const mac = isElectron && isMac() && typeof bridge.computerNav === 'function' && supportsComputerControl;
+    return {
+      error: mac
+        ? 'Computer control is off. Tell the person: turn it on in Settings, then Agent, then Computer control, and ask again.'
+        : 'That only works in the desktop app on a Mac.',
+    };
+  }
+  return (await bridge.computerNav(op, args)) as Record<string, unknown>;
 }
 
 export async function openPath(path: string): Promise<{ ok: boolean; reason?: string }> {
@@ -542,13 +694,13 @@ export async function getVersionInfo(): Promise<VersionInfo> {
 
 // ---- Onboarding -------------------------------------------------------
 //
-// The cowork SPA mounts the same arcade onboarding screens (TermsScreen
-// → SetupScreen → OnboardingScreen) under both shells. Electron handlers live in main and
+// The cowork SPA mounts the same arcade onboarding screens (SetupScreen
+// → OnboardingScreen) under both shells. Electron handlers live in main and
 // touch ~/.anton/.env directly. Web handlers are FastAPI endpoints in
 // `server/routes/settings.py` that mirror the IPC shapes 1:1, so the
 // React pages are shell-agnostic once they go through `host.*`.
 
-async function fetchJson(path: string, init?: RequestInit): Promise<any> {
+async function fetchJson<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(init?.headers as Record<string, string> || {}) };
   // Web: attach the Keycloak token as a Bearer header so the ingress auth
   // subrequest validates the caller (mirrors cowork/api.js authFetch). Electron
@@ -1459,7 +1611,7 @@ async function customMcpRequest(
     if (res.status !== 204) {
       try {
         data = await res.json();
-      } catch (err) {
+      } catch {
         // A success is only as good as its body; a refusal still has its status.
         if (res.ok) return { ok: false, code: controller.signal.aborted ? 'timeout' : 'unreadable_response', reason: '' };
       }
@@ -1846,11 +1998,11 @@ async function persistPickedFiles(
     resourceKey: f.resourceKey ?? null,
     projects: projectName ? [projectName] : [],
   }));
-  const merged = await fetchJson(
+  const merged = await fetchJson<{ files?: DrivePickerFile[] } | null>(
     `/api/v1/connectors/connections/${encodeURIComponent(engine)}/${encodeURIComponent(name)}/picked-files`,
     { method: 'PATCH', body: JSON.stringify({ files: body }) },
   );
-  return (merged?.files as DrivePickerFile[]) || files;
+  return merged?.files || files;
 }
 
 // Web equivalent of the Electron flow above. The Picker renders as an in-page
@@ -1920,7 +2072,6 @@ async function pickDriveFilesWeb(
     // A newer pick supersedes one still on screen — same intent the popup
     // flow had, without the window bookkeeping.
     webPickerCancelPrevious?.();
-    let widget: { setVisible(visible: boolean): void } | undefined;
     webPickerCancelPrevious = () => {
       try { widget?.setVisible(false); } catch { /* already disposed */ }
       finish({ ok: false, reason: 'cancelled' });
@@ -1970,7 +2121,9 @@ async function pickDriveFilesWeb(
     builder.addView(new picker.DocsView(picker.ViewId.DOCS).setOwnedByMe(false));
     builder.addView(new picker.DocsView(picker.ViewId.DOCS).setEnableDrives(true));
 
-    widget = builder.build();
+    // The closures above read this only from callbacks that fire after this
+    // line, and each wraps the call in a try.
+    const widget = builder.build();
     widget.setVisible(true);
   });
 
@@ -2229,7 +2382,7 @@ export type { ArtifactSharePermission };
 /**
  * Desktop only: whether the active organization lets this person share an
  * artifact with everyone in it, read by main from auth. Null on web and on a
- * desktop shell older than this call, where the Share panel stays as it was.
+ * desktop shell older than this call, where the Share dialog stays as it was.
  */
 export async function mindshubArtifactSharePermission(): Promise<ArtifactSharePermission | null> {
   if (!isElectron || typeof bridge.mindshubArtifactSharePermission !== 'function') return null;
@@ -2451,6 +2604,9 @@ export const host = {
   codeModeAvailable,
   supportsDocumentPreview,
   supportsInAppBrowser,
+  supportsComputerControl,
+  computerHelperMissing,
+  computerControl,
   inAppBrowser,
   onInAppBrowserRegistered,
   getPlatform,
@@ -2465,8 +2621,16 @@ export const host = {
   serverStart,
   serverStop,
   serverDiagnostics,
+  canRecoverDataStore,
+  dataStoreStartFresh,
+  dataStoreUpgrade,
+  quitApp,
   openExternal,
   openPendingTab,
+  computerCapabilities,
+  computerScreenReady,
+  runComputerAction,
+  computerNav,
   openPath,
   showItemInFolder,
   pickCodeFolder,

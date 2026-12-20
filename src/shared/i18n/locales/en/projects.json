@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {Each use stops counting 7 days after it happens, so there's no fixed reset day.} other {Each use stops counting 5 hours after it happens.}}"
       },
       "resetsAt": "More available at {time}.",
+      "resetDateTime": "{date}, {time}",
       "notInPlan": {
         "title": "This model isn't in your plan",
         "balanceOff": "Turn on balance use in Billing to use it at API rates.",
@@ -349,11 +350,6 @@
         "skill": "Nobody else can use it",
         "artifact": "Nobody else can open this"
       },
-      "specificTitle": "Specific teams and people",
-      "specificDesc": {
-        "skill": "Pick teams or colleagues",
-        "artifact": "Pick teams, colleagues or outside emails"
-      },
       "alwaysOnLabel": "Always include in every task",
       "thisSkill": "this skill",
       "alwaysOnHelp": {
@@ -378,7 +374,8 @@
       "sections": {
         "mine": "Yours",
         "sharedByOthers": "Shared by others",
-        "builtin": "Built-in"
+        "builtin": "Built-in",
+        "sharedWithYou": "Shared with you"
       },
       "share": {
         "everyoneAt": "Shared with everyone at {org}",
@@ -389,7 +386,12 @@
         "password": "Password protected",
         "shared": "Shared"
       },
-      "restrictedDesc": "Shared with chosen teams and people"
+      "restrictedDesc": "Shared with chosen teams and people",
+      "accessTag": {
+        "sharedCount": "Shared · {count}",
+        "defaultStaysPrivate": "Your default project stays private. To share it, choose another default first.",
+        "builtinStaysPrivate": "Your built-in project is always private. To work with others, create a project and share that."
+      }
     },
     "sharedResourceAccess": {
       "otherActor": "Another member",
@@ -399,7 +401,7 @@
       "shareLabel": "Let others duplicate…",
       "everyoneLabel": "Everyone on this stack",
       "sharedWithYouLabel": "Apps you can duplicate",
-      "copyGoesToGeneral": "Your copy goes to your General project.",
+      "copyGoesToBuiltin": "Your copy goes to {name}.",
       "from": "From {owner}",
       "fromForEveryone": "From {owner} · for everyone",
       "duplicatedFrom": "Duplicated from {owner}",
@@ -497,7 +499,9 @@
         "nameRequired": "Give this connection a name so you can tell it apart later.",
         "tlsModeRequired": "Choose how this server's certificate should be checked.",
         "caRequired": "Paste the CA certificate, or choose public certificate authorities.",
-        "caTooLarge": "That CA certificate is larger than the 64 KiB limit. Paste only the chain this server needs."
+        "caTooLarge": "That CA certificate is larger than the 64 KiB limit. Paste only the chain this server needs.",
+        "budgetRange": "Enter a whole number from {min} to {max}.",
+        "budgetMin": "Enter a whole number of at least {min}."
       },
       "hints": {
         "tlsFailed": "The server's certificate could not be verified. A self-hosted database usually presents the certificate it generated for itself, which no client can check. If that is this server, turn off \"Only connect if the certificate is signed by a public authority\".",
@@ -529,7 +533,8 @@
       "requestTooLarge": "This request is over the size limit. Try sending less content."
     },
     "projectUploads": {
-      "notUploaded": "Files not uploaded: {files}."
+      "notUploaded": "Files not uploaded: {files}.",
+      "unsupportedType": "Files not uploaded: {files}. Archives, executables and SVG images aren’t supported."
     },
     "fileDrop": {
       "uploading": "Uploading…"
@@ -552,6 +557,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {is restricted} budget {is over budget} unavailable {is unavailable} other {needs credits}}"
       },
       "operatorDefault": "Operator default",
+      "auto": {
+        "desc": "Picks the best model for each task"
+      },
       "restricted": {
         "title": "An admin in your organization restricted this model.",
         "tag": "Restricted"
@@ -617,17 +625,16 @@
       "switchStyle": "Switch to {style} style"
     },
     "conversationHistory": {
-      "thinkingDots": "Thinking...",
       "thinking": "Thinking…",
       "runningTask": "Running task…",
-      "finishedReasoning": "Finished reasoning",
-      "updatedContext": "Updated context",
-      "agentPhase": "{agent} is {phase}",
-      "agentWorking": "{agent} is working",
       "unexpectedError": "An unexpected error occurred."
     },
     "cloudConnector": {
-      "editTitle": "Edit {name}"
+      "editTitle": "Edit {name}",
+      "maxConcurrent": "Queries at once",
+      "maxConcurrentHelp": "How many of this connection's queries may run at the same time, for everyone who uses it. Left empty, a new connection allows 2 and a saved one keeps its current limit.",
+      "maxPerMinute": "Queries per minute",
+      "maxPerMinuteHelp": "How many queries may start each minute, for everyone who uses it. Left empty, a new connection allows 60 and a saved one keeps its current limit."
     },
     "artifactRepair": {
       "queued": "Making changes",
@@ -662,6 +669,8 @@
     "lastFailed": "Last failed",
     "lastRunFailed": "Last run failed",
     "stoppedAtLimit": "Stopped at a limit",
+    "taskRefused": "Declined",
+    "partialRefusal": "Partly completed",
     "waitingForUser": "Needs your answer",
     "writesRefused": "Needs approval",
     "done": "Done",
@@ -849,6 +858,7 @@
     "ranOnDefaultModel": "Default model",
     "ranLate": "Late",
     "modelUnavailable": "{model} isn't available, so this run used your default model.",
+    "completionBreakdown": "{complete} completed · {partial} partly completed · {total} total",
     "succeededCount": "{total, plural, one {{succeeded} of # run succeeded} other {{succeeded} of # runs succeeded}}",
     "promptAriaLabel": "Prompt",
     "runs": "Runs",
@@ -864,7 +874,9 @@
       "delivered": "Sent to Teams",
       "failed": "Not sent to Teams",
       "unknown": "May not have reached Teams"
-    }
+    },
+    "connectionsLost": "{count, plural, one {{names} was not available for this run.} other {{names} were not available for this run.}}",
+    "connectionsLostShort": "{count, plural, one {A database was unavailable} other {# databases were unavailable}}"
   },
   "contextFileModal": {
     "download": "Download",
@@ -1004,7 +1016,10 @@
     "moveTo": "Move to {name}",
     "move": "Move",
     "subtitleMany": "{count, plural, one {Move # task and its work} other {Move # tasks and their work}}",
-    "alreadyInMany": "These tasks are already in “{name}”."
+    "alreadyInMany": "These tasks are already in “{name}”.",
+    "revealsOrg": "Everyone at {org} will be able to see this task and its files.",
+    "revealsOrgGeneric": "Everyone in your organization will be able to see this task and its files.",
+    "revealsSpecific": "The people this project is shared with will be able to see this task and its files."
   },
   "projectsView": {
     "newProject": "New project",
@@ -1031,7 +1046,9 @@
       "delete": "Delete…",
       "generalUndeletable": "The General project can't be deleted — it's the orphan-fallback workspace.",
       "noDeletePermission": "You do not have permission to delete this project.",
-      "ariaLabel": "Project actions"
+      "ariaLabel": "Project actions",
+      "makeDefault": "Use as default for new tasks",
+      "personalUndeletable": "Your built-in private project can't be deleted."
     },
     "noRenamePermission": "You do not have permission to rename this project.",
     "renameFailed": "Rename failed: {error}",
@@ -1049,7 +1066,10 @@
       "title": "No projects yet",
       "description": "Create your first project to start grouping conversations and outputs.",
       "action": "Create your first project"
-    }
+    },
+    "viewerCantRun": "You can view this project. Only its owner or an editor can start tasks here.",
+    "defaultBadge": "Default",
+    "defaultBadgeHint": "New tasks start here when you don't pick a project."
   },
   "scheduleStarters": {
     "heading": "Start from an idea",
@@ -1100,9 +1120,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "Who can open this project",
     "sharedBy": "Shared by {name}",
-    "ownerOnly": "Only its owner can change who it's shared with.",
     "changeFailed": "Couldn't change who can open this project.",
     "notice": {
       "message": "After an update, this project is shared with everyone at {org}.",
@@ -1125,10 +1143,6 @@
       "label": "Their conversations and artifacts",
       "giveBack": "Give them back to them, in their own private project",
       "delete": "Delete them with the project"
-    },
-    "notShareable": {
-      "label": "Not shareable",
-      "hint": "General is your own private space, so it can't be shared. To work with others, create a project and share that."
     }
   }
 }
