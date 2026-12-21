@@ -3,7 +3,7 @@
  "$id": "cowork/voice/v2/action_catalog.schema.json",
  "title": "Voice computer control v2: the action catalog (ENG-5836)",
  "description": "The shared contract for client and server: every deterministic primitive a model may choose, with its arguments and target. Models choose the kind and the target; the helper runs it. x-confirm marks kinds that ask first under the existing ask-before rules; the queue cannot bypass them.",
- "x-version": "2.0.0-draft.8",
+ "x-version": "2.0.0-draft.12",
  "x-kinds": {
   "app.open": {
    "about": "Open (launch or bring up) an app by name.",
@@ -1352,7 +1352,7 @@
     },
     {
      "type": "object",
-     "description": "A named shortcut, pressed with the platform's keys.",
+     "description": "A named shortcut, pressed with the platform's keys. Planned only with names the client lists in given.capabilities.keys (draft.11); quick_switcher always carries target.app.",
      "properties": {
       "kind": {
        "const": "key.shortcut"
@@ -2285,6 +2285,11 @@
       "question": {
        "type": "string",
        "maxLength": 200
+      },
+      "target": {
+       "type": "string",
+       "maxLength": 60,
+       "description": "The goal's target in plain words (\"the daily stats channel\"), never a key or combo name; for the person's help question."
       }
      },
      "required": [
@@ -2311,6 +2316,11 @@
       "reason": {
        "type": "string",
        "maxLength": 200
+      },
+      "target": {
+       "type": "string",
+       "maxLength": 60,
+       "description": "The goal's target in plain words (\"the daily stats channel\"), never a key or combo name; for the person's help question."
       }
      },
      "required": [
@@ -2871,8 +2881,10 @@
       "done",
       "failed",
       "skipped",
-      "replan"
-     ]
+      "replan",
+      "unsupported"
+     ],
+     "description": "unsupported: the executor couldn't run this action at all; it is never planned again for the goal."
     },
     "error": {
      "type": "string",
@@ -2887,6 +2899,20 @@
      "enum": [
       "nothing"
      ]
+    },
+    "text": {
+     "type": "string",
+     "maxLength": 8000,
+     "description": "A done read's text (read.window, read.element, read.elements, clip.read), sent back with the next plan; screen content, used only for this plan."
+    },
+    "cut": {
+     "type": "boolean",
+     "description": "A done read's text didn't all fit (the helper kept the main content and its newest end)."
+    },
+    "image": {
+     "type": "string",
+     "maxLength": 400000,
+     "description": "A done see.screenshot's picture, base64 JPEG; at most 3 per request, newest kept; sent only to the person's operator model, never logged."
     }
    },
    "required": [
@@ -2985,7 +3011,7 @@
    ]
   },
   "turn_reply": {
-   "description": "What turn returns for one utterance, from one decisions call (none when the rules answer): route; group when groups were sent; for a command its one action (actions, or ask). A goal is then planned with plan. Parts that don't apply are absent.",
+   "description": "What turn returns for one utterance, from one decisions call (none when the rules answer): route; group when groups were sent; for a command its one action (actions, or ask). A goal is then planned with plan. Parts that don't apply are absent. draft.12: tier, who handles a command, goal or question: act (the computer: the v2 plan loop), think (the person's LLM answers from the screen: POST /voice/v2/think), agent (Anton: ask_anton / queue_for_anton). Absent for the other routes and from an older server (route as before). A question about the screen is never agent.",
    "allOf": [
     {
      "$ref": "#/$defs/heads_up"
@@ -3034,6 +3060,14 @@
       },
       "error": {
        "type": "string"
+      },
+      "tier": {
+       "type": "string",
+       "enum": [
+        "act",
+        "think",
+        "agent"
+       ]
       }
      },
      "required": [
@@ -3043,7 +3077,7 @@
    ]
   },
   "plan_reply": {
-   "description": "What plan returns, with the heads-up fields: the actions, or one of ask / cannot / escalate, or replan in place of actions (the client asks plan again with that reason in the attempts).",
+   "description": "What plan returns, with the heads-up fields: the actions, or one of ask / cannot / escalate, or replan in place of actions (the client asks plan again with that reason in the attempts); or said alone: the goal is done and this is its answer to speak.",
    "allOf": [
     {
      "$ref": "#/$defs/heads_up"
@@ -3096,6 +3130,11 @@
         "reason": {
          "type": "string",
          "maxLength": 200
+        },
+        "target": {
+         "type": "string",
+         "maxLength": 60,
+         "description": "The goal's target in plain words (\"the daily stats channel\"), never a key or combo name; for the person's help question."
         }
        }
       }
@@ -3124,6 +3163,43 @@
      "required": [
       "replan"
      ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "said": {
+       "type": "string",
+       "maxLength": 600
+      }
+     },
+     "required": [
+      "said"
+     ],
+     "not": {
+      "anyOf": [
+       {
+        "required": [
+         "actions"
+        ]
+       },
+       {
+        "required": [
+         "ask"
+        ]
+       },
+       {
+        "required": [
+         "cannot"
+        ]
+       },
+       {
+        "required": [
+         "escalate"
+        ]
+       }
+      ]
+     },
+     "description": "The goal is done: the answer to speak (from text the plan's reads returned)."
     }
    ]
   },
@@ -3225,6 +3301,77 @@
     "id",
     "status",
     "ms"
+   ]
+  },
+  "think_reply": {
+   "description": "What think returns (draft.12): said, the answer from the screen (read.window text, a see.screenshot image in the attempts) in the call's language; or actions [read.window] when nothing was read yet (one read only: after a read it answers or escalates); or escalate when it couldn't answer.",
+   "allOf": [
+    {
+     "type": "object",
+     "properties": {
+      "by": {
+       "type": "string"
+      },
+      "ms": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "error": {
+       "type": "string"
+      }
+     }
+    }
+   ],
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "said": {
+       "type": "string",
+       "maxLength": 600
+      }
+     },
+     "required": [
+      "said"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "actions": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/action"
+       },
+       "minItems": 1,
+       "maxItems": 1
+      }
+     },
+     "required": [
+      "actions"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "escalate": {
+       "type": "object",
+       "properties": {
+        "reason": {
+         "type": "string",
+         "maxLength": 200
+        },
+        "target": {
+         "type": "string",
+         "maxLength": 60
+        }
+       }
+      }
+     },
+     "required": [
+      "escalate"
+     ]
+    }
    ]
   }
  },

@@ -43,8 +43,8 @@ import { isBrowserApp, tabsSummary, type BrowserTabs } from './browser-tabs';
 import type { ResultStore } from './computer-results';
 import type { VoiceV2 } from './voice-v2';
 import { fastCommand } from './voice-grammar';
-import { helperCommands } from './voice-executor';
-import { mainKind, type MainKindNav } from './voice-main-kinds';
+import { executorCapabilities, helperCommands } from './voice-executor';
+import { MAIN_KINDS, mainKind, type MainKindNav } from './voice-main-kinds';
 import type { RuntimeAction } from './voice-runtime';
 import { STORE_MOST, type VoiceStore } from './voice-store';
 import { cardsFromStore, createCanvasModel } from './voice-canvas';
@@ -270,7 +270,7 @@ const PANE_ROLES: Record<string, string> = {
 // The page beside the chat has no tabs nor address bar of its own: the browser's chords (cmd+1, cmd+l) aren't its.
 const PANE_KEYS: Record<string, string> = { return: 'Enter', escape: 'Escape', tab: 'Tab', down: 'ArrowDown', up: 'ArrowUp', space: ' ', pagedown: 'PageDown', pageup: 'PageUp' };
 
-type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string; results?: unknown[]; notFront?: boolean };
+type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string; results?: unknown[]; notFront?: boolean; code?: string };
 /** What `observe` answers: the observe answer as /decide takes it, its window's title, and how long the read took. */
 export type ObserveAnswer = { observation?: Record<string, unknown>; window_title?: string; read_ms?: number; error?: string; stopped?: string };
 
@@ -291,6 +291,24 @@ function windowTitle(items: HelperItem[]): string {
  * `summary` is empty); `visible` the other windows the person can see; and
  * `displays` each display, the active one first.
  */
+/** Where a scroll may land in `w`: its middle first, then four points around it. None without a window. */
+export function scrollPoints(w: { x: number; y: number; width: number; height: number } | undefined): { x: number; y: number }[] {
+  if (!w || !(w.width > 0) || !(w.height > 0)) return [];
+  const at = (fx: number, fy: number) => ({ x: Math.round(w.x + w.width * fx), y: Math.round(w.y + w.height * fy) });
+  return [at(0.5, 0.5), at(0.5, 0.3), at(0.5, 0.75), at(0.25, 0.5), at(0.75, 0.5)];
+}
+
+/** What a fast step's failure says to the person: what happened, never a guess ("the window changed"). */
+export function fastFailure(failed: { error?: string; code?: string }): string {
+  const what = `${failed.code ?? ''} ${failed.error ?? ''}`;
+  if (/stopped/i.test(what)) return 'Stopped.';
+  if (/self_target|Cowork (?:widget|window)/i.test(what)) return 'Cowork is in the way of that window.';
+  if (/off_screen|not on any display/i.test(what)) return "That window isn't on a screen.";
+  if (/harness_blocked/i.test(what)) return "That app isn't one I may use here.";
+  if (/changed|stale|table/i.test(what)) return 'The window changed before I could act.';
+  return "That didn't go through.";
+}
+
 export interface ScreenContext {
   app: string;
   own?: boolean;
@@ -671,13 +689,18 @@ export function createComputerNav(deps: NavDeps) {
       const failed = results.find((r) => !r.ok);
       if (failed || results.length !== commands.length) {
         const code = String(failed?.error || '');
+        const why = String((failed as { message?: unknown } | undefined)?.message || '');
+        // What the helper (or v2's check) really said, and what was in front: the log shows why a step failed.
+        const v2 = (answer as { v2?: { why?: unknown; front_app?: unknown; front_window?: unknown } }).v2;
+        traceMain('act_failed', { code, ...(why ? { why: why.slice(0, 160) } : {}), ...(v2 ? { v2_why: String(v2.why ?? '').slice(0, 160), front_app: String(v2.front_app ?? '').slice(0, 60), front_window: v2.front_window ?? null } : {}) });
         // The helper names the app it couldn't bring up: "I couldn't bring Slack to the front."
         if (code === 'not_front') {
           const said = String((failed as { message?: unknown }).message || '');
           return { error: /^I couldn't bring .{1,80} to the front\.$/.test(said) ? said : actError(code), label, results, notFront: true };
         }
         if (code === 'permission_missing') return { error: await missing('accessibility', failed), label, results };
-        return { error: actError(code), label, results };
+        // The real reason, said plainly, when the code alone says nothing ("That didn't work.").
+        return { error: why && !/^(?:stale_target|stopped)$/.test(code) ? `${actError(code).replace(/\.$/, '')}: ${why}.` : actError(code), label, results, ...(code ? { code } : {}) };
       }
       return { ok: true, label, results };
     } catch (error) {
@@ -1360,17 +1383,22 @@ export function createComputerNav(deps: NavDeps) {
       answer = failed ? { error: failed.error ?? 'It stopped partway.' } : { ok: true };
     } else {
       const full = { id: 'fast', lane: 'fg' as const, ...action };
-      // A scroll lands in the middle of the window in front, never at a corner of the screen.
-      if (kind === 'pointer.scroll') {
-        const front = (await layoutOf(computer))?.raw.windows?.find((w) => !w.own);
-        if (!front) return { handled: true, error: 'Nothing is in front to scroll.' };
-        full.target = { point: { x: Math.round(front.x + front.width / 2), y: Math.round(front.y + front.height / 2) } };
+      // A scroll lands inside the window in front, never at a corner of the screen; where this app's own
+      // window or widget covers its middle (the helper refuses that point), at another point of it
+      // (ENG-5836, the harness's "scroll down": refused, and said as "the window changed").
+      const points = kind === 'pointer.scroll' ? scrollPoints((await layoutOf(computer))?.raw.windows?.find((w) => !w.own)) : [null];
+      if (!points.length) return { handled: true, error: 'Nothing is in front to scroll.' };
+      let failed: { ok?: boolean; error?: string; code?: string } | undefined;
+      for (const point of points) {
+        if (point) full.target = { point };
+        const commands = helperCommands(full, { win: onPc() });
+        if (!commands) return { handled: false };
+        const ran = await deps.v2.act({ commands });
+        failed = ((ran.results as { ok?: boolean; error?: string; code?: string }[] | undefined) ?? []).find((r) => !r.ok);
+        if (!failed || !/self_target|off_screen|Cowork (?:widget|window)|not on any display/i.test(`${failed.code ?? ''} ${failed.error ?? ''}`)) break;
       }
-      const commands = helperCommands(full, { win: onPc() });
-      if (!commands) return { handled: false };
-      const ran = await deps.v2.act({ commands });
-      const failed = ((ran.results as { ok?: boolean; error?: string }[] | undefined) ?? []).find((r) => !r.ok);
-      answer = failed ? { error: failed.error === 'stopped' ? 'Stopped.' : 'The window changed before I could act.' } : { ok: true };
+      answer = failed ? { error: fastFailure(failed) } : { ok: true };
+      if (failed) traceMain('fast_step_error', { kind, code: String(failed.code ?? '').slice(0, 40), error: String(failed.error ?? '').slice(0, 120) });
     }
     traceMain('fast_step', { kind, ok: !answer.error, ms: deps.now() - started });
     if (answer.error) return { handled: true, error: String(answer.error) };
@@ -1404,6 +1432,8 @@ export function createComputerNav(deps: NavDeps) {
         anchors: (deps.store?.recent(10, ['anchor']) ?? []).map((e) => e.anchor),
         // The server reads a demonstration as {events: [...]} (cowork-server 2eda2ffff).
         demonstration: (deps.store?.recent(1, ['demonstration']) ?? []).map((e) => (Array.isArray(e.steps) ? { events: e.steps } : null))[0] ?? null,
+        // draft.11: what this executor runs; the planner plans nothing else (the owner's 18:33 call: quick_switcher).
+        capabilities: executorCapabilities(MAIN_KINDS, { win: onPc() }),
       },
     };
   }
@@ -1412,7 +1442,7 @@ export function createComputerNav(deps: NavDeps) {
      the table planGiven read (its checks, asks and dry run; v2 checks the world first); the rest through
      main's tools. Stops at the first that fails or asks. {results: [{id, status, error?}], ask?}. */
   async function runActions(actions: RuntimeAction[], goal_id = '', { background = false, consented = false }: { background?: boolean; consented?: boolean } = {}): Promise<Record<string, unknown>> {
-    const results: { id: string; status: string; error?: string; read?: string }[] = [];
+    const results: { id: string; status: string; error?: string; read?: string; cut?: boolean; image?: string }[] = [];
     const began = stops;
     // Phase 6, the background lane: work that needs the screen waits until the person has been idle a
     // moment; then it goes if they already allowed it ("when I'm done"), else it asks once.
@@ -1481,14 +1511,40 @@ export function createComputerNav(deps: NavDeps) {
       if (commands) {
         const table = last;
         answer = table ? await actBody({ table_id: table.table_id, ...(table.source === 'app' ? { frame_seq: table.frame_seq } : {}), commands }) : { error: 'The window changed before I could act.' };
+        // A step that missed because the window moved on (or the app wasn't in front yet): read again and try once
+        // more on the fresh read, before it counts as failed (ENG-5836). Never for a stop or a refusal.
+        const code = String((answer as { code?: unknown }).code ?? '');
+        if (answer.error && (code === 'stale_target' || code === 'element_missing' || code === 'not_front' || !table) && stops === began) {
+          const app = String(action.target?.app ?? (table?.source === 'app' ? table.app : '') ?? '');
+          if (code === 'not_front' && app) await bringToFront(app, {}).catch(() => null);
+          await observe(app, false, true, true);
+          const fresh = last?.source === 'app' ? last : null;
+          const again = label && fresh ? [...fresh.items.values()].filter((i) => String(i.name ?? '').trim().toLowerCase() === label) : [];
+          const n2 = typeof action.target?.element_id === 'number' && !label ? action.target.element_id : again.length === 1 ? again[0].n : n;
+          const retried = helperCommands(action, { n: n2, win: onPc() });
+          if (retried && last) {
+            traceMain('act_retry', { code, kind: action.kind });
+            answer = await actBody({ table_id: last.table_id, ...(last.source === 'app' ? { frame_seq: last.frame_seq } : {}), commands: retried });
+          }
+        }
       } else {
         const run = mainKind(tools, action);
-        answer = run ? await run : { error: `I can't do ${action.kind} yet.` };
+        // draft.11: what this executor can't run at all is unsupported, never a failure to try again. A kind it runs
+        // that came without what it needs (no element, no text) failed.
+        const supported = executorCapabilities(MAIN_KINDS, { win: onPc() }).kinds.includes(action.kind) && action.kind !== 'key.shortcut';
+        if (!run && supported) answer = { error: 'That step was missing what it acts on (an element on screen, or its text).' };
+        else if (!run) {
+          results.push({ id: action.id, status: 'unsupported', error: `I can't do ${action.kind}${action.kind === 'key.shortcut' ? ` ${String(action.args?.name ?? '')}`.trimEnd() : ''} here.` });
+          deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status: 'unsupported' } });
+          traceMain('plan_unsupported', { kind: action.kind, ...(action.kind === 'key.shortcut' ? { name: String(action.args?.name ?? '').slice(0, 40) } : {}) });
+          break;
+        } else answer = await run;
         if ((answer as { ok?: boolean }).ok === false) answer = { error: String((answer as { error?: string }).error ?? 'it did not go through') };
       }
       const status = 'ask' in answer ? 'asked' : answer.error ? 'failed' : 'done';
       // A read's text goes back to the plan loop (the result line, the never-repeat check), never to the store.
-      results.push({ id: action.id, status, ...(answer.error ? { error: String(answer.error) } : {}), ...(typeof answer.read === 'string' && !answer.error ? { read: answer.read } : {}) });
+      results.push({ id: action.id, status, ...(answer.error ? { error: String(answer.error) } : {}), ...(typeof answer.read === 'string' && !answer.error ? { read: answer.read, ...((answer as { cut?: boolean }).cut ? { cut: true } : {}) } : {}),
+        ...(typeof (answer as { image?: unknown }).image === 'string' && !answer.error ? { image: (answer as { image: string }).image } : {}) });
       deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status, error: answer.error ?? null } });
       if ('ask' in answer) return { results, ask: answer.ask };
       if (status !== 'done') break;
@@ -1808,7 +1864,7 @@ export function registerComputerNav(
       const kind = typeof given.kind === 'string' ? given.kind : '';
       const by = given.by === 'conversation' || given.by === 'planner' ? given.by : null;
       if (!by || !nav.store) return { ok: false };
-      return { ok: Boolean(nav.store.write({ kind: kind as never, by, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.goal_id === 'string' ? { goal_id: given.goal_id.slice(0, 80) } : {}), ...(given.plan && typeof given.plan === 'object' ? { plan: given.plan } : {}), ...(kind === 'group' ? { group: groupOf(given.group) } : {}), ...(kind === 'goal' && (given.status === 'done' || given.status === 'failed' || given.status === 'asked') ? { status: given.status } : {}) })) };
+      return { ok: Boolean(nav.store.write({ kind: kind as never, by, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.goal_id === 'string' ? { goal_id: given.goal_id.slice(0, 80) } : {}), ...(given.plan && typeof given.plan === 'object' ? { plan: given.plan } : {}), ...(kind === 'group' ? { group: groupOf(given.group) } : {}), ...(kind === 'goal' && (given.status === 'done' || given.status === 'failed' || given.status === 'asked') ? { status: given.status } : {}), ...(kind === 'goal' && (given.tier === 'act' || given.tier === 'think' || given.tier === 'agent') ? { tier: given.tier } : {}) })) };
     }
     // ENG-5836 P4: the voice feed, one card per goal of the call (the store's), grouped as the canvas groups them.
     if (op === 'feed') {

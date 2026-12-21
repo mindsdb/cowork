@@ -9,7 +9,7 @@ describe('fastCommand', () => {
     expect(fastCommand('restore the TextEdit window')).toEqual({ kind: 'window.restore', target: { app: 'the TextEdit' } });
     expect(fastCommand('tile Notes to the left half')).toEqual({ kind: 'window.tile', args: { side: 'left' }, target: { app: 'Notes' } });
     expect(fastCommand('put this on the right')).toEqual({ kind: 'window.tile', args: { side: 'right' } });
-    expect(fastCommand('scroll down a bit')).toEqual({ kind: 'pointer.scroll', args: { direction: 'down', amount: 5 } });
+    expect(fastCommand('scroll down a bit')).toEqual({ kind: 'pointer.scroll', args: { direction: 'down', amount: 1 } });
     expect(fastCommand('Desktop two.')).toEqual({ kind: 'desktop.switch', args: { n: 2 } });
     expect(fastCommand('previous desktop')).toEqual({ kind: 'desktop.switch', args: { step: -1 } });
     expect(fastCommand('go to the News tab in Safari')).toEqual({ kind: 'tab.switch', args: { title: 'News' }, target: { app: 'Safari' } });

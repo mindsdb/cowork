@@ -76,6 +76,8 @@ export interface ComputerBridgeDeps {
   /** The OS's keys (ComputerPlatform): the contract's names as this OS's helper
       presses them, and the chords this OS refuses besides the contract's. A Mac's are the contract's. */
   keys?: { map(keys: readonly string[]): string[]; refuses(keys: readonly string[]): boolean };
+  /** POST /voice/anton: Anton's desktop tool (voice-anton.ts). Without it the route answers no_desktop. */
+  voiceAnton?(body: unknown): Promise<unknown>;
 }
 
 /** A press command with the OS's keys, or the refusal: the contract's
@@ -204,6 +206,8 @@ export interface ComputerOps {
   confirm(input: unknown): Promise<Record<string, unknown>>;
   overlay(input: unknown): Promise<Record<string, unknown>>;
   stop(): Promise<Record<string, unknown>>;
+  /** Anton's desktop tool (POST /voice/anton): the contract's reply, an error one included. */
+  voiceAnton(input: unknown): Promise<unknown>;
   /** What the person can see (contract v1.4): the frontmost app, Cowork included, and the windows on screen. Voice only, never over HTTP. */
   windows(): Promise<Record<string, unknown>>;
   /** To another desktop ({op: "switch", to}) or one window wherever it is ({op: "window", id, title}): contract v1.8, a Mac's helper only. v1.12: a desktop made ({op: "create"}) or one Cowork made removed ({op: "remove", space}). Voice only. */
@@ -343,6 +347,13 @@ export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
       }
       return { ok: true };
     },
+    async voiceAnton(input: unknown) {
+      if (!deps.voiceAnton) {
+        const b = (input && typeof input === 'object' ? input : {}) as { id?: unknown; op?: unknown };
+        return { ok: false, id: typeof b.id === 'string' ? b.id : '', op: typeof b.op === 'string' ? b.op : '', error: { code: 'no_desktop', message: "This desktop doesn't take Anton's requests." } };
+      }
+      return deps.voiceAnton(input);
+    },
     async stop() {
       try {
         await deps.helperRequest('stop', {}, 5000);
@@ -376,6 +387,10 @@ async function route(ops: ComputerOps, req: http.IncomingMessage, res: http.Serv
       return;
     case '/overlay':
       sendJson(res, 200, await ops.overlay(await readBody(req)));
+      return;
+    // Anton's desktop tool: always 200 with the contract's reply, an error one included.
+    case '/voice/anton':
+      sendJson(res, 200, await ops.voiceAnton(await readBody(req)));
       return;
     case '/stop':
       await readBody(req).catch(() => undefined);

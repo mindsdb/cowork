@@ -562,7 +562,9 @@
     "agentHelp": "Parla con {agent} dal pulsante di chiamata. Disattivo nasconde i pulsanti di chiamata e termina la chiamata in corso.",
     "voiceTitle": "Voce",
     "voiceHelp": "Scegline una per ascoltarla. {agent} dice una breve frase con ogni nuova voce.",
-    "zdrSubtitle": "Disattivato finché la conservazione zero dei dati è attiva."
+    "zdrSubtitle": "Disattivato finché la conservazione zero dei dati è attiva.",
+    "floatingTitle": "Mostra i widget come finestre mobili",
+    "floatingHelp": "I widget di una chiamata si aprono in una finestra propria sulla scrivania. Disattivato, compaiono solo nell’app."
   },
   "zdrUnknownSubtitle": "Non disponibile al momento. Riprova tra poco."
 }

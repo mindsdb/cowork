@@ -23,7 +23,7 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId }));
 const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn() }));
 vi.mock('./lib/organizationTransition', () => transitionMock);
 
-import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, voiceConsult, voiceConsultOutcome, voiceExtract, extractBody, EXTRACT_LIMITS, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
+import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, voiceConsult, voiceConsultOutcome, voiceExtract, voiceAntonEpoch, extractBody, EXTRACT_LIMITS, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
 import { onZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { setOrgMode } from '../lib/orgMode';
@@ -2632,6 +2632,15 @@ describe('voiceConsult (ENG-5770)', () => {
     expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual(body);
     globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Not Found' }, false, 404));
     expect(await voiceConsult(body)).toEqual({ unavailable: true });
+  });
+
+  it("posts a stop to Anton's desktop tool (POST /voice/anton/epoch); a 404 (the tool off) is no error", async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ ok: true }));
+    expect(await voiceAntonEpoch({ stop: true })).toBe(true);
+    expect(globalThis.fetch.mock.calls[0][0]).toMatch(/\/voice\/anton\/epoch$/);
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual({ stop: true });
+    globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Not Found' }, false, 404));
+    expect(await voiceAntonEpoch({ stop: true })).toBe(false);
   });
 
   it('extracts a read\'s values for the act (POST /voice/extract); a server without it is unavailable', async () => {

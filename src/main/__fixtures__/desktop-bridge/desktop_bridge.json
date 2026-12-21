@@ -165,6 +165,7 @@
    "task_id": "c0ffee00-0000-4000-8000-000000000001",
    "text": "The Q3 chart is ready.",
    "ttl_s": 20,
+   "group_id": "anton:c0ffee00-0000-4000-8000-000000000001",
    "epoch": 3
   },
   "reply": {
@@ -206,6 +207,7 @@
     "body": "Up 4% on Q2."
    },
    "ttl_s": 60,
+   "group_id": "anton:c0ffee00-0000-4000-8000-000000000001",
    "epoch": 3
   },
   "reply": {

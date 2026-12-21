@@ -9,6 +9,8 @@
    - Each line has a TTL (2 s) and the group's epoch: a stop, a change or an interrupt drops it unsaid.
    - A second line for the same group only past 8 s, and only a real status from the store. */
 
+import { inCallLanguage } from './callLanguage';
+
 export const LOCAL_SLOW_MS = 1200;
 export const HEADS_UP_WAIT_MS = 700;
 export const HEADS_UP_TTL_MS = 2000;
@@ -77,7 +79,7 @@ export function createHeadsUp({ now = () => Date.now(), setTimer = setTimeout, c
         spoken.push({ line, at: now() });
         say?.({
           source: 'v2-heads-up', priority, said: line, event: `v2:heads-up:${id}:${epoch}`, until,
-          content: `Say only this, in the person's language: "${line}"`,
+          content: `Say only this, ${inCallLanguage()}: "${line}"`,
           // Dropped unsaid past its TTL, or once the group moved on (a stop, a change, an interrupt, a result).
           stale: () => now() > until || g.epoch !== epoch || g.fed || groups.get(id) !== g,
         });
@@ -99,7 +101,7 @@ export function createHeadsUp({ now = () => Date.now(), setTimer = setTimeout, c
       g.said = 2;
       g.saidAt = now();
       spoken.push({ line, at: now() });
-      say?.({ source: 'v2-heads-up', priority, said: line, event: `v2:still:${id}:${epoch}`, until, content: `Say only this, in the person's language: "${line}"`, stale: () => now() > until || g.epoch !== epoch || g.fed });
+      say?.({ source: 'v2-heads-up', priority, said: line, event: `v2:still:${id}:${epoch}`, until, content: `Say only this, ${inCallLanguage()}: "${line}"`, stale: () => now() > until || g.epoch !== epoch || g.fed });
       return true;
     },
     end(id) { cancel(groups.get(id)); groups.delete(id); },

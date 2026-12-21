@@ -1042,6 +1042,9 @@
     "done": "已完成",
     "failed": "没有成功",
     "asked": "等待你的回复",
-    "fromAnton": "来自 {agent}"
+    "fromAnton": "来自 {agent}",
+    "tierAct": "在屏幕上",
+    "tierThink": "根据屏幕",
+    "tierAgent": "由 {agent} 处理"
   }
 }

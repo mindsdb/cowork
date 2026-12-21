@@ -28,6 +28,27 @@ describe('mainKind', () => {
       expect(await mainKind(n, act(kind, { target: { app: 'Terminal', element_id: 3 } })), kind).toEqual({ ok: true });
     }
   });
+  // ENG-5836, the owner's 17:56 call: the Slack sidebar came first and the stats table, last, was what got dropped.
+  it("a window read keeps the end of a long window's text and says it was cut", async () => {
+    const n = nav();
+    const lines = [...Array.from({ length: 300 }, (_, i) => ({ text: `sidebar ${i}`, path: '' })), { text: 'Week Prior Change', path: 'Messages' }];
+    n.observe.mockResolvedValueOnce({ observation: { elements: { items: [], text: { lines, cut: false } } } });
+    const got = await mainKind(n, act('read.window', { target: { app: 'Slack' } }));
+    expect(got?.read?.split('\n').at(-1)).toBe('Week Prior Change');
+    expect(got?.read).not.toContain('sidebar 0\n');
+    expect(got?.cut).toBe(true);
+    n.observe.mockResolvedValueOnce({ observation: { elements: { items: [], text: { lines: [{ text: 'one' }, { text: 'two' }], cut: false } } } });
+    expect(await mainKind(n, act('read.window'))).toEqual({ ok: true, read: 'one\ntwo' });
+    n.observe.mockResolvedValueOnce({ observation: { elements: { items: [], text: { lines: [{ text: 'one' }], cut: true } } } });
+    expect(await mainKind(n, act('read.window'))).toEqual({ ok: true, read: 'one', cut: true });
+  });
+  it('a look gives its picture back, and a failed look none', async () => {
+    const n = nav();
+    n.look.mockResolvedValueOnce({ image: 'abc', width: 10, height: 10 });
+    expect(await mainKind(n, act('see.screenshot', { target: { app: 'Slack' } }))).toEqual({ ok: true, image: 'abc' });
+    n.look.mockResolvedValueOnce({ error: 'no screen' });
+    expect(await mainKind(n, act('see.screenshot'))).toEqual({ ok: false, error: 'no screen' });
+  });
   it("reports main's error or question as a failure, and null for what main doesn't run", async () => {
     const n = nav();
     n.windowStep.mockResolvedValueOnce({ error: 'no window' });

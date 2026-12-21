@@ -1042,6 +1042,9 @@
     "done": "Done",
     "failed": "Didn't work",
     "asked": "Waiting for you",
-    "fromAnton": "From {agent}"
+    "fromAnton": "From {agent}",
+    "tierAct": "On screen",
+    "tierThink": "From the screen",
+    "tierAgent": "With {agent}"
   }
 }
