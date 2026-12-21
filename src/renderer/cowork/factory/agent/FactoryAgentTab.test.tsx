@@ -375,6 +375,24 @@ describe('an agent in the workspace', () => {
     expect(answer.mock.calls).toEqual([['parts', { decision: 'deny' }], ['parts', { decision: 'deny' }]]);
   });
 
+  it('keeps a repeated Linear draft’s failed answer while Terminal folds it under an earlier ask', async () => {
+    const subject = { repeatedly_asking: true, storeEpoch: 1, session_id: AGENT.sessionId, work_item_id: item.id, harness: 'claude_code' } as const;
+    const draft = ask('parts', { ...subject, kind: 'reaches_people', source: 'mcp', opened_seq: 8,
+      linear_write: { kind: 'sub_issues', team: 'ENG', parent: 'ENG-12', priority: 1, parts: [{ label: 'a', title: 'Retry', description: 'Retry the fetch.' }] } });
+    const permission = ask('permission', { ...subject, kind: 'permission', opened_seq: 6, summary: 'Push the branch', source: 'hook' });
+    const answer = vi.fn().mockRejectedValueOnce(new Error('disconnected'));
+    const { container } = render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [permission, draft], answer }} receipt={AGENT} section="chat" />);
+    const chat = within(await screen.findByTestId('hosted-chat'));
+    await userEvent.click(await chat.findByRole('button', { name: 'Not now' }));
+    expect(await chat.findByRole('alert')).toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(container.querySelector('.factory-asks__repeated [data-factory-ask="permission"]')).toBeVisible();
+    expect(container.querySelector('[data-factory-ask="parts"]')).toBeNull();
+    await userEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+    expect(await chat.findByRole('alert')).toBeVisible();
+    expect(answer).toHaveBeenCalledOnce();
+  });
+
   it('shows the Linear drafts in Chat and leaves an update above it', async () => {
     const write = (id: string, linear_write: NonNullable<FactoryAsk['linear_write']>) => ask(id, { kind: 'reaches_people',
       session_id: AGENT.sessionId, work_item_id: item.id, source: 'mcp', harness: 'claude_code', linear_write,

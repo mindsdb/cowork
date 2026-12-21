@@ -186,6 +186,7 @@ for (const width of [WIDE, SPLIT]) {
       } else {
         const heading = card.getByText('Reaches other people · the sub-issues', { exact: true });
         await expect(heading).toHaveCSS('color', 'rgb(253, 230, 138)');
+        await expect(heading).toHaveCSS('line-height', '18px');
         await expect(card).toContainText('1 min');
         const rows = card.getByRole('listitem');
         await expect(rows).toHaveCount(3);
@@ -195,6 +196,8 @@ for (const width of [WIDE, SPLIT]) {
         for (const row of await rows.all()) {
           await expect(row).toHaveCSS('display', 'list-item');
           await expect(row).toHaveCSS('list-style-type', 'disc');
+          await expect(row).toHaveCSS('line-height', '20.25px');
+          await expect(row.locator('strong')).toHaveCSS('font-weight', '500');
           const rect = await box(row);
           expect(Math.abs(rect.x - firstRow.x)).toBeLessThan(1);
           expect(rect.y).toBeGreaterThanOrEqual(previousBottom - 1);
@@ -218,6 +221,7 @@ for (const width of [WIDE, SPLIT]) {
     const row = page.locator('.factory-agent-tab__cards [data-factory-ask="terminal"]');
     const terminal = page.getByRole('tabpanel', { name: 'Terminal' });
     await expect(row).toContainText('Build added the retries and covered them with tests.');
+    await expect(row).toHaveCSS('line-height', '19.5px');
     await expect(row.getByRole('button', { name: 'Open draft PR' })).toBeVisible();
     await expect(row.getByRole('button', { name: /Details/ })).toBeVisible();
     expect(bottom(await box(row))).toBeLessThanOrEqual((await box(terminal)).y + 1);

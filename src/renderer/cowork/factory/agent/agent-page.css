@@ -378,6 +378,10 @@
   overflow-y: auto;
 }
 
+.factory-agent-tab__cards:has(~ .factory-agent-tab__terminal-panel:not([hidden])) .factory-ask-row[data-factory-ask-kind="sign_off"] {
+  line-height: 1.5;
+}
+
 /* A draft in Chat leaves no margin where the strip would have been. */
 .factory-agent-tab__cards:has(> :only-child:empty) { display: none; }
 

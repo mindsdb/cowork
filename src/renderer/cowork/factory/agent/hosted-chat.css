@@ -38,10 +38,16 @@
 .factory-ask__draft-banner .factory-ask__wait svg { display: none; }
 .factory-chat__drafts .factory-ask__line { font: 400 11.5px/1.4 var(--font-sans); cursor: default; }
 .factory-chat__drafts .factory-ask__linear-preview > div > strong { color: var(--ink); font-size: 15px; font-weight: 600; }
-.factory-chat__drafts .factory-ask__sub-issues { gap: 4px; color: var(--ink-2); font-size: 13.5px; }
+.factory-chat__drafts .factory-ask__linear-preview .factory-ask__sub-issues {
+  gap: 4px;
+  padding-inline-start: 18px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.factory-chat__drafts .factory-ask__sub-issues li strong { font-weight: 500; }
 .factory-chat__drafts .factory-ask__summary :is(h1, h2, h3):first-child { font: 500 13.5px/1.45 var(--font-sans); }
 .factory-chat__drafts .factory-ask--linear > .code-decision-tray { padding: 16px; gap: 10px; }
-.factory-chat__drafts .factory-ask--linear .factory-ask__body { gap: 10px; }
+.factory-chat__drafts .factory-ask--linear .factory-ask__body { gap: 10px; line-height: 1.5; }
 
 /* The transcript, with its notices above it, and the Prompts rail to its
    right, the rail as tall as the Chat. */

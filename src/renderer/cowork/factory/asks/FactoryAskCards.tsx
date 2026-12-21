@@ -201,7 +201,7 @@ function HostedDraft({ slot, reveal, children }: {
   useLayoutEffect(() => {
     if (slot.current && content.parentNode !== slot.current) slot.current.appendChild(content);
   }, [slot, content]);
-  useLayoutEffect(() => { reveal?.(content); }, [reveal, content]);
+  useLayoutEffect(() => { if (content.isConnected) reveal?.(content); }, [reveal, content]);
   return createPortal(children, content);
 }
 
@@ -222,7 +222,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   );
   const inChat = (ask: FactoryAsk) => Boolean(transcript?.end) && hostedDraft(ask);
   const groupOf = (ask: FactoryAsk) => {
-    if (!foldRepeated || onLine(ask) || hostedDraft(ask)) return null;
+    if (!foldRepeated || onLine(ask) || inChat(ask)) return null;
     /* The Sign-off chip points to its own row even while other asks fold
        under their repeated heading above Terminal. */
     if (terminalBelow && ask.kind === 'sign_off') return null;
@@ -297,7 +297,9 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     const representsGroup = Boolean(group && representatives.get(group) === ask);
     const asRow = rowLayout || (inFull !== null && representsGroup);
     // A notification can reveal a queued card without replacing the first answerable card.
-    if (folded(ask)) return null;
+    const movableDraft = hostedDraft(ask);
+    const hidden = folded(ask);
+    if (hidden && !movableDraft) return null;
     const sessionId = ask.session_id;
     /* A card names its agent by the view's name for it, and otherwise by its
        kind, such as Build, from its row, and last by the ask's own agent
@@ -356,18 +358,11 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
       agentRow: row, onAnswer: retainStarts ? answer : onAnswer, route: coordinatorRoute(ask, asks), onOutcome: retainStarts ? outcome : onOutcome,
       layout: inLine ? 'line' as const : asRow ? 'row' as const : inChat(ask) ? 'chat' as const : 'card' as const,
       keptError: asRow && keptError ? { antonRefusal: refusal && isAntonRefusal(refusal) ? refusal : null } : null,
-      keptNote: asRow && keptFailure ? keptNote : undefined, onErrorChange: (asRow && !inLine) || hostedDraft(ask) ? (error: boolean) => errorChange(key, error) : undefined };
+      keptNote: asRow && keptFailure ? keptNote : undefined, onErrorChange: (asRow && !inLine) || movableDraft ? (error: boolean) => errorChange(key, error) : undefined };
     const cardKey = JSON.stringify([ask.storeEpoch, key]);
-    const liveCard = <FactoryAskCard {...card}
-      recovery={recoveries?.find(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)} />;
     const notify = ask.ask_id === showing ? show : ask === revealedAsk ? reveal : undefined;
-    if (hostedDraft(ask)) {
-      const slot = createRef<HTMLDivElement>();
-      hostedCards.push(<HostedDraft key={cardKey} slot={slot} reveal={notify}>{liveCard}</HostedDraft>);
-      return <div key={cardKey} ref={slot} />;
-    }
     // The same parent and key preserve input and focus when a rate spike regroups cards.
-    return <div key={cardKey} ref={notify}
+    const content = <div key={cardKey} ref={movableDraft ? undefined : notify}
       className={representsGroup ? 'factory-asks__repeated' : savedGo ? 'empty:hidden' : undefined}>
       {representsGroup && sessionId && <div className="factory-asks__repeated-head">
         <div className="factory-asks__repeated-title">
@@ -381,13 +376,18 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
       </div>}
       {ask.kind === 'session_close' ? <SessionCloseCard ask={ask} workItem={workItem} workItemMode={mode} announce={announce} layout={asRow ? 'row' : 'card'} agent={row} />
         : savedGo ? <SavedGoCard {...card} note={!asRow && keptFailure ? keptNote : null} onDone={() => autoStarts?.started(ask)} />
-          : liveCard}
+          : <FactoryAskCard {...card}
+            recovery={recoveries?.find(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)} />}
       {!asRow && !savedGo && keptFailure && keptNote}
       {refusal?.code === 'row_pending' && <KeptStartWatch sessionId={refusal.sessionId} onStarted={() => {
         setClicked(current => startDone(current, ask));
         autoStarts?.started(ask);
       }} />}
     </div>;
+    if (!movableDraft) return content;
+    const slot = createRef<HTMLDivElement>();
+    hostedCards.push(<HostedDraft key={cardKey} slot={slot} reveal={notify}>{content}</HostedDraft>);
+    return hidden ? null : <div key={cardKey} ref={slot} />;
   }
 
   /* A Stop here's error row shows above the cards too. In full, an answered
