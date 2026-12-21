@@ -54,6 +54,17 @@ describe('the Properties card', () => {
     expect(retry.has('white-space')).toBe(false);
   });
 
+  /* Each thread's quote fills the card's width and wraps to two lines at
+     most, then ends with … inside the card, as the reader board draws it. A
+     grid item keeps its content's width unless it may shrink, so the item
+     needs min-width 0 for the clamp to find the card's edge. */
+  it('fits each thread link in Comments and notes to the card, two lines at most', () => {
+    expect(declarations('.library-props__threads li').get('min-width')).toBe('0');
+    const link = declarations('.library-props__threads .library-props__link');
+    expect([link.get('width'), link.get('white-space'), link.get('-webkit-line-clamp'), link.get('overflow'), link.get('font-size')])
+      .toEqual(['100%', 'normal', '2', 'hidden', '16px']);
+  });
+
   it('keeps a short value on one line, ending with … when it is longer', () => {
     const text = declarations('.library-props__text');
     expect([text.get('white-space'), text.get('overflow'), text.get('text-overflow')]).toEqual(['nowrap', 'hidden', 'ellipsis']);

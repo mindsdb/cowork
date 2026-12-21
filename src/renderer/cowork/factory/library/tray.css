@@ -282,6 +282,8 @@
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: color-mix(in srgb, var(--accent) 70%, var(--ink));
 }
+/* An author's entries in a row sit under one byline, 8px apart. */
+.library-thread-texts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .library-thread-byline { display: flex; align-items: baseline; gap: 0 6px; flex-wrap: wrap; }
 .library-thread-byline strong { color: var(--ink); font-size: 12px; font-weight: 600; }
 .library-thread-byline time { color: var(--ink-3); font-size: 11px; }

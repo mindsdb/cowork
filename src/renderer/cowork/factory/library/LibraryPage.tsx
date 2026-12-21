@@ -784,7 +784,9 @@ export function LibraryPage({
   const coordinatorName = tray.coordinator.kind === 'writer' || tray.coordinatorOff ? t('writers.coordinator') : null;
   const threadList = useLibraryThreads(summary.page_id, headVersion, connected, trayChanged, tray,
     writerName, coordinatorName, title => confirm({ title, destructive: true }));
-  const comments = threadList.threads?.rows.filter(thread => !thread.send_ids.includes(thread.thread_id)) ?? [];
+  /* A thread that carries a send shows as its card under Sent, so the list
+     here holds only the threads no send carries. */
+  const comments = threadList.threads?.rows.filter(thread => thread.send_ids.length === 0) ?? [];
   function openMarginThread(id: string) {
     showView('page');
     showThread(id);
@@ -1169,9 +1171,9 @@ export function LibraryPage({
            open, so the user can go on to the next send. */
         tray: <>
           {threadList.failed && <LoadError message={t('margin.loadFailed')} retry={threadList.reload} />}
-          {comments.length > 0 && <ul className="m-0 grid list-none gap-1 p-0 pb-2">
+          {comments.length > 0 && <ul className="library-props__threads">
             {comments.map(thread => <li key={thread.thread_id}>
-              <button type="button" className="library-props__link line-clamp-2 text-left" onClick={() => openMarginThread(thread.thread_id)}
+              <button type="button" className="library-props__link" onClick={() => openMarginThread(thread.thread_id)}
                 aria-label={tReader('tray.sent.openThread') + ' · ' + thread.anchor.quote}>{thread.anchor.quote}</button>
             </li>)}
           </ul>}

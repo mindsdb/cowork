@@ -27,7 +27,8 @@
 }
 /* The main column, between the side bar and the right panel, is the
    container the page's widths follow. The outline is 230 px from 1,052 px
-   of main column and 160 px from 733 px; a narrower pane, such as one side
+   of main column, 160 px beside margin threads there, and 160 px from
+   733 px; a narrower pane, such as one side
    of a split, keeps a fifth of the pane, or 160 px beside the right panel.
    Lines outside the reader, such as the page's failures, the loading line
    and a header over a diff, take the text column's width from it. */
@@ -41,6 +42,9 @@
 }
 @container library-main (width >= 1052px) {
   .library-page__views { --library-outline: 230px; }
+  /* Margin threads take a column of their own beside the text, so the
+     outline stays 160 px and gives the text and the threads its room. */
+  .library-page__views:has(.library-reader-thread-layout) { --library-outline: 160px; }
 }
 .library-page .library-reader-column {
   width: calc(100cqi - var(--library-outline) - 62px);
@@ -55,6 +59,9 @@
    and 14px text at a 1.65 line height. */
 .library-reader-column .markdown-content h2 { margin: 6px 0 0; font-size: 16px; line-height: 24px; }
 .library-reader-column .markdown-content :is(p, li) { line-height: 1.65; }
+/* A quoted passage's 2 px bar, in the line color its class names. The app
+   runs without Tailwind's reset, so the class's width alone draws no bar. */
+.library-reader-column .markdown-content blockquote { border-left-style: solid; }
 .library-reader-main > .library-reader-notice { width: min(640px, calc(100% - 62px)); margin-inline: 22px 0; box-sizing: border-box; }
 .library-page .library-reader-main > .library-reader-notice { width: calc(100% - 62px); }
 

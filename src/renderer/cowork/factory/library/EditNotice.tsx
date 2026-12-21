@@ -25,10 +25,13 @@ const TONE_CLASSES: Record<EditNoticeTone, string> = {
 };
 
 /* One line of an edit's notices, in the canvas's conflict-line look: 13px
-   text in a 10px-round box, with no icon and its buttons at the line's end. */
+   text in a 10px-round box, with no icon and its buttons at the line's end.
+   The text takes the room beside the buttons and wraps there, so a long
+   sentence keeps its buttons on its row. Only a pane too narrow for 16rem
+   of text beside them moves the buttons under it. */
 export function EditNotice({ children, tone, actions, role }: EditNoticeProps) {
   return <div role={role} className={`flex flex-wrap items-center gap-2.5 rounded-[10px] border border-solid px-3 py-2.5 font-body text-[13px] ${TONE_CLASSES[tone]}`}>
-    <span className="min-w-0">{children}</span>
+    <span className="min-w-0 flex-[1_1_16rem]">{children}</span>
     {actions && <span className="ml-auto flex shrink-0 items-center gap-2.5">{actions}</span>}
   </div>;
 }

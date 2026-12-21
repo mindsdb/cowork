@@ -452,7 +452,6 @@ export interface LibraryTray {
   notes: TrayList<TrayNote>;
   sends: TrayList<TraySendRow>;
   noteCount: number;
-  openSendCount: number;
   /* Whether the Sent tab lists the send among the open ones. */
   listsAsOpen: (send: TraySendRow) => boolean;
   /* The return the Sent tab may list the send with, or null for a send
@@ -749,11 +748,11 @@ export function useLibraryTray({
      tray and no newer send carries them, but a sends read that failed after
      the return keeps the list from before it, where the send was still open.
      So while the tray shows the return the notes list names, the Sent tab
-     leaves that send out of its open rows and its count, lists it with that
-     return, and never shows it twice. Once the tray hides that return, the
-     send lists as the sends list holds it: a notes read that failed after
-     the sidecar read the send again still names the return, and the send
-     must not drop out. */
+     leaves that send out of its open rows, lists and counts it once with
+     that return, and never shows it twice. Once the tray hides that return,
+     the send lists as the sends list holds it: a notes read that failed
+     after the sidecar read the send again still names the return, and the
+     send must not drop out. */
   const listsAsOpen = (send: TraySendRow) => isOpenSend(send) && send.send_id !== listed?.send_id;
   const returnOf = (send: TraySendRow): TrayReason | null => {
     if (send.state === 'returned') return send.reason;
@@ -769,7 +768,6 @@ export function useLibraryTray({
   useEffect(() => {
     if (sendsList.data) releaseTrayReopenDraftsOfPage(pageId, sendsList.data);
   }, [pageId, sendsList.data]);
-  const openSendCount = sends.rows?.filter(listsAsOpen).length ?? 0;
   /* A refused Back to tray's alert goes once the send came back, as the
      sends list or the return the tray shows says. */
   const failure = current.failure === 'takeBack' && current.refusedTakeBack !== null
@@ -1322,7 +1320,6 @@ export function useLibraryTray({
     notes,
     sends,
     noteCount,
-    openSendCount,
     listsAsOpen,
     returnOf,
     recipient,
