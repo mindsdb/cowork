@@ -26,10 +26,10 @@ export function OrgSwitchTakeover({ mode }: { mode: 'replace' | 'cover' }) {
   const { title, status } = orgSwitchCopy(sw, t);
   const mark = sw.to ? (
     <div className="flex items-center gap-3 text-ink-3" aria-hidden="true">
-      {sw.from && <OrgIcon iconUrl={sw.from.iconUrl} label={sw.from.name} size={40} />}
+      {sw.from && <OrgIcon iconUrl={sw.from.iconUrl} label={sw.from.name} size={40} muted />}
       {sw.from && <Icon of={ArrowRight} size={16} />}
       <OrgIcon iconUrl={sw.to.iconUrl} label={sw.to.name} size={40} />
     </div>
   ) : undefined;
-  return <Takeover mode={mode} title={title} status={status} mark={mark} progress={{ kind: 'indeterminate' }} />;
+  return <Takeover mode={mode} titleSize="md" title={title} status={status} mark={mark} progress={{ kind: 'indeterminate' }} />;
 }

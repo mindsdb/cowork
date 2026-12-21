@@ -331,7 +331,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "无法切换组织。请重试。",
-    "changingOrg": "正在切换组织",
     "organization": "组织",
     "account": "账户",
     "plan": "{tier, select, free {免费套餐} plus {Plus 套餐} pro {Pro 套餐} other {你的套餐}}",

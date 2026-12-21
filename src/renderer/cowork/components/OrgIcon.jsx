@@ -24,7 +24,8 @@ export function trustedOrgIcon(iconUrl) {
   return trustedBrandImageUrl(iconUrl);
 }
 
-export function OrgIcon({ iconUrl, label, size = 16, fallback = true }) {
+// `muted`: the organization being left, beside the one being entered.
+export function OrgIcon({ iconUrl, label, size = 16, fallback = true, muted = false }) {
   const src = trustedOrgIcon(iconUrl);
   const [failedSrc, setFailedSrc] = useState(null);
   const box = { width: size, height: size, borderRadius: Math.max(4, Math.round(size / 5)) };
@@ -36,7 +37,7 @@ export function OrgIcon({ iconUrl, label, size = 16, fallback = true }) {
         aria-hidden="true"
         referrerPolicy="no-referrer"
         onError={() => setFailedSrc(src)}
-        className="shrink-0 object-cover"
+        className={`shrink-0 object-cover${muted ? ' opacity-60' : ''}`}
         style={box}
         data-testid="org-icon-image"
       />
@@ -46,7 +47,9 @@ export function OrgIcon({ iconUrl, label, size = 16, fallback = true }) {
   return (
     <span
       aria-hidden="true"
-      className="shrink-0 inline-flex items-center justify-center font-bold text-accent select-none bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))]"
+      className={`shrink-0 inline-flex items-center justify-center font-bold select-none ${muted
+        ? 'text-ink-3 bg-surface-3'
+        : 'text-accent bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))]'}`}
       style={{ ...box, fontSize: Math.max(10, Math.round(size * 0.45)) }}
       data-testid="org-icon-initial"
     >

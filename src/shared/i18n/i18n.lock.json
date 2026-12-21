@@ -221305,40 +221305,6 @@
       "text": "722185fb39de"
     }
   },
-  "shell:userMenu.changingOrg": {
-    "de": {
-      "from": "1d9e7b5ef667",
-      "text": "fc129112c66b"
-    },
-    "es": {
-      "from": "1d9e7b5ef667",
-      "text": "99fa07fc35b5"
-    },
-    "fr": {
-      "from": "1d9e7b5ef667",
-      "text": "f70f3f093e5f"
-    },
-    "it": {
-      "from": "1d9e7b5ef667",
-      "text": "68d579f9d01d"
-    },
-    "ja": {
-      "from": "1d9e7b5ef667",
-      "text": "c972364b8ab5"
-    },
-    "ko": {
-      "from": "1d9e7b5ef667",
-      "text": "6e4b321ca382"
-    },
-    "pt-BR": {
-      "from": "1d9e7b5ef667",
-      "text": "751ad5919d21"
-    },
-    "zh-CN": {
-      "from": "1d9e7b5ef667",
-      "text": "fa4f76916ee5"
-    }
-  },
   "shell:userMenu.help": {
     "de": {
       "from": "561e96349ecc",
