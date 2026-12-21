@@ -39,7 +39,7 @@ export function parseDiffPatch(patch: string): DiffPatchLine[] {
     // A content line starts with a space, "+" or "-". Past the hunk's counts,
     // which a hand-made patch can get wrong, only a file header ends it.
     const content = /^[ +-]/.test(text) || (text === '' && !exhausted);
-    const fileHeader = /^(?:(?:---|\+\+\+) (?:a\/|b\/|\/dev\/null)|diff |index )/.test(text);
+    const fileHeader = /^(?:---|\+\+\+)[ \t]/.test(text);
     if (!inHunk || text.startsWith('\\') || !content || (exhausted && fileHeader)) {
       if (!text.startsWith('\\')) inHunk = false;
       return { index, text, kind: 'header', oldLine: null, newLine: null };

@@ -60,6 +60,27 @@ describe('DiffPatchView', () => {
     ]);
   });
 
+  it('recognizes unprefixed file headers only after the hunk is complete', () => {
+    const patch = [
+      '@@ -1 +1 @@',
+      '--- comment',
+      '+++ comment',
+      '\\ No newline at end of file',
+      '--- next.txt',
+      '+++ next.txt',
+      '@@ -7 +8 @@',
+      '-before',
+      '+after',
+    ].join('\n');
+    const lines = parseDiffPatch(patch);
+
+    expect(lines.map(({ kind }) => kind)).toEqual([
+      'header', 'deletion', 'addition', 'header', 'header', 'header', 'header', 'deletion', 'addition',
+    ]);
+    expect(lines[7].oldLine).toBe(7);
+    expect(lines[8].newLine).toBe(8);
+  });
+
   it('keeps a hunk open past counts a hand-made patch got wrong', () => {
     const lines = parseDiffPatch('@@ -10,1 +10,2 @@\n context\n+first\n+second\n--- a/next.ts');
 
