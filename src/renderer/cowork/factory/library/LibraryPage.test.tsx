@@ -651,6 +651,30 @@ it('shows the right panel by default with Properties, Comments and notes, and Ac
   expect(within(panel).getByRole('group', { name: 'Comments and notes' })).toHaveTextContent('Notes in the tray');
 });
 
+/* A comment thread later sent keeps its own th_ id and shows as its send's
+   card under Sent, so the list of thread links leaves it out. The list's
+   class gives each link the two-line clamp, which happy-dom can't measure. */
+it('links in Comments and notes only the threads no send carries, each in the clamped list', async () => {
+  sidecar(summary, 'ok');
+  const page = vi.mocked(authFetch).getMockImplementation()!;
+  const thread = (id: string, quote: string, sendIds: string[]) => ({
+    thread_id: id, page_id: summary.page_id, state: 'open', revision: 1, to: 'writer', resolve_wait: null, send_ids: sendIds,
+    anchor: { page_id: summary.page_id, version: 1, block_line: 1, quote, end_quote: null, prefix: '', suffix: '' },
+    entries: [{ author: 'user', text: 'Why this?', created_at: '2026-12-04T22:41:00Z', send_id: null }],
+  });
+  const rows = [thread('th_local', 'kept on the page', []), thread('th_sent', 'sent to Build', ['snd_one'])];
+  vi.mocked(authFetch).mockImplementation(async (url, options) =>
+    new URL(url).pathname.endsWith('/pages/' + summary.page_id + '/threads') ? json(rows) : page(url, options));
+  const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
+  render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
+  const card = within(screen.getByRole('complementary', { name: 'Details' })).getByRole('group', { name: 'Comments and notes' });
+  const link = await within(card).findByRole('button', { name: 'Open the thread · kept on the page' });
+  expect(link).toHaveClass('library-props__link');
+  expect(link.closest('ul')).toHaveClass('library-props__threads');
+  expect(within(card).queryByRole('button', { name: /sent to Build/ })).toBeNull();
+  expect(card).not.toHaveTextContent('sent to Build');
+});
+
 /* The toggle shows and hides the panel, so it says whether the panel is
    expanded and names the panel it controls while the panel is there, rather
    than reading as pressed. */

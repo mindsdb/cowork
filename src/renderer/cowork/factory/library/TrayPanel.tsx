@@ -159,7 +159,7 @@ export function TrayCardBody({ tray, path, project, workItem, onOpenThread }: Tr
       <SendFooter tray={tray} writer={writer} onSend={send} />
       {sentShown(tray) && <div data-tray-sent="">
         <Collapsible variant="compact" open={tray.tab === 'sent'} onOpenChange={open => tray.setTab(open ? 'sent' : 'notes')}
-          title={<>{t('tray.sentTab')} <span className="library-tray-count">{tray.openSendCount}</span></>}>
+          title={<>{t('tray.sentTab')} <span className="library-tray-count">{sentCount(tray)}</span></>}>
           <div className="grid gap-2.5">
             <SentTab tray={tray} focus={focus} onOpenThread={onOpenThread} />
           </div>
@@ -474,6 +474,17 @@ function sentShown(tray: LibraryTray): boolean {
   if (!rows) return false;
   const { listed, resolved, returnedWords } = sentLists(tray, rows);
   return listed.length > 0 || resolved.length > 0 || Boolean(returnedWords);
+}
+
+/* The number beside Sent: every row the Sent tab lists outside the
+   Resolved fold, a returned send's row and the return the notes list names
+   included, so the count always matches the rows. It reads 0 while the
+   sends list hasn't answered yet. */
+function sentCount(tray: LibraryTray): number {
+  const { rows } = tray.sends;
+  if (!rows) return 0;
+  const { listed, returnedWords } = sentLists(tray, rows);
+  return listed.length + (returnedWords ? 1 : 0);
 }
 
 function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' | 'onOpenThread'> & { focus: TrayFocus }) {

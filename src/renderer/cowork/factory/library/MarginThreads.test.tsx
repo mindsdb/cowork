@@ -379,6 +379,23 @@ describe('passage comments and replies in the Library margin', () => {
     expect(container).not.toHaveTextContent(name);
   });
 
+  it('draws one avatar and byline over entries in a row by one author, with the first entry’s time', () => {
+    const again = { author: 'user', text: 'And which test?', created_at: '2026-12-16T10:05:00Z', send_id: null };
+    const answer = { author: 'Build', text: 'The clock fixture.', created_at: '2026-12-16T10:09:00Z', send_id: null };
+    render(reader(tray(actions([{ ...comment, entries: [saved, again, answer] }]))));
+    const card = screen.getByRole('article', { name: quote });
+    const runs = [...card.querySelectorAll('.library-thread-entry')];
+    expect(runs).toHaveLength(2);
+    expect(card.querySelectorAll('.library-thread-avatar')).toHaveLength(2);
+    const bylines = runs.map(run => run.querySelectorAll('.library-thread-byline'));
+    expect(bylines.map(found => found.length)).toEqual([1, 1]);
+    expect(bylines.map(([byline]) => byline.querySelector('strong')!.textContent)).toEqual(['You', 'Build']);
+    expect(bylines.map(([byline]) => byline.querySelector('time')!.getAttribute('datetime'))).toEqual([saved.created_at, answer.created_at]);
+    expect([...runs[0].querySelectorAll('.library-thread-texts > p')].map(text => text.textContent)).toEqual([saved.text, again.text]);
+    expect(runs[1].querySelector('.library-thread-texts')).toHaveTextContent(answer.text);
+    expect(runs[1]).not.toHaveTextContent(saved.text);
+  });
+
   it('shares the fold, reopens without resending and accepts every send address for the same card', async () => {
     const answered = { ...send, state: 'answered' as const, reply: 'It was **login**.', answered_version: 4 };
     const next = { ...send, send_id: 'snd_two' };
