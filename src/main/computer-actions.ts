@@ -1,6 +1,7 @@
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import type { ComputerPlatform } from './computer-platform';
+import { harnessAllowsApp } from './harness-guard';
 
 // The voice call's actions on the person's own computer (ENG-5766): open an
 // installed app, and bring this app's own window to the front (show_cowork:
@@ -250,6 +251,8 @@ export async function openApp(name: unknown, deps: ComputerDeps): Promise<string
   if ('ambiguous' in match) {
     return `More than one app matches ${asked}: ${match.ambiguous.slice(0, 5).map((a) => a.name).join(', ')}. Ask the person which one.`;
   }
+  // Live-eval harness only (COWORK_HARNESS_ALLOW_PIDS; unset in every install): never a copy of the person's apps.
+  if (!(await harnessAllowsApp(match.app.name))) return `${spokenName(match.app)} isn't an app the test harness started.`;
   try {
     await deps.beforeOpen?.();
   } catch { /* "go back" only loses this place */ }
