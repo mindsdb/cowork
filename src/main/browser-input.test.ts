@@ -287,6 +287,23 @@ describe('runStep', () => {
     expect(page.suggestions).toHaveBeenCalledWith(92);
   });
 
+  it('sends no Enter or line break to a field the click opened, which the agent\'s gate never judged', async () => {
+    const opened = () => host({ typingTarget: vi.fn(async (): Promise<TypingTarget> => ({ ok: true, id: 92, selected: false })) });
+    const enters = (sent: Array<[string, Record<string, unknown>]>) =>
+      events(sent, 'Input.dispatchKeyEvent').filter((e) => e.key === 'Enter' && (e.type === 'keyDown' || e.type === 'rawKeyDown')).length;
+    const submit = opened();
+    await expect(runStep(submit.stepHost, step({ action: 'type', element: 15, text: 'x', submit: true }))).rejects.toMatchObject({
+      code: 'bad_request',
+      message: 'the text went into element 92, a field that opened over element 15, and no Enter or line break was sent there; press Enter on element 92 if you mean to',
+    });
+    expect(typedText(submit.dbg.sent)).toBe('x');
+    expect(enters(submit.dbg.sent)).toBe(0);
+    const lines = opened();
+    await expect(runStep(lines.stepHost, step({ action: 'type', element: 15, text: 'one\ntwo' }))).rejects.toMatchObject({ code: 'bad_request' });
+    expect(typedText(lines.dbg.sent)).toBe('one');
+    expect(enters(lines.dbg.sent)).toBe(0);
+  });
+
   it('reads the focus again while it is still in the field, for a page that moves it late', async () => {
     const typingTarget = vi.fn()
       .mockResolvedValueOnce({ ok: true, id: 15, selected: false })
@@ -755,6 +772,19 @@ describe('runStep', () => {
       const { stepHost, page } = dragged(0, 0, 1420, 1, at, (v) => Math.round(v / 5) * 5, undefined, true);
       await runStep(stepHost, step({ action: 'select', element: 241, value: '1000' }));
       expect(await page.slider(241)).toMatchObject({ now: 1000 });
+    });
+
+    it('refuses when a drag moved the other handle of the range', async () => {
+      const { stepHost, page, drags } = dragged(1420, 0, 1420, 1, (x) => 1420 * ((x - 100) / 400), (v) => v, 0);
+      const read = page.slider;
+      page.slider = vi.fn(async (id: number) => {
+        const reading = await read(id);
+        return reading.ok && drags() > 0 ? { ...reading, partner: 300 } : reading;
+      });
+      await expect(runStep(stepHost, step({ action: 'select', element: 241, value: '180' }))).rejects.toMatchObject({
+        code: 'stale_element',
+        message: 'dragging element 241 moved the other handle of its range to 300; read the page and set each handle again',
+      });
     });
 
     it('drags nothing when the handle is covered or the target is past the other handle', async () => {

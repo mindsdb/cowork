@@ -20,8 +20,9 @@
  * one the click opened over it. A field the click can't reach fairly (covered,
  * or a date field whose click picks a part) is focused instead, and so is a
  * press step's element. A type, a select or a press of a key that edits text
- * into a secret field gets 403 password_field. Before every key, typing checks that the focus is still in
- * its field and not on a secret one, and stops when it isn't.
+ * into a secret field gets 403 password_field. Before every key, typing
+ * checks that the focus is still in its field and not on a secret one, and
+ * stops when it isn't. A field the click opened gets no Enter or line break.
  */
 
 import {
@@ -522,7 +523,9 @@ async function dragSlider(
       if (reading.reason === 'disabled') return true;
       throw stale(id, 'is no longer a slider on the page');
     }
-    if (partner !== undefined && reading.partner !== partner) return true;
+    if (partner !== undefined && reading.partner !== partner) {
+      throw new BridgeError('stale_element', `dragging element ${id} moved the other handle of its range to ${reading.partner}; read the page and set each handle again`);
+    }
     now = reading.now;
     if (round === 0) {
       if (now === before) return false;
@@ -671,7 +674,7 @@ async function typingField(host: StepHost, input: AgentInput, id: number, select
     if (!field.ok) throw focusRefused(id, field.reason);
     return { id, selected: field.selected };
   }
-  await input.click((await elementPoint(host, input, id)).at, 'left', 1);
+  await input.click((await elementPoint(host, input, id, true)).at, 'left', 1);
   await host.page.quiet(FIELD_OPEN_MS);
   let target = await host.page.typingTarget(id, select);
   for (let read = 0; read < FOCUS_RECHECKS && target.ok && target.id === id; read += 1) {
@@ -784,9 +787,9 @@ const SCROLL_DELTAS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] 
 
 /** Runs one checked step. */
 /* Brings a field the step types into or selects in into view, as a click's
-   element is, so the person sees it change. A field covered there is still
-   typed into or set, since neither lands a pointer event. One not found or
-   hidden is left to the step's own answer. */
+   element is, so the person sees it change. A covered field is left to the
+   step: a type step focuses it without a click, a slider's drag refuses it.
+   One not found or hidden is left to the step's own answer. */
 async function intoView(host: StepHost, id: number): Promise<void> {
   const located = await host.page.locate(id, false);
   if (!located.found || !located.shown || located.inViewport) return;
@@ -856,8 +859,8 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
         await intoView(host, step.element);
         const field = await typingField(host, input, step.element, step.clear);
         /* Before every key: typing stops once the focus is on a secret field
-           or has left the field, whether a typed line break moved it or the
-           page did, so no key goes anywhere the step didn't name. */
+           or has left the field the typing goes into, whether a typed line
+           break moved it or the page did. */
         const keepTyping = async () => {
           const focus = await host.page.typingFocus(field.id);
           if (focus.secret) throw secretField('the focused field');
@@ -874,7 +877,16 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
           await keepTyping();
           await input.press({ modifiers: [], key: BACKSPACE });
         }
-        await input.typeText(step.text, keepTyping);
+        // A field that opened over the named one was never judged by the agent's gate: it gets no Enter.
+        const moved = field.id !== step.element;
+        const text = moved ? step.text.split(/\r?\n/)[0] : step.text;
+        await input.typeText(text, keepTyping);
+        if (moved && (step.submit || text !== step.text)) {
+          throw new BridgeError(
+            'bad_request',
+            `the text went into element ${field.id}, a field that opened over element ${step.element}, and no Enter or line break was sent there; press Enter on element ${field.id} if you mean to`,
+          );
+        }
         if (step.submit) {
           await keepTyping();
           await input.press({ modifiers: [], key: ENTER });
