@@ -1,10 +1,7 @@
 import { diagnostic } from '../../../shared/diagnostics';
-// Provider onboarding ("POWER UP"), arcade edition.
-//
-// The logic is a 1:1 port of the previous Onboarding page — same phase
-// machine (choose / validating / minds-no-llm / success / error), same
-// host calls, same .env lines, same backend sync — re-skinned as the
-// stage where you plug a power source into the agent.
+// Provider onboarding: sign in or bring your own key, then save the provider
+// settings. Every screen is a <Takeover>. The phase machine (choose /
+// validating / minds-no-llm / success / error) picks which one shows.
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { host, type ServerDiagnostics } from '../../platform/host';
@@ -16,15 +13,15 @@ import { recommendedModelOptions, type ProviderModel } from '../../cowork/lib/se
 import { trackKeyProvisioningRefused } from '../../cowork/lib/analytics';
 import { MINDS_API_BASE, MINDS_DOWNLOAD_URL, mindsRegisterUrl } from '../../lib/mindsUrls';
 import { syncSettingsToDb, syncModelsToDb, modelLinesFrom } from '../../lib/syncSettings';
-import { ArcadeShell, PixelMarquee } from './components';
 import Field from '../../cowork/components/ui/Field';
 import Input from '../../cowork/components/ui/Input';
 import RadioGroup, { Radio } from '../../cowork/components/ui/RadioGroup';
+import Select from '../../cowork/components/ui/Select';
+import { ToggleGroup } from '../../cowork/components/ui/ToggleGroup';
 import Takeover from '../../cowork/components/ui/Takeover';
 import Button from '../../cowork/components/ui/Button';
 import { Icon } from '../../cowork/components/ui/Icon';
 import { Check } from 'lucide-react';
-import { PixelSprite } from './sprites';
 import { LegalViewer } from './TermsScreen';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import i18n, { sharedTranslator, useTranslation } from '../../lib/i18n';
@@ -728,66 +725,60 @@ export default function OnboardingScreen({
     return <LegalViewer doc={legalDoc} onClose={() => setLegalDoc(null)} />;
   }
 
+  // Consent stays on screen (never silently recorded) on every entry screen.
+  const legalLine = (
+    <span>
+      {t('onboarding.agreePrefix')}{' '}
+      <button type="button" onClick={() => setLegalDoc('terms')}>{t('legal.terms')}</button>{' '}
+      {t('onboarding.agreeAnd')}{' '}
+      <button type="button" onClick={() => setLegalDoc('privacy')}>{t('legal.privacy')}</button>.
+    </span>
+  );
+
   // ENG-912: web + already-configured → skip the provider/key flow (the key is
   // seeded server-side and unreadable here). Hold a minimal welcome while the
   // config_ready check is in flight OR the keycloak auto-finalize path is
   // completing, so neither the provider form nor the consent screen flashes.
   // success/error fall through to their own screens below.
   if (host.isWeb && (webConfigured === null || autoFinalizing) && phase !== 'success' && phase !== 'error') {
-    return (
-      <ArcadeShell title={t('onboarding.welcome.title')} subtitle={t('onboarding.welcome.subtitle')}>
-        <div className="arc-stack arc-fade-in" style={{ gap: 16, padding: '12px 0' }}>
-          <PixelSprite name="anton" size={72} bob title="Anton" />
-        </div>
-      </ArcadeShell>
-    );
+    return <Takeover title={t('onboarding.welcome.title')} />;
   }
-  // Configured cloud instance: consent-only entry. The Terms/Privacy line is
-  // kept so consent is still shown (never silently recorded); Continue records
-  // it client-side (via onComplete → rememberTermsConsent) and enters the app.
-  // Skipped when auto-finalizing — a keycloak-authenticated user's auto-finalize
-  // effect handles consent + entry itself (loading above, then success below).
+  // Configured cloud instance: consent-only entry. Continue records consent
+  // client-side (via onComplete → rememberTermsConsent) and enters the app.
+  // Skipped when auto-finalizing: that effect handles consent and entry itself.
   if (host.isWeb && webConfigured && !autoFinalizing && phase !== 'success' && phase !== 'error') {
     return (
-      <ArcadeShell title={STOCK_PRODUCT_NAME} subtitle={t('onboarding.ready.subtitle')}>
-        <div className="arc-stack" style={{ gap: 18 }}>
-          <PixelSprite name="anton" size={84} bob title="Anton" />
-          <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--arc-muted)', textAlign: 'center', maxWidth: 420 }}>
-            {t('onboarding.ready.body')}
-          </div>
-          <button
-            className="arc-btn"
-            style={{ width: '100%' }}
-            onClick={() => { if (finalizedRef.current) return; finalizedRef.current = true; onComplete(); }}
-          >
-            {t('onboarding.continue')}
-          </button>
-          {/* ENG-2311: the onboarding email sent minutes before this screen
-              makes getting the desktop app step 1 of 5, and this page said
-              nothing about it. An offer beside Continue, not ahead of it. */}
-          {!host.isMobileShell && <div style={{ fontSize: 11.5, lineHeight: 1.5, color: 'var(--arc-muted)', textAlign: 'center', maxWidth: 420 }}>
-            {t('onboarding.ready.desktop')}{' '}
-            <button
-              type="button"
-              className="arc-link"
-              onClick={() => {
-                const now = Date.now();
-                if (now - downloadOpenedAtRef.current < 1000) return; // swallow a double-click
-                downloadOpenedAtRef.current = now;
-                host.openExternal(MINDS_DOWNLOAD_URL);
-              }}
-            >
-              {t('onboarding.ready.getDesktop')}
-            </button>
-          </div>}
-          <div style={{ fontSize: 10.5, lineHeight: 1.5, letterSpacing: '0.04em', color: 'var(--arc-dim)', textAlign: 'center', maxWidth: 420 }}>
-            {t('onboarding.agreePrefix')}{' '}
-            <button type="button" className="arc-link" onClick={() => setLegalDoc('terms')}>{t('legal.terms')}</button>{' '}
-            {t('onboarding.agreeAnd')}{' '}
-            <button type="button" className="arc-link" onClick={() => setLegalDoc('privacy')}>{t('legal.privacy')}</button>.
-          </div>
-        </div>
-      </ArcadeShell>
+      <Takeover
+        title={STOCK_PRODUCT_NAME}
+        status={t('onboarding.ready.body')}
+        actions={{ primary: {
+          label: t('onboarding.continue'),
+          onClick: () => { if (finalizedRef.current) return; finalizedRef.current = true; onComplete(); },
+        } }}
+        footer={(
+          <>
+            {/* ENG-2311: the onboarding email makes getting the desktop app
+                step 1, so offer it beside Continue, not ahead of it. */}
+            {!host.isMobileShell && (
+              <span>
+                {t('onboarding.ready.desktop')}{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const now = Date.now();
+                    if (now - downloadOpenedAtRef.current < 1000) return; // swallow a double-click
+                    downloadOpenedAtRef.current = now;
+                    host.openExternal(MINDS_DOWNLOAD_URL);
+                  }}
+                >
+                  {t('onboarding.ready.getDesktop')}
+                </button>
+              </span>
+            )}
+            {legalLine}
+          </>
+        )}
+      />
     );
   }
 
@@ -836,173 +827,114 @@ export default function OnboardingScreen({
   // ── Victory ────────────────────────────────────────────────────────
   if (phase === 'success') {
     return (
-      <ArcadeShell title={t('onboarding.success.title')} subtitle={t('onboarding.success.subtitle')}>
-        <div className="arc-stack arc-pop" style={{ gap: 18 }}>
-          <PixelSprite name="anton" size={84} bob title="Anton" />
-          <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: '0.14em', color: 'var(--arc-green)' }}>
-            {t('onboarding.success.heading')}
-          </div>
-          {mintedOrg && (
-            <div style={{ fontSize: 11.5, letterSpacing: '0.06em', color: 'var(--arc-muted)', textAlign: 'center', maxWidth: 340 }}>
-              {t('onboarding.success.workingIn')} <strong>{organizationLabel(mintedOrg, sharedTranslator('app'))}</strong>
-            </div>
-          )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11.5, letterSpacing: '0.1em', color: 'var(--arc-muted)' }}>
-            <PixelSprite name="coin" size={18} /> {t('onboarding.success.readyToGo')}
-          </div>
-        </div>
-      </ArcadeShell>
+      <Takeover
+        title={t('onboarding.success.heading')}
+        status={mintedOrg
+          ? <>{t('onboarding.success.workingIn')} <strong>{organizationLabel(mintedOrg, sharedTranslator('app'))}</strong></>
+          : t('onboarding.success.readyToGo')}
+      />
     );
   }
-
-  // ── Validating overlay content (shared) ────────────────────────────
-  const validatingBlock = (
-    <div className="arc-stack arc-fade-in" style={{ gap: 16, padding: '12px 0' }}>
-      <PixelSprite name="bolt" size={44} title={t('onboarding.validating.spriteTitle')} />
-      <PixelMarquee cells={20} style={{ width: 280 }} />
-      <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.18em', color: 'var(--arc-muted)' }}>
-        {t('onboarding.validating.label')}
-      </span>
-    </div>
-  );
 
   // ── Stage 2: bring-your-own key ────────────────────────────────────
   // Driven by the explicit `step`, not by inferring from form contents.
   if (step === 'byok' && (phase === 'minds-no-llm' || phase === 'validating')) {
-    const showLlmForm = phase === 'minds-no-llm';
+    const testing = phase === 'validating';
+    const keyLabel = byokProvider === 'openai-compatible' ? 'custom' : byokProvider;
     return (
-      <ArcadeShell title={t('onboarding.byok.title')} subtitle={t('onboarding.byok.subtitle')}>
-        <div className="arc-stack arc-fade-in" style={{ gap: 18, width: 'min(420px, 100%)' }}>
-          {phase === 'validating' && validatingBlock}
-
-          {showLlmForm && (
-            <>
-              <div style={{ fontSize: 11.5, lineHeight: 1.65, letterSpacing: '0.03em', color: 'var(--arc-muted)', textAlign: 'center' }}>
-                {/* Two arms, not three. Reaching this screen means either
-                    "Use your own API key" (skippedMinds) or a finalize that
-                    came back upgradeRequired. The third arm used to cover a valid
-                    key whose paid-model probe failed, and that probe is gone, so
-                    the flag that told the two credit cases apart went with it. */}
-                {skippedMinds
-                  ? t('onboarding.byok.skippedIntro')
-                  : t('onboarding.byok.noCreditsIntro')}
-              </div>
-
-              <button
-                type="button"
-                className="arc-link"
-                style={{ alignSelf: 'flex-start' }}
-                onClick={() => {
-                  setProvider('minds');
-                  setStep('minds');
-                  setPhase('choose');
-                  setSkippedMinds(false);
-                  setErrorMsg('');
-                  setLlmApiKey('');
-                }}
-              >{t('onboarding.byok.back')}</button>
-
-              <div className="arc-panel" style={{ width: '100%', boxSizing: 'border-box', padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 18, textAlign: 'left' }}>
-                <div>
-                  <label className="arc-label">{t('onboarding.byok.selectProvider')}</label>
-                  <div className="arc-seg-row">
-                    <button type="button" className={`arc-seg ${byokProvider === 'anthropic' ? 'selected' : ''}`} onClick={() => handleSwitchByokProvider('anthropic')}>Anthropic</button>
-                    <button type="button" className={`arc-seg ${byokProvider === 'openai' ? 'selected' : ''}`} onClick={() => handleSwitchByokProvider('openai')}>OpenAI</button>
-                    <button type="button" className={`arc-seg ${byokProvider === 'gemini' ? 'selected' : ''}`} onClick={() => handleSwitchByokProvider('gemini')}>Gemini</button>
-                    <button type="button" className={`arc-seg ${byokProvider === 'openai-compatible' ? 'selected' : ''}`} onClick={() => handleSwitchByokProvider('openai-compatible')}>{t('onboarding.byok.custom')}</button>
-                  </div>
-                </div>
-
-                {byokProvider === 'openai-compatible' && (
-                  <div>
-                    <label className="arc-label">{t('onboarding.byok.baseUrl')}</label>
-                    <input
-                      type="text"
-                      className="arc-input"
-                      placeholder="http://localhost:11434/v1"
-                      value={customBaseUrl}
-                      onChange={(e) => { setCustomBaseUrl(e.target.value); setErrorMsg(''); }}
-                    />
-                    <div className="arc-hint">{t('onboarding.byok.baseUrlHint')}</div>
-                  </div>
-                )}
-
-                <div>
-                  <label className="arc-label">{t('onboarding.byok.model')}</label>
-                  {models.length > 0 ? (
-                    <>
-                      <select
-                        className="arc-select"
-                        value={selectedModel}
-                        onChange={(e) => { setSelectedModel(e.target.value); setErrorMsg(''); }}
-                      >
-                        {models.map((m: { id: string; label: string }) => (
-                          <option key={m.id} value={m.id}>{m.label}</option>
-                        ))}
-                        <option value={CUSTOM_MODEL}>{t('onboarding.byok.customModel')}</option>
-                      </select>
-                      {selectedModel === CUSTOM_MODEL && (
-                        <input
-                          type="text"
-                          className="arc-input"
-                          style={{ marginTop: 8 }}
-                          placeholder={t('onboarding.byok.modelIdPlaceholder')}
-                          value={customModel}
-                          onChange={(e) => setCustomModel(e.target.value)}
-                          autoFocus
-                        />
-                      )}
-                    </>
-                  ) : (
-                    <input
-                      type="text"
-                      className="arc-input"
-                      placeholder={t('onboarding.byok.modelNamePlaceholder')}
-                      value={customModel}
-                      onChange={(e) => { setCustomModel(e.target.value); setErrorMsg(''); }}
-                    />
-                  )}
-                </div>
-
-                <div>
-                  <label className="arc-label">
-                    {byokProvider === 'anthropic' ? t('onboarding.byok.keyLabel.anthropic')
-                      : byokProvider === 'gemini' ? t('onboarding.byok.keyLabel.gemini')
-                      : byokProvider === 'openai-compatible' ? t('onboarding.byok.keyLabel.custom')
-                      : t('onboarding.byok.keyLabel.openai')}
-                  </label>
-                  <input
-                    type="password"
-                    className="arc-input"
-                    placeholder={byokProvider === 'anthropic' ? 'sk-ant-...'
-                      : byokProvider === 'gemini' ? 'AIza...'
-                      : byokProvider === 'openai-compatible' ? t('onboarding.byok.customKeyPlaceholder')
-                      : 'sk-...'}
-                    value={llmApiKey}
-                    onChange={(e) => setLlmApiKey(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && canConnectLlm) handleConnectLlm();
-                    }}
-                  />
-                </div>
-              </div>
-
-              {errorMsg && (
-                <div className="arc-error" role="alert">
-                  <span style={{ fontWeight: 700, flex: 'none' }}>✗</span>
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
-              <button className="arc-btn" disabled={!canConnectLlm} onClick={handleConnectLlm}>
-                {t('onboarding.byok.connect')}
-              </button>
-            </>
+      <Takeover
+        width="form"
+        title={t('onboarding.byok.title')}
+        // Reaching this screen means either "Use your own API key"
+        // (skippedMinds) or a finalize that came back upgradeRequired.
+        status={skippedMinds ? t('onboarding.byok.skippedIntro') : t('onboarding.byok.noCreditsIntro')}
+        progress={testing ? { kind: 'indeterminate' } : null}
+        error={errorMsg}
+        actions={{ primary: {
+          label: t(testing ? 'onboarding.validating.label' : 'onboarding.byok.connect'),
+          onClick: handleConnectLlm,
+          disabled: testing || !canConnectLlm,
+        } }}
+        footer={!testing && (
+          <button
+            type="button"
+            onClick={() => {
+              setProvider('minds');
+              setStep('minds');
+              setPhase('choose');
+              setSkippedMinds(false);
+              setErrorMsg('');
+              setLlmApiKey('');
+            }}
+          >{t('onboarding.byok.back')}</button>
+        )}
+      >
+        <fieldset disabled={testing} className="m-0 grid w-full min-w-0 gap-4 border-0 p-0 text-start">
+          <ToggleGroup
+            aria-label={t('onboarding.byok.selectProvider')}
+            value={byokProvider}
+            onValueChange={(v) => handleSwitchByokProvider(v as ByokProvider)}
+            disabled={testing}
+            className="w-full"
+            options={[
+              { value: 'anthropic', label: 'Anthropic' },
+              { value: 'openai', label: 'OpenAI' },
+              { value: 'gemini', label: 'Gemini' },
+              { value: 'openai-compatible', label: t('onboarding.byok.custom') },
+            ]}
+          />
+          {byokProvider === 'openai-compatible' && (
+            <Field label={t('onboarding.byok.baseUrl')} help={t('onboarding.byok.baseUrlHint')}>
+              <Input
+                placeholder="http://localhost:11434/v1"
+                value={customBaseUrl}
+                onChange={(v) => { setCustomBaseUrl(v); setErrorMsg(''); }}
+              />
+            </Field>
           )}
-        </div>
-      </ArcadeShell>
+          <Field label={t('onboarding.byok.model')}>
+            {models.length > 0 ? (
+              <Select
+                width="100%"
+                disabled={testing}
+                value={selectedModel}
+                onValueChange={(v) => { setSelectedModel(v); setErrorMsg(''); }}
+                options={[
+                  ...models.map((m) => ({ value: m.id, label: m.label })),
+                  { value: CUSTOM_MODEL, label: t('onboarding.byok.customModel') },
+                ]}
+              />
+            ) : (
+              <Input
+                placeholder={t('onboarding.byok.modelNamePlaceholder')}
+                value={customModel}
+                onChange={(v) => { setCustomModel(v); setErrorMsg(''); }}
+              />
+            )}
+          </Field>
+          {models.length > 0 && selectedModel === CUSTOM_MODEL && (
+            <Input
+              aria-label={t('onboarding.byok.model')}
+              placeholder={t('onboarding.byok.modelIdPlaceholder')}
+              value={customModel}
+              onChange={setCustomModel}
+              autoFocus
+            />
+          )}
+          <Field label={t(`onboarding.byok.keyLabel.${keyLabel}`)}>
+            <Input
+              type="password"
+              placeholder={{ anthropic: 'sk-ant-...', gemini: 'AIza...', openai: 'sk-...', custom: t('onboarding.byok.customKeyPlaceholder') }[keyLabel]}
+              value={llmApiKey}
+              onChange={setLlmApiKey}
+              onKeyDown={(e) => { if (e.key === 'Enter' && canConnectLlm) handleConnectLlm(); }}
+            />
+          </Field>
+        </fieldset>
+      </Takeover>
     );
   }
+
 
   // ── Stage 1: MindsHub ──────────────────────────────────────────────
   // Creating an account leads: most people here have never used the app.
@@ -1023,14 +955,7 @@ export default function OnboardingScreen({
       title={STOCK_PRODUCT_NAME}
       progress={busy ? { kind: 'indeterminate' } : null}
       actions={busy ? undefined : { tertiary: { label: t('onboarding.minds.useOwnKey'), onClick: useOwnKey } }}
-      footer={!busy && (
-        <span>
-          {t('onboarding.agreePrefix')}{' '}
-          <button type="button" onClick={() => setLegalDoc('terms')}>{t('legal.terms')}</button>{' '}
-          {t('onboarding.agreeAnd')}{' '}
-          <button type="button" onClick={() => setLegalDoc('privacy')}>{t('legal.privacy')}</button>.
-        </span>
-      )}
+      footer={!busy && legalLine}
     >
       <section className="flex flex-col gap-5 rounded-card border border-solid border-line bg-surface p-5">
         <div className="flex flex-col gap-1">

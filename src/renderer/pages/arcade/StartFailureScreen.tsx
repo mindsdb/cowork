@@ -16,7 +16,8 @@ import { backendFailureCopy } from '../../../shared/server-status';
 import DataStoreFailurePanel from '../../cowork/components/DataStoreFailurePanel';
 import { scrubLog } from '../../cowork/lib/diagnostics';
 import { sharedTranslator, useTranslation } from '../../lib/i18n';
-import { ArcadeShell } from './components';
+import Field from '../../cowork/components/ui/Field';
+import Takeover from '../../cowork/components/ui/Takeover';
 
 export interface StartFailureScreenProps {
   /** Main's diagnostics, read when the save failed. */
@@ -60,27 +61,29 @@ export default function StartFailureScreen({ diagnostics, onStarted, onBack }: S
   };
 
   return (
-    <ArcadeShell title={t('startFailure.title')} subtitle={t('startFailure.subtitle')}>
-      <div className="arc-stack arc-fade-in" style={{ gap: 16, width: 'min(560px, 100%)', textAlign: 'left' }} data-testid="start-failure-screen">
-        <div style={{ fontSize: 12.5, lineHeight: 1.6, color: 'var(--arc-muted)', width: '100%' }}>
-          {t('startFailure.intro')}
+    <Takeover
+      width="diagnostics"
+      title={t('startFailure.title')}
+      status={t('startFailure.intro')}
+      actions={diag.dataStoreRefusal ? undefined : { primary: {
+        label: starting ? t('startFailure.starting') : t('startFailure.start'),
+        onClick: start,
+        disabled: starting,
+      } }}
+      footer={<button type="button" disabled={starting} onClick={onBack}>{t('startFailure.back')}</button>}
+    >
+      <div className="grid w-full min-w-0 gap-3 text-start text-sm text-ink-3" data-testid="start-failure-screen">
+        <div className="takeover__error" role="alert">
+          <strong>{copy.headline}</strong>
+          {diag.lastError && <div className="select-text">{diag.lastError}</div>}
         </div>
-
-        <div className="arc-error" role="alert" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
-          <div style={{ fontWeight: 700 }}>{copy.headline}</div>
-          {diag.lastError && <div style={{ overflowWrap: 'anywhere', userSelect: 'text' }}>{diag.lastError}</div>}
-        </div>
-
         {copy.hints.length > 0 && (
-          <ul style={{ margin: 0, paddingLeft: 18, width: '100%', boxSizing: 'border-box', fontSize: 12, lineHeight: 1.6, color: 'var(--arc-muted)', display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {copy.hints.map((hint) => <li key={hint} style={{ overflowWrap: 'anywhere' }}>{hint}</li>)}
+          <ul className="m-0 grid gap-1 pl-5">
+            {copy.hints.map((hint) => <li key={hint}>{hint}</li>)}
           </ul>
         )}
-
-        {diag.dataStoreRefusal ? (
-          /* The panel is drawn with the app's tokens, so it sits on one of
-             the app's surfaces and not on the arcade backdrop. */
-          <div className="w-full box-border rounded-card border border-solid border-line bg-surface p-4">
+        {diag.dataStoreRefusal && (
+          <div className="box-border rounded-card border border-solid border-line bg-surface p-4">
             <DataStoreFailurePanel
               refusal={diag.dataStoreRefusal}
               storePath={diag.dataStorePath}
@@ -89,27 +92,15 @@ export default function StartFailureScreen({ diagnostics, onStarted, onBack }: S
               onSettled={readAgain}
             />
           </div>
-        ) : (
-          <button type="button" className="arc-btn" style={{ width: '100%' }} disabled={starting} onClick={start}>
-            {starting ? t('startFailure.starting') : t('startFailure.start')}
-          </button>
         )}
-
         {log && (
-          <div style={{ width: '100%' }}>
-            <div className="arc-label">{t('startFailure.log')}</div>
-            <pre
-              style={{ margin: 0, padding: '10px 12px', maxHeight: 180, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'text', fontSize: 11, lineHeight: 1.55, color: 'var(--arc-muted)', background: 'var(--arc-bg-2)', border: '1px solid var(--arc-edge-2)', borderRadius: 4 }}
-            >
+          <Field label={t('startFailure.log')}>
+            <pre className="m-0 box-border max-h-44 select-text overflow-auto whitespace-pre-wrap rounded-card border border-solid border-line bg-surface-2 px-3 py-2.5 font-mono text-xs leading-normal text-ink-3">
               {log}
             </pre>
-          </div>
+          </Field>
         )}
-
-        <button type="button" className="arc-link" style={{ alignSelf: 'center' }} disabled={starting} onClick={onBack}>
-          {t('startFailure.back')}
-        </button>
       </div>
-    </ArcadeShell>
+    </Takeover>
   );
 }

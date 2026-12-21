@@ -26,9 +26,7 @@
   "legal": {
     "terms": "Términos de servicio",
     "privacy": "Política de privacidad",
-    "termsHeading": "TÉRMINOS DE SERVICIO",
-    "privacyHeading": "POLÍTICA DE PRIVACIDAD",
-    "back": "← VOLVER"
+    "back": "Volver"
   },
   "onboarding": {
     "errors": {
@@ -46,11 +44,9 @@
       "mindsSetupFailedRetry": "No se pudo configurar MindsHub. Inténtalo de nuevo."
     },
     "welcome": {
-      "title": "Te damos la bienvenida",
-      "subtitle": "preparando todo"
+      "title": "Te damos la bienvenida"
     },
     "ready": {
-      "subtitle": "todo listo",
       "body": "Tu espacio de trabajo está listo. Dale una tarea al agente. Él hace el trabajo y te entrega los resultados.",
       "desktop": "Cowork también funciona en tu computadora.",
       "getDesktop": "Descargar la app de escritorio"
@@ -64,15 +60,12 @@
       "note": "Sus créditos pagan tu uso y sus administradores pueden ver y revocar el acceso de esta computadora. Puedes cambiarla después desde el menú de la cuenta."
     },
     "success": {
-      "title": "Todo listo",
-      "subtitle": "sesión iniciada",
       "heading": "¡Todo listo!",
       "workingIn": "Trabajando en",
       "readyToGo": "Listo para empezar"
     },
     "validating": {
-      "spriteTitle": "Validando",
-      "label": "PROBANDO CONEXIÓN…"
+      "label": "Probando conexión…"
     },
     "signupWait": {
       "heading": "Termina el registro en tu navegador",
@@ -82,10 +75,9 @@
     },
     "byok": {
       "title": "Usa tu propia clave",
-      "subtitle": "agrega un proveedor de LLM para continuar",
       "skippedIntro": "Elige el proveedor de LLM que quieres usar. Puedes conectar MindsHub más adelante en Configuración → Proveedores (necesario para compartir en la web).",
       "noCreditsIntro": "Tu cuenta de MindsHub aún no tiene créditos de LLM. Recarga para usar los modelos administrados, o conecta tu propio proveedor abajo.",
-      "back": "← volver a las opciones de cuenta",
+      "back": "Volver a las opciones de cuenta",
       "selectProvider": "Elige un proveedor",
       "custom": "Personalizado",
       "baseUrl": "URL base",
@@ -128,7 +120,6 @@
   },
   "startFailure": {
     "title": "El backend no se inició",
-    "subtitle": "Configuración no guardada",
     "intro": "No se pudo guardar tu configuración porque el backend de esta computadora no se inició.",
     "log": "Registro reciente",
     "start": "Iniciar backend",
