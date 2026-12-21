@@ -104,10 +104,14 @@ export function CodeSidebarSessions({
   const visibleSessions = useMemo(() => sessions.map((session) => (
     session.id in pinOverrides ? { ...session, pinned: pinOverrides[session.id] } : session
   )), [pinOverrides, sessions]);
-  // Archived tasks live behind All tasks' Archived filter, not in the sidebar.
   const ordered = useMemo(() => visibleSessions
     .filter((session) => !session.archived)
     .sort((left, right) => compareSessions(left, right, sortOrder)), [sortOrder, visibleSessions]);
+  // Archived tasks stay in reach without a section of their own: last, greyed,
+  // newest first.
+  const archived = useMemo(() => visibleSessions
+    .filter((session) => session.archived)
+    .sort((left, right) => Date.parse(right.updated_at) - Date.parse(left.updated_at)), [visibleSessions]);
   const pinned = ordered.filter((session) => session.pinned);
   const unpinned = ordered.filter((session) => !session.pinned);
 
@@ -161,16 +165,17 @@ export function CodeSidebarSessions({
     const working = status.tone === 'accent';
     const needsYou = status.tone === 'warning' || status.tone === 'danger';
     const resting = !working && !needsYou && !unread;
+    const isArchived = Boolean(session.archived);
     // Live status always shows; the date only with counters on, as in
     // Cowork's rows. With nothing to show, the title runs to the row's end.
-    const restingLabel = needsYou ? status.label : (showCounters ? updated : null);
+    const restingLabel = needsYou ? status.label : (isArchived ? t('sidebarSessions.archived') : (showCounters ? updated : null));
     const hasAside = working || needsYou || unread || !!restingLabel;
     const name = session.title || t('sidebarSessions.untitledLower');
     const title = session.title || t('sidebarSessions.untitled');
     return (
       <div
         key={session.id}
-        className={`code-sidebar-session-row${selectedId === session.id ? ' is-selected' : ''}${isPinned ? ' is-pinned' : ''}${resting ? ' is-resting' : ''}${hasAside ? ' has-aside' : ''}`}
+        className={`code-sidebar-session-row${selectedId === session.id ? ' is-selected' : ''}${isPinned ? ' is-pinned' : ''}${resting ? ' is-resting' : ''}${hasAside ? ' has-aside' : ''}${isArchived ? ' is-archived' : ''}`}
       >
         {/* One line, like Cowork's recent rows: the title, then the live
             status (a spinner while it runs, or what needs you in its colour) or, at rest,
@@ -182,7 +187,7 @@ export function CodeSidebarSessions({
           className="code-sidebar-session"
           onClick={() => onSelect(session.id)}
           aria-current={selectedId === session.id ? 'page' : undefined}
-          aria-label={t('sidebarSessions.rowAriaLabel', { title, status: status.label, unread: unread ? 'yes' : 'no', repository, updated })}
+          aria-label={t('sidebarSessions.rowAriaLabel', { title, status: isArchived ? t('sidebarSessions.archived') : status.label, unread: unread ? 'yes' : 'no', repository, updated })}
           title={`${title} · ${repository}`}
         >
           <span className="code-sidebar-session__title">{title}</span>
@@ -266,7 +271,7 @@ export function CodeSidebarSessions({
       </div>
       {rowError && <div className="code-sidebar-sessions__error" role="status">{rowError}</div>}
       <div className="scroll-clean code-sidebar-sessions__list">
-        {ordered.length === 0 && (
+        {ordered.length === 0 && archived.length === 0 && (
           <div className="code-sidebar-sessions__empty">
             {t('sidebarSessions.empty')}
           </div>
@@ -277,6 +282,8 @@ export function CodeSidebarSessions({
           // One list either way: priority order already puts what needs you
           // first and work in motion next, and each row's status shows why.
           : unpinned.map(sessionRow)}
+        {archived.length > 0 && ordered.length > 0 && <div className="code-sidebar-sessions__divider" aria-hidden="true" />}
+        {archived.map(sessionRow)}
       </div>
       {taskMenu.dialogs}
     </div>

@@ -279,7 +279,8 @@
       "artifact": "아티팩트",
       "attachment": "첨부 파일",
       "schedule": "일정",
-      "pin": "고정됨"
+      "pin": "고정됨",
+      "codeTask": "코드 작업"
     },
     "recentTasks": "최근 작업",
     "failed": "검색하지 못했습니다.",

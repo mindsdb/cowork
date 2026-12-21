@@ -1,8 +1,8 @@
 // Cmd+K search. A `Modal` (Base UI Dialog: focus trap + restore, Esc and
 // outside-press close) around a `Command` list (Base UI Autocomplete: arrow
-// keys, hover highlight, Enter opens). Results come from the server
-// (`onSearch` = api.searchCowork) and are grouped by type in order of first
-// appearance, keeping the server's ranking inside each group.
+// keys, hover highlight, Enter opens). Results come from `onSearch` (the
+// server's, then the window's Code tasks) and are grouped by type in order of
+// first appearance, keeping each source's ranking inside its group.
 import { useEffect, useMemo, useState } from 'react';
 import Ico from './Icons';
 import { Command, CommandFooter, CommandGroup, CommandInput, CommandItem, CommandList, CommandStatus, Kbd, Tooltip } from './ui';
@@ -21,6 +21,7 @@ const TYPES = {
   attachment: { label: 'search.types.attachment', icon: Ico.attach },
   schedule: { label: 'search.types.schedule', icon: Ico.clock },
   pin: { label: 'search.types.pin', icon: Ico.pin },
+  'code-task': { label: 'search.types.codeTask', icon: Ico.code },
 };
 
 function groupByType(results, t) {

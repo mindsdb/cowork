@@ -56,6 +56,9 @@
 /* Same neutral ink washes as the chat rail's .nav-item / .recent-item hover and selection. */
 .code-sidebar-session-row:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .code-sidebar-session-row.is-selected { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+/* Archived: last in the list and greyed, back to full strength under the pointer. */
+.code-sidebar-session-row.is-archived:not(:hover, :focus-within, .is-selected) { opacity: 0.55; }
+.code-sidebar-sessions__divider { height: 1px; margin: 6px 8px; background: var(--line); }
 .code-sidebar-session {
   width: 100%;
   /* Matches Cowork's .app-sidebar .recent-item: 30px rows, 10px inset. */

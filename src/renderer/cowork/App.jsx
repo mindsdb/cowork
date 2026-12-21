@@ -75,6 +75,7 @@ import { isActiveStatus } from './code/presentation';
 import { useCodeWorkspace } from './code/useCodeWorkspace';
 import { useCodeModeLifecycle } from './code/useCodeModeLifecycle';
 import SearchModal from './components/SearchModal';
+import { codeTaskHits } from './code/searchHits';
 import { projectLabel } from './lib/projectLabel';
 import ConnectorPicker from './components/connector/ConnectorPicker';
 import ServerOfflineHelpModal from './components/ServerOfflineHelpModal';
@@ -8057,7 +8058,22 @@ function AppCore() {
     }
   };
 
+  // Cmd+K: the server's Cowork results, then the Code tasks it doesn't know.
+  const searchEverything = useCallback(async (query) => {
+    const data = await searchCowork(query);
+    if (!codeModeEnabled || host.isWeb) return data;
+    const hits = codeTaskHits(codingSessions, query, {
+      untitled: tApp('sidebarSessions.untitled', { ns: 'code' }),
+      archivedLabel: tApp('sidebarSessions.archived', { ns: 'code' }),
+    });
+    return { ...data, results: [...(data?.results || []), ...hits] };
+  }, [codeModeEnabled, codingSessions]);
   const handleSearchSelect = (result) => {
+    if (result.type === 'code-task') {
+      changeWorkspace('code');
+      selectCodingSession(result.id);
+      return;
+    }
     setWorkspaceMode('cowork');
     if (result.type === 'task' || (result.type === 'pin' && result.route === 'task')) {
       selectTask(result.id, 'search');
@@ -9115,7 +9131,7 @@ function AppCore() {
       <SearchModal
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
-        onSearch={searchCowork}
+        onSearch={searchEverything}
         onSelect={handleSearchSelect}
         recents={searchOpen ? searchRecents(tasks, projects) : undefined}
       />

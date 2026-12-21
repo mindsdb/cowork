@@ -279,7 +279,8 @@
       "artifact": "产物",
       "attachment": "附件",
       "schedule": "定时",
-      "pin": "置顶"
+      "pin": "置顶",
+      "codeTask": "代码任务"
     },
     "recentTasks": "最近任务",
     "failed": "搜索失败。",

@@ -279,7 +279,8 @@
       "artifact": "Artefakte",
       "attachment": "Anhänge",
       "schedule": "Zeitpläne",
-      "pin": "Angeheftet"
+      "pin": "Angeheftet",
+      "codeTask": "Code-Aufgaben"
     },
     "recentTasks": "Letzte Aufgaben",
     "failed": "Suche fehlgeschlagen.",

@@ -63,23 +63,26 @@ describe('CodeSidebarSessions', () => {
     expect(onSelect).toHaveBeenCalledWith('newer-complete');
   });
 
-  it('leaves archived tasks to All tasks', () => {
-    render(
+  it('keeps archived tasks last and greyed, without a section of their own', () => {
+    const { container } = render(
       <CodeSidebarSessions
         sessions={[
+          { ...session('old', 'completed', '2026-08-22T09:00:00Z'), archived: true },
           session('active', 'completed', '2026-08-21T09:00:00Z'),
-          { ...session('old', 'completed', '2026-08-20T09:00:00Z'), archived: true },
         ]}
-        selectedId="old"
+        selectedId={null}
         onSelect={vi.fn()}
         onSetPinned={vi.fn().mockResolvedValue(undefined)}
         {...rowActions()}
       />,
     );
 
-    expect(screen.getByRole('button', { name: /Task active, Completed/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Task old, Completed/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Archived/ })).toBeNull();
+    const active = screen.getByRole('button', { name: /Task active, Completed/ });
+    const old = screen.getByRole('button', { name: /Task old, Archived/ });
+    expect(active.compareDocumentPosition(old) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(old.closest('.code-sidebar-session-row')).toHaveClass('is-archived');
+    expect(old).toHaveTextContent('Archived');
+    expect(container.querySelector('.code-sidebar-archived, section[aria-label="Archived"]')).toBeNull();
   });
 
   it('orders actionable work first in one list and spells out remote status', () => {

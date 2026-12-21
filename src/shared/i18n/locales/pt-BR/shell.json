@@ -279,7 +279,8 @@
       "artifact": "Artefatos",
       "attachment": "Anexos",
       "schedule": "Agendamentos",
-      "pin": "Fixados"
+      "pin": "Fixados",
+      "codeTask": "Tarefas de código"
     },
     "recentTasks": "Tarefas recentes",
     "failed": "A pesquisa falhou.",

@@ -215661,6 +215661,40 @@
       "text": "c7225dbf105e"
     }
   },
+  "shell:search.types.codeTask": {
+    "de": {
+      "from": "07540c0f94ad",
+      "text": "c8984a9a09b0"
+    },
+    "es": {
+      "from": "07540c0f94ad",
+      "text": "6607b1a88233"
+    },
+    "fr": {
+      "from": "07540c0f94ad",
+      "text": "5390820582cc"
+    },
+    "it": {
+      "from": "07540c0f94ad",
+      "text": "9bb78a1b0e6b"
+    },
+    "ja": {
+      "from": "07540c0f94ad",
+      "text": "e63446a8d188"
+    },
+    "ko": {
+      "from": "07540c0f94ad",
+      "text": "408031100b01"
+    },
+    "pt-BR": {
+      "from": "07540c0f94ad",
+      "text": "371b02524677"
+    },
+    "zh-CN": {
+      "from": "07540c0f94ad",
+      "text": "51efbc8a11c4"
+    }
+  },
   "shell:search.types.pin": {
     "de": {
       "from": "64baafaacb1a",

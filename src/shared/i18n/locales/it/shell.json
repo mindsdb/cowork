@@ -279,7 +279,8 @@
       "artifact": "Artefatti",
       "attachment": "Allegati",
       "schedule": "Pianificazioni",
-      "pin": "Fissati"
+      "pin": "Fissati",
+      "codeTask": "Attività di codice"
     },
     "recentTasks": "Attività recenti",
     "failed": "Ricerca non riuscita.",

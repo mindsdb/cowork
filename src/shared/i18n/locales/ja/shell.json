@@ -279,7 +279,8 @@
       "artifact": "アーティファクト",
       "attachment": "添付ファイル",
       "schedule": "スケジュール",
-      "pin": "ピン留め"
+      "pin": "ピン留め",
+      "codeTask": "コードタスク"
     },
     "recentTasks": "最近のタスク",
     "failed": "検索できませんでした。",

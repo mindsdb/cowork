@@ -279,7 +279,8 @@
       "artifact": "Artifacts",
       "attachment": "Attachments",
       "schedule": "Schedules",
-      "pin": "Pins"
+      "pin": "Pins",
+      "codeTask": "Code tasks"
     },
     "recentTasks": "Recent tasks",
     "failed": "Search failed.",

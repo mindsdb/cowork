@@ -279,7 +279,8 @@
       "artifact": "Artefacts",
       "attachment": "Pièces jointes",
       "schedule": "Planifications",
-      "pin": "Épinglés"
+      "pin": "Épinglés",
+      "codeTask": "Tâches de code"
     },
     "recentTasks": "Tâches récentes",
     "failed": "Échec de la recherche.",
