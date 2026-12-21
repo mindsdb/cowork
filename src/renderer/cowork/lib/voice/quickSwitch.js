@@ -10,6 +10,9 @@
 export const SWITCHERS = {
   slack: 'cmd+k',
   discord: 'cmd+k',
+  // Teams' own "go to" box (main's executor: quick_switcher is cmd+G there too).
+  'microsoft teams': 'cmd+g',
+  teams: 'cmd+g',
   code: 'cmd+p',
   'visual studio code': 'cmd+p',
   cursor: 'cmd+p',
@@ -24,7 +27,15 @@ const AND_THEN = /\b(?:and|then)\b[^.]*\b(?:read|check|send|post|write|reply|typ
 // The helper's roles, as it names them (lowercase, no AX).
 const FIELD_ROLE = /^(?:combobox|textfield|searchfield|textarea)$/;
 const itemKey = (it) => `${String(it.role || '').toLowerCase()}|${it.name || ''}|${it.path || ''}`;
-const bare = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+export const bare = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Whether `text` names `value` as a place: "the X channel", "in X", "#X", "X chat/dm/conversation/room". */
+function namesPlace(text, value) {
+  const v = escape(String(value || '').replace(/^#/, '').trim()).replace(/\s+/g, '[\\s_-]+');
+  if (!v) return false;
+  return new RegExp(`(?:#${v}\\b|\\b${v}\\s+(?:channel|chat|dm|conversation|room)\\b|\\b(?:in|on|at)\\s+(?:the\\s+|my\\s+|#)?${v}\\b)`, 'i').test(text);
+}
 
 /** The switcher's key for `app`, or ''. */
 export function switcherKey(app) {
@@ -39,12 +50,16 @@ export function jumpFor({ app, objective }) {
   const key = switcherKey(app);
   const text = String(objective?.text || '');
   const inputs = objective?.inputs || {};
-  if (!key || !GO_TO.test(text)) return null;
+  if (!key) return null;
   const names = Object.keys(inputs).filter((name) => String(inputs[name] || '').trim());
   // Only a place's input: a message's text ("post the text in message") is never typed into the switcher.
   const input = names.find((name) => PLACE_INPUTS.includes(name.toLowerCase()));
   if (!input) return null;
-  return { key, input, value: String(inputs[input]).trim(), only: !AND_THEN.test(text) };
+  const value = String(inputs[input]).trim();
+  // "Go to X", or the words name X as a place ("what's new in the daily stats channel", blind M-07): no verb needed.
+  const goes = GO_TO.test(text);
+  if (!goes && !namesPlace(text, value)) return null;
+  return { key, input, value, only: goes && !AND_THEN.test(text) };
 }
 
 /**
@@ -60,10 +75,10 @@ export function switcherField(items, before = []) {
 }
 
 /**
- * Whether the window is the place now. Its title names it ("mindshub_daily_stats"
+ * Whether the window is the place now. Its title names it ("acme_daily_stats"
  * for "Daily Stats") where it didn't before the jump (`titleBefore`), or, with the switcher closed (`field` gone), something new
  * since before the jump (`before`) names it: the channel's header or its
- * message box ("Message to mindshub_daily_stats"), never a sidebar row that was
+ * message box ("Message to acme_daily_stats"), never a sidebar row that was
  * there all along.
  */
 export function arrived({ title = '', titleBefore = '', items = [], before = [], field = null, value }) {

@@ -1067,6 +1067,9 @@
     "done": "완료",
     "failed": "실패했어요",
     "asked": "응답 대기 중",
-    "fromAnton": "{agent}에서"
+    "fromAnton": "{agent}에서",
+    "tierAct": "화면에서",
+    "tierThink": "화면 내용으로",
+    "tierAgent": "{agent} 담당"
   }
 }

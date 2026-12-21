@@ -577,7 +577,9 @@
     "agentHelp": "Talk with {agent} from the call button. Off hides the call buttons and ends a call that is running.",
     "voiceTitle": "Voice",
     "voiceHelp": "Pick one to hear it. {agent} says a short line in each new voice.",
-    "zdrSubtitle": "Off while zero data retention is on."
+    "zdrSubtitle": "Off while zero data retention is on.",
+    "floatingTitle": "Show widgets as floating windows",
+    "floatingHelp": "Widgets from a call open in their own window on the desktop. Off shows them in the app only."
   },
   "factoryWork": {
     "title": "Work",

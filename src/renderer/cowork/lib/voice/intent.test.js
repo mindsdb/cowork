@@ -150,7 +150,7 @@ describe("the person's help for a stuck task (owner retest)", () => {
   });
 
   it('rejects what the owner retest heard as help: "Yeah", "window", "No, but"', () => {
-    const names = ['mindshub_daily_stats', 'monitoring-prod', 'Search'];
+    const names = ['acme_daily_stats', 'monitoring-prod', 'Search'];
     for (const said of ['Yeah', 'window', 'No, but', 'yes', 'okay then', 'that one', 'the window', 'um, no']) {
       expect(helpAnswer(said, { names })).toBe('');
     }
@@ -177,7 +177,7 @@ describe("the person's help for a stuck task (owner retest)", () => {
 
   it('a question back or "I don\'t know" is not help: the operator answers it and the question keeps waiting', async () => {
     const t = createTaskState({ text: 'open the Daily Stats channel', app: 'Slack' });
-    t.setSeen(['mindshub_daily_stats']);
+    t.setSeen(['acme_daily_stats']);
     void t.waitForHelp("I can't get to it. Can you point me to it?");
     // The transcript often drops the "?": a line that opens with a question word asks too (ENG-5770 overnight S9).
     for (const said of ['Which channel do you mean?', "I don't know", 'not sure, is it the daily stats one', "What's in the Finder sidebar", 'what sections does System Settings have']) {
@@ -203,13 +203,13 @@ describe("the person's help for a stuck task (owner retest)", () => {
 
   it('a one-word answer naming a control in the window is help', async () => {
     const t = createTaskState({ text: 'open the Daily Stats channel', app: 'Slack' });
-    t.setSeen(['mindshub_daily_stats', 'Search']);
+    t.setSeen(['acme_daily_stats', 'Search']);
     void t.waitForHelp("I can't get to it. Can you point me to it?");
     await routeIntent({ utterance: 'Yeah', task: t }, { decide: vi.fn() });
     expect(t.get().status).toBe('waiting_help');
-    await routeIntent({ utterance: 'mindshub_daily_stats', task: t }, { decide: vi.fn() });
+    await routeIntent({ utterance: 'acme_daily_stats', task: t }, { decide: vi.fn() });
     expect(t.get().status).toBe('running');
-    expect(t.get().objective.text).toContain("(The person's help: mindshub_daily_stats)");
+    expect(t.get().objective.text).toContain("(The person's help: acme_daily_stats)");
   });
 
   it('noise while it waits leaves the question waiting; real words go on', async () => {
@@ -218,9 +218,9 @@ describe("the person's help for a stuck task (owner retest)", () => {
     const decide = vi.fn();
     expect(await routeIntent({ utterance: '[tongue click', task: t }, { decide })).toEqual({ tool: null });
     expect(t.get()).toMatchObject({ status: 'waiting_help', objective: { text: 'open the Daily Stats channel' } });
-    await routeIntent({ utterance: 'it is called mindshub daily stats', task: t }, { decide });
+    await routeIntent({ utterance: 'it is called acme daily stats', task: t }, { decide });
     expect(t.get().status).toBe('running');
-    expect(t.get().objective.text).toBe("open the Daily Stats channel (The person's help: it is called mindshub daily stats)");
+    expect(t.get().objective.text).toBe("open the Daily Stats channel (The person's help: it is called acme daily stats)");
     // Noise asks no model; the real words were weighed once.
     expect(decide).toHaveBeenCalledTimes(1);
   });

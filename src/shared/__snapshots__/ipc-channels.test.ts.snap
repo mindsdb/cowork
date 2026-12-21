@@ -40,6 +40,8 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "CODING_TERMINAL_RESIZE": "coding:terminal-resize",
   "CODING_TERMINAL_START": "coding:terminal-start",
   "COMPUTER_ACTION": "voice:computer-action",
+  "COMPUTER_ANTON_REPLY": "computer:anton-reply",
+  "COMPUTER_ANTON_REQUEST": "computer:anton-request",
   "COMPUTER_CALL_CONTROL": "computer:call-control",
   "COMPUTER_CALL_REQUEST": "computer:call-request",
   "COMPUTER_CALL_STATE": "computer:call-state",
@@ -231,5 +233,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "USER_TERMINAL_SETTINGS_GET": "user-terminal:settings-get",
   "USER_TERMINAL_SETTINGS_SET": "user-terminal:settings-set",
   "USER_TERMINAL_TOGGLE": "user-terminal:toggle",
+  "VOICE_WIDGET_ASK": "voice:widget-ask",
+  "VOICE_WIDGET_WINDOW": "voice:widget-window",
 }
 `;

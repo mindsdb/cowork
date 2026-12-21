@@ -1067,6 +1067,9 @@
     "done": "Feito",
     "failed": "Não funcionou",
     "asked": "Aguardando você",
-    "fromAnton": "De {agent}"
+    "fromAnton": "De {agent}",
+    "tierAct": "Na tela",
+    "tierThink": "Pela tela",
+    "tierAgent": "Com {agent}"
   }
 }

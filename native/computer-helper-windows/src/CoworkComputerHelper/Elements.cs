@@ -88,7 +88,8 @@ static class ElementReader
     public static (List<ElementEntry<Uia.Node>> Entries, bool Truncated, ReadText? Text, List<string> OtherWindows) Table(
         int pid, Mapping mapping, int limit = ElementOrdering.DefaultLimit, int maxNodes = 4000, double deadline = 0.8, bool withText = false)
     {
-        var text = withText ? new ReadText() : null;
+        // A window's text keeps its end when it doesn't all fit (ENG-5836): the sidebar comes first in reading order.
+        var text = withText ? new ReadText(ReadText.Keep.End) : null;
         // A terminal app (contract v1.7): its output control is read apart, and listed as one read-only element.
         var isTerminal = TerminalText.IsTerminal(Apps.Info(pid).Bundle);
         (Uia.Node Node, ElementSnapshot Snap, (int X, int Y, int W, int H) Rect, string Path, double Area)? terminal = null;
@@ -125,7 +126,8 @@ static class ElementReader
         var innerNamed = 0;
         while (stack.Count > 0)
         {
-            if (seen >= maxNodes || output.Count >= limit * (withText ? 6 : 3) || clock.Elapsed.TotalSeconds > deadline)
+            // A read for its text walks further and longer: the message list comes after the sidebar (ENG-5836).
+            if (seen >= maxNodes * (withText ? 2 : 1) || output.Count >= limit * (withText ? 6 : 3) || clock.Elapsed.TotalSeconds > deadline * (withText ? 3 : 1))
             {
                 cut = true;
                 break;

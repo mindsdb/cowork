@@ -1067,6 +1067,9 @@
     "done": "完了",
     "failed": "うまくいきませんでした",
     "asked": "あなたの返答待ち",
-    "fromAnton": "{agent} から"
+    "fromAnton": "{agent} から",
+    "tierAct": "画面で操作",
+    "tierThink": "画面から回答",
+    "tierAgent": "{agent} が担当"
   }
 }

@@ -196,7 +196,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceV2, voiceConsultOutcome, voiceExtract} from './api';
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceV2, voiceConsultOutcome, voiceExtract, voiceAntonEpoch} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
@@ -257,6 +257,7 @@ import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSe
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, callTaskFor, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
+import { answerAntonRequest } from './lib/voice/antonRequests';
 import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, noteSpoken, runOperator, seedComputerResults } from './lib/voice/operator';
 import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/voice/callProjects';
 import { useSharingOrgName } from './hooks/useOrgSharing';
@@ -864,7 +865,10 @@ function AppCore() {
   const [voiceAvailable, setVoiceAvailable] = useState(false);
   // Read with the rest of the app's data (refreshData): at start, and again
   // whenever the server comes online. A failed read keeps the last answer and
-  // asks again a little later, a few times; only the newest read counts.
+  // asks again a little later, a few times; only the newest read counts. A no
+  // is asked again the same way (ENG-5836: at launch the server's no can be a
+  // passing one, uncached there: the hub probe timed out or ZDR wasn't read yet,
+  // and a window launched in the background gets no focus to re-check on).
   const voiceStatusRead = useRef({ seq: 0, timer: null });
   const readVoiceStatus = useCallback((attempt = 0) => {
     const reads = voiceStatusRead.current;
@@ -873,10 +877,8 @@ function AppCore() {
     const seq = reads.seq;
     fetchVoiceStatus().then((status) => {
       if (seq !== reads.seq) return;
-      if (!status.failed) {
-        setVoiceAvailable(status.available);
-        return;
-      }
+      if (!status.failed) setVoiceAvailable(status.available);
+      if (status.available) return;
       if (attempt + 1 < VOICE_STATUS_TRIES) {
         reads.timer = setTimeout(() => readVoiceStatus(attempt + 1), VOICE_STATUS_RETRY_MS * (attempt + 1));
       }
@@ -1036,8 +1038,12 @@ function AppCore() {
       resolveV2: (body) => voiceV2('resolve', body),
       nextV2: (body) => voiceV2('next', body),
       turnV2: (body) => voiceV2('turn', body),
+      // draft.12: the think tier (the person's LLM answers from the screen).
+      thinkV2: (body) => voiceV2('think', body),
       // When this call started: the planner's context and the feed are this call's only.
       callSince: () => callStartRef.current,
+      // A stop (spoken, or the Stop control) ends Anton's desktop requests too: the server drops what it still had queued.
+      onStop: () => { void voiceAntonEpoch({ stop: true }); },
       decide: decideTool,
       openApp: (name) => host.runComputerAction('open_app', { name }),
       // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).
@@ -3696,6 +3702,26 @@ function AppCore() {
   }, [route]);
   const selectTaskRef = useRef(selectTask);
   selectTaskRef.current = selectTask;
+  /* A floating widget's header (ENG-5836, the owner's feedback): "Open in Cowork" shows its task (main brought the
+     window up); "Ask about this" goes to the call when one is up, with the widget as context, else into its task. */
+  const widgetAskRef = useRef(null);
+  widgetAskRef.current = ({ card, text = '', open = false } = {}) => {
+    const taskId = card?.goal_id ? String(card.goal_id) : '';
+    const task = taskId ? tasksRef.current.find((t) => t.id === taskId) : null;
+    if (open) { if (task) selectTaskRef.current(task.id, 'widget'); return; }
+    const words = String(text || '').trim();
+    if (!words) return;
+    const about = `About the widget "${String(card?.title || 'widget').slice(0, 120)}"${task ? ` (in the task "${task.title}")` : ''}: ${words}`;
+    if (voiceCall.isOn()) {
+      void Promise.resolve(operateFromCallRef.current?.(about)).then((answer) => {
+        const said = typeof answer === 'string' ? answer : answer?.text;
+        if (said && String(said).trim()) voiceCall.announce(String(said));
+      }).catch(() => {});
+      return;
+    }
+    if (task) void handleSendInTask(words, null, { targetTask: task });
+  };
+  useEffect(() => host.onWidgetAsk?.((ask) => widgetAskRef.current?.(ask)) ?? undefined, []);
   // A preview's Open chat (lib/originChat): shows a chat, a doc's preview
   // docked beside it, and says beforehand whether it can be opened.
   const originChat = useMemo(() => ({
@@ -6115,7 +6141,8 @@ function AppCore() {
      or in a call back when the call hung up to wait for it. A call the person
      ended themselves stays ended. */
   // v2 only (main shows nothing otherwise), and each widget once.
-  const floatWidget = (work) => (!voiceV2Ref.current ? Promise.resolve(null) : floatWorkWidget(work, {
+  // Settings > Voice, "Show widgets as floating windows" off: the widget stays in the app only, as before.
+  const floatWidget = (work) => (!voiceV2Ref.current || !getVoicePrefs().floatingWidgets ? Promise.resolve(null) : floatWorkWidget(work, {
     listed: tasksRef.current.find((t) => t.id === work.taskId),
     read: fetchSession,
     show: (card) => {
@@ -6438,7 +6465,11 @@ function AppCore() {
       return 'Hanging up once your answer is said: say only a brief goodbye, or nothing.';
     },
   };
-  operateFromCallRef.current = (request, { filler = '', say = null } = {}) => {
+  operateFromCallRef.current = (request, { filler = '', say = null, noFast = false } = {}) => {
+    // A short command main already ran from the transcript ("scroll down"): its outcome is the answer, never
+    // the operator's own guess at a tool (ENG-5836: look_at_screen, then "I can't scroll the page from here").
+    const quick = noFast ? null : computerTasksRef.current?.fastAnswer?.(request);
+    if (quick) return quick.then((line) => line ?? operateFromCallRef.current(request, { filler, say, noFast: true }));
     askedAtRef.current = Date.now();
     let serverDetail = '';
     return runOperator({
@@ -6654,6 +6685,16 @@ function AppCore() {
     void host.computerControl.getStatus().then(take).catch(() => {});
     const off = host.computerControl.onStatus(take);
     return () => { live = false; off?.(); };
+  }, []);
+  // ENG-5836: Anton's desktop tool asks the call (tell, do, cancel); main answers the rest. v2 only.
+  useEffect(() => {
+    if (!host.supportsComputerControl || !host.computerControl.onAntonRequest) return undefined;
+    return host.computerControl.onAntonRequest((request, answer) => {
+      if (!voiceV2Ref.current) { answer({ ok: false, error: { code: 'computer_off', message: 'Voice v2 is off on this desktop.' } }); return; }
+      const tell = (content, item) => callNeedsSeenRef.current.voiceCall?.tell(content, item);
+      void answerAntonRequest(request, { tell, tasks: computerTasksRef.current })
+        .then(answer, () => answer({ ok: false, error: { code: 'no_desktop', message: 'The desktop failed to answer.' } }));
+    });
   }, []);
   useEffect(() => {
     if (!host.supportsComputerControl) return undefined;

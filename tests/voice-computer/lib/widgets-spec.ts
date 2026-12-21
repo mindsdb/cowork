@@ -24,6 +24,9 @@ export class FakeWindow {
   focusable: boolean;
   destroyed = false;
   loaded: unknown = null;
+  level: string | null = null;
+  static contents = 100;
+  webContents = { id: FakeWindow.contents++ };
   handlers: Record<string, (() => void)[]> = {};
   constructor(readonly options: Record<string, unknown>) {
     this.focusable = options.focusable !== false;
@@ -43,6 +46,7 @@ export class FakeWindow {
   once(e: string, f: () => void) { return this.on(e, f); }
   setOpacity() {}
   setVisibleOnAllWorkspaces() {}
+  setAlwaysOnTop(on: boolean, level?: string) { this.level = on ? level ?? 'normal' : null; }
   ready() { (this.handlers['ready-to-show'] ?? []).forEach((f) => f()); }
 }
 

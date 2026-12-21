@@ -134,5 +134,11 @@
     "unmute": "Stummschaltung aufheben",
     "end": "Anruf beenden",
     "stopTask": "Aufgabe stoppen"
+  },
+  "widgetWindow": {
+    "ask": "Dazu fragen",
+    "askSend": "Fragen",
+    "open": "In Cowork öffnen",
+    "close": "Schließen"
   }
 }

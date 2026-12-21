@@ -135,12 +135,24 @@ export const createCanvasModel: CanvasFactory = (display) => {
 
 
 /** One goal's card in the voice feed, from the context store: what was asked and how it went. */
-export interface GoalCard extends FeedCard { text: string; status: 'working' | 'done' | 'failed' | 'asked'; steps: number; final?: boolean }
+/** `tier` (draft.12): who served the goal: act (the screen), think (an answer from the screen), agent (Anton). */
+export interface GoalCard extends FeedCard { text: string; status: 'working' | 'done' | 'failed' | 'asked'; steps: number; final?: boolean; tier?: 'act' | 'think' | 'agent' }
 /** The call's goals as feed cards (one per goal, in order), from the store's goal, action and result events. */
-export function cardsFromStore(events: { kind: string; at_ms: number; goal_id?: string; text?: string; result?: unknown; status?: unknown }[]): GoalCard[] {
+export function cardsFromStore(events: { id?: string; kind: string; at_ms: number; goal_id?: string; text?: string; result?: unknown; status?: unknown; feed?: unknown; tier?: unknown }[]): GoalCard[] {
   const cards = new Map<string, GoalCard>();
   for (const e of events) {
+    // What Anton told or showed the person with no call to say it on (voice-anton.ts): a card of its own.
+    if (e.kind === 'anton' && e.feed === true) {
+      const key = `anton-${e.id ?? e.at_ms}`;
+      cards.set(key, { id: key, goal_id: '', t: e.at_ms, kind: 'tell', text: String(e.text ?? ''), status: 'done', steps: 0 });
+      continue;
+    }
     if (!e.goal_id) continue;
+    // The tier the server routed the goal to (draft.12): a label on its card.
+    if (e.kind === 'goal' && cards.has(e.goal_id) && TIERS.has(String(e.tier))) {
+      cards.get(e.goal_id)!.tier = e.tier as GoalCard['tier'];
+      continue;
+    }
     // How a goal ended (the planner's last word on it, `status`): never guessed from a step, so a goal whose
     // first step worked and whose second failed is never "Done". Older stores have only steps: those as before.
     if (e.kind === 'goal' && cards.has(e.goal_id) && FINAL.has(String(e.status))) {
@@ -161,3 +173,4 @@ export function cardsFromStore(events: { kind: string; at_ms: number; goal_id?: 
   return [...cards.values()].map(({ final: _final, ...card }) => card);
 }
 const FINAL = new Set(['done', 'failed', 'asked']);
+const TIERS = new Set(['act', 'think', 'agent']);

@@ -577,7 +577,9 @@
     "agentHelp": "Habla con {agent} desde el botón de llamada. Desactivado oculta los botones de llamada y termina la llamada en curso.",
     "voiceTitle": "Voz",
     "voiceHelp": "Elige una para escucharla. {agent} dice una frase corta con cada voz nueva.",
-    "zdrSubtitle": "Desactivado mientras la retención cero de datos esté activada."
+    "zdrSubtitle": "Desactivado mientras la retención cero de datos esté activada.",
+    "floatingTitle": "Mostrar widgets como ventanas flotantes",
+    "floatingHelp": "Los widgets de una llamada se abren en su propia ventana en el escritorio. Desactivado, solo se muestran en la app."
   },
   "factoryWork": {
     "title": "Trabajo",

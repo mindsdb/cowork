@@ -53,7 +53,7 @@ export function fastCommand(text: string): FastAction | null {
   if (!said || said.split(/\s+/).length > FAST_MAX_WORDS) return null;
   for (const [re, action] of KEYS) if (re.test(said)) return { ...action };
   let m = SCROLL.exec(said);
-  if (m) return { kind: 'pointer.scroll', args: { direction: m[1].toLowerCase(), amount: 5 } };
+  if (m) return { kind: 'pointer.scroll', args: { direction: m[1].toLowerCase(), amount: 1 } };
   m = DESKTOP.exec(said);
   if (m) {
     if (m[2]) return { kind: 'desktop.switch', args: { step: m[2].toLowerCase() === 'next' ? 1 : -1 } };

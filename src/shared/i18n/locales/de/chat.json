@@ -1067,6 +1067,9 @@
     "done": "Erledigt",
     "failed": "Hat nicht geklappt",
     "asked": "Wartet auf dich",
-    "fromAnton": "Von {agent}"
+    "fromAnton": "Von {agent}",
+    "tierAct": "Auf dem Bildschirm",
+    "tierThink": "Vom Bildschirm",
+    "tierAgent": "Bei {agent}"
   }
 }

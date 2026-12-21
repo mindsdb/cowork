@@ -134,5 +134,11 @@
     "unmute": "Riattiva microfono",
     "end": "Termina chiamata",
     "stopTask": "Interrompi attività"
+  },
+  "widgetWindow": {
+    "ask": "Chiedi su questo",
+    "askSend": "Chiedi",
+    "open": "Apri in Cowork",
+    "close": "Chiudi"
   }
 }
