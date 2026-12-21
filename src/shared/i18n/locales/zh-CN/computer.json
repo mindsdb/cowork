@@ -139,6 +139,7 @@
     "ask": "询问这个",
     "askSend": "询问",
     "open": "在 Cowork 中打开",
-    "close": "关闭"
+    "close": "关闭",
+    "askPlaceholder": "随便问…"
   }
 }

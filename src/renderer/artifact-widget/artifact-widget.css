@@ -1,0 +1,86 @@
+/* A floating widget's window (ENG-5836, the owner's "put some love into it"): a HUD panel. Dark glass with a cyan
+   hairline, a soft glow and corner brackets; a compact header strip (status dot, small caps title, icon buttons);
+   an inline ask row; the widget's frame scrolls inside with a thin cyan scrollbar. The window is transparent:
+   the OS blurs what is behind it (vibrancy on macOS, acrylic on Windows), the panel tints it.
+   The HUD stays dark in the dark theme; the light theme gets the same panel in light glass. Fonts and the
+   accent come from the app's tokens (globals.css). */
+html, body, #root { margin: 0; height: 100%; background: transparent !important; }
+
+body {
+  --aw-glass: rgb(6 14 26 / 0.78);
+  --aw-ink: #dff6ff;
+  --aw-ink-2: rgb(223 246 255 / 0.62);
+  --aw-cyan: #3fb6d9;
+  --aw-line: rgb(63 182 217 / 0.4);
+  --aw-hair: rgb(63 182 217 / 0.22);
+  --aw-glow: 0 0 0 1px rgb(63 182 217 / 0.08), 0 0 18px rgb(63 182 217 / 0.18), 0 10px 30px rgb(0 0 0 / 0.45);
+  --aw-hover: rgb(63 182 217 / 0.14);
+  --aw-field: rgb(2 8 16 / 0.55);
+}
+body[data-theme='light'] {
+  --aw-glass: rgb(244 250 253 / 0.86);
+  --aw-ink: #0b3442;
+  --aw-ink-2: rgb(11 52 66 / 0.6);
+  --aw-cyan: var(--accent, #1F9CB0);
+  --aw-line: rgb(31 156 176 / 0.45);
+  --aw-hair: rgb(31 156 176 / 0.22);
+  --aw-glow: 0 0 0 1px rgb(31 156 176 / 0.06), 0 0 16px rgb(31 156 176 / 0.14), 0 8px 24px rgb(15 40 50 / 0.18);
+  --aw-hover: rgb(31 156 176 / 0.12);
+  --aw-field: rgb(255 255 255 / 0.75);
+}
+
+.aw-panel {
+  position: relative; box-sizing: border-box; height: 100%; display: flex; flex-direction: column;
+  background: var(--aw-glass); color: var(--aw-ink);
+  border: 1px solid var(--aw-line); border-radius: 2px; box-shadow: var(--aw-glow);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
+  font: 12px/1.4 var(--font-sans, system-ui, sans-serif);
+  overflow: hidden;
+}
+/* The corner brackets: two L-shaped hairlines in the accent, top left and bottom right (and their mirrors). */
+.aw-corner { position: absolute; width: 10px; height: 10px; border: 0 solid var(--aw-cyan); pointer-events: none; z-index: 2; }
+.aw-corner--tl { top: 3px; left: 3px; border-top-width: 2px; border-left-width: 2px; }
+.aw-corner--tr { top: 3px; right: 3px; border-top-width: 2px; border-right-width: 2px; }
+.aw-corner--bl { bottom: 3px; left: 3px; border-bottom-width: 2px; border-left-width: 2px; }
+.aw-corner--br { bottom: 3px; right: 3px; border-bottom-width: 2px; border-right-width: 2px; }
+
+/* The header strip: the whole strip drags the window, its buttons don't. */
+.aw-header {
+  flex: none; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 14px;
+  border-bottom: 1px solid var(--aw-hair); -webkit-app-region: drag; user-select: none;
+}
+.aw-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--aw-cyan); box-shadow: 0 0 6px var(--aw-cyan); }
+.aw-title {
+  flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--aw-ink);
+}
+.aw-actions { flex: none; display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+.aw-icon {
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px;
+  background: transparent; color: var(--aw-ink-2); cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.aw-icon:hover, .aw-icon[aria-pressed='true'] { color: var(--aw-cyan); background: var(--aw-hover); }
+.aw-icon:focus-visible { outline: 1px solid var(--aw-cyan); outline-offset: 1px; color: var(--aw-cyan); }
+.aw-icon svg { width: 14px; height: 14px; }
+
+/* "Ask about this": a row under the header, like the HUD's conversation line. */
+.aw-ask { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--aw-hair); }
+.aw-ask-mark { flex: none; color: var(--aw-cyan); font: 600 11px/1 var(--font-mono, ui-monospace, monospace); }
+.aw-field {
+  flex: 1; min-width: 0; height: 24px; padding: 0 8px; box-sizing: border-box;
+  background: var(--aw-field); color: var(--aw-ink); border: 1px solid var(--aw-hair); border-radius: 4px;
+  font: 12px/1 var(--font-mono, ui-monospace, monospace); outline: none;
+}
+.aw-field::placeholder { color: var(--aw-ink-2); }
+.aw-field:focus { border-color: var(--aw-line); box-shadow: 0 0 0 2px var(--aw-hover); }
+
+/* The widget itself: it scrolls inside past 80% of the screen (main fits the window to it up to there). */
+.aw-body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--aw-line) transparent; }
+.aw-body::-webkit-scrollbar { width: 6px; height: 6px; }
+.aw-body::-webkit-scrollbar-thumb { background: var(--aw-line); border-radius: 3px; }
+.aw-body::-webkit-scrollbar-track { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  .aw-icon { transition: none; }
+}

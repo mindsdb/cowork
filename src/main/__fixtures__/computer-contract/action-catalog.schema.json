@@ -3,7 +3,7 @@
  "$id": "cowork/voice/v2/action_catalog.schema.json",
  "title": "Voice computer control v2: the action catalog (ENG-5836)",
  "description": "The shared contract for client and server: every deterministic primitive a model may choose, with its arguments and target. Models choose the kind and the target; the helper runs it. x-confirm marks kinds that ask first under the existing ask-before rules; the queue cannot bypass them.",
- "x-version": "2.0.0-draft.12",
+ "x-version": "2.0.0-draft.13",
  "x-kinds": {
   "app.open": {
    "about": "Open (launch or bring up) an app by name.",
@@ -3011,7 +3011,7 @@
    ]
   },
   "turn_reply": {
-   "description": "What turn returns for one utterance, from one decisions call (none when the rules answer): route; group when groups were sent; for a command its one action (actions, or ask). A goal is then planned with plan. Parts that don't apply are absent. draft.12: tier, who handles a command, goal or question: act (the computer: the v2 plan loop), think (the person's LLM answers from the screen: POST /voice/v2/think), agent (Anton: ask_anton / queue_for_anton). Absent for the other routes and from an older server (route as before). A question about the screen is never agent.",
+   "description": "What turn returns for one utterance, from one decisions call (none when the rules answer): route; group when groups were sent; for a command its one action (actions, or ask). A goal is then planned with plan. Parts that don't apply are absent. draft.12: tier, who handles a command, goal or question: act (the computer: the v2 plan loop), think (the person's LLM answers from the screen: POST /voice/v2/think), agent (Anton: ask_anton / queue_for_anton). Absent for the other routes and from an older server (route as before). A question about the screen is never agent. draft.13: parts, a compound request as a request group: the computer part first (act or think), then the agent part, which waits on it (after) and takes its said text as input; tier is the first part's. With groups sent and a new or independent decision, group.split carries the same parts. /voice/operate on the desktop with v2 on routes ask_anton, queue_for_anton or look_at_screen for a request about this computer through the tiers: operate_computer (ids srv-<n>) for the computer part, then ask_anton with the agent part and the data read.",
    "allOf": [
     {
      "$ref": "#/$defs/heads_up"
@@ -3068,6 +3068,14 @@
         "think",
         "agent"
        ]
+      },
+      "parts": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/tier_part"
+       },
+       "minItems": 2,
+       "maxItems": 2
       }
      },
      "required": [
@@ -3373,6 +3381,40 @@
      ]
     }
    ]
+  },
+  "tier_part": {
+   "type": "object",
+   "properties": {
+    "goal": {
+     "type": "string",
+     "maxLength": 400
+    },
+    "tier": {
+     "type": "string",
+     "enum": [
+      "act",
+      "think",
+      "agent"
+     ]
+    },
+    "after": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "The part this one waits on."
+    },
+    "input": {
+     "type": "string",
+     "enum": [
+      "result"
+     ],
+     "description": "result: this part takes the earlier part's result (said) as its input."
+    }
+   },
+   "required": [
+    "goal",
+    "tier"
+   ],
+   "additionalProperties": false
   }
  },
  "$ref": "#/$defs/resolution"

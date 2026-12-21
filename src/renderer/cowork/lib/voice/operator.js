@@ -114,7 +114,9 @@ export async function runOperator({
       if (typeof result === 'string' && result.trim()) lastResult = result.trim();
       if (hangUpNow) return settle('');
     }
-    if (narrated) return settle('');
+    // A call the server made by rule ("srv-<n>", draft.13): a compound request's computer part, whose result the
+    // server's next round hands to Anton. That round still comes, narrated or not.
+    if (narrated && !calls.some((c) => String(c.id || '').startsWith('srv-'))) return settle('');
   }
   return settle('That took more steps than I can take on a call. Have a look at the screen.');
 }

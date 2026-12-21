@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { ExternalLink, MessageCircle, SendHorizontal, X } from 'lucide-react';
 import { ArtifactInlinePreview } from '../cowork/components/artifact/ArtifactInlinePreview';
 import { widgetWindow } from '../platform/host';
 import { useTranslation } from '../lib/i18n';
@@ -22,36 +23,17 @@ export function cardFromSearch(search: string): WidgetPageCard | null {
 const FRAME_MOST = 4000;
 
 /**
- * The widget in its own window (ENG-5836, the owner's feedback): a header to drag it by, close it, open its task in
- * Cowork, or ask about it (to the call when one is up, else its task); under it the live frame. The window's height
- * follows the content's.
+ * The HUD panel around a widget (ENG-5836, the owner's "put some love into it"): corner brackets, a header strip to
+ * drag the window by (a status dot, the title in small caps, icon buttons: ask, open in Cowork, close), the ask row
+ * under it, and the widget. `contentRef` measures what the window should fit.
  */
-export default function ArtifactWidget({ card }: { card: WidgetPageCard | null }) {
+export function WidgetChrome({ title, children, contentRef }: { title: string; children: ReactNode; contentRef?: RefObject<HTMLDivElement | null> }) {
   const { t } = useTranslation('computer');
-  const contentRef = useRef<HTMLDivElement>(null);
   const [asking, setAsking] = useState(false);
   const [text, setText] = useState('');
   const fieldRef = useRef<HTMLInputElement>(null);
   // The field opened by the person's click: the keys go to it.
   useEffect(() => { if (asking) fieldRef.current?.focus(); }, [asking]);
-
-  useEffect(() => {
-    const el = contentRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    let last = 0;
-    const fit = () => {
-      const height = Math.ceil(el.scrollHeight);
-      if (!height || Math.abs(height - last) < 2) return;
-      last = height;
-      void widgetWindow('fit', { height });
-    };
-    const watch = new ResizeObserver(fit);
-    watch.observe(el);
-    fit();
-    return () => watch.disconnect();
-  }, [card]);
-
-  if (!card) return null;
   const ask = (e: FormEvent) => {
     e.preventDefault();
     const words = text.trim();
@@ -61,36 +43,74 @@ export default function ArtifactWidget({ card }: { card: WidgetPageCard | null }
     setAsking(false);
   };
   return (
-    <main className="h-screen w-screen overflow-auto" style={{ background: 'var(--bg)' }}>
-      <div ref={contentRef}>
-        <header
-          className="flex items-center gap-2 px-2 py-1 text-xs"
-          style={{ WebkitAppRegion: 'drag', borderBottom: '1px solid var(--border)' } as CSSProperties}
-          data-testid="widget-header"
-        >
-          <span className="min-w-0 flex-1 truncate font-medium">{card.title}</span>
-          <span className="flex items-center gap-1" style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}>
-            <button type="button" className="rounded px-1.5 py-0.5 hover:bg-[var(--bg-hover)]" onClick={() => setAsking((a) => !a)}>{t('widgetWindow.ask')}</button>
-            <button type="button" className="rounded px-1.5 py-0.5 hover:bg-[var(--bg-hover)]" onClick={() => { void widgetWindow('open'); }}>{t('widgetWindow.open')}</button>
-            <button type="button" aria-label={t('widgetWindow.close')} className="rounded px-1.5 py-0.5 hover:bg-[var(--bg-hover)]" onClick={() => { void widgetWindow('close'); }}>×</button>
+    <main className="aw-panel">
+      <span className="aw-corner aw-corner--tl" aria-hidden="true" />
+      <span className="aw-corner aw-corner--tr" aria-hidden="true" />
+      <span className="aw-corner aw-corner--bl" aria-hidden="true" />
+      <span className="aw-corner aw-corner--br" aria-hidden="true" />
+      <div ref={contentRef} className="flex min-h-0 flex-1 flex-col">
+        <header className="aw-header" data-testid="widget-header">
+          <span className="aw-dot" aria-hidden="true" />
+          <h1 className="aw-title" title={title}>{title}</h1>
+          <span className="aw-actions">
+            <button type="button" className="aw-icon" aria-label={t('widgetWindow.ask')} title={t('widgetWindow.ask')} aria-pressed={asking} onClick={() => setAsking((a) => !a)}><MessageCircle aria-hidden="true" /></button>
+            <button type="button" className="aw-icon" aria-label={t('widgetWindow.open')} title={t('widgetWindow.open')} onClick={() => { void widgetWindow('open'); }}><ExternalLink aria-hidden="true" /></button>
+            <button type="button" className="aw-icon" aria-label={t('widgetWindow.close')} title={t('widgetWindow.close')} onClick={() => { void widgetWindow('close'); }}><X aria-hidden="true" /></button>
           </span>
         </header>
         {asking && (
-          <form className="flex gap-1 px-2 py-1" onSubmit={ask} style={{ borderBottom: '1px solid var(--border)' }}>
+          <form className="aw-ask" onSubmit={ask}>
+            <span className="aw-ask-mark" aria-hidden="true">&gt;</span>
             <input
               ref={fieldRef}
-              className="min-w-0 flex-1 rounded px-2 py-1 text-xs"
-              style={{ background: 'var(--bg-input, transparent)', border: '1px solid var(--border)' }}
+              className="aw-field"
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder={t('widgetWindow.ask')}
+              onKeyDown={(e) => { if (e.key === 'Escape') { setText(''); setAsking(false); } }}
+              placeholder={t('widgetWindow.askPlaceholder')}
               aria-label={t('widgetWindow.ask')}
             />
-            <button type="submit" className="rounded px-2 py-1 text-xs hover:bg-[var(--bg-hover)]">{t('widgetWindow.askSend')}</button>
+            <button type="submit" className="aw-icon" aria-label={t('widgetWindow.askSend')} title={t('widgetWindow.askSend')}><SendHorizontal aria-hidden="true" /></button>
           </form>
         )}
-        <ArtifactInlinePreview artifact={{ ...card.artifact, display: 'widget' }} title={card.title} maxHeight={FRAME_MOST} />
+        <div className="aw-body">{children}</div>
       </div>
     </main>
+  );
+}
+
+/** The widget in its own window: the HUD panel around its live frame. The window's height follows the content's. */
+export default function ArtifactWidget({ card }: { card: WidgetPageCard | null }) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    let last = 0;
+    // The panel's natural height: the header, the ask row when open, and the whole widget (not the scroll box it
+    // sits in), plus the panel's borders.
+    const natural = (c: Element) => (c.classList.contains('aw-body') ? (c.firstElementChild as HTMLElement | null)?.scrollHeight ?? 0 : (c as HTMLElement).offsetHeight);
+    const fit = () => {
+      const height = Math.ceil([...el.children].reduce((sum, c) => sum + natural(c), 0)) + 2;
+      if (height <= 2 || Math.abs(height - last) < 2) return;
+      last = height;
+      void widgetWindow('fit', { height });
+    };
+    const watch = new ResizeObserver(fit);
+    const observeAll = () => {
+      watch.disconnect();
+      for (const c of el.children) { watch.observe(c); if (c.firstElementChild) watch.observe(c.firstElementChild); }
+      fit();
+    };
+    // The ask row opening or closing changes what there is to fit.
+    const rows = new MutationObserver(observeAll);
+    rows.observe(el, { childList: true });
+    observeAll();
+    return () => { watch.disconnect(); rows.disconnect(); };
+  }, [card]);
+  if (!card) return null;
+  return (
+    <WidgetChrome title={card.title} contentRef={contentRef}>
+      <ArtifactInlinePreview artifact={{ ...card.artifact, display: 'widget' }} title={card.title} maxHeight={FRAME_MOST} />
+    </WidgetChrome>
   );
 }

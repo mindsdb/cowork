@@ -28,10 +28,16 @@ export function widgetCanvasWindowOptions(bounds: Rectangle, webPreferences: Web
     maximizable: false,
     fullscreenable: false,
     skipTaskbar: true,
-    hasShadow: true,
     // Above the app in front, without Cowork coming forward (the owner's feedback: showing one brought the main
     // window up with it). A panel at the floating level shows over other apps while Cowork stays behind.
     alwaysOnTop: true,
+    // The HUD panel (artifact-widget.css) is glass: the window is clear and the OS blurs what is behind it
+    // (vibrancy on macOS, acrylic on Windows 11); the page tints it and draws its own glow, so no OS shadow.
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
+    ...(process.platform === 'darwin' ? { vibrancy: 'hud' as const, visualEffectState: 'active' as const } : {}),
+    ...(process.platform === 'win32' ? { backgroundMaterial: 'acrylic' as const } : {}),
     show: false,
     webPreferences,
   };
@@ -81,6 +87,9 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
   // Which widget a page is, by its webContents id; and the card it shows (for "Ask about this" and "Open in Cowork").
   const byContents = new Map<number, number>();
   const cards = new Map<number, WidgetWindowCard>();
+  // The widgets shown this run, newest last, kept after their window closes: "open the widget again" (the owner's
+  // 22:07 call) shows the last one, or the one named, again.
+  const shown: WidgetCard[] = [];
   let nextId = 1;
   const ctx = (): CanvasContext => ({ typing: deps.typing(), now: deps.now() });
   // A widget's id is its window's number where the OS gives one (what the helper lists), else its own count.
@@ -108,10 +117,16 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
     ids(): ReadonlySet<number>;
     hasWidgets(): boolean;
     list(): { id: number; kind: string; title?: string; bounds: Rect }[];
+    /** The last widget shown (or the one `name` names), on screen again: its open window, else a new one. Its id, or null. */
+    reshow(name?: string): number | null;
     /** A widget page's ask about its own window (by its webContents id): fit its height, close; ask/open give its card. */
     windowOp(contentsId: number, op: WidgetWindowOp, args?: { height?: unknown }): { ok: boolean; card?: WidgetWindowCard; height?: number };
   } = {
     show(card) {
+      const i = shown.findIndex((c) => c.card_id === card.card_id);
+      if (i >= 0) shown.splice(i, 1);
+      shown.push(card);
+      if (shown.length > SHOWN_KEPT) shown.shift();
       const win = deps.create(widgetCanvasWindowOptions({ x: 0, y: 0, width: card.width, height: card.height }, deps.webPreferences()));
       const id = idFor(win);
       wins.set(id, win);
@@ -153,6 +168,16 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
       return out;
     },
     clear() { model.apply({ op: 'clear_widgets' }, ctx()); sync(); },
+    reshow(name = '') {
+      const words = placeWords(name);
+      const named = words.length ? [...shown].reverse().find((c) => words.every((w) => placeWords(c.title).some((t) => t.startsWith(w) || w.startsWith(t)))) : undefined;
+      const card = named ?? (words.length ? undefined : shown.at(-1));
+      if (!card) return null;
+      const open = [...cards.entries()].find(([, c]) => c.card_id === card.card_id);
+      const win = open ? wins.get(open[0]) : undefined;
+      if (open && win && !win.isDestroyed()) { win.showInactive(); return open[0]; }
+      return canvas.show({ ...card, t: deps.now() });
+    },
     windowOp(contentsId, op, args = {}) {
       const id = byContents.get(contentsId);
       const win = id === undefined ? undefined : wins.get(id);
@@ -190,6 +215,23 @@ export type VoiceWidgetCanvas = ReturnType<typeof createWidgetCanvas>;
 function widgetNamed(words: string, widgets: { id: number; kind: string; title?: string }[]): number[] {
   const said = words.toLowerCase();
   return widgets.filter((w) => said.includes(w.kind.toLowerCase()) || (w.title && said.includes(w.title.toLowerCase()))).map((w) => w.id);
+}
+
+/** How many shown widgets the canvas remembers for "open the widget again". */
+const SHOWN_KEPT = 12;
+const placeWords = (text: unknown) => String(text ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !['the', 'my', 'that', 'this', 'one', 'of', 'a', 'an'].includes(w));
+
+/**
+ * "Open the widget again", "show me the chart again", "bring back the weekly numbers widget" (the owner's 22:07 call,
+ * which went to the operator and only brought Cowork forward): the words name a widget to show again. Its name words
+ * ('' for "the widget"), or null when the words are about something else.
+ */
+export function widgetReopen(text: string): { name: string } | null {
+  const said = String(text || '').trim().replace(/[.!?]+$/, '')
+    .replace(/^(?:(?:hey|ok|okay|so|and|now)[,\s]+)*(?:(?:can|could|would|will) you\s+|please\s+)?/i, '');
+  const m = /^(?:re-?open|open|show(?: me)?|bring(?: back| up)?|pull up|put up)\s+(?:the|that|my)\s+(.{0,60}?)\s*(?:widget|chart|infographic|graph)(?:\s+(?:again|back|up))?(?:,?\s*please)?$/i.exec(said);
+  if (!m) return null;
+  return { name: m[1].trim() };
 }
 
 /**

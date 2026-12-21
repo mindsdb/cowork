@@ -111,7 +111,8 @@ export function createRequestGroups({ now = () => Date.now(), store = null, cap 
       if (kind === 'new' && d.target && find(d.target) && !active) return this.take(d.target);
       if (kind === 'new' || kind === 'independent') {
         const parts = Array.isArray(d.split) && d.split.length ? d.split : [{ goal: said, after: null }];
-        const made = parts.map((p) => make(p.goal || said));
+        // draft.13: a compound request's parts carry their tier, and the agent part takes the first part's result (input).
+        const made = parts.map((p) => make(p.goal || said, { ...(p.tier ? { tier: String(p.tier) } : {}), ...(p.input === 'result' ? { input: 'result' } : {}) }));
         // A split's later part that waits on an earlier one runs after it, as part of this request.
         made.forEach((g, i) => { const after = parts[i]?.after; if (typeof after === 'number' && made[after]) g.after = made[after].id; });
         if (kind === 'new' && !active) {

@@ -139,6 +139,7 @@
     "ask": "Ask about this",
     "askSend": "Ask",
     "open": "Open in Cowork",
-    "close": "Close"
+    "close": "Close",
+    "askPlaceholder": "Ask anything…"
   }
 }

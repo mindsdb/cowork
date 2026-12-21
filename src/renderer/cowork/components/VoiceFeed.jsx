@@ -10,16 +10,29 @@ const STATUS_KEY = { working: 'voiceFeed.working', done: 'voiceFeed.done', faile
 // Who served it (draft.12 tiers): on the screen, an answer from the screen, or Anton.
 const TIER_KEY = { act: 'voiceFeed.tierAct', think: 'voiceFeed.tierThink', agent: 'voiceFeed.tierAgent' };
 
+/* A compound request's later part (`after`: the goal it follows) right under that goal: one group (draft.13). */
+export function grouped(cards) {
+  const out = [];
+  for (const c of cards) {
+    const lead = c.after ? out.findIndex((x) => x.goal_id === c.after) : -1;
+    if (lead < 0) { out.push(c); continue; }
+    let at = lead + 1;
+    while (at < out.length && out[at].after === c.after) at += 1;
+    out.splice(at, 0, { ...c, part: true });
+  }
+  return out;
+}
+
 export default function VoiceFeed({ cards = [], agentLabel = 'Anton', standalone = false }) {
   const { t } = useTranslation('chat');
-  const shown = (Array.isArray(cards) ? cards : []).filter((c) => c && String(c.text || '').trim()).slice(-SHOWN);
+  const shown = grouped((Array.isArray(cards) ? cards : []).filter((c) => c && String(c.text || '').trim())).slice(-SHOWN);
   if (!shown.length) return null;
   return (
     <section className={`voice-feed${standalone ? ' voice-feed--standalone' : ''}`} aria-label={t('voiceFeed.title')}>
       {standalone && <div className="voice-feed__title">{t('voiceFeed.title')}</div>}
       <ol className="voice-feed__list">
         {shown.map((c) => (
-          <li key={c.id} className={`voice-feed__item is-${c.kind === 'tell' ? 'tell' : c.status || 'working'}`}>
+          <li key={c.id} className={`voice-feed__item is-${c.kind === 'tell' ? 'tell' : c.status || 'working'}${c.part ? ' is-part' : ''}`}>
             <span className="voice-feed__text">{String(c.text)}</span>
             <span className="voice-feed__status">
               {c.kind === 'tell' ? t('voiceFeed.fromAnton', { agent: agentLabel }) : t(STATUS_KEY[c.status] || STATUS_KEY.working)}

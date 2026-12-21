@@ -810,6 +810,7 @@ function AppCore() {
   const voiceV2Ref = useRef(false);
   // When the call that runs started (ms): the feed and the planner's context are that call's.
   const callStartRef = useRef(0);
+  const callActionsRef = useRef(null);
   // The widgets this window floated already (card ids): a piece of work never floats the same one twice.
   const floatedWidgetsRef = useRef(new Set());
   const callContextRef = useRef(null);
@@ -993,6 +994,13 @@ function AppCore() {
       thinkV2: (body) => voiceV2('think', body),
       // When this call started: the planner's context and the feed are this call's only.
       callSince: () => callStartRef.current,
+      // "Open the widget again" when main has shown none this run: the widget the call's work made, floated again.
+      askAnton: ({ request, feedId }) => callActionsRef.current?.ask_anton({ request, task_id: 'new', separate: true, feedId }),
+      reopenWidget: () => {
+        const taskId = callTaskIdRef.current;
+        if (!taskId || !voiceV2Ref.current || !getVoicePrefs().floatingWidgets) return null;
+        return floatWorkWidget({ taskId, request: '' }, { listed: tasksRef.current.find((t) => t.id === taskId), read: fetchSession, show: (card) => host.computerNav?.('widget_show', { card }) });
+      },
       // A stop (spoken, or the Stop control) ends Anton's desktop requests too: the server drops what it still had queued.
       onStop: () => { void voiceAntonEpoch({ stop: true }); },
       decide: decideTool,
@@ -5833,6 +5841,8 @@ function AppCore() {
     },
   }));
   const reportCallWork = (work, { content = '', error = '' }) => {
+    // Its feed card (a compound request's agent part): how it ended.
+    if (work.feedId) void host.computerNav?.('store_write', { kind: 'goal', by: 'planner', goal_id: work.feedId, status: error ? 'failed' : 'done' })?.catch?.(() => {});
     const title = tasksRef.current.find((t) => t.id === work.taskId)?.title;
     // ENG-5836 Phase 7: a widget the work made floats on the desktop (main shows it only with v2 on). A task
     // the call made may not have its messages in the list yet when its turn ends: then its session is read.
@@ -5915,8 +5925,10 @@ function AppCore() {
     callBackRef.current = false;
     setCallBackPending(false);
   };
+  // ENG-5836 draft.13: a compound request's agent part (computerTasks hands it over) and the server's srv-1 both go
+  // through ask_anton; callActionsRef lets computerTasks, made once, reach this render's actions.
   const callActions = {
-    ask_anton: async ({ request, task_id: askedTask, project, separate }) => {
+    ask_anton: async ({ request, task_id: askedTask, project, separate, feedId = '' }) => {
       // One call, one task (ENG-5836): "new" stays in the call's task unless a project is named;
       // busy there, it waits its turn behind the call's work.
       // v2 off (or an older main): "new" is a new task, as before.
@@ -5939,6 +5951,15 @@ function AppCore() {
         selectTask(existing.id);
       }
       const work = callWorkRef.current.add({ request: String(request || ''), taskId: existing?.id || null });
+      // The feed card this work is (a compound request's agent part joins the computer part's card as one group):
+      // computerTasks names it; the server's srv-1 hand-over (its data from the screen) follows the last goal.
+      const fromScreen = !feedId && /\n\nData read from the screen \(/.test(String(request || ''));
+      work.feedId = feedId || (fromScreen ? `anton-${Date.now().toString(36)}` : '');
+      if (fromScreen) {
+        const after = computerTasksRef.current?.lastGoal?.() || '';
+        void host.computerNav?.('store_write', { kind: 'goal', by: 'conversation', text: String(request).split('\n\n')[0].slice(0, 300), goal_id: work.feedId, ...(after ? { after } : {}) })?.catch?.(() => {});
+        void host.computerNav?.('store_write', { kind: 'goal', by: 'planner', goal_id: work.feedId, tier: 'agent' })?.catch?.(() => {});
+      }
       let sent;
       try {
         sent = await sendFromCall(work.request, { taskId: existing?.id, newTask: !existing, project: inProject });
@@ -6145,6 +6166,7 @@ function AppCore() {
       return 'Hanging up once your answer is said: say only a brief goodbye, or nothing.';
     },
   };
+  callActionsRef.current = callActions;
   operateFromCallRef.current = (request, { filler = '', say = null, noFast = false } = {}) => {
     // A short command main already ran from the transcript ("scroll down"): its outcome is the answer, never
     // the operator's own guess at a tool (ENG-5836: look_at_screen, then "I can't scroll the page from here").

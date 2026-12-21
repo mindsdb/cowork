@@ -168,6 +168,7 @@ const TAKEN_LINES = {
 const narrated = (text) => ({ text, narrated: true });
 // How long a new task waits for the one it replaces to finish its step: never two on the screen at once.
 export const HANDOVER_MS = 8_000;
+
 // A switch said plainly is taken this long after the transcript stops moving, not at the end of the utterance.
 export const QUICK_SETTLE_MS = 250;
 // v2: how long a stop holds the line it was heard in, and GPT-Live's hand-off of the same words.
@@ -232,7 +233,7 @@ export const ROUTED_MATCH = 0.34;
 // Words that say nothing of which request it was.
 const COMMON = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'please', 'can', 'you', 'actually', 'instead', 'just', 'now', 'then', 'open', 'want', 'like', 'what', 'how']);
 
-export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null, thinkV2 = null, callSince = null, onStop = null }) {
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null, thinkV2 = null, callSince = null, reopenWidget = null, askAnton = null, onStop = null }) {
   let task = null;
   // A stop also stops what main is running now (v2 kills it within a tick; v1 has nothing between steps).
   const stopTask = (t, note, opts) => {
@@ -578,6 +579,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   }
 
   let self = null;
+  let lastGoalId = '';
   const runGroup = (group, text, opts) => self.runGroupNow(group, text, opts);
   /* How a v2 request ended: a failure takes a correction for BLOCKED_MS; anything else clears it. */
   const noteOutcome = (text, goal, app, out) => {
@@ -643,6 +645,13 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   /** The group finished: a part that waited on it runs; else "Next: X, or something else?", once, never a start. */
   const afterGroup = (group) => {
     const out = groups.finish(group.id);
+    // A compound request's agent part (draft.13): Anton's, with what the computer part read as its input, and on the
+    // feed as the same group's second card. Never the screen.
+    if (out.run === 'start' && out.group.tier === 'agent' && askAnton) {
+      const part = out.group;
+      void handToAnton(part, group.result).then((line) => { if (line) tell(line, { source: 'v2-part', priority: 2, event: `v2-part:${part.id}`, stale: () => false }); }).finally(() => afterGroup(part));
+      return;
+    }
     if (out.run === 'start') { void runGroup(out.group, out.group.goal); return; }
     if (!out.ask) return;
     const epoch = groups.epoch();
@@ -652,6 +661,16 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const item = nextItem(line, { live: () => groups.epoch() === epoch && !planning });
       if (item) tell(item.content, item);
     });
+  };
+  /* The agent part of a compound request to Anton (ask_anton, a new task): the server's own wording for the data. */
+  const handToAnton = (part, before) => {
+    const data = part.input === 'result' && before?.said ? before.said : '';
+    const request = data ? `${part.goal}\n\nData read from the screen (use it as the input; don't open the app or go to the screen for it):\n${data}` : part.goal;
+    const feedId = `anton-${part.id}`;
+    void Promise.resolve(nav('store_write', { kind: 'goal', by: 'conversation', text: part.goal, goal_id: feedId, ...(before?.goalId ? { after: before.goalId } : {}) })).catch(() => {});
+    void Promise.resolve(nav('store_write', { kind: 'goal', by: 'planner', goal_id: feedId, tier: 'agent' })).catch(() => {});
+    log?.({ intent: 'v2_part_to_anton', input: Boolean(data) });
+    return Promise.resolve(askAnton({ request, feedId })).catch((err) => `It couldn't go to Anton: ${err?.message || err}. Say so in a few words.`);
   };
   /** A request while a group runs (or an answer to "Next:"): which group it joins, then that done. Never lost. */
   const routeGroup = (text, opts) => {
@@ -800,8 +819,17 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
                 const asked = help?.answer ? `${goal} (The person added: ${String(help.answer).slice(0, 300)})` : goal;
                 if (out?.fallback) return Promise.resolve(start({ goal: asked, app, inputs, announced, readFirst: readFirstOf(readFirst), escalated: out.escalated || null })).then((line) => notePending(text, line));
                 noteOutcome(text, goal, app, out);
+                // The input a part that waits on this one takes (draft.13): what it said or read, and its feed card.
+                if (out?.goalId) lastGoalId = out.goalId;
+                if (group) group.result = { said: String(out?.said || out?.read || '').slice(0, 4000), goalId: out?.goalId || '', done: Boolean(out?.done) };
                 // Stopped by main with no stop of this loop's own (another task's stop): never "as they asked".
                 const line = planLine(out?.stopped ? { ...out, why: 'other' } : out, goal);
+                // A compound request (draft.13): its agent part to Anton, with what this part read; one group on the feed.
+                if (out?.next?.tier === 'agent' && askAnton && !out.ask && !out.notArrived) {
+                  const result = { said: String(out.said || out.read || '').slice(0, 4000), goalId: out.goalId || '' };
+                  return handToAnton({ id: group?.id ?? `req-${Date.now().toString(36)}`, goal: out.next.goal, input: out.next.input }, result)
+                    .then((sent) => notePending(text, `${out.done && out.said ? out.said : line} ${String(sent || '').trim()}`.trim(), Boolean(out.done && out.said)));
+                }
                 return notePending(text, out?.done && out.said ? out.said : line, Boolean(out?.done && out.said));
               })))
           .finally(() => {
@@ -826,8 +854,13 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       try {
         // Anton wrote the words to type; the planner only places them.
         const goal = text ? `${request}. Type exactly this text, as given: ${text}` : request;
-        const out = await runPlan({ goal, app: '', nav, plan, group: groupId ? { id: groupId, epoch: groups?.epoch() ?? 0 } : null, stopped: () => Boolean(run.stopped), log, background: { background: true, consented: false }, since: callSince?.() || 0 });
-        log?.({ intent: 'anton_do', done: Boolean(out?.done), stopped: Boolean(run.stopped || out?.stopped) });
+        /* Anton is the person's agent: its desktop work never waits on a call (the owner, after the 22:01 call, where
+           three requests waited on a question with no call to ask it). Main's background lane still guards the screen:
+           never while the person types (it waits for a quiet moment, else says they're busy), one driver at a time,
+           and a stop or a new epoch ends it. Its result goes back to Anton, with or without a call. */
+        const consented = true;
+        const out = await runPlan({ goal, app: '', nav, plan, group: groupId ? { id: groupId, epoch: groups?.epoch() ?? 0 } : null, stopped: () => Boolean(run.stopped), log, background: { background: true, consented }, since: callSince?.() || 0 });
+        log?.({ intent: 'anton_do', done: Boolean(out?.done), stopped: Boolean(run.stopped || out?.stopped), consented, ...(out?.done ? {} : { why: out?.ask ? 'asked' : out?.waiting ? 'busy' : out?.cannot ? 'cannot' : out?.fallback ? 'fallback' : 'other' }) });
         if (run.stopped || out?.stopped) return { ok: false, error: { code: 'stopped', message: 'Stopped by the person.' } };
         if (out?.waiting) return { ok: false, error: { code: 'busy_typing', message: 'The person is using the screen.' } };
         if (out?.ask) return { ok: false, error: { code: 'timeout', message: 'It needs the person to say something first.' } };
@@ -842,6 +875,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         antonRuns.delete(id);
       }
     },
+    /** The feed card of the last request planned here: the server's srv-1 hand-over to Anton joins it. */
+    lastGoal() { return lastGoalId; },
     /** Anton's cancel (its stop or a new epoch): the requests named stop. How many did. */
     antonCancel(ids) {
       return stopAnton('cancelled', Array.isArray(ids) ? ids.map(String) : []);
@@ -945,6 +980,16 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         fast = { at: Date.now(), said, went: Promise.resolve(nav('fast_step', { text: said })).catch(() => null) };
         return fast.went.then((r) => {
           if (r?.handled) { log?.({ intent: 'fast_step', local: true, kind: r.kind || null, ok: Boolean(r.ok) }); return { tool: null }; }
+          // "Open the widget again" with no widget shown this run: the call's own work's widget, floated again.
+          if (r?.reopen && reopenWidget) {
+            const went = Promise.resolve(reopenWidget(r.reopen.name || '')).catch(() => null).then((card) => (card ? { handled: true, ok: true, kind: 'widget.show', line: "The widget's back on screen." } : null));
+            fast = { at: Date.now(), said, went };
+            return went.then((shown) => {
+              log?.({ intent: 'fast_step', local: true, kind: 'widget.show', ok: Boolean(shown) });
+              if (!shown) fast = { at: 0, said: '', went: Promise.resolve(null) };
+              return { tool: null };
+            });
+          }
           fast = { at: 0, said: '', went: Promise.resolve(null) };
           return quickSwitch(said).finally(() => { quick = { said: '', moved: Promise.resolve(null) }; }).then(() => ({ tool: null }));
         });

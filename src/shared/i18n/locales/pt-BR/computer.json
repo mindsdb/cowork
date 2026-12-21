@@ -139,6 +139,7 @@
     "ask": "Pergunte sobre isto",
     "askSend": "Perguntar",
     "open": "Abrir no Cowork",
-    "close": "Fechar"
+    "close": "Fechar",
+    "askPlaceholder": "Pergunte qualquer coisa…"
   }
 }

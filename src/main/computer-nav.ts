@@ -31,7 +31,7 @@
 import * as path from 'path';
 import { attentionEntry, createAttention } from './computer-attention';
 import { BACKGROUND_WORDS, connectorFirst, createScreenGate, takesScreen } from './voice-background';
-import { widgetCommand, type VoiceWidgetCanvas, type WidgetCard } from './voice-widgets';
+import { widgetCommand, widgetReopen, type VoiceWidgetCanvas, type WidgetCard } from './voice-widgets';
 import type { DesktopRegistry } from './voice-desktops';
 import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type DemoStep } from './voice-teach';
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
@@ -1351,6 +1351,15 @@ export function createComputerNav(deps: NavDeps) {
     if (!deps.v2 || !deps.supported()) return { handled: false };
     // Phase 7: "put them side by side", "make the diagram bigger", "clear the widgets": Cowork's own windows.
     const canvas = deps.canvas;
+    // "Open the widget again": the last widget (or the named one) back on screen, from this run's widgets. None
+    // this run: not handled here (the operator answers).
+    const reopen = canvas ? widgetReopen(text) : null;
+    if (canvas && reopen) {
+      const id = canvas.reshow(reopen.name);
+      if (id !== null) return { handled: true, ok: true, kind: 'widget.show', line: "The widget's back on screen." };
+      // None shown this run: the renderer looks in the call's work for one (its task's widget artifact).
+      return { handled: false, reopen: { name: reopen.name } };
+    }
     const onWidgets = canvas?.hasWidgets() ? widgetCommand(text, canvas.list()) : null;
     if (canvas && onWidgets) {
       if ('clear' in onWidgets) { canvas.clear(); return { handled: true, ok: true, kind: 'widgets.clear', line: 'Cleared the widgets. They stay in the feed.' }; }
@@ -1864,7 +1873,7 @@ export function registerComputerNav(
       const kind = typeof given.kind === 'string' ? given.kind : '';
       const by = given.by === 'conversation' || given.by === 'planner' ? given.by : null;
       if (!by || !nav.store) return { ok: false };
-      return { ok: Boolean(nav.store.write({ kind: kind as never, by, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.goal_id === 'string' ? { goal_id: given.goal_id.slice(0, 80) } : {}), ...(given.plan && typeof given.plan === 'object' ? { plan: given.plan } : {}), ...(kind === 'group' ? { group: groupOf(given.group) } : {}), ...(kind === 'goal' && (given.status === 'done' || given.status === 'failed' || given.status === 'asked') ? { status: given.status } : {}), ...(kind === 'goal' && (given.tier === 'act' || given.tier === 'think' || given.tier === 'agent') ? { tier: given.tier } : {}) })) };
+      return { ok: Boolean(nav.store.write({ kind: kind as never, by, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.goal_id === 'string' ? { goal_id: given.goal_id.slice(0, 80) } : {}), ...(given.plan && typeof given.plan === 'object' ? { plan: given.plan } : {}), ...(kind === 'group' ? { group: groupOf(given.group) } : {}), ...(kind === 'goal' && (given.status === 'done' || given.status === 'failed' || given.status === 'asked') ? { status: given.status } : {}), ...(kind === 'goal' && (given.tier === 'act' || given.tier === 'think' || given.tier === 'agent') ? { tier: given.tier } : {}), ...(kind === 'goal' && typeof given.after === 'string' && given.after ? { after: given.after.slice(0, 80) } : {}) })) };
     }
     // ENG-5836 P4: the voice feed, one card per goal of the call (the store's), grouped as the canvas groups them.
     if (op === 'feed') {

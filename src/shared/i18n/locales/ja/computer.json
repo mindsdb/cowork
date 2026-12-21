@@ -139,6 +139,7 @@
     "ask": "これについて質問",
     "askSend": "質問",
     "open": "Cowork で開く",
-    "close": "閉じる"
+    "close": "閉じる",
+    "askPlaceholder": "何でも質問…"
   }
 }

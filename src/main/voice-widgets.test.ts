@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WIDGET_MIN_HEIGHT, fitHeight, registerWidgetWindow, widgetCanvasWindowOptions, widgetCommand, windowNumberOf } from './voice-widgets';
+import { WIDGET_MIN_HEIGHT, fitHeight, registerWidgetWindow, widgetCanvasWindowOptions, widgetCommand, widgetReopen, windowNumberOf } from './voice-widgets';
 import { DISPLAY } from '../../tests/voice-computer/lib/widgets-spec';
 import { fakeCanvas } from '../../tests/voice-computer/lib/widgets-spec';
 
@@ -8,6 +8,12 @@ const card = (kind: string, title: string) => ({ card_id: `c-${kind}`, goal_id: 
 describe('widget windows', () => {
   it('are frameless panels that never activate on show', () => {
     expect(widgetCanvasWindowOptions({ x: 1, y: 2, width: 3, height: 4 }, { sandbox: true })).toMatchObject({ x: 1, type: 'panel', frame: false, focusable: false, show: false, skipTaskbar: true, webPreferences: { sandbox: true } });
+  });
+  it('are clear glass: transparent, no OS shadow, blurred by the OS (vibrancy on macOS, acrylic on Windows)', () => {
+    const o = widgetCanvasWindowOptions({ x: 0, y: 0, width: 1, height: 1 }, {});
+    expect(o).toMatchObject({ transparent: true, backgroundColor: '#00000000', hasShadow: false });
+    if (process.platform === 'darwin') expect(o.vibrancy).toBe('hud');
+    if (process.platform === 'win32') expect(o.backgroundMaterial).toBe('acrylic');
   });
   it('take the OS window number from the media source id', () => {
     expect(windowNumberOf('window:4321:0')).toBe(4321);
@@ -106,5 +112,34 @@ describe('a widget window of its own (ENG-5836, the owner\'s feedback)', () => {
     expect(handler!({ sender }, 'open', {})).toEqual({ ok: true });
     expect(focused).toBe(1);
     expect(sent.at(-1)).toEqual({ card: expect.objectContaining({ goal_id: 'g1' }), open: true });
+  });
+});
+
+describe('"open the widget again" (the owner\'s 22:07 call)', () => {
+  it('reads the words that ask for a widget back, and nothing else', () => {
+    expect(widgetReopen('Can you open the widget again')).toEqual({ name: '' });
+    expect(widgetReopen('show me the chart again.')).toEqual({ name: '' });
+    expect(widgetReopen('Okay, bring back the weekly numbers widget')).toEqual({ name: 'weekly numbers' });
+    expect(widgetReopen('reopen that infographic please')).toEqual({ name: '' });
+    expect(widgetReopen('open my email')).toBeNull();
+    expect(widgetReopen('open the widget settings in Slack')).toBeNull();
+    expect(widgetReopen('make a widget of the weekly numbers')).toBeNull();
+  });
+  it('shows the last widget again after it was closed; the named one when named; the open one without a second window', () => {
+    const { canvas, made } = fakeCanvas();
+    expect(canvas.reshow('')).toBeNull();
+    canvas.show(card('summary', 'Weekly numbers'));
+    canvas.show(card('diagram', 'People'));
+    made[0].close();
+    made[1].close();
+    const again = canvas.reshow('');
+    expect(made).toHaveLength(3);
+    expect(made[2]).toMatchObject({ shownInactive: true, shownActive: false, loaded: expect.objectContaining({ title: 'People' }) });
+    expect(canvas.ids().has(again!)).toBe(true);
+    canvas.reshow('weekly numbers');
+    expect(made[3].loaded).toMatchObject({ title: 'Weekly numbers' });
+    expect(canvas.reshow('weekly')).not.toBeNull();
+    expect(made).toHaveLength(4);
+    expect(canvas.reshow('budget')).toBeNull();
   });
 });

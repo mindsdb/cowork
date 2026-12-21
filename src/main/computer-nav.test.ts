@@ -481,6 +481,9 @@ describe('registerComputerNav', () => {
     expect(await call(mainFrame, 'feed', {})).toMatchObject({ cards: [{ tier: 'think', status: 'done' }] });
     await call(mainFrame, 'store_write', { kind: 'goal', by: 'planner', goal_id: 'g1', tier: 'boss' });
     expect(await call(mainFrame, 'feed', {})).toMatchObject({ cards: [{ tier: 'think' }] });
+    // draft.13: a compound request's next part follows its goal on the feed.
+    await call(mainFrame, 'store_write', { kind: 'goal', by: 'conversation', goal_id: 'anton-1', text: 'build the widget', after: 'g1' });
+    expect(((await call(mainFrame, 'feed', {})) as { cards: { goal_id: string }[] }).cards.find((c) => c.goal_id === 'anton-1')).toMatchObject({ after: 'g1', status: 'working' });
   });
 
   it('shows a floating widget from a card (Phase 7), checked, and nothing without the canvas', async () => {
@@ -1227,6 +1230,9 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(canvas.ids().has(b)).toBe(false);
     // No widgets: the words go on to the usual fast path.
     expect(await nav.fastStep('clear the widgets')).toEqual({ handled: false });
+    // The owner's 22:07 call: "Can you open the widget again" shows the last one again, here, no operator turn.
+    expect(await nav.fastStep('Can you open the widget again')).toEqual({ handled: true, ok: true, kind: 'widget.show', line: "The widget's back on screen." });
+    expect(made.at(-1)).toMatchObject({ shownInactive: true, loaded: expect.objectContaining({ title: 'People' }) });
   });
 
   it('a spoken stop ends a runActions under way at its next action, on every lane, and the next one runs again', async () => {

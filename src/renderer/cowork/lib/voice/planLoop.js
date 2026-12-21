@@ -71,7 +71,11 @@ export function turnPlan(reply) {
   // draft.12: who serves it: act (this plan loop), think (the person's LLM answers from the screen), agent (Anton).
   // Absent for stop, small talk, amend and teach, and from an older server.
   const tier = TIERS.includes(r.tier) ? r.tier : null;
-  return { route: r.route || null, tier, slow: r.slow === true, slow_kind: r.slow === true ? r.slow_kind || 'plan' : null, expected_ms: typeof r.expected_ms === 'number' ? r.expected_ms : null, group: r.group || null, actions, ask: r.route === 'command' ? r.ask || null : null };
+  // draft.13: a compound request's parts ({goal, tier, after?, input?}): the computer part first, then the agent's.
+  const parts = Array.isArray(r.parts) && r.parts.length > 1
+    ? r.parts.slice(0, 4).filter((p) => p && typeof p.goal === 'string' && p.goal.trim()).map((p) => ({ goal: p.goal.trim().slice(0, 1000), tier: TIERS.includes(p.tier) ? p.tier : null, ...(typeof p.after === 'number' ? { after: p.after } : {}), ...(p.input === 'result' ? { input: 'result' } : {}) }))
+    : [];
+  return { route: r.route || null, tier, ...(parts.length > 1 ? { parts } : {}), slow: r.slow === true, slow_kind: r.slow === true ? r.slow_kind || 'plan' : null, expected_ms: typeof r.expected_ms === 'number' ? r.expected_ms : null, group: r.group || null, actions, ask: r.route === 'command' ? r.ask || null : null };
 }
 
 /* The think tier (draft.12, POST /voice/v2/think): the person's LLM answers from the screen; one read first when the
@@ -103,6 +107,11 @@ async function singleStep({ goal, app, nav, route, resolve, turn, think = null, 
   const view0 = turn ? await Promise.resolve(nav('plan_given', { app })).catch(() => null) : null;
   if (turn && !view0?.given) return null;
   const t = turn ? turnPlan(await Promise.resolve(turn({ say: goal, given: withCall(view0.given), task: null })).catch(() => null)) : { route: null };
+  // A compound request: this goal is its first part; the rest goes back to the caller (the agent part, to Anton).
+  if (t.parts && t.parts[0].tier !== 'agent') {
+    log?.({ intent: 'v2_parts', tiers: t.parts.map((p) => p.tier) });
+    return { parts: t.parts };
+  }
   if (t.tier) {
     log?.({ intent: 'v2_tier', tier: t.tier, route: t.route });
     void Promise.resolve(nav('store_write', { kind: 'goal', by: 'planner', goal_id: goalId, tier: t.tier })).catch(() => {});
@@ -149,6 +158,8 @@ async function singleStep({ goal, app, nav, route, resolve, turn, think = null, 
 export async function runPlan(args) {
   const goalId = `g${Date.now().toString(36)}`;
   const out = await planGoal({ ...args, goalId });
+  // Which feed card this goal is (the part of a compound request that follows it joins it there); not a result field.
+  if (out && typeof out === 'object') Object.defineProperty(out, 'goalId', { value: goalId, enumerable: false });
   // How the goal ended, for the feed: never guessed from a step. Handed to v1, it is still going.
   const status = out?.done ? 'done' : out?.ask || out?.waiting ? 'asked' : out?.fallback || out?.agent ? null : 'failed';
   if (status) void Promise.resolve(args.nav('store_write', { kind: 'goal', by: 'planner', goal_id: goalId, status })).catch(() => {});
@@ -180,6 +191,12 @@ async function planGoal({ goal, app = '', nav, plan, route = null, resolve = nul
   const one = background?.background || pending || help ? null : await singleStep({ goal, app, nav, route, resolve, turn, think, stopped, log, goalId, onEvent, items });
   const missed = async () => { const a = await arrival(); return Boolean(a && !a.arrived && a.window); };
   if (one?.agent) return one;
+  // The first part runs as this goal (its own turn: act or think); the part after it is the caller's to hand on.
+  if (one?.parts) {
+    const first = await planGoal({ goal: one.parts[0].goal, app, nav, plan, route, resolve, turn, think, group, stopped, log, onEvent, background, since, pending, help: helpGiven, incoming, goalId });
+    const next = one.parts.slice(1).find((p) => p.after === 0 || p.after === undefined);
+    return next && first && !first.stopped ? Object.assign(first, { next }) : first;
+  }
   if (one && !one.escalate && !(one.done && !one.read && (await missed()))) return one;
   if (one?.escalate) {
     attempts.push(...one.escalate);

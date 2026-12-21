@@ -28,8 +28,8 @@ async function play(c: Fixture) {
 }
 
 describe('the server\'s turn replies (draft.7), through the client', () => {
-  it('the catalog is draft.12 and defines the turn reply, the heads-up fields and the said-only plan reply', () => {
-    expect(catalog['x-version']).toBe('2.0.0-draft.12');
+  it('the catalog is draft.13 and defines the turn reply, the heads-up fields and the said-only plan reply', () => {
+    expect(catalog['x-version']).toBe('2.0.0-draft.13');
     expect(JSON.stringify(catalog.$defs)).toContain('"said"');
     expect(catalog.$defs.turn_reply).toBeTruthy();
     expect(catalog.$defs.heads_up).toBeTruthy();

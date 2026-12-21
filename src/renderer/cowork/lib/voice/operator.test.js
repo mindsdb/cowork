@@ -66,6 +66,20 @@ describe('the voice operator', () => {
     expect(onCall).toHaveBeenCalledWith({ round: 0, name: 'open_app', args: { name: 'Terminal' }, result: "Terminal's up." });
   });
 
+  it('a compound request (the owner\'s 22:01 call, draft.13): the server\'s srv-0 computer part, its result back verbatim, then srv-1 hands the agent part to Anton with it', async () => {
+    const data = 'Dec 14-20: web activity +28%, payments +25%; reported amount -34%.';
+    const operate = vi.fn()
+      .mockResolvedValueOnce({ content: '', route: 'rule', tool_calls: [{ id: 'srv-0', name: 'operate_computer', arguments: { goal: 'go to the acme_daily_stats channel in Slack and read the last weekly summary', app: 'Slack' } }] })
+      .mockResolvedValueOnce({ content: '', route: 'rule', tool_calls: [{ id: 'srv-1', name: 'ask_anton', arguments: { task_id: 'new', separate: true, request: `build me a widget with a chart\n\nData read from the screen (use it as the input; don't open the app or go to the screen for it):\n${data}` } }] })
+      .mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [] });
+    const askAnton = vi.fn(async () => 'Sent to Anton in a new task.');
+    const history = [];
+    await runOperator({ request: 'Go to Slack, the daily stats channel, tell me about the weekly summary, and build me a widget with a chart', history, snapshot: () => 'Home', actions: { operate_computer: vi.fn(async () => ({ text: data, narrated: true })), ask_anton: askAnton }, operate });
+    expect(operate).toHaveBeenCalledTimes(3);
+    expect(operate.mock.calls[1][0].at(-1)).toEqual({ role: 'tool', tool_call_id: 'srv-0', content: data });
+    expect(askAnton.mock.calls[0][0].request).toContain(data);
+  });
+
   it("adds nothing after a computer task starts: its narrator owns the one result line, so an empty answer stays empty (ENG-5770 overnight)", async () => {
     const operate = vi.fn()
       .mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'c1', name: 'operate_computer', arguments: { goal: 'open Finder' } }] })
