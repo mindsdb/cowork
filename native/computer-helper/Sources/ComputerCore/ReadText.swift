@@ -39,6 +39,9 @@ public struct ReadText: Sendable {
         return true
     }
 
+    /// More was there than this read keeps.
+    public mutating func markCut() { cut = true }
+
     public var json: [String: Any] {
         ["lines": lines.map { ["text": $0.text, "path": $0.path] }, "cut": cut]
     }

@@ -154,6 +154,19 @@ describe('routes against the contract fixtures', () => {
     expect(bridge.geometry.get(42)).toEqual({ x: 0, y: 0, width_pt: 1512, height_pt: 982, width: 1280, height: 832 });
   });
 
+  it("answers a terminal's read as observe-terminal.json, its secret masked on the way out (v1.7)", async () => {
+    const expected = fixture('observe-terminal.json') as { elements: { text: { lines: Array<{ text: string; path: string }> } } } & Record<string, unknown>;
+    // What the helper read, the key in the clear.
+    const lines = expected.elements.text.lines.map((l) => (l.text.includes('[redacted]') ? { ...l, text: '$ export OPENAI_API_KEY=sk-live-1234567890abcdef' } : l));
+    deps.helperRequest.mockImplementation(async (method: string) => {
+      if (method !== 'observe') return { results: [], stopped: null, last_seq: 0 };
+      const { ok: _ok, ...answer } = expected;
+      return { ...answer, elements: { ...expected.elements, text: { ...expected.elements.text, lines } } };
+    });
+    const reply = json(await call('POST', '/observe', { body: { frame: false, text: true } }));
+    expect(reply).toEqual(expected);
+  });
+
   it('maps act-request.json to points and answers in the fixture\'s shape', async () => {
     await call('POST', '/observe', { body: {} });
     const request = fixture('act-request.json');

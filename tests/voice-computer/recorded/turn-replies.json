@@ -1,0 +1,428 @@
+[
+ {
+  "name": "rule_command",
+  "job": "turn",
+  "request": {
+   "say": "minimize this",
+   "given": {
+    "stage": {
+     "app": "Google Chrome",
+     "window": "Sign up – Example Labs",
+     "window_id": 101,
+     "table_id": "t-form",
+     "elements": [
+      {
+       "n": 1,
+       "role": "textfield",
+       "label": "Full name",
+       "path": "Sign up"
+      },
+      {
+       "n": 2,
+       "role": "textfield",
+       "label": "Email",
+       "path": "Sign up"
+      },
+      {
+       "n": 3,
+       "role": "button",
+       "label": "Create account",
+       "path": "Sign up"
+      }
+     ]
+    },
+    "apps": [
+     "Google Chrome",
+     "Slack"
+    ]
+   }
+  },
+  "reply": {
+   "by": "grammar",
+   "ms": 0,
+   "actions": [
+    {
+     "kind": "window.minimize"
+    }
+   ],
+   "slow": false,
+   "expected_ms": 0,
+   "route": "command",
+   "p": 1.0
+  }
+ },
+ {
+  "name": "command_one_call",
+  "job": "turn",
+  "request": {
+   "say": "I'm done, make the account",
+   "given": {
+    "stage": {
+     "app": "Google Chrome",
+     "window": "Sign up – Example Labs",
+     "window_id": 101,
+     "table_id": "t-form",
+     "elements": [
+      {
+       "n": 1,
+       "role": "textfield",
+       "label": "Full name",
+       "path": "Sign up"
+      },
+      {
+       "n": 2,
+       "role": "textfield",
+       "label": "Email",
+       "path": "Sign up"
+      },
+      {
+       "n": 3,
+       "role": "button",
+       "label": "Create account",
+       "path": "Sign up"
+      }
+     ]
+    },
+    "apps": [
+     "Google Chrome",
+     "Slack"
+    ]
+   }
+  },
+  "decisions": {
+   "intent____tool": {
+    "type": "choice",
+    "choice": "command",
+    "probabilities": {
+     "command": 0.95
+    }
+   },
+   "action____tool": {
+    "type": "choice",
+    "choice": "press",
+    "probabilities": {
+     "press": 0.95
+    }
+   },
+   "action__press__target": {
+    "type": "choice",
+    "choice": "e3",
+    "probabilities": {
+     "e3": 0.95
+    }
+   }
+  },
+  "reply": {
+   "by": "model",
+   "ms": 0,
+   "actions": [
+    {
+     "kind": "element.press",
+     "target": {
+      "element_id": 3,
+      "table_id": "t-form"
+     }
+    }
+   ],
+   "slow": false,
+   "expected_ms": 0,
+   "route": "command",
+   "p": 0.95
+  }
+ },
+ {
+  "name": "goal_slow",
+  "job": "turn",
+  "request": {
+   "say": "find me a flight to Lisbon on the twelfth",
+   "given": {
+    "stage": {
+     "app": "Google Chrome",
+     "window": "Sign up – Example Labs",
+     "window_id": 101,
+     "table_id": "t-form",
+     "elements": [
+      {
+       "n": 1,
+       "role": "textfield",
+       "label": "Full name",
+       "path": "Sign up"
+      },
+      {
+       "n": 2,
+       "role": "textfield",
+       "label": "Email",
+       "path": "Sign up"
+      },
+      {
+       "n": 3,
+       "role": "button",
+       "label": "Create account",
+       "path": "Sign up"
+      }
+     ]
+    },
+    "apps": [
+     "Google Chrome",
+     "Slack"
+    ]
+   },
+   "groups": {
+    "active": {
+     "id": "q3",
+     "goal": "fill the contact form",
+     "status": "running"
+    },
+    "backlog": [
+     {
+      "id": "q4",
+      "goal": "summarize the quarterly report",
+      "bg": true,
+      "age_s": 40
+     }
+    ],
+    "overflow": 0,
+    "epoch": 2
+   }
+  },
+  "decisions": {
+   "intent____tool": {
+    "type": "choice",
+    "choice": "goal",
+    "probabilities": {
+     "goal": 0.95
+    }
+   },
+   "group____tool": {
+    "type": "choice",
+    "choice": "separate",
+    "probabilities": {
+     "separate": 0.95
+    }
+   },
+   "one_step": {
+    "type": "noul",
+    "noul": 0.1
+   }
+  },
+  "reply": {
+   "by": "model",
+   "ms": 0,
+   "slow": true,
+   "expected_ms": 2656,
+   "slow_kind": "plan",
+   "route": "goal",
+   "group": {
+    "decision": "independent"
+   },
+   "p": 0.95
+  }
+ },
+ {
+  "name": "group_drop",
+  "job": "turn",
+  "request": {
+   "say": "forget the report",
+   "given": {
+    "stage": {
+     "app": "Google Chrome",
+     "window": "Sign up – Example Labs",
+     "window_id": 101,
+     "table_id": "t-form",
+     "elements": [
+      {
+       "n": 1,
+       "role": "textfield",
+       "label": "Full name",
+       "path": "Sign up"
+      },
+      {
+       "n": 2,
+       "role": "textfield",
+       "label": "Email",
+       "path": "Sign up"
+      },
+      {
+       "n": 3,
+       "role": "button",
+       "label": "Create account",
+       "path": "Sign up"
+      }
+     ]
+    },
+    "apps": [
+     "Google Chrome",
+     "Slack"
+    ]
+   },
+   "groups": {
+    "active": {
+     "id": "q3",
+     "goal": "fill the contact form",
+     "status": "running"
+    },
+    "backlog": [
+     {
+      "id": "q4",
+      "goal": "summarize the quarterly report",
+      "bg": true,
+      "age_s": 40
+     }
+    ],
+    "overflow": 0,
+    "epoch": 2
+   }
+  },
+  "reply": {
+   "by": "grammar",
+   "ms": 0,
+   "slow": false,
+   "expected_ms": 0,
+   "route": "amend",
+   "group": {
+    "decision": "drop",
+    "target": "q4"
+   },
+   "p": 1.0
+  }
+ },
+ {
+  "name": "stop",
+  "job": "turn",
+  "request": {
+   "say": "stop",
+   "given": {
+    "stage": {
+     "app": "Google Chrome",
+     "window": "Sign up – Example Labs",
+     "window_id": 101,
+     "table_id": "t-form",
+     "elements": [
+      {
+       "n": 1,
+       "role": "textfield",
+       "label": "Full name",
+       "path": "Sign up"
+      },
+      {
+       "n": 2,
+       "role": "textfield",
+       "label": "Email",
+       "path": "Sign up"
+      },
+      {
+       "n": 3,
+       "role": "button",
+       "label": "Create account",
+       "path": "Sign up"
+      }
+     ]
+    },
+    "apps": [
+     "Google Chrome",
+     "Slack"
+    ]
+   },
+   "groups": {
+    "active": {
+     "id": "q3",
+     "goal": "fill the contact form",
+     "status": "running"
+    },
+    "backlog": [
+     {
+      "id": "q4",
+      "goal": "summarize the quarterly report",
+      "bg": true,
+      "age_s": 40
+     }
+    ],
+    "overflow": 0,
+    "epoch": 2
+   }
+  },
+  "reply": {
+   "by": "grammar",
+   "ms": 0,
+   "slow": false,
+   "expected_ms": 0,
+   "route": "stop",
+   "group": {
+    "decision": "stop"
+   },
+   "p": 1.0
+  }
+ },
+ {
+  "name": "plan_consult",
+  "job": "plan",
+  "request": {
+   "say": "create my account",
+   "given": {
+    "stage": {
+     "app": "Google Chrome",
+     "window": "Sign up – Example Labs",
+     "window_id": 101,
+     "table_id": "t-form",
+     "elements": [
+      {
+       "n": 1,
+       "role": "textfield",
+       "label": "Full name",
+       "path": "Sign up"
+      },
+      {
+       "n": 2,
+       "role": "textfield",
+       "label": "Email",
+       "path": "Sign up"
+      },
+      {
+       "n": 3,
+       "role": "button",
+       "label": "Create account",
+       "path": "Sign up"
+      }
+     ]
+    },
+    "apps": [
+     "Google Chrome",
+     "Slack"
+    ],
+    "attempts": [
+     {
+      "action": {
+       "kind": "element.press",
+       "target": {
+        "element_id": 3,
+        "table_id": "t-form"
+       }
+      },
+      "status": "failed"
+     },
+     {
+      "action": {
+       "kind": "element.press",
+       "target": {
+        "element_id": 3,
+        "table_id": "t-form"
+       }
+      },
+      "status": "failed"
+     }
+    ]
+   }
+  },
+  "reply": {
+   "by": "rule",
+   "ms": 0,
+   "escalate": {
+    "reason": "two misses in a row"
+   },
+   "slow": true,
+   "expected_ms": 2656,
+   "slow_kind": "consult",
+   "p": 1.0
+  }
+ }
+]

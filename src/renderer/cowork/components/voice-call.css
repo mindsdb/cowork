@@ -182,3 +182,8 @@ body[data-skin="8bit"] .voice-orb { border: 2px solid var(--ink); box-shadow: no
 [data-sidebar-rail] .voice-listening { left: calc(9px + 60px + 10px); }
 [data-sidebar-rail="lights"] .voice-call,
 [data-sidebar-rail="lights"] .voice-listening { left: calc(9px + 78px + 10px); }
+
+/* A message that goes away on its own (useFade.js): it fades over its last moment, or with reduced motion just goes. */
+.fades-out { animation: fade-out-message var(--fade-ms, 300ms) ease var(--fade-delay, 0ms) forwards; }
+@keyframes fade-out-message { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fades-out { animation: none; } }

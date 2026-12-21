@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../api', () => ({ voiceOperate: vi.fn() }));
 
-import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, runOperator, toolContent } from './operator';
+import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, noteSpoken, runOperator, seedComputerResults, computerRecap, toolContent } from './operator';
 
 describe('the voice operator', () => {
   it('runs the calls in order, sends their results back and returns what to say', async () => {
@@ -34,7 +34,9 @@ describe('the voice operator', () => {
       { role: 'tool', tool_call_id: 'c1', content: 'Created "Sales".' },
       { role: 'tool', tool_call_id: 'c2', content: 'Moved.' },
     ]);
-    expect(history.at(-1)).toEqual({ role: 'assistant', content: 'Made Sales and moved the task there.' });
+    // The answer joins the history as heard (noteSpoken), never from here: what was said, once.
+    expect(history.at(-1)).toEqual({ role: 'tool', tool_call_id: 'c2', content: 'Moved.' });
+    expect(history.some((m) => m.content === 'Made Sales and moved the task there.')).toBe(false);
   });
 
   it('runs a decided turn (calls, no words) and lets the next round, the LLM, speak (ENG-5770)', async () => {
@@ -42,10 +44,60 @@ describe('the voice operator', () => {
       .mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'jev_1', name: 'ask_anton', arguments: { request: 'Book it.', task_id: 'new' } }] })
       .mockResolvedValueOnce({ content: 'On it.', route: 'llm', tool_calls: [] });
     const actions = { ask_anton: vi.fn(async () => 'Started.') };
-    const said = await runOperator({ request: 'Book it.', history: [], snapshot: () => 'Home', actions, operate });
+    const onRound = vi.fn();
+    const said = await runOperator({ request: 'Book it.', history: [], snapshot: () => 'Home', actions, operate, onRound });
     expect(actions.ask_anton).toHaveBeenCalledWith({ request: 'Book it.', task_id: 'new' }, { now: false, said: '' });
     expect(operate).toHaveBeenCalledTimes(2);
     expect(said).toBe('On it.');
+    // Each round's route and calls, for the dev log: a decided call vs a text answer.
+    expect(onRound.mock.calls.map(([r]) => r)).toEqual([
+      { round: 0, route: 'decision', calls: ['ask_anton'], words: false },
+      { round: 1, route: 'llm', calls: [], words: true },
+    ]);
+  });
+
+  it("tells the call log each call and its answer; a log that throws changes nothing", async () => {
+    const operate = vi.fn()
+      .mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'c1', name: 'open_app', arguments: { name: 'Terminal' } }] })
+      .mockResolvedValueOnce({ content: "Terminal's up.", route: 'llm', tool_calls: [] });
+    const onCall = vi.fn(() => { throw new Error('log down'); });
+    const said = await runOperator({ request: 'Bring up my terminal.', history: [], snapshot: () => 'Home', actions: { open_app: vi.fn(async () => "Terminal's up.") }, operate, onCall });
+    expect(said).toBe("Terminal's up.");
+    expect(onCall).toHaveBeenCalledWith({ round: 0, name: 'open_app', args: { name: 'Terminal' }, result: "Terminal's up." });
+  });
+
+  it("adds nothing after a computer task starts: its narrator owns the one result line, so an empty answer stays empty (ENG-5770 overnight)", async () => {
+    const operate = vi.fn()
+      .mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'c1', name: 'operate_computer', arguments: { goal: 'open Finder' } }] })
+      .mockResolvedValueOnce({ content: 'Done.', route: 'llm', tool_calls: [] });
+    const history = [];
+    const said = await runOperator({ request: 'Open Finder.', history, snapshot: () => 'Home', actions: { operate_computer: vi.fn(async () => ({ text: 'Started on the computer.', narrated: true })) }, operate });
+    expect(said).toBe('');
+    // No round after it (an older server said "Done." there; an error there was spoken over the task).
+    expect(operate).toHaveBeenCalledTimes(1);
+    expect(history.at(-1)).toEqual({ role: 'tool', tool_call_id: 'c1', content: 'Started on the computer.' });
+    // A computer result the operator must put in words (no task started) gets its round.
+    const asks = vi.fn()
+      .mockResolvedValueOnce({ content: '', tool_calls: [{ id: 'c3', name: 'operate_computer', arguments: { goal: 'go back' } }] })
+      .mockResolvedValueOnce({ content: 'Back in Slack.', tool_calls: [] });
+    expect(await runOperator({ request: 'Go back.', history: [], snapshot: () => 'Home', actions: { operate_computer: vi.fn(async () => 'Back in Slack. Say only that.') }, operate: asks })).toBe('Back in Slack.');
+    // Any other action still says it is done.
+    const other = vi.fn()
+      .mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'c2', name: 'create_project', arguments: { name: 'Sales' } }] })
+      .mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [] });
+    expect(await runOperator({ request: 'Make Sales.', history: [], snapshot: () => 'Home', actions: { create_project: vi.fn(async () => 'Created.') }, operate: other })).toBe('Done.');
+  });
+
+  it('keeps every line the person heard in the history, as the server takes it (name "spoken"): each once, never empty', () => {
+    const history = [{ role: 'user', content: 'what tabs are open?' }];
+    noteSpoken(history, 'Three: GitHub, Docs and Mail.');
+    noteSpoken(history, 'Three: GitHub,   Docs and Mail.');
+    noteSpoken(history, '  Let me look   into that. ');
+    noteSpoken(history, '');
+    expect(history.slice(1)).toEqual([
+      { role: 'assistant', name: 'spoken', content: 'Three: GitHub, Docs and Mail.' },
+      { role: 'assistant', name: 'spoken', content: 'Let me look into that.' },
+    ]);
   });
 
   it('a decided hang_up ends the call at once: no goodbye to wait for, nothing more to say', async () => {
@@ -114,7 +166,7 @@ describe('the voice operator', () => {
     const stopCalls = operate.mock.calls.map(([m]) => m).filter((m) => m.some((x) => x.content === 'Stop it.'));
     stopCalls.forEach((m) => expect(m.some((x) => x.tool_calls?.[0]?.id === 'a')).toBe(false));
     await research;
-    expect(history.map((m) => m.role)).toEqual(['user', 'assistant', 'tool', 'assistant', 'user', 'assistant', 'tool', 'assistant']);
+    expect(history.map((m) => m.role)).toEqual(['user', 'assistant', 'tool', 'user', 'assistant', 'tool']);
   });
 
   it('reports a failed or unknown action to the model, and stops after a few rounds', async () => {
@@ -353,12 +405,59 @@ describe("one speaker for each line (#1419's decided lines)", () => {
     expect(order).toEqual(['say:Let me open Clock.', 'run:Let me open Clock.']);
   });
 
-  it("puts GPT-Live's own handing-over line in the history, before the request, which stays last", async () => {
-    const operate = vi.fn().mockResolvedValueOnce({ content: 'Done.', tool_calls: [] });
+  it("sends GPT-Live's own handing-over line before the request, which stays last; the history has it once, as heard", async () => {
+    const operate = vi.fn().mockResolvedValue({ content: 'Done.', tool_calls: [] });
     const history = [];
     await runOperator({ request: 'open Notes', filler: 'One moment.', history, snapshot: () => '', operate, actions: {} });
     const sent = operate.mock.calls[0][0];
     expect(sent.slice(-2)).toEqual([{ role: 'assistant', content: 'One moment.' }, { role: 'user', content: 'open Notes' }]);
-    expect(history.map((m) => m.content)).toEqual(['One moment.', 'open Notes', 'Done.']);
+    expect(history.map((m) => m.content)).toEqual(['open Notes']);
+    // Heard already (noteSpoken): not sent twice.
+    const heard = [{ role: 'assistant', name: 'spoken', content: 'One moment.' }];
+    await runOperator({ request: 'open Notes', filler: 'One moment.', history: heard, snapshot: () => '', operate, actions: {} });
+    expect(operate.mock.calls[1][0].filter((m) => m.content === 'One moment.')).toHaveLength(1);
+  });
+});
+
+describe('what the computer did on earlier calls (ENG-5770 owner retest)', () => {
+  const earlier = [
+    { objective: 'fill the contact form with the info from the terminal', app: 'Google Chrome', status: 'done', outcome: 'Done. Last step: type "Email" (ok) in Google Chrome.', found: { name: 'Ada Lovelace', email: 'ada@example.com' }, minutes_ago: 12 },
+    { objective: '', status: 'done' },
+  ];
+
+  it("joins a new call's history as finished operate_computer exchanges", () => {
+    const history = [];
+    seedComputerResults(history, earlier);
+    expect(history).toHaveLength(2);
+    expect(history[0].tool_calls[0]).toMatchObject({ id: 'ct_done_earlier_0', function: { name: 'operate_computer' } });
+    expect(JSON.parse(history[1].content)).toMatchObject({ finished: true, earlier_call: true, found: { email: 'ada@example.com' }, minutes_ago: 12 });
+    seedComputerResults(history, null);
+    expect(history).toHaveLength(2);
+  });
+
+  it('is one line for the call to start with, naming what was found but not the values', () => {
+    const line = computerRecap(earlier);
+    expect(line).toBe('What you did on this computer for the user on a past call: "fill the contact form with the info from the terminal" in Google Chrome (done, found name, email, 12 min ago). "What did you do?", "what did you just do?", "do the same again" or "do it again" mean this, not your greeting: hand them to the agent, never answer them yourself.');
+    expect(line).not.toContain('ada@example.com');
+    expect(computerRecap([])).toBe('');
+  });
+
+  it('keeps the hand-over rule whole however long the list (ENG-5770 overnight: "what did you just do?" was answered from the greeting)', () => {
+    const long = Array.from({ length: 4 }, (_, i) => ({ objective: `${'x'.repeat(200)} ${i}`, app: 'Google Chrome', status: 'done' }));
+    const line = computerRecap(long);
+    expect(line.length).toBeLessThanOrEqual(600);
+    expect(line).toMatch(/hand them to the agent, never answer them yourself\.$/);
+  });
+});
+
+describe('operate_computer with read_first, decided or from the LLM (server #1449)', () => {
+  it.each(['decision', 'llm'])('a %s turn hands read_first to the action as it came', async (route) => {
+    const args = { goal: 'fill the form in Chrome with the info from the terminal', app: 'Chrome', read_first: { app: 'Terminal', what: 'the contact card' } };
+    const operate = vi.fn()
+      .mockResolvedValueOnce({ route, content: '', tool_calls: [{ id: 'c1', name: 'operate_computer', arguments: args }] })
+      .mockResolvedValueOnce({ content: 'On it.', tool_calls: [] });
+    const operateComputer = vi.fn(() => 'Started on the computer.');
+    await runOperator({ request: 'fill the form', history: [], snapshot: () => ({}), actions: { operate_computer: operateComputer }, operate });
+    expect(operateComputer).toHaveBeenCalledWith(args, expect.anything());
   });
 });

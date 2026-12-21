@@ -86,6 +86,9 @@ describe('mainWindowWebPreferences', () => {
     // An unpackaged run on macOS without the helper: Settings says how to build it.
     expect(computerControlArgument(false, true)).toEqual(['--cowork-computer-helper-missing=1']);
     expect(computerControlArgument(true, true)).toEqual(['--cowork-computer-control=1']);
+    expect(computerControlArgument(true, false, 'win32')).toEqual(['--cowork-computer-control=1', '--cowork-computer-os=win32']);
+    expect(computerControlArgument(false, true, 'darwin')).toEqual(['--cowork-computer-helper-missing=1', '--cowork-computer-os=darwin']);
+    expect(computerControlArgument(false, false, 'win32')).toEqual(['--cowork-computer-os=win32']);
   });
 });
 
@@ -115,7 +118,7 @@ describe('the main window wiring in app.ts', () => {
 
   it('builds the main window from mainWindowWebPreferences', () => {
     // The second argument is "Talk to your Mac"'s flag (computerControlArgument).
-    expect(createWindow).toContain('webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_MAC))');
+    expect(createWindow).toContain('webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null))');
   });
 
   it('registers the guard on the main window before the window loads anything', () => {

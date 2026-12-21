@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Preferences</title><style>body{font:16px system-ui;margin:24px}label{display:block;margin:12px 0}</style></head>
+<body><h1>Preferences</h1>
+<form id="p" onsubmit="event.preventDefault()">
+<label><input type="checkbox" name="newsletter" aria-label="Newsletter"> Send me the newsletter</label>
+<label>Plan <select name="plan" aria-label="Plan"><option>Solo</option><option>Team</option><option>Enterprise</option></select></label>
+</form>
+<script>const p=document.getElementById('p');const sync=()=>{document.title='Preferences|newsletter='+(p.newsletter.checked?1:0)+'|plan='+p.plan.value;};p.addEventListener('change',sync);setInterval(sync,500);sync();</script></body></html>
