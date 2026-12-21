@@ -297,6 +297,12 @@
     "starting": "Iniciando el motor…",
     "workspace": "Cargando tu espacio de trabajo…"
   },
+  "orgSwitch": {
+    "loading": "Cargando los proyectos, tareas y conexiones de {org}…",
+    "settingUp": "Configurando tu espacio de trabajo…",
+    "signingIn": "Iniciando sesión en {org}…",
+    "title": "Cambiando a {org}"
+  },
   "orgs": {
     "personal": "Personal"
   },

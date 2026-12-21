@@ -297,6 +297,12 @@
     "starting": "Starting the engine…",
     "workspace": "Loading your workspace…"
   },
+  "orgSwitch": {
+    "loading": "Loading {org}'s projects, tasks and connections…",
+    "settingUp": "Setting up your workspace…",
+    "signingIn": "Signing in to {org}…",
+    "title": "Switching to {org}"
+  },
   "orgs": {
     "personal": "Personal"
   },

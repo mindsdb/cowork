@@ -9,6 +9,8 @@ import { STOCK_PRODUCT_NAME } from '../shared/product-name';
 import { deriveBootStatus, type BootPhase } from '../shared/boot-status';
 import type { UpdateCoordinatorState } from '../shared/update-coordinator';
 import { launchShowDelay } from './lib/bootWelcome';
+import { useOrgSwitch } from './lib/orgSwitch';
+import { OrgSwitchTakeover } from './OrgSwitchTakeover';
 
 /**
  * Map skin + theme to the onboarding shell's look. arcade.css reads
@@ -26,8 +28,10 @@ export function applyArcadePreset(skin: string): void {
 }
 
 /** The product name, the orb and one line naming the boot step. Fades in
- *  only once the launch has run past SHOW_AFTER_MS (lib/bootWelcome.ts).
- *  The web entry's sign-in gates pass no phase, so it defaults to theirs. */
+ *  only once the launch has run past SHOW_AFTER_MS (lib/bootWelcome.ts). A
+ *  launch that ends an organization switch keeps the switch screen instead,
+ *  at once, as the veil already shows it. The web entry's sign-in gates pass
+ *  no phase, so it defaults to theirs. */
 export function WelcomeLoading({ phase = 'signingIn', update, leaving }: {
   phase?: BootPhase;
   update?: Pick<UpdateCoordinatorState, 'applying'> | null;
@@ -38,6 +42,8 @@ export function WelcomeLoading({ phase = 'signingIn', update, leaving }: {
   // once: fading in again would blink.
   const [delay] = useState(() => launchShowDelay(performance.now()));
   const state = leaving ? 'leaving' : delay ? 'entering' : undefined;
+  const switching = useOrgSwitch();
+  if (switching) return <OrgSwitchTakeover mode="replace" />;
   return (
     <div className="launch" data-state={state} style={state === 'entering' ? { animationDelay: `${delay}ms` } : undefined}>
       <Takeover

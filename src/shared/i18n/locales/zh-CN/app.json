@@ -297,6 +297,12 @@
     "starting": "正在启动引擎…",
     "workspace": "正在加载工作区…"
   },
+  "orgSwitch": {
+    "loading": "正在加载 {org} 的项目、任务和连接…",
+    "settingUp": "正在设置工作区…",
+    "signingIn": "正在登录 {org}…",
+    "title": "正在切换到 {org}"
+  },
   "orgs": {
     "personal": "个人"
   },
