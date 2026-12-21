@@ -859,7 +859,8 @@
     "doneSteps": "{count, plural, other {# ステップ}}",
     "doneStepsLabel": "{count, plural, other {# ステップ完了}}",
     "openAsk": "{step} で対応が必要です。回答を開きます。",
-    "openSignOff": "{step} で対応が必要です。承認へ移動します。"
+    "openSignOff": "{step} で対応が必要です。承認へ移動します。",
+    "openSignOffDetails": "{step} で対応が必要です。承認の詳細を開きます。"
   },
   "session": {
     "label": "{agent} のセッション"

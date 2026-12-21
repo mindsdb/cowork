@@ -189,6 +189,45 @@
     "notNow": "나중에",
     "signOff": "최종 승인",
     "sendBack": "반려",
+    "signOffTo": {
+      "start": {
+        "start_work": "기획 시작",
+        "build": "구현 시작",
+        "review": "검토 시작",
+        "debug": "디버그 시작",
+        "answer": "답변 시작",
+        "pr_review": "PR 검토 시작"
+      },
+      "draftPr": "초안 PR 열기",
+      "linearTicket": "티켓 만들기",
+      "askForReviews": "리뷰 요청",
+      "postReview": "검토 게시"
+    },
+    "signOffStarts": "{agent} 최종 승인 후 {next} 시작",
+    "revise": {
+      "start_work": "기획 수정",
+      "build": "구현 수정",
+      "review": "검토 수정",
+      "debug": "디버그 수정",
+      "answer": "답변 수정",
+      "pr_review": "PR 검토 수정"
+    },
+    "reviseNote": "{agent}에 전달할 메모",
+    "revisePlaceholder": "{agent}이(가) 무엇을 바꿔야 하나요?",
+    "nextPicks": "{agent} 선택: {picks}",
+    "nextPicksTitle": "{agent} 선택",
+    "stopHere": {
+      "action": "여기서 중단",
+      "title": "여기서 중단할까요?",
+      "skips": "{count, plural, other {{stages}은(는) 실행되지 않습니다.}}",
+      "stage": "{agent}",
+      "closesPlan": "작업 항목이 닫히고, 페이지에는 {agent}의 계획이 남습니다.",
+      "closes": "작업 항목이 닫힙니다.",
+      "keepWorking": "계속 작업",
+      "confirm": "여기서 중단",
+      "notClosed": "{agent}은(는) 최종 승인되었지만 작업 항목이 닫히지 않았습니다. 작업 항목 페이지에서 닫으세요.",
+      "dismiss": "닫기"
+    },
     "note": "다음 실행에 전달할 메모",
     "rerun": "다시 실행",
     "worktreeUnavailable": "이 에이전트의 작업 트리를 사용할 수 없습니다. 작업 트리가 준비되면 시작을 다시 누르세요."
@@ -2043,6 +2082,7 @@
       "not_now": "나중에",
       "sign_off": "최종 승인함",
       "send_back": "반려함",
+      "stop_here": "여기서 중단함",
       "plan_accepted": "승인함",
       "rerun": "다시 실행",
       "approve_review_edits": "수정 승인",

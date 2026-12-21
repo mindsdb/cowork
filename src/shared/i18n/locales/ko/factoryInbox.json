@@ -859,7 +859,8 @@
     "doneSteps": "{count, plural, other {# 스텝}}",
     "doneStepsLabel": "{count, plural, other {# 스텝 완료}}",
     "openAsk": "{step}에서 확인이 필요합니다. 답변을 엽니다.",
-    "openSignOff": "{step}에서 확인이 필요합니다. 승인으로 이동합니다."
+    "openSignOff": "{step}에서 확인이 필요합니다. 승인으로 이동합니다.",
+    "openSignOffDetails": "{step}에서 확인이 필요합니다. 승인 세부 정보를 엽니다."
   },
   "session": {
     "label": "{agent}의 세션"

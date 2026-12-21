@@ -189,6 +189,45 @@
     "notNow": "今はしない",
     "signOff": "最終承認する",
     "sendBack": "差し戻す",
+    "signOffTo": {
+      "start": {
+        "start_work": "計画を開始",
+        "build": "実装を開始",
+        "review": "レビューを開始",
+        "debug": "デバッグを開始",
+        "answer": "回答を開始",
+        "pr_review": "PRレビューを開始"
+      },
+      "draftPr": "下書き PR を作成",
+      "linearTicket": "チケットを作成",
+      "askForReviews": "レビューを依頼",
+      "postReview": "レビューを投稿"
+    },
+    "signOffStarts": "{agent}を最終承認して{next}を開始",
+    "revise": {
+      "start_work": "計画をやり直す",
+      "build": "実装をやり直す",
+      "review": "レビューをやり直す",
+      "debug": "デバッグをやり直す",
+      "answer": "回答をやり直す",
+      "pr_review": "PRレビューをやり直す"
+    },
+    "reviseNote": "{agent}へのメモ",
+    "revisePlaceholder": "{agent}に何を変更してほしいですか？",
+    "nextPicks": "{agent}の設定: {picks}",
+    "nextPicksTitle": "{agent}の設定",
+    "stopHere": {
+      "action": "ここで終了",
+      "title": "ここで終了しますか？",
+      "skips": "{count, plural, other {{stages}は実行されません。}}",
+      "stage": "{agent}",
+      "closesPlan": "作業項目は閉じられ、ページには{agent}のプランが残ります。",
+      "closes": "作業項目は閉じられます。",
+      "keepWorking": "作業を続ける",
+      "confirm": "ここで終了",
+      "notClosed": "{agent}は最終承認されましたが、作業項目は閉じられませんでした。作業項目のページから閉じてください。",
+      "dismiss": "閉じる"
+    },
     "note": "次の実行へのメモ",
     "rerun": "再実行",
     "worktreeUnavailable": "このエージェントの作業ツリーは利用できません。準備ができたら、もう一度開始できます。"
@@ -2043,6 +2082,7 @@
       "not_now": "後で",
       "sign_off": "最終承認済み",
       "send_back": "差し戻し",
+      "stop_here": "ここで終了",
       "plan_accepted": "承認済み",
       "rerun": "再実行",
       "approve_review_edits": "変更を承認",

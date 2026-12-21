@@ -38,7 +38,7 @@ import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from 
 import {
   ANTON_UNCHECKED_MODES, antonApprovalGap, ASK_REOPEN_REASONS, AUTO_DECISIONS, isHookPlan, parseAntonWriteApproval, parseAskAgentFolder,
   parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReportWritten, type DraftPrAnswer, type FactoryAsk,
-  type HandoffDecision, type ProposalSuggestion,
+  type HandoffDecision, type ProposalSuggestion, NEXT_STAGE_PICK_FIELDS, SIGN_OFF_GOES_ON, SIGN_OFF_THEN_FIELDS, type NextStagePick, type SignOffThen,
 } from '../renderer/cowork/factory/asks/types';
 import type { BranchCreateBody } from '../main/factory/branch';
 import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
@@ -1233,7 +1233,7 @@ describe('the factory launch contract with the sidecar', () => {
   const ANSWERED_PICK_FIELDS = ['harness', 'launch_mode', 'model', 'effort'] as const satisfies readonly (keyof AnsweredPick)[];
   const ANSWER_HISTORY_FIELDS = ['asks', 'next_before'] as const satisfies readonly (keyof AnswerHistoryPage)[];
   const ANSWER_HISTORY_QUERY_FIELDS = ['work_item_id', 'session_id', 'before', 'limit'] as const satisfies readonly (keyof AnswerHistoryQuery)[];
-  const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note', 'continue_line', 'sent_back'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
+  const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note', 'continue_line', 'sent_back', 'then', 'suggested'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
   /* The window types the Sign off line when an answer's receipt says
      `continue_line`, so a receipt field renamed on one side sends no line. */
   const ANSWER_RECEIPT_FIELDS = ['ask_id', 'state', 'sent_at', 'continue_line', 'restart'] as const satisfies readonly (keyof AnswerReceipt)[];
@@ -1273,6 +1273,24 @@ describe('the factory launch contract with the sidecar', () => {
     expect(handoffFields).toEqual(expect.arrayContaining([...HANDOFF_FIELDS]));
     expect(answeredIn).toEqual([...ANSWERED_IN]);
     expect(answerChars).toBe(true);
+  }, 30_000);
+
+  /* A sign-off's `then` names its buttons, and its `next_pick` is the pick
+     the picks pill opens on and the one-click Start sends, so a field or a
+     value renamed on one side draws plain Sign off or starts on another pick. */
+  it("lists every field of a sign-off's then and its next stage's pick", () => {
+    expectTypeOf<(typeof SIGN_OFF_THEN_FIELDS)[number]>().toEqualTypeOf<keyof SignOffThen>();
+    expectTypeOf<(typeof NEXT_STAGE_PICK_FIELDS)[number]>().toEqualTypeOf<keyof NextStagePick>();
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's SignOffThen, NextStagePick and SignOffGoesOn", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory.ask_records import NextStagePick, SignOffGoesOn, SignOffThen',
+      'print(json.dumps([list(SignOffThen.model_fields), list(NextStagePick.model_fields), list(get_args(SignOffGoesOn))]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([[...SIGN_OFF_THEN_FIELDS], [...NEXT_STAGE_PICK_FIELDS], [...SIGN_OFF_GOES_ON]]);
   }, 30_000);
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s answer receipt', () => {
@@ -2457,6 +2475,19 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(len(answers)))',
     ].join('\n')], { input: JSON.stringify(answers), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toBe(answers.length);
+  }, 30_000);
+
+  /* A sign-off's Stop here sends `stop_here` with the sign-off's opening and
+     nothing else (FactoryAskCard), which the sidecar takes as HandoffAnswer. */
+  it.skipIf(!sidecar)("takes a sign-off's Stop here in the paired sidecar", () => {
+    const stopHere = { decision: 'stop_here', opened_seq: 21 } satisfies HandoffDecision;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.handoff_answers import HandoffAnswer',
+      'answer = json.load(sys.stdin)',
+      'print(json.dumps(HandoffAnswer.model_validate(answer).model_dump(mode="json", include=set(answer))))',
+    ].join('\n')], { input: JSON.stringify(stopHere), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(stopHere);
   }, 30_000);
 
   /* The window's Auto sender (useAutoAnswers) marks its answers `by_auto`:

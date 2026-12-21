@@ -1,9 +1,11 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HostedAgentInfo, ResumeResult } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import { focusAsk } from '../asks/focusAsk';
+import { FactoryAskCards, type FactoryAskCardsProps } from '../asks/FactoryAskCards';
+import type { FactoryAsk, NextStagePick } from '../asks/types';
 import { agent, ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
 import { WorkItemStageRow, type WorkItemNotification, type WorkItemStageRowProps } from './WorkItemStageRow';
@@ -246,6 +248,80 @@ describe('the stage row', () => {
       Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 400 });
       render(<WorkItemStageRow entry={entry()} agent={debug} events={[]} answers={ANSWERS} live />);
       expect(stepsOf('Debug').map(step => step.textContent)).toEqual(['4 steps', 'Sign-off']);
+    });
+  });
+
+  /* WI-A5-HandOff: a sign-off that says what it leads to ends the line with
+     its buttons, from the host's cards, and draws no row under the line. */
+  describe('a sign-off that says what it leads to', () => {
+    const NEXT_PICK: NextStagePick = { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false };
+    const idle = agent('build', ID, { group: 'idle', state: 'idle', line_code: null });
+    const signOff = (then: boolean): FactoryAsk => ask('s1', {
+      kind: 'sign_off', session_id: 'build', work_item_id: ID, opened_seq: 7, agent_name: 'Build', summary: 'Build is done: the fix and its test.',
+      handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true,
+        then: then ? { next_agent: 'review', goes_on: null, send_back_to: 'build', next_pick: NEXT_PICK } : null },
+    });
+    /* The row with the work item page's own cards, as the page's host draws them. */
+    const line = (asks: FactoryAsk[], onAnswer: FactoryAskCardsProps['onAnswer'] = vi.fn(async () => {})) => show({
+      entry: { ...entryOf(idle, { agent_step: 'sign_off' }), asks }, agent: idle,
+      answers: <FactoryAskCards layout="rows" asks={asks} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />,
+    });
+    const end = () => region().querySelector<HTMLElement>('.factory-stage-row__line .factory-stage-row__end')!;
+
+    it('ends the line with Revise build, the picks and Start review, with no Details, and draws no row for it', async () => {
+      line([signOff(true)]);
+      await waitFor(() => expect(end()).not.toBeEmptyDOMElement());
+      expect(within(end()).getAllByRole('button').map(button => button.textContent))
+        .toEqual(['Revise build', 'Claude · Opus 5.5 · High', 'Start review⌘↵']);
+      expect(within(end()).getByRole('button', { name: 'Start review' })).toHaveClass('primary');
+      expect(within(end()).getByRole('group', { name: 'Sign-off Build is done: the fix and its test.' })).toHaveAttribute('data-factory-ask', 's1');
+      expect(stepsOf('Build').map(step => step.textContent)).toEqual(['Build plan', 'Code', 'Sign-off']);
+      expect(screen.queryByRole('button', { name: /^Details/ })).toBeNull();
+      expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
+      expect(region().querySelector('.factory-ask-row, .factory-stage-row__handoff')).toBeNull();
+    });
+
+    it('keeps the row under the line for a sign-off with no then, and no buttons at the line\'s end', () => {
+      line([signOff(false)]);
+      expect(end()).toBeNull();
+      const rows = within(region()).getByRole('region', { name: '1 waiting on you' });
+      expect(rows.closest('.factory-stage-row__handoff')).not.toBeNull();
+      expect(within(rows).getByRole('button', { name: /^Details/ })).toBeInTheDocument();
+      expect(within(rows).getByRole('button', { name: 'Sign off' })).toHaveClass('primary');
+      expect(screen.getByRole('button', { name: 'Sign-off needs you. Go to the sign-off.' })).toBeInTheDocument();
+    });
+
+    it("opens the sign-off's Details from the Sign-off step, whose primary keeps its name", async () => {
+      vi.mocked(focusAsk).mockClear();
+      line([signOff(true)]);
+      await waitFor(() => expect(end()).not.toBeEmptyDOMElement());
+      await userEvent.click(screen.getByRole('button', { name: 'Sign-off needs you. Open the sign-off’s details.' }));
+      const details = await screen.findByRole('dialog');
+      expect(within(details).getByRole('button', { name: 'Start review' })).toHaveClass('primary');
+      expect(details).toHaveTextContent('Build is done: the fix and its test.');
+      expect(focusAsk).not.toHaveBeenCalled();
+    });
+
+    it("opens Revise build's note under it from the line, and sends Build back with the note", async () => {
+      const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+      line([signOff(true)], onAnswer);
+      await waitFor(() => expect(end()).not.toBeEmptyDOMElement());
+      await userEvent.click(within(end()).getByRole('button', { name: 'Revise build' }));
+      const popover = await screen.findByRole('dialog', { name: 'Note for Build' });
+      const note = within(popover).getByRole('textbox', { name: 'Note for Build' });
+      await waitFor(() => expect(note).toHaveFocus());
+      expect(note).toHaveAttribute('placeholder', 'What should Build change?');
+      const send = within(popover).getByRole('button', { name: 'Revise build' });
+      expect(send).toBeDisabled();
+      expect(within(end()).getByRole('button', { name: 'Start review' })).toHaveClass('primary');
+      await userEvent.type(note, 'Cover the empty export.');
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Note for Build' })).toBeNull());
+      await userEvent.click(within(end()).getByRole('button', { name: 'Revise build' }));
+      const kept = await screen.findByRole('textbox', { name: 'Note for Build' });
+      expect(kept).toHaveValue('Cover the empty export.');
+      await userEvent.click(within(screen.getByRole('dialog', { name: 'Note for Build' })).getByRole('button', { name: 'Revise build' }));
+      expect(onAnswer).toHaveBeenCalledExactlyOnceWith('s1', { decision: 'send_back', opened_seq: 7, note: 'Cover the empty export.' });
     });
   });
 });

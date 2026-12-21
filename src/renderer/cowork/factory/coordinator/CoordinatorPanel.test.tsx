@@ -64,7 +64,9 @@ vi.mock('./coordinatorApi', async importActual => ({
 }));
 vi.mock('../inbox/useFactoryInbox', () => ({ useFactoryInbox: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn(), useFollowPart: vi.fn() }));
-vi.mock('../agent/agentPage', () => ({ openFactoryAgentPage: vi.fn(), openFactoryAgentTerminal: vi.fn() }));
+vi.mock('../agent/agentPage', async actual => ({
+  ...await actual<typeof import('../agent/agentPage')>(), openFactoryAgentPage: vi.fn(), openFactoryAgentTerminal: vi.fn(),
+}));
 vi.mock('../followFactoryEvents', () => ({ followFactoryEvents: vi.fn() }));
 vi.mock('../agent/useSessionEvents', () => ({ useSessionEvents: vi.fn() }));
 vi.mock('../queue/sendRecords', () => ({ listSendRecords: vi.fn() }));

@@ -15,7 +15,9 @@ vi.mock('../../../platform/host', async original => ({
   ...await original<typeof import('../../../platform/host')>(), factoryLaunch: host,
 }));
 vi.mock('../../code/api', () => ({ codingApi: { project: vi.fn(async () => ({ resources: [] })) }, projectResources: () => [] }));
-vi.mock('../agent/agentPage', () => ({ openFactoryAgentPage: vi.fn(), openFactoryAgentTerminal: vi.fn() }));
+vi.mock('../agent/agentPage', async actual => ({
+  ...await actual<typeof import('../agent/agentPage')>(), openFactoryAgentPage: vi.fn(), openFactoryAgentTerminal: vi.fn(),
+}));
 const note = { page_id: 'note-1', version: 2, markdown: 'Follow up with Build.', written_at: '2026-12-01T12:34:00Z',
   writer_name: 'coord-auth', writer_kind: 'session' as const, changed_since_stop: false };
 const replace: CoordinatorLifecycle = { ask_id: 'ask-1', session_id: 'old', kind: 'coordinator_replace', stage: 'offer',

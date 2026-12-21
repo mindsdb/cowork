@@ -125,6 +125,45 @@
     "notNow": "Ahora no",
     "signOff": "Dar el visto bueno",
     "sendBack": "Devolver",
+    "signOffTo": {
+      "start": {
+        "start_work": "Iniciar planificación",
+        "build": "Iniciar implementación",
+        "review": "Iniciar revisión",
+        "debug": "Iniciar depuración",
+        "answer": "Iniciar respuesta",
+        "pr_review": "Iniciar revisión de PR"
+      },
+      "draftPr": "Abrir PR en borrador",
+      "linearTicket": "Crear ticket",
+      "askForReviews": "Pedir revisiones",
+      "postReview": "Publicar revisión"
+    },
+    "signOffStarts": "Dar el visto bueno a {agent} e iniciar {next}",
+    "revise": {
+      "start_work": "Corregir planificación",
+      "build": "Corregir implementación",
+      "review": "Corregir revisión",
+      "debug": "Corregir depuración",
+      "answer": "Corregir respuesta",
+      "pr_review": "Corregir revisión de PR"
+    },
+    "reviseNote": "Nota para {agent}",
+    "revisePlaceholder": "¿Qué debe cambiar {agent}?",
+    "nextPicks": "Selección de {agent}: {picks}",
+    "nextPicksTitle": "Selección de {agent}",
+    "stopHere": {
+      "action": "Detener aquí",
+      "title": "¿Detener aquí?",
+      "skips": "{count, plural, one {{stages} no se ejecutará.} other {{stages} no se ejecutarán.}}",
+      "stage": "{agent}",
+      "closesPlan": "El elemento de trabajo se cierra y su página conserva el plan de {agent}.",
+      "closes": "El elemento de trabajo se cierra.",
+      "keepWorking": "Seguir trabajando",
+      "confirm": "Detener aquí",
+      "notClosed": "{agent} tiene el visto bueno, pero el elemento de trabajo no se cerró. Ciérralo desde su página.",
+      "dismiss": "Descartar"
+    },
     "note": "Nota para la siguiente ejecución",
     "rerun": "Volver a ejecutar",
     "worktreeUnavailable": "El árbol de trabajo de este agente no está disponible. Cuando esté listo, puedes volver a pulsar Iniciar."
@@ -2043,6 +2082,7 @@
       "not_now": "Ahora no",
       "sign_off": "Visto bueno dado",
       "send_back": "Devuelto",
+      "stop_here": "Detenido aquí",
       "plan_accepted": "Aprobado",
       "rerun": "Ejecutado de nuevo",
       "approve_review_edits": "Cambios aprobados",

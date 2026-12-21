@@ -23,6 +23,7 @@ interface Shot {
   board: string;
   scene: string;
   tab: Tab;
+  width?: number;
   height?: number;
   /* What the board has open or scrolled before the shot. */
   before?: (page: Page) => Promise<void>;
@@ -38,12 +39,39 @@ const SHOTS: Shot[] = [
   { board: 'WI-A6-Terminal', scene: 'wi-asks', tab: 'Terminal' },
   { board: 'WI-A6-Chat', scene: 'wi-asks', tab: 'Chat' },
   { board: 'WI-A4-Working', scene: 'wi-working', tab: 'Overview' },
-  { board: 'WI-A5-HandOff', scene: 'wi-handoff', tab: 'Overview' },
+  /* The hand-off boards: Plan's sign-off with Build's picks open from the
+     line's pill, Build's sign-off, and Plan's Revise note and Stop here
+     confirm. */
   {
-    board: 'WI-A5-HandOff-Long', scene: 'wi-handoff-long', tab: 'Overview',
-    /* The board opens the folded done steps, where the line folds them. */
+    board: 'WI-A5-HandOff', scene: 'wi-handoff', tab: 'Overview',
+    before: async page => {
+      await page.getByRole('button', { name: /’s picks: / }).click();
+      await expect(page.getByRole('dialog', { name: 'Build’s picks' })).toBeVisible();
+    },
+  },
+  /* Build's three steps fit the board's line, so nothing folds there: the
+     board's seven need skill steps (ENG-5796). The fold opens in the
+     narrower shot after it, where Build's done steps fold. */
+  { board: 'WI-A5-HandOff-Long', scene: 'wi-handoff-long', tab: 'Overview' },
+  {
+    board: 'WI-A5-HandOff-Long-Fold', scene: 'wi-handoff-long', tab: 'Overview', width: 1200,
     before: async page => {
       await page.getByRole('button', { name: /steps done$/ }).click();
+      await expect(page.getByRole('dialog', { name: 'Build’s steps' })).toBeVisible();
+    },
+  },
+  {
+    board: 'WI-Pick-A-Revise-eng5777', scene: 'wi-handoff', tab: 'Overview',
+    before: async page => {
+      await page.getByRole('region', { name: 'Stage', exact: true }).getByRole('button', { name: 'Revise plan' }).click();
+      await expect(page.getByRole('dialog', { name: 'Note for Plan' })).toBeVisible();
+    },
+  },
+  {
+    board: 'WI-Pick-A-StopHere-eng5777', scene: 'wi-handoff', tab: 'Overview',
+    before: async page => {
+      await page.getByRole('region', { name: 'Stage', exact: true }).getByRole('button', { name: 'Stop here' }).click();
+      await expect(page.getByRole('dialog', { name: 'Stop here?' })).toBeVisible();
     },
   },
   { board: 'WI-A2-Stopped', scene: 'wi-stopped', tab: 'Overview' },
@@ -79,7 +107,7 @@ test.beforeAll(async ({ browser }, testInfo) => {
 
 for (const shot of SHOTS) {
   test(shot.board, async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: shot.height ?? 960 });
+    await page.setViewportSize({ width: shot.width ?? 1440, height: shot.height ?? 960 });
     await page.clock.setFixedTime(BOARD_TIME);
     await page.goto('/?scene=' + shot.scene);
     await expect(page.locator('.factory-stage-row')).toBeVisible({ timeout: 20_000 });

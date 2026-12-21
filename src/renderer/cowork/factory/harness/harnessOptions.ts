@@ -54,6 +54,12 @@ const families = {
   claudeOwn: 'claude', claudeMindsHub: 'claude', codexMindsHub: 'codex', codexOwn: 'codex', anton: 'anton',
 } as const;
 
+/** The `harnessMenu` entry that names a harness without its path: "Claude",
+ * "Codex" or "Anton". */
+export function harnessFamilyEntry(harness: StartHarness): typeof families[StartPath] {
+  return families[startPath(harness)];
+}
+
 /** A shared source of labels for the composer and other controls that edit a pick. */
 export function harnessOptions<Path extends HarnessPath>({ paths: built, terminalTabs }: HarnessAvailability<Path>) {
   const visible = paths.filter((path): path is Path => {

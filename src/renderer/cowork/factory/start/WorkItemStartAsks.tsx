@@ -168,7 +168,7 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
       onAnswer={answerAndRefresh} agentName={agentName} agentRow={agentRow}
       workItemTitle={() => workItemTitle} workItemMode={() => workItemMode} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
       onOpenPage={onOpenPage} onOutcome={outcome} recoveries={recoveries} models={models} modelMeta={modelMeta}
-      extraRows={extraRows} />
+      extraRows={extraRows} stopHereFailures={{ work_item_id: workItemId }} />
     {frame && saved}
   </>;
 }

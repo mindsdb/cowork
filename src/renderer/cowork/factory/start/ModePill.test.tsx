@@ -167,7 +167,7 @@ describe('the Mode pill', () => {
     /* The fill is --ghost-hover, a color-mix() happy-dom can't compute. The open rule outranks the pill's own transparent fill. */
     const open = declarations(':is(.factory-start__context, .factory-start__foot) [role="combobox"][data-popup-open]');
     expect(open.get('background')).toBe('var(--ghost-hover)');
-    expect(declarations(':is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) [role="combobox"]').get('background'))
+    expect(declarations(':is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks, .factory-ask__next-picks-popup) [role="combobox"]').get('background'))
       .toBe('transparent');
   });
 

@@ -859,7 +859,8 @@
     "doneSteps": "{count, plural, one {# step} other {# steps}}",
     "doneStepsLabel": "{count, plural, one {# step done} other {# steps done}}",
     "openAsk": "{step} needs you. Open the answers.",
-    "openSignOff": "{step} needs you. Go to the sign-off."
+    "openSignOff": "{step} needs you. Go to the sign-off.",
+    "openSignOffDetails": "{step} needs you. Open the sign-off’s details."
   },
   "session": {
     "label": "{agent}’s session"

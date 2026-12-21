@@ -47,7 +47,7 @@
 import { useMemo, useState } from 'react';
 import { useCloseOnFrameFocus } from './useCloseOnFrameFocus';
 import { Combobox as BaseCombobox } from '@base-ui/react/combobox';
-import { ChevronsUpDown, Check, Info, Search } from 'lucide-react';
+import { ChevronDown, ChevronsUpDown, Check, Info, Search } from 'lucide-react';
 import { Icon } from './Icon';
 import { cn } from '../../lib/cn';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
@@ -57,6 +57,7 @@ import { Tooltip } from './Tooltip';
 import { PickerMenuHeading, triggerVariants } from './Select.jsx';
 
 const CARET_UP_DOWN = <Icon of={ChevronsUpDown} size={12} />;
+const CARET_DOWN = <Icon of={ChevronDown} size={12} />;
 
 const CHECK = <Icon of={Check} size={12} />;
 
@@ -83,6 +84,9 @@ export function Combobox({
   menuLabel,
   emptyText: emptyTextProp,
   variant = 'field',
+  // The trigger's caret: `updown` for a picker, `down` where the trigger
+  // sits among menu pills that draw one down chevron.
+  caret = 'updown',
   size = 'md',
   disabled = false,
   loading = false,
@@ -179,7 +183,7 @@ export function Combobox({
           )}
         </span>
         <span className="inline-flex shrink-0 text-ink-3">
-          {loading ? <Spinner style={{ color: 'currentColor' }} /> : CARET_UP_DOWN}
+          {loading ? <Spinner style={{ color: 'currentColor' }} /> : caret === 'down' ? CARET_DOWN : CARET_UP_DOWN}
         </span>
       </BaseCombobox.Trigger>
       <BaseCombobox.Portal>

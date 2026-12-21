@@ -13,9 +13,22 @@ import { PriorityMark } from '../inbox/PriorityMark';
    Bulk lifecycle commands receive the whole selection so they can confirm and undo it once. */
 type PageAction = 'rename' | 'priority' | 'due';
 
+/* An ask whose own confirm already asked to close its work item, such as a
+   sign-off's Stop here, and the sessions of the stage that asked it: the
+   asking agent and its earlier attempts, which a Revise leaves open. Close's
+   checks show for anything else they find, and pass over this ask and those
+   sessions alone (WorkItemLifecycleHost). */
+export interface ConfirmedAsk {
+  ask_id: string;
+  session_ids: readonly string[];
+}
+
 export interface LifecycleActions {
   inspect: (id: string) => void;
-  close: (ids: readonly string[], handoff?: CloseHandoff) => void;
+  /* Answers whether the close began. It doesn't while another Close dialog
+     is open, while the Inbox's stream isn't live, while another lifecycle
+     request runs, and for a work item Close can't move. */
+  close: (ids: readonly string[], handoff?: CloseHandoff, confirmed?: ConfirmedAsk) => boolean;
   drop: (ids: readonly string[]) => void;
   reopen: (id: string) => void;
   /* A Draft to-do's Mark done, which moves it to Done with no checks. */

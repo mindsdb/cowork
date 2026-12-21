@@ -859,7 +859,8 @@
     "doneSteps": "{count, plural, other {# 个步骤}}",
     "doneStepsLabel": "{count, plural, other {已完成 # 个步骤}}",
     "openAsk": "{step} 需要你处理。打开回答。",
-    "openSignOff": "{step} 需要你处理。前往签核。"
+    "openSignOff": "{step} 需要你处理。前往签核。",
+    "openSignOffDetails": "{step} 需要你处理。打开签核详情。"
   },
   "session": {
     "label": "{agent} 的会话"
