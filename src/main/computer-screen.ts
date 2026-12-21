@@ -28,6 +28,8 @@ export interface HelperWindow {
   y: number;
   width: number;
   height: number;
+  /** v1.10 on a PC: the window's handle, as `window` takes it. */
+  id?: number;
 }
 
 /** A regular app that runs, wherever its windows are (contract v1.7 `windows.running`). */
@@ -93,20 +95,27 @@ export function desktopLabel(desktop: HelperDesktop, read: HelperWindows): strin
   return `${app || 'An app'}, full screen${on}`;
 }
 
-export const MAX_DESKTOP_WINDOWS = 6;
+// ENG-5836 E4: 6 left out windows on a busy desktop (recall 0.85); 10 names them at a few hundred bytes more.
+export const MAX_DESKTOP_WINDOWS = 10;
+export const MINIMIZED_LABEL = 'Minimized';
 
-/** Each desktop with its windows (app and title), the current one marked; [] with one desktop or none. */
+/**
+ * Each desktop with its windows (app and title), the current one marked, then the minimized windows
+ * (on no desktop) as one more entry when there are any; [] with one desktop or none.
+ */
 export function desktopsSummary(read: HelperWindows | null | undefined): { desktop: string; current: boolean; windows: { app: string; title: string }[] }[] {
   const list = read?.desktops?.list ?? [];
   if (!read || list.length < 2) return [];
-  return list.map((d) => {
+  const named = (on: (w: HelperAnyWindow) => boolean) => {
     const seen = new Set<string>();
-    const windows = (read.everywhere ?? []).filter((w) => w.desktop === d.number && !w.own && w.app)
+    return (read.everywhere ?? []).filter((w) => on(w) && !w.own && w.app)
       .map((w) => ({ app: w.app, title: w.title.slice(0, 120) }))
       .filter((w) => !seen.has(`${w.app}\n${w.title}`) && seen.add(`${w.app}\n${w.title}`))
       .slice(0, MAX_DESKTOP_WINDOWS);
-    return { desktop: desktopLabel(d, read), current: d.number === read.desktops?.current, windows };
-  });
+  };
+  const desktops = list.map((d) => ({ desktop: desktopLabel(d, read), current: d.number === read.desktops?.current, windows: named((w) => w.desktop === d.number) }));
+  const minimized = named((w) => w.desktop === null);
+  return minimized.length ? [...desktops, { desktop: MINIMIZED_LABEL, current: false, windows: minimized }] : desktops;
 }
 
 /** A desktop asked for: "Desktop N" on the current display, the next or previous one, "my other desktop", one by its `number` (`to`), or by its Space id (`space`: the way back). */
@@ -131,7 +140,7 @@ export function desktopTarget(read: HelperWindows | null | undefined, ask: Deskt
 // Words that say nothing about which window: the request's verbs and fillers.
 const NOT_TITLE_WORDS = new Set(['the', 'my', 'a', 'an', 'to', 'in', 'on', 'of', 'and', 'or', 'me', 'it', 'is', 'what', 'which', 'that', 'this',
   'read', 'look', 'check', 'tell', 'show', 'open', 'go', 'switch', 'bring', 'up', 'window', 'app', 'desktop', 'desktops', 'space', 'screen',
-  'other', 'another', 'there', 'where', 'we', 'were', 'was', 'working', 'work', 'say', 'says', 'from', 'with', 'for', 'at', 'last', 'see']);
+  'other', 'another', 'there', 'where', 'we', 'were', 'was', 'working', 'work', 'say', 'says', 'from', 'with', 'for', 'at', 'last', 'see', 'i', 's']);
 const OTHER_DESKTOP = /\b(?:other|another|second|next|previous|different)\s+(?:desktop|space|screen)\b|\bdesktop\s+(?:\d|one|two|three|four|five)\b/i;
 
 /**
@@ -139,20 +148,24 @@ const OTHER_DESKTOP = /\b(?:other|another|second|next|previous|different)\s+(?:d
  * retest: Terminal read the stray window on this desktop, not theirs on
  * another): the title sharing the most words with the request, then one on
  * another desktop when it says so ("my other desktop", "desktop 2"), then
- * where the person was last (`recent`, a title), then the app's front one.
- * Null when the app has no window anywhere.
+ * where the person was last (`recent`, a title, and `recentDesktop`, its desktop's number, which tells
+ * same-titled windows apart), then the app's front one. A title the words name whole beats one they
+ * name only part of ("fixture list" is "Fixture list", not "Fixture list 2"), and a one-letter word
+ * counts ("harness-b"). Null when the app has no window anywhere.
  */
-export function pickWindow(windows: HelperAnyWindow[], { words = '', recent = '', current = null as number | null, desktop = null as number | null } = {}): HelperAnyWindow | null {
+export function pickWindow(windows: HelperAnyWindow[], { words = '', recent = '', recentDesktop = null as number | null, current = null as number | null, desktop = null as number | null } = {}): HelperAnyWindow | null {
   const mine = windows.filter((w) => !w.own);
   if (!mine.length) return null;
-  const said = new Set(String(words).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !NOT_TITLE_WORDS.has(w)));
+  const said = new Set(String(words).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !NOT_TITLE_WORDS.has(w)));
   const elsewhere = OTHER_DESKTOP.test(words);
   const score = (w: HelperAnyWindow) => {
-    const title = String(w.title).toLowerCase().split(/[^\p{L}\p{N}]+/u);
-    let points = title.filter((t) => said.has(t)).length * 3;
+    const title = String(w.title).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const named = title.filter((t) => said.has(t)).length;
+    let points = named * 3;
+    if (named && named === title.length) points += 2;
     if (desktop !== null && w.desktop === desktop) points += 6;
     else if (elsewhere && w.desktop !== null && w.desktop !== current) points += 4;
-    if (recent && w.title === recent) points += 2;
+    if (recent && w.title === recent) points += recentDesktop !== null && w.desktop === recentDesktop ? 3 : 2;
     if (w.desktop === null) points -= 1;
     return points;
   };

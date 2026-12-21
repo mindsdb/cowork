@@ -254,6 +254,21 @@ describe('createComputerNav: act_body', () => {
     expect(nav.confirmSpoken()).toEqual({ ok: false });
   });
 
+  // ENG-5836: with v2 on, the step goes to v2's runtime (each command checked first) and the stop kills it.
+  it('with v2 on, runs the step through v2, hands it each read table, and stops it on the person\'s stop', async () => {
+    const v2 = { act: vi.fn(async () => ({ results: [{ ok: true }] })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { deps, ops } = navDeps({ v2 });
+    const nav = createComputerNav(deps);
+    await nav.observe('zoom.us');
+    expect(v2.noteElements).toHaveBeenCalledWith(expect.objectContaining({ table_id: 't9' }));
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true, label: 'Meet' });
+    expect(v2.act).toHaveBeenCalledWith(expect.objectContaining({ table_id: 't9', commands: [{ op: 'el_press', n: 2 }] }));
+    expect(ops.act).not.toHaveBeenCalled();
+    expect(nav.stopActions()).toEqual({ ok: true });
+    expect(v2.kill).toHaveBeenCalled();
+    expect(createComputerNav(navDeps().deps).stopActions()).toEqual({ ok: true });
+  });
+
   it('by default presses "Meet" with no question, asks before "Move to Trash", and with deleting off presses it too', async () => {
     let ask = { delete: true, buy: false, send: false };
     const { deps, ops } = navDeps({ askBefore: () => ask });
@@ -427,6 +442,47 @@ describe('registerComputerNav', () => {
     );
     return { call: (frame: unknown, ...args: unknown[]) => handler!({ senderFrame: frame }, ...args), mainFrame, nav };
   }
+
+  it('passes the v1.10 steps through checked, and refuses a bad one', async () => {
+    const { call, mainFrame, nav } = setup();
+    Object.assign(nav, { windowStep: vi.fn(async () => ({ ok: true })), menuPath: vi.fn(async () => ({ ok: true })), tabTo: vi.fn(async () => ({ ok: true })), selectOption: vi.fn(async () => ({ ok: true })), stopActions: vi.fn(() => ({ ok: true })) });
+    const n = nav as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    await call(mainFrame, 'window_step', { name: 'TextEdit', op: 'move', x: 10, y: 'no', width: 1e9 });
+    expect(n.windowStep).toHaveBeenCalledWith('TextEdit', '', { op: 'move', x: 10 });
+    expect(await call(mainFrame, 'window_step', { op: 'explode' })).toEqual({ error: "That step wasn't one I can take." });
+    await call(mainFrame, 'menu_path', { name: 'TextEdit', path: ['Format', 3, 'Bold'] });
+    expect(n.menuPath).toHaveBeenCalledWith('TextEdit', ['Format', 'Bold']);
+    await call(mainFrame, 'tab_to', { app: 'Google Chrome', title: 'News' });
+    expect(n.tabTo).toHaveBeenCalledWith('Google Chrome', 'News');
+    expect(await call(mainFrame, 'select_option', { n: 'x' })).toEqual({ error: "That step wasn't one I can take." });
+    await call(mainFrame, 'select_option', { n: 6, option: 'Team' });
+    expect(n.selectOption).toHaveBeenCalledWith(6, 'Team');
+    await call(mainFrame, 'stop_actions', {});
+    expect(n.stopActions).toHaveBeenCalled();
+  });
+
+  it("serves the voice feed from the call's store, and nothing without one", async () => {
+    const { call, mainFrame, nav } = setup();
+    expect(await call(mainFrame, 'feed', {})).toEqual({ groups: [], cards: [] });
+    const { createVoiceStore } = await import('./voice-store');
+    const store = createVoiceStore({ now: () => Date.now() });
+    store.write({ kind: 'goal', by: 'conversation', goal_id: 'g1', text: 'fill the form' });
+    store.write({ kind: 'result', by: 'executor', goal_id: 'g1', result: { status: 'done' } });
+    Object.assign(nav, { store });
+    expect(await call(mainFrame, 'feed', {})).toMatchObject({ groups: [{ project: 'Unsorted', cards: [{ id: 'card-g1', folded: false }] }], cards: [{ status: 'done', text: 'fill the form' }] });
+    expect(await call(mainFrame, 'store_recent', { n: 1 })).toMatchObject({ events: [{ kind: 'result' }] });
+  });
+
+  it('shows a floating widget from a card (Phase 7), checked, and nothing without the canvas', async () => {
+    const { call, mainFrame, nav } = setup();
+    const card = { card_id: 'c1', goal_id: 'g1', kind: 'summary', title: 'Summary', width: 9999, artifact: { path: '/w/s.html', mtime: 2, evil: 1 } };
+    expect(await call(mainFrame, 'widget_show', { card })).toEqual({ ok: false });
+    const show = vi.fn(() => 7);
+    Object.assign(nav, { canvas: { show } });
+    expect(await call(mainFrame, 'widget_show', { card: { title: 'x', artifact: {} } })).toEqual({ ok: false });
+    expect(await call(mainFrame, 'widget_show', { card })).toEqual({ ok: true, id: 7 });
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ card_id: 'c1', kind: 'summary', width: 1600, height: 360, artifact: { path: '/w/s.html', mtime: 2 } }));
+  });
 
   it('hands a dev text row to the text log', async () => {
     const { call, mainFrame, nav } = setup();
@@ -1028,10 +1084,224 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     return { nav: createComputerNav(deps), focus, ...d, ops };
   }
 
+  // ENG-5836, contract v1.10.
+  it("changes the window the words name, by its number, and says when the helper can't", async () => {
+    const { nav, ops } = setup();
+    const windowStep = vi.fn(async (input: { op: string }) => ({ ok: true, op: input.op }));
+    Object.assign(ops, { windowStep });
+    expect(await nav.windowStep('Terminal', 'the build terminal', { op: 'tile', side: 'left' })).toEqual({ ok: true, app: 'Terminal', window: 'build — zsh', op: 'tile' });
+    expect(windowStep).toHaveBeenCalledWith({ op: 'tile', side: 'left', id: 102, title: 'build — zsh' });
+    windowStep.mockRejectedValueOnce(new ComputerError('bad_command', 'unknown method window'));
+    expect(await nav.windowStep('Terminal', '', { op: 'move', x: 1, y: 2 })).toEqual({ error: 'This version of the helper cannot do that yet.' });
+    windowStep.mockResolvedValueOnce({ ok: false, error: 'not_settable' } as never);
+    expect(await nav.windowStep('Terminal', '', { op: 'resize' })).toMatchObject({ error: expect.stringContaining("doesn't let") });
+    expect(await nav.windowStep('Nope App', '', { op: 'move' })).toHaveProperty('error');
+  });
+
+  it('the fast path (v2 only): a short command runs now; anything else, or v2 off, is not handled', async () => {
+    const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { nav, ops } = setup(1, { v2 });
+    Object.assign(ops, { windowStep: vi.fn(async (input: { op: string }) => ({ ok: true, op: input.op })) });
+    expect(nav.v2On()).toBe(true);
+    expect(await nav.fastStep('write an email to Ana')).toEqual({ handled: false });
+    expect(await nav.fastStep('press enter')).toEqual({ handled: true, ok: true, kind: 'key.press', line: 'Done.' });
+    expect(v2.act).toHaveBeenLastCalledWith({ commands: [{ op: 'press', keys: ['return'] }] });
+    expect(await nav.fastStep('scroll down')).toMatchObject({ handled: true, ok: true, line: 'Scrolled down.' });
+    expect(v2.act.mock.calls.at(-1)?.[0]).toMatchObject({ commands: [{ op: 'scroll', dy: -5, x: expect.any(Number), y: expect.any(Number) }] });
+    expect(await nav.fastStep('minimize this')).toMatchObject({ handled: true, ok: true, line: 'Minimized it.' });
+    // Teach: nothing shown yet, nothing to repeat.
+    expect(await nav.fastStep('same for the next two')).toEqual({ handled: true, error: "I didn't see what to repeat. Show me once first." });
+    v2.act.mockResolvedValueOnce({ results: [{ ok: false, error: 'stale_target' }] } as never);
+    expect(await nav.fastStep('new tab')).toEqual({ handled: true, error: 'The window changed before I could act.' });
+    const off = setup();
+    expect(off.nav.v2On()).toBe(false);
+    expect(await off.nav.fastStep('press enter')).toEqual({ handled: false });
+  });
+
+  it("a plan never presses a window's title-bar buttons (zoom made a live window full screen)", async () => {
+    const { isWindowButton } = await import('./computer-nav');
+    const { nav, ops } = setup(1);
+    const items = [
+      { n: 1, role: 'window_button', name: 'zoom button', x: 1, y: 1 },
+      { n: 2, role: 'button', name: 'full screen button', x: 2, y: 1 },
+      { n: 3, role: 'button', name: 'Close', x: 3, y: 1 },
+    ];
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'TextEdit', items } } as never);
+    await nav.planGiven('TextEdit');
+    for (const n of [1, 2]) {
+      ops.act.mockClear();
+      const out = await nav.runActions([{ id: 'p', lane: 'fg', kind: 'element.press', target: { element_id: n } }, { id: 'q', lane: 'fg', kind: 'key.press', args: { combo: 'return' } }], 'g');
+      expect(out).toEqual({ results: [{ id: 'p', status: 'failed', error: 'refused: a window title-bar button; use window.maximize, window.minimize or window.close' }] });
+      expect(ops.act).not.toHaveBeenCalled();
+    }
+    // A page's own "Close" button is not a window's.
+    expect(isWindowButton(items[2])).toBe(false);
+    expect((await nav.runActions([{ id: 'c', lane: 'fg', kind: 'element.press', target: { element_id: 3 } }], 'g')).results).toEqual([{ id: 'c', status: 'done' }]);
+  });
+
+  it("P3: gives the planner its view, runs its actions in order through actBody and main's tools, and records them", async () => {
+    const { createVoiceStore } = await import('./voice-store');
+    const store = createVoiceStore({ now: () => 1 });
+    const { nav, ops } = setup(1, { store });
+    Object.assign(ops, { windowStep: vi.fn(async (input: { op: string }) => ({ ok: true, op: input.op })) });
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal' } } as never);
+    const view = await nav.planGiven('Terminal') as { given: { stage: { table_id: string; app: string }; windows: unknown[] } };
+    expect(view.given.stage).toMatchObject({ app: 'Terminal', table_id: 't9' });
+    expect(view.given.windows.length).toBeGreaterThan(0);
+    const out = await nav.runActions([
+      { id: 'a1', lane: 'fg', kind: 'window.tile', target: { app: 'Terminal' }, args: { side: 'left' } },
+      { id: 'a2', lane: 'fg', kind: 'key.press', args: { combo: 'return' } },
+      { id: 'a3', lane: 'fg', kind: 'desktop.move_window' },
+      { id: 'a4', lane: 'fg', kind: 'key.press', args: { combo: 'return' } },
+    ], 'g1');
+    expect(out).toEqual({ results: [{ id: 'a1', status: 'done' }, { id: 'a2', status: 'done' }, { id: 'a3', status: 'failed', error: "I can't do desktop.move_window yet." }] });
+    expect(ops.act).toHaveBeenCalledWith(expect.objectContaining({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] }));
+    expect(store.recent(20, ['result'])).toHaveLength(3);
+    // Teach: a field the person filled while showing it is skipped; one named by its label is found.
+    store.write({ kind: 'demonstration', by: 'executor', steps: [{ t: 0, kind: 'click', element: { role: 'textfield', label: 'Name' } }] });
+    const items = [{ n: 1, role: 'textfield', name: 'Name', value: 'Dana', x: 1, y: 1 }, { n: 2, role: 'textfield', name: 'Company', value: '', x: 1, y: 2 }];
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal', items } } as never);
+    await nav.planGiven('Terminal');
+    const filled = await nav.runActions([
+      { id: 'c1', lane: 'fg', kind: 'element.set', target: { element_id: 1 }, args: { text: 'X' } },
+      { id: 'c2', lane: 'fg', kind: 'element.focus', target: { label: 'company' } },
+    ]);
+    expect(filled.results).toEqual([{ id: 'c1', status: 'skipped', error: 'the person filled that one' }, { id: 'c2', status: 'done' }]);
+    expect(ops.act).toHaveBeenLastCalledWith(expect.objectContaining({ commands: [{ op: 'el_focus', n: 2 }] }));
+    // A PC: Windows key names.
+    const pc = setup(1, { store, platform: 'win32' });
+    pc.ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal' } } as never);
+    await pc.nav.planGiven('Terminal');
+    await pc.nav.runActions([{ id: 'b1', lane: 'fg', kind: 'key.shortcut', args: { name: 'select_all' } }]);
+    expect(pc.ops.act).toHaveBeenCalledWith(expect.objectContaining({ commands: [{ op: 'press', keys: ['ctrl', 'a'] }] }));
+  });
+
+  it("Phase 7: voice reaches Cowork's floating widgets: rearranging, clearing, and window actions by their number", async () => {
+    const { fakeCanvas } = await import('../../tests/voice-computer/lib/widgets-spec');
+    const { canvas, made } = fakeCanvas();
+    const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { nav, ops } = setup(1, { v2, canvas });
+    const art = (title: string) => ({ goal_id: 'g1', title, width: 480, height: 320, t: 1, artifact: { path: `/w/${title}.html` } });
+    const a = canvas.show({ ...art('Summary'), card_id: 'c1', kind: 'summary' })!;
+    const b = canvas.show({ ...art('People'), card_id: 'c2', kind: 'diagram' })!;
+    expect(await nav.fastStep('put them side by side')).toMatchObject({ handled: true, ok: true, kind: 'window.tile' });
+    expect(made[0].bounds.x).toBeLessThan(made[1].bounds.x);
+    expect(await nav.fastStep('make the diagram bigger')).toMatchObject({ handled: true, ok: true });
+    const out = await nav.runActions([{ id: 'w1', lane: 'fg', kind: 'window.close', target: { window_id: a } }], 'g1');
+    expect(out).toEqual({ results: [{ id: 'w1', status: 'done' }] });
+    expect(made[0].destroyed).toBe(true);
+    expect(ops.act).not.toHaveBeenCalled();
+    expect(v2.act).not.toHaveBeenCalled();
+    expect(await nav.fastStep('clear the widgets')).toEqual({ handled: true, ok: true, kind: 'widgets.clear', line: 'Cleared the widgets. They stay in the feed.' });
+    expect(canvas.ids().has(b)).toBe(false);
+    // No widgets: the words go on to the usual fast path.
+    expect(await nav.fastStep('clear the widgets')).toEqual({ handled: false });
+  });
+
+  it('a spoken stop ends a runActions under way at its next action, on every lane, and the next one runs again', async () => {
+    const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { nav, ops } = setup(1, { v2 });
+    let stopNow = true;
+    const windowStep = vi.fn(async (input: { op: string }) => { if (stopNow) { stopNow = false; nav.stopActions(); } return { ok: true, op: input.op }; });
+    Object.assign(ops, { windowStep });
+    const out = await nav.runActions([
+      { id: 'a1', lane: 'fg', kind: 'window.tile', target: { app: 'Terminal' }, args: { side: 'left' } },
+      { id: 'a2', lane: 'fg', kind: 'window.tile', target: { app: 'Terminal' }, args: { side: 'right' } },
+    ], 'g1');
+    expect(out).toEqual({ results: [{ id: 'a1', status: 'done' }], stopped: true });
+    expect(v2.kill).toHaveBeenCalledWith('stop');
+    expect(windowStep).toHaveBeenCalledTimes(1);
+    expect(await nav.runActions([{ id: 'b1', lane: 'fg', kind: 'window.tile', target: { app: 'Terminal' }, args: { side: 'left' } }])).toEqual({ results: [{ id: 'b1', status: 'done' }] });
+  });
+
+  it('v1.12: makes a desktop and records it; removes only a desktop it made, never the person\'s', async () => {
+    const { createDesktopRegistry } = await import('./voice-desktops');
+    let file = '';
+    const desktops = createDesktopRegistry({ now: () => 1, read: () => file, write: (t) => { file = t; } });
+    const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { nav, ops } = setup(1, { v2, desktops });
+    const desktop = vi.fn(async (input: { op: string; space?: number }) => (input.op === 'create' ? { ok: true, space: 6871, via: 'mission_control' } : { ok: true, space: input.space }));
+    Object.assign(ops, { desktop });
+    expect(await nav.fastStep('make a new desktop')).toMatchObject({ handled: true, ok: true, line: 'A new desktop is ready.' });
+    expect(desktops.owns(6871)).toBe(true);
+    // The person's desktop 12: refused before the helper is asked.
+    expect(await nav.removeDesktop(12)).toEqual({ error: 'I only remove a desktop I made.' });
+    expect(desktop).not.toHaveBeenCalledWith(expect.objectContaining({ op: 'remove', space: 12 }));
+    const out = await nav.runActions([{ id: 'd1', lane: 'fg', kind: 'desktop.remove', args: {} }], 'g1');
+    expect(out).toEqual({ results: [{ id: 'd1', status: 'done' }] });
+    expect(desktop).toHaveBeenLastCalledWith({ op: 'remove', space: 6871 });
+    expect(desktops.owns(6871)).toBe(false);
+    desktop.mockResolvedValueOnce({ ok: false, error: 'not_created' } as never);
+    expect(await nav.makeDesktop()).toEqual({ error: "I couldn't make a new desktop." });
+    // A PC: no id; removed only right after Cowork made it.
+    const pc = setup(1, { v2, desktops, platform: 'win32' });
+    const pcDesk = vi.fn(async (input: { op: string }) => (input.op === 'create' ? { ok: true, space: null, via: 'keys' } : { ok: true }));
+    Object.assign(pc.ops, { desktop: pcDesk });
+    expect(await pc.nav.removeDesktop()).toEqual({ error: 'I only remove a desktop I made.' });
+    expect(await pc.nav.makeDesktop('q1')).toEqual({ ok: true, space: null });
+    expect(await pc.nav.removeDesktop()).toEqual({ ok: true });
+    expect(pcDesk).toHaveBeenLastCalledWith({ op: 'remove', current: true });
+  });
+
+  it('on a PC (no desktops), a window step finds the window by the handle `windows` lists (v1.10)', async () => {
+    const { nav, ops } = setup();
+    const pcWindows = { frontmost: { app: 'Terminal', pid: 7, own: false }, pointer: null, windows: [{ id: 4242, pid: 7, app: 'Terminal', title: 'build — zsh', own: false, x: 0, y: 0, width: 800, height: 600 }], running: [{ app: 'Terminal', bundle: 'com.apple.Terminal', pid: 7 }] };
+    ops.windows.mockResolvedValue(pcWindows as never);
+    Object.assign(ops, { windowStep: vi.fn(async () => ({ ok: true, op: 'tile' })) });
+    expect(await nav.windowStep('Terminal', 'tile terminal left', { op: 'tile', side: 'left' })).toMatchObject({ ok: true, app: 'Terminal' });
+    expect((ops as unknown as { windowStep: ReturnType<typeof vi.fn> }).windowStep).toHaveBeenCalledWith(expect.objectContaining({ id: 4242, op: 'tile', side: 'left' }));
+  });
+
+  it('Phase 6: background work that needs the screen waits for the person to be idle, then asks (or goes, if allowed)', async () => {
+    let idle = 0;
+    const { nav, ops } = setup(1, { idleMs: () => idle });
+    expect(nav.backgroundRoute('summarize my inbox in the background')).toEqual({ background: true, connector: true, consented: false });
+    expect(nav.backgroundRoute('open the invoice email when you can')).toMatchObject({ background: true, connector: false, consented: true });
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal' } } as never);
+    await nav.planGiven('Terminal');
+    idle = 5000;
+    const press = [{ id: 'p1', lane: 'fg' as const, kind: 'key.press', args: { combo: 'return' } }];
+    expect(await nav.runActions(press, 'g', { background: true })).toEqual({ results: [], ask: 'That needs your screen for a moment. Shall I take it now?' });
+    expect(ops.act).not.toHaveBeenCalled();
+    expect(await nav.runActions(press, 'g', { background: true, consented: true })).toMatchObject({ results: [{ id: 'p1', status: 'done' }] });
+    // A field set by Accessibility alone never waits: it doesn't take the screen.
+    idle = 0;
+    const set = await nav.runActions([{ id: 's1', lane: 'fg', kind: 'element.set', target: { element_id: 1 }, args: { text: 'Lighthouse', background: true } }], 'g', { background: true });
+    expect(set).not.toHaveProperty('waiting');
+    // Busy the whole time, then stopped: it gives up untouched.
+    const busy = nav.runActions(press, 'g', { background: true, consented: true });
+    nav.stopActions();
+    expect(await busy).toEqual({ results: [], waiting: true });
+  });
+
+  it('presses a menu item by its path, in the app brought to the front', async () => {
+    const { nav, ops } = setup();
+    const menu = vi.fn(async (input: { path: string[] }) => (input.path[0] === 'Format' ? { ok: true, path: input.path } : { ok: false, error: 'element_missing' }));
+    Object.assign(ops, { menu });
+    expect(await nav.menuPath('Terminal', ['Format', ' Font ', 'Bold'])).toEqual({ ok: true, path: ['Format', 'Font', 'Bold'] });
+    expect(await nav.menuPath('', ['View', 'Nope'])).toEqual({ error: "There's no View > Nope menu item." });
+    menu.mockResolvedValueOnce({ ok: false, error: 'element_disabled' } as never);
+    expect(await nav.menuPath('', ['Edit', 'Undo'])).toEqual({ error: 'Undo is greyed out right now.' });
+    expect(await nav.menuPath('', [' '])).toEqual({ error: 'Which menu item?' });
+  });
+
+  it('shows a browser tab by its title', async () => {
+    let active = 1;
+    const tabs = {
+      handles: () => true, allowed: () => true,
+      list: vi.fn(async () => ({ app: 'Google Chrome', tabs: [1, 2].map((tab) => ({ window: 1, tab, title: tab === 1 ? 'Signup form' : 'News today', url: '', active: tab === active })) })),
+      switchTo: vi.fn(async (_a: string, _w: number, tab: number) => { active = tab; return { ok: true as const }; }),
+    };
+    const { nav } = setup(1, { tabs: tabs as never });
+    expect(await nav.tabTo('Google Chrome', 'news')).toEqual({ ok: true, tab: 'News today' });
+    expect(await nav.tabTo('Google Chrome', 'News today')).toEqual({ ok: true, tab: 'News today' });
+    expect(await nav.tabTo('Google Chrome', 'mail')).toEqual({ error: "There's no mail tab in Google Chrome." });
+  });
+
   it('tells the operator what is on every desktop', async () => {
     const { nav, ops } = setup();
     ops.observe.mockResolvedValue({ elements: { app: 'Terminal', items: [] } } as never);
-    expect((await nav.screen()).screen?.desktops?.map((d) => d.desktop)).toEqual(['Desktop 1', 'Desktop 2', 'Google Chrome, full screen']);
+    expect((await nav.screen()).screen?.desktops?.map((d) => d.desktop)).toEqual(['Desktop 1', 'Desktop 2', 'Google Chrome, full screen', 'Minimized']);
   });
 
   it('"go to my other desktop": there, with what is on it, and the place before noted for "go back"', async () => {
@@ -1233,6 +1503,19 @@ describe('attention while the person speaks (contract v1.9)', () => {
     expect(took).toMatchObject({ app: 'Google Chrome', deictic: true, restored: true, line: expect.stringContaining('the textfield "Email" focused') });
     expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 7, title: 'harness form' });
     expect(lines.map((l) => l.event)).toEqual(expect.arrayContaining(['attention_take', 'attention_restore']));
+  });
+
+  it('with v2 on, a take records its anchors and demonstration for the planner (teach)', async () => {
+    const { createVoiceStore } = await import('./voice-store');
+    const store = createVoiceStore({ now: () => 1 });
+    const { deps, ops } = navDeps({ store });
+    const chart = { role: 'image', name: 'Revenue', app: 'Google Chrome', bounds: { x: 10, y: 10, width: 100, height: 50 } };
+    const attention = vi.fn(async () => ({ ...read(7, 'harness chart'), focused: null, under_pointer: chart }));
+    Object.assign(ops as unknown as Record<string, unknown>, { attention });
+    const nav = createComputerNav(deps);
+    await nav.attention({ op: 'start' });
+    await nav.attention({ op: 'take', words: 'This is the revenue chart.' });
+    expect(store.recent(5, ['anchor'])).toMatchObject([{ anchor: { name: 'revenue chart', element: { role: 'image', label: 'Revenue' }, crop: { x: 0, y: 0 } } }]);
   });
 
   it('words that point nowhere move nothing; nothing to take answers none', async () => {

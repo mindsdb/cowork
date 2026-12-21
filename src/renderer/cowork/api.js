@@ -3844,6 +3844,23 @@ export async function voiceConsult(body) {
   }
 }
 
+/* Voice computer control v2 (ENG-5836, cowork-server POST /voice/v2/{job}, behind its own
+   voice_v2_enabled flag): resolve | plan | queue | route | recall | anchor | form | method, each
+   {say, given, task, queue, items, single, answer} in and {by, ms, actions | ask | cannot |
+   escalate, op?, route?, picked?, form?, method?} out. A server without it, or with it off (404),
+   one that refuses it (403: ZDR, or Computer control off), or any failure answers
+   {unavailable: true}: the call goes the v1 way. */
+export const VOICE_V2_JOBS = ['resolve', 'plan', 'queue', 'route', 'recall', 'anchor', 'form', 'method', 'next', 'turn'];
+export async function voiceV2(job, body) {
+  if (!VOICE_V2_JOBS.includes(job)) return { unavailable: true };
+  try {
+    const answer = await req(`/voice/v2/${job}`, { method: 'POST', timeoutMs: 20_000, headers: await hubHeaders(), body: JSON.stringify(body || {}) });
+    return answer && typeof answer === 'object' ? answer : { unavailable: true };
+  } catch {
+    return { unavailable: true };
+  }
+}
+
 /* A read's values for a task that acts on them (ENG-5770, POST /voice/extract):
    `goal` (what the person asked), `read` ({app, lines}: what the read app's
    window says) and the call's `recent` words in; {found: {name: value},

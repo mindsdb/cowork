@@ -185,9 +185,20 @@ final class Helper: @unchecked Sendable {
                     let space = (params["space"] as? Int).flatMap { $0 > 0 ? UInt64($0) : nil }
                     Out.respond(id, Desktops.switchTo(space: space, number: params["to"] as? Int ?? 0, poster: poster))
                 case "window": Out.respond(id, Desktops.goToWindow(params["id"] as? Int ?? 0, title: params["title"] as? String ?? "", poster: poster))
-                default: Out.fail(id, "bad_command", "desktop op is switch or window")
+                // Contract v1.12: a desktop made for a task, and only such a desktop removed (main's registry).
+                case "create": Out.respond(id, DesktopMake.create())
+                case "remove":
+                    guard let space = (params["space"] as? Int).flatMap({ $0 > 0 ? UInt64($0) : nil }) else { Out.fail(id, "bad_command", "remove needs space"); return }
+                    Out.respond(id, DesktopMake.remove(space: space))
+                default: Out.fail(id, "bad_command", "desktop op is switch, window, create or remove")
                 }
             }
+        case "window":
+            // Contract v1.10: a window moved, sized, tiled, minimized, restored, closed or raised. On the act queue.
+            actQueue.async { Out.respond(id, WindowSteps.run(params, owners: self.ownerPids)) }
+        case "menu":
+            // Contract v1.10: the front app's menu item by its path, pressed. On the act queue.
+            actQueue.async { Out.respond(id, WindowSteps.menu(params, owners: self.ownerPids)) }
         case "attention":
             // Contract v1.9: where the person's attention is, read-only, no capture.
             DispatchQueue.global(qos: .userInitiated).async { Out.respond(id, AttentionRead.now(owners: self.ownerPids)) }

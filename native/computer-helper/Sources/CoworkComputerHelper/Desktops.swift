@@ -196,15 +196,19 @@ enum Desktops {
 
     /// AXRaise on the app's window with that number (else that title), waited
     /// for while a Space change settles and Accessibility starts to list it.
+    /// The app's Accessibility window with that number (else that title), or nil.
+    static func axWindow(pid: pid_t, id: Int, title: String) -> AXNode? {
+        let windows = AXNode.application(pid: pid).windows
+        return windows.first { node in
+            var number: UInt32 = 0
+            return windowOfElement?(node.element, &number) == .success && Int(number) == id
+        } ?? windows.first { !title.isEmpty && $0.title == title }
+    }
+
     private static func raise(pid: pid_t, window id: Int, title: String) -> Bool {
         let until = Date().addingTimeInterval(1.5)
         repeat {
-            let windows = AXNode.application(pid: pid).windows
-            let match = windows.first { node in
-                var number: UInt32 = 0
-                return windowOfElement?(node.element, &number) == .success && Int(number) == id
-            } ?? windows.first { !title.isEmpty && $0.title == title }
-            if let node = match {
+            if let node = axWindow(pid: pid, id: id, title: title) {
                 node.perform(kAXRaiseAction)
                 node.set(kAXMainAttribute, kCFBooleanTrue)
                 return true

@@ -196,7 +196,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceConsultOutcome, voiceExtract} from './api';
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceV2, voiceConsultOutcome, voiceExtract} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
@@ -262,6 +262,7 @@ import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/v
 import { useSharingOrgName } from './hooks/useOrgSharing';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
+import { widgetCardFor } from './lib/voice/widgetCards';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
 import { createComputerTasks, itemLines } from './lib/voice/computerTasks';
@@ -995,8 +996,19 @@ function AppCore() {
     } : undefined,
   });
   if (!computerTasksRef.current) {
+    // ENG-5836 P2: main's fast path, when main has v2 on (an older main has no v2_state: off).
+    let fastPathOn = false;
+    void Promise.resolve(host.computerNav?.('v2_state', {})).then((a) => { fastPathOn = a?.on === true; }).catch(() => {});
     computerTasksRef.current = createComputerTasks({
       nav: (op, args) => host.computerNav(op, args),
+      fastPath: () => fastPathOn,
+      // ENG-5836 P3: the server's v2 planner (POST /voice/v2/plan), with v2 on.
+      plan: (body) => voiceV2('plan', body),
+      // Single step first: a one-command ask is resolved, never planned, unless it fails (ENG-5836).
+      routeV2: (body) => voiceV2('route', body),
+      resolveV2: (body) => voiceV2('resolve', body),
+      nextV2: (body) => voiceV2('next', body),
+      turnV2: (body) => voiceV2('turn', body),
       decide: decideTool,
       openApp: (name) => host.runComputerAction('open_app', { name }),
       // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).
@@ -6074,6 +6086,9 @@ function AppCore() {
      ended themselves stays ended. */
   const reportCallWork = (work, { content = '', error = '' }) => {
     const title = tasksRef.current.find((t) => t.id === work.taskId)?.title;
+    // ENG-5836 Phase 7: a widget the work made floats on the desktop (main shows it only with v2 on).
+    const widgetCard = !error ? widgetCardFor(tasksRef.current.find((t) => t.id === work.taskId), work) : null;
+    if (widgetCard) void Promise.resolve(host.computerNav?.('widget_show', { card: widgetCard })).catch(() => {});
     const where = title ? ` in "${title}"` : '';
     const news = error === TURN_STOPPED
       ? `${agentLabel}'s work on "${work.request}"${where} was stopped before it finished.`

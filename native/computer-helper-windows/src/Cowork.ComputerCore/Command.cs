@@ -31,6 +31,8 @@ public abstract record Command
     public sealed record ElPress(int N) : Command;
     public sealed record ElFocus(int N) : Command;
     public sealed record ElType(int N, string Text) : Command;
+    /// <summary>v1.11 (ENG-5836, the background lane): the value set by UI Automation only: no focus, no click, no keys.</summary>
+    public sealed record ElSet(int N, string Text) : Command;
 
     public sealed class DecodeError(string message) : Exception(message);
 
@@ -98,6 +100,7 @@ public abstract record Command
             case "el_press": return new ElPress(Int("n"));
             case "el_focus": return new ElFocus(Int("n"));
             case "el_type": return new ElType(Int("n"), Str("text", MaxText));
+            case "el_set": return new ElSet(Int("n"), Str("text", MaxText));
             default: throw new DecodeError($"unknown op {op}");
         }
     }

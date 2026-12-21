@@ -185,6 +185,17 @@ sealed class Helper
                 else observeQueue.Async(() => Guard(id, () => Tabs.List(app)));
                 break;
             }
+            // Contract v1.10 (ENG-5836): a window step and a menu path by voice; they act, so on the act queue.
+            case "window":
+                actQueue.Async(() => Guard(id, () => WindowSteps.Run(p, ownerPids, poster)));
+                break;
+            case "menu":
+                actQueue.Async(() => Guard(id, () => WindowSteps.Menu(p, ownerPids)));
+                break;
+            case "desktop":
+                // Contract v1.12: a desktop made for a task (create), and only that one removed while shown.
+                actQueue.Async(() => Guard(id, () => DesktopSteps.Run(p, poster)));
+                break;
             default:
                 Out.Fail(id, "bad_command", $"unknown method {method}");
                 break;
@@ -210,8 +221,11 @@ sealed class Helper
     {
         var front = Apps.Frontmost();
         var pointer = Displays.Pointer();
-        var top = Apps.TopLevel().Select(w => w.Listed).ToList();
+        var wins = Apps.TopLevel();
+        var top = wins.Select(w => w.Listed).ToList();
         var listed = WindowStack.AppWindows(top);
+        // v1.10: each listed window's handle, as `window` takes it (AppWindows keeps the order it filters).
+        var handles = wins.Where(w => WindowStack.IsAppWindow(w.Listed)).Select(w => w.Hwnd.ToInt64()).ToList();
         // v1.7: every app with a window of its own, wherever it is (another virtual desktop, minimised).
         var running = WindowStack.RunningPids(front?.Pid, top, ownerPids).Select(Apps.Info).ToList();
         return new()
@@ -225,9 +239,9 @@ sealed class Helper
             {
                 ["app"] = a.Name, ["bundle"] = a.Bundle, ["pid"] = a.Pid, ["hidden"] = false,
             }).ToList(),
-            ["windows"] = listed.Select(w => new Dictionary<string, object?>
+            ["windows"] = listed.Select((w, i) => new Dictionary<string, object?>
             {
-                ["pid"] = w.Pid, ["app"] = w.App, ["title"] = w.Title, ["own"] = ownerPids.Contains(w.Pid),
+                ["id"] = i < handles.Count ? handles[i] : null, ["pid"] = w.Pid, ["app"] = w.App, ["title"] = w.Title, ["own"] = ownerPids.Contains(w.Pid),
                 ["x"] = w.X, ["y"] = w.Y, ["width"] = w.Width, ["height"] = w.Height,
             }).ToList(),
         };

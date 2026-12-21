@@ -204,8 +204,10 @@ const GIVE_UP = /^(?:no,?\s+)?(?:stop|cancel|never ?mind|forget (?:it|about it)|
 
 // "Stop", "cancel that", "never mind", "no, stop it", in a few languages: the whole of the last sentence, never
 // "stop the timer" (a goal). The transcript may run lines together ("fill the form. Stop."): the last one counts.
-const STOP_WORDS = String.raw`(?:stop|cancel|never ?mind|forget (?:it|about it)|leave it|that'?s enough|enough|para|párale|detente|alto|cancela|basta|déjalo|arrête|arrêtez|annule|laisse tomber|stopp|halt|hör auf|abbrechen|fermati|ferma|annulla|pare|cancele|deixa|やめて|止めて|ストップ|キャンセル|멈춰|그만|취소|停|停止|别做了|取消|算了)`;
-const STOP_LINE = new RegExp(String.raw`^(?:(?:no|nope|okay|ok|wait|hey|please|actually|oh|ahora|non|nein|nee)[,\s]+)*${STOP_WORDS}(?:[,\s]+(?:it|that|this|now|there|please|everything|the task|ya|já|jetzt|tout))*$`, 'iu');
+const STOP_WORDS = String.raw`(?:stop|cancel|never ?mind|forget (?:it|about it)|leave it|that'?s enough|enough|para|párale|detente|alto|cancela|basta|déjalo|arrête|arrêtez|annule|laisse tomber|stopp|halt|hör auf|abbrechen|fermati|ferma|annulla|pare|cancele|deixa|やめて|止めて|止め|やめ|ストップ|キャンセル|멈춰|그만|취소|停|停止|别做了|取消|算了)`;
+// A stop said twice ("para, para ya", "stop stop") is one stop; so is a Japanese one after ちょっと.
+const STOP_TAIL = String.raw`(?:it|that|this|now|there|please|everything|the task|ya|já|jetzt|tout)`;
+const STOP_LINE = new RegExp(String.raw`^(?:(?:no|nope|okay|ok|wait|hey|please|actually|oh|ahora|non|nein|nee)[,\s]+|(?:ちょっと|ちょ|ねえ)[,\s、]*)*${STOP_WORDS}(?:[,\s]+(?:${STOP_WORDS}|${STOP_TAIL}))*$`, 'iu');
 /** Whether the last sentence said is a plain stop: a running task ends on it, whatever it is doing. */
 export function saysStop(utterance) {
   const sentences = String(utterance || '').replace(NON_SPEECH, ' ').split(/[.!?。！？]+/u).map((x) => x.replace(/[\s,、，]+/gu, ' ').trim()).filter(Boolean);

@@ -106,7 +106,12 @@ public enum ElementNaming {
     public static let textLimit = 60
 
     /// "AXButton" -> "button", "AXSearchField" -> "searchfield".
+    /// A window's own title-bar buttons (close, minimize, zoom, full screen): `window_button` in the
+    /// table, so a plan moves windows with the window.* kinds, never by pressing these (ENG-5836).
+    public static let windowButtons: Set<String> = ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"]
+
     public static func role(_ axRole: String, subrole: String = "") -> String {
+        if axRole == "AXButton", windowButtons.contains(subrole) { return "window_button" }
         let r = axRole == "AXTextField" && subrole == "AXSearchField" ? "AXSearchField" : axRole
         return (r.hasPrefix("AX") ? String(r.dropFirst(2)) : r).lowercased()
     }

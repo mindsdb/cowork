@@ -17,7 +17,7 @@ public enum FrontRule {
     public static func needsFront(_ commands: [Command]) -> Bool {
         commands.contains { cmd in
             switch cmd {
-            case .wait, .open: return false
+            case .wait, .open, .elSet: return false  // v1.11: a background set never brings the app to the front
             default: return true
             }
         }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HANDOVER_MS, QUICK_SETTLE_MS, SCAN_LINE, createComputerTasks, desktopAsk, desktopLine, isGoBack, isOwnApp, itemLines, outcomeOf, readFirstOf, taskResult } from './computerTasks';
+import { BACKGROUND_TO_ANTON, HANDOVER_MS, QUICK_SETTLE_MS, SCAN_LINE, createComputerTasks, desktopAsk, desktopLine, isGoBack, isOwnApp, itemLines, outcomeOf, readFirstOf, taskResult } from './computerTasks';
 
 // The helper's table as main observes it: one "Meet" button.
 const OBS = {
@@ -24,6 +24,179 @@ function setup(decide) {
 }
 
 describe('createComputerTasks', () => {
+  // ENG-5836 P3: the server's planner first, with v2 on; v1's task when it can't serve the goal.
+  it('with v2 on, a goal goes to the planner loop; unavailable starts the v1 task; a stop ends the loop', async () => {
+    const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true }));
+    const plan = vi.fn().mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.press', args: { combo: 'return' } }] }).mockResolvedValueOnce({ actions: [] });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(async () => call('done')), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan });
+    expect(words(await tasks.operate({ goal: 'press enter in the form', app: 'Google Chrome' }))).toMatch(/^Done: press enter in the form/);
+    plan.mockResolvedValueOnce({ unavailable: true });
+    expect(words(await tasks.operate({ goal: 'turn on dark mode', app: 'System Settings' }))).toMatch(/^Started on the computer/);
+    tasks.end();
+    let release;
+    const slow = vi.fn(() => new Promise((r) => { release = r; }));
+    const again = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan: slow });
+    const going = again.operate({ goal: 'fill the form', app: 'Google Chrome' });
+    await vi.waitFor(() => expect(slow).toHaveBeenCalled());
+    expect((await again.heard('stop')).tool).toBe('stop_task');
+    release({ actions: [{ id: 'a1', kind: 'key.press' }] });
+    expect(words(await going)).toBe('Stopped, as they asked.');
+    expect(nav).toHaveBeenCalledWith('stop_actions', {});
+  });
+
+  // The owner's heads-up: a request going the slow way, with nothing said for it yet, gets one short line.
+  it('with v2 on, a slow request gets one heads-up before its result; an acknowledged one gets none', async () => {
+    vi.useFakeTimers();
+    try {
+      let release;
+      const plan = vi.fn(() => new Promise((r) => { release = r; }));
+      const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [] } : { ok: true }));
+      const tell = vi.fn(() => true);
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan });
+      const going = tasks.operate({ goal: 'tidy my inbox', app: 'Mail' });
+      await vi.advanceTimersByTimeAsync(2_000);
+      const heads = tell.mock.calls.filter(([, item]) => item?.source === 'v2-heads-up');
+      expect(heads).toHaveLength(1);
+      expect(heads[0][1].said).toMatch(/inbox|mail/i);
+      release({ actions: [] });
+      await going;
+      tell.mockClear();
+      const quiet = tasks.operate({ goal: 'tidy my desktop', app: 'Finder', announced: 'Sure.' });
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(tell.mock.calls.filter(([, item]) => item?.source === 'v2-heads-up')).toHaveLength(0);
+      release({ actions: [] });
+      await quiet;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // ENG-5836 request groups: an ask while a group runs goes to the server's route with the groups; an
+  // independent one waits; when the group ends "Next: X, or something else?" is asked once; a yes starts it.
+  it('with v2 on, request groups: route with the groups, the backlog, "Next:" once, a yes starts it', async () => {
+    let release;
+    const plan = vi.fn()
+      .mockImplementationOnce(() => new Promise((r) => { release = r; }))
+      .mockResolvedValue({ actions: [] });
+    const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : { ok: true }));
+    const routeV2 = vi.fn(async (body) => (body.groups
+      ? { by: 'rule', group: body.groups.prompted ? { decision: 'new', target: body.groups.prompted } : { decision: 'independent' } }
+      : { route: 'goal' }));
+    const nextV2 = vi.fn(async () => ({ unavailable: true }));
+    const tell = vi.fn(() => true);
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan, routeV2, nextV2 });
+    const going = tasks.operate({ goal: 'reply to Sofia', app: 'Mail' });
+    await vi.waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
+    expect(words(await tasks.operate({ goal: 'archive the invoices', app: 'Finder' }))).toBe('Added to the list: archive the invoices. Say that in a few words.');
+    expect(routeV2).toHaveBeenLastCalledWith(expect.objectContaining({ say: 'archive the invoices', groups: expect.objectContaining({ active: expect.objectContaining({ goal: 'reply to Sofia' }), backlog: [], epoch: 1 }) }));
+    release({ actions: [] });
+    await going;
+    await vi.waitFor(() => expect(tell).toHaveBeenCalledWith(expect.stringContaining('Next: archive the invoices, or something else?'), expect.objectContaining({ source: 'v2-group' })));
+    expect(plan).toHaveBeenCalledTimes(1);
+    await tasks.operate({ goal: 'yes', app: '' });
+    await vi.waitFor(() => expect(plan).toHaveBeenCalledTimes(2));
+    expect(plan.mock.calls[1][0]).toMatchObject({ say: 'archive the invoices' });
+  });
+
+  it('with v2 on and the turn job, an ask while a group runs goes to /turn with the groups; /route only when it gives no group', async () => {
+    let release;
+    const plan = vi.fn().mockImplementationOnce(() => new Promise((r) => { release = r; })).mockResolvedValue({ actions: [] });
+    const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: { app: 'Mail' } } } : op === 'run_actions' ? { results: [] } : { ok: true }));
+    const turnV2 = vi.fn(async (body) => (body.groups ? { route: 'goal', slow: false, expected_ms: 0, group: { decision: 'independent' } } : { route: 'goal', slow: false, expected_ms: 0 }));
+    const routeV2 = vi.fn(async () => ({ group: { decision: 'independent' } }));
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan, routeV2, turnV2 });
+    const going = tasks.operate({ goal: 'reply to Sofia', app: 'Mail' });
+    await vi.waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
+    expect(words(await tasks.operate({ goal: 'archive the invoices', app: 'Finder' }))).toMatch(/^Added to the list/);
+    expect(turnV2).toHaveBeenLastCalledWith(expect.objectContaining({ say: 'archive the invoices', given: { stage: { app: 'Mail' } }, groups: expect.objectContaining({ active: expect.objectContaining({ goal: 'reply to Sofia' }) }) }));
+    expect(routeV2).not.toHaveBeenCalled();
+    turnV2.mockResolvedValueOnce({ unavailable: true });
+    await tasks.operate({ goal: 'book a haircut', app: '' });
+    expect(routeV2).toHaveBeenCalledTimes(1);
+    release({ actions: [] });
+    await going;
+  });
+
+  // ENG-5836 v2 stop: blind-2 found stops with words around them routed wrong on the server. The client's
+  // own match runs on the partial transcript first and kills every lane; the server's route can't undo it.
+  it('with v2 on, a stop on the partial transcript kills every lane before any routing, and holds its line', async () => {
+    let release;
+    const plan = vi.fn(() => new Promise((r) => { release = r; }));
+    const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [] } : { ok: true }));
+    const decide = vi.fn();
+    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan });
+    const going = tasks.operate({ goal: 'fill the form', app: 'Google Chrome' });
+    await vi.waitFor(() => expect(plan).toHaveBeenCalled());
+    tasks.partial('para, para ya');
+    // At once: no settle timer, no server.
+    expect(nav).toHaveBeenCalledWith('stop_actions', {});
+    release({ actions: [{ id: 'a1', kind: 'key.press' }] });
+    expect(words(await going)).toBe('Stopped, as they asked.');
+    expect(nav.mock.calls.some((c) => c[0] === 'run_actions')).toBe(false);
+    // The whole line, with words the matcher alone wouldn't take, is still that stop: nothing routes it.
+    nav.mockClear();
+    expect((await tasks.heard('para, para ya, no sigas')).tool).toBe('stop_task');
+    expect(nav.mock.calls.map((c) => c[0])).toEqual(['store_write', 'stop_actions']);
+    expect(decide).not.toHaveBeenCalled();
+    // GPT-Live hands the same words over as a goal: no plan starts.
+    expect(words(await tasks.operate({ goal: 'no sigas' }))).toMatch(/stop/i);
+    expect(plan).toHaveBeenCalledTimes(1);
+    // The next line is a new request again.
+    plan.mockResolvedValueOnce({ actions: [] });
+    expect(words(await tasks.operate({ goal: 'open the form', app: 'Google Chrome' }))).toMatch(/^Done/);
+  });
+
+  it("v1's stop rows give the same answer on the v2 path: each stop kills every lane, partial or heard; nothing else does", async () => {
+    const stops = ['Stop.', 'stop', 'No, stop it.', 'Okay, cancel that', 'never mind', 'Fill the form. Stop!', 'wait, stop now', 'Para.', 'arrête', 'Hör auf', 'やめて', '그만', '停止', 'Enough.'];
+    const notStops = ['stop the timer', "don't stop", 'Stop. Then open Slack', 'cancel my meeting', 'that is not enough', 'Go to Slack.'];
+    const make = () => {
+      const nav = vi.fn(async (op) => (op === 'fast_step' ? { handled: false } : { ok: true }));
+      return { nav, tasks: createComputerTasks({ nav, decide: vi.fn(async () => ({ tool_calls: [] })), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan: vi.fn() }) };
+    };
+    for (const said of stops) {
+      const a = make();
+      a.tasks.partial(said);
+      expect(a.nav, `partial ${said}`).toHaveBeenCalledWith('stop_actions', {});
+      const b = make();
+      expect((await b.tasks.heard(said)).tool, `heard ${said}`).toBe('stop_task');
+      expect(b.nav).toHaveBeenCalledWith('stop_actions', {});
+    }
+    for (const said of notStops) {
+      const a = make();
+      a.tasks.partial(said);
+      expect((await a.tasks.heard(said)).tool, said).not.toBe('stop_task');
+      expect(a.nav.mock.calls.some((c) => c[0] === 'stop_actions'), said).toBe(false);
+    }
+  });
+
+  // ENG-5836 Phase 6: background work a connector can do goes to Anton, never to the screen.
+  it('with v2 on, a background goal for a connector is handed to ask_anton; one that needs the screen plans as background', async () => {
+    const nav = vi.fn(async (op, a) => (op === 'background_route' ? { background: true, connector: /inbox/.test(a.goal), consented: false } : op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [], waiting: true } : { ok: true }));
+    const plan = vi.fn(async () => ({ actions: [{ id: 'a1', kind: 'element.press', target: { element_id: 3 } }] }));
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan });
+    expect(words(await tasks.operate({ goal: 'summarize my inbox in the background' }))).toBe(BACKGROUND_TO_ANTON);
+    expect(plan).not.toHaveBeenCalled();
+    expect(words(await tasks.operate({ goal: 'in the background, send the form', app: 'Google Chrome' }))).toMatch(/is waiting/);
+    expect(nav).toHaveBeenCalledWith('run_actions', expect.objectContaining({ background: true, consented: false }));
+  });
+
+  // ENG-5836 P2: main's fast path, with v2 on.
+  it('with v2 on, a short command heard runs in main now and the hand-back only says it; v2 off, nothing changes', async () => {
+    const answers = { fast_step: { handled: true, ok: true, kind: 'window.minimize', line: 'Minimized it.' } };
+    const nav = vi.fn(async (op) => answers[op] ?? { ok: true });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true });
+    expect(await tasks.heard('minimize this')).toEqual({ tool: null });
+    expect(nav).toHaveBeenCalledWith('fast_step', { text: 'minimize this' });
+    expect(words(await tasks.operate({ goal: 'Minimize the window' }))).toBe('Minimized it. Say only that, in a few words.');
+    // Not a command main takes: the usual way (no fast step remembered for the hand-back).
+    answers.fast_step = { handled: false };
+    expect(await tasks.heard('hello there')).toEqual({ tool: null });
+    const off = vi.fn(async () => ({ ok: true }));
+    const old = createComputerTasks({ nav: off, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => false });
+    await old.heard('minimize this');
+    expect(off.mock.calls.some((c) => c[0] === 'fast_step')).toBe(false);
+  });
+
   it('call_contact starts the executor on a Zoom call goal and answers at once', async () => {
     const { tasks, nav } = setup(vi.fn().mockResolvedValueOnce(call('click', { target: 'c1' })).mockResolvedValue(call('done')));
     const said = tasks.callContact({ name: 'Sam' });

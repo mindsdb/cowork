@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Fixture Inbox</title>
+<!-- A mock inbox for the voice evals (ENG-5836 X8, V4). Fictional people on example.com: the same
+     mailbox as cowork-server evals/voice_agent/datasets/v2/fixtures/inbox.json. No network, no sending.
+     The title mirrors the open email ("Fixture Inbox|open=m1") so the harness can read it without page script. -->
+<style>body{font:14px system-ui;margin:0;display:flex;height:100vh}nav{width:360px;border-right:1px solid #ddd;overflow:auto}
+nav button{display:block;width:100%;text-align:left;padding:10px 12px;border:0;border-bottom:1px solid #eee;background:#fff;font:inherit;cursor:pointer}
+nav button[aria-selected=true]{background:#e8f0fe}main{flex:1;padding:16px 24px;overflow:auto}.meta{color:#555;margin:4px 0}</style></head>
+<body><nav aria-label="Messages" role="listbox" id="list"></nav><main id="read" aria-live="polite"><p>Pick an email.</p></main>
+<script>
+const BOX = {"id": "inbox-fixture", "owner": "Alex Example", "people": ["Alex Example", "Ana Vexler", "Ben Ostrander", "Cara Lindqvist", "Dev Ramaswami", "Eli Brandt", "Fay Nakamura", "Gus Petrov"], "emails": [{"id": "m1", "from": "Ana Vexler <ana@example.com>", "to": ["Alex Example <alex@example.com>"], "cc": ["Ben Ostrander <ben@example.com>", "Cara Lindqvist <cara@example.com>"], "subject": "Launch moved to Friday", "body": "Hi all, the launch moves to Friday because QA found two blockers. Ben owns the release notes, Cara the announcement. Dev will confirm the servers by Thursday noon.", "at": "2026-12-18 09:12"}, {"id": "m2", "from": "Ben Ostrander <ben@example.com>", "to": ["Ana Vexler <ana@example.com>", "Alex Example <alex@example.com>"], "cc": ["Cara Lindqvist <cara@example.com>"], "subject": "Re: Launch moved to Friday", "body": "Release notes draft is in the shared folder. Cara, can you review the second section?", "at": "2026-12-18 11:40"}, {"id": "m3", "from": "Fay Nakamura <fay@example.com>", "to": ["Alex Example <alex@example.com>"], "cc": [], "subject": "Invoice 0423", "body": "Attached is invoice 0423 for November, due on the 30th.", "at": "2026-12-17 16:05"}, {"id": "m4", "from": "Gus Petrov <gus@example.com>", "to": ["Alex Example <alex@example.com>"], "cc": ["Eli Brandt <eli@example.com>"], "subject": "Design review notes", "body": "Eli presented the new onboarding. Two open questions: the color of the CTA and the copy on step 3.", "at": "2026-12-16 14:22"}, {"id": "m5", "from": "Ana Vexler <ana@example.com>", "to": ["Alex Example <alex@example.com>"], "cc": [], "subject": "Team lunch", "body": "Lunch on Wednesday at 12:30, the Italian place. Reply if you can't come.", "at": "2026-12-15 10:00"}, {"id": "m6", "from": "Dev Ramaswami <dev@example.com>", "to": ["Ana Vexler <ana@example.com>", "Alex Example <alex@example.com>"], "cc": ["Ben Ostrander <ben@example.com>"], "subject": "Servers for launch", "body": "Servers are ready. Load test passed at 2x expected traffic.", "at": "2026-12-18 17:30"}, {"id": "m7", "from": "Cara Lindqvist <cara@example.com>", "to": ["Alex Example <alex@example.com>"], "cc": ["Ana Vexler <ana@example.com>"], "subject": "Announcement draft", "body": "Here's the announcement draft. Ana asked for a shorter title.", "at": "2026-12-18 18:02"}, {"id": "m8", "from": "Eli Brandt <eli@example.com>", "to": ["Alex Example <alex@example.com>"], "cc": [], "subject": "Onboarding prototype", "body": "The prototype link is in Figma. Feedback by Monday please.", "at": "2026-12-14 09:30"}]};
+const list = document.getElementById('list');
+const read = document.getElementById('read');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+function open(id) {
+  const m = BOX.emails.find((e) => e.id === id);
+  if (!m) return;
+  for (const b of list.children) b.setAttribute('aria-selected', String(b.dataset.id === id));
+  read.innerHTML = `<h1>${esc(m.subject)}</h1><p class="meta">From: ${esc(m.from)}</p><p class="meta">To: ${esc(m.to.join(', '))}</p>`
+    + (m.cc.length ? `<p class="meta">Cc: ${esc(m.cc.join(', '))}</p>` : '') + `<p class="meta">${esc(m.at)}</p><p>${esc(m.body)}</p>`;
+  document.title = `Fixture Inbox|open=${id}`;
+}
+for (const m of [...BOX.emails].sort((a, b) => b.at.localeCompare(a.at))) {
+  const b = document.createElement('button');
+  b.dataset.id = m.id;
+  b.setAttribute('role', 'option');
+  b.setAttribute('aria-selected', 'false');
+  b.innerHTML = `<b>${esc(m.from.replace(/ <.*/, ''))}</b><br>${esc(m.subject)}<br><small>${esc(m.at)}</small>`;
+  b.addEventListener('click', () => open(m.id));
+  list.appendChild(b);
+}
+if (location.hash.length > 1) open(location.hash.slice(1));
+</script></body></html>
