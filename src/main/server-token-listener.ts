@@ -1,8 +1,9 @@
 import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'electron';
 
 import { WINDOW_PROOF_HEADER } from '../shared/server-launch';
-import type { DocumentPreviewGuard, GuardedFrame } from './document-preview-guard';
+import type { GuardedFrame } from './document-preview-guard';
 import { routesThroughProxy } from './loopback-proxy';
+import type { FrameAccess, ServerFrameAccess } from './server-frame-access';
 
 /*
  * The listener that adds the server's bearer token and the window proof to the
@@ -13,13 +14,16 @@ import { routesThroughProxy } from './loopback-proxy';
  *
  * The local server here means 127.0.0.1 at the server's port, or an /api/
  * path on Vite's port when the renderer is served from Vite. A request to
- * `localhost` at the server's port gets neither header.
+ * `localhost` or a `*.localhost` name at the server's port gets neither
+ * header, and one from any frame the shell doesn't own is cancelled, as is
+ * one from an artifact frame outside its own routes.
  *
- * The bearer goes on every request to the local server from a frame the
- * document preview guard allows, and on a GET of the preview-asset route from
- * a frame inside the project HTML preview frame: the server requires the
- * bearer on every route, and that frame loads the previewed file and its
- * relative assets from there. The proof goes only on a fetch or
+ * The bearer goes on every request to the local server from a shell window's
+ * top-level frame, and on a request an artifact frame or the project HTML
+ * preview frame makes within its own routes (server-frame-access.ts). Every
+ * other request from a frame to the local server is cancelled, and a request
+ * with no frame and no WebContents goes without the bearer. The proof goes
+ * only on a fetch or
  * XMLHttpRequest (Electron's `xhr` resource type) from the main window's own
  * top-level frame, and the listener removes any proof header every other
  * request to the local server carries. A frame inside the window, an image, a
@@ -29,7 +33,7 @@ import { routesThroughProxy } from './loopback-proxy';
  *
  * It reads two things at different times, on purpose:
  *
- * - It asks the guard about `details.frame`, and checks whether the request
+ * - It asks about `details.frame`, and checks whether the request
  *   comes from the main window's top-level frame, as soon as the request
  *   arrives, before the gate can hold it. Electron resolves `details.frame`
  *   when it is read, and a read after a wait can find the frame gone.
@@ -60,7 +64,7 @@ export type SettleHeldRequest = (ready: boolean) => void;
 
 export interface ServerTokenListenerDeps {
   /* Decides which frames' requests may carry the token. */
-  readonly guard: DocumentPreviewGuard;
+  readonly access: Pick<ServerFrameAccess, 'accessFor'>;
   /* The sidecar's port, read for each request. */
   readonly serverPort: () => number;
   /* The server launch's bearer token, or null when no server was launched. */
@@ -107,6 +111,13 @@ function isMainWindowFetch(details: TokenRequestDetails, mainWindow: () => MainW
    another process can listen on the same port. */
 function isServerAddress(url: URL, serverPort: number): boolean {
   return url.hostname === '127.0.0.1' && url.port === String(serverPort);
+}
+
+/* Whether the URL names the server's port on a `localhost` name. Chromium
+   resolves `localhost` and every `*.localhost` name to loopback, so a frame
+   can reach the server's routes that need no token there. */
+function isServerAlias(url: URL, serverPort: number): boolean {
+  return (url.hostname === 'localhost' || url.hostname.endsWith('.localhost')) && url.port === String(serverPort);
 }
 
 export type RequestGate = ServerTokenListenerDeps['gate'];
@@ -186,12 +197,18 @@ export function gatesInOrder(first: RequestGate, second: RequestGate): RequestGa
   };
 }
 
-const PREVIEW_ASSET_PATH = '/api/v1/projects/preview-asset/';
-
-/* Whether the request reads the project preview-asset route. URL parsing has
-   already resolved any dot segments in the path. */
-function isPreviewAssetRead(method: string, url: URL): boolean {
-  return method === 'GET' && url.pathname.startsWith(PREVIEW_ASSET_PATH);
+/* Whether a request with this access goes out with the token, and whether it
+   goes out at all. */
+function decide(access: FrameAccess, method: string, url: URL): { send: boolean; token: boolean } {
+  switch (access.kind) {
+    case 'shell': return { send: true, token: true };
+    case 'none': return { send: true, token: false };
+    case 'scoped': {
+      const allowed = access.allows(method, url);
+      return { send: allowed, token: allowed };
+    }
+    default: return { send: false, token: false };
+  }
 }
 
 /* Removes the header under any capitalization the request used. */
@@ -204,9 +221,8 @@ function removeHeader(headers: Record<string, string>, name: string): void {
 
 export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenListener {
   return (details, callback) => {
-    const tokenAllowed = deps.guard.mayCarryServerToken(details.frame);
-    const previewAssetsOnly = !tokenAllowed && deps.guard.mayReadPreviewAssets(details.frame);
-    const proofAllowed = tokenAllowed && isMainWindowFetch(details, deps.mainWindow);
+    const access = deps.access.accessFor(details.frame, details.webContentsId);
+    const proofAllowed = access.kind === 'shell' && isMainWindowFetch(details, deps.mainWindow);
     const forward = () => {
       try {
         const url = new URL(details.url);
@@ -221,9 +237,22 @@ export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenL
         const isViteProxiedApiCall =
           deps.viteDevPort !== null && url.port === deps.viteDevPort && url.pathname.startsWith('/api/')
           && deps.viteProxyPort === deps.serverPort();
+        /* A `localhost` name never gets the token. An artifact frame may still
+           use one within its own routes: in dev the renderer points a
+           fullstack app's frame at the window's own host name. */
+        if (isServerAlias(url, deps.serverPort())
+          && (access.kind === 'refused' || (access.kind === 'scoped' && !access.allows(details.method, url)))) {
+          callback({ cancel: true });
+          return;
+        }
         if (isDirectServerCall || isViteProxiedApiCall) {
           removeHeader(details.requestHeaders, WINDOW_PROOF_HEADER);
-          const token = tokenAllowed || (previewAssetsOnly && isPreviewAssetRead(details.method, url)) ? deps.token() : null;
+          const decision = decide(access, details.method, url);
+          if (!decision.send) {
+            callback({ cancel: true });
+            return;
+          }
+          const token = decision.token ? deps.token() : null;
           if (token) {
             details.requestHeaders['Authorization'] = `Bearer ${token}`;
             const proof = proofAllowed ? deps.windowProof() : null;

@@ -212,6 +212,10 @@ export const IPC = {
   BROWSER_STATE: 'browser:state',
   BROWSER_REGISTERED: 'browser:registered',
 
+  /* The name an artifact frame is mounted with, which gives it the server
+     routes of that artifact only (server-frame-access.ts). */
+  ARTIFACT_FRAME_REGISTER: 'artifact-frame:register',
+
   /* "Talk to your Mac" (computer-host.ts, ENG-5748). Settings reads the
      feature's status (permissions, helper, shortcut) and hears it change on
      COMPUTER_STATUS; COMPUTER_REFRESH asks main to read the server's switch

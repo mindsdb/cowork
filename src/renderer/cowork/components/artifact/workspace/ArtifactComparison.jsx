@@ -9,6 +9,7 @@ import { createHtmlVisualComparisonDocuments } from './htmlVisualEditorDocument'
 import { compareSourceLines } from './sourceComparison';
 import { absoluteDraftUrl, comparisonSideRevisions, useInlinedFrameDocument } from './inlineArtifactFrame';
 import { DocumentPreview } from '../../../preview/DocumentPreview';
+import { useArtifactFrameName } from '../useArtifactFrameName';
 import i18n, { useTranslation } from '../../../../lib/i18n';
 
 function labelOf(revision, fallback) {
@@ -120,6 +121,8 @@ export function ArtifactComparison({
   const sideRevisions = comparisonSideRevisions(comparison);
   const inlinedBefore = useInlinedFrameDocument(visualModel?.before ?? '', frameUrl, { revisionId: sideRevisions.before });
   const inlinedAfter = useInlinedFrameDocument(visualModel?.after ?? '', frameUrl, { revisionId: sideRevisions.after });
+  // What wasn't inlined loads from the draft's folder or the revision's files.
+  const frameName = useArtifactFrameName(frameUrl);
 
   const beforeDocument = comparison && documentFor ? documentFor(comparison.before) : null;
   const afterDocument = comparison && documentFor ? documentFor(comparison.after) : null;
@@ -233,7 +236,8 @@ export function ArtifactComparison({
           model={visualModel}
           beforeDocument={inlinedBefore.content}
           afterDocument={inlinedAfter.content}
-          pending={inlinedBefore.pending || inlinedAfter.pending}
+          pending={inlinedBefore.pending || inlinedAfter.pending || !frameName.ready}
+          frameName={frameName.name}
           beforeLabel={beforeLabel}
           afterLabel={afterLabel}
           changeIndex={jump.index}

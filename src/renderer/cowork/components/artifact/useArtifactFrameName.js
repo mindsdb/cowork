@@ -1,0 +1,80 @@
+import { useEffect, useState } from 'react';
+import { host } from '../../../platform/host';
+
+/*
+ * The name an artifact frame mounts with. On a desktop shell that registers
+ * artifact frames, a frame reaches only the server routes of the artifact its
+ * name was registered for, and a frame with no name reaches none. The shell
+ * reads the name once, when the frame is created, so a frame whose name
+ * changes must be mounted anew: callers key the frame by its name.
+ *
+ * `url` is the frame's own address, or, for a srcdoc frame, the draft address
+ * its relative files resolve against. The query and fragment don't change the
+ * routes, so the name is kept per address without them, and the same page
+ * loaded again keeps its frame's name. A name stays valid for this window's
+ * own frames, so reusing it is safe.
+ *
+ * The name is undefined where there is nothing to register: the web, an
+ * older shell, no URL, or a URL the shell grants nothing.
+ */
+
+const names = new Map();
+
+function registrationUrl(url) {
+  if (!url) return '';
+  try {
+    const parsed = new URL(url);
+    parsed.search = '';
+    parsed.hash = '';
+    return parsed.href;
+  } catch {
+    return '';
+  }
+}
+
+function cached(url) {
+  const key = host.registersArtifactFrames ? registrationUrl(url) : '';
+  if (!key) return null;
+  let entry = names.get(key);
+  if (!entry) {
+    entry = { done: false, name: undefined, promise: null };
+    entry.promise = host.registerArtifactFrame(key).then(
+      (name) => name || undefined,
+      () => undefined,
+    ).then((name) => {
+      entry.done = true;
+      entry.name = name;
+      return name;
+    });
+    names.set(key, entry);
+  }
+  return entry;
+}
+
+/** Resolves to the frame name for `url`, or undefined. Never rejects. */
+export async function artifactFrameName(url) {
+  const entry = cached(url);
+  return entry ? entry.promise : undefined;
+}
+
+/**
+ * For a component that mounts the frame itself: `{ ready, name }`. Mount the
+ * frame only once `ready` is true.
+ */
+export function useArtifactFrameName(url) {
+  const entry = cached(url);
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    if (!entry || entry.done) return undefined;
+    let live = true;
+    entry.promise.then(() => { if (live) rerender((n) => n + 1); });
+    return () => { live = false; };
+  }, [entry]);
+  if (!entry) return { ready: true, name: undefined };
+  return { ready: entry.done, name: entry.name };
+}
+
+/** Forgets every name (for tests). */
+export function clearArtifactFrameNames() {
+  names.clear();
+}
