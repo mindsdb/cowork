@@ -222,7 +222,7 @@ import { callSnapshot, lookingTask, taskSnapshot } from './lib/voice/callSnapsho
 import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSensitive, splitAnswer, turnScreenDebug, withCowork } from './lib/voice/screenContext';
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
-import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
+import { askInTask, callTaskFor, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, noteSpoken, runOperator, seedComputerResults } from './lib/voice/operator';
 import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/voice/callProjects';
 import { useSharingOrgName } from './hooks/useOrgSharing';
@@ -5873,13 +5873,18 @@ function AppCore() {
     setCallBackPending(false);
   };
   const callActions = {
-    ask_anton: async ({ request, task_id: taskId, project }) => {
-      const existing = taskId && taskId !== 'new' ? callTask(taskId) : null;
+    ask_anton: async ({ request, task_id: askedTask, project }) => {
+      // One call, one task (ENG-5836): "new" stays in the call's task unless a project is named;
+      // busy there, it waits its turn behind the call's work.
+      const target = callTaskFor({ taskId: askedTask, project, callTaskId: callTaskIdRef.current, tasks: tasksRef.current, busyIn: callBusyIn });
+      if (target.queue) return callActions.queue_for_anton({ request, task_id: target.taskId });
+      const taskId = target.taskId;
+      const existing = taskId ? callTask(taskId) : null;
       const busy = callBusyIn(existing?.id);
       if (busy) {
         return `Not started: ${agentLabel} is still working on "${busy.request}" in "${existing.title}". `
-          + 'Tell the user that, then queue this there with queue_for_anton when it adds to that work, start it in a '
-          + "new task (task_id 'new') when it is separate work, or ask whether to stop that work and do this now "
+          + 'Tell the user that, then queue this there with queue_for_anton, start it in a new task in a project '
+          + "they name when it is separate work, or ask whether to stop that work and do this now "
           + '(stop_task, then ask_anton).';
       }
       const inProject = project ? callProject(project) : null;
