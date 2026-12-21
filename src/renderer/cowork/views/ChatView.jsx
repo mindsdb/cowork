@@ -2875,24 +2875,16 @@ export default function ChatView({
     onComposerRedirectConsumed?.(task?.id, redirect.attachments);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [composerRedirects, task?.id]);
-  // The rail docks beside the conversation only when the conversation keeps
-  // its full reading width next to it; otherwise it opens over the top.
   const [railFits, setRailFits] = useState(true);
-  const railFloats = isNarrow || !railFits;
-  const effectiveRailOpen = !pane && !railFloats && railOpen;
   // A comparison pane never resends on its own: it would give one side a
   // turn the other never got, and the two would stop being comparable.
   const sendAgain = pane ? undefined : (text, attachments, docContext = null, output = null) => (
     onSend?.(text, attachments, { docContext, ...(output ? { output } : {}) })
   );
-  const railOverlayOpen = !pane && railFloats && railNarrowOpen;
   // With a titlebar the floating panel hangs below it, as the docked one
   // does, so the titlebar's toggle opens and closes both. Without one (phone)
   // the panel covers the top and carries its own close row.
   const hasTitlebar = !!useAppHeaderSlots().header;
-  /* The floating rail drawer counts as an overlay, so the desktop browser
-     pane's native view steps aside rather than draw over it. */
-  useNativeOverlay(railOverlayOpen);
   // Step id whose scratchpad cells are visible in the modal. null = closed.
   const [openScratchpadStepId, setOpenScratchpadStepId] = useState(null);
   /* The figure source (a LinkedFigureSource) whose file is open in the
@@ -3147,6 +3139,16 @@ export default function ChatView({
   useEffect(() => { if (browserOpen) setBlankBrowser(false); }, [browserOpen]);
   const blankBrowserOpen = !pane && !docHoldsColumn && blankBrowser && !browserOpen && (host.isWeb || host.supportsInAppBrowser);
   const browserPaneOpen = browserOpen || blankBrowserOpen || openingBrowserOpen;
+  // On the web the rail docks beside the conversation only when the
+  // conversation keeps its full reading width next to it; otherwise it opens
+  // over the top. The desktop app docks it like every panel, except over a
+  // docked shared browser, which leaves no room for a third column.
+  const railFloats = host.isWeb ? (isNarrow || !railFits) : browserPaneOpen;
+  const effectiveRailOpen = !pane && !railFloats && railOpen;
+  const railOverlayOpen = !pane && railFloats && railNarrowOpen;
+  /* The floating rail drawer counts as an overlay, so the desktop browser
+     pane's native view steps aside rather than draw over it. */
+  useNativeOverlay(railOverlayOpen);
   /* On a phone the pane docks at the top of the chat (no taller than half
      the screen) and minimizes to its header instead of closing. It expands
      when Anton starts using the browser, and minimizes when the turn ends so
@@ -5073,6 +5075,7 @@ export default function ChatView({
            screen, the docked rail steps aside rather than add a third grid
            track. A floating rail takes no track, so it still opens. */
         floating={railFloats}
+        open={effectiveRailOpen && !railHidden && !docSide.doc}
         // `hidden` goes last, so it wins over the panel's own display.
         className={cn('chat-rail-aside', railFloats ? 'transition-transform duration-layout ease-out' : 'transition-opacity duration-layout ease-[ease]', railHidden && 'hidden')}
         style={railFloats ? {

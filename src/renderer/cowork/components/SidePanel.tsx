@@ -1,6 +1,8 @@
 import type { ComponentPropsWithoutRef, CSSProperties } from 'react';
 import { cn } from '../lib/cn';
 import { useBreakpoint } from '../hooks/useBreakpoint';
+import { useReportDockedPanel } from '../lib/dockedPanels';
+import { useAppHeaderScopeActive } from './appHeader';
 
 type PanelStyle = CSSProperties & { '--side-panel-w'?: string; '--side-panel-float-w'?: string };
 
@@ -17,7 +19,10 @@ const px = (value: number | string) => (typeof value === 'number' ? `${value}px`
 // in from the window, with a scrim that closes it when `onDismiss` is given.
 //
 // `width` sizes the docked column; `floatWidth` caps the floating card
-// (defaults to `width`). Each panel keeps its own content and header text;
+// (defaults to `width`). A panel that stays mounted while closed passes
+// `open`; docked and open, it tells App how much room it takes (`dockWidth`,
+// else `width`, else 320), so the sidebar can step down to its rail in a
+// narrow window. Each panel keeps its own content and header text;
 // `side-panel__header` and `side-panel__resize` give them one header row and
 // one drag handle.
 export function SidePanel({
@@ -26,6 +31,8 @@ export function SidePanel({
   dismissLabel,
   width,
   floatWidth,
+  open = true,
+  dockWidth,
   className,
   style,
   children,
@@ -37,9 +44,14 @@ export function SidePanel({
   dismissLabel?: string;
   width?: number | string;
   floatWidth?: number | string;
+  open?: boolean;
+  /** The room it takes docked, when `width` is not a number of pixels. */
+  dockWidth?: number;
 }) {
   const { paneFloats } = useBreakpoint();
   const floats = floating ?? paneFloats;
+  const onScreen = useAppHeaderScopeActive();
+  useReportDockedPanel(!floats && open && onScreen, dockWidth ?? (typeof width === 'number' ? width : 320));
   const panelStyle: PanelStyle = { ...style };
   if (width != null) panelStyle['--side-panel-w'] = px(width);
   if (floatWidth != null) panelStyle['--side-panel-float-w'] = px(floatWidth);

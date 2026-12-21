@@ -615,7 +615,7 @@ function ProjectDetail({
       </div>
 
       {!showMobileContext && (
-        <RailPanel floating={false} className={`project-detail-rail [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
+        <RailPanel floating={false} open={railOpen} className={`project-detail-rail [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
           <WorkingFolderBox project={project} />
           <ContextBox
             projects={projects}

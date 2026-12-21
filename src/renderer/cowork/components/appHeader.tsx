@@ -37,6 +37,11 @@ export function useAppHeaderSlots() {
   return useContext(SlotContext);
 }
 
+// Whether the surrounding workspace is the one on screen.
+export function useAppHeaderScopeActive() {
+  return useContext(ScopeContext);
+}
+
 export function AppHeaderScope({ active, children }: { active: boolean; children: ReactNode }) {
   return <ScopeContext.Provider value={!!active}>{children}</ScopeContext.Provider>;
 }
