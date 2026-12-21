@@ -83,6 +83,7 @@ export function useCodingSession(sessionId: string | null, active = true) {
   const [session, setSession] = useState<CodingSession | null>(null);
   const [timeline, setTimeline] = useState<Timeline>(EMPTY_TIMELINE);
   const [git, setGit] = useState<GitState | null>(null);
+  const [reviewError, setReviewError] = useState('');
   const [diff, setDiff] = useState<DiffFile[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -148,7 +149,13 @@ export function useCodingSession(sessionId: string | null, active = true) {
         ]);
         if (activeSessionId.current !== requestedId) continue;
         if (gitResult.status === 'fulfilled') setGit(gitResult.value);
-        if (diffResult.status === 'fulfilled') setDiff(diffResult.value.files);
+        if (diffResult.status === 'fulfilled') {
+          setDiff(diffResult.value.files);
+          setReviewError('');
+        } else {
+          setDiff([]);
+          setReviewError(diffResult.reason instanceof Error ? diffResult.reason.message : i18n.t('session.refreshFailed', { ns: 'code' }));
+        }
       }
     };
     reviewInFlight.current = run().finally(() => { reviewInFlight.current = null; });
@@ -194,6 +201,7 @@ export function useCodingSession(sessionId: string | null, active = true) {
     setSession(null);
     setTimeline(EMPTY_TIMELINE);
     setGit(null);
+    setReviewError('');
     setDiff([]);
     setError('');
     cursor.current = 0;
@@ -330,5 +338,5 @@ export function useCodingSession(sessionId: string | null, active = true) {
     };
   }, [active, applySession, ingestEvents, refreshReview, scheduleReview, sessionId]);
 
-  return { session, events: timeline.events, latestEvents: timeline.latest, git, diff, loading, error, refresh, refreshReview };
+  return { session, events: timeline.events, latestEvents: timeline.latest, git, diff, loading, error, reviewError, refresh, refreshReview };
 }
