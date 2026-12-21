@@ -236,6 +236,49 @@ test.describe('the reader at 1440 by 900, as the reader boards draw it', () => {
     await expect(page.getByText(/^Written by Build on/)).toHaveCount(0);
   });
 
+  /* One open margin thread on the board's first sentence, as the sidecar
+     lists it. */
+  async function oneMarginThread(page: Page) {
+    await page.route('**/api/v1/factory/library/pages/pg_login/threads', route => route.fulfill({ json: [{
+      thread_id: 'th_1', page_id: 'pg_login', state: 'open', revision: 1, to: 'writer', send_ids: [], resolve_wait: null,
+      anchor: { page_id: 'pg_login', version: 1, block_line: 3, quote: '17 of 20 runs passed', end_quote: null, prefix: '',
+        suffix: '. In the three that failed' },
+      entries: [{ author: 'user', text: 'Did all three failures hit the same test?', created_at: '2026-12-03T12:01:00Z', send_id: null }],
+    }] }));
+  }
+
+  test('keeps the contents list at 160 px beside a margin thread, and gives the text and the thread its room', async ({ page }) => {
+    await oneMarginThread(page);
+    await page.goto('/?board&dark');
+    await page.getByRole('button', { name: 'Details', exact: true }).click();
+    const card = page.locator('.library-thread-margin .library-send-thread').first();
+    await expect(card).toBeVisible();
+    const at = await measureColumns(page);
+    const margin = await card.evaluate(element => element.getBoundingClientRect());
+    expect(at.main.width).toBe(1440);
+    expect(at.rail.width).toBe(160);
+    expect(at.rail.right).toBe(at.viewport);
+    expect(at.column.left - at.main.left).toBe(22);
+    /* The thread layout keeps 32 px after the text and 8 px between its
+       columns, and the thread column ends 12 px before the contents list. */
+    expect(margin.left - at.column.right).toBe(32 + 8);
+    expect(at.rail.left - margin.right).toBe(12);
+    /* R8-Note draws the 160 px outline with 12 px sides. */
+    const rail = page.locator('.library-contents');
+    expect(await rail.evaluate(element => getComputedStyle(element).paddingInline)).toBe('12px');
+  });
+
+  test('draws a quoted passage with a 2 px bar in the line color', async ({ page }) => {
+    await page.goto('/?board&dark');
+    const quote = page.locator('.library-reader-column blockquote').first();
+    await expect(quote).toContainText('the session store is down');
+    const drawn = await quote.evaluate(element => {
+      const s = getComputedStyle(element);
+      return { left: s.borderLeft, top: s.borderTopStyle, padding: s.paddingLeft, style: s.fontStyle };
+    });
+    expect(drawn).toEqual({ left: '2px solid rgb(30, 42, 68)', top: 'none', padding: '12px', style: 'italic' });
+  });
+
   test('draws Properties\' work item link in cyan with no underline until hover or focus', async ({ page }) => {
     await page.goto('/?board');
     const properties = page.getByRole('group', { name: 'Properties' });
