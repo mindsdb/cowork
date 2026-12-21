@@ -201551,6 +201551,40 @@
       "text": "bff6eb165cfe"
     }
   },
+  "setup:install.hideDetails": {
+    "de": {
+      "from": "c9722a7a962a",
+      "text": "0343761488eb"
+    },
+    "es": {
+      "from": "c9722a7a962a",
+      "text": "3fe097f0a3e6"
+    },
+    "fr": {
+      "from": "c9722a7a962a",
+      "text": "265193d635a3"
+    },
+    "it": {
+      "from": "c9722a7a962a",
+      "text": "52a8d9e631df"
+    },
+    "ja": {
+      "from": "c9722a7a962a",
+      "text": "ea688bdd6280"
+    },
+    "ko": {
+      "from": "c9722a7a962a",
+      "text": "336cb94f3653"
+    },
+    "pt-BR": {
+      "from": "c9722a7a962a",
+      "text": "af3634c000a5"
+    },
+    "zh-CN": {
+      "from": "c9722a7a962a",
+      "text": "6269090d0278"
+    }
+  },
   "setup:install.launching": {
     "de": {
       "from": "72b86e96df20",
@@ -201621,206 +201655,206 @@
   },
   "setup:install.steps.coworkServer": {
     "de": {
-      "from": "88aeef4e3ecc",
-      "text": "263cbeffe347"
+      "from": "9a117a32fd9d",
+      "text": "8f7ba4079030"
     },
     "es": {
-      "from": "88aeef4e3ecc",
-      "text": "0767d5584b69"
+      "from": "9a117a32fd9d",
+      "text": "5e418d8c899a"
     },
     "fr": {
-      "from": "88aeef4e3ecc",
-      "text": "c57ead99df26"
+      "from": "9a117a32fd9d",
+      "text": "76ac05fd7391"
     },
     "it": {
-      "from": "88aeef4e3ecc",
-      "text": "464118252f9d"
+      "from": "9a117a32fd9d",
+      "text": "54fdd8bfd651"
     },
     "ja": {
-      "from": "88aeef4e3ecc",
-      "text": "e77531f82364"
+      "from": "9a117a32fd9d",
+      "text": "5f5813d6cb47"
     },
     "ko": {
-      "from": "88aeef4e3ecc",
-      "text": "1b7f9eb91e59"
+      "from": "9a117a32fd9d",
+      "text": "86b79d3e1ea3"
     },
     "pt-BR": {
-      "from": "88aeef4e3ecc",
-      "text": "0767d5584b69"
+      "from": "9a117a32fd9d",
+      "text": "a2ae4d3fa505"
     },
     "zh-CN": {
-      "from": "88aeef4e3ecc",
-      "text": "6cf5f90ac401"
+      "from": "9a117a32fd9d",
+      "text": "46acd8dfc827"
     }
   },
   "setup:install.steps.git": {
     "de": {
-      "from": "9cd4d8a457cc",
-      "text": "5072b4358a6a"
+      "from": "b949c922b6ef",
+      "text": "b949c922b6ef"
     },
     "es": {
-      "from": "9cd4d8a457cc",
-      "text": "09703af04b1f"
+      "from": "b949c922b6ef",
+      "text": "b949c922b6ef"
     },
     "fr": {
-      "from": "9cd4d8a457cc",
-      "text": "4a105a83e43f"
+      "from": "b949c922b6ef",
+      "text": "b949c922b6ef"
     },
     "it": {
-      "from": "9cd4d8a457cc",
-      "text": "354ce5ceb14f"
+      "from": "b949c922b6ef",
+      "text": "b949c922b6ef"
     },
     "ja": {
-      "from": "9cd4d8a457cc",
-      "text": "82890290c777"
+      "from": "b949c922b6ef",
+      "text": "b949c922b6ef"
     },
     "ko": {
-      "from": "9cd4d8a457cc",
-      "text": "3c377daec48a"
+      "from": "b949c922b6ef",
+      "text": "b949c922b6ef"
     },
     "pt-BR": {
-      "from": "9cd4d8a457cc",
-      "text": "73322bb8c869"
+      "from": "b949c922b6ef",
+      "text": "b949c922b6ef"
     },
     "zh-CN": {
-      "from": "9cd4d8a457cc",
-      "text": "73769aed920a"
+      "from": "b949c922b6ef",
+      "text": "b949c922b6ef"
     }
   },
   "setup:install.steps.server": {
     "de": {
-      "from": "7b7da6f8ab38",
-      "text": "348df5475079"
+      "from": "8a42708a5dcf",
+      "text": "a56696107b9f"
     },
     "es": {
-      "from": "7b7da6f8ab38",
-      "text": "c3ea1320fabb"
+      "from": "8a42708a5dcf",
+      "text": "a755d54c6c21"
     },
     "fr": {
-      "from": "7b7da6f8ab38",
-      "text": "e8f3588cb76d"
+      "from": "8a42708a5dcf",
+      "text": "0a86e2a915df"
     },
     "it": {
-      "from": "7b7da6f8ab38",
-      "text": "8a025abc7b1e"
+      "from": "8a42708a5dcf",
+      "text": "6f3e8e203474"
     },
     "ja": {
-      "from": "7b7da6f8ab38",
-      "text": "2953d15a4316"
+      "from": "8a42708a5dcf",
+      "text": "ba249966f505"
     },
     "ko": {
-      "from": "7b7da6f8ab38",
-      "text": "5d73110a2d11"
+      "from": "8a42708a5dcf",
+      "text": "bc6df4100fb7"
     },
     "pt-BR": {
-      "from": "7b7da6f8ab38",
-      "text": "7b853e3b4c4a"
+      "from": "8a42708a5dcf",
+      "text": "d9ce6b0de77e"
     },
     "zh-CN": {
-      "from": "7b7da6f8ab38",
-      "text": "4d259ac8de0f"
+      "from": "8a42708a5dcf",
+      "text": "d9e87da8fabd"
     }
   },
   "setup:install.steps.uv": {
     "de": {
-      "from": "618c850a12bd",
-      "text": "49f4a8be425d"
+      "from": "4ccce141c7c7",
+      "text": "0972da0176ec"
     },
     "es": {
-      "from": "618c850a12bd",
-      "text": "f6440f2db513"
+      "from": "4ccce141c7c7",
+      "text": "d119e8dde8eb"
     },
     "fr": {
-      "from": "618c850a12bd",
-      "text": "6673fdc826c4"
+      "from": "4ccce141c7c7",
+      "text": "f13fbb8103df"
     },
     "it": {
-      "from": "618c850a12bd",
-      "text": "5094b86ba0d0"
+      "from": "4ccce141c7c7",
+      "text": "1bab846ce222"
     },
     "ja": {
-      "from": "618c850a12bd",
-      "text": "5debab01cf12"
+      "from": "4ccce141c7c7",
+      "text": "fc0f9a0a0e8b"
     },
     "ko": {
-      "from": "618c850a12bd",
-      "text": "7db6fd87dd67"
+      "from": "4ccce141c7c7",
+      "text": "126df504070a"
     },
     "pt-BR": {
-      "from": "618c850a12bd",
-      "text": "4459584285b6"
+      "from": "4ccce141c7c7",
+      "text": "47a3f67787b0"
     },
     "zh-CN": {
-      "from": "618c850a12bd",
-      "text": "1ff41eb7afca"
+      "from": "4ccce141c7c7",
+      "text": "60ca90a29124"
     }
   },
   "setup:install.steps.verify": {
     "de": {
-      "from": "a598ea131cbe",
-      "text": "b370f4f3aa3a"
+      "from": "36dc926bf03c",
+      "text": "06dd2dfcdd83"
     },
     "es": {
-      "from": "a598ea131cbe",
-      "text": "1c01b92fc962"
+      "from": "36dc926bf03c",
+      "text": "5fc742616a82"
     },
     "fr": {
-      "from": "a598ea131cbe",
-      "text": "78f5475a3583"
+      "from": "36dc926bf03c",
+      "text": "c867a5167a71"
     },
     "it": {
-      "from": "a598ea131cbe",
-      "text": "921053ce556f"
+      "from": "36dc926bf03c",
+      "text": "2ecff491e3ef"
     },
     "ja": {
-      "from": "a598ea131cbe",
-      "text": "d5b427fd77fd"
+      "from": "36dc926bf03c",
+      "text": "a934c3b30ef6"
     },
     "ko": {
-      "from": "a598ea131cbe",
-      "text": "542ee3de69a8"
+      "from": "36dc926bf03c",
+      "text": "a40a96a13517"
     },
     "pt-BR": {
-      "from": "a598ea131cbe",
-      "text": "524cb12dd514"
+      "from": "36dc926bf03c",
+      "text": "a2cbe245e207"
     },
     "zh-CN": {
-      "from": "a598ea131cbe",
-      "text": "6a4b543d1811"
+      "from": "36dc926bf03c",
+      "text": "4d03144949aa"
     }
   },
   "setup:install.steps.xcode": {
     "de": {
-      "from": "642151426041",
-      "text": "0a343b12f623"
+      "from": "96f0c06bbcb7",
+      "text": "4be77d9a5558"
     },
     "es": {
-      "from": "642151426041",
-      "text": "fc10c147e5f7"
+      "from": "96f0c06bbcb7",
+      "text": "4a5587c6698a"
     },
     "fr": {
-      "from": "642151426041",
-      "text": "9f526f8662ef"
+      "from": "96f0c06bbcb7",
+      "text": "71f47a80f932"
     },
     "it": {
-      "from": "642151426041",
-      "text": "3cee2c5029ce"
+      "from": "96f0c06bbcb7",
+      "text": "0716837dafe6"
     },
     "ja": {
-      "from": "642151426041",
-      "text": "baff15f784a7"
+      "from": "96f0c06bbcb7",
+      "text": "0911d0773b06"
     },
     "ko": {
-      "from": "642151426041",
-      "text": "d8e3d5c8c115"
+      "from": "96f0c06bbcb7",
+      "text": "f5fba24fe9c1"
     },
     "pt-BR": {
-      "from": "642151426041",
-      "text": "25d1338e6ca0"
+      "from": "96f0c06bbcb7",
+      "text": "1b2336a04633"
     },
     "zh-CN": {
-      "from": "642151426041",
-      "text": "09f2ebb6e8c6"
+      "from": "96f0c06bbcb7",
+      "text": "7521c50f0467"
     }
   },
   "setup:install.title": {

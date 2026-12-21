@@ -49,6 +49,7 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
   const [logs, setLogs] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [isCancelling, setIsCancelling] = useState(false);
+  const [showLog, setShowLog] = useState(false);
   const logRef = useRef<HTMLPreElement>(null);
   // App hands a fresh onComplete every render; the done event fires it once.
   const complete = useRef(onComplete);
@@ -114,8 +115,8 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
       }}
     >
       {logs && (
-        <details className="takeover__details">
-          <summary>{t('install.showDetails')}</summary>
+        <details className="takeover__details" open={showLog} onToggle={(e) => setShowLog(e.currentTarget.open)}>
+          <summary>{showLog ? t('install.hideDetails') : t('install.showDetails')}</summary>
           <pre ref={logRef}>{logs}</pre>
         </details>
       )}

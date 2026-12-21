@@ -3,18 +3,19 @@
     "title": "Configurando o {product}",
     "estimate": "Isso costuma levar alguns minutos.",
     "steps": {
-      "xcode": "Ferramentas de linha de comando do Xcode",
-      "git": "Verificar / instalar git",
-      "uv": "Instalar uv (gerenciador de pacotes Python)",
-      "coworkServer": "Instalar cowork-server",
-      "verify": "Verificar a instalação",
-      "server": "Iniciar o servidor"
+      "xcode": "Ferramentas de desenvolvedor",
+      "git": "Git",
+      "uv": "Ambiente Python",
+      "coworkServer": "Motor do Cowork",
+      "verify": "Verificando se tudo funciona",
+      "server": "Iniciando o Cowork"
     },
     "failedAt": "Falhou em:",
     "tryAgain": "Tentar de novo",
     "cancel": "Cancelar",
     "cancelling": "Cancelando…",
     "showDetails": "Mostrar detalhes",
+    "hideDetails": "Ocultar detalhes",
     "cancelled": "Instalação cancelada.",
     "cancellingLog": "Cancelando a instalação...",
     "launching": "Abrindo seu espaço de trabalho…"

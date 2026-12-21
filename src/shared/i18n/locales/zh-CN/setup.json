@@ -3,18 +3,19 @@
     "title": "正在设置 {product}",
     "estimate": "通常需要几分钟。",
     "steps": {
-      "xcode": "Xcode 命令行工具",
-      "git": "检查 / 安装 git",
-      "uv": "安装 uv（Python 包管理器）",
-      "coworkServer": "安装 cowork-server",
-      "verify": "验证安装",
-      "server": "启动服务器"
+      "xcode": "开发者工具",
+      "git": "Git",
+      "uv": "Python 运行时",
+      "coworkServer": "Cowork 引擎",
+      "verify": "正在检查一切是否正常",
+      "server": "正在启动 Cowork"
     },
     "failedAt": "失败步骤：",
     "tryAgain": "重试",
     "cancel": "取消",
     "cancelling": "正在取消…",
     "showDetails": "显示详细信息",
+    "hideDetails": "隐藏详细信息",
     "cancelled": "安装已取消。",
     "cancellingLog": "正在取消安装...",
     "launching": "正在启动你的工作区…"

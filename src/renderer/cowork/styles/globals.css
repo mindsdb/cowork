@@ -2679,6 +2679,7 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
    takeover title. It fades in after its delay and out before App routes on;
    the timings are in lib/bootWelcome.ts. */
 .launch .takeover__title { font-size: 20px; font-weight: 500; letter-spacing: -0.01em; }
+.launch .takeover__bar { width: 240px; }
 .launch[data-state="entering"] { animation: launch-fade 200ms var(--ease-out) backwards; }
 .launch[data-state="leaving"] { animation: launch-fade 200ms var(--ease-out) reverse forwards; }
 @keyframes launch-fade { from { opacity: 0; } }

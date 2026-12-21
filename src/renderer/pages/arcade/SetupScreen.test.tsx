@@ -37,9 +37,12 @@ describe('SetupScreen', () => {
     act(() => { events.progress(steps); events.log('uv 0.5 installed\n'); });
     const items = screen.getAllByRole('listitem');
     expect(items.map((li) => li.dataset.state)).toEqual(['done', 'done', 'current', 'todo']);
+    expect(items[0]).toHaveTextContent('Git');
     expect(items[3]).toHaveTextContent('A step added later');
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
-    expect(screen.getByText('Show details')).toBeInTheDocument();
+    const toggle = screen.getByText('Show details');
+    act(() => { toggle.parentElement!.toggleAttribute('open'); toggle.parentElement!.dispatchEvent(new Event('toggle')); });
+    expect(toggle).toHaveTextContent('Hide details');
     expect(screen.getByText('uv 0.5 installed')).toBeInTheDocument();
   });
 

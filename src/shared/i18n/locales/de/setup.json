@@ -3,18 +3,19 @@
     "title": "{product} wird eingerichtet",
     "estimate": "Das dauert meist einige Minuten.",
     "steps": {
-      "xcode": "Xcode-Befehlszeilentools",
-      "git": "git prüfen / installieren",
-      "uv": "uv installieren (Python-Paketmanager)",
-      "coworkServer": "cowork-server installieren",
-      "verify": "Installation prüfen",
-      "server": "Server starten"
+      "xcode": "Entwicklertools",
+      "git": "Git",
+      "uv": "Python-Laufzeit",
+      "coworkServer": "Cowork-Engine",
+      "verify": "Prüfen, ob alles funktioniert",
+      "server": "Cowork wird gestartet"
     },
     "failedAt": "Fehlgeschlagen bei:",
     "tryAgain": "Erneut versuchen",
     "cancel": "Abbrechen",
     "cancelling": "Wird abgebrochen…",
     "showDetails": "Details anzeigen",
+    "hideDetails": "Details ausblenden",
     "cancelled": "Installation abgebrochen.",
     "cancellingLog": "Installation wird abgebrochen...",
     "launching": "Ihr Arbeitsbereich wird gestartet…"

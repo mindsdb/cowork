@@ -3,18 +3,19 @@
     "title": "Setting up {product}",
     "estimate": "This usually takes a few minutes.",
     "steps": {
-      "xcode": "Xcode Command Line Tools",
-      "git": "Check / install git",
-      "uv": "Install uv (Python package manager)",
-      "coworkServer": "Install cowork-server",
-      "verify": "Verify installation",
-      "server": "Start server"
+      "xcode": "Developer tools",
+      "git": "Git",
+      "uv": "Python runtime",
+      "coworkServer": "Cowork engine",
+      "verify": "Checking everything works",
+      "server": "Starting Cowork"
     },
     "failedAt": "Failed at:",
     "tryAgain": "Try again",
     "cancel": "Cancel",
     "cancelling": "Cancelling…",
     "showDetails": "Show details",
+    "hideDetails": "Hide details",
     "cancelled": "Installation cancelled.",
     "cancellingLog": "Cancelling installation...",
     "launching": "Launching your workspace…"

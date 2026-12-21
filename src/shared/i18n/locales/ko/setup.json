@@ -3,18 +3,19 @@
     "title": "{product} 설정 중",
     "estimate": "보통 몇 분 정도 걸립니다.",
     "steps": {
-      "xcode": "Xcode 명령줄 도구",
-      "git": "git 확인 / 설치",
-      "uv": "uv 설치(Python 패키지 관리자)",
-      "coworkServer": "cowork-server 설치",
-      "verify": "설치 확인",
-      "server": "서버 시작"
+      "xcode": "개발자 도구",
+      "git": "Git",
+      "uv": "Python 런타임",
+      "coworkServer": "Cowork 엔진",
+      "verify": "모두 작동하는지 확인 중",
+      "server": "Cowork 시작 중"
     },
     "failedAt": "실패한 단계:",
     "tryAgain": "다시 시도",
     "cancel": "취소",
     "cancelling": "취소하는 중…",
     "showDetails": "세부 정보 보기",
+    "hideDetails": "세부 정보 숨기기",
     "cancelled": "설치가 취소되었습니다.",
     "cancellingLog": "설치를 취소하는 중...",
     "launching": "워크스페이스를 여는 중…"

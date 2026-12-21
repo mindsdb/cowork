@@ -3,18 +3,19 @@
     "title": "{product}をセットアップ中",
     "estimate": "通常は数分で完了します。",
     "steps": {
-      "xcode": "Xcodeコマンドラインツール",
-      "git": "gitの確認とインストール",
-      "uv": "uv（Pythonパッケージマネージャー）のインストール",
-      "coworkServer": "cowork-serverのインストール",
-      "verify": "インストールの確認",
-      "server": "サーバーの起動"
+      "xcode": "開発者ツール",
+      "git": "Git",
+      "uv": "Python ランタイム",
+      "coworkServer": "Cowork エンジン",
+      "verify": "動作を確認中",
+      "server": "Cowork を起動中"
     },
     "failedAt": "失敗したステップ：",
     "tryAgain": "再試行",
     "cancel": "キャンセル",
     "cancelling": "キャンセル中…",
     "showDetails": "詳細を表示",
+    "hideDetails": "詳細を隠す",
     "cancelled": "インストールをキャンセルしました。",
     "cancellingLog": "インストールをキャンセルしています...",
     "launching": "ワークスペースを起動しています…"
