@@ -1,9 +1,7 @@
 {
   "install": {
-    "title": "LOADING WORLD",
-    "subtitle": "installing the engine",
-    "spriteTitle": "Installing",
-    "preparing": "Preparing install…",
+    "title": "Setting up {product}",
+    "estimate": "This usually takes a few minutes.",
     "steps": {
       "xcode": "Xcode Command Line Tools",
       "git": "Check / install git",
@@ -13,14 +11,12 @@
       "server": "Start server"
     },
     "failedAt": "Failed at:",
-    "tryAgain": "TRY AGAIN",
-    "consoleIdle": "> boot sequence started…",
-    "cancel": "CANCEL INSTALL",
-    "cancelling": "CANCELLING…",
+    "tryAgain": "Try again",
+    "cancel": "Cancel",
+    "cancelling": "Cancelling…",
+    "showDetails": "Show details",
     "cancelled": "Installation cancelled.",
     "cancellingLog": "Cancelling installation...",
-    "doneSpriteTitle": "Setup complete",
-    "done": "SETUP COMPLETE!",
     "launching": "Launching your workspace…"
   },
   "legal": {

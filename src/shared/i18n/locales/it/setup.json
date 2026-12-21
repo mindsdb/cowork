@@ -1,9 +1,7 @@
 {
   "install": {
-    "title": "CARICAMENTO DEL MONDO",
-    "subtitle": "installazione del motore",
-    "spriteTitle": "Installazione",
-    "preparing": "Preparazione dell’installazione…",
+    "title": "Configurazione di {product}",
+    "estimate": "Di solito richiede qualche minuto.",
     "steps": {
       "xcode": "Strumenti da riga di comando di Xcode",
       "git": "Verifica / installa git",
@@ -13,14 +11,12 @@
       "server": "Avvia il server"
     },
     "failedAt": "Errore in:",
-    "tryAgain": "RIPROVA",
-    "consoleIdle": "> sequenza di avvio iniziata…",
-    "cancel": "ANNULLA INSTALLAZIONE",
-    "cancelling": "ANNULLAMENTO…",
+    "tryAgain": "Riprova",
+    "cancel": "Annulla",
+    "cancelling": "Annullamento…",
+    "showDetails": "Mostra dettagli",
     "cancelled": "Installazione annullata.",
     "cancellingLog": "Annullamento dell’installazione...",
-    "doneSpriteTitle": "Configurazione completata",
-    "done": "CONFIGURAZIONE COMPLETATA!",
     "launching": "Avvio della tua area di lavoro…"
   },
   "legal": {

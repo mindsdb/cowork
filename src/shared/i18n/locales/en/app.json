@@ -124,7 +124,6 @@
     "tryAgain": "Try again"
   },
   "shell": {
-    "welcome": "Welcome to {product}",
     "setupErrorTitle": "Couldn't finish setup",
     "setupErrorBody": "Your provider is saved, but we couldn't apply your model. Check your connection, then try again.",
     "retrying": "Retrying…",
@@ -293,7 +292,10 @@
   "bootStatus": {
     "downloading": "Downloading the latest update…",
     "finishing": "Finishing up…",
-    "installing": "Installing the update — Cowork will reopen…"
+    "installing": "Installing the update — Cowork will reopen…",
+    "signingIn": "Signing in…",
+    "starting": "Starting the engine…",
+    "workspace": "Loading your workspace…"
   },
   "orgs": {
     "personal": "Personal"

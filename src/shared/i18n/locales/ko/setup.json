@@ -1,9 +1,7 @@
 {
   "install": {
-    "title": "월드 로딩 중",
-    "subtitle": "엔진을 설치하는 중",
-    "spriteTitle": "설치 중",
-    "preparing": "설치 준비 중…",
+    "title": "{product} 설정 중",
+    "estimate": "보통 몇 분 정도 걸립니다.",
     "steps": {
       "xcode": "Xcode 명령줄 도구",
       "git": "git 확인 / 설치",
@@ -14,13 +12,11 @@
     },
     "failedAt": "실패한 단계:",
     "tryAgain": "다시 시도",
-    "consoleIdle": "> 부팅 시퀀스 시작됨…",
-    "cancel": "설치 취소",
+    "cancel": "취소",
     "cancelling": "취소하는 중…",
+    "showDetails": "세부 정보 보기",
     "cancelled": "설치가 취소되었습니다.",
     "cancellingLog": "설치를 취소하는 중...",
-    "doneSpriteTitle": "설정 완료",
-    "done": "설정 완료!",
     "launching": "워크스페이스를 여는 중…"
   },
   "legal": {

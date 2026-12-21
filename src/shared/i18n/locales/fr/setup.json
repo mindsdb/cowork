@@ -1,9 +1,7 @@
 {
   "install": {
-    "title": "CHARGEMENT DU MONDE",
-    "subtitle": "installation du moteur",
-    "spriteTitle": "Installation",
-    "preparing": "Préparation de l’installation…",
+    "title": "Configuration de {product}",
+    "estimate": "Cela prend généralement quelques minutes.",
     "steps": {
       "xcode": "Outils de ligne de commande Xcode",
       "git": "Vérifier / installer git",
@@ -13,14 +11,12 @@
       "server": "Démarrer le serveur"
     },
     "failedAt": "Échec à l’étape :",
-    "tryAgain": "RÉESSAYER",
-    "consoleIdle": "> séquence de démarrage lancée…",
-    "cancel": "ANNULER L’INSTALLATION",
-    "cancelling": "ANNULATION…",
+    "tryAgain": "Réessayer",
+    "cancel": "Annuler",
+    "cancelling": "Annulation…",
+    "showDetails": "Afficher les détails",
     "cancelled": "Installation annulée.",
     "cancellingLog": "Annulation de l’installation...",
-    "doneSpriteTitle": "Configuration terminée",
-    "done": "CONFIGURATION TERMINÉE !",
     "launching": "Ouverture de votre espace de travail…"
   },
   "legal": {

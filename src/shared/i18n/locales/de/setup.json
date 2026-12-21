@@ -1,9 +1,7 @@
 {
   "install": {
-    "title": "WELT WIRD GELADEN",
-    "subtitle": "die Engine wird installiert",
-    "spriteTitle": "Installation läuft",
-    "preparing": "Installation wird vorbereitet…",
+    "title": "{product} wird eingerichtet",
+    "estimate": "Das dauert meist einige Minuten.",
     "steps": {
       "xcode": "Xcode-Befehlszeilentools",
       "git": "git prüfen / installieren",
@@ -13,14 +11,12 @@
       "server": "Server starten"
     },
     "failedAt": "Fehlgeschlagen bei:",
-    "tryAgain": "ERNEUT VERSUCHEN",
-    "consoleIdle": "> Startsequenz gestartet…",
-    "cancel": "INSTALLATION ABBRECHEN",
-    "cancelling": "WIRD ABGEBROCHEN…",
+    "tryAgain": "Erneut versuchen",
+    "cancel": "Abbrechen",
+    "cancelling": "Wird abgebrochen…",
+    "showDetails": "Details anzeigen",
     "cancelled": "Installation abgebrochen.",
     "cancellingLog": "Installation wird abgebrochen...",
-    "doneSpriteTitle": "Einrichtung abgeschlossen",
-    "done": "EINRICHTUNG ABGESCHLOSSEN!",
     "launching": "Ihr Arbeitsbereich wird gestartet…"
   },
   "legal": {

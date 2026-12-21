@@ -124,7 +124,6 @@
     "tryAgain": "Réessayer"
   },
   "shell": {
-    "welcome": "Bienvenue dans {product}",
     "setupErrorTitle": "Impossible de terminer la configuration",
     "setupErrorBody": "Votre fournisseur est enregistré, mais votre modèle n’a pas pu être appliqué. Vérifiez votre connexion, puis réessayez.",
     "retrying": "Nouvelle tentative…",
@@ -293,7 +292,10 @@
   "bootStatus": {
     "downloading": "Téléchargement de la dernière mise à jour…",
     "finishing": "Finalisation…",
-    "installing": "Installation de la mise à jour — Cowork va se rouvrir…"
+    "installing": "Installation de la mise à jour — Cowork va se rouvrir…",
+    "signingIn": "Connexion…",
+    "starting": "Démarrage du moteur…",
+    "workspace": "Chargement de votre espace de travail…"
   },
   "orgs": {
     "personal": "Personnel"

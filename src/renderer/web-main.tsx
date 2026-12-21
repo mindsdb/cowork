@@ -143,7 +143,7 @@ function onSignUpEvent(event: string) {
 
 // Holds the app back while the sign-up redirect leaves.
 function SignUpGate({ children }: { children: ReactNode }) {
-  return keycloak.authenticated ? <>{children}</> : <WelcomeLoading />;
+  return keycloak.authenticated ? <>{children}</> : <WelcomeLoading phase="signingIn" />;
 }
 
 if (!legacyTenant && !codeFixture) requireWebOrganizationCacheIdentity();
@@ -182,7 +182,7 @@ void whenI18nReady().then(() => {
         <ReactKeycloakProvider
           authClient={keycloak}
           initOptions={initOptions}
-          LoadingComponent={<WelcomeLoading />}
+          LoadingComponent={<WelcomeLoading phase="signingIn" />}
           onTokens={bindOrganizationCacheTokens}
           onEvent={signingUp ? onSignUpEvent : undefined}
         >

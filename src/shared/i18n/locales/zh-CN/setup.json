@@ -1,9 +1,7 @@
 {
   "install": {
-    "title": "正在载入世界",
-    "subtitle": "正在安装引擎",
-    "spriteTitle": "正在安装",
-    "preparing": "正在准备安装…",
+    "title": "正在设置 {product}",
+    "estimate": "通常需要几分钟。",
     "steps": {
       "xcode": "Xcode 命令行工具",
       "git": "检查 / 安装 git",
@@ -14,13 +12,11 @@
     },
     "failedAt": "失败步骤：",
     "tryAgain": "重试",
-    "consoleIdle": "> 启动序列已开始…",
-    "cancel": "取消安装",
+    "cancel": "取消",
     "cancelling": "正在取消…",
+    "showDetails": "显示详细信息",
     "cancelled": "安装已取消。",
     "cancellingLog": "正在取消安装...",
-    "doneSpriteTitle": "设置完成",
-    "done": "设置完成！",
     "launching": "正在启动你的工作区…"
   },
   "legal": {

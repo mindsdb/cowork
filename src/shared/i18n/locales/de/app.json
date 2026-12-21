@@ -124,7 +124,6 @@
     "tryAgain": "Erneut versuchen"
   },
   "shell": {
-    "welcome": "Willkommen bei {product}",
     "setupErrorTitle": "Einrichtung konnte nicht abgeschlossen werden",
     "setupErrorBody": "Ihr Anbieter ist gespeichert, aber Ihr Modell konnte nicht übernommen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
     "retrying": "Neuer Versuch…",
@@ -293,7 +292,10 @@
   "bootStatus": {
     "downloading": "Neuestes Update wird heruntergeladen…",
     "finishing": "Wird abgeschlossen…",
-    "installing": "Update wird installiert – Cowork wird neu geöffnet…"
+    "installing": "Update wird installiert – Cowork wird neu geöffnet…",
+    "signingIn": "Anmeldung läuft…",
+    "starting": "Engine wird gestartet…",
+    "workspace": "Arbeitsbereich wird geladen…"
   },
   "orgs": {
     "personal": "Persönlich"

@@ -397,11 +397,6 @@
       "count": 1
     }
   },
-  "src/renderer/pages/arcade/components.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/platform/host.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2

@@ -1,9 +1,7 @@
 {
   "install": {
-    "title": "ワールドを読み込み中",
-    "subtitle": "エンジンをインストールしています",
-    "spriteTitle": "インストール中",
-    "preparing": "インストールを準備中…",
+    "title": "{product}をセットアップ中",
+    "estimate": "通常は数分で完了します。",
     "steps": {
       "xcode": "Xcodeコマンドラインツール",
       "git": "gitの確認とインストール",
@@ -14,13 +12,11 @@
     },
     "failedAt": "失敗したステップ：",
     "tryAgain": "再試行",
-    "consoleIdle": "> 起動シーケンスを開始しました…",
-    "cancel": "インストールをキャンセル",
+    "cancel": "キャンセル",
     "cancelling": "キャンセル中…",
+    "showDetails": "詳細を表示",
     "cancelled": "インストールをキャンセルしました。",
     "cancellingLog": "インストールをキャンセルしています...",
-    "doneSpriteTitle": "セットアップ完了",
-    "done": "セットアップ完了！",
     "launching": "ワークスペースを起動しています…"
   },
   "legal": {

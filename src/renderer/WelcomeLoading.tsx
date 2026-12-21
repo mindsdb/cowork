@@ -1,10 +1,14 @@
-// Welcome loading view and onboarding look, shared by App's loading page and
-// the web entry's Keycloak init gate so a reload never paints an empty page.
+// The launch screen and onboarding look, shared by App's loading page and the
+// web entry's Keycloak init gate, so every wait before the app looks the same.
 
+import { useState } from 'react';
 import Takeover from './cowork/components/ui/Takeover';
 import { productName } from './lib/deploymentBrand';
 import { useTranslation } from './lib/i18n';
 import { STOCK_PRODUCT_NAME } from '../shared/product-name';
+import { deriveBootStatus, type BootPhase } from '../shared/boot-status';
+import type { UpdateCoordinatorState } from '../shared/update-coordinator';
+import { launchShowDelay } from './lib/bootWelcome';
 
 /**
  * Map skin + theme to the onboarding shell's look. arcade.css reads
@@ -21,8 +25,25 @@ export function applyArcadePreset(skin: string): void {
   else delete document.body.dataset.arcadePreset;
 }
 
-/** The welcome orb and title, with an optional boot status line under them. */
-export function WelcomeLoading({ status }: { status?: string | null }) {
+/** The product name, the orb and one line naming the boot step. Fades in
+ *  only once the launch has run past SHOW_AFTER_MS (lib/bootWelcome.ts). */
+export function WelcomeLoading({ phase, update, leaving }: {
+  phase: BootPhase;
+  update?: Pick<UpdateCoordinatorState, 'applying'> | null;
+  leaving?: boolean;
+}) {
   const { t } = useTranslation('app');
-  return <Takeover title={t('shell.welcome', { product: productName(STOCK_PRODUCT_NAME) })} status={status} />;
+  // Past the delay, a remount (App's screen after the sign-in gate's) shows at
+  // once: fading in again would blink.
+  const [delay] = useState(() => launchShowDelay(performance.now()));
+  const state = leaving ? 'leaving' : delay ? 'entering' : undefined;
+  return (
+    <div className="launch" data-state={state} style={state === 'entering' ? { animationDelay: `${delay}ms` } : undefined}>
+      <Takeover
+        title={productName(STOCK_PRODUCT_NAME)}
+        status={deriveBootStatus(update, phase, t)}
+        progress={{ kind: 'indeterminate' }}
+      />
+    </div>
+  );
 }
