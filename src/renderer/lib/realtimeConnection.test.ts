@@ -1,0 +1,291 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  BACKOFF_AFTER_LIMIT_MS,
+  HEARTBEAT_ANSWER_MS,
+  HEARTBEAT_IDLE_MS,
+  createRealtimeConnection,
+  type RealtimeDeps,
+  type RealtimeFrame,
+  type SocketLike,
+} from './realtimeConnection';
+
+const HELLO = JSON.stringify({ type: 'hello', connection_id: 'c1', heartbeat_s: 25, max_message_bytes: 1048576 });
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+class FakeSocket implements SocketLike {
+  binaryType = 'blob';
+  readyState = 0;
+  onopen: SocketLike['onopen'] = null;
+  onmessage: SocketLike['onmessage'] = null;
+  onclose: SocketLike['onclose'] = null;
+  onerror: SocketLike['onerror'] = null;
+  sent: unknown[] = [];
+  closedWith: number | undefined;
+  constructor(public url: string) {}
+  send(data: string | ArrayBuffer | ArrayBufferView): void { this.sent.push(data); }
+  close(code?: number): void { this.closedWith = code ?? 1000; }
+  serverAccepts(): void { this.readyState = 1; this.onopen?.({}); this.onmessage?.({ data: HELLO }); }
+  serverSends(data: unknown): void { this.onmessage?.({ data }); }
+  serverCloses(code: number): void { this.readyState = 3; this.onclose?.({ code }); }
+}
+
+function ticketResponse(n: number): Response {
+  return new Response(JSON.stringify({ ticket: `t${n}`, expires_in: 60 }), { status: 200 });
+}
+
+function harness(options: { capabilities?: string[] | null; mint?: (n: number) => Response } = {}) {
+  let now = 0;
+  let nextId = 1;
+  let minted = 0;
+  let online = true;
+  const timers: { at: number; fn: () => void; id: number }[] = [];
+  const onlineListeners = new Set<() => void>();
+  const sockets: FakeSocket[] = [];
+  const mintTicket = vi.fn(async () => {
+    minted += 1;
+    return options.mint ? options.mint(minted) : ticketResponse(minted);
+  });
+  const readCapabilities = vi.fn(async () => (options.capabilities === undefined ? ['websocket'] : options.capabilities));
+  const deps: RealtimeDeps = {
+    mintTicket,
+    readCapabilities,
+    socketUrl: (ticket) => `ws://api/api/v1/ws?ticket=${ticket}`,
+    openSocket: (url) => {
+      const socket = new FakeSocket(url);
+      sockets.push(socket);
+      return socket;
+    },
+    random: () => 1,
+    now: () => now,
+    setTimer: (fn, ms) => {
+      const id = nextId++;
+      timers.push({ at: now + ms, fn, id });
+      return id;
+    },
+    clearTimer: (handle) => {
+      const index = timers.findIndex((timer) => timer.id === handle);
+      if (index >= 0) timers.splice(index, 1);
+    },
+    isOnline: () => online,
+    onOnline: (fn) => {
+      onlineListeners.add(fn);
+      return () => onlineListeners.delete(fn);
+    },
+  };
+  return {
+    deps,
+    mintTicket,
+    readCapabilities,
+    sockets,
+    last: () => sockets[sockets.length - 1],
+    delays: () => timers.map((timer) => timer.at - now),
+    async advance(ms: number) {
+      now += ms;
+      for (;;) {
+        const due = timers.filter((timer) => timer.at <= now).sort((a, b) => a.at - b.at)[0];
+        if (!due) break;
+        timers.splice(timers.indexOf(due), 1);
+        due.fn();
+        await settle();
+      }
+    },
+    async goOnline() {
+      online = true;
+      [...onlineListeners].forEach((fn) => fn());
+      await settle();
+    },
+    setOffline() { online = false; },
+  };
+}
+
+async function connect(h: ReturnType<typeof harness>) {
+  const connection = createRealtimeConnection(h.deps);
+  const frames: RealtimeFrame[] = [];
+  const statuses: string[] = [];
+  connection.onStatus((status) => statuses.push(status));
+  const stop = connection.onMessage((frame) => frames.push(frame));
+  await vi.waitFor(() => expect(h.sockets).toHaveLength(1));
+  h.last().serverAccepts();
+  return { connection, frames, statuses, stop };
+}
+
+describe('realtimeConnection', () => {
+  it('stays off when the server does not advertise the capability', async () => {
+    const h = harness({ capabilities: ['coding'] });
+    const connection = createRealtimeConnection(h.deps);
+    connection.onMessage(() => {});
+    await vi.waitFor(() => expect(connection.status()).toBe('disabled'));
+    expect(h.mintTicket).not.toHaveBeenCalled();
+  });
+
+  it('opens with a fresh ticket and is open only after hello', async () => {
+    const h = harness();
+    const { connection, frames, statuses } = await connect(h);
+    expect(h.last().url).toBe('ws://api/api/v1/ws?ticket=t1');
+    expect(h.last().binaryType).toBe('arraybuffer');
+    expect(connection.status()).toBe('open');
+    expect(statuses).toEqual(['connecting', 'open']);
+    expect(frames).toEqual([]);
+  });
+
+  it('hands text and binary frames to listeners and swallows pong', async () => {
+    const h = harness();
+    const { frames } = await connect(h);
+    const bytes = new Uint8Array([1, 2]).buffer;
+    h.last().serverSends('{"type":"doc"}');
+    h.last().serverSends(JSON.stringify({ type: 'pong' }));
+    h.last().serverSends(bytes);
+    expect(frames).toEqual(['{"type":"doc"}', bytes]);
+  });
+
+  it('sends only while open', async () => {
+    const h = harness();
+    const { connection } = await connect(h);
+    expect(connection.send('x')).toBe(true);
+    expect(h.last().sent).toEqual(['x']);
+    h.last().serverCloses(1006);
+    expect(connection.send('y')).toBe(false);
+  });
+
+  it('takes a new ticket at once when the lease ends', async () => {
+    const h = harness();
+    await connect(h);
+    h.last().serverCloses(4401);
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(2));
+    expect(h.last().url).toBe('ws://api/api/v1/ws?ticket=t2');
+    expect(h.delays()).toEqual([]);
+  });
+
+  it('retries one refusal and stops after the second in a row', async () => {
+    const h = harness();
+    const { connection } = await connect(h);
+    h.last().serverCloses(4403);
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(2));
+    h.last().serverCloses(4403);
+    await vi.waitFor(() => expect(connection.status()).toBe('stopped'));
+    await h.advance(60_000);
+    expect(h.sockets).toHaveLength(2);
+  });
+
+  it('stops when the ticket route refuses the user', async () => {
+    const h = harness({ mint: () => new Response('{}', { status: 401 }) });
+    const connection = createRealtimeConnection(h.deps);
+    connection.onMessage(() => {});
+    await vi.waitFor(() => expect(connection.status()).toBe('stopped'));
+    expect(h.sockets).toHaveLength(0);
+  });
+
+  it('on 404 turns off when the capability is gone and waits when it is not', async () => {
+    const gone = harness({ mint: () => new Response('{}', { status: 404 }) });
+    // Advertised at the first check, gone by the re-read after the 404 (a rollback).
+    gone.readCapabilities.mockResolvedValueOnce(['websocket']).mockResolvedValueOnce(['coding']);
+    const off = createRealtimeConnection(gone.deps);
+    off.onMessage(() => {});
+    await vi.waitFor(() => expect(off.status()).toBe('disabled'));
+    expect(gone.mintTicket).toHaveBeenCalledTimes(1);
+
+    const rolling = harness({ mint: () => new Response('{}', { status: 404 }) });
+    const waiting = createRealtimeConnection(rolling.deps);
+    waiting.onMessage(() => {});
+    await vi.waitFor(() => expect(waiting.status()).toBe('reconnecting'));
+    expect(rolling.delays()).toEqual([500]);
+  });
+
+  it('backs off after a drop and waits longer after 4429', async () => {
+    const h = harness();
+    await connect(h);
+    h.last().serverCloses(1006);
+    await vi.waitFor(() => expect(h.delays()).toEqual([500]));
+    await h.advance(500);
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(2));
+    h.last().serverCloses(4429);
+    await vi.waitFor(() => expect(h.delays()).toEqual([BACKOFF_AFTER_LIMIT_MS]));
+  });
+
+  it('pings after silence and gives up on a socket that does not answer', async () => {
+    const h = harness();
+    await connect(h);
+    const first = h.last();
+    await h.advance(HEARTBEAT_IDLE_MS);
+    expect(first.sent).toEqual([JSON.stringify({ type: 'ping' })]);
+    await h.advance(HEARTBEAT_ANSWER_MS);
+    expect(first.closedWith).toBeDefined();
+    await h.advance(500);
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(2));
+  });
+
+  it('does not count a refusal before an open socket toward the stop', async () => {
+    const h = harness();
+    const { connection } = await connect(h);
+    h.last().serverCloses(4403);
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(2));
+    h.last().serverAccepts();
+    h.last().serverCloses(4403);
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(3));
+    expect(connection.status()).not.toBe('stopped');
+  });
+
+  it('retries when the browser refuses to create the socket', async () => {
+    const h = harness();
+    const openSocket = h.deps.openSocket;
+    let refuse = true;
+    h.deps.openSocket = (url) => {
+      if (refuse) {
+        refuse = false;
+        throw new DOMException('blocked', 'SecurityError');
+      }
+      return openSocket(url);
+    };
+    const connection = createRealtimeConnection(h.deps);
+    connection.onMessage(() => {});
+    await vi.waitFor(() => expect(connection.status()).toBe('reconnecting'));
+    expect(h.delays()).toEqual([500]);
+    await h.advance(500);
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(1));
+  });
+
+  it('follows the heartbeat the server names in hello', async () => {
+    const h = harness();
+    const connection = createRealtimeConnection(h.deps);
+    connection.onMessage(() => {});
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(1));
+    h.last().readyState = 1;
+    h.last().serverSends(JSON.stringify({ type: 'hello', heartbeat_s: 5 }));
+    await h.advance(5_000);
+    expect(h.last().sent).toEqual([JSON.stringify({ type: 'ping' })]);
+  });
+
+  it('forgets earlier failures once a socket stayed open for 30 seconds', async () => {
+    const h = harness();
+    await connect(h);
+    h.last().serverCloses(1006);
+    await h.advance(500);
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(2));
+    h.last().serverAccepts();
+    await h.advance(20_000);
+    h.last().serverSends(JSON.stringify({ type: 'pong' }));
+    await h.advance(10_001);
+    h.last().serverCloses(1006);
+    // Without the reset the second failure would wait up to 1000 ms.
+    await vi.waitFor(() => expect(h.delays()).toEqual([500]));
+  });
+
+  it('closes when the last listener leaves', async () => {
+    const h = harness();
+    const { connection, stop } = await connect(h);
+    stop();
+    expect(h.last().closedWith).toBe(1000);
+    expect(connection.status()).toBe('idle');
+  });
+
+  it('waits for the network instead of counting down offline', async () => {
+    const h = harness();
+    await connect(h);
+    h.setOffline();
+    h.last().serverCloses(1006);
+    await settle();
+    expect(h.delays()).toEqual([]);
+    await h.goOnline();
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(2));
+  });
+});
