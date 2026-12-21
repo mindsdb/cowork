@@ -60,7 +60,8 @@
     "agreeAnd": "und unsere",
     "pickOrg": {
       "title": "Organisation auswählen",
-      "body": "Sie gehören mehreren Organisationen an. Wählen Sie die Organisation, in der dieser Computer arbeiten soll: Ihr Guthaben deckt Ihre Nutzung, und ihre Administratoren können den Zugriff dieses Computers sehen und widerrufen. Sie können dies später im Kontomenü ändern."
+      "subtitle": "Wählen Sie die Organisation, in der dieser Computer arbeitet.",
+      "note": "Ihr Guthaben deckt Ihre Nutzung, und ihre Administratoren können den Zugriff dieses Computers sehen und widerrufen. Sie können dies später im Kontomenü ändern."
     },
     "success": {
       "title": "Alles bereit",
@@ -75,7 +76,7 @@
     },
     "signupWait": {
       "heading": "Schließen Sie die Registrierung im Browser ab",
-      "body": "Erstellen Sie Ihr Konto und öffnen Sie dann die Bestätigungs-E-Mail, die wir Ihnen senden. Ein Klick auf den Link meldet Sie hier automatisch an.",
+      "body": "Erstellen Sie Ihr Konto und öffnen Sie dann die Bestätigungs-E-Mail, die wir Ihnen senden.",
       "openAgain": "Erneut öffnen",
       "cancel": "Abbrechen"
     },

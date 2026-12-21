@@ -60,7 +60,8 @@
     "agreeAnd": "and",
     "pickOrg": {
       "title": "Choose an organization",
-      "body": "You belong to more than one organization. Pick the one this computer should work in — its credits pay for your usage, and its admins can see and revoke this computer's access. You can change it later from the account menu."
+      "subtitle": "Pick the organization this computer works in.",
+      "note": "Its credits pay for your usage, and its admins can see and revoke this computer's access. You can change it later from the account menu."
     },
     "success": {
       "title": "All set",
@@ -75,7 +76,7 @@
     },
     "signupWait": {
       "heading": "Finish sign-up in your browser",
-      "body": "Create your account, then open the verification email we send you — clicking its link signs you in here automatically.",
+      "body": "Create your account, then open the verification email we send you.",
       "openAgain": "Open it again",
       "cancel": "Cancel"
     },

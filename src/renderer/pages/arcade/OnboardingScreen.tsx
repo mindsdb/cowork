@@ -800,13 +800,14 @@ export default function OnboardingScreen({
     return (
       <Takeover
         title={t('onboarding.pickOrg.title')}
-        status={t('onboarding.pickOrg.body')}
+        status={t('onboarding.pickOrg.subtitle')}
         actions={{ primary: {
           label: t('onboarding.continue'),
           disabled: !pickedOrgId,
           onClick: () => mintMindsKey({ organizationId: pickedOrgId, chosenByUser: true }),
         } }}
       >
+        <p className="m-0 text-[13px] leading-normal text-ink-3">{t('onboarding.pickOrg.note')}</p>
         <RadioGroup value={pickedOrgId} onValueChange={setPickedOrgId} aria-label={t('onboarding.pickOrg.title')} className="grid gap-2">
           {orgChoices.map((org) => (
             <Radio key={org.id} value={org.id} variant="card">{organizationLabel(org, sharedTranslator('app'))}</Radio>

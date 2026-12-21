@@ -60,7 +60,8 @@
     "agreeAnd": "e",
     "pickOrg": {
       "title": "Scegli un’organizzazione",
-      "body": "Fai parte di più organizzazioni. Scegli quella in cui deve lavorare questo computer: i suoi crediti coprono il tuo utilizzo e i suoi amministratori possono vedere e revocare l’accesso di questo computer. Puoi cambiarla in seguito dal menu dell’account."
+      "subtitle": "Scegli l’organizzazione in cui lavora questo computer.",
+      "note": "I suoi crediti coprono il tuo utilizzo e i suoi amministratori possono vedere e revocare l’accesso di questo computer. Puoi cambiarla in seguito dal menu dell’account."
     },
     "success": {
       "title": "Tutto pronto",
@@ -75,7 +76,7 @@
     },
     "signupWait": {
       "heading": "Completa la registrazione nel browser",
-      "body": "Crea il tuo account, poi apri l’email di verifica che ti inviamo: facendo clic sul link accederai qui automaticamente.",
+      "body": "Crea il tuo account, poi apri l’email di verifica che ti inviamo.",
       "openAgain": "Riaprilo",
       "cancel": "Annulla"
     },
