@@ -52,7 +52,8 @@ describe('createComputerTasks', () => {
       : op === 'observe' && args?.window ? { observation: { frame: { seq: 2, jpeg_b64: 'QUJD' }, elements: null } }
       : op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true }));
     const plan = vi.fn();
-    for (let i = 0; i < round; i += 1) plan.mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: 1 } }] });
+    // A different control each round: the same one missed twice would hand over before the escalate.
+    for (let i = 0; i < round; i += 1) plan.mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: i + 1 } }] });
     plan.mockResolvedValueOnce({ escalate: { reason: 'stuck' } });
     const consult = vi.fn(async () => ({ plan: [], confident: false }));
     const decide = vi.fn(async () => call('done'));
@@ -114,13 +115,14 @@ describe('createComputerTasks', () => {
     await vi.waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
     expect(words(await tasks.operate({ goal: 'archive the invoices', app: 'Finder' }))).toBe('Added to the list: archive the invoices. Say that in a few words.');
     expect(routeV2).toHaveBeenLastCalledWith(expect.objectContaining({ say: 'archive the invoices', groups: expect.objectContaining({ active: expect.objectContaining({ goal: 'reply to Sofia' }), backlog: [], epoch: 1 }) }));
-    release({ actions: [] });
+    // One step, done; then nothing left: the goal is done.
+    release({ actions: [{ id: 'a1', kind: 'key.press' }] });
     await going;
     await vi.waitFor(() => expect(tell).toHaveBeenCalledWith(expect.stringContaining('Next: archive the invoices, or something else?'), expect.objectContaining({ source: 'v2-group' })));
-    expect(plan).toHaveBeenCalledTimes(1);
+    expect(plan).toHaveBeenCalledTimes(2);
     await tasks.operate({ goal: 'yes', app: '' });
-    await vi.waitFor(() => expect(plan).toHaveBeenCalledTimes(2));
-    expect(plan.mock.calls[1][0]).toMatchObject({ say: 'archive the invoices' });
+    await vi.waitFor(() => expect(plan).toHaveBeenCalledTimes(3));
+    expect(plan.mock.calls[2][0]).toMatchObject({ say: 'archive the invoices' });
   });
 
   it('with v2 on and the turn job, an ask while a group runs goes to /turn with the groups; /route only when it gives no group', async () => {
@@ -147,7 +149,7 @@ describe('createComputerTasks', () => {
   it('with v2 on, a stop on the partial transcript kills every lane before any routing, and holds its line', async () => {
     let release;
     const plan = vi.fn(() => new Promise((r) => { release = r; }));
-    const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [] } : { ok: true }));
+    const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : { ok: true }));
     const decide = vi.fn();
     const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan });
     const going = tasks.operate({ goal: 'fill the form', app: 'Google Chrome' });
@@ -167,7 +169,7 @@ describe('createComputerTasks', () => {
     expect(words(await tasks.operate({ goal: 'no sigas' }))).toMatch(/stop/i);
     expect(plan).toHaveBeenCalledTimes(1);
     // The next line is a new request again.
-    plan.mockResolvedValueOnce({ actions: [] });
+    plan.mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.press' }] }).mockResolvedValueOnce({ actions: [] });
     expect(words(await tasks.operate({ goal: 'open the form', app: 'Google Chrome' }))).toMatch(/^Done/);
   });
 

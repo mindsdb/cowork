@@ -1411,7 +1411,7 @@ export function createComputerNav(deps: NavDeps) {
      the table planGiven read (its checks, asks and dry run; v2 checks the world first); the rest through
      main's tools. Stops at the first that fails or asks. {results: [{id, status, error?}], ask?}. */
   async function runActions(actions: RuntimeAction[], goal_id = '', { background = false, consented = false }: { background?: boolean; consented?: boolean } = {}): Promise<Record<string, unknown>> {
-    const results: { id: string; status: string; error?: string }[] = [];
+    const results: { id: string; status: string; error?: string; read?: string }[] = [];
     const began = stops;
     // Phase 6, the background lane: work that needs the screen waits until the person has been idle a
     // moment; then it goes if they already allowed it ("when I'm done"), else it asks once.
@@ -1486,7 +1486,8 @@ export function createComputerNav(deps: NavDeps) {
         if ((answer as { ok?: boolean }).ok === false) answer = { error: String((answer as { error?: string }).error ?? 'it did not go through') };
       }
       const status = 'ask' in answer ? 'asked' : answer.error ? 'failed' : 'done';
-      results.push({ id: action.id, status, ...(answer.error ? { error: String(answer.error) } : {}) });
+      // A read's text goes back to the plan loop (the result line, the never-repeat check), never to the store.
+      results.push({ id: action.id, status, ...(answer.error ? { error: String(answer.error) } : {}), ...(typeof answer.read === 'string' && !answer.error ? { read: answer.read } : {}) });
       deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status, error: answer.error ?? null } });
       if ('ask' in answer) return { results, ask: answer.ask };
       if (status !== 'done') break;

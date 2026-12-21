@@ -316,7 +316,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   };
   const stopEveryLane = () => {
     if (!fastPath?.()) return false;
-    if (planning) { planning.stopped = true; headsUp?.epoch(planning.heads, -1); }
+    // Why it stopped, for the result line: a spoken stop.
+    if (planning) { planning.stopped = 'heard'; headsUp?.epoch(planning.heads, -1); }
     void Promise.resolve(nav('stop_actions', {})).catch(() => null);
     return true;
   };
@@ -607,7 +608,10 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
             : runPlan({ goal: text, app: app || '', nav, plan, route: routeV2, resolve: resolveV2, turn: turnV2, group: group ? { id: group.id, epoch: groups.epoch() } : null, stopped: () => mine.stopped, log, onEvent, background: route?.background ? route : null })
               .then((out) => {
                 if (out?.fallback) mine.handedToV1 = true;
-                return mine.stopped ? planLine({ stopped: true }, goal) : out?.fallback ? start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst), escalated: out.escalated || null }) : planLine(out, goal);
+                if (mine.stopped) return planLine({ stopped: true, why: mine.stopped }, goal);
+                if (out?.fallback) return start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst), escalated: out.escalated || null });
+                // Stopped by main with no stop of this loop's own (another task's stop): never "as they asked".
+                return planLine(out?.stopped ? { ...out, why: 'other' } : out, goal);
               })))
           .finally(() => {
             // The result reaches the person now: no heads-up after it.
@@ -742,7 +746,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     current: () => task,
     /** The person's stop (the menu bar, a takeover, the widget's Stop): the task ends, the call goes on. */
     stop(note = 'Stopped by the person.') {
-      if (planning) { planning.stopped = true; void Promise.resolve(nav('stop_actions', {})).catch(() => null); }
+      // The Stop control or a takeover (main's stop_task), never words: logged, and said as such.
+      if (planning) { planning.stopped = 'control'; void Promise.resolve(nav('stop_actions', {})).catch(() => null); }
+      log?.({ intent: 'stop_task', by: 'control', task: Boolean(task && isActive(task)), plan: Boolean(planning) });
       if (task && isActive(task)) stopTask(task, note);
     },
     /** The call ended: the task stops with it. */

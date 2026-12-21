@@ -15,7 +15,7 @@ describe('runPlan', () => {
   it('plans, runs, sends what happened back, and ends when the planner has nothing left', async () => {
     const nav = navWith();
     const plan = vi.fn().mockResolvedValueOnce({ by: 'rules', actions: [{ id: 'a1', kind: 'element.type', target: { element_id: 2 }, args: { text: 'a@example.com' } }] }).mockResolvedValueOnce({ by: 'rules', actions: [] });
-    expect(await runPlan({ goal: 'type my email', nav, plan })).toEqual({ done: true, rounds: 1 });
+    expect(await runPlan({ goal: 'type my email', nav, plan })).toEqual({ done: true, rounds: 1, ran: 1 });
     expect(plan.mock.calls[1][0].given.attempts).toEqual([{ action: { kind: 'element.type', target: { element_id: 2 } }, status: 'done' }]);
     expect(nav).toHaveBeenCalledWith('run_actions', expect.objectContaining({ actions: [expect.objectContaining({ id: 'a1' })] }));
     const events = [];
@@ -33,16 +33,17 @@ describe('runPlan', () => {
     expect(await runPlan({ goal: 'x', nav: navWith(), plan: async () => ({ escalate: { reason: 'hard' } }) })).toEqual({ fallback: true, escalated: { attempts: [], reason: 'hard' } });
     expect(await runPlan({ goal: 'x', nav: vi.fn(async () => ({ error: 'off' })), plan: vi.fn() })).toEqual({ fallback: true });
     const plan = vi.fn().mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.press' }] }).mockResolvedValue({ error: 'no_model' });
-    expect(await runPlan({ goal: 'x', nav: navWith(), plan })).toEqual({ done: false, error: 'no_model' });
+    // A later round's failure goes up v1's ladder too, with what was tried.
+    expect(await runPlan({ goal: 'x', nav: navWith(), plan })).toMatchObject({ fallback: true, escalated: { reason: 'the planner failed: no_model' } });
   });
   it('hands an escalate in any round to v1 with what was tried, never a bare failure', async () => {
     const plan = vi.fn()
       .mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: 4 } }] })
-      .mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: 4 } }] })
-      .mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: 4 } }] })
+      .mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: 5 } }] })
+      .mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: 6 } }] })
       .mockResolvedValueOnce({ escalate: true });
     const out = await runPlan({ goal: 'x', nav: navWith([{ id: 'a1', status: 'failed', error: 'not_found' }]), plan });
-    expect(out).toEqual({ fallback: true, escalated: { attempts: Array(3).fill({ action: { kind: 'element.click', target: { element_id: 4 } }, status: 'failed', error: 'not_found' }), reason: '' } });
+    expect(out).toEqual({ fallback: true, escalated: { attempts: [4, 5, 6].map((n) => ({ action: { kind: 'element.click', target: { element_id: n } }, status: 'failed', error: 'not_found' })), reason: '' } });
   });
   it('passes on a question, a cannot, a confirm, a stop, and gives up after its rounds', async () => {
     expect(await runPlan({ goal: 'x', nav: navWith(), plan: async () => ({ ask: { question: 'Which email?' } }) })).toEqual({ ask: { question: 'Which email?' } });
@@ -51,7 +52,7 @@ describe('runPlan', () => {
     expect(await runPlan({ goal: 'x', nav: asks, plan: async () => ({ actions: [{ id: 'a1', kind: 'element.press' }] }) })).toEqual({ ask: 'Send it?', confirm: true });
     expect(await runPlan({ goal: 'x', nav: navWith(), plan: vi.fn(), stopped: () => true })).toEqual({ stopped: true });
     const plan = vi.fn(async () => ({ actions: [{ id: 'a1', kind: 'key.press' }] }));
-    expect(await runPlan({ goal: 'x', nav: navWith(), plan })).toEqual({ done: false, error: 'too many rounds' });
+    expect(await runPlan({ goal: 'x', nav: navWith(), plan })).toMatchObject({ fallback: true, escalated: { reason: 'too many rounds' } });
     expect(plan).toHaveBeenCalledTimes(PLAN_ROUNDS);
   });
   // The owner's rule: single step first; the planner only when the step can't be placed or fails.
@@ -69,7 +70,8 @@ describe('runPlan', () => {
     const plan = vi.fn().mockResolvedValueOnce({ actions: [] });
     const route = async () => ({ route: 'command' });
     const resolve = async () => ({ actions: [{ id: 'a1', kind: 'element.press', target: { element_id: 9 } }] });
-    expect(await runPlan({ goal: 'press send', nav, plan, route, resolve })).toEqual({ done: true, rounds: 0 });
+    // Nothing left, but nothing was done: no "Done"; v1's task takes it.
+    expect(await runPlan({ goal: 'press send', nav, plan, route, resolve })).toEqual({ fallback: true });
     expect(plan).toHaveBeenCalledTimes(1);
     expect(plan.mock.calls[0][0].given.attempts).toEqual([{ action: { kind: 'element.press', target: { element_id: 9 } }, status: 'failed', error: 'element_missing' }]);
     const plan2 = vi.fn().mockResolvedValueOnce({ actions: [] });

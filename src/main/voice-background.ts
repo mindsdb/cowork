@@ -15,7 +15,7 @@
 import type { RuntimeAction } from './voice-runtime';
 
 /** Kinds the bg lane may run: nothing here takes the focus, the pointer or the keyboard. */
-const BACKGROUND_KINDS = new Set(['read.window', 'read.screen', 'see.screenshot', 'tab.list', 'desktop.list', 'desktop.scan', 'system.wait', 'clip.read', 'task.anton', 'connector.call']);
+const BACKGROUND_KINDS = new Set(['read.window', 'read.element', 'read.elements', 'read.screen', 'see.screenshot', 'tab.list', 'desktop.list', 'desktop.scan', 'system.wait', 'clip.read', 'task.anton', 'connector.call']);
 
 /** Whether an action takes the person's screen: the focus, the pointer, the keyboard, or a window brought up. */
 export function takesScreen(action: Pick<RuntimeAction, 'kind' | 'args'>): boolean {

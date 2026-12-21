@@ -68,6 +68,9 @@ export async function runOperator({
   };
   // A computer task started (or took the request) in this exchange: its narrator says how it goes, so nothing more is said.
   let narrated = false;
+  // The last tool result: a round that ends with no words says it, never a bare "Done." it may contradict
+  // (the owner's smoke test: "Done." after "Stopped" and after "It didn't finish").
+  let lastResult = '';
   for (let round = 0; round < maxRounds; round += 1) {
     const messages = [...history, ...lead, ...exchange].slice(-MAX_HISTORY);
     let turn;
@@ -82,7 +85,7 @@ export async function runOperator({
     if (!calls.length) {
       // The server's longer answer (a look at the screen), for showing, not saying.
       if (turn?.detail) onDetail?.(String(turn.detail));
-      return settle(String(turn?.content || '').trim() || (narrated ? '' : 'Done.'));
+      return settle(String(turn?.content || '').trim() || (narrated ? '' : lastResult || 'Done.'));
     }
     const decided = turn.route === 'decision';
     // A decided turn's line ("Let me open Clock."), said now, before its calls run.
@@ -108,6 +111,7 @@ export async function runOperator({
         result = result.text;
       }
       exchange.push({ role: 'tool', tool_call_id: call.id, content: toolContent(result) });
+      if (typeof result === 'string' && result.trim()) lastResult = result.trim();
       if (hangUpNow) return settle('');
     }
     if (narrated) return settle('');
