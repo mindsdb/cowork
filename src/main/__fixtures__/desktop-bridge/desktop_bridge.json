@@ -1,0 +1,453 @@
+[
+ {
+  "name": "look",
+  "input": {
+   "op": "look",
+   "app": "Mail",
+   "screenshot": false
+  },
+  "desktop_reply": {
+   "ok": true,
+   "result": {
+    "world": {
+     "app": "Mail",
+     "window": "Inbox (12 messages)",
+     "focused": "Search",
+     "windows": [
+      {
+       "app": "Mail",
+       "title": "Inbox (12 messages)"
+      },
+      {
+       "app": "Slack",
+       "title": "general"
+      }
+     ]
+    }
+   }
+  },
+  "request": {
+   "id": "d-look",
+   "op": "look",
+   "source": "anton",
+   "task_id": "c0ffee00-0000-4000-8000-000000000001",
+   "app": "Mail",
+   "screenshot": false
+  },
+  "reply": {
+   "ok": true,
+   "id": "d-look",
+   "op": "look",
+   "result": {
+    "world": {
+     "app": "Mail",
+     "window": "Inbox (12 messages)",
+     "focused": "Search",
+     "windows": [
+      {
+       "app": "Mail",
+       "title": "Inbox (12 messages)"
+      },
+      {
+       "app": "Slack",
+       "title": "general"
+      }
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "look_screenshot",
+  "input": {
+   "op": "look",
+   "screenshot": true
+  },
+  "desktop_reply": {
+   "ok": true,
+   "result": {
+    "world": {
+     "app": "Google Chrome",
+     "window": "Pricing – Example Labs"
+    },
+    "screenshot": {
+     "media_type": "image/jpeg",
+     "data": "/9j/4AAQSkZJRgABAQ=="
+    }
+   }
+  },
+  "request": {
+   "id": "d-look_screenshot",
+   "op": "look",
+   "source": "anton",
+   "task_id": "c0ffee00-0000-4000-8000-000000000001",
+   "screenshot": true
+  },
+  "reply": {
+   "ok": true,
+   "id": "d-look_screenshot",
+   "op": "look",
+   "result": {
+    "world": {
+     "app": "Google Chrome",
+     "window": "Pricing – Example Labs"
+    },
+    "screenshot": {
+     "media_type": "image/jpeg",
+     "data": "/9j/4AAQSkZJRgABAQ=="
+    }
+   }
+  }
+ },
+ {
+  "name": "do",
+  "epoch": 3,
+  "input": {
+   "op": "do",
+   "request": "reply to Ana's last email in Mail",
+   "text": "Thanks Ana, Friday works.\n"
+  },
+  "desktop_reply": {
+   "ok": true,
+   "result": {
+    "result": "Replied to Ana Example in Mail.",
+    "changed": [
+     "Mail: a reply sent to Ana Example"
+    ],
+    "lane": "background"
+   }
+  },
+  "request": {
+   "id": "d-do",
+   "op": "do",
+   "source": "anton",
+   "task_id": "c0ffee00-0000-4000-8000-000000000001",
+   "request": "reply to Ana's last email in Mail",
+   "text": "Thanks Ana, Friday works.\n",
+   "lane": "background",
+   "group_id": "anton:c0ffee00-0000-4000-8000-000000000001",
+   "epoch": 3,
+   "ask_before_screen": true,
+   "wait_while_typing": true
+  },
+  "reply": {
+   "ok": true,
+   "id": "d-do",
+   "op": "do",
+   "result": {
+    "result": "Replied to Ana Example in Mail.",
+    "changed": [
+     "Mail: a reply sent to Ana Example"
+    ],
+    "lane": "background"
+   }
+  }
+ },
+ {
+  "name": "tell",
+  "epoch": 3,
+  "input": {
+   "op": "tell",
+   "text": "The Q3 chart is ready.",
+   "ttl_s": 20
+  },
+  "desktop_reply": {
+   "ok": true,
+   "result": {
+    "said": true,
+    "expires_at": 1734450020.0
+   }
+  },
+  "request": {
+   "id": "d-tell",
+   "op": "tell",
+   "source": "anton",
+   "task_id": "c0ffee00-0000-4000-8000-000000000001",
+   "text": "The Q3 chart is ready.",
+   "ttl_s": 20,
+   "epoch": 3
+  },
+  "reply": {
+   "ok": true,
+   "id": "d-tell",
+   "op": "tell",
+   "result": {
+    "said": true,
+    "expires_at": 1734450020.0
+   }
+  }
+ },
+ {
+  "name": "show",
+  "epoch": 3,
+  "input": {
+   "op": "show",
+   "widget": {
+    "form": "feed_card",
+    "title": "Q3 revenue",
+    "body": "Up 4% on Q2."
+   }
+  },
+  "desktop_reply": {
+   "ok": true,
+   "result": {
+    "shown": true,
+    "expires_at": 1734450060.0
+   }
+  },
+  "request": {
+   "id": "d-show",
+   "op": "show",
+   "source": "anton",
+   "task_id": "c0ffee00-0000-4000-8000-000000000001",
+   "widget": {
+    "form": "feed_card",
+    "title": "Q3 revenue",
+    "body": "Up 4% on Q2."
+   },
+   "ttl_s": 60,
+   "epoch": 3
+  },
+  "reply": {
+   "ok": true,
+   "id": "d-show",
+   "op": "show",
+   "result": {
+    "shown": true,
+    "expires_at": 1734450060.0
+   }
+  }
+ },
+ {
+  "name": "history",
+  "input": {
+   "op": "history",
+   "query": "price on the pricing page yesterday",
+   "limit": 3
+  },
+  "desktop_reply": {
+   "ok": true,
+   "result": {
+    "items": [
+     {
+      "id": "h2",
+      "kind": "event",
+      "text": "Read the Pro plan price on Pricing – Example Labs: $49/month",
+      "at": 1734363600.0
+     },
+     {
+      "id": "a7",
+      "kind": "anchor",
+      "text": "Pricing – Example Labs, the Pro plan card"
+     }
+    ]
+   }
+  },
+  "request": {
+   "id": "d-history",
+   "op": "history",
+   "source": "anton",
+   "task_id": "c0ffee00-0000-4000-8000-000000000001",
+   "query": "price on the pricing page yesterday",
+   "limit": 3
+  },
+  "reply": {
+   "ok": true,
+   "id": "d-history",
+   "op": "history",
+   "result": {
+    "items": [
+     {
+      "id": "h2",
+      "kind": "event",
+      "text": "Read the Pro plan price on Pricing – Example Labs: $49/month",
+      "at": 1734363600.0
+     },
+     {
+      "id": "a7",
+      "kind": "anchor",
+      "text": "Pricing – Example Labs, the Pro plan card"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "error_no_desktop",
+  "input": {
+   "op": "look"
+  },
+  "server_error": "no_desktop",
+  "request": {
+   "id": "d-error_no_desktop",
+   "op": "look",
+   "source": "anton",
+   "task_id": "c0ffee00-0000-4000-8000-000000000001",
+   "screenshot": false
+  },
+  "reply": {
+   "ok": false,
+   "id": "d-error_no_desktop",
+   "op": "look",
+   "error": {
+    "code": "no_desktop",
+    "message": "The desktop app isn't connected."
+   }
+  }
+ },
+ {
+  "name": "error_computer_off",
+  "input": {
+   "op": "do",
+   "request": "open Slack"
+  },
+  "server_error": "computer_off",
+  "request": {
+   "id": "d-error_computer_off",
+   "op": "do",
+   "source": "anton",
+   "task_id": "c0ffee00-0000-4000-8000-000000000001",
+   "request": "open Slack",
+   "lane": "background",
+   "group_id": "anton:c0ffee00-0000-4000-8000-000000000001",
+   "epoch": 0,
+   "ask_before_screen": true,
+   "wait_while_typing": true
+  },
+  "reply": {
+   "ok": false,
+   "id": "d-error_computer_off",
+   "op": "do",
+   "error": {
+    "code": "computer_off",
+    "message": "Computer control is off."
+   }
+  }
+ },
+ {
+  "name": "error_busy_typing",
+  "input": {
+   "op": "do",
+   "request": "open Slack"
+  },
+  "desktop_reply": {
+   "ok": false,
+   "error": {
+    "code": "busy_typing",
+    "message": "The person is typing."
+   }
+  },
+  "request": {
+   "id": "d-error_busy_typing",
+   "op": "do",
+   "source": "anton",
+   "task_id": "c0ffee00-0000-4000-8000-000000000001",
+   "request": "open Slack",
+   "lane": "background",
+   "group_id": "anton:c0ffee00-0000-4000-8000-000000000001",
+   "epoch": 0,
+   "ask_before_screen": true,
+   "wait_while_typing": true
+  },
+  "reply": {
+   "ok": false,
+   "id": "d-error_busy_typing",
+   "op": "do",
+   "error": {
+    "code": "busy_typing",
+    "message": "The person is typing."
+   }
+  }
+ },
+ {
+  "name": "error_timeout",
+  "input": {
+   "op": "do",
+   "request": "export the report as PDF"
+  },
+  "desktop_reply": {
+   "ok": false,
+   "error": {
+    "code": "timeout",
+    "message": "Nobody answered the ask before taking the screen."
+   }
+  },
+  "request": {
+   "id": "d-error_timeout",
+   "op": "do",
+   "source": "anton",
+   "task_id": "c0ffee00-0000-4000-8000-000000000001",
+   "request": "export the report as PDF",
+   "lane": "background",
+   "group_id": "anton:c0ffee00-0000-4000-8000-000000000001",
+   "epoch": 0,
+   "ask_before_screen": true,
+   "wait_while_typing": true
+  },
+  "reply": {
+   "ok": false,
+   "id": "d-error_timeout",
+   "op": "do",
+   "error": {
+    "code": "timeout",
+    "message": "Nobody answered the ask before taking the screen."
+   }
+  }
+ },
+ {
+  "name": "error_stopped",
+  "epoch": 4,
+  "input": {
+   "op": "do",
+   "request": "archive the newsletter"
+  },
+  "desktop_reply": {
+   "ok": false,
+   "error": {
+    "code": "stopped",
+    "message": "Stopped by the person."
+   }
+  },
+  "request": {
+   "id": "d-error_stopped",
+   "op": "do",
+   "source": "anton",
+   "task_id": "c0ffee00-0000-4000-8000-000000000001",
+   "request": "archive the newsletter",
+   "lane": "background",
+   "group_id": "anton:c0ffee00-0000-4000-8000-000000000001",
+   "epoch": 4,
+   "ask_before_screen": true,
+   "wait_while_typing": true
+  },
+  "reply": {
+   "ok": false,
+   "id": "d-error_stopped",
+   "op": "do",
+   "error": {
+    "code": "stopped",
+    "message": "Stopped by the person."
+   }
+  }
+ },
+ {
+  "name": "error_bad_request",
+  "input": {
+   "op": "show",
+   "widget": {
+    "form": "toast",
+    "title": "Hi"
+   }
+  },
+  "request": null,
+  "reply": {
+   "ok": false,
+   "id": "",
+   "op": "show",
+   "error": {
+    "code": "bad_request",
+    "message": "`widget.form` must be one of feed_card, widget."
+   }
+  }
+ }
+]

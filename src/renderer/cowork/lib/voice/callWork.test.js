@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { reportTurnEnd } from './turnEnds';
-import { OWN_TURN_WAIT_MS, askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './callWork';
+import { OWN_TURN_WAIT_MS, askInTask, callTaskFor, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './callWork';
 
 // Stands in for the app's queue: a send into a busy task queues an item, the
 // drain later runs it (watch.ran) and a Stop or removal drops it (sweep).
@@ -198,5 +198,22 @@ describe('a request followed to the end of its own turn', () => {
     const send = vi.fn(async () => true);
     await expect(sendUntilTurnEnd({ taskId: 't1', queueWatch: createQueueWatch(), send })).resolves.toBe(true);
     expect(send).toHaveBeenCalledWith();
+  });
+});
+
+describe('callTaskFor: one call, one task (ENG-5836)', () => {
+  const tasks = [{ id: 't1' }, { id: 't2' }];
+  it('keeps "new" and no task in the call\'s own task, queued when busy there', () => {
+    expect(callTaskFor({ taskId: 'new', callTaskId: 't1', tasks })).toEqual({ taskId: 't1', queue: false });
+    expect(callTaskFor({ callTaskId: 't1', tasks, busyIn: (id) => id === 't1' })).toEqual({ taskId: 't1', queue: true });
+  });
+  it('opens a new task for the first request, a named project, or when the call\'s task is gone', () => {
+    expect(callTaskFor({ taskId: 'new', tasks })).toEqual({ taskId: null, queue: false });
+    expect(callTaskFor({ taskId: 'new', project: { id: 'p' }, callTaskId: 't1', tasks })).toEqual({ taskId: null, queue: false });
+    expect(callTaskFor({ taskId: 'new', callTaskId: 'gone', tasks })).toEqual({ taskId: null, queue: false });
+    expect(callTaskFor({ taskId: 'new', separate: true, callTaskId: 't1', tasks })).toEqual({ taskId: null, queue: false });
+  });
+  it('goes to a task named by id', () => {
+    expect(callTaskFor({ taskId: 't2', callTaskId: 't1', tasks })).toEqual({ taskId: 't2', queue: false });
   });
 });

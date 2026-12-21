@@ -19,7 +19,7 @@ export interface MainKindNav {
   desktop: (ask: { index?: number; step?: 1 | -1; other?: boolean; scan?: boolean; to?: number }) => Promise<Answer>;
   focusBack: (opts?: { take?: boolean }) => Promise<Answer>;
   clipboard: (input: { op: 'read' | 'write' | 'copy' | 'paste'; text?: string; n?: number }) => Promise<Answer>;
-  observe: (app?: string) => Promise<Answer>;
+  observe: (app?: string, window?: boolean, quiet?: boolean, fresh?: boolean, text?: boolean) => Promise<Answer>;
   screen: () => Promise<Answer>;
   look: (input: { app?: string }) => Promise<Answer>;
 }
@@ -28,13 +28,45 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 /** Whether an answer is a success: no error, no question pending. */
 const ok = (a: Answer) => (a && typeof a === 'object' && !('error' in a && a.error) && !('ask' in a) ? { ok: true } : { ok: false, error: String((a as { error?: unknown })?.error ?? (a as { ask?: unknown })?.ask ?? 'it did not go through') });
+/** What a read gives back for the result line and the never-repeat check: at most this much text. */
+const MAX_READ_CHARS = 2000;
+const MAX_READ_LINES = 40;
+type ReadItem = { n?: number; role?: string; name?: string | null; value?: string | null; secure?: boolean };
+type ReadLine = { path?: string; text?: string };
+/** The window's text as the helper read it (`text: true`): a terminal's last lines first, then the rest. */
+function windowText(observation: Record<string, unknown> | undefined): string {
+  const lines = ((observation?.elements as { text?: { lines?: ReadLine[] } } | undefined)?.text?.lines ?? [])
+    .map((l) => ({ terminal: l?.path === 'terminal', text: String(l?.text ?? '').trimEnd() })).filter((l) => l.text.trim());
+  const terminal = lines.filter((l) => l.terminal).slice(-MAX_READ_LINES);
+  const rest = lines.filter((l) => !l.terminal).slice(0, MAX_READ_LINES - terminal.length);
+  return [...terminal, ...rest].map((l) => l.text).join('\n').slice(-MAX_READ_CHARS);
+}
+/** A read kind's answer: {ok, read} with what it found, or the read's error. A secure field's value is never read. */
+function readOf(a: Answer, pick: { n?: number; label?: string } | null, list = false): { ok: boolean; error?: string; read?: string } {
+  if (!a || typeof a !== 'object' || a.error) return { ok: false, error: String(a?.error ?? 'it did not go through') };
+  const observation = a.observation as Record<string, unknown> | undefined;
+  if (!observation) return { ok: true };
+  const items = ((observation.elements as { items?: ReadItem[] } | undefined)?.items ?? []);
+  if (list) return { ok: true, read: items.filter((i) => i.name).slice(0, 60).map((i) => `${i.role ?? ''} ${String(i.name)}`.trim()).join('\n').slice(0, MAX_READ_CHARS) };
+  if (!pick) return { ok: true, read: windowText(observation) };
+  const label = (pick.label ?? '').trim().toLowerCase();
+  const byLabel = label ? items.filter((i) => String(i.name ?? '').trim().toLowerCase() === label) : [];
+  const item = pick.n !== undefined ? items.find((i) => i.n === pick.n) : byLabel.length === 1 ? byLabel[0] : undefined;
+  if (!item && byLabel.length > 1) return { ok: false, error: `${byLabel.length} elements on screen are called that: say which.` };
+  if (!item) return { ok: false, error: 'That element is not on screen.' };
+  // A terminal's output area reads as its last lines (contract v1.7), not the one line its value holds.
+  if (item.role === 'terminal') return { ok: true, read: windowText(observation) };
+  const value = item.secure ? '' : String(item.value ?? '');
+  return { ok: true, read: `${String(item.name ?? '')}${value ? `: ${value}` : ''}`.slice(0, MAX_READ_CHARS) };
+}
+
 const WINDOW_OPS: Record<string, string> = {
   'window.move': 'move', 'window.resize': 'resize', 'window.tile': 'tile', 'window.maximize': 'maximize', 'window.minimize': 'minimize',
   'window.restore': 'restore', 'window.close': 'close',
 };
 
 /** The nav call for a kind main runs; null when main doesn't run it either. */
-export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?: boolean; error?: string }> | null {
+export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?: boolean; error?: string; read?: string }> | null {
   const a = action.args ?? {};
   const t = action.target ?? {};
   const app = str(t.app) || str(a.app);
@@ -58,7 +90,11 @@ export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?
     case 'clip.read': return nav.clipboard({ op: 'read' }).then(ok);
     case 'clip.copy': return nav.clipboard({ op: 'copy', ...(n !== undefined ? { n } : {}) }).then(ok);
     case 'clip.paste': return nav.clipboard({ op: 'paste', ...(n !== undefined ? { n } : {}) }).then(ok);
-    case 'read.window': return nav.observe(app).then(ok);
+    // Reads read now (fresh, with the windows' text) and give back what they found, so the planner and the
+    // result line have it, and a read that finds the same again counts as changing nothing.
+    case 'read.window': return nav.observe(app, false, true, true, true).then((r) => readOf(r, null));
+    case 'read.element': return nav.observe(app, false, true, true, true).then((r) => readOf(r, { n, label: str(t.label) }));
+    case 'read.elements': return nav.observe(app, false, true, true, false).then((r) => readOf(r, null, true));
     case 'see.screenshot': return nav.look(app ? { app } : {}).then(ok);
     default: return null;
   }

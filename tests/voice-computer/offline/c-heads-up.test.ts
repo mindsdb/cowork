@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error -- the renderer's heads-up is plain JS
-import { HEADS_UP_WAIT_MS, LOCAL_SLOW_MS, NO_REPEAT_MS, createHeadsUp } from '../../../src/renderer/cowork/lib/voice/headsUp.js';
+import { HEADS_UP_WAIT_MS, LOCAL_SLOW_MS, NO_REPEAT_MS, createHeadsUp, workKind } from '../../../src/renderer/cowork/lib/voice/headsUp.js';
 
 const STEP_MS = 250;
 type Row = { case_id: string; event_index: number; job: string; response: { ms?: number; route?: string } };
@@ -78,6 +78,9 @@ function rig(start = 0) {
 const fires = (turn: Turn) => Math.min(LOCAL_SLOW_MS + HEADS_UP_WAIT_MS, turn.slowCue ? Math.max(turn.routeMs + HEADS_UP_WAIT_MS, LOCAL_SLOW_MS) : Infinity);
 
 describe('C: the heads-up line for slow requests, on the recorded timings', () => {
+  it('draft.8: the compose kind (the person\'s model writing the words to type) has its own lines', () => {
+    expect(workKind({ kind: 'compose' }, 'type a reply')).toBe('compose');
+  });
   it('has fast and slow turns to score', () => {
     expect(turns.filter((t) => t.resultMs < LOCAL_SLOW_MS).length).toBeGreaterThan(20);
     expect(turns.filter((t) => fires(t) < t.resultMs).length).toBeGreaterThanOrEqual(3);

@@ -174,6 +174,7 @@ enum Desktops {
         let ms = { Int(Date().timeIntervalSince(started) * 1000) }
         guard let w = everyWindow(most: 400).first(where: { $0.id == id }),
               let app = NSRunningApplication(processIdentifier: w.pid), !app.isTerminated else { return ["ok": false, "error": "no_such_window"] }
+        if !harnessGuard.allows(front: w.pid) { return ["ok": false, "error": "harness_blocked"] }
         let map = map()
         let from = map?.current
         let ids = spaces(of: id)

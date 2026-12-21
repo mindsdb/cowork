@@ -1,0 +1,762 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "cowork/voice/v2/desktop_bridge.schema.json",
+ "title": "Anton's desktop tool over the computer bridge (ENG-5836)",
+ "description": "The shared contract for cowork-server and the desktop app. The server sends each request as one POST /voice/anton on the computer bridge the app registered (PUT /runtime-credential/computer), with its Authorization: Bearer key, and the app answers with a reply when voice has the answer. A voice stop or a new epoch reaches the server as POST /api/v1/voice/anton/epoch (epoch_request); the server answers the matching pending requests stopped at once and sends the bridge a cancel_request. Errors are always {ok: false, id, op, error: {code, message}}.",
+ "x-version": "1.0.0",
+ "x-route": "POST /voice/anton",
+ "$defs": {
+  "op": {
+   "enum": [
+    "look",
+    "do",
+    "tell",
+    "show",
+    "history"
+   ]
+  },
+  "error_code": {
+   "enum": [
+    "no_desktop",
+    "computer_off",
+    "busy_typing",
+    "timeout",
+    "stopped",
+    "bad_request"
+   ],
+   "x-about": {
+    "no_desktop": "Off the desktop, no bridge registered, or an app without the route.",
+    "computer_off": "The person's computer control is off (or the organization's switch).",
+    "busy_typing": "The person is typing: voice never acts then. Try once more later.",
+    "timeout": "Voice didn't answer in the op's time (look 10 s, do 180 s, tell/show/history 5 s).",
+    "stopped": "A voice stop, a new epoch, or a do whose epoch moved while it ran.",
+    "bad_request": "An input the tool can't send, or an answer that isn't a reply."
+   }
+  },
+  "look_request": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "pattern": "^d-[A-Za-z0-9_-]{1,64}$"
+    },
+    "source": {
+     "const": "anton"
+    },
+    "task_id": {
+     "type": "string",
+     "minLength": 1,
+     "description": "The Anton task's conversation id."
+    },
+    "op": {
+     "const": "look"
+    },
+    "app": {
+     "type": "string",
+     "maxLength": 200
+    },
+    "window": {
+     "type": "string",
+     "maxLength": 200
+    },
+    "screenshot": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "op",
+    "source",
+    "task_id",
+    "screenshot"
+   ],
+   "additionalProperties": false
+  },
+  "do_request": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "pattern": "^d-[A-Za-z0-9_-]{1,64}$"
+    },
+    "source": {
+     "const": "anton"
+    },
+    "task_id": {
+     "type": "string",
+     "minLength": 1,
+     "description": "The Anton task's conversation id."
+    },
+    "op": {
+     "const": "do"
+    },
+    "request": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1000,
+     "description": "What to do, in words."
+    },
+    "text": {
+     "type": "string",
+     "maxLength": 2000,
+     "description": "Text to type exactly as given: voice's decisions model only places it."
+    },
+    "lane": {
+     "enum": [
+      "background",
+      "foreground"
+     ]
+    },
+    "group_id": {
+     "type": "string",
+     "pattern": "^anton:",
+     "description": "anton:<task_id>: a stop for this group cancels it."
+    },
+    "epoch": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "The voice epoch the request was sent in; a stop or a new epoch cancels it."
+    },
+    "ask_before_screen": {
+     "const": true
+    },
+    "wait_while_typing": {
+     "const": true
+    }
+   },
+   "required": [
+    "id",
+    "op",
+    "source",
+    "task_id",
+    "request",
+    "lane",
+    "group_id",
+    "epoch",
+    "ask_before_screen",
+    "wait_while_typing"
+   ],
+   "additionalProperties": false
+  },
+  "tell_request": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "pattern": "^d-[A-Za-z0-9_-]{1,64}$"
+    },
+    "source": {
+     "const": "anton"
+    },
+    "task_id": {
+     "type": "string",
+     "minLength": 1,
+     "description": "The Anton task's conversation id."
+    },
+    "op": {
+     "const": "tell"
+    },
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 2000
+    },
+    "ttl_s": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 600,
+     "description": "Seconds it stays worth saying or showing."
+    },
+    "epoch": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "The voice epoch the request was sent in; a stop or a new epoch cancels it."
+    }
+   },
+   "required": [
+    "id",
+    "op",
+    "source",
+    "task_id",
+    "text",
+    "ttl_s",
+    "epoch"
+   ],
+   "additionalProperties": false
+  },
+  "widget": {
+   "type": "object",
+   "properties": {
+    "form": {
+     "enum": [
+      "feed_card",
+      "widget"
+     ]
+    },
+    "title": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "body": {
+     "type": "string",
+     "maxLength": 2000
+    }
+   },
+   "required": [
+    "form",
+    "title"
+   ],
+   "additionalProperties": false
+  },
+  "show_request": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "pattern": "^d-[A-Za-z0-9_-]{1,64}$"
+    },
+    "source": {
+     "const": "anton"
+    },
+    "task_id": {
+     "type": "string",
+     "minLength": 1,
+     "description": "The Anton task's conversation id."
+    },
+    "op": {
+     "const": "show"
+    },
+    "widget": {
+     "$ref": "#/$defs/widget"
+    },
+    "ttl_s": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 600,
+     "description": "Seconds it stays worth saying or showing."
+    },
+    "epoch": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "The voice epoch the request was sent in; a stop or a new epoch cancels it."
+    }
+   },
+   "required": [
+    "id",
+    "op",
+    "source",
+    "task_id",
+    "widget",
+    "ttl_s",
+    "epoch"
+   ],
+   "additionalProperties": false
+  },
+  "history_request": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "pattern": "^d-[A-Za-z0-9_-]{1,64}$"
+    },
+    "source": {
+     "const": "anton"
+    },
+    "task_id": {
+     "type": "string",
+     "minLength": 1,
+     "description": "The Anton task's conversation id."
+    },
+    "op": {
+     "const": "history"
+    },
+    "query": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 300
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 20
+    }
+   },
+   "required": [
+    "id",
+    "op",
+    "source",
+    "task_id",
+    "query",
+    "limit"
+   ],
+   "additionalProperties": false
+  },
+  "cancel_request": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "pattern": "^d-[A-Za-z0-9_-]{1,64}$"
+    },
+    "source": {
+     "const": "anton"
+    },
+    "op": {
+     "const": "cancel"
+    },
+    "ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1
+    },
+    "reason": {
+     "enum": [
+      "stop",
+      "epoch",
+      "timeout",
+      "cancelled"
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "op",
+    "source",
+    "ids",
+    "reason"
+   ],
+   "additionalProperties": false,
+   "examples": [
+    {
+     "id": "d-cancel1",
+     "op": "cancel",
+     "source": "anton",
+     "ids": [
+      "d-do"
+     ],
+     "reason": "stop"
+    }
+   ]
+  },
+  "request": {
+   "oneOf": [
+    {
+     "$ref": "#/$defs/look_request"
+    },
+    {
+     "$ref": "#/$defs/do_request"
+    },
+    {
+     "$ref": "#/$defs/tell_request"
+    },
+    {
+     "$ref": "#/$defs/show_request"
+    },
+    {
+     "$ref": "#/$defs/history_request"
+    },
+    {
+     "$ref": "#/$defs/cancel_request"
+    }
+   ]
+  },
+  "look_result": {
+   "type": "object",
+   "properties": {
+    "world": {
+     "type": "object",
+     "properties": {
+      "app": {
+       "type": "string"
+      },
+      "window": {
+       "type": "string"
+      },
+      "windows": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "app": {
+          "type": "string"
+         },
+         "title": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "app"
+        ],
+        "additionalProperties": true
+       }
+      },
+      "focused": {
+       "type": "string"
+      },
+      "elements": {
+       "type": "array",
+       "items": {
+        "type": "object"
+       }
+      }
+     },
+     "required": [
+      "app"
+     ]
+    },
+    "screenshot": {
+     "type": "object",
+     "properties": {
+      "media_type": {
+       "enum": [
+        "image/jpeg",
+        "image/png"
+       ]
+      },
+      "data": {
+       "type": "string",
+       "contentEncoding": "base64"
+      }
+     },
+     "required": [
+      "media_type",
+      "data"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "world"
+   ],
+   "additionalProperties": false
+  },
+  "do_result": {
+   "type": "object",
+   "properties": {
+    "result": {
+     "type": "string",
+     "description": "What happened, in a line."
+    },
+    "changed": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "What changed on screen or in the app."
+    },
+    "lane": {
+     "enum": [
+      "background",
+      "foreground"
+     ]
+    }
+   },
+   "required": [
+    "result",
+    "changed"
+   ],
+   "additionalProperties": false
+  },
+  "tell_result": {
+   "type": "object",
+   "properties": {
+    "said": {
+     "type": "boolean"
+    },
+    "expires_at": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "said"
+   ],
+   "additionalProperties": false
+  },
+  "show_result": {
+   "type": "object",
+   "properties": {
+    "shown": {
+     "type": "boolean"
+    },
+    "expires_at": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "shown"
+   ],
+   "additionalProperties": false
+  },
+  "history_item": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "event",
+      "anchor",
+      "request"
+     ]
+    },
+    "text": {
+     "type": "string"
+    },
+    "at": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "id",
+    "kind",
+    "text"
+   ],
+   "additionalProperties": false
+  },
+  "history_result": {
+   "type": "object",
+   "properties": {
+    "items": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/history_item"
+     },
+     "maxItems": 20
+    }
+   },
+   "required": [
+    "items"
+   ],
+   "additionalProperties": false
+  },
+  "ok_reply": {
+   "type": "object",
+   "properties": {
+    "ok": {
+     "const": true
+    },
+    "id": {
+     "type": "string"
+    },
+    "op": {
+     "$ref": "#/$defs/op"
+    },
+    "result": {
+     "type": "object"
+    }
+   },
+   "required": [
+    "ok",
+    "id",
+    "op",
+    "result"
+   ],
+   "additionalProperties": false,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "op": {
+        "const": "look"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "result": {
+        "$ref": "#/$defs/look_result"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "op": {
+        "const": "do"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "result": {
+        "$ref": "#/$defs/do_result"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "op": {
+        "const": "tell"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "result": {
+        "$ref": "#/$defs/tell_result"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "op": {
+        "const": "show"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "result": {
+        "$ref": "#/$defs/show_result"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "op": {
+        "const": "history"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "result": {
+        "$ref": "#/$defs/history_result"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "error_reply": {
+   "type": "object",
+   "properties": {
+    "ok": {
+     "const": false
+    },
+    "id": {
+     "type": "string",
+     "description": "The request's id; empty for an input that never became a request."
+    },
+    "op": {
+     "type": "string"
+    },
+    "error": {
+     "type": "object",
+     "properties": {
+      "code": {
+       "$ref": "#/$defs/error_code"
+      },
+      "message": {
+       "type": "string",
+       "maxLength": 300
+      }
+     },
+     "required": [
+      "code",
+      "message"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "ok",
+    "id",
+    "op",
+    "error"
+   ],
+   "additionalProperties": false
+  },
+  "reply": {
+   "oneOf": [
+    {
+     "$ref": "#/$defs/ok_reply"
+    },
+    {
+     "$ref": "#/$defs/error_reply"
+    }
+   ]
+  },
+  "epoch_request": {
+   "type": "object",
+   "properties": {
+    "epoch": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "stop": {
+     "type": "boolean"
+    },
+    "group_id": {
+     "type": "string",
+     "maxLength": 200
+    }
+   },
+   "required": [],
+   "additionalProperties": false,
+   "examples": [
+    {
+     "epoch": 7,
+     "stop": true
+    },
+    {
+     "epoch": 8
+    },
+    {
+     "stop": true,
+     "group_id": "anton:c0ffee00-0000-4000-8000-000000000001"
+    }
+   ]
+  },
+  "epoch_reply": {
+   "type": "object",
+   "properties": {
+    "ok": {
+     "const": true
+    },
+    "epoch": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "cancelled": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "ms": {
+     "type": "integer",
+     "minimum": 0
+    }
+   },
+   "required": [
+    "ok",
+    "epoch",
+    "cancelled",
+    "ms"
+   ],
+   "additionalProperties": false,
+   "examples": [
+    {
+     "ok": true,
+     "epoch": 7,
+     "cancelled": [
+      "d-do"
+     ],
+     "ms": 0
+    }
+   ]
+  }
+ }
+}

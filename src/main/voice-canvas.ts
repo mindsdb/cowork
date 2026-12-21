@@ -135,20 +135,29 @@ export const createCanvasModel: CanvasFactory = (display) => {
 
 
 /** One goal's card in the voice feed, from the context store: what was asked and how it went. */
-export interface GoalCard extends FeedCard { text: string; status: 'working' | 'done' | 'failed' | 'asked'; steps: number }
+export interface GoalCard extends FeedCard { text: string; status: 'working' | 'done' | 'failed' | 'asked'; steps: number; final?: boolean }
 /** The call's goals as feed cards (one per goal, in order), from the store's goal, action and result events. */
-export function cardsFromStore(events: { kind: string; at_ms: number; goal_id?: string; text?: string; result?: unknown }[]): GoalCard[] {
+export function cardsFromStore(events: { kind: string; at_ms: number; goal_id?: string; text?: string; result?: unknown; status?: unknown }[]): GoalCard[] {
   const cards = new Map<string, GoalCard>();
   for (const e of events) {
     if (!e.goal_id) continue;
+    // How a goal ended (the planner's last word on it, `status`): never guessed from a step, so a goal whose
+    // first step worked and whose second failed is never "Done". Older stores have only steps: those as before.
+    if (e.kind === 'goal' && cards.has(e.goal_id) && FINAL.has(String(e.status))) {
+      const card = cards.get(e.goal_id)!;
+      card.status = e.status as GoalCard['status'];
+      card.final = true;
+      continue;
+    }
     if (e.kind === 'goal' && !cards.has(e.goal_id)) cards.set(e.goal_id, { id: `card-${e.goal_id}`, goal_id: e.goal_id, t: e.at_ms, kind: 'goal', text: String(e.text ?? ''), status: 'working', steps: 0 });
     const card = cards.get(e.goal_id);
     if (!card || e.kind !== 'result') continue;
     const status = String((e.result as { status?: unknown } | undefined)?.status ?? '');
     card.steps += 1;
-    if (status === 'failed') card.status = 'failed';
-    else if (status === 'asked') card.status = 'asked';
-    else if (card.status === 'working' || card.status === 'asked') card.status = 'done';
+    if (card.final) continue;
+    if (status === 'asked') card.status = 'asked';
+    else if (status === 'failed' || status === 'done') card.status = 'working';
   }
-  return [...cards.values()];
+  return [...cards.values()].map(({ final: _final, ...card }) => card);
 }
+const FINAL = new Set(['done', 'failed', 'asked']);

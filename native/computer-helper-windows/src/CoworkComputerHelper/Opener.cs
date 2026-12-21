@@ -94,6 +94,9 @@ static class Opener
     public static void Open(string target, Poster poster)
     {
         var t = target.Trim(' ');
+        // Live-eval harness only: it opens nothing but the apps it started.
+        if (Executor.Harness.IsOn && !Executor.Harness.Allows(Apps.Find(t)?.Pid))
+            throw new Failure("harness_blocked", $"{t} isn't an app the test harness started.");
         var lower = t.ToLowerInvariant();
         if (lower.Contains(':'))
         {

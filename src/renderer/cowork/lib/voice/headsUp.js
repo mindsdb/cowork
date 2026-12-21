@@ -19,6 +19,8 @@ const LINES = {
   plan: ['Planning that out.', 'Working out the steps.', 'Thinking it through.', 'Mapping that out.'],
   replan: ['Trying another way.', 'Rethinking that.', 'Another approach.'],
   consult: ['Taking a closer look.', 'Checking that.', 'Looking into it.'],
+  // The person's model writing the words to type (catalog draft.8).
+  compose: ['Writing that.', 'Drafting the words.', 'Putting it into words.'],
   background: ['On it in the background.', 'Starting that quietly.', 'Working on it.'],
   anton: ['Handing that off.', 'On it.', 'Getting that going.'],
   inbox: ['Looking at your inbox.', 'Checking your mail.'],

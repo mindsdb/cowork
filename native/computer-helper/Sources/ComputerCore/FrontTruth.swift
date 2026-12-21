@@ -38,3 +38,15 @@ public enum FrontTruth {
         return candidates.first
     }
 }
+
+/// Which running copies of an app a step may target (NSApplication.ActivationPolicy raw values:
+/// 0 regular, 1 accessory, 2 prohibited). A background-only copy (prohibited: a headless browser
+/// someone's test runs, a daemon) has no window to act on, so it never counts; with a regular copy
+/// running, an accessory one doesn't either.
+public enum AppCopies {
+    public static func targetable<T>(_ copies: [T], policy: (T) -> Int) -> [T] {
+        let withUI = copies.filter { policy($0) != 2 }
+        let regular = withUI.filter { policy($0) == 0 }
+        return regular.isEmpty ? withUI : regular
+    }
+}

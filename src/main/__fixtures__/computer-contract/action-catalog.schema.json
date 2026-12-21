@@ -3,7 +3,7 @@
  "$id": "cowork/voice/v2/action_catalog.schema.json",
  "title": "Voice computer control v2: the action catalog (ENG-5836)",
  "description": "The shared contract for client and server: every deterministic primitive a model may choose, with its arguments and target. Models choose the kind and the target; the helper runs it. x-confirm marks kinds that ask first under the existing ask-before rules; the queue cannot bypass them.",
- "x-version": "2.0.0-draft.7",
+ "x-version": "2.0.0-draft.8",
  "x-kinds": {
   "app.open": {
    "about": "Open (launch or bring up) an app by name.",
@@ -2896,7 +2896,7 @@
   },
   "heads_up": {
    "type": "object",
-   "description": "On every turn and plan reply: slow is true when what follows takes long (the planning model, a replan, consult, the bg lane, an Anton task), with slow_kind naming it; expected_ms is that path's measured p50. The client says one short heads-up line per request when slow.",
+   "description": "On every turn and plan reply: slow is true when what follows takes long (the planning model, a replan, consult, the bg lane, an Anton task, the person's LLM writing text to type), with slow_kind naming it; expected_ms is that path's measured p50. The client says one short heads-up line per request when slow.",
    "properties": {
     "slow": {
      "type": "boolean"
@@ -2912,7 +2912,8 @@
       "replan",
       "consult",
       "background",
-      "anton"
+      "anton",
+      "compose"
      ],
      "description": "Which slow path, present when slow is true."
     }

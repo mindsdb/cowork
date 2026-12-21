@@ -1035,5 +1035,13 @@
     "failed": "Die Meldung konnte nicht gesendet werden. Bitte versuche es erneut.",
     "rateLimited": "Tägliches Meldelimit erreicht. Bitte versuche es später erneut.",
     "retryAt": "Tägliches Meldelimit erreicht. Versuche es am {when, date, short} um {when, time, short} erneut."
+  },
+  "voiceFeed": {
+    "title": "Sprachaktivität",
+    "working": "Läuft",
+    "done": "Erledigt",
+    "failed": "Hat nicht geklappt",
+    "asked": "Wartet auf dich",
+    "fromAnton": "Von {agent}"
   }
 }
