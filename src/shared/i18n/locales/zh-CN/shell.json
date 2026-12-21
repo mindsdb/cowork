@@ -399,6 +399,14 @@
     "viewAll": "查看全部 →"
   },
   "mobile": {
+    "searchChats": "搜索聊天",
+    "today": "今天",
+    "week": "前 7 天",
+    "older": "更早",
+    "home": "首页",
+    "chats": "聊天",
+    "back": "返回",
+    "navigation": "主导航",
     "tasks": "任务",
     "titles": {
       "newTaskIn": "新建任务 · {project}",

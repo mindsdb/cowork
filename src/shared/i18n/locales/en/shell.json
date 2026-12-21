@@ -399,6 +399,14 @@
     "viewAll": "View all →"
   },
   "mobile": {
+    "searchChats": "Search chats",
+    "today": "Today",
+    "week": "Previous 7 days",
+    "older": "Older",
+    "home": "Home",
+    "chats": "Chats",
+    "back": "Back",
+    "navigation": "Main navigation",
     "tasks": "Tasks",
     "titles": {
       "newTaskIn": "New task · {project}",
