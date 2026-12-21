@@ -152,11 +152,33 @@ function isResolved(row: PlacedThread) {
   return 'thread' in row ? row.thread.state === 'resolved' : row.send.state === 'resolved';
 }
 
-function ThreadEntry({ entry }: { entry: LibraryThread['entries'][number] }) {
+type ThreadEntryRow = LibraryThread['entries'][number];
+
+/* Entries in a row by one author, which the card draws under one avatar and
+   byline. */
+interface AuthorRun {
+  author: string;
+  entries: ThreadEntryRow[];
+}
+
+function authorRuns(entries: readonly ThreadEntryRow[]): AuthorRun[] {
+  const runs: AuthorRun[] = [];
+  for (const entry of entries) {
+    const last = runs.at(-1);
+    if (last?.author === entry.author) last.entries.push(entry);
+    else runs.push({ author: entry.author, entries: [entry] });
+  }
+  return runs;
+}
+
+/* One author's run: the avatar and the byline with the first entry's time,
+   then each entry's text in its own paragraph. */
+function ThreadEntry({ run }: { run: AuthorRun }) {
   const { t } = useTranslation('factoryLibrary');
   const sessions = useInboxSnapshot()?.sessions ?? [];
-  const user = entry.author === 'user';
-  const name = user ? t('margin.you') : agentNameOf(t, sessions, { name: entry.author });
+  const user = run.author === 'user';
+  const name = user ? t('margin.you') : agentNameOf(t, sessions, { name: run.author });
+  const first = run.entries[0];
   return <div className="library-thread-entry">
     <span className="library-thread-avatar" data-agent={user ? undefined : ''} aria-hidden="true">
       {Array.from(name)[0]}
@@ -164,11 +186,15 @@ function ThreadEntry({ entry }: { entry: LibraryThread['entries'][number] }) {
     <div className="min-w-0">
       <div className="library-thread-byline">
         <strong>{name}</strong>
-        <time dateTime={entry.created_at} title={dateTitle(entry.created_at, currentLocale())}>
-          {clockTime(entry.created_at, currentLocale())}
+        <time dateTime={first.created_at} title={dateTitle(first.created_at, currentLocale())}>
+          {clockTime(first.created_at, currentLocale())}
         </time>
       </div>
-      {user ? <p className="m-0 whitespace-pre-wrap">{entry.text}</p> : <ThreadReply text={entry.text} />}
+      <div className="library-thread-texts">
+        {run.entries.map((entry, index) => user
+          ? <p key={entry.created_at + ':' + index} className="m-0 whitespace-pre-wrap">{entry.text}</p>
+          : <ThreadReply key={entry.created_at + ':' + index} text={entry.text} />)}
+      </div>
     </div>
   </div>;
 }
@@ -257,7 +283,8 @@ function CommentCard({ drafts, placed, tray, actions, sends, cli, picking, onPic
   }
 
   return <SendThreadCard sendId={id} passages={[{ note_id: id, anchor, note: null }]} writer="" reply={null}>
-    {thread.entries.map((entry, index) => <ThreadEntry key={entry.created_at + ':' + index} entry={entry} />)}
+    {authorRuns(thread.entries).map((run, index) =>
+      <ThreadEntry key={run.entries[0].created_at + ':' + index} run={run} />)}
     {thread.returned?.map(item => <p key={item.send_id} role="status" className="m-0 text-xs text-warning-text">
       {factory(item.send_id === id ? 'tray.reasons.' + item.reason : threadReturnKey(item.reason),
         { agent: trayAgentName(factory, snapshot, sends.get(item.send_id)?.session_id ?? null, item.agent_name) })}
