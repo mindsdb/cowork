@@ -211,6 +211,7 @@ describe('callTaskFor: one call, one task (ENG-5836)', () => {
     expect(callTaskFor({ taskId: 'new', tasks })).toEqual({ taskId: null, queue: false });
     expect(callTaskFor({ taskId: 'new', project: { id: 'p' }, callTaskId: 't1', tasks })).toEqual({ taskId: null, queue: false });
     expect(callTaskFor({ taskId: 'new', callTaskId: 'gone', tasks })).toEqual({ taskId: null, queue: false });
+    expect(callTaskFor({ taskId: 'new', separate: true, callTaskId: 't1', tasks })).toEqual({ taskId: null, queue: false });
   });
   it('goes to a task named by id', () => {
     expect(callTaskFor({ taskId: 't2', callTaskId: 't1', tasks })).toEqual({ taskId: 't2', queue: false });

@@ -5873,18 +5873,18 @@ function AppCore() {
     setCallBackPending(false);
   };
   const callActions = {
-    ask_anton: async ({ request, task_id: askedTask, project }) => {
+    ask_anton: async ({ request, task_id: askedTask, project, separate }) => {
       // One call, one task (ENG-5836): "new" stays in the call's task unless a project is named;
       // busy there, it waits its turn behind the call's work.
-      const target = callTaskFor({ taskId: askedTask, project, callTaskId: callTaskIdRef.current, tasks: tasksRef.current, busyIn: callBusyIn });
+      const target = callTaskFor({ taskId: askedTask, project, separate, callTaskId: callTaskIdRef.current, tasks: tasksRef.current, busyIn: callBusyIn });
       if (target.queue) return callActions.queue_for_anton({ request, task_id: target.taskId });
       const taskId = target.taskId;
       const existing = taskId ? callTask(taskId) : null;
       const busy = callBusyIn(existing?.id);
       if (busy) {
         return `Not started: ${agentLabel} is still working on "${busy.request}" in "${existing.title}". `
-          + 'Tell the user that, then queue this there with queue_for_anton, start it in a new task in a project '
-          + "they name when it is separate work, or ask whether to stop that work and do this now "
+          + "Tell the user that, then queue this there with queue_for_anton, start it in a new task (task_id 'new', "
+          + "separate: true) when it is separate work, or ask whether to stop that work and do this now "
           + '(stop_task, then ask_anton).';
       }
       const inProject = project ? callProject(project) : null;
