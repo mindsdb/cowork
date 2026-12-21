@@ -49,6 +49,8 @@ vi.mock('./WorkItemStageRow', () => ({
 vi.mock('./WorkItemSession', () => ({ WorkItemSession: vi.fn(() => <div data-testid="session" />) }));
 vi.mock('../agent/AgentMessages', () => ({ AgentMessages: vi.fn(({ name }: { name: string }) => <p>{`Messages of ${name}`}</p>) }));
 beforeEach(() => {
+  vi.mocked(authFetch).mockImplementation(async url => String(url).includes('/factory/answers?')
+    ? Response.json({ asks: [], next_before: null }) : new Response(null, { status: 404 }));
   vi.mocked(useWorkItemPages).mockReturnValue({ value: [], failed: false, retry: vi.fn() });
   vi.mocked(useDescriptionChanges).mockReturnValue({ value: [], failed: false, retry: vi.fn() });
   vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: true, sends: [], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
@@ -445,6 +447,65 @@ describe("the work item page in Linear's layout", () => {
     await user.click(screen.getByRole('tab', { name: 'Activity' }));
     const texts = Array.from(screen.getByRole('tabpanel').querySelectorAll('.factory-wi-event__text'), node => node.textContent);
     expect(texts.at(-1)).toBe('Plan created the work item');
+  });
+
+  it("opens Activity with the item's answers from every agent, newest first, and adds a question that closes in this window", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const plan = ask('signed-plan', { kind: 'sign_off', session_id: 'start', work_item_id: ID, state: 'answered',
+      summary: 'Sign off on Plan?', closed_at: minutesAgo(24 * 60) });
+    const onPage = ask('on-page', { kind: 'question', session_id: 'build', work_item_id: ID, state: 'withdrawn',
+      summary: 'Should a 404 retry?', closed_at: minutesAgo(3), withdrawal_reason: 'answered on the page' });
+    const request = 'http://localhost/api/v1/factory/answers?work_item_id=' + ID;
+    vi.mocked(authFetch).mockImplementation(async url => String(url) === request
+      ? Response.json({ asks: [plan, onPage], next_before: null }) : new Response(null, { status: 404 }));
+    const inWindow = ask('in-window', { session_id: 'build', kind: 'question', summary: 'Log each try?', storeEpoch: 1 });
+    const inbox = { asks: [inWindow], answer: vi.fn(), latest: [] };
+    const view = page({ inbox });
+    expect(vi.mocked(authFetch).mock.calls.some(([url]) => url === request)).toBe(false);
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Activity' });
+    const card = within(panel).getByRole('region', { name: 'Your answers on this work item' });
+    expect(panel.firstElementChild).toBe(card);
+    expect(within(card).getByRole('heading')).toHaveTextContent('Your answers on this work item· newest first');
+    await within(card).findByText('Withdrawn · answered on the page');
+    const rows = () => within(card).getAllByRole('listitem');
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]).toHaveTextContent('Build · Question');
+    expect(rows()[0]).toHaveTextContent('Should a 404 retry?');
+    expect(rows()[1]).toHaveTextContent('Plan · Sign-off');
+    const today = rows()[0].querySelector('time');
+    expect(today).toHaveTextContent(/^11:57\sAM$/);
+    const fullDate = /^Friday, December 4, 2026(?:,| at) 11:57\sAM$/;
+    expect(today).toHaveAttribute('title', expect.stringMatching(fullDate));
+    expect(today).toHaveAccessibleName(fullDate);
+    const yesterday = rows()[1].querySelector('time');
+    expect(yesterday).toHaveTextContent(/^Thu, Dec 3$/);
+    expect(yesterday).toHaveAttribute('datetime', plan.closed_at);
+    expect(yesterday).toHaveAccessibleName(/^Thursday, December 3, 2026(?:,| at) 12:00\sPM$/);
+    expect(card.compareDocumentPosition(within(panel).getByRole('group', { name: 'Show' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // A stream opening can name only its session. Its item comes from that session.
+    const closed = { ...inWindow, state: 'answered' as const, answer_text: 'Yes', closed_at: minutesAgo(1) };
+    view.rerender(shown({ inbox: { ...inbox, asks: [closed,
+      { ...closed, ask_id: 'another-item', work_item_id: 'another-item' },
+      { ...closed, ask_id: 'another-project', project_id: 'another-project' },
+      { ...closed, ask_id: 'old-epoch', storeEpoch: 0 },
+    ] } }));
+    expect(rows()).toHaveLength(3);
+    expect(rows()[0]).toHaveTextContent('Build · Question');
+    expect(rows()[0]).toHaveTextContent('Log each try?');
+    expect(rows()[0]).toHaveTextContent('Your own answer');
+  });
+
+  it('shows the empty line on Activity when the work item has only open asks', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page();
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    const card = screen.getByRole('region', { name: 'Your answers on this work item' });
+    expect(await within(card).findByText('No answers yet. Each ask you answer moves here.')).toBeVisible();
+    expect(within(card).queryByRole('listitem')).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Overview' }));
+    expect(screen.queryByRole('region', { name: 'Your answers on this work item' })).toBeNull();
   });
 
   it("opens the Activity view from See all, newest first, and narrows it with a filter", async () => {

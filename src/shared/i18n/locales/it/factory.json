@@ -2061,6 +2061,7 @@
   "history": {
     "tab": "Cronologia",
     "title": "Le tue risposte a {agent}",
+    "workItemTitle": "Le tue risposte su questo elemento di lavoro",
     "order": "· prima le più recenti",
     "empty": "Ancora nessuna risposta. Ogni richiesta a cui rispondi finisce qui.",
     "loading": "Caricamento delle tue risposte…",

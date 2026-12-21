@@ -18,7 +18,7 @@ import { Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { oneLineText } from '../../../../shared/factory-one-line';
 import {
-  FINAL_HANDOFF_WITHDRAWAL, LIBRARY_MAX_BODY_BYTES, LINEAR_ANSWER_REFUSALS, LINEAR_DECISIONS, LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS,
+  ANSWERED_ON_PAGE_REASON, FINAL_HANDOFF_WITHDRAWAL, LIBRARY_MAX_BODY_BYTES, LINEAR_ANSWER_REFUSALS, LINEAR_DECISIONS, LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS,
   PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type WorkItemMode,
 } from '../../../../shared/factory-contract';
 import {
@@ -53,7 +53,7 @@ import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { closedAt } from './useAnswerHistory';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
-import { dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
+import { clockTime, dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import type { AnsweredPick, FlowAgent, WorkKind } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
@@ -187,7 +187,7 @@ const withdrawalLabels = new Map([
   ['Answer source unconfirmed', 'answerUnconfirmed'],
   ['A newer version of the page is available', 'pageSuperseded'],
   /* The user answered a page question's item on the page itself. */
-  ['answered on the page', 'answeredOnPage'],
+  [ANSWERED_ON_PAGE_REASON, 'answeredOnPage'],
   /* The go check (cowork-server's use_go, cowork/factory/launches.py)
      closes a first agent's proposal, the Start box's or a coordinator's,
      whose work item changed after the click: another agent started it, or
@@ -315,18 +315,6 @@ const ENDS_SENTENCE = /[?!\u2026\uff1f\uff01]$/u;
    sentence adds the full stop, so the answer's own is dropped. */
 function quotedAnswer(text: string): string {
   return text.trim().replace(/[.\u3002]+$/u, '');
-}
-
-/* The most of a page's title a page question's source line shows. */
-const SOURCE_TITLE_CHARS = 40;
-
-/* A long title cut at the last word that fits, with an ellipsis. */
-function shortTitle(title: string): string {
-  const chars = Array.from(title);
-  if (chars.length <= SOURCE_TITLE_CHARS) return title;
-  const cut = chars.slice(0, SOURCE_TITLE_CHARS).join('');
-  const space = cut.lastIndexOf(' ');
-  return (space > 0 ? cut.slice(0, space) : cut).replace(/[\s,;:·-]+$/u, '') + '\u2026';
 }
 
 /* A Plan ask the sidecar opened for an agent's plan (cowork-server's
@@ -474,11 +462,15 @@ function startedGo(recovery: ProposalRecovery | undefined): (LaunchOpening & { s
    the clock each minute, so a card that stays open past midnight moves
    "today" to the weekday. `words` puts the day in a line, such as "Expired
    {time}". */
-function PastTime({ at, className, words }: { at: string; className?: string; words?: (day: string) => string }) {
+function PastTime({ at, className, words, clockToday = false }: {
+  at: string; className?: string; words?: (day: string) => string; clockToday?: boolean;
+}) {
   const now = useNow(60_000);
   const locale = currentLocale();
-  const day = dayLabel(at, now, locale);
-  return <time className={className} dateTime={at} title={dateTitle(at, locale)}>{words ? words(day) : day}</time>;
+  const day = clockToday && new Date(at).toDateString() === new Date(now).toDateString()
+    ? clockTime(at, locale) : dayLabel(at, now, locale);
+  const fullDate = dateTitle(at, locale);
+  return <time className={className} dateTime={at} title={fullDate} aria-label={clockToday ? fullDate : undefined}>{words ? words(day) : day}</time>;
 }
 
 /* An Anton ask's lines, by what Anton does once its wait runs out. On a
@@ -938,10 +930,9 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   /* An opening's preview names no title until the snapshot read brings it,
      so its source line leaves the title out; a page with an empty title reads as untitled. */
   const pageTitle = ask.page_title == null ? null : ask.page_title || t('asks.pageQuestion.untitled');
-  const sourceLine = (title: string | null) => title === null
+  const sourceLine = () => pageTitle === null
     ? t(agent ? 'asks.pageQuestion.sourceNoTitle' : 'asks.pageQuestion.sourceNoTitleNoAgent', { agent })
-    : t(agent ? 'asks.pageQuestion.source' : 'asks.pageQuestion.sourceNoAgent', { title, agent });
-  const cutTitle = pageTitle === null ? null : shortTitle(pageTitle);
+    : t(agent ? 'asks.pageQuestion.source' : 'asks.pageQuestion.sourceNoAgent', { title: pageTitle, agent });
   const sentAnswer = ask.answer_text?.trim();
   const answeredLine = !sentAnswer ? t('asks.pageQuestion.writtenBack') : ENDS_SENTENCE.test(sentAnswer)
     ? t('asks.pageQuestion.answeredSentence', { answer: sentAnswer })
@@ -1448,7 +1439,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     return <article {...cardIdentity} ref={cardElement} tabIndex={-1} aria-label={[label, workItem].filter(Boolean).join(' · ')}
       className="factory-ask factory-ask--answered-line">
       <p className="min-w-0"><span className="factory-ask__answered">{t('asks.states.answered')}</span>{' · '}
-        <strong>{shortLine(summary)}</strong>{' '}{answeredLine}</p>
+        <strong>{shortLine(summary)}</strong>{' '}{answeredLine}{' · '}
+        <span className="factory-ask__finding-source">{sourceLine()}</span></p>
     </article>;
   }
   /* An answered next-agent ask whose go started its agent folds into one
@@ -1489,10 +1481,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
             {draftPr && <DraftPrLines draft={draftPr} />}
             {repositoryReason && <p className="factory-ask__quiet">{repositoryReason}</p>}
             {outsideSandbox && <p id={sandboxLineId} className="text-sm text-ink-2">{t('asks.codexOutsideSandbox')}</p>}
-            {/* A cut title shows in full on hover, and assistive tech reads it in full. */}
-            {pageQuestion && (cutTitle === pageTitle ? <p className="text-xs text-ink-3">{sourceLine(pageTitle)}</p>
-              : <p className="text-xs text-ink-3" title={pageTitle ?? undefined}>
-                <span aria-hidden="true">{sourceLine(cutTitle)}</span><span className="sr-only">{sourceLine(pageTitle)}</span></p>)}
+            {pageQuestion && <p className="factory-ask__finding-source">{sourceLine()}</p>}
             {pageQuestion && open && !ask.sent_at && !tabOnly && !ask.secret &&
               <textarea ref={pageInput} className="field-textarea factory-ask__page-answer text-sm" rows={1} value={pageAnswer}
                 disabled={!canAnswer && !fieldSending} readOnly={fieldSending} aria-busy={fieldSending || undefined}
@@ -1659,7 +1648,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     const hasDetails = Boolean(ask.handoff || ask.plan || linear || estimate || ask.questions.length > 1 || headings.questionText || draftPr?.failure);
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
-        <PastTime className="factory-answer__time" at={at} />
+        {/* Only the work item's history names each row's agent and gives today's answers a clock column. */}
+        <PastTime className="factory-answer__time" at={at} clockToday={Boolean(agent)} />
         <span id={`${historyId}-kind`} className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
           <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : linear ? linearHeading

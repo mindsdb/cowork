@@ -43,7 +43,8 @@
  *   other's (PageEditor's finishPageEdit).
  *   More's Versions of the page opens this tab with the card's Versions
  *   panel open.
- * - Activity: the timeline on the left, with the work item's past events and
+ * - Activity: the work item's answer history above the timeline on the left,
+ *   with the work item's past events and
  *   comments, a to-do's included (useWorkItemHistory), and the right side's
  *   cards, less the Activity card, on the right.
  * - Messages: the current agent's messages (AgentMessages) on the left, or a
@@ -78,12 +79,15 @@ import { accountInitials } from '../../lib/accountUser';
 import { useAccountUser } from '../../hooks/useAccountUser';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { usePageAction, useWorkItemActions } from '../keys/workItemActions';
+import { AnswerHistoryList } from '../asks/AnswerHistory';
+import { useAnswerHistory } from '../asks/useAnswerHistory';
+import type { FactoryAsk } from '../asks/types';
 import { useWorkItemFrameCounts } from '../asks/workItemChanges';
 import { WorkItemDescription, type DescriptionFrame, type OpenLibraryTab } from '../library/LibraryPage';
 import { Chip, PanelCard, PillsRow, standingWordsKey, StateDot, ViewPill, WorkKindChip, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import {
-  canMoveWorkItem, canRemindWorkItem, isOpenWorkItem, type EntryStanding, type InboxAgent, type InboxEntry, type InboxWorkItem,
+  askWorkItemId, canMoveWorkItem, canRemindWorkItem, isOpenWorkItem, type EntryStanding, type InboxAgent, type InboxEntry, type InboxWorkItem,
 } from './inboxModel';
 import { duration, priorityLabel, remindedWhen, retainedLabel } from './inboxLabels';
 import { PriorityMark } from './PriorityMark';
@@ -282,6 +286,27 @@ export function WorkItemPage({ entry, load, onBack, ...rest }: WorkItemPageProps
     return <NoItemPage title={waiting ? t('load.loading') : t('page.missing')} load={load} onBack={onBack} />;
   }
   return <LoadedWorkItemPage entry={entry} load={load} {...rest} />;
+}
+
+/* Activity mounts the list only while that tab is open. A restored store can
+   reuse both work item and ask IDs, so the caller keys the list by its epoch. */
+function WorkItemAnswers({ entry, windowAsks, epoch, fileRead, visible, models, modelMeta, onOpenPage }: {
+  entry: InboxEntry;
+  windowAsks: readonly FactoryAsk[];
+  epoch: number | undefined;
+  fileRead: number | undefined;
+  visible: boolean;
+} & Pick<WorkItemPageProps, 'models' | 'modelMeta' | 'onOpenPage'>) {
+  const { t } = useTranslation('factoryInbox');
+  const { item } = entry;
+  const agents = useMemo(() => new Map(entry.agents.map(agent => [agent.session_id, agent])), [entry.agents]);
+  const itemAsks = useMemo(() => windowAsks.filter(ask => ask.project_id === item.project_id && ask.storeEpoch === epoch
+    && askWorkItemId(ask, agents.get(ask.session_id ?? '')) === item.id), [windowAsks, item.project_id, item.id, epoch, agents]);
+  const history = useAnswerHistory(visible ? { workItemId: item.id } : null, itemAsks, fileRead);
+  const catalog = useMemo(() => models && [...models], [models]);
+  return <AnswerHistoryList history={history} title={t('history.workItemTitle', { ns: 'factory' })}
+    agentName={ask => agentName(t, agents.get(ask.session_id ?? ''), ask.agent_name)}
+    models={catalog} modelMeta={modelMeta} onOpenPage={onOpenPage} />;
 }
 
 /* The description card's labels: "Build, 12 min ago:" at the spot of each
@@ -516,6 +541,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                 </div>}
             </BaseTabs.Panel>
             <BaseTabs.Panel value="activity" className="factory-wi__panel select-text">
+              <WorkItemAnswers key={JSON.stringify([item.project_id, item.id, snapshot?.epoch])} entry={entry}
+                windowAsks={inbox?.asks ?? entry.asks} epoch={snapshot?.epoch} fileRead={load?.fileRead}
+                visible={visible} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} />
               {description.failed && <NoticeLine text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
               {timeline.failed && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
               {timeline.commentsFailure && <NoticeLine text={t('todoPage.commentsFailed')}

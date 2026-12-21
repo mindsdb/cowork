@@ -1726,7 +1726,7 @@ describe("a finding's question card", () => {
   const onOpenPage = vi.fn();
   /* The amber card's source line opens the part under the question, which folds. */
   const SOURCE_LINE = 'h3 + .factory-ask__rest > p:first-child';
-  const cards = (ask: FactoryAsk) => <FactoryAskCards asks={[ask]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
+  const cards = (ask: FactoryAsk, layout: 'cards' | 'rows' = 'cards') => <FactoryAskCards layout={layout} asks={[ask]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
     onOpenPage={onOpenPage} agentRow={() => ({ name: 'build-12', flow_agent: 'build' })} />;
 
   it('names its finding and writer, takes free text alone, and sends it with Answer', async () => {
@@ -1776,7 +1776,7 @@ describe("a finding's question card", () => {
     expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'demo', line: 9 }, false);
     view.rerender(cards({ ...pageQuestion, state: 'answered', answer_text: 'Both together.' }));
     expect(view.container.querySelector('article p')).toHaveTextContent(
-      /^Answered · Ship the retry and the log line together\? You: Both together\. Written back to the finding\.$/);
+      /^Answered · Ship the retry and the log line together\? You: Both together\. Written back to the finding\. · From the finding Release plan · Needs your word · Build asks$/);
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open the finding' })).toBeNull();
@@ -1788,15 +1788,22 @@ describe("a finding's question card", () => {
     expect(screen.getByText(/· Withdrawn$/)).toBeVisible();
   });
 
-  it("cuts a long page title in the source line, after the question, and gives assistive tech the full title", () => {
+  it('shows the whole finding title after the question, in Details, and on the answered line', async () => {
     const title = 'Login flake: the cookie parser throws on an empty Set-Cookie header';
-    const { container } = render(cards({ ...pageQuestion, page_title: title }));
-    const shown = screen.getByText('From the finding Login flake: the cookie parser throws… · Needs your word · Build asks');
-    expect(shown).toHaveAttribute('aria-hidden', 'true');
-    const source = container.querySelector(SOURCE_LINE);
-    expect(source).toBe(shown.parentElement);
-    expect(source).toHaveAttribute('title', title);
-    expect(source?.querySelector('.sr-only')).toHaveTextContent(`From the finding ${title} · Needs your word · Build asks`);
+    const ask = { ...pageQuestion, page_title: title };
+    const source = `From the finding ${title} · Needs your word · Build asks`;
+    const view = render(cards(ask));
+    expect(view.container.querySelector(SOURCE_LINE)?.textContent).toBe(source);
+    expect(screen.getByText(source)).toBeVisible();
+
+    view.rerender(cards(ask, 'rows'));
+    await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
+    const details = within(await screen.findByRole('dialog'));
+    expect(details.getByText(/^From the finding /)).toHaveTextContent(source);
+    await userEvent.keyboard('{Escape}');
+
+    view.rerender(cards({ ...ask, state: 'answered', answer_text: 'Both together.' }));
+    expect(within(screen.getByRole('article')).getByText(source)).toBeVisible();
   });
 
   it("leaves the title out of an opening's source line until the snapshot names it, and reads an empty title as untitled", () => {

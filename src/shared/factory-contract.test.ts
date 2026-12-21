@@ -41,7 +41,7 @@ import {
   type HandoffDecision, type ProposalSuggestion, NEXT_STAGE_PICK_FIELDS, SIGN_OFF_GOES_ON, SIGN_OFF_THEN_FIELDS, type NextStagePick, type SignOffThen,
 } from '../renderer/cowork/factory/asks/types';
 import type { BranchCreateBody } from '../main/factory/branch';
-import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
+import { MAIL_BADGES, parseAnswerHistory, type AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
 import { keptAnswersValid } from '../renderer/cowork/factory/asks/keptAnswers';
 import { flowFor } from '../renderer/cowork/factory/flow';
 import { BRANCH_BLOCKED_ERRORS, BRANCH_CHECK_STATES, BRANCH_CREATE_STATES, makesBranch } from './factory-branch';
@@ -183,6 +183,7 @@ import {
   ASK_USER_EXTENDED_EVENT,
   MORE_TIME_SECONDS,
   ENGINE_RECORDS_DELETED,
+  ANSWERED_ON_PAGE_REASON,
   ENGINE_WITHDRAWALS,
   KEPT_ACTIONS,
   KEPT_CUTS,
@@ -3285,6 +3286,20 @@ describe('the factory launch contract with the sidecar', () => {
     const sidecarWithdrawals = JSON.parse(output) as { withdrawals: string[]; superseded: string };
     expect(sidecarWithdrawals.withdrawals).toEqual([...ENGINE_WITHDRAWALS]);
     expect(ENGINE_WITHDRAWALS).toContain(sidecarWithdrawals.superseded);
+  }, 30_000);
+
+  it.skipIf(!sidecar)("reads a finding question's withdrawal reason from the paired sidecar's answer history", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'from cowork.factory.findings_asks import ANSWERED_ON_PAGE_REASON',
+      'from cowork.factory.schemas import AnsweredAsk, AnswerHistory',
+      'at = "2026-12-21T10:39:00Z"',
+      'question = AnsweredAsk(ask_id="q1", kind="question", project_id="p1", work_item_id="w1", session_id="b1",',
+      '    agent_name="Build", source="sidecar", page_id="f1", item_key="q1", line=4, summary="Log each try?",',
+      '    answerable_in=["inbox"], state="withdrawn", withdrawal_reason=ANSWERED_ON_PAGE_REASON,',
+      '    opened_at=at, closed_at=at, repeatedly_asking=False, repeatedly_asking_until=None, queue_blocked=False)',
+      'print(AnswerHistory(asks=[question], next_before=None).model_dump_json())',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(parseAnswerHistory(JSON.parse(output)).asks[0].withdrawal_reason).toBe(ANSWERED_ON_PAGE_REASON);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s final hand-off withdrawal', () => {

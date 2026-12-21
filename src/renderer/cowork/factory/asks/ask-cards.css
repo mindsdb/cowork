@@ -59,6 +59,7 @@
 .factory-ask__body { display: grid; flex: 1 1 22rem; gap: 6px; min-width: 0; }
 .factory-ask__rest { display: grid; gap: 6px; min-width: 0; }
 .factory-ask__rest[hidden] { display: none; }
+.factory-ask__finding-source { color: var(--ink-3); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
 /* The text of a hand-off's summary or a question of more than one line,
    under the one line that names it, drawn as the Details text is
    (.factory-ask-details__text).

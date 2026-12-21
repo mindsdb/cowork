@@ -2061,6 +2061,7 @@
   "history": {
     "tab": "Historique",
     "title": "Vos réponses à {agent}",
+    "workItemTitle": "Vos réponses sur cet élément de travail",
     "order": "· les plus récentes d’abord",
     "empty": "Aucune réponse pour l’instant. Chaque demande à laquelle vous répondez arrive ici.",
     "loading": "Chargement de vos réponses…",

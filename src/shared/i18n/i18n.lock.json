@@ -149735,6 +149735,40 @@
       "text": "748068bdb7f4"
     }
   },
+  "factory:history.workItemTitle": {
+    "de": {
+      "from": "705dd4ae8353",
+      "text": "164197e8d7d9"
+    },
+    "es": {
+      "from": "705dd4ae8353",
+      "text": "7a52dfcab774"
+    },
+    "fr": {
+      "from": "705dd4ae8353",
+      "text": "7f794c3df18d"
+    },
+    "it": {
+      "from": "705dd4ae8353",
+      "text": "fa213d31df7d"
+    },
+    "ja": {
+      "from": "705dd4ae8353",
+      "text": "35edf5994587"
+    },
+    "ko": {
+      "from": "705dd4ae8353",
+      "text": "e714d30ce719"
+    },
+    "pt-BR": {
+      "from": "705dd4ae8353",
+      "text": "7a7eb02d7c74"
+    },
+    "zh-CN": {
+      "from": "705dd4ae8353",
+      "text": "a413503ab070"
+    }
+  },
   "factory:launch.autoStartHold.kind_anton_outside_mindshub": {
     "de": {
       "from": "10b5e44218e9",

@@ -254,7 +254,7 @@ function render() {
   performance.mark('library-page-open');
   createRoot(document.getElementById('root')!).render(
     <main data-testid="main" style={{ width, height, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
-      {params.get('scenario') === 'question-card' ? <QuestionCards /> : params.has('watcher') && clock ? <ToastProvider>
+      {params.get('scenario') === 'question-card' ? <QuestionCards layout={params.get('layout') === 'rows' ? 'rows' : 'cards'} /> : params.has('watcher') && clock ? <ToastProvider>
         <FactoryLibrary projects={[{ id: clock.summary.project_id, name: 'cowork' }]} serverOnline />
       </ToastProvider> : <InboxSnapshotProvider value={inbox}>
         <WorkItemOpenerProvider value={withItem ? () => {} : null}>
