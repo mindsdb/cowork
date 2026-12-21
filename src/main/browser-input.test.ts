@@ -659,7 +659,10 @@ describe('runStep', () => {
        them: an arrow moves `arrow`, a drag puts it where `at` says for the
        point released (NaN: the drag moves nothing), and `snap` rounds it as
        the site does afterwards. */
-    const dragged = (start: number, min: number, max: number, arrow: number, at: (x: number) => number, snap = (v: number) => v) => {
+    const dragged = (
+      start: number, min: number, max: number, arrow: number, at: (x: number) => number, snap = (v: number) => v, partner?: number,
+      reversed = false,
+    ) => {
       const { dbg, page, stepHost } = host();
       const value = () => {
         let now = start;
@@ -673,11 +676,13 @@ describe('runStep', () => {
         return snap(now);
       };
       const track = { x: 100, y: 500, width: 400, height: 8 };
-      page.slider = vi.fn(async (): Promise<SliderReading> => ({ ok: true, now: value(), min, max, text: String(value()), paired: true }));
-      page.sliderTrack = vi.fn(async (): Promise<SliderTrack> => {
-        const left = track.x + ((value() - min) / (max - min)) * track.width;
-        return { ok: true, handle: { x: left - 6, y: 496, width: 12, height: 16 }, track };
-      });
+      const share = () => (reversed ? 1 - (value() - min) / (max - min) : (value() - min) / (max - min));
+      const handle = () => ({ x: track.x + share() * track.width - 6, y: 496, width: 12, height: 16 });
+      page.slider = vi.fn(async (): Promise<SliderReading> => ({
+        ok: true, now: value(), min, max, text: String(value()), paired: true, ...(partner === undefined ? {} : { partner }),
+      }));
+      page.sliderTrack = vi.fn(async (): Promise<SliderTrack> => ({ ok: true, handle: handle(), track }));
+      page.locate = vi.fn(async () => located({ box: handle() }));
       const drags = () => events(dbg.sent, 'Input.dispatchMouseEvent').filter((e) => e.type === 'mouseReleased').length;
       const keys = () => events(dbg.sent, 'Input.dispatchKeyEvent').filter((e) => e.type === 'rawKeyDown' || e.type === 'keyDown').length;
       return { stepHost, page, drags, keys };
@@ -696,21 +701,40 @@ describe('runStep', () => {
     });
 
     it('drags toward the target on an uneven scale and ends at the nearest value read', async () => {
-      // Kayak's layover: minutes on a scale that grows faster to the right, in steps of 5.
+      // Kayak's layover: whole minutes on a scale that grows faster to the right.
       const at = (x: number) => 1420 * ((x - 100) / 400) ** 2;
-      const { stepHost, page, drags } = dragged(1420, 0, 1420, 1, at, (v) => Math.round(v / 5) * 5);
+      const { stepHost, page, drags } = dragged(1420, 0, 1420, 1, at, Math.round);
       await runStep(stepHost, step({ action: 'select', element: 241, value: '180' }));
-      const { now } = (await page.slider(241)) as Extract<SliderReading, { ok: true }>;
-      expect(Math.abs(now - 180)).toBeLessThanOrEqual(5);
+      // The drag lands near 180; the arrows, which move a minute each here, finish it.
+      expect(await page.slider(241)).toMatchObject({ now: 180 });
       expect(drags()).toBeLessThanOrEqual(7);
     });
 
+    it('drags on a scale that runs right to left', async () => {
+      const at = (x: number) => 1420 * (1 - (x - 100) / 400);
+      const { stepHost, page } = dragged(0, 0, 1420, 1, at, (v) => Math.round(v / 5) * 5, undefined, true);
+      await runStep(stepHost, step({ action: 'select', element: 241, value: '1000' }));
+      expect(await page.slider(241)).toMatchObject({ now: 1000 });
+    });
+
+    it('drags nothing when the handle is covered or the target is past the other handle', async () => {
+      const covered = dragged(1420, 0, 1420, 1, (x) => 1420 * ((x - 100) / 400));
+      covered.page.locate = vi.fn(async () => located({ covered: true }));
+      await runStep(covered.stepHost, step({ action: 'select', element: 241, value: '180' }));
+      expect(covered.drags()).toBe(0);
+      // The minimum handle at 0 with the maximum at 300: 600 is past it.
+      const crossing = dragged(0, 0, 1420, 1, (x) => 1420 * ((x - 100) / 400), (v) => v, 300);
+      await runStep(crossing.stepHost, step({ action: 'select', element: 240, value: '600' }));
+      expect(crossing.drags()).toBe(0);
+    });
+
     it('goes on with keys when the first drag moves nothing', async () => {
-      const { stepHost, page, drags } = dragged(1420, 0, 1420, 1, () => NaN);
+      const { stepHost, page, drags, keys } = dragged(1420, 0, 1420, 1, () => NaN);
       await runStep(stepHost, step({ action: 'select', element: 241, value: '1100' }));
       expect(drags()).toBe(1);
       // The keys still bring it as far as the presses allow.
-      expect(((await page.slider(241)) as Extract<SliderReading, { ok: true }>).now).toBeLessThan(1420);
+      expect(keys()).toBeGreaterThan(200);
+      expect(((await page.slider(241)) as Extract<SliderReading, { ok: true }>).now).toBeLessThan(1200);
     });
 
     it('ends the move at the next read once a slider greys out while results reload', async () => {

@@ -173,6 +173,18 @@ describe('the isolated-world page read', () => {
     expect(names).toEqual(['Custom time (min)', 'Custom time (max)', 'Maximale Umsteigedauer zwischen allen Fl', '']);
   });
 
+  it('finds a Radix track two parents up, past the wrapper each thumb sits in', () => {
+    document.body.innerHTML = `
+      <span class="root"><span class="track"></span>
+        <span class="wrap"><span role="slider" tabindex="0" aria-label="Maximum" aria-valuenow="2100" aria-valuemin="0" aria-valuemax="2100"></span></span></span>`;
+    place(document.querySelector('.root')!, 20, 300, 240, 20);
+    place(document.querySelector('.wrap')!, 240, 300, 20, 20);
+    place(document.querySelector('[role="slider"]')!, 240, 300, 20, 20);
+    const world = freshWorld();
+    const id = snapshot(world).elements.find((e) => e.name === 'Maximum')!.id;
+    expect(pageWorld(document, world, { kind: 'sliderTrack', id })).toMatchObject({ ok: true, track: { x: 20, width: 240 } });
+  });
+
   it('finds the track a slider handle moves along, and none for a native range input', () => {
     // Kayak's take-off filter: two handles on a rail inside span.sKRe.
     document.body.innerHTML = `
@@ -192,6 +204,7 @@ describe('the isolated-world page read', () => {
       ok: true, handle: { x: 224, y: 492, width: 12, height: 16 }, track: { x: 30, y: 494, width: 200, height: 12 },
     } satisfies SliderTrack);
     expect(track('Stops')).toEqual({ ok: false, reason: 'no_track' });
+    expect(pageWorld(document, world, { kind: 'slider', id: byName['Take-off 2'].id })).toMatchObject({ paired: true, partner: 0 });
     expect(pageWorld(document, world, { kind: 'sliderTrack', id: 999 })).toEqual({ ok: false, reason: 'not_found' });
   });
 

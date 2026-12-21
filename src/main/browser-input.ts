@@ -473,51 +473,76 @@ const SLIDER_MAX_PRESSES = 300;
    slider's step: a read of a big page takes longer than a key. */
 const SLIDER_BATCH = 25;
 const SLIDER_BUDGET_MS = (STEP_TIMEOUT_MS * 2) / 3;
-/* At most this many drags of a handle toward the target, each read after. */
+/* At most this many drags of a handle toward the target, each read after,
+   and the gap in pixels under which another drag can't land between. */
 const SLIDER_DRAGS = 6;
+const SLIDER_DRAG_MIN_PX = 2;
 
-/* Drags slider `id`'s handle along its track toward `target`, for a slider
-   the keys can't bring there in time: one whose arrow moves 1 ms on a scale
-   of hours, or a site slow on each key. The first drag aims by the share of
-   the scale; each next one between the two nearest places read on either
-   side, as a scale can be uneven. It ends at the nearest value it read.
-   False when the page shows no track or the first drag moved nothing. */
+/* Drags slider `id`'s handle along its track toward `target`, where the keys
+   can't bring it there in time. The first drag aims by the share of the scale,
+   each next one between the nearest values read on either side. False when it
+   moved nothing: no track, a covered or hidden handle, a target past the other
+   handle of a range, or a first drag that left the value as it was. */
 async function dragSlider(
-  host: StepHost, input: AgentInput, id: number, target: number, scale: { now: number; min: number; max: number }, deadline: number,
+  host: StepHost, input: AgentInput, id: number, target: number, scale: { min: number; max: number }, deadline: number,
 ): Promise<boolean> {
-  let track = await host.page.sliderTrack(id);
+  const first = await host.page.slider(id);
+  if (!first.ok) return false;
+  const partner = first.partner;
+  // Past the other handle a drag would cross it, and a range then moves that one.
+  if (partner !== undefined && (first.now <= partner ? target > partner : target < partner)) return false;
+  const track = await host.page.sliderTrack(id);
   if (!track.ok) return false;
-  const y = track.handle.y + track.handle.height / 2;
-  let low = { x: track.track.x, value: scale.min };
-  let high = { x: track.track.x + track.track.width, value: scale.max };
-  let x = low.x + ((target - scale.min) / (scale.max - scale.min)) * (high.x - low.x);
-  let best = { x: track.handle.x + track.handle.width / 2, value: scale.now };
-  let now = scale.now;
+  const left = track.track.x;
+  const right = track.track.x + track.track.width;
+  let low = { x: left, value: scale.min };
+  let high = { x: right, value: scale.max };
+  let x = left + ((target - scale.min) / (scale.max - scale.min)) * (right - left);
+  let best = { x: NaN, value: first.now };
+  let now = first.now;
+  const pressAt = async (): Promise<Point | null> => {
+    try {
+      const { at, located } = await elementPoint(host, input, id, true);
+      return located.covered ? null : at;
+    } catch (error) {
+      if (error instanceof BridgeError) return null;
+      throw error;
+    }
+  };
   for (let round = 0; round < SLIDER_DRAGS && Date.now() < deadline; round += 1) {
-    await input.drag({ x: track.handle.x + track.handle.width / 2, y }, { x, y });
+    const press = await pressAt();
+    if (!press) return round > 0;
+    const before = now;
+    await input.drag(press, { x, y: press.y });
     const reading = await host.page.slider(id);
     if (!reading.ok) {
       if (reading.reason === 'disabled') return true;
       throw stale(id, 'is no longer a slider on the page');
     }
-    if (round === 0 && reading.now === scale.now) return false;
+    if (partner !== undefined && reading.partner !== partner) return true;
     now = reading.now;
+    if (round === 0) {
+      if (now === before) return false;
+      // Dragged right and the value went down: the scale runs right to left.
+      if ((x - press.x) * (now - before) < 0) {
+        low = { x: right, value: scale.min };
+        high = { x: left, value: scale.max };
+      }
+    }
     if (Math.abs(now - target) < Math.abs(best.value - target)) best = { x, value: now };
     if (now === target) return true;
     if (now < target) low = { x, value: now };
     else high = { x, value: now };
-    if (high.x - low.x < 1 || high.value === low.value) break;
+    if (Math.abs(high.x - low.x) < SLIDER_DRAG_MIN_PX || high.value === low.value) break;
     // Every other drag halves the gap, so a scale bent to one side can't stall it.
     const between = round % 2 === 0
       ? low.x + ((target - low.value) / (high.value - low.value)) * (high.x - low.x)
       : (low.x + high.x) / 2;
-    x = Math.min(Math.max(between, low.x + 0.5), high.x - 0.5);
-    track = await host.page.sliderTrack(id);
-    if (!track.ok) return true;
+    x = Math.min(Math.max(between, Math.min(low.x, high.x) + 0.5), Math.max(low.x, high.x) - 0.5);
   }
-  if (now !== best.value) {
-    track = await host.page.sliderTrack(id);
-    if (track.ok) await input.drag({ x: track.handle.x + track.handle.width / 2, y }, { x: best.x, y });
+  if (now !== best.value && Number.isFinite(best.x)) {
+    const press = await pressAt();
+    if (press) await input.drag(press, { x: best.x, y: press.y });
   }
   return true;
 }
@@ -555,14 +580,16 @@ async function moveSlider(host: StepHost, id: number, values: string[], start: E
       `element ${id} is a slider: ${wanted} is outside its scale, ${start.min} to ${start.max}; it is at ${start.now} (${JSON.stringify(start.text)})`,
     );
   }
-  const started = Date.now();
-  const deadline = started + SLIDER_BUDGET_MS;
+  const deadline = Date.now() + SLIDER_BUDGET_MS;
   await host.withInput(async (input) => {
     const focus = await host.page.focus(id, false);
     if (!focus.ok) throw focusRefused(id, focus.reason);
     let presses = 0;
     let greyed = false;
+    // When the first key went: the time a key takes, read from here on, leaves out the setup.
+    let keysFrom = 0;
     const pressOnly = async (name: string): Promise<void> => {
+      if (presses === 0) keysFrom = Date.now();
       await input.press(parseKeyCombo(name) as KeyPress);
       presses += 1;
     };
@@ -600,7 +627,7 @@ async function moveSlider(host: StepHost, id: number, values: string[], start: E
         continue;
       } else if (now === before) {
         // An arrow the site rounds away (1 ms on a scale of hours) moves nothing: a drag still can.
-        if (!dragTried) await dragSlider(host, input, id, target, { ...start, now }, deadline);
+        if (!dragTried) await dragSlider(host, input, id, target, start, deadline);
         return;
       } else if (!toward) {
         if (flipped) return;
@@ -611,10 +638,14 @@ async function moveSlider(host: StepHost, id: number, values: string[], start: E
         return;
       } else {
         const needed = Math.abs(target - now) / Math.abs(now - before);
-        const pressMs = (Date.now() - started) / presses;
+        const pressMs = (Date.now() - keysFrom) / presses;
         if (!dragTried && (needed > SLIDER_MAX_PRESSES - presses || needed * pressMs > deadline - Date.now())) {
           dragTried = true;
-          if (await dragSlider(host, input, id, target, { ...start, now }, deadline)) return;
+          // After a drag, the arrows finish what is left between two stops.
+          if (await dragSlider(host, input, id, target, start, deadline)) {
+            now = await read();
+            continue;
+          }
         }
         const more = Math.min(Math.floor(needed / 2), SLIDER_BATCH, SLIDER_MAX_PRESSES - presses);
         for (let at = 0; at < more; at += 1) await pressOnly(rising ? keys.up : keys.down);

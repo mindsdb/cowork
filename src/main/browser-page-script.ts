@@ -203,9 +203,10 @@ export type TypingTarget =
   | { ok: false; reason: 'focus_elsewhere'; id: number };
 
 /** A slider's place on its own scale and what the site says it shows.
-    `paired`: another handle of the same slider sits beside it (a range). */
+    `paired`: another handle of the same slider sits beside it (a range),
+    and `partner` is where that one is. */
 export type SliderReading =
-  | { ok: true; now: number; min: number; max: number; text: string; paired?: true }
+  | { ok: true; now: number; min: number; max: number; text: string; paired?: true; partner?: number }
   | { ok: false; reason: 'not_found' | 'not_slider' | 'no_scale' | 'disabled' };
 
 /** Where slider `id`'s handle is and the track it moves along, in viewport
@@ -1534,7 +1535,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const slider = sliderOf(el);
       if (!slider) return { ok: false, reason: roleOf(el) === 'slider' ? 'no_scale' : 'not_slider' };
       if (isDisabled(el)) return { ok: false, reason: 'disabled' };
-      return secondHandle(el, slider) ? { ok: true, ...slider, paired: true } : { ok: true, ...slider };
+      const other = secondHandle(el, slider);
+      const its = other ? sliderOf(other) : null;
+      return other && its ? { ok: true, ...slider, paired: true, partner: its.now } : { ok: true, ...slider };
     }
     case 'sliderTrack': {
       const el = world.ids.get(request.id);
