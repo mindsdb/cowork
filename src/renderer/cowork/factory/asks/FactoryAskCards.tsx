@@ -1,4 +1,4 @@
-import { createRef, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type WorkItemMode } from '../../../../shared/factory-contract';
 import { isAntonRefusal, isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
@@ -194,13 +194,23 @@ function SavedGoCard({ note, onDone, ...card }: AskCardProps & { note: ReactNode
 
 /* Keep the same live card while its draft moves between Chat and the strip,
    so an in-flight answer, its error and the user's edits move with it. */
-function HostedDraft({ slot, reveal, children }: {
-  slot: RefObject<HTMLDivElement | null>; reveal?: (node: HTMLDivElement) => void; children: ReactNode;
+function hostedDraftSlot() {
+  let slot: HTMLDivElement | null = null;
+  let content: HTMLDivElement | null = null;
+  function attach() {
+    if (slot && content && content.parentNode !== slot) slot.appendChild(content);
+  }
+  return {
+    ref(node: HTMLDivElement | null) { slot = node; attach(); },
+    mount(node: HTMLDivElement) { content = node; attach(); },
+  };
+}
+
+function HostedDraft({ mount, reveal, children }: {
+  mount: (content: HTMLDivElement) => void; reveal?: (node: HTMLDivElement) => void; children: ReactNode;
 }) {
   const [content] = useState(() => document.createElement('div'));
-  useLayoutEffect(() => {
-    if (slot.current && content.parentNode !== slot.current) slot.current.appendChild(content);
-  }, [slot, content]);
+  useLayoutEffect(() => { mount(content); }, [mount, content]);
   useLayoutEffect(() => { if (content.isConnected) reveal?.(content); }, [reveal, content]);
   return createPortal(children, content);
 }
@@ -291,7 +301,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const openAsksOf = (ask: FactoryAsk) => sorted.filter(other => other.state === 'open'
     && other.project_id === ask.project_id && other.session_id === ask.session_id).length;
 
-  const hostedCards: ReactElement[] = [];
+  const notifyFor = (ask: FactoryAsk) => ask.ask_id === showing ? show : ask === revealedAsk ? reveal : undefined;
   function render(ask: FactoryAsk, rowLayout: boolean, inLine = false) {
     const group = groupOf(ask);
     const representsGroup = Boolean(group && representatives.get(group) === ask);
@@ -360,9 +370,8 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
       keptError: asRow && keptError ? { antonRefusal: refusal && isAntonRefusal(refusal) ? refusal : null } : null,
       keptNote: asRow && keptFailure ? keptNote : undefined, onErrorChange: (asRow && !inLine) || movableDraft ? (error: boolean) => errorChange(key, error) : undefined };
     const cardKey = JSON.stringify([ask.storeEpoch, key]);
-    const notify = ask.ask_id === showing ? show : ask === revealedAsk ? reveal : undefined;
     // The same parent and key preserve input and focus when a rate spike regroups cards.
-    const content = <div key={cardKey} ref={movableDraft ? undefined : notify}
+    return <div key={cardKey} ref={movableDraft ? undefined : notifyFor(ask)}
       className={representsGroup ? 'factory-asks__repeated' : savedGo ? 'empty:hidden' : undefined}>
       {representsGroup && sessionId && <div className="factory-asks__repeated-head">
         <div className="factory-asks__repeated-title">
@@ -384,10 +393,6 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
         autoStarts?.started(ask);
       }} />}
     </div>;
-    if (!movableDraft) return content;
-    const slot = createRef<HTMLDivElement>();
-    hostedCards.push(<HostedDraft key={cardKey} slot={slot} reveal={notify}>{content}</HostedDraft>);
-    return hidden ? null : <div key={cardKey} ref={slot} />;
   }
 
   /* A Stop here's error row shows above the cards too. In full, an answered
@@ -410,6 +415,23 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const isRow = (ask: FactoryAsk) => !isExternalWriteAsk(ask) && (ask.state === 'open' || pending.has(askProjectionKey(ask))
     || Boolean(recoveries?.some(({ record, held }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq
       && (Boolean(held) || (record.state === 'approved' && !record.session_id)))));
+  /* Each hosted opening has one persistent owner, including while a repeated
+     group folds it away. Only its slot moves into the transcript or strip.
+     Ref callbacks connect the actual nodes at commit in either mount order. */
+  const drafts = new Map(sorted.filter(hostedDraft).map(ask => {
+    const key = JSON.stringify([ask.storeEpoch, askProjectionKey(ask)]);
+    const slot = hostedDraftSlot();
+    const inline = onLine(ask);
+    const view = render(ask, inline || (!inChat(ask) && isRow(ask)), inline);
+    return [ask, {
+      slot: folded(ask) ? null : <div key={key} ref={slot.ref} />,
+      owner: <HostedDraft key={key} mount={slot.mount} reveal={notifyFor(ask)}>{view}</HostedDraft>,
+    }] as const;
+  }));
+  function place(ask: FactoryAsk, rowLayout: boolean, inLine = false) {
+    const draft = drafts.get(ask);
+    return draft ? draft.slot : render(ask, rowLayout, inLine);
+  }
   const newestFirst = (a: FactoryAsk, b: FactoryAsk) => {
     if (a !== b && (a === revealedAsk || b === revealedAsk)) return a === revealedAsk ? -1 : 1;
     return openingOrder(b, a);
@@ -425,21 +447,21 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const listedRows = sorted.filter(ask => isRow(ask) && !onLine(ask) && !inChat(ask)).sort(newestFirst);
   const rowAsks = [...heldAfterHolders(listedRows.filter(failed), revealedAsk),
     ...heldAfterHolders(listedRows.filter(ask => !failed(ask)), revealedAsk)];
-  const shown = rowAsks.map(ask => render(ask, true)).filter(Boolean);
+  const shown = rowAsks.map(ask => place(ask, true)).filter(Boolean);
   /* One array, so a caller's row that becomes an error moves without
      remounting. */
   const listed = [...stopHereRows, ...extraRows.filter(extra => extra.error).map(extra => extra.row), ...shown,
     ...extraRows.filter(extra => !extra.error).map(extra => extra.row)];
-  const cards = sorted.filter(ask => isExternalWriteAsk(ask) && ask.state === 'open' && !inChat(ask)).sort(newestFirst).map(ask => render(ask, false));
+  const cards = sorted.filter(ask => isExternalWriteAsk(ask) && ask.state === 'open' && !inChat(ask)).sort(newestFirst).map(ask => place(ask, false));
   /* A closed plan whose input Cowork didn't type stays a card under the rows,
      outside the count, so the user's words stay in reach: History holds the
      answer, not the words. */
-  const untyped = sorted.filter(ask => !isRow(ask) && ask.untypedNote).map(ask => render(ask, false));
+  const untyped = sorted.filter(ask => !drafts.has(ask) && !isRow(ask) && ask.untypedNote).map(ask => render(ask, false));
   /* The stage line's sign-off, at the line's end once the line draws it,
      outside the count. */
   const lineAsk = stageLine?.end ? sorted.find(onLine) : undefined;
-  const line = lineAsk && stageLine?.end ? createPortal(render(lineAsk, true, true), stageLine.end) : null;
-  const chat = transcript?.end && createPortal(sorted.filter(inChat).sort(newestFirst).map(ask => render(ask, false)), transcript.end);
+  const line = lineAsk && stageLine?.end ? createPortal(place(lineAsk, true, true), stageLine.end) : null;
+  const chat = transcript?.end && createPortal(sorted.filter(inChat).sort(newestFirst).map(ask => place(ask, false)), transcript.end);
   /* One wrapper whether or not a card shows, so the rows keep their parent,
      and with it their typed text and open Details, as a card comes or goes.
      It hides once AskRows draws nothing and no card shows. */
@@ -449,6 +471,6 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     {untyped}
     {line}
     {chat}
-    {hostedCards}
+    {[...drafts.values()].map(draft => draft.owner)}
   </div>;
 }
