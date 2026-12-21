@@ -209,6 +209,7 @@
     "jev": "Jev",
     "modelLabel": "Modell:",
     "subtitle": "Wird verwendet, um Anfragen zu routen und Aktionen im Agenten zu entscheiden.",
+    "notSaved": "Das Entscheidungsmodell konnte nicht gespeichert werden ({error}). Versuche es noch einmal.",
     "showMore": "Mehr anzeigen",
     "showLess": "Weniger anzeigen"
   }

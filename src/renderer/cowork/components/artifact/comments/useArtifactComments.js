@@ -33,6 +33,11 @@ function isNetworkError(e) {
 }
 const reasonFor = (e, action) => (!e?.message || isNetworkError(e) ? failed(action) : e.message);
 
+// The comments service's refusal of a write from someone who may only read
+// the artifact (ENG-5283): their role changed to viewer since the list loaded.
+export const COMMENT_NOT_ALLOWED_CODE = 'comment_not_allowed';
+const commentRefused = (e) => e?.status === 403 && e?.code === COMMENT_NOT_ALLOWED_CODE;
+
 // A warning is a moment's notice, not a state: it fades (CommentsPanel) and
 // clears after this long. Loading keeps retrying underneath, and a success
 // clears it at once.
@@ -63,6 +68,17 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
 
   const apply = useCallback((event) => {
     setThreads((prev) => upsertThread(prev, event));
+  }, []);
+
+  // A write that failed: a refusal to comment at all turns the comments
+  // read-only, as a list answering `canComment: false` would (the panel then
+  // says why); anything else is a passing warning.
+  const failWrite = useCallback((e, action) => {
+    if (commentRefused(e)) {
+      setCapabilities((prev) => ({ ...(prev || {}), canComment: false }));
+      return;
+    }
+    setError(reasonFor(e, action));
   }, []);
 
   // Initial load, then subscribe from the max updated_at (closes the gap).
@@ -169,10 +185,10 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
       apply({ ...created, type: created.type || 'thread.created' });
       return true;
     } catch (e) {
-      setError(reasonFor(e, 'post'));
+      failWrite(e, 'post');
       return false;
     }
-  }, [userDir, reportId, apply]);
+  }, [userDir, reportId, apply, failWrite]);
 
   const reply = useCallback(async (id, text) => {
     if (!text || !text.trim()) return false;
@@ -181,10 +197,10 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
       apply({ ...updated, type: 'thread.updated' });
       return true;
     } catch (e) {
-      setError(reasonFor(e, 'reply'));
+      failWrite(e, 'reply');
       return false;
     }
-  }, [userDir, reportId, apply]);
+  }, [userDir, reportId, apply, failWrite]);
 
   const setStatus = useCallback(async (id, status) => {
     try {
@@ -203,18 +219,18 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
       const updated = await editCommentThread(userDir, reportId, id, text.trim());
       apply({ ...updated, type: 'thread.updated' });
     } catch (e) {
-      setError(reasonFor(e, 'edit'));
+      failWrite(e, 'edit');
     }
-  }, [userDir, reportId, apply]);
+  }, [userDir, reportId, apply, failWrite]);
 
   const deleteThread = useCallback(async (id) => {
     try {
       await deleteCommentThread(userDir, reportId, id);
       apply({ type: 'thread.deleted', id });
     } catch (e) {
-      setError(reasonFor(e, 'delete'));
+      failWrite(e, 'delete');
     }
-  }, [userDir, reportId, apply]);
+  }, [userDir, reportId, apply, failWrite]);
 
   const editReply = useCallback(async (id, replyId, text) => {
     if (!text || !text.trim()) return;
@@ -222,18 +238,18 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
       const updated = await editCommentReply(userDir, reportId, id, replyId, text.trim());
       apply({ ...updated, type: 'thread.updated' });
     } catch (e) {
-      setError(reasonFor(e, 'edit'));
+      failWrite(e, 'edit');
     }
-  }, [userDir, reportId, apply]);
+  }, [userDir, reportId, apply, failWrite]);
 
   const deleteReply = useCallback(async (id, replyId) => {
     try {
       const updated = await deleteCommentReply(userDir, reportId, id, replyId);
       apply({ ...updated, type: 'thread.updated' });
     } catch (e) {
-      setError(reasonFor(e, 'delete'));
+      failWrite(e, 'delete');
     }
-  }, [userDir, reportId, apply]);
+  }, [userDir, reportId, apply, failWrite]);
 
   const markReadRetryRef = useRef({ timer: null, attempts: 0 });
   const markRead = useCallback(() => {

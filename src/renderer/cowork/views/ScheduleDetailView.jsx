@@ -29,6 +29,13 @@ import { dateLocale, describeWhen, timeZoneLabel, whenFromDate } from '../lib/sc
 import i18n, { useTranslation } from '../../lib/i18n';
 import { relativeTime } from '../lib/formatTime';
 
+/** The database connections a run had in its last run but not in this one,
+    by their latest names; none when the run could not learn what it may use. */
+export function lostConnectionNames(run) {
+  const lost = Array.isArray(run?.datasourceLost) ? run.datasourceLost : [];
+  return lost.map((entry) => (typeof entry?.name === 'string' ? entry.name.trim() : '')).filter(Boolean);
+}
+
 // How many runs show before "Show older runs".
 const RUNS_SHOWN = 20;
 
@@ -164,6 +171,7 @@ export default function ScheduleDetailView({
 
   const [showAll, setShowAll] = useState(false);
   const finished = useMemo(() => runs.filter((r) => r.status !== 'running'), [runs]);
+  const partial = finished.filter((r) => r.outcome === 'partial_refusal').length;
   const succeeded = finished.filter((r) => r.status === 'success').length;
 
   if (!task) {
@@ -262,7 +270,9 @@ export default function ScheduleDetailView({
             {finished.length > 0 && (
               <>
                 <span aria-hidden className="text-ink-4">·</span>
-                <span>{t('scheduleDetail.succeededCount', { succeeded, total: finished.length })}</span>
+                <span>{partial
+                  ? t('scheduleDetail.completionBreakdown', { complete: succeeded - partial, partial, total: finished.length })
+                  : t('scheduleDetail.succeededCount', { succeeded, total: finished.length })}</span>
               </>
             )}
           </div>
@@ -297,7 +307,11 @@ export default function ScheduleDetailView({
           {shown.map((run) => {
             const status = (run.status === 'failed' && STOPPED_SHORT[run.outcome])
               || RUN_STATUS[run.status] || RUN_STATUS.cancelled;
-            const look = { tone: status.tone, label: t(`scheduleDetail.runStatus.${status.key}`) };
+            const refusal = run.outcome === 'partial_refusal' ? 'partialRefusal'
+              : run.outcome === 'task_refused' ? 'taskRefused' : null;
+            const look = refusal
+              ? { tone: 'warning', label: t(`scheduleStatus.${refusal}`) }
+              : { tone: status.tone, label: t(`scheduleDetail.runStatus.${status.key}`) };
             const reason = run.status === 'failed' ? (run.error || null) : null;
             const when = absoluteTime(run.startedAt);
             return (
@@ -315,6 +329,20 @@ export default function ScheduleDetailView({
                     )}
                     {TEAMS_DELIVERY.includes(run.teamsDelivery) && (
                       <span>{t(`scheduleDetail.teamsDelivery.${run.teamsDelivery}`)}</span>
+                    )}
+                    {lostConnectionNames(run).length > 0 && (
+                      <Tooltip content={t('scheduleDetail.connectionsLost', {
+                        names: lostConnectionNames(run).join(', '), count: lostConnectionNames(run).length,
+                      })}>
+                        {/* A button, so the note's names reach a keyboard too. */}
+                        <button
+                          type="button"
+                          className="relative z-10 cursor-help border-0 bg-transparent p-0 text-inherit [font:inherit]"
+                          data-testid="connections-lost"
+                        >
+                          {t('scheduleDetail.connectionsLostShort', { count: lostConnectionNames(run).length })}
+                        </button>
+                      </Tooltip>
                     )}
                     {run.unavailableModel && (
                       <Tooltip content={t('scheduleDetail.modelUnavailable', { model: modelName(run.unavailableModel) })}>

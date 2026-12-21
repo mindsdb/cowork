@@ -3,6 +3,7 @@ import Menu from './ui/Menu';
 import VoiceWaves from './VoiceWaves';
 import { VOICES, setVoicePrefs, useVoicePrefs, voiceLabel } from '../lib/voice/voicePrefs';
 import './voice-call.css';
+import { FADE_MS, fadeStyle, readingMs, useFade } from '../lib/voice/useFade';
 import { useTranslation } from '../../lib/i18n';
 import { host } from '../../platform/host';
 import { asksAdminForFunds, offersBilling } from '../lib/billingLinks';
@@ -20,6 +21,17 @@ import { trackBillingOpened } from '../lib/analytics';
 //
 // `docked`: in the sidebar, above its footer, where the onboarding steps sit.
 // Otherwise (sidebar collapsed, phone) it floats in that corner.
+//
+// ENG-5766: the call's requests show no bubble in the chat, so the card shows
+// what Anton is doing for the call (`activity`, lib/voice/callActivity.js),
+// and a tap on its status has Anton say how it's going (`giveUpdate`). While
+// the microphone is on there is always a visible Stop, which hangs up at once:
+// on the card, and on a small Listening pill while the card has faded out.
+//
+// `detail`: the whole of a long answer the call said in short ("The rest is
+// on the screen"), or what a read found (`detailRead`), shown under the
+// status for its reading time (a read's for about 8 s: it was said), then
+// gone; a newer one replaces it at once (useFade.js).
 
 // The status line's key for each phase that has one of its own.
 const STATUS = {
@@ -27,8 +39,10 @@ const STATUS = {
   ending: 'voiceCall.ending',
 };
 
-export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = false }) {
+export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = false, activity = null, detail = '', detailRead = false }) {
   const { phase, notice, working, micOn, meters, closing, lingering } = call;
+  const detailMs = detailRead ? FADE_MS.read : readingMs(detail);
+  const detailShows = useFade(phase === 'live' ? detail : '', detailMs);
   const prefs = useVoicePrefs();
   const { t } = useTranslation('chat');
   const usageContext = useHubUsageContext();
@@ -65,93 +79,140 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
     );
   }
 
-  return (
-    <div
-      role="dialog"
-      aria-label={t('voiceCall.dialogLabel', { agent: agentLabel })}
-      className={`voice-call${docked ? ' voice-call--docked' : ''}${working ? ' is-working' : ''}${ended ? ' is-ended' : ''}${closing ? ' is-closing' : ''}${lingering ? ' is-lingering' : ''}`}
-      // Faded out: hidden from sight, from screen readers and from focus.
-      aria-hidden={lingering || undefined}
-      inert={lingering || undefined}
+  // Listening: the microphone is on and the call can still hear.
+  const listening = live && micOn && !closing && !call.previewing;
+  let doing = '';
+  if (live && activity) doing = activity.step ? t('voiceCall.activityStep', { step: activity.step }) : t('voiceCall.activityRequest', { request: activity.request });
+  const statusLine = (
+    <>
+      <span className="voice-call__status-line" aria-live="polite">
+        {live && <span className="voice-call__dot" aria-hidden="true" />}
+        {status}
+      </span>
+      {doing && <span className="voice-call__activity">{doing}</span>}
+    </>
+  );
+  const stopButton = (className) => (
+    <button
+      type="button"
+      className={className}
+      onClick={call.hangUp}
+      aria-label={t('voiceCall.stopListening')}
+      title={t('voiceCall.stopListening')}
     >
-      <button
-        type="button"
-        className="voice-call__x"
-        onClick={ended ? call.dismiss : call.hangUp}
-        aria-label={ended ? t('voiceCall.close') : t('voiceCall.endCall')}
-        title={ended ? t('voiceCall.close') : t('voiceCall.endCall')}
+      <span className="voice-call__stop-square" aria-hidden="true" />
+      {t('voiceCall.stop')}
+    </button>
+  );
+
+  return (
+    <div className={`voice-call-slot${docked ? ' voice-call-slot--docked' : ''}`}>
+      <div
+        role="dialog"
+        aria-label={t('voiceCall.dialogLabel', { agent: agentLabel })}
+        className={`voice-call${docked ? ' voice-call--docked' : ''}${working ? ' is-working' : ''}${ended ? ' is-ended' : ''}${closing ? ' is-closing' : ''}${lingering ? ' is-lingering' : ''}`}
+        // Faded out: hidden from sight, from screen readers and from focus.
+        aria-hidden={lingering || undefined}
+        inert={lingering || undefined}
       >
-        {Ico.close(12)}
-      </button>
-      {!ended && <VoiceWaves meters={meters} active={live} working={working} />}
-      <div className="voice-call__row">
-        <div className="voice-call__who">
-          <div className="voice-call__name">
-            <span className="voice-call__title">{agentLabel}</span>
-            {!ended && (
-              <Menu
-                side="top"
-                align="start"
-                width={220}
-                ariaLabel={t('voiceCall.voice')}
-                trigger={(
-                  <button type="button" className="voice-call__voice" aria-label={t('voiceCall.voiceAriaLabel', { voice: voiceLabel(prefs.voice) })} title={t('voiceCall.changeVoice')}>
-                    {Ico.chevDown(12)}
-                  </button>
-                )}
-                items={[
-                  { heading: t('voiceCall.voice') },
-                  ...VOICES.map((v) => ({
-                    key: v.value,
-                    label: v.label,
-                    hint: v.accent,
-                    icon: v.value === prefs.voice ? Ico.check(12) : <span style={{ width: 12 }} />,
-                    aria: { role: 'menuitemradio', 'aria-checked': v.value === prefs.voice },
-                    onClick: () => setVoicePrefs({ voice: v.value }),
-                  })),
-                ]}
-              />
+        <button
+          type="button"
+          className="voice-call__x"
+          onClick={ended ? call.dismiss : call.hangUp}
+          aria-label={ended ? t('voiceCall.close') : t('voiceCall.endCall')}
+          title={ended ? t('voiceCall.close') : t('voiceCall.endCall')}
+        >
+          {Ico.close(12)}
+        </button>
+        {!ended && <VoiceWaves meters={meters} active={live} working={working} />}
+        <div className="voice-call__row">
+          <div className="voice-call__who">
+            <div className="voice-call__name">
+              <span className="voice-call__title">{agentLabel}</span>
+              {!ended && (
+                <Menu
+                  side="top"
+                  align="start"
+                  width={220}
+                  ariaLabel={t('voiceCall.voice')}
+                  trigger={(
+                    <button type="button" className="voice-call__voice" aria-label={t('voiceCall.voiceAriaLabel', { voice: voiceLabel(prefs.voice) })} title={t('voiceCall.changeVoice')}>
+                      {Ico.chevDown(12)}
+                    </button>
+                  )}
+                  items={[
+                    { heading: t('voiceCall.voice') },
+                    ...VOICES.map((v) => ({
+                      key: v.value,
+                      label: v.label,
+                      hint: v.accent,
+                      icon: v.value === prefs.voice ? Ico.check(12) : <span style={{ width: 12 }} />,
+                      aria: { role: 'menuitemradio', 'aria-checked': v.value === prefs.voice },
+                      onClick: () => setVoicePrefs({ voice: v.value }),
+                    })),
+                  ]}
+                />
+              )}
+            </div>
+            {/* A tap: Anton says how the call's work is going (ENG-5766). */}
+            {live && !call.previewing ? (
+              <button
+                type="button"
+                className="voice-call__status voice-call__status--tap"
+                onClick={() => call.giveUpdate?.()}
+                title={t('voiceCall.tapForUpdate')}
+              >
+                {statusLine}
+              </button>
+            ) : (
+              <div className="voice-call__status">{statusLine}</div>
+            )}
+            {live && detailShows && <div key={detail} className="voice-call__detail fades-out" style={fadeStyle(detailMs)} aria-live="polite">{detail}</div>}
+            {/* Refused for want of credits (ENG-4923): straight to adding some,
+                or for a member, a line asking an admin to. */}
+            {ended && call.needsCredits && offersBilling() && asksAdmin && (
+              <div className="voice-call__status">{t('voiceCall.askAdmin')}</div>
+            )}
+            {ended && call.needsCredits && offersBilling() && !asksAdmin && (
+              <button
+                type="button"
+                className="voice-call__text-btn voice-call__add-credits"
+                onClick={() => {
+                  trackBillingOpened('voice_call');
+                  host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, {
+                    isBillingOwner: Boolean(usageContext?.usage?.isBillingOwner),
+                  })));
+                }}
+              >
+                {t('voiceCall.addCredits')}
+              </button>
             )}
           </div>
-          <div className="voice-call__status" aria-live="polite">
-            {live && <span className="voice-call__dot" aria-hidden="true" />}
-            {status}
-          </div>
-          {/* Refused for want of credits (ENG-4923): straight to adding some,
-              or for a member, a line asking an admin to. */}
-          {ended && call.needsCredits && offersBilling() && asksAdmin && (
-            <div className="voice-call__status">{t('voiceCall.askAdmin')}</div>
-          )}
-          {ended && call.needsCredits && offersBilling() && !asksAdmin && (
-            <button
-              type="button"
-              className="voice-call__text-btn voice-call__add-credits"
-              onClick={() => {
-                trackBillingOpened('voice_call');
-                host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, {
-                  isBillingOwner: Boolean(usageContext?.usage?.isBillingOwner),
-                })));
-              }}
-            >
-              {t('voiceCall.addCredits')}
-            </button>
+          {!ended && (
+            <div className="voice-call__controls">
+              {listening && stopButton('voice-call__text-btn voice-call__stop')}
+              <button
+                type="button"
+                className={`send-btn voice-call__mic${micOn ? '' : ' is-off'}`}
+                onClick={call.signOff}
+                disabled={!live || !micOn}
+                aria-label={t('voiceCall.muteAndEnd')}
+                title={t('voiceCall.mute')}
+              >
+                {micOn ? Ico.mic(16) : Ico.micOff(16)}
+              </button>
+            </div>
           )}
         </div>
-        {!ended && (
-          <div className="voice-call__controls">
-            <button
-              type="button"
-              className={`send-btn voice-call__mic${micOn ? '' : ' is-off'}`}
-              onClick={call.signOff}
-              disabled={!live || !micOn}
-              aria-label={t('voiceCall.muteAndEnd')}
-              title={t('voiceCall.mute')}
-            >
-              {micOn ? Ico.mic(16) : Ico.micOff(16)}
-            </button>
-          </div>
-        )}
       </div>
+      {/* Faded out but still listening: Listening and Stop stay in sight. */}
+      {lingering && listening && (
+        <div className="voice-listening" role="status">
+          <span className="voice-call__dot" aria-hidden="true" />
+          <span className="voice-listening__label">{t('voiceCall.listening')}</span>
+          {stopButton('voice-listening__stop')}
+        </div>
+      )}
     </div>
   );
 }

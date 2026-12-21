@@ -176,6 +176,21 @@ describe('coworkHome development override', () => {
     expect(coworkHome()).toBe(path.normalize(process.env.COWORK_DEV_HOME));
   });
 
+  it('keeps the Electron data folder (and with it the single-instance lock) in the dev home', async () => {
+    appState.isPackaged = false;
+    process.env.COWORK_DEV_HOME = path.join(resourcesDir, 'isolated-home');
+    vi.resetModules();
+    const { devUserDataDir } = await import('./cowork-home');
+    expect(devUserDataDir(false)).toBe(path.join(path.normalize(process.env.COWORK_DEV_HOME), 'electron'));
+    // --user-data-dir wins; no dev home, or a packaged build, changes nothing.
+    expect(devUserDataDir(true)).toBeNull();
+    delete process.env.COWORK_DEV_HOME;
+    expect(devUserDataDir(false)).toBeNull();
+    appState.isPackaged = true;
+    process.env.COWORK_DEV_HOME = path.join(resourcesDir, 'isolated-home');
+    expect(devUserDataDir(false)).toBeNull();
+  });
+
   it('rejects a relative override', async () => {
     appState.isPackaged = false;
     process.env.COWORK_DEV_HOME = 'relative-home';

@@ -528,6 +528,24 @@
       "subtitle": "Come Anton deve usare il tuo marchio in presentazioni, documenti, app e grafici: tono di voce, parole da usare o evitare, dove va il logo. Anton riceve anche i colori, il carattere e il logo impostati sopra.",
       "placeholder": "Markdown. Ad esempio:\n- Titoli con la sola iniziale maiuscola\n- Metti il logo in alto a sinistra nelle slide del titolo"
     },
+    "advanced": {
+      "title": "Avanzate"
+    },
+    "houseStyle": {
+      "title": "Stile della casa",
+      "subtitle": "Lo stile che Anton usa per presentazioni, documenti e pagine quando nessuno ne chiede uno.",
+      "none": "Nessuno"
+    },
+    "allowedStyles": {
+      "title": "Stili consentiti",
+      "subtitle": "Gli stili che Anton può usare per la tua organizzazione. Lascia vuoto per consentire tutti gli stili.",
+      "all": "Tutti gli stili",
+      "add": "Aggiungi uno stile",
+      "remove": "Rimuovi {name}"
+    },
+    "styles": {
+      "search": "Cerca stili"
+    },
     "footer": {
       "ariaLabel": "Modifiche al branding non salvate",
       "saving": "Salvataggio…",

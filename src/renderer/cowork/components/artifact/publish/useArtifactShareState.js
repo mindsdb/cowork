@@ -1,10 +1,10 @@
 /*
- * What the artifact Share panel knows about who can open an artifact, from
+ * What the artifact Share dialog knows about who can open an artifact, from
  * its publish controller (usePublish): which reads it still waits on, and
- * whether it may claim "Shared". PublishMenu renders; this decides.
+ * whether it may claim "Shared". The Share dialog renders; this decides.
  *
  * MindsHub mode (`orgMode`): its access route takes only the org payload
- * (buildAccessPayload's `orgMode`), and it has none of desktop's `/publish`
+ * (lib/shareState's artifactAccessPayload, `orgMode`), and it has none of desktop's `/publish`
  * routes (version history, Stop sharing, Update). Teams and "Everyone at
  * ‹org›" show when sharing is on there.
  *
@@ -34,7 +34,7 @@ export function useArtifactShareState(pub) {
   const orgMode = pub.orgMode === true;
   const sharing = isOrgSharingOn(pub.orgSharing?.capabilities) ? pub.orgSharing : null;
   // Desktop's "Everyone at ‹org›" alone (useDesktopOrgAudience). Kept apart
-  // from `sharing`, which PublishMenu reads as teams and people.
+  // from `sharing`, which the Share dialog reads as teams and people.
   const orgAudience = !sharing && isOrgAudienceOn(pub.orgAudience?.capabilities) ? pub.orgAudience : null;
   const orgName = sharing ? sharing.orgName ?? null : orgAudience?.orgName ?? null;
   const sharingStatus = orgMode ? pub.orgSharing.status : LOAD_STATUS.READY;

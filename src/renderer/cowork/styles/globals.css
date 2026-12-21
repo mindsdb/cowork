@@ -2249,6 +2249,17 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   flex-shrink: 0;
   background: var(--line);
 }
+/* The expanded sidebar's line between the scrolling task list and the docked
+   footer (ENG-5766): the rail divider's colour, the sidebar's width, with a
+   slight shadow cast up onto the list so the footer reads as sitting over it. */
+.sidebar-dock-divider {
+  height: 1px;
+  margin: 6px 10px 2px;
+  flex-shrink: 0;
+  background: var(--line);
+  box-shadow: 0 -4px 8px -2px rgba(15, 16, 17, 0.08);
+}
+body[data-theme="dark"] .sidebar-dock-divider { box-shadow: 0 -4px 10px -2px rgba(0, 0, 0, 0.45); }
 .sidebar-rail__update { position: relative; display: inline-flex; }
 /* The rail's top (ENG-4923): the logo, which turns into the expand control
    on hover or keyboard focus. The two cross-fade in place, the logo easing

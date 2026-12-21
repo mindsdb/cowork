@@ -47,14 +47,14 @@ const EVENTS = {
   // the action ran under (actingOrganizationId); sso_organization_id is the
   // signed-in session's, which on Desktop can differ.
   // `entry` is where the person acted: 'viewer'|'viewer_delete'|'list'|'list_delete'|'utilities'|'chat'|'chat_card'|'rail'|'rail_delete'|'other'.
-  // 'chat_card' is the Share panel opened by Share on the chat's artifact card,
+  // 'chat_card' is the Share dialog opened by Share on the chat's artifact card,
   // and every save, copy and pull-back made in that panel; 'chat' is the card's
   // own Download.
   // Deleting a shared artifact reports a pull-back on both surfaces: on Desktop
   // after the client's own unpublish, on Web after the delete succeeds, since
   // the server's delete takes the page down or fails.
   // Audiences are categories and counts only, never an email, name or password.
-  ARTIFACT_SHARE_OPENED:    'artifact_share_opened',    // { is_shared: true|false|null (null while Web still reads who has access) } — the Share panel or dialog opened
+  ARTIFACT_SHARE_OPENED:    'artifact_share_opened',    // { is_shared: true|false|null (null while Web still reads who has access) } — the Share dialog opened
   // Every successful save that changes who can open the artifact, while it
   // reached someone besides its owner before or after: a first share
   // (was_shared false → is_shared true), a change (true → true) or a pull-back
@@ -64,11 +64,11 @@ const EVENTS = {
   ARTIFACT_ACCESS_CHANGED:  'artifact_access_changed',  // { was_shared, is_shared, was_audience, audience: 'unpublished'|'public'|'website'|'password'|'only_me'|'organization'|'specific'|'unknown', org_wide, team_count, people_count, notified }
   ARTIFACT_ACCESS_CHANGE_FAILED: 'artifact_access_change_failed', // { reason: publishFailure's list or 'left_live', http_status: HTTP status | null (status is text project-wide in PostHog) } — never counted as a share; 'left_live' is a Stop sharing or delete whose page the server could not take down, so nobody lost access
   ARTIFACT_LINK_COPIED:     'artifact_link_copied',     // { access: the audience it was set to (artifact_access_changed's values), copied_from: 'panel'|'viewer_header' } — only when the copy succeeded
-  ARTIFACT_SHARE_PANEL_SHOWN: 'artifact_share_panel_shown', // { panel: 'choose_audience'|'current_access'|'first_share' } — once per open, when the Share panel knows which it shows
+  ARTIFACT_SHARE_PANEL_SHOWN: 'artifact_share_panel_shown', // { panel: 'choose_audience'|'current_access'|'first_share' } — once per open, when the Share dialog knows which it shows
   ARTIFACT_COPY_WARNING_ANSWERED: 'artifact_copy_warning_answered', // { choice: 'choose_who'|'copy_for_myself'|'dismissed', copied_from: 'viewer_header' } — the warning before copying a link only its owner can open
   ARTIFACT_DOWNLOADED:      'artifact_downloaded',      // { kind: 'file'|'export', format? ('pdf'|'docx'|'html', exports only) } — only when the file was saved
   AGENT_SESSION_STARTED:    'agent_session_started',    // { entry_source?: 'console'|'site', example_id?, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content? } — only on the first task within 30 min of a console or website handoff
-  COMPOSER_READY:           'composer_ready',           // { entry_source: 'console'|'site', example_id, prefilled, composer_blocked, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content?, first_visit? } — a console or website handoff reached Home; composer_blocked when the provider panel stood in for the composer
+  COMPOSER_READY:           'composer_ready',           // { entry_source: 'console'|'site', example_id, prefilled, composer_blocked, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content?, entry_via?, first_visit? } — a console or website handoff reached Home; entry_via: 'link' when the website link brought the use case, 'account' when the account's sign-up entry did (a browser the link never reached); composer_blocked when the provider panel stood in for the composer
   ONBOARDING_ROW_CLICKED:   'onboarding_row_clicked',   // { step_id } — a checklist row was clicked (a finished row is inert and sends nothing)
   ONBOARDING_STEP_COMPLETED:'onboarding_step_completed',// { step_id, via: 'checklist'|'composer' } — once per step per browser
   EXAMPLE_PICKED:           'example_picked',           // { example_id, list: 'examples'|<task mode id>|'gallery' } — an example was placed in Home's composer; from the gallery, one the list marks start 'send' is then sent at once
@@ -76,12 +76,12 @@ const EVENTS = {
   // from the console Gallery's gallery_* events, so neither funnel counts the other.
   HOME_GALLERY_SHOWN:       'home_gallery_shown',       // { how: 'first_run'|'restored'|'button'|'checklist'|'mode'|'auto'|'preview', first_visit, from_link } — the column opened; first_visit = during the person's first visit (no task yet), from_link = the opening a website link made (use_case_start_picked's from_link) ('first_run': by itself on a new account's first visit; 'restored': by itself, as the person last left it, ENG-5349) (not sent when it was already open); 'preview' is a replayed first run (?gallery=first-run, never production)
   HOME_GALLERY_CLOSED:      'home_gallery_closed',      // { how: 'button'|'escape'|'started'|'own_work'|'own_task' } — it folded away; 'started' = an example was started from it, 'own_work' = Use my own file, 'own_task' = the person started a task of their own while it was open
-  HOME_GALLERY_EXAMPLE_OPENED: 'home_gallery_example_opened', // { example_id, from: 'start_here'|'list'|'search'|'step' }
+  HOME_GALLERY_EXAMPLE_OPENED: 'home_gallery_example_opened', // { example_id, from: 'start_here'|'list'|'search'|'step'|'link' } — 'link': a website link opened the column on it, not a click
   HOME_GALLERY_EXAMPLE_STARTED: 'home_gallery_example_started', // { example_id, sends_at_once } — Try this example (start 'send': sent at once) or Start from this example (composer filled, nothing sent)
   HOME_GALLERY_USE_CASE_OPENED: 'home_gallery_use_case_opened', // { use_case, from: 'list'|'search' } — a use case picked from the list at the top of the column's first view, which opens the column on it and selects it in the box
   HOME_GALLERY_SEARCHED:    'home_gallery_searched',    // { query_length, results } — once a typed search settles; never the text
   HOME_GALLERY_UNAVAILABLE: 'home_gallery_unavailable', // { reason: 'network'|'http'|'invalid'|'empty' } — the console's list did not load
-  USE_CASE_START_PICKED:    'use_case_start_picked',    // { use_case, start, from_link, where: 'gallery'|'home' } — a way to begin a use case was picked (Slides: 'make'|'improve'|'document'); from_link = it came picked from a website link, not a click; 'home' = on Home on a phone, where the gallery is not shown
+  USE_CASE_START_PICKED:    'use_case_start_picked',    // { use_case, start, from_link, where: 'gallery'|'home' } — a way to begin a use case was picked (Slides: 'make'|'improve'|'document'; Reports: 'analyze'|'automate'|'dashboard'; Email: 'prospecting'|'marketing'|'follow-ups'; both its examples, from links only); from_link = it came picked from a website link, not a click; 'home' = on Home on a phone, where the gallery is not shown
   // A finished task on Home (lib/finishedTasks, ENG-5106), a task that
   // finished since the person last had it open. The names are kept from the
   // Continue card it replaced, so its dashboards carry on. `state` is how the
@@ -225,8 +225,8 @@ const EVENTS = {
   // `position` is the clicked step's 0-based place in that list. An
   // artifact's card holds Preview and Share and is not part of this row: its
   // Share is counted by artifact_share_opened with entry 'chat_card'.
-  NEXT_STEPS_SHOWN:         'next_steps_shown',         // { result_kind: 'example'|'file'|'artifact'|'table'|'research'|'other', steps: ('own_data'|'another_file'|'make_page'|'schedule')[] } — once per answer per app run
-  NEXT_STEP_CLICKED:        'next_step_clicked',        // { step, result_kind, position }
+  NEXT_STEPS_SHOWN:         'next_steps_shown',         // { result_kind: 'example'|'file'|'artifact'|'table'|'research'|'other', steps: ('own_data'|'another_file'|'make_page'|'schedule'|'keep_updated'|'another_topic'|'for_what_i_sell'|'for_my_product'|'save_drafts'|'with_my_email'|'new_leads')[] } — once per answer per app run
+  NEXT_STEP_CLICKED:        'next_step_clicked',        // { step, result_kind, position } — step as in next_steps_shown; an email step with no email connected opens Connect Gmail instead of sending
   // The web build's offers of the desktop app, opened only when the person
   // picks an entry for something the browser can't do (lib/desktopOffer).
   // feature: 'code_mode'|'local_folder'|'connector'; entry: 'mobile_drawer'|
@@ -980,6 +980,7 @@ const ARRIVAL_PROPS = [
   ['landing', 'entry_landing'],
   ['campaign', 'entry_campaign'],
   ['content', 'entry_content'],
+  ['via', 'entry_via'],
 ];
 function arrivalProps(arrival) {
   const props = {};

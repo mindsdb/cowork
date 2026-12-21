@@ -160,6 +160,12 @@ export const IPC = {
   APP_UI_VERSION: 'app:ui-version',
   OPEN_EXTERNAL: 'app:open-external',
   SHOW_ITEM_IN_FOLDER: 'shell:show-item-in-folder',
+  // The voice call's actions on the computer (ENG-5766, computer-actions.ts):
+  // open an installed app, start a Zoom call with a contact. macOS only.
+  COMPUTER_ACTION: 'voice:computer-action',
+  // The voice call's computer navigation (ENG-5770, computer-nav.ts): read the
+  // front app's accessibility tree, act on one control, capture its window.
+  COMPUTER_NAV: 'voice:computer-nav',
   // Quit the app as the menu's Quit does, through the before-quit server drain.
   APP_QUIT: 'app:quit',
   // Pushed main → renderer when the main window hides/minimizes (false) or
@@ -205,4 +211,42 @@ export const IPC = {
   BROWSER_CLEAR_DATA: 'browser:clear-data',
   BROWSER_STATE: 'browser:state',
   BROWSER_REGISTERED: 'browser:registered',
+
+  /* "Talk to your Mac" (computer-host.ts, ENG-5748). Settings reads the
+     feature's status (permissions, helper, shortcut) and hears it change on
+     COMPUTER_STATUS; COMPUTER_REFRESH asks main to read the server's switch
+     again after a settings save. The floating widget's renderer hears its
+     state on COMPUTER_WIDGET_STATE and the talk key on COMPUTER_TALK, and
+     sends its confirm answers, its pill's rect, the request it submitted and
+     the end of its turn. COMPUTER_OPEN_SETTINGS is pushed to the main window
+     when the tray asks for Settings. */
+  COMPUTER_STATUS_GET: 'computer:status-get',
+  COMPUTER_STATUS: 'computer:status',
+  COMPUTER_REFRESH: 'computer:refresh',
+  COMPUTER_SET_SHORTCUT: 'computer:set-shortcut',
+  COMPUTER_OPEN_PRIVACY: 'computer:open-privacy',
+  COMPUTER_REQUEST_PERMISSION: 'computer:request-permission',
+  COMPUTER_WIDGET_STATE: 'computer:widget-state',
+  COMPUTER_TALK: 'computer:talk',
+  COMPUTER_CONFIRM_ANSWER: 'computer:confirm-answer',
+  COMPUTER_PILL_RECT: 'computer:pill-rect',
+  COMPUTER_SUBMIT_TEXT: 'computer:submit-text',
+  COMPUTER_TURN_ENDED: 'computer:turn-ended',
+  // The widget's turn streamed something (text, progress, a tool result): its idle clock starts over.
+  COMPUTER_TURN_ACTIVITY: 'computer:turn-activity',
+  // Right-click on the widget's orb: main pops up its native menu there.
+  COMPUTER_ORB_MENU: 'computer:orb-menu',
+  /* The widget's voice is the app's voice call, run by the app's window: the
+     widget asks for call actions (CALL_REQUEST), main hands them to the app's
+     window (CALL_CONTROL), which reports the call back (CALL_STATE). Typed
+     requests run in main; TURN_CANCEL stops one. */
+  COMPUTER_CALL_REQUEST: 'computer:call-request',
+  COMPUTER_CALL_CONTROL: 'computer:call-control',
+  COMPUTER_CALL_STATE: 'computer:call-state',
+  COMPUTER_TURN_CANCEL: 'computer:turn-cancel',
+  COMPUTER_TRAY_LABELS: 'computer:tray-labels',
+  COMPUTER_OPEN_SETTINGS: 'computer:open-settings',
+  /* Whether the widget's voice is available (the server's voice_available):
+     the talk key starts a call on its down edge only then. */
+  COMPUTER_VOICE_AVAILABLE: 'computer:voice-available',
 } as const;

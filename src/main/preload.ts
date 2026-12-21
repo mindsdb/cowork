@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import type { InstallStep } from './installer';
 import { IPC } from '../shared/ipc-channels';
 import type { UpdateAction } from '../shared/update-coordinator';
+import type { CallAction, CallState, ComputerControlBridge, ComputerStatus, PillRect, TalkEdge, WidgetEvent } from '../shared/computer-contract';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
 
 /* The in-app browser's pane (browser-host.ts). The renderer reaches it only
@@ -43,6 +44,54 @@ export function inAppBrowserExposure(electronVersion: string | undefined, browse
   return { supportsInAppBrowser: supported, browser: supported ? browser : undefined };
 }
 
+/* "Talk to your Mac" and "Talk to your PC" (computer-host.ts). Main passes
+   --cowork-computer-control=1 only where the helper binary ships, and
+   --cowork-computer-os=<darwin|win32> on an OS with a helper. Settings uses the first group;
+   the floating widget the second. Main answers Settings only from the main
+   window's main frame, and the widget only from its own. */
+const supportsComputerControl = process.argv.includes('--cowork-computer-control=1');
+// An unpackaged run on macOS whose helper isn't built: Settings says how to build it.
+const computerHelperMissing = process.argv.includes('--cowork-computer-helper-missing=1');
+const computerOsArgument = process.argv.find((a) => a.startsWith('--cowork-computer-os='))?.slice('--cowork-computer-os='.length);
+const computerOs = computerOsArgument === 'darwin' || computerOsArgument === 'win32' ? computerOsArgument : undefined;
+
+function listen<T>(channel: string) {
+  return (cb: (payload: T) => void) => {
+    const listener = (_: IpcRendererEvent, payload: T) => cb(payload);
+    ipcRenderer.on(channel, listener);
+    return () => { ipcRenderer.removeListener(channel, listener); };
+  };
+}
+
+const computerControl: ComputerControlBridge = {
+  getStatus: (): Promise<ComputerStatus> => ipcRenderer.invoke(IPC.COMPUTER_STATUS_GET),
+  refresh: (): Promise<ComputerStatus> => ipcRenderer.invoke(IPC.COMPUTER_REFRESH),
+  setShortcut: (shortcut: string): Promise<ComputerStatus> => ipcRenderer.invoke(IPC.COMPUTER_SET_SHORTCUT, shortcut),
+  openPrivacy: (pane: string) => ipcRenderer.invoke(IPC.COMPUTER_OPEN_PRIVACY, pane),
+  requestPermission: (kind: string): Promise<ComputerStatus> => ipcRenderer.invoke(IPC.COMPUTER_REQUEST_PERMISSION, kind),
+  onStatus: listen<ComputerStatus>(IPC.COMPUTER_STATUS),
+  onOpenSettings: (cb: () => void) => listen<void>(IPC.COMPUTER_OPEN_SETTINGS)(() => cb()),
+  onWidgetEvent: listen<WidgetEvent>(IPC.COMPUTER_WIDGET_STATE),
+  onTalk: listen<TalkEdge>(IPC.COMPUTER_TALK),
+  answerConfirm: (answer: { id: string; choice?: 'approve' | 'cancel'; hover?: boolean }) => ipcRenderer.send(IPC.COMPUTER_CONFIRM_ANSWER, answer),
+  setPill: (rect: PillRect | null, focus: boolean) => ipcRenderer.send(IPC.COMPUTER_PILL_RECT, { rect, focus }),
+  submitText: (text: string) => ipcRenderer.invoke(IPC.COMPUTER_SUBMIT_TEXT, text),
+  turnEnded: () => ipcRenderer.send(IPC.COMPUTER_TURN_ENDED),
+  turnActivity: () => ipcRenderer.send(IPC.COMPUTER_TURN_ACTIVITY),
+  setTrayLabels: (labels: Record<string, string>) => ipcRenderer.send(IPC.COMPUTER_TRAY_LABELS, labels),
+  orbMenu: (x: number, y: number) => ipcRenderer.send(IPC.COMPUTER_ORB_MENU, { x, y }),
+  cancelTurn: () => ipcRenderer.send(IPC.COMPUTER_TURN_CANCEL),
+  callControl: (action: CallAction) => ipcRenderer.send(IPC.COMPUTER_CALL_REQUEST, action),
+  setVoiceAvailable: (available: boolean) => ipcRenderer.send(IPC.COMPUTER_VOICE_AVAILABLE, available === true),
+  // `at`: when main handed it on (epoch ms), for timing the call's start.
+  onCallControl: (cb: (action: CallAction, at?: number) => void) => {
+    const listener = (_: IpcRendererEvent, action: CallAction, at?: number) => cb(action, typeof at === 'number' ? at : undefined);
+    ipcRenderer.on(IPC.COMPUTER_CALL_CONTROL, listener);
+    return () => { ipcRenderer.removeListener(IPC.COMPUTER_CALL_CONTROL, listener); };
+  },
+  reportCallState: (state: CallState) => ipcRenderer.send(IPC.COMPUTER_CALL_STATE, state),
+};
+
 // ENG-439: main resolves a per-OS-user server port and passes it to the
 // renderer process via additionalArguments. Parse it once here so the host
 // abstraction can address our own sidecar instead of a hardcoded 26866.
@@ -75,6 +124,12 @@ contextBridge.exposeInMainWorld('antontron', {
   // a shell on an unsupported Electron, shows no pane and never registers a
   // browser.
   ...inAppBrowserExposure(process.versions.electron, inAppBrowser),
+  // "Talk to your Mac" / "Talk to your PC": true where this shell ships the helper.
+  supportsComputerControl,
+  computerHelperMissing,
+  // The helper's OS, on a shell that names it (ENG-5822); older Mac shells don't.
+  computerOs,
+  computer: supportsComputerControl ? computerControl : undefined,
   /* Main says the local server took the in-app browser's registration
      (browser-host.ts), so the UI asks GET /browse/status again. */
   onBrowserRegistered: (cb: () => void) => {
@@ -192,6 +247,10 @@ contextBridge.exposeInMainWorld('antontron', {
   openPath:     (p: string) => ipcRenderer.invoke('shell:open-path', p),
   showItemInFolder: (p: string) => ipcRenderer.invoke(IPC.SHOW_ITEM_IN_FOLDER, p),
   pickCodeFolder: () => ipcRenderer.invoke(IPC.CODE_PICK_FOLDER),
+  // The voice call's actions on this computer (ENG-5766): resolves one sentence.
+  computerAction: (action: string, args: unknown) => ipcRenderer.invoke(IPC.COMPUTER_ACTION, action, args),
+  // operate_computer's loop (ENG-5770): op is observe | act_body | confirm | dismiss_confirm | record.
+  computerNav: (op: string, args: unknown) => ipcRenderer.invoke(IPC.COMPUTER_NAV, op, args),
 
   // Coding mode (MVP): detect a local `claude` CLI, run it in an embedded PTY.
   detectClaudeCode: () => ipcRenderer.invoke(IPC.CODING_DETECT_CLI),

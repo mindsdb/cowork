@@ -637,6 +637,11 @@ export class BrowserSessions {
     if (this.stageUsable) this.bounds = bounds;
   }
 
+  /** The task whose browser the pane shows now, or null (the voice call's navigation, ENG-5770). */
+  shownSessionId(): string | null {
+    return this.shownId;
+  }
+
   /** The pane shows a task's browser at `bounds`. Bounds under MIN_VIEW_PX
       keep the task shown but park its tab. Answers whether the task exists
       and whether its tab draws. */

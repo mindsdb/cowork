@@ -316,5 +316,9 @@
   "deleteTasks": {
     "title": "{count, plural, one {Delete # task?} other {Delete # tasks?}}",
     "message": "Their conversation history and any per-task scratchpad cells will be removed. This can't be undone."
+  },
+  "projects": {
+    "defaultSet": "New tasks now start in {name}.",
+    "defaultFailed": "Couldn't make this your default project."
   }
 }

@@ -1,0 +1,138 @@
+{
+  "state": {
+    "listening": "Listening…",
+    "thinking": "Thinking…",
+    "working": "Working…",
+    "stopped": "Stopped",
+    "done": "Done"
+  },
+  "error": {
+    "generic": "Something went wrong. Try again."
+  },
+  "answer": {
+    "label": "Answer"
+  },
+  "confirm": {
+    "countdown": "{seconds}s",
+    "cancel": "Cancel",
+    "approve": "Do it"
+  },
+  "type": {
+    "placeholder": "Ask your Mac to do something",
+    "placeholderPc": "Ask your PC to do something",
+    "label": "Request",
+    "voiceUnavailable": "Voice needs MindsHub. Type instead.",
+    "busy": "Busy, try again in a moment."
+  },
+  "orb": {
+    "type": "Type a request",
+    "closeType": "Close the request field",
+    "dragHint": "Click to type, drag to move, right-click for more",
+    "dragHintVoice": "Click to talk, drag to move, right-click for more"
+  },
+  "tray": {
+    "title": "Talk to your Mac",
+    "titlePc": "Talk to your PC",
+    "listen": "Start listening",
+    "stopListening": "Stop listening",
+    "type": "Type a request…",
+    "stop": "Stop",
+    "settings": "Computer control settings…",
+    "showWidget": "Show widget",
+    "hideWidget": "Hide widget",
+    "turnOff": "Turn off Talk to your Mac",
+    "turnOffPc": "Turn off Talk to your PC"
+  },
+  "settings": {
+    "title": "Computer control",
+    "beta": "Beta",
+    "switchTitle": "Talk to your Mac",
+    "switchTitlePc": "Talk to your PC",
+    "switchHelp": "Press {shortcut} to start a call and say what you want done. {agent} sees your screen, then clicks and types for you. Press {shortcut} again to end the call, or Esc twice to stop.",
+    "zdr": "Off while zero data retention is on.",
+    "zdrUnknown": "Unavailable right now. Try again in a moment.",
+    "notOnServer": "Your Cowork server doesn't offer computer control yet. Update it to turn this on.",
+    "helperCrashed": "The computer helper stopped. Turn the switch off and on to restart it.",
+    "helperMissing": "This build of Cowork can't control your Mac.",
+    "helperMissingPc": "This build of Cowork can't control your PC.",
+    "permission": {
+      "screen": "Screen Recording",
+      "screenHelp": "To see your screen.",
+      "accessibility": "Accessibility",
+      "accessibilityHelp": "To read the app in front, and to click and type in it.",
+      "microphone": "Microphone",
+      "microphoneHelp": "To hear you during a call."
+    },
+    "granted": "Allowed",
+    "notGranted": "Not allowed",
+    "openSystemSettings": "Open System Settings",
+    "openWindowsSettings": "Open Windows Settings",
+    "reopenNote": "After you allow Screen Recording, macOS may ask you to quit and reopen {product}.",
+    "adminNote": "Apps running as administrator can't be controlled. Cowork tells you when it meets one.",
+    "shortcutTitle": "Talk shortcut",
+    "shortcutHelp": "Press it once to start a call, and again to end it.",
+    "voiceUnavailable": "Voice needs MindsHub as your model provider; you can still type.",
+    "disclosureTitle": "What is sent and to whom",
+    "disclosureScreen": "Screen and accessibility text go to your model provider ({provider}).",
+    "disclosureMasked": "Only while a request runs: pictures of your screen, with password fields blacked out, and the text of the app in front.",
+    "disclosureVoice": "Your voice goes to MindsHub only during a call, to turn it into text.",
+    "disclosureSafety": "Safety checks use {decider, select, own {your organization's decision model} mindshub {MindsHub's Jev} other {no model}}. By default only deleting something asks you first; choose more under Ask before.",
+    "yourProvider": "your provider",
+    "askBeforeTitle": "Ask before",
+    "askBeforeHelp": "{agent} clicks and types without asking, except for what you turn on here. Then it asks once, on screen and out loud.",
+    "askDelete": "Deleting something",
+    "askBuy": "Buying or paying",
+    "askSend": "Sending, posting or calling",
+    "stopControls": "Stop controls (Esc twice)",
+    "stopControlsHelp": "Let you stop {agent} with Esc twice, or by using the mouse or keyboard yourself. Until they're ready, {agent} doesn't act.",
+    "ready": "Ready",
+    "notReady": "Not ready",
+    "checking": "Checking…",
+    "checkAgain": "Check again",
+    "agentUnsupported": "The agent in this version of Cowork can't control your Mac yet. Update Cowork to use this.",
+    "agentUnsupportedPc": "The agent in this version of Cowork can't control your PC yet. Update Cowork to use this.",
+    "unsupportedPlatform": "This computer isn't supported yet.",
+    "agentUnsupportedPlatform": "Update Cowork to use Talk to your PC.",
+    "orgDisabled": "Your organization turned computer control off.",
+    "unavailable": "Computer control isn't available right now.",
+    "shortcutConflict": "macOS also uses ⌃Space to switch input sources. If you have more than one, pick another shortcut, or turn off “Select the previous input source” in System Settings › Keyboard › Keyboard Shortcuts › Input Sources.",
+    "shortcutConflictPc": "Windows also uses Ctrl+Space to switch input languages on some keyboards. If the shortcut doesn't start a call, pick another one.",
+    "helperNotBuiltTitle": "Helper not built",
+    "helperNotBuilt": "Talk to your Mac needs its helper. In the Cowork folder, run {command}, then restart Cowork.",
+    "helperNotBuiltPc": "Talk to your PC needs its helper. In the Cowork folder, run {command}, then restart Cowork."
+  },
+  "status": {
+    "connecting": "Connecting",
+    "listening": "Listening",
+    "thinking": "Thinking",
+    "acting": "Acting",
+    "speaking": "Speaking",
+    "waiting": "Waiting for you",
+    "needHelp": "Need your help",
+    "done": "Done",
+    "failed": "Didn't work",
+    "blocked": "Stuck",
+    "stopped": "Stopped"
+  },
+  "doing": {
+    "read": "Looking at {target}",
+    "open": "Opening {target}",
+    "click": "Clicking {target}",
+    "type": "Typing the {target}",
+    "scroll": "Scrolling {target}",
+    "press_key": "Pressing {target}",
+    "plan": "Planning with {agent}",
+    "help": "Asking {agent}",
+    "look": "Looking at your screen",
+    "read_from": "Reading {target}…",
+    "fill": "Filling the form in {target}…",
+    "switch_app": "In {target}"
+  },
+  "call": {
+    "controls": "Call controls",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "end": "End call",
+    "stopTask": "Stop task"
+  }
+}
