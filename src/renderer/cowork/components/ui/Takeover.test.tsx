@@ -20,6 +20,13 @@ describe('Takeover', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Starting the server');
   });
 
+  it('uses the display title by default and a small one for status-only screens', () => {
+    const { rerender } = render(<Takeover title="Welcome" />);
+    expect(screen.getByRole('heading')).toHaveClass('takeover__title--lg');
+    rerender(<Takeover title="Updating" titleSize="sm" />);
+    expect(screen.getByRole('heading')).toHaveClass('takeover__title--sm');
+  });
+
   it('drops the orb when the mark is null', () => {
     const { container } = render(<Takeover title="x" mark={null} />);
     expect(container.querySelector('.orbit-morph')).toBeNull();

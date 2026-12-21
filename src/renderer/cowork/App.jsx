@@ -9309,6 +9309,7 @@ function AppCore() {
       {updateCurtainUp && (
         <Takeover
           mode="cover"
+          titleSize="sm"
           title={updateState.applying === 'downloading'
             ? (updateState.version
                 ? tApp('update.updatingTo', { version: updateState.version })

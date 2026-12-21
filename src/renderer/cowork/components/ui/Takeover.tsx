@@ -8,12 +8,13 @@
 // Fixed anatomy, top to bottom: mark (the OrbitMorph orb unless you pass one, or
 // null for none), title, one status line (aria-live), progress, children (a form),
 // error (role="alert"), actions, footer. Width presets: message 380, form 420,
-// diagnostics 560. Painted with the app tokens, so it follows light and dark. The
+// diagnostics 560. titleSize="sm" is for a status-only screen (an update in
+// flight), where a display-size title would shout. Painted with the app tokens, so it follows light and dark. The
 // top strip is the Mac window drag region; motion stops under reduced motion.
 //
 //   <Takeover title={t('shell.setupErrorTitle')} status={t('shell.setupErrorBody')}
 //     actions={{ primary: { label: t('shell.retry'), onClick: retry, disabled: busy } }} />
-//   <Takeover mode="cover" title={t('update.updating')} progress={{ kind: 'percent', value: 42 }} />
+//   <Takeover mode="cover" titleSize="sm" title={t('update.updating')} progress={{ kind: 'percent', value: 42 }} />
 //   <Takeover title={…} progress={{ kind: 'steps', steps: [{ label: 'Install', state: 'done' }] }} />
 import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -35,6 +36,7 @@ export interface TakeoverAction { label: ReactNode; onClick: () => void; disable
 export interface TakeoverProps {
   mode?: 'replace' | 'cover';
   title: ReactNode;
+  titleSize?: 'lg' | 'sm';
   status?: ReactNode;
   mark?: ReactNode;
   progress?: TakeoverProgress | null;
@@ -48,7 +50,7 @@ export interface TakeoverProps {
 const WIDTHS = { message: 380, form: 420, diagnostics: 560 };
 
 export default function Takeover({
-  mode = 'replace', title, status, mark, progress, error, actions, footer, width = 'message', children,
+  mode = 'replace', title, titleSize = 'lg', status, mark, progress, error, actions, footer, width = 'message', children,
 }: TakeoverProps) {
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -72,7 +74,7 @@ export default function Takeover({
       <div className="titlebar-drag" />
       <div className="takeover__body" style={{ maxWidth: WIDTHS[width] }}>
         {mark === undefined ? <OrbitMorph state="thinking" size={72} paused={still} /> : mark}
-        <h1 id={titleId} className="takeover__title">{title}</h1>
+        <h1 id={titleId} className={`takeover__title takeover__title--${titleSize}`}>{title}</h1>
         <div className="takeover__status" role="status">{status}</div>
         {progress && <Progress progress={progress} labelledBy={titleId} />}
         {children}
