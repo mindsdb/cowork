@@ -1,5 +1,5 @@
 /*
- * Replays of the owner's calls on 2026-12-21 (17:03, 17:56, 18:33, 19:42, 20:48 and its call-backs; words as the owner said them, the
+ * Replays of the owner's calls on 2026-12-21 (17:03, 17:56, 18:33, 19:42, 20:48 and its call-backs, 22:01-22:07; words as the owner said them, the
  * workspace's names made up). Each must reach the channel, keep one voice and one language, never splice a line
  * into GPT-Live's reply, never start a second task from a help answer, and speak the answer.
  */
@@ -11,11 +11,15 @@ import { callLanguage } from '../../../src/renderer/cowork/lib/voice/callLanguag
 // @ts-expect-error -- the renderer's voice lib is plain JS
 import { AGENT_TIER_LINE } from '../../../src/renderer/cowork/lib/voice/planLoop.js';
 // @ts-expect-error -- the renderer's voice lib is plain JS
+import { runOperator } from '../../../src/renderer/cowork/lib/voice/operator.js';
+// @ts-expect-error -- the renderer's voice lib is plain JS
 import { resolvePlace } from '../../../src/renderer/cowork/lib/voice/placeNames.js';
 // @ts-expect-error -- the renderer's voice lib is plain JS
 import { AUDIO_END_MS, createSpeechArbiter, P1 } from '../../../src/renderer/cowork/lib/voice/speechArbiter.js';
 import { executorCapabilities, quickSwitcherKeys } from '../../../src/main/voice-executor';
 import { MAIN_KINDS } from '../../../src/main/voice-main-kinds';
+import { widgetReopen } from '../../../src/main/voice-widgets';
+import { fakeCanvas } from '../lib/widgets-spec';
 
 type Plan = Record<string, unknown>;
 type Call = [{ say: string; given: { help?: { question: string; answer: string } } }];
@@ -257,3 +261,47 @@ describe("the owner's calls, 2026-12-21", () => {
   });
 });
 
+
+/*
+ * The owner's smoke test of the merged builds, 22:01-22:07 (words as said, names made up): a compound request, Anton's
+ * desktop requests, and "open the widget again".
+ */
+describe("the owner's calls, 2026-12-21 evening", () => {
+  const SAID = "Hey, can you go to Slack and then there is a channel about daily stats, and tell me everything about the last summary that I got for the week and build me a widget with a chart of the things that changed that I should be worried and the things that I actually did well on";
+  const READ = 'For Dec 14-20, web activity rose 28% and usage per user rose 22%; payments rose 25%. Concerns: the reported amount fell 34%, paid units fell 23%.';
+
+  it('22:01: the compound request reads the channel first (srv-0), then Anton builds the widget from what was read (srv-1); Anton never goes to the screen', async () => {
+    const operate = vi.fn()
+      .mockResolvedValueOnce({ content: '', route: 'rule', tool_calls: [{ id: 'srv-0', name: 'operate_computer', arguments: { goal: 'go to the channel about daily stats in Slack and read the last weekly summary', app: 'Slack' } }] })
+      .mockResolvedValueOnce({ content: '', route: 'rule', tool_calls: [{ id: 'srv-1', name: 'ask_anton', arguments: { task_id: 'new', separate: true, request: `build me a widget with a chart of what changed\n\nData read from the screen (use it as the input; don't open the app or go to the screen for it):\n${READ}` } }] })
+      .mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [] });
+    const operateComputer = vi.fn(async () => READ);
+    const askAnton = vi.fn(async () => 'Sent to Anton in a new task.');
+    await runOperator({ request: SAID, history: [], snapshot: () => 'Home', actions: { operate_computer: operateComputer, ask_anton: askAnton }, operate });
+    expect(operateComputer).toHaveBeenCalledTimes(1);
+    expect(operate.mock.calls[1][0].at(-1)).toEqual({ role: 'tool', tool_call_id: 'srv-0', content: READ });
+    expect((askAnton.mock.calls[0] as unknown as [{ request: string }])[0].request).toContain(READ);
+  });
+
+  it("22:02: Anton's desktop requests run with the call hung up (the same guards), and answer Anton with what was read", async () => {
+    const nav = vi.fn(async (op: string, body: { consented?: boolean; actions?: { id: string; kind: string }[] }) => {
+      if (op === 'plan_given') return { given: { stage: { app: 'Slack' } } };
+      if (op === 'run_actions') return body.consented ? { results: (body.actions ?? []).map((a) => ({ id: a.id, status: 'done', ...(a.kind === 'read.window' ? { read: READ } : {}) })) } : { results: [], ask: 'That needs your screen for a moment. Shall I take it now?' };
+      return { ok: true };
+    });
+    const plan = vi.fn(async (body: { given: { attempts?: unknown[] } }) => (body.given.attempts?.length ? { actions: [], said: READ } : { actions: [{ id: 'a1', kind: 'app.front', args: { name: 'Slack' } }, { id: 'a2', kind: 'read.window' }] }));
+    // No call: tell reaches no one.
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => false), endCall: vi.fn(), fastPath: () => true, plan });
+    const out = await tasks.antonDo({ id: 'd-1', request: 'open the acme_daily_stats channel in Slack and read the weekly summary' });
+    expect(out).toMatchObject({ ok: true, result: { result: expect.stringContaining(READ), lane: 'background' } });
+  });
+
+  it('22:07: "Can you open the widget again" shows the last widget again, here, never look_at_screen then show_cowork', () => {
+    expect(widgetReopen('Can you open the widget again')).toEqual({ name: '' });
+    const { canvas, made } = fakeCanvas();
+    canvas.show({ card_id: 'c1', goal_id: 'g1', kind: 'chart', title: 'Weekly numbers', width: 480, height: 320, t: 1, artifact: { path: '/w/weekly.html' } });
+    made[0].close();
+    expect(canvas.reshow('')).not.toBeNull();
+    expect(made[1]).toMatchObject({ shownInactive: true, shownActive: false, loaded: expect.objectContaining({ title: 'Weekly numbers' }) });
+  });
+});
