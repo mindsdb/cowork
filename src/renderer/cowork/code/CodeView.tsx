@@ -575,7 +575,7 @@ export default function CodeView({
                         true,
                       )}
                       onSend={isActiveStatus(session.status) ? undefined : (instructionId) => runAction(
-                        () => codingApi.runQueued(session.id, instructionId),
+                        () => codingApi.runQueued(session.id, instructionId, { userRequested: true }),
                         true,
                       )}
                       onRemove={(instructionId) => runAction(

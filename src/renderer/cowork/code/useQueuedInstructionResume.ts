@@ -33,7 +33,7 @@ export function useQueuedInstructionResume(
     for (const [known, entry] of attempts.current) {
       if (entry.settled && (!sessionId || !known.startsWith(`${sessionId}:`))) attempts.current.delete(known);
     }
-    if (!sessionId || sessionStatus === undefined || !key || !RESUMABLE_STATUSES.has(sessionStatus)) return;
+    if (!sessionId || !queuedInstructionId || sessionStatus === undefined || !key || !RESUMABLE_STATUSES.has(sessionStatus)) return;
     const attempt = attempts.current.get(key);
     if (attempt && !attempt.retryDue) return;
     const entry = { failures: attempt?.failures || 0, retryDue: false, settled: false };
