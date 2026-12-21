@@ -182,10 +182,8 @@ describe('shell CSP', () => {
 });
 
 /*
- * cowork-server owns the preview policy (cowork/preview_policy.py) and anton
- * builds pages to it; this is a copy, since cowork's CI cannot check out that
- * repo. A static page rendered through srcdoc inherits the web shell's CSP,
- * so each web page must allow every host the policy gives static pages.
+ * A copy of cowork-server's preview policy (cowork/preview_policy.py), which cowork's CI cannot check out.
+ * Static pages and fullstack drafts awaiting publish render through srcdoc and inherit the web shell's CSP.
  */
 const PREVIEW_POLICY = JSON.parse(readFileSync(join(__dirname, '../shared/preview-policy.json'), 'utf8'));
 
@@ -213,14 +211,24 @@ describe('shell CSP and the preview policy', () => {
     expect(PREVIEW_POLICY.static.script_hosts.length).toBeGreaterThan(0);
   });
 
-  it.each(WEB_PAGES.flatMap(([name, html]) => POLICY_DIRECTIVES.map(([list, csp]) => [name, list, csp, html])))(
-    'lets a srcdoc preview in %s load every static %s through %s',
-    (_name, list, csp, html) => {
-      for (const host of PREVIEW_POLICY.static[list] ?? []) {
-        expect(allowsHost(directive(html, csp), host), host).toBe(true);
-      }
-    },
+  // One case per page, page kind and list the policy fills, so no case checks nothing.
+  const cases = WEB_PAGES.flatMap(([name, html]) =>
+    ['static', 'live_app'].flatMap((kind) =>
+      POLICY_DIRECTIVES.filter(([list]) => (PREVIEW_POLICY[kind][list] ?? []).length > 0).map(
+        ([list, csp]) => [name, kind, list, csp, html],
+      ),
+    ),
   );
+
+  it('checks every list the policy fills', () => {
+    expect(cases.length).toBeGreaterThan(0);
+  });
+
+  it.each(cases)('lets a srcdoc preview in %s load every %s %s through %s', (_name, kind, list, csp, html) => {
+    for (const host of PREVIEW_POLICY[kind][list]) {
+      expect(allowsHost(directive(html, csp), host), host).toBe(true);
+    }
+  });
 
   it('admits a host only through its own source, a wildcard for its domain, or a scheme', () => {
     expect(allowsHost(['https://cdn.jsdelivr.net'], 'cdn.jsdelivr.net')).toBe(true);
