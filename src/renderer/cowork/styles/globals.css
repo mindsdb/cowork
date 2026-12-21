@@ -2614,27 +2614,40 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
-.takeover__body { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; overflow-wrap: anywhere; }
-/* The title may run wider than the width preset, which sizes the content under it. */
-.takeover__title { width: max-content; max-width: min(720px, 100vw - 48px); margin: 0; font-family: var(--font-display); font-size: 32px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; color: var(--ink); }
+/* One column: the header is centred, every block under it fills the column
+   from its left edge. All spacing is here (8 px grid), never in callers. */
+.takeover__body { width: 100%; display: flex; flex-direction: column; gap: 16px; text-align: start; overflow-wrap: anywhere; }
+.takeover__header { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-bottom: 8px; text-align: center; }
+.takeover__title { margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; color: var(--ink); }
 .takeover__title--sm { font-family: var(--font-body); font-size: 15px; font-weight: 500; line-height: 1.5; letter-spacing: 0; color: var(--ink-2); }
 .takeover__status { font-size: 13px; line-height: 1.6; color: var(--ink-3); }
 .takeover__status:empty { display: none; }
-.takeover__bar { width: 100%; height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
+.takeover__bar { height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
 .takeover__bar > span { display: block; height: 100%; background: var(--accent); transition: width var(--dur-layout) var(--ease-out); }
 .takeover__bar[data-indeterminate] > span { width: 35%; animation: takeover-sweep 1.4s ease-in-out infinite; }
 @keyframes takeover-sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
-.takeover__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; text-align: start; }
-.takeover__steps li { display: flex; align-items: center; gap: 8px; color: var(--ink-3); }
+/* Steps: one card-like panel, the overall bar flush along its top edge. */
+.takeover__panel { overflow: hidden; border: 1px solid var(--card-border); border-radius: var(--card-radius); background: var(--card-surface); }
+.takeover__panel > .takeover__bar { border-radius: 0; }
+.takeover__steps { list-style: none; margin: 0; padding: 8px 0; font-size: 13px; }
+.takeover__steps li { display: flex; align-items: center; gap: 10px; padding: 6px 16px; color: var(--ink-3); }
 .takeover__steps li[data-state="current"] { color: var(--ink); }
 .takeover__steps li[data-state="failed"] { color: var(--danger-text); }
+.takeover__step-label { flex: 1; min-width: 0; }
+.takeover__step-note { flex: none; font-size: 12px; color: var(--ink-4); }
+li[data-state="current"] > .takeover__step-note { color: var(--ink-3); }
+li[data-state="failed"] > .takeover__step-note { color: var(--danger-text); }
 .takeover__step-mark { width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border-strong); }
 li[data-state="done"] > .takeover__step-mark { background: var(--accent); border-color: var(--accent); color: var(--surface); }
 li[data-state="current"] > .takeover__step-mark { border-color: var(--accent); }
 li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); color: var(--danger); }
-.takeover__error { font-size: 13px; line-height: 1.5; color: var(--danger-text); }
-.takeover__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; -webkit-app-region: no-drag; }
-.takeover__footer { font-size: 12px; color: var(--ink-4); }
+.takeover__error { padding: 10px 12px; border: 1px solid var(--danger-border); border-radius: var(--r-8); background: var(--danger-bg); font-size: 13px; line-height: 1.5; color: var(--danger-text); }
+.takeover__actions { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; -webkit-app-region: no-drag; }
+.takeover__link, .takeover__footer { align-self: center; text-align: center; font-size: 12px; line-height: 1.5; color: var(--ink-4); }
+.takeover__link { padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; -webkit-app-region: no-drag; }
+.takeover__link:hover { color: var(--ink); }
+.takeover__link:disabled { opacity: 0.5; cursor: default; }
+.takeover__link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .takeover__bar[data-indeterminate] > span { width: 100%; opacity: 0.5; animation: none; }
 }

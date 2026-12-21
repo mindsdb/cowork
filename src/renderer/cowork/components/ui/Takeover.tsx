@@ -5,17 +5,22 @@
 //            LAYERS.takeover, portaled to <body>. Everything else in <body> goes
 //            inert and focus moves in, so keyboard and screen readers stay here.
 //
-// Fixed anatomy, top to bottom: mark (the OrbitMorph orb unless you pass one, or
-// null for none), title, one status line (aria-live), progress, children (a form),
-// error (role="alert"), actions, footer. Width presets: message 380, form 420,
-// diagnostics 560. titleSize="sm" is for a status-only screen (an update in
-// flight), where a display-size title would shout. Painted with the app tokens, so it follows light and dark. The
-// top strip is the Mac window drag region; motion stops under reduced motion.
+// One column, one rule. The header (mark, title, one status line, aria-live) is
+// centred; every block under it (progress, children, error, actions) fills the
+// column and starts at its left edge. Spacing lives here, not in callers: 12 px
+// inside the header, 24 px header to body and body to actions, 16 px between
+// body blocks. The primary action is a full-width filled button with the
+// secondary under it; tertiary is a centred text link, then the footer line.
+// Width presets: message 400 (messages and forms), diagnostics 520 (logs).
+// Two title sizes: lg for a full screen, sm for a status-only cover (an update
+// in flight), where a display title would shout. Painted with the app tokens,
+// so it follows light and dark. The top strip is the Mac window drag region;
+// motion stops under reduced motion.
 //
 //   <Takeover title={t('shell.setupErrorTitle')} status={t('shell.setupErrorBody')}
 //     actions={{ primary: { label: t('shell.retry'), onClick: retry, disabled: busy } }} />
 //   <Takeover mode="cover" titleSize="sm" title={t('update.updating')} progress={{ kind: 'percent', value: 42 }} />
-//   <Takeover title={…} progress={{ kind: 'steps', steps: [{ label: 'Install', state: 'done' }] }} />
+//   <Takeover title={…} progress={{ kind: 'steps', value: 50, steps: [{ label: 'Install', state: 'done', note: 'Done' }] }} />
 import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -30,7 +35,14 @@ export type TakeoverStepState = 'done' | 'current' | 'failed' | 'todo';
 export type TakeoverProgress =
   | { kind: 'indeterminate' }
   | { kind: 'percent'; value: number }
-  | { kind: 'steps'; steps: { label: ReactNode; state: TakeoverStepState }[] };
+  // Steps sit in one panel: `value` runs an overall bar along its top edge, each
+  // row's `note` (its status text) sits at the right, `details` closes it off.
+  | {
+    kind: 'steps';
+    steps: { label: ReactNode; state: TakeoverStepState; note?: ReactNode }[];
+    value?: number;
+    details?: ReactNode;
+  };
 export interface TakeoverAction { label: ReactNode; onClick: () => void; disabled?: boolean }
 
 export interface TakeoverProps {
@@ -43,11 +55,11 @@ export interface TakeoverProps {
   error?: ReactNode;
   actions?: { primary?: TakeoverAction; secondary?: TakeoverAction; tertiary?: TakeoverAction };
   footer?: ReactNode;
-  width?: 'message' | 'form' | 'diagnostics';
+  width?: keyof typeof WIDTHS;
   children?: ReactNode;
 }
 
-const WIDTHS = { message: 380, form: 420, diagnostics: 560 };
+const WIDTHS = { message: 400, diagnostics: 520 };
 
 export default function Takeover({
   mode = 'replace', title, titleSize = 'lg', status, mark, progress, error, actions, footer, width = 'message', children,
@@ -73,22 +85,24 @@ export default function Takeover({
     >
       <div className="titlebar-drag" />
       <div className="takeover__body" style={{ maxWidth: WIDTHS[width] }}>
-        {mark === undefined ? <OrbitMorph state="thinking" size={72} paused={still} /> : mark}
-        <h1 id={titleId} className={`takeover__title takeover__title--${titleSize}`}>{title}</h1>
-        <div className="takeover__status" role="status">{status}</div>
+        <header className="takeover__header">
+          {mark === undefined ? <OrbitMorph state="thinking" size={72} paused={still} /> : mark}
+          <h1 id={titleId} className={`takeover__title takeover__title--${titleSize}`}>{title}</h1>
+          <div className="takeover__status" role="status">{status}</div>
+        </header>
         {progress && <Progress progress={progress} labelledBy={titleId} />}
         {children}
         {error && <div className="takeover__error" role="alert">{error}</div>}
         {(primary || secondary) && (
           <div className="takeover__actions">
-            {secondary && <Button size="lg" disabled={secondary.disabled} onClick={secondary.onClick}>{secondary.label}</Button>}
-            {primary && <Button variant="primary" size="lg" disabled={primary.disabled} onClick={primary.onClick}>{primary.label}</Button>}
+            {primary && <Button variant="primary" size="lg" block disabled={primary.disabled} onClick={primary.onClick}>{primary.label}</Button>}
+            {secondary && <Button size="lg" block disabled={secondary.disabled} onClick={secondary.onClick}>{secondary.label}</Button>}
           </div>
         )}
         {tertiary && (
-          <Button variant="subtle" size="sm" className="takeover__actions" disabled={tertiary.disabled} onClick={tertiary.onClick}>
+          <button type="button" className="takeover__link" disabled={tertiary.disabled} onClick={tertiary.onClick}>
             {tertiary.label}
-          </Button>
+          </button>
         )}
         {footer && <div className="takeover__footer">{footer}</div>}
       </div>
@@ -98,23 +112,9 @@ export default function Takeover({
 }
 
 function Progress({ progress, labelledBy }: { progress: TakeoverProgress; labelledBy: string }) {
-  if (progress.kind === 'steps') {
-    return (
-      <ol className="takeover__steps">
-        {progress.steps.map((step, i) => (
-          <li key={i} data-state={step.state} aria-current={step.state === 'current' ? 'step' : undefined}>
-            <span className="takeover__step-mark" aria-hidden="true">
-              {step.state === 'done' && <Icon of={Check} size={12} />}
-              {step.state === 'failed' && <Icon of={X} size={12} />}
-            </span>
-            {step.label}
-          </li>
-        ))}
-      </ol>
-    );
-  }
-  const pct = progress.kind === 'percent' ? Math.round(Math.max(0, Math.min(100, progress.value))) : undefined;
-  return (
+  const value = progress.kind === 'indeterminate' ? undefined : progress.value;
+  const pct = value === undefined ? undefined : Math.round(Math.max(0, Math.min(100, value)));
+  const bar = (progress.kind !== 'steps' || pct !== undefined) && (
     <div
       className="takeover__bar"
       role="progressbar"
@@ -125,6 +125,25 @@ function Progress({ progress, labelledBy }: { progress: TakeoverProgress; labell
       data-indeterminate={pct === undefined || undefined}
     >
       <span style={pct === undefined ? undefined : { width: `${pct}%` }} />
+    </div>
+  );
+  if (progress.kind !== 'steps') return bar;
+  return (
+    <div className="takeover__panel">
+      {bar}
+      <ol className="takeover__steps">
+        {progress.steps.map((step, i) => (
+          <li key={i} data-state={step.state} aria-current={step.state === 'current' ? 'step' : undefined}>
+            <span className="takeover__step-mark" aria-hidden="true">
+              {step.state === 'done' && <Icon of={Check} size={12} />}
+              {step.state === 'failed' && <Icon of={X} size={12} />}
+            </span>
+            <span className="takeover__step-label">{step.label}</span>
+            {step.note && <span className="takeover__step-note">{step.note}</span>}
+          </li>
+        ))}
+      </ol>
+      {progress.details}
     </div>
   );
 }
