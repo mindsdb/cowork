@@ -176,6 +176,11 @@ describe('shell CSP', () => {
     expect(directive(desktopPage, name)).toEqual(['http://127.0.0.1:*', 'http://localhost:*']);
   });
 
+  it('lets the desktop shell open the realtime WebSocket to its own server', () => {
+    // getApiOrigin() addresses the sidecar as http://127.0.0.1:<port>.
+    expect(directive(desktopPage, 'connect-src')).toContain('ws://127.0.0.1:*');
+  });
+
   it('gives frame-src and child-src the same sources in the desktop shell', () => {
     expect(directive(desktopPage, 'child-src')).toEqual(directive(desktopPage, 'frame-src'));
   });
