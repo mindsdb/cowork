@@ -963,8 +963,10 @@ describe('NewTaskPanel', () => {
   it('drops a chosen level when switching to a model that does not offer it', async () => {
     const onCreate = vi.fn(async () => {});
     const user = userEvent.setup();
-    render(
+    const report = vi.fn();
+    const { unmount } = render(
       <NewTaskPanel
+        onDraftModelChange={report}
         busy={false}
         error=""
         defaultEngineId="codex"
@@ -983,12 +985,16 @@ describe('NewTaskPanel', () => {
     await user.click(effort);
     await user.click(screen.getByRole('option', { name: /^Max/ }));
     expect(effort).toHaveTextContent('Max effort');
+    expect(report).toHaveBeenLastCalledWith('gpt-5.6-sol');
 
     await user.click(screen.getByRole('combobox', { name: 'Choose model' }));
     await user.click(screen.getByRole('option', { name: /GPT 5.3 Codex|gpt-codex/i }));
     expect(effort).toHaveTextContent('Medium effort');
     await user.click(effort);
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Low', 'MediumModel default', 'High', 'Xhigh']);
+    expect(report).toHaveBeenLastCalledWith('gpt-codex');
+    unmount();
+    expect(report).toHaveBeenLastCalledWith(null);
   });
 
   it('falls back to the best model the coding runtime actually exposes', async () => {
