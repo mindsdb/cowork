@@ -180,3 +180,53 @@ describe('shell CSP', () => {
     expect(directive(desktopPage, 'child-src')).toEqual(directive(desktopPage, 'frame-src'));
   });
 });
+
+/*
+ * cowork-server owns the preview policy (cowork/preview_policy.py) and anton
+ * builds pages to it; this is a copy, since cowork's CI cannot check out that
+ * repo. A static page rendered through srcdoc inherits the web shell's CSP,
+ * so each web page must allow every host the policy gives static pages.
+ */
+const PREVIEW_POLICY = JSON.parse(readFileSync(join(__dirname, '../shared/preview-policy.json'), 'utf8'));
+
+// Whether a CSP source list admits https://host.
+function allowsHost(sources: string[], host: string): boolean {
+  return sources.some(
+    (source) =>
+      source === '*' ||
+      source === 'https:' ||
+      source === `https://${host}` ||
+      (source.startsWith('https://*.') && host.endsWith(source.slice('https://*'.length))),
+  );
+}
+
+const POLICY_DIRECTIVES: [string, string][] = [
+  ['script_hosts', 'script-src'],
+  ['style_hosts', 'style-src'],
+  ['img_hosts', 'img-src'],
+  ['connect_hosts', 'connect-src'],
+];
+
+describe('shell CSP and the preview policy', () => {
+  it('reads version 1 of the policy, with a script host for static pages', () => {
+    expect(PREVIEW_POLICY.version).toBe(1);
+    expect(PREVIEW_POLICY.static.script_hosts.length).toBeGreaterThan(0);
+  });
+
+  it.each(WEB_PAGES.flatMap(([name, html]) => POLICY_DIRECTIVES.map(([list, csp]) => [name, list, csp, html])))(
+    'lets a srcdoc preview in %s load every static %s through %s',
+    (_name, list, csp, html) => {
+      for (const host of PREVIEW_POLICY.static[list] ?? []) {
+        expect(allowsHost(directive(html, csp), host), host).toBe(true);
+      }
+    },
+  );
+
+  it('admits a host only through its own source, a wildcard for its domain, or a scheme', () => {
+    expect(allowsHost(['https://cdn.jsdelivr.net'], 'cdn.jsdelivr.net')).toBe(true);
+    expect(allowsHost(['https://*.example.test'], 'tiles.example.test')).toBe(true);
+    expect(allowsHost(['https:'], 'tiles.example.test')).toBe(true);
+    expect(allowsHost(['https://cdn.jsdelivr.net'], 'tiles.example.test')).toBe(false);
+    expect(allowsHost(['https://*.example.test'], 'example.test.evil')).toBe(false);
+  });
+});
