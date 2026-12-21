@@ -30,6 +30,7 @@
 
 import * as path from 'path';
 import { attentionEntry, createAttention } from './computer-attention';
+import { BACKGROUND_WORDS, connectorFirst, createScreenGate, takesScreen } from './voice-background';
 import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type DemoStep } from './voice-teach';
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
@@ -169,6 +170,8 @@ export interface NavDeps {
   focus?: FocusHistory | null;
   /** Voice computer control v2 (voice-v2.ts), when its flag is on: runs the steps. */
   v2?: VoiceV2 | null;
+  /** How long since the person last typed or moved the pointer (Electron's powerMonitor), for the background lane. */
+  idleMs?: () => number;
   /** The OS (tests); process.platform by default. */
   platform?: NodeJS.Platform;
   /** The call's context store (voice-store.ts), with v2 on. */
@@ -1327,6 +1330,9 @@ export function createComputerNav(deps: NavDeps) {
     return { handled: true, ok: true, kind, line: fastLine(kind, action.args ?? {}, app) };
   }
 
+  // Phase 6: a background goal waiting for the person to be idle; a stop ends the wait.
+  let backgroundStop = false;
+
   /* ENG-5836 P3: the planner's view (the server's /voice/v2 `given`): the app's window read now, the
      windows on every desktop and where the person was. Values are the read's own (secure fields none). */
   async function planGiven(app: string): Promise<Record<string, unknown>> {
@@ -1356,8 +1362,24 @@ export function createComputerNav(deps: NavDeps) {
   /* ENG-5836 P3: the planner's actions, in order. Keys, pointer and element steps go through actBody on
      the table planGiven read (its checks, asks and dry run; v2 checks the world first); the rest through
      main's tools. Stops at the first that fails or asks. {results: [{id, status, error?}], ask?}. */
-  async function runActions(actions: RuntimeAction[], goal_id = ''): Promise<Record<string, unknown>> {
+  async function runActions(actions: RuntimeAction[], goal_id = '', { background = false, consented = false }: { background?: boolean; consented?: boolean } = {}): Promise<Record<string, unknown>> {
     const results: { id: string; status: string; error?: string }[] = [];
+    // Phase 6, the background lane: work that needs the screen waits until the person has been idle a
+    // moment; then it goes if they already allowed it ("when I'm done"), else it asks once.
+    if (background && actions.some((a) => takesScreen(a))) {
+      const idle = deps.idleMs;
+      if (!idle) return { results, ask: 'That needs your screen for a moment. Shall I take it now?' };
+      backgroundStop = false;
+      const until = deps.now() + BACKGROUND_WAIT_MS;
+      const gate = createScreenGate({ now: deps.now, ask: () => {} });
+      for (;;) {
+        gate.input(deps.now() - idle());
+        if (gate.tick() === 'asking') break;
+        if (backgroundStop || deps.now() >= until) return { results, waiting: true };
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      if (!consented) return { results, ask: 'That needs your screen for a moment. Shall I take it now?' };
+    }
     const tools = { bringToFront, goToWindow, windowStep, menuPath, tabTo, tabs, selectOption, desktop, focusBack, clipboard, observe, screen, look } as unknown as MainKindNav;
     for (const action of actions.slice(0, 12)) {
       deps.store?.write({ kind: 'action', by: 'executor', goal_id, action: { id: action.id, kind: action.kind, target: action.target ?? null } });
@@ -1551,12 +1573,14 @@ export function createComputerNav(deps: NavDeps) {
     };
   }
 
-  const stopActions = (): { ok: true } => { deps.v2?.kill('stop'); return { ok: true }; };
+  const stopActions = (): { ok: true } => { backgroundStop = true; deps.v2?.kill('stop'); return { ok: true }; };
+  // Phase 6: the background lane's routing, for the renderer's plan loop.
+  const backgroundRoute = (goal: string) => ({ background: BACKGROUND_WORDS.test(goal), connector: BACKGROUND_WORDS.test(goal) && connectorFirst(goal), consented: /\b(?:when I'?m done|when you can)\b/i.test(goal) });
   const v2On = (): boolean => Boolean(deps.v2);
   // Windows key names (ctrl for cmd) for v2's keys on a PC.
   const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
-  return { store, planGiven, runActions, v2On, fastStep, windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { store, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** What the call says after a fast step: what happened, in a few words. */
@@ -1571,6 +1595,9 @@ export function fastLine(kind: string, args: Record<string, unknown>, app: strin
 }
 
 const WINDOW_STEP_OPS = new Set(['move', 'resize', 'frame', 'tile', 'maximize', 'minimize', 'restore', 'close', 'raise']);
+
+/** How long a background goal waits for the person to be idle before it gives up (and says so). */
+export const BACKGROUND_WAIT_MS = 120_000;
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
 export function registerComputerNav(
@@ -1662,8 +1689,9 @@ export function registerComputerNav(
       if (!nav.v2On()) return { error: "That step wasn't one I can take." };
       const actions = (Array.isArray(given.actions) ? given.actions : []).filter((a): a is RuntimeAction => !!a && typeof a === 'object' && typeof (a as { kind?: unknown }).kind === 'string' && typeof (a as { id?: unknown }).id === 'string')
         .map((a) => ({ id: a.id.slice(0, 40), lane: 'fg' as const, kind: a.kind.slice(0, 40), ...(a.args && typeof a.args === 'object' ? { args: a.args } : {}), ...(a.target && typeof a.target === 'object' ? { target: a.target } : {}) }));
-      return nav.runActions(actions, typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '');
+      return nav.runActions(actions, typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '', { background: given.background === true, consented: given.consented === true });
     }
+    if (op === 'background_route') return nav.backgroundRoute(typeof given.goal === 'string' ? given.goal.slice(0, 2000) : '');
     if (op === 'store_write') {
       // The renderer writes only what the conversation and the planner own.
       const kind = typeof given.kind === 'string' ? given.kind : '';

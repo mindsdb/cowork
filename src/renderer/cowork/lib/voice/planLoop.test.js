@@ -43,6 +43,7 @@ describe('runPlan', () => {
   it('says each outcome in a line', () => {
     expect(planLine({ done: true }, 'type my email')).toMatch(/^Done: type my email/);
     expect(planLine({ stopped: true })).toMatch(/Stopped/);
+    expect(planLine({ waiting: true }, 'send the form')).toMatch(/"send the form" is waiting/);
     expect(planLine({ ask: 'Which email?' })).toMatch(/^Which email\?/);
     expect(planLine({ ask: { question: 'Which one?' } })).toMatch(/^Which one\?/);
     expect(planLine({ cannot: { reason: 'no such app' } })).toMatch(/no such app/);

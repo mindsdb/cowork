@@ -2107,6 +2107,8 @@ function setupIPC() {
     results: computerResults,
     focus: computerFocus,
     // ENG-5836: v2's runtime runs the call's steps, behind COWORK_VOICE_V2=1 (off by default).
+    // ENG-5836 Phase 6: how long the person has been idle (keys and pointer), for the background lane.
+    idleMs: () => powerMonitor.getSystemIdleTime() * 1000,
     // ENG-5836 P3: the call's context store, with v2 on; dev builds also keep it as JSONL beside the call logs.
     store: voiceV2Enabled(process.env) ? createVoiceStore({
       now: () => Date.now(),

@@ -147,6 +147,8 @@ export function itemLines(items) {
    person's words for the running task: the task changed (moved, stopped) and
    goes on, and nothing more is said. A question, chit-chat or nothing clear
    is the operator's own to answer, or to start a task for. */
+// Phase 6 (v2): what GPT-Live hears for background work Anton does with a connector.
+export const BACKGROUND_TO_ANTON = "This is background work Anton does with the person's connected apps, not on the screen: hand it to ask_anton now, and don't operate the computer for it.";
 const TAKEN_LINES = {
   append_to_objective: 'The running computer task already took that and goes on with it.',
   update_objective: 'The running computer task already took that change and goes on with it.',
@@ -511,8 +513,11 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         const text = [goal, ...Object.values(inputs || {})].filter(Boolean).join(' ');
         // P4: the speech presenter hands the loop's progress to the arbiter, never GPT-Live directly.
         const onEvent = (e) => { const item = speechItem(e, { goal, live: () => planning === mine && !mine.stopped }); if (item) tell(item.content, item); };
-        return runPlan({ goal: text, app: app || '', nav, plan, stopped: () => mine.stopped, log, onEvent })
-          .then((out) => (out?.fallback ? start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) }) : planLine(out, goal)))
+        // Phase 6: background work a connector can do goes to Anton's task path, never to the screen.
+        return Promise.resolve(nav('background_route', { goal: text })).catch(() => null)
+          .then((route) => (route?.connector ? BACKGROUND_TO_ANTON
+            : runPlan({ goal: text, app: app || '', nav, plan, stopped: () => mine.stopped, log, onEvent, background: route?.background ? route : null })
+              .then((out) => (out?.fallback ? start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) }) : planLine(out, goal)))))
           .finally(() => { if (planning === mine) planning = null; });
       }
       // Look, then act: `read_first` {app, what}, an app to read for what it then types.

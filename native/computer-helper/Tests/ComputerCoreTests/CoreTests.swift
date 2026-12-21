@@ -88,6 +88,9 @@ import Testing
         #expect(try Command.decode(["op": "click", "x": 1, "y": 2]) == .click(x: 1, y: 2, button: .left, count: 1))
         #expect(try Command.decode(["op": "press", "keys": ["Command", "opt", "q"]]) == .press(keys: ["cmd", "alt", "q"]))
         #expect(try Command.decode(["op": "el_type", "n": 3, "text": "hi"]) == .elType(n: 3, text: "hi"))
+        #expect(try Command.decode(["op": "el_set", "n": 4, "text": "Lighthouse"]) == .elSet(n: 4, text: "Lighthouse"))
+        #expect(EventPlanner.plan(.elSet(n: 4, text: "x")).isEmpty)
+        #expect(!FrontRule.needsFront([.elSet(n: 4, text: "x")]))
         #expect(try Command.decode(["op": "wait", "ms": 300]) == .wait(ms: 300))
     }
 

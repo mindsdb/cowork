@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HANDOVER_MS, QUICK_SETTLE_MS, SCAN_LINE, createComputerTasks, desktopAsk, desktopLine, isGoBack, isOwnApp, itemLines, outcomeOf, readFirstOf, taskResult } from './computerTasks';
+import { BACKGROUND_TO_ANTON, HANDOVER_MS, QUICK_SETTLE_MS, SCAN_LINE, createComputerTasks, desktopAsk, desktopLine, isGoBack, isOwnApp, itemLines, outcomeOf, readFirstOf, taskResult } from './computerTasks';
 
 // The helper's table as main observes it: one "Meet" button.
 const OBS = {
@@ -42,6 +42,17 @@ describe('createComputerTasks', () => {
     release({ actions: [{ id: 'a1', kind: 'key.press' }] });
     expect(words(await going)).toBe('Stopped, as they asked.');
     expect(nav).toHaveBeenCalledWith('stop_actions', {});
+  });
+
+  // ENG-5836 Phase 6: background work a connector can do goes to Anton, never to the screen.
+  it('with v2 on, a background goal for a connector is handed to ask_anton; one that needs the screen plans as background', async () => {
+    const nav = vi.fn(async (op, a) => (op === 'background_route' ? { background: true, connector: /inbox/.test(a.goal), consented: false } : op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [], waiting: true } : { ok: true }));
+    const plan = vi.fn(async () => ({ actions: [{ id: 'a1', kind: 'element.press', target: { element_id: 3 } }] }));
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan });
+    expect(words(await tasks.operate({ goal: 'summarize my inbox in the background' }))).toBe(BACKGROUND_TO_ANTON);
+    expect(plan).not.toHaveBeenCalled();
+    expect(words(await tasks.operate({ goal: 'in the background, send the form', app: 'Google Chrome' }))).toMatch(/is waiting/);
+    expect(nav).toHaveBeenCalledWith('run_actions', expect.objectContaining({ background: true, consented: false }));
   });
 
   // ENG-5836 P2: main's fast path, with v2 on.

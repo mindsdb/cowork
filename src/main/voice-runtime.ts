@@ -16,6 +16,8 @@
  *
  * Nothing here knows the helper: an `executor` turns an action into a run the tick steps.
  */
+import { takesScreen } from './voice-background';
+
 
 export type Lane = 'fg' | 'bg' | 'present';
 export const LANES: readonly Lane[] = ['fg', 'bg', 'present'];
@@ -99,6 +101,8 @@ interface LaneState { current: Run | null; pending: Run[] }
 const TERMINAL: ReadonlySet<Phase> = new Set(['done', 'failed', 'stopped', 'obsolete']);
 // What a reader drops when it's from an older epoch and wasn't read yet: what would be stale to act on or say.
 const EPOCH_DROPPED: ReadonlySet<EventType> = new Set(['say', 'started', 'needs_confirm', 'widget_update']);
+/** Why the bg lane refused an action. */
+export const BG_REFUSED = 'background work never takes the screen';
 /** A v1 "stop" lands about a second later (the overnight live measure). */
 const V1_STOP_MS = 1_000;
 
@@ -159,6 +163,9 @@ export function createRuntime(deps: RuntimeDeps) {
     }
     if (op.op !== 'append') epoch += 1;
     for (const r of actions) r.epoch = epoch;
+    // ENG-5836 Phase 6: the bg lane never takes the focus, the pointer or the keyboard, whatever planned it.
+    for (const r of actions) if (r.action.lane === 'bg' && takesScreen(r.action)) finish(r, 'failed', { error: BG_REFUSED });
+    actions.splice(0, actions.length, ...actions.filter((r) => !TERMINAL.has(r.phase)));
     const targets: Lane[] = op.op === 'kill' ? [...LANES] : [op.lane ?? actions[0]?.action.lane ?? 'fg'];
     for (const lane of targets) {
       const l = laneOf(lane);

@@ -126,6 +126,8 @@ export function helperCommands(action: RuntimeAction, { n = num(action.target?.e
     // Replaces what the field holds: focus, select all, then type (or delete, to clear).
     case 'element.type': case 'element.set': {
       const text = typeof a.text === 'string' ? a.text : null;
+      // The bg lane's set (contract v1.11): by Accessibility alone, never the focus or keys.
+      if (action.kind === 'element.set' && a.background === true) return n !== null && text ? [{ op: 'el_set', n, text }] : null;
       return n !== null && text ? [{ op: 'el_focus', n }, { op: 'press', keys: keys(['cmd', 'a']) }, { op: 'el_type', n, text }] : null;
     }
     case 'element.clear': return n !== null ? [{ op: 'el_focus', n }, { op: 'press', keys: keys(['cmd', 'a']) }, { op: 'press', keys: ['delete'] }] : null;

@@ -151,7 +151,7 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
             case Command.Open o:
                 Opener.Open(o.Target, poster);
                 return Via("open");
-            case Command.ElPress or Command.ElFocus or Command.ElType:
+            case Command.ElPress or Command.ElFocus or Command.ElType or Command.ElSet:
                 if (cmd is Command.ElType) RequireWidgetUnfocused();
                 return Element(cmd, tableId, forbidden);
             case Command.Type t:
@@ -248,7 +248,7 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
 
     Dictionary<string, object?> Element(Command cmd, string? tableId, List<double[]> forbidden)
     {
-        var n = cmd switch { Command.ElPress p => p.N, Command.ElFocus f => f.N, Command.ElType t => t.N, _ => 0 };
+        var n = cmd switch { Command.ElPress p => p.N, Command.ElFocus f => f.N, Command.ElType t => t.N, Command.ElSet v => v.N, _ => 0 };
         var store = Tables();
         if (tableId is null || store.Lookup(tableId, n) is not { } entry)
             throw new Failure("element_missing", $"No element #{n} in that table; observe again.");
@@ -284,6 +284,11 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
                 if (Uia.Focus(el)) return Via("ax-focus");
                 ClickCenter();
                 return Via("hid-events");
+            case Command.ElSet v:
+                // The background lane: the value by UI Automation, or nothing. Never the focus, the pointer or keys.
+                if (!now.Enabled) throw new Failure("element_disabled", "That element is disabled.");
+                if (!Uia.CanSetValue(el) || !Uia.SetValue(el, v.Text)) throw new Failure("not_settable", "That field can't be set without using the screen.");
+                return Via("ax-set", new Dictionary<string, object?> { ["value"] = ElementNaming.Capped(Uia.CurrentText(el) ?? v.Text) });
             case Command.ElType t:
             {
                 if (!now.Enabled) throw new Failure("element_disabled", "That element is disabled.");

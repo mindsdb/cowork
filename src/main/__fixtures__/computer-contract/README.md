@@ -260,6 +260,9 @@ Where the person's attention is while they speak, for the voice call (never over
 - `pointer`, `space` (CGSGetActiveSpace's id), `clipboard_count` (NSPasteboard's change count: never the contents), `ms`.
 - A PC's helper answers `bad_command`, and main uses `windows` instead (front app, pointer).
 
+### Act command `el_set` (contract v1.11; ENG-5836, the background lane)
+`{"op": "el_set", "n": 3, "text": "Lighthouse"}` sets an element's value by Accessibility (Mac: kAXValueAttribute) or UI Automation (PC: ValuePattern) alone. It never focuses, clicks or sends keys, and never brings the table's app to the front: a batch of only `el_set` skips the front check. It fails with `not_settable` rather than falling back to the screen, and `element_disabled` for a disabled control. The answer has `via: "ax-set"` and the value read back. Main sends it only for the v2 background lane (`element.set` with `background: true`). A helper before v1.11 answers `bad_command`.
+
 ### Helper requests `window` and `menu` (contract v1.10; ENG-5836)
 A window's own steps and a menu item, for the voice call (never over HTTP). A Mac takes `id` from `everywhere`; a PC (no desktops) lists each window's handle as `id` in `windows` and takes that: SetWindowPos inside the monitor's work area, WindowPattern (else ShowWindow) to minimise, maximise and restore, WindowPattern's Close (else WM_CLOSE), and UI Automation's MenuBar → MenuItem by path. A helper before v1.10 answers `bad_command`, and main says it can't do that yet. On the act queue: never in the middle of an act. Cowork's own windows are refused (`own_window`): the desktop moves its widget windows itself.
 ```

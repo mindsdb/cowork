@@ -1153,6 +1153,28 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect((ops as unknown as { windowStep: ReturnType<typeof vi.fn> }).windowStep).toHaveBeenCalledWith(expect.objectContaining({ id: 4242, op: 'tile', side: 'left' }));
   });
 
+  it('Phase 6: background work that needs the screen waits for the person to be idle, then asks (or goes, if allowed)', async () => {
+    let idle = 0;
+    const { nav, ops } = setup(1, { idleMs: () => idle });
+    expect(nav.backgroundRoute('summarize my inbox in the background')).toEqual({ background: true, connector: true, consented: false });
+    expect(nav.backgroundRoute('open the invoice email when you can')).toMatchObject({ background: true, connector: false, consented: true });
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal' } } as never);
+    await nav.planGiven('Terminal');
+    idle = 5000;
+    const press = [{ id: 'p1', lane: 'fg' as const, kind: 'key.press', args: { combo: 'return' } }];
+    expect(await nav.runActions(press, 'g', { background: true })).toEqual({ results: [], ask: 'That needs your screen for a moment. Shall I take it now?' });
+    expect(ops.act).not.toHaveBeenCalled();
+    expect(await nav.runActions(press, 'g', { background: true, consented: true })).toMatchObject({ results: [{ id: 'p1', status: 'done' }] });
+    // A field set by Accessibility alone never waits: it doesn't take the screen.
+    idle = 0;
+    const set = await nav.runActions([{ id: 's1', lane: 'fg', kind: 'element.set', target: { element_id: 1 }, args: { text: 'Lighthouse', background: true } }], 'g', { background: true });
+    expect(set).not.toHaveProperty('waiting');
+    // Busy the whole time, then stopped: it gives up untouched.
+    const busy = nav.runActions(press, 'g', { background: true, consented: true });
+    nav.stopActions();
+    expect(await busy).toEqual({ results: [], waiting: true });
+  });
+
   it('presses a menu item by its path, in the app brought to the front', async () => {
     const { nav, ops } = setup();
     const menu = vi.fn(async (input: { path: string[] }) => (input.path[0] === 'Format' ? { ok: true, path: input.path } : { ok: false, error: 'element_missing' }));
