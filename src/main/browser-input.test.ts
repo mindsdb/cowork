@@ -520,6 +520,14 @@ describe('runStep', () => {
     expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(false);
   });
 
+  it('refuses to click an element already in view that something covers, as a panel over Kayak\'s filters', async () => {
+    const { dbg, stepHost } = host({ locate: vi.fn(async () => located({ covered: true })) });
+    await expect(runStep(stepHost, step({ action: 'click', element: 92 }))).rejects.toMatchObject({
+      code: 'stale_element', message: 'element 92 is covered by another element; close what covers it first',
+    });
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(false);
+  });
+
   it('neither waits nor checks covering for an element already in view', async () => {
     const { page, stepHost } = host({ locate: vi.fn(async () => located({ covered: true })) });
     await runStep(stepHost, step({ action: 'hover', element: 4 }));

@@ -727,6 +727,8 @@ async function elementPoint(
   if (scrolled) located = await afterScroll(host, id, refuseCovered);
   if (!located.found) throw stale(id, 'is no longer on the page');
   if (!located.shown) throw stale(id, 'is not visible');
+  // In view from the start, a covered element would take the click on whatever lies over it.
+  if (refuseCovered && located.covered) throw stale(id, 'is covered by another element; close what covers it first');
   const { viewport } = located;
   const box = located.part ?? located.box;
   const left = Math.max(box.x, 0);
