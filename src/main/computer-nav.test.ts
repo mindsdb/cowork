@@ -461,6 +461,18 @@ describe('registerComputerNav', () => {
     expect(n.stopActions).toHaveBeenCalled();
   });
 
+  it("serves the voice feed from the call's store, and nothing without one", async () => {
+    const { call, mainFrame, nav } = setup();
+    expect(await call(mainFrame, 'feed', {})).toEqual({ groups: [], cards: [] });
+    const { createVoiceStore } = await import('./voice-store');
+    const store = createVoiceStore({ now: () => Date.now() });
+    store.write({ kind: 'goal', by: 'conversation', goal_id: 'g1', text: 'fill the form' });
+    store.write({ kind: 'result', by: 'executor', goal_id: 'g1', result: { status: 'done' } });
+    Object.assign(nav, { store });
+    expect(await call(mainFrame, 'feed', {})).toMatchObject({ groups: [{ project: 'Unsorted', cards: [{ id: 'card-g1', folded: false }] }], cards: [{ status: 'done', text: 'fill the form' }] });
+    expect(await call(mainFrame, 'store_recent', { n: 1 })).toMatchObject({ events: [{ kind: 'result' }] });
+  });
+
   it('hands a dev text row to the text log', async () => {
     const { call, mainFrame, nav } = setup();
     await call(mainFrame, 'voice_text', { row: { event: 'heard', text: 'hi' } });

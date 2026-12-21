@@ -42,7 +42,8 @@ import { fastCommand } from './voice-grammar';
 import { helperCommands } from './voice-executor';
 import { mainKind, type MainKindNav } from './voice-main-kinds';
 import type { RuntimeAction } from './voice-runtime';
-import type { VoiceStore } from './voice-store';
+import { STORE_MOST, type VoiceStore } from './voice-store';
+import { cardsFromStore, createCanvasModel } from './voice-canvas';
 import { desktopLabel, desktopTarget, desktopsSummary, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
@@ -1627,6 +1628,14 @@ export function registerComputerNav(
       const by = given.by === 'conversation' || given.by === 'planner' ? given.by : null;
       if (!by || !nav.store) return { ok: false };
       return { ok: Boolean(nav.store.write({ kind: kind as never, by, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.goal_id === 'string' ? { goal_id: given.goal_id.slice(0, 80) } : {}), ...(given.plan && typeof given.plan === 'object' ? { plan: given.plan } : {}) })) };
+    }
+    // ENG-5836 P4: the voice feed, one card per goal of the call (the store's), grouped as the canvas groups them.
+    if (op === 'feed') {
+      const model = createCanvasModel({ x: 0, y: 0, width: 1, height: 1 });
+      const now = Date.now();
+      const cards = cardsFromStore(nav.store?.recent(STORE_MOST) ?? []);
+      for (const card of cards) model.apply({ op: 'card', card }, { typing: false, now });
+      return { groups: model.feed({ typing: false, now }), cards };
     }
     if (op === 'store_recent') return { events: nav.store?.recent(typeof given.n === 'number' ? Math.min(200, Math.max(1, given.n)) : 50) ?? [] };
     if (op === 'fast_step') return nav.fastStep(typeof given.text === 'string' ? given.text.slice(0, 200) : '');
