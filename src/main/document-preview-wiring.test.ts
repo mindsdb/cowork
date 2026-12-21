@@ -138,7 +138,7 @@ describe('the main window wiring in app.ts', () => {
   it('attaches every other window app.ts creates to the frame access as it creates it', () => {
     const outside = source.slice(0, start) + source.slice(end);
     const created = outside.match(/new BrowserWindow\(/g) ?? [];
-    const attached = outside.match(/shellWindow\(new BrowserWindow\(options\)\)/g) ?? [];
+    const attached = outside.match(/(?:widgetShellWindow|shellWindow)\(new BrowserWindow\(options\)\)/g) ?? [];
     expect(created.length).toBeGreaterThan(0);
     expect(attached).toHaveLength(created.length);
   });

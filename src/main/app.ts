@@ -236,6 +236,13 @@ function shellWindow(win: BrowserWindow): BrowserWindow {
   serverFrameAccess.attachShellWindow(win.webContents);
   return win;
 }
+/* A widget window: its top frame gets the token, so it never leaves the app's
+   page for another one or opens a window. */
+function widgetShellWindow(win: BrowserWindow): BrowserWindow {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  return shellWindow(win);
+}
 let computerHelperFile: string | null | undefined;
 function computerHelperBinary(): string | null {
   if (computerHelperFile === undefined) {
@@ -811,7 +818,7 @@ function createWindow() {
   // so it can't leak elsewhere. The window proof goes only on this window's
   // own top-level fetches, the same way.
   mainWindow.webContents.session.webRequest.onBeforeSendHeaders(
-    { urls: ['http://127.0.0.1/*', 'http://localhost/*', 'http://*.localhost/*'] },
+    { urls: ['http://127.0.0.1/*', 'http://localhost/*', 'http://*.localhost/*', 'http://0.0.0.0/*', 'http://[::ffff:7f00:1]/*'] },
     // Only a window's top-level frame gets the token everywhere; an artifact
     // frame gets it on its own artifact's routes, and any other frame's
     // request is cancelled (server-token-listener.ts, server-frame-access.ts).
@@ -2067,7 +2074,7 @@ function setupIPC() {
   // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
   // ENG-5836 Phase 7: the call's floating widgets, with v2 on.
   const widgetCanvas = voiceV2Enabled(process.env) ? createWidgetCanvas({
-    create: (options) => shellWindow(new BrowserWindow(options)),
+    create: (options) => widgetShellWindow(new BrowserWindow(options)),
     webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
     load: (win, card) => loadArtifactWidget(win, card),
     workArea: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,

@@ -184,12 +184,11 @@ requests:
     authorized: false
     proved: false
     keepsForged: true
-  - name: a request with no frame and no WebContents, which the main process makes itself
-    url: http://127.0.0.1:26866/api/v1/conversations
+  - name: a request with no frame and no WebContents, as a service or shared worker sends
+    url: http://127.0.0.1:26866/api/v1/health
     frame: none
     webContents: none
-    authorized: false
-    proved: false
+    canceled: true
   - name: a fetch from the top-level frame of a widget window
     url: http://127.0.0.1:26866/api/v1/computer/status
     frame: main
@@ -264,5 +263,26 @@ requests:
   - name: the registered artifact frame reading its own draft at localhost, which goes without the token
     url: http://localhost:26866/api/v1/artifacts/drafts/local/a1/index.html
     frame: artifact
+    authorized: false
+    proved: false
+  - name: a subframe call to localhost with a trailing dot at the server's port
+    url: http://localhost.:26866/api/v1/health
+    frame: subframe
+    canceled: true
+  - name: the registered artifact frame calling a .localhost name with a trailing dot at the server's port
+    url: http://a.localhost.:26866/api/v1/health
+    frame: artifact
+    canceled: true
+  - name: a subframe call to 0.0.0.0 at the server's port
+    url: http://0.0.0.0:26866/api/v1/health
+    frame: subframe
+    canceled: true
+  - name: a subframe call to the IPv4-mapped loopback address at the server's port
+    url: http://[::ffff:7f00:1]:26866/api/v1/health
+    frame: subframe
+    canceled: true
+  - name: a main-window call to 0.0.0.0 at the server's port, which goes without the token
+    url: http://0.0.0.0:26866/api/v1/health
+    frame: main
     authorized: false
     proved: false

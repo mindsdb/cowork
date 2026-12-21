@@ -66,15 +66,17 @@ export async function artifactFrameName(url) {
  */
 export function useArtifactFrameName(url) {
   const entry = cached(url);
+  const ready = !entry || entry.done;
   const [, rerender] = useState(0);
   useEffect(() => {
-    if (!entry || entry.done) return undefined;
+    // The name may come back between this render and the effect: the
+    // promise's callback still runs after it, so the frame mounts.
+    if (ready) return undefined;
     let live = true;
     entry.promise.then(() => { if (live) rerender((n) => n + 1); });
     return () => { live = false; };
-  }, [entry]);
-  if (!entry) return { ready: true, name: undefined };
-  return { ready: entry.done, name: entry.name };
+  }, [entry, ready]);
+  return { ready, name: entry?.name };
 }
 
 /** Forgets every name (for tests). */

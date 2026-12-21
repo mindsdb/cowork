@@ -15,10 +15,10 @@ import type { GuardedFrame } from './document-preview-guard';
  *   the artifact's code, which must not reach the rest of the server.
  * - A frame inside the project HTML preview frame may read the project
  *   preview-asset route, as before.
- * - Any other frame's request to the server is cancelled, so it reaches no
- *   route, the ones open without the token included.
- * - A request with neither a frame nor a WebContents comes from the main
- *   process itself. It goes out as it is, without the token.
+ * - Any other request to the server is cancelled, so it reaches no route, the
+ *   ones open without the token included. That takes in a request with no
+ *   frame: a service worker or shared worker sends one, and the main process
+ *   calls the server outside the session.
  *
  * Registration: before it mounts an artifact frame, a shell window's
  * top-level frame asks for a frame name for the artifact's URL. The name is
@@ -51,9 +51,7 @@ export type FrameAccess =
   /* An artifact frame, or the project HTML preview: the token on the routes
      `allows` accepts, and every other request cancelled. */
   | { readonly kind: 'scoped'; allows(method: string, url: URL): boolean }
-  /* The main process's own request: no token, not cancelled. */
-  | { readonly kind: 'none' }
-  /* Any other frame: cancelled. */
+  /* Any other request: cancelled. */
   | { readonly kind: 'refused' };
 
 export interface ServerFrameAccess {
@@ -77,7 +75,6 @@ export interface ServerFrameAccessDeps {
 
 const REFUSED: FrameAccess = { kind: 'refused' };
 const SHELL: FrameAccess = { kind: 'shell' };
-const NONE: FrameAccess = { kind: 'none' };
 
 const READS = new Set(['GET', 'HEAD']);
 
@@ -190,7 +187,7 @@ export function createServerFrameAccess(deps: ServerFrameAccessDeps): ServerFram
   };
 
   const accessFor: ServerFrameAccess['accessFor'] = (frame, webContentsId) => {
-    if (!frame) return webContentsId === undefined ? NONE : REFUSED;
+    if (!frame) return REFUSED;
     try {
       if (frame.parent === null) {
         return webContentsId !== undefined && shellWindows.has(webContentsId) ? SHELL : REFUSED;

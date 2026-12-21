@@ -14,15 +14,15 @@ import type { FrameAccess, ServerFrameAccess } from './server-frame-access';
  *
  * The local server here means 127.0.0.1 at the server's port, or an /api/
  * path on Vite's port when the renderer is served from Vite. A request to
- * `localhost` or a `*.localhost` name at the server's port gets neither
+ * another loopback name at the server's port (isServerAlias) gets neither
  * header, and one from any frame the shell doesn't own is cancelled, as is
  * one from an artifact frame outside its own routes.
  *
  * The bearer goes on every request to the local server from a shell window's
  * top-level frame, and on a request an artifact frame or the project HTML
  * preview frame makes within its own routes (server-frame-access.ts). Every
- * other request from a frame to the local server is cancelled, and a request
- * with no frame and no WebContents goes without the bearer. The proof goes
+ * other request to the local server is cancelled, a request with no frame
+ * included: a service or shared worker's has none. The proof goes
  * only on a fetch or XMLHttpRequest (Electron's `xhr` resource type) from the
  * main window's own top-level frame, and the listener removes any proof
  * header every other request to the local server carries. A frame inside the window, an image, a
@@ -112,11 +112,15 @@ function isServerAddress(url: URL, serverPort: number): boolean {
   return url.hostname === '127.0.0.1' && url.port === String(serverPort);
 }
 
-/* Whether the URL names the server's port on a `localhost` name. Chromium
-   resolves `localhost` and every `*.localhost` name to loopback, so a frame
-   can reach the server's routes that need no token there. */
+/* Whether the URL names the server's port by another loopback name, where a
+   frame could reach the server's routes that need no token. Chromium resolves
+   `localhost` and every `*.localhost` name to loopback, with or without a
+   trailing dot, and connects 0.0.0.0 and the IPv4-mapped 127.0.0.1 there
+   too. app.ts's filter must name each of these hosts. */
 function isServerAlias(url: URL, serverPort: number): boolean {
-  return (url.hostname === 'localhost' || url.hostname.endsWith('.localhost')) && url.port === String(serverPort);
+  if (url.port !== String(serverPort)) return false;
+  const host = url.hostname.replace(/\.$/, '');
+  return host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0' || host === '[::ffff:7f00:1]';
 }
 
 export type RequestGate = ServerTokenListenerDeps['gate'];
@@ -201,7 +205,6 @@ export function gatesInOrder(first: RequestGate, second: RequestGate): RequestGa
 function decide(access: FrameAccess, method: string, url: URL): { send: boolean; token: boolean } {
   switch (access.kind) {
     case 'shell': return { send: true, token: true };
-    case 'none': return { send: true, token: false };
     case 'scoped': {
       const allowed = access.allows(method, url);
       return { send: allowed, token: allowed };

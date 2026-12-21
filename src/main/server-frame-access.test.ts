@@ -76,9 +76,9 @@ describe('what a frame may do', () => {
     expect(access.accessFor(create(sub), MAIN_ID).kind).toBe('refused');
   });
 
-  it('lets a request with neither a frame nor contents through, and refuses one from contents with no frame', () => {
+  it('refuses a request with no frame, as a service or shared worker sends', () => {
     const { access } = setup();
-    expect(access.accessFor(null, undefined).kind).toBe('none');
+    expect(access.accessFor(null, undefined).kind).toBe('refused');
     expect(access.accessFor(undefined, MAIN_ID).kind).toBe('refused');
   });
 
