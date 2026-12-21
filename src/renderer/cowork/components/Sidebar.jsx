@@ -384,7 +384,13 @@ export default function Sidebar({
   activeRoute,
   activeTaskId,
   activeWorkspace = 'cowork',
+  // The switch's value, which adds Compare to the two workspaces.
+  workspaceSwitchValue = activeWorkspace,
   showWorkspaceSwitch = false,
+  // Code only offers the desktop app (the web build).
+  codeOffersDesktop = false,
+  // Whether the switch offers Code at all.
+  showCodeInSwitch = true,
   activeCodeRoute = null,
   codingSessions = [],
   activeCodingSessionId = null,
@@ -819,8 +825,15 @@ export default function Sidebar({
             </button>
           </Tooltip>
         )}
-        {!host.isWeb && showWorkspaceSwitch && (
-          <WorkspaceModeSwitch value={activeWorkspace} onChange={onWorkspaceChange} />
+        {/* The mobile app has its own tabs, and no Code. */}
+        {showWorkspaceSwitch && !host.isMobileShell && (
+          <WorkspaceModeSwitch
+            value={workspaceSwitchValue}
+            onChange={onWorkspaceChange}
+            withCompare={showCompare}
+            codeOffersDesktop={codeOffersDesktop}
+            withCode={showCodeInSwitch}
+          />
         )}
       </div>
       {brand && (

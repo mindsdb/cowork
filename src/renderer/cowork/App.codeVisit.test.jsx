@@ -81,7 +81,8 @@ describe('counting Code visits', () => {
     render(<App />);
 
     await screen.findByRole('button', { name: /New task/ });
-    expect(screen.queryByRole('group', { name: 'Workspace' })).toBeNull();
+    // The switch may still offer Compare, but not Code.
+    expect(screen.queryByRole('button', { name: 'Code' })).toBeNull();
     expect(spies.trackCodeViewOpened).not.toHaveBeenCalled();
   });
 });

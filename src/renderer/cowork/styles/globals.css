@@ -2673,8 +2673,6 @@ body[data-theme="dark"] .backend-status-control.is-busy .status-text__live {
   color: var(--ink);
 }
 
-/* The new-task screens' Cowork | Compare | Code switch (ENG-4923). */
-.code-start-mode-row { display: flex; justify-content: flex-end; margin-top: -4px; }
 /* Switching mode fades the new view in rather than cutting to it. Opacity
    only: a transform here would trap the views' fixed-position overlays. */
 @keyframes mode-enter { from { opacity: 0; } to { opacity: 1; } }

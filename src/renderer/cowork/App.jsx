@@ -47,7 +47,6 @@ import { useHomeGallery } from './components/gallery/useHomeGallery';
 import { homeGalleryInputs, homeGalleryProps } from './components/gallery/homeGalleryWiring';
 import { siteLinkWaiting } from './lib/consoleHandoff';
 import GalleryStarters from './components/gallery/GalleryStarters';
-import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
 import DesktopOfferModal from './components/DesktopOfferModal';
 import { desktopOfferAvailable } from './lib/desktopOffer';
 import { galleryOffered, releasesUseCase } from './components/gallery/galleryRules';
@@ -8170,10 +8169,8 @@ function AppCore() {
     } : null,
   };
 
-  // The Cowork | Compare | Code switch (ENG-4923), drawn by each new-task
-  // screen under its box, opposite its project picker. Shown with the sidebar
-  // open too (ENG-5106): Compare Models lives here, not in the sidebar's
-  // Agent Context group. On the web, Code only offers the desktop app.
+  // The Cowork | Compare | Code switch, in the sidebar's top row. On the web,
+  // Code only offers the desktop app.
   const codeSwitchable = !host.isWeb && codeModeEnabled;
   const codeOffered = !codeSwitchable && desktopOfferAvailable();
   const switchToMode = (next) => {
@@ -8210,14 +8207,20 @@ function AppCore() {
       return false;
     }
   };
-  const modeSwitch = !isMobile && (codeSwitchable || codeOffered || showCompare) ? (
-    <WorkspaceModeSwitch
-      withCompare={showCompare}
-      codeOffersDesktop={codeOffered}
-      value={effectiveWorkspaceMode === 'code' ? 'code' : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork'}
-      onChange={switchToMode}
-    />
-  ) : null;
+  // The switch's value: Compare is New task with two models, or a comparison.
+  const workspaceSwitchValue = effectiveWorkspaceMode === 'code'
+    ? 'code'
+    : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork';
+  const showWorkspaceSwitch = !isMobile && (codeSwitchable || codeOffered || showCompare);
+  // From the sidebar's switch, Cowork and Code keep you where you were in
+  // each; Compare, and leaving it, go through New task.
+  const changeWorkspaceFromSwitch = (next) => {
+    if (next === 'compare' || workspaceSwitchValue === 'compare' || (next === 'code' && codeOffered)) {
+      switchToMode(next);
+      return;
+    }
+    changeWorkspace(next);
+  };
 
   // Desktop sidebar-footer button. Each Appearance switch gates only its own
   // control: both on opens Display settings, one on flips just that one.
@@ -8315,8 +8318,11 @@ function AppCore() {
             ? null
             : (route === 'task' ? null : (route === 'schedule-detail' ? 'scheduled' : route))}
           activeWorkspace={effectiveWorkspaceMode}
-          showWorkspaceSwitch={codeModeEnabled}
-          onWorkspaceChange={changeWorkspace}
+          workspaceSwitchValue={workspaceSwitchValue}
+          showWorkspaceSwitch={showWorkspaceSwitch}
+          codeOffersDesktop={codeOffered}
+          showCodeInSwitch={codeSwitchable || codeOffered}
+          onWorkspaceChange={changeWorkspaceFromSwitch}
           activeCodeRoute={effectiveWorkspaceMode === 'code'
             ? codeManagementRoute
             : null}
@@ -8467,7 +8473,6 @@ function AppCore() {
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
             firstRun={firstRun}
-            modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
             showDots={showDots}
@@ -8961,7 +8966,6 @@ function AppCore() {
               sessions={codingSessions}
               selectedId={activeCodingSessionId}
               newTask={codeNewTask}
-              modeSwitch={modeSwitch}
               projectsOpen={codeProjectsOpen}
               tasksOpen={codeTasksOpen}
               tasksProjectId={codeTasksProjectId}

@@ -348,10 +348,8 @@ const siteExampleOf = (handoff) => (host.isWeb && !PLATFORM_UI
 export default function HomeView({
   greeting, onComposeTask,
   activeTasks, finishedTasks = [], onSelectTask, onClearActive,
-  // The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923).
-  modeSwitch = null,
   // A new person's first visit, before their first task (ENG-5349): the box
-  // drops the project picker and the mode switch beneath it.
+  // drops the project picker beneath it.
   firstRun = false,
   onSend, project, onProjectChange, model, onModelChange, effort, onEffortChange, projects, models, modelMeta,
   attachments, connectors, onAttachFiles, onRemoveAttachment,
@@ -1325,7 +1323,6 @@ export default function HomeView({
               hideMeta={firstRun}
               hideProjectPicker={isMobile}
               focusRequest={composerFocusRequest}
-              metaEnd={modeSwitch}
               modelControl={comparison.pickers}
               onSend={sendTracked}
               placeholder={boxStart ? boxStart.placeholder : taskMode ? taskMode.placeholder : undefined}

@@ -59,10 +59,7 @@ export function NewTaskPanel({
   onCreate,
   onConnectMindsHub,
   catalog,
-  modeSwitch = null,
 }: {
-  /** The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923). */
-  modeSwitch?: React.ReactNode;
   suspended?: boolean;
   busy: boolean;
   error: string;
@@ -469,7 +466,6 @@ export function NewTaskPanel({
             </Button>
           </div>
         </section>
-        {modeSwitch && <div className="code-start-mode-row">{modeSwitch}</div>}
         {selectedProject && draft.repositorySetup && (
           <div className="code-repository-summary">
             <span>{Ico.code(12)}</span>

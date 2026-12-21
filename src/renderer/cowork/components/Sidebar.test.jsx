@@ -94,6 +94,16 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(onWorkspaceChange).toHaveBeenCalledWith('cowork');
   });
 
+  it('offers Compare between the two workspaces, on the web too', () => {
+    hostMock.isWeb = true;
+    const onWorkspaceChange = vi.fn();
+    render(<Sidebar {...baseProps} showCompare workspaceSwitchValue="compare" onWorkspaceChange={onWorkspaceChange} />);
+    const compare = screen.getByRole('button', { name: 'Compare Models' });
+    expect(compare).toHaveAttribute('aria-pressed', 'true');
+    screen.getByRole('button', { name: 'Cowork' }).click();
+    expect(onWorkspaceChange).toHaveBeenCalledWith('cowork');
+  });
+
   it('gives Code first-class Projects and Connectors destinations without leaking Cowork navigation', () => {
     hostMock.isWeb = false;
     const onOpenCodingProjects = vi.fn();
@@ -973,7 +983,8 @@ describe('Sidebar — task row titles', () => {
    option of the switch under the new-task box. */
 describe('Sidebar — the Memory & Skills group', () => {
   it('starts closed, and opens and closes from its heading', () => {
-    render(<Sidebar {...baseProps} showCompare />);
+    // Without the top row's switch, which offers Compare too.
+    render(<Sidebar {...baseProps} showWorkspaceSwitch={false} showCompare />);
     const heading = screen.getByRole('button', { name: 'Memory & Skills' });
     expect(heading).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: 'Memories' })).toBeNull();
