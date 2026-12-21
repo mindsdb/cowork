@@ -1342,7 +1342,8 @@ export function createComputerNav(deps: NavDeps) {
   }
 
   // Phase 6: a background goal waiting for the person to be idle; a stop ends the wait.
-  let backgroundStop = false;
+  // A spoken stop's count: a runActions under way ends at its next action when it changes (every lane).
+  let stops = 0;
 
   /* ENG-5836 P3: the planner's view (the server's /voice/v2 `given`): the app's window read now, the
      windows on every desktop and where the person was. Values are the read's own (secure fields none). */
@@ -1375,24 +1376,26 @@ export function createComputerNav(deps: NavDeps) {
      main's tools. Stops at the first that fails or asks. {results: [{id, status, error?}], ask?}. */
   async function runActions(actions: RuntimeAction[], goal_id = '', { background = false, consented = false }: { background?: boolean; consented?: boolean } = {}): Promise<Record<string, unknown>> {
     const results: { id: string; status: string; error?: string }[] = [];
+    const began = stops;
     // Phase 6, the background lane: work that needs the screen waits until the person has been idle a
     // moment; then it goes if they already allowed it ("when I'm done"), else it asks once.
     if (background && actions.some((a) => takesScreen(a))) {
       const idle = deps.idleMs;
       if (!idle) return { results, ask: 'That needs your screen for a moment. Shall I take it now?' };
-      backgroundStop = false;
       const until = deps.now() + BACKGROUND_WAIT_MS;
       const gate = createScreenGate({ now: deps.now, ask: () => {} });
       for (;;) {
         gate.input(deps.now() - idle());
         if (gate.tick() === 'asking') break;
-        if (backgroundStop || deps.now() >= until) return { results, waiting: true };
+        if (stops !== began || deps.now() >= until) return { results, waiting: true };
         await new Promise((r) => setTimeout(r, 500));
       }
       if (!consented) return { results, ask: 'That needs your screen for a moment. Shall I take it now?' };
     }
     const tools = { bringToFront, goToWindow, windowStep, menuPath, tabTo, tabs, selectOption, desktop, focusBack, clipboard, observe, screen, look } as unknown as MainKindNav;
     for (const action of actions.slice(0, 12)) {
+      // The person said stop since this began: nothing more of it runs.
+      if (stops !== began) return { results, stopped: true };
       deps.store?.write({ kind: 'action', by: 'executor', goal_id, action: { id: action.id, kind: action.kind, target: action.target ?? null } });
       const table = last?.source === 'app' ? last : null;
       const label = typeof action.target?.label === 'string' ? action.target.label.trim().toLowerCase() : '';
@@ -1593,7 +1596,7 @@ export function createComputerNav(deps: NavDeps) {
     };
   }
 
-  const stopActions = (): { ok: true } => { backgroundStop = true; deps.v2?.kill('stop'); return { ok: true }; };
+  const stopActions = (): { ok: true } => { stops += 1; deps.v2?.kill('stop'); return { ok: true }; };
   // Phase 6: the background lane's routing, for the renderer's plan loop.
   const backgroundRoute = (goal: string) => ({ background: BACKGROUND_WORDS.test(goal), connector: BACKGROUND_WORDS.test(goal) && connectorFirst(goal), consented: /\b(?:when I'?m done|when you can)\b/i.test(goal) });
   const v2On = (): boolean => Boolean(deps.v2);

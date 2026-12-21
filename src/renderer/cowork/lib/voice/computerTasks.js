@@ -165,6 +165,8 @@ const narrated = (text) => ({ text, narrated: true });
 export const HANDOVER_MS = 8_000;
 // A switch said plainly is taken this long after the transcript stops moving, not at the end of the utterance.
 export const QUICK_SETTLE_MS = 250;
+// v2: how long a stop holds the line it was heard in, and GPT-Live's hand-off of the same words.
+export const STOP_HOLD_MS = 5000;
 // What a bring-up says: one short line, and the call goes on.
 const upLine = (name) => `${name}'s up. Say only that, in a few words, then wait for what they say next.`;
 // A task started this soon after the call brought its app up acts where the person is looking.
@@ -291,6 +293,27 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   let fast = { at: 0, said: '', went: Promise.resolve(null) };
   // A v2 plan loop going (P3): a stop ends it before its next round, and main kills its step.
   let planning = null;
+  // ENG-5836 v2: a stop heard on the partial transcript, until the line it was in is heard whole. That
+  // line is the stop, whatever the rest of it says or the server makes of it: nothing routes it.
+  let stoppedEarly = null;
+  // v2: the last stop heard, so GPT-Live's hand-off of the same words can't start them as a goal.
+  let lastStop = { at: 0, said: '' };
+  /** v2: a heard stop ends the planner loop and kills every lane in main (fg, bg, present) at once. */
+  /** Whether a goal handed over is the line just heard as a stop (the server's route can't undo a stop). */
+  const heardAsStop = (goal) => {
+    if (!lastStop.said || Date.now() - lastStop.at > STOP_HOLD_MS) return false;
+    const plain = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const g = plain(goal);
+    const was = plain(lastStop.said);
+    // The same words, or a part of them: never a longer line that only starts with them.
+    return !!g && was.includes(g);
+  };
+  const stopEveryLane = () => {
+    if (!fastPath?.()) return false;
+    if (planning) planning.stopped = true;
+    void Promise.resolve(nav('stop_actions', {})).catch(() => null);
+    return true;
+  };
   const fastLine = (r) => (r?.ok ? `${r.line} Say only that, in a few words.` : `That didn't work: ${r?.error || 'no answer'}. Say so in a few words.`);
   const toDesktop = (ask) => {
     if (ask.scan) tell(`If the person isn't talking, say exactly this now, once, and nothing more: "${SCAN_LINE}"`, { source: 'desktop-scan', priority: 3, said: SCAN_LINE, event: `desktop-scan:${Date.now()}`, ack: true, stale: () => false });
@@ -468,7 +491,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     /** operate, with nothing the router is deciding. */
     operateNow({ goal, app, inputs, announced = '', read_first: readFirst = null }) {
       // "Stop" handed over as a goal is never a task to start: the running one stops (heard stopped it already, mostly).
-      if (saysStop(goal)) {
+      if (saysStop(goal) || (fastPath?.() && heardAsStop(goal))) {
         if (isActive(task)) stopTask(task, 'Stopped: you said stop.', { heard: true });
         return narrated(TAKEN_LINES.stop_task);
       }
@@ -517,7 +540,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         return Promise.resolve(nav('background_route', { goal: text })).catch(() => null)
           .then((route) => (route?.connector ? BACKGROUND_TO_ANTON
             : runPlan({ goal: text, app: app || '', nav, plan, stopped: () => mine.stopped, log, onEvent, background: route?.background ? route : null })
-              .then((out) => (out?.fallback ? start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) }) : planLine(out, goal)))))
+              .then((out) => (mine.stopped ? planLine({ stopped: true }, goal) : out?.fallback ? start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) }) : planLine(out, goal)))))
           .finally(() => { if (planning === mine) planning = null; });
       }
       // Look, then act: `read_first` {app, what}, an app to read for what it then types.
@@ -536,6 +559,15 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const said = String(soFar || '').trim();
       if (said) noteSpoken(said);
       if (!said || said.length > MOVE_SAID_MAX) return;
+      // v2: a stop on the partial transcript acts now, before the line ends and before any server routing.
+      if (fastPath?.() && saysStop(said)) {
+        stoppedEarly = { at: Date.now(), said };
+        lastStop = { at: Date.now(), said };
+        stopEveryLane();
+        if (isActive(task)) stopTask(task, 'Stopped: you said stop.', { heard: true });
+        log?.({ intent: 'stop_task', local: true, quick: true, v2: true });
+        return;
+      }
       partialTimer = setTimeout(() => {
         // "Stop", as soon as it stops moving: the task ends before its next step, not after the pause that ends the line.
         if (isActive(task) && saysStop(said)) {
@@ -557,10 +589,14 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const before = recent.slice();
       recent.push(said);
       if (recent.length > 8) recent.shift();
-      if (planning && saysStop(said)) {
-        planning.stopped = true;
-        void Promise.resolve(nav('stop_actions', {})).catch(() => null);
+      // v2: the line a partial stop was in is that stop, whole ("para, para ya, no sigas"): nothing routes it.
+      const early = stoppedEarly;
+      stoppedEarly = null;
+      if (fastPath?.() && (saysStop(said) || (early && Date.now() - early.at < STOP_HOLD_MS))) {
+        stopEveryLane();
+        if (isActive(task)) stopTask(task, 'Stopped: you said stop.', { heard: true });
         log?.({ intent: 'stop_task', local: true, v2: true });
+        lastStop = { at: Date.now(), said };
         return Promise.resolve({ tool: 'stop_task', p: 1, rewritten: null });
       }
       // "Stop" ends a running task here and now, whatever it is doing and whatever GPT-Live or the router make

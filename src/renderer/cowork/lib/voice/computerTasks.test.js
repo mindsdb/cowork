@@ -44,6 +44,58 @@ describe('createComputerTasks', () => {
     expect(nav).toHaveBeenCalledWith('stop_actions', {});
   });
 
+  // ENG-5836 v2 stop: blind-2 found stops with words around them routed wrong on the server. The client's
+  // own match runs on the partial transcript first and kills every lane; the server's route can't undo it.
+  it('with v2 on, a stop on the partial transcript kills every lane before any routing, and holds its line', async () => {
+    let release;
+    const plan = vi.fn(() => new Promise((r) => { release = r; }));
+    const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [] } : { ok: true }));
+    const decide = vi.fn();
+    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan });
+    const going = tasks.operate({ goal: 'fill the form', app: 'Google Chrome' });
+    await vi.waitFor(() => expect(plan).toHaveBeenCalled());
+    tasks.partial('para, para ya');
+    // At once: no settle timer, no server.
+    expect(nav).toHaveBeenCalledWith('stop_actions', {});
+    release({ actions: [{ id: 'a1', kind: 'key.press' }] });
+    expect(words(await going)).toBe('Stopped, as they asked.');
+    expect(nav.mock.calls.some((c) => c[0] === 'run_actions')).toBe(false);
+    // The whole line, with words the matcher alone wouldn't take, is still that stop: nothing routes it.
+    nav.mockClear();
+    expect((await tasks.heard('para, para ya, no sigas')).tool).toBe('stop_task');
+    expect(nav.mock.calls.map((c) => c[0])).toEqual(['store_write', 'stop_actions']);
+    expect(decide).not.toHaveBeenCalled();
+    // GPT-Live hands the same words over as a goal: no plan starts.
+    expect(words(await tasks.operate({ goal: 'no sigas' }))).toMatch(/stop/i);
+    expect(plan).toHaveBeenCalledTimes(1);
+    // The next line is a new request again.
+    plan.mockResolvedValueOnce({ actions: [] });
+    expect(words(await tasks.operate({ goal: 'open the form', app: 'Google Chrome' }))).toMatch(/^Done/);
+  });
+
+  it("v1's stop rows give the same answer on the v2 path: each stop kills every lane, partial or heard; nothing else does", async () => {
+    const stops = ['Stop.', 'stop', 'No, stop it.', 'Okay, cancel that', 'never mind', 'Fill the form. Stop!', 'wait, stop now', 'Para.', 'arrête', 'Hör auf', 'やめて', '그만', '停止', 'Enough.'];
+    const notStops = ['stop the timer', "don't stop", 'Stop. Then open Slack', 'cancel my meeting', 'that is not enough', 'Go to Slack.'];
+    const make = () => {
+      const nav = vi.fn(async (op) => (op === 'fast_step' ? { handled: false } : { ok: true }));
+      return { nav, tasks: createComputerTasks({ nav, decide: vi.fn(async () => ({ tool_calls: [] })), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan: vi.fn() }) };
+    };
+    for (const said of stops) {
+      const a = make();
+      a.tasks.partial(said);
+      expect(a.nav, `partial ${said}`).toHaveBeenCalledWith('stop_actions', {});
+      const b = make();
+      expect((await b.tasks.heard(said)).tool, `heard ${said}`).toBe('stop_task');
+      expect(b.nav).toHaveBeenCalledWith('stop_actions', {});
+    }
+    for (const said of notStops) {
+      const a = make();
+      a.tasks.partial(said);
+      expect((await a.tasks.heard(said)).tool, said).not.toBe('stop_task');
+      expect(a.nav.mock.calls.some((c) => c[0] === 'stop_actions'), said).toBe(false);
+    }
+  });
+
   // ENG-5836 Phase 6: background work a connector can do goes to Anton, never to the screen.
   it('with v2 on, a background goal for a connector is handed to ask_anton; one that needs the screen plans as background', async () => {
     const nav = vi.fn(async (op, a) => (op === 'background_route' ? { background: true, connector: /inbox/.test(a.goal), consented: false } : op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [], waiting: true } : { ok: true }));

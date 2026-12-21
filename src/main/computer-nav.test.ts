@@ -1177,6 +1177,22 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await nav.fastStep('clear the widgets')).toEqual({ handled: false });
   });
 
+  it('a spoken stop ends a runActions under way at its next action, on every lane, and the next one runs again', async () => {
+    const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { nav, ops } = setup(1, { v2 });
+    let stopNow = true;
+    const windowStep = vi.fn(async (input: { op: string }) => { if (stopNow) { stopNow = false; nav.stopActions(); } return { ok: true, op: input.op }; });
+    Object.assign(ops, { windowStep });
+    const out = await nav.runActions([
+      { id: 'a1', lane: 'fg', kind: 'window.tile', target: { app: 'Terminal' }, args: { side: 'left' } },
+      { id: 'a2', lane: 'fg', kind: 'window.tile', target: { app: 'Terminal' }, args: { side: 'right' } },
+    ], 'g1');
+    expect(out).toEqual({ results: [{ id: 'a1', status: 'done' }], stopped: true });
+    expect(v2.kill).toHaveBeenCalledWith('stop');
+    expect(windowStep).toHaveBeenCalledTimes(1);
+    expect(await nav.runActions([{ id: 'b1', lane: 'fg', kind: 'window.tile', target: { app: 'Terminal' }, args: { side: 'left' } }])).toEqual({ results: [{ id: 'b1', status: 'done' }] });
+  });
+
   it('on a PC (no desktops), a window step finds the window by the handle `windows` lists (v1.10)', async () => {
     const { nav, ops } = setup();
     const pcWindows = { frontmost: { app: 'Terminal', pid: 7, own: false }, pointer: null, windows: [{ id: 4242, pid: 7, app: 'Terminal', title: 'build — zsh', own: false, x: 0, y: 0, width: 800, height: 600 }], running: [{ app: 'Terminal', bundle: 'com.apple.Terminal', pid: 7 }] };

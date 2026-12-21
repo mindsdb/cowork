@@ -34,6 +34,8 @@ export async function runPlan({ goal, app = '', nav, plan, stopped = () => false
       attempts.push({ action: action ? { kind: action.kind, target: action.target ?? null } : { kind: 'unknown' }, status: r.status, ...(r.error ? { error: r.error } : {}) });
     }
     onEvent?.({ type: 'ran', goal_id: goalId, round, results: ran.results || [] });
+    // Main ended the rest on a spoken stop.
+    if (ran.stopped || stopped()) return { stopped: true };
     if (ran.ask) return { ask: ran.ask, confirm: true };
     // Background work that needed the screen, and the person stayed busy the whole time.
     if (ran.waiting) return { waiting: true };
