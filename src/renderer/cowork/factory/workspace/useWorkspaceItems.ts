@@ -52,6 +52,10 @@ export function useWorkspaceItems(scope: string, panes: WorkspacePanes, inbox: F
       /* Work-item launches navigate through the initiating card's receipt. */
       if (agent.workItemId) return;
       live.current.remember(agent);
+      /* On a Library page, a coordinator starts or resumes for a send to it
+         (bringCoordinatorForSend). The user stays on the page they sent
+         from, whose Sent row says where the send waits. */
+      if (agent.flowAgent === 'coordinator' && current.current.route.kind === 'page') return;
       live.current.openAgent(agent.sessionId, opensOnTerminal(agent));
     });
     return () => { unselect(); unsubscribe(); };

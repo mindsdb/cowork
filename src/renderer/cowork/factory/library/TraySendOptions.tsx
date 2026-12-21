@@ -12,7 +12,9 @@ import type { LibraryTray } from './useLibraryTray';
 const RECIPIENTS: readonly TrayRecipientKind[] = ['writer', 'coordinator'];
 const INTENTS: readonly TrayIntent[] = ['discuss', 'start_line'];
 
-function stateLine(recipient: TrayRecipient, harness?: TrayWriterHarness) {
+function stateLine(recipient: TrayRecipient, harness?: TrayWriterHarness, off = false, replacing = false) {
+  if (replacing) return 'coordinatorReplacing';
+  if (off) return 'coordinatorOff';
   if (recipient.kind === 'none') return 'missing';
   const state = recipient.state;
   if (state === 'unavailable') return 'unavailable';
@@ -38,13 +40,15 @@ export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray
   const name = tray.writer.kind === 'none' ? '' : trayAgentName(factory, snapshot, tray.writer.sessionId, tray.writer.name);
   const label = tray.to === 'writer' ? name : t('writers.coordinator');
   return <section className="library-tray-options">
-    {tray.coordinator.kind === 'none' && tray.to === 'coordinator' && <p>{t('trayDelivery.missing')}</p>}
+    {tray.coordinator.kind === 'none' && !tray.coordinatorOff && tray.to === 'coordinator' && <p>{t('trayDelivery.missing')}</p>}
     <details>
       <summary>{t('trayDelivery.recipient')} <strong>{label}</strong><ChevronDown size={12} aria-hidden="true" /></summary>
       <RadioGroup className="library-tray-recipients" aria-label={t('trayDelivery.recipient')} disabled={tray.sending}
         value={tray.to} onValueChange={to => { if (isOneOf(RECIPIENTS, to)) tray.setTo(to); }}>
         {RECIPIENTS.map(to => {
           const who = to === tray.to ? tray.recipient : tray[to];
+          /* A coordinator that isn't running is a choice: Send starts it. */
+          const off = to === 'coordinator' && tray.coordinatorOff;
           if (to === 'writer' && who.kind === 'none') return null;
           const title = to === 'writer' ? name : t('writers.coordinator');
           const description = to === 'writer'
@@ -58,9 +62,9 @@ export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray
             ? factory('tray.reasons.writer_paused', { agent: title })
             : to === 'writer' && harnessMissing(who, harness, cli)
               ? t(tray.coordinator.kind === 'none' ? 'trayDelivery.harnessMissing' : 'traySent.reopenOff.harness_missing', { agent: title })
-              : t('trayDelivery.' + stateLine(who, harness));
+              : t('trayDelivery.' + stateLine(who, harness, off, to === 'coordinator' && tray.coordinatorReplacing));
           return <Radio key={to} value={to} size="sm" className="library-tray-option"
-            disabled={who.kind === 'none' || (to === 'writer' && tray.writerUnavailable)}>
+            disabled={(who.kind === 'none' && !off) || (to === 'writer' && tray.writerUnavailable)}>
             <span><strong>{title}</strong><small>{description} {status}</small></span>
           </Radio>;
         })}

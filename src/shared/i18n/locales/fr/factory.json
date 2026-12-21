@@ -1459,7 +1459,10 @@
       "save": "Impossible d’enregistrer votre note.",
       "remove": "Impossible de retirer la note.",
       "resolve": "Impossible de résoudre l’envoi.",
-      "takeBack": "Impossible de remettre les notes dans le panier."
+      "takeBack": "Impossible de remettre les notes dans le panier.",
+      "coordinator": "Le coordinateur n’a pas démarré, donc vos notes restent dans le panier. Ouvrez la page du coordinateur pour le démarrer.",
+      "coordinatorStarting": "Le coordinateur démarre encore, donc vos notes restent dans le panier. Envoyez à nouveau dès qu’il est prêt.",
+      "coordinatorReplacing": "Le coordinateur est en cours de remplacement, donc vos notes restent dans le panier. Terminez le remplacement sur la page du coordinateur, puis envoyez à nouveau."
     },
     "send": "Envoyer",
     "sending": "Envoi…",

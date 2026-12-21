@@ -13,6 +13,8 @@ import {
   type TraySendRow,
   type TraySendState,
   type TrayWriter,
+  type CoordinatorLifecycle,
+  type FactoryCoordinatorSession,
 } from '../../../../shared/factory-contract';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import type {
@@ -34,6 +36,36 @@ vi.mock('../../api', async importOriginal => ({
   authFetch: vi.fn(),
   BASE: 'http://localhost/api/v1',
 }));
+/* The coordinator as the Start box reads it, and the bring a send to it
+   runs. Null reads as a shell that runs no Claude Code tab, as in the web build. */
+const coordinatorBring = vi.hoisted(() => ({
+  read: null as import('../coordinator/coordinatorOnStart').CoordinatorRead | null,
+  bring: vi.fn<(projectId: string) => Promise<import('../coordinator/coordinatorOnStart').SendBring>>(),
+  reload: vi.fn(),
+  /* The project each render asked the read for: null reads nothing. */
+  projects: [] as (string | null)[],
+  /* The rest revision each render passed: a change reads again. */
+  rests: [] as (string | null | undefined)[],
+}));
+vi.mock('../coordinator/coordinatorOnStart', async importOriginal => ({
+  ...await importOriginal<typeof import('../coordinator/coordinatorOnStart')>(),
+  useCoordinatorOnStart: (projectId: string | null, rest?: string | null) => {
+    coordinatorBring.projects.push(projectId);
+    coordinatorBring.rests.push(rest);
+    return { read: projectId === null ? null : coordinatorBring.read, reload: coordinatorBring.reload, confirm: vi.fn() };
+  },
+  bringCoordinatorForSend: coordinatorBring.bring,
+}));
+/* The project's coordinator as the sidecar lists it, Stopped by default. */
+function coordinatorSession(more: Partial<FactoryCoordinatorSession> = {}): FactoryCoordinatorSession {
+  return { session_id: 'coord-auth', name: 'coord-auth', state: 'stopped', launched_at: '2026-12-05T21:00:00Z', launch_seq: 1,
+    harness: 'claude_code', left_stopped: false, ...more };
+}
+/* What desktop main answers for a send its queue holds until the coordinator takes text. */
+const QUEUED: TraySendOutcome = { kind: 'queued', sendId: 's1', agentName: 'Coordinator', reason: 'no_input_state' };
+/* A Replace card past its offer: the coordinator writes its note and stops. */
+const REPLACING: CoordinatorLifecycle = { session_id: 'coord-auth', ask_id: 'replace-ask', kind: 'coordinator_replace', stage: 'writing',
+  stopped_at: null, note: null };
 const requestResume = vi.hoisted(() => vi.fn<(id: string, options: { origin: string }) => Promise<boolean>>());
 vi.mock('../resume/AgentResume', () => ({ useAgentResume: () => ({ requestResume, popover: null, pending: false }) }));
 const trayTransfer = vi.hoisted(() => vi.fn<(request: TrayTransferIpcRequest) => Promise<TrayRetryOutcome>>());
@@ -69,6 +101,7 @@ import { WATCH_CAUSES, type AgentGroup, type InboxSnapshot, type WatchCause } fr
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { createSendQueueStore, SendQueueStoreProvider, type SendQueueStore } from '../queue/sendQueueStore';
 import { LibraryPage } from './LibraryPage';
+import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import type { LibraryThread } from './threadModel';
 import type { PageDetail, PageSummary } from './pages';
 import { offsetsToRange } from './traySelection';
@@ -398,15 +431,17 @@ interface ShowOptions {
   inbox?: InboxSnapshot | null;
   /* The window's send queue store, a quiet one of the test's own by default. */
   queue?: SendQueueStore;
+  /* False for a page the workspace keeps mounted while another view shows. */
+  shown?: boolean;
 }
 
-function page({ summary = SUMMARY, opened = detail(summary), connected = true, changed = 0, inbox = snapshot('idle'), queue }: ShowOptions = {}) {
-  return <SendQueueStoreProvider value={queue ?? null}>
+function page({ summary = SUMMARY, opened = detail(summary), connected = true, changed = 0, inbox = snapshot('idle'), queue, shown = true }: ShowOptions = {}) {
+  return <WorkspaceViewShownContext.Provider value={shown}><SendQueueStoreProvider value={queue ?? null}>
     <InboxSnapshotProvider value={inbox}>
       <LibraryPage summary={summary} listed connected={connected} opened={opened} trayChanged={changed}
         onLinkedPage={noop} onDisplayed={noop} onMarkUnread={noop} markDisabled={false} markError={null} />
     </InboxSnapshotProvider>
-  </SendQueueStoreProvider>;
+  </SendQueueStoreProvider></WorkspaceViewShownContext.Provider>;
 }
 
 async function show(options: ShowOptions = {}) {
@@ -486,6 +521,10 @@ function later<T = void>(): { promise: Promise<T>; settle: (value: T) => void } 
 }
 
 beforeEach(() => {
+  coordinatorBring.read = null;
+  coordinatorBring.projects = [];
+  coordinatorBring.rests = [];
+  coordinatorBring.bring.mockReset().mockResolvedValue('ready');
   requestResume.mockReset().mockResolvedValue(true);
   traySend.mockReset();
   trayRetry.mockReset();
@@ -1491,6 +1530,138 @@ describe('the page’s writer', () => {
     expect(intents.getByRole('radio', { name: 'Start new work from these notes' })).toBeChecked();
     await sendFromReader(view.container);
     expect(traySend).toHaveBeenCalledWith(expect.objectContaining({ to: 'coordinator', intent: 'start_line' }));
+  });
+
+  describe('a send to a coordinator that isn’t running', () => {
+    const WRITERLESS = { ...SUMMARY, writer_session_id: null, writer_flow_agent: null };
+    const NOTICE = 'The Auth project’s coordinator isn’t running. Send starts it, and your notes go to it once it’s ready.';
+
+    /* The coordinator's exit reaches the window before the sidecar records
+       it; the snapshot moves once the sidecar has, and the read follows it. */
+    it('reads the coordinator again when the snapshot shows it come to rest, and not on its working turns', async () => {
+      const inbox = snapshot('working', 'full', 'claude_code', null, 'coordinator');
+      const coordinator = { ...inbox.sessions[0], session_id: 'coord-auth', name: 'coord-auth', work_item_id: null };
+      sidecar({ notes: [RUNS], writer: null });
+      const view = await show({ summary: WRITERLESS, inbox: { ...inbox, sessions: [coordinator] } });
+      expect(coordinatorBring.rests.at(-1)).toBe('coord-auth:false');
+      view.again({ inbox: { ...inbox, sessions: [{ ...coordinator, state: 'idle', group: GROUPS.idle }] } });
+      await settle();
+      expect(coordinatorBring.rests.at(-1)).toBe('coord-auth:false');
+      view.again({ inbox: { ...inbox, sessions: [{ ...coordinator, state: 'failed', group: GROUPS.failed }] } });
+      await settle();
+      expect(coordinatorBring.rests.at(-1)).toBe('coord-auth:true');
+    });
+
+    it('says so under the head, and its primary Send starts the coordinator, then sends once', async () => {
+      coordinatorBring.read = { step: { kind: 'start' }, coordinator: null };
+      sidecar({ notes: [RUNS], writer: null, coordinator: null });
+      await show({ summary: WRITERLESS });
+      const panel = await openTray();
+      expect(panel.getByRole('status')).toHaveTextContent(NOTICE);
+      expect(panel.queryByText('No coordinator runs for this Cowork project.')).toBeNull();
+      const send = panel.getByRole('button', { name: 'Start coordinator and send' });
+      expect(send).toBeEnabled();
+      expect(send).toHaveClass('primary');
+      fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
+      const option = panel.getByRole('radio', { name: /^Coordinator.*It isn’t running, so Send starts it first\./ });
+      expect(option).toBeChecked();
+      expect(option).not.toHaveAttribute('aria-disabled');
+      traySend.mockImplementation(async () => {
+        expect(coordinatorBring.bring).toHaveBeenCalledTimes(1);
+        return QUEUED;
+      });
+      fireEvent.click(send);
+      await waitFor(() => expect(traySend).toHaveBeenCalledTimes(1));
+      expect(coordinatorBring.bring).toHaveBeenCalledExactlyOnceWith('auth', {}, expect.any(AbortSignal));
+      expect(traySend).toHaveBeenCalledWith(expect.objectContaining({ to: 'coordinator' }));
+      expect(requestResume).not.toHaveBeenCalled();
+      expect(coordinatorBring.reload).toHaveBeenCalled();
+    });
+
+    it('resumes a stopped coordinator through the same start, never through a second Resume', async () => {
+      const stopped: TrayWriter = { session_id: 'coord-auth', harness: 'claude_code', agent_name: 'Coordinator', state: 'stopped' };
+      coordinatorBring.read = { step: { kind: 'resume', session: coordinatorSession() }, coordinator: coordinatorSession() };
+      sidecar({ notes: [RUNS], writer: null, coordinator: stopped });
+      await show({ summary: WRITERLESS });
+      const panel = await openTray();
+      traySend.mockResolvedValue(QUEUED);
+      fireEvent.click(panel.getByRole('button', { name: 'Start coordinator and send' }));
+      await waitFor(() => expect(traySend).toHaveBeenCalledTimes(1));
+      expect(coordinatorBring.bring).toHaveBeenCalledTimes(1);
+      expect(requestResume).not.toHaveBeenCalled();
+    });
+
+    it('keeps the notes in the tray and says why when the coordinator doesn’t start', async () => {
+      coordinatorBring.read = { step: { kind: 'start' }, coordinator: null };
+      coordinatorBring.bring.mockResolvedValue('failed');
+      sidecar({ notes: [RUNS], writer: null, coordinator: null });
+      await show({ summary: WRITERLESS });
+      const panel = await openTray();
+      fireEvent.click(panel.getByRole('button', { name: 'Start coordinator and send' }));
+      expect(await panel.findByRole('alert')).toHaveTextContent(
+        'The coordinator didn’t start, so your notes stay in the tray. Open the coordinator’s page to start it.');
+      expect(traySend).not.toHaveBeenCalled();
+      expect(panel.getByRole('button', { name: 'Start coordinator and send' })).toBeEnabled();
+    });
+
+    it('keeps the notes in the tray and says so when the started coordinator doesn’t show in time', async () => {
+      coordinatorBring.read = { step: { kind: 'start' }, coordinator: null };
+      coordinatorBring.bring.mockResolvedValue('starting');
+      sidecar({ notes: [RUNS], writer: null, coordinator: null });
+      await show({ summary: WRITERLESS });
+      const panel = await openTray();
+      fireEvent.click(panel.getByRole('button', { name: 'Start coordinator and send' }));
+      expect(await panel.findByRole('alert')).toHaveTextContent(
+        'The coordinator is still starting, so your notes stay in the tray. Send again once it’s ready.');
+      expect(traySend).not.toHaveBeenCalled();
+    });
+
+    it('holds Send to the coordinator while its Replace card is past the offer, and points to its page', async () => {
+      const working = coordinatorSession({ state: 'working' });
+      coordinatorBring.read = { step: null, coordinator: working, lifecycle: REPLACING };
+      sidecar({ notes: [RUNS], writer: null, coordinator: { session_id: 'coord-auth', harness: 'claude_code', agent_name: 'Coordinator', state: 'working' } });
+      await show({ summary: WRITERLESS });
+      const panel = await openTray();
+      expect(panel.getByRole('status')).toHaveTextContent(
+        'The Auth project’s coordinator is being replaced. Finish the replacement on the coordinator’s page, then send.');
+      expect(panel.getByRole('button', { name: 'Send to Coordinator' })).toBeDisabled();
+      fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
+      expect(panel.getByRole('radio', { name: /^Coordinator.*It’s being replaced, so Send waits until you finish the replacement on its page\./ }))
+        .toBeChecked();
+      expect(coordinatorBring.bring).not.toHaveBeenCalled();
+    });
+
+    it('holds Send, and starts nothing, while a Replace card holds a coordinator that isn’t running', async () => {
+      coordinatorBring.read = { step: { kind: 'resume', session: coordinatorSession() }, coordinator: coordinatorSession(),
+        lifecycle: { ...REPLACING, stage: 'review' } };
+      sidecar({ notes: [RUNS], writer: null, coordinator: { session_id: 'coord-auth', harness: 'claude_code', agent_name: 'Coordinator', state: 'stopped' } });
+      await show({ summary: WRITERLESS });
+      const panel = await openTray();
+      expect(panel.queryByRole('button', { name: 'Start coordinator and send' })).toBeNull();
+      expect(panel.queryByText(NOTICE)).toBeNull();
+      expect(panel.getByRole('status')).toHaveTextContent('is being replaced');
+    });
+
+    it('reads the coordinator only while the page shows, so a kept page reads nothing on focus', async () => {
+      coordinatorBring.read = { step: { kind: 'start' }, coordinator: null };
+      sidecar({ notes: [RUNS], writer: null, coordinator: null });
+      const view = await show({ summary: WRITERLESS, shown: false });
+      expect(coordinatorBring.projects.length).toBeGreaterThan(0);
+      expect(coordinatorBring.projects.every(project => project === null)).toBe(true);
+      view.again({ shown: true });
+      await settle();
+      expect(coordinatorBring.projects.at(-1)).toBe('auth');
+      expect((await openTray()).getByRole('button', { name: 'Start coordinator and send' })).toBeEnabled();
+    });
+
+    it('names the coordinator on its primary Send once it runs, with no notice', async () => {
+      coordinatorBring.read = { step: null, coordinator: null };
+      sidecar({ notes: [RUNS], writer: null, coordinator: { session_id: 'coord-auth', harness: 'claude_code', agent_name: 'Coordinator', state: 'idle' } });
+      await show({ summary: WRITERLESS });
+      const panel = await openTray();
+      expect(panel.getByRole('button', { name: 'Send to Coordinator' })).toHaveClass('primary');
+      expect(panel.queryByText(NOTICE)).toBeNull();
+    });
   });
 
   it('keeps a recipient that can take no notes off, by a click and by the arrow keys', async () => {
@@ -4953,6 +5124,136 @@ describe('a send that stalled after it left the tray', () => {
     const transfer = panel.queryByRole('button', { name: 'Send to the coordinator' });
     if (state === 'done') expect(transfer).toBeEnabled();
     else expect(transfer).toBeNull();
+  });
+
+  it('starts a coordinator that isn’t running before it moves a stalled send to it', async () => {
+    coordinatorBring.read = { step: { kind: 'start' }, coordinator: null };
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'writer_ended', to: 'writer' })], coordinator: null });
+    trayTransfer.mockResolvedValue(QUEUED);
+    fireEvent.click(panel.getByRole('button', { name: 'Send to the coordinator' }));
+    await waitFor(() => expect(trayTransfer).toHaveBeenCalledTimes(1));
+    expect(coordinatorBring.bring).toHaveBeenCalledExactlyOnceWith('auth', {}, expect.any(AbortSignal));
+  });
+
+  it('keeps a stalled send in place and says why when the coordinator it moves to doesn’t start', async () => {
+    coordinatorBring.read = { step: { kind: 'start' }, coordinator: null };
+    coordinatorBring.bring.mockResolvedValue('failed');
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'writer_ended', to: 'writer' })], coordinator: null });
+    fireEvent.click(panel.getByRole('button', { name: 'Send to the coordinator' }));
+    expect(await within(rowOf(panel, 's1')).findByRole('alert')).toHaveTextContent(
+      'The coordinator didn’t start, so this send stays here. Open the coordinator’s page to start it.');
+    expect(trayTransfer).not.toHaveBeenCalled();
+  });
+
+  it('says the coordinator is still starting when a move’s start doesn’t show in time', async () => {
+    coordinatorBring.read = { step: { kind: 'start' }, coordinator: null };
+    coordinatorBring.bring.mockResolvedValue('starting');
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'writer_ended', to: 'writer' })], coordinator: null });
+    fireEvent.click(panel.getByRole('button', { name: 'Send to the coordinator' }));
+    expect(await within(rowOf(panel, 's1')).findByRole('alert')).toHaveTextContent(
+      'The coordinator is still starting, so this send stays here. Try again once it’s ready.');
+    expect(trayTransfer).not.toHaveBeenCalled();
+  });
+
+  it('offers no move to the coordinator while its Replace card is past the offer', async () => {
+    coordinatorBring.read = { step: null, coordinator: coordinatorSession({ state: 'working' }), lifecycle: REPLACING };
+    const { panel } = await sentTab({
+      sends: [sendRow('s1', 'needs_attention', 1, { reason: 'writer_ended', to: 'writer' })],
+      coordinator: { session_id: 'coord-auth', harness: 'claude_code', agent_name: 'Coordinator', state: 'working' },
+    });
+    expect(within(rowOf(panel, 's1')).queryByRole('button', { name: 'Send to the coordinator' })).toBeNull();
+  });
+
+  describe('a Retry to a coordinator that stopped', () => {
+    const stalled = sendRow('s1', 'needs_attention', 1, { to: 'coordinator', session_id: 'coord-auth', agent_name: 'Coordinator', reason: 'tab_gone' });
+    const stopped: TrayWriter = { session_id: 'coord-auth', harness: 'claude_code', agent_name: 'Coordinator', state: 'stopped' };
+
+    it('resumes that coordinator first, then retries to it', async () => {
+      coordinatorBring.read = { step: { kind: 'resume', session: coordinatorSession() }, coordinator: coordinatorSession() };
+      const { panel } = await sentTab({ sends: [stalled], coordinator: stopped });
+      trayRetry.mockImplementation(async () => {
+        expect(coordinatorBring.bring).toHaveBeenCalledTimes(1);
+        return QUEUED;
+      });
+      fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(trayRetry).toHaveBeenCalledTimes(1));
+      expect(trayRetry).toHaveBeenCalledWith(expect.objectContaining({ sendId: 's1', sessionId: 'coord-auth' }));
+      expect(coordinatorBring.bring).toHaveBeenCalledExactlyOnceWith('auth', {}, expect.any(AbortSignal));
+    });
+
+    it('keeps the send and says why when the resume doesn’t go', async () => {
+      coordinatorBring.read = { step: { kind: 'resume', session: coordinatorSession() }, coordinator: coordinatorSession() };
+      coordinatorBring.bring.mockResolvedValue('failed');
+      const { panel } = await sentTab({ sends: [stalled], coordinator: stopped });
+      fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: 'Retry' }));
+      expect(await within(rowOf(panel, 's1')).findByRole('alert')).toHaveTextContent(
+        'The coordinator didn’t start, so this send stays here. Open the coordinator’s page to start it.');
+      expect(trayRetry).not.toHaveBeenCalled();
+    });
+
+    it('retries without a resume when the read would start a new coordinator', async () => {
+      coordinatorBring.read = { step: { kind: 'start' }, coordinator: null };
+      const { panel } = await sentTab({ sends: [stalled], coordinator: null });
+      trayRetry.mockResolvedValue(QUEUED);
+      fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(trayRetry).toHaveBeenCalledTimes(1));
+      expect(coordinatorBring.bring).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a queued send that waits for its stopped coordinator', () => {
+    const queued = sendRow('s1', 'queued', 1, { to: 'coordinator', session_id: 'coord-auth', agent_name: 'Coordinator', reason: 'stopped' });
+    const stopped: TrayWriter = { session_id: 'coord-auth', harness: 'claude_code', agent_name: 'Coordinator', state: 'stopped' };
+
+    it('offers Resume Coordinator, which resumes it and leaves the send in its queue', async () => {
+      coordinatorBring.read = { step: { kind: 'resume', session: coordinatorSession() }, coordinator: coordinatorSession() };
+      const { panel } = await sentTab({ sends: [queued], coordinator: stopped });
+      fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: 'Resume Coordinator' }));
+      await waitFor(() => expect(coordinatorBring.bring).toHaveBeenCalledExactlyOnceWith('auth', {}, expect.any(AbortSignal)));
+      expect(trayRetry).not.toHaveBeenCalled();
+      expect(traySend).not.toHaveBeenCalled();
+    });
+
+    it('offers no Resume for a send to an earlier coordinator, or while the coordinator runs', async () => {
+      coordinatorBring.read = { step: { kind: 'resume', session: coordinatorSession({ session_id: 'coord-new' }) },
+        coordinator: coordinatorSession({ session_id: 'coord-new' }) };
+      const { panel, view } = await sentTab({ sends: [queued], coordinator: stopped });
+      expect(within(rowOf(panel, 's1')).queryByRole('button', { name: 'Resume Coordinator' })).toBeNull();
+      view.unmount();
+      coordinatorBring.read = { step: null, coordinator: coordinatorSession({ state: 'idle' }) };
+      const again = await sentTab({ sends: [queued], coordinator: stopped });
+      expect(within(rowOf(again.panel, 's1')).queryByRole('button', { name: 'Resume Coordinator' })).toBeNull();
+    });
+
+    /* A coordinator that exited at its folder-trust prompt before it ever
+       ran leaves the sidecar no coordinator, so the queue never types the
+       send; nor does it for an earlier coordinator another one replaced. */
+    it.each([
+      ['no coordinator', null],
+      ['another coordinator', coordinatorSession({ session_id: 'coord-new' })],
+    ])('says the send can’t reach its coordinator when the read lists %s, and points to Remove', async (_label, listed) => {
+      coordinatorBring.read = { step: listed ? { kind: 'resume', session: listed } : { kind: 'start' }, coordinator: listed, lifecycle: null };
+      const { panel } = await sentTab({ sends: [queued], coordinator: null });
+      const row = rowOf(panel, 's1');
+      expect(within(row).getByText(
+        'Coordinator ended before it took these notes, so this send can’t reach it. Remove puts them back in the tray to send again.')).toBeVisible();
+      expect(within(row).queryByText('Queued: waits until Coordinator resumes')).toBeNull();
+      expect(within(row).queryByRole('button', { name: 'Resume Coordinator' })).toBeNull();
+      expect(within(row).getByRole('button', { name: 'Remove' })).toBeEnabled();
+      expect(row).toHaveAttribute('data-attention', '');
+    });
+
+    it('keeps the queue’s line while the read lists the send’s own coordinator, or when the read failed', async () => {
+      coordinatorBring.read = { step: { kind: 'resume', session: coordinatorSession() }, coordinator: coordinatorSession(), lifecycle: null };
+      const { panel, view } = await sentTab({ sends: [queued], coordinator: stopped });
+      expect(within(rowOf(panel, 's1')).getByText('Queued: waits until Coordinator resumes')).toBeVisible();
+      expect(rowOf(panel, 's1')).not.toHaveAttribute('data-attention');
+      view.unmount();
+      /* A failed read answers no coordinator and carries no lifecycle. */
+      coordinatorBring.read = { step: null, coordinator: null };
+      const again = await sentTab({ sends: [queued], coordinator: null });
+      expect(within(rowOf(again.panel, 's1')).getByText('Queued: waits until Coordinator resumes')).toBeVisible();
+    });
   });
 
   it('moves a stalled writer send only on the explicit coordinator action', async () => {

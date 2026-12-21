@@ -7,7 +7,7 @@
  * Retry or Ask again. The actions on a queued send go to desktop main's
  * queue through the window's send queue store.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   TRAY_RETRY_STATES,
   TRAY_SEND_MAX_NOTES,
@@ -40,7 +40,10 @@ import { openFactoryAgentPage } from '../agent/agentPage';
 import { AskAnswerRefused, postFactoryAnswer } from '../asks/useFactoryAsks';
 import { bindTrayReopenDraft, draftToReplace, releaseTrayReopenDraft, releaseTrayReopenDraftsOfPage, reopenDraftText } from './trayReopenDrafts';
 import { coordinatorOf } from '../agents/agentsModel';
-import type { InboxSnapshot } from '../inbox/inboxModel';
+import { bringCoordinatorForSend, replaceHoldsSends, useCoordinatorOnStart, type SendBring } from '../coordinator/coordinatorOnStart';
+import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
+import { useStartCatalog } from '../start/startCatalog';
+import { INACTIVE_SESSION_STATES, type InboxSnapshot } from '../inbox/inboxModel';
 import type { useAgentResume } from '../resume/AgentResume';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { ReaderTray } from './trayReader';
@@ -162,7 +165,16 @@ export type TrayNotice =
   }
   | { kind: 'failed'; failure: TraySendFailure };
 
-export type TrayFailure = 'save' | 'remove' | 'resolve' | 'takeBack';
+/* What the tray couldn't do. Send to a coordinator that isn't running
+   keeps the notes in the tray when its start didn't go (`coordinator`),
+   when the started coordinator didn't show in time (`coordinatorStarting`),
+   or when a Replace card holds sends to it (`coordinatorReplacing`). */
+export type TrayFailure = 'save' | 'remove' | 'resolve' | 'takeBack' | 'coordinator' | 'coordinatorStarting' | 'coordinatorReplacing';
+
+/* The tray's failure for a send's bring that didn't come to `ready`. */
+export function bringFailure(bring: Exclude<SendBring, 'ready'>): TrayFailure {
+  return bring === 'starting' ? 'coordinatorStarting' : bring === 'replacing' ? 'coordinatorReplacing' : 'coordinator';
+}
 
 /* Why a Codex tab writer's Reopen stopped before it used the go: its
    Codex doesn't trust Cowork's hooks, lists none of them, or couldn't say. */
@@ -186,8 +198,14 @@ export type TrayHooksRefusal = (typeof TRAY_HOOKS_REFUSALS)[number];
    anything, and the row names it with the agent page's words and keeps
    Reopen. */
 export type TrayRetryError =
-  | 'unavailable' | 'refused' | 'checkout_unavailable' | 'anton_too_old' | 'window_proof_required' | TrayHooksRefusal
+  | 'unavailable' | 'refused' | 'coordinator' | 'coordinator_starting' | 'coordinator_replacing' | 'checkout_unavailable' | 'anton_too_old' | 'window_proof_required' | TrayHooksRefusal
   | { readonly overlap: LibraryFolderOverlap } | { readonly refusal: NamedLaunchRefusal };
+
+/* A Sent row's alert for a bring that didn't come to `ready`: the
+   coordinator didn't start, is still starting, or a Replace card holds it. */
+function bringRetryError(bring: Exclude<SendBring, 'ready'>): TrayRetryError {
+  return bring === 'starting' ? 'coordinator_starting' : bring === 'replacing' ? 'coordinator_replacing' : 'coordinator';
+}
 
 /* The row's alert for what a Reopen came to, or null for one that went or
    whose row's own lines say what happened, as `transcript_missing`. */
@@ -447,6 +465,29 @@ export interface LibraryTray {
   writerHarness?: TrayWriterHarness;
   coordinatorHarness?: TrayWriterHarness;
   coordinator: TrayRecipient;
+  /* The project's coordinator isn't running: the project has none, or it
+     stopped or failed and its process ended. A send to it starts it first
+     (startCoordinator), and the send waits in its queue until it's ready. */
+  coordinatorOff: boolean;
+  /* The coordinator's Replace card is past its offer, so this page sends
+     the coordinator nothing and starts nothing until the user finishes the
+     card on the coordinator's page. */
+  coordinatorReplacing: boolean;
+  /* A send from this page is starting the coordinator. */
+  startingCoordinator: boolean;
+  /* Starts the coordinator for a send to it. `ready` once it runs or is on
+     its way; otherwise the caller says why where the user sent from. */
+  startCoordinator: () => Promise<SendBring>;
+  /* Whether a click on the send's row resumes the send's own coordinator,
+     which stopped or failed and whose process ended. */
+  resumesCoordinatorOf: (send: TraySendRow) => boolean;
+  /* Whether the send's own coordinator is gone, so a queue that waits for it
+     never types the send: the read answered with another coordinator, or
+     none. */
+  coordinatorGoneFor: (send: TraySendRow) => boolean;
+  /* A queued send's Start coordinator: resumes its coordinator, whose queue
+     then types the send once the tab takes input. */
+  startCoordinatorFor: (sendId: string) => Promise<void>;
   to: TrayRecipientKind;
   intent: TrayIntent;
   summary: string;
@@ -623,6 +664,25 @@ export function useLibraryTray({
   const proposing = to === 'writer' && closedReopen;
   const folder = useWorktreeAuthority(panelOpen && !proposing ? folderWriter(listedRecipient, snapshot) : null);
   const recipient = proposing ? writer : withFolder(listedRecipient, snapshot, folder.call);
+  /* A coordinator that isn't running takes a send only once a click starts
+     it. The read is the Start box's, in a shell that runs Claude Code tabs;
+     elsewhere a project with no coordinator keeps Send off. A page the
+     workspace keeps mounted while another shows reads nothing, and reads
+     again once it shows. It reads again, too, when the snapshot's
+     coordinator comes to rest or leaves it, so a coordinator that stops or
+     fails while the page shows brings the notice and the queued send's
+     Resume without a focus. */
+  const catalog = useStartCatalog();
+  const shown = useContext(WorkspaceViewShownContext);
+  const coordinatorRest = projectCoordinator
+    ? `${projectCoordinator.session_id}:${projectCoordinator.state !== null && INACTIVE_SESSION_STATES.has(projectCoordinator.state)}` : null;
+  const coordinatorOnStart = useCoordinatorOnStart(shown ? projectId : null, coordinatorRest);
+  const coordinatorReplacing = replaceHoldsSends(coordinatorOnStart.read?.lifecycle);
+  const coordinatorOff = !coordinatorReplacing && (coordinatorOnStart.read?.step ?? null) !== null;
+  const startsCoordinator = to === 'coordinator' && coordinatorOff;
+  /* How many starts each page has running: a tray Send and a thread's Reply
+     can start the coordinator at the same time. */
+  const [startingPages, setStartingPages] = useState<ReadonlyMap<string, number>>(new Map());
   const writerId = recipient.kind === 'writer' ? recipient.sessionId : null;
   const host = useRef({ onStalePage, onShowPanel, pageId, connected, writerId });
   useLayoutEffect(() => { host.current = { onStalePage, onShowPanel, pageId, connected, writerId }; });
@@ -673,7 +733,8 @@ export function useLibraryTray({
   const size = preview && preview.key === previewKey ? preview : null;
   const oversize = size && size.limit !== null && size.length > size.limit ? { length: size.length, limit: size.limit } : null;
   const previewFailed = previewKey !== null && previewError === previewKey;
-  const canSend = recipient.kind === 'writer' && (!previewKey || Boolean(size && !oversize && !previewFailed));
+  const canSend = !(to === 'coordinator' && coordinatorReplacing) && (recipient.kind === 'writer' || startsCoordinator)
+    && (!previewKey || Boolean(size && !oversize && !previewFailed));
   const sending = sendingPages.has(pageId);
   const sendingNotes = sending ? pageAnswer?.noteIds ?? NO_NOTE_IDS : NO_NOTE_IDS;
   /* The notes list names the page's latest return that gave back a note
@@ -868,6 +929,61 @@ export function useLibraryTray({
     return outcome;
   }
 
+  /* Starts the coordinator for a send from this page: the tray's Send, a
+     thread's Reply or a Sent row's Send to the coordinator. Each says in its
+     own place when it couldn't. */
+  async function startCoordinator(): Promise<SendBring> {
+    const forPage = pageId;
+    const count = (delta: number) => setStartingPages(pages => {
+      const next = new Map(pages);
+      const left = (next.get(forPage) ?? 0) + delta;
+      if (left > 0) next.set(forPage, left);
+      else next.delete(forPage);
+      return next;
+    });
+    count(1);
+    const bring = await bringCoordinatorForSend(projectId, catalog, signal()).catch((): SendBring => 'failed');
+    if (signal().aborted) return 'failed';
+    count(-1);
+    coordinatorOnStart.reload();
+    notes.reload();
+    return bring;
+  }
+
+  /* The read resumes the send's own coordinator: one that stopped or failed
+     and whose process ended. Its Retry goes to that coordinator, so the
+     click resumes it first, and a queued send to it offers Start. */
+  function resumesCoordinatorOf(send: TraySendRow): boolean {
+    const step = coordinatorOnStart.read?.step;
+    return send.to === 'coordinator' && !coordinatorReplacing && step?.kind === 'resume' && step.session.session_id === send.session_id;
+  }
+
+  /* The read's coordinator is another session, or none, as after a
+     coordinator that exited at its folder-trust prompt before it ever ran,
+     which the sidecar doesn't keep. Only a read that answered says so: a
+     failed one carries no lifecycle. */
+  function coordinatorGoneFor(send: TraySendRow): boolean {
+    const read = coordinatorOnStart.read;
+    return send.to === 'coordinator' && !coordinatorReplacing && read !== null && read.lifecycle !== undefined
+      && read.coordinator?.session_id !== send.session_id;
+  }
+
+  async function startCoordinatorFor(sendId: string): Promise<void> {
+    const forPage = pageId;
+    const row = sends.rows?.find(send => send.send_id === sendId);
+    if (!connected || !row || !resumesCoordinatorOf(row) || current.busy.has(sendId) || retrying.current.has(sendId)) return;
+    retrying.current.add(sendId);
+    update(forPage, state => ({ busy: new Set([...state.busy, sendId]), retryErrors: new Map([...state.retryErrors].filter(([id]) => id !== sendId)) }));
+    const bring = await startCoordinator();
+    retrying.current.delete(sendId);
+    if (signal().aborted) return;
+    update(forPage, state => ({
+      busy: new Set([...state.busy].filter(id => id !== sendId)),
+      retryErrors: bring === 'ready' ? state.retryErrors : new Map(state.retryErrors).set(sendId, bringRetryError(bring)),
+    }));
+    if (stillShown(forPage)) sends.reload();
+  }
+
   async function send(sendAnyway = false): Promise<TraySendOutcome | null> {
     const forPage = pageId;
     if (!connected || !canSend || inFlight.current.has(forPage) || !placements || sendable.length === 0) return null;
@@ -911,10 +1027,18 @@ export function useLibraryTray({
           paused = target;
         }
       }
+      if (startsCoordinator) {
+        const bring = await startCoordinator();
+        if (bring !== 'ready') {
+          if (!signal().aborted) update(forPage, { failure: bringFailure(bring) });
+          return null;
+        }
+      }
       if (paused && await stillPaused(paused.sessionId)) {
         outcome = { kind: 'returned', sendId: null, agentName: paused.name, reason: 'writer_paused', staleNoteIds: [] };
       } else {
-        if (target.kind === 'writer' && (target.state === 'resume' || target.state === 'resumeWithCoordinator')) {
+        /* The coordinator a send just started needs no Resume of its own. */
+        if (!startsCoordinator && target.kind === 'writer' && (target.state === 'resume' || target.state === 'resumeWithCoordinator')) {
           const stopped = target;
           const current = () => !signal().aborted && stillShown(forPage) && host.current.connected
             && host.current.writerId === stopped.sessionId;
@@ -992,7 +1116,7 @@ export function useLibraryTray({
      row's alert (retryError) until the next try, and one the sidecar
      refuses for good takes the row's Retry away. */
   function canTransfer(send: TraySendRow): boolean {
-    if (send.to === 'coordinator' || coordinator.kind === 'none') return false;
+    if (send.to === 'coordinator' || coordinatorReplacing || (coordinator.kind === 'none' && !coordinatorOff)) return false;
     /* A send that waits on the go to reopen its ended writer, until a
        reopen used the go: the reopened writer reads the notes then, so the
        coordinator never gets them too. */
@@ -1016,6 +1140,18 @@ export function useLibraryTray({
     };
     update(forPage, state => ({ busy: new Set([...state.busy, sendId]), retryErrors: withoutError(state.retryErrors) }));
     let outcome: TrayRetryOutcome;
+    /* A move to a coordinator that isn't running starts it first, and a
+       Retry to a coordinator that stopped resumes it first. */
+    if (transfer ? coordinatorOff : resumesCoordinatorOf(row)) {
+      const bring = await startCoordinator();
+      if (bring !== 'ready') {
+        retrying.current.delete(sendId);
+        if (signal().aborted) return null;
+        update(forPage, state => ({ busy: new Set([...state.busy].filter(id => id !== sendId)),
+          retryErrors: new Map(state.retryErrors).set(sendId, bringRetryError(bring)) }));
+        return null;
+      }
+    }
     try {
       outcome = transfer ? await factoryTray.transfer({
         sendId, pageId: forPage, noteCount: row.note_count, notes: foundAgain(row, placements), harness: notesList.data?.coordinator?.harness,
@@ -1191,7 +1327,9 @@ export function useLibraryTray({
     returnOf,
     recipient,
     writerUnavailable: writerGone, writerHarness: notesList.data?.writer?.harness, coordinatorHarness: notesList.data?.coordinator?.harness,
-    writer, coordinator, to, intent: current.intent, summary: current.summary, oversize, previewFailed, retryPreview,
+    writer, coordinator, coordinatorOff, coordinatorReplacing, startingCoordinator: startingPages.has(pageId), startCoordinator,
+    resumesCoordinatorOf, coordinatorGoneFor, startCoordinatorFor,
+    to, intent: current.intent, summary: current.summary, oversize, previewFailed, retryPreview,
     setTo: value => configure({ to: value }),
     setIntent: value => configure({ intent: value }),
     setSummary: value => configure({ summary: value }),

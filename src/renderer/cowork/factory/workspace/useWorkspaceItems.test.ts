@@ -206,3 +206,24 @@ it("opens a coordinator's trust-step launch on Terminal from its broadcast", () 
     opened.mockRestore();
   }
 });
+
+/* A send from a Library page starts or resumes the coordinator, and the
+   page stays on screen with the send's Sent row. */
+it('keeps a Library page on screen when a coordinator opens from it, and opens a coordinator from anywhere else', () => {
+  const opened = vi.spyOn(factoryLaunch, 'onOpened');
+  try {
+    const { result } = mount();
+    act(() => result.current.panes.open({ kind: 'page', id: 'f' }));
+    const before = result.current.panes.layout;
+    const coordinator: HostedAgentInfo = { ...next, sessionId: 'coord-1', workItemId: null, flowAgent: 'coordinator' };
+    act(() => opened.mock.lastCall![0](coordinator));
+    expect(result.current.panes.layout).toBe(before);
+    expect(result.current.items.receipts.get('coord-1')).toBe(coordinator);
+
+    act(() => result.current.panes.open({ kind: 'inbox' }));
+    act(() => opened.mock.lastCall![0]({ ...coordinator, sessionId: 'coord-2' }));
+    expect(result.current.panes.route).toStrictEqual({ kind: 'agent', id: 'coord-2' });
+  } finally {
+    opened.mockRestore();
+  }
+});

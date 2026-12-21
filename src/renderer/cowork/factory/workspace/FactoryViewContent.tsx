@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { ComponentProps } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import type { ArtifactViewerArtifact } from '../../components/artifact';
@@ -11,6 +11,7 @@ import { FactoryLibraryWindow } from '../library/FactoryLibrary';
 import { FactoryLibraryTab } from '../library/FactoryLibraryTab';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { FactoryStartBox } from '../start/FactoryStartBox';
+import { StartCatalogProvider } from '../start/startCatalog';
 import { FactoryStartColumn } from './FactoryStartColumn';
 import { scopeLoad, type ProjectScope } from './projectScope';
 import type { FactoryWorkspaceProps } from './types';
@@ -72,6 +73,9 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
   const isItem = route.kind === 'workItem';
   const item = isItem && inbox.latest.find(entry => entry.item.id === route.id);
   const load = inbox.load;
+  /* A Library page's Send starts a coordinator that isn't running on the
+     menus the Start box offers. */
+  const catalog = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
   /* A snapshot that left the dropped items out (followPart) can't say the
      item is gone: the page asks for them, and the next read says. */
   const itemOutcome = item ? 'ready' : load.failed ? 'error'
@@ -128,18 +132,18 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
     // A Library page's tray reads its writer's state from the Inbox snapshot,
     // and the list's group bars each work item's standing from its entries.
     case 'library':
-      return <WorkItemOpenerProvider value={onItem}><InboxEntriesProvider value={inbox.latest}>
+      return <WorkItemOpenerProvider value={onItem}><InboxEntriesProvider value={inbox.latest}><StartCatalogProvider value={catalog}>
         <FactoryLibraryWindow key={JSON.stringify([route.projectId, route.workItemId])} initialProjectId={route.projectId ?? null}
           initialWorkItemId={route.workItemId} requests={requests} loadProjects={loadProjects}
           serverOnline={serverOnline} onOpenPage={onPage} onRemoved={context.removePage} onOpenSearch={context.openSearch} />
-      </InboxEntriesProvider></WorkItemOpenerProvider>;
+      </StartCatalogProvider></InboxEntriesProvider></WorkItemOpenerProvider>;
     case 'page':
-      return route.id && <WorkItemOpenerProvider value={onItem}>
+      return route.id && <WorkItemOpenerProvider value={onItem}><StartCatalogProvider value={catalog}>
         <FactoryLibraryTab pageId={route.id} title={route.title} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading}
           fallbackHeading={route.fallbackHeading} sendId={route.sendId}
           active={visible && keysActive} focused={context.active && keysActive} requests={requests} serverOnline={serverOnline} onOpenPage={onPage} onList={onList}
           epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={reportPage} />
-      </WorkItemOpenerProvider>;
+      </StartCatalogProvider></WorkItemOpenerProvider>;
     /* The Start box reads the coordinator's watch level and a to-do's
        suggestion from the Inbox snapshot. A sent Start's pill shows its work
        item's mode from the Inbox's entries, so a switch on the work item's
