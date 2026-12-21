@@ -588,7 +588,14 @@ describe('the hosted agent page in the renderer', () => {
     expect(content).toMatch(/^import \{[^}]*\bInboxSnapshotProvider\b[^}]*\} from '\.\.\/inbox\/FactoryInbox';$/m);
     expect(content).toMatch(/^import \{[^}]*\bInboxEntriesProvider\b[^}]*\} from '\.\.\/inbox\/FactoryInbox';$/m);
     expect(content).toContain('return <InboxSnapshotProvider value={props.inbox.load.snapshot}><RouteView {...props} /></InboxSnapshotProvider>;');
-    expect(content).toMatch(/<InboxEntriesProvider value=\{inbox\.latest\}>\s*<FactoryLibraryWindow\b[^>]*\/>\s*<\/InboxEntriesProvider>/);
+    expect(content).toMatch(
+      /<InboxEntriesProvider value=\{inbox\.latest\}><StartCatalogProvider value=\{catalog\}>\s*<FactoryLibraryWindow\b[^>]*\/>\s*<\/StartCatalogProvider><\/InboxEntriesProvider>/);
+  });
+
+  it("gives the Library list and a Library page the Start box's model menus, so a Send to a coordinator that isn't running starts it on them", () => {
+    expect(content).toMatch(/^import \{ StartCatalogProvider \} from '\.\.\/start\/startCatalog';$/m);
+    expect(content).toContain('const catalog = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);');
+    expect(content).toMatch(/<StartCatalogProvider value=\{catalog\}>\s*<FactoryLibraryTab\b[^>]*\/>\s*<\/StartCatalogProvider>/);
   });
 });
 

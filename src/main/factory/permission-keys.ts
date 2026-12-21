@@ -18,7 +18,9 @@
  * - Each MCP server's name, `url` and `command`, and whether one of its
  *   `args` names Linear or GitHub, never its `env`, `headers` or an `args`
  *   value, from: the top-level `mcpServers` of .claude.json in the user's home
- *   (or $CLAUDE_CONFIG_DIR), and its local-scope `projects[<path>].mcpServers`
+ *   (or $CLAUDE_CONFIG_DIR; a non-empty older .config.json in the config
+ *   folder when there is one, and .claude-custom-oauth.json under
+ *   CLAUDE_CODE_CUSTOM_OAUTH_URL), and its local-scope `projects[<path>].mcpServers`
  *   for the working folder and the main checkout's root; the working folder's
  *   .mcp.json; managed-mcp.json; and each installed plugin that isn't turned
  *   off, located through the plugins folder's installed_plugins.json, from its
@@ -53,7 +55,7 @@
  * and code.claude.com/docs/en/permissions, "MCP").
  */
 
-import { constants } from 'node:fs';
+import { constants, statSync } from 'node:fs';
 import { open, readdir, realpath, type FileHandle } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { claudeDefaultMode, type ClaudePermissionMode, type ClaudeSettingsScope, type ScopedDefaultMode } from '../../shared/factory-permission';
@@ -320,14 +322,36 @@ export function claudeConfigDirFromEnv(env: Readonly<Record<string, string | und
   return own && isAbsolute(own) ? own : null;
 }
 
+/* Whether a file is at `path` and holds at least one byte. A path that
+   can't be read answers false. */
+function nonEmptyFile(path: string): boolean {
+  try {
+    const stat = statSync(path);
+    return stat.isFile() && stat.size > 0;
+  } catch {
+    return false;
+  }
+}
+
 /* Where Claude Code keeps the user's config for an environment, as it reads
    them: CLAUDE_CONFIG_DIR replaces ~/.claude and holds .claude.json too, and
-   CLAUDE_CODE_PLUGIN_CACHE_DIR replaces the plugins folder. */
-export function claudeConfigLocations(env: Readonly<Record<string, string | undefined>>, homeDir: string): ClaudeConfigLocations {
+   CLAUDE_CODE_PLUGIN_CACHE_DIR replaces the plugins folder. Claude Code
+   2.1.352 reads its global config from an older `.config.json` in the config
+   folder first, while that file is there and not empty. Otherwise it reads
+   `.claude-custom-oauth.json` in place of `.claude.json` while
+   CLAUDE_CODE_CUSTOM_OAUTH_URL is set, which keeps a custom sign-in's config
+   apart. Every reader and the trust writer take the same file. `hasConfig`
+   answers whether such an older file is there, the disk's answer when
+   absent. */
+export function claudeConfigLocations(
+  env: Readonly<Record<string, string | undefined>>, homeDir: string, hasConfig: (path: string) => boolean = nonEmptyFile,
+): ClaudeConfigLocations {
   const home = envHome(env, homeDir);
   const own = claudeConfigDirFromEnv(env);
   const configDir = own ?? join(home, '.claude');
-  const globalConfigFile = own ? join(own, '.claude.json') : join(home, '.claude.json');
+  const legacyConfigFile = join(configDir, '.config.json');
+  const configName = env.CLAUDE_CODE_CUSTOM_OAUTH_URL ? '.claude-custom-oauth.json' : '.claude.json';
+  const globalConfigFile = hasConfig(legacyConfigFile) ? legacyConfigFile : join(own ?? home, configName);
   const cache = env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
   const pluginsDir = cache && isAbsolute(cache) ? cache : join(configDir, 'plugins');
   return { home, configDir, globalConfigFile, pluginsDir };

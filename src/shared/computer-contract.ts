@@ -12,6 +12,8 @@
  * library); each returns a tagged result.
  */
 
+import { scrubTerminalLine } from './secret-scrub';
+
 /** GET /healthz's `version`, and the registration's. Bumped with any shape change, in every repo. */
 export const COMPUTER_BRIDGE_VERSION = 1;
 
@@ -29,10 +31,21 @@ export const MAX_OBSERVE_TIMEOUT_MS = 10_000;
 /** The bridge keeps the geometry of its last 8 frames. */
 export const FRAME_GEOMETRY_RING = 8;
 
-/** The talk shortcut's setting and its default. */
+/** The operating systems with a computer-control helper (ENG-5748 macOS, ENG-5822 Windows). */
+export type ComputerOs = 'darwin' | 'win32';
+
+/** The talk shortcut's setting and its default (on a Mac). */
 export const DEFAULT_TALK_SHORTCUT = 'ctrl+space';
-/** The shortcuts Settings offers. Each is one key plus modifiers the helper registers globally. */
+/** The shortcuts Settings offers on a Mac. Each is one key plus modifiers the helper registers globally. */
 export const TALK_SHORTCUT_CHOICES = ['ctrl+space', 'alt+space', 'ctrl+alt+space', 'cmd+shift+space', 'ctrl+shift+space'] as const;
+/** On Windows: Ctrl+Space switches input languages and Alt+Space opens a window's
+    system menu, so the default is Ctrl+Alt+Space, and the Windows key is never offered. */
+export const WINDOWS_TALK_SHORTCUT_CHOICES = ['ctrl+alt+space', 'ctrl+shift+space', 'ctrl+space'] as const;
+
+/** Each OS's talk-shortcut choices, its default first. */
+export function talkShortcutChoices(os: ComputerOs | null | undefined): readonly string[] {
+  return os === 'win32' ? WINDOWS_TALK_SHORTCUT_CHOICES : TALK_SHORTCUT_CHOICES;
+}
 
 export type HelperStatus = 'ready' | 'starting' | 'missing' | 'crashed';
 
@@ -67,7 +80,7 @@ export interface FrameGeometry {
 /** The contract's per-command error codes, plus the bridge's own refusals. */
 export type ComputerErrorCode =
   | 'stale_target' | 'element_missing' | 'element_disabled' | 'no_frame_mapping' | 'refused_chord'
-  | 'self_target' | 'off_screen' | 'open_not_found' | 'permission_missing' | 'helper_unavailable'
+  | 'self_target' | 'off_screen' | 'not_front' | 'open_not_found' | 'permission_missing' | 'helper_unavailable'
   | 'stopped' | 'skipped' | 'bad_command' | 'timeout'
   | 'unauthorized' | 'forbidden' | 'not_found' | 'too_large' | 'internal';
 
@@ -85,6 +98,7 @@ export const COMPUTER_ERROR_STATUS: Record<ComputerErrorCode, number> = {
   element_disabled: 409,
   no_frame_mapping: 409,
   off_screen: 409,
+  not_front: 409,
   stopped: 409,
   skipped: 409,
   too_large: 413,
@@ -148,6 +162,37 @@ export interface ObserveRequest {
 
 /** The longest edge of a `window: true` frame. */
 export const WINDOW_MAX_EDGE = 768;
+
+/** v1.7: a terminal's output, the one value a read carries: its table role and its `text` lines' path. */
+export const TERMINAL_ROLE = 'terminal';
+export const TERMINAL_PATH = 'terminal';
+
+/**
+ * An observe answer's `elements` with a terminal's output masked (v1.7):
+ * secret-shaped values in its `text` lines and in its item's value become
+ * [redacted] before the answer leaves the desktop. Everything else as it was.
+ */
+export function maskTerminalOutput<T>(elements: T): T {
+  if (!elements || typeof elements !== 'object') return elements;
+  const e = elements as { items?: unknown; text?: { lines?: unknown } };
+  const items = Array.isArray(e.items)
+    ? e.items.map((item) => {
+      const it = item as { role?: unknown; value?: unknown };
+      return it && it.role === TERMINAL_ROLE && typeof it.value === 'string' ? { ...it, value: scrubTerminalLine(it.value) } : item;
+    })
+    : e.items;
+  const lines = Array.isArray(e.text?.lines)
+    ? e.text.lines.map((line) => {
+      const l = line as { path?: unknown; text?: unknown };
+      return l && l.path === TERMINAL_PATH && typeof l.text === 'string' ? { ...l, text: scrubTerminalLine(l.text) } : line;
+    })
+    : undefined;
+  return {
+    ...e,
+    ...(Array.isArray(e.items) ? { items } : {}),
+    ...(lines ? { text: { ...e.text, lines } } : {}),
+  } as T;
+}
 
 export function parseObserveRequest(body: unknown): Parsed<ObserveRequest> {
   const b = body === undefined ? {} : body;
@@ -613,7 +658,9 @@ export interface CallState {
 
 export const CALL_TASK_STATUSES = ['running', 'waiting_confirm', 'waiting_help', 'blocked', 'done', 'failed', 'stopped'] as const;
 // plan, help: the stuck ladder asking Anton (a plan, then a look at the screen).
-export const CALL_TASK_ACTIONS = ['read', 'open', 'click', 'type', 'scroll', 'press_key', 'plan', 'help', 'look'] as const;
+// switch_app: the task moved to another app ("In Terminal").
+// read_from, fill: a task that reads one app for what it then types in another ("Reading Terminal…", "Filling the form in Chrome…").
+export const CALL_TASK_ACTIONS = ['read', 'open', 'click', 'type', 'scroll', 'press_key', 'plan', 'help', 'look', 'read_from', 'fill', 'switch_app'] as const;
 
 /**
  * The computer task as the widget shows it: how it stands, what it is doing
@@ -727,6 +774,12 @@ export interface ComputerStatus {
   stopControls: boolean;
   /** The floating widget is up (on, and not hidden): the app's window shows no voice card of its own. */
   widgetShown: boolean;
+  /** The OS the helper runs on (ENG-5822). Missing from an older shell: a Mac. */
+  os?: ComputerOs;
+  /** The permissions this OS asks the person for, the rows Settings shows. Missing: all three. */
+  asks?: PrivacyPane[];
+  /** The talk shortcuts this OS offers, its default first. Missing: TALK_SHORTCUT_CHOICES. */
+  shortcutChoices?: string[];
 }
 
 export type PrivacyPane = 'screen' | 'accessibility' | 'microphone' | 'input';
@@ -739,8 +792,9 @@ export const PRIVACY_PANE_URLS: Record<PrivacyPane, string> = {
   input: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent',
 };
 
-export function isTalkShortcut(value: unknown): value is string {
-  return typeof value === 'string' && (TALK_SHORTCUT_CHOICES as readonly string[]).includes(value);
+/** One of `os`'s talk-shortcut choices (a Mac's when no OS is given). */
+export function isTalkShortcut(value: unknown, os?: ComputerOs | null): value is string {
+  return typeof value === 'string' && talkShortcutChoices(os).includes(value);
 }
 
 /** What the preload exposes as `computer` (platform/host.ts wraps it). */

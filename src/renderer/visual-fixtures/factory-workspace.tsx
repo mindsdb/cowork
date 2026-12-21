@@ -86,7 +86,8 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    key's to-do page, ?board=ST-Pages-Todo&load=error the same page when the
    Inbox can't load and &load=stale while Cowork reconnects, ?board=R11-Capture
    Capture on the finding's passage with the title typed over it,
-   ?board=R8-Reader the passage selected under the selection toolbar, and
+   ?board=R8-Reader the passage selected under the selection toolbar (with
+   &tray=note, a note on it in the tray), and
    ?board=C-Done-Todo the Done list with a to-do that Mark done ended, under
    the "To-do added" toast.
    The project's coordinator's boards: &suggested on R10-Todo
@@ -175,6 +176,15 @@ const START_BOX_CATALOG = {
 };
 /* The project's coordinator's cases: its read, the to-do the Start box opens on, and its suggestion. */
 const coordinatorCase = params.get('coordinator');
+/* &tray=note on R8-Reader: one note on the finding's passage waits in the
+   tray, for a page whose writer the notes list no longer names, so Send
+   goes to the coordinator. With &coordinator=none&hosted, the project has
+   no coordinator, and Send starts one first. */
+const trayNoteCase = params.get('tray') === 'note';
+const TRAY_NOTE = {
+  note_id: 'tray-note', page_id: 'flake', project_id: 'p1', note: 'Add this to the review checklist.', created_at: new Date().toISOString(),
+  anchor: { page_id: 'flake', version: 1, block_line: 11, quote: CAPTURE_QUOTE, end_quote: null, prefix: 'Keep both parts, and ', suffix: '.' },
+};
 const suggestedCase = params.get('suggested');
 const COORDINATOR_SESSION = '5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const SUGGESTED_TODO = '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58';
@@ -367,7 +377,8 @@ function todoResponse(path: string, init: RequestInit | undefined): Response | n
     return Response.json(comment);
   }
   if (method === 'DELETE' && /\/factory\/work-items\/[^/]+$/.test(path)) return new Response(null, { status: 204 });
-  if (path.endsWith(FACTORY_TRAY_NOTES_PATH)) return Response.json({ notes: [], writer: null, returned: null });
+  if (path.endsWith(FACTORY_TRAY_NOTES_PATH)) return Response.json({ notes: trayNoteCase ? [TRAY_NOTE] : [], writer: null, returned: null });
+  if (trayNoteCase && /\/factory\/library\/pages\/[^/]+\/threads$/.test(path)) return Response.json([]);
   if (path.endsWith(FACTORY_TRAY_SENDS_PATH)) return Response.json({ sends: [] });
   return null;
 }

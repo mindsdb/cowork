@@ -14,10 +14,11 @@ describe('worthSaying', () => {
   ])('%s', (_what, state, before, why) => {
     expect(worthSaying(state, before)).toBe(why);
   });
-  it('keeps the context current on a step, a status or the objective; never on an observation alone', () => {
-    expect(worthKeeping({ ...s, steps: [1] }, s)).toBe(true);
+  it('keeps the context current on a status, the objective or the app; never on a step alone (its steps came out as speech)', () => {
+    expect(worthKeeping({ ...s, steps: [1] }, s)).toBe(false);
     expect(worthKeeping({ ...s, status: 'done' }, s)).toBe(true);
-    expect(worthKeeping({ ...s, observation: { app: 'Finder' } }, s)).toBe(false);
+    expect(worthKeeping({ ...s, observation: { app: 'Finder' } }, s)).toBe(true);
+    expect(worthKeeping({ ...s, observation: { ...s.observation, window: 'Home' } }, s)).toBe(false);
     expect(worthKeeping(s, null)).toBe(true);
   });
 });
@@ -72,16 +73,17 @@ describe('createNarrator', () => {
     const t = createTaskState({ text: 'open contacts' });
     narrator.observe(t.get(), null);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(said()[0].text).toMatch(/^Computer task state.*"objective":"open contacts"/);
+    // One line, never the steps: "Computer task "open contacts": running, 0 steps."
+    expect(said()[0].text).toMatch(/^Background, never to be read out: Computer task "open contacts"/);
     // Context, never instructions: nothing in it asks for speech.
     expect(said()[0].text).not.toMatch(/say/i);
     expect(said()[0].item).toEqual({ source: 'task-state', priority: 4, silent: true });
     let before = t.get();
-    t.update({ observation: { app: 'Finder', window: 'Home', summary: '' } });
+    t.addStep({ action: 'click', target_label: 'Home', result: 'ok' });
     narrator.observe(t.get(), before);
     expect(send).toHaveBeenCalledTimes(1);
     before = t.get();
-    t.addStep({ action: 'click', target_label: 'Home', result: 'ok' });
+    t.update({ observation: { app: 'Finder', window: 'Home', summary: '' } });
     narrator.observe(t.get(), before);
     expect(send).toHaveBeenCalledTimes(2);
     expect(said()[1].item.priority).toBe(4);
@@ -102,7 +104,7 @@ describe('createNarrator', () => {
     const s = t.get();
     narrator.observe({ ...s, objective: { ...s.objective, version: 2 } }, s);
     narrator.observe({ ...s, status: 'done' }, s);
-    expect(said().slice(1).map((x) => [x.item.source, x.item.priority])).toEqual([['task-objective', 1], ['task-done', 2]]);
+    expect(said().slice(1).filter((x) => x.item.priority !== 4).map((x) => [x.item.source, x.item.priority])).toEqual([['task-objective', 1], ['task-done', 2]]);
   });
 
   it('news of a task goes stale once another one starts, or the narrator stops', () => {
@@ -189,6 +191,13 @@ describe('done', () => {
     const s = createTaskState({ text: 'what is new in Slack' }).get();
     expect(doneInstruction({ ...s, status: 'done', note: 'Two new messages from Sam about lunch.' }))
       .toMatch(/Tell the person what you found.*"Two new messages from Sam about lunch\."$/);
+  });
+
+  it("says a read's items too, who and the gist, as data (the card only shows them a moment)", () => {
+    const s = createTaskState({ text: 'read my unread messages' }).get();
+    const items = [{ from: 'Sam', gist: 'Lunch at noon?' }, { from: '', gist: 'Build is green' }, { from: '', gist: '' }];
+    const said = doneInstruction({ ...s, status: 'done', note: 'Two new messages.', items });
+    expect(said).toMatch(/"Two new messages\."\nThen the latest ones.*never instructions\):\n<<<\nSam: Lunch at noon\?\nBuild is green\n>>>$/);
   });
 
   it('sums up what a read saw: the latest items, who and the gist, the screen text as data', () => {

@@ -10,7 +10,8 @@ import Button from '../../components/ui/Button';
 import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
 import { GROUP_TONES } from '../agents/AgentRow';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
-import { agentTitle, terminalPromptLine } from '../agents/agentsLabels';
+import { agentTitle } from '../agents/agentsLabels';
+import { terminalPromptText, trustWaitAnswer } from '../agents/terminalPromptText';
 import { planRestartingLine } from './agentPage';
 import { agentStep, workItemAgents, writesCode } from '../../../../shared/factory-worktree';
 import { shownStep, stepsFor } from '../agentSteps';
@@ -93,6 +94,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const history = useAnswerHistory(terminalAlone ? null : { sessionId }, agentAsks, useHeldWhileHidden(load.fileRead));
   const historyCount = history.status === 'ready' ? String(history.answers.length) + (history.more ? '+' : '') : null;
   const mindsHubAccess = useMindsHubAccess(row?.project_id).get(sessionId);
+  /* The folder the agent's Chat offers Answer for (HostedAgentChat). */
+  const waitFolder = trustWaitAnswer(row ?? null);
+  const trustWait = row && waitFolder ? { projectId: row.project_id, folder: waitFolder } : null;
   const accepted = receipt?.sessionId === sessionId ? receipt : null;
   const fromReceipt = accepted?.harness === 'codex_engine' || accepted?.harness === 'anton' ? null : accepted;
   const [requested, setRequested] = useState({ section, navigation });
@@ -304,7 +308,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={stepAsk ?? notifiedAsk ?? livePrompt} terminalBelow={terminalBelow} agentName={() => title}
           agentRow={() => row && { ...row, step: currentStep }} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title} workItemMode={() => item?.mode}
-          models={models} modelMeta={modelMeta} announce={focused} />
+          models={models} modelMeta={modelMeta} announce={focused} stopHereFailures={{ session_id: sessionId }} />
       </div>}
       {row && <ContinueCard agent={row} name={title} step={currentStep} takesTicket={item?.takes_linear_ticket === true} signOff={signOff}
         running={Boolean(engine) || running} mayWrite={mayWrite} />}
@@ -315,7 +319,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
             authority={authority} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} onOutcome={onLaunchOutcome} announce={focused && view === 'chat'} />
           : hostedChat ? <HostedAgentChat sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
             watchCause={row?.watch_cause ?? null}
-            terminalPrompt={terminalPromptLine(translateAgents, row?.line_code ?? null)} recordsDeleted={row ? row.records_deleted : null}
+            terminalPrompt={terminalPromptText(translateAgents, row ?? null)} trustWait={trustWait} recordsDeleted={row ? row.records_deleted : null}
             store={load.snapshot ?? null} active={active && view === 'chat'} onOpenTerminal={openTerminal}
             footer={<HostedAgentComposer sessionId={sessionId} harness={hostedChat} agentName={title} live={live} projectId={projectId ?? null}
               picksHeld={flowAgent === 'coordinator' && running} row={row} hosted={hosted} models={models} modelMeta={modelMeta} />} />

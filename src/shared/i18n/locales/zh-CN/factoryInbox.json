@@ -799,6 +799,10 @@
       "linear_update": "{agent} 请求在 Linear 中更新 {target}"
     },
     "trust_pending": "请在 {agent} 的终端中回应信任提示",
+    "trustPendingFolder": "{agent} 正在等待信任 {target}",
+    "trustPendingFolders": "{count, plural, other {{agent} 正在等待信任 {target} 及另外 # 个文件夹}}",
+    "trustPendingFolderInside": "{agent} 正在等待信任 {inside} 中的 {target}",
+    "trustPendingFoldersInside": "{count, plural, other {{agent} 正在等待信任 {inside} 中的 {target} 及另外 # 个文件夹}}",
     "setup_pending": "请在 {agent} 的终端中完成 Claude Code 的设置",
     "waiting": "{agent} 正在等你",
     "report": {
@@ -860,7 +864,8 @@
     "doneSteps": "{count, plural, other {# 个步骤}}",
     "doneStepsLabel": "{count, plural, other {已完成 # 个步骤}}",
     "openAsk": "{step} 需要你处理。打开回答。",
-    "openSignOff": "{step} 需要你处理。前往签核。"
+    "openSignOff": "{step} 需要你处理。前往签核。",
+    "openSignOffDetails": "{step} 需要你处理。打开签核详情。"
   },
   "session": {
     "label": "{agent} 的会话"

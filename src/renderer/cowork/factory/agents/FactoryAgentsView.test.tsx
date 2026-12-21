@@ -68,9 +68,9 @@ function board(): InboxSnapshot {
         watch_action_code: 'open_terminal' }),
       agent('i1', workItemUuid(2), { name: 'answer-2', flow_agent: 'answer', group: 'idle', state: 'waiting_outside',
         state_since: minutesAgo(180), line_code: 'waiting_outside',
-        line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #815', until: minutesAgo(-10), cause: null } }),
+        line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #815', until: minutesAgo(-10), cause: null, trust_folder: null, more_folders: 0, answerable_any: false } }),
       agent('i2', workItemUuid(3), { name: 'build-3', group: 'idle', state: 'idle', state_since: minutesAgo(5), line_code: 'wait_ended',
-        line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #809', until: null, cause: null } }),
+        line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #809', until: null, cause: null, trust_folder: null, more_folders: 0, answerable_any: false } }),
       agent('s1', workItemUuid(3), { name: 'pr-review-3', flow_agent: 'pr_review', group: 'stopped', state: 'stopped', line_code: 'stopped',
         state_since: minutesAgo(60), watch_level: 'agent_list', watch_cause: 'sidecar_restarted',
         watch_codes: ['asks_in_terminal', 'chat_unavailable'], watch_action_code: 'open_terminal' }),
@@ -403,7 +403,7 @@ describe('the Agents list', () => {
       agent('telemetry', '00000001-0000-4000-8000-000000000001', { ...codex, watch_level: 'telemetry', watch_cause: 'no_hooks' }),
       agent('exited', '00000001-0000-4000-8000-000000000001', {
         ...codex, group: 'stopped', state: 'failed', line_code: 'failed_exit',
-        line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null },
+        line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null, trust_folder: null, more_folders: 0, answerable_any: false },
       }),
     ];
     render(<Window />);
@@ -498,7 +498,7 @@ describe('the Agents list', () => {
   it('shows the day an agent entered its state once a day has passed, with the full date and time on hover', async () => {
     const ended = minutesAgo(3 * 24 * 60);
     state = snapshot({ sessions: [agent('i2', null, { name: 'build-3', group: 'idle', state: 'idle', state_since: ended,
-      line_code: 'wait_ended', line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI', until: null, cause: null } })] });
+      line_code: 'wait_ended', line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI', until: null, cause: null, trust_folder: null, more_folders: 0, answerable_any: false } })] });
     render(<Window />);
     await screen.findByRole('list', { name: 'No work item' });
     expect(stateOf('i2')).toHaveTextContent(new RegExp(`^Idle · ${new Date(ended).toLocaleDateString('en', { weekday: 'short' })}`));

@@ -125,6 +125,45 @@
     "notNow": "Not now",
     "signOff": "Sign off",
     "sendBack": "Send back",
+    "signOffTo": {
+      "start": {
+        "start_work": "Start plan",
+        "build": "Start build",
+        "review": "Start review",
+        "debug": "Start debug",
+        "answer": "Start answer",
+        "pr_review": "Start PR review"
+      },
+      "draftPr": "Open draft PR",
+      "linearTicket": "Create ticket",
+      "askForReviews": "Ask for reviews",
+      "postReview": "Post review"
+    },
+    "signOffStarts": "Sign off {agent} and start {next}",
+    "revise": {
+      "start_work": "Revise plan",
+      "build": "Revise build",
+      "review": "Revise review",
+      "debug": "Revise debug",
+      "answer": "Revise answer",
+      "pr_review": "Revise PR review"
+    },
+    "reviseNote": "Note for {agent}",
+    "revisePlaceholder": "What should {agent} change?",
+    "nextPicks": "{agent}’s picks: {picks}",
+    "nextPicksTitle": "{agent}’s picks",
+    "stopHere": {
+      "action": "Stop here",
+      "title": "Stop here?",
+      "skips": "{count, plural, one {{stages} won’t run.} other {{stages} won’t run.}}",
+      "stage": "{agent}",
+      "closesPlan": "The work item closes, and its page keeps {agent}’s plan.",
+      "closes": "The work item closes.",
+      "keepWorking": "Keep working",
+      "confirm": "Stop here",
+      "notClosed": "{agent} is signed off, but the work item didn’t close. Close it from its page.",
+      "dismiss": "Dismiss"
+    },
     "note": "Note for the next run",
     "rerun": "Run again",
     "worktreeUnavailable": "The worktree for this agent is unavailable. You can retry Start when it’s ready."
@@ -1459,7 +1498,10 @@
       "save": "Couldn’t save your note.",
       "remove": "Couldn’t remove the note.",
       "resolve": "Couldn’t resolve the send.",
-      "takeBack": "Couldn’t take the notes back to the tray."
+      "takeBack": "Couldn’t take the notes back to the tray.",
+      "coordinator": "The coordinator didn’t start, so your notes stay in the tray. Open the coordinator’s page to start it.",
+      "coordinatorStarting": "The coordinator is still starting, so your notes stay in the tray. Send again once it’s ready.",
+      "coordinatorReplacing": "The coordinator is being replaced, so your notes stay in the tray. Finish the replacement on the coordinator’s page, then send again."
     },
     "send": "Send",
     "sending": "Sending…",
@@ -2040,6 +2082,7 @@
       "not_now": "Not now",
       "sign_off": "Signed off",
       "send_back": "Sent back",
+      "stop_here": "Stopped here",
       "plan_accepted": "Approved",
       "rerun": "Run again",
       "approve_review_edits": "Edits approved",
@@ -2156,5 +2199,49 @@
     "triggerElsewhere": "Project: {name}. {count, plural, one {# ask waits} other {# asks wait}} in other projects. Switch project",
     "needsYou": "{count, plural, one {# ask needs you} other {# asks need you}}",
     "projectSettings": "Project settings"
+  },
+  "claudeTrust": {
+    "question": {
+      "title": "Trust these folders for Claude Code?",
+      "lead": "Factory’s Claude Code agents work in {project}’s repositories and extra folders. Claude Code asks before it works in a folder you haven’t trusted, in every new session. Answer once here instead.",
+      "waitLead": "{agent} waits for Claude Code to trust these folders. Save your answers, and Cowork starts {agent} again in its Terminal. {agent} starts without each folder you don’t trust, except the folder it works in.",
+      "allows": "Trust lets Claude Code, in that folder:",
+      "allowsFiles": "read, edit and run its files;",
+      "allowsSettings": "load its {settings} settings, hooks and skills. A hook runs its own code when a session starts.",
+      "holds": "Cowork records your answer in the Claude Code config file Factory’s agents use. With your own sign-in, that is your own Claude Code’s file on this computer, so the answer holds in every session there, not only Factory’s.",
+      "repositories": "Repositories",
+      "folders": "Extra folders",
+      "dontTrust": "Don’t trust",
+      "trust": "Trust",
+      "alreadyTrusted": "Your own Claude Code already trusts it",
+      "perSession": "Asks each session",
+      "workingFolder": "Claude Code always asks about the folder {agent} works in.",
+      "trustsRoot": "Trusts the repository at {root}.",
+      "footer": "Cowork records a Trust in Claude Code’s config file when the next Claude Code agent starts, and it stays there. To trust a folder you declined, use Trust on the Repositories card or the Extra folders row.",
+      "later": "Not now",
+      "trustAll": "Trust all",
+      "save": "Save answers",
+      "saveAndStart": "Save and start {agent} again",
+      "changed": "A folder here is no longer in this project, so Cowork read the list again. Check your answers, then save them.",
+      "saveFailed": "Couldn’t save your answers. Try again.",
+      "readFailed": "Couldn’t read this project’s folders. Close this, then try Answer again.",
+      "noLongerWaits": "{agent} no longer waits on this prompt. Your answers apply from its next start."
+    },
+    "insideLong": "Inside {repository}. Claude Code trusts a whole repository or nothing, so it asks about this folder until {repository} is trusted.",
+    "insideLongUnnamed": "Inside a repository. Claude Code trusts a whole repository or nothing, so it asks about this folder until that repository is trusted.",
+    "insideShort": "Inside {repository}, so Claude Code asks about it until {repository} is trusted.",
+    "insideShortUnnamed": "Inside a repository, so Claude Code asks about it until that repository is trusted.",
+    "accessFailed": "Only the Cowork window you’re signed in to can read and save these answers. Try again there.",
+    "row": {
+      "notTrusted": "Not trusted for Claude Code",
+      "notTrustedFolder": "Not trusted for Claude Code. Claude Code agents start without it.",
+      "trust": "Trust",
+      "trustLabel": "Trust {name} for Claude Code",
+      "trustFailed": "Couldn’t save. Try again.",
+      "asksEachSession": "Claude Code asks each session",
+      "answer": "Answer",
+      "answerLabel": "Answer whether Claude Code may work in {name}",
+      "answerLabelAgent": "Answer whether Claude Code may work in the folders {agent} waits on"
+    }
   }
 }

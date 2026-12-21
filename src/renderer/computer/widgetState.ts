@@ -26,10 +26,12 @@ export interface WidgetModel {
   call: CallState | null;
   /** A call was asked for and its microphone isn't live yet: "Connecting", the orb opening. */
   connecting: boolean;
+  /** Bumped at each new turn (spoken or typed), so a turn's answer is its own card. */
+  turns: number;
 }
 
 export const INITIAL_WIDGET: WidgetModel = {
-  phase: 'idle', label: '', transcript: '', answer: '', preview: null, confirm: null, typing: false, error: '', stops: 0, call: null, connecting: false,
+  phase: 'idle', label: '', transcript: '', answer: '', preview: null, confirm: null, typing: false, error: '', stops: 0, call: null, connecting: false, turns: 0,
 };
 
 const LIVE = new Set(['starting', 'live']);
@@ -48,9 +50,8 @@ function withCall(state: WidgetModel, call: CallState): WidgetModel {
     return next;
   }
   if (state.confirm) return next;  // the pill waits; its phase stays
-  // The call's words are heard, not shown: the pill shows what is being done.
-  // A long answer said in short shows whole in the answer card.
-  if (call.detail && call.detail !== was?.detail) next.answer = call.detail;
+  // The call's words are heard, not shown: the pill shows what is being done,
+  // never what Anton says (nor a long answer's whole, nor what a read found).
   if (call.phase === 'starting') return { ...next, phase: 'thinking', label: '' };
   if (call.micOn && !call.agentSpeaking) return { ...next, phase: 'listening', label: '' };
   if (call.agentSpeaking || call.working) return { ...next, phase: 'working', label: '' };
@@ -83,14 +84,14 @@ export function widgetReducer(state: WidgetModel, action: WidgetAction): WidgetM
       return { ...state, connecting: true, phase: 'thinking', label: '', answer: '', error: '', typing: false, preview: null };
     case 'talk_down':
       if (state.confirm) return state;
-      return { ...state, phase: 'listening', label: '', transcript: '', answer: '', error: '', typing: false, preview: null };
+      return { ...state, phase: 'listening', label: '', transcript: '', answer: '', error: '', typing: false, preview: null, turns: state.turns + 1 };
     case 'talk_up':
       if (state.phase !== 'listening') return state;
       return state.transcript.trim() ? { ...state, phase: 'thinking' } : { ...state, phase: 'idle' };
     case 'transcript':
       return state.phase === 'listening' ? { ...state, transcript: action.text } : state;
     case 'submit':
-      return { ...state, phase: 'thinking', transcript: action.text, answer: '', error: '', typing: false, label: '' };
+      return { ...state, phase: 'thinking', transcript: action.text, answer: '', error: '', typing: false, label: '', turns: state.turns + 1 };
     case 'chunk':
       return { ...state, answer: state.answer + action.text, phase: state.phase === 'thinking' ? 'working' : state.phase };
     case 'done':
@@ -156,6 +157,19 @@ export interface WidgetLine {
   detail: string;
 }
 
+const ENDED_TASK = new Set<CallTask['status']>(['done', 'failed', 'blocked', 'stopped']);
+
+/** A call's finished computer task, as a key that changes with what it says; '' while none or one runs. */
+export function endedTaskKey(model: WidgetModel): string {
+  const task = model.call && (model.call.phase === 'live' || model.call.phase === 'starting') ? model.call.task : null;
+  return task && ENDED_TASK.has(task.status) ? `${task.status}|${task.note}` : '';
+}
+
+/** The model without its call's computer task: once a finished task's news fades, the pill shows the call. */
+export function withoutTask(model: WidgetModel): WidgetModel {
+  return model.call ? { ...model, call: { ...model.call, task: null } } : model;
+}
+
 /* The status and legend for the pill, from the call's computer task first,
    then the widget's phase. Never what the person said. */
 export function widgetLine(model: WidgetModel): WidgetLine {
@@ -175,7 +189,7 @@ export function widgetLine(model: WidgetModel): WidgetLine {
       case 'stopped': return line('stopped', task.note);
       default:
         if (model.phase === 'listening') return line('listening', '', doing);
-        return line(doing && !['read', 'look', 'plan', 'help'].includes(doing.action) ? 'acting' : 'thinking', '', doing);
+        return line(doing && !['read', 'look', 'plan', 'help', 'read_from'].includes(doing.action) ? 'acting' : 'thinking', '', doing);
     }
   }
   // It asked a question and waits, the microphone open: the answer goes straight in.
@@ -190,4 +204,39 @@ export function widgetLine(model: WidgetModel): WidgetLine {
     case 'stopped': return line('stopped');
     default: return line(null);
   }
+}
+
+/** The widget's one line of news (ENG-5770 owner retest): what shows in the caption slot beside the orb and its bubble. */
+export interface WidgetCaption {
+  text: string;
+  /** Its dot's colour: a failure's, a question's, or the accent. */
+  status: LineStatus | null;
+  /** How long it shows, in ms; 0 while it waits on the person (it stays until answered). */
+  ms: number;
+}
+
+/*
+ * The caption: one short line, never two. Nothing while the agent speaks (its
+ * wave says so) or while the confirm card asks. A failure says what failed; a
+ * question waiting on the person says so and stays; otherwise what it is
+ * doing ("Reading Terminal"), else its status word, for a few seconds. The
+ * typed field's notice takes it while the field is open.
+ */
+export function widgetCaption({ model, shown, statusText, legend, notice = '', fade }: {
+  model: WidgetModel;
+  shown: WidgetLine;
+  statusText: string;
+  legend: string;
+  notice?: string;
+  fade: { status: number; notice: number };
+}): WidgetCaption | null {
+  if (model.confirm) return null;
+  if (model.typing) return notice ? { text: notice, status: null, ms: fade.notice } : null;
+  if (model.call?.agentSpeaking && LIVE.has(model.call.phase)) return null;
+  const status = shown.status;
+  if (status === 'failed' || status === 'blocked') return { text: shown.detail || statusText, status, ms: fade.notice };
+  if (status === 'waiting' || status === 'needHelp') return { text: statusText, status, ms: 0 };
+  if (status === 'done' || status === 'stopped') return { text: shown.detail || statusText, status, ms: fade.notice };
+  const text = legend || statusText;
+  return text ? { text, status, ms: fade.status } : null;
 }

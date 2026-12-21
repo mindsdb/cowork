@@ -125,6 +125,45 @@
     "notNow": "暂不启动",
     "signOff": "签核",
     "sendBack": "退回",
+    "signOffTo": {
+      "start": {
+        "start_work": "开始规划",
+        "build": "开始构建",
+        "review": "开始审查",
+        "debug": "开始调试",
+        "answer": "开始回答",
+        "pr_review": "开始 PR 审查"
+      },
+      "draftPr": "创建草稿 PR",
+      "linearTicket": "创建工单",
+      "askForReviews": "请求评审",
+      "postReview": "发布审查"
+    },
+    "signOffStarts": "签核{agent}并开始{next}",
+    "revise": {
+      "start_work": "修改规划",
+      "build": "修改构建",
+      "review": "修改审查",
+      "debug": "修改调试",
+      "answer": "修改回答",
+      "pr_review": "修改 PR 审查"
+    },
+    "reviseNote": "给{agent}的备注",
+    "revisePlaceholder": "{agent}应修改什么？",
+    "nextPicks": "{agent}的选项：{picks}",
+    "nextPicksTitle": "{agent}的选项",
+    "stopHere": {
+      "action": "到此为止",
+      "title": "到此为止？",
+      "skips": "{count, plural, other {{stages}将不会运行。}}",
+      "stage": "{agent}",
+      "closesPlan": "工作项将关闭，其页面会保留{agent}的计划。",
+      "closes": "工作项将关闭。",
+      "keepWorking": "继续工作",
+      "confirm": "到此为止",
+      "notClosed": "{agent} 已签核，但工作项未关闭。请在其页面中关闭。",
+      "dismiss": "关闭"
+    },
     "note": "下次运行的备注",
     "rerun": "重新运行",
     "worktreeUnavailable": "此智能体的工作树不可用。工作树准备就绪后，你可以再次点击“启动”。"
@@ -1459,7 +1498,10 @@
       "save": "无法保存你的笔记。",
       "remove": "无法移除这条笔记。",
       "resolve": "无法将此发送标为已解决。",
-      "takeBack": "无法将笔记退回托盘。"
+      "takeBack": "无法将笔记退回托盘。",
+      "coordinator": "协调员没有启动，所以你的笔记留在托盘中。打开协调员页面来启动它。",
+      "coordinatorStarting": "协调员仍在启动，所以你的笔记留在托盘中。协调员就绪后再发送一次。",
+      "coordinatorReplacing": "协调员正在替换，所以你的笔记留在托盘中。在协调员页面完成替换，然后再发送一次。"
     },
     "send": "发送",
     "sending": "正在发送…",
@@ -2040,6 +2082,7 @@
       "not_now": "暂不",
       "sign_off": "已签核",
       "send_back": "已退回",
+      "stop_here": "已到此为止",
       "plan_accepted": "已批准",
       "rerun": "已重新运行",
       "approve_review_edits": "修改已批准",
@@ -2156,5 +2199,49 @@
     "triggerElsewhere": "项目：{name}。其他项目中有 {count, plural, other {# 个请求}}在等待。切换项目",
     "needsYou": "{count, plural, other {# 个请求需要你处理}}",
     "projectSettings": "项目设置"
+  },
+  "claudeTrust": {
+    "question": {
+      "title": "要为 Claude Code 信任这些文件夹吗？",
+      "lead": "Factory 的 Claude Code 智能体会在 {project} 的仓库和额外文件夹中工作。在你未信任的文件夹中工作之前，Claude Code 会在每个新会话中询问。请在这里一次性回答。",
+      "waitLead": "{agent} 正在等待 Claude Code 信任这些文件夹。保存你的回答后，Cowork 会在其终端中重新启动 {agent}。{agent} 启动时不包含你不信任的文件夹，但它工作所在的文件夹除外。",
+      "allows": "信任后，Claude Code 可以在该文件夹中：",
+      "allowsFiles": "读取、编辑和运行其中的文件；",
+      "allowsSettings": "加载其中的 {settings} 设置、钩子和技能。钩子会在会话开始时运行自己的代码。",
+      "holds": "Cowork 会把你的回答记录到 Factory 智能体使用的 Claude Code 配置文件中。使用你自己的登录时，那就是这台电脑上你自己的 Claude Code 的文件，因此该回答适用于那里的每个会话，而不仅是 Factory 的会话。",
+      "repositories": "仓库",
+      "folders": "额外文件夹",
+      "dontTrust": "不信任",
+      "trust": "信任",
+      "alreadyTrusted": "你自己的 Claude Code 已信任它",
+      "perSession": "每个会话都询问",
+      "workingFolder": "Claude Code 总会询问 {agent} 工作所在的文件夹。",
+      "trustsRoot": "信任位于 {root} 的仓库。",
+      "footer": "下一个 Claude Code 智能体启动时，Cowork 会把信任记录到 Claude Code 的配置文件中，并且会一直保留。要信任你拒绝过的文件夹，请在“仓库”卡片或“额外文件夹”行中使用“信任”。",
+      "later": "暂不",
+      "trustAll": "全部信任",
+      "save": "保存回答",
+      "saveAndStart": "保存并重新启动 {agent}",
+      "changed": "此列表中的一个文件夹已不在项目中，因此 Cowork 重新读取了列表。请检查你的回答，然后保存。",
+      "saveFailed": "无法保存你的回答。请重试。",
+      "readFailed": "无法读取此项目的文件夹。请关闭后再次点击“回答”。",
+      "noLongerWaits": "{agent} 已不再等待此提示。你的回答将从它下次启动时生效。"
+    },
+    "insideLong": "位于 {repository} 中。Claude Code 只能信任整个仓库，或者完全不信任，因此在你信任 {repository} 之前，它会询问此文件夹。",
+    "insideLongUnnamed": "位于一个仓库中。Claude Code 只能信任整个仓库，或者完全不信任，因此在你信任该仓库之前，它会询问此文件夹。",
+    "insideShort": "位于 {repository} 中，因此在你信任 {repository} 之前，Claude Code 会询问它。",
+    "insideShortUnnamed": "位于一个仓库中，因此在你信任该仓库之前，Claude Code 会询问它。",
+    "accessFailed": "只有已登录的 Cowork 窗口才能读取和保存这些回答。请在那里重试。",
+    "row": {
+      "notTrusted": "未为 Claude Code 信任",
+      "notTrustedFolder": "未为 Claude Code 信任。Claude Code 智能体启动时不包含它。",
+      "trust": "信任",
+      "trustLabel": "为 Claude Code 信任 {name}",
+      "trustFailed": "无法保存。请重试。",
+      "asksEachSession": "Claude Code 每个会话都会询问",
+      "answer": "回答",
+      "answerLabel": "回答 Claude Code 是否可以在 {name} 中工作",
+      "answerLabelAgent": "回答 Claude Code 是否可以在 {agent} 等待的文件夹中工作"
+    }
   }
 }

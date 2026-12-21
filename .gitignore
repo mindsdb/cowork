@@ -49,3 +49,5 @@ build/computer-helper/
 
 # npm run perf:factory writes its results here.
 perf-results/
+# scripts/build-computer-helper-windows.sh writes the Windows helper here.
+build/computer-helper-windows/

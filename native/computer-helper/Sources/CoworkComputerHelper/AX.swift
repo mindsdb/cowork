@@ -198,12 +198,42 @@ enum Apps {
             ?? apps.first { $0.executableURL?.lastPathComponent.lowercased() == q }
     }
 
-    static var frontmost: NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
+    /// The app in front, as it is now (FrontTruth): the one Accessibility says has
+    /// focus, else the owner of the topmost normal window, else NSWorkspace's,
+    /// which lags an activation (up to seconds) and was the only answer before.
+    static var frontmost: NSRunningApplication? {
+        let pid = FrontTruth.pick(
+            focused: focusedPid(),
+            topWindow: topWindowOwner(excluding: [])?.processIdentifier,
+            workspace: NSWorkspace.shared.frontmostApplication?.processIdentifier
+        )
+        guard let pid, let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else {
+            return NSWorkspace.shared.frontmostApplication
+        }
+        return app
+    }
+
+    /// The app Accessibility says has focus; nil without the permission, or when it can't say in time.
+    static func focusedPid() -> pid_t? {
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.25)
+        var value: AnyObject?
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(value as! AXUIElement, &pid) == .success, pid > 0 else { return nil }
+        return pid
+    }
 
     /// The frontmost app, or, when it is one of `excluded` (this app's own),
     /// the regular app owning the topmost normal window below it.
     static func frontmostOther(excluding excluded: Set<pid_t>) -> NSRunningApplication? {
         if let f = frontmost, !excluded.contains(f.processIdentifier) { return f }
+        return topWindowOwner(excluding: excluded)
+    }
+
+    /// The regular app owning the topmost normal window on screen, none of `excluded`.
+    static func topWindowOwner(excluding excluded: Set<pid_t>) -> NSRunningApplication? {
         guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return nil }
         for w in info {
@@ -216,6 +246,19 @@ enum Apps {
             return app
         }
         return nil
+    }
+
+    /// The regular apps that run, the front one first, then those with a window on
+    /// this Space, then the rest: on other Spaces, full screen, hidden or minimised
+    /// (contract v1.7 `windows.running`). Owners of windows anywhere count too.
+    static func running(front: NSRunningApplication?, onScreen: [pid_t], excluding excluded: Set<pid_t>) -> [NSRunningApplication] {
+        let all = (CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? [])
+            .filter { ($0[kCGWindowLayer as String] as? Int) == 0 }
+            .compactMap { $0[kCGWindowOwnerPID as String] as? pid_t }
+        let listed = NSWorkspace.shared.runningApplications.map(\.processIdentifier)
+        return FrontTruth.running(front: front?.processIdentifier, onScreen: onScreen, others: listed + all, excluded: excluded)
+            .compactMap { NSRunningApplication(processIdentifier: $0) }
+            .filter { $0.activationPolicy == .regular && !$0.isTerminated }
     }
 
     /// The owner of the topmost window under a global point, at any layer (WindowStack.ownerAt).

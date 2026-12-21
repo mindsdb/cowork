@@ -47,7 +47,9 @@
     "activityLine": "{who} {detail}",
     "openVersion": "Abrir la versión {version}",
     "notesInTray": "Notas en la bandeja",
-    "sendTo": "Enviar a {agent}"
+    "sendTo": "Enviar a {agent}",
+    "startCoordinatorAndSend": "Iniciar el coordinador y enviar",
+    "startingCoordinator": "Iniciando el coordinador…"
   },
   "asked": "Preguntaste: {request}",
   "noUnread": "No hay páginas sin leer.",
@@ -366,6 +368,7 @@
     "needsAttention": "Requiere atención: {reason}",
     "needsAttentionPlain": "Requiere atención",
     "finishedUnanswered": "{agent} terminó sin responder",
+    "coordinatorGone": "{agent} terminó antes de recibir estas notas, así que este envío no puede llegarle. Quitar las devuelve a la bandeja para enviarlas de nuevo.",
     "attention": {
       "typed_not_sent": "escrito, no enviado",
       "queued_too_long": "en cola durante 10 minutos",
@@ -422,7 +425,10 @@
     "reopenNotRecorded": "No se pudo reabrir {agent}: {reason}.",
     "reopenReturned": "{agent} no recibió tus notas. Volvieron a la bandeja de su página.",
     "reopenSkillUnavailable": "{agent} no se puede reabrir: una habilidad que usa supera los 8 MB o no se puede leer. Corrige o desactiva esa habilidad y luego vuelve a enviar.",
-    "reopenTeamSourcesUnreadable": "{agent} no se puede reabrir: Cowork no puede leer la lista de fuentes del equipo. Revísalas en la biblioteca de habilidades del modo Código y luego vuelve a enviar."
+    "reopenTeamSourcesUnreadable": "{agent} no se puede reabrir: Cowork no puede leer la lista de fuentes del equipo. Revísalas en la biblioteca de habilidades del modo Código y luego vuelve a enviar.",
+    "coordinatorNotStarted": "El coordinador no se inició, así que este envío se queda aquí. Abre la página del coordinador para iniciarlo.",
+    "coordinatorStarting": "El coordinador aún se está iniciando, así que este envío se queda aquí. Vuelve a intentarlo cuando esté listo.",
+    "coordinatorReplacing": "El coordinador se está reemplazando, así que este envío se queda aquí. Termina el reemplazo en la página del coordinador y vuelve a intentarlo."
   },
   "trayDelivery": {
     "recipient": "Destinatario",
@@ -460,7 +466,11 @@
     "replaceDraft": "¿Reemplazar el borrador de inicio sin enviar por esta respuesta?",
     "replaceReopenDraft": "¿Reemplazar tu mensaje sin enviar a {agent} por estas notas?",
     "transfer": "Enviar al coordinador",
-    "replaceAttachedDraft": "¿Reemplazar tu mensaje sin enviar a {agent} y quitar sus archivos adjuntos?"
+    "replaceAttachedDraft": "¿Reemplazar tu mensaje sin enviar a {agent} y quitar sus archivos adjuntos?",
+    "coordinatorOffNotice": "El coordinador del proyecto {project} no está activo. Enviar lo inicia, y tus notas le llegan en cuanto esté listo.",
+    "coordinatorReplacingNotice": "El coordinador del proyecto {project} se está reemplazando. Termina el reemplazo en la página del coordinador y luego envía.",
+    "coordinatorOff": "No está activo, así que Enviar lo inicia primero.",
+    "coordinatorReplacing": "Se está reemplazando, así que Enviar espera hasta que termines el reemplazo en su página."
   },
   "margin": {
     "comment": "Comentar",
@@ -482,6 +492,11 @@
     "replyUnknown": "No se pudo confirmar la entrega. Vuelve a intentarlo para comprobar la respuesta original.",
     "replyRejected": "No se envió la respuesta. Revisa el pasaje actual y vuelve a intentarlo.",
     "pickComment": "El pasaje cambió. Selecciona el texto de reemplazo y elige «Anclar aquí».",
-    "withdraw": "Retirar respuesta"
+    "withdraw": "Retirar respuesta",
+    "coordinatorOff": "El coordinador no está activo. Responder lo inicia, y tu respuesta le llega en cuanto esté listo.",
+    "startCoordinatorAndReply": "Iniciar el coordinador y responder",
+    "coordinatorNotStarted": "El coordinador no se inició, así que tu respuesta no se envió. Abre la página del coordinador para iniciarlo.",
+    "coordinatorStarting": "El coordinador aún se está iniciando, así que tu respuesta no se envió. Vuelve a responder cuando esté listo.",
+    "coordinatorReplacing": "El coordinador se está reemplazando. Termina el reemplazo en la página del coordinador y luego responde."
   }
 }

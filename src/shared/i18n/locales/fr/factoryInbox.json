@@ -799,6 +799,10 @@
       "linear_update": "{agent} demande à mettre à jour {target} dans Linear"
     },
     "trust_pending": "Répondez à la demande de confiance dans le terminal de {agent}",
+    "trustPendingFolder": "{agent} attend la confiance pour {target}",
+    "trustPendingFolders": "{count, plural, one {{agent} attend la confiance pour {target} et # autre dossier} other {{agent} attend la confiance pour {target} et # autres dossiers}}",
+    "trustPendingFolderInside": "{agent} attend la confiance pour {target}, dans {inside}",
+    "trustPendingFoldersInside": "{count, plural, one {{agent} attend la confiance pour {target}, dans {inside}, et # autre dossier} other {{agent} attend la confiance pour {target}, dans {inside}, et # autres dossiers}}",
     "setup_pending": "Terminez la configuration de Claude Code dans le terminal de {agent}",
     "waiting": "{agent} vous attend",
     "report": {
@@ -860,7 +864,8 @@
     "doneSteps": "{count, plural, one {# étape} other {# étapes}}",
     "doneStepsLabel": "{count, plural, one {# étape terminée} other {# étapes terminées}}",
     "openAsk": "{step} a besoin de vous. Ouvrir les réponses.",
-    "openSignOff": "{step} a besoin de vous. Aller à la validation."
+    "openSignOff": "{step} a besoin de vous. Aller à la validation.",
+    "openSignOffDetails": "{step} a besoin de vous. Ouvrir les détails de la validation."
   },
   "session": {
     "label": "Session de {agent}"

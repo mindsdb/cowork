@@ -49,13 +49,16 @@ export function inAppBrowserExposure(electronVersion: string | undefined, browse
   return { supportsInAppBrowser: supported, browser: supported ? browser : undefined };
 }
 
-/* "Talk to your Mac" (computer-host.ts). Main passes --cowork-computer-control=1
-   only on macOS when the helper binary ships. Settings uses the first group;
+/* "Talk to your Mac" and "Talk to your PC" (computer-host.ts). Main passes
+   --cowork-computer-control=1 only where the helper binary ships, and
+   --cowork-computer-os=<darwin|win32> on an OS with a helper. Settings uses the first group;
    the floating widget the second. Main answers Settings only from the main
    window's main frame, and the widget only from its own. */
 const supportsComputerControl = process.argv.includes('--cowork-computer-control=1');
 // An unpackaged run on macOS whose helper isn't built: Settings says how to build it.
 const computerHelperMissing = process.argv.includes('--cowork-computer-helper-missing=1');
+const computerOsArgument = process.argv.find((a) => a.startsWith('--cowork-computer-os='))?.slice('--cowork-computer-os='.length);
+const computerOs = computerOsArgument === 'darwin' || computerOsArgument === 'win32' ? computerOsArgument : undefined;
 
 function listen<T>(channel: string) {
   return (cb: (payload: T) => void) => {
@@ -128,9 +131,11 @@ contextBridge.exposeInMainWorld('antontron', {
   // a shell on an unsupported Electron, shows no pane and never registers a
   // browser.
   ...inAppBrowserExposure(process.versions.electron, inAppBrowser),
-  // "Talk to your Mac": true on macOS when this shell ships the helper.
+  // "Talk to your Mac" / "Talk to your PC": true where this shell ships the helper.
   supportsComputerControl,
   computerHelperMissing,
+  // The helper's OS, on a shell that names it (ENG-5822); older Mac shells don't.
+  computerOs,
   computer: supportsComputerControl ? computerControl : undefined,
   /* Main says the local server took the in-app browser's registration
      (browser-host.ts), so the UI asks GET /browse/status again. */

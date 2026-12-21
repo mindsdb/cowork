@@ -125,6 +125,45 @@
     "notNow": "Non ora",
     "signOff": "Dai il benestare",
     "sendBack": "Rimanda indietro",
+    "signOffTo": {
+      "start": {
+        "start_work": "Avvia pianificazione",
+        "build": "Avvia implementazione",
+        "review": "Avvia revisione",
+        "debug": "Avvia debug",
+        "answer": "Avvia risposta",
+        "pr_review": "Avvia revisione PR"
+      },
+      "draftPr": "Apri la PR in bozza",
+      "linearTicket": "Crea il ticket",
+      "askForReviews": "Chiedi revisioni",
+      "postReview": "Pubblica la revisione"
+    },
+    "signOffStarts": "Dai il benestare a {agent} e avvia {next}",
+    "revise": {
+      "start_work": "Rivedi pianificazione",
+      "build": "Rivedi implementazione",
+      "review": "Rivedi revisione",
+      "debug": "Rivedi debug",
+      "answer": "Rivedi risposta",
+      "pr_review": "Rivedi revisione PR"
+    },
+    "reviseNote": "Nota per {agent}",
+    "revisePlaceholder": "Cosa deve cambiare {agent}?",
+    "nextPicks": "Scelte per {agent}: {picks}",
+    "nextPicksTitle": "Scelte per {agent}",
+    "stopHere": {
+      "action": "Fermati qui",
+      "title": "Fermarsi qui?",
+      "skips": "{count, plural, one {{stages} non partirà.} other {{stages} non partiranno.}}",
+      "stage": "{agent}",
+      "closesPlan": "L’elemento di lavoro si chiude e la sua pagina conserva il piano di {agent}.",
+      "closes": "L’elemento di lavoro si chiude.",
+      "keepWorking": "Continua a lavorare",
+      "confirm": "Fermati qui",
+      "notClosed": "{agent} ha il benestare, ma l’elemento di lavoro non si è chiuso. Chiudilo dalla sua pagina.",
+      "dismiss": "Ignora"
+    },
     "note": "Nota per la prossima esecuzione",
     "rerun": "Esegui di nuovo",
     "worktreeUnavailable": "L’albero di lavoro di questo agente non è disponibile. Quando sarà pronto, potrai premere di nuovo Avvia."
@@ -1459,7 +1498,10 @@
       "save": "Impossibile salvare la nota.",
       "remove": "Impossibile rimuovere la nota.",
       "resolve": "Impossibile risolvere l’invio.",
-      "takeBack": "Impossibile riportare le note nel vassoio."
+      "takeBack": "Impossibile riportare le note nel vassoio.",
+      "coordinator": "Il coordinatore non si è avviato, quindi le tue note restano nel vassoio. Apri la pagina del coordinatore per avviarlo.",
+      "coordinatorStarting": "Il coordinatore si sta ancora avviando, quindi le tue note restano nel vassoio. Invia di nuovo appena è pronto.",
+      "coordinatorReplacing": "Il coordinatore è in fase di sostituzione, quindi le tue note restano nel vassoio. Completa la sostituzione nella pagina del coordinatore, poi invia di nuovo."
     },
     "send": "Invia",
     "sending": "Invio in corso…",
@@ -2040,6 +2082,7 @@
       "not_now": "Non ora",
       "sign_off": "Benestare dato",
       "send_back": "Rimandato indietro",
+      "stop_here": "Fermato qui",
       "plan_accepted": "Approvato",
       "rerun": "Eseguito di nuovo",
       "approve_review_edits": "Modifiche approvate",
@@ -2156,5 +2199,49 @@
     "triggerElsewhere": "Progetto: {name}. {count, plural, one {# richiesta attende} other {# richieste attendono}} in altri progetti. Cambia progetto",
     "needsYou": "{count, plural, one {# richiesta ha bisogno di te} other {# richieste hanno bisogno di te}}",
     "projectSettings": "Impostazioni del progetto"
+  },
+  "claudeTrust": {
+    "question": {
+      "title": "Considerare attendibili queste cartelle per Claude Code?",
+      "lead": "Gli agenti Claude Code di Factory lavorano nei repository e nelle cartelle aggiuntive di {project}. Claude Code chiede, in ogni nuova sessione, prima di lavorare in una cartella che non hai considerato attendibile. Rispondi una volta qui.",
+      "waitLead": "{agent} attende che Claude Code consideri attendibili queste cartelle. Salva le risposte e Cowork riavvia {agent} nel suo Terminale. {agent} si avvia senza ogni cartella che non consideri attendibile, tranne la cartella in cui lavora.",
+      "allows": "Considerarla attendibile permette a Claude Code, in quella cartella, di:",
+      "allowsFiles": "leggere, modificare ed eseguire i suoi file;",
+      "allowsSettings": "caricare le sue impostazioni {settings}, i suoi hook e le sue skill. Un hook esegue il proprio codice all’avvio di una sessione.",
+      "holds": "Cowork salva la tua risposta nel file di configurazione di Claude Code usato dagli agenti di Factory. Con il tuo accesso, è il file del tuo Claude Code su questo computer, quindi la risposta vale in ogni sessione lì, non solo in quelle di Factory.",
+      "repositories": "Repository",
+      "folders": "Cartelle aggiuntive",
+      "dontTrust": "Non attendibile",
+      "trust": "Attendibile",
+      "alreadyTrusted": "Il tuo Claude Code la considera già attendibile",
+      "perSession": "Chiede a ogni sessione",
+      "workingFolder": "Claude Code chiede sempre della cartella in cui lavora {agent}.",
+      "trustsRoot": "Rende attendibile il repository in {root}.",
+      "footer": "Cowork salva l’attendibilità nel file di configurazione di Claude Code all’avvio del prossimo agente Claude Code, e lì resta. Per rendere attendibile una cartella che hai rifiutato, usa Attendibile nella scheda Repository o nella riga Cartelle aggiuntive.",
+      "later": "Non ora",
+      "trustAll": "Tutte attendibili",
+      "save": "Salva risposte",
+      "saveAndStart": "Salva e riavvia {agent}",
+      "changed": "Una cartella di questo elenco non fa più parte del progetto, quindi Cowork ha riletto l’elenco. Controlla le risposte, poi salvale.",
+      "saveFailed": "Impossibile salvare le risposte. Riprova.",
+      "readFailed": "Impossibile leggere le cartelle di questo progetto. Chiudi, poi fai di nuovo clic su Rispondi.",
+      "noLongerWaits": "{agent} non attende più questa richiesta. Le tue risposte valgono dal suo prossimo avvio."
+    },
+    "insideLong": "Dentro {repository}. Claude Code considera attendibile un repository intero o niente, quindi chiede di questa cartella finché {repository} non è attendibile.",
+    "insideLongUnnamed": "Dentro un repository. Claude Code considera attendibile un repository intero o niente, quindi chiede di questa cartella finché quel repository non è attendibile.",
+    "insideShort": "Dentro {repository}, quindi Claude Code ne chiede finché {repository} non è attendibile.",
+    "insideShortUnnamed": "Dentro un repository, quindi Claude Code ne chiede finché quel repository non è attendibile.",
+    "accessFailed": "Solo la finestra di Cowork in cui hai effettuato l’accesso può leggere e salvare queste risposte. Riprova da lì.",
+    "row": {
+      "notTrusted": "Non attendibile per Claude Code",
+      "notTrustedFolder": "Non attendibile per Claude Code. Gli agenti Claude Code partono senza questa cartella.",
+      "trust": "Attendibile",
+      "trustLabel": "Considera attendibile {name} per Claude Code",
+      "trustFailed": "Impossibile salvare. Riprova.",
+      "asksEachSession": "Claude Code chiede a ogni sessione",
+      "answer": "Rispondi",
+      "answerLabel": "Rispondi se Claude Code può lavorare in {name}",
+      "answerLabelAgent": "Rispondi se Claude Code può lavorare nelle cartelle che {agent} attende"
+    }
   }
 }

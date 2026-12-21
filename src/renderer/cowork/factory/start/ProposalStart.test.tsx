@@ -543,8 +543,7 @@ describe("a next agent's proposal", () => {
      proposal as made, Ultracode at High included. */
   it("shows a coordinator's later agent's proposed Ultracode", async () => {
     render(cards(proposed('build', { model: 'opus', effort: 'high', ultracode: true, ...coordinator })));
-    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
-    expect(screen.getByRole('menuitemcheckbox', { name: /Ultracode/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', 'true');
     expect(host.preflight).not.toHaveBeenCalled();
   });
 

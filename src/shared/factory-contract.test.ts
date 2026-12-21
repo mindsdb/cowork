@@ -15,7 +15,7 @@ import {
   type ChangeAnswer, type PlanAnswer, type QuestionReply, type RuleItem, type MemoryChange, type MemoryChangeScope, type WorkItemChange,
 } from '../renderer/cowork/factory/asks/types';
 import { CHANGE_REFUSAL_KEYS, changeRefusalText } from '../renderer/cowork/factory/asks/changeCard';
-import { refusalText as libraryFolderRefusalText } from '../renderer/cowork/factory/projectSettings/FactoryProjectLibraryFolderRow';
+import { refusalText as libraryFolderRefusalText } from '../renderer/cowork/factory/projectSettings/libraryFolder';
 import { planRestartingLine } from '../renderer/cowork/factory/agent/agentPage';
 import inboxWords from './i18n/locales/en/factoryInbox.json';
 import english from './i18n/locales/en/factory.json';
@@ -31,14 +31,14 @@ import { describe, expect, expectTypeOf, inject, it, vi } from 'vitest';
 vi.mock('../main/server-process', () => ({ getServerOrigin: () => null, activeStoreRoot: () => null }));
 import { prepareBody, type PrepareRequest } from '../main/factory/worktrees';
 import { sidecarTakesConfigDir } from '../main/factory/launch-client';
-import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
+import { CLAUDE_TRUST_ROOT_REFUSALS, START_AGAIN_INTENTS, type ClaudeTrustReading, type LaunchAnswer } from './factory-launch';
 import { CLAUDE_AUTO_MODE_MINIMUM, claudeLacksAutoMode } from './factory-permission';
 import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import {
   ANTON_UNCHECKED_MODES, antonApprovalGap, ASK_REOPEN_REASONS, AUTO_DECISIONS, isHookPlan, parseAntonWriteApproval, parseAskAgentFolder,
   parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReportWritten, type DraftPrAnswer, type FactoryAsk,
-  type HandoffDecision, type ProposalSuggestion,
+  type HandoffDecision, type ProposalSuggestion, NEXT_STAGE_PICK_FIELDS, SIGN_OFF_GOES_ON, SIGN_OFF_THEN_FIELDS, type NextStagePick, type SignOffThen,
 } from '../renderer/cowork/factory/asks/types';
 import type { BranchCreateBody } from '../main/factory/branch';
 import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
@@ -346,7 +346,11 @@ import {
   type SkillLayerWinner, type SkillSourceUpdate, type SkillSourceUpdateRefusal, type WorkKind,
   CARD_CHANGED, DRAFT_PR_AGENTS, DRAFT_PR_MISSING, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
   type DraftPr, type WorkItemChangeRefusal, parsePlanRestart, FACTORY_STATE_INCLUDES, type FactoryStartAnswer,
-  WORK_ITEM_ORIGIN_ADDED_BY, type SnapshotWorkItemOrigin, type WorkItemOrigin,
+  CLAUDE_TRUST_SESSION_UNKNOWN, CLAUDE_TRUST_TARGET_KINDS, CLAUDE_TRUST_TARGET_UNKNOWN, FACTORY_PROJECT_CLAUDE_TRUST_PATH, NO_CLAUDE_TRUST,
+  CLAUDE_TRUST_ANSWERS_MAX, CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS, CLAUDE_TRUST_WAIT_FOLDERS_MAX, CLAUDE_TRUST_WAIT_MARKER,
+  CLAUDE_TRUST_MARKER, CLAUDE_TRUST_TARGET_MAX_CHARS, LAUNCH_EXTRA_FOLDERS_MAX, WORK_ITEM_ORIGIN_ADDED_BY,
+  type ClaudeTrustWaitFolder, type ClaudeTrust, type ClaudeTrustAnswers, type ClaudeTrustRefusalDetail, type ClaudeTrustTarget, type ClaudeTrustWrite,
+  type WorktreeResource,type SnapshotWorkItemOrigin, type WorkItemOrigin,
 } from './factory-contract';
 import {
   parseLibraryFolder, parseLibraryFolderListing, parseLibraryFolderPlan, parseRefusal, parseRun,
@@ -376,6 +380,7 @@ import {
   parseStartedRows, stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type InboxWorkItem, type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot, workItem } from '../renderer/cowork/factory/inbox/inboxFixtures';
+import { newLineText } from '../renderer/cowork/factory/inbox/inboxLabels';
 import type { WorkItemRepository } from '../renderer/cowork/factory/workItems';
 import { parseSkillPreview } from '../renderer/cowork/factory/skills/skillDependencies';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
@@ -811,9 +816,11 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   it.skipIf(!sidecar)("matches the paired sidecar's Inbox New lines, reads, in-view report and reminders", () => {
     const params = {
       agent: 'build', other_agent: 'review', target: 'npm test', repo: 'mindsdb/cowork', summary: 's', number: 812, checks: ['unit'], part: 'B', count: 2,
+      folder: '/Users/me/code/cowork/docs', inside: 'cowork',
     } satisfies InboxNewLineParams;
     const paramKeys = Object.keys({
       agent: true, other_agent: true, target: true, repo: true, summary: true, number: true, checks: true, part: true, count: true,
+      folder: true, inside: true,
     } satisfies Record<keyof InboxNewLineParams, true>);
     const unreadKeys = Object.keys({
       entry_key: true, last_read_seq: true, unread_reason: true, unread_params: true, marked_seq: true,
@@ -839,6 +846,61 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       params: paramKeys.sort(),
       unread: unreadKeys.sort(),
     });
+  }, 30_000);
+
+  /* A Claude Code agent's trust_pending New line, as the paired sidecar's
+     new_line builds it from the session.trust_pending event, reads in the
+     window as the agent's row names the wait: a folder the Project's
+     question answers by its name, one it can't answer by its path, with the
+     repository a folder sits inside, the folders after the first counted,
+     and the plain line for a spawn that named no folder. */
+  it.skipIf(!sidecar)("words the paired sidecar's trust_pending New lines as the agent's row names the wait", () => {
+    const anton = {
+      kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
+    } satisfies ClaudeTrustWaitFolder;
+    const notes = {
+      kind: 'extra_folder', target: '/Users/me/notes', name: 'notes', folder: '/Users/me/notes', library: false, working: false, answerable: false,
+    } satisfies ClaudeTrustWaitFolder;
+    const docs = {
+      kind: 'extra_folder', target: '/Users/me/code/cowork/docs', name: 'docs', folder: '/Users/me/code/cowork/docs', library: false, working: false,
+      answerable: false, inside: '/Users/me/code/cowork', inside_name: 'mindsdb/cowork',
+    } satisfies ClaudeTrustWaitFolder;
+    const waits = [
+      { trust_folder: anton, more_folders: 2, answerable_any: true }, { trust_folder: notes }, { trust_folder: docs, more_folders: 1 }, {},
+    ];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from datetime import UTC, datetime',
+      'from sqlalchemy import create_engine',
+      'from sqlmodel import Session',
+      'from cowork.factory.events import SessionTrustPendingData',
+      'from cowork.factory.inbox_new import new_line',
+      'from cowork.factory.models import FACTORY_METADATA, FactoryEventRow, FactorySessionRow',
+      'engine = create_engine("sqlite://")',
+      'FACTORY_METADATA.create_all(engine)',
+      'at = datetime(2026, 12, 12, 15, tzinfo=UTC)',
+      'lines = []',
+      'with Session(engine) as db:',
+      '    db.add(FactorySessionRow(session_id="s1", user_id="u", project_id="p", projection={"flow_agent": "build"}))',
+      '    db.flush()',
+      '    for seq, wait in enumerate(json.load(sys.stdin), start=1):',
+      '        data = SessionTrustPendingData.model_validate(wait).model_dump(mode="json")',
+      '        row = FactoryEventRow(seq=seq, event_id=f"e{seq}", schema_version=1, kind="session.trust_pending", at=at, received_at=at,',
+      '                              user_id="u", project_id="p", session_id="s1", harness="claude_code", source="agent_view", prompt_id=None,',
+      '                              data=data, partial_fields=None)',
+      '        lines.append(new_line(session=db, row=row, work_item_id="w1").model_dump(mode="json"))',
+      'print(json.dumps(lines))',
+    ].join('\n')], { input: JSON.stringify(waits), encoding: 'utf8', timeout: 25_000 });
+    const lines = JSON.parse(output) as { code: string; params: unknown }[];
+    const { unread } = parseInboxSnapshot({ epoch: 1, as_of_seq: 9, unread: lines.map((line, index) => ({
+      entry_key: `w${index}`, last_read_seq: 0, marked_seq: index + 1, unread_reason: line.code, unread_params: line.params,
+    })) });
+    expect(unread.map(entry => newLineText(sourceTranslator(inboxWords), { code: entry.unread_reason, params: entry.unread_params }))).toEqual([
+      'Build waits to trust mindsdb/anton and 2 more folders',
+      'Build waits to trust /Users/me/notes',
+      'Build waits to trust /Users/me/code/cowork/docs, inside mindsdb/cowork, and 1 more folder',
+      'Answer the trust prompt in Build’s terminal',
+    ]);
   }, 30_000);
 
   /* Fix my PR: which agent's start takes a branch, a kind's first agent and
@@ -1234,7 +1296,7 @@ describe('the factory launch contract with the sidecar', () => {
   const ANSWERED_PICK_FIELDS = ['harness', 'launch_mode', 'model', 'effort'] as const satisfies readonly (keyof AnsweredPick)[];
   const ANSWER_HISTORY_FIELDS = ['asks', 'next_before'] as const satisfies readonly (keyof AnswerHistoryPage)[];
   const ANSWER_HISTORY_QUERY_FIELDS = ['work_item_id', 'session_id', 'before', 'limit'] as const satisfies readonly (keyof AnswerHistoryQuery)[];
-  const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note', 'continue_line', 'sent_back'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
+  const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note', 'continue_line', 'sent_back', 'then', 'suggested'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
   /* The window types the Sign off line when an answer's receipt says
      `continue_line`, so a receipt field renamed on one side sends no line. */
   const ANSWER_RECEIPT_FIELDS = ['ask_id', 'state', 'sent_at', 'continue_line', 'restart'] as const satisfies readonly (keyof AnswerReceipt)[];
@@ -1274,6 +1336,24 @@ describe('the factory launch contract with the sidecar', () => {
     expect(handoffFields).toEqual(expect.arrayContaining([...HANDOFF_FIELDS]));
     expect(answeredIn).toEqual([...ANSWERED_IN]);
     expect(answerChars).toBe(true);
+  }, 30_000);
+
+  /* A sign-off's `then` names its buttons, and its `next_pick` is the pick
+     the picks pill opens on and the one-click Start sends, so a field or a
+     value renamed on one side draws plain Sign off or starts on another pick. */
+  it("lists every field of a sign-off's then and its next stage's pick", () => {
+    expectTypeOf<(typeof SIGN_OFF_THEN_FIELDS)[number]>().toEqualTypeOf<keyof SignOffThen>();
+    expectTypeOf<(typeof NEXT_STAGE_PICK_FIELDS)[number]>().toEqualTypeOf<keyof NextStagePick>();
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's SignOffThen, NextStagePick and SignOffGoesOn", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory.ask_records import NextStagePick, SignOffGoesOn, SignOffThen',
+      'print(json.dumps([list(SignOffThen.model_fields), list(NextStagePick.model_fields), list(get_args(SignOffGoesOn))]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([[...SIGN_OFF_THEN_FIELDS], [...NEXT_STAGE_PICK_FIELDS], [...SIGN_OFF_GOES_ON]]);
   }, 30_000);
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s answer receipt', () => {
@@ -1376,6 +1456,10 @@ describe('the factory launch contract with the sidecar', () => {
     expectTypeOf<ClaudeRelaunchAnswer['permission_pick']>().toEqualTypeOf<PermissionModeFlag | null>();
     expectTypeOf<ClaudeRelaunchAnswer['permission_mode']>().toEqualTypeOf<PermissionModeFlag | null>();
     expectTypeOf<ClaudeRelaunchAnswer['pick_hint']>().toEqualTypeOf<null>();
+    expectTypeOf<ClaudeRelaunchAnswer['start_line']>().toEqualTypeOf<string | null>();
+    expectTypeOf<ClaudeRelaunchAnswer['start_line_without_plugin']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<ClaudeRelaunchAnswer['worktree_resources']>().toEqualTypeOf<readonly WorktreeResource[] | undefined>();
+    expectTypeOf<WorktreeResource>().toEqualTypeOf<{ readonly path: string; readonly resource_id: string }>();
     expectTypeOf<CodexRelaunchAnswer['harness_session_id']>().toEqualTypeOf<string | null>();
     expectTypeOf<CodexRelaunchAnswer['effort']>().toEqualTypeOf<CodexEffortLevel | null>();
     expectTypeOf<CodexRelaunchAnswer['resume_effort']>().toEqualTypeOf<CodexEffortLevel | null>();
@@ -1412,7 +1496,9 @@ describe('the factory launch contract with the sidecar', () => {
      types accept, and their dumps read back through the desktop parsers.
      A field renamed on one side fails every restore and every Resume. The
      relaunch answer is a union on harness, so each variant takes its own
-     bodies, and both name every field. */
+     bodies, and both name every field. A Claude Code Start again's start
+     line for an agent without Cowork's skills and its worktrees' resources
+     come back as sent, and a relaunch with neither leaves both out. */
   it.skipIf(!sidecar)("matches the paired sidecar's restore routes, literals and models", () => {
     const codexId = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
     const tab = {
@@ -1441,12 +1527,17 @@ describe('the factory launch contract with the sidecar', () => {
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [{ path: 'references/lint.md', text: '# Lint\n' }] }], sideload_locked: false, tab_open: true,
       ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], read_folders: ['/Users/me/alpha/library/images'],
       plugin_skills_next: 1, factory_plugin_enabled: true,
+      claude_trust: NO_CLAUDE_TRUST,
     } as const;
     const answer = {
       ...shared, harness: 'claude_code', claude_config_dir: process.cwd(), harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
       launch_mode: 'own_login', memory_without_plugin: 'Follow the approved work item.\n\n# Memory\n',
       ultracode: true, resume_effort: 'xhigh', resume_model: 'claude-sonnet-5-5', permission_pick: 'acceptEdits', permission_mode: 'default',
       start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
+      claude_trust: {
+        trusted_resources: ['repo-a'], declined_resources: ['repo-b'], trusted_folders: ['/Users/me/notes'], declined_folders: ['/Users/me/scratch'],
+        declined_checkouts: ['/Users/me/code/repo-b'],
+      },
     } satisfies ClaudeRelaunchAnswer;
     const codexResume = {
       ...shared, harness: 'codex_tab', harness_session_id: codexId, model: 'gpt-6-astra', effort: 'ultra', resume_effort: 'high',
@@ -1462,15 +1553,20 @@ describe('the factory launch contract with the sidecar', () => {
       { ...codexResume, harness_session_id: null, trust_step: true, ask_first: false },
     ] satisfies CodexRelaunchAnswer[];
     const held = { ...answer, permission_mode: 'plan', held_plan_go: { permission_mode: 'acceptEdits', line: 'Your plan is approved. Go on to Code.', note: 'Keep the old flag.' } } satisfies ClaudeRelaunchAnswer;
-    const answers: RelaunchAnswer[] = [answer, held, ...codexAnswers];
+    const startAgain = {
+      ...answer, conversation_empty: true, start_line: 'Start work on work item 00000012 (small fix). Load your Factory skills first.',
+      start_line_without_plugin: 'Start work on work item 00000012 (small fix).',
+      worktree_resources: [{ path: shared.cwd, resource_id: 'repo-a' }, { path: shared.extra_dirs[0], resource_id: 'repo-c' }],
+    } satisfies ClaudeRelaunchAnswer;
+    const answers: RelaunchAnswer[] = [answer, held, ...codexAnswers, startAgain];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import Literal, get_args, get_origin',
       'from pydantic import TypeAdapter',
       'from cowork.factory.contract import (HOSTED_TAB_RELAUNCH_PATH, HOSTED_TAB_REOPEN_PATH, HOSTED_TABS_RESTORABLE_PATH, NEWEST_LAUNCH_SEQ_HEADER,',
       '    ClaudeRelaunchAnswer, CodexRelaunchAnswer, HeldPlanGo, RelaunchAnswer, RelaunchIntent, RelaunchRefusal,',
-      '    RelaunchRequest, RestorableTab, RestorableTabs)',
-      'listed, request, bare, hosted_restore, answers = json.load(sys.stdin)',
+      '    RelaunchRequest, RestorableTab, RestorableTabs, WorktreeResource)',
+      'listed, request, bare, hosted_restore, answers, start_again = json.load(sys.stdin)',
       'for model, body in [(RestorableTabs, listed), *((RestorableTab, row) for row in listed["tabs"]), (RelaunchRequest, request)]:',
       '    model.model_validate(body)',
       '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
@@ -1483,22 +1579,34 @@ describe('the factory launch contract with the sidecar', () => {
       '    model = ClaudeRelaunchAnswer if body["harness"] == "claude_code" else CodexRelaunchAnswer',
       '    parsed = relaunch.validate_python(body)',
       '    assert type(parsed) is model, (body["harness"], type(parsed).__name__)',
-      '    plan_goes = {"held_plan_go"}',
-      '    assert set(body) - plan_goes == set(model.model_fields) - plan_goes, (model.__name__, tuple(body), tuple(model.model_fields))',
+      '    left_out = {"held_plan_go", "start_line_without_plugin", "worktree_resources"}',
+      '    assert set(body) - left_out == set(model.model_fields) - left_out, (model.__name__, tuple(body), tuple(model.model_fields))',
       '    dumps.append(relaunch.dump_python(parsed, mode="json"))',
       'def values(annotation):',
       '    if get_origin(annotation) is Literal:',
       '        return list(get_args(annotation))',
       '    return [value for arg in get_args(annotation) for value in values(arg)]',
       'claude, codex = ClaudeRelaunchAnswer.model_fields, CodexRelaunchAnswer.model_fields',
+      'again = relaunch.dump_python(relaunch.validate_python(start_again), mode="json")',
+      'assert type(relaunch.validate_python(start_again)) is ClaudeRelaunchAnswer',
+      'relaunch_fields = [again["start_line_without_plugin"], again["worktree_resources"], sorted(WorktreeResource.model_fields),',
+      '    [name in dumps[0] for name in ("start_line_without_plugin", "worktree_resources")]]',
       'print(json.dumps([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, HOSTED_TAB_REOPEN_PATH, NEWEST_LAUNCH_SEQ_HEADER, values(RelaunchIntent), values(RelaunchRefusal),',
       '    values(RestorableTab.model_fields["state"].annotation), [values(fields[name].annotation) for fields in (claude, codex) for name in ("effort", "resume_effort")],',
-      '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir", "held_plan_go"} and not set(codex) - set(claude),',
+      '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation),',
+      '    set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir", "held_plan_go", "start_line_without_plugin", "worktree_resources"}',
+      '    and not set(codex) - set(claude),',
       '    RestorableTabs.model_validate(listed).model_dump(mode="json"), dumps,',
-      '    [values(HeldPlanGo.model_fields["permission_mode"].annotation), sorted(HeldPlanGo.model_fields), "held_plan_go" in claude]]))',
+      '    [values(HeldPlanGo.model_fields["permission_mode"].annotation), sorted(HeldPlanGo.model_fields), "held_plan_go" in claude], relaunch_fields]))',
     ].join('\n')], { input: JSON.stringify([list, request, bare, hostedRestore, [{ ...answer, project_id: null }, { ...held, project_id: null },
-      ...codexAnswers.map(body => ({ ...body, memory_without_plugin: null }))]]), encoding: 'utf8', timeout: 25_000 });
-    const [listPath, relaunchPath, reopenPath, newestHeader, intents, refusals, states, efforts, picks, modes, sameFields, listDump, answerDumps, heldGo] = JSON.parse(output);
+      ...codexAnswers.map(body => ({ ...body, memory_without_plugin: null })), { ...startAgain, project_id: null }], { ...startAgain, project_id: null }]), encoding: 'utf8', timeout: 25_000 });
+    const [
+      listPath, relaunchPath, reopenPath, newestHeader, intents, refusals, states, efforts, picks, modes, sameFields, listDump, answerDumps, heldGo,
+      relaunchFields,
+    ] = JSON.parse(output);
+    expect(relaunchFields).toEqual([
+      startAgain.start_line_without_plugin, startAgain.worktree_resources, ['path', 'resource_id'], [false, false],
+    ]);
     /* A held approval's go: the modes it starts in, and its fields. Its line
        is the sidecar's own, which the desktop types as it comes. */
     expect(heldGo).toEqual([[...HELD_PLAN_GO_MODES], ['line', 'note', 'permission_mode'], true]);
@@ -1537,7 +1645,9 @@ describe('the factory launch contract with the sidecar', () => {
       harness_session_id: null, pid: 4242, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
       resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
     } satisfies HostedTabSpawned;
-    const spawned = { ...homeless, codex_home: '/Users/me/.codex', trust_step: false, bypass_available: null, claude_config_dir: null } satisfies HostedTabSpawned;
+    const spawned = {
+      ...homeless, codex_home: '/Users/me/.codex', trust_step: false, bypass_available: null, claude_config_dir: null, trust_folders: [],
+    } satisfies HostedTabSpawned;
     const claude = { ...homeless, harness_session_id: go.session_id, claude_config_dir: '/Users/me/hosted-profile' } satisfies HostedTabSpawned;
     const resumed = { ...spawned, harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31' } satisfies HostedTabSpawned;
     const trustStep = { ...spawned, trust_step: true } satisfies HostedTabSpawned;
@@ -1616,6 +1726,21 @@ describe('the factory launch contract with the sidecar', () => {
     ]);
   }, 30_000);
 
+  it("pins the Claude Code folder trust route, its marker, bound and refusals, the fields its folders carry, and the launch answers' field", () => {
+    expect(FACTORY_PROJECT_CLAUDE_TRUST_PATH).toBe('/api/v1/factory/projects/{project_id}/claude-trust');
+    expect(CLAUDE_TRUST_MARKER).toBe('claude-folder-trust');
+    expect([CLAUDE_TRUST_TARGET_UNKNOWN, [...CLAUDE_TRUST_TARGET_KINDS]]).toEqual(['claude_trust_target_unknown', ['repository', 'extra_folder']]);
+    expect(CLAUDE_TRUST_TARGET_MAX_CHARS).toBe(4096);
+    expect(CLAUDE_TRUST_ROOT_REFUSALS).toEqual(['git_unknown', 'inside_repository', 'no_checkout_root', 'foreign_git_dir', 'not_allowed', 'missing']);
+    expectTypeOf<ClaudeTrustTarget['working']>().toEqualTypeOf<boolean | undefined>();
+    expectTypeOf<ClaudeTrustWaitFolder['inside']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<ClaudeTrustWaitFolder['inside_name']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<Extract<ClaudeTrustReading, { kind: 'trusted' }>['root']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<Extract<ClaudeTrustReading, { kind: 'not_trusted' }>['root']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<GoCheckAnswer['claude_trust']>().toEqualTypeOf<ClaudeTrust>();
+    expectTypeOf<RelaunchAnswer['claude_trust']>().toEqualTypeOf<ClaudeTrust>();
+  });
+
   it("pins the Project's Shared context route", () => {
     expect(FACTORY_PROJECT_SHARED_CONTEXT_PATH).toBe('/api/v1/factory/projects/{project_id}/shared-context');
   });
@@ -1623,6 +1748,7 @@ describe('the factory launch contract with the sidecar', () => {
   it("pins the Project's extra folders: their route, bounds and Save's refusals, the header that names a refused folder, and the launch answers' field", () => {
     expect(FACTORY_PROJECT_EXTRA_FOLDERS_PATH).toBe('/api/v1/factory/projects/{project_id}/extra-folders');
     expect([EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS]).toEqual([16, 1024]);
+    expect(LAUNCH_EXTRA_FOLDERS_MAX).toBe(EXTRA_FOLDERS_MAX + 1);
     expect(EXTRA_FOLDER_REFUSAL_CODES).toEqual([
       'folder_not_absolute', 'folder_missing', 'not_a_folder', 'inside_private_storage', 'contains_private_storage',
       'user_config_folder', 'overlaps_project_folder', 'overlaps_library_folder', 'unsupported_characters',
@@ -1785,7 +1911,8 @@ describe('the factory launch contract with the sidecar', () => {
 
   /* Save's bodies, each validated by the sidecar model that takes it, with
      the route, the bounds, the refusal codes in Save's order and the folder
-     header read from the paired sidecar. */
+     header read from the paired sidecar, and the bound the go check's and
+     relaunch's `extra_folders` take, which counts the Library folder too. */
   it.skipIf(!sidecar)("matches the paired sidecar's extra folders route, bounds, refusals and models", () => {
     const listed = { project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20', folders: ['/Users/me/notes', '/Users/me/prompts'] } satisfies ExtraFolders;
     const write = { folders: ['/Users/me/notes'] } satisfies ExtraFoldersWrite;
@@ -1797,12 +1924,107 @@ describe('the factory launch contract with the sidecar', () => {
       'for model, body in [(contract.ExtraFolders, listed), (contract.ExtraFoldersWrite, write), (contract.ExtraFolderRefusalDetail, refused)]:',
       '    model.model_validate(body)',
       '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'answers = (contract.GoCheckAnswer, contract.ClaudeRelaunchAnswer, contract.CodexRelaunchAnswer)',
+      'bounds = [[rule.max_length for rule in model.model_fields["extra_folders"].metadata if getattr(rule, "max_length", None) is not None]',
+      '          for model in answers]',
       'print(json.dumps([contract.FACTORY_PROJECT_EXTRA_FOLDERS_PATH, contract.EXTRA_FOLDERS_MAX, contract.EXTRA_FOLDER_MAX_CHARS,',
-      '    [code.value for code in contract.ExtraFolderRefusalCode], contract.ERROR_FOLDER_HEADER]))',
+      '    [code.value for code in contract.ExtraFolderRefusalCode], contract.ERROR_FOLDER_HEADER, contract.LAUNCH_EXTRA_FOLDERS_MAX, bounds]))',
     ].join('\n')], { input: JSON.stringify([listed, write, refused]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([
       FACTORY_PROJECT_EXTRA_FOLDERS_PATH, EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS, [...EXTRA_FOLDER_REFUSAL_CODES], ERROR_FOLDER_HEADER,
+      LAUNCH_EXTRA_FOLDERS_MAX, [[LAUNCH_EXTRA_FOLDERS_MAX], [LAUNCH_EXTRA_FOLDERS_MAX], [LAUNCH_EXTRA_FOLDERS_MAX]],
     ]);
+  }, 30_000);
+
+  /* The Claude Code folder trust read, its PUT's body, its refusal and the
+     launch answers' field, each validated by the sidecar model that takes it,
+     with the route, the refusal code, the target kinds and the target bound
+     read from the paired sidecar. The read lists a session's working folder
+     as `working` and leaves the field out on every other target. */
+  it.skipIf(!sidecar)("matches the paired sidecar's Claude Code folder trust route, refusal, bound and models", () => {
+    const listed = {
+      project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
+      targets: [
+        { kind: 'repository', target: 'repo-a', name: 'app', folder: '/Users/me/code/app', library: false, working: true },
+        { kind: 'extra_folder', target: '/Users/me/notes', name: 'notes', folder: '/Users/me/notes', library: true },
+      ],
+      answers: [{ kind: 'repository', target: 'repo-a', trusted: true }, { kind: 'extra_folder', target: '/Users/me/notes', trusted: false }],
+    } satisfies ClaudeTrustAnswers;
+    const write = { answers: [{ kind: 'repository', target: 'repo-b', trusted: false }] } satisfies ClaudeTrustWrite;
+    const refused = { code: CLAUDE_TRUST_TARGET_UNKNOWN, kind: 'extra_folder', target: '/Users/me' } satisfies ClaudeTrustRefusalDetail;
+    const launch = {
+      trusted_resources: ['repo-a'], declined_resources: ['repo-b'], trusted_folders: ['/Users/me/notes'], declined_folders: [],
+      declined_checkouts: ['/Users/me/code/repo-b'],
+    } satisfies ClaudeTrust;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory import contract',
+      'listed, write, refused, launch = json.load(sys.stdin)',
+      'for model, body in [(contract.ClaudeTrustAnswers, listed), (contract.ClaudeTrustWrite, write),',
+      '                    (contract.ClaudeTrustRefusalDetail, refused), (contract.ClaudeTrust, launch)]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'assert set(listed["answers"][0]) == set(contract.ClaudeTrustAnswer.model_fields)',
+      'assert set(listed["targets"][0]) == set(contract.ClaudeTrustTarget.model_fields)',
+      'assert contract.ClaudeTrustAnswers.model_validate(listed).model_dump(mode="json") == listed',
+      'print(json.dumps([contract.FACTORY_PROJECT_CLAUDE_TRUST_PATH, contract.CLAUDE_TRUST_TARGET_UNKNOWN,',
+      '    contract.CLAUDE_TRUST_SESSION_UNKNOWN,',
+      '    [kind.value for kind in contract.ClaudeTrustTargetKind], contract.ClaudeTrust().model_dump(mode="json"),',
+      '    contract.CLAUDE_TRUST_TARGET_MAX_CHARS]))',
+    ].join('\n')], { input: JSON.stringify([listed, write, refused, launch]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      FACTORY_PROJECT_CLAUDE_TRUST_PATH, CLAUDE_TRUST_TARGET_UNKNOWN, CLAUDE_TRUST_SESSION_UNKNOWN, [...CLAUDE_TRUST_TARGET_KINDS], NO_CLAUDE_TRUST,
+      CLAUDE_TRUST_TARGET_MAX_CHARS,
+    ]);
+  }, 30_000);
+
+  /* The folders a Claude Code spawn waits to trust, each validated by the
+     sidecar model that takes it, with its bounds and its marker read from the
+     paired sidecar. A folder inside a repository's checkout names that
+     checkout's path as `inside`, and the row's and the event's copy add its
+     display name as `inside_name`. */
+  it.skipIf(!sidecar)("matches the paired sidecar's Claude Code trust wait list", () => {
+    const working = {
+      kind: 'repository', target: 'res_1', name: 'app', folder: '/Users/me/wt/app', library: false, working: true, answerable: true,
+    } satisfies ClaudeTrustWaitFolder;
+    const library = {
+      kind: 'extra_folder', target: '/Users/me/pages', name: 'pages', folder: '/Users/me/pages', library: true, working: false, answerable: false,
+    } satisfies ClaudeTrustWaitFolder;
+    const inside = {
+      kind: 'extra_folder', target: '/Users/me/code/cowork/docs', name: 'docs', folder: '/Users/me/code/cowork/docs', library: false, working: false,
+      answerable: false, inside: '/Users/me/code/cowork',
+    } satisfies ClaudeTrustWaitFolder;
+    const named = { ...inside, inside_name: 'cowork' } satisfies ClaudeTrustWaitFolder;
+    const longest = { ...working, folder: '/' + 'a'.repeat(CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS - 1) } satisfies ClaudeTrustWaitFolder;
+    const spawn = {
+      harness_session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', pid: 4242, cwd: working.folder, worktree: 'wt_1', extra_dirs: [library.folder],
+      resume_effort: 'high', permission_pick: null, cowork_tools: 'flags', trust_folders: [working, library],
+    } satisfies HostedTabSpawned;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from pydantic import ValidationError',
+      'from cowork.factory import contract',
+      'folders, spawn, past = json.load(sys.stdin)',
+      'for body in folders:',
+      '    assert contract.ClaudeTrustWaitFolder.model_validate(body).model_dump(mode="json") == body',
+      '    assert set(body) | {"inside", "inside_name"} == set(contract.ClaudeTrustWaitFolder.model_fields)',
+      'assert contract.HostedTabSpawned.model_validate(spawn).model_dump(mode="json", include=set(spawn)) == spawn',
+      'for body in past:',
+      '    try:',
+      '        contract.ClaudeTrustWaitFolder.model_validate(body)',
+      '    except ValidationError:',
+      '        pass',
+      '    else:',
+      '        raise AssertionError(body)',
+      'print(json.dumps([contract.CLAUDE_TRUST_WAIT_FOLDERS_MAX, contract.CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS]))',
+    ].join('\n')], {
+      input: JSON.stringify([
+        [working, library, inside, named, longest], spawn, [{ ...longest, folder: longest.folder + 'a' }, { ...working, extra: 1 }, { ...inside, inside: '' }, { ...named, inside_name: '' }],
+      ]),
+      encoding: 'utf8', timeout: 25_000,
+    });
+    expect(JSON.parse(output)).toEqual([CLAUDE_TRUST_WAIT_FOLDERS_MAX, CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS]);
+    expect(fs.existsSync(path.join(sidecar!, 'cowork', 'factory', 'api_markers', `${CLAUDE_TRUST_WAIT_MARKER}.md`))).toBe(true);
   }, 30_000);
 
   /* The setting's answer and the PATCH's body, each validated by the
@@ -2460,6 +2682,19 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toBe(answers.length);
   }, 30_000);
 
+  /* A sign-off's Stop here sends `stop_here` with the sign-off's opening and
+     nothing else (FactoryAskCard), which the sidecar takes as HandoffAnswer. */
+  it.skipIf(!sidecar)("takes a sign-off's Stop here in the paired sidecar", () => {
+    const stopHere = { decision: 'stop_here', opened_seq: 21 } satisfies HandoffDecision;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.handoff_answers import HandoffAnswer',
+      'answer = json.load(sys.stdin)',
+      'print(json.dumps(HandoffAnswer.model_validate(answer).model_dump(mode="json", include=set(answer))))',
+    ].join('\n')], { input: JSON.stringify(stopHere), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(stopHere);
+  }, 30_000);
+
   /* The window's Auto sender (useAutoAnswers) marks its answers `by_auto`:
      a hand-off's Sign off, the approval of a Codex or split plan, and the
      Start of an agent that makes the branch, which desktop main posts to the
@@ -2618,6 +2853,7 @@ describe('the factory launch contract with the sidecar', () => {
       memory_md: '', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings', files: [] }], sideload_locked: false,
       extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], read_folders: ['/Users/me/alpha/library/images'],
       plugin_skills_next: 1, factory_plugin_enabled: true,
+      claude_trust: { trusted_resources: ['repo-a'], declined_resources: [], trusted_folders: [], declined_folders: ['/Users/me/notes'] },
     } satisfies GoCheckAnswer;
     expect(parseGoCheckAnswer(go, go.session_id)).toMatchObject({
       start_line_without_plugin: go.start_line_without_plugin, memory_without_plugin: go.memory_without_plugin,
@@ -3266,6 +3502,8 @@ describe('the factory launch contract with the sidecar', () => {
     expect([GO_CHECK_BUDGET_SECONDS, GO_CHECK_TIMEOUT_SECONDS]).toEqual([10, 15]);
     expect(CLAUDE_CODE_INBOX_ANSWERS_VERSION).toBe('2.1.337');
     expect(PLAN_NOTE_MAX_CHARS).toBe(4_000);
+    expect([CLAUDE_TRUST_WAIT_MARKER, CLAUDE_TRUST_WAIT_FOLDERS_MAX, CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS])
+      .toEqual(['claude-trust-wait', CLAUDE_TRUST_ANSWERS_MAX, 32_768]);
   });
 
   it('pins the session files the sidecar reads, and the tools that ask', () => {
@@ -4925,23 +5163,39 @@ describe('the Agents list contract with the sidecar', () => {
     ]);
   }, 30_000);
 
-  /* A usage limit's reset time rides on line_args.until. A field the window
-     doesn't read, or an until it can't parse, drops the time from the row's
-     line without an error. */
-  it.skipIf(!sidecar)("reads the paired sidecar's line arguments, a usage limit's reset time included", () => {
+  /* A usage limit's reset time rides on line_args.until, and the folder a
+     Claude Code agent waits to trust on trust_folder, more_folders and
+     answerable_any, which the sidecar leaves out when it names none. A
+     folder inside a repository carries the checkout's path and its name. A
+     field the window doesn't read, or an until it can't parse, drops the
+     time from the row's line without an error. */
+  it.skipIf(!sidecar)("reads the paired sidecar's line arguments, a usage limit's reset time and a trust wait's folder included", () => {
+    const folder = {
+      kind: 'extra_folder', target: '/Users/me/code/cowork/docs', name: 'docs', folder: '/Users/me/code/cowork/docs', library: false, working: false,
+      answerable: false, inside: '/Users/me/code/cowork', inside_name: 'mindsdb/cowork',
+    } satisfies ClaudeTrustWaitFolder;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
       'from datetime import UTC, datetime',
+      'from cowork.factory.contract import ClaudeTrustWaitFolder',
       'from cowork.factory.session_state import LineArguments',
-      'print(LineArguments(until=datetime(2026, 12, 1, 15, tzinfo=UTC)).model_dump_json())',
-    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    const wire = JSON.parse(output) as LineArgs;
+      'folder = ClaudeTrustWaitFolder.model_validate(json.load(sys.stdin))',
+      'print(json.dumps([LineArguments(until=datetime(2026, 12, 1, 15, tzinfo=UTC)).model_dump(mode="json"),',
+      '                  LineArguments(trust_folder=folder, more_folders=2, answerable_any=True).model_dump(mode="json")]))',
+    ].join('\n')], { input: JSON.stringify(folder), encoding: 'utf8', timeout: 25_000 });
+    const [limit, waiting] = JSON.parse(output) as [Partial<LineArgs>, Partial<LineArgs>];
     const windowFields: Record<keyof LineArgs, true> = {
-      exit_code: true, background_tasks: true, recurring_crons: true, reason: true, until: true, cause: true,
+      exit_code: true, background_tasks: true, recurring_crons: true, reason: true, until: true, cause: true, trust_folder: true, more_folders: true,
+      answerable_any: true,
     };
-    expect(Object.keys(wire).sort()).toEqual(Object.keys(windowFields).sort());
-    const row = agent('s1', null, { state: 'limit_reached', line_code: 'limit_reached', line_args: wire });
-    const [read] = parseInboxSnapshot(snapshot({ sessions: [row] })).sessions;
-    expect(read.line_args.until === null ? null : Date.parse(read.line_args.until)).toBe(Date.UTC(2026, 11, 1, 15));
+    expect([...new Set([...Object.keys(limit), ...Object.keys(waiting)])].sort()).toEqual(Object.keys(windowFields).sort());
+    const [limited, trusting] = parseInboxSnapshot(snapshot({ sessions: [
+      agent('s1', null, { state: 'limit_reached', line_code: 'limit_reached', line_args: limit as LineArgs }),
+      agent('s2', null, { state: 'waiting_on_trust', line_code: 'waiting_on_trust', line_args: waiting as LineArgs }),
+    ] })).sessions;
+    expect(limited.line_args.until === null ? null : Date.parse(limited.line_args.until)).toBe(Date.UTC(2026, 11, 1, 15));
+    expect([limited.line_args.trust_folder, limited.line_args.more_folders, limited.line_args.answerable_any]).toEqual([null, 0, false]);
+    expect([trusting.line_args.trust_folder, trusting.line_args.more_folders, trusting.line_args.answerable_any]).toEqual([folder, 2, true]);
   }, 30_000);
 
   it.skipIf(!sidecar)("knows every cause the paired sidecar gives a wrap-up that didn't finish", () => {
@@ -5389,10 +5643,13 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
 });
 
 /* The suggested picks and Auto marker, the plan approval as shown marker,
-   the team skill folders marker and the Undo time marker say the same on
-   each side, byte for byte, so a change to their text on one side shows
-   here. */
-it.skipIf(!markerSidecar).each(['suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md'])(
+   the team skill folders marker, the Undo time marker, and the Claude Code
+   folder trust and trust wait markers say the same on each side, byte for
+   byte, so a change to their text on one side shows here. */
+it.skipIf(!markerSidecar).each([
+  'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', `${CLAUDE_TRUST_MARKER}.md`,
+  `${CLAUDE_TRUST_WAIT_MARKER}.md`,
+])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));
     expect(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'cowork', 'factory', 'api-markers', name))).toEqual(theirs);

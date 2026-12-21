@@ -74,6 +74,21 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+/* A wait on Claude Code's folder-trust prompt, under the title row as a
+   stop's line is: the line, with Answer and Open Terminal after it, which
+   wrap under it in a narrow pane. */
+.factory-coordinator-page__prompt-line {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 2px 22px 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
 .factory-coordinator-page__tabs {
   display: flex;
   flex: 1;

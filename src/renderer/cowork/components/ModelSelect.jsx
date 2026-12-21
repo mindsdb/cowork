@@ -478,8 +478,12 @@ export function ModelSelect({
   // Drawn in the closed pill after the model's name, before the chevron,
   // such as a "Suggested" tag.
   trailing,
+  // `menu-pill` draws the pill as a menu pill beside it does: the name with
+  // no maker mark, and one down chevron.
+  variant,
   ...rest
 }) {
+  const menuPill = variant === 'menu-pill';
   const { t } = useTranslation('models');
   const placeholder = placeholderProp ?? t('picker.placeholder');
   const emptyText = emptyTextProp ?? t('picker.empty');
@@ -764,7 +768,7 @@ export function ModelSelect({
       ) : (
         <>
           {/* An option with its own trigger name stands for no model yet, so it draws no maker. */}
-          {selected && !selected.triggerLabel && <ProviderIcon maker={makerKeyFor(selected)} className="text-ink-2" />}
+          {selected && !selected.triggerLabel && !menuPill && <ProviderIcon maker={makerKeyFor(selected)} className="text-ink-2" />}
           <span className={cn('truncate', !selected && 'text-ink-4')}>
             {/* Per-segment width glides (see AnimatedWidthText): a model
                 switch animates only the name segment — an unchanged effort
@@ -806,6 +810,8 @@ export function ModelSelect({
         </div>
       ) : undefined)}
       {...rest}
+      variant={menuPill ? 'pill' : variant}
+      caret={menuPill ? 'down' : 'updown'}
       className={cn(rest.className, selectedDetail && 'meta-pill-routed')}
       {...(selectedDetail ? {
         'aria-description': `${selectedOption.label}: ${selectedDetail}`,

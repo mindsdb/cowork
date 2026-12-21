@@ -26,7 +26,11 @@ export interface LibraryThread {
 export type ThreadChange = 'resolve' | 'reopen' | 'reanchor' | 'orphan';
 
 export type ThreadWriteResult = 'accepted' | 'rejected' | 'unknown';
-export type ReplyResult = ThreadWriteResult | 'returned';
+/* A reply to a coordinator that isn't running sent nothing: its start
+   didn't go (`not_started`), the started coordinator didn't show in time
+   (`starting`), or a Replace card past its offer holds sends to it
+   (`replacing`). */
+export type ReplyResult = ThreadWriteResult | 'returned' | 'not_started' | 'starting' | 'replacing';
 
 export function limitThreadText(value: string): string {
   return value.slice(0, codePointsAfter(value, 0, TRAY_NOTE_MAX_CHARS));
@@ -36,6 +40,13 @@ export interface ReaderThreads {
   rows: readonly LibraryThread[];
   writerName: string | null;
   coordinatorName: string | null;
+  /* The project's coordinator isn't running: a reply to it starts it first. */
+  coordinatorOff: boolean;
+  /* The coordinator's Replace card is past its offer: a reply to it waits
+     until the user finishes the card on the coordinator's page. */
+  coordinatorReplacing: boolean;
+  /* A send from this page is starting the coordinator. */
+  startingCoordinator: boolean;
   create(anchor: Anchor, text: string, requestId: string): Promise<ThreadWriteResult>;
   change(thread: LibraryThread, action: ThreadChange, version: number, anchor?: Anchor): Promise<boolean>;
   move(thread: LibraryThread, version: number, line: number): Promise<boolean>;

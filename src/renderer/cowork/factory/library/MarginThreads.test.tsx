@@ -33,7 +33,8 @@ const send: TraySendRow = {
 };
 
 function actions(rows: LibraryThread[] = [comment]): ReaderThreads {
-  return { rows, writerName: 'Build', coordinatorName: 'Coordinator', create: vi.fn(async () => 'accepted' as const),
+  return { rows, writerName: 'Build', coordinatorName: 'Coordinator', coordinatorOff: false, coordinatorReplacing: false, startingCoordinator: false,
+    create: vi.fn(async () => 'accepted' as const),
     change: vi.fn(async () => true), move: vi.fn(async () => true), reply: vi.fn(async () => 'accepted' as const), transfer: vi.fn(async () => true),
     reopenWriter: vi.fn(async () => true) };
 }
@@ -250,6 +251,54 @@ describe('passage comments and replies in the Library margin', () => {
     expect(picker()).toHaveTextContent('Coordinator');
     fireEvent.click(button('Reply'));
     await waitFor(() => expect(api.reply).toHaveBeenCalledWith(row, 'coordinator', saved.text, 3, 1, expect.any(String), false));
+  });
+
+  it('says a reply to a coordinator that isn’t running starts it, and keeps the reply when it can’t start', async () => {
+    const row: LibraryThread = { ...comment, to: 'coordinator' };
+    const api = { ...actions([row]), coordinatorOff: true };
+    vi.mocked(api.reply).mockResolvedValueOnce('not_started');
+    const { rerender } = render(reader(tray(api)));
+    expect(screen.getByRole('status')).toHaveTextContent('The coordinator isn’t running. Reply starts it, and your reply goes to it once it’s ready.');
+    fireEvent.change(reply(), { target: { value: 'Check this' } });
+    fireEvent.click(button('Start coordinator and reply'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The coordinator didn’t start, so your reply wasn’t sent.');
+    expect(reply()).toHaveValue('Check this');
+    expect(api.reply).toHaveBeenCalledExactlyOnceWith(row, 'coordinator', 'Check this', 3, 1, expect.any(String), false);
+    // Once it runs, the same thread replies with the plain Reply and no notice.
+    rerender(reader(tray({ ...api, coordinatorOff: false })));
+    expect(button('Reply')).toBeEnabled();
+    expect(screen.queryByText(/isn’t running/)).toBeNull();
+  });
+
+  it('says the coordinator is still starting when its start doesn’t show in time, and keeps the reply', async () => {
+    const row: LibraryThread = { ...comment, to: 'coordinator' };
+    const api = { ...actions([row]), coordinatorOff: true };
+    vi.mocked(api.reply).mockResolvedValueOnce('starting');
+    render(reader(tray(api)));
+    fireEvent.change(reply(), { target: { value: 'Check this' } });
+    fireEvent.click(button('Start coordinator and reply'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The coordinator is still starting, so your reply wasn’t sent. Reply again once it’s ready.');
+    expect(reply()).toHaveValue('Check this');
+  });
+
+  it('labels Reply while it starts the coordinator', () => {
+    const row: LibraryThread = { ...comment, to: 'coordinator' };
+    const api = { ...actions([row]), coordinatorOff: true, startingCoordinator: true };
+    vi.mocked(api.reply).mockReturnValueOnce(new Promise(() => {}));
+    render(reader(tray(api)));
+    fireEvent.change(reply(), { target: { value: 'Check this' } });
+    fireEvent.click(button('Start coordinator and reply'));
+    expect(button('Starting the coordinator…')).toBeDisabled();
+  });
+
+  it('holds a reply to the coordinator while its Replace card is past the offer, and points to its page', () => {
+    const row: LibraryThread = { ...comment, to: 'coordinator' };
+    render(reader(tray({ ...actions([row]), coordinatorReplacing: true })));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'The coordinator is being replaced. Finish the replacement on the coordinator’s page, then reply.');
+    fireEvent.change(reply(), { target: { value: 'Check this' } });
+    expect(button('Reply')).toBeDisabled();
   });
 
   it.each(['The fixture sets a timer after each test.', 'A replacement page.'])(

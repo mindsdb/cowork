@@ -20,9 +20,11 @@ import Switch from '../../components/ui/Switch';
 import { Input } from '../../components/ui/Input';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
 import { Tooltip } from '../../components/ui/Tooltip';
-import { HarnessMenu } from '../harness/HarnessMenu';
+import { CLAUDE_ALIASES } from '../agent/agentPage';
+import { HarnessMenu, HarnessPanel } from '../harness/HarnessMenu';
 import { pathHarness, startHarnessAvailability, startPath, type StartPath } from '../harness/harnessOptions';
 import { holdsSuggestion, type SuggestedPick } from './suggestedPick';
+import './start-box.css';
 
 export const DEFAULT_START_PICK: FactoryStartPick = { model: null, effort: null, ultracode: false };
 
@@ -46,9 +48,8 @@ const uncataloguedEngineEfforts = CODEX_START_EFFORTS.filter(level => level !== 
 
 /* The hosted CLI accepts its own moving aliases. When Cowork knows the Claude
    catalog, the menu lists the newest model of each family by name, without the
-   maker, with its per-model effort levels; the aliases stand in only without
-   a Claude model in the catalog. */
-const aliases = new Map([['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']]);
+   maker, with its per-model effort levels; the aliases (CLAUDE_ALIASES)
+   stand in only without a Claude model in the catalog. */
 /* Claude Code's own `/model` order. */
 const CLAUDE_FAMILY_ORDER = ['opus', 'fable', 'sonnet', 'haiku'];
 const DEFAULT = '__harness_default__';
@@ -165,7 +166,7 @@ export function startEffortLevels(pick: FactoryStartPick, meta: StartCatalog['mo
  * when the catalog holds no Claude model. */
 export function claudeMenuModelIds(models: readonly ModelPickerSource[], meta: StartCatalog['modelMeta']): string[] {
   const ids = claudeCodeModels(models, meta);
-  return ids.size > 0 ? [...ids.keys()] : [...aliases.keys()];
+  return ids.size > 0 ? [...ids.keys()] : [...CLAUDE_ALIASES.keys()];
 }
 
 /** The picks the project's coordinator suggested that a start's pick still
@@ -397,7 +398,8 @@ export function useHarnessSwitch(pick: FactoryStartPick, catalog: StartCatalog, 
 
 export function StartPicks({ agent, pick, onChange, onSwitching, supported, engineSupported = false, codexTab = true, fixedHarness, harnessLocked = false,
   pathUnknown = false,
-  settings, disabled, waitingForPrefill = false, flexibleUltracode, compact = false, models = [], modelMeta, suggested, coordinatorTags }: StartCatalog & {
+  settings, disabled, waitingForPrefill = false, flexibleUltracode, compact = false, layout = 'row', models = [], modelMeta, suggested, suggestedTip,
+  coordinatorTags }: StartCatalog & {
   pick: FactoryStartPick;
   onChange: (pick: FactoryStartPick) => void;
   /* Told while a change of harness waits for Codex's models, so the surface
@@ -419,9 +421,16 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
    * and a model pill that shrinks and truncates last. The menus keep their
    * full entries. */
   compact?: boolean;
+  /** `panel` stacks the picks, as the hand-off's picks pill opens them:
+   * "Who runs …" with the harness rows listed (HarnessPanel), a rule, then
+   * Model, Effort and Ultracode, each on a labeled row. `row` is the Start
+   * box's row of pills. */
+  layout?: 'row' | 'panel';
   /** The picks a hand-off suggested. The effort pill carries a Suggested tag
    * while the pick holds them (holdsSuggestion). */
   suggested?: SuggestedPick;
+  /** The Suggested tag's tooltip for `suggested`, which names who suggested it. */
+  suggestedTip?: string;
   /** The picks the project's coordinator suggested that the pick still
    * holds: the model and effort pills carry a Suggested tag with its tooltip. */
   coordinatorTags?: CoordinatorTags;
@@ -484,8 +493,8 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
     id => ({ id, name: labels.get(id) ?? modelLabel(id) })), modelMeta);
   const modelEffortDisabled = disabled || waitingForPrefill || !((engine || anton) ? engineSupported : supported);
   const ids = claudeCodeModels(models, modelMeta);
-  if (ids.size === 0) for (const [alias, name] of aliases) ids.set(alias, name);
-  if (pick.model && !ids.has(pick.model)) ids.set(pick.model, aliases.get(pick.model) ?? withoutMaker(modelLabel(pick.model)));
+  if (ids.size === 0) for (const [alias, name] of CLAUDE_ALIASES) ids.set(alias, name);
+  if (pick.model && !ids.has(pick.model)) ids.set(pick.model, CLAUDE_ALIASES.get(pick.model) ?? withoutMaker(modelLabel(pick.model)));
   /* The user's own Codex lists the models it ships with, beside its own
      default and a pick's model it doesn't list. Cowork never reads the user's
      sign-in, so the list can't say what the account runs, and Settings adds
@@ -499,12 +508,18 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
   const context = settings ? 'settings' : running ? 'running' : 'start';
   const levels = effortLevels(pick, modelMeta, context, codexModels);
   const allowUltra = supportsUltracode(pick, levels, flexibleUltracode);
+  /* Ultracode is a switch after Effort. Settings' default picks keep it on
+     every Claude Code line, off where the effort can't take it; everywhere
+     else it shows only where the effort can. */
+  const ultraShown = settings === 'defaults' ? !engine && !tab && !anton : allowUltra;
   const effortValue = pick.effort ? effortLabel(pick.effort) : t('startBox.defaultEffort');
-  const ultraLabel = (settings === 'kind' || harnessLocked) && pick.ultracode ? ' · ' + t('startBox.ultracode') : '';
+  /* The effort pill names Ultracode only where no switch shows it. */
+  const ultraLabel = !ultraShown && (settings === 'kind' || harnessLocked) && pick.ultracode ? ' · ' + t('startBox.ultracode') : '';
   const suggestedPick = holdsSuggestion(pick, suggested);
   const modelTagged = coordinatorTags?.model === true;
   const effortTagged = coordinatorTags?.effort === true;
   const modelDescription = useId();
+  const ultraName = useId();
   function changeEffort(effort: FactoryStartPick['effort']) {
     onChange(supportedStartPick({ ...pick, effort }, modelMeta, flexibleUltracode, context, codexModels));
   }
@@ -518,54 +533,68 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
     onSwitching(true);
     return () => onSwitching(false);
   }, [waiting, onSwitching]);
+  const availability = startHarnessAvailability(supported, engineSupported, codexTab);
+  function changeHarness(path: StartPath) {
+    if (path !== harnessPath) harnessSwitch.change(path);
+  }
+  /* The panel draws Model in Effort's box: the name, then one down chevron. */
+  const modelPicker = <ModelSelect variant={layout === 'panel' ? 'menu-pill' : 'pill'} size="sm" ariaLabel={t('startBox.model')} menuLabel={t('startBox.model')}
+    className={compact ? 'min-w-0 gap-[6px] px-[8px]' : undefined}
+    trailing={modelTagged ? <SuggestedTag tip={coordinatorTags?.tip} /> : undefined}
+    aria-describedby={modelTagged ? modelDescription : undefined}
+    value={pick.model ?? DEFAULT} disabled={modelEffortDisabled}
+    onOpenChange={settings ? open => { setModelMenuOpen(open); if (open) setCatalogFailed(false); } : undefined}
+    // A running agent's composer can cut the model's name while its menu is off.
+    title={harnessLocked ? modelOptions.find(({ value }) => value === pick.model)?.label : undefined}
+    // An unset pick names itself "Model"; its menu still offers "Default model".
+    options={[...((!running || settings || (harnessLocked && !pick.model)) ? [{ value: DEFAULT, label: t('startBox.defaultModel'), triggerLabel: t('startBox.model'), pin: 'top' as const }] : []),
+      ...modelOptions,
+      ...(settings ? [{ value: '__custom__', label: t('workPicks.otherModel'), pin: 'bottom' as const }] : [])]}
+    onValueChange={value => {
+      if (settings && value === '__custom__') {
+        setInvalidModel(false);
+        setCustomModel(pick.model ?? '');
+      } else {
+        changeModel(value === DEFAULT ? null : value);
+      }
+    }} />;
+  const modelNotes = <>
+    {modelTagged && <span id={modelDescription} hidden>
+      {coordinatorTags?.tip ? t('startBox.suggestedTip', { tip: coordinatorTags.tip }) : t('startBox.suggested')}</span>}
+    {settings && engine && catalogFailed && <span role="status">{t('chat:composer.model.unavailable')}</span>}
+  </>;
+  const effortShown = levels.length > 0 || Boolean(pick.effort) || harnessLocked;
+  const effortPicker = <EffortPill label={t('startBox.effort')} disabled={modelEffortDisabled}
+    shown={(pick.effort ? effortValue : t('startBox.effort')) + ultraLabel} selected={effortValue + ultraLabel}
+    suggested={suggestedPick || effortTagged} tip={effortTagged ? coordinatorTags?.tip : suggestedPick ? suggestedTip : undefined}
+    items={[{ id: DEFAULT, label: t('startBox.defaultEffort'),
+      aria: { role: 'menuitemradio', 'aria-checked': pick.effort === null }, onClick: () => changeEffort(null) },
+      ...levels.map(effort => ({ id: effort, label: effortLabel(effort),
+        aria: { role: 'menuitemradio', 'aria-checked': effort === pick.effort }, onClick: () => changeEffort(effort) }))]} />;
+  const ultraSwitch = <Switch size="sm" checked={pick.ultracode} disabled={modelEffortDisabled || !allowUltra}
+    aria-labelledby={ultraName} onCheckedChange={ultracode => onChange({ ...pick, ultracode })} />;
+  if (layout === 'panel') return <>
+    <HarnessPanel agent={agent ?? ''} availability={availability} value={harnessPath} disabled={disabled} onChange={changeHarness} />
+    <hr className="factory-picks-panel__rule" />
+    <dl className="factory-picks-panel__fields">
+      <dt>{t('startBox.model')}</dt><dd>{modelPicker}{modelNotes}</dd>
+      {effortShown && <><dt>{t('startBox.effort')}</dt><dd>{effortPicker}</dd></>}
+      {ultraShown && <><dt id={ultraName}>{t('startBox.ultracode')}</dt><dd>{ultraSwitch}</dd></>}
+    </dl>
+  </>;
   return <>
     {harnessLocked && <span className={'meta-pill harness-menu-trigger' + (compact ? ' whitespace-nowrap' : '')}>
       <span className="sr-only">{t('composer.agents', { ns: 'chat' })}</span>{' '}
       <span title={lockedName}>{lockedName}</span>
     </span>}
-    {!fixedHarness && !harnessLocked && <HarnessMenu agent={agent}
-      availability={startHarnessAvailability(supported, engineSupported, codexTab)}
+    {!fixedHarness && !harnessLocked && <HarnessMenu agent={agent} availability={availability}
       value={harnessPath} disabled={disabled} compact={compact}
-      onOpenChange={harnessSwitch.onOpenChange}
-      onChange={path => {
-        if (path !== harnessPath) harnessSwitch.change(path);
-      }} />}
-    <ModelSelect variant="pill" size="sm" ariaLabel={t('startBox.model')} menuLabel={t('startBox.model')}
-      className={compact ? 'min-w-0 gap-[6px] px-[8px]' : undefined}
-      trailing={modelTagged ? <SuggestedTag tip={coordinatorTags?.tip} /> : undefined}
-      aria-describedby={modelTagged ? modelDescription : undefined}
-      value={pick.model ?? DEFAULT} disabled={modelEffortDisabled}
-      onOpenChange={settings ? open => { setModelMenuOpen(open); if (open) setCatalogFailed(false); } : undefined}
-      // A running agent's composer can cut the model's name while its menu is off.
-      title={harnessLocked ? modelOptions.find(({ value }) => value === pick.model)?.label : undefined}
-      // An unset pick names itself "Model"; its menu still offers "Default model".
-      options={[...((!running || settings || (harnessLocked && !pick.model)) ? [{ value: DEFAULT, label: t('startBox.defaultModel'), triggerLabel: t('startBox.model'), pin: 'top' as const }] : []),
-        ...modelOptions,
-        ...(settings ? [{ value: '__custom__', label: t('workPicks.otherModel'), pin: 'bottom' as const }] : [])]}
-      onValueChange={value => {
-        if (settings && value === '__custom__') {
-          setInvalidModel(false);
-          setCustomModel(pick.model ?? '');
-        } else {
-          changeModel(value === DEFAULT ? null : value);
-        }
-      }} />
-    {modelTagged && <span id={modelDescription} hidden>
-      {coordinatorTags?.tip ? t('startBox.suggestedTip', { tip: coordinatorTags.tip }) : t('startBox.suggested')}</span>}
-    {settings && engine && catalogFailed && <span role="status">{t('chat:composer.model.unavailable')}</span>}
-    {(levels.length > 0 || pick.effort || harnessLocked) && <EffortPill label={t('startBox.effort')} disabled={modelEffortDisabled}
-      shown={(pick.effort ? effortValue : t('startBox.effort')) + ultraLabel} selected={effortValue + ultraLabel}
-      suggested={suggestedPick || effortTagged} tip={effortTagged ? coordinatorTags?.tip : undefined}
-      items={[{ id: DEFAULT, label: t('startBox.defaultEffort'),
-        aria: { role: 'menuitemradio', 'aria-checked': pick.effort === null }, onClick: () => changeEffort(null) },
-        ...levels.map(effort => ({ id: effort, label: effortLabel(effort),
-          aria: { role: 'menuitemradio', 'aria-checked': effort === pick.effort }, onClick: () => changeEffort(effort) })),
-        ...(allowUltra && settings !== 'defaults' ? [{ separator: true }, { id: 'ultracode', label: t('startBox.ultracode'), keepOpen: true,
-          hint: pick.ultracode ? '✓' : undefined, aria: { role: 'menuitemcheckbox', 'aria-checked': pick.ultracode },
-          onClick: () => onChange({ ...pick, ultracode: !pick.ultracode }) }] : [])]} />}
-    {settings === 'defaults' && !engine && !tab && !anton && <label className="work-picks-switch">
-      {t('startBox.ultracode')} <Switch size="sm" checked={pick.ultracode} disabled={modelEffortDisabled || !allowUltra}
-        onCheckedChange={ultracode => onChange({ ...pick, ultracode })} />
+      onOpenChange={harnessSwitch.onOpenChange} onChange={changeHarness} />}
+    {modelPicker}
+    {modelNotes}
+    {effortShown && effortPicker}
+    {ultraShown && <label className="factory-picks-switch">
+      <span id={ultraName}>{t('startBox.ultracode')}</span> {ultraSwitch}
     </label>}
     {settings && customModel !== null && <Modal open onClose={() => setCustomModel(null)} size="sm" ariaLabel={t('workPicks.otherModel')}
       initialFocus={customModelInput}>

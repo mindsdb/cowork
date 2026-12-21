@@ -11,7 +11,8 @@
  * the agent's terminal: its composer, at the foot (HostedAgentComposer.tsx),
  * sends through desktop main's send queue. A prompt in the Terminal that opens
  * no ask, such as Claude Code's folder trust question, shows as the Agents
- * row's own line above the history, with the same link.
+ * row's own line above the history, with the same link, and with Answer
+ * first where the Project's trust question answers a folder it waits on.
  *
  * Once the history loads, the Prompts rail (ChatOutline.tsx) sits to the
  * right of the transcript and its composer, with an entry per prompt.
@@ -25,9 +26,9 @@
  * its header alone. Items before the agent's first report show with no
  * header.
  */
-import { Fragment, useEffect, useMemo, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
-import type { HostedHarness } from '../../../../shared/factory-contract';
+import type { ClaudeTrustWaitFolder, HostedHarness } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import type { Translate } from '../../../../shared/i18n/translate';
 import { ChatScroller } from '../../components/chat/ChatScroller';
@@ -39,10 +40,12 @@ import Button from '../../components/ui/Button';
 import type { StepIcon } from '../../code/activitySummary';
 import { Step, StepHead } from '../../code/EventTimeline';
 import '../../code/code.css';
+import { trustAnswerLabel } from '../agents/terminalPromptText';
 import { clockTime, dateTitle, dayLabel, stepWords } from '../inbox/inboxLabels';
 import type { WatchCause } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
 import { PartTime } from '../parts';
+import { ClaudeTrustWaitQuestion } from '../projects/ClaudeTrustWait';
 import { StaleBar } from '../StaleBar';
 import { chatModel, type ChatItem, type ChatNote, type ChatStep, type CoworkLineKind } from './chatModel';
 import { ChatOutline } from './ChatOutline';
@@ -61,9 +64,14 @@ export interface HostedAgentChatProps {
      row loads. */
   watchCause: WatchCause | null;
   /* The Agents row's own line while the agent waits on a prompt in its
-     Terminal that opens no ask (terminalPromptLine), such as Claude Code's
+     Terminal that opens no ask (terminalPromptText), such as Claude Code's
      folder trust question; null otherwise. */
-  terminalPrompt: string | null;
+  terminalPrompt: ReactNode;
+  /* The first folder a Claude Code agent waits to trust, with its Project,
+     while the Project's trust question answers a folder it waits on
+     (trustWaitAnswer): the notice then offers Answer before Open Terminal.
+     null otherwise. */
+  trustWait: { readonly projectId: string; readonly folder: ClaudeTrustWaitFolder } | null;
   /* The row's records_deleted; null before the row loads. */
   recordsDeleted: boolean | null;
   /* Where the window's last snapshot read the store, which the Chat follows
@@ -266,10 +274,13 @@ function Placeholders() {
 }
 
 export function HostedAgentChat({
-  sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, recordsDeleted, store, active, onOpenTerminal, footer,
+  sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, trustWait, recordsDeleted, store, active, onOpenTerminal, footer,
   stepState = null, outlineRail = true,
 }: HostedAgentChatProps) {
   const { t, i18n } = useTranslation('factory');
+  /* The Project whose trust question Answer opened, which stays open
+     whatever the notice does meanwhile. */
+  const [answering, setAnswering] = useState<string | null>(null);
   const history = useSessionEvents(sessionId, { active, recordsDeleted, store });
   const { items, outline, groups } = useMemo(() => chatModel(history.events, harness), [history.events, harness]);
   const now = useNow();
@@ -333,7 +344,10 @@ export function HostedAgentChat({
     <div className="factory-hosted-chat__main">
       {(terminalPrompt !== null || degraded || staleAt !== null) && <div className="factory-hosted-chat__notices chat-column">
         {terminalPrompt !== null && <p role="status" className="factory-hosted-chat__degraded">
-          <span className="text-warning-text">{terminalPrompt}</span>{' '}<OpenTerminal onOpenTerminal={onOpenTerminal} />
+          <span className="text-warning-text">{terminalPrompt}</span>{' '}
+          {trustWait && <><button type="button" className="factory-chat__open-terminal factory-chat__answer" onClick={() => setAnswering(trustWait.projectId)}
+            aria-label={trustAnswerLabel(t, trustWait.folder, agentName)}>{t('claudeTrust.row.answer')}</button>{' '}</>}
+          <OpenTerminal onOpenTerminal={onOpenTerminal} />
         </p>}
         {degraded && <p role="status" className="factory-hosted-chat__degraded">{degraded}</p>}
         {staleAt !== null && <StaleBar>{t('agent.chatView.reconnecting', { time: clockTime(new Date(staleAt).toISOString(), i18n.language) })}</StaleBar>}
@@ -342,5 +356,7 @@ export function HostedAgentChat({
       {footer}
     </div>
     {railShown && <ChatOutline outline={outline} scrollRef={stick.scrollRef} release={pause} />}
+    {answering !== null && <ClaudeTrustWaitQuestion projectId={answering} sessionId={sessionId} agentName={agentName}
+      onClose={() => setAnswering(null)} />}
   </section>;
 }

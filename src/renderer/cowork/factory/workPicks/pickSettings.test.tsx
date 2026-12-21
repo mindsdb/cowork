@@ -163,7 +163,7 @@ it("switches a kind to the user's own Codex, which takes Codex's efforts and no 
   await user.click(refactor.getByRole('button', { name: 'Effort' }));
   expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
     .toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max', 'Ultra']);
-  expect(screen.queryByRole('menuitemcheckbox', { name: 'Ultracode' })).toBeNull();
+  expect(refactor.queryByRole('switch', { name: 'Ultracode' })).toBeNull();
   await user.click(screen.getByRole('menuitemradio', { name: 'Ultra' }));
   expect(api.saveKindPick).toHaveBeenLastCalledWith('refactor', null, expect.objectContaining({ harness: 'codex_tab', effort: 'ultra' }));
 });

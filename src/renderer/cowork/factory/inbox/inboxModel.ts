@@ -11,17 +11,17 @@
 import {
   ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askProjectionKey, askSource, askWaitingSince, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
   parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, parseRepositoryAdd, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
-  SENT_BACK_MARKS, WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type KeptAsk, type KeptShown, type MemoryChange,
-  type SentBack,
+  SENT_BACK_MARKS, SIGN_OFF_GOES_ON, WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type KeptAsk, type KeptShown, type MemoryChange,
+  type NextStagePick, type SentBack, type SignOffThen,
   type LinearChange, type LinearTicketDraft, type LinearWrite, type PermissionGrant, type WorkItemChange, type WorkItemPriority,
 } from '../asks/types';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
   ASK_ID_MAX_CHARS, FACTORY_STATE_INCLUDES, FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, KEPT_ACTIONS, KEPT_CUTS, KEPT_SHOWS, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS,
-  isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
+  CLAUDE_TRUST_TARGET_KINDS, isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
-  type CloseHandoff, type FactoryStateInclude, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
+  type ClaudeTrustWaitFolder, type CloseHandoff, type FactoryStateInclude, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
   type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
@@ -31,6 +31,8 @@ import { diagnostic } from '../../../../shared/diagnostics';
 import type { WorkItem, WorkItemRepository } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
 import { parseSuggestion } from '../start/coordinatorSuggestion';
+import type { SuggestedPick } from '../start/suggestedPick';
+import { HARNESSES } from '../health/coverage';
 
 const LOGGER = 'renderer.factory';
 
@@ -124,6 +126,16 @@ export interface LineArgs {
   until: string | null;
   /* A cause this build doesn't name reads as null. */
   cause: WrapUpCause | null;
+  /* Only with a Claude Code row's waiting_on_trust: the first folder its
+     process asks to trust, and how many more it asks about after it. null
+     and 0 from a sidecar older than the fields, from a spawn that named no
+     folder, and for a folder kind this build doesn't know. */
+  trust_folder: ClaudeTrustWaitFolder | null;
+  more_folders: number;
+  /* With trust_folder: whether the Project's trust question answers any
+     folder the process asks to trust, the first or a later one, so the row
+     offers Answer. false when the sidecar leaves it out. */
+  answerable_any: boolean;
 }
 
 /* An agent as the snapshot's `sessions` part carries it (SessionRow). The
@@ -627,6 +639,20 @@ export function optionalTexts(value: unknown): string[] | null {
   return value === undefined || value === null ? null : texts(value);
 }
 
+function parseTrustWaitFolder(value: unknown): ClaudeTrustWaitFolder | null {
+  if (value === undefined || value === null) return null;
+  const folder = record(value);
+  const kind = known(CLAUDE_TRUST_TARGET_KINDS, text(folder.kind));
+  if (kind === null) return null;
+  const inside = optionalText(folder.inside);
+  const insideName = optionalText(folder.inside_name);
+  return {
+    kind, target: text(folder.target), name: text(folder.name), folder: text(folder.folder),
+    library: boolean(folder.library), working: boolean(folder.working), answerable: boolean(folder.answerable),
+    ...(inside === null ? {} : { inside }), ...(insideName === null ? {} : { inside_name: insideName }),
+  };
+}
+
 function lineArgs(value: unknown): LineArgs {
   const args = value === undefined || value === null ? {} : record(value);
   return {
@@ -636,6 +662,9 @@ function lineArgs(value: unknown): LineArgs {
     reason: optionalText(args.reason),
     until: optionalStamp(args.until),
     cause: known(WRAP_UP_CAUSES, optionalText(args.cause)),
+    trust_folder: parseTrustWaitFolder(args.trust_folder),
+    more_folders: args.more_folders === undefined || args.more_folders === null ? 0 : count(args.more_folders),
+    answerable_any: args.answerable_any === undefined || args.answerable_any === null ? false : boolean(args.answerable_any),
   };
 }
 
@@ -723,7 +752,7 @@ function newLineParams(value: unknown): InboxNewLineParams {
   const other = flowAgent(row.other_agent);
   if (named) params.agent = named;
   if (other) params.other_agent = other;
-  for (const key of ['target', 'repo', 'summary', 'part'] as const) {
+  for (const key of ['target', 'repo', 'summary', 'part', 'folder', 'inside'] as const) {
     const words = optionalText(row[key]);
     if (words !== null) params[key] = words;
   }
@@ -1087,7 +1116,9 @@ function ask(value: unknown): FactoryAsk {
   const writeApproval = parseAntonWriteApproval(approval);
   /* A Send back's mark this build can't read reads as absent, so the redo
      waits on the user's Start. */
-  const handoff = row.handoff == null ? row.handoff : { ...record(row.handoff), sent_back: sentBack(record(row.handoff).sent_back) };
+  const handoff = row.handoff == null ? row.handoff
+    : { ...record(row.handoff), sent_back: sentBack(record(row.handoff).sent_back), then: signOffThen(record(row.handoff).then),
+      suggested: signOffSuggested(record(row.handoff).suggested) };
   return {
     ...(rest as unknown as FactoryAsk), handoff: handoff as FactoryAsk['handoff'], grant, questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
     agent_folder: parseAskAgentFolder(row.agent_folder),
@@ -1141,6 +1172,43 @@ function changeCardAsk(value: unknown): FactoryAsk {
 
 function sentBack(value: unknown): SentBack | null {
   return (SENT_BACK_MARKS as readonly unknown[]).includes(value) ? value as SentBack : null;
+}
+
+/* A sign-off's `then` this build can't read reads as absent, so its buttons
+   keep their own names and its Sign off starts nothing more. Its next pick
+   goes with `next_agent` alone, as the sidecar pairs them. */
+function signOffThen(value: unknown): SignOffThen | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const then = value as Record<string, unknown>;
+  const agent = (field: unknown): FlowAgent | null | undefined =>
+    field == null ? null : isOneOf(FLOW_AGENTS, field) ? field : undefined;
+  const nextAgent = agent(then.next_agent);
+  const sendBackTo = agent(then.send_back_to);
+  const goesOn = then.goes_on == null ? null : isOneOf(SIGN_OFF_GOES_ON, then.goes_on) ? then.goes_on : undefined;
+  if (nextAgent === undefined || sendBackTo === undefined || goesOn === undefined || (nextAgent === null) === (goesOn === null)) return null;
+  return { next_agent: nextAgent, goes_on: goesOn, send_back_to: sendBackTo, next_pick: nextAgent === null ? null : nextStagePick(then.next_pick) };
+}
+
+/* A next pick this build can't read reads as none, so the picks pill names
+   its stage alone and the Sign off leaves the pick to the sidecar. */
+function nextStagePick(value: unknown): NextStagePick | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { harness, launch_mode: launchMode = null, model = null, effort = null, ultracode = false } = value as Record<string, unknown>;
+  if (!isOneOf(START_HARNESSES, harness)) return null;
+  if (launchMode !== null && !isOneOf(PROPOSAL_LAUNCH_MODES, launchMode)) return null;
+  if ((model !== null && typeof model !== 'string') || (effort !== null && typeof effort !== 'string') || typeof ultracode !== 'boolean') return null;
+  return { harness, launch_mode: launchMode, model, effort, ultracode };
+}
+
+/* A sign-off's kept suggestion this build can't read reads as none, so
+   the picks pill tags nothing. */
+function signOffSuggested(value: unknown): SuggestedPick | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { harness = null, model = null, effort = null, ultracode = null } = value as Record<string, unknown>;
+  if (harness !== null && !isOneOf(HARNESSES, harness)) return null;
+  if ((model !== null && typeof model !== 'string') || (effort !== null && typeof effort !== 'string')
+    || (ultracode !== null && typeof ultracode !== 'boolean')) return null;
+  return { harness, model, effort, ultracode };
 }
 
 function answeredAsk(value: unknown): FactoryAsk {

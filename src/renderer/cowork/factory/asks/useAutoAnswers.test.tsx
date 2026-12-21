@@ -1,6 +1,8 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_DECLINED, type FactorySkillPreview } from '../../../../shared/factory-contract';
+import { AUTO_DECLINED, type FactorySkillPreview, type FactoryStartPick } from '../../../../shared/factory-contract';
 import type { FactoryMemoryReading, LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { ClaudePermissionReading } from '../../../../shared/factory-permission';
@@ -8,14 +10,18 @@ import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-w
 import { ask } from '../inbox/inboxFixtures';
 import { forgetSpawnChecks, useSpawnChecks } from '../start/spawnChecks';
 import { useHostedPreflight } from '../start/useHostedPreflight';
+import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
 import { NO_KEPT_STARTS, type KeptStarts } from './keptStarts';
-import { askProjectionKey, parseAutoAnswer, type AskProposal, type AutoAnswer, type FactoryAsk } from './types';
+import { dropSignOffStart, forgetSignOffStarts, heldNextPick, requestSignOffStart, SIGN_OFF_START_MAX_AGE_MS, signOffStartFor } from './signOffStarts';
+import { askProjectionKey, parseAutoAnswer, type AskProposal, type AutoAnswer, type FactoryAsk, type NextStagePick } from './types';
 import { AUTO_LOCAL_RETRY_MS, AUTO_RETRIES, AUTO_RETRY_MS, autoKey, sendAutoAnswer, senderAnswer, useAutoAnswers, type AnswerPath } from './useAutoAnswers';
 import { AnswerNotSent, AskAnswerRefused, StartAnswerRefused, StartGoChanged } from './useFactoryAsks';
 
 const host = vi.hoisted(() => ({
   previewWorktree: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(),
   readPermission: vi.fn(), readMemory: vi.fn(),
+  /* The branch line a card's Start reads, which this shell can't check. */
+  checkBranch: vi.fn(async () => ({ ok: false, error: 'unavailable' })),
   /* Absent on an older shell, which has no MindsHub launch. */
   mindshubNotices: undefined as (() => Promise<readonly never[]>) | undefined,
 }));
@@ -66,7 +72,7 @@ beforeEach(() => {
   skills.served.mockResolvedValue(false);
   skills.preview.mockResolvedValue(CLEAR_SKILLS);
 });
-afterEach(() => { vi.resetAllMocks(); forgetSpawnChecks(); vi.useRealTimers(); });
+afterEach(() => { vi.resetAllMocks(); forgetSpawnChecks(); forgetSignOffStarts(); vi.useRealTimers(); });
 
 const WORK_ITEM = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
 const HOLDER = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
@@ -106,6 +112,16 @@ function keeper() {
 function deps(answer: AnswerPath = vi.fn(async () => undefined), keep?: ReturnType<typeof keeper>['keep']) {
   return { answer, wait: vi.fn<(ms: number) => Promise<void>>(async () => {}), ...(keep && { keep }) };
 }
+
+/* Lets the hook's promises, renders and effects run. */
+const settle = () => act(async () => { await new Promise(resolve => { setTimeout(resolve, 0); }); });
+
+/* Under fake timers: lets the hook's promises, renders and effects run,
+   with `ms` passing first. */
+const pass = async (ms = 0) => {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+};
 
 const WARNING: LaunchCheck = { code: 'claude_version_unread', level: 'warning', detail: { reason: 'timed_out' } };
 /* A check of the project and agent's own (PROJECT_CHECK_CODES). */
@@ -609,8 +625,6 @@ describe("the window's Auto sender", () => {
     await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
   });
 
-  const settle = () => act(async () => { await new Promise(resolve => { setTimeout(resolve, 0); }); });
-
   it.each([
     ['409 auto_declined', new AskAnswerRefused(409, null, null, 'auto_declined')],
     ['a Start the sidecar refused', new Error('409')],
@@ -625,12 +639,6 @@ describe("the window's Auto sender", () => {
     expect(answer).toHaveBeenCalledOnce();
   });
 
-  /* Under fake timers: lets the hook's promises, renders and effects run,
-     with `ms` passing first. */
-  const pass = async (ms = 0) => {
-    await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-  };
   const rerenders = async (view: { rerender: (props: { asks: FactoryAsk[] }) => void }, row: FactoryAsk) => {
     for (let render = 0; render < 5; render += 1) {
       view.rerender({ asks: [{ ...row }] });
@@ -866,5 +874,329 @@ describe("the window's Auto sender", () => {
     await vi.waitFor(() => expect(view.result.current.kept.size).toBe(1));
     act(() => view.result.current.started(start));
     expect(view.result.current.kept.size).toBe(0);
+  });
+});
+
+/* A sign-off's button named for the next stage, such as "Start build",
+   records the start it asks for (signOffStarts.ts) and sends Sign off, and
+   the sidecar opens the next agent's ask for the same subject. The click is
+   the person's go, so the sender starts that ask once, as a card's Start
+   would, with no `by_auto` and no `by_send_back`. */
+describe("a sign-off's click that starts the next agent, through the same sender", () => {
+  const SUBJECT = 'sess-start-work';
+  /* The pick the person chose in Build's picks pill. */
+  const CHOSEN: FactoryStartPick = { model: 'claude-opus-5-5', effort: 'max', ultracode: false, launch_mode: 'mindshub' };
+  const PROPOSED = { model: 'claude-sonnet-5-5', effort: 'high', ultracode: true, launch_mode: 'mindshub' };
+  const request = (pick: FactoryStartPick | null = CHOSEN) => requestSignOffStart({
+    ask_id: 'sign-1', project_id: 'p1', work_item_id: WORK_ITEM, session_id: SUBJECT, next_agent: 'build', pick,
+  });
+  /* The next-agent ask that Sign off opened: no Auto answer, on the
+     signed-off agent's session (open_next_in_transaction's `_open`). */
+  const opened = (fields: Partial<FactoryAsk> = {}) => nextAgent({ auto: undefined, session_id: SUBJECT, ...fields });
+  const SIGN_OFF_START = { decision: 'sign_off_start', signOffAskId: 'sign-1', pick: CHOSEN } as const;
+
+  function sender(asks: FactoryAsk[], answer: AnswerPath = vi.fn<AnswerPath>(async () => undefined)) {
+    const view = renderHook(({ rows }) => useAutoAnswers(rows, answer, true), { initialProps: { rows: asks } });
+    return { view, answer: vi.mocked(answer) };
+  }
+
+  it("starts the opened ask once, on the pick the click chose, as the person's own go, with no ask_first", async () => {
+    previewWorktree.mockResolvedValue(preview(null));
+    request();
+    const { view, answer } = sender([opened()]);
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][0]).toBe('next');
+    expect(answer.mock.calls[0][1]).toStrictEqual({ decision: 'start', opened_seq: 12, memory_level: 'normal', pick: CHOSEN });
+    /* Renders send nothing more, and the click's start is spent. */
+    view.rerender({ rows: [opened()] });
+    await settle();
+    expect(answer).toHaveBeenCalledOnce();
+    expect(signOffStartFor(opened())).toBeNull();
+  });
+
+  it("starts on the opened ask's own pick when the click chose none", async () => {
+    previewWorktree.mockResolvedValue(preview(null));
+    request(null);
+    const { answer } = sender([opened()]);
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1]).toStrictEqual({ decision: 'start', opened_seq: 12, memory_level: 'normal', pick: PROPOSED });
+  });
+
+  it("reads the checks and holds of the pick the click chose, and takes the engine's mode from the ask, never from the pill", async () => {
+    previewWorktree.mockResolvedValue(preview(null));
+    request({ harness: 'codex_engine', model: 'gpt-6-astra', effort: 'medium', ultracode: false, ask_first: true, engine_permission_mode: 'full_access' });
+    const { answer } = sender([opened({ permission: { engine_mode: 'workspace', skips_asks: false } })]);
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1]).toStrictEqual({
+      decision: 'start', opened_seq: 12, memory_level: 'normal',
+      pick: { harness: 'codex_engine', model: 'gpt-6-astra', effort: 'medium', ultracode: false, engine_permission_mode: 'workspace' },
+    });
+    /* An engine Start reads no Claude Code checks or settings. */
+    expect(host.preflight).not.toHaveBeenCalled();
+    expect(host.readPermission).not.toHaveBeenCalled();
+  });
+
+  /* Auto would start the ask on the proposal's own pick, but the button the
+     person clicked named the pill's. */
+  it("sends the click's Start on the pill's pick before Auto's own, as the person's go, and spends the click's start", async () => {
+    previewWorktree.mockResolvedValue(preview(null));
+    request();
+    expect(senderAnswer(opened({ auto: { decision: 'start' } }))).toEqual(SIGN_OFF_START);
+    const { view, answer } = sender([opened({ auto: { decision: 'start' } })]);
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1]).toStrictEqual({ decision: 'start', opened_seq: 12, memory_level: 'normal', pick: CHOSEN });
+    view.rerender({ rows: [opened({ auto: { decision: 'start' } })] });
+    await settle();
+    expect(answer).toHaveBeenCalledOnce();
+    expect(signOffStartFor(opened())).toBeNull();
+  });
+
+  it("names the click's start as the sender's answer only for the ask its Sign off opened", () => {
+    expect(senderAnswer(opened())).toBeNull();
+    request();
+    expect(senderAnswer(opened({ work_item_id: HOLDER }))).toBeNull();
+    expect(senderAnswer(opened())).toEqual(SIGN_OFF_START);
+  });
+
+  it("waits through other subjects' asks, and starts only its own once it arrives", async () => {
+    previewWorktree.mockResolvedValue(preview(null));
+    request();
+    const others = [opened({ ask_id: 'other-item', work_item_id: HOLDER }), opened({ ask_id: 'other-session', session_id: 'sess-other' })];
+    const { view, answer } = sender(others);
+    await settle();
+    expect(answer).not.toHaveBeenCalled();
+    view.rerender({ rows: [...others, opened()] });
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls.map(([askId]) => askId)).toEqual(['next']);
+  });
+
+  it.each([
+    ['proposes another agent than the button named', () => opened({ proposal: { ...proposal, flow_agent: 'debug' } })],
+    ["is a Send back's redo that waits on the person", () => opened({ handoff: { kind: 'next', flow_agent: 'start_work', report_written: true, redo_of: 'sign-1', sent_back: 'waits' } })],
+  ])('starts nothing when its own hand-off opens an ask that %s, and no later reopen starts by the click', async (_case, row) => {
+    previewWorktree.mockResolvedValue(preview(null));
+    request();
+    const { view, answer } = sender([row()]);
+    await settle();
+    view.rerender({ rows: [opened({ opened_seq: 13 })] });
+    await settle();
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it('starts nothing for an ask that arrives after the bound, and forgets the click', async () => {
+    vi.useFakeTimers();
+    previewWorktree.mockResolvedValue(preview(null));
+    request();
+    await pass(SIGN_OFF_START_MAX_AGE_MS + 1);
+    const { view, answer } = sender([opened()]);
+    await pass();
+    expect(answer).not.toHaveBeenCalled();
+    view.rerender({ rows: [opened({ opened_seq: 13 })] });
+    await pass();
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it('starts nothing once the button dropped the click, as after a Sign off that failed', async () => {
+    request();
+    dropSignOffStart('sign-1');
+    const { answer } = sender([opened()]);
+    await settle();
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it("starts nothing again for a reopened ask, once the click's start went", async () => {
+    previewWorktree.mockResolvedValue(preview(null));
+    request();
+    const { view, answer } = sender([opened()]);
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    await settle();
+    /* The sidecar reopened the ask after a launch that started no agent. */
+    view.rerender({ rows: [opened({ opened_seq: 13 })] });
+    await settle();
+    expect(answer).toHaveBeenCalledOnce();
+  });
+
+  /* Auto's Start tries these again on its timer; the click's gets one try,
+     and the card waits on the person's own Start. */
+  it.each<[string, () => void]>([
+    ['a warning the person starts past', () => { host.preflight.mockResolvedValue([WARNING]); }],
+    ['a repository that needs a clone', () => { fetchProject.mockResolvedValue(NOT_CLONED); }],
+    ["a busy agent that holds the writer's folder", () => { previewWorktree.mockResolvedValue(preview(HOLDER, true)); }],
+    ['settings that read as unknown', () => { host.readPermission.mockResolvedValue(UNKNOWN_SETTINGS); }],
+  ])("starts nothing while the card's Start holds on %s, and nothing once it clears", async (_case, hold) => {
+    vi.useFakeTimers();
+    previewWorktree.mockResolvedValue(preview(HOLDER));
+    hold();
+    request();
+    const { view, answer } = sender([opened()]);
+    await pass();
+    expect(answer).not.toHaveBeenCalled();
+    host.preflight.mockResolvedValue([]);
+    fetchProject.mockResolvedValue(CLONED);
+    previewWorktree.mockResolvedValue(preview(HOLDER));
+    host.readPermission.mockResolvedValue(null);
+    for (const delay of AUTO_LOCAL_RETRY_MS) await pass(delay);
+    view.rerender({ rows: [opened()] });
+    await pass();
+    expect(answer).not.toHaveBeenCalled();
+    expect(signOffStartFor(opened())).toBeNull();
+    /* The card's own Start opens on the pill's pick. */
+    expect(heldNextPick(opened())).toEqual(CHOSEN);
+  });
+
+  /* Auto's Start would try again on its timer, on the proposal's own pick. */
+  it("leaves an Auto ask whose click's Start a check held to the person, so Auto starts nothing on a pick they didn't choose", async () => {
+    vi.useFakeTimers();
+    previewWorktree.mockResolvedValue(preview(null));
+    host.preflight.mockResolvedValue([WARNING]);
+    request();
+    const auto = () => opened({ auto: { decision: 'start' } });
+    const { view, answer } = sender([auto()]);
+    await pass();
+    expect(answer).not.toHaveBeenCalled();
+    expect(heldNextPick(auto())).toEqual(CHOSEN);
+    expect(senderAnswer(auto())).toBeNull();
+    host.preflight.mockResolvedValue([]);
+    for (const delay of AUTO_LOCAL_RETRY_MS) await pass(delay);
+    view.rerender({ rows: [auto()] });
+    await pass();
+    expect(answer).not.toHaveBeenCalled();
+    /* A later opening is Auto's again. */
+    expect(senderAnswer(auto())).toBeNull();
+    expect(senderAnswer(opened({ auto: { decision: 'start' }, opened_seq: 13 }))).toEqual({ decision: 'start' });
+  });
+
+  it("keeps no pick for the ask's Start card once the click's Start went", async () => {
+    previewWorktree.mockResolvedValue(preview(null));
+    request();
+    await expect(sendAutoAnswer(opened(), SIGN_OFF_START, deps())).resolves.toBe('sent');
+    expect(heldNextPick(opened())).toBeNull();
+  });
+
+  it('sends again after a network failure, within its one try', async () => {
+    previewWorktree.mockResolvedValue(preview(null));
+    request();
+    const recovers = vi.fn<AnswerPath>().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(undefined);
+    const send = deps(recovers);
+    await expect(sendAutoAnswer(opened(), SIGN_OFF_START, send)).resolves.toBe('sent');
+    expect(recovers).toHaveBeenCalledTimes(2);
+    expect(send.wait.mock.calls).toEqual([[AUTO_RETRY_MS]]);
+    expect(signOffStartFor(opened())).toBeNull();
+  });
+
+  it("keeps a Start whose launch started no agent for the Inbox's list, as a card's Start does", async () => {
+    previewWorktree.mockResolvedValue(preview(null));
+    request();
+    const refusal = { code: 'setup_failed', output: 'npm ci failed', timedOut: false } as const;
+    const starts = keeper();
+    const row = opened();
+    await expect(sendAutoAnswer(row, SIGN_OFF_START, deps(vi.fn<AnswerPath>(async () => ({ ok: false, refusal })), starts.keep))).resolves.toBe('sent');
+    expect(starts.kept().get(askProjectionKey(row))).toEqual({ ask: row, refusal });
+  });
+
+  it("leaves the ask to the person once the sidecar refuses the Start, as after their own Start answered first, and keeps nothing", async () => {
+    previewWorktree.mockResolvedValue(preview(null));
+    request();
+    const starts = keeper();
+    const answer = vi.fn<AnswerPath>(async () => { throw new StartAnswerRefused(409, 'ask_closed'); });
+    await expect(sendAutoAnswer(opened(), SIGN_OFF_START, deps(answer, starts.keep))).resolves.toBe('refused');
+    expect(answer).toHaveBeenCalledOnce();
+    expect(starts.kept()).toBe(NO_KEPT_STARTS);
+    expect(signOffStartFor(opened())).toBeNull();
+  });
+});
+
+/* The Done-when items of the one-click hand-off, from the person's click on
+   Plan's or Build's sign-off through the window's sender, as one window runs
+   them: the sign-off's card, the asks the sidecar opens after each answer,
+   and the sender beside them. */
+describe('the hand-off from the click through the sender', () => {
+  const SUBJECT = 'sess-start-work';
+  /* The pick Build's picks pill shows, which differs from the proposal's. */
+  const PILL: NextStagePick = { harness: 'claude_code', launch_mode: 'mindshub', model: 'claude-opus-5-5', effort: 'max', ultracode: false };
+  const planSignOff = ask('sign-1', {
+    kind: 'sign_off', session_id: SUBJECT, work_item_id: WORK_ITEM, opened_seq: 11, agent_name: 'Start work', summary: 'Draft for the export.',
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true,
+      then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: PILL } },
+  });
+  const buildSignOff = ask('sign-2', {
+    kind: 'sign_off', session_id: 'sess-build', work_item_id: WORK_ITEM, opened_seq: 21, agent_name: 'Build', summary: 'Built the export.',
+    handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true,
+      then: { next_agent: 'review', goes_on: null, send_back_to: 'build', next_pick: { ...PILL, model: 'claude-sonnet-5-5' } } },
+  });
+  /* Build's ask that Plan's Sign off opens, in Manual or Auto. */
+  const opened = (auto?: AutoAnswer) => nextAgent({ auto, session_id: SUBJECT });
+  /* Review's ask on Build's subject, as if one opened after Build's answer. */
+  const review = nextAgent({ ask_id: 'review-next', auto: undefined, session_id: 'sess-build', opened_seq: 22,
+    proposal: { ...proposal, flow_agent: 'review' }, handoff: { kind: 'next', flow_agent: 'build', report_written: true } });
+
+  /* One window: the cards of `first`, then of what each answer opens
+     (`after`), and the sender. Answers to the asks `after` opened, the
+     sender's Starts and the cards', go through `start`. */
+  function Window({ first, after, start }: { first: FactoryAsk; after: (body: unknown) => FactoryAsk[]; start: AnswerPath }) {
+    const [asks, setAsks] = useState<FactoryAsk[]>([first]);
+    useAutoAnswers(asks, start, true);
+    const onAnswer: FactoryAskCardsProps['onAnswer'] = async (askId, body, ...rest) => {
+      if (askId !== first.ask_id) return 'more_time' in body ? undefined : start(askId, body, ...rest);
+      setAsks(after(body));
+    };
+    return <FactoryAskCards asks={asks} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;
+  }
+
+  beforeEach(() => {
+    previewWorktree.mockResolvedValue(preview(null));
+  });
+
+  /* Done-when 1: one click on Start build signs Plan off, and Build starts
+     on the pill's picks, in Manual and in Auto. */
+  it.each([['Manual', undefined], ['Auto', { decision: 'start' } as const]])(
+    "signs Plan off and starts Build on the pill's picks from one click on Start build, in %s", async (_mode, auto) => {
+      const start = vi.fn<AnswerPath>(async () => undefined);
+      const after = vi.fn((body: unknown) => (body && typeof body === 'object' && 'decision' in body && body.decision === 'sign_off' ? [opened(auto)] : []));
+      render(<Window first={planSignOff} after={after} start={start} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+      expect(after).toHaveBeenCalledExactlyOnceWith({ decision: 'sign_off', opened_seq: 11 });
+      await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+      expect(start.mock.calls[0][0]).toBe('next');
+      expect(start.mock.calls[0][1]).toStrictEqual({ decision: 'start', opened_seq: 12, memory_level: 'normal',
+        pick: { harness: 'claude_code', launch_mode: 'mindshub', model: 'claude-opus-5-5', effort: 'max', ultracode: false } });
+      await settle();
+      expect(start).toHaveBeenCalledOnce();
+    });
+
+  /* Done-when 3: Revise build sends Build back with the note, and nothing
+     starts Review, even should Review's ask open. */
+  it('sends Build back with Revise build, records no start, and starts no Review', async () => {
+    const request = vi.spyOn(await import('./signOffStarts'), 'requestSignOffStart');
+    const start = vi.fn<AnswerPath>(async () => undefined);
+    const after = vi.fn(() => [review]);
+    render(<Window first={buildSignOff} after={after} start={start} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Revise build' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Note for Build' }), 'Cover the empty export.');
+    await userEvent.click(screen.getByRole('button', { name: 'Revise build' }));
+    expect(after).toHaveBeenCalledExactlyOnceWith({ decision: 'send_back', opened_seq: 21, note: 'Cover the empty export.' });
+    expect(request).not.toHaveBeenCalled();
+    await settle();
+    await settle();
+    expect(start).not.toHaveBeenCalled();
+    request.mockRestore();
+  });
+
+  /* Done-when 4: a check holds the click's start, so Build's Start card
+     opens on the pill's pick and shows the hold for it. */
+  it("opens Build's Start card on the pill's pick, with the warning that held its start", async () => {
+    host.preflight.mockResolvedValue([WARNING]);
+    const start = vi.fn<AnswerPath>(async () => undefined);
+    render(<Window first={planSignOff} after={() => [opened()]} start={start} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+    const anyway = await screen.findByRole('button', { name: 'Start anyway' });
+    expect(start).not.toHaveBeenCalled();
+    const card = anyway.closest('article') ?? document.body;
+    expect(within(card as HTMLElement).getByRole('combobox', { name: 'Model' })).toHaveTextContent('Opus 5.5');
+    expect(within(card as HTMLElement).getByRole('button', { name: 'Effort' })).toHaveTextContent('Max');
+    await userEvent.click(anyway);
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    expect(start.mock.calls[0][1]).toEqual(expect.objectContaining({ decision: 'start', opened_seq: 12,
+      pick: expect.objectContaining({ launch_mode: 'mindshub', model: 'claude-opus-5-5', effort: 'max', ultracode: false }) }));
   });
 });

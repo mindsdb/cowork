@@ -133,6 +133,7 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'GET', path: '/api/v1/factory/memory/repositories' },
   { method: 'POST', path: '/api/v1/factory/memory/repositories/remove' },
   { method: 'PUT', path: '/api/v1/factory/model-menu' },
+  { method: 'PUT', path: '/api/v1/factory/projects/{project_id}/claude-trust' },
   { method: 'PATCH', path: '/api/v1/factory/projects/{project_id}/connections' },
   { method: 'PUT', path: '/api/v1/factory/projects/{project_id}/extra-folders' },
   { method: 'PATCH', path: '/api/v1/factory/projects/{project_id}/library-folder' },
@@ -1080,6 +1081,10 @@ export interface GoCheckPick {
      worktrees. Empty for a Codex · MindsHub go, whose engine reads the list
      itself. An answer without the field reads as an empty list. */
   readonly extra_folders: readonly string[];
+  /* Mirrored as GoCheckAnswer.claude_trust in cowork-server's
+     cowork/factory/contract.py. Desktop main acts on it for a Claude Code
+     tab alone. An answer without the field reads as no answers. */
+  readonly claude_trust: ClaudeTrust;
   /* Mirrored as GoCheckAnswer.library_folders in cowork-server's
      cowork/factory/contract.py. Every Project's own Library folder in
      this build's readable stores, as saved. The sidecar skips stores it
@@ -1151,6 +1156,12 @@ export interface HostedTabSpawned {
      for the next start's restore. Absent otherwise, which the sidecar reads
      as false. */
   readonly trust_step?: boolean;
+  /* The folders the Claude Code process will ask to trust, in Claude Code's
+     order, read after Cowork's own trust write (trustWaitFolders() in
+     src/main/factory/claude-trust.ts). Sent only to a sidecar that serves
+     CLAUDE_TRUST_WAIT_MARKER, since an older one refuses a field it doesn't
+     know. Absent on Codex. */
+  readonly trust_folders?: readonly ClaudeTrustWaitFolder[];
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. How a launch gave
@@ -1382,6 +1393,9 @@ interface RelaunchAnswerFields {
      one is missing, and never asks the sidecar to put one back. An answer
      without the field reads as an empty list. */
   readonly extra_folders: readonly string[];
+  /* Mirrored as RelaunchAnswer.claude_trust in cowork-server's
+     cowork/factory/contract.py, as GoCheckAnswer's. */
+  readonly claude_trust: ClaudeTrust;
   /* Mirrored as RelaunchAnswer.library_folders in cowork-server's
      cowork/factory/contract.py. As GoCheckPick's, read when the relaunch
      writes. */
@@ -1427,10 +1441,20 @@ export interface HeldPlanGo {
   readonly note: string | null;
 }
 
+/* Mirrored as WorktreeResource in cowork-server's
+   cowork/factory/contract.py. A relaunch folder that is a worktree of one of
+   the Project's repositories: the folder's path and the repository's
+   resource id. */
+export interface WorktreeResource {
+  readonly path: string;
+  readonly resource_id: string;
+}
+
 /* Mirrored as ClaudeRelaunchAnswer in cowork-server's
    cowork/factory/contract.py. A Claude Code agent's relaunch: `claude
-   --resume` on its recorded session. It names a Codex tab's fields too,
-   always empty, as the sidecar sends them. */
+   --resume` on its recorded session, or a fresh start with the go's start
+   line when the launch's process never ran it (`start_line`). It names a
+   Codex tab's fields too, always empty, as the sidecar sends them. */
 export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
   readonly claude_config_dir?: string;
   readonly harness: 'claude_code';
@@ -1462,7 +1486,23 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
      hooks are ready, once for each launch (plan-restart.ts). Left out
      otherwise. */
   readonly held_plan_go?: HeldPlanGo;
-  readonly start_line: null;
+  /* The go's start line, on a relaunch of a launch whose process never ran
+     it: Start again after a process that stopped at Claude Code's
+     folder-trust prompt, and a restore or Resume of a launch whose start
+     line never ran, such as one whose process waited on that prompt when
+     Cowork quit, or exited at it. `conversation_empty` is then true and no
+     held plan's go rides along, so the relaunch starts a fresh session with
+     this line as its prompt, as the go's launch did. null on every relaunch
+     that resumes a conversation. */
+  readonly start_line: string | null;
+  /* The go's start line for an agent that runs without Cowork's skills, as
+     GoCheckPick's start_line_without_plugin, sent only beside `start_line`.
+     Left out otherwise. */
+  readonly start_line_without_plugin?: string;
+  /* Each folder of the relaunch, `cwd` and each `extra_dirs` entry, that is
+     a worktree of one of the Project's repositories, with that repository's
+     resource id. Left out when no folder is one. */
+  readonly worktree_resources?: readonly WorktreeResource[];
   readonly trust_step: false;
   /* The go's Ask in the Inbox, or true with a `permission_pick` of
      `default` that left auto mode. Claude Code resumes its recorded
@@ -3940,6 +3980,15 @@ export interface InboxNewLineParams {
   readonly checks?: readonly string[];
   readonly part?: string;
   readonly count?: number;
+  /* A trust_pending line's waiting folder, by its path, sent only for a
+     folder the Project's trust question can't answer, which the agent's row
+     names by its path. */
+  readonly folder?: string;
+  /* For a trust_pending line's folder inside a repository's checkout: the
+     name the window shows for that checkout, its
+     ClaudeTrustWaitFolder.inside_name, which is the Project's repository
+     whose folder it is, or the checkout's last part. */
+  readonly inside?: string;
 }
 
 /* One New Inbox entry, as the snapshot's `unread` lists it. Mirrored as
@@ -4020,6 +4069,10 @@ export interface ProjectSharedContextWrite {
    folders one Project lists, and the longest path one may have. */
 export const EXTRA_FOLDERS_MAX = 16;
 export const EXTRA_FOLDER_MAX_CHARS = 1024;
+/* Mirrored in cowork-server's cowork/factory/contract.py. The most extra
+   folders one go check or relaunch answer names in `extra_folders`: the
+   Project's saved extra folders and its own Library folder. */
+export const LAUNCH_EXTRA_FOLDERS_MAX = EXTRA_FOLDERS_MAX + 1;
 
 /* The most read folders one launch answer may name. The sidecar sends one,
    the project's Library `images/` folder, and sets no bound of its own, so
@@ -4107,6 +4160,141 @@ export interface ExtraFolders {
    replaces the Project's whole list. */
 export interface ExtraFoldersWrite {
   readonly folders: readonly string[];
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. Where the window
+   reads and saves a Project's answers to whether Claude Code agents may work
+   in each of its repositories and extra folders. A yes makes desktop main
+   record Claude Code's own lasting trust for the folder before a Claude Code
+   tab starts (src/main/factory/claude-trust.ts), and a no keeps the folder off
+   that tab's --add-dir list. The PUT needs the window proof. */
+export const FACTORY_PROJECT_CLAUDE_TRUST_PATH = '/api/v1/factory/projects/{project_id}/claude-trust';
+/* The Factory API marker of a sidecar that serves the route. */
+export const CLAUDE_TRUST_MARKER = 'claude-folder-trust';
+/* The 422 detail.code, and X-MindsHub-Error-Code, of a save that names a
+   target the Project doesn't hold. The save stored nothing. */
+export const CLAUDE_TRUST_TARGET_UNKNOWN = 'claude_trust_target_unknown';
+/* The 404 detail of a read whose `session_id` query names no agent of the
+   Project with a tab on its newest launch. The read with `session_id` lists
+   only the folders that agent waits to trust and the question answers, in
+   the order its spawn named them. */
+export const CLAUDE_TRUST_SESSION_UNKNOWN = 'claude_trust_session_unknown';
+/* The most answers one PUT takes: every repository and extra folder a
+   Project can list, and its Library folder. */
+export const CLAUDE_TRUST_ANSWERS_MAX = MAX_PROJECT_RESOURCES + LAUNCH_EXTRA_FOLDERS_MAX;
+/* The longest target an answer names: the bound of a Project's Library
+   folder path, the longest folder a target may be, as cowork-server's
+   cowork/factory/library_folder.py takes it. */
+export const CLAUDE_TRUST_TARGET_MAX_CHARS = 4096;
+/* repository: one of the Project's resources, by id. extra_folder: one of
+   its extra folders or its own Library folder, by the path it stored. */
+export const CLAUDE_TRUST_TARGET_KINDS = ['repository', 'extra_folder'] as const;
+export type ClaudeTrustTargetKind = typeof CLAUDE_TRUST_TARGET_KINDS[number];
+
+export interface ClaudeTrustAnswer {
+  readonly kind: ClaudeTrustTargetKind;
+  readonly target: string;
+  readonly trusted: boolean;
+}
+
+/* One folder a Claude Code agent of the Project gets, which the window asks
+   about: a repository or local folder resource with a folder on this
+   computer, an extra folder, or the Project's own Library folder while its
+   Shared context is on. `target` is what an answer names, `name` the
+   resource's name or the folder's last part, and `folder` the folder desktop
+   main reads Claude Code's trust for. `working` is true only on the read
+   with `session_id`, on the target that is that agent's working folder, and
+   left out otherwise. */
+export interface ClaudeTrustTarget {
+  readonly kind: ClaudeTrustTargetKind;
+  readonly target: string;
+  readonly name: string;
+  readonly folder: string;
+  readonly library: boolean;
+  readonly working?: boolean;
+}
+
+/* The folders a Claude Code agent of the Project may get, in the Project's
+   order, and the Project's answers for the folders it holds, ordered by when
+   each answer last changed, then by target. A target with no answer is absent
+   from `answers`. */
+export interface ClaudeTrustAnswers {
+  readonly project_id: string;
+  readonly targets: readonly ClaudeTrustTarget[];
+  readonly answers: readonly ClaudeTrustAnswer[];
+}
+
+/* Save's body. Each answer replaces the target's earlier one. */
+export interface ClaudeTrustWrite {
+  readonly answers: readonly ClaudeTrustAnswer[];
+}
+
+export interface ClaudeTrustRefusalDetail {
+  readonly code: typeof CLAUDE_TRUST_TARGET_UNKNOWN;
+  readonly kind: ClaudeTrustTargetKind;
+  readonly target: string;
+}
+
+/* Mirrored as ClaudeTrust in cowork-server's cowork/factory/contract.py: the
+   answers a Claude Code launch acts on, on the go check's and the relaunch's
+   answers. A target with no answer is in no list. */
+export interface ClaudeTrust {
+  readonly trusted_resources: readonly string[];
+  readonly declined_resources: readonly string[];
+  readonly trusted_folders: readonly string[];
+  readonly declined_folders: readonly string[];
+  /* The folder on this computer of each repository in declined_resources,
+     its checkout as the Project stores it: desktop main records no trust for
+     a trusted folder that is a linked worktree of one of them, since Claude
+     Code keys a linked worktree's trust on its main checkout. Left out when
+     empty. */
+  readonly declined_checkouts?: readonly string[];
+}
+/* A launch with no answers, as an older sidecar's answer and a Codex tab's. */
+export const NO_CLAUDE_TRUST: ClaudeTrust = {
+  trusted_resources: [], declined_resources: [], trusted_folders: [], declined_folders: [],
+};
+
+/* The Factory API marker of a sidecar that takes HostedTabSpawned.trust_folders,
+   names a waiting folder on the agent's row, and takes Start again for a
+   Claude Code agent that stopped at its folder-trust prompt. */
+export const CLAUDE_TRUST_WAIT_MARKER = 'claude-trust-wait';
+/* Mirrored in cowork-server's cowork/factory/contract.py. The most folders
+   one Claude Code launch's spawn names as waiting to trust, one per
+   repository, extra folder and Library folder of the Project. A launch that
+   waits on more, as on the Project's own folder, names the first this
+   many. */
+export const CLAUDE_TRUST_WAIT_FOLDERS_MAX = CLAUDE_TRUST_ANSWERS_MAX;
+/* Mirrored in cowork-server's cowork/factory/contract.py. The longest folder
+   a ClaudeTrustWaitFolder names: a Project folder path's bound. */
+export const CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS = 32_768;
+
+/* Mirrored as ClaudeTrustWaitFolder in cowork-server's
+   cowork/factory/contract.py. One folder a Claude Code process asks to trust
+   when it starts. `target` and `name` are ClaudeTrustTarget's, `folder` is
+   the folder Claude Code asks about, `working` marks the launch's working
+   folder, and `answerable` says whether the Project's trust question can
+   answer it: false for a folder that gets no lasting trust, as one inside a
+   repository, and for a folder the Project declined, which only the agent's
+   terminal answers. The row's and the event's copy read the question as it
+   stood when the wait was stored, so there it is also false for a folder
+   whose target the Project no longer holds. `inside` comes only
+   with a folder inside a repository's checkout, and is always a path: the
+   checkout's folder as git names it (desktop main's trustRoot), on the spawn
+   receipt, the row and the event alike. `inside_name` comes only beside
+   `inside`, on the row's and the event's copy: the display name the sidecar
+   gives that checkout, the Project's repository whose folder it is, or the
+   checkout's last part. */
+export interface ClaudeTrustWaitFolder {
+  readonly kind: ClaudeTrustTargetKind;
+  readonly target: string;
+  readonly name: string;
+  readonly folder: string;
+  readonly library: boolean;
+  readonly working: boolean;
+  readonly answerable: boolean;
+  readonly inside?: string;
+  readonly inside_name?: string;
 }
 /* cowork-server mirrors these routes and StartPrefill in
    cowork/factory/kind_pick_contract.py. */

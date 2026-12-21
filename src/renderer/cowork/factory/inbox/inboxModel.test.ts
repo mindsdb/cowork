@@ -451,6 +451,8 @@ describe('New and reminded entries', () => {
       { entry_key: workItemUuid(2), last_read_seq: 0, marked_seq: 8, unread_reason: 'robot.waved', unread_params: { agent: 'mascot' } },
       { entry_key: workItemUuid(3), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.draft_pr',
         unread_params: { agent: 'build', target: 'jdoe/login', repo: 'mindsdb/cowork' } },
+      { entry_key: workItemUuid(4), last_read_seq: 0, marked_seq: 9, unread_reason: 'trust_pending',
+        unread_params: { agent: 'build', target: 'docs', folder: '/Users/me/code/cowork/docs', inside: 'mindsdb/cowork' } },
     ] });
     expect(parsed.unread).toEqual([
       { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
@@ -458,6 +460,8 @@ describe('New and reminded entries', () => {
       { entry_key: workItemUuid(2), last_read_seq: 0, marked_seq: 8, unread_reason: null, unread_params: {} },
       { entry_key: workItemUuid(3), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.draft_pr',
         unread_params: { agent: 'build', target: 'jdoe/login', repo: 'mindsdb/cowork' } },
+      { entry_key: workItemUuid(4), last_read_seq: 0, marked_seq: 9, unread_reason: 'trust_pending',
+        unread_params: { agent: 'build', target: 'docs', folder: '/Users/me/code/cowork/docs', inside: 'mindsdb/cowork' } },
     ]);
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 9 }).unread).toEqual([]);
     expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 9, unread: [{ entry_key: workItemUuid(1), last_read_seq: -1, marked_seq: 2 }] }))
@@ -555,6 +559,39 @@ describe('the snapshot', () => {
     ]) {
       expect(() => read(malformed), JSON.stringify(malformed)).toThrow(MalformedBody);
     }
+  });
+
+  it('reads the folder a Claude Code agent waits to trust, none from an older sidecar or of a kind this build does not know', () => {
+    const folder = {
+      kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
+    };
+    const read = (args: Record<string, unknown>) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, sessions: [
+      { ...agent('s1', null, { state: 'waiting_on_trust', line_code: 'waiting_on_trust' }), line_args: args },
+    ] }).sessions[0].line_args;
+    expect(read({ trust_folder: folder, more_folders: 2 })).toMatchObject({ trust_folder: folder, more_folders: 2 });
+    expect(read({ trust_folder: folder })).toMatchObject({ trust_folder: folder, more_folders: 0 });
+    /* A folder inside a repository names the checkout's path and the name
+       the sidecar gives it; a folder outside one has neither at all. */
+    const inside = { ...folder, answerable: false, inside: '/Users/me/code/cowork', inside_name: 'mindsdb/cowork' };
+    expect(read({ trust_folder: inside }).trust_folder).toEqual(inside);
+    expect(read({ trust_folder: folder }).trust_folder).not.toHaveProperty('inside');
+    expect(read({ trust_folder: folder }).trust_folder).not.toHaveProperty('inside_name');
+    expect(read({})).toMatchObject({ trust_folder: null, more_folders: 0 });
+    expect(read({ trust_folder: { ...folder, kind: 'library' }, more_folders: 1 }).trust_folder).toBeNull();
+    for (const malformed of [
+      { ...folder, answerable: 'yes' }, { ...folder, name: 7 }, { ...folder, inside: 7 }, { ...inside, inside_name: 7 }, 'mindsdb/anton',
+    ]) {
+      expect(() => read({ trust_folder: malformed }), JSON.stringify(malformed)).toThrow(MalformedBody);
+    }
+    expect(() => read({ trust_folder: folder, more_folders: -1 })).toThrow(MalformedBody);
+  });
+
+  it('reads whether the Project\'s trust question answers any folder the agent waits on, false when the sidecar leaves it out', () => {
+    const read = (args: Record<string, unknown>) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, sessions: [
+      { ...agent('s1', null, { state: 'waiting_on_trust', line_code: 'waiting_on_trust' }), line_args: args },
+    ] }).sessions[0].line_args.answerable_any;
+    expect([read({ answerable_any: true }), read({ answerable_any: false }), read({}), read({ answerable_any: null })]).toEqual([true, false, false, false]);
+    expect(() => read({ answerable_any: 'yes' })).toThrow(MalformedBody);
   });
 
   it('reads the optional hand-off reference from older and current snapshots and rejects a malformed reference', () => {

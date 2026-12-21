@@ -799,6 +799,10 @@
       "linear_update": "{agent}이(가) Linear에서 {target} 업데이트를 요청합니다"
     },
     "trust_pending": "{agent}의 터미널에서 신뢰 확인에 답하세요",
+    "trustPendingFolder": "{agent}이(가) {target} 신뢰를 기다리고 있습니다",
+    "trustPendingFolders": "{count, plural, other {{agent}이(가) {target} 외 폴더 #개의 신뢰를 기다리고 있습니다}}",
+    "trustPendingFolderInside": "{agent}이(가) {inside} 안의 {target} 신뢰를 기다리고 있습니다",
+    "trustPendingFoldersInside": "{count, plural, other {{agent}이(가) {inside} 안의 {target} 외 폴더 #개의 신뢰를 기다리고 있습니다}}",
     "setup_pending": "{agent}의 터미널에서 Claude Code 설정을 완료하세요",
     "waiting": "{agent}이(가) 기다리고 있습니다",
     "report": {
@@ -860,7 +864,8 @@
     "doneSteps": "{count, plural, other {# 스텝}}",
     "doneStepsLabel": "{count, plural, other {# 스텝 완료}}",
     "openAsk": "{step}에서 확인이 필요합니다. 답변을 엽니다.",
-    "openSignOff": "{step}에서 확인이 필요합니다. 승인으로 이동합니다."
+    "openSignOff": "{step}에서 확인이 필요합니다. 승인으로 이동합니다.",
+    "openSignOffDetails": "{step}에서 확인이 필요합니다. 승인 세부 정보를 엽니다."
   },
   "session": {
     "label": "{agent}의 세션"

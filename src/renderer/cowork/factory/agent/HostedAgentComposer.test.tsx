@@ -237,15 +237,15 @@ describe("a hosted agent's picks in its Chat", () => {
     expect(lines()).toEqual([]);
   });
 
-  it('saves Ultracode with the effort, and the pill reads “Xhigh · Ultracode”', async () => {
+  it('saves Ultracode from its switch with the effort, and the pill reads “Xhigh” beside the switch', async () => {
     vi.mocked(authFetch).mockResolvedValue(answer(200, { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true }));
     renderComposer({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false } } });
     await ready();
-    await userEvent.click(effort());
-    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Ultracode' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Ultracode' }));
     await settle();
     expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[0][1]!.body))).toEqual({ model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true });
-    expect(effort()).toHaveTextContent(/^Xhigh · Ultracode$/);
+    expect(effort()).toHaveTextContent(/^Xhigh$/);
+    expect(screen.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', 'true');
   });
 
   /* A null effort is Default effort, so the next resume passes no --effort,
@@ -272,17 +272,21 @@ describe("a hosted agent's picks in its Chat", () => {
   /* Desktop main passes Ultracode only beside --effort, so Ultracode with
      Default effort never reaches the agent. */
   it.each([
-    ['picks Default effort while Ultracode is on', { effort: 'xhigh', ultracode: true }, 'Default effort', /^Xhigh · Ultracode$/],
+    ['picks Default effort while Ultracode is on', { effort: 'xhigh', ultracode: true }, 'Default effort', /^Xhigh$/],
     ['turns Ultracode on under Default effort', { effort: null, ultracode: false }, 'Ultracode', /^Effort$/],
   ])('asks for an effort, and sends nothing, when the user %s', async (_name, held, item, shown) => {
     renderComposer({ row: { ...ROW, pick: { model: 'claude-opus-5-5', ...held } } });
     await ready();
-    await userEvent.click(effort());
-    await userEvent.click(screen.getByRole(item === 'Ultracode' ? 'menuitemcheckbox' : 'menuitemradio', { name: item }));
+    if (item === 'Ultracode') await userEvent.click(screen.getByRole('switch', { name: 'Ultracode' }));
+    else {
+      await userEvent.click(effort());
+      await userEvent.click(screen.getByRole('menuitemradio', { name: item }));
+    }
     await settle();
     expect(authFetch).not.toHaveBeenCalled();
     expect(effort()).toHaveTextContent(shown);
     expect(lines()).toEqual(['Pick an effort to use Ultracode.']);
+    expect(screen.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', String(held.ultracode));
     expect(effort()).toBeEnabled();
   });
 
@@ -310,12 +314,12 @@ describe("a hosted agent's picks in its Chat", () => {
     vi.mocked(authFetch).mockResolvedValue(answer(200, { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true }));
     const { rerender } = renderComposer({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false } } });
     await ready();
-    await userEvent.click(effort());
-    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Ultracode' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Ultracode' }));
     await settle();
     expect(lines()).toEqual(['Build takes this at its next resume.']);
     rerender({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true } } });
-    expect(effort()).toHaveTextContent(/^Xhigh · Ultracode$/);
+    expect(effort()).toHaveTextContent(/^Xhigh$/);
+    expect(screen.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', 'true');
     expect(lines()).toEqual(['Build takes this at its next resume.']);
     rerender({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'low', ultracode: false } } });
     expect(effort()).toHaveTextContent(/^Low$/);

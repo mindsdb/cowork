@@ -74,3 +74,10 @@ export function isStopListening(text) {
   if (!isGoodbye(text)) return false;
   return STOP.test(normalizeUtterance(text));
 }
+
+// "Stop" or "stop now" alone: while a computer task runs, it stops the task, never the call (ENG-5770 overnight S5).
+const BARE_STOP = new RegExp(`^(?:(?:${words(FILLER)})\\s+)*stop(?:\\s+now)?(?:\\s+(?:${words(FILLER)}))*$`, 'u');
+/** True when `text` is only "stop" (or "stop now"), with nothing that says the call is meant. */
+export function isBareStop(text) {
+  return BARE_STOP.test(normalizeUtterance(text));
+}

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { WorkKind } from '../../../../shared/factory-contract';
 import type { ConnectorConnection } from '../../api';
@@ -10,6 +10,9 @@ import Alert from '../../components/ui/Alert';
 import { Modal, ModalBody, ModalHeader } from '../../components/ui/Modal';
 import type { ModelPickerMeta, ModelPickerSource } from '../../lib/modelPickerOptions';
 import { useTranslation } from '../../../lib/i18n';
+import {
+  ClaudeTrustAfterSettings, useClaudeTrustTargetKeys, type ClaudeTrustAfterSettingsAsk,
+} from '../projects/ClaudeTrustAfterSettings';
 import { FactorySkillDialog } from '../skills/FactorySkillView';
 import type { SkillsLibraryRequestOptions } from '../skills/skillsLibraryRequest';
 
@@ -104,7 +107,11 @@ interface OpenSkill {
    The skill view takes the place of Project settings while it shows: that
    project's settings stay mounted but suspended, as for Code mode's
    Connectors detour, so the "Project settings" link brings them back with
-   any unsaved edits. */
+   any unsaved edits. Settings shown in Factory that close with a repository
+   or extra folder they didn't list when they opened ask the Project's
+   Claude Code trust question (ClaudeTrustAfterSettings). Settings shown in
+   Cowork leave it to the Projects page's Repositories card, which asks once
+   the settings it opened close. */
 export function FactoryProjectSettingsProvider({
   children,
   suspended = false,
@@ -122,11 +129,16 @@ export function FactoryProjectSettingsProvider({
   const [opened, setOpened] = useState<OpenSettings | null>(null);
   const projectId = opened?.projectId ?? null;
   const [skill, setSkill] = useState<OpenSkill | null>(null);
+  /* The Project whose settings closed in Factory, while its trust question
+     decides whether to open. */
+  const [trustAsk, setTrustAsk] = useState<ClaudeTrustAfterSettingsAsk | null>(null);
+  const doneAsking = useCallback(() => setTrustAsk(null), []);
   const [dialogScope, setDialogScope] = useState(sources.skillScopeKey);
   if (dialogScope !== sources.skillScopeKey) {
     setDialogScope(sources.skillScopeKey);
     setOpened(null);
     setSkill(null);
+    setTrustAsk(null);
   }
   /* Keep the openers stable when App updates its Factory and Skills callbacks. */
   const showFactory = useRef(sources.onShowFactory);
@@ -177,6 +189,8 @@ export function FactoryProjectSettingsProvider({
   const settingsAway = workspace !== undefined && opened !== null && opened.workspace !== workspace;
   const skillAway = workspace !== undefined && skill !== null && skill.workspace !== workspace;
   const skillProjectId = skill?.projectId ?? null;
+  /* Whether Project settings or the skill view shows in this workspace. */
+  const dialogShows = (projectId !== null && !settingsAway) || (skill !== null && !skillAway);
   return (
     <OpenProjectSettingsContext.Provider value={openers}>
       {children}
@@ -184,8 +198,24 @@ export function FactoryProjectSettingsProvider({
         <FactoryProjectSettingsDialog key={projectId} projectId={projectId} repositoryId={opened?.repositoryId ?? null}
           skillsInView={opened?.section === 'skills'}
           suspended={suspended || settingsAway || skill !== null}
-          onClose={closeSettings} onOpenSkill={(slug, id) => openers.openSkill(slug, { projectId: id, workspace: opened?.workspace })} {...sources} />
+          onClose={closeSettings}
+          onClosed={(ask) => {
+            /* Settings reopened on the same Project before its question
+               decided keep the folders it had when the first ones opened, so
+               a folder added there still counts as added. */
+            if (opened?.workspace === 'factory') {
+              setTrustAsk((pending) => (pending?.projectId === ask.projectId ? { ...ask, before: pending.before } : ask));
+            }
+            closeSettings();
+          }}
+          onOpenSkill={(slug, id) => openers.openSkill(slug, { projectId: id, workspace: opened?.workspace })} {...sources} />
       )}
+      {/* In Factory, where the settings closed, and only while no settings or
+          skill view shows, as the Repositories card asks only once its
+          settings close. Away or behind those, it waits and reads again once
+          it can show. */}
+      {trustAsk && !dialogShows && !suspended && (workspace === undefined || workspace === 'factory')
+        && <ClaudeTrustAfterSettings key={trustAsk.projectId} {...trustAsk} onDone={doneAsking} />}
       {skill && !suspended && !skillAway && (
         /* The view reads a team skill through Code mode's skill library,
            whose cache is keyed by the account, as Project settings' is. */
@@ -269,6 +299,7 @@ function FactoryProjectSettingsDialog({
   onOpenSkills,
   onOpenProjectKinds,
   onOpenSkill,
+  onClosed,
 }: FactoryProjectSettingsSources & {
   projectId: string;
   /** The repository whose GitHub account picker opens in view, with the focus. */
@@ -278,6 +309,10 @@ function FactoryProjectSettingsDialog({
   /** Hidden while a skill opened from it shows, keeping its draft. */
   suspended?: boolean;
   onClose: () => void;
+  /** The dialog's own close, by Cancel, its close button or a Save, with
+   *  the folders the Project's Claude Code agents got when it opened, so the
+   *  trust question can ask about the ones added since. */
+  onClosed: (ask: ClaudeTrustAfterSettingsAsk) => void;
   /** Opens a team skill named in Team sources in Factory's reader, by its slug. */
   onOpenSkill?: (slug: string, projectId: string) => void;
 }) {
@@ -287,6 +322,7 @@ function FactoryProjectSettingsDialog({
   const projects = useCodeProjects();
   const [busy, setBusy] = useState(false);
   const project = projects.projects.find((item) => item.id === projectId) || null;
+  const trustBefore = useClaudeTrustTargetKeys(projectId, true);
 
   /* The modal fills its fields once, when it opens on a project, so it waits
      for the list rather than opening empty. */
@@ -321,7 +357,7 @@ function FactoryProjectSettingsDialog({
         defaultModel={defaultModel}
         models={models}
         modelMeta={modelMeta}
-        onClose={onClose}
+        onClose={() => onClosed({ projectId: project.id, projectName: project.name, before: trustBefore })}
         onSave={async (values) => {
           setBusy(true);
           try {

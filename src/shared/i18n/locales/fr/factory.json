@@ -125,6 +125,45 @@
     "notNow": "Pas maintenant",
     "signOff": "Valider",
     "sendBack": "Renvoyer",
+    "signOffTo": {
+      "start": {
+        "start_work": "Lancer « Planification »",
+        "build": "Lancer « Réalisation »",
+        "review": "Lancer « Révision »",
+        "debug": "Lancer « Débogage »",
+        "answer": "Lancer « Réponse »",
+        "pr_review": "Lancer « Revue de PR »"
+      },
+      "draftPr": "Ouvrir la PR brouillon",
+      "linearTicket": "Créer le ticket",
+      "askForReviews": "Demander des revues",
+      "postReview": "Publier la revue"
+    },
+    "signOffStarts": "Valider « {agent} » et lancer « {next} »",
+    "revise": {
+      "start_work": "Reprendre « Planification »",
+      "build": "Reprendre « Réalisation »",
+      "review": "Reprendre « Révision »",
+      "debug": "Reprendre « Débogage »",
+      "answer": "Reprendre « Réponse »",
+      "pr_review": "Reprendre « Revue de PR »"
+    },
+    "reviseNote": "Note pour « {agent} »",
+    "revisePlaceholder": "Que doit changer « {agent} » ?",
+    "nextPicks": "Choix pour « {agent} » : {picks}",
+    "nextPicksTitle": "Choix pour « {agent} »",
+    "stopHere": {
+      "action": "Arrêter ici",
+      "title": "Arrêter ici ?",
+      "skips": "{count, plural, one {{stages} ne s’exécutera pas.} other {{stages} ne s’exécuteront pas.}}",
+      "stage": "« {agent} »",
+      "closesPlan": "L’élément de travail est fermé, et sa page conserve le plan de « {agent} ».",
+      "closes": "L’élément de travail est fermé.",
+      "keepWorking": "Continuer à travailler",
+      "confirm": "Arrêter ici",
+      "notClosed": "« {agent} » est validé, mais l’élément de travail ne s’est pas fermé. Fermez-le depuis sa page.",
+      "dismiss": "Ignorer"
+    },
     "note": "Note pour la prochaine exécution",
     "rerun": "Relancer",
     "worktreeUnavailable": "L’arbre de travail de cet agent est indisponible. Vous pourrez relancer le démarrage dès qu’il sera prêt."
@@ -1459,7 +1498,10 @@
       "save": "Impossible d’enregistrer votre note.",
       "remove": "Impossible de retirer la note.",
       "resolve": "Impossible de résoudre l’envoi.",
-      "takeBack": "Impossible de remettre les notes dans le panier."
+      "takeBack": "Impossible de remettre les notes dans le panier.",
+      "coordinator": "Le coordinateur n’a pas démarré, donc vos notes restent dans le panier. Ouvrez la page du coordinateur pour le démarrer.",
+      "coordinatorStarting": "Le coordinateur démarre encore, donc vos notes restent dans le panier. Envoyez à nouveau dès qu’il est prêt.",
+      "coordinatorReplacing": "Le coordinateur est en cours de remplacement, donc vos notes restent dans le panier. Terminez le remplacement sur la page du coordinateur, puis envoyez à nouveau."
     },
     "send": "Envoyer",
     "sending": "Envoi…",
@@ -2040,6 +2082,7 @@
       "not_now": "Pas maintenant",
       "sign_off": "Validé",
       "send_back": "Renvoyé",
+      "stop_here": "Arrêté ici",
       "plan_accepted": "Approuvé",
       "rerun": "Relancé",
       "approve_review_edits": "Modifications approuvées",
@@ -2156,5 +2199,49 @@
     "triggerElsewhere": "Projet : {name}. {count, plural, one {# demande attend} other {# demandes attendent}} dans d’autres projets. Changer de projet",
     "needsYou": "{count, plural, one {# demande vous attend} other {# demandes vous attendent}}",
     "projectSettings": "Paramètres du projet"
+  },
+  "claudeTrust": {
+    "question": {
+      "title": "Faire confiance à ces dossiers pour Claude Code ?",
+      "lead": "Les agents Claude Code de Factory travaillent dans les dépôts et les dossiers supplémentaires de {project}. Claude Code demande, à chaque nouvelle session, avant de travailler dans un dossier auquel vous n’avez pas fait confiance. Répondez plutôt une fois ici.",
+      "waitLead": "{agent} attend que Claude Code fasse confiance à ces dossiers. Enregistrez vos réponses, et Cowork relance {agent} dans son Terminal. {agent} démarre sans chaque dossier auquel vous ne faites pas confiance, sauf le dossier où il travaille.",
+      "allows": "La confiance permet à Claude Code, dans ce dossier, de :",
+      "allowsFiles": "lire, modifier et exécuter ses fichiers ;",
+      "allowsSettings": "charger ses réglages {settings}, ses hooks et ses skills. Un hook exécute son propre code au démarrage d’une session.",
+      "holds": "Cowork enregistre votre réponse dans le fichier de configuration de Claude Code qu’utilisent les agents de Factory. Avec votre propre connexion, c’est le fichier de votre propre Claude Code sur cet ordinateur, donc la réponse vaut dans chaque session, pas seulement celles de Factory.",
+      "repositories": "Dépôts",
+      "folders": "Dossiers supplémentaires",
+      "dontTrust": "Ne pas faire confiance",
+      "trust": "Faire confiance",
+      "alreadyTrusted": "Votre propre Claude Code lui fait déjà confiance",
+      "perSession": "Demande à chaque session",
+      "workingFolder": "Claude Code demande toujours pour le dossier où travaille {agent}.",
+      "trustsRoot": "Fait confiance au dépôt situé à {root}.",
+      "footer": "Cowork enregistre la confiance dans le fichier de configuration de Claude Code au démarrage du prochain agent Claude Code, et elle y reste. Pour faire confiance à un dossier que vous avez refusé, utilisez Faire confiance sur la carte Dépôts ou la ligne Dossiers supplémentaires.",
+      "later": "Pas maintenant",
+      "trustAll": "Faire confiance à tous",
+      "save": "Enregistrer les réponses",
+      "saveAndStart": "Enregistrer et relancer {agent}",
+      "changed": "Un dossier de cette liste ne fait plus partie du projet, donc Cowork a relu la liste. Vérifiez vos réponses, puis enregistrez-les.",
+      "saveFailed": "Impossible d’enregistrer vos réponses. Réessayez.",
+      "readFailed": "Impossible de lire les dossiers de ce projet. Fermez cette fenêtre, puis cliquez à nouveau sur Répondre.",
+      "noLongerWaits": "{agent} n’attend plus sur cette demande. Vos réponses s’appliquent à partir de son prochain démarrage."
+    },
+    "insideLong": "Dans {repository}. Claude Code fait confiance à un dépôt entier ou à rien, donc il demande pour ce dossier jusqu’à ce que vous fassiez confiance à {repository}.",
+    "insideLongUnnamed": "Dans un dépôt. Claude Code fait confiance à un dépôt entier ou à rien, donc il demande pour ce dossier jusqu’à ce que vous fassiez confiance à ce dépôt.",
+    "insideShort": "Dans {repository}, donc Claude Code demande pour ce dossier jusqu’à ce que vous fassiez confiance à {repository}.",
+    "insideShortUnnamed": "Dans un dépôt, donc Claude Code demande pour ce dossier jusqu’à ce que vous fassiez confiance à ce dépôt.",
+    "accessFailed": "Seule la fenêtre Cowork où vous êtes connecté peut lire et enregistrer ces réponses. Réessayez depuis celle-ci.",
+    "row": {
+      "notTrusted": "Pas de confiance pour Claude Code",
+      "notTrustedFolder": "Pas de confiance pour Claude Code. Les agents Claude Code démarrent sans ce dossier.",
+      "trust": "Faire confiance",
+      "trustLabel": "Faire confiance à {name} pour Claude Code",
+      "trustFailed": "Échec de l’enregistrement. Réessayez.",
+      "asksEachSession": "Claude Code demande à chaque session",
+      "answer": "Répondre",
+      "answerLabel": "Répondre si Claude Code peut travailler dans {name}",
+      "answerLabelAgent": "Répondre si Claude Code peut travailler dans les dossiers qu'attend {agent}"
+    }
   }
 }

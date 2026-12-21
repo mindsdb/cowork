@@ -23,7 +23,7 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId }));
 const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn() }));
 vi.mock('./lib/organizationTransition', () => transitionMock);
 
-import { fetchProjects, fetchProjectsStrict, authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, voiceConsult, voiceConsultOutcome, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
+import { fetchProjects, fetchProjectsStrict, authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, voiceConsult, voiceConsultOutcome, voiceExtract, extractBody, EXTRACT_LIMITS, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
 import { onZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { setOrgMode } from '../lib/orgMode';
@@ -2524,6 +2524,8 @@ describe('voiceOperate', () => {
     expect(JSON.parse(init.body)).toEqual({
       messages: [{ role: 'user', content: 'Flights the weekend after Thanksgiving.' }],
       snapshot: 'Projects: general',
+      // A computer task's narrator speaks for itself: the operator answers its results with no words (cowork-server #1449).
+      client_caps: ['silent_after_task'],
       timezone: zone,
     });
   });
@@ -2642,6 +2644,42 @@ describe('voiceConsult (ENG-5770)', () => {
     expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual(body);
     globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Not Found' }, false, 404));
     expect(await voiceConsult(body)).toEqual({ unavailable: true });
+  });
+
+  it('extracts a read\'s values for the act (POST /voice/extract); a server without it is unavailable', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ found: { name: 'Ada Lovelace', email: 'ada@example.com' }, missing: ['phone'], note: '' }));
+    const body = { goal: 'fill the form with the info from the terminal', read: { app: 'Terminal', lines: ['name: Ada Lovelace'] }, recent: ['fill the form'] };
+    expect(await voiceExtract(body)).toEqual({ found: { name: 'Ada Lovelace', email: 'ada@example.com' }, missing: ['phone'], note: '' });
+    expect(globalThis.fetch.mock.calls[0][0]).toMatch(/\/voice\/extract$/);
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual(body);
+    globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Not Found' }, false, 404));
+    expect(await voiceExtract(body)).toEqual({ found: {}, missing: [], note: 'unavailable' });
+    globalThis.fetch = vi.fn(async () => jsonRes({ found: null, note: 'unavailable' }));
+    expect(await voiceExtract(body)).toEqual({ found: {}, missing: [], note: 'unavailable' });
+  });
+
+  it.each([[403, 'ZDR, or Computer control off'], [422, 'a body too big'], [500, 'a server error']])('a %i (%s) is unavailable: the task asks the person, never fails', async (status) => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'no' }, false, status));
+    await expect(voiceExtract({ goal: 'g', read: { app: 'Terminal', lines: [] } })).resolves.toEqual({ found: {}, missing: [], note: 'unavailable' });
+    globalThis.fetch = vi.fn(async () => { throw new TypeError('network down'); });
+    await expect(voiceExtract({ goal: 'g', read: { app: 'Terminal', lines: [] } })).resolves.toMatchObject({ note: 'unavailable' });
+  });
+
+  it('clips what it sends to what the server takes, keeping the last lines and the latest words', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ found: { n: 'x', bad: { a: 1 } }, missing: [], note: '' }));
+    const lines = Array.from({ length: 450 }, (_, i) => `${i}:${'x'.repeat(i === 449 ? 1500 : 3)}`);
+    const recent = Array.from({ length: 15 }, (_, i) => `said ${i}${i === 14 ? 'y'.repeat(1200) : ''}`);
+    expect(await voiceExtract({ goal: 'g'.repeat(2500), read: { app: 'a'.repeat(300), lines }, recent })).toEqual({ found: { n: 'x' }, missing: [], note: '' });
+    const sent = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
+    expect(sent.goal).toHaveLength(EXTRACT_LIMITS.goal);
+    expect(sent.read.app).toHaveLength(EXTRACT_LIMITS.app);
+    expect(sent.read.lines).toHaveLength(400);
+    expect(sent.read.lines[0]).toBe('50:xxx');
+    expect(sent.read.lines.at(-1)).toHaveLength(1000);
+    expect(sent.recent).toHaveLength(12);
+    expect(sent.recent[0]).toBe('said 3');
+    expect(sent.recent.at(-1)).toHaveLength(1000);
+    expect(extractBody({ goal: 'g', read: null })).toEqual({ goal: 'g', read: { app: '', lines: [] }, recent: [] });
   });
 
   it('reports whether a plan worked, and never throws', async () => {

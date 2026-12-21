@@ -7,19 +7,22 @@ import {
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch, host } from '../../../platform/host';
 import {
-  LIBRARY_MAX_BODY_BYTES, type LibraryFolderClashRefused, type LibraryFolderLimit, type LibraryFolderRefusal,
+  LIBRARY_MAX_BODY_BYTES, type LibraryFolderLimit, type LibraryFolderRefusal,
   type LibraryFolderRefused, type LibraryFolderRun, type LibrarySkipReason, type ProjectLibraryFolder, type ProjectPageFileOffer,
   type SkippedFile,
 } from '../../../../shared/factory-contract';
-import type { Translate } from '../../../../shared/i18n/translate';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
 import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import { formatMegabytes } from '../library/sourcePages';
+import { dismissClaudeTrustQuestion, trustAnswer } from '../projects/claudeTrust';
+import { ClaudeTrustLine } from '../projects/ClaudeTrustLine';
+import { ClaudeTrustQuestion } from '../projects/ClaudeTrustQuestion';
+import { useClaudeTrust } from '../projects/useClaudeTrust';
 import {
-  libraryFolderFailure, lookForNewFiles, planLibraryFolder, readLibraryFolder, runGoes, saveLibraryFolder, shortPagePath,
+  libraryFolderFailure, lookForNewFiles, planLibraryFolder, readLibraryFolder, refusalText, runGoes, saveLibraryFolder,
   type GoingRun, type LibraryFolderFailure,
 } from './libraryFolder';
 import {
@@ -155,59 +158,6 @@ function FolderLine({ folder }: { folder: string | null }) {
   return <p className={LINE}>
     {before}<code className={PATH} title={folder}>{displayFolder(folder, host.homeDir)}</code>{after}
   </p>;
-}
-
-/* An overlap refusal's line, which names the folder the pick overlaps, whose
-   folder it is, and what the person can change to save a folder. */
-function clashText({ t, refusal }: { t: Translate; refusal: LibraryFolderClashRefused }): string {
-  const vars = { folder: displayFolder(refusal.folder, host.homeDir), project: refusal.project_name };
-  if (refusal.error === 'library_folder_in_use') return t('projectSettings.libraryFolder.refusals.inUse', vars);
-  if (refusal.this_project) {
-    switch (refusal.folder_kind) {
-      case 'listed': return t('projectSettings.libraryFolder.refusals.clash.thisListed', vars);
-      case 'repository': return t('projectSettings.libraryFolder.refusals.clash.thisRepository', vars);
-    }
-  }
-  switch (refusal.folder_kind) {
-    case 'location': return t('projectSettings.libraryFolder.refusals.clash.otherLocation', vars);
-    case 'listed': return t('projectSettings.libraryFolder.refusals.clash.otherListed', vars);
-    case 'repository': return t('projectSettings.libraryFolder.refusals.clash.otherRepository', vars);
-    case 'extra': return t('projectSettings.libraryFolder.refusals.clash.otherExtra', vars);
-  }
-}
-
-/* A refused Save's line under the row. Exported for the contract's test,
-   which reads each overlap refusal the sidecar sends through it. */
-export function refusalText({ t, refusal }: { t: Translate; refusal: LibraryFolderRefused }): string {
-  switch (refusal.error) {
-    case 'library_folder_not_found': return t('projectSettings.libraryFolder.refusals.notFound');
-    case 'library_folder_link': return t('projectSettings.libraryFolder.refusals.link');
-    case 'library_folder_data_folder': return t('projectSettings.libraryFolder.refusals.dataFolder');
-    case 'library_folder_worktrees_folder': return t('projectSettings.libraryFolder.refusals.worktreesFolder');
-    case 'library_folder_memory_folder': return t('projectSettings.libraryFolder.refusals.memoryFolder');
-    case 'library_folder_agent_config': return t('projectSettings.libraryFolder.refusals.agentConfig');
-    case 'library_folder_project_folder':
-    case 'library_folder_in_use':
-      return clashText({ t, refusal });
-    case 'library_folder_too_large': return t('projectSettings.libraryFolder.refusals.tooLarge', { limit: refusal.limit });
-    case 'library_folder_file_exists':
-      return t('projectSettings.libraryFolder.refusals.fileExists', { path: shortPagePath(refusal.path) });
-    case 'library_folder_already_set': return t('projectSettings.libraryFolder.refusals.alreadySet');
-    case 'library_folder_unreadable': return t('projectSettings.libraryFolder.refusals.unreadable');
-    case 'library_folder_unwritable': return t('projectSettings.libraryFolder.refusals.unwritable');
-    case 'library_folder_too_many_entries':
-      return t('projectSettings.libraryFolder.refusals.tooManyEntries', { limit: refusal.limit });
-    case 'library_folder_page_file_unkept':
-      return t('projectSettings.libraryFolder.refusals.pageFileUnkept', { path: shortPagePath(refusal.path) });
-    case 'library_folder_images_read_only': return t('projectSettings.libraryFolder.refusals.imagesReadOnly');
-    case 'library_folder_images_link': return t('projectSettings.libraryFolder.refusals.imagesLink');
-    case 'library_folder_images_not_a_folder': return t('projectSettings.libraryFolder.refusals.imagesNotAFolder');
-    case 'library_folder_image_exists':
-      return t('projectSettings.libraryFolder.refusals.imageExists', { path: refusal.path });
-    case 'library_folder_images_unreadable': return t('projectSettings.libraryFolder.refusals.imagesUnreadable');
-    case 'library_folder_project_pages_changed':
-      return t('projectSettings.libraryFolder.refusals.projectPagesChanged', { path: refusal.path });
-  }
 }
 
 /* The warning for a saved folder that a listing found over a limit, with the
@@ -459,7 +409,9 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
  * dialog's Save folder starts the Save and a quick answer can come before the
  * closed dialog gives focus back to the row. A Save or a Look whose listing skipped files or folders it
  * couldn't read says how many, and names the skipped files with their reasons. While a picked folder is unsaved, the
- * dialog's own Save changes leaves it to this row (pendingRef).
+ * dialog's own Save changes leaves it to this row (pendingRef). While Claude Code agents get the saved folder, a
+ * line says what Claude Code does with it (ClaudeTrustLine): a declined folder offers Trust, and an unanswered one
+ * offers Answer, which opens the Project's trust question over the dialog.
  */
 export function FactoryProjectLibraryFolderRow({ projectId, projectName, disabled, pendingRef, onOverlapRefused }: {
   projectId: string;
@@ -527,6 +479,15 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
 
   const saved = loaded.kind === 'read' ? loaded.saved : null;
   const run = saved?.run ?? null;
+  /* The saved folder's Claude Code trust: the Project lists its Library
+     folder as a trust target while its Shared context is on. */
+  const trust = useClaudeTrust(projectId, { active: Boolean(saved?.folder), revision: saved?.folder ?? '' });
+  const trustRows = trust.load.kind === 'ready' ? trust.load.rows : null;
+  const trustRow = trustRows?.find((row) => row.target.library) ?? null;
+  /* Set by the trust line's Answer, which opens the Project's trust question. */
+  const [answering, setAnswering] = useState(false);
+  /* The row's title, where focus goes once the trust line's Trust lands and the line goes. */
+  const title = useRef<HTMLElement>(null);
   const going = busy === 'saving' || busy === 'looking' || (run !== null && runGoes(run));
   /* Reads the setting every RUN_POLL_MS while a run goes, each read once the
      last one answered. A failed read keeps the last answer, and the next one
@@ -749,8 +710,11 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
      two don't fit side by side the second goes under the first. */
   return <div className="flex items-center py-3">
     <div className="min-w-0 flex-1">
-      <strong className="block font-body text-sm leading-6 text-ink">{rowTitle}</strong>
+      <strong ref={title} tabIndex={-1} className="block font-body text-sm leading-6 text-ink outline-none">{rowTitle}</strong>
       {saved && <FolderLine folder={picked ?? saved.folder} />}
+      {trustRows && trustRow && <ClaudeTrustLine row={trustRow} rows={trustRows} place="setting"
+        onTrust={(row) => trust.save([trustAnswer(row)])}
+        onTrusted={() => title.current?.focus()} onAnswer={() => setAnswering(true)} />}
       {run !== null && runGoes(run) && <RunProgressLine run={run} />}
       {saved && saved.folder !== null && <ProjectPageFileLines saved={saved} />}
       {saved && saved.folder !== null && <p className={LINE}>{t('projectSettings.libraryFolder.hint')}</p>}
@@ -769,5 +733,10 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
       {plan && <LibraryFolderProjectPageFiles offers={plan.offers} choices={choices} projectName={projectName}
         onChoose={(path, choice) => setChoices((current) => ({ ...current, [path]: choice }))} />}
     </LibraryFolderSaveDialog>
+    {answering && trustRows && <ClaudeTrustQuestion projectName={projectName} rows={trustRows}
+      onSave={trust.save} onStale={trust.reread} onClose={() => {
+        dismissClaudeTrustQuestion(projectId, trustRows);
+        setAnswering(false);
+      }} />}
   </div>;
 }

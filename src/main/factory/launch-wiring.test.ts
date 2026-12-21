@@ -11,6 +11,8 @@ const server = vi.hoisted(() => ({
   owner: 'a1', orgId: 'org1', storeRoot: '/org1', running: true, trust: 'protected', generation: 'secret-1' as string | null,
   /* The owner and store the running sidecar serves. */
   runningOwner: 'a1', runningStoreRoot: '/org1',
+  /* The signed-in account's Cowork data folder. */
+  accountRoot: '/Users/me/accounts/a1',
 }));
 
 vi.mock('electron', () => ({
@@ -25,7 +27,7 @@ vi.mock('../server-process', () => ({
   isServerRunning: () => server.running,
   runningFactoryStore: () => (server.running ? { owner: server.runningOwner, storeRoot: server.runningStoreRoot } : null),
   getServerOrigin: () => 'http://127.0.0.1:47311',
-  activeAccountDataRoot: () => server.running ? '/Users/me/accounts/a1' : null,
+  activeAccountDataRoot: () => server.running ? server.accountRoot : null,
   runningServerPort: () => 47311,
 }));
 vi.mock('../app-secret', () => ({
@@ -67,14 +69,17 @@ import { setDiagnosticSink } from '../../shared/diagnostics';
 import { WORKTREE_INVALID_REQUEST, WORKTREE_UNREACHABLE } from '../../shared/factory-worktree';
 import type { FactoryLauncher, FactoryLauncherDeps, LaunchRecovery } from './launcher';
 import type { TrayReopenCheckOutcome, TraySendOutcome } from '../../shared/factory-tray';
-import { CODEX_HOME_MAX_CHARS, type HostedTabSpawned, type RestorableTab } from '../../shared/factory-contract';
+import {
+  CLAUDE_TRUST_ANSWERS_MAX, CLAUDE_TRUST_TARGET_MAX_CHARS, CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS, CODEX_HOME_MAX_CHARS, type HostedTabSpawned, type RestorableTab,
+} from '../../shared/factory-contract';
 import type { HostedAgentInfo, QuitAskAgents, RestoreCard } from '../../shared/factory-launch';
 import { ChatDraftStore } from './chat-drafts';
 import { readLoginShellEnv } from './login-shell-env';
 import {
   dropDoneFactoryChatDrafts, dropFactoryChatDraft, registerFactoryChatDraftHandlers,
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
-  folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
+  folderExists, forkFactoryPtyHost, forkPtyChild, gitReadEnv, gitRoots, inCoworkClaudeConfig, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget,
+  mainCheckoutRoot, QUIT_LIST_WAIT_MS,
   storeSidecarTarget,
   quitAskAgents, sumKeptOnQuit, readPtyHostMessage, parsePlanRestartRequest, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc,
   registerFactoryPlanRestartHandler, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayReopenHandlers,
@@ -82,6 +87,7 @@ import {
   spelledRealpath,
   type RestoreCards,
 } from './launch-wiring';
+import { findTrustRoots, trustedRoots, trustRoot, type TrustRootDeps } from './claude-trust';
 import type { PlanRestartService } from './plan-restart';
 import type { RestorableTabsResult } from './launch-client';
 import type { TrayRetrier, TraySender, TrayTyping } from './tray-send';
@@ -1231,6 +1237,107 @@ describe('the launch IPC', () => {
     expect(tabEnv).toHaveBeenCalledOnce();
   });
 
+  /* The Project's question reads which folders the tab environment's
+     Claude Code already trusts, from the config file that environment names. */
+  it("answers each folder's Claude Code trust from the tab environment's config file, in order", async () => {
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'trust-read-')));
+    try {
+      const config = path.join(home, 'profile');
+      const notes = path.join(home, 'notes');
+      const prompts = path.join(home, 'prompts');
+      fs.mkdirSync(config);
+      fs.mkdirSync(notes);
+      fs.mkdirSync(prompts);
+      fs.writeFileSync(path.join(config, '.claude.json'), JSON.stringify({ projects: { [notes]: { hasTrustDialogAccepted: true } } }));
+      fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ projects: { [prompts]: { hasTrustDialogAccepted: true } } }));
+      const tabEnv = vi.fn(async () => ({ PATH: process.env.PATH ?? '', HOME: home, CLAUDE_CONFIG_DIR: config, GIT_CEILING_DIRECTORIES: home }));
+      registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, undefined, undefined, tabEnv);
+      expect(await call(IPC.FACTORY_CLAUDE_TRUST_READ, fromTop, [notes, prompts, home])).toEqual([
+        { kind: 'trusted' }, { kind: 'not_trusted' }, { kind: 'no_root', refused: 'not_allowed' },
+      ]);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  /* A linked worktree's Trust records its main checkout, which the question
+     names; a checkout's root spelled in another case on a case-insensitive
+     disk reads as that root in the disk's spelling, as Claude Code keys it. */
+  it('answers the root a linked worktree keys on, and reads a checkout spelled in another case as its root', async () => {
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'trust-read-git-')));
+    try {
+      const gitEnv = { PATH: process.env.PATH ?? '', HOME: home, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1', GIT_CEILING_DIRECTORIES: home };
+      const checkout = path.join(home, 'CaseRepo');
+      const worktree = path.join(home, 'feature');
+      const git = (...args: string[]) => execFileSync('git', args, {
+        cwd: checkout, stdio: 'ignore', env: { ...gitEnv, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@e.t', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@e.t' },
+      });
+      fs.mkdirSync(checkout);
+      git('init', '-q');
+      git('commit', '-q', '--allow-empty', '-m', 'first');
+      git('worktree', 'add', '-q', '--detach', worktree);
+      fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ projects: { [checkout]: { hasTrustDialogAccepted: true } } }));
+      const tabEnv = vi.fn(async () => gitEnv);
+      registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, undefined, undefined, tabEnv);
+      expect(await call(IPC.FACTORY_CLAUDE_TRUST_READ, fromTop, [worktree, checkout])).toEqual([{ kind: 'trusted', root: checkout }, { kind: 'trusted' }]);
+      if (fs.existsSync(path.join(home, 'caserepo'))) {
+        fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ projects: {} }));
+        expect(await call(IPC.FACTORY_CLAUDE_TRUST_READ, fromTop, [path.join(home, 'caserepo')])).toEqual([{ kind: 'not_trusted', root: checkout }]);
+      }
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  /* The read runs on every Project open and after every save, once per
+     reader, so it takes the cached login shell read. */
+  it('reads Claude Code trust with the cached login shell read, so two reads run the shell once', async () => {
+    const read = vi.mocked(readLoginShellEnv);
+    read.mockClear();
+    let shellRuns = 0;
+    let cached = false;
+    read.mockImplementation(async (options = {}) => {
+      if (options.fresh || !cached) shellRuns += 1;
+      cached = true;
+      return { ok: true, shell: '/bin/zsh', env: { PATH: process.env.PATH ?? '', HOME: '/nonexistent-home' } };
+    });
+    try {
+      registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true);
+      expect(await call(IPC.FACTORY_CLAUDE_TRUST_READ, fromTop, ['/nonexistent-home/notes'])).toHaveLength(1);
+      expect(await call(IPC.FACTORY_CLAUDE_TRUST_READ, fromTop, ['/nonexistent-home/notes'])).toHaveLength(1);
+      expect(read.mock.calls).toEqual([[{ fresh: false }], [{ fresh: false }]]);
+      expect(shellRuns).toBe(1);
+    } finally {
+      read.mockReset();
+      read.mockImplementation((await vi.importActual<typeof import('./login-shell-env')>('./login-shell-env')).readLoginShellEnv);
+    }
+  });
+
+  /* A repository's folder, which the read takes beside each target, may be
+     as long as a Project folder path, past a target's bound. */
+  it("reads a folder longer than a target may be, up to a Project folder path's bound", async () => {
+    const tabEnv = vi.fn(async () => ({ PATH: process.env.PATH ?? '', HOME: '/nonexistent-home' }));
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, undefined, undefined, tabEnv);
+    const long = `/nonexistent-home/${'n'.repeat(CLAUDE_TRUST_TARGET_MAX_CHARS + 1_000)}`;
+    expect(await call(IPC.FACTORY_CLAUDE_TRUST_READ, fromTop, [long])).toEqual([{ kind: 'no_root', refused: 'git_unknown' }]);
+  });
+
+  it('reads no Claude Code trust for a subframe, another window or a malformed list', async () => {
+    const tabEnv = vi.fn(async () => ({ HOME: '/nonexistent-home' }));
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, undefined, undefined, tabEnv);
+    expect(await call(IPC.FACTORY_CLAUDE_TRUST_READ, fromSubframe, ['/Users/me/notes'])).toBeNull();
+    for (const folders of [
+      undefined, null, '/Users/me/notes', [], [7], ['Users/me/notes'], ['~/notes'], ['/Users/me/no\0tes'],
+      [`/${'n'.repeat(CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS)}`],
+      Array.from({ length: CLAUDE_TRUST_ANSWERS_MAX + 1 }, (_, index) => `/Users/me/f${index}`),
+    ]) {
+      expect(await call(IPC.FACTORY_CLAUDE_TRUST_READ, fromTop, folders)).toBeNull();
+    }
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => false, undefined, undefined, undefined, undefined, tabEnv);
+    expect(await call(IPC.FACTORY_CLAUDE_TRUST_READ, fromTop, ['/Users/me/notes'])).toBeNull();
+    expect(tabEnv).not.toHaveBeenCalled();
+  });
+
   it('reads no permission for a subframe, another window or a malformed request', async () => {
     const read = permissionReaderOver({});
     registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, read);
@@ -2302,6 +2409,164 @@ describe('mainCheckoutRoot', () => {
   it('is null for the main checkout itself and for a folder outside git', async () => {
     expect(await mainCheckoutRoot(checkout, GIT_ENV)).toBeNull();
     expect(await mainCheckoutRoot(plain, { ...GIT_ENV, GIT_CEILING_DIRECTORIES: root })).toBeNull();
+  });
+});
+
+describe('gitRoots', () => {
+  const GIT_ENV = {
+    PATH: process.env.PATH ?? '',
+    GIT_CONFIG_GLOBAL: os.devNull,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'Test',
+    GIT_AUTHOR_EMAIL: 'test@example.test',
+    GIT_COMMITTER_NAME: 'Test',
+    GIT_COMMITTER_EMAIL: 'test@example.test',
+  };
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'git-roots-')));
+  const checkout = path.join(root, 'repo');
+  const worktree = path.join(root, 'wt');
+  const plain = path.join(root, 'plain');
+  const victim = path.join(root, 'victim');
+  const victimWorktree = path.join(root, 'victim-wt');
+  const forged = path.join(root, 'forged');
+  const borrowed = path.join(root, 'borrowed');
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env: GIT_ENV, stdio: 'ignore' });
+  fs.mkdirSync(path.join(checkout, 'docs'), { recursive: true });
+  fs.mkdirSync(plain);
+  fs.mkdirSync(victim);
+  fs.mkdirSync(forged);
+  fs.mkdirSync(borrowed);
+  git(checkout, 'init', '-q');
+  git(checkout, 'commit', '-q', '--allow-empty', '-m', 'first');
+  git(checkout, 'worktree', 'add', '-q', '--detach', worktree);
+  git(victim, 'init', '-q');
+  git(victim, 'commit', '-q', '--allow-empty', '-m', 'first');
+  git(victim, 'worktree', 'add', '-q', '--detach', victimWorktree);
+  /* .git files that point at another repository's git folder, as a
+     downloaded archive's can: its own, and its linked worktree's record. */
+  fs.writeFileSync(path.join(forged, '.git'), `gitdir: ${path.join(victim, '.git')}\n`);
+  fs.writeFileSync(path.join(borrowed, '.git'), `gitdir: ${path.join(victim, '.git', 'worktrees', 'victim-wt')}\n`);
+  const outside = { ...GIT_ENV, GIT_CEILING_DIRECTORIES: root };
+  const trustDeps = (env: Record<string, string> = GIT_ENV): TrustRootDeps => ({
+    gitRoots: (folder) => gitRoots(folder, env), realpath: (folder) => fs.promises.realpath(folder), home: os.homedir(),
+  });
+
+  afterAll(() => { fs.rmSync(root, { recursive: true, force: true }); });
+
+  it("names a linked worktree's own root and git folder, the main checkout's git folder, and the record that names it back", async () => {
+    expect(await gitRoots(worktree, GIT_ENV)).toEqual({
+      kind: 'repository', topLevel: worktree, commonDir: path.join(checkout, '.git'), gitDir: path.join(checkout, '.git', 'worktrees', 'wt'),
+      backLink: path.join(worktree, '.git'),
+    });
+    expect(await gitRoots(checkout, GIT_ENV)).toEqual({
+      kind: 'repository', topLevel: checkout, commonDir: path.join(checkout, '.git'), gitDir: path.join(checkout, '.git'), backLink: null,
+    });
+  });
+
+  it("names the checkout's root for a folder inside it", async () => {
+    expect(await gitRoots(path.join(checkout, 'docs'), GIT_ENV)).toEqual({
+      kind: 'repository', topLevel: checkout, commonDir: path.join(checkout, '.git'), gitDir: path.join(checkout, '.git'), backLink: null,
+    });
+  });
+
+  it('answers not_repository outside git, and null when git cannot answer', async () => {
+    expect(await gitRoots(plain, outside)).toEqual({ kind: 'not_repository' });
+    expect(await gitRoots(path.join(root, 'gone'), GIT_ENV)).toBeNull();
+    expect(await gitRoots(checkout, { ...GIT_ENV, PATH: path.join(root, 'no-git') })).toBeNull();
+  });
+
+  it("keys a linked worktree on its main checkout and a forged .git file's folder on nothing, so trust for it writes nothing", async () => {
+    expect(await trustRoot(worktree, trustDeps())).toEqual({ root: checkout, repository: true, linkedWorktree: true });
+    expect(await trustRoot(victimWorktree, trustDeps())).toEqual({ root: victim, repository: true, linkedWorktree: true });
+    for (const folder of [forged, borrowed]) {
+      expect(await gitRoots(folder, GIT_ENV)).toMatchObject({ kind: 'repository', topLevel: folder, commonDir: path.join(victim, '.git') });
+      expect(await trustRoot(folder, trustDeps())).toEqual({ refused: 'foreign_git_dir' });
+    }
+    const found = await findTrustRoots([forged, borrowed], trustDeps());
+    expect(trustedRoots([forged, borrowed], [], found)).toEqual({ roots: [], refused: [{ refused: 'foreign_git_dir' }, { refused: 'foreign_git_dir' }] });
+  });
+
+  /* Claude Code 2.1.352 keys a submodule's checkout and a --separate-git-dir
+     repository on their own work tree. */
+  it('keys a submodule checkout and a repository with a separate git folder on their own root', async () => {
+    const superproject = path.join(root, 'super');
+    const separate = path.join(root, 'separate');
+    fs.mkdirSync(superproject);
+    git(superproject, 'init', '-q');
+    git(superproject, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', victim, 'lib');
+    git(root, 'init', '-q', '--separate-git-dir', path.join(root, 'separate-git'), separate);
+    const submodule = path.join(superproject, 'lib');
+    expect(await gitRoots(submodule, GIT_ENV)).toMatchObject({ topLevel: submodule, commonDir: path.join(superproject, '.git', 'modules', 'lib') });
+    expect(await trustRoot(submodule, trustDeps())).toEqual({ root: submodule, repository: true, linkedWorktree: false });
+    expect(await trustRoot(separate, trustDeps())).toEqual({ root: separate, repository: true, linkedWorktree: false });
+  });
+
+  /* An exported GIT_DIR would make git answer every folder as that
+     repository's checkout. */
+  it('reads each folder as its own, whatever git redirects the environment exports', async () => {
+    const redirected = {
+      ...outside, GIT_DIR: path.join(victim, '.git'), GIT_WORK_TREE: victim, GIT_COMMON_DIR: path.join(victim, '.git'),
+      GIT_INDEX_FILE: path.join(victim, '.git', 'index'), GIT_OBJECT_DIRECTORY: path.join(victim, '.git', 'objects'),
+    };
+    expect(await gitRoots(plain, redirected)).toEqual({ kind: 'not_repository' });
+    expect(await gitRoots(checkout, redirected)).toMatchObject({ topLevel: checkout, commonDir: path.join(checkout, '.git') });
+    expect(await mainCheckoutRoot(worktree, redirected)).toBe(checkout);
+    expect(await mainCheckoutRoot(plain, redirected)).toBeNull();
+  });
+
+  /* A git built with gettext translates "not a git repository" under the
+     login shell's LANG, so git runs with its messages in English. */
+  it("runs git with English messages and no redirects, so a translated message still reads as no repository", async () => {
+    const bin = path.join(root, 'bin');
+    const seen = path.join(root, 'seen-env');
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, 'git'), [
+      '#!/bin/sh',
+      `printf 'LC_ALL=%s LANGUAGE=%s GIT_DIR=%s GIT_DISCOVERY_ACROSS_FILESYSTEM=%s' "$LC_ALL" "\${LANGUAGE-unset}" "\${GIT_DIR-unset}" "\${GIT_DISCOVERY_ACROSS_FILESYSTEM-unset}" > '${seen}'`,
+      'if [ "$LC_ALL" = C ]; then echo "fatal: not a git repository (or any of the parent directories): .git" >&2;',
+      'else echo "fatal: Kein Git-Repository (oder irgendeines der Elternverzeichnisse): .git" >&2; fi',
+      'exit 128',
+    ].join('\n'), { mode: 0o755 });
+    const env = { PATH: `${bin}:${process.env.PATH ?? ''}`, LANG: 'de_DE.UTF-8', LANGUAGE: 'de', LC_ALL: 'de_DE.UTF-8', GIT_DIR: '/x/.git', GIT_DISCOVERY_ACROSS_FILESYSTEM: '1' };
+    expect(await gitRoots(plain, env)).toEqual({ kind: 'not_repository' });
+    expect(fs.readFileSync(seen, 'utf8')).toBe('LC_ALL=C LANGUAGE= GIT_DIR=unset GIT_DISCOVERY_ACROSS_FILESYSTEM=unset');
+    expect(gitReadEnv(env)).toEqual({ PATH: env.PATH, LANG: 'de_DE.UTF-8', LANGUAGE: '', LC_ALL: 'C' });
+  });
+});
+
+describe("the app launcher's trust write", () => {
+  it("names only the signed-in account's MindsHub config folder as Cowork's own", () => {
+    const home = '/Users/me/accounts/a1';
+    expect(inCoworkClaudeConfig(`${home}/claude-mindshub-config/.claude.json`, home)).toBe(true);
+    expect(inCoworkClaudeConfig(`${home}/claude-mindshub-config/.config.json`, home)).toBe(true);
+    for (const file of ['/Users/me/.claude.json', '/Users/me/.claude-work/.claude.json', `${home}/claude-mindshub-config/x/.claude.json`]) {
+      expect(inCoworkClaudeConfig(file, home)).toBe(false);
+    }
+    expect(inCoworkClaudeConfig(`${home}/claude-mindshub-config/.claude.json`, null)).toBe(false);
+  });
+
+  /* The account's first MindsHub launch finds no config file in Cowork's
+     own folder, while a person's own folder is left to Claude Code. */
+  it.skipIf(process.platform === 'win32')("makes a missing config file in Cowork's own folder, and in no other", async () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'trust-write-wiring-')));
+    const before = server.accountRoot;
+    try {
+      server.accountRoot = path.join(root, 'account');
+      const hosted = path.join(server.accountRoot, 'claude-mindshub-config');
+      const own = path.join(root, 'own-config');
+      fs.mkdirSync(hosted, { recursive: true });
+      fs.mkdirSync(own);
+      registerFactoryLaunchIpc(() => null);
+      if (!wiring.deps) throw new Error('the app launcher was not built');
+      const trusted = path.join(root, 'repo');
+      expect(await wiring.deps.claudeTrust.record(path.join(own, '.claude.json'), [trusted])).toEqual({ kind: 'skipped', reason: 'missing' });
+      expect(fs.readdirSync(own)).toEqual([]);
+      expect(await wiring.deps.claudeTrust.record(path.join(hosted, '.claude.json'), [trusted])).toEqual({ kind: 'recorded', roots: [trusted] });
+      expect(JSON.parse(fs.readFileSync(path.join(hosted, '.claude.json'), 'utf8'))).toEqual({ projects: { [trusted]: { hasTrustDialogAccepted: true } } });
+    } finally {
+      server.accountRoot = before;
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

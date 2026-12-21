@@ -7,7 +7,7 @@ import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, StartAgainRow, TerminalChunk } from '../../../../shared/factory-launch';
 import type { QueuedText, ReturnedText, SendQueueActionOutcome, SendQueueSnapshot, SendTypeOutcome } from '../../../../shared/factory-send-queue';
-import type { FactoryStateInclude, SessionContinue, WorkItemEvent } from '../../../../shared/factory-contract';
+import type { ClaudeTrustWaitFolder, FactoryStateInclude, SessionContinue, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
 import type { ContinueResult, ResumeEdit, ResumePreview } from '../../../../shared/factory-resume';
 
@@ -82,6 +82,11 @@ vi.mock('../../../platform/host', async actual => ({
     },
   },
 }));
+/* Answer shows only where Cowork records Claude Code's trust: Cowork's
+   desktop app, off Windows. */
+vi.mock('../projects/useClaudeTrust', async actual => ({
+  ...await actual<typeof import('../projects/useClaudeTrust')>(), recordsClaudeTrust: () => true,
+}));
 vi.mock('./AntonAgentChat', () => ({
   AntonAgentChat: ({ sessionId, name, ended, stopped, projectedQuestionIds }: { sessionId: string; name: string; ended: boolean; stopped: boolean; projectedQuestionIds: string[] }) =>
     <div data-testid="anton-chat" data-projected-questions={projectedQuestionIds.join(',')} data-conversation={sessionId} data-ended={ended} data-stopped={stopped}>{name}</div>,
@@ -98,9 +103,9 @@ vi.mock('./EngineAgentChat', () => ({
    note's Open Terminal link and its footer, the composer, which stands in as
    its own props. */
 vi.mock('./HostedAgentChat', () => ({
-  HostedAgentChat: ({ sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, recordsDeleted, store, active, onOpenTerminal, footer }: HostedAgentChatProps) =>
+  HostedAgentChat: ({ sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, trustWait, recordsDeleted, store, active, onOpenTerminal, footer }: HostedAgentChatProps) =>
     <div data-testid="hosted-chat" data-session={sessionId} data-harness={harness} data-agent={agentName} data-watch={String(watchLevel)}
-      data-watch-cause={String(watchCause)}
+      data-watch-cause={String(watchCause)} data-trust-wait={trustWait ? `${trustWait.projectId}:${trustWait.folder.target}` : 'null'}
       data-records-deleted={String(recordsDeleted)} data-store={store ? `${store.epoch}:${store.as_of_seq}` : 'null'} data-active={String(active)}>
       {terminalPrompt !== null && <p>{terminalPrompt}</p>}
       <button type="button" onClick={onOpenTerminal}>Open the Terminal from a Chat note</button>
@@ -1285,6 +1290,36 @@ describe("a hosted Claude Code agent's page", () => {
     await userEvent.click(within(chat).getByRole('button', { name: 'Open the Terminal from a Chat note' }));
     expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByTestId('terminal')).toBeVisible();
+  });
+
+  it("names the folder a Claude Code agent waits to trust to its Chat, with Answer's folder while the Project's question answers one", () => {
+    const folder = {
+      kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
+    } as const;
+    const waiting = (trust_folder: ClaudeTrustWaitFolder, answerable_any = trust_folder.answerable) => ({
+      ...agentRow, state: 'waiting_on_trust' as const, group: 'needs_you' as const, line_code: 'waiting_on_trust' as const, watch_level: 'agent_list',
+      line_args: { ...agentRow.line_args, trust_folder, more_folders: 2, answerable_any },
+    });
+    const showing = (row: ReturnType<typeof waiting>) =>
+      <FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} receipt={AGENT} />;
+    const view = render(showing(waiting(folder)));
+    const chat = screen.getByTestId('hosted-chat');
+    expect(within(chat).getByText('Waiting to trust mindsdb/anton and 2 more folders')).toBeVisible();
+    expect(chat).toHaveAttribute('data-trust-wait', `${agentRow.project_id}:res_anton`);
+    view.rerender(showing(waiting({ ...folder, answerable: false })));
+    expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', 'null');
+    /* The question answers a later folder, though not the first. */
+    view.rerender(showing(waiting({ ...folder, answerable: false }, true)));
+    expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', `${agentRow.project_id}:res_anton`);
+    /* A folder inside a repository reads as its path, in code type, and names the repository. */
+    view.rerender(<FactoryAgentTab {...props} receipt={AGENT} inbox={inboxWith(snapshot({ work_items: [item], sessions: [
+      waiting({
+        ...folder, kind: 'extra_folder', folder: '/Users/me/code/cowork/docs', answerable: false, inside: '/Users/me/code/cowork', inside_name: 'mindsdb/cowork',
+      }),
+    ] }))} />);
+    const path = within(screen.getByTestId('hosted-chat')).getByText('/Users/me/code/cowork/docs');
+    expect(path.tagName).toBe('CODE');
+    expect(path.parentElement).toHaveTextContent('Waiting to trust /Users/me/code/cowork/docs, inside mindsdb/cowork, and 2 more folders');
   });
 
   it('gives its Chat no terminal prompt line for any other state', () => {

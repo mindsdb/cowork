@@ -54,10 +54,18 @@ const findings: Partial<Answer> = {
 };
 
 const closeHandoff = { session_id: 'build-12', sign_off_seq: 39, next_agent: 'review' as const, handoff_seq: 40 };
+/* A sign-off's Stop here, whose own confirm already asked to close the work item. */
+const confirmedAsk = { ask_id: 'sign-off-12', session_ids: ['build-12'] };
+/* The same Stop here after a Revise build, which left Build's earlier attempt open. */
+const confirmedAfterRevise = { ask_id: 'sign-off-12', session_ids: ['build-12', 'build-12-first'] };
 
+/* What each Stop here's close answered: whether its close began. */
+const began: (boolean | undefined)[] = [];
 function Single() {
   const actions = useWorkItemActions();
   return <><button onClick={() => actions.close?.([ids[0]], closeHandoff)}>Finish hand-off</button>
+    <button onClick={() => { began.push(actions.close?.([ids[0]], undefined, confirmedAsk)); }}>Stop here</button>
+    <button onClick={() => actions.close?.([ids[0]], undefined, confirmedAfterRevise)}>Stop here after a Revise</button>
     <button onClick={() => actions.drop?.([ids[0]])}>Drop first</button><button onClick={() => actions.reopen?.(ids[0])}>Reopen item</button></>;
 }
 /* The host over `entries`, whose snapshot is `inboxSnapshot`, else one
@@ -75,6 +83,7 @@ function mount(entries = latest, showPending = false, storeKey = 'account-a') {
 }
 beforeEach(() => {
   localStorage.clear();
+  began.length = 0;
   vi.resetAllMocks();
   vi.mocked(factoryLaunch.stop).mockResolvedValue(true);
   vi.mocked(factoryLaunch.stopNow).mockResolvedValue(true);
@@ -599,6 +608,78 @@ function changesCheck(unpushed: UnpushedBranch[], files = true): Partial<Answer>
 }
 const sent = () => vi.mocked(authFetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
 
+/* Stop here's confirm is the only one when Close finds nothing but the open sign-off and the agent that asks it. */
+const signOffAsk = { work_item_id: ids[0], ask_id: 'sign-off-12', summary: 'Build waits for its sign-off' };
+const signingAgent = findings.running_agents![0];
+it('confirms the close of a Stop here with no dialog when its checks find only the sign-off and its agent, and stops that agent', async () => {
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], running_agents: [signingAgent], results: [items[0]] });
+  reply({ closed: true, results: [items[0]], running_agents: [signingAgent] });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2));
+  const [preview, confirm] = sent();
+  expect(preview).toEqual({ operation_id: expect.any(String) });
+  expect(confirm).toEqual({ ...preview, confirm: true, confirmation_token: 'checked-1', keep_branches: true });
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('build-12', 32, ids[0], preview.operation_id));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+/* A Stop here's card says the work item didn't close where its close
+   doesn't begin. */
+it("says whether a Stop here's close began: not while the stream is down or a request on its work item runs, and yes once it runs", async () => {
+  let check!: (answer: Response) => void;
+  vi.mocked(authFetch).mockReturnValueOnce(new Promise(resolve => { check = resolve; }));
+  reply({ closed: true, results: [items[0]], running_agents: [signingAgent] });
+  const view = render(host(latest, false, 'account-a', false));
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+  expect(began).toEqual([false]);
+  view.rerender(host());
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+  await waitFor(() => expect(authFetch).toHaveBeenCalledOnce());
+  /* The first close's check hasn't answered yet. */
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+  expect(began).toEqual([false, true, false]);
+  check(response({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], running_agents: [signingAgent], results: [items[0]] }));
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledOnce());
+  expect(authFetch).toHaveBeenCalledTimes(2);
+});
+
+it("passes over the signed-off stage's earlier attempt too, and stops both", async () => {
+  const earlier = { ...signingAgent, session_id: 'build-12-first', launch_seq: 30 };
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], running_agents: [earlier, signingAgent], results: [items[0]] });
+  reply({ closed: true, results: [items[0]], running_agents: [earlier, signingAgent] });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here after a Revise' }));
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(factoryLaunch.stop).mock.calls.map(([session]) => session).sort()).toEqual(['build-12', 'build-12-first']);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it.each<[string, Partial<Answer>]>([
+  ['another running agent', { running_agents: [signingAgent, { ...signingAgent, session_id: 'review-12', name: 'Review', launch_seq: 33 }] }],
+  ['another open ask', { open_asks: [signOffAsk, { work_item_id: ids[0], ask_id: 'permission-12', summary: 'Build asks to run make' }] }],
+  ['uncommitted files', { uncommitted_files: findings.uncommitted_files }],
+  ['an unpushed branch', { unpushed_branches: [{ work_item_id: ids[0], repo: 'queue', branch: 'retry-a', commits: 1, compare_error: null }] }],
+])("still shows a Stop here's checks for %s, with the sign-off among them", async (_label, more) => {
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], running_agents: [signingAgent], results: [items[0]], ...more });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+  expect(await screen.findByRole('dialog')).toBeVisible();
+  expect(authFetch).toHaveBeenCalledOnce();
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
+it("shows the checks of a Stop here whose confirm comes back for another confirm, as Close's do", async () => {
+  const only: Partial<Answer> = { needs_confirm: true, open_asks: [signOffAsk], running_agents: [signingAgent], results: [items[0]] };
+  reply({ ...only, confirmation_token: 'checked-1' });
+  reply({ ...only, confirmation_token: 'checked-2' });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+  expect(await screen.findByRole('dialog')).toBeVisible();
+  expect(authFetch).toHaveBeenCalledTimes(2);
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
 it("reads each unpushed branch's commits and why Cowork could not compare it, and reads a missing reason as none", async () => {
   const rows = [branch(), branch({ branch: 'fix/bar', commits: 0, compare_error: 'remote_unreachable' }),
     branch({ branch: 'fix/baz', compare_error: 'fetch_failed' })];
@@ -954,6 +1035,40 @@ it('puts the items back as the confirm opens, and its Close moves them again bef
   expect(ids.map(standing)).toEqual(['done', 'done']);
   await commit.answer(response({ results: items.map(item => closed(item, 'done')) }));
   expect(ids.map(standing)).toEqual(['done', 'done']);
+});
+
+/* A Stop here whose window saw neither the sign-off nor its agent moves
+   the work item from the click, and its checks then find only them, so the
+   confirm follows at once. Chromium resolves a Web Lock's request in a
+   later task than its callback's end, which this lock models, so a render
+   can fall between the first check's end and the confirm's start. */
+it("keeps a Stop here's work item moved from the click through its confirm, with no render that puts it back", async () => {
+  const locks = vi.spyOn(navigator, 'locks', 'get').mockReturnValue({
+    request: async (_key: string, _options: object, work: (lock: object) => Promise<void>) => {
+      await work({});
+      await new Promise(resolve => setTimeout(resolve, 0));
+    },
+  } as unknown as LockManager);
+  try {
+    const check = waiting();
+    const commit = waiting();
+    render(<Moving data={moveData} />);
+    const shown: (string | null | undefined)[] = [];
+    const row = document.querySelector(`[data-id="${ids[0]}"]`)!;
+    const watch = new MutationObserver(() => shown.push(standing(ids[0])));
+    watch.observe(row, { subtree: true, childList: true, characterData: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+    expect(standing(ids[0])).toBe('done');
+    await check.answer(response({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], results: [items[0]] }));
+    await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2));
+    expect(standing(ids[0])).toBe('done');
+    await commit.answer(response({ results: [closed(items[0], 'done')] }));
+    watch.disconnect();
+    expect(shown.filter(state => state !== 'done')).toEqual([]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  } finally {
+    locks.mockRestore();
+  }
 });
 
 it('puts the items back on a stale answer, and its toast says the work item changed', async () => {

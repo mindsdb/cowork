@@ -441,6 +441,11 @@ export const RESUME_FAILURES = [
   /* Start again on a running trust step whose Codex doesn't trust Cowork's
      hooks, lists none of them, or couldn't say. */
   'hooks_untrusted', 'hooks_not_listed', 'hooks_unread',
+  /* Start again on a Claude Code tab that waited on Claude Code's
+     folder-trust prompt, whose relaunch was unavailable after desktop main
+     had stopped the tab: the agent no longer waits there, so a Retry finds
+     nothing to start again. */
+  'unavailable_after_stop',
 ] as const;
 export type ResumeFailure = (typeof RESUME_FAILURES)[number];
 
@@ -729,7 +734,12 @@ export interface FactoryLaunchBridge {
      step open. When this run holds no tab of the agent, as after a restart,
      `row` names the launch the agent row reads and the intent that row
      needs (StartAgainRow), and desktop main relaunches that launch with
-     that intent. An older shell reads no row and answers not_found. */
+     that intent. An older shell reads no row and answers not_found. On a
+     Claude Code tab whose agent waits on Claude Code's folder-trust prompt,
+     after the Save of the Project's trust question, it stops the tab and
+     starts the agent again, so the new trust is written before Claude Code
+     starts; desktop main reads the agent's row at the call, and answers
+     not_found once the agent no longer waits there. */
   startAgain?(sessionId: string, row?: StartAgainRow): Promise<ResumeResult>;
   /* Resumes an agent on its own conversation, in its newest launch
      (StoppedLaunch), whether or not this run holds a tab of it. Its one
@@ -787,6 +797,11 @@ export interface FactoryLaunchBridge {
      call desktop main refuses, such as one with more folders than a Project
      lists. */
   checkExtraFolders?(folders: readonly string[]): Promise<readonly ExtraFolderCheck[] | null>;
+  /* Desktop main's read of Claude Code's lasting trust for a Project's
+     repositories and extra folders: one answer per folder, in the order sent
+     (ClaudeTrustReading). null from a call desktop main refuses, or when
+     Claude Code's config file couldn't be read. */
+  readClaudeTrust?(folders: readonly string[]): Promise<readonly ClaudeTrustReading[] | null>;
 }
 
 /* A link inside an agent config folder whose target an extra folder is,
@@ -810,6 +825,36 @@ export type ExtraFolderCheck =
   | { readonly kind: 'config_folder' }
   | { readonly kind: 'links'; readonly links: readonly ExtraFolderLink[] }
   | { readonly kind: 'clear' };
+
+/* Why Claude Code's lasting trust can't be recorded for a folder:
+   - git_unknown: git couldn't say which repository holds it.
+   - inside_repository: it sits inside a repository but isn't a checkout's
+     root, so Claude Code would trust the whole repository, more than the
+     person added.
+   - no_checkout_root: its repository has no checkout root, as a bare one.
+   - foreign_git_dir: git names a repository the folder is neither the main
+     checkout of nor a linked worktree git registered for, as when its
+     `.git` file points at another repository's.
+   - not_allowed: the home folder, whose trust Claude Code never records, a
+     filesystem root, or a path that isn't absolute or holds NUL.
+   - missing: the folder isn't there. */
+export const CLAUDE_TRUST_ROOT_REFUSALS = [
+  'git_unknown', 'inside_repository', 'no_checkout_root', 'foreign_git_dir', 'not_allowed', 'missing',
+] as const;
+export type ClaudeTrustRootRefusal = typeof CLAUDE_TRUST_ROOT_REFUSALS[number];
+
+/* Desktop main's answer for one folder: whether Claude Code, as the login
+   shell's environment configures it, already trusts the folder, or why no
+   trust can be recorded for it. A trusted or not trusted folder names, as
+   `root`, the root Cowork would record trust for, only when that root
+   differs from the folder, as a linked worktree's main checkout. A folder
+   inside a repository names, as `inside`, the checkout's folder it sits
+   inside, as git names it. */
+export type ClaudeTrustReading =
+  | { readonly kind: 'trusted'; readonly root?: string }
+  | { readonly kind: 'not_trusted'; readonly root?: string }
+  | { readonly kind: 'no_root'; readonly refused: Exclude<ClaudeTrustRootRefusal, 'inside_repository'> }
+  | { readonly kind: 'no_root'; readonly refused: 'inside_repository'; readonly inside: string };
 
 /* The refusals desktop main's own Library folder check answers:
    library_folder_memory_folder when the folder is, holds or sits inside

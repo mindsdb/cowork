@@ -550,6 +550,48 @@ describe('claudeConfigLocations', () => {
   it('ignores a relative or empty value', () => {
     expect(claudeConfigLocations({ CLAUDE_CONFIG_DIR: 'cfg', CLAUDE_CODE_PLUGIN_CACHE_DIR: '' }, HOME)).toEqual(claudeConfigLocations({}, HOME));
   });
+
+  /* Claude Code 2.1.352 reads its global config, trust entries included,
+     from an older .config.json in the config folder while that file is
+     there and not empty. */
+  it('names a non-empty .config.json in the config folder as the global config file, and .claude.json beside an empty one', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'claude-config-locations-'));
+    try {
+      const own = join(dir, 'cfg');
+      await mkdir(join(dir, '.claude'));
+      await mkdir(own);
+      expect(claudeConfigLocations({}, dir).globalConfigFile).toBe(join(dir, '.claude.json'));
+      await writeFile(join(dir, '.claude', '.config.json'), '');
+      expect(claudeConfigLocations({}, dir).globalConfigFile).toBe(join(dir, '.claude.json'));
+      await writeFile(join(dir, '.claude', '.config.json'), '{"projects":{}}');
+      expect(claudeConfigLocations({}, dir).globalConfigFile).toBe(join(dir, '.claude', '.config.json'));
+      expect(claudeConfigLocations({ CLAUDE_CONFIG_DIR: own }, dir).globalConfigFile).toBe(join(own, '.claude.json'));
+      await writeFile(join(own, '.config.json'), '{}');
+      expect(claudeConfigLocations({ CLAUDE_CONFIG_DIR: own }, dir)).toEqual({
+        home: dir, configDir: own, globalConfigFile: join(own, '.config.json'), pluginsDir: join(own, 'plugins'),
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("asks the check it is given whether the config folder's .config.json is there", () => {
+    const asked: string[] = [];
+    const hasConfig = (path: string) => { asked.push(path); return true; };
+    expect(claudeConfigLocations({ CLAUDE_CONFIG_DIR: '/cfg' }, HOME, hasConfig).globalConfigFile).toBe('/cfg/.config.json');
+    expect(asked).toEqual(['/cfg/.config.json']);
+  });
+
+  /* Claude Code keeps a custom sign-in's global config in a file of its
+     own, unless the older .config.json is there. */
+  it('names .claude-custom-oauth.json while CLAUDE_CODE_CUSTOM_OAUTH_URL is set, and the older .config.json still first', () => {
+    const none = () => false;
+    const oauth = { CLAUDE_CODE_CUSTOM_OAUTH_URL: 'https://sign-in.example.com' };
+    expect(claudeConfigLocations(oauth, HOME, none).globalConfigFile).toBe(join(HOME, '.claude-custom-oauth.json'));
+    expect(claudeConfigLocations({ ...oauth, CLAUDE_CONFIG_DIR: '/cfg' }, HOME, none).globalConfigFile).toBe('/cfg/.claude-custom-oauth.json');
+    expect(claudeConfigLocations({ CLAUDE_CODE_CUSTOM_OAUTH_URL: '' }, HOME, none).globalConfigFile).toBe(join(HOME, '.claude.json'));
+    expect(claudeConfigLocations({ ...oauth, CLAUDE_CONFIG_DIR: '/cfg' }, HOME, () => true).globalConfigFile).toBe('/cfg/.config.json');
+  });
 });
 
 describe('withClaudeConfigDir', () => {

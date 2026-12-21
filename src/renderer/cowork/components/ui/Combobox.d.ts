@@ -38,6 +38,8 @@ export type ComboboxProps = {
   menuLabel?: ReactNode;
   emptyText?: string;
   variant?: 'field' | 'unstyled';
+  /** The trigger's caret: `updown` (the default) for a picker, `down` among menu pills. */
+  caret?: 'updown' | 'down';
   size?: 'sm' | 'md';
   disabled?: boolean;
   loading?: boolean;

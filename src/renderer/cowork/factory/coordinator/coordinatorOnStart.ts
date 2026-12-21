@@ -4,7 +4,8 @@
  * Stopped one whose process ended, or one whose process failed, on its own
  * conversation. The user's go on it is the Start box's Start, whose tooltip
  * names it first and which brings it before Plan, the coordinator page's
- * start card, or entering Factory or picking a project
+ * start card, a Library page's send to it (bringCoordinatorForSend), whose
+ * button says it starts the coordinator first, or entering Factory or picking a project
  * (useCoordinatorOnEntry), where a start runs only on a MindsHub pick. A
  * launch warning still waits for the user's Start anyway: a bring
  * acknowledges only the warnings the Start box showed, and any other leaves
@@ -312,6 +313,55 @@ export async function bringCoordinator(projectId: string, step: CoordinatorStep,
   return outcome === 'running';
 }
 
+/* How long a send waits for the sidecar to list a coordinator its click
+   started, and how often it reads again meanwhile. */
+const LISTED_WAIT_MS = 15_000;
+const LISTED_READ_MS = 500;
+
+/* True while the coordinator's Replace card is past its offer: the
+   coordinator writes its note and stops, or the user reviews that note. The
+   coordinator's page and a Library page then send it nothing, and a send
+   from a Library page starts or resumes nothing. */
+export function replaceHoldsSends(lifecycle: CoordinatorLifecycle | null | undefined): boolean {
+  return lifecycle?.kind === 'coordinator_replace' && lifecycle.stage !== 'offer';
+}
+
+/* What a send's bring came to (bringCoordinatorForSend): the coordinator
+   runs or is on its way (`ready`), a Replace card past its offer holds the
+   send (`replacing`), the start went but the sidecar didn't list the new
+   coordinator in LISTED_WAIT_MS (`starting`), or the read, the start or the
+   resume didn't go (`failed`). */
+export type SendBring = 'ready' | 'replacing' | 'starting' | 'failed';
+
+/* Brings the project's coordinator for a send to it, as a Library page's
+   Send, a thread's Reply or a Sent row's Send to the coordinator does while
+   the coordinator isn't running. The click is the user's go on the start or
+   resume, whichever the read finds now. `ready` once the coordinator runs
+   or is on its way: desktop main's send queue then holds the send until the
+   coordinator's tab takes input, so the notes arrive with no second send.
+   A start answers `ready` once the sidecar lists the new coordinator. A
+   resume answers `ready` at once: the sidecar still lists the coordinator
+   as stopped, so the send waits in its queue as `stopped` until the resumed
+   tab takes input. */
+export async function bringCoordinatorForSend(projectId: string, catalog: StartCatalog, signal: AbortSignal): Promise<SendBring> {
+  const read = await readCoordinatorOnStart(projectId, signal).catch(() => null);
+  if (read === null || signal.aborted) return 'failed';
+  if (replaceHoldsSends(read.lifecycle)) return 'replacing';
+  if (read.step === null) return 'ready';
+  if (!await bringCoordinator(projectId, read.step, [], catalog, signal)) return 'failed';
+  if (read.step.kind === 'resume') return 'ready';
+  /* A start can answer before the sidecar records its launch, and a send
+     before then finds no coordinator. */
+  const until = Date.now() + LISTED_WAIT_MS;
+  while (!signal.aborted) {
+    const listed = await readCoordinator(projectId, signal).then(({ coordinator }) => coordinator !== null, () => false);
+    if (listed) return 'ready';
+    if (Date.now() >= until) return 'starting';
+    await new Promise(resolve => setTimeout(resolve, LISTED_READ_MS));
+  }
+  return 'failed';
+}
+
 /* The coordinator page's own start, run as the project's one bring: while
    another bring for the project runs, it waits for it, and starts only when
    that one left the coordinator not running; else it answers null, as for a
@@ -407,11 +457,13 @@ interface OnStartRead extends CoordinatorRead {
    project, again on `reload`, when the window takes focus, and when one of
    this app's agent tabs opens or relaunches, as the panel's start does. A
    tab's exit reaches the window before its receipt reaches the sidecar, so an
-   exit reads again only at the next focus or click (`confirm`). Only a shell
+   exit reads again at the next focus or click (`confirm`), or when the
+   caller's `restRevision` changes: a value from the sidecar's own snapshot,
+   which moves only once the sidecar recorded the exit. Only a shell
    that runs Claude Code tabs starts one, since the coordinator starts on
    Claude Code. A failed read reads as no coordinator:
    Start then starts Start work at once. */
-export function useCoordinatorOnStart(projectId: string | null): CoordinatorOnStart {
+export function useCoordinatorOnStart(projectId: string | null, restRevision?: string | null): CoordinatorOnStart {
   const [attempt, setAttempt] = useState(0);
   /* A read again that keeps the last answer until its own comes, as on focus. */
   const [refresh, setRefresh] = useState(0);
@@ -428,7 +480,7 @@ export function useCoordinatorOnStart(projectId: string | null): CoordinatorOnSt
       if (!signal.aborted) setRead({ key, ...answer });
     })();
     return () => controller.abort();
-  }, [projectId, hosted, key, refresh]);
+  }, [projectId, hosted, key, refresh, restRevision]);
 
   const reload = useCallback(() => setAttempt(value => value + 1), []);
   const confirm = useCallback(async (shown: CoordinatorStep | null, signal: AbortSignal): Promise<CoordinatorRead | null> => {

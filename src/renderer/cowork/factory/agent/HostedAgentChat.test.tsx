@@ -8,6 +8,14 @@ import type { SessionEvent, SessionEventCutField, ToolUsedData, TurnStartedData 
 import { factoryLaunch } from '../../../platform/host';
 
 vi.mock('./useSessionEvents', () => ({ useSessionEvents: vi.fn() }));
+/* The question Answer opens is tested beside it (ClaudeTrustWait.test.tsx). */
+vi.mock('../projects/ClaudeTrustWait', () => ({
+  ClaudeTrustWaitQuestion: ({ projectId, sessionId, agentName, onClose }: {
+    projectId: string; sessionId: string; agentName: string; onClose: () => void;
+  }) => <div role="dialog" aria-label={`Question for ${agentName}`} data-project={projectId} data-session={sessionId}>
+    <button type="button" onClick={onClose}>Close question</button>
+  </div>,
+}));
 import { useSessionEvents, type SessionEvents } from './useSessionEvents';
 import { HostedAgentChat, type HostedAgentChatProps } from './HostedAgentChat';
 
@@ -48,7 +56,7 @@ function history(state: Partial<SessionEvents>) {
 
 const onOpenTerminal = vi.fn();
 const props: HostedAgentChatProps = {
-  sessionId: 's1', harness: 'claude_code', agentName: 'Build', watchLevel: 'full', watchCause: null, terminalPrompt: null, recordsDeleted: false,
+  sessionId: 's1', harness: 'claude_code', agentName: 'Build', watchLevel: 'full', watchCause: null, terminalPrompt: null, trustWait: null, recordsDeleted: false,
   store: null, active: true, onOpenTerminal,
 };
 
@@ -168,6 +176,36 @@ describe("a hosted agent's Chat", () => {
     expect(screen.queryByText(/trust this folder/)).toBeNull();
     await userEvent.click(within(line).getByRole('button', { name: 'Open Terminal' }));
     expect(onOpenTerminal).toHaveBeenCalledOnce();
+  });
+
+  it("offers Answer before Open Terminal while the agent waits to trust a folder the Project's question answers", async () => {
+    const user = userEvent.setup();
+    history({ events: [] });
+    const folder = {
+      kind: 'repository', target: 'res_1', name: 'mindsdb/cowork-server', folder: '/Users/me/wt/cowork-server', library: false, working: true,
+      answerable: true,
+    } as const;
+    const prompt = 'Waiting to trust mindsdb/cowork-server and 2 more folders';
+    const view = render(<HostedAgentChat {...props} watchLevel="agent_list" terminalPrompt={prompt} trustWait={{ projectId: 'p1', folder }} />);
+    const line = screen.getByText(prompt).closest('p')!;
+    expect(line).toHaveTextContent(`${prompt} Answer Open Terminal`);
+    expect(within(line).getAllByRole('button').map(button => button.textContent)).toEqual(['Answer', 'Open Terminal']);
+    await user.click(within(line).getByRole('button', { name: 'Answer whether Claude Code may work in mindsdb/cowork-server' }));
+    const dialog = screen.getByRole('dialog', { name: 'Question for Build' });
+    expect([dialog.dataset.project, dialog.dataset.session]).toEqual(['p1', 's1']);
+    /* The question stays open after the agent stops waiting. */
+    view.rerender(<HostedAgentChat {...props} trustWait={null} />);
+    expect(screen.getByRole('dialog', { name: 'Question for Build' })).toBe(dialog);
+    await user.click(within(dialog).getByRole('button', { name: 'Close question' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onOpenTerminal).not.toHaveBeenCalled();
+  });
+
+  it('offers only Open Terminal on the notice when no folder takes Answer', () => {
+    history({ events: [] });
+    render(<HostedAgentChat {...props} watchLevel="agent_list" terminalPrompt="Waiting to trust ~/code/cowork/docs" />);
+    const line = screen.getByText('Waiting to trust ~/code/cowork/docs').closest('p')!;
+    expect(within(line).getAllByRole('button').map(button => button.textContent)).toEqual(['Open Terminal']);
   });
 
   it('draws prompts as bubbles keyed by seq, Cowork lines, steps, replies and marks, in seq order', async () => {

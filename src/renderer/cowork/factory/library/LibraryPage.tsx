@@ -781,7 +781,7 @@ export function LibraryPage({
   });
   const [confirm, confirmation] = useConfirm();
   const writerName = tray.writer.kind === 'writer' ? trayAgentName(tReader, inbox, tray.writer.sessionId, tray.writer.name) : null;
-  const coordinatorName = tray.coordinator.kind === 'writer' ? t('writers.coordinator') : null;
+  const coordinatorName = tray.coordinator.kind === 'writer' || tray.coordinatorOff ? t('writers.coordinator') : null;
   const threadList = useLibraryThreads(summary.page_id, headVersion, connected, trayChanged, tray,
     writerName, coordinatorName, title => confirm({ title, destructive: true }));
   const comments = threadList.threads?.rows.filter(thread => !thread.send_ids.includes(thread.thread_id)) ?? [];

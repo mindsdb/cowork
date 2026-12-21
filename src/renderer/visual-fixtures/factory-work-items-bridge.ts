@@ -11,7 +11,9 @@
    the scene's screen, drawn again at each resize while the agent runs, as
    Claude Code redraws to the terminal's width. The agent holds its branch's
    folder, the send queue holds the scene's queued text, and the Chat's
-   composer keeps no draft. */
+   composer keeps no draft. A hand-off scene's picks panel reads Claude Code
+   and Codex at versions that take every pick, as the agent page's
+   hand-off frame does. */
 
 import './factory-next-agent-bridge';
 import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
@@ -90,6 +92,7 @@ const factoryChatDrafts: FactoryChatDraftsBridge = {
 /* Plan's open Start Build uses the same checked desktop launch as the
    next-agent fixture. Other work-item scenes only need the account. */
 const launch = terminal || scene?.coding ? sessionLaunch(terminal) : sceneName === 'plan-handoff' ? nextAgentLaunch : undefined;
+const handOff = sceneName === 'wi-handoff' || sceneName === 'wi-handoff-long';
 
 function base64Url(value: object): string {
   return btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
@@ -107,6 +110,8 @@ const TOKEN = [
 Object.assign(window, { antontron: {
   factoryLaunch: launch,
   ...(terminal && { factorySendQueue, factoryChatDrafts }),
+  ...(handOff && { factoryHealth: { cliVersions: async () => ({
+    claude: { kind: 'version', version: '2.1.337' }, codex: { kind: 'version', version: '0.173.0' } }) } }),
   homeDir: '/Users/alex',
   getPlatform: () => 'darwin',
   getAccessToken: async () => TOKEN,

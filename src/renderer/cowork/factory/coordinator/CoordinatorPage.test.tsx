@@ -1,6 +1,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ClaudeTrustWaitFolder } from '../../../../shared/factory-contract';
 import type { FactoryMemoryReading } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import type { FactoryAsk } from '../asks/types';
@@ -38,6 +39,21 @@ vi.mock('../agent/FactoryAgentTab', () => ({
     terminal.props.push(props);
     return <p>Terminal of {String(props.sessionId)}</p>;
   },
+}));
+
+/* The question itself is tested beside it (ClaudeTrustWait.test.tsx), and
+   Answer shows only where Cowork records Claude Code's trust: Cowork's
+   desktop app, off Windows. */
+vi.mock('../projects/ClaudeTrustWait', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../projects/ClaudeTrustWait')>(),
+  ClaudeTrustWaitQuestion: ({ projectId, sessionId, agentName, onClose }: {
+    projectId: string; sessionId: string; agentName: string; onClose: () => void;
+  }) => <div role="dialog" aria-label={`Question for ${agentName}`} data-project={projectId} data-session={sessionId}>
+    <button type="button" onClick={onClose}>Close question</button>
+  </div>,
+}));
+vi.mock('../projects/useClaudeTrust', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../projects/useClaudeTrust')>(), recordsClaudeTrust: () => true,
 }));
 
 const coordinator = (fields: Partial<InboxAgent> = {}) => agent('coord', null, {
@@ -380,6 +396,61 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
     expect(stopNow).not.toHaveBeenCalled();
     expect(stop).not.toHaveBeenCalled();
     expect(lifecycle).not.toHaveBeenCalled();
+  });
+});
+
+describe("the coordinator's page while the coordinator waits to trust a folder", () => {
+  const ANTON: ClaudeTrustWaitFolder = {
+    kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
+  };
+  const DOCS: ClaudeTrustWaitFolder = {
+    kind: 'extra_folder', target: '/Users/me/code/cowork/docs', name: 'docs', folder: '/Users/me/code/cowork/docs', library: false, working: false,
+    answerable: false, inside: '/Users/me/code/cowork', inside_name: 'mindsdb/cowork',
+  };
+  const waiting = (trust_folder: ClaudeTrustWaitFolder | null, answerable_any = trust_folder?.answerable === true) => coordinator({
+    state: 'waiting_on_trust', line_code: 'waiting_on_trust', action_code: 'open_terminal',
+    line_args: { ...coordinator().line_args, trust_folder, more_folders: 16, answerable_any },
+  });
+  const title = () => screen.getByRole('heading', { level: 1, name: 'Coordinator' }).parentElement!;
+  /* The wait's line: the row under the title row. */
+  const waitLine = () => title().parentElement!.querySelector<HTMLElement>(':scope > .factory-coordinator-page__prompt-line');
+  const user = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+  it("names the folder under the title row, with Answer, which opens the Project's question for the coordinator, and Open Terminal", async () => {
+    page({ rows: board(waiting(ANTON)) });
+    expect(title().nextElementSibling).toBe(waitLine());
+    expect(waitLine()).toHaveTextContent(/^Waiting to trust mindsdb\/anton and 16 more foldersAnswerOpen Terminal$/);
+    await user().click(within(waitLine()!).getByRole('button', { name: 'Answer whether Claude Code may work in mindsdb/anton' }));
+    const dialog = screen.getByRole('dialog', { name: 'Question for Coordinator' });
+    expect([dialog.dataset.project, dialog.dataset.session]).toEqual(['p1', 'coord']);
+    await user().click(within(dialog).getByRole('button', { name: 'Close question' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user().click(within(waitLine()!).getByRole('button', { name: 'Open Terminal' }));
+    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(waitLine()!).queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+  });
+
+  it('keeps the question open after the coordinator gets past the prompt', async () => {
+    const view = page({ rows: board(waiting(ANTON)) });
+    await user().click(within(waitLine()!).getByRole('button', { name: /^Answer/ }));
+    view.rerender(<CoordinatorPage {...view.props} inbox={{ ...view.props.inbox, load: { ...view.props.inbox.load,
+      snapshot: snapshot({ sessions: board(coordinator({ group: 'working', state: 'starting', line_code: 'starting' })) }) } } as CoordinatorPageProps['inbox']} />);
+    expect(waitLine()).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Question for Coordinator' })).toBeVisible();
+  });
+
+  it("sets a folder only its terminal answers in code type, with no Answer, and draws no line for a spawn that named no folder", () => {
+    const view = page({ rows: board(waiting(DOCS)) });
+    const path = within(waitLine()!).getByText('/Users/me/code/cowork/docs');
+    expect(path.tagName).toBe('CODE');
+    expect(waitLine()).toHaveTextContent(/^Waiting to trust \/Users\/me\/code\/cowork\/docs, inside mindsdb\/cowork, and 16 more foldersOpen Terminal$/);
+    expect(within(waitLine()!).queryByRole('button', { name: /^Answer/ })).toBeNull();
+    view.unmount();
+    page({ rows: board(waiting(DOCS, true)) });
+    expect(within(waitLine()!).getByRole('button', { name: 'Answer whether Claude Code may work in the folders Coordinator waits on' })).toBeVisible();
+    cleanup();
+    page({ rows: board(waiting(null)) });
+    expect(waitLine()).toBeNull();
   });
 });
 

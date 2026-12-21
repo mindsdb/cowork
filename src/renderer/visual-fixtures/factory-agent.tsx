@@ -1,4 +1,4 @@
-import { fixtureAgent, planAgent, signOffCase } from './factory-agent-bridge';
+import { fixtureAgent, handoffPicks, planAgent, signOffCase } from './factory-agent-bridge';
 import { StrictMode, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -24,6 +24,8 @@ import type { AskAgentRow } from '../cowork/factory/asks/askHeading';
 import { usePlanRowsDraft } from '../cowork/factory/asks/askDrafts';
 import { openingPlanRows, planSuggestion } from '../cowork/factory/asks/planRestart';
 import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
+import { InboxSnapshotProvider } from '../cowork/factory/inbox/inboxSnapshot';
+import { WorkItemActionsProvider } from '../cowork/factory/keys/workItemActions';
 
 /* A hosted Claude Code agent's page, and the checks and refusals the Start
    box and the next-agent ask show. The fixture’s bridge supplies a recorded
@@ -52,7 +54,9 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    there, ?case=plan-cards a Claude Code agent's own plan and question alone:
    as the rows of the agent page and the work item page, in full in the
    coordinator panel, short and long, at the narrowest width, for Review,
-   after a restart and with input that didn't type, ?case=plan-picks the
+   after a restart and with input that didn't type, and Plan's sign-off row
+   with its picks pill, Stop here, Revise plan and Start build at the
+   narrowest width, ?case=plan-picks the
    plan ask's Effort and Ultracode rows in R7-PlanAsk's four cases
    (the second case after Use the suggestion), ?case=chat the agent's
    Chat from recorded session events, with a quiet stream, a Prompts rail too
@@ -63,13 +67,15 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    4:43 PM with its next turn not started (R14-AgentTerm-k3-Waiting and
    -SignedOff, drawn dark at the page's 1,100 px), ?case=signed-off&ask=page-question
    the signed-off page with an open question on the review report as its
-   row over Continue, and ?theme=dark the dark pass, in the Normal look the boards draw. The
+   row over Continue, ?case=handoff-picks Plan's hand-off row at WI-A5-HandOff's
+   1,120 px page with Build's picks panel open, drawn dark as the board is,
+   and ?theme=dark the dark pass, in the Normal look the boards draw. The
    factory-parts browser suite serves the same fixture at /agent.html
    (e2e/factory-parts/agent.tsx). */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.skin = 'normal';
-document.body.dataset.theme = params.get('theme') === 'dark' || signOffCase ? 'dark' : 'light';
+document.body.dataset.theme = params.get('theme') === 'dark' || signOffCase || handoffPicks ? 'dark' : 'light';
 const locale = normalizeLocale(params.get('lng'));
 document.body.style.background = 'var(--bg)';
 document.documentElement.style.overflow = 'auto';
@@ -381,7 +387,7 @@ function ChatStates() {
           <div className="chat-states__head"><b>{panel.title}</b><span>{panel.rule}</span></div>
           <div className="chat-states__body">
             <HostedAgentChat sessionId={`state-${panel.id}`} harness={panel.harness ?? 'claude_code'} agentName="Build"
-              watchLevel={panel.watchLevel ?? 'full'} watchCause={null} terminalPrompt={null} recordsDeleted={false} store={null} active onOpenTerminal={() => {}} />
+              watchLevel={panel.watchLevel ?? 'full'} watchCause={null} terminalPrompt={null} trustWait={null} recordsDeleted={false} store={null} active onOpenTerminal={() => {}} />
           </div>
         </div>)}
       </div>
@@ -524,7 +530,25 @@ const buildRow: AskAgentRow = { name: 'build-12', flow_agent: 'build', pick: { m
 const reviewRow: AskAgentRow = { name: 'review-12', flow_agent: 'review', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }, step: 'fix_plan' };
 const coordinatorRow: AskAgentRow = { name: 'coord-1', flow_agent: 'coordinator' };
 const noop = () => {};
+/* A close that never begins: the fixtures show the hand-off's buttons only. */
+const closeNothing = () => false;
 const answerNothing = async () => {};
+/* Plan's sign-off in a work item that runs Build and Review, in the hand-off
+   board's order (3c): Revise plan · Stop here, a rule, then Build's picks
+   joined to Start build ⌘↵. Build's sign-off before its draft PR opens no
+   next agent, so Open draft PR stands alone after the rule. */
+const handoffAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('handoff-12', {
+  kind: 'sign_off', source: 'sidecar', session_id: fixtureAgent.sessionId, agent_name: 'Plan', work_item_id: ITEM.id,
+  summary: '# Add retry to the sync job\n\nRetry the fetch, and make the write safe to repeat.', opened_at: opened(4), opened_seq: 10, storeEpoch: 1,
+  handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false, then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work',
+    next_pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false } },
+    /* Plan suggested Build's effort, which the picks panel tags (WI-A5-HandOff). */
+    suggested: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false } },
+  ...fields,
+});
+const draftPrHandoffAsk = (): FactoryAsk => handoffAsk({ agent_name: 'Build', summary: 'Retry the fetch, with the write made safe to repeat.',
+  handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true, then: { next_agent: null, goes_on: 'draft_pr', send_back_to: 'build', next_pick: null } } });
+const handoffSnapshot = snapshot({ work_items: [ITEM] });
 
 /* How a frame shows its asks: as the agent page's rows, the work item
    page's rows, or the coordinator panel's cards. */
@@ -564,7 +588,42 @@ function PlanCards() {
     {frame('14 · Build plan with estimate', 556, [planAsk({ estimate_text: '2 to 3 h' })], { layout: 'cards' })}
     {frame('15 · Split Build plan with estimate', 556, [splitPlan()], { layout: 'cards' })}
     {frame('16 · Narrowest: plan without an estimate', 300, [planAsk()])}
+    <InboxSnapshotProvider key="handoff" value={handoffSnapshot}>
+      <WorkItemActionsProvider value={{ close: closeNothing }}>
+        {frame('17 · Narrowest: the hand-off row', 300, [handoffAsk()], workItemPage)}
+        {frame('18 · The hand-off row', 680, [handoffAsk()], workItemPage)}
+        {frame('19 · The hand-off card', 556, [handoffAsk()], { layout: 'cards' })}
+        {frame('20 · Build’s hand-off before its draft PR', 680, [draftPrHandoffAsk()], workItemPage)}
+      </WorkItemActionsProvider>
+    </InboxSnapshotProvider>
   </main>;
+}
+
+/* WI-A5-HandOff: Plan's hand-off row on the work item page, at the board's
+   1,120 px page beside its 320 px side bar, with Build's picks panel open
+   under the joined control. The frame opens the pill once it renders. */
+const HANDOFF_PICKS_FRAME = '21 · Plan’s hand-off with Build’s picks open';
+function HandOffPicksOpen() {
+  return <main data-shot="handoff-picks" style={{ padding: 30, minHeight: 560 }}>
+    <InboxSnapshotProvider value={handoffSnapshot}>
+      <WorkItemActionsProvider value={{ close: closeNothing }}>
+        <section data-state={HANDOFF_PICKS_FRAME} style={{ display: 'grid', gap: 6, width: 1120, alignContent: 'start' }}>
+          <p className="font-body text-xs text-ink-3 m-0">{HANDOFF_PICKS_FRAME} · 1120px</p>
+          <FactoryAskCards layout="rows" asks={[handoffAsk()]} inAgentView={false} agentRow={() => buildRow} workItemTitle={() => ITEM.title}
+            onAnswer={answerNothing} onOpenTerminal={noop} onOpenAgent={noop} />
+        </section>
+      </WorkItemActionsProvider>
+    </InboxSnapshotProvider>
+  </main>;
+}
+if (handoffPicks) {
+  const openPicks = new MutationObserver(() => {
+    const pill = document.querySelector<HTMLButtonElement>(`[data-state="${HANDOFF_PICKS_FRAME}"] .factory-ask__next-picks:not(:disabled)`);
+    if (!pill) return;
+    openPicks.disconnect();
+    pill.click();
+  });
+  openPicks.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
 }
 
 /* A work item's asks in Auto, whose rows carry a tag, beside the same rows in
@@ -702,7 +761,7 @@ function ExtraFolderStates() {
   </FactoryProjectSettingsProvider>;
 }
 
-const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('case') === 'auto-rows' ? <AutoRows /> : params.get('case') === 'plan-picks' ? <PlanPicksCards />
+const page = params.get('case') === 'plan-cards' ? <PlanCards /> : handoffPicks ? <HandOffPicksOpen /> : params.get('case') === 'auto-rows' ? <AutoRows /> : params.get('case') === 'plan-picks' ? <PlanPicksCards />
   : params.get('case') === 'anton-version' ? (
   <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
     skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}} onOpenBackendSettings={() => {}}>

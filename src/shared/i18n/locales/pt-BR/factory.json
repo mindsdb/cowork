@@ -125,6 +125,45 @@
     "notNow": "Agora não",
     "signOff": "Validar",
     "sendBack": "Devolver",
+    "signOffTo": {
+      "start": {
+        "start_work": "Iniciar planejamento",
+        "build": "Iniciar implementação",
+        "review": "Iniciar revisão",
+        "debug": "Iniciar depuração",
+        "answer": "Iniciar resposta",
+        "pr_review": "Iniciar revisão de PR"
+      },
+      "draftPr": "Abrir PR em rascunho",
+      "linearTicket": "Criar ticket",
+      "askForReviews": "Pedir revisões",
+      "postReview": "Publicar revisão"
+    },
+    "signOffStarts": "Validar {agent} e iniciar {next}",
+    "revise": {
+      "start_work": "Refazer planejamento",
+      "build": "Refazer implementação",
+      "review": "Refazer revisão",
+      "debug": "Refazer depuração",
+      "answer": "Refazer resposta",
+      "pr_review": "Refazer revisão de PR"
+    },
+    "reviseNote": "Nota para {agent}",
+    "revisePlaceholder": "O que {agent} deve mudar?",
+    "nextPicks": "Escolhas de {agent}: {picks}",
+    "nextPicksTitle": "Escolhas de {agent}",
+    "stopHere": {
+      "action": "Parar aqui",
+      "title": "Parar aqui?",
+      "skips": "{count, plural, one {{stages} não será executada.} other {{stages} não serão executadas.}}",
+      "stage": "{agent}",
+      "closesPlan": "O item de trabalho é fechado, e a página dele mantém o plano de {agent}.",
+      "closes": "O item de trabalho é fechado.",
+      "keepWorking": "Continuar trabalhando",
+      "confirm": "Parar aqui",
+      "notClosed": "{agent} foi validado, mas o item de trabalho não foi fechado. Feche-o pela página dele.",
+      "dismiss": "Descartar"
+    },
     "note": "Nota para a próxima execução",
     "rerun": "Executar novamente",
     "worktreeUnavailable": "A árvore de trabalho deste agente está indisponível. Quando estiver pronta, você poderá clicar em Iniciar novamente."
@@ -1459,7 +1498,10 @@
       "save": "Não foi possível salvar sua nota.",
       "remove": "Não foi possível remover a nota.",
       "resolve": "Não foi possível resolver o envio.",
-      "takeBack": "Não foi possível devolver as notas à bandeja."
+      "takeBack": "Não foi possível devolver as notas à bandeja.",
+      "coordinator": "O coordenador não iniciou, então suas notas ficam na bandeja. Abra a página do coordenador para iniciá-lo.",
+      "coordinatorStarting": "O coordenador ainda está iniciando, então suas notas ficam na bandeja. Envie de novo assim que ele estiver pronto.",
+      "coordinatorReplacing": "O coordenador está sendo substituído, então suas notas ficam na bandeja. Conclua a substituição na página do coordenador e envie de novo."
     },
     "send": "Enviar",
     "sending": "Enviando…",
@@ -2040,6 +2082,7 @@
       "not_now": "Agora não",
       "sign_off": "Validado",
       "send_back": "Devolvido",
+      "stop_here": "Parado aqui",
       "plan_accepted": "Aprovado",
       "rerun": "Executado de novo",
       "approve_review_edits": "Edições aprovadas",
@@ -2156,5 +2199,49 @@
     "triggerElsewhere": "Projeto: {name}. {count, plural, one {# solicitação espera} other {# solicitações esperam}} em outros projetos. Trocar de projeto",
     "needsYou": "{count, plural, one {# solicitação precisa de você} other {# solicitações precisam de você}}",
     "projectSettings": "Configurações do projeto"
+  },
+  "claudeTrust": {
+    "question": {
+      "title": "Confiar nestas pastas para o Claude Code?",
+      "lead": "Os agentes do Claude Code da Factory trabalham nos repositórios e nas pastas extras de {project}. O Claude Code pergunta antes de trabalhar em uma pasta em que você não confiou, em toda sessão nova. Responda aqui uma vez só.",
+      "waitLead": "{agent} aguarda o Claude Code confiar nestas pastas. Salve suas respostas, e o Cowork inicia {agent} de novo no Terminal. {agent} começa sem cada pasta em que você não confia, exceto a pasta em que trabalha.",
+      "allows": "Confiar permite que o Claude Code, nessa pasta:",
+      "allowsFiles": "leia, edite e execute os arquivos dela;",
+      "allowsSettings": "carregue as configurações de {settings}, os hooks e as skills dela. Um hook executa o próprio código quando uma sessão começa.",
+      "holds": "O Cowork grava sua resposta no arquivo de configuração do Claude Code que os agentes da Factory usam. Com o seu próprio login, esse é o arquivo do seu próprio Claude Code neste computador, então a resposta vale em todas as sessões nele, não só nas da Factory.",
+      "repositories": "Repositórios",
+      "folders": "Pastas extras",
+      "dontTrust": "Não confiar",
+      "trust": "Confiar",
+      "alreadyTrusted": "O seu próprio Claude Code já confia nela",
+      "perSession": "Pergunta a cada sessão",
+      "workingFolder": "O Claude Code sempre pergunta sobre a pasta em que {agent} trabalha.",
+      "trustsRoot": "Confia no repositório em {root}.",
+      "footer": "O Cowork grava a confiança no arquivo de configuração do Claude Code quando o próximo agente do Claude Code começa, e ela fica lá. Para confiar em uma pasta que você recusou, use Confiar no cartão Repositórios ou na linha Pastas extras.",
+      "later": "Agora não",
+      "trustAll": "Confiar em todas",
+      "save": "Salvar respostas",
+      "saveAndStart": "Salvar e iniciar {agent} de novo",
+      "changed": "Uma pasta desta lista não está mais no projeto, então o Cowork leu a lista de novo. Confira suas respostas e salve.",
+      "saveFailed": "Não foi possível salvar suas respostas. Tente de novo.",
+      "readFailed": "Não foi possível ler as pastas deste projeto. Feche e clique em Responder de novo.",
+      "noLongerWaits": "{agent} não aguarda mais este aviso. Suas respostas valem a partir do próximo início."
+    },
+    "insideLong": "Dentro de {repository}. O Claude Code confia em um repositório inteiro ou em nada, então pergunta sobre esta pasta até você confiar em {repository}.",
+    "insideLongUnnamed": "Dentro de um repositório. O Claude Code confia em um repositório inteiro ou em nada, então pergunta sobre esta pasta até você confiar nesse repositório.",
+    "insideShort": "Dentro de {repository}, então o Claude Code pergunta sobre ela até você confiar em {repository}.",
+    "insideShortUnnamed": "Dentro de um repositório, então o Claude Code pergunta sobre ela até você confiar nesse repositório.",
+    "accessFailed": "Só a janela do Cowork em que você iniciou sessão pode ler e salvar estas respostas. Tente de novo nela.",
+    "row": {
+      "notTrusted": "Sem confiança para o Claude Code",
+      "notTrustedFolder": "Sem confiança para o Claude Code. Os agentes do Claude Code começam sem ela.",
+      "trust": "Confiar",
+      "trustLabel": "Confiar em {name} para o Claude Code",
+      "trustFailed": "Não foi possível salvar. Tente de novo.",
+      "asksEachSession": "O Claude Code pergunta a cada sessão",
+      "answer": "Responder",
+      "answerLabel": "Responder se o Claude Code pode trabalhar em {name}",
+      "answerLabelAgent": "Responder se o Claude Code pode trabalhar nas pastas que {agent} aguarda"
+    }
   }
 }

@@ -799,6 +799,10 @@
       "linear_update": "{agent} asks to update {target} in Linear"
     },
     "trust_pending": "Answer the trust prompt in {agent}’s terminal",
+    "trustPendingFolder": "{agent} waits to trust {target}",
+    "trustPendingFolders": "{count, plural, one {{agent} waits to trust {target} and # more folder} other {{agent} waits to trust {target} and # more folders}}",
+    "trustPendingFolderInside": "{agent} waits to trust {target}, inside {inside}",
+    "trustPendingFoldersInside": "{count, plural, one {{agent} waits to trust {target}, inside {inside}, and # more folder} other {{agent} waits to trust {target}, inside {inside}, and # more folders}}",
     "setup_pending": "Finish Claude Code’s setup in {agent}’s terminal",
     "waiting": "{agent} is waiting for you",
     "report": {
@@ -860,7 +864,8 @@
     "doneSteps": "{count, plural, one {# step} other {# steps}}",
     "doneStepsLabel": "{count, plural, one {# step done} other {# steps done}}",
     "openAsk": "{step} needs you. Open the answers.",
-    "openSignOff": "{step} needs you. Go to the sign-off."
+    "openSignOff": "{step} needs you. Go to the sign-off.",
+    "openSignOffDetails": "{step} needs you. Open the sign-off’s details."
   },
   "session": {
     "label": "{agent}’s session"

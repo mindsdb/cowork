@@ -303,35 +303,182 @@ test('draws one column under 900px of page, with the session window at least 8 r
   expect(await page.locator('.factory-wi-session__terminal .xterm-rows > div').count()).toBeGreaterThanOrEqual(8);
 });
 
-/* Until ENG-5777's buttons fit in the line, the sign-off's rows sit under it, across the row. */
-test('draws the hand-off line on one row, with the sign-off rows under it across the row', async ({ page }) => {
+/* WI-A5-HandOff: Plan's sign-off ends the stage line with its buttons,
+   "Revise plan · Stop here | Claude · Opus 5.5 · High ▾ | Start build ⌘↵",
+   12px from the row's right edge, with no Details and nothing under the
+   line. The rule sits 14px from Stop here and from the pill, the seam
+   between the pill and Start build is the accent at 45% in Dark, and ⌘↵ is
+   in the button's own font at 500 and 85%. */
+const HANDOFF_BUTTONS = ['Revise plan', 'Stop here', /’s picks: /, /^Start build/] as const;
+
+/* The accent, #22D3EE, at `alpha`, as Chromium gives a color-mix() back. */
+const accentAt = (alpha: number) => new RegExp(`^(color\\(srgb 0\\.133333 0\\.827451 0\\.933333 / ${alpha}\\)|rgba\\(34, 211, 238, ${alpha}\\))$`);
+
+async function handOffParts(stage: Locator) {
+  const parts = [];
+  for (const name of HANDOFF_BUTTONS) parts.push(await box(stage.getByRole('button', { name })));
+  return parts;
+}
+
+test("ends the stage line with the sign-off's buttons, and draws nothing under the line", async ({ page }) => {
   await openScene(page, 'wi-handoff');
   const stage = page.getByRole('region', { name: 'Stage', exact: true });
   await expect(stage).toHaveAttribute('data-mode', 'handoff');
+  await expect(stage.locator('.factory-stage-row__stage')).toHaveText('Plan');
   const row = await box(stage);
   const line = await box(stage.locator('.factory-stage-row__line'));
-  const controls = await box(stage.locator('.factory-stage-row__handoff'));
-  expect.soft(line.height, 'the hand-off line').toBeLessThanOrEqual(64);
-  expect.soft(controls.width, "the sign-off rows' width").toBeGreaterThanOrEqual(row.width - 64);
-  expect(controls.y).toBeGreaterThanOrEqual(line.y + line.height);
-  /* The sign-off's kind in its 64px column, as the boards draw it. */
-  const kind = stage.locator('.factory-stage-row__handoff .factory-ask-row__kind');
-  await expect(kind).toHaveCSS('width', '64px');
-  await expect(kind).toHaveText('Sign-off');
+  expect(line.height).toBe(48);
+  expect(row.height).toBeLessThanOrEqual(line.height + 1);
+  await expect(stage.locator('.factory-ask-row')).toHaveCount(0);
+  await expect(stage.getByRole('button', { name: /^Details/ })).toHaveCount(0);
+  const [revise, stop, picks, start] = await handOffParts(stage);
+  for (const part of [revise, stop, picks, start]) expect(part.y + part.height / 2).toBeCloseTo(line.y + line.height / 2, 0);
+  expect(revise.x + revise.width).toBeLessThan(stop.x);
+  expect(start.x).toBeCloseTo(picks.x + picks.width, 0);
+  expect(row.x + row.width - (start.x + start.width)).toBeCloseTo(12, 0);
+  const rule = await box(stage.locator('.factory-ask-line__controls .factory-ask__handoff-rule'));
+  expect(rule.x - (stop.x + stop.width)).toBeCloseTo(14, 0);
+  expect(picks.x - (rule.x + rule.width)).toBeCloseTo(14, 0);
+  const startButton = stage.getByRole('button', { name: /^Start build/ });
+  await expect(startButton).toHaveCSS('border-left-color', accentAt(0.45));
+  await expect(startButton).toHaveCSS('border-top-color', 'rgb(34, 211, 238)');
+  const key = startButton.locator('kbd');
+  expect(await key.evaluate(node => getComputedStyle(node).fontFamily)).toBe(await startButton.evaluate(node => getComputedStyle(node).fontFamily));
+  await expect(key).toHaveCSS('font-weight', '500');
+  await expect(key).toHaveCSS('opacity', '0.85');
+  await expect(key).toHaveCSS('font-size', '11px');
+  /* The seam holds under the pointer too. */
+  await startButton.hover();
+  await expect(startButton).toHaveCSS('border-left-color', accentAt(0.45));
 });
 
-/* The hand-off's kind, "Sign-off" as the boards draw it, shows whole in
-   every language: in its 64px column, or up to 84px for a longer word, as
-   Italian's "Approvazione". */
+/* WI-A5-HandOff's picks panel: the open pill takes a 16% accent fill with
+   the ink's words, the picked harness keeps its fill, and each harness row
+   is 32px tall. */
+test("opens Build's picks from the line's pill, with the picked harness filled and 32px rows", async ({ page }) => {
+  await openScene(page, 'wi-handoff');
+  const pill = page.getByRole('button', { name: /’s picks: / });
+  await pill.click();
+  const panel = page.getByRole('dialog', { name: 'Build’s picks' });
+  await expect(panel).toBeVisible();
+  await expect(pill).toHaveCSS('background-color', accentAt(0.16));
+  await expect(pill).toHaveCSS('color', 'rgb(242, 246, 255)');
+  const radios = panel.getByRole('radiogroup', { name: 'Who runs Build' }).getByRole('radio');
+  await expect(radios).toHaveCount(5);
+  for (const radio of await radios.all()) expect((await box(radio)).height).toBeCloseTo(32, 0);
+  const picked = panel.getByRole('radio', { checked: true });
+  await expect(picked).toHaveCount(1);
+  await page.mouse.move(0, 0);
+  /* --ghost-hover: the ink, #F2F6FF, at 8%. */
+  await expect(picked).toHaveCSS('background-color', /^(color\(srgb 0\.94902 0\.964706 1 \/ 0\.08\)|rgba\(242, 246, 255, 0\.08\))$/);
+  await expect(panel.getByRole('radio', { checked: false }).first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+});
+
+test("opens the sign-off's Details from the line's Sign-off step", async ({ page }) => {
+  await openScene(page, 'wi-handoff');
+  await page.getByRole('button', { name: 'Sign-off needs you. Open the sign-off’s details.' }).click();
+  const details = page.getByRole('dialog', { name: /Sign-off/ });
+  await expect(details).toBeVisible();
+  await expect(details.getByRole('button', { name: /^Start build/ })).toBeVisible();
+});
+
+/* WI-Pick-A-Revise: Revise plan opens its note in a 380px popover 8px under
+   it, right edges in line, and the line keeps its buttons meanwhile. */
+test("opens Revise plan's note in a 380px popover under it, and keeps the line's buttons", async ({ page }) => {
+  await openScene(page, 'wi-handoff');
+  const stage = page.getByRole('region', { name: 'Stage', exact: true });
+  const revise = stage.getByRole('button', { name: 'Revise plan' });
+  await revise.click();
+  const popover = page.getByRole('dialog', { name: 'Note for Plan' });
+  await expect(popover).toBeVisible();
+  const [trigger, panel] = [await box(revise), await box(popover)];
+  expect(panel.width).toBeCloseTo(380, 0);
+  expect(panel.x + panel.width).toBeCloseTo(trigger.x + trigger.width, 0);
+  expect(Math.abs(panel.y - (trigger.y + trigger.height + 8))).toBeLessThanOrEqual(1);
+  const note = popover.getByRole('textbox', { name: 'Note for Plan' });
+  await expect(note).toBeFocused();
+  await expect(note).toHaveAttribute('placeholder', 'What should Plan change?');
+  expect((await box(note)).height).toBeCloseTo(110, 0);
+  await expect(note).toHaveCSS('padding', '7px 10px');
+  await expect(note).toHaveCSS('font-size', '13px');
+  await expect(note).toHaveCSS('resize', 'none');
+  const label = popover.getByText('Note for Plan', { exact: true });
+  await expect(label).toHaveCSS('font-size', '11.5px');
+  await expect(label).toHaveCSS('font-weight', '600');
+  await expect(label).toHaveCSS('color', 'rgb(138, 151, 174)');
+  await expect(popover.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+  for (const name of HANDOFF_BUTTONS) await expect(stage.getByRole('button', { name })).toBeVisible();
+  await expect(stage.getByRole('button', { name: /^Start build/ })).toHaveClass(/\bprimary\b/);
+  await note.fill('Name the audience.');
+  await expect(popover.getByRole('button', { name: 'Revise plan' })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(popover).toBeHidden();
+  await revise.click();
+  await expect(page.getByRole('dialog', { name: 'Note for Plan' }).getByRole('textbox')).toHaveValue('Name the audience.');
+});
+
+/* Under 900px of page, the buttons wrap under the stage and its steps, at
+   the line's end, inside the row, and at a 760px window the way forward
+   wraps under Revise plan · Stop here. Nothing overlaps, and Start build is
+   whole. */
+for (const width of [1000, 760]) {
+  test(`keeps the hand-off's buttons inside the row and whole in a ${width}px window`, async ({ page }) => {
+    await openScene(page, 'wi-handoff', width, 900);
+    expect((await box(page.locator('.factory-wi'))).width).toBeLessThan(900);
+    const stage = page.getByRole('region', { name: 'Stage', exact: true });
+    const row = await box(stage);
+    const steps = await box(stage.getByRole('list', { name: 'Plan’s steps' }));
+    const parts = await handOffParts(stage);
+    for (const [index, part] of parts.entries()) {
+      expect.soft(part.x, String(HANDOFF_BUTTONS[index])).toBeGreaterThanOrEqual(row.x);
+      expect.soft(part.x + part.width, String(HANDOFF_BUTTONS[index])).toBeLessThanOrEqual(row.x + row.width);
+      expect.soft(part.y, String(HANDOFF_BUTTONS[index])).toBeGreaterThanOrEqual(steps.y + steps.height);
+    }
+    for (const [index, a] of parts.entries()) for (const [other, b] of parts.entries()) {
+      if (other <= index) continue;
+      const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+      expect.soft(apart, `${String(HANDOFF_BUTTONS[index])} and ${String(HANDOFF_BUTTONS[other])}`).toBe(true);
+    }
+    const start = parts[3];
+    expect(row.x + row.width - (start.x + start.width)).toBeCloseTo(12, 0);
+    expect(await stage.getByRole('button', { name: /^Start build/ }).evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  });
+}
+
+/* WI-A5-HandOff-Long: Build's sign-off leads to Review. Where the line has
+   no room for Build's done steps beside the buttons, they fold into one
+   chip that opens their list, and the buttons keep the line. */
+test("folds Build's done steps beside the buttons where the line has no room for them, and opens their list", async ({ page }) => {
+  await openScene(page, 'wi-handoff-long', 1200, 900);
+  const stage = page.getByRole('region', { name: 'Stage', exact: true });
+  await expect(stage.locator('.factory-stage-row__stage')).toHaveText('Build');
+  for (const name of ['Revise build', 'Stop here', /’s picks: /, /^Start review/]) await expect(stage.getByRole('button', { name })).toBeVisible();
+  const line = await box(stage.locator('.factory-stage-row__line'));
+  expect(line.height).toBe(48);
+  await stage.getByRole('button', { name: '2 steps done' }).click();
+  const list = page.getByRole('dialog', { name: 'Build’s steps' });
+  await expect(list).toBeVisible();
+  await expect(list.getByRole('listitem')).toHaveText(['Build plan', 'Code']);
+});
+
+/* The hand-off's buttons keep the line, whole, in every language. */
 for (const language of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt-BR', 'zh-CN']) {
-  test(`shows a sign-off's whole kind in the hand-off in ${language}`, async ({ page }) => {
+  test(`keeps the hand-off's buttons whole and inside the row in ${language}`, async ({ page }) => {
     await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
     await openScene(page, 'wi-handoff');
     await expect(page.locator('html')).toHaveAttribute('lang', language);
-    const kind = await page.locator('.factory-stage-row__handoff .factory-ask-row__kind').evaluate(node => [node.scrollWidth, node.clientWidth]);
-    expect(kind[0]).toBeLessThanOrEqual(kind[1]);
-    expect(kind[1]).toBeGreaterThanOrEqual(64);
-    expect(kind[1]).toBeLessThanOrEqual(84);
+    const stage = page.locator('.factory-stage-row');
+    const row = await box(stage);
+    const end = stage.locator('.factory-ask-line__controls');
+    const buttons = end.getByRole('button');
+    await expect(buttons).toHaveCount(4);
+    for (const button of await buttons.all()) {
+      const part = await box(button);
+      expect.soft(part.x).toBeGreaterThanOrEqual(row.x);
+      expect.soft(part.x + part.width).toBeLessThanOrEqual(row.x + row.width);
+    }
+    const primary = end.locator('.btn.primary');
+    expect(await primary.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   });
 }
 
