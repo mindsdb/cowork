@@ -1,0 +1,5 @@
+New attendee
+  Name:          Dana Whitfield
+  Personal email: dana.whitfield@example.org
+  Work email:    dana@lighthouse-labs.example
+  Company:       Lighthouse Labs

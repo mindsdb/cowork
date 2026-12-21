@@ -166,6 +166,7 @@ public class CommandTests
         Assert.Equal(new Command.Click(1, 2, MouseButton.Left, 1), D("""{"op":"click","x":1,"y":2}"""));
         Assert.Equal(new Command.Press(["cmd", "alt", "q"]), D("""{"op":"press","keys":["Command","opt","q"]}"""));
         Assert.Equal(new Command.ElType(3, "hi"), D("""{"op":"el_type","n":3,"text":"hi"}"""));
+        Assert.Equal(new Command.ElSet(4, "Lighthouse"), D("""{"op":"el_set","n":4,"text":"Lighthouse"}"""));
         Assert.Equal(new Command.Wait(300), D("""{"op":"wait","ms":300}"""));
         Assert.Equal(new Command.Move(5, 5), D("""{"op":"move","x":5,"y":5}"""));
         Assert.Equal(new Command.Drag(1, 2, 3, 4), D("""{"op":"drag","x1":1,"y1":2,"x2":3,"y2":4}"""));

@@ -192,10 +192,32 @@ struct AXAttrs {
 enum Apps {
     static func find(_ nameOrBundle: String) -> NSRunningApplication? {
         let q = nameOrBundle.lowercased()
-        let apps = NSWorkspace.shared.runningApplications
-        return apps.first { $0.bundleIdentifier?.lowercased() == q }
-            ?? apps.first { $0.localizedName?.lowercased() == q }
-            ?? apps.first { $0.executableURL?.lastPathComponent.lowercased() == q }
+        let apps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
+        let byBundle = apps.filter { $0.bundleIdentifier?.lowercased() == q }
+        let byName = byBundle.isEmpty ? apps.filter { $0.localizedName?.lowercased() == q } : byBundle
+        let matches = byName.isEmpty ? apps.filter { $0.executableURL?.lastPathComponent.lowercased() == q } : byName
+        guard matches.count > 1 else { return matches.first }
+        // Several copies of the app: the one in front, on this Space, or used last; never just the first.
+        let pid = FrontTruth.instance(matches.map(\.processIdentifier), front: frontmost?.processIdentifier,
+                                      onScreen: windowOwners(onScreenOnly: true), windowOrder: windowOwners(onScreenOnly: false))
+        return matches.first { $0.processIdentifier == pid }
+    }
+
+    /// The owners of normal windows, front to back (on this Space only, or everywhere).
+    static func windowOwners(onScreenOnly: Bool) -> [pid_t] {
+        let options: CGWindowListOption = onScreenOnly ? [.optionOnScreenOnly, .excludeDesktopElements] : [.optionAll, .excludeDesktopElements]
+        return ((CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]]) ?? [])
+            .filter { ($0[kCGWindowLayer as String] as? Int) == 0 }
+            .compactMap { $0[kCGWindowOwnerPID as String] as? pid_t }
+    }
+
+    /// How many windows the app has (Accessibility: on any Space, minimised included); nil when it can't say.
+    static func windowCount(_ pid: pid_t) -> Int? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.5)
+        var value: AnyObject?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success else { return nil }
+        return (value as? [AXUIElement])?.count
     }
 
     /// The app in front, as it is now (FrontTruth): the one Accessibility says has

@@ -22,6 +22,10 @@ import { registerKeepAwakeHandlers } from './keep-awake';
 import { createAppCatalog, openApp as openComputerApp, registerComputerActions } from './computer-actions';
 import { createAskBeforeStore } from './computer-ask-before';
 import { callLogPath, createComputerNav, createFocusHistory, registerComputerNav } from './computer-nav';
+import { createVoiceV2, voiceV2Enabled } from './voice-v2';
+import { createVoiceStore } from './voice-store';
+import { createWidgetCanvas, type WidgetCard } from './voice-widgets';
+import { createDesktopRegistry } from './voice-desktops';
 import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -132,7 +136,7 @@ import { helperBinaryPath } from './computer-helper';
 import { computerOsOf, computerPlatform, type ComputerPlatform, type ExecFile } from './computer-platform';
 import { ComputerTray, TRAY_PX, type TrayIcon } from './computer-tray';
 import { ComputerWidgetWindow } from './computer-widget-window';
-import { COMPUTER_WIDGET_PAGE, computerControlArgument } from './main-window-preferences';
+import { ARTIFACT_WIDGET_PAGE, COMPUTER_WIDGET_PAGE, computerControlArgument } from './main-window-preferences';
 // An unpackaged run on macOS: Settings says how to build a missing helper.
 /* An unpackaged run on an OS with a helper: Settings says how to build a missing one. */
 const DEV_HELPER_OS = computerOsOf(process.platform) !== null && !app.isPackaged;
@@ -320,6 +324,20 @@ const computerControl: ComputerHost = new ComputerHost({
 
 /* The widget's page sits beside the main window's index.html. An OTA cache
    from before the widget has none, so the app-bundled one loads then. */
+/* A floating widget's page (ENG-5836 Phase 7), with its card in the query. */
+function loadArtifactWidget(win: BrowserWindow, card: WidgetCard): void {
+  const query = `card=${encodeURIComponent(JSON.stringify({ title: card.title, artifact: card.artifact }))}`;
+  const source = mainRendererSource;
+  if (source.kind === 'dev-server') {
+    void win.loadURL(`${new URL(ARTIFACT_WIDGET_PAGE, `${source.url}/`).href}?${query}`);
+    return;
+  }
+  const renderer = source.kind === 'bundled' ? resolveBundledRendererLoad() : resolveRendererLoad();
+  let page = path.join(path.dirname(renderer.path), ARTIFACT_WIDGET_PAGE);
+  if (!fs.existsSync(page)) page = path.join(path.dirname(resolveBundledRendererLoad().path), ARTIFACT_WIDGET_PAGE);
+  void win.loadURL(`${pathToFileURL(page).href}?${query}`);
+}
+
 function loadComputerWidget(win: BrowserWindow): void {
   const source = mainRendererSource;
   if (source.kind === 'dev-server') {
@@ -2029,7 +2047,26 @@ function setupIPC() {
   });
   registerComputerActions(ipcMain, () => mainWindow, computerActionDeps);
   // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
+  // ENG-5836 Phase 7: the call's floating widgets, with v2 on.
+  const widgetCanvas = voiceV2Enabled(process.env) ? createWidgetCanvas({
+    create: (options) => new BrowserWindow(options),
+    webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
+    load: (win, card) => loadArtifactWidget(win, card),
+    workArea: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
+    now: () => Date.now(),
+    // Keys or the pointer in the last second: the person is at it, so no widget takes focus.
+    typing: () => powerMonitor.getSystemIdleTime() < 1,
+  }) : null;
+  // ENG-5836 v1.12: the desktops Cowork made, with v2 on (the only ones it may remove), kept under the home.
+  const desktopsFile = path.join(coworkHome(), 'memory', 'voice_v2', 'desktops.json');
+  const coworkDesktops = voiceV2Enabled(process.env) ? createDesktopRegistry({
+    now: () => Date.now(),
+    read: () => { try { return fs.readFileSync(desktopsFile, 'utf8'); } catch { return ''; } },
+    write: (text) => { fs.mkdirSync(path.dirname(desktopsFile), { recursive: true }); fs.writeFileSync(desktopsFile, text, 'utf8'); },
+  }) : null;
   const computerNav = createComputerNav({
+    canvas: widgetCanvas,
+    desktops: coworkDesktops,
     supported: () => computerControl.supported(),
     // The helper's observe and act, in process (computer-bridge.ts), while Computer control is on.
     computer: () => computerControl.voiceAccess(),
@@ -2104,6 +2141,26 @@ function setupIPC() {
     // A task finished on one call is known on the next, for the account signed in.
     results: computerResults,
     focus: computerFocus,
+    // ENG-5836: v2's runtime runs the call's steps, behind COWORK_VOICE_V2=1 (off by default).
+    // ENG-5836 Phase 6: how long the person has been idle (keys and pointer), for the background lane.
+    idleMs: () => powerMonitor.getSystemIdleTime() * 1000,
+    // ENG-5836 P3: the call's context store, with v2 on; dev builds also keep it as JSONL beside the call logs.
+    store: voiceV2Enabled(process.env) ? createVoiceStore({
+      now: () => Date.now(),
+      append: !app.isPackaged
+        ? async (line) => {
+          const dir = path.join(coworkHome(), 'memory', 'voice_v2');
+          await fs.promises.mkdir(dir, { recursive: true });
+          await fs.promises.appendFile(path.join(dir, `${new Date().toISOString().slice(0, 10)}.jsonl`), line, 'utf8');
+        }
+        : null,
+    }) : null,
+    v2: voiceV2Enabled(process.env) ? createVoiceV2({
+      ops: () => { const access = computerControl.voiceAccess(); return access ? { attention: () => access.ops.attention(), windows: () => access.ops.windows(), act: (input: unknown) => access.ops.act(input) } : null; },
+      now: () => Date.now(),
+      ...(widgetCanvas ? { widgets: () => widgetCanvas.ids() } : {}),
+      ...(coworkDesktops ? { coworkDesktops: () => coworkDesktops.ids() } : {}),
+    }) : null,
     account: () => {
       const active = readActiveAccount(coworkHome());
       return active.kind === 'signed-in' ? active.accountId : active.kind;

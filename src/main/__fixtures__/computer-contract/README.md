@@ -254,11 +254,39 @@ Where the person's attention is while they speak, for the voice call (never over
 → {"id": 7, "method": "attention", "params": {}}
 ← see attention.json
 ```
-- `front`: the frontmost app (`own` for Cowork's). `window`: its focused window's `title` and `id` (the window number, as `everywhere` has it).
+- `front`: the frontmost app (`own` for Cowork's). `window`: its focused window's `title` and `id` (the window number, as `everywhere` has it), and since ENG-5836 its `url` (AXDocument: the page or file it shows) where the app says.
 - `focused`: the focused element's table `role` and `name`. A secure field gets `secure: true` and nothing else. For any other field, `selection` (its selected text, at most 500 characters) and `range` ([location, length]) when something is selected.
-- `under_pointer`: the element under the pointer (AXUIElementCopyElementAtPosition): `role`, `name`, `app`, `pid`, `window_id`. Absent over Cowork's own windows.
+- `under_pointer`: the element under the pointer (AXUIElementCopyElementAtPosition): `role`, `name`, `app`, `pid`, `window_id`, and since ENG-5836 `bounds` {x, y, width, height} (for a teach anchor's crop). Absent over Cowork's own windows. Both additions are optional: main reads an older helper's answer as before.
 - `pointer`, `space` (CGSGetActiveSpace's id), `clipboard_count` (NSPasteboard's change count: never the contents), `ms`.
 - A PC's helper answers `bad_command`, and main uses `windows` instead (front app, pointer).
+
+### Act command `el_set` (contract v1.11; ENG-5836, the background lane)
+`{"op": "el_set", "n": 3, "text": "Lighthouse"}` sets an element's value by Accessibility (Mac: kAXValueAttribute) or UI Automation (PC: ValuePattern) alone. It never focuses, clicks or sends keys, and never brings the table's app to the front: a batch of only `el_set` skips the front check. It fails with `not_settable` rather than falling back to the screen, and `element_disabled` for a disabled control. The answer has `via: "ax-set"` and the value read back. Main sends it only for the v2 background lane (`element.set` with `background: true`). A helper before v1.11 answers `bad_command`.
+
+### Helper request `desktop`, ops `create` and `remove` (contract v1.12; ENG-5836)
+`{"op": "create"}` makes a new desktop for a task, the way a person does it. On a Mac, the helper opens Mission Control, presses the Dock's "add desktop" button in the Spaces bar, and closes Mission Control. It answers `{ok, space, number, via: "mission_control", ms}`: `space` is the new Space's id, read from the CGS map before and after. On a PC it presses Win+Ctrl+D, which also goes to the new desktop. Windows gives the desktop no public id, so `space` is null and `via` is `"keys"`.
+
+`{"op": "remove", "space": id}` (Mac) removes that desktop with the Spaces bar's `AXRemoveDesktop` action. The helper refuses with these errors:
+- `shown`: the desktop is the one shown;
+- `full_screen`: it's a full-screen app's Space;
+- `last_desktop`: it's the display's last desktop;
+- `no_such_desktop`: no Space has that id.
+
+On a PC, `{"op": "remove", "current": true}` presses Win+Ctrl+F4, which closes the desktop that's shown. Without `current: true` the PC answers `not_current`.
+
+Main keeps the registry of the desktops Cowork made (voice-desktops.ts, `memory/voice_v2/desktops.json` under the home), and asks to remove only those, never one of the person's own. A PC's main removes only right after it made the desktop. Other errors: `no_mission_control`, `element_missing`, `not_created`, `not_removed`, `not_supported`. A helper before v1.12 answers `bad_command` (Mac) or `bad_command` for the unknown method (PC).
+
+### Helper requests `window` and `menu` (contract v1.10; ENG-5836)
+A window's own steps and a menu item, for the voice call (never over HTTP). A Mac takes `id` from `everywhere`; a PC (no desktops) lists each window's handle as `id` in `windows` and takes that: SetWindowPos inside the monitor's work area, WindowPattern (else ShowWindow) to minimise, maximise and restore, WindowPattern's Close (else WM_CLOSE), and UI Automation's MenuBar → MenuItem by path. A helper before v1.10 answers `bad_command`, and main says it can't do that yet. On the act queue: never in the middle of an act. Cowork's own windows are refused (`own_window`): the desktop moves its widget windows itself.
+```
+→ {"id": 8, "method": "window", "params": {"op": "tile", "id": 102, "title": "build — zsh", "side": "left"}}
+← {"id": 8, "ok": true, "result": {"ok": true, "op": "tile", "frame": {"x": 0, "y": 25, "width": 756, "height": 920}}}
+→ {"id": 9, "method": "menu", "params": {"path": ["Format", "Font", "Bold"]}}
+← {"id": 9, "ok": true, "result": {"ok": true, "path": ["Format", "Font", "Bold"]}}
+```
+- `window` `op`: `move` (`x`, `y`), `resize` (`width`, `height`), `frame` (all four), `tile` (`side`: `left`, `right`, `top`, `bottom`, `top_left`, `top_right`, `bottom_left`, `bottom_right`), `maximize` (the display's usable area), `minimize`, `restore` (unminimized, raised, its app activated), `close` (the window's close button: an app with unsaved work asks), `raise`. `id` is the window number (`everywhere`'s); `title` is the fallback. Global Quartz points. A size is kept between 120 points and the display's usable area.
+- `menu` `path`: up to 6 titles, matched without case or a trailing ellipsis, in the front app's menu bar; the last one is pressed.
+- Errors (`ok: false`): `bad_command`, `no_such_window`, `own_window`, `not_settable`, `no_menu`, `element_missing`, `element_disabled`. A PC's helper answers `bad_command` (unknown method) for both, and main says it can't do that yet.
 
 ### Stop and pause, detected by the helper
 
@@ -360,6 +388,7 @@ A confirm goes to the bridge's `/confirm`, so the widget pill shows it. A "no" s
 - `windows.json`: a sample answer to the helper request `windows` (contract v1.8): the one app on this Space, the apps that run on others in `running`, three desktops (one a full-screen app's) and every window on them in `everywhere`.
 - `attention.json`: a sample answer to the helper request `attention` (contract v1.9): a form field focused with text selected, the pointer over another field.
 - `act-request.json` and `act-response.json`
+- `action-catalog.schema.json`: the v2 action catalog (ENG-5836; JSON Schema 2020-12, `x-version` names the draft). Every kind the executor will run, with its args, target, confirm rule and whether v1 runs it today (`x-kinds[].today`), plus the anchor, demonstration, lane, queue op and result shapes. A draft until Phase 1 ships: the voice computer evals (cowork `tests/voice-computer`, cowork-server `evals/voice_agent/datasets/v2`) check their cases against it.
 - `confirm-request.json` and `confirm-response.json`
 - `healthz.json`
 - `runtime-credential.json`

@@ -165,8 +165,8 @@ describe("the person's help for a stuck task (owner retest)", () => {
   });
 
   it('a plain stop is the whole last sentence, in any language, never a goal that starts with "stop"', () => {
-    for (const said of ['Stop.', 'stop', 'No, stop it.', 'Okay, cancel that', 'never mind', 'Fill the form. Stop!', 'wait, stop now', 'Para.', 'arrête', 'Hör auf', 'やめて', '그만', '停止', 'Enough.']) expect(saysStop(said)).toBe(true);
-    for (const said of ['stop the timer', "don't stop", 'Stop. Then open Slack', 'cancel my meeting', 'that is not enough', '', 'Go to Slack.']) expect(saysStop(said)).toBe(false);
+    for (const said of ['Stop.', 'stop', 'No, stop it.', 'Okay, cancel that', 'never mind', 'Fill the form. Stop!', 'wait, stop now', 'Para.', 'arrête', 'Hör auf', 'やめて', '그만', '停止', 'Enough.', 'para, para ya', 'Stop, stop.', 'ちょっと止め', 'ちょっと、やめて']) expect(saysStop(said)).toBe(true);
+    for (const said of ['stop the timer', "don't stop", 'Stop. Then open Slack', 'cancel my meeting', 'that is not enough', '', 'Go to Slack.', 'stop the timer stop', 'ちょっと待って']) expect(saysStop(said)).toBe(false);
   });
 
   it('"my Chrome tabs", "the Slack window": the app they mean', () => {

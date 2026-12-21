@@ -98,7 +98,7 @@ final class Executor {
         case .open(let target):
             try open(target)
             return ["via": "open", "observed": NSNull()]
-        case .elPress(let n), .elFocus(let n), .elType(let n, _):
+        case .elPress(let n), .elFocus(let n), .elType(let n, _), .elSet(let n, _):
             if case .elType = cmd { try requireWidgetUnfocused() }
             return try element(cmd, n: n, tableId: tableId, forbidden: forbidden)
         case .type(let text):
@@ -146,10 +146,14 @@ final class Executor {
             }
             return Apps.frontmost?.processIdentifier == pid ? .front : nil
         }
-        app.unhide()
-        app.activate(options: [.activateAllWindows])
+        // Only the app's front window comes up: never all of its windows. ENG-5836: a reopen made an
+        // app bring back a minimised window of the person's, so it is sent only to an app with no window.
+        if app.isHidden { app.unhide() }
+        app.activate(options: [])
         var got = waitFront(until: min(deadline, Date().addingTimeInterval(0.4)))
-        if got == nil, let url = app.bundleURL {
+        if got == nil, Apps.windowCount(pid) != 0 {
+            got = waitFront(until: deadline)
+        } else if got == nil, let url = app.bundleURL {
             let cfg = NSWorkspace.OpenConfiguration()
             cfg.activates = true
             NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, _ in }
@@ -298,6 +302,13 @@ final class Executor {
             if focus() { return ["via": "ax-focus", "observed": NSNull()] }
             try clickCenter()
             return ["via": "hid-events", "observed": NSNull()]
+        case .elSet(_, let text):
+            // The background lane: the value by Accessibility, or nothing. Never the focus, the pointer or keys.
+            guard now.enabled else { throw Failure(code: "element_disabled", message: "That element is disabled.") }
+            guard node.isSettable(kAXValueAttribute), node.set(kAXValueAttribute, text as CFString) else {
+                throw Failure(code: "not_settable", message: "That field can't be set without using the screen.")
+            }
+            return ["via": "ax-set", "observed": ["value": ElementNaming.capped(node.string(kAXValueAttribute) ?? "")]]
         case .elType(_, let text):
             guard now.enabled else { throw Failure(code: "element_disabled", message: "That element is disabled.") }
             if !focus() { try clickCenter() }

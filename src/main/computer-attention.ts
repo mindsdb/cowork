@@ -17,9 +17,11 @@ export type AttentionEntry = {
   pid: number | null;
   window: string;
   window_id: number | null;
+  /** ENG-5836 (teach): the page or file the window shows, where the app says. */
+  url?: string;
   space: number | null;
   focused: { role: string; name: string; selection?: string } | null;
-  under: { role: string; name: string; app: string; window_id: number | null } | null;
+  under: { role: string; name: string; app: string; window_id: number | null; bounds?: { x: number; y: number; width: number; height: number } } | null;
   pointer: { x: number; y: number } | null;
   clipboard_count: number | null;
   ms: number | null;
@@ -54,6 +56,12 @@ const str = (v: unknown, most = NAME_MAX) => (typeof v === 'string' ? v.replace(
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
 
+const boundsOf = (v: unknown) => {
+  const b = obj(v);
+  const [x, y, width, height] = [num(b?.x), num(b?.y), num(b?.width), num(b?.height)];
+  return x !== null && y !== null && width !== null && height !== null && width > 0 && height > 0 ? { x, y, width, height } : null;
+};
+
 /** The helper's `attention` answer (or, from a helper without it, its `windows` answer) as one entry. */
 export function attentionEntry(raw: unknown, t: number): AttentionEntry {
   const r = obj(raw) ?? {};
@@ -69,9 +77,10 @@ export function attentionEntry(raw: unknown, t: number): AttentionEntry {
     pid: own ? null : num(front?.pid),
     window: str(win?.title),
     window_id: num(win?.id),
+    ...(str(win?.url, 500) ? { url: str(win?.url, 500) } : {}),
     space: num(r.space),
     focused: focused && focused.secure !== true ? { role: str(focused.role, 30), name: str(focused.name), ...(str(focused.selection, 500) ? { selection: str(focused.selection, 500) } : {}) } : null,
-    under: under ? { role: str(under.role, 30), name: str(under.name), app: str(under.app), window_id: num(under.window_id) } : null,
+    under: under ? { role: str(under.role, 30), name: str(under.name), app: str(under.app), window_id: num(under.window_id), ...(boundsOf(under.bounds) ? { bounds: boundsOf(under.bounds)! } : {}) } : null,
     pointer: pointer && num(pointer.x) !== null && num(pointer.y) !== null ? { x: Number(pointer.x), y: Number(pointer.y) } : null,
     clipboard_count: num(r.clipboard_count),
     ms: num(r.ms),

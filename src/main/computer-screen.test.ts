@@ -110,9 +110,19 @@ describe('desktops across Spaces (contract v1.8, ENG-5822 owner retest)', () => 
       { desktop: 'Desktop 1', current: true, windows: [{ app: 'Terminal', title: '' }] },
       { desktop: 'Desktop 2', current: false, windows: [{ app: 'Terminal', title: 'build — zsh' }, { app: 'Slack', title: 'general' }] },
       { desktop: 'Google Chrome, full screen', current: false, windows: [{ app: 'Google Chrome', title: 'Docs' }] },
+      { desktop: 'Minimized', current: false, windows: [{ app: 'Notes', title: 'Notes' }] },
     ]);
     expect(desktopsSummary({ ...read, desktops: { current: 1, list: [desk(1)] } })).toEqual([]);
     expect(desktopsSummary({ ...read, desktops: null })).toEqual([]);
+  });
+
+  // ENG-5836 E4: minimized windows and busy desktops were left out.
+  it('lists minimized windows as one more entry, and up to ten windows a desktop', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: 500 + i, pid: 9, app: 'TextEdit', title: `draft ${i}`, desktop: 2, own: false, on_screen: false }));
+    const withMore = { ...read, everywhere: [...read.everywhere!, ...many, { id: 600, pid: 8, app: 'Notes', title: 'Fixture list', desktop: null, own: false, on_screen: false }] };
+    const got = desktopsSummary(withMore);
+    expect(got.at(-1)).toEqual({ desktop: 'Minimized', current: false, windows: [{ app: 'Notes', title: 'Notes' }, { app: 'Notes', title: 'Fixture list' }] });
+    expect(got.find((d) => d.desktop === 'Desktop 2')?.windows).toHaveLength(10);
   });
 
   it('finds the desktop asked for: "Desktop N", next, previous, "my other desktop", by number', () => {
@@ -139,5 +149,15 @@ describe('desktops across Spaces (contract v1.8, ENG-5822 owner retest)', () => 
     expect(pickWindow(terminals, { words: 'read the terminal', current: 1 })?.id).toBe(101);
     expect(pickWindow([], { words: 'x' })).toBeNull();
     expect(pickWindow([{ ...terminals[0], own: true }], { words: 'x' })).toBeNull();
+  });
+
+  // ENG-5836 E5: windows v1 told apart wrongly.
+  it('counts a one-letter word, prefers a title named whole, and tells same-titled windows apart by where the person was', () => {
+    const w = (id: number, app: string, title: string, desktop: number | null) => ({ id, pid: 1, app, title, desktop, own: false, on_screen: desktop === 1 });
+    expect(pickWindow([w(1, 'Terminal', 'harness-a', 1), w(2, 'Terminal', 'harness-b', 2)], { words: 'bring up the harness-b terminal', current: 1 })?.id).toBe(2);
+    expect(pickWindow([w(3, 'Notes', 'Fixture list', null), w(4, 'Notes', 'Fixture list 2', 2)], { words: 'bring up fixture list in notes', current: 1 })?.id).toBe(3);
+    const same = [w(5, 'Google Chrome', 'Signup form', 1), w(6, 'Google Chrome', 'Signup form', 2)];
+    expect(pickWindow(same, { words: 'go back to the signup form', current: 1, recent: 'Signup form', recentDesktop: 2 })?.id).toBe(6);
+    expect(pickWindow(same, { words: 'go back to the signup form', current: 1, recent: 'Signup form' })?.id).toBe(5);
   });
 });

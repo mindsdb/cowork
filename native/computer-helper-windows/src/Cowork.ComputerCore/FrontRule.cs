@@ -22,7 +22,7 @@ public static class FrontRule
 
     /// <summary>Whether a batch must have its table's app in front: anything but waiting and opening an app.</summary>
     public static bool NeedsFront(IEnumerable<Command> commands) =>
-        commands.Any(c => c is not Command.Wait and not Command.Open);
+        commands.Any(c => c is not Command.Wait and not Command.Open and not Command.ElSet);
 
     /// <summary>One poll while waiting: a pending stop ends it first, then the app in front, then the deadline; null keeps waiting.</summary>
     public static Outcome? Poll(bool front, bool stopPending, bool timedOut) =>
