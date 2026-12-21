@@ -818,6 +818,18 @@ describe('runStep', () => {
     expect(selecting.page.select).toHaveBeenCalled();
   });
 
+  it('types into and selects in a field that a sticky header covers once scrolled to, since neither lands a pointer event', async () => {
+    const coveredBelow = () => vi.fn()
+      .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
+      .mockResolvedValue(located({ covered: true }));
+    const typing = host({ locate: coveredBelow() });
+    await runStep(typing.stepHost, step({ action: 'type', element: 4, text: 'Naples' }));
+    expect(typing.page.focusField).toHaveBeenCalled();
+    const selecting = host({ locate: coveredBelow() });
+    await runStep(selecting.stepHost, step({ action: 'select', element: 9, value: 'Blue' }));
+    expect(selecting.page.select).toHaveBeenCalled();
+  });
+
   it('drags from an element to a point with the button held on the way', async () => {
     const { dbg, stepHost } = host();
     await runStep(stepHost, step({ action: 'drag', from: { element: 5 }, to: { x: 600, y: 300 }, coords: 'page' }));

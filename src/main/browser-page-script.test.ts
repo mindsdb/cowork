@@ -820,6 +820,18 @@ describe('grids', () => {
     expect(pageAnswer(page, []).grids).toEqual(page.grids);
   });
 
+  it('leaves the month arrows in a header row out of the grid', () => {
+    document.body.innerHTML = MONTH.replace(
+      '<thead aria-hidden="true">',
+      '<thead><tr><th><button data-box aria-label="Previous month">‹</button></th><th colspan="5"></th><th><button data-box aria-label="Next month">›</button></th></tr>',
+    );
+    layout();
+    const page = snapshot(freshWorld());
+    expect(page.grids).toHaveLength(1);
+    for (const name of ['Previous month', 'Next month']) expect(page.elements.find((e) => e.name === name)?.cell).toBeUndefined();
+    expect(page.elements.filter((e) => e.cell).every((e) => e.cell!.row >= 0)).toBe(true);
+  });
+
   it('leaves a grid on screen and its label out of the text', () => {
     document.body.innerHTML = `${MONTH}<p>Prices in euros</p>`;
     placeAll();
@@ -839,6 +851,15 @@ describe('grids', () => {
     expect(page.grids).toEqual([]);
     expect(page.elements.every((e) => e.cell === undefined && e.text === undefined)).toBe(true);
     expect(pageAnswer(page, [])).not.toHaveProperty('grids');
+  });
+
+  it('leaves as a list a table whose colspans push a control past the column limit', () => {
+    const row = (r: number) => `<tr><td colspan="1000"></td>${[1, 2, 3].map((c) => `<td><button>${r * 3 + c}</button></td>`).join('')}</tr>`;
+    document.body.innerHTML = `<table>${[0, 1].map(row).join('')}</table>`;
+    placeAll();
+    const page = snapshot(freshWorld());
+    expect(page.grids).toEqual([]);
+    expect(page.elements.every((e) => e.cell === undefined)).toBe(true);
   });
 
   it('leaves as text a data table with one link per row, and its heading', () => {
@@ -1142,6 +1163,21 @@ describe('zones', () => {
     const page = snapshot(freshWorld());
     expect(page.grids).toHaveLength(1);
     expect(page.cards).toEqual([]);
+  });
+
+  it('marks the controls listed past the limit below the screen offscreen when the screen alone fills the limit', () => {
+    const links = Array.from({ length: 400 }, (_, n) => `<a class="on" href="/l/${n}">Link ${n}</a>`).join('');
+    const boxes = Array.from({ length: 50 }, (_, n) => `<input type="checkbox" class="below" aria-label="Filter ${n}">`).join('');
+    document.body.innerHTML = `${links}${boxes}`;
+    place(document.body, 0, 0, 800, 10 * vh());
+    document.querySelectorAll('.on').forEach((el, i) => place(el, 10 + (i % 8) * 90, 10 + Math.floor(i / 8) * 12, 80, 10));
+    placeAt('.below', 3 * vh());
+    const page = snapshot(freshWorld());
+    const filters = page.elements.filter((e) => e.name.startsWith('Filter'));
+    expect(filters).toHaveLength(50);
+    expect(filters.every((e) => e.offscreen === true && typeof e.y === 'number')).toBe(true);
+    const boxed = new Set(page.boxes.map((b) => b.id));
+    expect(filters.some((e) => boxed.has(e.id))).toBe(false);
   });
 
   it('lists what is off the screen nearest first, then more controls past the limit', () => {

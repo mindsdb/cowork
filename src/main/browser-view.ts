@@ -244,7 +244,10 @@ export class ElectronTab implements TabView {
     });
     contents.on('did-stop-loading', () => this.stepWatch?.navigationEnded());
     contents.on('did-start-navigation', (details) => {
-      if (details.isMainFrame && !details.isSameDocument) this.stepWatch?.started();
+      if (!details.isMainFrame || details.isSameDocument) return;
+      // The old document's dom-ready no longer counts: a stop would cancel the navigation.
+      this.documentState.ready = false;
+      this.stepWatch?.started();
     });
     contents.on('did-frame-navigate', (_event, _url, _status, _statusText, isMainFrame) => {
       if (isMainFrame) this.watchSecrets();
@@ -379,10 +382,12 @@ export class ElectronTab implements TabView {
     return this.runInWorld<T>(request);
   }
 
-  /* Whether it stopped the current document's loading: once, past dom-ready. */
+  /* Whether it stopped the current document's loading: once, past dom-ready,
+     and never while a person holds the browser, whose own submit may be loading. */
   private stopLoading(): boolean {
     const state = this.documentState;
     if (state.stopped || !state.ready || this.contents.isDestroyed() || !this.contents.isLoading()) return false;
+    if (this.hooks.humanHolds()) return false;
     state.stopped = true;
     this.contents.stop();
     diagnostic('main.browser-view', 'INFO', 'browser_view_stopped_held_load');
