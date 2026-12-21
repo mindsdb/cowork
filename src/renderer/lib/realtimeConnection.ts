@@ -52,6 +52,9 @@ export const BACKOFF_MIN_MS = 500;
 export const BACKOFF_MAX_MS = 30_000;
 export const BACKOFF_AFTER_LIMIT_MS = 10_000;
 export const STABLE_AFTER_MS = 30_000;
+const HEARTBEAT_MIN_MS = 5_000;
+const HEARTBEAT_MAX_MS = 120_000;
+const MAX_SERVICE_FRAME_CHARS = 4096;
 const SOCKET_OPEN = 1;
 const PING = JSON.stringify({ type: 'ping' });
 const SERVICE_TYPES = new Set(['hello', 'pong']);
@@ -62,7 +65,7 @@ interface ServiceMessage {
 }
 
 function serviceMessage(text: string): ServiceMessage | null {
-  if (text.length > 512) return null;
+  if (text.length > MAX_SERVICE_FRAME_CHARS) return null;
   try {
     const message: unknown = JSON.parse(text);
     if (message && typeof message === 'object' && typeof (message as { type?: unknown }).type === 'string') {
@@ -194,11 +197,16 @@ export function createRealtimeConnection(deps: RealtimeDeps): RealtimeConnection
     if (code !== 4403) refusalsInRow = 0;
     // Before hello a 4401 would loop on fresh tickets without a pause.
     if (code === 4401 && hadHello) {
+      setStatus('reconnecting');
       void attempt();
     } else if (code === 4403) {
       refusalsInRow += 1;
-      if (refusalsInRow >= 2) setStatus('stopped');
-      else void attempt();
+      if (refusalsInRow >= 2) {
+        setStatus('stopped');
+      } else {
+        setStatus('reconnecting');
+        void attempt();
+      }
     } else if (code === 4429) {
       scheduleRetry(BACKOFF_AFTER_LIMIT_MS);
     } else {
@@ -237,7 +245,10 @@ export function createRealtimeConnection(deps: RealtimeDeps): RealtimeConnection
             // A socket got through: earlier refusals are no longer "in a row".
             refusalsInRow = 0;
             const seconds = service.heartbeat_s;
-            heartbeatIdleMs = typeof seconds === 'number' && seconds > 0 ? seconds * 1000 : HEARTBEAT_IDLE_MS;
+            heartbeatIdleMs =
+              typeof seconds === 'number' && seconds > 0
+                ? Math.min(HEARTBEAT_MAX_MS, Math.max(HEARTBEAT_MIN_MS, seconds * 1000))
+                : HEARTBEAT_IDLE_MS;
             if (helloTimer !== null) deps.clearTimer(helloTimer);
             helloTimer = null;
             setStatus('open');
@@ -336,8 +347,13 @@ export function createRealtimeConnection(deps: RealtimeDeps): RealtimeConnection
       attempts = 0;
       refusalsInRow = 0;
       capabilityChecked = false;
-      setStatus('idle');
-      if (wanted()) void attempt();
+      if (!wanted()) {
+        setStatus('idle');
+        return;
+      }
+      // Listeners remain: go straight to the new attempt without passing through idle.
+      if (current === 'open') setStatus('reconnecting');
+      void attempt();
     },
   };
 }

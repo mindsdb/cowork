@@ -150,19 +150,23 @@ describe('realtimeConnection', () => {
 
   it('takes a new ticket at once when the lease ends', async () => {
     const h = harness();
-    await connect(h);
+    const { statuses } = await connect(h);
     h.last().serverCloses(4401);
     await vi.waitFor(() => expect(h.sockets).toHaveLength(2));
     expect(h.last().url).toBe('ws://api/api/v1/ws?ticket=t2');
+    expect(statuses).toEqual(['connecting', 'open', 'reconnecting']);
     // No retry delay; only the new socket's hello timer is pending.
     expect(h.delays()).toEqual([HELLO_TIMEOUT_MS]);
+    h.last().serverAccepts();
+    expect(statuses).toEqual(['connecting', 'open', 'reconnecting', 'open']);
   });
 
   it('retries one refusal and stops after the second in a row', async () => {
     const h = harness();
-    const { connection } = await connect(h);
+    const { connection, statuses } = await connect(h);
     h.last().serverCloses(4403);
     await vi.waitFor(() => expect(h.sockets).toHaveLength(2));
+    expect(statuses).toEqual(['connecting', 'open', 'reconnecting']);
     h.last().serverCloses(4403);
     await vi.waitFor(() => expect(connection.status()).toBe('stopped'));
     await h.advance(60_000);
@@ -278,6 +282,54 @@ describe('realtimeConnection', () => {
     stop();
     expect(h.last().closedWith).toBe(1000);
     expect(connection.status()).toBe('idle');
+    expect(h.delays()).toEqual([]);
+  });
+
+  it('ignores a ticket that arrives after the last listener left', async () => {
+    const h = harness();
+    let release: (response: Response) => void = () => {};
+    h.mintTicket.mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
+    const connection = createRealtimeConnection(h.deps);
+    const stop = connection.onMessage(() => {});
+    await vi.waitFor(() => expect(h.mintTicket).toHaveBeenCalledTimes(1));
+    stop();
+    release(ticketResponse(1));
+    await settle();
+    expect(h.sockets).toHaveLength(0);
+    expect(h.delays()).toEqual([]);
+    expect(connection.status()).toBe('idle');
+  });
+
+  it('reconnect drops the socket and re-reads capabilities before a new ticket', async () => {
+    const h = harness();
+    const { connection, statuses } = await connect(h);
+    const first = h.last();
+    connection.reconnect();
+    expect(first.closedWith).toBe(1000);
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(2));
+    expect(h.readCapabilities).toHaveBeenCalledTimes(2);
+    expect(h.last().url.endsWith('ticket=t2')).toBe(true);
+    h.last().serverAccepts();
+    expect(statuses).toEqual(['connecting', 'open', 'reconnecting', 'open']);
+  });
+
+  it('clamps the heartbeat named in hello', async () => {
+    const h = harness();
+    const connection = createRealtimeConnection(h.deps);
+    connection.onMessage(() => {});
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(1));
+    h.last().readyState = 1;
+    h.last().serverSends(JSON.stringify({ type: 'hello', heartbeat_s: 0.001 }));
+    expect(h.delays()).toEqual([5_000]);
+  });
+
+  it('recognises a hello longer than 512 characters', async () => {
+    const h = harness();
+    const connection = createRealtimeConnection(h.deps);
+    connection.onMessage(() => {});
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(1));
+    h.last().serverSends(JSON.stringify({ type: 'hello', heartbeat_s: 25, pad: 'x'.repeat(1000) }));
+    expect(connection.status()).toBe('open');
   });
 
   it('waits for the network instead of counting down offline', async () => {
