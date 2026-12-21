@@ -802,9 +802,11 @@ export default function Sidebar({
         if (e.target === e.currentTarget && e.propertyName === 'width') setWidthAnimating(false);
       }}
       style={{
-        // Collapsed, the sidebar narrows to its icon rail (ENG-4923); on
-        // macOS it stays wide enough for the traffic lights over its top.
-        width: collapsed ? (hasTrafficLights ? 78 : 60) : 'var(--sidebar-w)',
+        // Collapsed, the sidebar narrows to its icon rail. In the macOS app
+        // the rail is the traffic lights' width (52px) plus their 18px inset
+        // (trafficLightPosition in src/main/app.ts) on both sides, so they
+        // sit centred over its icons.
+        width: collapsed ? (hasTrafficLights ? 88 : 60) : 'var(--sidebar-w)',
       }}
     >
       {collapsed ? rail : (

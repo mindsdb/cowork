@@ -175,6 +175,21 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(onToggleCollapsed).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ['the macOS app', { isWeb: false, isMac: () => true }, '88px'],
+    ['the web on a Mac', { isWeb: true, isMac: () => true }, '60px'],
+    ['the Windows app', { isWeb: false, isMac: () => false }, '60px'],
+  ])('sizes the rail in %s so the traffic lights, if any, sit centred over it', (_, platform, width) => {
+    const before = { isWeb: hostMock.isWeb, isMac: hostMock.isMac };
+    Object.assign(hostMock, platform);
+    try {
+      const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} />);
+      expect(container.querySelector('.app-sidebar')).toHaveStyle({ width });
+    } finally {
+      Object.assign(hostMock, before);
+    }
+  });
+
   it('collapses Cowork to an icon rail with its destinations (ENG-4923)', () => {
     hostMock.isWeb = false;
     const onNavigate = vi.fn();
