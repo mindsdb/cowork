@@ -86,7 +86,9 @@ export default function Takeover({
       <div className="titlebar-drag" />
       <div className="takeover__body" style={{ maxWidth: WIDTHS[width] }}>
         <header className="takeover__header">
-          {mark === undefined ? <OrbitMorph state="thinking" size={72} paused={still} /> : mark}
+          {/* The plain orb: idle draws no morphing glyph in the centre; the
+              thinking-speed orbit keeps it reading as work in progress. */}
+          {mark === undefined ? <OrbitMorph state="idle" orbitPeriodMs={1400} size={72} paused={still} /> : mark}
           <h1 id={titleId} className={`takeover__title takeover__title--${titleSize}`}>{title}</h1>
           <div className="takeover__status" role="status">{status}</div>
         </header>
