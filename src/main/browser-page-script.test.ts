@@ -99,6 +99,8 @@ afterAll(() => {
 afterEach(() => {
   for (const world of watching.splice(0)) world.observer?.disconnect();
   document.body.innerHTML = '';
+  // A test that lays out the body leaves the next one a page with no layout.
+  Reflect.deleteProperty(document.body, 'getBoundingClientRect');
 });
 
 describe('the isolated-world page read', () => {
@@ -166,13 +168,8 @@ describe('the isolated-world page read', () => {
     handles.slice(1, 3).forEach((el, n) => place(el, 10 + n * 200, 100, 20, 20));
     place(handles[3], 10, 200, 20, 20);
     place(handles[4], 10, 300, 20, 20);
-    try {
-      const names = snapshot(freshWorld()).elements.filter((e) => e.role === 'slider').map((e) => e.name);
-      expect(names).toEqual(['Custom time (min)', 'Custom time (max)', 'Maximale Umsteigedauer zwischen allen Fl', '']);
-    } finally {
-      // The body outlives the test: later tests read a page with no layout.
-      Reflect.deleteProperty(document.body, 'getBoundingClientRect');
-    }
+    const names = snapshot(freshWorld()).elements.filter((e) => e.role === 'slider').map((e) => e.name);
+    expect(names).toEqual(['Custom time (min)', 'Custom time (max)', 'Maximale Umsteigedauer zwischen allen Fl', '']);
   });
 
   it('marks a slider handle with a second handle beside it on its scale, and not another slider nearby or a native input', () => {
