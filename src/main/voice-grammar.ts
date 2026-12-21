@@ -40,6 +40,9 @@ const WINDOW = /^(minimi[sz]e|maximi[sz]e|restore|unminimi[sz]e)\s+(.+?)(?:\s+wi
 const TILE = /^(?:tile|snap|put|move)\s+(.+?)\s+(?:to\s+|on\s+)?(?:the\s+)?(left|right|top|bottom)(?:\s+(?:half|side))?$/i;
 const TAB = /^(?:go|switch)\s+to\s+(?:the\s+)?(.+?)\s+tab(?:\s+in\s+(.+))?$/i;
 // Teach (ENG-5836 Phase 5): "do the same for the next two" repeats what the person just showed.
+// ENG-5836 v1.12: a desktop Cowork makes, and that desktop removed (never one of the person's).
+const NEW_DESKTOP = /^(?:make|create|add|open)\s+(?:me\s+)?(?:a\s+)?new\s+desktop(?:\s+for\s+(?:this|it|that))?$/i;
+const DROP_DESKTOP = /^(?:remove|close|delete)\s+(?:the\s+)?(?:new\s+)?desktop\s+(?:you|that\s+you)\s+(?:made|created|added)$/i;
 const REPEAT = /^(?:now\s+)?(?:do\s+)?(?:the\s+)?same\s+(?:thing\s+)?for\s+the\s+next\s+(\w+)(?:\s+\w+)?$/i;
 
 const app = (words: string): Record<string, unknown> | undefined => (THIS.test(words.trim()) ? undefined : { app: words.trim() });
@@ -68,6 +71,8 @@ export function fastCommand(text: string): FastAction | null {
     const target = app(m[1]);
     return { kind: 'window.tile', args: { side: m[2].toLowerCase() }, ...(target ? { target } : {}) };
   }
+  if (NEW_DESKTOP.test(said)) return { kind: 'desktop.create', args: {} };
+  if (DROP_DESKTOP.test(said)) return { kind: 'desktop.remove', args: {} };
   m = REPEAT.exec(said);
   if (m) {
     const times = Number(m[1]) || NUMBERS[m[1].toLowerCase()];

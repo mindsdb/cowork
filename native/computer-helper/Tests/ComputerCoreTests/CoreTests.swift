@@ -194,6 +194,17 @@ import Testing
     @Test func namingAndSecureRule() {
         #expect(ElementNaming.role("AXButton") == "button")
         #expect(ElementNaming.role("AXTextField", subrole: "AXSearchField") == "searchfield")
+        #expect(ElementNaming.role("AXButton", subrole: "AXZoomButton") == "window_button")
+    }
+
+    @Test func severalCopiesOfAnAppPickTheOneInUse() {
+        #expect(FrontTruth.instance([7], front: nil, onScreen: [], windowOrder: []) == 7)
+        #expect(FrontTruth.instance([7, 9], front: 9, onScreen: [7], windowOrder: [7]) == 9)
+        #expect(FrontTruth.instance([7, 9], front: 3, onScreen: [3, 9], windowOrder: [7]) == 9)
+        #expect(FrontTruth.instance([7, 9], front: nil, onScreen: [], windowOrder: [4, 9, 7]) == 9)
+        #expect(FrontTruth.instance([7, 9], front: nil, onScreen: [], windowOrder: []) == 7)
+        #expect(ElementNaming.role("AXButton", subrole: "AXFullScreenButton") == "window_button")
+        #expect(ElementNaming.role("AXButton", subrole: "AXCloseButton") == "window_button")
         #expect(ElementNaming.name(title: "", label: "", placeholder: "Search", identifier: "x") == "Search")
         #expect(ElementNaming.capped(String(repeating: "a", count: 80)).count == 60)
         #expect(ElementNaming.isSecure(role: "AXTextField", subrole: "AXSecureTextField"))

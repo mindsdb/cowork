@@ -3,7 +3,7 @@
  "$id": "cowork/voice/v2/action_catalog.schema.json",
  "title": "Voice computer control v2: the action catalog (ENG-5836)",
  "description": "The shared contract for client and server: every deterministic primitive a model may choose, with its arguments and target. Models choose the kind and the target; the helper runs it. x-confirm marks kinds that ask first under the existing ask-before rules; the queue cannot bypass them.",
- "x-version": "2.0.0-draft.5",
+ "x-version": "2.0.0-draft.6",
  "x-kinds": {
   "app.open": {
    "about": "Open (launch or bring up) an app by name.",
@@ -135,6 +135,20 @@
    "target": false,
    "today": "phase1",
    "platform": "mac"
+  },
+  "desktop.create": {
+   "about": "Make a new desktop (Space) for a task or request group, via Mission Control on a Mac or Win+Ctrl+D on a PC. Main records it as Cowork's own.",
+   "confirm": null,
+   "target": false,
+   "today": "main",
+   "platform": "mac+win"
+  },
+  "desktop.remove": {
+   "about": "Remove a desktop Cowork made, never one of the person's. On a Mac it's by space_id, never the desktop that's shown. On a PC, only while the desktop Cowork made is the one shown. With no space_id, the one made most recently for the current group.",
+   "confirm": null,
+   "target": false,
+   "today": "main",
+   "platform": "mac+win"
   },
   "pointer.move": {
    "about": "Move the pointer to a target (element, label or point).",
@@ -998,6 +1012,56 @@
        "required": [
         "n"
        ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Make a new desktop (Space) for a task or request group, via Mission Control on a Mac or Win+Ctrl+D on a PC. Main records it as Cowork's own.",
+     "properties": {
+      "kind": {
+       "const": "desktop.create"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "group": {
+         "type": "string",
+         "maxLength": 80
+        }
+       },
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Remove a desktop Cowork made, never one of the person's. On a Mac it's by space_id, never the desktop that's shown. On a PC, only while the desktop Cowork made is the one shown. With no space_id, the one made most recently for the current group.",
+     "properties": {
+      "kind": {
+       "const": "desktop.remove"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "space_id": {
+         "type": "integer",
+         "minimum": 1
+        }
+       },
+       "additionalProperties": false
       },
       "target": {
        "$ref": "#/$defs/target"
@@ -2648,7 +2712,8 @@
       "demonstration",
       "progress",
       "widget",
-      "lesson"
+      "lesson",
+      "group"
      ]
     },
     "by": {
@@ -2695,6 +2760,9 @@
     },
     "form": {
      "$ref": "#/$defs/output_form"
+    },
+    "group": {
+     "$ref": "#/$defs/group"
     }
    },
    "required": [
@@ -2745,6 +2813,192 @@
    },
    "required": [
     "op"
+   ]
+  },
+  "group": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "A request group: one request's goal, its plan and its actions. One runs in the foreground; the backlog holds at most 5; older ones overflow to the store (state overflow), recallable, never run on their own.",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "goal": {
+     "type": "string",
+     "maxLength": 500
+    },
+    "bg": {
+     "type": "boolean"
+    },
+    "epoch": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "state": {
+     "type": "string",
+     "enum": [
+      "running",
+      "asking",
+      "waiting_screen",
+      "waiting",
+      "overflow",
+      "done",
+      "dropped"
+     ]
+    },
+    "space_id": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "The desktop Cowork made for this group, if any."
+    }
+   },
+   "required": [
+    "id",
+    "goal"
+   ]
+  },
+  "attempt": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "One step already tried, as the client sends it with plan. replan: the world changed under the plan (reason says how); the planner revises only what's left.",
+   "properties": {
+    "action": {
+     "$ref": "#/$defs/action_body"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "done",
+      "failed",
+      "skipped",
+      "replan"
+     ]
+    },
+    "error": {
+     "type": "string",
+     "maxLength": 200
+    },
+    "reason": {
+     "type": "string",
+     "maxLength": 200
+    },
+    "changed": {
+     "type": "string",
+     "enum": [
+      "nothing"
+     ]
+    }
+   },
+   "required": [
+    "action",
+    "status"
+   ]
+  },
+  "plan_reply": {
+   "description": "What plan returns: the actions, or one of ask / cannot / escalate, or replan in place of actions (the client asks plan again with that reason in the attempts).",
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "actions": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/action"
+       },
+       "minItems": 1
+      }
+     },
+     "required": [
+      "actions"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "ask": {
+       "$ref": "#/$defs/ask"
+      }
+     },
+     "required": [
+      "ask"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "cannot": {
+       "$ref": "#/$defs/cannot"
+      }
+     },
+     "required": [
+      "cannot"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "escalate": {
+       "type": "object",
+       "properties": {
+        "reason": {
+         "type": "string",
+         "maxLength": 200
+        }
+       }
+      }
+     },
+     "required": [
+      "escalate"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "replan": {
+       "type": "object",
+       "properties": {
+        "reason": {
+         "type": "string",
+         "maxLength": 200
+        }
+       },
+       "required": [
+        "reason"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "replan"
+     ]
+    }
+   ]
+  },
+  "world_desktop": {
+   "type": "object",
+   "description": "A desktop (Space) in the world model. cowork_desktop: Cowork made it (desktop.create); only those may be removed.",
+   "properties": {
+    "space_id": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "n": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "current": {
+     "type": "boolean"
+    },
+    "cowork_desktop": {
+     "type": "boolean"
+    },
+    "group": {
+     "type": "string",
+     "maxLength": 80
+    }
+   },
+   "required": [
+    "space_id"
    ]
   },
   "result": {

@@ -40,6 +40,43 @@ describe('runPlan', () => {
     expect(await runPlan({ goal: 'x', nav: navWith(), plan })).toEqual({ done: false, error: 'too many rounds' });
     expect(plan).toHaveBeenCalledTimes(PLAN_ROUNDS);
   });
+  // The owner's rule: single step first; the planner only when the step can't be placed or fails.
+  it('a one-command ask is resolved and run, and never reaches the planner', async () => {
+    const nav = navWith();
+    const plan = vi.fn();
+    const route = vi.fn(async () => ({ route: 'command', by: 'grammar' }));
+    const resolve = vi.fn(async () => ({ by: 'grammar', actions: [{ id: 'a1', kind: 'tab.switch', args: { title: 'Docs' } }] }));
+    expect(await runPlan({ goal: 'go to the docs tab', nav, plan, route, resolve })).toEqual({ done: true, rounds: 0, single: true });
+    expect(plan).not.toHaveBeenCalled();
+    expect(resolve).toHaveBeenCalledWith({ say: 'go to the docs tab', given: view.given });
+  });
+  it('a failed single step goes to the planner once, with what was tried; one the resolver cannot place goes with nothing tried', async () => {
+    const nav = navWith([{ id: 'a1', status: 'failed', error: 'element_missing' }]);
+    const plan = vi.fn().mockResolvedValueOnce({ actions: [] });
+    const route = async () => ({ route: 'command' });
+    const resolve = async () => ({ actions: [{ id: 'a1', kind: 'element.press', target: { element_id: 9 } }] });
+    expect(await runPlan({ goal: 'press send', nav, plan, route, resolve })).toEqual({ done: true, rounds: 0 });
+    expect(plan).toHaveBeenCalledTimes(1);
+    expect(plan.mock.calls[0][0].given.attempts).toEqual([{ action: { kind: 'element.press', target: { element_id: 9 } }, status: 'failed', error: 'element_missing' }]);
+    const plan2 = vi.fn().mockResolvedValueOnce({ actions: [] });
+    await runPlan({ goal: 'press send', nav: navWith(), plan: plan2, route, resolve: async () => ({ actions: [] }) });
+    expect(plan2.mock.calls[0][0].given.attempts).toEqual([]);
+  });
+  it('a multi-step goal, an older server and background work go straight to the planner', async () => {
+    const resolve = vi.fn();
+    for (const route of [async () => ({ route: 'goal' }), async () => ({ unavailable: true })]) {
+      const plan = vi.fn().mockResolvedValueOnce({ actions: [] });
+      await runPlan({ goal: 'fill the form from the terminal', nav: navWith(), plan, route, resolve });
+      expect(plan).toHaveBeenCalledTimes(1);
+    }
+    const plan = vi.fn().mockResolvedValueOnce({ actions: [] });
+    await runPlan({ goal: 'x', nav: navWith(), plan, route: async () => ({ route: 'command' }), resolve, background: { background: true } });
+    expect(plan).toHaveBeenCalledTimes(1);
+    expect(resolve).not.toHaveBeenCalled();
+    // A single step's question is passed on; a stop during it ends everything.
+    expect(await runPlan({ goal: 'x', nav: navWith(), plan: vi.fn(), route: async () => ({ route: 'command' }), resolve: async () => ({ ask: { kind: 'ask', args: { question: 'Which tab?' } } }) })).toEqual({ ask: { kind: 'ask', args: { question: 'Which tab?' } } });
+    expect(await runPlan({ goal: 'x', nav: navWith(), plan: vi.fn(), route: async () => ({ route: 'command' }), resolve: async () => ({ actions: [{ id: 'a1', kind: 'key.press' }] }), stopped: () => true })).toEqual({ stopped: true });
+  });
   it('says each outcome in a line', () => {
     expect(planLine({ done: true }, 'type my email')).toMatch(/^Done: type my email/);
     expect(planLine({ stopped: true })).toMatch(/Stopped/);

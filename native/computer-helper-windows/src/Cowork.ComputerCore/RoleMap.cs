@@ -24,6 +24,10 @@ public static class RoleMap
 
     public static readonly IReadOnlyList<int> AllControlTypes = Enumerable.Range(50000, 41).ToList();
 
+    /// The role the table shows: a button in a window's title bar (close, minimize, maximize) is
+    /// `window_button`, as on a Mac, so a plan moves windows with the window.* kinds, never by these.
+    public static string ShownRole(string role, bool inTitleBar) => inTitleBar && role == "button" ? "window_button" : role;
+
     /// <summary>What else decides a role: a field that searches, a value that can be written.</summary>
     public sealed record Hints(bool Search = false, bool ValueWritable = false, bool InTabStrip = false, bool Expandable = false);
 

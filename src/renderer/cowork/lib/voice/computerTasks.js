@@ -184,7 +184,7 @@ export const ROUTED_MATCH = 0.34;
 // Words that say nothing of which request it was.
 const COMMON = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'please', 'can', 'you', 'actually', 'instead', 'just', 'now', 'then', 'open', 'want', 'like', 'what', 'how']);
 
-export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null }) {
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null, routeV2 = null, resolveV2 = null }) {
   let task = null;
   // A stop also stops what main is running now (v2 kills it within a tick; v1 has nothing between steps).
   const stopTask = (t, note, opts) => {
@@ -539,7 +539,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         // Phase 6: background work a connector can do goes to Anton's task path, never to the screen.
         return Promise.resolve(nav('background_route', { goal: text })).catch(() => null)
           .then((route) => (route?.connector ? BACKGROUND_TO_ANTON
-            : runPlan({ goal: text, app: app || '', nav, plan, stopped: () => mine.stopped, log, onEvent, background: route?.background ? route : null })
+            : runPlan({ goal: text, app: app || '', nav, plan, route: routeV2, resolve: resolveV2, stopped: () => mine.stopped, log, onEvent, background: route?.background ? route : null })
               .then((out) => (mine.stopped ? planLine({ stopped: true }, goal) : out?.fallback ? start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) }) : planLine(out, goal)))))
           .finally(() => { if (planning === mine) planning = null; });
       }

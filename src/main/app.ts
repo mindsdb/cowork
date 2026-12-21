@@ -25,6 +25,7 @@ import { callLogPath, createComputerNav, createFocusHistory, registerComputerNav
 import { createVoiceV2, voiceV2Enabled } from './voice-v2';
 import { createVoiceStore } from './voice-store';
 import { createWidgetCanvas, type WidgetCard } from './voice-widgets';
+import { createDesktopRegistry } from './voice-desktops';
 import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -2056,8 +2057,16 @@ function setupIPC() {
     // Keys or the pointer in the last second: the person is at it, so no widget takes focus.
     typing: () => powerMonitor.getSystemIdleTime() < 1,
   }) : null;
+  // ENG-5836 v1.12: the desktops Cowork made, with v2 on (the only ones it may remove), kept under the home.
+  const desktopsFile = path.join(coworkHome(), 'memory', 'voice_v2', 'desktops.json');
+  const coworkDesktops = voiceV2Enabled(process.env) ? createDesktopRegistry({
+    now: () => Date.now(),
+    read: () => { try { return fs.readFileSync(desktopsFile, 'utf8'); } catch { return ''; } },
+    write: (text) => { fs.mkdirSync(path.dirname(desktopsFile), { recursive: true }); fs.writeFileSync(desktopsFile, text, 'utf8'); },
+  }) : null;
   const computerNav = createComputerNav({
     canvas: widgetCanvas,
+    desktops: coworkDesktops,
     supported: () => computerControl.supported(),
     // The helper's observe and act, in process (computer-bridge.ts), while Computer control is on.
     computer: () => computerControl.voiceAccess(),
@@ -2150,6 +2159,7 @@ function setupIPC() {
       ops: () => { const access = computerControl.voiceAccess(); return access ? { attention: () => access.ops.attention(), windows: () => access.ops.windows(), act: (input: unknown) => access.ops.act(input) } : null; },
       now: () => Date.now(),
       ...(widgetCanvas ? { widgets: () => widgetCanvas.ids() } : {}),
+      ...(coworkDesktops ? { coworkDesktops: () => coworkDesktops.ids() } : {}),
     }) : null,
     account: () => {
       const active = readActiveAccount(coworkHome());

@@ -1118,6 +1118,27 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await off.nav.fastStep('press enter')).toEqual({ handled: false });
   });
 
+  it("a plan never presses a window's title-bar buttons (zoom made a live window full screen)", async () => {
+    const { isWindowButton } = await import('./computer-nav');
+    const { nav, ops } = setup(1);
+    const items = [
+      { n: 1, role: 'window_button', name: 'zoom button', x: 1, y: 1 },
+      { n: 2, role: 'button', name: 'full screen button', x: 2, y: 1 },
+      { n: 3, role: 'button', name: 'Close', x: 3, y: 1 },
+    ];
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'TextEdit', items } } as never);
+    await nav.planGiven('TextEdit');
+    for (const n of [1, 2]) {
+      ops.act.mockClear();
+      const out = await nav.runActions([{ id: 'p', lane: 'fg', kind: 'element.press', target: { element_id: n } }, { id: 'q', lane: 'fg', kind: 'key.press', args: { combo: 'return' } }], 'g');
+      expect(out).toEqual({ results: [{ id: 'p', status: 'failed', error: 'refused: a window title-bar button; use window.maximize, window.minimize or window.close' }] });
+      expect(ops.act).not.toHaveBeenCalled();
+    }
+    // A page's own "Close" button is not a window's.
+    expect(isWindowButton(items[2])).toBe(false);
+    expect((await nav.runActions([{ id: 'c', lane: 'fg', kind: 'element.press', target: { element_id: 3 } }], 'g')).results).toEqual([{ id: 'c', status: 'done' }]);
+  });
+
   it("P3: gives the planner its view, runs its actions in order through actBody and main's tools, and records them", async () => {
     const { createVoiceStore } = await import('./voice-store');
     const store = createVoiceStore({ now: () => 1 });
@@ -1191,6 +1212,35 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(v2.kill).toHaveBeenCalledWith('stop');
     expect(windowStep).toHaveBeenCalledTimes(1);
     expect(await nav.runActions([{ id: 'b1', lane: 'fg', kind: 'window.tile', target: { app: 'Terminal' }, args: { side: 'left' } }])).toEqual({ results: [{ id: 'b1', status: 'done' }] });
+  });
+
+  it('v1.12: makes a desktop and records it; removes only a desktop it made, never the person\'s', async () => {
+    const { createDesktopRegistry } = await import('./voice-desktops');
+    let file = '';
+    const desktops = createDesktopRegistry({ now: () => 1, read: () => file, write: (t) => { file = t; } });
+    const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { nav, ops } = setup(1, { v2, desktops });
+    const desktop = vi.fn(async (input: { op: string; space?: number }) => (input.op === 'create' ? { ok: true, space: 6871, via: 'mission_control' } : { ok: true, space: input.space }));
+    Object.assign(ops, { desktop });
+    expect(await nav.fastStep('make a new desktop')).toMatchObject({ handled: true, ok: true, line: 'A new desktop is ready.' });
+    expect(desktops.owns(6871)).toBe(true);
+    // The person's desktop 12: refused before the helper is asked.
+    expect(await nav.removeDesktop(12)).toEqual({ error: 'I only remove a desktop I made.' });
+    expect(desktop).not.toHaveBeenCalledWith(expect.objectContaining({ op: 'remove', space: 12 }));
+    const out = await nav.runActions([{ id: 'd1', lane: 'fg', kind: 'desktop.remove', args: {} }], 'g1');
+    expect(out).toEqual({ results: [{ id: 'd1', status: 'done' }] });
+    expect(desktop).toHaveBeenLastCalledWith({ op: 'remove', space: 6871 });
+    expect(desktops.owns(6871)).toBe(false);
+    desktop.mockResolvedValueOnce({ ok: false, error: 'not_created' } as never);
+    expect(await nav.makeDesktop()).toEqual({ error: "I couldn't make a new desktop." });
+    // A PC: no id; removed only right after Cowork made it.
+    const pc = setup(1, { v2, desktops, platform: 'win32' });
+    const pcDesk = vi.fn(async (input: { op: string }) => (input.op === 'create' ? { ok: true, space: null, via: 'keys' } : { ok: true }));
+    Object.assign(pc.ops, { desktop: pcDesk });
+    expect(await pc.nav.removeDesktop()).toEqual({ error: 'I only remove a desktop I made.' });
+    expect(await pc.nav.makeDesktop('q1')).toEqual({ ok: true, space: null });
+    expect(await pc.nav.removeDesktop()).toEqual({ ok: true });
+    expect(pcDesk).toHaveBeenLastCalledWith({ op: 'remove', current: true });
   });
 
   it('on a PC (no desktops), a window step finds the window by the handle `windows` lists (v1.10)', async () => {

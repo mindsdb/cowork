@@ -9,10 +9,50 @@
 /** Rounds of plan → act before the loop gives up (the planner sends up to 12 actions a round). */
 export const PLAN_ROUNDS = 6;
 
-export async function runPlan({ goal, app = '', nav, plan, stopped = () => false, log = null, onEvent = null, background = null }) {
+/** A step that ran, or was rightly left alone: the one-step ask is done. */
+const RAN_OK = new Set(['done', 'skipped']);
+
+/**
+ * Single step first (the owner's rule): an ask the server routes as one command goes to the
+ * resolver (POST /voice/v2/resolve), never the planner. Only when the resolver can't place it, or
+ * its step fails, does the ask go to the planner, once, with what was tried. Resolves
+ * {done} | {escalate: attempts} | {stopped} | {ask} | {cannot} | null (not a single step: plan it).
+ */
+async function singleStep({ goal, app, nav, route, resolve, stopped, log, goalId }) {
+  if (!route || !resolve) return null;
+  const routed = await Promise.resolve(route({ say: goal, task: null })).catch(() => null);
+  if (routed?.route !== 'command') return null;
+  const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
+  if (!view?.given) return null;
+  const answer = await Promise.resolve(resolve({ say: goal, given: view.given })).catch(() => null);
+  const actions = Array.isArray(answer?.actions) ? answer.actions : [];
+  log?.({ intent: 'v2_resolve', by: answer?.by || null, actions: actions.length, ask: Boolean(answer?.ask), cannot: Boolean(answer?.cannot) });
+  if (answer?.ask) return { ask: answer.ask };
+  if (!actions.length) return { escalate: [] };
+  if (stopped()) return { stopped: true };
+  const ran = await Promise.resolve(nav('run_actions', { actions, goal_id: goalId })).catch(() => null);
+  if (ran?.stopped || stopped()) return { stopped: true };
+  if (ran?.ask) return { ask: ran.ask, confirm: true };
+  const results = ran?.results || [];
+  const tried = results.map((r) => {
+    const action = actions.find((x) => x.id === r.id);
+    return { action: action ? { kind: action.kind, target: action.target ?? null } : { kind: 'unknown' }, status: r.status, ...(r.error ? { error: r.error } : {}) };
+  });
+  if (ran && !ran.error && results.length === actions.length && results.every((r) => RAN_OK.has(r.status))) return { done: true, rounds: 0, single: true };
+  return { escalate: tried };
+}
+
+export async function runPlan({ goal, app = '', nav, plan, route = null, resolve = null, stopped = () => false, log = null, onEvent = null, background = null }) {
   const attempts = [];
   const goalId = `g${Date.now().toString(36)}`;
   void Promise.resolve(nav('store_write', { kind: 'goal', by: 'conversation', text: goal, goal_id: goalId })).catch(() => {});
+  // Background work keeps its own route (the lane and the screen gate): only a foreground ask is tried as one step.
+  const one = background?.background ? null : await singleStep({ goal, app, nav, route, resolve, stopped, log, goalId });
+  if (one && !one.escalate) return one;
+  if (one?.escalate) {
+    attempts.push(...one.escalate);
+    log?.({ intent: 'v2_escalate', tried: one.escalate.length });
+  }
   for (let round = 0; round < PLAN_ROUNDS; round += 1) {
     if (stopped()) return { stopped: true };
     const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);

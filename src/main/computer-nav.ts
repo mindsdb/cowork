@@ -32,6 +32,7 @@ import * as path from 'path';
 import { attentionEntry, createAttention } from './computer-attention';
 import { BACKGROUND_WORDS, connectorFirst, createScreenGate, takesScreen } from './voice-background';
 import { widgetCommand, type VoiceWidgetCanvas, type WidgetCard } from './voice-widgets';
+import type { DesktopRegistry } from './voice-desktops';
 import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type DemoStep } from './voice-teach';
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
@@ -173,6 +174,8 @@ export interface NavDeps {
   v2?: VoiceV2 | null;
   /** Cowork's floating widgets (voice-widgets.ts), with v2 on. */
   canvas?: VoiceWidgetCanvas | null;
+  /** Desktops Cowork made (voice-desktops.ts), with v2 on: the only ones it may remove. */
+  desktops?: DesktopRegistry | null;
   /** How long since the person last typed or moved the pointer (Electron's powerMonitor), for the background lane. */
   idleMs?: () => number;
   /** The OS (tests); process.platform by default. */
@@ -1093,6 +1096,37 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
   const NO_DESKTOPS = "I can only move between desktops on a Mac.";
+  /* ENG-5836 v1.12: a desktop made for a task, recorded as Cowork's; only such a desktop removed.
+     On a PC the new desktop has no id: it's removed only while it's the one shown (just made). */
+  let pcMade = false;
+  async function makeDesktop(group = ''): Promise<Record<string, unknown>> {
+    const computer = deps.computer();
+    if (!computer || !deps.desktops) return { error: "I can't make desktops here." };
+    const made = await moveDesktop(computer, { op: 'create' });
+    if (made.ok !== true) return { error: made.error === 'unsupported' ? 'This version of the helper cannot do that yet.' : "I couldn't make a new desktop." };
+    if (typeof made.space === 'number') deps.desktops.add(made.space, group || undefined);
+    else pcMade = true;
+    traceMain('desktop_create', { ok: true, via: made.via ?? null, ms: made.ms ?? null });
+    return { ok: true, space: made.space ?? null };
+  }
+  async function removeDesktop(space?: number, group = ''): Promise<Record<string, unknown>> {
+    const computer = deps.computer();
+    const reg = deps.desktops;
+    if (!computer || !reg) return { error: "I can't remove desktops here." };
+    if (onPc()) {
+      if (!pcMade) return { error: 'I only remove a desktop I made.' };
+      const gone = await moveDesktop(computer, { op: 'remove', current: true });
+      if (gone.ok === true) pcMade = false;
+      return gone.ok === true ? { ok: true } : { error: "I couldn't remove that desktop." };
+    }
+    const target = space ?? (group ? reg.forGroup(group)?.space : reg.list().at(-1)?.space);
+    // Never the person's own desktop: only one this registry holds.
+    if (typeof target !== 'number' || !reg.owns(target)) return { error: 'I only remove a desktop I made.' };
+    const gone = await moveDesktop(computer, { op: 'remove', space: target });
+    if (gone.ok === true || gone.error === 'no_such_desktop') reg.forget(target);
+    if (gone.ok === true) return { ok: true, space: target };
+    return { error: gone.error === 'shown' ? "That desktop is the one you're on: go to another first." : "I couldn't remove that desktop." };
+  }
   const currentDesktop = (read: HelperWindows | undefined) => read?.desktops?.list.find((d) => d.number === read.desktops?.current);
   // By the Space's id when the helper gives one: numbers move as macOS rearranges Spaces by recent use.
   const switchTo = (d: HelperDesktop) => ({ op: 'switch' as const, to: d.number, ...(typeof d.id === 'number' ? { space: d.id } : {}) });
@@ -1311,6 +1345,8 @@ export function createComputerNav(deps: NavDeps) {
     if (kind.startsWith('window.') && kind !== 'window.cycle') answer = await windowStep(app, '', { op: kind.slice(7), ...(action.args?.side ? { side: String(action.args.side) } : {}) });
     else if (kind === 'desktop.switch') answer = await desktop(typeof action.args?.n === 'number' ? { index: action.args.n } : { step: action.args?.step === -1 ? -1 : 1 });
     else if (kind === 'tab.switch') answer = await tabTo(app, String(action.args?.title ?? ''));
+    else if (kind === 'desktop.create') answer = await makeDesktop();
+    else if (kind === 'desktop.remove') answer = await removeDesktop();
     else if (kind === 'teach.repeat') {
       // What the person just showed, again for the next ones, on the window read now.
       const steps = (deps.store?.recent(1, ['demonstration']) ?? [])[0]?.steps as DemoStep[] | undefined;
@@ -1406,6 +1442,15 @@ export function createComputerNav(deps: NavDeps) {
       const mine = table && n !== null && /^element\.(set|type|clear)$/.test(action.kind)
         ? personFilled((deps.store?.recent(1, ['demonstration']) ?? [])[0]?.steps as DemoStep[] | undefined, [...table.items.values()].filter((i) => i.n === n).map((i) => ({ label: String(i.name ?? ''), value: i.secure ? '' : i.value })))
         : null;
+      // A window's own title-bar buttons (close, minimize, zoom, full screen) are never pressed by a plan:
+      // the zoom button makes a Mac window full screen in a Space of its own. The window.* kinds do it.
+      const pressed = table && n !== null && PRESS_KINDS.has(action.kind) ? table.items.get(n) : undefined;
+      if (pressed && isWindowButton(pressed)) {
+        results.push({ id: action.id, status: 'failed', error: 'refused: a window title-bar button; use window.maximize, window.minimize or window.close' });
+        deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status: 'failed' } });
+        traceMain('plan_window_button_refused', { kind: action.kind });
+        break;
+      }
       if (mine?.size) {
         results.push({ id: action.id, status: 'skipped', error: 'the person filled that one' });
         deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status: 'skipped' } });
@@ -1415,6 +1460,16 @@ export function createComputerNav(deps: NavDeps) {
       let answer: Record<string, unknown>;
       // A window action on one of Cowork's widgets: main moves its own windows, no helper.
       const widgetId = typeof action.target?.window_id === 'number' && deps.canvas?.ids().has(action.target.window_id) ? action.target.window_id : null;
+      if (action.kind === 'desktop.create' || action.kind === 'desktop.remove') {
+        const args = action.args ?? {};
+        const r = action.kind === 'desktop.create'
+          ? await makeDesktop(typeof args.group === 'string' ? args.group : '')
+          : await removeDesktop(typeof args.space_id === 'number' ? args.space_id : undefined);
+        results.push({ id: action.id, status: r.ok ? 'done' : 'failed', ...(r.ok ? {} : { error: String(r.error ?? 'refused') }) });
+        deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status: r.ok ? 'done' : 'failed' } });
+        if (!r.ok) break;
+        continue;
+      }
       if (widgetId !== null && deps.canvas && action.kind.startsWith('window.')) {
         const r = deps.canvas.act({ kind: action.kind, target: { window_id: widgetId }, ...(action.args ? { args: action.args } : {}) });
         results.push({ id: action.id, status: r.ok ? 'done' : 'failed', ...(r.ok ? {} : { error: r.error ?? 'refused' }) });
@@ -1603,7 +1658,7 @@ export function createComputerNav(deps: NavDeps) {
   // Windows key names (ctrl for cmd) for v2's keys on a PC.
   const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
-  return { store, canvas: deps.canvas ?? null, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { store, canvas: deps.canvas ?? null, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** What the call says after a fast step: what happened, in a few words. */
@@ -1612,11 +1667,18 @@ export function fastLine(kind: string, args: Record<string, unknown>, app: strin
   const lines: Record<string, string> = {
     'window.minimize': `Minimized ${it}.`, 'window.maximize': `Maximized ${it}.`, 'window.restore': `Brought ${it} back.`,
     'window.tile': `Moved ${it} to the ${String(args.side ?? '')}.`, 'desktop.switch': 'On that desktop.', 'tab.switch': `On the ${String(args.title ?? '')} tab.`,
-    'pointer.scroll': `Scrolled ${String(args.direction ?? '')}.`, 'teach.repeat': `Did the same for the next ${String(args.times ?? '')}.`, 'widgets.clear': 'Cleared the widgets.', 'clip.copy': 'Copied.', 'clip.paste': 'Pasted.', 'window.cycle': 'Next window.', 'app.hide': 'Hidden.',
+    'pointer.scroll': `Scrolled ${String(args.direction ?? '')}.`, 'teach.repeat': `Did the same for the next ${String(args.times ?? '')}.`, 'widgets.clear': 'Cleared the widgets.', 'desktop.create': 'A new desktop is ready.', 'desktop.remove': 'Removed the desktop I made.', 'clip.copy': 'Copied.', 'clip.paste': 'Pasted.', 'window.cycle': 'Next window.', 'app.hide': 'Hidden.',
   };
   return lines[kind] ?? 'Done.';
 }
 
+const PRESS_KINDS = new Set(['element.press', 'element.click', 'pointer.click', 'pointer.double_click']);
+/** A window's title-bar button: the helper's `window_button` role (v1.12), or an older helper's
+ * button named by its Accessibility description ("zoom button", "full screen button"...). */
+export function isWindowButton(item: { role?: unknown; name?: unknown }): boolean {
+  if (item.role === 'window_button') return true;
+  return item.role === 'button' && /^(?:close|minimi[sz]e|zoom|full ?screen|enter full ?screen|exit full ?screen) button$/i.test(String(item.name ?? '').trim());
+}
 const WINDOW_STEP_OPS = new Set(['move', 'resize', 'frame', 'tile', 'maximize', 'minimize', 'restore', 'close', 'raise']);
 
 /** How long a background goal waits for the person to be idle before it gives up (and says so). */
@@ -1714,6 +1776,8 @@ export function registerComputerNav(
         .map((a) => ({ id: a.id.slice(0, 40), lane: 'fg' as const, kind: a.kind.slice(0, 40), ...(a.args && typeof a.args === 'object' ? { args: a.args } : {}), ...(a.target && typeof a.target === 'object' ? { target: a.target } : {}) }));
       return nav.runActions(actions, typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '', { background: given.background === true, consented: given.consented === true });
     }
+    if (op === 'desktop_create') return nav.makeDesktop(typeof given.group === 'string' ? given.group.slice(0, 80) : '');
+    if (op === 'desktop_remove') return nav.removeDesktop(typeof given.space === 'number' ? given.space : undefined, typeof given.group === 'string' ? given.group.slice(0, 80) : '');
     if (op === 'widget_show') {
       const canvas = nav.canvas;
       const card = given.card && typeof given.card === 'object' ? given.card as Record<string, unknown> : null;

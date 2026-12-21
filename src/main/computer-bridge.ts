@@ -206,8 +206,8 @@ export interface ComputerOps {
   stop(): Promise<Record<string, unknown>>;
   /** What the person can see (contract v1.4): the frontmost app, Cowork included, and the windows on screen. Voice only, never over HTTP. */
   windows(): Promise<Record<string, unknown>>;
-  /** To another desktop ({op: "switch", to}) or one window wherever it is ({op: "window", id, title}): contract v1.8, a Mac's helper only. Voice only. */
-  desktop(input: { op: 'switch'; to?: number; space?: number } | { op: 'window'; id: number; title: string }): Promise<Record<string, unknown>>;
+  /** To another desktop ({op: "switch", to}) or one window wherever it is ({op: "window", id, title}): contract v1.8, a Mac's helper only. v1.12: a desktop made ({op: "create"}) or one Cowork made removed ({op: "remove", space}). Voice only. */
+  desktop(input: { op: 'switch'; to?: number; space?: number } | { op: 'window'; id: number; title: string } | { op: 'create' } | { op: 'remove'; space?: number; current?: boolean }): Promise<Record<string, unknown>>;
   /** Where the person's attention is (contract v1.9): front window, focused element and selection, the element under the pointer, the clipboard's change count. A Mac's helper only. Voice only. */
   attention(): Promise<Record<string, unknown>>;
   /** A window moved, sized, tiled, minimized, restored, closed or raised by its number (contract v1.10). A Mac's helper only. Voice only. */

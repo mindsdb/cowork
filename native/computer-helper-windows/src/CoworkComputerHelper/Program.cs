@@ -192,6 +192,10 @@ sealed class Helper
             case "menu":
                 actQueue.Async(() => Guard(id, () => WindowSteps.Menu(p, ownerPids)));
                 break;
+            case "desktop":
+                // Contract v1.12: a desktop made for a task (create), and only that one removed while shown.
+                actQueue.Async(() => Guard(id, () => DesktopSteps.Run(p, poster)));
+                break;
             default:
                 Out.Fail(id, "bad_command", $"unknown method {method}");
                 break;

@@ -27,4 +27,10 @@ describe('fastCommand', () => {
     expect(fastCommand('same for the next 3 rows')).toEqual({ kind: 'teach.repeat', args: { times: 3 } });
     expect(fastCommand('same for the next ones')).toBeNull();
   });
+  it('reads a new desktop, and removing the desktop Cowork made (v1.12)', () => {
+    expect(fastCommand('make a new desktop')).toEqual({ kind: 'desktop.create', args: {} });
+    expect(fastCommand('Create a new desktop for this.')).toEqual({ kind: 'desktop.create', args: {} });
+    expect(fastCommand('remove the desktop you made')).toEqual({ kind: 'desktop.remove', args: {} });
+    expect(fastCommand('remove this desktop')).toBeNull();
+  });
 });

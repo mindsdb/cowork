@@ -38,7 +38,7 @@ export interface WorldSnapshot {
   pointer: { x: number; y: number } | null;
   space: number | null;
   clipboard_count: number | null;
-  desktops: { id: number; number: number; display: number; index: number; full_screen: boolean }[];
+  desktops: { id: number; number: number; display: number; index: number; full_screen: boolean; cowork_desktop?: boolean }[];
   current_desktop: number | null;
   windows: WorldWindow[];
   /** The front window's element table, from its last deep read. */
@@ -54,6 +54,8 @@ export interface WorldDeps {
   clearTimer: (handle: unknown) => void;
   /** Cowork's floating widget windows, by window id (the canvas registers them). */
   widgets?: () => ReadonlySet<number>;
+  /** Desktops Cowork made (voice-desktops.ts): `cowork_desktop` in the world. */
+  coworkDesktops?: () => ReadonlySet<number>;
   tickMs?: number;
 }
 
@@ -128,7 +130,7 @@ export function createWorld(deps: WorldDeps) {
     commit({
       ...snap, read_at: { ...snap.read_at, windows: deps.now() },
       windows: worldWindows(w, deps.widgets?.() ?? new Set()),
-      desktops: list.map((d) => ({ id: num(d.id), number: num(d.number), display: num(d.display), index: num(d.index), full_screen: d.full_screen === true })),
+      desktops: list.map((d) => ({ id: num(d.id), number: num(d.number), display: num(d.display), index: num(d.index), full_screen: d.full_screen === true, ...(deps.coworkDesktops?.().has(num(d.id)) ? { cowork_desktop: true } : {}) })),
       current_desktop: typeof desktops?.current === 'number' ? desktops.current : null,
     });
   }

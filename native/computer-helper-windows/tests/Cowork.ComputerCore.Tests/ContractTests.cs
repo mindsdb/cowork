@@ -193,6 +193,14 @@ public class RoleMapTests
         Assert.Equal("unknown", RoleMap.Role(49999));
     }
 
+    [Fact]
+    public void TitleBarButtonsAreWindowButtons()
+    {
+        Assert.Equal("window_button", RoleMap.ShownRole("button", true));
+        Assert.Equal("button", RoleMap.ShownRole("button", false));
+        Assert.Equal("statictext", RoleMap.ShownRole("statictext", true));
+    }
+
     [Theory]
     [InlineData(RoleMap.Button, "button")]
     [InlineData(RoleMap.SplitButton, "menubutton")]

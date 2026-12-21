@@ -25,4 +25,16 @@ public enum FrontTruth {
         }
         return out
     }
+
+    /// Of several running copies of one app (`open -n`), the one an app name means: the front one,
+    /// then one with a window on this Space, then the one whose window is highest in the window
+    /// list (the most recently used), then the first. ENG-5836: by name alone a step reached
+    /// another copy and brought its hidden windows back.
+    public static func instance(_ candidates: [Int32], front: Int32?, onScreen: [Int32], windowOrder: [Int32]) -> Int32? {
+        guard candidates.count > 1 else { return candidates.first }
+        if let front, candidates.contains(front) { return front }
+        if let here = onScreen.first(where: candidates.contains) { return here }
+        if let recent = windowOrder.first(where: candidates.contains) { return recent }
+        return candidates.first
+    }
 }

@@ -146,10 +146,14 @@ final class Executor {
             }
             return Apps.frontmost?.processIdentifier == pid ? .front : nil
         }
-        app.unhide()
-        app.activate(options: [.activateAllWindows])
+        // Only the app's front window comes up: never all of its windows. ENG-5836: a reopen made an
+        // app bring back a minimised window of the person's, so it is sent only to an app with no window.
+        if app.isHidden { app.unhide() }
+        app.activate(options: [])
         var got = waitFront(until: min(deadline, Date().addingTimeInterval(0.4)))
-        if got == nil, let url = app.bundleURL {
+        if got == nil, Apps.windowCount(pid) != 0 {
+            got = waitFront(until: deadline)
+        } else if got == nil, let url = app.bundleURL {
             let cfg = NSWorkspace.OpenConfiguration()
             cfg.activates = true
             NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, _ in }
