@@ -29,7 +29,7 @@ async function play(c: Fixture) {
 
 describe('the server\'s turn replies (draft.7), through the client', () => {
   it('the catalog is draft.7 and defines the turn reply and the heads-up fields', () => {
-    expect(catalog['x-version']).toBe('2.0.0-draft.7');
+    expect(catalog['x-version']).toBe('2.0.0-draft.8');
     expect(catalog.$defs.turn_reply).toBeTruthy();
     expect(catalog.$defs.heads_up).toBeTruthy();
     expect(CASES.map((c) => c.name)).toEqual(['rule_command', 'command_one_call', 'goal_slow', 'group_drop', 'stop', 'plan_consult']);

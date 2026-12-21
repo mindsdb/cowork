@@ -13,6 +13,17 @@ import { MAX_STEPS } from './computerNav';
  * (one action a call, cowork-server a02855115), so the cap is v1's own step cap. */
 export const PLAN_ROUNDS = MAX_STEPS;
 
+/** The kinds of store event the server takes as context, and how many. */
+const ITEM_KINDS = new Set(['utterance', 'goal']);
+const MAX_ITEMS = 20;
+/** The call's recent store events, as the server reads `items` (kind, text, goal_id): never throws. */
+async function recentItems(nav) {
+  const got = await Promise.resolve(nav('store_recent', { n: 50 })).catch(() => null);
+  const events = Array.isArray(got?.events) ? got.events : [];
+  return events.filter((e) => ITEM_KINDS.has(e?.kind) && typeof e.text === 'string')
+    .slice(-MAX_ITEMS).map((e) => ({ kind: e.kind, text: e.text.slice(0, 400), ...(e.goal_id ? { goal_id: String(e.goal_id) } : {}) }));
+}
+
 /** The planner's reason for handing over, when it gives one (`escalate: {reason}`). */
 const escalateReason = (e) => (e && typeof e === 'object' && typeof e.reason === 'string' ? e.reason.slice(0, 200) : '');
 
@@ -33,7 +44,7 @@ export function turnPlan(reply) {
   return { route: r.route || null, slow: r.slow === true, slow_kind: r.slow === true ? r.slow_kind || 'plan' : null, expected_ms: typeof r.expected_ms === 'number' ? r.expected_ms : null, group: r.group || null, actions, ask: r.route === 'command' ? r.ask || null : null };
 }
 
-async function singleStep({ goal, app, nav, route, resolve, turn, stopped, log, goalId, onEvent }) {
+async function singleStep({ goal, app, nav, route, resolve, turn, stopped, log, goalId, onEvent, items = [] }) {
   if (!turn && (!route || !resolve)) return null;
   let actions = [];
   let answer;
@@ -56,7 +67,7 @@ async function singleStep({ goal, app, nav, route, resolve, turn, stopped, log, 
     if (routed?.route !== 'command') return null;
     const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
     if (!view?.given) return null;
-    answer = await Promise.resolve(resolve({ say: goal, given: view.given })).catch(() => null);
+    answer = await Promise.resolve(resolve({ say: goal, given: view.given, ...(items.length ? { items } : {}) })).catch(() => null);
     actions = Array.isArray(answer?.actions) ? answer.actions : [];
   }
   log?.({ intent: 'v2_resolve', by: answer?.by || null, actions: actions.length, ask: Boolean(answer?.ask), cannot: Boolean(answer?.cannot) });
@@ -77,10 +88,12 @@ async function singleStep({ goal, app, nav, route, resolve, turn, stopped, log, 
 
 export async function runPlan({ goal, app = '', nav, plan, route = null, resolve = null, turn = null, group = null, stopped = () => false, log = null, onEvent = null, background = null }) {
   const attempts = [];
+  // The call's recent store events (what was said, the goals): context for text the server writes (draft.8 compose).
+  const items = await recentItems(nav);
   const goalId = `g${Date.now().toString(36)}`;
   void Promise.resolve(nav('store_write', { kind: 'goal', by: 'conversation', text: goal, goal_id: goalId })).catch(() => {});
   // Background work keeps its own route (the lane and the screen gate): only a foreground ask is tried as one step.
-  const one = background?.background ? null : await singleStep({ goal, app, nav, route, resolve, turn, stopped, log, goalId, onEvent });
+  const one = background?.background ? null : await singleStep({ goal, app, nav, route, resolve, turn, stopped, log, goalId, onEvent, items });
   if (one && !one.escalate) return one;
   if (one?.escalate) {
     attempts.push(...one.escalate);
@@ -99,7 +112,7 @@ export async function runPlan({ goal, app = '', nav, plan, route = null, resolve
     // same goal (v1's step path), slow only when the server's reply says so (a replan, a consult).
     if (round === 0 && one?.escalate) onEvent?.({ type: 'slow', goal_id: goalId, kind: 'replan' });
     // The group's id and epoch: the server adopts a late replan only for the same group at the same epoch.
-    const answer = await Promise.resolve(plan({ say: goal, given: { ...view.given, attempts: attempts.slice(-12), ...(group ? { group } : {}) } })).catch(() => null);
+    const answer = await Promise.resolve(plan({ say: goal, given: { ...view.given, attempts: attempts.slice(-12), ...(group ? { group } : {}) }, ...(items.length ? { items } : {}) })).catch(() => null);
     if (answer?.slow) onEvent?.({ type: 'slow', goal_id: goalId, kind: answer.slow_kind || 'plan', ms: answer.expected_ms ?? null });
     log?.({ intent: 'v2_plan', round, by: answer?.by || null, actions: answer?.actions?.length || 0, ask: Boolean(answer?.ask), cannot: Boolean(answer?.cannot), escalate: Boolean(answer?.escalate) });
     // The planner handed over, in any round: v1's task takes the goal from here, starting on its stuck

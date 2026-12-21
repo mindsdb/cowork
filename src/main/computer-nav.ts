@@ -1402,7 +1402,8 @@ export function createComputerNav(deps: NavDeps) {
         focus_history: deps.focus?.all() ?? [],
         // Teach: what the person showed (named anchors, the last demonstration), from the store.
         anchors: (deps.store?.recent(10, ['anchor']) ?? []).map((e) => e.anchor),
-        demonstration: (deps.store?.recent(1, ['demonstration']) ?? []).map((e) => e.steps)[0] ?? null,
+        // The server reads a demonstration as {events: [...]} (cowork-server 2eda2ffff).
+        demonstration: (deps.store?.recent(1, ['demonstration']) ?? []).map((e) => (Array.isArray(e.steps) ? { events: e.steps } : null))[0] ?? null,
       },
     };
   }

@@ -36,6 +36,16 @@ describe('runPlan', () => {
     // A later round's failure goes up v1's ladder too, with what was tried.
     expect(await runPlan({ goal: 'x', nav: navWith(), plan })).toMatchObject({ fallback: true, escalated: { reason: 'the planner failed: no_model' } });
   });
+  it("sends the call's recent words and goals as items on plan and resolve (draft.8 compose context)", async () => {
+    const events = [{ kind: 'utterance', text: 'type a message asking if the build passed' }, { kind: 'action', text: 'x' }, { kind: 'goal', text: 'ask in Terminal', goal_id: 'g1' }];
+    const nav = vi.fn(async (op) => (op === 'store_recent' ? { events } : op === 'plan_given' ? view : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : {}));
+    const plan = vi.fn().mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.type', args: { text: 'did the build pass?' } }] }).mockResolvedValueOnce({ actions: [] });
+    const resolve = vi.fn(async () => ({ actions: [] }));
+    await runPlan({ goal: 'ask it', nav, plan, route: async () => ({ route: 'command' }), resolve });
+    const items = [{ kind: 'utterance', text: 'type a message asking if the build passed' }, { kind: 'goal', text: 'ask in Terminal', goal_id: 'g1' }];
+    expect(resolve.mock.calls[0][0].items).toEqual(items);
+    expect(plan.mock.calls[0][0].items).toEqual(items);
+  });
   it('hands an escalate in any round to v1 with what was tried, never a bare failure', async () => {
     const plan = vi.fn()
       .mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: 4 } }] })

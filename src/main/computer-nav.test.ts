@@ -1161,7 +1161,8 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     store.write({ kind: 'demonstration', by: 'executor', steps: [{ t: 0, kind: 'click', element: { role: 'textfield', label: 'Name' } }] });
     const items = [{ n: 1, role: 'textfield', name: 'Name', value: 'Dana', x: 1, y: 1 }, { n: 2, role: 'textfield', name: 'Company', value: '', x: 1, y: 2 }];
     ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal', items } } as never);
-    await nav.planGiven('Terminal');
+    // The server reads the demonstration as {events}.
+    expect(((await nav.planGiven('Terminal')) as { given: { demonstration: unknown } }).given.demonstration).toEqual({ events: [{ t: 0, kind: 'click', element: { role: 'textfield', label: 'Name' } }] });
     const filled = await nav.runActions([
       { id: 'c1', lane: 'fg', kind: 'element.set', target: { element_id: 1 }, args: { text: 'X' } },
       { id: 'c2', lane: 'fg', kind: 'element.focus', target: { label: 'company' } },
