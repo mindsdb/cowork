@@ -473,6 +473,17 @@ describe('registerComputerNav', () => {
     expect(await call(mainFrame, 'store_recent', { n: 1 })).toMatchObject({ events: [{ kind: 'result' }] });
   });
 
+  it('shows a floating widget from a card (Phase 7), checked, and nothing without the canvas', async () => {
+    const { call, mainFrame, nav } = setup();
+    const card = { card_id: 'c1', goal_id: 'g1', kind: 'summary', title: 'Summary', width: 9999, artifact: { path: '/w/s.html', mtime: 2, evil: 1 } };
+    expect(await call(mainFrame, 'widget_show', { card })).toEqual({ ok: false });
+    const show = vi.fn(() => 7);
+    Object.assign(nav, { canvas: { show } });
+    expect(await call(mainFrame, 'widget_show', { card: { title: 'x', artifact: {} } })).toEqual({ ok: false });
+    expect(await call(mainFrame, 'widget_show', { card })).toEqual({ ok: true, id: 7 });
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ card_id: 'c1', kind: 'summary', width: 1600, height: 360, artifact: { path: '/w/s.html', mtime: 2 } }));
+  });
+
   it('hands a dev text row to the text log', async () => {
     const { call, mainFrame, nav } = setup();
     await call(mainFrame, 'voice_text', { row: { event: 'heard', text: 'hi' } });
@@ -1142,6 +1153,28 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     await pc.nav.planGiven('Terminal');
     await pc.nav.runActions([{ id: 'b1', lane: 'fg', kind: 'key.shortcut', args: { name: 'select_all' } }]);
     expect(pc.ops.act).toHaveBeenCalledWith(expect.objectContaining({ commands: [{ op: 'press', keys: ['ctrl', 'a'] }] }));
+  });
+
+  it("Phase 7: voice reaches Cowork's floating widgets: rearranging, clearing, and window actions by their number", async () => {
+    const { fakeCanvas } = await import('../../tests/voice-computer/lib/widgets-spec');
+    const { canvas, made } = fakeCanvas();
+    const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { nav, ops } = setup(1, { v2, canvas });
+    const art = (title: string) => ({ goal_id: 'g1', title, width: 480, height: 320, t: 1, artifact: { path: `/w/${title}.html` } });
+    const a = canvas.show({ ...art('Summary'), card_id: 'c1', kind: 'summary' })!;
+    const b = canvas.show({ ...art('People'), card_id: 'c2', kind: 'diagram' })!;
+    expect(await nav.fastStep('put them side by side')).toMatchObject({ handled: true, ok: true, kind: 'window.tile' });
+    expect(made[0].bounds.x).toBeLessThan(made[1].bounds.x);
+    expect(await nav.fastStep('make the diagram bigger')).toMatchObject({ handled: true, ok: true });
+    const out = await nav.runActions([{ id: 'w1', lane: 'fg', kind: 'window.close', target: { window_id: a } }], 'g1');
+    expect(out).toEqual({ results: [{ id: 'w1', status: 'done' }] });
+    expect(made[0].destroyed).toBe(true);
+    expect(ops.act).not.toHaveBeenCalled();
+    expect(v2.act).not.toHaveBeenCalled();
+    expect(await nav.fastStep('clear the widgets')).toEqual({ handled: true, ok: true, kind: 'widgets.clear', line: 'Cleared the widgets. They stay in the feed.' });
+    expect(canvas.ids().has(b)).toBe(false);
+    // No widgets: the words go on to the usual fast path.
+    expect(await nav.fastStep('clear the widgets')).toEqual({ handled: false });
   });
 
   it('on a PC (no desktops), a window step finds the window by the handle `windows` lists (v1.10)', async () => {

@@ -228,6 +228,7 @@ import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/v
 import { useSharingOrgName } from './hooks/useOrgSharing';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
+import { widgetCardFor } from './lib/voice/widgetCards';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
 import { createComputerTasks, itemLines } from './lib/voice/computerTasks';
@@ -5760,6 +5761,9 @@ function AppCore() {
      ended themselves stays ended. */
   const reportCallWork = (work, { content = '', error = '' }) => {
     const title = tasksRef.current.find((t) => t.id === work.taskId)?.title;
+    // ENG-5836 Phase 7: a widget the work made floats on the desktop (main shows it only with v2 on).
+    const widgetCard = !error ? widgetCardFor(tasksRef.current.find((t) => t.id === work.taskId), work) : null;
+    if (widgetCard) void Promise.resolve(host.computerNav?.('widget_show', { card: widgetCard })).catch(() => {});
     const where = title ? ` in "${title}"` : '';
     const news = error === TURN_STOPPED
       ? `${agentLabel}'s work on "${work.request}"${where} was stopped before it finished.`

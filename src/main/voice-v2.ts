@@ -32,6 +32,8 @@ export interface VoiceV2Deps {
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   trace?: (event: string, fields: Record<string, unknown>) => void;
+  /** Cowork's floating widgets' window numbers (voice-widgets.ts): `cowork_widget` in the world. */
+  widgets?: () => ReadonlySet<number>;
 }
 
 type Cmd = Record<string, unknown>;
@@ -62,7 +64,7 @@ export function createVoiceV2(deps: VoiceV2Deps) {
 
   function ensure(ops: VoiceV2Ops): { world: VoiceWorld; runtime: VoiceRuntime } {
     if (world && runtime) return { world, runtime };
-    const w = createWorld({ attention: () => ops.attention(), windows: () => ops.windows(), now: deps.now, setTimer, clearTimer });
+    const w = createWorld({ attention: () => ops.attention(), windows: () => ops.windows(), now: deps.now, setTimer, clearTimer, ...(deps.widgets ? { widgets: deps.widgets } : {}) });
     const r = createRuntime({
       now: deps.now,
       setTimer,

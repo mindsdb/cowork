@@ -24,6 +24,7 @@ import { createAskBeforeStore } from './computer-ask-before';
 import { callLogPath, createComputerNav, createFocusHistory, registerComputerNav } from './computer-nav';
 import { createVoiceV2, voiceV2Enabled } from './voice-v2';
 import { createVoiceStore } from './voice-store';
+import { createWidgetCanvas, type WidgetCard } from './voice-widgets';
 import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -134,7 +135,7 @@ import { helperBinaryPath } from './computer-helper';
 import { computerOsOf, computerPlatform, type ComputerPlatform, type ExecFile } from './computer-platform';
 import { ComputerTray, TRAY_PX, type TrayIcon } from './computer-tray';
 import { ComputerWidgetWindow } from './computer-widget-window';
-import { COMPUTER_WIDGET_PAGE, computerControlArgument } from './main-window-preferences';
+import { ARTIFACT_WIDGET_PAGE, COMPUTER_WIDGET_PAGE, computerControlArgument } from './main-window-preferences';
 // An unpackaged run on macOS: Settings says how to build a missing helper.
 /* An unpackaged run on an OS with a helper: Settings says how to build a missing one. */
 const DEV_HELPER_OS = computerOsOf(process.platform) !== null && !app.isPackaged;
@@ -322,6 +323,20 @@ const computerControl: ComputerHost = new ComputerHost({
 
 /* The widget's page sits beside the main window's index.html. An OTA cache
    from before the widget has none, so the app-bundled one loads then. */
+/* A floating widget's page (ENG-5836 Phase 7), with its card in the query. */
+function loadArtifactWidget(win: BrowserWindow, card: WidgetCard): void {
+  const query = `card=${encodeURIComponent(JSON.stringify({ title: card.title, artifact: card.artifact }))}`;
+  const source = mainRendererSource;
+  if (source.kind === 'dev-server') {
+    void win.loadURL(`${new URL(ARTIFACT_WIDGET_PAGE, `${source.url}/`).href}?${query}`);
+    return;
+  }
+  const renderer = source.kind === 'bundled' ? resolveBundledRendererLoad() : resolveRendererLoad();
+  let page = path.join(path.dirname(renderer.path), ARTIFACT_WIDGET_PAGE);
+  if (!fs.existsSync(page)) page = path.join(path.dirname(resolveBundledRendererLoad().path), ARTIFACT_WIDGET_PAGE);
+  void win.loadURL(`${pathToFileURL(page).href}?${query}`);
+}
+
 function loadComputerWidget(win: BrowserWindow): void {
   const source = mainRendererSource;
   if (source.kind === 'dev-server') {
@@ -2031,7 +2046,18 @@ function setupIPC() {
   });
   registerComputerActions(ipcMain, () => mainWindow, computerActionDeps);
   // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
+  // ENG-5836 Phase 7: the call's floating widgets, with v2 on.
+  const widgetCanvas = voiceV2Enabled(process.env) ? createWidgetCanvas({
+    create: (options) => new BrowserWindow(options),
+    webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
+    load: (win, card) => loadArtifactWidget(win, card),
+    workArea: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
+    now: () => Date.now(),
+    // Keys or the pointer in the last second: the person is at it, so no widget takes focus.
+    typing: () => powerMonitor.getSystemIdleTime() < 1,
+  }) : null;
   const computerNav = createComputerNav({
+    canvas: widgetCanvas,
     supported: () => computerControl.supported(),
     // The helper's observe and act, in process (computer-bridge.ts), while Computer control is on.
     computer: () => computerControl.voiceAccess(),
@@ -2123,6 +2149,7 @@ function setupIPC() {
     v2: voiceV2Enabled(process.env) ? createVoiceV2({
       ops: () => { const access = computerControl.voiceAccess(); return access ? { attention: () => access.ops.attention(), windows: () => access.ops.windows(), act: (input: unknown) => access.ops.act(input) } : null; },
       now: () => Date.now(),
+      ...(widgetCanvas ? { widgets: () => widgetCanvas.ids() } : {}),
     }) : null,
     account: () => {
       const active = readActiveAccount(coworkHome());

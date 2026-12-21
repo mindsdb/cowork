@@ -31,6 +31,7 @@
 import * as path from 'path';
 import { attentionEntry, createAttention } from './computer-attention';
 import { BACKGROUND_WORDS, connectorFirst, createScreenGate, takesScreen } from './voice-background';
+import { widgetCommand, type VoiceWidgetCanvas, type WidgetCard } from './voice-widgets';
 import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type DemoStep } from './voice-teach';
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
@@ -170,6 +171,8 @@ export interface NavDeps {
   focus?: FocusHistory | null;
   /** Voice computer control v2 (voice-v2.ts), when its flag is on: runs the steps. */
   v2?: VoiceV2 | null;
+  /** Cowork's floating widgets (voice-widgets.ts), with v2 on. */
+  canvas?: VoiceWidgetCanvas | null;
   /** How long since the person last typed or moved the pointer (Electron's powerMonitor), for the background lane. */
   idleMs?: () => number;
   /** The OS (tests); process.platform by default. */
@@ -1289,6 +1292,14 @@ export function createComputerNav(deps: NavDeps) {
      {handled: true, ok, line} or {handled: true, error}. */
   async function fastStep(text: string): Promise<Record<string, unknown>> {
     if (!deps.v2 || !deps.supported()) return { handled: false };
+    // Phase 7: "put them side by side", "make the diagram bigger", "clear the widgets": Cowork's own windows.
+    const canvas = deps.canvas;
+    const onWidgets = canvas?.hasWidgets() ? widgetCommand(text, canvas.list()) : null;
+    if (canvas && onWidgets) {
+      if ('clear' in onWidgets) { canvas.clear(); return { handled: true, ok: true, kind: 'widgets.clear', line: 'Cleared the widgets. They stay in the feed.' }; }
+      const refused = onWidgets.map((a) => canvas.act(a)).find((r) => !r.ok);
+      return refused ? { handled: true, error: refused.error === 'the person is typing' ? "Not while you're typing." : "I couldn't do that to the widget." } : { handled: true, ok: true, kind: onWidgets[0].kind, line: 'Done.' };
+    }
     const action = fastCommand(text);
     if (!action) return { handled: false };
     const computer = deps.computer();
@@ -1399,6 +1410,15 @@ export function createComputerNav(deps: NavDeps) {
       }
       const commands = helperCommands(action, { n, win: onPc() });
       let answer: Record<string, unknown>;
+      // A window action on one of Cowork's widgets: main moves its own windows, no helper.
+      const widgetId = typeof action.target?.window_id === 'number' && deps.canvas?.ids().has(action.target.window_id) ? action.target.window_id : null;
+      if (widgetId !== null && deps.canvas && action.kind.startsWith('window.')) {
+        const r = deps.canvas.act({ kind: action.kind, target: { window_id: widgetId }, ...(action.args ? { args: action.args } : {}) });
+        results.push({ id: action.id, status: r.ok ? 'done' : 'failed', ...(r.ok ? {} : { error: r.error ?? 'refused' }) });
+        deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status: r.ok ? 'done' : 'failed' } });
+        if (!r.ok) break;
+        continue;
+      }
       if (commands) {
         const table = last;
         answer = table ? await actBody({ table_id: table.table_id, ...(table.source === 'app' ? { frame_seq: table.frame_seq } : {}), commands }) : { error: 'The window changed before I could act.' };
@@ -1580,7 +1600,7 @@ export function createComputerNav(deps: NavDeps) {
   // Windows key names (ctrl for cmd) for v2's keys on a PC.
   const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
-  return { store, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { store, canvas: deps.canvas ?? null, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** What the call says after a fast step: what happened, in a few words. */
@@ -1589,7 +1609,7 @@ export function fastLine(kind: string, args: Record<string, unknown>, app: strin
   const lines: Record<string, string> = {
     'window.minimize': `Minimized ${it}.`, 'window.maximize': `Maximized ${it}.`, 'window.restore': `Brought ${it} back.`,
     'window.tile': `Moved ${it} to the ${String(args.side ?? '')}.`, 'desktop.switch': 'On that desktop.', 'tab.switch': `On the ${String(args.title ?? '')} tab.`,
-    'pointer.scroll': `Scrolled ${String(args.direction ?? '')}.`, 'teach.repeat': `Did the same for the next ${String(args.times ?? '')}.`, 'clip.copy': 'Copied.', 'clip.paste': 'Pasted.', 'window.cycle': 'Next window.', 'app.hide': 'Hidden.',
+    'pointer.scroll': `Scrolled ${String(args.direction ?? '')}.`, 'teach.repeat': `Did the same for the next ${String(args.times ?? '')}.`, 'widgets.clear': 'Cleared the widgets.', 'clip.copy': 'Copied.', 'clip.paste': 'Pasted.', 'window.cycle': 'Next window.', 'app.hide': 'Hidden.',
   };
   return lines[kind] ?? 'Done.';
 }
@@ -1690,6 +1710,22 @@ export function registerComputerNav(
       const actions = (Array.isArray(given.actions) ? given.actions : []).filter((a): a is RuntimeAction => !!a && typeof a === 'object' && typeof (a as { kind?: unknown }).kind === 'string' && typeof (a as { id?: unknown }).id === 'string')
         .map((a) => ({ id: a.id.slice(0, 40), lane: 'fg' as const, kind: a.kind.slice(0, 40), ...(a.args && typeof a.args === 'object' ? { args: a.args } : {}), ...(a.target && typeof a.target === 'object' ? { target: a.target } : {}) }));
       return nav.runActions(actions, typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '', { background: given.background === true, consented: given.consented === true });
+    }
+    if (op === 'widget_show') {
+      const canvas = nav.canvas;
+      const card = given.card && typeof given.card === 'object' ? given.card as Record<string, unknown> : null;
+      const artifact = card?.artifact && typeof card.artifact === 'object' ? card.artifact as Record<string, unknown> : null;
+      if (!canvas || !card || typeof artifact?.path !== 'string' || !artifact.path) return { ok: false };
+      const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d);
+      const shown: WidgetCard = {
+        card_id: String(card.card_id ?? '').slice(0, 120) || `card-${Date.now()}`, goal_id: String(card.goal_id ?? '').slice(0, 80),
+        ...(typeof card.project === 'string' ? { project: card.project.slice(0, 120) } : {}), kind: String(card.kind ?? 'widget').slice(0, 40),
+        title: String(card.title ?? '').slice(0, 200), width: num(card.width, 240, 1600, 480), height: num(card.height, 160, 1200, 360), t: Date.now(),
+        artifact: { path: artifact.path.slice(0, 2000), ...(typeof artifact.mtime === 'number' ? { mtime: artifact.mtime } : {}), ...(typeof artifact.draftUrl === 'string' ? { draftUrl: artifact.draftUrl.slice(0, 2000) } : {}) },
+      };
+      const id = canvas.show(shown);
+      nav.store?.write({ kind: 'widget', by: 'canvas', goal_id: shown.goal_id, widget: { id, card_id: shown.card_id, kind: shown.kind, title: shown.title } });
+      return { ok: id !== null, id };
     }
     if (op === 'background_route') return nav.backgroundRoute(typeof given.goal === 'string' ? given.goal.slice(0, 2000) : '');
     if (op === 'store_write') {

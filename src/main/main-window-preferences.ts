@@ -8,6 +8,8 @@ import type { WebPreferences } from 'electron';
  */
 /** The "Talk to your Mac" / "Talk to your PC" widget's page, beside index.html in every renderer build. */
 export const COMPUTER_WIDGET_PAGE = 'computer-widget.html';
+/** A floating widget from the voice call (ENG-5836 Phase 7): artifact-widget.html, beside the app's page. */
+export const ARTIFACT_WIDGET_PAGE = 'artifact-widget.html';
 
 /** The arguments that tell the preload this shell can control the computer
     (computer-host.ts): an OS with a helper, and the helper binary. An
