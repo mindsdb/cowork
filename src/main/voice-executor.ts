@@ -62,7 +62,7 @@ export function actionFits(action: RuntimeAction, planned: WorldSnapshot | null,
 
 const KEY_NAMES: Record<string, string[]> = {
   copy: ['cmd', 'c'], paste: ['cmd', 'v'], cut: ['cmd', 'x'], select_all: ['cmd', 'a'], undo: ['cmd', 'z'], save: ['cmd', 's'],
-  new_tab: ['cmd', 't'], close_tab: ['cmd', 'w'], find: ['cmd', 'f'], back: ['cmd', '['], forward: ['cmd', ']'], escape: ['escape'], reload: ['cmd', 'r'], reopen_tab: ['cmd', 'shift', 't'],
+  new_tab: ['cmd', 't'], close_tab: ['cmd', 'w'], find: ['cmd', 'f'], back: ['cmd', '['], forward: ['cmd', ']'], escape: ['escape'], reload: ['cmd', 'r'], reopen_tab: ['cmd', 'shift', 't'], address_bar: ['cmd', 'l'],
 };
 const KEYS_WIN: Record<string, string> = { cmd: 'ctrl' };
 // Where a PC's key isn't the Mac's with ctrl for cmd: a browser's back and forward.
