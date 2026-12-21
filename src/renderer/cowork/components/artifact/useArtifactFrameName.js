@@ -15,15 +15,21 @@ import { host } from '../../../platform/host';
  * own frames, so reusing it is safe.
  *
  * The name is undefined where there is nothing to register: the web, an
- * older shell, no URL, or a URL the shell grants nothing.
+ * older shell, no URL, a URL off the local server, or one the shell grants
+ * nothing.
  */
 
 const names = new Map();
+
+/* Only the local server's routes can be granted, and the renderer reaches
+   it at 127.0.0.1, or at localhost through Vite in dev. */
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
 
 function registrationUrl(url) {
   if (!url) return '';
   try {
     const parsed = new URL(url);
+    if (!LOCAL_HOSTS.has(parsed.hostname)) return '';
     parsed.search = '';
     parsed.hash = '';
     return parsed.href;
@@ -38,13 +44,10 @@ function cached(url) {
   let entry = names.get(key);
   if (!entry) {
     entry = { done: false, name: undefined, promise: null };
-    entry.promise = host.registerArtifactFrame(key).then(
-      (name) => name || undefined,
-      () => undefined,
-    ).then((name) => {
+    entry.promise = host.registerArtifactFrame(key).catch(() => null).then((name) => {
       entry.done = true;
-      entry.name = name;
-      return name;
+      entry.name = name || undefined;
+      return entry.name;
     });
     names.set(key, entry);
   }

@@ -23,10 +23,9 @@ import type { FrameAccess, ServerFrameAccess } from './server-frame-access';
  * preview frame makes within its own routes (server-frame-access.ts). Every
  * other request from a frame to the local server is cancelled, and a request
  * with no frame and no WebContents goes without the bearer. The proof goes
- * only on a fetch or
- * XMLHttpRequest (Electron's `xhr` resource type) from the main window's own
- * top-level frame, and the listener removes any proof header every other
- * request to the local server carries. A frame inside the window, an image, a
+ * only on a fetch or XMLHttpRequest (Electron's `xhr` resource type) from the
+ * main window's own top-level frame, and the listener removes any proof
+ * header every other request to the local server carries. A frame inside the window, an image, a
  * navigation, a download, another window and a request with no frame all go
  * without it. So does any request when a field the rule reads is missing or
  * unreadable, or when the main window is gone.
@@ -237,26 +236,25 @@ export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenL
         const isViteProxiedApiCall =
           deps.viteDevPort !== null && url.port === deps.viteDevPort && url.pathname.startsWith('/api/')
           && deps.viteProxyPort === deps.serverPort();
-        /* A `localhost` name never gets the token. An artifact frame may still
-           use one within its own routes: in dev the renderer points a
-           fullstack app's frame at the window's own host name. */
-        if (isServerAlias(url, deps.serverPort())
-          && (access.kind === 'refused' || (access.kind === 'scoped' && !access.allows(details.method, url)))) {
-          callback({ cancel: true });
-          return;
-        }
-        if (isDirectServerCall || isViteProxiedApiCall) {
-          removeHeader(details.requestHeaders, WINDOW_PROOF_HEADER);
+        const toServer = isDirectServerCall || isViteProxiedApiCall;
+        /* A `localhost` name is cancelled by the same rule but never gets the
+           token. An artifact frame may still use one within its own routes:
+           in dev the renderer points a fullstack app's frame at the window's
+           own host name. */
+        if (toServer || isServerAlias(url, deps.serverPort())) {
           const decision = decide(access, details.method, url);
           if (!decision.send) {
             callback({ cancel: true });
             return;
           }
-          const token = decision.token ? deps.token() : null;
-          if (token) {
-            details.requestHeaders['Authorization'] = `Bearer ${token}`;
-            const proof = proofAllowed ? deps.windowProof() : null;
-            if (proof) details.requestHeaders[WINDOW_PROOF_HEADER] = proof;
+          if (toServer) {
+            removeHeader(details.requestHeaders, WINDOW_PROOF_HEADER);
+            const token = decision.token ? deps.token() : null;
+            if (token) {
+              details.requestHeaders['Authorization'] = `Bearer ${token}`;
+              const proof = proofAllowed ? deps.windowProof() : null;
+              if (proof) details.requestHeaders[WINDOW_PROOF_HEADER] = proof;
+            }
           }
         }
       } catch {

@@ -35,7 +35,7 @@ describe('artifactFrameName', () => {
     expect(registerArtifactFrame).not.toHaveBeenCalled();
   });
 
-  it.each(['', 'not a url'])('names nothing for %j', async (url) => {
+  it.each(['', 'not a url', 'https://apps.example.com/_t/credential/'])('names nothing, and asks nothing, for %j', async (url) => {
     expect(await artifactFrameName(url)).toBeUndefined();
     expect(registerArtifactFrame).not.toHaveBeenCalled();
   });

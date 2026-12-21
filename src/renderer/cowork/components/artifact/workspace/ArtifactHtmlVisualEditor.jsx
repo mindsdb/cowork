@@ -96,7 +96,7 @@ export function ArtifactHtmlVisualEditor({
   // into the source, and parse5 never parses the inlined document.
   const inlined = useInlinedFrameDocument(frame.content, documentUrl);
   // What wasn't inlined loads from the draft's folder.
-  const frameName = useArtifactFrameName(documentUrl);
+  const { ready: frameNameReady, name: frameName } = useArtifactFrameName(documentUrl);
   // The data: copies the canvas shows of the page's own files, and the refs
   // they stand for: an edit saves `assets/logo.png`, never the copy (ENG-5509).
   const inlinedOriginalsRef = useRef(inlined.originals);
@@ -485,11 +485,11 @@ export function ArtifactHtmlVisualEditor({
       <div className="artifact-html-edit-canvas" hidden={showSource}>
         {/* Over the page, where Comments has its Navigate / Comment. */}
         {ready && editableCount > 0 && <EditModeSwitch mode={editMode} onChange={changeEditMode} />}
-        {!inlined.pending && frameName.ready && (
+        {!inlined.pending && frameNameReady && (
           <iframe
-            key={`${frame.key}:${frameName.name || ''}`}
+            key={`${frame.key}:${frameName || ''}`}
             ref={iframeRef}
-            name={frameName.name}
+            name={frameName}
             title={t('htmlEditor.canvasTitle')}
             srcDoc={inlined.content}
             sandbox="allow-scripts"

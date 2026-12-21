@@ -122,7 +122,7 @@ export function ArtifactComparison({
   const inlinedBefore = useInlinedFrameDocument(visualModel?.before ?? '', frameUrl, { revisionId: sideRevisions.before });
   const inlinedAfter = useInlinedFrameDocument(visualModel?.after ?? '', frameUrl, { revisionId: sideRevisions.after });
   // What wasn't inlined loads from the draft's folder or the revision's files.
-  const frameName = useArtifactFrameName(frameUrl);
+  const { ready: frameNameReady, name: frameName } = useArtifactFrameName(frameUrl);
 
   const beforeDocument = comparison && documentFor ? documentFor(comparison.before) : null;
   const afterDocument = comparison && documentFor ? documentFor(comparison.after) : null;
@@ -236,8 +236,8 @@ export function ArtifactComparison({
           model={visualModel}
           beforeDocument={inlinedBefore.content}
           afterDocument={inlinedAfter.content}
-          pending={inlinedBefore.pending || inlinedAfter.pending || !frameName.ready}
-          frameName={frameName.name}
+          pending={inlinedBefore.pending || inlinedAfter.pending || !frameNameReady}
+          frameName={frameName}
           beforeLabel={beforeLabel}
           afterLabel={afterLabel}
           changeIndex={jump.index}

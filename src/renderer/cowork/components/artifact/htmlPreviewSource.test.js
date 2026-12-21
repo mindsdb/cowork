@@ -158,7 +158,6 @@ describe('loadHtmlPreview', () => {
   });
 });
 
-// ENG-4684: an earlier chat card opened to the page as it was.
 describe('the frame name on a shell that registers artifact frames', () => {
   beforeEach(() => {
     hostState.registers = true;
@@ -202,6 +201,7 @@ describe('the frame name on a shell that registers artifact frames', () => {
   });
 });
 
+// ENG-4684: an earlier chat card opened to the page as it was.
 describe('loadHtmlRevision', () => {
   const artifact = { id: 'a1', projectId: 'p', draftUrl: '/api/v1/artifacts/drafts/p/a1/index.html' };
 

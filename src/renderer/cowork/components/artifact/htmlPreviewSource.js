@@ -318,6 +318,9 @@ async function loadHtmlPreviewSource({
  * @param {{ artifact: object, revisionId: string, signal?: AbortSignal }} options
  */
 export async function loadHtmlRevision({ artifact, revisionId, signal }) {
+  // The frame is a srcdoc: only what wasn't inlined loads from the server,
+  // against the draft's folder or the revision's files.
+  const frameName = artifactFrameName(absoluteDraftUrl(artifact?.draftUrl || ''));
   let revision;
   try {
     revision = await loadArtifactRevision(artifact, revisionId);
@@ -330,7 +333,5 @@ export async function loadHtmlRevision({ artifact, revisionId, signal }) {
     signal,
     revisionId: revision?.id || revisionId,
   });
-  // The frame is a srcdoc: only what wasn't inlined loads from the server,
-  // against the draft's folder or the revision's files.
-  return { doc: limitArtifactFrames(html), frameName: await artifactFrameName(absoluteDraftUrl(artifact?.draftUrl || '')) };
+  return { doc: limitArtifactFrames(html), frameName: await frameName };
 }

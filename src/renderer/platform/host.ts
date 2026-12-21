@@ -112,11 +112,9 @@ export const registersArtifactFrames: boolean =
 
 /* The name to mount an artifact frame at `url` with, or null when the shell
    grants that URL nothing (it names no artifact route of the local server).
-   Rejects where registersArtifactFrames is false. */
-export async function registerArtifactFrame(url: string): Promise<string | null> {
-  if (!registersArtifactFrames) throw new Error('This shell does not register artifact frames');
-  const name = await bridge.registerArtifactFrame(url);
-  return typeof name === 'string' && name ? name : null;
+   Only where registersArtifactFrames is true. */
+export function registerArtifactFrame(url: string): Promise<string | null> {
+  return bridge.registerArtifactFrame(url);
 }
 
 /* Whether this shell hosts the in-app browser: Electron's own Chromium, shown

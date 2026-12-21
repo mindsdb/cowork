@@ -2,6 +2,7 @@ import { EventEmitter } from 'events';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PREVIEW_FRAME_NAME } from '../shared/document-preview';
+import { DISPOSED, disposedFrame as disposedFrameWithId } from './__fixtures__/guarded-frames';
 import { guardDocumentPreviewFrames, type FrameNavigation, type GuardedFrame } from './document-preview-guard';
 
 const openExternal = vi.hoisted(() => vi.fn());
@@ -12,7 +13,6 @@ const openExternal = vi.hoisted(() => vi.fn());
 vi.mock('electron', () => ({ shell: { openExternal } }));
 
 const SERVER = 'http://127.0.0.1:26866';
-const DISPOSED = 'Render frame was disposed before WebFrameMain could be accessed';
 
 interface FakeFrame extends GuardedFrame {
   name: string;
@@ -32,15 +32,11 @@ function frame(init: FakeFrameInit = {}): FakeFrame {
   return { frameTreeNodeId: nextFrameId++, name: init.name ?? '', url: init.url ?? '', parent: init.parent ?? null };
 }
 
-/* A frame whose render frame is gone: Electron throws on every read but the id. */
-function disposedFrame(): GuardedFrame {
-  const fail = (): never => { throw new Error(DISPOSED); };
-  return { frameTreeNodeId: nextFrameId++, get name() { return fail(); }, get url() { return fail(); }, get parent() { return fail(); } };
-}
+const disposedFrame = (): GuardedFrame => disposedFrameWithId(nextFrameId++);
 
 function setup() {
   const contents = new EventEmitter();
-  const guard = guardDocumentPreviewFrames(contents);
+  guardDocumentPreviewFrames(contents);
   const create = (created: GuardedFrame | null) => contents.emit('frame-created', {}, { frame: created });
   /* Emits will-frame-navigate and reports whether the guard cancelled it. */
   const navigate = (init: Omit<FrameNavigation, 'preventDefault'>): boolean => {
@@ -56,7 +52,7 @@ function setup() {
     created.url = 'about:srcdoc';
     return created;
   };
-  return { guard, create, navigate, preview };
+  return { create, navigate, preview };
 }
 
 /* Whether the guard holds `initiator` as the preview frame or inside it: a

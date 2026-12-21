@@ -1,6 +1,7 @@
 import { EventEmitter } from 'events';
 import { describe, expect, it } from 'vitest';
 
+import { disposedFrame as disposedFrameWithId } from './__fixtures__/guarded-frames';
 import type { GuardedFrame } from './document-preview-guard';
 import { createServerFrameAccess, type FrameAccess } from './server-frame-access';
 
@@ -15,11 +16,7 @@ function frame(parent: GuardedFrame | null, name = ''): GuardedFrame {
   return { frameTreeNodeId: nextFrameId++, name, url: '', parent };
 }
 
-/* A frame whose render frame is gone: Electron throws on every read but the id. */
-function disposedFrame(): GuardedFrame {
-  const fail = (): never => { throw new Error('Render frame was disposed before WebFrameMain could be accessed'); };
-  return { frameTreeNodeId: nextFrameId++, get name() { return fail(); }, get url() { return fail(); }, get parent() { return fail(); } };
-}
+const disposedFrame = (): GuardedFrame => disposedFrameWithId(nextFrameId++);
 
 function setup({ projectPreview = new Set<GuardedFrame>() } = {}) {
   let n = 0;
@@ -215,13 +212,13 @@ describe('registration', () => {
     expect(access.registerFrame(MAIN_ID, disposedFrame(), DRAFT)).toBeNull();
   });
 
-  it('makes a random name by default', () => {
+  it('keeps one random name per artifact and window', () => {
     const access = createServerFrameAccess({ inProjectHtmlPreview: () => false });
-    const contents = Object.assign(new EventEmitter(), { id: MAIN_ID });
-    access.attachShellWindow(contents);
+    for (const id of [MAIN_ID, WIDGET_ID]) access.attachShellWindow(Object.assign(new EventEmitter(), { id }));
     const first = access.registerFrame(MAIN_ID, frame(null), DRAFT);
-    const second = access.registerFrame(MAIN_ID, frame(null), DRAFT);
     expect(first).toMatch(/^cowork-artifact-frame-[0-9a-f]{32}$/);
-    expect(second).not.toBe(first);
+    expect(access.registerFrame(MAIN_ID, frame(null), `${SERVER}/api/v1/artifacts/drafts/local/a1/pages/two.html`)).toBe(first);
+    expect(access.registerFrame(MAIN_ID, frame(null), `${SERVER}/api/v1/artifacts/drafts/local/a2/index.html`)).not.toBe(first);
+    expect(access.registerFrame(WIDGET_ID, frame(null), DRAFT)).not.toBe(first);
   });
 });

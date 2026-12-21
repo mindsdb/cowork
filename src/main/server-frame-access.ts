@@ -28,7 +28,8 @@ import type { GuardedFrame } from './document-preview-guard';
  * under the top-level frame of the window that registered it, gets those
  * routes. The artifact's own code runs only inside such a frame, in a process
  * of its own, and can't add a frame directly under the shell's frame, so the
- * name may be used again when the shell mounts the frame anew. The decision is
+ * name may be used again when the shell mounts the frame anew, and the same
+ * routes in the same window keep one name. The decision is
  * kept by frameTreeNodeId, which survives a rename, a navigation and a process
  * change.
  *
@@ -78,11 +79,6 @@ const REFUSED: FrameAccess = { kind: 'refused' };
 const SHELL: FrameAccess = { kind: 'shell' };
 const NONE: FrameAccess = { kind: 'none' };
 
-/* Registrations kept at most. The renderer keeps each name for the life of
-   its page and asks once per artifact address, so the oldest go first only in
-   a very long session; a frame mounted with an evicted name gets nothing. */
-const MAX_REGISTRATIONS = 10000;
-
 const READS = new Set(['GET', 'HEAD']);
 
 /* The URL parser has already resolved dot segments. An escaped slash,
@@ -95,12 +91,9 @@ const DRAFT = new RegExp(`^/api/v1/artifacts/drafts/(${SEGMENT})/(${SEGMENT})/`)
 const SERVE = new RegExp(`^/api/v1/artifacts/serve/${SEGMENT}/(?:${SEGMENT}/)*`);
 const PREVIEW_ASSET = new RegExp(`^/api/v1/artifacts/preview-asset/${SEGMENT}/`);
 const PROXY = new RegExp(`^/api/v1/artifacts/proxy/${SEGMENT}/`);
+const REVISION_FILES = new RegExp(`^${SEGMENT}/files/`);
 const PROJECT_PREVIEW_ASSET = '/api/v1/projects/preview-asset/';
 const NAME_PREFIX = 'cowork-artifact-frame-';
-
-function escapeRe(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 function scoped(allows: (method: string, path: string) => boolean): FrameAccess {
   return {
@@ -109,44 +102,45 @@ function scoped(allows: (method: string, path: string) => boolean): FrameAccess 
   };
 }
 
-/* The routes an artifact frame at `path` may use, or null when the path is no
-   artifact route:
+/* The routes an artifact frame at `path` may use, keyed by the prefix that
+   names them, or null when the path is no artifact route:
    - a draft reads its own draft folder and its own saved revisions' files;
    - a mounted page reads the folder it is served from;
    - a fullstack app sends anything to its own proxy prefix. */
-function accessForArtifactPath(path: string): FrameAccess | null {
+function accessForArtifactPath(path: string): { scope: string; access: FrameAccess } | null {
   if (ESCAPED_SEPARATOR.test(path)) return null;
   const draft = DRAFT.exec(path);
   if (draft) {
     const [prefix, project, artifact] = draft;
-    const revisions = new RegExp(`^${escapeRe(`/api/v1/artifacts/workspace/${project}/${artifact}/revisions/`)}${SEGMENT}/files/`);
-    return scoped((method, p) => READS.has(method) && (p.startsWith(prefix) || revisions.test(p)));
+    const revisions = `/api/v1/artifacts/workspace/${project}/${artifact}/revisions/`;
+    const access = scoped((method, p) => READS.has(method)
+      && (p.startsWith(prefix) || (p.startsWith(revisions) && REVISION_FILES.test(p.slice(revisions.length)))));
+    return { scope: prefix, access };
   }
   const folder = SERVE.exec(path)?.[0] ?? PREVIEW_ASSET.exec(path)?.[0];
-  if (folder) return scoped((method, p) => READS.has(method) && p.startsWith(folder));
+  if (folder) return { scope: folder, access: scoped((method, p) => READS.has(method) && p.startsWith(folder)) };
   const proxy = PROXY.exec(path)?.[0];
-  if (proxy) return scoped((_method, p) => p.startsWith(proxy));
+  if (proxy) return { scope: proxy, access: scoped((_method, p) => p.startsWith(proxy)) };
   return null;
 }
 
 const PROJECT_PREVIEW: FrameAccess = scoped((method, p) => method === 'GET' && p.startsWith(PROJECT_PREVIEW_ASSET));
 
-function readParent(frame: GuardedFrame): GuardedFrame | null {
-  return frame.parent;
-}
-
 export function createServerFrameAccess(deps: ServerFrameAccessDeps): ServerFrameAccess {
   const newName = deps.newName ?? (() => `${NAME_PREFIX}${randomBytes(16).toString('hex')}`);
   const shellWindows = new Set<number>();
-  /* name -> the window that registered it and what it grants. */
+  /* name -> the window that registered it and what it grants. A window gets
+     one name per set of routes, so this grows with the artifacts it shows. */
   const registrations = new Map<string, { readonly windowId: number; readonly access: FrameAccess }>();
+  /* `${windowId} ${scope}` -> the name registered for it. */
+  const names = new Map<string, string>();
   /* frameTreeNodeId -> what the frame, and every frame inside it, may do. */
   const frames = new Map<number, FrameAccess>();
 
   /* Whether the frame sits directly under its window's top-level frame. */
   const isTopChild = (frame: GuardedFrame): boolean => {
-    const parent = readParent(frame);
-    return !!parent && readParent(parent) === null;
+    const { parent } = frame;
+    return !!parent && parent.parent === null;
   };
 
   const attachShellWindow = (contents: ShellContents): void => {
@@ -170,35 +164,38 @@ export function createServerFrameAccess(deps: ServerFrameAccessDeps): ServerFram
       for (const [name, registered] of registrations) {
         if (registered.windowId === windowId) registrations.delete(name);
       }
+      for (const key of names.keys()) {
+        if (key.startsWith(`${windowId} `)) names.delete(key);
+      }
     });
   };
 
   const registerFrame: ServerFrameAccess['registerFrame'] = (senderId, senderFrame, url) => {
     if (!shellWindows.has(senderId) || !senderFrame || typeof url !== 'string') return null;
-    let access: FrameAccess | null;
+    let granted: ReturnType<typeof accessForArtifactPath>;
     try {
-      if (readParent(senderFrame) !== null) return null;
-      access = accessForArtifactPath(new URL(url).pathname);
+      if (senderFrame.parent !== null) return null;
+      granted = accessForArtifactPath(new URL(url).pathname);
     } catch {
       return null;
     }
-    if (!access) return null;
+    if (!granted) return null;
+    const key = `${senderId} ${granted.scope}`;
+    const known = names.get(key);
+    if (known) return known;
     const name = newName();
-    registrations.set(name, { windowId: senderId, access });
-    if (registrations.size > MAX_REGISTRATIONS) {
-      const oldest = registrations.keys().next().value;
-      if (oldest !== undefined) registrations.delete(oldest);
-    }
+    names.set(key, name);
+    registrations.set(name, { windowId: senderId, access: granted.access });
     return name;
   };
 
   const accessFor: ServerFrameAccess['accessFor'] = (frame, webContentsId) => {
     if (!frame) return webContentsId === undefined ? NONE : REFUSED;
     try {
-      if (readParent(frame) === null) {
+      if (frame.parent === null) {
         return webContentsId !== undefined && shellWindows.has(webContentsId) ? SHELL : REFUSED;
       }
-      for (let current: GuardedFrame | null = frame; current; current = readParent(current)) {
+      for (let current: GuardedFrame | null = frame; current; current = current.parent) {
         const access = frames.get(current.frameTreeNodeId);
         if (access) return access;
       }

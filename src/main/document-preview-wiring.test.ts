@@ -122,7 +122,7 @@ describe('the main window wiring in app.ts', () => {
   });
 
   it('registers the guard on the main window before the window loads anything', () => {
-    const registered = createWindow.indexOf('const previewGuard = guardDocumentPreviewFrames(mainWindow.webContents);');
+    const registered = createWindow.indexOf('mainPreviewGuard = guardDocumentPreviewFrames(mainWindow.webContents);');
     expect(registered).toBeGreaterThan(-1);
     for (const load of ['loadMainRenderer(mainWindow);']) {
       expect(createWindow.indexOf(load)).toBeGreaterThan(registered);
@@ -133,7 +133,6 @@ describe('the main window wiring in app.ts', () => {
     const attached = createWindow.indexOf('shellWindow(mainWindow);');
     expect(attached).toBeGreaterThan(-1);
     expect(createWindow.indexOf('loadMainRenderer(mainWindow);')).toBeGreaterThan(attached);
-    expect(createWindow).toContain('mainPreviewGuard = previewGuard;');
   });
 
   it('attaches every other window app.ts creates to the frame access as it creates it', () => {

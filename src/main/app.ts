@@ -794,8 +794,7 @@ function createWindow() {
   // Marks the document preview frame, cancels navigations it starts, and
   // holds srcdoc subframes in place. Registered before the window loads
   // anything, so no frame is created unseen.
-  const previewGuard = guardDocumentPreviewFrames(mainWindow.webContents);
-  mainPreviewGuard = previewGuard;
+  mainPreviewGuard = guardDocumentPreviewFrames(mainWindow.webContents);
   shellWindow(mainWindow);
 
   /* The window the listener below gives the window proof to. Captured here, so

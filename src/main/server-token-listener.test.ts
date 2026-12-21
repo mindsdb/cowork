@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { PREVIEW_FRAME_NAME, PROJECT_HTML_PREVIEW_FRAME_NAME } from '../shared/document-preview';
 import { WINDOW_PROOF_HEADER } from '../shared/server-launch';
+import { unreadableFrame } from './__fixtures__/guarded-frames';
 import { guardDocumentPreviewFrames, type GuardedFrame } from './document-preview-guard';
 import { createServerFrameAccess, type ServerFrameAccess } from './server-frame-access';
 import {
@@ -31,6 +32,7 @@ const MAIN_CONTENTS_ID = 7;
 const OTHER_CONTENTS_ID = 8;
 const WIDGET_CONTENTS_ID = 9;
 const ARTIFACT_DRAFT_URL = `http://127.0.0.1:${SERVER_PORT}/api/v1/artifacts/drafts/local/a1/index.html`;
+const ARTIFACT_DATA_URL = `http://127.0.0.1:${SERVER_PORT}/api/v1/artifacts/drafts/local/a1/data.json`;
 
 type ResourceType = OnBeforeSendHeadersListenerDetails['resourceType'];
 const RESOURCE_TYPES: ReadonlySet<string> = new Set<ResourceType>([
@@ -51,8 +53,8 @@ interface RequestCase {
   viteProxyPort?: number;
   serverToken?: boolean;
   canceled?: boolean;
-  authorized: boolean;
-  proved: boolean;
+  authorized?: boolean;
+  proved?: boolean;
   keepsForged?: boolean;
 }
 
@@ -76,8 +78,9 @@ function isRequestCase(value: unknown): value is RequestCase {
     && optional(entry.viteProxyPort, (v) => Number.isInteger(v))
     && optional(entry.serverToken, isBoolean)
     && optional(entry.canceled, isBoolean)
-    && isBoolean(entry.authorized)
-    && isBoolean(entry.proved)
+    && (entry.canceled === true
+      ? entry.authorized === undefined && entry.proved === undefined
+      : isBoolean(entry.authorized) && isBoolean(entry.proved))
     && optional(entry.keepsForged, isBoolean);
 }
 
@@ -93,17 +96,6 @@ function loadRequestCases(): RequestCase[] {
   return requests;
 }
 
-/* A frame whose every property throws, the way Electron answers once the
-   frame's render frame is gone. */
-function unreadableFrame(): GuardedFrame {
-  const gone = (): never => { throw new Error('Render frame was disposed before WebFrameMain could be accessed'); };
-  return {
-    get frameTreeNodeId() { return gone(); },
-    get name() { return gone(); },
-    get url() { return gone(); },
-    get parent() { return gone(); },
-  };
-}
 
 interface Frames {
   access: ServerFrameAccess;
@@ -120,15 +112,22 @@ function shellContents(id: number) {
   return Object.assign(new EventEmitter(), { id });
 }
 
+/* The main window wired as app.ts wires it: the real guard and frame access,
+   both listening to its contents. */
+function mainWindowAccess() {
+  const contents = shellContents(MAIN_CONTENTS_ID);
+  const guard = guardDocumentPreviewFrames(contents);
+  const access = createServerFrameAccess({ inProjectHtmlPreview: (frame) => guard.mayReadPreviewAssets(frame) });
+  access.attachShellWindow(contents);
+  return { contents, access };
+}
+
 /* The real guard and frame access, with the main window's top-level frame, a
    frame inside it, the preview frame inside it, and an artifact frame the
    shell registered for ARTIFACT_DRAFT_URL with a frame inside that, created
    where both see them. The widget window is attached too. */
 function guardedFrames(): Frames {
-  const contents = shellContents(MAIN_CONTENTS_ID);
-  const guard = guardDocumentPreviewFrames(contents);
-  const access = createServerFrameAccess({ inProjectHtmlPreview: (frame) => guard.mayReadPreviewAssets(frame) });
-  access.attachShellWindow(contents);
+  const { contents, access } = mainWindowAccess();
   access.attachShellWindow(shellContents(WIDGET_CONTENTS_ID));
   const main: GuardedFrame = { frameTreeNodeId: 1, name: '', url: 'file:///app/index.html', parent: null };
   const preview: GuardedFrame = { frameTreeNodeId: 2, name: PREVIEW_FRAME_NAME, url: 'about:srcdoc', parent: main };
@@ -256,10 +255,7 @@ describe('a request from the project HTML preview frame', () => {
      preview frame loaded from the preview-asset route, and a frame the
      previewed page opened inside it. */
   function projectPreviewFrames() {
-    const contents = shellContents(MAIN_CONTENTS_ID);
-    const guard = guardDocumentPreviewFrames(contents);
-    const access = createServerFrameAccess({ inProjectHtmlPreview: (frame) => guard.mayReadPreviewAssets(frame) });
-    access.attachShellWindow(contents);
+    const { contents, access } = mainWindowAccess();
     const main: GuardedFrame = { frameTreeNodeId: 1, name: '', url: 'file:///app/index.html', parent: null };
     const projectPreview: GuardedFrame = { frameTreeNodeId: 4, name: PROJECT_HTML_PREVIEW_FRAME_NAME, url: ASSET_URL, parent: main };
     const inside: GuardedFrame = { frameTreeNodeId: 5, name: '', url: 'about:blank', parent: projectPreview };
@@ -323,7 +319,7 @@ describe('a request the gate holds', () => {
   /* A response-creation fetch from the main window whose frame reads null once
      `gone` is set, the way Electron answers after the frame has navigated or
      been destroyed. */
-  function vanishingFrameRequest(frame: GuardedFrame, url = RESPONSES_URL, method = 'POST') {
+  function vanishingFrameRequest(frame: GuardedFrame, url: string, method: string) {
     const state = { gone: false };
     const request: TokenRequestDetails = {
       url,
@@ -337,16 +333,14 @@ describe('a request the gate holds', () => {
   }
 
   it.each([
-    ['a main-window fetch keeps the token and the proof', 'main', withToken(TOKEN, PROOF)],
-    ['a registered artifact frame keeps the token on its own route and still goes without the proof', 'artifact', withToken(TOKEN)],
-    ['an unregistered subframe is still canceled', 'subframe', canceled],
-    ['a preview-frame request is still canceled', 'preview', canceled],
-  ] as const)('asks about the frame before the wait, so %s after its frame is gone', (_label, which, expected) => {
+    ['a main-window fetch keeps the token and the proof', 'main', RESPONSES_URL, 'POST', withToken(TOKEN, PROOF)],
+    ['a registered artifact frame keeps the token on its own route and still goes without the proof', 'artifact', ARTIFACT_DATA_URL, 'GET', withToken(TOKEN)],
+    ['an unregistered subframe is still canceled', 'subframe', RESPONSES_URL, 'POST', canceled],
+    ['a preview-frame request is still canceled', 'preview', RESPONSES_URL, 'POST', canceled],
+  ] as const)('asks about the frame before the wait, so %s after its frame is gone', (_label, which, url, method, expected) => {
     const frames = guardedFrames();
     const { gate, held } = holdingGate();
-    const { request, state } = which === 'artifact'
-      ? vanishingFrameRequest(frames.artifact, `http://127.0.0.1:${SERVER_PORT}/api/v1/artifacts/drafts/local/a1/data.json`, 'GET')
-      : vanishingFrameRequest(frames[which]);
+    const { request, state } = vanishingFrameRequest(frames[which], url, method);
     const responses = send(listenerWith({ access: frames.access, gate }), request);
     expect(responses).toEqual([]);
 
