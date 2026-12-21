@@ -3641,10 +3641,14 @@ export function browserClientHints() {
  */
 // ─── Voice calls (prototype) ─────────────────────────────────────────────────
 /* Whether this deployment's MindsHub Inference serves live voice. A failed
-   read reads as no, with `failed: true`, so the caller can ask again. */
+   read reads as no, with `failed: true`, so the caller can ask again. So does
+   a read with no sign-in token yet (at launch, before it is restored): the
+   server answers no for a caller it can't check, and that no would stand. */
 export async function fetchVoiceStatus() {
   try {
-    const status = await req('/voice/status', { timeoutMs: 15_000, headers: await hubHeaders() });
+    const headers = await hubHeaders();
+    if (!headers[HUB_CREDENTIAL_HEADER]) return { available: false, failed: true };
+    const status = await req('/voice/status', { timeoutMs: 15_000, headers });
     return { available: !!status?.available };
   } catch {
     return { available: false, failed: true };

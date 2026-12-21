@@ -829,6 +829,22 @@ function AppCore() {
     clearTimeout(voiceStatusRead.current.timer);
     voiceStatusRead.current.seq += 1;
   }, []);
+  // A no can be a passing one (the hub not reachable yet at launch), so coming
+  // back to the window asks again while there is no call button, at most once
+  // per VOICE_STATUS_RETRY_MS.
+  const voiceAvailableRef = useRef(voiceAvailable);
+  voiceAvailableRef.current = voiceAvailable;
+  useEffect(() => {
+    const recheck = oncePerGap(() => readVoiceStatus(), VOICE_STATUS_RETRY_MS);
+    const onFocus = () => { if (!voiceAvailableRef.current) recheck(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') onFocus(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [readVoiceStatus]);
   // Its requests go through the operator (lib/voice/operator.js), which can
   // also run the app: projects, moving and stopping tasks, a task's steps, the
   // browser. Its history lives for one call.
