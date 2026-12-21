@@ -17,6 +17,7 @@ import {
   type RawSnapshot,
   type SelectResult,
   type SliderReading,
+  type SliderTrack,
   type Suggestions,
   type TypingFocus,
   type TypingTarget,
@@ -170,6 +171,28 @@ describe('the isolated-world page read', () => {
     place(handles[4], 10, 300, 20, 20);
     const names = snapshot(freshWorld()).elements.filter((e) => e.role === 'slider').map((e) => e.name);
     expect(names).toEqual(['Custom time (min)', 'Custom time (max)', 'Maximale Umsteigedauer zwischen allen Fl', '']);
+  });
+
+  it('finds the track a slider handle moves along, and none for a native range input', () => {
+    // Kayak's take-off filter: two handles on a rail inside span.sKRe.
+    document.body.innerHTML = `
+      <div class="c4Lp5-slider"><span class="sKRe"><span class="sKRe-rail"></span>
+        <span role="slider" tabindex="0" aria-label="Take-off 1" aria-valuenow="0" aria-valuemin="0" aria-valuemax="40" style="left: 0%"></span>
+        <span role="slider" tabindex="0" aria-label="Take-off 2" aria-valuenow="40" aria-valuemin="0" aria-valuemax="40" style="left: 100%"></span></span></div>
+      <input type="range" aria-label="Stops" min="0" max="2" value="1">`;
+    place(document.querySelector('.c4Lp5-slider')!, 0, 480, 260, 40);
+    place(document.querySelector('.sKRe')!, 30, 494, 200, 12);
+    place(document.querySelector('[aria-label="Take-off 1"]')!, 24, 492, 12, 16);
+    place(document.querySelector('[aria-label="Take-off 2"]')!, 224, 492, 12, 16);
+    place(document.querySelector('input')!, 10, 560, 200, 20);
+    const world = freshWorld();
+    const byName = Object.fromEntries(snapshot(world).elements.map((e) => [e.name, e]));
+    const track = (name: string) => pageWorld(document, world, { kind: 'sliderTrack', id: byName[name].id });
+    expect(track('Take-off 2')).toEqual({
+      ok: true, handle: { x: 224, y: 492, width: 12, height: 16 }, track: { x: 30, y: 494, width: 200, height: 12 },
+    } satisfies SliderTrack);
+    expect(track('Stops')).toEqual({ ok: false, reason: 'no_track' });
+    expect(pageWorld(document, world, { kind: 'sliderTrack', id: 999 })).toEqual({ ok: false, reason: 'not_found' });
   });
 
   it('marks a slider handle with a second handle beside it on its scale, and not another slider nearby or a native input', () => {

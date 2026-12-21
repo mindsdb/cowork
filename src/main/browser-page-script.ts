@@ -107,6 +107,8 @@ export type PageWorldRequest =
   | { kind: 'typingTarget'; id: number; select: boolean }
   /* A slider's place on its scale and what it shows (SliderReading). */
   | { kind: 'slider'; id: number }
+  /* Where a slider's handle is and the track it moves along (SliderTrack). */
+  | { kind: 'sliderTrack'; id: number }
   /* Focuses an element for a key press; `editing` when the key edits text. */
   | { kind: 'focus'; id: number; editing: boolean }
   | { kind: 'select'; id: number; values: string[] }
@@ -205,6 +207,12 @@ export type TypingTarget =
 export type SliderReading =
   | { ok: true; now: number; min: number; max: number; text: string; paired?: true }
   | { ok: false; reason: 'not_found' | 'not_slider' | 'no_scale' | 'disabled' };
+
+/** Where slider `id`'s handle is and the track it moves along, in viewport
+    pixels, for a drag. Only a horizontal handle that is not a native input. */
+export type SliderTrack =
+  | { ok: true; handle: Box; track: Box }
+  | { ok: false; reason: 'not_found' | 'no_track' };
 
 /** An element focused for a key press. A secret one is left alone when the key edits text. */
 export type FocusResult =
@@ -407,6 +415,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
      a long one is cut: a filter's title, not a paragraph. */
   const SLIDER_LABEL_DEPTH = 5;
   const SLIDER_LABEL_CHARS = 40;
+  /* How many parents up a slider's track is looked for, and how many handles
+     long it is at least. */
+  const TRACK_DEPTH = 4;
+  const TRACK_HANDLES = 4;
 
   /* How far a redrawn node's centre may sit from the one it replaces. */
   const REDRAWN_PX = 8;
@@ -534,6 +546,22 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const after = (other.compareDocumentPosition(el) & 4) !== 0;
     const end = (its && its.now !== scale.now ? scale.now > its.now : after) ? 'max' : 'min';
     return label ? `${label} (${end})` : end;
+  };
+
+  /* The track a slider's handle moves along: the nearest of its parents that
+     spans the handle and is several handles long. */
+  const sliderTrack = (el: Element): SliderTrack => {
+    if (tagOf(el) === 'input' || el.getAttribute('aria-orientation') === 'vertical') return { ok: false, reason: 'no_track' };
+    const handle = boxOf(el);
+    const middle = handle.x + handle.width / 2;
+    let around = el.parentElement;
+    for (let depth = 0; around && depth < TRACK_DEPTH; depth += 1, around = around.parentElement) {
+      const box = boxOf(around);
+      if (box.width >= TRACK_HANDLES * Math.max(handle.width, 1) && box.x <= middle && box.x + box.width >= middle) {
+        return { ok: true, handle, track: box };
+      }
+    }
+    return { ok: false, reason: 'no_track' };
   };
 
   const describe = (el: Element, id: number, role: string, offscreen: boolean): Record<string, unknown> => {
@@ -1507,6 +1535,11 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (!slider) return { ok: false, reason: roleOf(el) === 'slider' ? 'no_scale' : 'not_slider' };
       if (isDisabled(el)) return { ok: false, reason: 'disabled' };
       return secondHandle(el, slider) ? { ok: true, ...slider, paired: true } : { ok: true, ...slider };
+    }
+    case 'sliderTrack': {
+      const el = world.ids.get(request.id);
+      if (!el || !el.isConnected) return { ok: false, reason: 'not_found' };
+      return sliderTrack(el);
     }
     case 'markFields': {
       const el = world.ids.get(request.id);
