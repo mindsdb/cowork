@@ -44,6 +44,33 @@ describe('createComputerTasks', () => {
     expect(nav).toHaveBeenCalledWith('stop_actions', {});
   });
 
+  // The owner's heads-up: a request going the slow way, with nothing said for it yet, gets one short line.
+  it('with v2 on, a slow request gets one heads-up before its result; an acknowledged one gets none', async () => {
+    vi.useFakeTimers();
+    try {
+      let release;
+      const plan = vi.fn(() => new Promise((r) => { release = r; }));
+      const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [] } : { ok: true }));
+      const tell = vi.fn(() => true);
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan });
+      const going = tasks.operate({ goal: 'tidy my inbox', app: 'Mail' });
+      await vi.advanceTimersByTimeAsync(2_000);
+      const heads = tell.mock.calls.filter(([, item]) => item?.source === 'v2-heads-up');
+      expect(heads).toHaveLength(1);
+      expect(heads[0][1].said).toMatch(/inbox|mail/i);
+      release({ actions: [] });
+      await going;
+      tell.mockClear();
+      const quiet = tasks.operate({ goal: 'tidy my desktop', app: 'Finder', announced: 'Sure.' });
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(tell.mock.calls.filter(([, item]) => item?.source === 'v2-heads-up')).toHaveLength(0);
+      release({ actions: [] });
+      await quiet;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // ENG-5836 request groups: an ask while a group runs goes to the server's route with the groups; an
   // independent one waits; when the group ends "Next: X, or something else?" is asked once; a yes starts it.
   it('with v2 on, request groups: route with the groups, the backlog, "Next:" once, a yes starts it', async () => {

@@ -21,7 +21,8 @@ describe('runPlan', () => {
     const events = [];
     plan.mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.press' }] }).mockResolvedValueOnce({ actions: [] });
     await runPlan({ goal: 'x', nav, plan, onEvent: (e) => events.push(e.type) });
-    expect(events).toEqual(['round', 'ran']);
+    // The second round is a replan: the heads-up's slow cue.
+    expect(events).toEqual(['round', 'ran', 'slow']);
   });
   it('falls back to v1 when v2 can not serve the first round, and reports later failures', async () => {
     expect(await runPlan({ goal: 'x', nav: navWith(), plan: async () => ({ unavailable: true }) })).toEqual({ fallback: true });

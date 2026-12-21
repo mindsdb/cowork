@@ -15,6 +15,7 @@
 import { planLine, runPlan } from './planLoop';
 import { nextItem, speechItem } from './presenters';
 import { createRequestGroups, shortAnswer } from './requestGroups';
+import { createHeadsUp } from './headsUp';
 import { compactState, createTaskState, taskInputs } from './taskState';
 import { runComputerTask } from './computerNav';
 import { BROWSER_WORDS, MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isActive, routeIntent, saysNo, saysStop, spokenValue, switchTask } from './intent';
@@ -295,6 +296,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   // A v2 plan loop going (P3): a stop ends it before its next round, and main kills its step.
   let planning = null;
   // ENG-5836 request groups, v2 on: one group runs in front; related asks join it, independent ones wait.
+  // The owner's ask: one short line when a request goes the slow way and nothing was said for it yet.
+  const headsUp = plan ? createHeadsUp({ say: (item) => tell(item.content, item) }) : null;
   const groups = routeV2 ? createRequestGroups({ store: (e) => { void Promise.resolve(nav('store_write', e)).catch(() => null); } }) : null;
   // ENG-5836 v2: a stop heard on the partial transcript, until the line it was in is heard whole. That
   // line is the stop, whatever the rest of it says or the server makes of it: nothing routes it.
@@ -313,7 +316,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   };
   const stopEveryLane = () => {
     if (!fastPath?.()) return false;
-    if (planning) planning.stopped = true;
+    if (planning) { planning.stopped = true; headsUp?.epoch(planning.heads, -1); }
     void Promise.resolve(nav('stop_actions', {})).catch(() => null);
     return true;
   };
@@ -579,10 +582,18 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     },
     /** v2: one group's plan, in front. */
     runGroupNow(group, text, { goal = text, app = '', inputs = {}, announced = '', readFirst = null } = {}) {
-        planning = { stopped: false, group: group?.id ?? null };
+        const heads = group?.id ?? `req-${Date.now().toString(36)}`;
+        planning = { stopped: false, group: group?.id ?? null, heads };
         const mine = planning;
+        headsUp?.begin(heads, { epoch: groups?.epoch() ?? 0, goal: text });
+        // GPT-Live acknowledged it as it handed it over: the person has heard something for this request.
+        if (String(announced || '').trim()) headsUp?.fed(heads);
         // P4: the speech presenter hands the loop's progress to the arbiter, never GPT-Live directly.
-        const onEvent = (e) => { const item = speechItem(e, { goal, live: () => planning === mine && !mine.stopped }); if (item) tell(item.content, item); };
+        const onEvent = (e) => {
+          if (e?.type === 'slow') { headsUp?.slow(heads, e); return; }
+          const item = speechItem(e, { goal, live: () => planning === mine && !mine.stopped });
+          if (item) { if (!item.silent) headsUp?.fed(heads); tell(item.content, item); }
+        };
         // Phase 6: background work a connector can do goes to Anton's task path, never to the screen.
         return Promise.resolve(nav('background_route', { goal: text })).catch(() => null)
           .then((route) => (route?.connector ? BACKGROUND_TO_ANTON
@@ -592,6 +603,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
                 return mine.stopped ? planLine({ stopped: true }, goal) : out?.fallback ? start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) }) : planLine(out, goal);
               })))
           .finally(() => {
+            // The result reaches the person now: no heads-up after it.
+            headsUp?.fed(heads);
+            headsUp?.end(heads);
             if (planning === mine) planning = null;
             // The group is over (a v1 task it handed to ends it there): what waited on it, or "Next:".
             if (group && !mine.stopped) { if (mine.handedToV1) groups.finish(group.id); else afterGroup(group); }
