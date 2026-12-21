@@ -254,9 +254,9 @@ Where the person's attention is while they speak, for the voice call (never over
 → {"id": 7, "method": "attention", "params": {}}
 ← see attention.json
 ```
-- `front`: the frontmost app (`own` for Cowork's). `window`: its focused window's `title` and `id` (the window number, as `everywhere` has it).
+- `front`: the frontmost app (`own` for Cowork's). `window`: its focused window's `title` and `id` (the window number, as `everywhere` has it), and since ENG-5836 its `url` (AXDocument: the page or file it shows) where the app says.
 - `focused`: the focused element's table `role` and `name`. A secure field gets `secure: true` and nothing else. For any other field, `selection` (its selected text, at most 500 characters) and `range` ([location, length]) when something is selected.
-- `under_pointer`: the element under the pointer (AXUIElementCopyElementAtPosition): `role`, `name`, `app`, `pid`, `window_id`. Absent over Cowork's own windows.
+- `under_pointer`: the element under the pointer (AXUIElementCopyElementAtPosition): `role`, `name`, `app`, `pid`, `window_id`, and since ENG-5836 `bounds` {x, y, width, height} (for a teach anchor's crop). Absent over Cowork's own windows. Both additions are optional: main reads an older helper's answer as before.
 - `pointer`, `space` (CGSGetActiveSpace's id), `clipboard_count` (NSPasteboard's change count: never the contents), `ms`.
 - A PC's helper answers `bad_command`, and main uses `windows` instead (front app, pointer).
 

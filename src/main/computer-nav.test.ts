@@ -1098,6 +1098,8 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await nav.fastStep('scroll down')).toMatchObject({ handled: true, ok: true, line: 'Scrolled down.' });
     expect(v2.act.mock.calls.at(-1)?.[0]).toMatchObject({ commands: [{ op: 'scroll', dy: -5, x: expect.any(Number), y: expect.any(Number) }] });
     expect(await nav.fastStep('minimize this')).toMatchObject({ handled: true, ok: true, line: 'Minimized it.' });
+    // Teach: nothing shown yet, nothing to repeat.
+    expect(await nav.fastStep('same for the next two')).toEqual({ handled: true, error: "I didn't see what to repeat. Show me once first." });
     v2.act.mockResolvedValueOnce({ results: [{ ok: false, error: 'stale_target' }] } as never);
     expect(await nav.fastStep('new tab')).toEqual({ handled: true, error: 'The window changed before I could act.' });
     const off = setup();
@@ -1123,6 +1125,17 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(out).toEqual({ results: [{ id: 'a1', status: 'done' }, { id: 'a2', status: 'done' }, { id: 'a3', status: 'failed', error: "I can't do desktop.move_window yet." }] });
     expect(ops.act).toHaveBeenCalledWith(expect.objectContaining({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] }));
     expect(store.recent(20, ['result'])).toHaveLength(3);
+    // Teach: a field the person filled while showing it is skipped; one named by its label is found.
+    store.write({ kind: 'demonstration', by: 'executor', steps: [{ t: 0, kind: 'click', element: { role: 'textfield', label: 'Name' } }] });
+    const items = [{ n: 1, role: 'textfield', name: 'Name', value: 'Dana', x: 1, y: 1 }, { n: 2, role: 'textfield', name: 'Company', value: '', x: 1, y: 2 }];
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal', items } } as never);
+    await nav.planGiven('Terminal');
+    const filled = await nav.runActions([
+      { id: 'c1', lane: 'fg', kind: 'element.set', target: { element_id: 1 }, args: { text: 'X' } },
+      { id: 'c2', lane: 'fg', kind: 'element.focus', target: { label: 'company' } },
+    ]);
+    expect(filled.results).toEqual([{ id: 'c1', status: 'skipped', error: 'the person filled that one' }, { id: 'c2', status: 'done' }]);
+    expect(ops.act).toHaveBeenLastCalledWith(expect.objectContaining({ commands: [{ op: 'el_focus', n: 2 }] }));
     // A PC: Windows key names.
     const pc = setup(1, { store, platform: 'win32' });
     pc.ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal' } } as never);
@@ -1369,6 +1382,19 @@ describe('attention while the person speaks (contract v1.9)', () => {
     expect(took).toMatchObject({ app: 'Google Chrome', deictic: true, restored: true, line: expect.stringContaining('the textfield "Email" focused') });
     expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 7, title: 'harness form' });
     expect(lines.map((l) => l.event)).toEqual(expect.arrayContaining(['attention_take', 'attention_restore']));
+  });
+
+  it('with v2 on, a take records its anchors and demonstration for the planner (teach)', async () => {
+    const { createVoiceStore } = await import('./voice-store');
+    const store = createVoiceStore({ now: () => 1 });
+    const { deps, ops } = navDeps({ store });
+    const chart = { role: 'image', name: 'Revenue', app: 'Google Chrome', bounds: { x: 10, y: 10, width: 100, height: 50 } };
+    const attention = vi.fn(async () => ({ ...read(7, 'harness chart'), focused: null, under_pointer: chart }));
+    Object.assign(ops as unknown as Record<string, unknown>, { attention });
+    const nav = createComputerNav(deps);
+    await nav.attention({ op: 'start' });
+    await nav.attention({ op: 'take', words: 'This is the revenue chart.' });
+    expect(store.recent(5, ['anchor'])).toMatchObject([{ anchor: { name: 'revenue chart', element: { role: 'image', label: 'Revenue' }, crop: { x: 0, y: 0 } } }]);
   });
 
   it('words that point nowhere move nothing; nothing to take answers none', async () => {

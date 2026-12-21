@@ -30,6 +30,7 @@
 
 import * as path from 'path';
 import { attentionEntry, createAttention } from './computer-attention';
+import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type DemoStep } from './voice-teach';
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
 import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
@@ -1296,7 +1297,18 @@ export function createComputerNav(deps: NavDeps) {
     if (kind.startsWith('window.') && kind !== 'window.cycle') answer = await windowStep(app, '', { op: kind.slice(7), ...(action.args?.side ? { side: String(action.args.side) } : {}) });
     else if (kind === 'desktop.switch') answer = await desktop(typeof action.args?.n === 'number' ? { index: action.args.n } : { step: action.args?.step === -1 ? -1 : 1 });
     else if (kind === 'tab.switch') answer = await tabTo(app, String(action.args?.title ?? ''));
-    else {
+    else if (kind === 'teach.repeat') {
+      // What the person just showed, again for the next ones, on the window read now.
+      const steps = (deps.store?.recent(1, ['demonstration']) ?? [])[0]?.steps as DemoStep[] | undefined;
+      const repeat = repeatDemonstration(steps, Number(action.args?.times) || 1);
+      if (!repeat.length) return { handled: true, error: "I didn't see what to repeat. Show me once first." };
+      const front = (await layoutOf(computer))?.layout.front;
+      const read = front?.app ? await observe(front.app, false, true, true) : { error: 'nothing in front' };
+      if ('error' in read) return { handled: true, error: 'I could not read the window.' };
+      const ran = await runActions(repeat.map((a) => ({ ...a, lane: 'fg' as const })));
+      const failed = (ran.results as { status: string; error?: string }[]).find((r) => r.status !== 'done');
+      answer = failed ? { error: failed.error ?? 'It stopped partway.' } : { ok: true };
+    } else {
       const full = { id: 'fast', lane: 'fg' as const, ...action };
       // A scroll lands in the middle of the window in front, never at a corner of the screen.
       if (kind === 'pointer.scroll') {
@@ -1334,6 +1346,9 @@ export function createComputerNav(deps: NavDeps) {
         },
         windows: (seen?.raw.everywhere ?? []).filter((w) => !w.own).slice(0, 80).map((w) => ({ id: w.id, app: w.app, title: clip(w.title, 120), desktop: w.desktop, ...(w.desktop === null ? { minimized: true } : {}) })),
         focus_history: deps.focus?.all() ?? [],
+        // Teach: what the person showed (named anchors, the last demonstration), from the store.
+        anchors: (deps.store?.recent(10, ['anchor']) ?? []).map((e) => e.anchor),
+        demonstration: (deps.store?.recent(1, ['demonstration']) ?? []).map((e) => e.steps)[0] ?? null,
       },
     };
   }
@@ -1346,7 +1361,20 @@ export function createComputerNav(deps: NavDeps) {
     const tools = { bringToFront, goToWindow, windowStep, menuPath, tabTo, tabs, selectOption, desktop, focusBack, clipboard, observe, screen, look } as unknown as MainKindNav;
     for (const action of actions.slice(0, 12)) {
       deps.store?.write({ kind: 'action', by: 'executor', goal_id, action: { id: action.id, kind: action.kind, target: action.target ?? null } });
-      const n = typeof action.target?.element_id === 'number' ? action.target.element_id : null;
+      const table = last?.source === 'app' ? last : null;
+      const label = typeof action.target?.label === 'string' ? action.target.label.trim().toLowerCase() : '';
+      // A label names an element only when one control of the read has it.
+      const byLabel = label && table ? [...table.items.values()].filter((i) => String(i.name ?? '').trim().toLowerCase() === label) : [];
+      const n = typeof action.target?.element_id === 'number' ? action.target.element_id : byLabel.length === 1 ? byLabel[0].n : null;
+      // Teach: a field the person filled themselves while showing it is theirs; the plan keeps off it.
+      const mine = table && n !== null && /^element\.(set|type|clear)$/.test(action.kind)
+        ? personFilled((deps.store?.recent(1, ['demonstration']) ?? [])[0]?.steps as DemoStep[] | undefined, [...table.items.values()].filter((i) => i.n === n).map((i) => ({ label: String(i.name ?? ''), value: i.secure ? '' : i.value })))
+        : null;
+      if (mine?.size) {
+        results.push({ id: action.id, status: 'skipped', error: 'the person filled that one' });
+        deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status: 'skipped' } });
+        continue;
+      }
       const commands = helperCommands(action, { n, win: onPc() });
       let answer: Record<string, unknown>;
       if (commands) {
@@ -1493,6 +1521,13 @@ export function createComputerNav(deps: NavDeps) {
     if (input.op === 'discard') { attentionReads.discard(); return { ok: true }; }
     const take = attentionReads.take(String(input.words || ''), input.said ?? []);
     if (!take) return { none: true };
+    // ENG-5836 teach (v2 on): the anchors and the demonstration it showed, into the call's store for the planner.
+    if (deps.store) {
+      const said = (input.said?.length ? input.said : [{ t: take.at.t, text: String(input.words || '') }]).map((w) => ({ t: w.t, text: w.text }));
+      for (const anchor of anchorsFrom(take.timeline, said)) deps.store.write({ kind: 'anchor', by: 'executor', anchor });
+      const steps = demonstration(said, take.timeline).filter((st) => st.kind !== 'say');
+      if (steps.length) deps.store.write({ kind: 'demonstration', by: 'executor', steps: demonstration(said, take.timeline) });
+    }
     // Pointing words, and the window they looked at isn't the one in front now (another came up
     // while they spoke): that window back first, wherever it is, then the task acts on it.
     let restored = false;
@@ -1530,7 +1565,7 @@ export function fastLine(kind: string, args: Record<string, unknown>, app: strin
   const lines: Record<string, string> = {
     'window.minimize': `Minimized ${it}.`, 'window.maximize': `Maximized ${it}.`, 'window.restore': `Brought ${it} back.`,
     'window.tile': `Moved ${it} to the ${String(args.side ?? '')}.`, 'desktop.switch': 'On that desktop.', 'tab.switch': `On the ${String(args.title ?? '')} tab.`,
-    'pointer.scroll': `Scrolled ${String(args.direction ?? '')}.`, 'clip.copy': 'Copied.', 'clip.paste': 'Pasted.', 'window.cycle': 'Next window.', 'app.hide': 'Hidden.',
+    'pointer.scroll': `Scrolled ${String(args.direction ?? '')}.`, 'teach.repeat': `Did the same for the next ${String(args.times ?? '')}.`, 'clip.copy': 'Copied.', 'clip.paste': 'Pasted.', 'window.cycle': 'Next window.', 'app.hide': 'Hidden.',
   };
   return lines[kind] ?? 'Done.';
 }

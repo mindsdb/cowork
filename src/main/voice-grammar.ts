@@ -39,6 +39,8 @@ const DESKTOP = /^(?:go\s+to\s+|switch\s+to\s+)?(?:the\s+)?(?:desktop\s+(\d|one|
 const WINDOW = /^(minimi[sz]e|maximi[sz]e|restore|unminimi[sz]e)\s+(.+?)(?:\s+window)?$/i;
 const TILE = /^(?:tile|snap|put|move)\s+(.+?)\s+(?:to\s+|on\s+)?(?:the\s+)?(left|right|top|bottom)(?:\s+(?:half|side))?$/i;
 const TAB = /^(?:go|switch)\s+to\s+(?:the\s+)?(.+?)\s+tab(?:\s+in\s+(.+))?$/i;
+// Teach (ENG-5836 Phase 5): "do the same for the next two" repeats what the person just showed.
+const REPEAT = /^(?:now\s+)?(?:do\s+)?(?:the\s+)?same\s+(?:thing\s+)?for\s+the\s+next\s+(\w+)(?:\s+\w+)?$/i;
 
 const app = (words: string): Record<string, unknown> | undefined => (THIS.test(words.trim()) ? undefined : { app: words.trim() });
 
@@ -65,6 +67,11 @@ export function fastCommand(text: string): FastAction | null {
   if (m) {
     const target = app(m[1]);
     return { kind: 'window.tile', args: { side: m[2].toLowerCase() }, ...(target ? { target } : {}) };
+  }
+  m = REPEAT.exec(said);
+  if (m) {
+    const times = Number(m[1]) || NUMBERS[m[1].toLowerCase()];
+    if (times) return { kind: 'teach.repeat', args: { times } };
   }
   m = TAB.exec(said);
   if (m) return { kind: 'tab.switch', args: { title: m[1] }, ...(m[2] ? { target: { app: m[2].trim() } } : {}) };

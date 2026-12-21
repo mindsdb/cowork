@@ -22,4 +22,9 @@ describe('fastCommand', () => {
       expect(fastCommand(said), said).toBeNull();
     }
   });
+  it('takes "do the same for the next two" as a repeat of what was shown', () => {
+    expect(fastCommand('Now do the same for the next two.')).toEqual({ kind: 'teach.repeat', args: { times: 2 } });
+    expect(fastCommand('same for the next 3 rows')).toEqual({ kind: 'teach.repeat', args: { times: 3 } });
+    expect(fastCommand('same for the next ones')).toBeNull();
+  });
 });
