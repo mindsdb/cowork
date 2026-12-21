@@ -6,8 +6,11 @@
  * planner can't serve answers {fallback: true}: the call starts the v1 task as before.
  */
 
-/** Rounds of plan → act before the loop gives up (the planner sends up to 12 actions a round). */
-export const PLAN_ROUNDS = 6;
+import { MAX_STEPS } from './computerNav';
+
+/** Rounds of plan → act before the loop gives up. The server's default plan path is v1's step decision
+ * (one action a call, cowork-server a02855115), so the cap is v1's own step cap. */
+export const PLAN_ROUNDS = MAX_STEPS;
 
 /** A step that ran, or was rightly left alone: the one-step ask is done. */
 const RAN_OK = new Set(['done', 'skipped']);
@@ -83,8 +86,9 @@ export async function runPlan({ goal, app = '', nav, plan, route = null, resolve
     if (stopped()) return { stopped: true };
     const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
     if (!view?.given) return round ? { done: false, error: view?.error || 'no view' } : { fallback: true };
-    // A replan is the slow way too (the server's plan reply also says so, with its kind).
-    if (round > 0 || one?.escalate) onEvent?.({ type: 'slow', goal_id: goalId, kind: 'replan' });
+    // A failed single step goes to the planner: the slow way. Later rounds are the next step of the
+    // same goal (v1's step path), slow only when the server's reply says so (a replan, a consult).
+    if (round === 0 && one?.escalate) onEvent?.({ type: 'slow', goal_id: goalId, kind: 'replan' });
     // The group's id and epoch: the server adopts a late replan only for the same group at the same epoch.
     const answer = await plan({ say: goal, given: { ...view.given, attempts: attempts.slice(-12), ...(group ? { group } : {}) } });
     if (answer?.slow) onEvent?.({ type: 'slow', goal_id: goalId, kind: answer.slow_kind || 'plan', ms: answer.expected_ms ?? null });

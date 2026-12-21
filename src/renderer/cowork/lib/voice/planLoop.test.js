@@ -21,8 +21,12 @@ describe('runPlan', () => {
     const events = [];
     plan.mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.press' }] }).mockResolvedValueOnce({ actions: [] });
     await runPlan({ goal: 'x', nav, plan, onEvent: (e) => events.push(e.type) });
-    // The second round is a replan: the heads-up's slow cue.
-    expect(events).toEqual(['round', 'ran', 'slow']);
+    // The second round is the next step, not a replan: no slow cue unless the server's reply says so.
+    expect(events).toEqual(['round', 'ran']);
+    plan.mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.press' }] }).mockResolvedValueOnce({ actions: [], slow: true, slow_kind: 'replan' });
+    const cued = [];
+    await runPlan({ goal: 'x', nav, plan, onEvent: (e) => cued.push(e.type === 'slow' ? `slow:${e.kind}` : e.type) });
+    expect(cued).toEqual(['round', 'ran', 'slow:replan']);
   });
   it('falls back to v1 when v2 can not serve the first round, and reports later failures', async () => {
     expect(await runPlan({ goal: 'x', nav: navWith(), plan: async () => ({ unavailable: true }) })).toEqual({ fallback: true });
