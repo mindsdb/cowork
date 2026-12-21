@@ -408,10 +408,13 @@ function answerSeqs(items: TimelineItem[], turnActive: boolean): Set<number> {
 }
 
 
+type SummaryFile = TurnFileDiff & { identity: string };
+
+
 type RenderItem =
   | TimelineItem
   | { kind: 'worked'; key: string; items: TimelineItem[]; label: string }
-  | { kind: 'answer'; key: string; event: CodingEvent; files: TurnFileDiff[] };
+  | { kind: 'answer'; key: string; event: CodingEvent; files: SummaryFile[] };
 
 
 function hasVisibleContent(item: TimelineItem): boolean {
@@ -439,6 +442,36 @@ function workBeforeAnswers(items: TimelineItem[], answers: Set<number>): Timelin
 }
 
 
+// The engine patch uses paths relative to the primary workspace. The
+// supplemental event can include other workspaces with the same basename.
+function turnSummaryFiles(diffs: CodingEvent[]): SummaryFile[] {
+  const files = new Map<string, SummaryFile>();
+  for (const file of turnDiffFiles(diffs.filter(event => event.text).at(-1)?.text || '')) {
+    const identity = `0:${file.path}`;
+    files.set(identity, { ...file, identity });
+  }
+  for (const diff of diffs) {
+    const extra = diff.data.untracked_files;
+    if (!Array.isArray(extra)) continue;
+    for (const file of extra) {
+      if (!file || typeof file.path !== 'string' || !file.path) continue;
+      const scoped = Number.isSafeInteger(file.workspace_index) && file.workspace_index >= 0
+        && typeof file.relative_path === 'string' && file.relative_path;
+      const identity = scoped ? `${file.workspace_index}:${file.relative_path}` : `0:${file.path}`;
+      const existing = files.get(identity);
+      if (existing) {
+        // Keep patch line counts, but use the disambiguated workspace label.
+        if (scoped) existing.path = file.path;
+        continue;
+      }
+      const additions = Number.isSafeInteger(file.additions) && file.additions > 0 ? file.additions : 0;
+      files.set(identity, { identity, path: file.path, additions, deletions: 0 });
+    }
+  }
+  return [...files.values()];
+}
+
+
 // A finished turn folds its work and progress notes under one "Worked for"
 // line, leaving the request and the answer. The turn in progress stays
 // open, and a turn without an answer keeps its work in view.
@@ -463,19 +496,7 @@ function foldFinishedTurns(items: TimelineItem[], answers: Set<number>): RenderI
       }
       const diffs = work.flatMap(entry => entry.kind === 'activity' ? entry.events : [])
         .filter(event => event.type === 'diff');
-      const files = turnDiffFiles(diffs.filter(event => event.text).at(-1)?.text || '');
-      // New files from shell commands can be absent from the cumulative Git diff.
-      // Never merge the task-wide review, which includes earlier turns and user edits.
-      const seen = new Set(files.map(file => file.path));
-      for (const diff of diffs) {
-        const extra = diff.data.untracked_files;
-        if (!Array.isArray(extra)) continue;
-        for (const file of extra) {
-          if (!file || typeof file.path !== 'string' || !file.path || seen.has(file.path)) continue;
-          seen.add(file.path);
-          files.push({ path: file.path, additions: Number.isSafeInteger(file.additions) && file.additions > 0 ? file.additions : 0, deletions: 0 });
-        }
-      }
+      const files = turnSummaryFiles(diffs);
       rendered.push({ kind: 'answer', key: `${item.event.seq}-${item.event.type}`, event: item.event, files });
       work = [];
       continue;
@@ -504,7 +525,7 @@ function WorkedSummary({ label, children }: { label: string; children: () => Rea
 const TURN_CHANGES_SHOWN = 5;
 
 
-function TurnChanges({ files, onOpenReview }: { files: TurnFileDiff[]; onOpenReview?: () => void }) {
+function TurnChanges({ files, onOpenReview }: { files: SummaryFile[]; onOpenReview?: () => void }) {
   const { t } = useTranslation('code');
   if (!files.length) return null;
   const additions = files.reduce((total, file) => total + file.additions, 0);
@@ -519,7 +540,7 @@ function TurnChanges({ files, onOpenReview }: { files: TurnFileDiff[]; onOpenRev
       </header>
       <ul>
         {files.slice(0, TURN_CHANGES_SHOWN).map((file) => (
-          <li key={file.path}>
+          <li key={file.identity}>
             <span className="code-turn-changes__path">{file.path}</span>
             <LineCounts additions={file.additions} deletions={file.deletions} />
           </li>

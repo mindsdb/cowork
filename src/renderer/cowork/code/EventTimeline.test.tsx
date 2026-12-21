@@ -451,6 +451,21 @@ describe('EventTimeline', () => {
     expect(container.querySelector('.code-activity-group__line')).toHaveTextContent('Called linear · get_issue');
   });
 
+  it('matches the primary patch and keeps same-named files in other workspaces', () => {
+    const first = { workspace_index: 0, relative_path: 'notes.txt', path: 'repo (1)/notes.txt', additions: 1 };
+    const second = { ...first, workspace_index: 1, path: 'repo (2)/notes.txt', additions: 2 };
+    const events = [
+      event(1, 'user_message', 'Write both notes'),
+      event(2, 'diff', 'diff --git a/notes.txt b/notes.txt\n@@ -0,0 +1 @@\n+one'),
+      event(3, 'agent_message', 'Done'),
+      { ...event(4, 'diff', ''), data: { untracked_files: [first, second, second] } },
+    ];
+    render(<EventTimeline {...timelineProps(events)} session={session('completed')} />);
+    expect(screen.getByText('Edited 2 files')).toBeInTheDocument();
+    expect(screen.getByText(first.path)).toBeInTheDocument();
+    expect(screen.getByText(second.path)).toBeInTheDocument();
+  });
+
   it('counts new files once and keeps them with the turn that created them', () => {
     const events = [
       event(1, 'user_message', 'Fix add'),
