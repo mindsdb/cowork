@@ -47,19 +47,20 @@ export function useCodeTaskActions({
   onSessionsChange: (sessions: CodingSession[]) => void;
   onSelectionChange: (sessionId: string | null, newTask?: boolean) => void;
 }) {
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  // Actions can overlap: an approval is allowed while a steer is still in
-  // flight. Count them so the first one to settle does not release the
-  // controls while another request is still pending.
-  const pendingActions = useRef(0);
-  const beginAction = () => {
-    pendingActions.current += 1;
-    setBusy(true);
-  };
-  const endAction = () => {
-    pendingActions.current = Math.max(0, pendingActions.current - 1);
-    if (pendingActions.current === 0) setBusy(false);
+  // Count pending actions per task, keyed by the task selected when each
+  // began ('' is the new-task panel), so a slow action on one task leaves
+  // another task's controls usable. Counting also lets actions overlap: an
+  // approval is allowed while a steer is still in flight.
+  const [pendingByTask, setPendingByTask] = useState<Record<string, number>>({});
+  const busy = (pendingByTask[selectedId ?? ''] ?? 0) > 0;
+  const beginAction = (taskId: string | null) => {
+    const key = taskId ?? '';
+    setPendingByTask(current => ({ ...current, [key]: (current[key] ?? 0) + 1 }));
+    return () => setPendingByTask(current => {
+      const { [key]: count = 0, ...rest } = current;
+      return count > 1 ? { ...rest, [key]: count - 1 } : rest;
+    });
   };
   const selectedIdRef = useRef(selectedId);
   const sessionsRef = useRef(sessions);
@@ -94,7 +95,7 @@ export function useCodeTaskActions({
     rethrow = false,
   ): Promise<Result | undefined> => {
     const actionSessionId = selectedId;
-    beginAction();
+    const endAction = beginAction(actionSessionId);
     setError('');
     try {
       let result: Result;
@@ -135,7 +136,7 @@ export function useCodeTaskActions({
   };
 
   const create = async (input: CreateCodeTaskInput) => {
-    beginAction();
+    const endAction = beginAction(selectedId);
     setError('');
     try {
       const workspace = input.projectId
@@ -174,7 +175,7 @@ export function useCodeTaskActions({
 
   const fork = async () => {
     if (!session) return;
-    beginAction();
+    const endAction = beginAction(session.id);
     setError('');
     try {
       const forked = await codingApi.forkSession(session.id);
@@ -192,7 +193,7 @@ export function useCodeTaskActions({
   const toggleArchive = async () => {
     if (!session) return;
     const archive = !session.archived;
-    beginAction();
+    const endAction = beginAction(session.id);
     setError('');
     try {
       await codingApi.setArchived(session.id, archive);

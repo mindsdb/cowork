@@ -307,4 +307,28 @@ describe('useCodeTaskActions', () => {
     expect(listSessions).not.toHaveBeenCalled();
     expect(onSessionsChange).not.toHaveBeenCalled();
   });
+
+  it('keeps a slow action on one task from disabling another task', async () => {
+    const settle: Array<() => void> = [];
+    const pending = () => new Promise<void>(resolve => { settle.push(resolve); });
+    const { result, rerender } = renderHook(({ selectedId }) => useCodeTaskActions({
+      selectedId, session: null, sessions: [], refresh: async () => {}, loadSessions: async () => [],
+      onSessionsChange: () => {}, onSelectionChange: () => {},
+    }), { initialProps: { selectedId: 'task-a' as string | null } });
+
+    act(() => { void result.current.run(pending); });
+    expect(result.current.busy).toBe(true);
+    rerender({ selectedId: 'task-b' });
+    expect(result.current.busy).toBe(false);
+    rerender({ selectedId: null });
+    expect(result.current.busy).toBe(false);
+
+    rerender({ selectedId: 'task-a' });
+    act(() => { void result.current.run(pending); });
+    await act(async () => { settle[0](); });
+    // The second action on task A is still in flight.
+    expect(result.current.busy).toBe(true);
+    await act(async () => { settle[1](); });
+    expect(result.current.busy).toBe(false);
+  });
 });
