@@ -2,6 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { createVoiceStore } from './voice-store';
 
 describe('createVoiceStore', () => {
+  it('keeps a request group that overflowed the backlog, written by the planner only (ENG-5836)', async () => {
+    const { groupOf } = await import('./computer-nav');
+    const store = createVoiceStore({ now: () => 1 });
+    expect(store.write({ kind: 'group', by: 'conversation', group: groupOf({ id: 'g1', goal: 'x' }) })).toBeNull();
+    expect(store.write({ kind: 'group', by: 'planner', group: groupOf({ id: 'g1', goal: 'Archive the invoices', extra: 1 }) })).toMatchObject({ group: { id: 'g1', goal: 'Archive the invoices', state: 'overflow' } });
+    expect(groupOf(null)).toEqual({ id: '', goal: '', state: 'overflow' });
+  });
+
   it('keeps events in order, one writer per kind, the newest few, and appends each line', async () => {
     const append = vi.fn(async () => undefined);
     let t = 0;

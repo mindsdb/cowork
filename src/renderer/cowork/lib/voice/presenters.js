@@ -31,3 +31,9 @@ export function speechItem(e, { goal = '', live = () => true } = {}) {
   }
   return null;
 }
+
+/** The one "Next: X, or something else?" after a request group finishes (requestGroups.js), as an arbiter item. */
+export function nextItem(line, { live = () => true } = {}) {
+  if (!line) return null;
+  return { source: 'v2-group', priority: P3, content: `Ask once, in the person's language: "${line}" Then wait for their answer; start nothing on your own.`, said: line, event: `v2:next:${line}`, stale: () => !live() };
+}

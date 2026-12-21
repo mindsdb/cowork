@@ -3761,7 +3761,7 @@ export async function voiceConsult(body) {
    escalate, op?, route?, picked?, form?, method?} out. A server without it, or with it off (404),
    one that refuses it (403: ZDR, or Computer control off), or any failure answers
    {unavailable: true}: the call goes the v1 way. */
-export const VOICE_V2_JOBS = ['resolve', 'plan', 'queue', 'route', 'recall', 'anchor', 'form', 'method'];
+export const VOICE_V2_JOBS = ['resolve', 'plan', 'queue', 'route', 'recall', 'anchor', 'form', 'method', 'next'];
 export async function voiceV2(job, body) {
   if (!VOICE_V2_JOBS.includes(job)) return { unavailable: true };
   try {

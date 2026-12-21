@@ -44,6 +44,33 @@ describe('createComputerTasks', () => {
     expect(nav).toHaveBeenCalledWith('stop_actions', {});
   });
 
+  // ENG-5836 request groups: an ask while a group runs goes to the server's route with the groups; an
+  // independent one waits; when the group ends "Next: X, or something else?" is asked once; a yes starts it.
+  it('with v2 on, request groups: route with the groups, the backlog, "Next:" once, a yes starts it', async () => {
+    let release;
+    const plan = vi.fn()
+      .mockImplementationOnce(() => new Promise((r) => { release = r; }))
+      .mockResolvedValue({ actions: [] });
+    const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : { ok: true }));
+    const routeV2 = vi.fn(async (body) => (body.groups
+      ? { by: 'rule', group: body.groups.prompted ? { decision: 'new', target: body.groups.prompted } : { decision: 'independent' } }
+      : { route: 'goal' }));
+    const nextV2 = vi.fn(async () => ({ unavailable: true }));
+    const tell = vi.fn(() => true);
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), fastPath: () => true, plan, routeV2, nextV2 });
+    const going = tasks.operate({ goal: 'reply to Sofia', app: 'Mail' });
+    await vi.waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
+    expect(words(await tasks.operate({ goal: 'archive the invoices', app: 'Finder' }))).toBe('Added to the list: archive the invoices. Say that in a few words.');
+    expect(routeV2).toHaveBeenLastCalledWith(expect.objectContaining({ say: 'archive the invoices', groups: expect.objectContaining({ active: expect.objectContaining({ goal: 'reply to Sofia' }), backlog: [], epoch: 1 }) }));
+    release({ actions: [] });
+    await going;
+    await vi.waitFor(() => expect(tell).toHaveBeenCalledWith(expect.stringContaining('Next: archive the invoices, or something else?'), expect.objectContaining({ source: 'v2-group' })));
+    expect(plan).toHaveBeenCalledTimes(1);
+    await tasks.operate({ goal: 'yes', app: '' });
+    await vi.waitFor(() => expect(plan).toHaveBeenCalledTimes(2));
+    expect(plan.mock.calls[1][0]).toMatchObject({ say: 'archive the invoices' });
+  });
+
   // ENG-5836 v2 stop: blind-2 found stops with words around them routed wrong on the server. The client's
   // own match runs on the partial transcript first and kills every lane; the server's route can't undo it.
   it('with v2 on, a stop on the partial transcript kills every lane before any routing, and holds its line', async () => {

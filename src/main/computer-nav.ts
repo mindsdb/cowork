@@ -1672,6 +1672,12 @@ export function fastLine(kind: string, args: Record<string, unknown>, app: strin
   return lines[kind] ?? 'Done.';
 }
 
+/** A request group as the store keeps it (ENG-5836): an overflow entry, recallable, never run on its own. */
+export function groupOf(raw: unknown): { id: string; goal: string; state: string } {
+  const g = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const text = (v: unknown, most: number) => (typeof v === 'string' ? v.slice(0, most) : '');
+  return { id: text(g.id, 80), goal: text(g.goal, 400), state: text(g.state, 20) || 'overflow' };
+}
 const PRESS_KINDS = new Set(['element.press', 'element.click', 'pointer.click', 'pointer.double_click']);
 /** A window's title-bar button: the helper's `window_button` role (v1.12), or an older helper's
  * button named by its Accessibility description ("zoom button", "full screen button"...). */
@@ -1800,7 +1806,7 @@ export function registerComputerNav(
       const kind = typeof given.kind === 'string' ? given.kind : '';
       const by = given.by === 'conversation' || given.by === 'planner' ? given.by : null;
       if (!by || !nav.store) return { ok: false };
-      return { ok: Boolean(nav.store.write({ kind: kind as never, by, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.goal_id === 'string' ? { goal_id: given.goal_id.slice(0, 80) } : {}), ...(given.plan && typeof given.plan === 'object' ? { plan: given.plan } : {}) })) };
+      return { ok: Boolean(nav.store.write({ kind: kind as never, by, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.goal_id === 'string' ? { goal_id: given.goal_id.slice(0, 80) } : {}), ...(given.plan && typeof given.plan === 'object' ? { plan: given.plan } : {}), ...(kind === 'group' ? { group: groupOf(given.group) } : {}) })) };
     }
     // ENG-5836 P4: the voice feed, one card per goal of the call (the store's), grouped as the canvas groups them.
     if (op === 'feed') {

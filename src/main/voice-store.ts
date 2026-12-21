@@ -6,7 +6,7 @@
  * folder), as the call log does; a packaged build keeps nothing on disk.
  */
 
-export type StoreKind = 'utterance' | 'speech' | 'goal' | 'plan' | 'queue_op' | 'action' | 'result' | 'world' | 'anchor' | 'demonstration' | 'progress' | 'widget' | 'lesson';
+export type StoreKind = 'utterance' | 'speech' | 'goal' | 'plan' | 'queue_op' | 'action' | 'result' | 'world' | 'anchor' | 'demonstration' | 'progress' | 'widget' | 'lesson' | 'group';
 export type StoreBy = 'executor' | 'planner' | 'conversation' | 'canvas' | 'person';
 export interface StoreEvent { id: string; at_ms: number; kind: StoreKind; by: StoreBy; goal_id?: string; text?: string; [field: string]: unknown }
 
@@ -14,7 +14,7 @@ export interface StoreEvent { id: string; at_ms: number; kind: StoreKind; by: St
 export const STORE_WRITERS: Record<StoreKind, StoreBy[]> = {
   utterance: ['conversation', 'person'], speech: ['conversation'], goal: ['planner', 'conversation'], plan: ['planner'], queue_op: ['planner', 'person'],
   action: ['executor'], result: ['executor'], world: ['executor'], anchor: ['executor', 'planner'], demonstration: ['executor'], progress: ['executor'],
-  widget: ['canvas'], lesson: ['planner'],
+  widget: ['canvas'], lesson: ['planner'], group: ['planner'],
 };
 export const STORE_MOST = 500;
 const TEXT_MOST = 2_000;
