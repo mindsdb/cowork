@@ -1400,6 +1400,19 @@ describe('covered elements', () => {
     });
   });
 
+  it('centres the spot on the free point of a small icon button and shrinks it to stay clear of the cover', () => {
+    document.body.innerHTML = '<button id="icon" aria-label="Next month"></button><div id="edge"></div>';
+    place(byId('icon'), 0, 100, 12, 12);
+    // Covers the centre (6) and the third quarter point (9), not the first (3).
+    place(byId('edge'), 4, 0, 400, 400);
+    stackOf(byId('icon'), byId('edge'));
+    const world = freshWorld();
+    const id = entry(snapshot(world), 'Next month').id;
+    expect(pageWorld(document, world, { kind: 'locate', id, reveal: false })).toMatchObject({
+      covered: false, part: { x: 0, y: 102, width: 6, height: 8 },
+    });
+  });
+
   it('keeps a link that wraps onto two lines visible and gives a step a spot in the line it is hit in', () => {
     document.body.innerHTML = '<span id="para">Read the <a id="terms" href="/terms">full terms and conditions of the booking service</a> first.</span>';
     place(byId('para'), 10, 100, 250, 40);

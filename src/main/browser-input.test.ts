@@ -523,11 +523,11 @@ describe('runStep', () => {
   it('refuses to click an element already in view that something covers, as a panel over Kayak\'s filters', async () => {
     const { dbg, page, stepHost } = host({
       locate: vi.fn(async () => located({ covered: true })),
-      atPoint: vi.fn(async () => ({ id: 140, role: 'dialog', name: 'Edit search' })),
+      atPoint: vi.fn(async () => ({ id: 140, role: 'button', name: 'Close' })),
     });
     await expect(runStep(stepHost, step({ action: 'click', element: 92 }))).rejects.toMatchObject({
       code: 'stale_element',
-      message: 'element 92 is covered by dialog "Edit search", element 140; close what covers it or scroll it clear, then read the page again',
+      message: 'element 92 is covered by button "Close", element 140; close what covers it or scroll it clear, then read the page again',
     });
     // It first tried the centre of the view, where a fixed bar no longer covers it.
     expect(page.locate).toHaveBeenCalledWith(92, true);

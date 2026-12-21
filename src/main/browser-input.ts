@@ -503,7 +503,8 @@ async function dragSlider(
   const pressAt = async (): Promise<Point | null> => {
     try {
       // The handle's centre each time: a slider that keeps the grab offset moves by where it was pressed.
-      const { located } = await elementPoint(host, input, id, true);
+      // No centring scroll for a covered handle: the track was read where it is now.
+      const { located } = await elementPoint(host, input, id, true, false);
       const box = located.part ?? located.box;
       return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     } catch (error) {
@@ -708,7 +709,7 @@ async function afterScroll(host: StepHost, id: number, refuseCovered: boolean): 
    ticks over the page, as a person scrolls; a box that is still out of view
    after that (a scrolled container) is brought in by the page itself. */
 async function elementPoint(
-  host: StepHost, input: AgentInput, id: number, refuseCovered = false,
+  host: StepHost, input: AgentInput, id: number, refuseCovered = false, centreCovered = refuseCovered,
 ): Promise<{ at: Point; located: Extract<LocateResult, { found: true }> }> {
   let located = await host.page.locate(id, false);
   let scrolled = false;
@@ -727,15 +728,20 @@ async function elementPoint(
   if (scrolled) located = await afterScroll(host, id, false);
   // A covered element would take the click on whatever lies over it. One under a
   // fixed bar may come clear at the centre of the view, so it gets that scroll first.
-  if (refuseCovered && located.found && located.covered && !scrolled) {
+  if (centreCovered && located.found && located.covered && !scrolled) {
     await host.page.locate(id, true);
     located = await afterScroll(host, id, false);
   }
   if (!located.found) throw stale(id, 'is no longer on the page');
   if (!located.shown) throw stale(id, 'is not visible');
   if (refuseCovered && located.covered) {
-    const { box } = located;
-    const cover = await host.page.atPoint({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    // A point of the box inside the view; only a control there gets named (a button on a panel).
+    const { box, viewport } = located;
+    const probe = {
+      x: Math.min(Math.max(box.x + box.width / 2, 0), viewport.width - 1),
+      y: Math.min(Math.max(box.y + box.height / 2, 0), viewport.height - 1),
+    };
+    const cover = await host.page.atPoint(probe);
     const by = cover ? `${cover.role}${cover.name ? ` ${JSON.stringify(cover.name)}` : ''}, element ${cover.id}` : 'another element';
     throw stale(id, `is covered by ${by}; close what covers it or scroll it clear, then read the page again`);
   }

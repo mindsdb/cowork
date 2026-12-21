@@ -639,15 +639,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return parts.slice(0, MAX_HIT_PARTS);
   };
 
-  /* The part of `el` in the viewport that the hit test finds it in, at the
-     centre of the part or at two more points along it; null when another
-     element covers every part. A hit in one of its labels is a hit, since
-     custom check boxes hide the real input under a styled label. No element
-     at a point means the document has no layout, so nothing counts as
-     covered. */
   /* How big the spot a click aims at is, around the point where the hit test
      found the element. */
   const HIT_SPOT_PX = 8;
+  /* A spot around the point where the hit test finds `el` in the viewport, at
+     the centre of a part or at two more points along it; null when another
+     element covers every part. A hit in one of its labels is a hit, since
+     custom check boxes hide the real input under a styled label. No element
+     at a point means the document has no layout, so nothing counts as
+     covered, and a pointer-events none element gives its whole part. */
   const hitPart = (el: Element, box: Box): Box | null => {
     const parts = partsInView(el, box);
     if (typeof doc.elementFromPoint !== 'function' || win.getComputedStyle(el).pointerEvents === 'none') return parts[0] ?? box;
@@ -662,14 +662,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         : [[x, y], [x, part.y + part.height / 4], [x, part.y + (part.height * 3) / 4]];
       for (const [px, py] of points) {
         // Only the point the hit test found is surely the element's: a cover can sit over the rest.
-        const width = Math.min(HIT_SPOT_PX, part.width);
-        const height = Math.min(HIT_SPOT_PX, part.height);
-        const spot = {
-          x: Math.min(Math.max(part.x, px - width / 2), part.x + part.width - width),
-          y: Math.min(Math.max(part.y, py - height / 2), part.y + part.height - height),
-          width,
-          height,
-        };
+        // Centred on the point and shrunk to stay inside the part, so it never slides toward a cover.
+        const width = Math.min(HIT_SPOT_PX, 2 * (px - part.x), 2 * (part.x + part.width - px));
+        const height = Math.min(HIT_SPOT_PX, 2 * (py - part.y), 2 * (part.y + part.height - py));
+        const spot = { x: px - width / 2, y: py - height / 2, width, height };
         const hit = deepAt(px, py);
         if (!hit) return spot;
         // Through the slot a node is drawn in: a web component's icon sits in its button there.
