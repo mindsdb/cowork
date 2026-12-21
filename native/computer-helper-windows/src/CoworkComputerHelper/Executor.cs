@@ -28,7 +28,10 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
     public Func<bool> WidgetFocused { get; set; } = () => false;
     public Poster Poster => poster;
     readonly object injectLock = new();
-    readonly HarnessGuard harnessGuard = HarnessGuard.From(Environment.GetEnvironmentVariable(HarnessGuard.EnvKey));
+    /// <summary>Live-eval harness only (COWORK_HARNESS_ALLOW_PIDS; unset in every install, so it allows everything):
+    /// no input, activation, opening or window change on an app the harness didn't start.</summary>
+    internal static readonly HarnessGuard Harness = HarnessGuard.From(Environment.GetEnvironmentVariable(HarnessGuard.EnvKey));
+    readonly HarnessGuard harnessGuard = Harness;
     double lastInjected;
 
     public double LastInjectedAt { get { lock (injectLock) return lastInjected; } }
@@ -40,6 +43,11 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
         var failed = false;
         // The table's app in front first (FrontRule): a step never lands on whatever is on top.
         var decoded = raw.OfType<JsonObject>().Select(TryDecode).OfType<Command>().ToList();
+        // Live-eval harness only: nothing at all on an app it didn't start.
+        if (harnessGuard.IsOn && tableId is not null && Tables().PidOf(tableId) is { } guarded && !harnessGuard.Allows(guarded))
+            return (Enumerable.Range(0, raw.Count).Select(i => i == 0
+                ? new Dictionary<string, object?> { ["i"] = 0, ["ok"] = false, ["error"] = "harness_blocked", ["message"] = "That app isn't one the test harness started." }
+                : new Dictionary<string, object?> { ["i"] = i, ["ok"] = false, ["error"] = "skipped" }).ToList(), null);
         if (tableId is not null && Tables().PidOf(tableId) is { } pid && FrontRule.NeedsFront(decoded))
         {
             var front = BringToFront(pid);
@@ -116,6 +124,7 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
     {
         if (StopState() is not null) return FrontRule.Outcome.Stopped;
         if (ForegroundPid() == pid) return FrontRule.Outcome.Front;
+        if (!harnessGuard.Allows(pid)) return FrontRule.Outcome.Failed;
         if (Apps.FrontWindow(pid) is not { } win) return FrontRule.Outcome.Failed;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Apps.Foreground(win.Hwnd, poster);

@@ -28,6 +28,7 @@ static class WindowSteps
         if (!IsWindow(hwnd)) return Fail("no_such_window");
         var pid = Apps.ResolvedPid(hwnd);
         if (owners.Contains(pid)) return Fail("own_window");
+        if (!Executor.Harness.Allows(pid)) return Fail("harness_blocked");
         if (Apps.BlockedByElevation(pid)) return Fail("permission_missing");
         switch (op)
         {
@@ -107,6 +108,7 @@ static class WindowSteps
         var root = GetAncestor(front, GA_ROOT);
         var pid = Apps.ResolvedPid(root);
         if (owners.Contains(pid)) return Fail("own_window");
+        if (!Executor.Harness.Allows(pid)) return Fail("harness_blocked");
         if (Apps.BlockedByElevation(pid)) return Fail("permission_missing");
         if (Uia.FromHandle(root) is not { } window || Bar(window) is not { } bar) return Fail("no_menu");
         var levels = new List<List<Uia.Node>> { Items(bar) };

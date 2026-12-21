@@ -12,6 +12,7 @@ enum WindowSteps {
         let id = params["id"] as? Int ?? 0
         guard let w = Desktops.everyWindow(most: 400).first(where: { $0.id == id }) else { return ["ok": false, "error": "no_such_window"] }
         if owners.contains(w.pid) { return ["ok": false, "error": "own_window"] }
+        if !harnessGuard.allows(front: w.pid) { return ["ok": false, "error": "harness_blocked"] }
         guard let node = Desktops.axWindow(pid: w.pid, id: id, title: params["title"] as? String ?? w.title) else { return ["ok": false, "error": "no_such_window"] }
         let num = { (k: String) -> Double? in (params[k] as? NSNumber)?.doubleValue }
         switch op {
@@ -65,6 +66,7 @@ enum WindowSteps {
         let path = (params["path"] as? [Any] ?? []).compactMap { $0 as? String }.prefix(6).map { String($0.prefix(80)) }
         guard !path.isEmpty, let app = NSWorkspace.shared.frontmostApplication else { return ["ok": false, "error": "bad_command"] }
         if owners.contains(app.processIdentifier) { return ["ok": false, "error": "own_window"] }
+        if !harnessGuard.allows(front: app.processIdentifier) { return ["ok": false, "error": "harness_blocked"] }
         guard let bar = AXNode.application(pid: app.processIdentifier).node(kAXMenuBarAttribute) else { return ["ok": false, "error": "no_menu"] }
         // Each level's items: the bar's, then each chosen item's submenu.
         var levels: [[AXNode]] = [bar.children]

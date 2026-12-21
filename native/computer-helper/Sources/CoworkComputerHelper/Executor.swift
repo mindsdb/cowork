@@ -30,7 +30,6 @@ final class Executor {
         return lastInjected
     }
 
-    let harnessGuard = HarnessGuard.from(ProcessInfo.processInfo.environment[HarnessGuard.envKey])
     init(ownerPids: Set<pid_t>) { self.ownerPids = ownerPids }
 
     func run(_ raw: [[String: Any]], tableId: String?, forbidden: [CGRect]) -> (results: [[String: Any]], stopped: String?) {
@@ -39,6 +38,13 @@ final class Executor {
         var failed = false
         // The table's app in front first, Space and all: a step never lands on whatever is on top.
         let decoded = raw.compactMap { try? Command.decode($0) }
+        // Live-eval harness only: nothing at all on an app it didn't start.
+        if harnessGuard.isOn, let tableId, let pid = tables().pid(of: tableId), !harnessGuard.allows(front: pid) {
+            let results: [[String: Any]] = raw.indices.map { i in
+                i == 0 ? ["i": 0, "ok": false, "error": "harness_blocked", "message": "That app isn't one the test harness started."] : ["i": i, "ok": false, "error": "skipped"]
+            }
+            return (results, nil)
+        }
         if let tableId, let pid = tables().pid(of: tableId), FrontRule.needsFront(decoded) {
             let front = bringToFront(pid)
             if front != .front {
@@ -137,6 +143,7 @@ final class Executor {
     /// lost or sent to the app before. A stop while waiting ends it.
     func bringToFront(_ pid: pid_t) -> Front {
         if Apps.frontmost?.processIdentifier == pid { return .front }
+        if !harnessGuard.allows(front: pid) { return .failed }
         guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return .failed }
         let deadline = Date().addingTimeInterval(FrontRule.activateTimeout)
         func waitFront(until: Date) -> Front? {
@@ -363,6 +370,10 @@ final class Executor {
 
     private func open(_ target: String) throws {
         let t = target.trimmingCharacters(in: .whitespaces)
+        // Live-eval harness only: it opens nothing but the apps it started (a copy of the person's would come up).
+        if harnessGuard.isOn, !harnessGuard.allows(front: Apps.find(t)?.processIdentifier) {
+            throw Failure(code: "harness_blocked", message: "\(t) isn't an app the test harness started.")
+        }
         let ws = NSWorkspace.shared
         let cfg = NSWorkspace.OpenConfiguration()
         cfg.activates = true
@@ -413,3 +424,7 @@ final class Executor {
         return nil
     }
 }
+
+/// Live-eval harness only (COWORK_HARNESS_ALLOW_PIDS; unset in every install, so it allows everything):
+/// no input, activation, opening or window change on an app the harness didn't start.
+let harnessGuard = HarnessGuard.from(ProcessInfo.processInfo.environment[HarnessGuard.envKey])
