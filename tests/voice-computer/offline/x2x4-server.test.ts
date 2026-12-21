@@ -1,7 +1,7 @@
 /*
  * X2 (chains) and X4 (interrupts) on the server's v2 jobs (ENG-5836): each `say` of the cases routed by
  * cowork-server's /voice/v2/route, then resolve | plan | queue, recorded live (PR #1462, head
- * 81bf54e10; earlier recordings scored X2 12/27, X4 5/7 at e5dee2c24 and X2 23/27, X4 7/7 at b012a8c64; fixtures shaped like the live stages). Scored here per utterance: the actions' kinds (and
+ * 26b3302d4; earlier recordings scored X2 12/27, X4 5/7 at e5dee2c24, 23/27 and 7/7 at b012a8c64, 26/27 and 7/7 at 81bf54e10; fixtures shaped like the live stages). Scored here per utterance: the actions' kinds (and
  * app) a person meant, or X4's queue op, and whether the client can run every action it got. The bars
  * are this recording's scores: a new recording must not score lower.
  */
@@ -68,11 +68,11 @@ function score() {
 
 describe('X2 and X4 on the server v2 jobs (recorded)', () => {
   const s = score();
-  it('scores at least this recording: X2 26/27 utterances, X4 7/7', () => {
+  it('scores at least this recording: X2 27/27 utterances, X4 7/7', () => {
     console.info(`[x2x4] X2 ${s.x2}/${s.x2n}, X4 ${s.x4}/${s.x4n}; misses: ${s.rows.filter((r) => !r.pass).map((r) => `${r.id}#${r.i} ${r.got}`).join('; ')}`);
     expect(s.x2n).toBe(27);
     expect(s.x4n).toBe(7);
-    expect(s.x2).toBeGreaterThanOrEqual(26);
+    expect(s.x2).toBeGreaterThanOrEqual(27);
     expect(s.x4).toBeGreaterThanOrEqual(7);
   });
   it('the client can run every action the server sent', () => {
