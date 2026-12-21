@@ -168,7 +168,8 @@ export default defineConfig({
         test: {
           name: 'main',
           environment: 'node',
-          include: ['src/main/**/*.test.ts', 'src/shared/**/*.test.ts'],
+          // tests/voice-computer: the voice computer control evals' offline suites (ENG-5836).
+          include: ['src/main/**/*.test.ts', 'src/shared/**/*.test.ts', 'tests/voice-computer/**/*.test.ts'],
           setupFiles: ['tests/setup-env.ts'],
         },
       },

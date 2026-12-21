@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Order note</title><style>body{font:16px system-ui;margin:24px}input{font-size:16px;width:420px}</style></head>
+<body><h1>Order note</h1>
+<label>Note <input id="n" aria-label="Note" value="Order ORD-4417 is confirmed"></label>
+<script>// "#sel" selects the order number (the harness sets the hash; it never runs page JavaScript).
+const n=document.getElementById('n');const sel=()=>{if(location.hash==='#sel'){n.focus();n.setSelectionRange(6,14);}};
+addEventListener('hashchange',sel);sel();
+const sync=()=>{document.title='Order note|note='+n.value+'|selected='+(n.selectionEnd-n.selectionStart);};document.addEventListener('selectionchange',sync);setInterval(sync,500);sync();</script></body></html>

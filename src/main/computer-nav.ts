@@ -1153,7 +1153,10 @@ export function createComputerNav(deps: NavDeps) {
     const current = seen?.raw.desktops?.current ?? null;
     if (!seen || current === null) return { went: false };
     const windows = (seen.raw.everywhere ?? []).filter((w) => namesSameApp(found.app.name, w.app, found.app.bundle));
-    const recent = deps.focus?.all().reverse().find((p) => namesSameApp(found.app.name, p.app, found.app.bundle))?.window ?? '';
+    const last = deps.focus?.all().reverse().find((p) => namesSameApp(found.app.name, p.app, found.app.bundle));
+    const recent = last?.window ?? '';
+    // Its desktop: two windows with the same title are told apart by where the person was.
+    const recentDesktop = (seen.raw.desktops?.list ?? []).find((d) => d.id === last?.space)?.number ?? null;
     const index = Number(/\bdesktop\s+(\d)\b/i.exec(words)?.[1] || 0);
     const named = index ? desktopTarget(seen.raw, { index }) : null;
     // The person is looking at the app (in front, or the window the call just brought up): a read
@@ -1161,7 +1164,7 @@ export function createComputerNav(deps: NavDeps) {
     const front = seen.layout.front;
     const looking = (front && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle))
       || (shown && namesSameApp(found.app.name, shown.app, '') && windows.some((w) => w.id === shown?.id && w.desktop === current));
-    const target = pickWindow(windows, { words, recent, current, desktop: named?.number ?? null });
+    const target = pickWindow(windows, { words, recent, recentDesktop, current, desktop: named?.number ?? null });
     // …and a bring-up of the app in front changes nothing, unless the words name another window.
     const said = new Set(plainTitleWords(words));
     const saysWindow = !!target && plainTitleWords(target.title).some((w) => said.has(w));

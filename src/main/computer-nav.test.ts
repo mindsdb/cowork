@@ -1031,7 +1031,7 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
   it('tells the operator what is on every desktop', async () => {
     const { nav, ops } = setup();
     ops.observe.mockResolvedValue({ elements: { app: 'Terminal', items: [] } } as never);
-    expect((await nav.screen()).screen?.desktops?.map((d) => d.desktop)).toEqual(['Desktop 1', 'Desktop 2', 'Google Chrome, full screen']);
+    expect((await nav.screen()).screen?.desktops?.map((d) => d.desktop)).toEqual(['Desktop 1', 'Desktop 2', 'Google Chrome, full screen', 'Minimized']);
   });
 
   it('"go to my other desktop": there, with what is on it, and the place before noted for "go back"', async () => {

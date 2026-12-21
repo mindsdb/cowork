@@ -360,6 +360,7 @@ A confirm goes to the bridge's `/confirm`, so the widget pill shows it. A "no" s
 - `windows.json`: a sample answer to the helper request `windows` (contract v1.8): the one app on this Space, the apps that run on others in `running`, three desktops (one a full-screen app's) and every window on them in `everywhere`.
 - `attention.json`: a sample answer to the helper request `attention` (contract v1.9): a form field focused with text selected, the pointer over another field.
 - `act-request.json` and `act-response.json`
+- `action-catalog.schema.json`: the v2 action catalog (ENG-5836; JSON Schema 2020-12, `x-version` names the draft). Every kind the executor will run, with its args, target, confirm rule and whether v1 runs it today (`x-kinds[].today`), plus the anchor, demonstration, lane, queue op and result shapes. A draft until Phase 1 ships: the voice computer evals (cowork `tests/voice-computer`, cowork-server `evals/voice_agent/datasets/v2`) check their cases against it.
 - `confirm-request.json` and `confirm-response.json`
 - `healthz.json`
 - `runtime-credential.json`
