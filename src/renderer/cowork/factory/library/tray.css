@@ -306,6 +306,9 @@
 .library-thread-composer textarea::placeholder { color: var(--ink-3); }
 .library-thread-composer textarea:focus-visible { outline: 2px solid var(--accent); }
 .library-thread-to { display: flex; gap: 4px; align-items: center; min-width: 0; }
+/* The To label keeps its width, so a long recipient name wraps beside it
+   and never squeezes the label to one letter a line. */
+.library-thread-to > span { flex-shrink: 0; }
 /* In a narrow pane the To field must still identify the recipient. */
 .library-thread-to [role="combobox"] .truncate { white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .library-thread-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }

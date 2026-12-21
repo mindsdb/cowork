@@ -8,12 +8,16 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 // Strip comments so a prose mention of a property can't satisfy a match.
-const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/factory/library/library-page.css'), 'utf8')
-  .replace(/\/\*[\s\S]*?\*\//g, '');
+function source(file: string): string {
+  return readFileSync(resolve(process.cwd(), 'src/renderer/cowork/factory/library', file), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+}
+const css = source('library-page.css');
+const trayCss = source('tray.css');
 
-/* The declarations of every rule that starts a line with exactly `<selector> {`, by property. */
-function declarations(selector: string): Map<string, string> {
-  const rules = [...css.matchAll(new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`, 'g'))];
+/* The declarations of every rule in `from` that starts a line with exactly `<selector> {`, by property. */
+function declarations(selector: string, from = css): Map<string, string> {
+  const rules = [...from.matchAll(new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`, 'g'))];
   expect(rules.length, `${selector} not found`).toBeGreaterThan(0);
   return new Map(rules.flatMap(rule => rule[1].split(';')).map(part => part.split(':').map(piece => piece.trim()))
     .filter(pair => pair.length === 2 && pair[0]).map(([property, value]) => [property, value] as [string, string]));
@@ -68,5 +72,13 @@ describe('the Properties card', () => {
   it('keeps a short value on one line, ending with … when it is longer', () => {
     const text = declarations('.library-props__text');
     expect([text.get('white-space'), text.get('overflow'), text.get('text-overflow')]).toEqual(['nowrap', 'hidden', 'ellipsis']);
+  });
+});
+
+describe("a margin thread's To row", () => {
+  /* A long recipient name, such as build-ea665014, wraps beside the label;
+     without this the flex row shrinks the label to one letter a line. */
+  it('keeps the To label whole beside a long recipient name', () => {
+    expect(declarations('.library-thread-to > span', trayCss).get('flex-shrink')).toBe('0');
   });
 });
