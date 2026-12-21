@@ -13,11 +13,12 @@
 // the newest notice's time and opens the newest notice. A notice without a
 // schedule is a group of its own.
 //
-// Recovered: a problem group is `recovered` when the same schedule has a
-// success notice newer than the group's newest problem. Those groups stay in
-// Problems, after the live ones, and are drawn dimmed. Successes only post a
-// notice when the person asked for them, so without one a problem stays live:
-// the rule never hides a failure the inbox cannot vouch for.
+// Recovered: a Needs you or Problems group is `recovered` when the same
+// schedule has a success notice newer than the group's newest notice: the
+// question went stale or the failures stopped. Those groups stay in their
+// section, after the live ones, and are drawn dimmed. Successes only post a
+// notice when the person asked for them, so without one a group stays live:
+// the rule never hides anything the inbox cannot vouch for.
 
 import { runKind } from './noticeText';
 
@@ -77,7 +78,7 @@ export function groupNotices(notices) {
       ...group,
       count: group.notices.length,
       unread: group.notices.filter((n) => !n.readAt).length,
-      recovered: section === 'problems' && success > time(group.notice),
+      recovered: section !== 'finished' && success > time(group.notice),
     });
   }
   return SECTIONS

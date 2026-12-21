@@ -1,7 +1,8 @@
 // `<NoticeBell>` — the sidebar header's bell: the unread count, and a panel of
 // the account's notices in sections (Needs you, Problems, Finished), with a
 // schedule's repeats folded into one row (lib/noticeGroups). Each row's one
-// action opens what it is about and marks the row's notices read. State and
+// action opens what it is about (a problem row: its schedule's run history)
+// and marks the row's notices read. State and
 // polling live in useNotices; this only draws them.
 //
 // The bell stays while the server has notices, read or not, so the history is
@@ -89,7 +90,7 @@ function NoticeRow({ group, section, onOpen, t }) {
       </span>
       <Button
         size="xs"
-        variant={section === 'needs' ? 'primary' : 'default'}
+        variant={section === 'needs' && !group.recovered ? 'primary' : 'default'}
         className="shrink-0 self-center"
         data-notice-action=""
         aria-describedby={textId}
@@ -99,6 +100,12 @@ function NoticeRow({ group, section, onOpen, t }) {
       </Button>
     </li>
   );
+}
+
+// A problem row opens its schedule's run history; anything else, or a
+// problem without a schedule, opens what the notice points at.
+function viewFor(section, group) {
+  return section === 'problems' && group.notice.target?.scheduleId ? { view: 'schedule' } : undefined;
 }
 
 // Up and Down step through the panel's buttons, wrapping at the ends.
@@ -139,7 +146,7 @@ export function useNoticeMenuItems({
             <span className="text-[11.5px] text-ink-4">{relativeAge(group.notice.createdAt)}</span>
           </span>
         ),
-        onClick: () => openNotice?.(group.notice, group.notices),
+        onClick: () => openNotice?.(group.notice, group.notices, viewFor(section, group)),
       };
     }),
   ]);
@@ -230,7 +237,7 @@ export default function NoticeBell({
                         t={t}
                         onOpen={(g) => {
                           setOpen(false);
-                          openNotice?.(g.notice, g.notices);
+                          openNotice?.(g.notice, g.notices, viewFor(section, g));
                         }}
                       />
                     ))}

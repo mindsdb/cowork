@@ -9,7 +9,8 @@ import NoticeBell from '../cowork/components/NoticeBell';
 
 /* The sidebar bell with a realistic inbox: one run waiting for an answer
    buried among nine failures of one schedule that later recovered, a stop at
-   a limit, a declined run and a couple of successes. Open with
+   a limit, a declined run, a couple of successes, and an older question a
+   later success made stale. Open with
    `npm run dev:renderer` at /notices-fixture.html and click the bell; add
    ?theme=dark for the dark pass. */
 
@@ -40,6 +41,7 @@ const NOTICES = [
   notice('failed', 'Draft board update', 600, { scheduleId: 's-board', outcome: 'task_refused', read: true }),
   notice('succeeded', 'Morning calendar brief', 720, { scheduleId: 's-brief', read: true }),
   notice('succeeded', 'Morning calendar brief', 2160, { scheduleId: 's-brief', read: true }),
+  notice('failed', 'Morning calendar brief', 2880, { scheduleId: 's-brief', outcome: 'waiting_for_user', read: true }),
 ];
 
 function Fixture() {

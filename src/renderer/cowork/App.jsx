@@ -7862,7 +7862,15 @@ function AppCore() {
   // notice opens its run, or the schedule if no conversation was created.
   const notices = useNotices({
     routeKey: `${effectiveWorkspaceMode}:${route}:${activeTaskId || ''}:${selectedScheduleId || ''}`,
-    onOpen: (notice) => {
+    onOpen: (notice, options) => {
+      // "View runs" on a folded problem row: the schedule's page, with its run history.
+      const runsOf = options?.view === 'schedule' ? notice?.target?.scheduleId : null;
+      if (runsOf) {
+        setWorkspaceMode('cowork');
+        setSelectedScheduleId(runsOf);
+        setRoute('schedule-detail');
+        return;
+      }
       const destination = notice?.fallback?.destination;
       const supported = typeof destination?.id === 'string'
         && (destination.kind === 'schedule' || destination.kind === 'conversation');

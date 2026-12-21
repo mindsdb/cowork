@@ -62,13 +62,25 @@ describe('NoticeBell', () => {
     expect(finished[1]).toHaveTextContent('A task is waiting for approval.');
   });
 
-  it('opens a folded row with its repeats, and closes', async () => {
+  it('opens a folded problem row’s schedule with its repeats, and closes', async () => {
     const user = userEvent.setup();
     const { openNotice } = renderBell();
     await openPanel(user);
     await user.click(screen.getByRole('button', { name: 'View runs' }));
-    expect(openNotice).toHaveBeenCalledWith(notices[0], [notices[0], notices[2]]);
+    expect(openNotice).toHaveBeenCalledWith(notices[0], [notices[0], notices[2]], { view: 'schedule' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens a question’s run, and a problem without a schedule as before', async () => {
+    const user = userEvent.setup();
+    const orphan = { ...failed('o'), target: {} };
+    const { openNotice } = renderBell({ notices: [notices[1], orphan] });
+    await openPanel(user);
+    await user.click(screen.getByRole('button', { name: 'Answer' }));
+    expect(openNotice).toHaveBeenLastCalledWith(notices[1], [notices[1]], undefined);
+    await openPanel(user);
+    await user.click(screen.getByRole('button', { name: 'View runs' }));
+    expect(openNotice).toHaveBeenLastCalledWith(orphan, [orphan], undefined);
   });
 
   it('labels each action by its row and walks the buttons with the arrow keys', async () => {
@@ -115,6 +127,6 @@ describe('useNoticeMenuItems', () => {
     const rows = result.current.items.filter((item) => item.onClick && item.id !== 'mark-all-read');
     expect(rows.map((r) => r.id)).toEqual(['s3:waiting', 's1:failed', 's2:succeeded', 'c']);
     rows[1].onClick();
-    expect(openNotice).toHaveBeenCalledWith(notices[0], [notices[0], notices[2]]);
+    expect(openNotice).toHaveBeenCalledWith(notices[0], [notices[0], notices[2]], { view: 'schedule' });
   });
 });
