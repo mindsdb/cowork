@@ -384,7 +384,7 @@ export function NewTaskPanel({
           />
 
           <div className="code-start-composer__controls">
-            <input /* ds-ignore: hidden native file picker */
+            <input
               ref={fileInputRef}
               className="code-file-input"
               type="file"

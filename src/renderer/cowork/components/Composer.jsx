@@ -1178,7 +1178,7 @@ export default function Composer({
         <span className="sr-only" role="status" aria-live="polite">{modelsAnnouncement}</span>
       )}
       <FileDropOverlay active={filesDragging} label={t('composer.dropFiles')} />
-      <input /* ds-ignore: hidden native file picker */
+      <input
         ref={fileRef}
         type="file"
         multiple

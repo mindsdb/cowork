@@ -2635,7 +2635,7 @@ export default function SettingsView({
         {!orgLocks.style && normalizeSkin(skin) === 'custom' && customTheme && (
           <>
             <Section title={t('appearance.accent.title')} subtitle={t('appearance.accent.subtitle')}>
-              <input /* ds-ignore: native colour picker */
+              <input
                 type="color"
                 value={customTheme.accent}
                 onChange={(e) => changeCustomTheme({ ...customTheme, accent: e.target.value })}
@@ -2646,7 +2646,7 @@ export default function SettingsView({
             </Section>
             <Section title={t('appearance.background.lightTitle')} subtitle={t('appearance.background.lightSubtitle')}>
               <div className="flex items-center gap-3">
-                <input /* ds-ignore: native colour picker */
+                <input
                   type="color"
                   value={customTheme.bgLight || stockBackground('light')}
                   onChange={(e) => changeCustomTheme({ ...customTheme, bgLight: e.target.value })}
@@ -2668,7 +2668,7 @@ export default function SettingsView({
             </Section>
             <Section title={t('appearance.background.darkTitle')} subtitle={t('appearance.background.darkSubtitle')}>
               <div className="flex items-center gap-3">
-                <input /* ds-ignore: native colour picker */
+                <input
                   type="color"
                   value={customTheme.bgDark || stockBackground('dark')}
                   onChange={(e) => changeCustomTheme({ ...customTheme, bgDark: e.target.value })}
@@ -2765,7 +2765,7 @@ export default function SettingsView({
         </Section>
         <Section title={t('appearance.sidebarTitleColor.title')} subtitle={t('appearance.sidebarTitleColor.subtitle')}>
           <div className="flex items-center gap-3">
-            <input /* ds-ignore: native colour picker */
+            <input
               type="color"
               value={settings.navTitleColor || '#e8e8ec'}
               onChange={(e) => autoSaveSetting('navTitleColor', e.target.value, { debounceMs: 400 })}
@@ -2809,7 +2809,7 @@ export default function SettingsView({
                 {t('appearance.sidebarLogo.remove')}
               </Button>
             )}
-            <input /* ds-ignore: hidden native file picker */
+            <input
               ref={logoInputRef}
               type="file"
               accept="image/png,image/jpeg,image/svg+xml,image/webp"
@@ -2841,7 +2841,7 @@ export default function SettingsView({
                   {Ico.trash(14)} {t('appearance.favicon.remove')}
                 </Button>
               )}
-              <input /* ds-ignore: hidden native file picker */ ref={faviconInputRef} type="file" accept={`${FAVICON_MIME_TYPES.join(',')},.ico`}
+              <input ref={faviconInputRef} type="file" accept={`${FAVICON_MIME_TYPES.join(',')},.ico`}
                 aria-label={t('appearance.favicon.fileAriaLabel')} className="hidden"
                 onChange={(e) => { handleFaviconUpload(e.target.files?.[0]); e.target.value = ''; }} />
               <AutoSaveTag settingKey="favicon" />

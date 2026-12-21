@@ -29,7 +29,7 @@ export default function StartAttach({ start, onAttachFiles, disabled = false }) 
       <Button variant="primary" size="sm" disabled={disabled} onClick={() => fileRef.current?.click()}>
         {t('taskModes.chooseFile')}
       </Button>
-      <input /* ds-ignore: hidden native file picker */
+      <input
         ref={fileRef}
         type="file"
         multiple

@@ -371,7 +371,7 @@ export const CodeComposer = memo(function CodeComposer({
           </div>
         )}
         <div className="code-composer__actions">
-          <input /* ds-ignore: hidden native file picker */
+          <input
             ref={fileInputRef}
             className="code-file-input"
             type="file"

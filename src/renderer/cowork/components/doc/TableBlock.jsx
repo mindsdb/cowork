@@ -113,7 +113,7 @@ function DateCell({ value, editable, onChange }) {
   if (editable && editing) {
     return (
       <div className="doc-td">
-        <input /* ds-ignore: native date picker in a doc cell */
+        <input
           type="date"
           className="doc-date-input"
           autoFocus

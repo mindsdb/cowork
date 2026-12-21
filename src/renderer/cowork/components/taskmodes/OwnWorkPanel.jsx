@@ -30,7 +30,7 @@ export default function OwnWorkPanel({ onPickJob, onAttachFiles, waitingForMater
         <span className="text-13 text-[var(--ink-3)]">
           {t('ownWork.orPaste')}
         </span>
-        <input /* ds-ignore: hidden native file picker */
+        <input
           ref={fileRef}
           type="file"
           multiple

@@ -60,6 +60,19 @@ test('skips lines that are only comments', () => {
   assert.deepEqual(counts('a.jsx', text), { 'raw-input': 1 });
 });
 
+test('leaves out native pickers and selector strings', () => {
+  const text = [
+    '<input ref={a} type="file" hidden />',
+    '<input',
+    '  className="x"',
+    '  type="color"',
+    '/>',
+    '<input type="text" />',
+    "document.querySelector('[role=\"dialog\"], [role=\"menu\"]')",
+  ].join('\n');
+  assert.deepEqual(counts('a.jsx', text), { 'raw-input': 1 });
+});
+
 test('fails a per-file rise, including a new file', () => {
   const baseline = { 'raw-button': { 'a.jsx': 2 } };
   const { rises, canUpdate } = compare({ 'raw-button': { 'a.jsx': 2, 'b.jsx': 1 } }, baseline);

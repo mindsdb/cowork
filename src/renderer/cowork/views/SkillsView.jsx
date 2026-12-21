@@ -363,7 +363,7 @@ function UploadSkillModal({ open, onClose, onSaved, onError, canShare = false })
                 </span>
               </>
             )}
-            <input /* ds-ignore: hidden native file picker */
+            <input
               ref={inputRef}
               type="file"
               accept=".md,.skill,.zip"

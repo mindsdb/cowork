@@ -160,7 +160,7 @@ export function NextSteps({
           {t(LABEL_KEYS[step])}
         </Button>
       )))}
-      <input /* ds-ignore: hidden native file picker */
+      <input
         ref={fileInputRef}
         type="file"
         multiple

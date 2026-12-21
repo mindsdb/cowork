@@ -467,7 +467,7 @@ export function QuickEditBar({
       const target = e.target;
       if (!(target instanceof Element)) return;
       if (barRef.current?.contains(target)) return;
-      if (target.closest('[role="menu"], [role="listbox"], [role="option"], [role="tooltip"]')) return; // ds-ignore: a selector, not a menu
+      if (target.closest('[role="menu"], [role="listbox"], [role="option"], [role="tooltip"]')) return;
       fold();
     };
     const onWindowBlur = () => {
