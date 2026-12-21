@@ -60,7 +60,6 @@
     "agreeAnd": "および",
     "pickOrg": {
       "title": "組織を選択",
-      "subtitle": "使用量を支払う組織",
       "body": "複数の組織に所属しています。このコンピュータで使用する組織を選んでください。使用量はその組織のクレジットから支払われ、組織の管理者はこのコンピュータのアクセスを確認・取り消すことができます。あとからアカウントメニューで変更できます。"
     },
     "success": {
@@ -75,9 +74,9 @@
       "label": "接続を確認中…"
     },
     "signupWait": {
-      "spriteTitle": "登録を待っています",
       "heading": "ブラウザで登録を完了してください",
       "body": "アカウントを作成したら、お送りする確認メールを開いてください。メール内のリンクをクリックすると、こちらで自動的にサインインされます。",
+      "openAgain": "もう一度開く",
       "cancel": "キャンセル"
     },
     "byok": {
@@ -104,17 +103,12 @@
       "connect": "接続"
     },
     "minds": {
-      "title": "はじめましょう",
-      "subtitle": "無料アカウントを作成するか、サインインして続行してください",
-      "managedBy": "MindsDBによる管理",
-      "benefits": {
-        "routing": "スマートなモデルルーティング",
-        "connectors": "安全なデータコネクタ",
-        "dashboards": "ダッシュボードを共有"
-      },
+      "headline": "あなたの AI 同僚",
+      "tagline": "Cowork にタスクを任せ、ツールを接続すれば、レポート、ダッシュボード、回答などの完成した成果が返ってきます。",
       "oneMoment": "少々お待ちください…",
       "createAccount": "無料アカウントを作成",
       "signIn": "サインイン",
+      "haveAccount": "アカウントをお持ちですか？サインイン",
       "apiKeyLabel": "MindsHub APIキー",
       "connecting": "接続中…",
       "connect": "接続",
@@ -122,7 +116,7 @@
       "createOne": "無料で作成 →",
       "verifyBefore": "メールアドレスの確認は済みましたか？あとは",
       "verifyAfter": "をクリックするだけです。再登録は不要です。",
-      "continueWithout": "アカウントなしで続行 →"
+      "useOwnKey": "自分の API キーを使う"
     }
   },
   "startFailure": {

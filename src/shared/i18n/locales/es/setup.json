@@ -60,7 +60,6 @@
     "agreeAnd": "y la",
     "pickOrg": {
       "title": "Elige una organización",
-      "subtitle": "quién paga tu uso",
       "body": "Perteneces a más de una organización. Elige en cuál trabajará esta computadora: sus créditos pagan tu uso y sus administradores pueden ver y revocar el acceso de esta computadora. Puedes cambiarla después desde el menú de la cuenta."
     },
     "success": {
@@ -75,9 +74,9 @@
       "label": "PROBANDO CONEXIÓN…"
     },
     "signupWait": {
-      "spriteTitle": "Esperando el registro",
-      "heading": "TERMINA EL REGISTRO EN TU NAVEGADOR",
+      "heading": "Termina el registro en tu navegador",
       "body": "Crea tu cuenta y abre el correo de verificación que te enviaremos: al hacer clic en el enlace, se inicia tu sesión aquí automáticamente.",
+      "openAgain": "Volver a abrirlo",
       "cancel": "Cancelar"
     },
     "byok": {
@@ -104,17 +103,12 @@
       "connect": "Conectar"
     },
     "minds": {
-      "title": "Empecemos",
-      "subtitle": "crea una cuenta gratis o inicia sesión para continuar",
-      "managedBy": "ADMINISTRADO POR MINDSDB",
-      "benefits": {
-        "routing": "Enrutamiento inteligente de modelos",
-        "connectors": "Conectores de datos seguros",
-        "dashboards": "Comparte paneles"
-      },
+      "headline": "Tu compañero de trabajo con IA",
+      "tagline": "Dale una tarea a Cowork, conecta tus herramientas y recibe el trabajo terminado: informes, paneles, respuestas.",
       "oneMoment": "Un momento…",
       "createAccount": "Crear una cuenta gratis",
       "signIn": "Iniciar sesión",
+      "haveAccount": "¿Ya tienes cuenta? Iniciar sesión",
       "apiKeyLabel": "Clave de API de MindsHub",
       "connecting": "Conectando…",
       "connect": "Conectar",
@@ -122,7 +116,7 @@
       "createOne": "Crea una gratis →",
       "verifyBefore": "¿Ya verificaste tu correo? Ya casi: haz clic en",
       "verifyAfter": "para terminar. No necesitas registrarte de nuevo.",
-      "continueWithout": "Continuar sin cuenta →"
+      "useOwnKey": "Usar tu propia clave de API"
     }
   },
   "startFailure": {

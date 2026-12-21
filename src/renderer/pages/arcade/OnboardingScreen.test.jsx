@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PERSONAL_ORG_LABEL } from '../../../shared/minds-orgs';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 
 // Mutable host mock — flip isWeb / checkConfigured per test. ENG-912: a
 // console-hosted (web) instance is pre-provisioned (config_ready:true, key
@@ -234,9 +234,21 @@ describe('OnboardingScreen — desktop sign-up returns to the app (ENG-917)', ()
     await waitFor(() => expect(hostMock.mindshubSignup).toHaveBeenCalledTimes(1));
     expect(hostMock.openExternal).not.toHaveBeenCalled();
     // The wait state sets the email-verification expectation and offers Cancel.
-    expect(screen.getByText('FINISH SIGN-UP IN YOUR BROWSER')).toBeInTheDocument();
+    expect(screen.getByText('Finish sign-up in your browser')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     resolveSignup({ ok: false, reason: 'cancelled' }); // let the pending promise settle
+  });
+
+  it('Open it again restarts sign-up and stays on the wait screen when main cancels the first try', async () => {
+    const pending = [];
+    hostMock.mindshubSignup = vi.fn(() => new Promise((r) => { pending.push(r); }));
+    await clickCreateAccount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Open it again' }));
+    await waitFor(() => expect(hostMock.mindshubSignup).toHaveBeenCalledTimes(2));
+    await act(async () => { pending[0]({ ok: false, reason: 'cancelled' }); });
+    expect(screen.getByText('Finish sign-up in your browser')).toBeInTheDocument();
+    await act(async () => { pending[1]({ ok: false, reason: 'cancelled' }); });
+    expect(await screen.findByRole('button', { name: 'Have an account? Sign in' })).toBeEnabled();
   });
 
   it('completed signup finalizes like sign-in — no second sign-in required', async () => {
@@ -258,9 +270,9 @@ describe('OnboardingScreen — desktop sign-up returns to the app (ENG-917)', ()
     hostMock.mindshubSignup = vi.fn(async () => ({ ok: false, reason: 'cancelled' }));
     await clickCreateAccount();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'Have an account? Sign in' })).toBeEnabled(),
     );
-    expect(screen.queryByText('FINISH SIGN-UP IN YOUR BROWSER')).toBeNull();
+    expect(screen.queryByText('Finish sign-up in your browser')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
@@ -292,7 +304,7 @@ describe('OnboardingScreen — BYOK setup-deferral hands the model up (ENG-922)'
     render(<OnboardingScreen onComplete={onComplete} />);
 
     // Electron start screen → drop into BYOK ("continue without an account").
-    fireEvent.click(await screen.findByRole('button', { name: /Continue without an account/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use your own API key' }));
     // Custom (openai-compatible): free-text base URL + model — the exact
     // config-not-ready case (no server-side default model).
     fireEvent.click(await screen.findByRole('button', { name: 'Custom' }));
@@ -321,7 +333,7 @@ describe('OnboardingScreen — BYOK setup-deferral hands the model up (ENG-922)'
     const onComplete = vi.fn();
     render(<OnboardingScreen onComplete={onComplete} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: /Continue without an account/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use your own API key' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Custom' }));
     fireEvent.change(screen.getByPlaceholderText('http://localhost:11434/v1'), {
       target: { value: 'http://localhost:11434/v1' },
@@ -386,7 +398,7 @@ describe('OnboardingScreen: the settings save after a server start that failed',
 
   /* Bring-your-own-key with a custom endpoint, up to the settings save. */
   async function connectCustomProvider() {
-    fireEvent.click(await screen.findByRole('button', { name: /Continue without an account/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use your own API key' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Custom' }));
     fireEvent.change(screen.getByPlaceholderText('http://localhost:11434/v1'), {
       target: { value: 'http://localhost:11434/v1' },
@@ -755,7 +767,7 @@ describe('OnboardingScreen — choosing an organization at sign-in', () => {
 
   const signIn = async () => {
     render(<OnboardingScreen onComplete={() => {}} />);
-    (await screen.findByRole('button', { name: 'Sign in' })).click();
+    (await screen.findByRole('button', { name: 'Have an account? Sign in' })).click();
   };
 
   it('asks nothing of a personal-only account, and mints straight away', async () => {

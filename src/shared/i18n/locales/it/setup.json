@@ -60,7 +60,6 @@
     "agreeAnd": "e",
     "pickOrg": {
       "title": "Scegli un’organizzazione",
-      "subtitle": "chi paga il tuo utilizzo",
       "body": "Fai parte di più organizzazioni. Scegli quella in cui deve lavorare questo computer: i suoi crediti coprono il tuo utilizzo e i suoi amministratori possono vedere e revocare l’accesso di questo computer. Puoi cambiarla in seguito dal menu dell’account."
     },
     "success": {
@@ -75,9 +74,9 @@
       "label": "TEST DEL COLLEGAMENTO…"
     },
     "signupWait": {
-      "spriteTitle": "In attesa della registrazione",
-      "heading": "COMPLETA LA REGISTRAZIONE NEL BROWSER",
+      "heading": "Completa la registrazione nel browser",
       "body": "Crea il tuo account, poi apri l’email di verifica che ti inviamo: facendo clic sul link accederai qui automaticamente.",
+      "openAgain": "Riaprilo",
       "cancel": "Annulla"
     },
     "byok": {
@@ -104,17 +103,12 @@
       "connect": "Connetti"
     },
     "minds": {
-      "title": "Inizia",
-      "subtitle": "crea un account gratuito o accedi per continuare",
-      "managedBy": "GESTITO DA MINDSDB",
-      "benefits": {
-        "routing": "Instradamento intelligente dei modelli",
-        "connectors": "Connettori dati sicuri",
-        "dashboards": "Condivisione di dashboard"
-      },
+      "headline": "Il tuo collega IA",
+      "tagline": "Affida un compito a Cowork, collega i tuoi strumenti e ricevi il lavoro finito: report, dashboard, risposte.",
       "oneMoment": "Un momento…",
       "createAccount": "Crea un account gratuito",
       "signIn": "Accedi",
+      "haveAccount": "Hai già un account? Accedi",
       "apiKeyLabel": "Chiave API MindsHub",
       "connecting": "Connessione…",
       "connect": "Connetti",
@@ -122,7 +116,7 @@
       "createOne": "Creane uno gratis →",
       "verifyBefore": "Hai verificato l’email? Manca solo un clic: premi",
       "verifyAfter": "per finire. Non serve registrarti di nuovo.",
-      "continueWithout": "Continua senza account →"
+      "useOwnKey": "Usa la tua chiave API"
     }
   },
   "startFailure": {

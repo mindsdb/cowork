@@ -60,7 +60,6 @@
     "agreeAnd": "e a",
     "pickOrg": {
       "title": "Escolha uma organização",
-      "subtitle": "quem paga pelo seu uso",
       "body": "Você faz parte de mais de uma organização. Escolha em qual este computador vai trabalhar: os créditos dela pagam pelo seu uso, e os administradores dela podem ver e revogar o acesso deste computador. Você pode mudar isso depois no menu da conta."
     },
     "success": {
@@ -75,9 +74,9 @@
       "label": "TESTANDO CONEXÃO…"
     },
     "signupWait": {
-      "spriteTitle": "Aguardando o cadastro",
-      "heading": "CONCLUA O CADASTRO NO SEU NAVEGADOR",
+      "heading": "Conclua o cadastro no seu navegador",
       "body": "Crie sua conta e abra o e-mail de verificação que vamos enviar: ao clicar no link, você entra aqui automaticamente.",
+      "openAgain": "Abrir novamente",
       "cancel": "Cancelar"
     },
     "byok": {
@@ -104,17 +103,12 @@
       "connect": "Conectar"
     },
     "minds": {
-      "title": "Vamos começar",
-      "subtitle": "crie uma conta grátis ou entre para continuar",
-      "managedBy": "GERENCIADO PELA MINDSDB",
-      "benefits": {
-        "routing": "Roteamento inteligente de modelos",
-        "connectors": "Conectores de dados seguros",
-        "dashboards": "Compartilhe painéis"
-      },
+      "headline": "Seu colega de trabalho com IA",
+      "tagline": "Passe uma tarefa ao Cowork, conecte suas ferramentas e receba o trabalho pronto: relatórios, painéis, respostas.",
       "oneMoment": "Um momento…",
       "createAccount": "Criar uma conta grátis",
       "signIn": "Entrar",
+      "haveAccount": "Já tem uma conta? Entrar",
       "apiKeyLabel": "Chave de API do MindsHub",
       "connecting": "Conectando…",
       "connect": "Conectar",
@@ -122,7 +116,7 @@
       "createOne": "Crie uma grátis →",
       "verifyBefore": "Já verificou seu e-mail? Quase lá: clique em",
       "verifyAfter": "para concluir. Não precisa se cadastrar de novo.",
-      "continueWithout": "Continuar sem conta →"
+      "useOwnKey": "Usar sua própria chave de API"
     }
   },
   "startFailure": {

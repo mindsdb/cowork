@@ -17,6 +17,10 @@ import { trackKeyProvisioningRefused } from '../../cowork/lib/analytics';
 import { MINDS_API_BASE, MINDS_DOWNLOAD_URL, mindsRegisterUrl } from '../../lib/mindsUrls';
 import { syncSettingsToDb, syncModelsToDb, modelLinesFrom } from '../../lib/syncSettings';
 import { ArcadeShell, PixelMarquee } from './components';
+import Field from '../../cowork/components/ui/Field';
+import Input from '../../cowork/components/ui/Input';
+import RadioGroup, { Radio } from '../../cowork/components/ui/RadioGroup';
+import Takeover from '../../cowork/components/ui/Takeover';
 import { PixelSprite } from './sprites';
 import { LegalViewer } from './TermsScreen';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
@@ -216,6 +220,7 @@ export default function OnboardingScreen({
   // this screen stays mounted after the click, so latching would leave the
   // link dead for anyone who closes the tab and comes back for it.
   const downloadOpenedAtRef = useRef(0);
+  const signupAttemptRef = useRef(0);
   // Inline Terms/Privacy viewer for the "by continuing you agree" line.
   const [legalDoc, setLegalDoc] = useState<'terms' | 'privacy' | null>(null);
   // Which MindsHub organization the API key gets minted in. Only ever asked
@@ -567,9 +572,12 @@ export default function OnboardingScreen({
   // state gets its own copy, and the eventual timeout degrades to a
   // "verified? just sign in" nudge instead of an error.
   const handleMindsSignup = async () => {
+    const attempt = ++signupAttemptRef.current;
     setPhase('signup-wait');
     setErrorMsg('');
     const result = await host.mindshubSignup();
+    // "Open it again" started a newer attempt, which cancelled this one in main.
+    if (attempt !== signupAttemptRef.current) return;
     if (!result.ok) {
       const reason = String(result.reason || '');
       if (/cancelled/i.test(reason)) {
@@ -787,39 +795,40 @@ export default function OnboardingScreen({
   // those words rather than naming the key.
   if (phase === 'pick-org') {
     return (
-      <ArcadeShell title={t('onboarding.pickOrg.title')} subtitle={t('onboarding.pickOrg.subtitle')}>
-        <div className="arc-stack arc-fade-in" style={{ gap: 18, width: 'min(420px, 100%)' }}>
-          <div style={{ fontSize: 11.5, lineHeight: 1.65, letterSpacing: '0.03em', color: 'var(--arc-muted)', textAlign: 'center' }}>
-            {t('onboarding.pickOrg.body')}
-          </div>
+      <Takeover
+        width="form"
+        title={t('onboarding.pickOrg.title')}
+        status={t('onboarding.pickOrg.body')}
+        actions={{ primary: {
+          label: t('onboarding.continue'),
+          disabled: !pickedOrgId,
+          onClick: () => mintMindsKey({ organizationId: pickedOrgId, chosenByUser: true }),
+        } }}
+      >
+        <RadioGroup value={pickedOrgId} onValueChange={setPickedOrgId} aria-label={t('onboarding.pickOrg.title')} className="grid w-full gap-2 text-start">
+          {orgChoices.map((org) => (
+            <Radio key={org.id} value={org.id} variant="card">{organizationLabel(org, sharedTranslator('app'))}</Radio>
+          ))}
+        </RadioGroup>
+      </Takeover>
+    );
+  }
 
-          <div className="arc-panel" style={{ width: '100%', boxSizing: 'border-box', padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 12, textAlign: 'left' }}>
-            {orgChoices.map((org) => (
-              <label key={org.id} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-                <input
-                  type="radio"
-                  name="minds-organization"
-                  value={org.id}
-                  checked={pickedOrgId === org.id}
-                  onChange={() => setPickedOrgId(org.id)}
-                />
-                <span style={{ fontSize: 12.5, letterSpacing: '0.03em' }} title={organizationLabel(org, sharedTranslator('app')) ?? undefined}>
-                  {organizationLabel(org, sharedTranslator('app'))}
-                </span>
-              </label>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            className="arc-btn"
-            disabled={!pickedOrgId}
-            onClick={() => mintMindsKey({ organizationId: pickedOrgId, chosenByUser: true })}
-          >
-            {t('onboarding.continue')}
-          </button>
-        </div>
-      </ArcadeShell>
+  // The browser owns registration, and email verification can park it for
+  // minutes. Cancel tears the loopback listener down in main.
+  if (phase === 'signup-wait') {
+    return (
+      <Takeover
+        title={t('onboarding.signupWait.heading')}
+        status={t('onboarding.signupWait.body')}
+        progress={{ kind: 'indeterminate' }}
+        footer={(
+          <span className="flex gap-4">
+            <button type="button" onClick={handleMindsSignup}>{t('onboarding.signupWait.openAgain')}</button>
+            <button type="button" onClick={() => host.oauthCancel()}>{t('onboarding.signupWait.cancel')}</button>
+          </span>
+        )}
+      />
     );
   }
 
@@ -856,24 +865,6 @@ export default function OnboardingScreen({
     </div>
   );
 
-  // ── Sign-up pending overlay (ENG-917) ──────────────────────────────
-  // Shown while the browser owns the registration flow. The email-verify
-  // pause means this can sit for minutes — the copy sets that expectation,
-  // and Cancel tears the loopback listener down via the main process.
-  const signupWaitBlock = (
-    <div className="arc-stack arc-fade-in" style={{ gap: 14, padding: '12px 0' }}>
-      <PixelSprite name="bolt" size={44} title={t('onboarding.signupWait.spriteTitle')} />
-      <PixelMarquee cells={20} style={{ width: 280 }} />
-      <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.18em', color: 'var(--arc-muted)' }}>
-        {t('onboarding.signupWait.heading')}
-      </span>
-      <span style={{ fontSize: 11, lineHeight: 1.6, letterSpacing: '0.04em', color: 'var(--arc-dim)', textAlign: 'center', maxWidth: 340 }}>
-        {t('onboarding.signupWait.body')}
-      </span>
-      <button type="button" className="arc-link" onClick={() => host.oauthCancel()}>{t('onboarding.signupWait.cancel')}</button>
-    </div>
-  );
-
   // ── Stage 2: bring-your-own key ────────────────────────────────────
   // Driven by the explicit `step`, not by inferring from form contents.
   if (step === 'byok' && (phase === 'minds-no-llm' || phase === 'validating')) {
@@ -887,7 +878,7 @@ export default function OnboardingScreen({
             <>
               <div style={{ fontSize: 11.5, lineHeight: 1.65, letterSpacing: '0.03em', color: 'var(--arc-muted)', textAlign: 'center' }}>
                 {/* Two arms, not three. Reaching this screen means either
-                    "Continue without an account" (skippedMinds) or a finalize that
+                    "Use your own API key" (skippedMinds) or a finalize that
                     came back upgradeRequired. The third arm used to cover a valid
                     key whose paid-model probe failed, and that probe is gone, so
                     the flag that told the two credit cases apart went with it. */}
@@ -1013,134 +1004,60 @@ export default function OnboardingScreen({
   }
 
   // ── Stage 1: MindsHub ──────────────────────────────────────────────
-  // First-run framing (ENG-914): most people seeing this screen have never
-  // used the app, so creating an account leads and signing in is one click
-  // away — not the other way round.
+  // Creating an account leads: most people here have never used the app.
+  const busy = phase === 'validating';
+  const useOwnKey = () => {
+    setProvider('byok');
+    setStep('byok');
+    setApiKey('');
+    setErrorMsg('');
+    setSkippedMinds(true);
+    setPhase('minds-no-llm');
+  };
   return (
-    <ArcadeShell title={t('onboarding.minds.title')} subtitle={t('onboarding.minds.subtitle')}>
-      <div className="arc-stack arc-fade-in" style={{ gap: 18, width: 'min(420px, 100%)' }}>
-        <div className="arc-panel" style={{ width: '100%', boxSizing: 'border-box', padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: 16, textAlign: 'left', borderColor: 'color-mix(in srgb, var(--arc-cyan) 35%, transparent)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <PixelSprite name="bolt" size={26} title="MindsHub" />
-            <div>
-              <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.12em', color: 'var(--arc-ink)' }}>MINDSHUB</div>
-              <div style={{ fontSize: 10, letterSpacing: '0.1em', color: 'var(--arc-dim)', marginTop: 2 }}>{t('onboarding.minds.managedBy')}</div>
-            </div>
-          </div>
-
-          <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {[t('onboarding.minds.benefits.routing'), t('onboarding.minds.benefits.connectors'), t('onboarding.minds.benefits.dashboards')].map((b) => (
-              <li key={b} style={{ fontSize: 11.5, letterSpacing: '0.05em', color: 'var(--arc-muted)', display: 'flex', gap: 9 }}>
-                <span style={{ color: 'var(--arc-green)', fontWeight: 700 }}>+</span> {b}
-              </li>
-            ))}
-          </ul>
-
-          {host.isElectron ? (
-            <>
-              <button
-                className="arc-btn"
-                style={{ width: '100%' }}
-                disabled={phase === 'validating' || phase === 'signup-wait'}
-                onClick={handleMindsSignup}
-              >
-                {phase === 'validating' ? t('onboarding.minds.oneMoment') : t('onboarding.minds.createAccount')}
-              </button>
-              {/* Stays clickable during signup-wait on purpose — the flows are
-                  single-flight in main, so a Sign-in click supersedes a parked
-                  sign-up (ENG-917). */}
-              <button
-                type="button"
-                className="arc-btn-ghost arc-btn-ghost-stacked"
-                style={{ width: '100%' }}
-                disabled={phase === 'validating'}
-                onClick={handleMindsSSO}
-              >
-                {t('onboarding.minds.signIn')}
-              </button>
-            </>
-          ) : (
-            <>
-              <div>
-                <label className="arc-label">{t('onboarding.minds.apiKeyLabel')}</label>
-                <input
-                  type="password"
-                  className="arc-input"
-                  placeholder="mdb_..."
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  disabled={phase === 'validating'}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && canConnect && phase !== 'validating') handleConnect();
-                  }}
-                />
-              </div>
-              <button
-                className="arc-btn"
-                style={{ width: '100%' }}
-                disabled={!canConnect || phase === 'validating'}
-                onClick={handleConnect}
-              >
-                {phase === 'validating' ? t('onboarding.minds.connecting') : t('onboarding.minds.connect')}
-              </button>
-              <div style={{ fontSize: 10.5, letterSpacing: '0.05em', color: 'var(--arc-dim)', textAlign: 'center' }}>
-                {t('onboarding.minds.noAccount')}{' '}
-                <button
-                  type="button"
-                  className="arc-link"
-                  onClick={() => host.openExternal(mindsRegisterUrl(host.isElectron ? 'desktop' : 'web'))}
-                >{t('onboarding.minds.createOne')}</button>
-              </div>
-            </>
+    <Takeover
+      title={t('onboarding.minds.headline')}
+      status={phase === 'signup-verify'
+        ? <>{t('onboarding.minds.verifyBefore')} <b>{t('onboarding.minds.signIn')}</b> {t('onboarding.minds.verifyAfter')}</>
+        : t('onboarding.minds.tagline')}
+      progress={busy ? { kind: 'indeterminate' } : null}
+      error={phase === 'error' && errorMsg}
+      actions={host.isElectron ? {
+        primary: { label: t(busy ? 'onboarding.minds.oneMoment' : 'onboarding.minds.createAccount'), onClick: handleMindsSignup, disabled: busy },
+        tertiary: { label: t('onboarding.minds.haveAccount'), onClick: handleMindsSSO, disabled: busy },
+      } : {
+        primary: { label: t(busy ? 'onboarding.minds.connecting' : 'onboarding.minds.connect'), onClick: handleConnect, disabled: !canConnect || busy },
+      }}
+      footer={!busy && (
+        <>
+          {!host.isElectron && (
+            <span>
+              {t('onboarding.minds.noAccount')}{' '}
+              <button type="button" onClick={() => host.openExternal(mindsRegisterUrl('web'))}>{t('onboarding.minds.createOne')}</button>
+            </span>
           )}
-        </div>
-
-        {phase === 'validating' && validatingBlock}
-        {phase === 'signup-wait' && signupWaitBlock}
-
-        {phase === 'signup-verify' && (
-          <div className="arc-panel" role="status" style={{ padding: '14px 18px', fontSize: 11.5, lineHeight: 1.7, letterSpacing: '0.04em', color: 'var(--arc-muted)', textAlign: 'center' }}>
-            {t('onboarding.minds.verifyBefore')}{' '}
-            <b style={{ color: 'var(--arc-ink)' }}>{t('onboarding.minds.signIn')}</b>{' '}
-            {t('onboarding.minds.verifyAfter')}
-          </div>
-        )}
-
-        {phase === 'error' && (
-          <div className="arc-error" role="alert">
-            <span style={{ fontWeight: 700, flex: 'none' }}>✗</span>
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {phase !== 'validating' && (
-          <button
-            type="button"
-            className="arc-link"
-            onClick={() => {
-              // Leaving for BYOK abandons any parked sign-up — tear its
-              // loopback listener down so a later email-link click can't
-              // yank the user back into the MindsHub path.
-              if (phase === 'signup-wait') host.oauthCancel();
-              setProvider('byok');
-              setStep('byok');
-              setApiKey('');
-              setErrorMsg('');
-              setSkippedMinds(true);
-              setPhase('minds-no-llm');
-            }}
-          >{t('onboarding.minds.continueWithout')}</button>
-        )}
-
-        {phase !== 'validating' && (
-          <div style={{ fontSize: 10.5, lineHeight: 1.5, letterSpacing: '0.04em', color: 'var(--arc-dim)', textAlign: 'center', maxWidth: 420 }}>
+          <button type="button" onClick={useOwnKey}>{t('onboarding.minds.useOwnKey')}</button>
+          <span>
             {t('onboarding.agreePrefix')}{' '}
-            <button type="button" className="arc-link" onClick={() => setLegalDoc('terms')}>{t('legal.terms')}</button>{' '}
+            <button type="button" onClick={() => setLegalDoc('terms')}>{t('legal.terms')}</button>{' '}
             {t('onboarding.agreeAnd')}{' '}
-            <button type="button" className="arc-link" onClick={() => setLegalDoc('privacy')}>{t('legal.privacy')}</button>.
-          </div>
-        )}
-      </div>
-    </ArcadeShell>
+            <button type="button" onClick={() => setLegalDoc('privacy')}>{t('legal.privacy')}</button>.
+          </span>
+        </>
+      )}
+    >
+      {!host.isElectron && (
+        <Field label={t('onboarding.minds.apiKeyLabel')} className="w-full text-start">
+          <Input
+            type="password"
+            placeholder="mdb_..."
+            value={apiKey}
+            onChange={setApiKey}
+            disabled={busy}
+            onKeyDown={(e) => { if (e.key === 'Enter' && canConnect && !busy) handleConnect(); }}
+          />
+        </Field>
+      )}
+    </Takeover>
   );
 }

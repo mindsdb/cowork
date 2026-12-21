@@ -60,7 +60,6 @@
     "agreeAnd": "et notre",
     "pickOrg": {
       "title": "Choisissez une organisation",
-      "subtitle": "qui paie votre utilisation",
       "body": "Vous appartenez à plusieurs organisations. Choisissez celle dans laquelle cet ordinateur doit travailler : ses crédits paient votre utilisation, et ses administrateurs peuvent voir et révoquer l’accès de cet ordinateur. Vous pourrez la changer plus tard depuis le menu du compte."
     },
     "success": {
@@ -75,9 +74,9 @@
       "label": "TEST DE LA CONNEXION…"
     },
     "signupWait": {
-      "spriteTitle": "En attente de l’inscription",
-      "heading": "TERMINEZ L’INSCRIPTION DANS VOTRE NAVIGATEUR",
+      "heading": "Terminez l’inscription dans votre navigateur",
       "body": "Créez votre compte, puis ouvrez l’e-mail de vérification que nous vous envoyons : il suffit de cliquer sur le lien pour être connecté ici automatiquement.",
+      "openAgain": "Le rouvrir",
       "cancel": "Annuler"
     },
     "byok": {
@@ -104,17 +103,12 @@
       "connect": "Connecter"
     },
     "minds": {
-      "title": "Commencer",
-      "subtitle": "créez un compte gratuit ou connectez-vous pour continuer",
-      "managedBy": "GÉRÉ PAR MINDSDB",
-      "benefits": {
-        "routing": "Routage intelligent des modèles",
-        "connectors": "Connecteurs de données sécurisés",
-        "dashboards": "Partage de tableaux de bord"
-      },
+      "headline": "Votre collègue IA",
+      "tagline": "Confiez une tâche à Cowork, connectez vos outils et recevez le travail terminé : rapports, tableaux de bord, réponses.",
       "oneMoment": "Un instant…",
       "createAccount": "Créer un compte gratuit",
       "signIn": "Se connecter",
+      "haveAccount": "Déjà un compte ? Se connecter",
       "apiKeyLabel": "Clé API MindsHub",
       "connecting": "Connexion…",
       "connect": "Connecter",
@@ -122,7 +116,7 @@
       "createOne": "Créez-en un gratuitement →",
       "verifyBefore": "Adresse e-mail vérifiée ? Plus qu’un clic : appuyez sur",
       "verifyAfter": "pour terminer. Inutile de vous réinscrire.",
-      "continueWithout": "Continuer sans compte →"
+      "useOwnKey": "Utiliser votre propre clé API"
     }
   },
   "startFailure": {

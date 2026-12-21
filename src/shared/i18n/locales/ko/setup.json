@@ -60,7 +60,6 @@
     "agreeAnd": "및",
     "pickOrg": {
       "title": "조직 선택",
-      "subtitle": "사용료를 지불할 조직",
       "body": "여러 조직에 속해 있습니다. 이 컴퓨터가 작업할 조직을 선택하세요. 해당 조직의 크레딧으로 사용료가 지불되며, 조직 관리자는 이 컴퓨터의 액세스를 확인하고 취소할 수 있습니다. 나중에 계정 메뉴에서 변경할 수 있습니다."
     },
     "success": {
@@ -75,9 +74,9 @@
       "label": "연결 테스트 중…"
     },
     "signupWait": {
-      "spriteTitle": "가입 대기 중",
       "heading": "브라우저에서 가입을 완료하세요",
       "body": "계정을 만든 후 저희가 보낸 인증 이메일을 여세요. 이메일의 링크를 클릭하면 여기에서 자동으로 로그인됩니다.",
+      "openAgain": "다시 열기",
       "cancel": "취소"
     },
     "byok": {
@@ -104,17 +103,12 @@
       "connect": "연결"
     },
     "minds": {
-      "title": "시작하기",
-      "subtitle": "무료 계정을 만들거나 로그인하여 계속하세요",
-      "managedBy": "MINDSDB에서 관리",
-      "benefits": {
-        "routing": "스마트 모델 라우팅",
-        "connectors": "안전한 데이터 커넥터",
-        "dashboards": "대시보드 공유"
-      },
+      "headline": "나의 AI 동료",
+      "tagline": "Cowork에 작업을 맡기고 도구를 연결하면 보고서, 대시보드, 답변 같은 완성된 결과를 받을 수 있습니다.",
       "oneMoment": "잠시만 기다려 주세요…",
       "createAccount": "무료 계정 만들기",
       "signIn": "로그인",
+      "haveAccount": "계정이 있으신가요? 로그인",
       "apiKeyLabel": "MindsHub API 키",
       "connecting": "연결하는 중…",
       "connect": "연결",
@@ -122,7 +116,7 @@
       "createOne": "무료로 만들기 →",
       "verifyBefore": "이메일 인증을 마치셨나요? 이제",
       "verifyAfter": "버튼만 누르면 완료됩니다. 다시 가입할 필요는 없습니다.",
-      "continueWithout": "계정 없이 계속 →"
+      "useOwnKey": "내 API 키 사용"
     }
   },
   "startFailure": {

@@ -60,7 +60,6 @@
     "agreeAnd": "und unsere",
     "pickOrg": {
       "title": "Organisation auswählen",
-      "subtitle": "wer Ihre Nutzung bezahlt",
       "body": "Sie gehören mehreren Organisationen an. Wählen Sie die Organisation, in der dieser Computer arbeiten soll: Ihr Guthaben deckt Ihre Nutzung, und ihre Administratoren können den Zugriff dieses Computers sehen und widerrufen. Sie können dies später im Kontomenü ändern."
     },
     "success": {
@@ -75,9 +74,9 @@
       "label": "VERBINDUNG WIRD GETESTET…"
     },
     "signupWait": {
-      "spriteTitle": "Warten auf Registrierung",
-      "heading": "SCHLIESSEN SIE DIE REGISTRIERUNG IM BROWSER AB",
+      "heading": "Schließen Sie die Registrierung im Browser ab",
       "body": "Erstellen Sie Ihr Konto und öffnen Sie dann die Bestätigungs-E-Mail, die wir Ihnen senden. Ein Klick auf den Link meldet Sie hier automatisch an.",
+      "openAgain": "Erneut öffnen",
       "cancel": "Abbrechen"
     },
     "byok": {
@@ -104,17 +103,12 @@
       "connect": "Verbinden"
     },
     "minds": {
-      "title": "Los geht’s",
-      "subtitle": "kostenloses Konto erstellen oder anmelden, um fortzufahren",
-      "managedBy": "VERWALTET VON MINDSDB",
-      "benefits": {
-        "routing": "Intelligentes Modell-Routing",
-        "connectors": "Sichere Daten-Connectors",
-        "dashboards": "Dashboards teilen"
-      },
+      "headline": "Ihr KI-Kollege",
+      "tagline": "Geben Sie Cowork eine Aufgabe, verbinden Sie Ihre Tools und erhalten Sie fertige Arbeit zurück: Berichte, Dashboards, Antworten.",
       "oneMoment": "Einen Moment…",
       "createAccount": "Kostenloses Konto erstellen",
       "signIn": "Anmelden",
+      "haveAccount": "Schon ein Konto? Anmelden",
       "apiKeyLabel": "MindsHub-API-Schlüssel",
       "connecting": "Verbindung wird hergestellt…",
       "connect": "Verbinden",
@@ -122,7 +116,7 @@
       "createOne": "Kostenlos erstellen →",
       "verifyBefore": "E-Mail-Adresse bestätigt? Nur noch ein Klick auf",
       "verifyAfter": "und fertig. Eine erneute Registrierung ist nicht nötig.",
-      "continueWithout": "Ohne Konto fortfahren →"
+      "useOwnKey": "Eigenen API-Schlüssel verwenden"
     }
   },
   "startFailure": {
