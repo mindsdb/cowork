@@ -65,14 +65,16 @@ export default function StartFailureScreen({ diagnostics, onStarted, onBack }: S
       width="diagnostics"
       title={t('startFailure.title')}
       status={t('startFailure.intro')}
-      actions={diag.dataStoreRefusal ? undefined : { primary: {
-        label: starting ? t('startFailure.starting') : t('startFailure.start'),
-        onClick: start,
-        disabled: starting,
-      } }}
-      footer={<button type="button" disabled={starting} onClick={onBack}>{t('startFailure.back')}</button>}
+      actions={{
+        primary: diag.dataStoreRefusal ? undefined : {
+          label: starting ? t('startFailure.starting') : t('startFailure.start'),
+          onClick: start,
+          disabled: starting,
+        },
+        tertiary: { label: t('startFailure.back'), onClick: onBack, disabled: starting },
+      }}
     >
-      <div className="grid w-full min-w-0 gap-3 text-start text-sm text-ink-3" data-testid="start-failure-screen">
+      <div className="grid min-w-0 gap-4 text-sm text-ink-3" data-testid="start-failure-screen">
         <div className="takeover__error" role="alert">
           <strong>{copy.headline}</strong>
           {diag.lastError && <div className="select-text">{diag.lastError}</div>}

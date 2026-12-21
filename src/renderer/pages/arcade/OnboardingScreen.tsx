@@ -843,33 +843,32 @@ export default function OnboardingScreen({
     const keyLabel = byokProvider === 'openai-compatible' ? 'custom' : byokProvider;
     return (
       <Takeover
-        width="form"
         title={t('onboarding.byok.title')}
         // Reaching this screen means either "Use your own API key"
         // (skippedMinds) or a finalize that came back upgradeRequired.
         status={skippedMinds ? t('onboarding.byok.skippedIntro') : t('onboarding.byok.noCreditsIntro')}
         progress={testing ? { kind: 'indeterminate' } : null}
         error={errorMsg}
-        actions={{ primary: {
-          label: t(testing ? 'onboarding.validating.label' : 'onboarding.byok.connect'),
-          onClick: handleConnectLlm,
-          disabled: testing || !canConnectLlm,
-        } }}
-        footer={!testing && (
-          <button
-            type="button"
-            onClick={() => {
+        actions={{
+          primary: {
+            label: t(testing ? 'onboarding.validating.label' : 'onboarding.byok.connect'),
+            onClick: handleConnectLlm,
+            disabled: testing || !canConnectLlm,
+          },
+          tertiary: testing ? undefined : {
+            label: t('onboarding.byok.back'),
+            onClick: () => {
               setProvider('minds');
               setStep('minds');
               setPhase('choose');
               setSkippedMinds(false);
               setErrorMsg('');
               setLlmApiKey('');
-            }}
-          >{t('onboarding.byok.back')}</button>
-        )}
+            },
+          },
+        }}
       >
-        <fieldset disabled={testing} className="m-0 grid w-full min-w-0 gap-4 border-0 p-0 text-start">
+        <fieldset disabled={testing} className="m-0 grid min-w-0 gap-4 border-0 p-0">
           <ToggleGroup
             aria-label={t('onboarding.byok.selectProvider')}
             value={byokProvider}
