@@ -13,8 +13,14 @@ import { runOperator } from '../../../src/renderer/cowork/lib/voice/operator.js'
 import { mainKind, type MainKindNav } from '../../../src/main/voice-main-kinds';
 import type { RuntimeAction } from '../../../src/main/voice-runtime';
 
-// The rows differ by issue: each field reads as what its test expects (never: assignable to anything).
-type Row = Record<string, never> & { [k: string]: never };
+// The rows differ by issue; each test reads the fields its issue has.
+type Step = { actions: object[] };
+type Row = {
+  id: string; issue: number; side?: string; app: string; goal: string;
+  plan: Step[] | 'repeat'; repeat: Step; results: object[][] | 'repeat'; repeat_result: object[];
+  observation: object; action: object; stopped_by: string; operator: [object, object];
+  expect: { out: object; line_not: string; answer: object; rounds_max: number; operator_not: string };
+};
 const ROWS: Row[] = readFileSync(join(__dirname, '../recorded/smoke-1221.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const row = (id: string) => ROWS.find((r) => r.id === id)!;
 
