@@ -205,6 +205,19 @@ async function notepad(helper) {
         || lines.some((l) => typeof l.text === 'string' && l.text.includes(text));
     }
     check('notepad: the typed text reads back', seen, `via ${r0?.via ?? '?'}`);
+    // v1.10 (ENG-5836): a window step on Notepad by its handle, then a menu path in it.
+    const listed = await helper.request('windows');
+    const mine = listed.result?.windows?.find((w) => /notepad/i.test(`${w.app} ${w.title}`) && typeof w.id === 'number');
+    check('notepad: windows lists its handle', !!mine, JSON.stringify(listed.result?.windows ?? []).slice(0, 300));
+    if (mine) {
+      const tiled = await helper.request('window', { op: 'tile', side: 'left', id: mine.id });
+      check('notepad: window tile left', tiled.ok && tiled.result?.ok === true && tiled.result?.frame?.x <= mine.x + 20, JSON.stringify(tiled).slice(0, 300));
+      const bad = await helper.request('window', { op: 'spin', id: mine.id });
+      check('notepad: an unknown window op is bad_command', bad.ok && bad.result?.error === 'bad_command', JSON.stringify(bad).slice(0, 200));
+      await helper.request('window', { op: 'raise', id: mine.id });
+      const menu = await helper.request('menu', { path: ['Help', 'Nothing Like This'] });
+      check('notepad: a menu path that is not there is element_missing', menu.ok && ['element_missing', 'no_menu'].includes(menu.result?.error), JSON.stringify(menu).slice(0, 200));
+    }
   } finally {
     spawnSync('taskkill', ['/IM', 'notepad.exe', '/F'], { stdio: 'ignore' });
   }

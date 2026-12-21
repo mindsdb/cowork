@@ -260,8 +260,8 @@ Where the person's attention is while they speak, for the voice call (never over
 - `pointer`, `space` (CGSGetActiveSpace's id), `clipboard_count` (NSPasteboard's change count: never the contents), `ms`.
 - A PC's helper answers `bad_command`, and main uses `windows` instead (front app, pointer).
 
-### Helper requests `window` and `menu` (contract v1.10, a Mac only; ENG-5836)
-A window's own steps and a menu item, for the voice call (never over HTTP). On the act queue: never in the middle of an act. Cowork's own windows are refused (`own_window`): the desktop moves its widget windows itself.
+### Helper requests `window` and `menu` (contract v1.10; ENG-5836)
+A window's own steps and a menu item, for the voice call (never over HTTP). A Mac takes `id` from `everywhere`; a PC (no desktops) lists each window's handle as `id` in `windows` and takes that: SetWindowPos inside the monitor's work area, WindowPattern (else ShowWindow) to minimise, maximise and restore, WindowPattern's Close (else WM_CLOSE), and UI Automation's MenuBar → MenuItem by path. A helper before v1.10 answers `bad_command`, and main says it can't do that yet. On the act queue: never in the middle of an act. Cowork's own windows are refused (`own_window`): the desktop moves its widget windows itself.
 ```
 → {"id": 8, "method": "window", "params": {"op": "tile", "id": 102, "title": "build — zsh", "side": "left"}}
 ← {"id": 8, "ok": true, "result": {"ok": true, "op": "tile", "frame": {"x": 0, "y": 25, "width": 756, "height": 920}}}

@@ -1123,6 +1123,21 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(out).toEqual({ results: [{ id: 'a1', status: 'done' }, { id: 'a2', status: 'done' }, { id: 'a3', status: 'failed', error: "I can't do desktop.move_window yet." }] });
     expect(ops.act).toHaveBeenCalledWith(expect.objectContaining({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] }));
     expect(store.recent(20, ['result'])).toHaveLength(3);
+    // A PC: Windows key names.
+    const pc = setup(1, { store, platform: 'win32' });
+    pc.ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal' } } as never);
+    await pc.nav.planGiven('Terminal');
+    await pc.nav.runActions([{ id: 'b1', lane: 'fg', kind: 'key.shortcut', args: { name: 'select_all' } }]);
+    expect(pc.ops.act).toHaveBeenCalledWith(expect.objectContaining({ commands: [{ op: 'press', keys: ['ctrl', 'a'] }] }));
+  });
+
+  it('on a PC (no desktops), a window step finds the window by the handle `windows` lists (v1.10)', async () => {
+    const { nav, ops } = setup();
+    const pcWindows = { frontmost: { app: 'Terminal', pid: 7, own: false }, pointer: null, windows: [{ id: 4242, pid: 7, app: 'Terminal', title: 'build — zsh', own: false, x: 0, y: 0, width: 800, height: 600 }], running: [{ app: 'Terminal', bundle: 'com.apple.Terminal', pid: 7 }] };
+    ops.windows.mockResolvedValue(pcWindows as never);
+    Object.assign(ops, { windowStep: vi.fn(async () => ({ ok: true, op: 'tile' })) });
+    expect(await nav.windowStep('Terminal', 'tile terminal left', { op: 'tile', side: 'left' })).toMatchObject({ ok: true, app: 'Terminal' });
+    expect((ops as unknown as { windowStep: ReturnType<typeof vi.fn> }).windowStep).toHaveBeenCalledWith(expect.objectContaining({ id: 4242, op: 'tile', side: 'left' }));
   });
 
   it('presses a menu item by its path, in the app brought to the front', async () => {

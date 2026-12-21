@@ -28,6 +28,8 @@ export interface HelperWindow {
   y: number;
   width: number;
   height: number;
+  /** v1.10 on a PC: the window's handle, as `window` takes it. */
+  id?: number;
 }
 
 /** A regular app that runs, wherever its windows are (contract v1.7 `windows.running`). */

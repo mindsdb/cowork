@@ -42,6 +42,8 @@ describe('runPlan', () => {
     expect(planLine({ ask: 'Which email?' })).toMatch(/^Which email\?/);
     expect(planLine({ ask: { question: 'Which one?' } })).toMatch(/^Which one\?/);
     expect(planLine({ cannot: { reason: 'no such app' } })).toMatch(/no such app/);
+    expect(planLine({ ask: { kind: 'ask', args: { question: 'What should I click?' } } })).toMatch(/^What should I click\?/);
+    expect(planLine({ cannot: { kind: 'cannot', args: { reason: "I don't see the Export button here." } } })).toBe("That can't be done: I don't see the Export button here. Say so in a few words.");
     expect(planLine({ done: false, error: 'too many rounds' })).toMatch(/too many rounds/);
   });
 });

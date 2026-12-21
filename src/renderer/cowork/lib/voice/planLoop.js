@@ -37,11 +37,14 @@ export async function runPlan({ goal, app = '', nav, plan, stopped = () => false
   return { done: false, error: 'too many rounds' };
 }
 
+// The planner's ask and cannot are catalog actions ({kind, args: {question | reason}}); a step's ask is a line.
+const said = (v, key) => (typeof v === 'string' ? v : v?.args?.[key] || v?.[key] || v?.text || '');
+
 /** What GPT-Live says after a plan loop. */
 export function planLine(out, goal) {
   if (out?.done) return `Done: ${goal}. Say so in a few words.`;
   if (out?.stopped) return 'Stopped, as they asked.';
-  if (out?.ask) return `${typeof out.ask === 'string' ? out.ask : out.ask?.question || out.ask?.text || 'Ask the person what they mean.'} Ask the person that, in their words, and wait.`;
-  if (out?.cannot) return `That can't be done: ${typeof out.cannot === 'string' ? out.cannot : out.cannot?.reason || out.cannot?.why || 'not possible here'}. Say so in a few words.`;
+  if (out?.ask) return `${said(out.ask, 'question') || 'Ask the person what they mean.'} Ask the person that, in their words, and wait.`;
+  if (out?.cannot) return `That can't be done: ${String(said(out.cannot, 'reason') || 'not possible here').replace(/\.$/, '')}. Say so in a few words.`;
   return `It didn't finish: ${out?.error || 'something went wrong'}. Say so in a few words.`;
 }

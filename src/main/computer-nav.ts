@@ -44,7 +44,7 @@ import { mainKind, type MainKindNav } from './voice-main-kinds';
 import type { RuntimeAction } from './voice-runtime';
 import { STORE_MOST, type VoiceStore } from './voice-store';
 import { cardsFromStore, createCanvasModel } from './voice-canvas';
-import { desktopLabel, desktopTarget, desktopsSummary, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
+import { desktopLabel, desktopTarget, desktopsSummary, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperAnyWindow, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
 export const MAX_LABEL_CHARS = 120;
@@ -168,6 +168,8 @@ export interface NavDeps {
   focus?: FocusHistory | null;
   /** Voice computer control v2 (voice-v2.ts), when its flag is on: runs the steps. */
   v2?: VoiceV2 | null;
+  /** The OS (tests); process.platform by default. */
+  platform?: NodeJS.Platform;
   /** The call's context store (voice-store.ts), with v2 on. */
   store?: VoiceStore | null;
 }
@@ -1213,7 +1215,10 @@ export function createComputerNav(deps: NavDeps) {
     if ('error' in found) return found;
     if (!('app' in found)) return { error: `${name} has no window open.` };
     const seen = await layoutOf(computer);
-    const windows = (seen?.raw.everywhere ?? []).filter((w) => namesSameApp(found.app.name, w.app, found.app.bundle));
+    // A PC lists no `everywhere` (no desktops): its windows, each with its handle (v1.10), on the one desktop.
+    const pool: HelperAnyWindow[] = seen?.raw.everywhere ?? (seen?.raw.windows ?? []).filter((w) => typeof w.id === 'number')
+      .map((w) => ({ id: w.id as number, pid: w.pid, app: w.app, title: w.title, own: w.own, on_screen: true, desktop: 1 }));
+    const windows = pool.filter((w) => namesSameApp(found.app.name, w.app, found.app.bundle));
     const target = pickWindow(windows, { words, current: seen?.raw.desktops?.current ?? null });
     if (!target) return { error: `${found.app.name} has no window open.` };
     const answer = await computer.ops.windowStep({ ...step, id: target.id, title: target.title }).catch((e: unknown) => ({ ok: false, error: e instanceof ComputerError ? e.code : 'failed' }));
@@ -1299,7 +1304,7 @@ export function createComputerNav(deps: NavDeps) {
         if (!front) return { handled: true, error: 'Nothing is in front to scroll.' };
         full.target = { point: { x: Math.round(front.x + front.width / 2), y: Math.round(front.y + front.height / 2) } };
       }
-      const commands = helperCommands(full);
+      const commands = helperCommands(full, { win: onPc() });
       if (!commands) return { handled: false };
       const ran = await deps.v2.act({ commands });
       const failed = ((ran.results as { ok?: boolean; error?: string }[] | undefined) ?? []).find((r) => !r.ok);
@@ -1342,7 +1347,7 @@ export function createComputerNav(deps: NavDeps) {
     for (const action of actions.slice(0, 12)) {
       deps.store?.write({ kind: 'action', by: 'executor', goal_id, action: { id: action.id, kind: action.kind, target: action.target ?? null } });
       const n = typeof action.target?.element_id === 'number' ? action.target.element_id : null;
-      const commands = helperCommands(action, { n });
+      const commands = helperCommands(action, { n, win: onPc() });
       let answer: Record<string, unknown>;
       if (commands) {
         const table = last;
@@ -1513,6 +1518,8 @@ export function createComputerNav(deps: NavDeps) {
 
   const stopActions = (): { ok: true } => { deps.v2?.kill('stop'); return { ok: true }; };
   const v2On = (): boolean => Boolean(deps.v2);
+  // Windows key names (ctrl for cmd) for v2's keys on a PC.
+  const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
   return { store, planGiven, runActions, v2On, fastStep, windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
