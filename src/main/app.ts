@@ -24,7 +24,8 @@ import { createAskBeforeStore } from './computer-ask-before';
 import { callLogPath, createComputerNav, createFocusHistory, registerComputerNav } from './computer-nav';
 import { createVoiceV2, voiceV2Enabled } from './voice-v2';
 import { createVoiceStore } from './voice-store';
-import { createWidgetCanvas, type WidgetCard } from './voice-widgets';
+import { createVoiceAnton } from './voice-anton';
+import { createWidgetCanvas, registerWidgetWindow, type WidgetCard } from './voice-widgets';
 import { createDesktopRegistry } from './voice-desktops';
 import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
@@ -2168,6 +2169,31 @@ function setupIPC() {
     now: () => Date.now(),
   });
   registerComputerNav(ipcMain, IPC.COMPUTER_NAV, () => mainWindow, computerNav);
+  // A floating widget's header: fit, close, "Ask about this" (to the call, else its task), "Open in Cowork".
+  registerWidgetWindow(ipcMain, IPC.VOICE_WIDGET_WINDOW, () => widgetCanvas, {
+    send: (ask) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.VOICE_WIDGET_ASK, ask); },
+    focusMain: () => focusMainWindow(),
+  });
+  // ENG-5836: Anton's desktop tool (cowork-server POSTs it to the bridge's /voice/anton): the world model
+  // and the store here, tell and do through the voice call in the main window.
+  computerControl.setVoiceAnton(createVoiceAnton({
+    store: () => computerNav.store ?? null,
+    computerOn: () => computerControl.voiceAccess() !== null,
+    world: async (app) => {
+      const seen = await computerNav.planGiven(app) as { given?: { stage?: { app?: string; window?: string }; windows?: { app?: string; title?: string }[] } };
+      const stage = seen.given?.stage;
+      if (!stage) return null;
+      return {
+        app: String(stage.app ?? ''), ...(stage.window ? { window: String(stage.window) } : {}),
+        windows: (seen.given?.windows ?? []).slice(0, 40).map((w) => ({ app: String(w.app ?? ''), ...(w.title ? { title: String(w.title) } : {}) })),
+      };
+    },
+    screenshot: async (app) => {
+      const shot = await computerNav.look(app ? { app } : {});
+      return shot.image ? { media_type: 'image/jpeg' as const, data: shot.image } : null;
+    },
+    renderer: (request, timeoutMs) => computerControl.askMainWindow(request, timeoutMs),
+  }).handle);
 }
 
 // One-time purge of the on-disk HTTP cache, gated by app version. Older builds

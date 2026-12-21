@@ -29,10 +29,27 @@ export function widgetCanvasWindowOptions(bounds: Rectangle, webPreferences: Web
     fullscreenable: false,
     skipTaskbar: true,
     hasShadow: true,
+    // Above the app in front, without Cowork coming forward (the owner's feedback: showing one brought the main
+    // window up with it). A panel at the floating level shows over other apps while Cowork stays behind.
+    alwaysOnTop: true,
     show: false,
     webPreferences,
   };
 }
+
+/** The most of the screen's height a widget takes; beyond it, it scrolls inside. */
+export const WIDGET_MAX_SCREEN = 0.8;
+export const WIDGET_MIN_HEIGHT = 120;
+
+/** A widget window's height for its content's height: the content, within WIDGET_MIN_HEIGHT and 80% of the work area. */
+export function fitHeight(content: number, workArea: Rect): number | null {
+  if (typeof content !== 'number' || !Number.isFinite(content) || content <= 0) return null;
+  return Math.max(WIDGET_MIN_HEIGHT, Math.min(Math.floor(workArea.height * WIDGET_MAX_SCREEN), Math.ceil(content)));
+}
+
+/** What a widget's page asks of its own window. */
+export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open';
+export interface WidgetWindowCard { card_id?: string; goal_id?: string; title?: string; kind?: string; artifact?: WidgetCard['artifact'] }
 
 /** The window number (macOS CGWindowID) from BrowserWindow.getMediaSourceId ("window:123:0"), or null. */
 export function windowNumberOf(mediaSourceId: string): number | null {
@@ -61,6 +78,9 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
   const model = createCanvasModel(deps.workArea());
   const wins = new Map<number, BrowserWindow>();
   const about = new Map<number, { kind: string; title?: string }>();
+  // Which widget a page is, by its webContents id; and the card it shows (for "Ask about this" and "Open in Cowork").
+  const byContents = new Map<number, number>();
+  const cards = new Map<number, WidgetWindowCard>();
   let nextId = 1;
   const ctx = (): CanvasContext => ({ typing: deps.typing(), now: deps.now() });
   // A widget's id is its window's number where the OS gives one (what the helper lists), else its own count.
@@ -88,15 +108,25 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
     ids(): ReadonlySet<number>;
     hasWidgets(): boolean;
     list(): { id: number; kind: string; title?: string; bounds: Rect }[];
+    /** A widget page's ask about its own window (by its webContents id): fit its height, close; ask/open give its card. */
+    windowOp(contentsId: number, op: WidgetWindowOp, args?: { height?: unknown }): { ok: boolean; card?: WidgetWindowCard; height?: number };
   } = {
     show(card) {
       const win = deps.create(widgetCanvasWindowOptions({ x: 0, y: 0, width: card.width, height: card.height }, deps.webPreferences()));
       const id = idFor(win);
       wins.set(id, win);
       about.set(id, { kind: card.kind ?? 'widget', title: card.title });
-      win.on('closed', () => { if (wins.get(id) === win) { wins.delete(id); model.act({ kind: 'window.close', target: { window_id: id } }, ctx()); } });
+      cards.set(id, { card_id: card.card_id, goal_id: card.goal_id, title: card.title, kind: card.kind, artifact: card.artifact });
+      const contentsId = win.webContents?.id;
+      if (typeof contentsId === 'number') byContents.set(contentsId, id);
+      win.on('closed', () => {
+        if (typeof contentsId === 'number') byContents.delete(contentsId);
+        cards.delete(id);
+        if (wins.get(id) === win) { wins.delete(id); model.act({ kind: 'window.close', target: { window_id: id } }, ctx()); }
+      });
       model.apply({ op: 'show', widget: { ...card, id } }, ctx());
       sync();
+      win.setAlwaysOnTop?.(true, 'floating');
       win.setVisibleOnAllWorkspaces?.(false);
       win.once('ready-to-show', () => { if (!win.isDestroyed()) win.showInactive(); });
       deps.load(win, card);
@@ -123,6 +153,27 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
       return out;
     },
     clear() { model.apply({ op: 'clear_widgets' }, ctx()); sync(); },
+    windowOp(contentsId, op, args = {}) {
+      const id = byContents.get(contentsId);
+      const win = id === undefined ? undefined : wins.get(id);
+      if (id === undefined || !win || win.isDestroyed()) return { ok: false };
+      if (op === 'fit') {
+        const height = fitHeight(args.height as number, deps.workArea());
+        if (height === null) return { ok: false };
+        const b = win.getBounds();
+        if (b.height === height) return { ok: true, height };
+        const out = model.act({ kind: 'window.resize', target: { window_id: id }, args: { width: b.width, height } }, ctx());
+        sync();
+        return { ok: out.ok, height };
+      }
+      if (op === 'close') {
+        const out = model.act({ kind: 'window.close', target: { window_id: id } }, ctx());
+        sync();
+        return { ok: out.ok };
+      }
+      if (op === 'ask' || op === 'open') return { ok: true, card: cards.get(id) };
+      return { ok: false };
+    },
     windows: () => model.windows(),
     feed: (c: CanvasContext) => model.feed(c),
     focusLog: () => model.focusLog(),
@@ -164,4 +215,38 @@ export function widgetCommand(text: string, widgets: { id: number; kind: string;
   const side = /\b(left|right)\b/i.exec(said);
   if (side && /^(?:move|put)\b/i.test(said)) return [{ kind: 'window.tile', target: { window_id: one }, args: { side: side[1].toLowerCase() } }];
   return null;
+}
+
+/** The main window's side of a widget's "Ask about this" and "Open in Cowork". */
+export interface WidgetAsk { card: WidgetWindowCard; text?: string; open?: boolean }
+
+/**
+ * IPC.VOICE_WIDGET_WINDOW: a widget page's asks about its own window. Only a widget's own page is answered
+ * (its webContents id is one the canvas opened). "ask" passes the words on to the main window, which sends them
+ * to the call when one is up, else to the widget's task; it never brings Cowork forward. "open" does: the person
+ * asked for Cowork.
+ */
+export function registerWidgetWindow(
+  ipc: { handle(channel: string, fn: (event: { sender: { id: number } }, op: unknown, args: unknown) => unknown): void },
+  channel: string,
+  canvas: () => VoiceWidgetCanvas | null,
+  deps: { send(ask: WidgetAsk): void; focusMain(): void },
+): void {
+  ipc.handle(channel, (event, op, args) => {
+    const c = canvas();
+    const which = op === 'fit' || op === 'close' || op === 'ask' || op === 'open' ? op : null;
+    if (!c || !which) return { ok: false };
+    const given = (args && typeof args === 'object' ? args : {}) as { height?: unknown; text?: unknown };
+    const out = c.windowOp(event.sender.id, which, given);
+    if (!out.ok || !out.card) return { ok: out.ok, ...(out.height ? { height: out.height } : {}) };
+    if (which === 'ask') {
+      const text = typeof given.text === 'string' ? given.text.trim().slice(0, 2000) : '';
+      if (!text) return { ok: false };
+      deps.send({ card: out.card, text });
+      return { ok: true };
+    }
+    deps.focusMain();
+    deps.send({ card: out.card, open: true });
+    return { ok: true };
+  });
 }

@@ -73,6 +73,7 @@ export const STAGES = {
       await h.sleep(1200);
     },
   },
+  'chrome-channel': { title: 'Chrome: the fixture team chat, #general shown', build: (h, c) => chrome(h, c, ['channel.html'], 'Team chat') },
   'chrome-links': { title: 'Chrome: the links page', build: (h, c) => chrome(h, c, ['links.html'], 'Links') },
   'chrome-long-page': { title: 'Chrome: the long page, at the top', build: (h, c) => chrome(h, c, ['long.html'], 'Long page') },
   'chrome-order': { title: 'Chrome: the order note, nothing selected', build: (h, c) => chrome(h, c, ['order.html'], 'Order note') },

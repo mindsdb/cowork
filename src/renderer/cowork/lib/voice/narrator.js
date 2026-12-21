@@ -108,6 +108,9 @@ export function doneInstruction(state) {
  * Returns `observe(state, before)`, to subscribe to the TaskState, `say(line,
  * state)`, and `stop()`. `setTimer`/`clearTimer`: for tests.
  */
+/** After the person spoke over a question not yet asked: how long their turn has to be taken before it is asked again. */
+export const REASK_MS = 4_000;
+
 export function createNarrator({ send, slowStepMs = SLOW_STEP_MS, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let latest = null;
   let stopped = false;
@@ -174,6 +177,11 @@ export function createNarrator({ send, slowStepMs = SLOW_STEP_MS, setTimer = set
         said: asks || ended ? String(state.note || '') : '',
         // A question answered (on the pill or out loud) before it was said is never said; nor another task's news.
         stale: () => stopped || latest?.id !== id || (asks && latest.status !== why),
+        // The person spoke before it was asked (blind T-05): asked again only if, once their turn is taken, it still waits.
+        ...(asks ? { unasked: () => setTimer(() => {
+          if (stopped || latest?.id !== id || latest.status !== why) return;
+          send(spoken(`If the person isn't talking, say this now: ${spokenWhat(why, latest)}`), { source: `task-${why}`, ...PRIORITY[why], event: `${event}:again`, said: String(latest.note || ''), again: true, stale: () => stopped || latest?.id !== id || latest.status !== why });
+        }, REASK_MS) } : {}),
       });
     },
     /** A milestone line of the executor's own, said as is ("Let me open Clock."). */

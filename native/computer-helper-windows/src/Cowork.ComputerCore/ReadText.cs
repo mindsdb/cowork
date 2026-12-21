@@ -10,8 +10,19 @@ public sealed class ReadText
     public const int MaxLines = 250;
     public const int MaxChars = 6_000;
     public const int MaxLineChars = 300;
+    /// <summary>How many pieces a read that keeps its end looks at before it stops walking.</summary>
+    public const int MaxSeen = 2_000;
+
+    /// <summary>Which end a read keeps when there is more than fits: the start (reading order, a terminal
+    /// first), or the end (ENG-5836: a window's text, where the sidebar comes first in reading order and a
+    /// chat's newest message last).</summary>
+    public enum Keep { Start, End }
 
     public sealed record Line(string Text, string Path);
+
+    public ReadText(Keep keep = Keep.Start) { Kept = keep; }
+    public Keep Kept { get; }
+    int seenPieces;
 
     readonly List<Line> lines = [];
     public IReadOnlyList<Line> Lines => lines;
@@ -22,12 +33,27 @@ public sealed class ReadText
     /// skipped, at most MaxLineChars. False once full.</summary>
     public bool Add(string raw, string path)
     {
-        if (Cut) return false;
+        if (Kept == Keep.Start ? Cut : seenPieces >= MaxSeen) return false;
         var text = string.Join(' ', raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         if (text.Length == 0 || (lines.Count > 0 && lines[^1].Text == text)) return true;
         var count = Cowork.ComputerCore.Json.Characters(text);
         var line = count > MaxLineChars ? Cowork.ComputerCore.Json.Prefix(text, MaxLineChars - 1) + "…" : text;
         var lineCount = Cowork.ComputerCore.Json.Characters(line);
+        if (Kept == Keep.End)
+        {
+            seenPieces++;
+            lines.Add(new Line(line, path));
+            Chars += lineCount;
+            // Over: the oldest lines go, and the read is cut.
+            while (lines.Count > MaxLines || Chars > MaxChars)
+            {
+                Chars -= Cowork.ComputerCore.Json.Characters(lines[0].Text);
+                lines.RemoveAt(0);
+                Cut = true;
+            }
+            if (seenPieces >= MaxSeen) Cut = true;
+            return seenPieces < MaxSeen;
+        }
         if (lines.Count >= MaxLines || Chars + lineCount > MaxChars)
         {
             Cut = true;

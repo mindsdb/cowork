@@ -187,6 +187,7 @@ const NO_COMPUTER: ComputerControlBridge = {
   setVoiceAvailable: () => {},
   onCallControl: () => () => {},
   reportCallState: () => {},
+  onAntonRequest: () => () => {},
 };
 
 /** The computer-control bridge, or one that does nothing where there is none. */
@@ -533,6 +534,20 @@ export async function computerNav(op: ComputerNavOp, args: Record<string, unknow
     };
   }
   return (await bridge.computerNav(op, args)) as Record<string, unknown>;
+}
+
+/* A floating widget's page about its own window (ENG-5836): `fit` its height to the content, `close` it, `ask`
+   about it (the words go to the call, else its task), `open` its task in Cowork. {ok: false} off the desktop. */
+export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open';
+export async function widgetWindow(op: WidgetWindowOp, args: Record<string, unknown> = {}): Promise<{ ok: boolean }> {
+  if (!isElectron || typeof bridge.widgetWindow !== 'function') return { ok: false };
+  return ((await bridge.widgetWindow(op, args)) as { ok: boolean }) ?? { ok: false };
+}
+/** In the main window: a widget's "Ask about this" ({card, text}) or "Open in Cowork" ({card, open: true}). */
+export interface WidgetAsk { card: { card_id?: string; goal_id?: string; title?: string; kind?: string }; text?: string; open?: boolean }
+export function onWidgetAsk(cb: (ask: WidgetAsk) => void): () => void {
+  if (isElectron && typeof bridge.onWidgetAsk === 'function') return bridge.onWidgetAsk(cb);
+  return () => {};
 }
 
 export async function openPath(path: string): Promise<{ ok: boolean; reason?: string }> {
@@ -2647,6 +2662,8 @@ export const host = {
   computerScreenReady,
   runComputerAction,
   computerNav,
+  widgetWindow,
+  onWidgetAsk,
   openPath,
   showItemInFolder,
   pickCodeFolder,

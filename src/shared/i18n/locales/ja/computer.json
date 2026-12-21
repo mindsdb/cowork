@@ -134,5 +134,11 @@
     "unmute": "ミュート解除",
     "end": "通話を終了",
     "stopTask": "タスクを停止"
+  },
+  "widgetWindow": {
+    "ask": "これについて質問",
+    "askSend": "質問",
+    "open": "Cowork で開く",
+    "close": "閉じる"
   }
 }

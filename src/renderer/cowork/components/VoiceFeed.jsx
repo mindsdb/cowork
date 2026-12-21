@@ -7,6 +7,8 @@ import { useTranslation } from '../../lib/i18n';
 
 const SHOWN = 5;
 const STATUS_KEY = { working: 'voiceFeed.working', done: 'voiceFeed.done', failed: 'voiceFeed.failed', asked: 'voiceFeed.asked' };
+// Who served it (draft.12 tiers): on the screen, an answer from the screen, or Anton.
+const TIER_KEY = { act: 'voiceFeed.tierAct', think: 'voiceFeed.tierThink', agent: 'voiceFeed.tierAgent' };
 
 export default function VoiceFeed({ cards = [], agentLabel = 'Anton', standalone = false }) {
   const { t } = useTranslation('chat');
@@ -21,6 +23,7 @@ export default function VoiceFeed({ cards = [], agentLabel = 'Anton', standalone
             <span className="voice-feed__text">{String(c.text)}</span>
             <span className="voice-feed__status">
               {c.kind === 'tell' ? t('voiceFeed.fromAnton', { agent: agentLabel }) : t(STATUS_KEY[c.status] || STATUS_KEY.working)}
+              {c.kind !== 'tell' && TIER_KEY[c.tier] && <span className="voice-feed__tier"> · {t(TIER_KEY[c.tier], { agent: agentLabel })}</span>}
             </span>
           </li>
         ))}

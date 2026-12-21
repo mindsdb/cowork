@@ -179,6 +179,22 @@ describe("the voice call's button through App", () => {
     expect(callButton()).not.toHaveAttribute('aria-disabled');
   });
 
+  // ENG-5836: the PR build's launch showed no button until a reload; the server's first answer was a passing no
+  // and the window, launched in the background, never got the focus that asks again.
+  it('a no at launch is asked again on its own, and the button shows once it says yes, with no focus and no reload', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
+    let served = false;
+    spies.fetchVoiceStatus.mockReset().mockImplementation(async () => ({ available: served }));
+    await openHomeComposer(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
+    await waitFor(() => expect(spies.fetchVoiceStatus).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
+    expect(callButton()).toBeNull();
+    served = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    await waitFor(() => expect(callButton()).not.toBeNull());
+  });
+
   it('asks again on coming back to the window while there is no button, at most once per gap', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
@@ -188,8 +204,10 @@ describe("the voice call's button through App", () => {
     await waitFor(() => expect(spies.fetchVoiceStatus).toHaveBeenCalled());
     await act(async () => { await Promise.resolve(); });
     expect(callButton()).toBeNull();
-    // A no is an answer: no timer asks again.
+    // A no is asked again a few times (a passing one at launch), then no timer asks again.
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
     let asked = spies.fetchVoiceStatus.mock.calls.length;
+    expect(asked).toBeGreaterThan(2);
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(spies.fetchVoiceStatus.mock.calls.length).toBe(asked);
     // Coming back to the window does, once per burst.
