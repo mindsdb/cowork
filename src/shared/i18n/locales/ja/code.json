@@ -413,6 +413,7 @@
     "runsOnAnyComputer": "任意のコンピュータで実行"
   },
   "projectConnectedTools": {
+    "prPermissionRefused": "{name} でプルリクエストを作成できませんでした。GitHub トークンにプルリクエストの書き込み権限があることを確認し、「アプリとデータを接続」でトークンを更新してください。",
     "title": "コネクタ",
     "usedByRepository": " · リポジトリで使用中",
     "reconnect": "再接続",

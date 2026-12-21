@@ -547,6 +547,8 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
 .code-project-connection__text { min-width: 0; flex: 1; display: grid; gap: 1px; }
 .code-project-connection strong { color: var(--ink); font-size: var(--text-base); font-weight: 500; }
 .code-project-connection small { color: var(--ink-3); font-size: var(--text-sm); }
+.code-project-connection__warning { min-width: 0; display: flex; align-items: flex-start; gap: 6px; color: var(--warning-text); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.code-project-connection__warning svg { flex: none; margin-top: 2px; }
 .code-project-connection.is-unavailable strong { color: var(--ink-3); }
 .code-project-connection.is-unavailable > label { cursor: default; }
 .code-project-connected-empty > .btn { flex: none; }

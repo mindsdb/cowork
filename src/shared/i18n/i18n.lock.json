@@ -84659,6 +84659,40 @@
       "text": "463e2d4b2c37"
     }
   },
+  "code:projectConnectedTools.prPermissionRefused": {
+    "de": {
+      "from": "e812993ac681",
+      "text": "870c635faf75"
+    },
+    "es": {
+      "from": "e812993ac681",
+      "text": "f7c8a9072713"
+    },
+    "fr": {
+      "from": "e812993ac681",
+      "text": "67b35d065b44"
+    },
+    "it": {
+      "from": "e812993ac681",
+      "text": "cfb48f593bcc"
+    },
+    "ja": {
+      "from": "e812993ac681",
+      "text": "7c9be05fe28a"
+    },
+    "ko": {
+      "from": "e812993ac681",
+      "text": "7f6dad0c12dd"
+    },
+    "pt-BR": {
+      "from": "e812993ac681",
+      "text": "445b6d5a6cd3"
+    },
+    "zh-CN": {
+      "from": "e812993ac681",
+      "text": "9fad65d44ac7"
+    }
+  },
   "code:projectConnectedTools.reconnect": {
     "de": {
       "from": "bf8a9eab9e7e",

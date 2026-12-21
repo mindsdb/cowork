@@ -48,11 +48,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/code/ProjectConnectedTools.tsx": {
-    "jsx-a11y/label-has-associated-control": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/code/ProjectSettingsModal.tsx": {
     "jsx-a11y/label-has-associated-control": {
       "count": 1

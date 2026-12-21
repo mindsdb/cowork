@@ -413,6 +413,7 @@
     "runsOnAnyComputer": "S’exécute sur n’importe quel ordinateur"
   },
   "projectConnectedTools": {
+    "prPermissionRefused": "{name} n’a pas pu ouvrir de pull request. Vérifiez que son jeton GitHub dispose du droit d’écriture sur les pull requests, puis mettez-le à jour dans « Connecter des apps et données ».",
     "title": "Connecteurs",
     "usedByRepository": " · Utilisé par un dépôt",
     "reconnect": "Reconnecter",

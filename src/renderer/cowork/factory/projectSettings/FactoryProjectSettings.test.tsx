@@ -2,7 +2,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@te
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import type { FactoryProjectConnections, FactoryProjectConnectionsPatch } from '../../api';
+import type { ConnectorConnection, FactoryProjectConnections, FactoryProjectConnectionsPatch } from '../../api';
 import type { CodeProject, CodeProjectUpdate, RepositoryResource, SkillLibraryPage, SkillLibrarySource } from '../../code/api';
 
 const { codingApi } = vi.hoisted(() => ({
@@ -779,6 +779,80 @@ async function settle() {
 }
 
 describe("Project settings' GitHub account picker", { timeout: 20_000 }, () => {
+  it('refreshes the connection inventory on open and drops the warning after token replacement', async () => {
+    stored = twoAccountProject();
+    const accounts = [
+      ...githubAccounts,
+      { engine: 'linear', name: 'personal-gh', display_name: 'Team Linear', status: 'connected' },
+    ];
+    let current = accounts.map(row => ({ ...row, github_pr_permission_refused: row.name === 'personal-gh' }));
+    const list = vi.fn(() => Promise.resolve(Response.json(current)));
+    const otherRoutes = globalThis.fetch;
+    globalThis.fetch = (url, init) => String(url).endsWith('/connectors/connections/') ? list() : otherRoutes(url, init);
+    onTestFinished(() => { globalThis.fetch = otherRoutes; });
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, undefined, { connections: accounts });
+    const warning = 'Personal couldn’t open a pull request. Check that its GitHub token has Pull requests: write, then update it in Connect Apps and Data.';
+    expect(await within(dialog).findByText(warning)).toBeVisible();
+    expect(within(dialog).getByRole('checkbox', { name: 'Personal GitHub' })).toHaveAccessibleDescription(warning);
+    expect(within(dialog).getAllByText(/couldn’t open a pull request/)).toHaveLength(1);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    current = current.map(row => ({ ...row, github_pr_permission_refused: false }));
+    await user.click(screen.getByRole('button', { name: 'Project settings' }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    const reopened = await screen.findByRole('dialog');
+    await settle();
+    expect(within(reopened).getByRole('checkbox', { name: 'Personal GitHub' })).toBeChecked();
+    expect(within(reopened).queryByText(warning)).toBeNull();
+  });
+
+  it('preserves a newly checked account when the warning read omits it', async () => {
+    const accounts = [...githubAccounts, { engine: 'linear', name: 'team', display_name: 'Team', status: 'connected' }];
+    let finishRead!: (response: Response) => void;
+    const read = new Promise<Response>(resolve => { finishRead = resolve; });
+    const otherRoutes = globalThis.fetch;
+    globalThis.fetch = (url, init) => String(url).endsWith('/connectors/connections/') ? read : otherRoutes(url, init);
+    onTestFinished(() => { globalThis.fetch = otherRoutes; });
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, undefined, { connections: accounts });
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Team Linear' }));
+    await act(async () => { finishRead(Response.json([{ ...githubAccounts[0], github_pr_permission_refused: true }])); });
+    expect(await within(dialog).findByText(/^Work couldn’t open a pull request/)).toBeVisible();
+    expect(within(dialog).getByRole('checkbox', { name: 'Team Linear' })).toBeChecked();
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(codingApi.updateProject).toHaveBeenCalled());
+    expect(codingApi.updateProject.mock.calls[0][1].connections).toEqual([{ provider: 'linear', name: 'team', label: 'Team' }]);
+  });
+
+  it('keeps a late refused inventory from replacing the summary for the new token', async () => {
+    stored = twoAccountProject();
+    const latest = githubAccounts.map(row => ({ ...row, github_pr_permission_refused: row.name === 'work-gh' }));
+    let finishOld!: (response: Response) => void;
+    const list = vi.fn<() => Promise<Response>>()
+      .mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
+      .mockResolvedValue(Response.json(latest));
+    const otherRoutes = globalThis.fetch;
+    globalThis.fetch = (url, init) => String(url).endsWith('/connectors/connections/') ? list() : otherRoutes(url, init);
+    onTestFinished(() => { globalThis.fetch = otherRoutes; });
+    const user = userEvent.setup({ delay: null });
+    const view = (suspended: boolean) => (
+      <FactoryProjectSettingsProvider {...sources} connections={githubAccounts} suspended={suspended}>
+        <StubFactoryView />
+      </FactoryProjectSettingsProvider>
+    );
+    const { rerender } = render(view(false));
+    await user.click(screen.getByRole('button', { name: 'Project settings' }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    rerender(view(true));
+    rerender(view(false));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/^Work couldn’t open a pull request/)).toBeVisible();
+    const flagged: ConnectorConnection[] = githubAccounts.map(row => ({ ...row, github_pr_permission_refused: true }));
+    await act(async () => { finishOld(Response.json(flagged)); });
+    expect(within(dialog).getByText(/^Work couldn’t open a pull request/)).toBeVisible();
+    expect(within(dialog).queryByText(/^Personal couldn’t open a pull request/)).toBeNull();
+  });
+
   it("draws the Projects view's picker on its own line under each repository's row, with no account checkboxes", async () => {
     stored = twoAccountProject();
     connectionsRoute({ read: () => Response.json(savedAccounts) });

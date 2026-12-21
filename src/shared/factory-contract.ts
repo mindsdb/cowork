@@ -548,6 +548,10 @@ export type CodeFirstFlowAgent = (typeof CODE_FIRST_FLOW_AGENTS)[number];
 export const DRAFT_PR_AGENTS = ['build', 'debug', 'review'] as const satisfies readonly FlowAgent[];
 export type DraftPrAgent = (typeof DRAFT_PR_AGENTS)[number];
 
+/* ConnectionSummaryResponse in cowork-server's cowork/schemas/connectors.py
+   records whether GitHub refused a PR opened with the connection's token. */
+export const GITHUB_PR_PERMISSION_REFUSED = 'github_pr_permission_refused';
+
 /* Mirrored as DraftPrMissing in cowork-server's cowork/factory/ask_records.py.
    What a draft PR's push or PR lacks on GitHub, which the user can fix. */
 export const DRAFT_PR_MISSING = ['connection', 'sign_in', 'contents', 'workflow', 'pull_requests', 'organization'] as const;

@@ -19,7 +19,7 @@ import Input, { Textarea } from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
 import { rowsMissingBranch } from '../components/project/repositoryRules';
-import type { ConnectorConnection } from '../api';
+import { fetchDatasources, type ConnectorConnection } from '../api';
 import { withoutRouterModels } from '../lib/modelCatalog';
 import {
   buildModelPickerOptions,
@@ -130,6 +130,31 @@ export function ProjectSettingsModal({
   const { t } = useTranslation('code');
   const { t: tFactory } = useTranslation('factory');
   const accountScope = useContext(SkillScopeContext);
+  const projectId = project?.id;
+  const warningSource = useMemo(
+    () => open && projectId ? { projectId, accountScope, connections } : null,
+    [open, projectId, accountScope, connections],
+  );
+  const [observedRefusals, setObservedRefusals] = useState<{
+    source: NonNullable<typeof warningSource>; accounts: Set<string>;
+  } | null>(null);
+  /* A draft PR refusal changes the server's connection summary while the
+     window's inventory still shows the token as healthy. Read it on open
+     and when returning from Connect Apps and Data. */
+  useEffect(() => {
+    if (!warningSource) return;
+    const request = new AbortController();
+    void fetchDatasources({ signal: request.signal }).then(({ connections: rows }) => {
+      if (request.signal.aborted) return;
+      const accounts = new Set(rows.filter(row => row.engine === 'github' && row.github_pr_permission_refused === true).map(row => row.name));
+      setObservedRefusals({ source: warningSource, accounts });
+    }).catch(() => { /* Keep the window's inventory when the refresh fails. */ });
+    return () => request.abort();
+  }, [warningSource]);
+  /* Only the warning follows this read. Replacing the project's picker
+     inventory here could drop an account the user just checked from Save. */
+  const latestRefusals = observedRefusals?.source === warningSource
+    ? observedRefusals.accounts : undefined;
   const localCatalog = useCodingCatalog(catalog === undefined);
   const codingCatalog = catalog || localCatalog;
   const { loadModels: loadEngineModels, revision: catalogRevision } = codingCatalog;
@@ -566,6 +591,7 @@ export function ProjectSettingsModal({
               ? [resource.connector_name, accounts.picks[resource.id]].flatMap((name) => name ? [`github:${name}`] : [])
               : [])}
             connections={availableConnections}
+            latestRefusals={latestRefusals}
             selected={selectedConnections}
             onChange={setSelectedConnections}
             onOpenConnectors={onOpenConnectors}

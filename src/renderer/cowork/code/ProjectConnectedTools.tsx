@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { ConnectorConnection } from '../api';
 import Ico from '../components/Icons';
 import Button from '../components/ui/Button';
@@ -12,6 +13,7 @@ function accountLabel(connection: ConnectorConnection): string {
 
 export function ProjectConnectedTools({
   connections,
+  latestRefusals,
   selected,
   onChange,
   onOpenConnectors,
@@ -19,6 +21,7 @@ export function ProjectConnectedTools({
   leavingDisabled = false,
 }: {
   connections: ConnectorConnection[];
+  latestRefusals?: ReadonlySet<string>;
   selected: string[];
   onChange: (keys: string[]) => void;
   onOpenConnectors: () => void;
@@ -27,6 +30,7 @@ export function ProjectConnectedTools({
   leavingDisabled?: boolean;
 }) {
   const { t } = useTranslation('code');
+  const listId = useId();
   const developerAccounts = connections.filter((connection) => connection.engine === 'github' || connection.engine === 'linear');
   const toggle = (key: string) => onChange(
     selected.includes(key) ? selected.filter((item) => item !== key) : [...selected, key],
@@ -36,15 +40,27 @@ export function ProjectConnectedTools({
     <FieldSet legend={t('projectConnectedTools.title')}>
       {developerAccounts.length ? (
         <div className="code-project-list">
-          {developerAccounts.map((connection) => {
+          {developerAccounts.map((connection, index) => {
             const key = `${connection.engine}:${connection.name}`;
             const unavailable = connectionUnavailable(connection);
             const label = accountLabel(connection);
+            const rowId = `${listId}-${index}`;
+            const warningId = connection.engine === 'github' && (latestRefusals?.has(connection.name) ?? connection.github_pr_permission_refused === true)
+              ? `${rowId}-warning` : undefined;
             return (
               <div key={key} className={`code-project-connection${unavailable ? ' is-unavailable' : ''}`}>
                 <label>
-                  <Checkbox size="sm" checked={selected.includes(key)} disabled={unavailable || (required.includes(key) && selected.includes(key))} onCheckedChange={() => toggle(key)} aria-label={label} />
-                  <span className="code-project-connection__text"><strong>{label}</strong><small>{connection.engine === 'github' ? 'GitHub' : 'Linear'}{required.includes(key) ? t('projectConnectedTools.usedByRepository') : ''}</small></span>
+                  <Checkbox size="sm" checked={selected.includes(key)} disabled={unavailable || (required.includes(key) && selected.includes(key))}
+                    onCheckedChange={() => toggle(key)} aria-labelledby={`${rowId}-name ${rowId}-provider`} aria-describedby={warningId} />
+                  <span className="code-project-connection__text">
+                    <strong id={`${rowId}-name`}>{label}</strong>
+                    <small id={`${rowId}-provider`}>{connection.engine === 'github' ? 'GitHub' : 'Linear'}{required.includes(key) ? t('projectConnectedTools.usedByRepository') : ''}</small>
+                    {warningId && (
+                      <span id={warningId} className="code-project-connection__warning">
+                        {Ico.warning(14)} {t('projectConnectedTools.prPermissionRefused', { name: label })}
+                      </span>
+                    )}
+                  </span>
                 </label>
                 {unavailable && <Button size="sm" variant="subtle" disabled={leavingDisabled} onClick={onOpenConnectors}>{t('projectConnectedTools.reconnect')}</Button>}
               </div>

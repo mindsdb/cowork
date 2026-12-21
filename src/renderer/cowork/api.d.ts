@@ -4,7 +4,7 @@
 // resolves to `any`, until the server's responses have types; a return type is
 // spelled out only where api.js builds the value or documents its shape.
 
-import type { ANSWER_SOURCE_INBOX } from '../../shared/factory-contract';
+import type { ANSWER_SOURCE_INBOX, GITHUB_PR_PERMISSION_REFUSED } from '../../shared/factory-contract';
 import type { ProjectResource } from './code/resourceModels';
 
 export const BASE: string;
@@ -664,6 +664,8 @@ export function connectTeamsBot(): Promise<any>;
 export function disconnectTeamsBot(): Promise<any>;
 
 export interface ConnectorConnection {
+  /** Older sidecars omit this field. Only true records a PR permission refusal. */
+  [GITHUB_PR_PERMISSION_REFUSED]?: boolean | null;
   engine: string;
   name: string;
   display_name?: string | null;
