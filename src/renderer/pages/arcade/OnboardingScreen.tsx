@@ -1024,25 +1024,32 @@ export default function OnboardingScreen({
       error={phase === 'error' && errorMsg}
       actions={host.isElectron ? {
         primary: { label: t(busy ? 'onboarding.minds.oneMoment' : 'onboarding.minds.createAccount'), onClick: handleMindsSignup, disabled: busy },
-        tertiary: { label: t('onboarding.minds.haveAccount'), onClick: handleMindsSSO, disabled: busy },
       } : {
         primary: { label: t(busy ? 'onboarding.minds.connecting' : 'onboarding.minds.connect'), onClick: handleConnect, disabled: !canConnect || busy },
       }}
-      footer={!busy && (
+      footer={(
         <>
-          {!host.isElectron && (
+          {host.isElectron && (
+            <span className="takeover__lead">
+              {t('onboarding.minds.haveAccount')}{' '}
+              <button type="button" data-accent disabled={busy} onClick={handleMindsSSO}>{t('onboarding.minds.signIn')}</button>
+            </span>
+          )}
+          {!busy && !host.isElectron && (
             <span>
               {t('onboarding.minds.noAccount')}{' '}
               <button type="button" onClick={() => host.openExternal(mindsRegisterUrl('web'))}>{t('onboarding.minds.createOne')}</button>
             </span>
           )}
-          <button type="button" onClick={useOwnKey}>{t('onboarding.minds.useOwnKey')}</button>
-          <span>
-            {t('onboarding.agreePrefix')}{' '}
-            <button type="button" onClick={() => setLegalDoc('terms')}>{t('legal.terms')}</button>{' '}
-            {t('onboarding.agreeAnd')}{' '}
-            <button type="button" onClick={() => setLegalDoc('privacy')}>{t('legal.privacy')}</button>.
-          </span>
+          {!busy && <button type="button" onClick={useOwnKey}>{t('onboarding.minds.useOwnKey')}</button>}
+          {!busy && (
+            <span>
+              {t('onboarding.agreePrefix')}{' '}
+              <button type="button" onClick={() => setLegalDoc('terms')}>{t('legal.terms')}</button>{' '}
+              {t('onboarding.agreeAnd')}{' '}
+              <button type="button" onClick={() => setLegalDoc('privacy')}>{t('legal.privacy')}</button>.
+            </span>
+          )}
         </>
       )}
     >

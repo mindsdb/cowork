@@ -248,7 +248,7 @@ describe('OnboardingScreen — desktop sign-up returns to the app (ENG-917)', ()
     await act(async () => { pending[0]({ ok: false, reason: 'cancelled' }); });
     expect(screen.getByText('Finish sign-up in your browser')).toBeInTheDocument();
     await act(async () => { pending[1]({ ok: false, reason: 'cancelled' }); });
-    expect(await screen.findByRole('button', { name: 'Have an account? Sign in' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeEnabled();
   });
 
   it('completed signup finalizes like sign-in — no second sign-in required', async () => {
@@ -270,7 +270,7 @@ describe('OnboardingScreen — desktop sign-up returns to the app (ENG-917)', ()
     hostMock.mindshubSignup = vi.fn(async () => ({ ok: false, reason: 'cancelled' }));
     await clickCreateAccount();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Have an account? Sign in' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled(),
     );
     expect(screen.queryByText('Finish sign-up in your browser')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -767,7 +767,7 @@ describe('OnboardingScreen — choosing an organization at sign-in', () => {
 
   const signIn = async () => {
     render(<OnboardingScreen onComplete={() => {}} />);
-    (await screen.findByRole('button', { name: 'Have an account? Sign in' })).click();
+    (await screen.findByRole('button', { name: 'Sign in' })).click();
   };
 
   it('asks nothing of a personal-only account, and mints straight away', async () => {

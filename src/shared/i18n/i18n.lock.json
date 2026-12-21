@@ -203457,36 +203457,36 @@
   },
   "setup:onboarding.minds.haveAccount": {
     "de": {
-      "from": "c4e0e7347acd",
-      "text": "7866ad764e29"
+      "from": "caf2093e7d77",
+      "text": "5fbd1cae29be"
     },
     "es": {
-      "from": "c4e0e7347acd",
-      "text": "fa438e006516"
+      "from": "caf2093e7d77",
+      "text": "aa8b6d3b3cca"
     },
     "fr": {
-      "from": "c4e0e7347acd",
-      "text": "be91d0863906"
+      "from": "caf2093e7d77",
+      "text": "86bd22106097"
     },
     "it": {
-      "from": "c4e0e7347acd",
-      "text": "8d8affc577cd"
+      "from": "caf2093e7d77",
+      "text": "b0e5c08fe536"
     },
     "ja": {
-      "from": "c4e0e7347acd",
-      "text": "c4a46886e120"
+      "from": "caf2093e7d77",
+      "text": "712fc7796500"
     },
     "ko": {
-      "from": "c4e0e7347acd",
-      "text": "e49bbe0c0ed8"
+      "from": "caf2093e7d77",
+      "text": "9032bc693882"
     },
     "pt-BR": {
-      "from": "c4e0e7347acd",
-      "text": "291c44caccaf"
+      "from": "caf2093e7d77",
+      "text": "00cb42b5a771"
     },
     "zh-CN": {
-      "from": "c4e0e7347acd",
-      "text": "180548cc1d80"
+      "from": "caf2093e7d77",
+      "text": "9d84da35d8cf"
     }
   },
   "setup:onboarding.minds.headline": {
