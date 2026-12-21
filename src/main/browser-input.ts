@@ -882,9 +882,10 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
         const text = moved ? step.text.split(/\r?\n/)[0] : step.text;
         await input.typeText(text, keepTyping);
         if (moved && (step.submit || text !== step.text)) {
+          const cut = text !== step.text ? ' Only the first line went in.' : '';
           throw new BridgeError(
             'bad_request',
-            `the text went into element ${field.id}, a field that opened over element ${step.element}, and no Enter or line break was sent there; press Enter on element ${field.id} if you mean to`,
+            `the text went into element ${field.id}, a field that opened over element ${step.element}, and no Enter or line break was sent there.${cut} Press Enter on element ${field.id} if you mean to`,
           );
         }
         if (step.submit) {

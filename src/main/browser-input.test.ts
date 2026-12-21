@@ -294,12 +294,14 @@ describe('runStep', () => {
     const submit = opened();
     await expect(runStep(submit.stepHost, step({ action: 'type', element: 15, text: 'x', submit: true }))).rejects.toMatchObject({
       code: 'bad_request',
-      message: 'the text went into element 92, a field that opened over element 15, and no Enter or line break was sent there; press Enter on element 92 if you mean to',
+      message: 'the text went into element 92, a field that opened over element 15, and no Enter or line break was sent there. Press Enter on element 92 if you mean to',
     });
     expect(typedText(submit.dbg.sent)).toBe('x');
     expect(enters(submit.dbg.sent)).toBe(0);
     const lines = opened();
-    await expect(runStep(lines.stepHost, step({ action: 'type', element: 15, text: 'one\ntwo' }))).rejects.toMatchObject({ code: 'bad_request' });
+    await expect(runStep(lines.stepHost, step({ action: 'type', element: 15, text: 'one\ntwo' }))).rejects.toMatchObject({
+      code: 'bad_request', message: expect.stringContaining('Only the first line went in.'),
+    });
     expect(typedText(lines.dbg.sent)).toBe('one');
     expect(enters(lines.dbg.sent)).toBe(0);
   });
