@@ -30,10 +30,19 @@ describe('runPlan', () => {
   });
   it('falls back to v1 when v2 can not serve the first round, and reports later failures', async () => {
     expect(await runPlan({ goal: 'x', nav: navWith(), plan: async () => ({ unavailable: true }) })).toEqual({ fallback: true });
-    expect(await runPlan({ goal: 'x', nav: navWith(), plan: async () => ({ escalate: { reason: 'hard' } }) })).toEqual({ fallback: true });
+    expect(await runPlan({ goal: 'x', nav: navWith(), plan: async () => ({ escalate: { reason: 'hard' } }) })).toEqual({ fallback: true, escalated: { attempts: [], reason: 'hard' } });
     expect(await runPlan({ goal: 'x', nav: vi.fn(async () => ({ error: 'off' })), plan: vi.fn() })).toEqual({ fallback: true });
     const plan = vi.fn().mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.press' }] }).mockResolvedValue({ error: 'no_model' });
     expect(await runPlan({ goal: 'x', nav: navWith(), plan })).toEqual({ done: false, error: 'no_model' });
+  });
+  it('hands an escalate in any round to v1 with what was tried, never a bare failure', async () => {
+    const plan = vi.fn()
+      .mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: 4 } }] })
+      .mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: 4 } }] })
+      .mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'element.click', target: { element_id: 4 } }] })
+      .mockResolvedValueOnce({ escalate: true });
+    const out = await runPlan({ goal: 'x', nav: navWith([{ id: 'a1', status: 'failed', error: 'not_found' }]), plan });
+    expect(out).toEqual({ fallback: true, escalated: { attempts: Array(3).fill({ action: { kind: 'element.click', target: { element_id: 4 } }, status: 'failed', error: 'not_found' }), reason: '' } });
   });
   it('passes on a question, a cannot, a confirm, a stop, and gives up after its rounds', async () => {
     expect(await runPlan({ goal: 'x', nav: navWith(), plan: async () => ({ ask: { question: 'Which email?' } }) })).toEqual({ ask: { question: 'Which email?' } });

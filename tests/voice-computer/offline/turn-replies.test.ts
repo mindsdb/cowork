@@ -58,7 +58,8 @@ describe('the server\'s turn replies (draft.7), through the client', () => {
         expect(turnPlan(c.reply).slow_kind).toBe('plan');
         expect(plan).toHaveBeenCalled();
       } else if (c.name === 'plan_consult') {
-        expect(out).toEqual({ fallback: true });
+        // A consult reply hands over: v1's task starts on its stuck ladder with what was tried.
+        expect(out).toMatchObject({ fallback: true, escalated: { attempts: [] } });
         expect(slow.some((e) => e.kind === (c.reply as { slow_kind?: string }).slow_kind)).toBe(true);
       }
       if (!c.reply.slow && c.job === 'turn' && c.reply.route !== 'goal') expect(slow).toEqual([]);

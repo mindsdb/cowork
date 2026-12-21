@@ -3,7 +3,8 @@
  * the planner's view of the computer (main's plan_given), its actions run in main (run_actions: each
  * checked, asked and confirmed as a decided step is), and what happened goes back with the next view
  * until the planner has nothing left to do, asks, can't, or hands over (escalate). Anything the v2
- * planner can't serve answers {fallback: true}: the call starts the v1 task as before.
+ * planner can't serve answers {fallback: true}: the call starts the v1 task as before. A hand-over, in
+ * any round, also carries {escalated: {attempts, reason}}: the v1 task starts on its stuck ladder with it.
  */
 
 import { MAX_STEPS } from './computerNav';
@@ -11,6 +12,9 @@ import { MAX_STEPS } from './computerNav';
 /** Rounds of plan → act before the loop gives up. The server's default plan path is v1's step decision
  * (one action a call, cowork-server a02855115), so the cap is v1's own step cap. */
 export const PLAN_ROUNDS = MAX_STEPS;
+
+/** The planner's reason for handing over, when it gives one (`escalate: {reason}`). */
+const escalateReason = (e) => (e && typeof e === 'object' && typeof e.reason === 'string' ? e.reason.slice(0, 200) : '');
 
 /** A step that ran, or was rightly left alone: the one-step ask is done. */
 const RAN_OK = new Set(['done', 'skipped']);
@@ -93,7 +97,10 @@ export async function runPlan({ goal, app = '', nav, plan, route = null, resolve
     const answer = await plan({ say: goal, given: { ...view.given, attempts: attempts.slice(-12), ...(group ? { group } : {}) } });
     if (answer?.slow) onEvent?.({ type: 'slow', goal_id: goalId, kind: answer.slow_kind || 'plan', ms: answer.expected_ms ?? null });
     log?.({ intent: 'v2_plan', round, by: answer?.by || null, actions: answer?.actions?.length || 0, ask: Boolean(answer?.ask), cannot: Boolean(answer?.cannot), escalate: Boolean(answer?.escalate) });
-    if (!answer || answer.unavailable || answer.error || answer.escalate) return round ? { done: false, error: answer?.error || 'escalated' } : { fallback: true };
+    // The planner handed over, in any round: v1's task takes the goal from here, starting on its stuck
+    // ladder (the reasoning model's look, then the person) with what was tried. Never a silent "couldn't finish".
+    if (answer?.escalate) return { fallback: true, escalated: { attempts: attempts.slice(-12), reason: escalateReason(answer.escalate) } };
+    if (!answer || answer.unavailable || answer.error) return round ? { done: false, error: answer?.error || 'no answer' } : { fallback: true };
     if (answer.ask) return { ask: answer.ask };
     if (answer.cannot) return { cannot: answer.cannot };
     const actions = Array.isArray(answer.actions) ? answer.actions : [];
