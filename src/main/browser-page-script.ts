@@ -403,8 +403,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     'button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'option', 'treeitem', 'clickable',
   ]);
 
-  /* How many parents up a nameless slider's label is looked for, and how
-     long it may be: a filter's title, not a paragraph. */
+  /* How many parents up a nameless slider's label is looked for, and where
+     a long one is cut: a filter's title, not a paragraph. */
   const SLIDER_LABEL_DEPTH = 5;
   const SLIDER_LABEL_CHARS = 40;
 
@@ -503,28 +503,36 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return null;
   };
 
-  /* A nameless slider's name: the first words before it in the smallest block
-     around it that has any, as a filter titles its slider, and which end of a
-     range it sets. A block holding another slider is another filter's, and
-     words with no letter (00:00, 23:59) are a scale's marks. */
+  /* A nameless slider with a scale: the first words before it in the smallest
+     block around it that holds no other shown slider, and which end of a range
+     it sets. One with no scale stays nameless, so the gate still holds a drag. */
   const sliderLabel = (el: Element): string => {
     const scale = sliderOf(el);
-    const other = scale ? secondHandle(el, scale) : null;
+    if (!scale) return '';
+    const other = secondHandle(el, scale);
+    const bodyBox = doc.body ? boxOf(doc.body) : null;
+    const laidOut = !!bodyBox && (bodyBox.width > 0 || bodyBox.height > 0);
+    const seen = (it: Element | null): boolean => !laidOut || (!!it && shown(it, boxOf(it)));
     let label = '';
     let around = el.parentElement;
     for (let depth = 0; around && depth < SLIDER_LABEL_DEPTH && !label; depth += 1, around = around.parentElement) {
       if (around === doc.body) break;
-      const sliders = around.querySelectorAll('[role="slider"], input[type="range"]');
-      if (Array.from(sliders).some((it) => it !== el && it !== other)) break;
+      const sliders = Array.from(around.querySelectorAll('[role="slider"], input[type="range"]'));
+      if (sliders.some((it) => it !== el && it !== other && seen(it))) break;
       const walker = doc.createTreeWalker(around, 4);
       for (let node = walker.nextNode(); node && !label; node = walker.nextNode()) {
         if (el.compareDocumentPosition(node) & 4) break;
-        const words = clean(node.textContent, 120);
-        if (words && words.length <= SLIDER_LABEL_CHARS && /\p{L}/u.test(words)) label = words;
+        const holder = node.parentElement;
+        // The other handle's own text (a tooltip) is its value, not a title.
+        if ((other && holder && other.contains(holder)) || !seen(holder)) continue;
+        const words = clean(node.textContent, SLIDER_LABEL_CHARS);
+        if (/\p{L}/u.test(words)) label = words;
       }
     }
     if (!other) return label;
-    const end = other.compareDocumentPosition(el) & 4 ? 'max' : 'min';
+    const its = sliderOf(other);
+    const after = (other.compareDocumentPosition(el) & 4) !== 0;
+    const end = (its && its.now !== scale.now ? scale.now > its.now : after) ? 'max' : 'min';
     return label ? `${label} (${end})` : end;
   };
 

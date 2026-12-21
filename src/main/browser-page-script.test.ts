@@ -148,6 +148,28 @@ describe('the isolated-world page read', () => {
     ]);
   });
 
+  it('names a slider past hidden copies, hidden text and a long title, and leaves one with no scale nameless', () => {
+    // Aviasales keeps a hidden copy of a pair beside the shown one; tooltips hide each handle's value.
+    document.body.innerHTML = `
+      <div><div>Custom time</div>
+        <div style="display:none"><div tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="1440" aria-valuenow="0"></div></div>
+        <div><div tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="1440" aria-valuenow="0"><span style="display:none">6:00 am</span></div>
+          <div tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="1440" aria-valuenow="1440"><span style="display:none">11:00 pm</span></div></div></div>
+      <div><span>Maximale Umsteigedauer zwischen allen Flügen</span><span>Bis 24 Std.</span>
+        <div><div tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="1440" aria-valuenow="1440"></div></div></div>
+      <div><span>Slide to pay</span><div><div tabindex="0" role="slider"></div></div></div>`;
+    place(document.body, 0, 0, 800, 600);
+    for (const el of Array.from(document.querySelectorAll('div, span'))) {
+      if (!el.closest('[style*="display:none"]')) place(el, 10, 10, 300, 20);
+    }
+    const handles = Array.from(document.querySelectorAll('[role="slider"]'));
+    handles.slice(1, 3).forEach((el, n) => place(el, 10 + n * 200, 100, 20, 20));
+    place(handles[3], 10, 200, 20, 20);
+    place(handles[4], 10, 300, 20, 20);
+    const names = snapshot(freshWorld()).elements.filter((e) => e.role === 'slider').map((e) => e.name);
+    expect(names).toEqual(['Custom time (min)', 'Custom time (max)', 'Maximale Umsteigedauer zwischen allen Fl', '']);
+  });
+
   it('marks a slider handle with a second handle beside it on its scale, and not another slider nearby or a native input', () => {
     // Radix (Skyscanner): each handle in its own wrapper, both in one root; Kayak: both handles side by side.
     document.body.innerHTML = `
