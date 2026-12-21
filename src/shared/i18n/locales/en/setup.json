@@ -76,7 +76,7 @@
     },
     "signupWait": {
       "heading": "Finish sign-up in your browser",
-      "body": "Create your account, then open the verification email we send you.",
+      "body": "Create your account, then open the verification email.",
       "openAgain": "Open it again",
       "cancel": "Cancel"
     },
