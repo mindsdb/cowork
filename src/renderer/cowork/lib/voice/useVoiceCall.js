@@ -603,7 +603,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     const overtaken = delegations.current !== mine && !/\?\s*$/.test(String(content || '').trim());
     if (!String(content || '').trim() || overtaken) reply('result', SAY_NOTHING, { silent: true });
     // "Say that again": the same words, on purpose.
-    else reply('result', content, { said: content, again: asksAgain(request) });
+    // Still old news if the person asks something else while it waits its turn to be said (ENG-5836 smoke:
+    // "Terminal's up." waited 9 s and was said after the next request).
+    else reply('result', content, { said: content, again: asksAgain(request), stale: () => delegations.current !== mine && !/\?\s*$/.test(content) });
     // The person asked to hang up (hangUpAfterAnswer): the goodbye, then the card's X.
     if (asking.hangUpAfter && !asking.goodbye) {
       await afterLineRef.current?.(asking);

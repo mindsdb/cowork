@@ -239,6 +239,34 @@ describe('a voice call', () => {
     expect(chrome.content).toBe('Chrome is in front.');
   });
 
+  it('drops an answer still waiting its turn once the person asks something else (ENG-5836 smoke: "Terminal\'s up." said 9 s late)', async () => {
+    let second;
+    const onAsk = vi.fn()
+      .mockResolvedValueOnce("Terminal's up.")
+      .mockImplementationOnce(() => new Promise((r) => { second = r; }));
+    await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Open Terminal.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_t', target: 'client' } });
+    });
+    // The answer is ready while the person is already saying the next thing, so it waits.
+    await act(async () => { await vi.advanceTimersByTimeAsync(650); });
+    for (let i = 0; i < 10; i += 1) {
+      act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'And summarize ' }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    }
+    expect(peer.channel.sent.find((e) => e.delegation_id === 'item_t')).toBeUndefined();
+    // The next request comes before it was said.
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'this tab.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_w', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    const up = peer.channel.sent.find((e) => e.delegation_id === 'item_t');
+    expect(up?.content ?? 'Say nothing.').toBe('Say nothing.');
+    await act(async () => { second('Here is the summary.'); await vi.advanceTimersByTimeAsync(5000); });
+  });
+
   it('an empty answer (a computer task started) is silent, never "Anton finished without a written answer" (live harness)', async () => {
     const onAsk = vi.fn().mockResolvedValueOnce('');
     await started({ onAsk, context: () => '' });

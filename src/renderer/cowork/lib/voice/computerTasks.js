@@ -186,7 +186,7 @@ export const ROUTED_MATCH = 0.34;
 // Words that say nothing of which request it was.
 const COMMON = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'please', 'can', 'you', 'actually', 'instead', 'just', 'now', 'then', 'open', 'want', 'like', 'what', 'how']);
 
-export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null }) {
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null, callSince = null }) {
   let task = null;
   // A stop also stops what main is running now (v2 kills it within a tick; v1 has nothing between steps).
   const stopTask = (t, note, opts) => {
@@ -316,7 +316,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   };
   const stopEveryLane = () => {
     if (!fastPath?.()) return false;
-    if (planning) { planning.stopped = true; headsUp?.epoch(planning.heads, -1); }
+    // Why it stopped, for the result line: a spoken stop.
+    if (planning) { planning.stopped = 'heard'; headsUp?.epoch(planning.heads, -1); }
     void Promise.resolve(nav('stop_actions', {})).catch(() => null);
     return true;
   };
@@ -435,7 +436,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     return upLine(name);
   };
 
-  function start({ goal, app = '', inputs = {}, announced = '', readFirst = null }) {
+  function start({ goal, app = '', inputs = {}, announced = '', readFirst = null, escalated = null }) {
     const text = String(goal || '').trim();
     if (!text) return 'Say what to do on the computer.';
     // The task it replaces stops, and finishes its step before this one starts.
@@ -454,7 +455,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     seen.observe(current.get(), null);
     const say = (line) => seen.say(line, current.get());
     const attending = attend(current, text, app).catch(() => null);
-    const run = () => attending.then((lookFirst) => runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, extract, recent: () => recent.slice(), say, announced, lookFirst, ...(askBefore ? { askBefore } : {}) }));
+    const run = () => attending.then((lookFirst) => runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, extract, recent: () => recent.slice(), say, announced, lookFirst, ...(escalated ? { escalated } : {}), ...(askBefore ? { askBefore } : {}) }));
     const handedOver = prior ? new Promise((resolve) => {
       const gaveUp = setTimeout(resolve, HANDOVER_MS);
       prior.then(() => { clearTimeout(gaveUp); resolve(); });
@@ -604,10 +605,13 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         // Phase 6: background work a connector can do goes to Anton's task path, never to the screen.
         return Promise.resolve(nav('background_route', { goal: text })).catch(() => null)
           .then((route) => (route?.connector ? BACKGROUND_TO_ANTON
-            : runPlan({ goal: text, app: app || '', nav, plan, route: routeV2, resolve: resolveV2, turn: turnV2, group: group ? { id: group.id, epoch: groups.epoch() } : null, stopped: () => mine.stopped, log, onEvent, background: route?.background ? route : null })
+            : runPlan({ goal: text, app: app || '', nav, plan, route: routeV2, resolve: resolveV2, turn: turnV2, group: group ? { id: group.id, epoch: groups.epoch() } : null, stopped: () => mine.stopped, log, onEvent, background: route?.background ? route : null, since: callSince?.() || 0 })
               .then((out) => {
                 if (out?.fallback) mine.handedToV1 = true;
-                return mine.stopped ? planLine({ stopped: true }, goal) : out?.fallback ? start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) }) : planLine(out, goal);
+                if (mine.stopped) return planLine({ stopped: true, why: mine.stopped }, goal);
+                if (out?.fallback) return start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst), escalated: out.escalated || null });
+                // Stopped by main with no stop of this loop's own (another task's stop): never "as they asked".
+                return planLine(out?.stopped ? { ...out, why: 'other' } : out, goal);
               })))
           .finally(() => {
             // The result reaches the person now: no heads-up after it.
@@ -742,7 +746,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     current: () => task,
     /** The person's stop (the menu bar, a takeover, the widget's Stop): the task ends, the call goes on. */
     stop(note = 'Stopped by the person.') {
-      if (planning) { planning.stopped = true; void Promise.resolve(nav('stop_actions', {})).catch(() => null); }
+      // The Stop control or a takeover (main's stop_task), never words: logged, and said as such.
+      if (planning) { planning.stopped = 'control'; void Promise.resolve(nav('stop_actions', {})).catch(() => null); }
+      log?.({ intent: 'stop_task', by: 'control', task: Boolean(task && isActive(task)), plan: Boolean(planning) });
       if (task && isActive(task)) stopTask(task, note);
     },
     /** The call ended: the task stops with it. */

@@ -39,7 +39,7 @@ describe('v2 plan loop on recorded planner answers', () => {
   it('fill: both fields are set through the element table, in order, and it ends done', async () => {
     const r = replay(REPLAY.find((x) => x.request.say.startsWith('fill'))!);
     const out = await r.run();
-    expect(out).toEqual({ done: true, rounds: 1 });
+    expect(out).toEqual({ done: true, rounds: 1, ran: 2 });
     expect(r.sent).toEqual([
       { op: 'el_focus', n: 1 }, { op: 'press', keys: ['cmd', 'a'] }, { op: 'el_type', n: 1, text: 'Ana Vexler' },
       { op: 'el_focus', n: 2 }, { op: 'press', keys: ['cmd', 'a'] }, { op: 'el_type', n: 2, text: 'ana@example.com' },

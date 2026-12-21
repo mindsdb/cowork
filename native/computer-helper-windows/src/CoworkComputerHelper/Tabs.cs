@@ -65,6 +65,7 @@ static class Tabs
         if (stopPending()) throw new Failure("stopped", "Stopped by the person.");
         var info = Running(app);
         if (Apps.BlockedByElevation(info.Pid)) throw new Failure("permission_missing", Apps.ElevatedMessage);
+        if (!Executor.Harness.Allows(info.Pid)) throw new Failure("harness_blocked", "That app isn't one the test harness started.");
         var strips = Strips(info.Pid);
         if (window < 1 || window > strips.Count || tab < 1 || tab > strips[window - 1].Tabs.Count)
             throw new Failure("element_missing", "That tab isn't open anymore.");

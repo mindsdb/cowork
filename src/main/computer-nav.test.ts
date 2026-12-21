@@ -469,6 +469,10 @@ describe('registerComputerNav', () => {
     store.write({ kind: 'goal', by: 'conversation', goal_id: 'g1', text: 'fill the form' });
     store.write({ kind: 'result', by: 'executor', goal_id: 'g1', result: { status: 'done' } });
     Object.assign(nav, { store });
+    // A step that worked is not the goal done: only the planner's last word on it is.
+    expect(await call(mainFrame, 'feed', {})).toMatchObject({ cards: [{ status: 'working' }] });
+    await call(mainFrame, 'store_write', { kind: 'goal', by: 'planner', goal_id: 'g1', status: 'done' });
+    store.write({ kind: 'result', by: 'executor', goal_id: 'g1', result: { status: 'done' } });
     expect(await call(mainFrame, 'feed', {})).toMatchObject({ groups: [{ project: 'Unsorted', cards: [{ id: 'card-g1', folded: false }] }], cards: [{ status: 'done', text: 'fill the form' }] });
     expect(await call(mainFrame, 'store_recent', { n: 1 })).toMatchObject({ events: [{ kind: 'result' }] });
   });
@@ -1161,7 +1165,8 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     store.write({ kind: 'demonstration', by: 'executor', steps: [{ t: 0, kind: 'click', element: { role: 'textfield', label: 'Name' } }] });
     const items = [{ n: 1, role: 'textfield', name: 'Name', value: 'Dana', x: 1, y: 1 }, { n: 2, role: 'textfield', name: 'Company', value: '', x: 1, y: 2 }];
     ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal', items } } as never);
-    await nav.planGiven('Terminal');
+    // The server reads the demonstration as {events}.
+    expect(((await nav.planGiven('Terminal')) as { given: { demonstration: unknown } }).given.demonstration).toEqual({ events: [{ t: 0, kind: 'click', element: { role: 'textfield', label: 'Name' } }] });
     const filled = await nav.runActions([
       { id: 'c1', lane: 'fg', kind: 'element.set', target: { element_id: 1 }, args: { text: 'X' } },
       { id: 'c2', lane: 'fg', kind: 'element.focus', target: { label: 'company' } },

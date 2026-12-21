@@ -1060,5 +1060,13 @@
     "failed": "无法提交举报，请重试。",
     "rateLimited": "已达到每日举报上限。请稍后重试。",
     "retryAt": "已达到每日举报上限。请在 {when, date, short} {when, time, short} 后重试。"
+  },
+  "voiceFeed": {
+    "title": "语音活动",
+    "working": "进行中",
+    "done": "已完成",
+    "failed": "没有成功",
+    "asked": "等待你的回复",
+    "fromAnton": "来自 {agent}"
   }
 }
