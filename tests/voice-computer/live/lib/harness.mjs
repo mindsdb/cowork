@@ -120,9 +120,18 @@ export async function createHarness({ port, rec, runId, scenario, rep, mode = 'c
         clicked = await cdp.click('.voice-send-btn:not(.is-live)');
       }
       if (!clicked) throw new Error('no call button');
-      const t0 = Date.now();
+      let t0 = Date.now();
       mark('call_click');
-      const timing = await h.waitFor((r) => r._file === 'call-timing.jsonl', { after: t0, timeout: 20_000 });
+      let timing = await h.waitFor((r) => r._file === 'call-timing.jsonl', { after: t0, timeout: 20_000 });
+      // The first call after a launch can miss its window (the session warms up): end it and call once more.
+      if (!timing) {
+        mark('call_retry');
+        if (await h.callLive()) { await cdp.click('.voice-call__x') || (widget && await widget.click('.cw-ctl--end')); await sleep(2000); }
+        if (await cdp.click('.voice-send-btn:not(.is-live)')) {
+          t0 = Date.now();
+          timing = await h.waitFor((r) => r._file === 'call-timing.jsonl', { after: t0, timeout: 30_000 });
+        }
+      }
       mark('call_live', { ok: Boolean(timing) });
       if (!timing) throw new Error('call did not go live');
       return timing;

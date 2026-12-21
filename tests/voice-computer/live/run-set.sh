@@ -14,7 +14,8 @@
 #
 # Env: COWORK_SERVER_DIR (required), COWORK_DEV_HOME (default ~/.cowork-dev-voice-evals),
 #      MINDS_API_HOST / VITE_MINDS_API_URL (the cloud the app signs in to), CDP_PORT (9341),
-#      VITE_RENDERER_PORT (5193), COWORK_SERVER_PORT (26910), HARNESS_RUN_ROOT.
+#      VITE_RENDERER_PORT (5193), COWORK_SERVER_PORT (26910), HARNESS_RUN_ROOT,
+#      HARNESS_SPACE (the empty desktop's Space id: the set runs only there).
 set -e
 HERE=${0:A:h}
 REPO=${HERE:h:h:h}
@@ -44,7 +45,9 @@ done
 
 # The harness's tools (pointer, clipboard save and restore, the Space id).
 [[ $ROOT/bin/hands -nt $HERE/tools/hands.swift ]] || swiftc -O -o $ROOT/bin/hands $HERE/tools/hands.swift
-[[ -x $ROOT/bin/space ]] || swiftc -O -o $ROOT/bin/space $HERE/tools/space.swift
+[[ $ROOT/bin/space -nt $HERE/tools/space.swift ]] || swiftc -O -o $ROOT/bin/space $HERE/tools/space.swift
+# HARNESS_SPACE: the empty desktop's Space id to run on. The set starts only there (checked after the app is up).
+on_space() { [[ -z $HARNESS_SPACE ]] && return 0; [[ $($ROOT/bin/space go $HARNESS_SPACE) == $HARNESS_SPACE ]]; }
 
 # The dev app, with CDP for the driver and the recording folder on.
 (
@@ -68,6 +71,7 @@ stop_app() {
 trap stop_app EXIT
 
 node $HERE/wait-ready.mjs $CDP_PORT 240000
+on_space || { echo "not on the harness desktop $HARNESS_SPACE: stopping"; exit 4; }
 if [[ -n $DATASET ]]; then
   node $HERE/run-cases.mjs --run-dir $RUN_DIR --dataset $DATASET --reps $REPS --label $LABEL --port $CDP_PORT | tee $RUN_DIR/$LABEL.log
 else

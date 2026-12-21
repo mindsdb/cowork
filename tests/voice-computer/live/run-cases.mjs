@@ -241,4 +241,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       if (!r.skipped) await sleep(3_000);
     }
   }
+  // Open sockets (CDP, the widget) would keep node up: the set is over.
+  process.exit(0);
 }
