@@ -161,8 +161,8 @@ export type LocateResult =
     inViewport: boolean;
     /** Something else is on top of its visible part (B), as `covered` finds. */
     covered: boolean;
-    /** The part in view where the hit test finds it, when not covered: one
-        line of a link that wraps. A click aims there. */
+    /** A small spot around the point where the hit test finds it, when not
+        covered (in one line of a link that wraps). A click aims there. */
     part?: Box;
     secret: boolean;
     disabled: boolean;
@@ -645,6 +645,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
      custom check boxes hide the real input under a styled label. No element
      at a point means the document has no layout, so nothing counts as
      covered. */
+  /* How big the spot a click aims at is, around the point where the hit test
+     found the element. */
+  const HIT_SPOT_PX = 8;
   const hitPart = (el: Element, box: Box): Box | null => {
     const parts = partsInView(el, box);
     if (typeof doc.elementFromPoint !== 'function' || win.getComputedStyle(el).pointerEvents === 'none') return parts[0] ?? box;
@@ -658,11 +661,20 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         ? [[x, y], [part.x + part.width / 4, y], [part.x + (part.width * 3) / 4, y]]
         : [[x, y], [x, part.y + part.height / 4], [x, part.y + (part.height * 3) / 4]];
       for (const [px, py] of points) {
+        // Only the point the hit test found is surely the element's: a cover can sit over the rest.
+        const width = Math.min(HIT_SPOT_PX, part.width);
+        const height = Math.min(HIT_SPOT_PX, part.height);
+        const spot = {
+          x: Math.min(Math.max(part.x, px - width / 2), part.x + part.width - width),
+          y: Math.min(Math.max(part.y, py - height / 2), part.y + part.height - height),
+          width,
+          height,
+        };
         const hit = deepAt(px, py);
-        if (!hit) return part;
+        if (!hit) return spot;
         // Through the slot a node is drawn in: a web component's icon sits in its button there.
         for (let at: Node | null = hit; at; at = (at as Element).assignedSlot ?? parentAcross(at)) {
-          if (isOwn(at)) return part;
+          if (isOwn(at)) return spot;
         }
       }
     }

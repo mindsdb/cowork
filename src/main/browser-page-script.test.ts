@@ -1387,7 +1387,20 @@ describe('covered elements', () => {
     expect(boxed(page, 'Show all results')).toBe(true);
   });
 
-  it('keeps a link that wraps onto two lines visible and gives a step the line it is hit in', () => {
+  it('aims a step at the free part of a button a panel half covers, not at its covered middle', () => {
+    document.body.innerHTML = '<button id="stops">Stops</button><div id="panel"></div>';
+    place(byId('stops'), 0, 100, 100, 32);
+    // Covers the centre and the third quarter point, not the first.
+    place(byId('panel'), 40, 0, 400, 400);
+    stackOf(byId('stops'), byId('panel'));
+    const world = freshWorld();
+    const id = entry(snapshot(world), 'Stops').id;
+    expect(pageWorld(document, world, { kind: 'locate', id, reveal: false })).toMatchObject({
+      covered: false, part: { x: 21, y: 112, width: 8, height: 8 },
+    });
+  });
+
+  it('keeps a link that wraps onto two lines visible and gives a step a spot in the line it is hit in', () => {
     document.body.innerHTML = '<span id="para">Read the <a id="terms" href="/terms">full terms and conditions of the booking service</a> first.</span>';
     place(byId('para'), 10, 100, 250, 40);
     // Starts mid first line and ends mid second: the box's midline is plain text.
@@ -1407,7 +1420,7 @@ describe('covered elements', () => {
     expect(link.offscreen).toBeUndefined();
     expect(boxed(page, link.name)).toBe(true);
     expect(pageWorld(document, world, { kind: 'locate', id: link.id, reveal: false })).toMatchObject({
-      found: true, covered: false, part: { x: 210, y: 100, width: 50, height: 20 },
+      found: true, covered: false, part: { x: 231, y: 106, width: 8, height: 8 },
     });
   });
 

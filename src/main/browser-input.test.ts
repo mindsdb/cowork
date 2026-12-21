@@ -515,17 +515,35 @@ describe('runStep', () => {
       .mockResolvedValue(located({ covered: true }));
     const { dbg, stepHost } = host({ locate });
     await expect(runStep(stepHost, step({ action: 'click', element: 4 }))).rejects.toMatchObject({
-      code: 'stale_element', message: 'element 4 is covered after scrolling to it',
+      code: 'stale_element', message: 'element 4 is covered by another element; close what covers it or scroll it clear, then read the page again',
     });
     expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(false);
   });
 
   it('refuses to click an element already in view that something covers, as a panel over Kayak\'s filters', async () => {
-    const { dbg, stepHost } = host({ locate: vi.fn(async () => located({ covered: true })) });
-    await expect(runStep(stepHost, step({ action: 'click', element: 92 }))).rejects.toMatchObject({
-      code: 'stale_element', message: 'element 92 is covered by another element; close what covers it first',
+    const { dbg, page, stepHost } = host({
+      locate: vi.fn(async () => located({ covered: true })),
+      atPoint: vi.fn(async () => ({ id: 140, role: 'dialog', name: 'Edit search' })),
     });
+    await expect(runStep(stepHost, step({ action: 'click', element: 92 }))).rejects.toMatchObject({
+      code: 'stale_element',
+      message: 'element 92 is covered by dialog "Edit search", element 140; close what covers it or scroll it clear, then read the page again',
+    });
+    // It first tried the centre of the view, where a fixed bar no longer covers it.
+    expect(page.locate).toHaveBeenCalledWith(92, true);
     expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(false);
+  });
+
+  it('clicks an element in view that a fixed bar covers once it is scrolled to the centre', async () => {
+    let revealed = false;
+    const { dbg, stepHost } = host({
+      locate: vi.fn(async (_id: number, reveal: boolean) => {
+        revealed ||= reveal;
+        return located({ covered: !revealed });
+      }),
+    });
+    await runStep(stepHost, step({ action: 'click', element: 7 }));
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(true);
   });
 
   it('neither waits nor checks covering for an element already in view', async () => {

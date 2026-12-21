@@ -505,7 +505,7 @@ async function dragSlider(
       // The handle's centre each time: a slider that keeps the grab offset moves by where it was pressed.
       const { located } = await elementPoint(host, input, id, true);
       const box = located.part ?? located.box;
-      return located.covered ? null : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     } catch (error) {
       if (error instanceof BridgeError) return null;
       throw error;
@@ -724,11 +724,21 @@ async function elementPoint(
     located = await host.page.locate(id, true);
     scrolled = true;
   }
-  if (scrolled) located = await afterScroll(host, id, refuseCovered);
+  if (scrolled) located = await afterScroll(host, id, false);
+  // A covered element would take the click on whatever lies over it. One under a
+  // fixed bar may come clear at the centre of the view, so it gets that scroll first.
+  if (refuseCovered && located.found && located.covered && !scrolled) {
+    await host.page.locate(id, true);
+    located = await afterScroll(host, id, false);
+  }
   if (!located.found) throw stale(id, 'is no longer on the page');
   if (!located.shown) throw stale(id, 'is not visible');
-  // In view from the start, a covered element would take the click on whatever lies over it.
-  if (refuseCovered && located.covered) throw stale(id, 'is covered by another element; close what covers it first');
+  if (refuseCovered && located.covered) {
+    const { box } = located;
+    const cover = await host.page.atPoint({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    const by = cover ? `${cover.role}${cover.name ? ` ${JSON.stringify(cover.name)}` : ''}, element ${cover.id}` : 'another element';
+    throw stale(id, `is covered by ${by}; close what covers it or scroll it clear, then read the page again`);
+  }
   const { viewport } = located;
   const box = located.part ?? located.box;
   const left = Math.max(box.x, 0);
