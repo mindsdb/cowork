@@ -131,28 +131,29 @@ export function ProjectSettingsModal({
   const { t: tFactory } = useTranslation('factory');
   const accountScope = useContext(SkillScopeContext);
   const projectId = project?.id;
+  const warningSource = useMemo(
+    () => open && projectId ? { projectId, accountScope, connections } : null,
+    [open, projectId, accountScope, connections],
+  );
   const [observedRefusals, setObservedRefusals] = useState<{
-    scope: string; cached: ConnectorConnection[]; accounts: Set<string>;
+    source: NonNullable<typeof warningSource>; accounts: Set<string>;
   } | null>(null);
   /* A draft PR refusal changes the server's connection summary while the
      window's inventory still shows the token as healthy. Read it on open
      and when returning from Connect Apps and Data. */
   useEffect(() => {
-    if (!open || !projectId) {
-      setObservedRefusals(null);
-      return;
-    }
+    if (!warningSource) return;
     const request = new AbortController();
     void fetchDatasources({ signal: request.signal }).then(({ connections: rows }) => {
       if (request.signal.aborted) return;
       const accounts = new Set(rows.filter(row => row.engine === 'github' && row.github_pr_permission_refused === true).map(row => row.name));
-      setObservedRefusals({ scope: accountScope, cached: connections, accounts });
+      setObservedRefusals({ source: warningSource, accounts });
     }).catch(() => { /* Keep the window's inventory when the refresh fails. */ });
     return () => request.abort();
-  }, [open, projectId, accountScope, connections]);
+  }, [warningSource]);
   /* Only the warning follows this read. Replacing the project's picker
      inventory here could drop an account the user just checked from Save. */
-  const latestRefusals = observedRefusals?.scope === accountScope && observedRefusals.cached === connections
+  const latestRefusals = observedRefusals?.source === warningSource
     ? observedRefusals.accounts : undefined;
   const localCatalog = useCodingCatalog(catalog === undefined);
   const codingCatalog = catalog || localCatalog;
