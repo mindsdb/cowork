@@ -1390,6 +1390,8 @@
     "queued": "{count, plural, =0 {Na fila} one {Na fila · # arquivo} other {Na fila · # arquivos}}",
     "steerAriaLabel": "Redirecionar com a instrução na fila {position}",
     "steer": "Redirecionar",
+    "sendAriaLabel": "Enviar a primeira instrução da fila",
+    "send": "Enviar",
     "removeAriaLabel": "Remover a instrução na fila {position}"
   },
   "mentionMenu": {

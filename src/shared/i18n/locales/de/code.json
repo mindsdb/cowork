@@ -1390,6 +1390,8 @@
     "queued": "{count, plural, =0 {In Warteschlange} one {In Warteschlange · # Datei} other {In Warteschlange · # Dateien}}",
     "steerAriaLabel": "Mit eingereihter Anweisung {position} steuern",
     "steer": "Steuern",
+    "sendAriaLabel": "Erste eingereihte Anweisung senden",
+    "send": "Senden",
     "removeAriaLabel": "Eingereihte Anweisung {position} entfernen"
   },
   "mentionMenu": {

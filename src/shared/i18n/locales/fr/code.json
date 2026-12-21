@@ -1390,6 +1390,8 @@
     "queued": "{count, plural, =0 {En file d’attente} one {En file d’attente · # fichier} other {En file d’attente · # fichiers}}",
     "steerAriaLabel": "Réorienter avec l’instruction en file d’attente {position}",
     "steer": "Réorienter",
+    "sendAriaLabel": "Envoyer la première instruction en file d’attente",
+    "send": "Envoyer",
     "removeAriaLabel": "Retirer l’instruction en file d’attente {position}"
   },
   "mentionMenu": {
