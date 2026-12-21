@@ -35,6 +35,13 @@ describe('actionFits', () => {
     expect(actionFits(press, p, world({ windows: [{ ...p.windows[0], id: 50 }] }))).toMatch(/closed/);
     expect(actionFits(act('key.press', { target: { app: 'TextEdit' } }), p, p)).toMatch(/not TextEdit/);
   });
+  it("between its own commands, only the person's changes count", () => {
+    const p = world();
+    expect(actionFits(press, p, world({ front: { ...p.front!, window_title: 'Signup form — Edited' } }), { started: true })).toBeNull();
+    expect(actionFits(press, p, world({ front: { ...p.front!, window_id: 99 } }), { started: true })).toBeNull();
+    expect(actionFits(press, p, world({ front: { ...p.front!, app: 'Terminal' } }), { started: true })).toMatch(/Terminal/);
+    expect(actionFits(press, p, world({ space: 7 }), { started: true })).toMatch(/desktop/);
+  });
   it('a background step ignores what is in front', () => {
     expect(actionFits({ ...press, lane: 'bg' }, world(), world({ space: 7, front: { ...world().front!, window_id: 99 } }))).toBeNull();
   });
@@ -82,7 +89,7 @@ describe('createExecutor', () => {
     const run = createExecutor({ act: act$, world: () => now, plannedWorld: () => world() })(act('element.type', { target: { label: 'Email' }, args: { text: 'a@example.com' } }));
     expect(run.step(ctx)).toMatchObject({ progress: 0 });
     await flush();
-    expect(act$).toHaveBeenLastCalledWith({ table_id: 't1', commands: [{ op: 'el_focus', n: 2 }] });
+    expect(act$).toHaveBeenLastCalledWith({ table_id: 't1', commands: [{ op: 'el_focus', n: 2 }] }, expect.objectContaining({ kind: 'element.type' }));
     now = world({ space: 9 });
     expect(run.step(ctx)).toEqual({ failed: 'another desktop is in front' });
     expect(act$).toHaveBeenCalledTimes(1);

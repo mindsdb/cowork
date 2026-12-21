@@ -22,6 +22,7 @@ import { registerKeepAwakeHandlers } from './keep-awake';
 import { createAppCatalog, openApp as openComputerApp, registerComputerActions } from './computer-actions';
 import { createAskBeforeStore } from './computer-ask-before';
 import { callLogPath, createComputerNav, createFocusHistory, registerComputerNav } from './computer-nav';
+import { createVoiceV2, voiceV2Enabled } from './voice-v2';
 import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -2104,6 +2105,11 @@ function setupIPC() {
     // A task finished on one call is known on the next, for the account signed in.
     results: computerResults,
     focus: computerFocus,
+    // ENG-5836: v2's runtime runs the call's steps, behind COWORK_VOICE_V2=1 (off by default).
+    v2: voiceV2Enabled(process.env) ? createVoiceV2({
+      ops: () => { const access = computerControl.voiceAccess(); return access ? { attention: () => access.ops.attention(), windows: () => access.ops.windows(), act: (input: unknown) => access.ops.act(input) } : null; },
+      now: () => Date.now(),
+    }) : null,
     account: () => {
       const active = readActiveAccount(coworkHome());
       return active.kind === 'signed-in' ? active.accountId : active.kind;

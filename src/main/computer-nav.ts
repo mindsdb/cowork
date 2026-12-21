@@ -37,6 +37,7 @@ import type { ComputerOps } from './computer-bridge';
 import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
 import { isBrowserApp, tabsSummary, type BrowserTabs } from './browser-tabs';
 import type { ResultStore } from './computer-results';
+import type { VoiceV2 } from './voice-v2';
 import { desktopLabel, desktopTarget, desktopsSummary, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
@@ -159,6 +160,8 @@ export interface NavDeps {
   account?: () => string;
   /** Where the person was, for "go back" (createFocusHistory): app memory only, a sign-out forgets it. */
   focus?: FocusHistory | null;
+  /** Voice computer control v2 (voice-v2.ts), when its flag is on: runs the steps. */
+  v2?: VoiceV2 | null;
 }
 
 /** A place the person was: the app, its front window's title, a browser's shown tab, and its desktop's Space id (contract v1.8). */
@@ -515,6 +518,7 @@ export function createComputerNav(deps: NavDeps) {
     const appName = String(elements.app || app);
     if (!items.length) return { error: `${appName} has no window open.` };
     last = { source: 'app', app: appName, frame_seq: frame.seq, table_id: elements.table_id, items: new Map(items.map((i) => [i.n, i])) };
+    deps.v2?.noteElements({ table_id: elements.table_id, items: items as unknown as Record<string, unknown>[] });
     return {
       observation: { ...answer, elements: { ...elements, items } },
       window_title: windowTitle(items), read_ms: deps.now() - started,
@@ -641,7 +645,8 @@ export function createComputerNav(deps: NavDeps) {
     const gate = await ready();
     if ('error' in gate) return gate;
     try {
-      const answer = await gate.computer.ops.act({ ...given, commands });
+      // v2 (ENG-5836, behind COWORK_VOICE_V2): each command checked against the world first, typing in chunks, a stop within a tick.
+      const answer = deps.v2 ? await deps.v2.act({ ...given, commands }) : await gate.computer.ops.act({ ...given, commands });
       const results = (answer.results as { ok?: boolean; error?: string }[] | undefined) ?? [];
       const failed = results.find((r) => !r.ok);
       if (failed || results.length !== commands.length) {
@@ -1334,7 +1339,8 @@ export function createComputerNav(deps: NavDeps) {
     };
   }
 
-  return { attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  const stopActions = (): { ok: true } => { deps.v2?.kill('stop'); return { ok: true }; };
+  return { stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
@@ -1408,6 +1414,8 @@ export function registerComputerNav(
       if (!which) return { error: "That step wasn't one I can take." };
       return nav.clipboard({ op: which, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.n === 'number' && Number.isInteger(given.n) ? { n: given.n } : {}) });
     }
+    // The person's stop: v2 kills what runs within a tick; v1 runs nothing between steps.
+    if (op === 'stop_actions') return nav.stopActions();
     if (op === 'remember_result') return nav.rememberResult(given.result);
     if (op === 'recent_results') return nav.recentResults();
     return { error: `There is no operation ${String(op)}.` };

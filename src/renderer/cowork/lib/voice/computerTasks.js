@@ -180,6 +180,11 @@ const COMMON = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'please', '
 
 export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null }) {
   let task = null;
+  // A stop also stops what main is running now (v2 kills it within a tick; v1 has nothing between steps).
+  const stopTask = (t, note, opts) => {
+    t.stop(note, opts);
+    void Promise.resolve(nav('stop_actions', {})).catch(() => null);
+  };
   // The running task's run, settled when it has finished (its last step too).
   let running = null;
   let narrator = null;
@@ -396,7 +401,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     if (!text) return 'Say what to do on the computer.';
     // The task it replaces stops, and finishes its step before this one starts.
     const prior = task && isActive(task) ? running : null;
-    if (task && isActive(task)) task.stop('Replaced by a new request.');
+    if (task && isActive(task)) stopTask(task, 'Replaced by a new request.');
     release();
     const current = createTaskState({ text, inputs, app, readFirst });
     current.startedAt = Date.now();
@@ -454,7 +459,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     operateNow({ goal, app, inputs, announced = '', read_first: readFirst = null }) {
       // "Stop" handed over as a goal is never a task to start: the running one stops (heard stopped it already, mostly).
       if (saysStop(goal)) {
-        if (isActive(task)) task.stop('Stopped: you said stop.', { heard: true });
+        if (isActive(task)) stopTask(task, 'Stopped: you said stop.', { heard: true });
         return narrated(TAKEN_LINES.stop_task);
       }
       if (task?.get().status === 'waiting_confirm') return narrated("That waits for the person's own yes or no, said out loud or on the pill.");
@@ -464,7 +469,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         // A question back or "I don't know" handed over as words: no answer; the operator answers it.
         if (forOperator(goal)) return 'That is no answer to the question: answer what they asked, and the question keeps waiting.';
         if (saysNo(goal)) {
-          task.stop('Stopped: you said no.', { heard: true });
+          stopTask(task, 'Stopped: you said no.', { heard: true });
           return narrated('Stopped, as they said no.');
         }
         const help = task.wants?.() ? spokenValue(goal) : helpAnswer(goal, { names: task.seen?.() || [] });
@@ -504,7 +509,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       partialTimer = setTimeout(() => {
         // "Stop", as soon as it stops moving: the task ends before its next step, not after the pause that ends the line.
         if (isActive(task) && saysStop(said)) {
-          task.stop('Stopped: you said stop.', { heard: true });
+          stopTask(task, 'Stopped: you said stop.', { heard: true });
           log?.({ intent: 'stop_task', local: true, quick: true });
           return;
         }
@@ -523,7 +528,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // "Stop" ends a running task here and now, whatever it is doing and whatever GPT-Live or the router make
       // of it: its decision in flight is dropped with it (computerNav). The delegation that follows finds it routed.
       if (isActive(task) && saysStop(said)) {
-        task.stop('Stopped: you said stop.', { heard: true });
+        stopTask(task, 'Stopped: you said stop.', { heard: true });
         log?.({ intent: 'stop_task', local: true });
         const stopped = Promise.resolve({ tool: 'stop_task', p: 1, rewritten: null });
         routings.push({ at: Date.now(), said, used: false, result: stopped });
@@ -583,12 +588,12 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     current: () => task,
     /** The person's stop (the menu bar, a takeover, the widget's Stop): the task ends, the call goes on. */
     stop(note = 'Stopped by the person.') {
-      if (task && isActive(task)) task.stop(note);
+      if (task && isActive(task)) stopTask(task, note);
     },
     /** The call ended: the task stops with it. */
     end() {
       clearTimeout(partialTimer);
-      if (task && isActive(task)) task.stop('The call ended.');
+      if (task && isActive(task)) stopTask(task, 'The call ended.');
       release();
     },
   };

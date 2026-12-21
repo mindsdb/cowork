@@ -254,6 +254,21 @@ describe('createComputerNav: act_body', () => {
     expect(nav.confirmSpoken()).toEqual({ ok: false });
   });
 
+  // ENG-5836: with v2 on, the step goes to v2's runtime (each command checked first) and the stop kills it.
+  it('with v2 on, runs the step through v2, hands it each read table, and stops it on the person\'s stop', async () => {
+    const v2 = { act: vi.fn(async () => ({ results: [{ ok: true }] })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { deps, ops } = navDeps({ v2 });
+    const nav = createComputerNav(deps);
+    await nav.observe('zoom.us');
+    expect(v2.noteElements).toHaveBeenCalledWith(expect.objectContaining({ table_id: 't9' }));
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true, label: 'Meet' });
+    expect(v2.act).toHaveBeenCalledWith(expect.objectContaining({ table_id: 't9', commands: [{ op: 'el_press', n: 2 }] }));
+    expect(ops.act).not.toHaveBeenCalled();
+    expect(nav.stopActions()).toEqual({ ok: true });
+    expect(v2.kill).toHaveBeenCalled();
+    expect(createComputerNav(navDeps().deps).stopActions()).toEqual({ ok: true });
+  });
+
   it('by default presses "Meet" with no question, asks before "Move to Trash", and with deleting off presses it too', async () => {
     let ask = { delete: true, buy: false, send: false };
     const { deps, ops } = navDeps({ askBefore: () => ask });

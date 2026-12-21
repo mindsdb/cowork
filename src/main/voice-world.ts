@@ -177,6 +177,10 @@ export function createWorld(deps: WorldDeps) {
     setActing(on: boolean) { acting = on; },
     /** After an action: read the window list and the front window's elements on the next pass. */
     invalidate({ windows = true, elements = true } = {}) { windowsDue ||= windows; elementsDue ||= elements; },
+    /** An element table read by someone else (the call's own observe): kept as the front window's, without a read of ours. */
+    noteElements(table: { table_id: string; items: Record<string, unknown>[] } | null) {
+      commit({ ...snap, read_at: { ...snap.read_at, elements: deps.now() }, elements: table ? { table_id: table.table_id, window_id: snap.front?.window_id ?? null, items: table.items } : null });
+    },
     /** A pass now (for a caller that can't wait for the tick), never overlapping one in flight. */
     refresh: () => sense(),
     onChange(fn: (s: WorldSnapshot) => void) { listeners.add(fn); return () => listeners.delete(fn); },
