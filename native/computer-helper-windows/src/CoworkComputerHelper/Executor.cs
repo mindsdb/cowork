@@ -28,6 +28,7 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
     public Func<bool> WidgetFocused { get; set; } = () => false;
     public Poster Poster => poster;
     readonly object injectLock = new();
+    readonly HarnessGuard harnessGuard = HarnessGuard.From(Environment.GetEnvironmentVariable(HarnessGuard.EnvKey));
     double lastInjected;
 
     public double LastInjectedAt { get { lock (injectLock) return lastInjected; } }
@@ -234,6 +235,12 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
             {
                 Sleep(e.Ms);
                 continue;
+            }
+            // Live-eval harness only (COWORK_HARNESS_ALLOW_PIDS; unset in the product): no input to an app it didn't start.
+            if (harnessGuard.IsOn && !harnessGuard.Allows(Apps.Frontmost()?.Pid))
+            {
+                ReleaseAll();
+                throw new Failure("harness_blocked", "The app in front isn't one the test harness started.");
             }
             try { poster.Post(e); }
             catch (Exception)

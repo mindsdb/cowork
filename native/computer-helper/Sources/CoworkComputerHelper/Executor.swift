@@ -30,6 +30,7 @@ final class Executor {
         return lastInjected
     }
 
+    let harnessGuard = HarnessGuard.from(ProcessInfo.processInfo.environment[HarnessGuard.envKey])
     init(ownerPids: Set<pid_t>) { self.ownerPids = ownerPids }
 
     func run(_ raw: [[String: Any]], tableId: String?, forbidden: [CGRect]) -> (results: [[String: Any]], stopped: String?) {
@@ -228,6 +229,11 @@ final class Executor {
             if e.kind == .sleep {
                 try sleep(e.ms)
                 continue
+            }
+            // Live-eval harness only (COWORK_HARNESS_ALLOW_PIDS; unset in the product): no input to an app it didn't start.
+            if harnessGuard.isOn, !harnessGuard.allows(front: Apps.frontmost?.processIdentifier) {
+                releaseAll()
+                throw Failure(code: "harness_blocked", message: "The app in front isn't one the test harness started.")
             }
             do { try poster.post(e) } catch {
                 releaseAll()
