@@ -500,7 +500,14 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     // A plain no to "Next:": nothing starts (no server round trip for it).
     if (prompted && !planning && shortAnswer(text) === 'no') { groups.decline(); return Promise.resolve('Nothing starts. Say: OK, what else?'); }
     const body = { say: text, groups: groups.snapshot(), items: groups.overflowItems() };
-    return Promise.resolve(routeV2(body)).catch(() => null).then((r) => {
+    // draft.7: a final utterance goes to the turn job with the groups (the same group op, plus the route,
+    // the step and the slow cue); /route only for an older server, or when the turn job gives no group.
+    const viaTurn = turnV2
+      ? Promise.resolve(nav('plan_given', { app: opts?.app || '' })).catch(() => null)
+        .then((view) => Promise.resolve(turnV2({ ...body, given: view?.given || {} })).catch(() => null))
+        .then((r) => (r?.group ? r : null))
+      : Promise.resolve(null);
+    return viaTurn.then((r) => r || Promise.resolve(routeV2(body)).catch(() => null)).then((r) => {
       const decision = r?.group || (prompted && !planning && shortAnswer(text) === 'yes' ? { decision: 'new', target: prompted.target } : { decision: planning ? 'independent' : 'new' });
       log?.({ intent: 'group', decision: decision.decision, by: r?.by ?? 'local', ms: r?.ms ?? null });
       const out = groups.apply(decision, text);

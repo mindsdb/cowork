@@ -98,6 +98,25 @@ describe('createComputerTasks', () => {
     expect(plan.mock.calls[1][0]).toMatchObject({ say: 'archive the invoices' });
   });
 
+  it('with v2 on and the turn job, an ask while a group runs goes to /turn with the groups; /route only when it gives no group', async () => {
+    let release;
+    const plan = vi.fn().mockImplementationOnce(() => new Promise((r) => { release = r; })).mockResolvedValue({ actions: [] });
+    const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: { app: 'Mail' } } } : op === 'run_actions' ? { results: [] } : { ok: true }));
+    const turnV2 = vi.fn(async (body) => (body.groups ? { route: 'goal', slow: false, expected_ms: 0, group: { decision: 'independent' } } : { route: 'goal', slow: false, expected_ms: 0 }));
+    const routeV2 = vi.fn(async () => ({ group: { decision: 'independent' } }));
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan, routeV2, turnV2 });
+    const going = tasks.operate({ goal: 'reply to Sofia', app: 'Mail' });
+    await vi.waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
+    expect(words(await tasks.operate({ goal: 'archive the invoices', app: 'Finder' }))).toMatch(/^Added to the list/);
+    expect(turnV2).toHaveBeenLastCalledWith(expect.objectContaining({ say: 'archive the invoices', given: { stage: { app: 'Mail' } }, groups: expect.objectContaining({ active: expect.objectContaining({ goal: 'reply to Sofia' }) }) }));
+    expect(routeV2).not.toHaveBeenCalled();
+    turnV2.mockResolvedValueOnce({ unavailable: true });
+    await tasks.operate({ goal: 'book a haircut', app: '' });
+    expect(routeV2).toHaveBeenCalledTimes(1);
+    release({ actions: [] });
+    await going;
+  });
+
   // ENG-5836 v2 stop: blind-2 found stops with words around them routed wrong on the server. The client's
   // own match runs on the partial transcript first and kills every lane; the server's route can't undo it.
   it('with v2 on, a stop on the partial transcript kills every lane before any routing, and holds its line', async () => {
