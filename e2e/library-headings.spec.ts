@@ -263,6 +263,9 @@ test.describe('the reader at 1440 by 900, as the reader boards draw it', () => {
        columns, and the thread column ends 12 px before the contents list. */
     expect(margin.left - at.column.right).toBe(32 + 8);
     expect(at.rail.left - margin.right).toBe(12);
+    /* R8-Note draws the 160 px outline with 12 px sides. */
+    const rail = page.locator('.library-contents');
+    expect(await rail.evaluate(element => getComputedStyle(element).paddingInline)).toBe('12px');
   });
 
   test('draws a quoted passage with a 2 px bar in the line color', async ({ page }) => {

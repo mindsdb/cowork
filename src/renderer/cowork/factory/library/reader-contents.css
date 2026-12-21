@@ -146,6 +146,9 @@
 }
 @container library-main (width >= 1052px) {
   .library-page .library-contents { padding-inline: 16px; }
+  /* Beside margin threads the outline is 160 px, with the 12 px sides
+     R8-Note draws, so a heading such as What I recommend keeps one line. */
+  .library-page__views:has(.library-reader-thread-layout) .library-contents { padding-inline: 12px; }
 }
 .library-contents p { margin: 0 0 10px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
 .library-contents ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
