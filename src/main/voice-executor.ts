@@ -62,9 +62,13 @@ export function actionFits(action: RuntimeAction, planned: WorldSnapshot | null,
 
 const KEY_NAMES: Record<string, string[]> = {
   copy: ['cmd', 'c'], paste: ['cmd', 'v'], cut: ['cmd', 'x'], select_all: ['cmd', 'a'], undo: ['cmd', 'z'], save: ['cmd', 's'],
-  new_tab: ['cmd', 't'], close_tab: ['cmd', 'w'], find: ['cmd', 'f'], back: ['cmd', '['], forward: ['cmd', ']'], escape: ['escape'], reload: ['cmd', 'r'],
+  new_tab: ['cmd', 't'], close_tab: ['cmd', 'w'], find: ['cmd', 'f'], back: ['cmd', '['], forward: ['cmd', ']'], escape: ['escape'], reload: ['cmd', 'r'], reopen_tab: ['cmd', 'shift', 't'],
 };
 const KEYS_WIN: Record<string, string> = { cmd: 'ctrl' };
+// Where a PC's key isn't the Mac's with ctrl for cmd: a browser's back and forward.
+const KEY_NAMES_WIN: Record<string, string[]> = { back: ['alt', 'left'], forward: ['alt', 'right'] };
+// A browser tab's own steps (the catalog's tab.*), by the browser's keys.
+const TAB_KEYS: Record<string, string> = { 'tab.new': 'new_tab', 'tab.close': 'close_tab', 'tab.back': 'back', 'tab.forward': 'forward', 'tab.reopen': 'reopen_tab' };
 /** The element a step means, by id or else by its label (and role) in the planned table. */
 export function elementOf(action: RuntimeAction, planned: WorldSnapshot | null): number | null {
   const n = num(action.target?.element_id);
@@ -88,6 +92,7 @@ export function helperCommands(action: RuntimeAction, { n = num(action.target?.e
   const x = num(p?.x);
   const y = num(p?.y);
   const keys = (list: string[]) => (win ? list.map((k) => KEYS_WIN[k] ?? k) : list);
+  const named = (name: string): Cmd[] | null => (win && KEY_NAMES_WIN[name] ? [{ op: 'press', keys: KEY_NAMES_WIN[name] }] : KEY_NAMES[name] ? [{ op: 'press', keys: keys(KEY_NAMES[name]) }] : null);
   switch (action.kind) {
     case 'pointer.move': case 'pointer.hover': return x !== null && y !== null ? [{ op: 'move', x, y }] : null;
     case 'pointer.click': {
@@ -114,7 +119,8 @@ export function helperCommands(action: RuntimeAction, { n = num(action.target?.e
       const list = Array.isArray(a.keys) ? a.keys.map(String) : typeof a.combo === 'string' ? a.combo.split('+').map((k) => k.trim()).filter(Boolean) : [];
       return list.length && list.length <= 6 ? [{ op: 'press', keys: keys(list) }] : null;
     }
-    case 'key.shortcut': return KEY_NAMES[String(a.name)] ? [{ op: 'press', keys: keys(KEY_NAMES[String(a.name)]) }] : null;
+    case 'key.shortcut': return named(String(a.name));
+    case 'tab.new': case 'tab.close': case 'tab.back': case 'tab.forward': case 'tab.reopen': return named(TAB_KEYS[action.kind]);
     case 'element.press': case 'element.toggle': return n !== null ? [{ op: 'el_press', n }] : null;
     case 'element.focus': return n !== null ? [{ op: 'el_focus', n }] : null;
     // Replaces what the field holds: focus, select all, then type (or delete, to clear).

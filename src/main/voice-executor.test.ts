@@ -118,4 +118,14 @@ describe('createExecutor', () => {
     const none = createExecutor({ act: vi.fn(), world: () => world(), plannedWorld: () => world() })(act('window.move'));
     expect(none.step(ctx)).toEqual({ failed: "I can't do window.move yet" });
   });
+  it("runs a browser tab's own steps by its keys, a PC's back and forward included", () => {
+    const tab = (kind: string, win = false) => helperCommands({ id: 'a', lane: 'fg', kind }, { win });
+    expect(tab('tab.new')).toEqual([{ op: 'press', keys: ['cmd', 't'] }]);
+    expect(tab('tab.close', true)).toEqual([{ op: 'press', keys: ['ctrl', 'w'] }]);
+    expect(tab('tab.back')).toEqual([{ op: 'press', keys: ['cmd', '['] }]);
+    expect(tab('tab.back', true)).toEqual([{ op: 'press', keys: ['alt', 'left'] }]);
+    expect(tab('tab.forward', true)).toEqual([{ op: 'press', keys: ['alt', 'right'] }]);
+    expect(tab('tab.reopen', true)).toEqual([{ op: 'press', keys: ['ctrl', 'shift', 't'] }]);
+    expect(helperCommands({ id: 'a', lane: 'fg', kind: 'key.shortcut', args: { name: 'back' } }, { win: true })).toEqual([{ op: 'press', keys: ['alt', 'left'] }]);
+  });
 });
