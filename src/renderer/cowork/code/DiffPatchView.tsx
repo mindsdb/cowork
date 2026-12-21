@@ -20,29 +20,47 @@ export interface DiffLineSelection {
 export function parseDiffPatch(patch: string): DiffPatchLine[] {
   let oldLine = 0;
   let newLine = 0;
+  let inHunk = false;
+  // Lines each side of the current hunk still holds. Inside a hunk every
+  // line is content, even a removed "-- comment" that reads as "---".
+  let oldLeft = 0;
+  let newLeft = 0;
   return patch.split('\n').map((text, index) => {
-    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
+    const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(text);
     if (hunk) {
       oldLine = Number(hunk[1]);
-      newLine = Number(hunk[2]);
+      newLine = Number(hunk[3]);
+      oldLeft = hunk[2] === undefined ? 1 : Number(hunk[2]);
+      newLeft = hunk[4] === undefined ? 1 : Number(hunk[4]);
+      inHunk = true;
       return { index, text, kind: 'header', oldLine: null, newLine: null };
     }
-    if (!oldLine && !newLine || text.startsWith('diff ') || text.startsWith('index ') || text.startsWith('---') || text.startsWith('+++') || text.startsWith('\\')) {
+    const exhausted = oldLeft <= 0 && newLeft <= 0;
+    // A content line starts with a space, "+" or "-". Past the hunk's counts,
+    // which a hand-made patch can get wrong, only a file header ends it.
+    const content = /^[ +-]/.test(text) || (text === '' && !exhausted);
+    const fileHeader = /^(?:(?:---|\+\+\+) (?:a\/|b\/|\/dev\/null)|diff |index )/.test(text);
+    if (!inHunk || text.startsWith('\\') || !content || (exhausted && fileHeader)) {
+      if (!text.startsWith('\\')) inHunk = false;
       return { index, text, kind: 'header', oldLine: null, newLine: null };
     }
     if (text.startsWith('+')) {
       const line = { index, text, kind: 'addition' as const, oldLine: null, newLine };
       newLine += 1;
+      newLeft -= 1;
       return line;
     }
     if (text.startsWith('-')) {
       const line = { index, text, kind: 'deletion' as const, oldLine, newLine: null };
       oldLine += 1;
+      oldLeft -= 1;
       return line;
     }
     const line = { index, text, kind: 'context' as const, oldLine, newLine };
     oldLine += 1;
     newLine += 1;
+    oldLeft -= 1;
+    newLeft -= 1;
     return line;
   });
 }
