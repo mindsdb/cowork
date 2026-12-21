@@ -403,6 +403,11 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     'button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'option', 'treeitem', 'clickable',
   ]);
 
+  /* How many parents up a nameless slider's label is looked for, and how
+     long it may be: a filter's title, not a paragraph. */
+  const SLIDER_LABEL_DEPTH = 5;
+  const SLIDER_LABEL_CHARS = 40;
+
   /* How far a redrawn node's centre may sit from the one it replaces. */
   const REDRAWN_PX = 8;
 
@@ -458,7 +463,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const text = clean(textOf(el), 120);
     if (text) return text;
     const img = el.querySelector('img[alt]');
-    return clean(img?.getAttribute('alt') || el.getAttribute('title') || el.getAttribute('placeholder'), 120);
+    const named = clean(img?.getAttribute('alt') || el.getAttribute('title') || el.getAttribute('placeholder'), 120);
+    return named || role !== 'slider' ? named : sliderLabel(el);
   };
 
   /* A slider's place on its scale: a native range input's value, min and
@@ -480,8 +486,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
      parents, on the same line along the slider and on the same scale, as a
      range slider's two handles are. A slider stacked under it is on another
      line. A native range input moves itself on every key, so it has none. */
-  const hasSecondHandle = (el: Element, scale: { min: number; max: number }): boolean => {
-    if (tagOf(el) === 'input') return false;
+  const secondHandle = (el: Element, scale: { min: number; max: number }): Element | null => {
+    if (tagOf(el) === 'input') return null;
     const vertical = el.getAttribute('aria-orientation') === 'vertical';
     const box = el.getBoundingClientRect();
     const across = (b: DOMRect): number => (vertical ? b.left + b.width / 2 : b.top + b.height / 2);
@@ -491,10 +497,35 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       for (const other of Array.from(around.querySelectorAll('[role="slider"], input[type="range"]'))) {
         if (other === el || Math.abs(across(other.getBoundingClientRect()) - across(box)) > reach) continue;
         const its = sliderOf(other);
-        if (its && its.min === scale.min && its.max === scale.max) return true;
+        if (its && its.min === scale.min && its.max === scale.max) return other;
       }
     }
-    return false;
+    return null;
+  };
+
+  /* A nameless slider's name: the first words before it in the smallest block
+     around it that has any, as a filter titles its slider, and which end of a
+     range it sets. A block holding another slider is another filter's, and
+     words with no letter (00:00, 23:59) are a scale's marks. */
+  const sliderLabel = (el: Element): string => {
+    const scale = sliderOf(el);
+    const other = scale ? secondHandle(el, scale) : null;
+    let label = '';
+    let around = el.parentElement;
+    for (let depth = 0; around && depth < SLIDER_LABEL_DEPTH && !label; depth += 1, around = around.parentElement) {
+      if (around === doc.body) break;
+      const sliders = around.querySelectorAll('[role="slider"], input[type="range"]');
+      if (Array.from(sliders).some((it) => it !== el && it !== other)) break;
+      const walker = doc.createTreeWalker(around, 4);
+      for (let node = walker.nextNode(); node && !label; node = walker.nextNode()) {
+        if (el.compareDocumentPosition(node) & 4) break;
+        const words = clean(node.textContent, 120);
+        if (words && words.length <= SLIDER_LABEL_CHARS && /\p{L}/u.test(words)) label = words;
+      }
+    }
+    if (!other) return label;
+    const end = other.compareDocumentPosition(el) & 4 ? 'max' : 'min';
+    return label ? `${label} (${end})` : end;
   };
 
   const describe = (el: Element, id: number, role: string, offscreen: boolean): Record<string, unknown> => {
@@ -1467,7 +1498,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const slider = sliderOf(el);
       if (!slider) return { ok: false, reason: roleOf(el) === 'slider' ? 'no_scale' : 'not_slider' };
       if (isDisabled(el)) return { ok: false, reason: 'disabled' };
-      return hasSecondHandle(el, slider) ? { ok: true, ...slider, paired: true } : { ok: true, ...slider };
+      return secondHandle(el, slider) ? { ok: true, ...slider, paired: true } : { ok: true, ...slider };
     }
     case 'markFields': {
       const el = world.ids.get(request.id);

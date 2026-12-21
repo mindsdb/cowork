@@ -123,6 +123,31 @@ describe('the isolated-world page read', () => {
     expect(pageWorld(document, world, { kind: 'slider', id: 999 })).toEqual({ ok: false, reason: 'not_found' });
   });
 
+  it('names a nameless slider after the words before it in its block, and which end of a range it sets', () => {
+    // Aviasales: the title above an rc-slider pair; Kiwi: two pairs under "Вылет" and "Прилет", scale marks between.
+    document.body.innerHTML = `
+      <div><div><div>Layover duration</div><div>Until 24 h</div></div>
+        <div><div><div class="rc-slider">
+          <div tabindex="0" role="slider" aria-valuemin="40" aria-valuemax="1420" aria-valuenow="40"></div>
+          <div tabindex="0" role="slider" aria-valuemin="40" aria-valuemax="1420" aria-valuenow="1420"></div>
+        </div></div></div></div>
+      <div><p>Время</p><p>Туда</p>
+        <div><span>Вылет</span><span>Весь день</span><div>
+          <div tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="24" aria-valuenow="0"></div>
+          <div tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="24" aria-valuenow="24"></div></div><span>00:00</span><span>23:59</span></div>
+        <div><span>Прилет</span><span>Весь день</span><div>
+          <div tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="24" aria-valuenow="0"></div>
+          <div tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="24" aria-valuenow="24"></div></div></div></div>
+      <div><span role="slider" tabindex="0" aria-valuenow="5" aria-valuemin="0" aria-valuemax="10"></span></div>`;
+    const handles = Array.from(document.querySelectorAll('[role="slider"]'));
+    // Each pair on its own line, the lone slider on a line of its own.
+    handles.forEach((el, n) => place(el, 10 + (n % 2) * 200, 100 + Math.floor(n / 2) * 60, 20, 20));
+    const names = snapshot(freshWorld()).elements.filter((e) => e.role === 'slider').map((e) => e.name);
+    expect(names).toEqual([
+      'Layover duration (min)', 'Layover duration (max)', 'Вылет (min)', 'Вылет (max)', 'Прилет (min)', 'Прилет (max)', '',
+    ]);
+  });
+
   it('marks a slider handle with a second handle beside it on its scale, and not another slider nearby or a native input', () => {
     // Radix (Skyscanner): each handle in its own wrapper, both in one root; Kayak: both handles side by side.
     document.body.innerHTML = `
