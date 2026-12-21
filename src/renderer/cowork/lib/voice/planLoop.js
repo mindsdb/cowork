@@ -18,16 +18,40 @@ const RAN_OK = new Set(['done', 'skipped']);
  * its step fails, does the ask go to the planner, once, with what was tried. Resolves
  * {done} | {escalate: attempts} | {stopped} | {ask} | {cannot} | null (not a single step: plan it).
  */
-async function singleStep({ goal, app, nav, route, resolve, stopped, log, goalId, onEvent }) {
-  if (!route || !resolve) return null;
-  const routed = await Promise.resolve(route({ say: goal, task: null })).catch(() => null);
-  // The server's slow signal (the planning model, consult, the background lane, an Anton task): the heads-up's cue.
-  if (routed?.slow || routed?.route === 'goal') onEvent?.({ type: 'slow', goal_id: goalId, kind: routed?.slow_kind || 'plan', ms: routed?.expected_ms ?? null });
-  if (routed?.route !== 'command') return null;
-  const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
-  if (!view?.given) return null;
-  const answer = await Promise.resolve(resolve({ say: goal, given: view.given })).catch(() => null);
-  const actions = Array.isArray(answer?.actions) ? answer.actions : [];
+/** The server's turn reply ({route, slow, expected_ms, group?, actions?|ask?}, catalog draft.7): what the client does. */
+export function turnPlan(reply) {
+  const r = reply && typeof reply === 'object' && !reply.unavailable ? reply : null;
+  if (!r) return { route: null };
+  const actions = r.route === 'command' && Array.isArray(r.actions) ? r.actions.slice(0, 5).map((a, i) => ({ id: a.id || `t${i + 1}`, lane: 'fg', ...a })) : [];
+  return { route: r.route || null, slow: r.slow === true, slow_kind: r.slow === true ? r.slow_kind || 'plan' : null, expected_ms: typeof r.expected_ms === 'number' ? r.expected_ms : null, group: r.group || null, actions, ask: r.route === 'command' ? r.ask || null : null };
+}
+
+async function singleStep({ goal, app, nav, route, resolve, turn, stopped, log, goalId, onEvent }) {
+  if (!turn && (!route || !resolve)) return null;
+  let actions = [];
+  let answer;
+  // draft.7: one request per utterance (the route, the group and the step in one decisions call).
+  const view0 = turn ? await Promise.resolve(nav('plan_given', { app })).catch(() => null) : null;
+  if (turn && !view0?.given) return null;
+  const t = turn ? turnPlan(await Promise.resolve(turn({ say: goal, given: view0.given, task: null })).catch(() => null)) : { route: null };
+  if (t.route) {
+    // The exact flag (draft.7): slow only for a goal the server says needs several steps; else the local 1.2 s rule.
+    if (t.slow) onEvent?.({ type: 'slow', goal_id: goalId, kind: t.slow_kind, ms: t.expected_ms });
+    if (t.route !== 'command') return null;
+    answer = { by: 'turn', ask: t.ask, actions: t.actions };
+    actions = t.actions;
+  } else {
+    // An older server (no turn job) or no answer: the route, then the resolver.
+    if (!route || !resolve) return null;
+    const routed = await Promise.resolve(route({ say: goal, task: null })).catch(() => null);
+    // The server's slow signal (the planning model, consult, the background lane, an Anton task): the heads-up's cue.
+    if (routed?.slow) onEvent?.({ type: 'slow', goal_id: goalId, kind: routed?.slow_kind || 'plan', ms: routed?.expected_ms ?? null });
+    if (routed?.route !== 'command') return null;
+    const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
+    if (!view?.given) return null;
+    answer = await Promise.resolve(resolve({ say: goal, given: view.given })).catch(() => null);
+    actions = Array.isArray(answer?.actions) ? answer.actions : [];
+  }
   log?.({ intent: 'v2_resolve', by: answer?.by || null, actions: actions.length, ask: Boolean(answer?.ask), cannot: Boolean(answer?.cannot) });
   if (answer?.ask) return { ask: answer.ask };
   if (!actions.length) return { escalate: [] };
@@ -44,12 +68,12 @@ async function singleStep({ goal, app, nav, route, resolve, stopped, log, goalId
   return { escalate: tried };
 }
 
-export async function runPlan({ goal, app = '', nav, plan, route = null, resolve = null, stopped = () => false, log = null, onEvent = null, background = null }) {
+export async function runPlan({ goal, app = '', nav, plan, route = null, resolve = null, turn = null, group = null, stopped = () => false, log = null, onEvent = null, background = null }) {
   const attempts = [];
   const goalId = `g${Date.now().toString(36)}`;
   void Promise.resolve(nav('store_write', { kind: 'goal', by: 'conversation', text: goal, goal_id: goalId })).catch(() => {});
   // Background work keeps its own route (the lane and the screen gate): only a foreground ask is tried as one step.
-  const one = background?.background ? null : await singleStep({ goal, app, nav, route, resolve, stopped, log, goalId, onEvent });
+  const one = background?.background ? null : await singleStep({ goal, app, nav, route, resolve, turn, stopped, log, goalId, onEvent });
   if (one && !one.escalate) return one;
   if (one?.escalate) {
     attempts.push(...one.escalate);
@@ -59,9 +83,10 @@ export async function runPlan({ goal, app = '', nav, plan, route = null, resolve
     if (stopped()) return { stopped: true };
     const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
     if (!view?.given) return round ? { done: false, error: view?.error || 'no view' } : { fallback: true };
-    // A replan is the slow way too (the first round's cue came from the route, or the local rule).
+    // A replan is the slow way too (the server's plan reply also says so, with its kind).
     if (round > 0 || one?.escalate) onEvent?.({ type: 'slow', goal_id: goalId, kind: 'replan' });
-    const answer = await plan({ say: goal, given: { ...view.given, attempts: attempts.slice(-12) } });
+    // The group's id and epoch: the server adopts a late replan only for the same group at the same epoch.
+    const answer = await plan({ say: goal, given: { ...view.given, attempts: attempts.slice(-12), ...(group ? { group } : {}) } });
     if (answer?.slow) onEvent?.({ type: 'slow', goal_id: goalId, kind: answer.slow_kind || 'plan', ms: answer.expected_ms ?? null });
     log?.({ intent: 'v2_plan', round, by: answer?.by || null, actions: answer?.actions?.length || 0, ask: Boolean(answer?.ask), cannot: Boolean(answer?.cannot), escalate: Boolean(answer?.escalate) });
     if (!answer || answer.unavailable || answer.error || answer.escalate) return round ? { done: false, error: answer?.error || 'escalated' } : { fallback: true };

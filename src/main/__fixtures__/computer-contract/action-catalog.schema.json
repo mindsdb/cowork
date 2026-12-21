@@ -3,7 +3,7 @@
  "$id": "cowork/voice/v2/action_catalog.schema.json",
  "title": "Voice computer control v2: the action catalog (ENG-5836)",
  "description": "The shared contract for client and server: every deterministic primitive a model may choose, with its arguments and target. Models choose the kind and the target; the helper runs it. x-confirm marks kinds that ask first under the existing ask-before rules; the queue cannot bypass them.",
- "x-version": "2.0.0-draft.6",
+ "x-version": "2.0.0-draft.7",
  "x-kinds": {
   "app.open": {
    "about": "Open (launch or bring up) an app by name.",
@@ -2894,8 +2894,160 @@
     "status"
    ]
   },
+  "heads_up": {
+   "type": "object",
+   "description": "On every turn and plan reply: slow is true when what follows takes long (the planning model, a replan, consult, the bg lane, an Anton task), with slow_kind naming it; expected_ms is that path's measured p50. The client says one short heads-up line per request when slow.",
+   "properties": {
+    "slow": {
+     "type": "boolean"
+    },
+    "expected_ms": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "slow_kind": {
+     "type": "string",
+     "enum": [
+      "plan",
+      "replan",
+      "consult",
+      "background",
+      "anton"
+     ],
+     "description": "Which slow path, present when slow is true."
+    }
+   },
+   "required": [
+    "slow",
+    "expected_ms"
+   ]
+  },
+  "group_decision": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "Which request group an utterance joins. split: the separate asks of a new request, in order; after: the index of the ask it waits on.",
+   "properties": {
+    "decision": {
+     "type": "string",
+     "enum": [
+      "new",
+      "related",
+      "amend",
+      "independent",
+      "reorder",
+      "drop",
+      "status",
+      "stop"
+     ]
+    },
+    "target": {
+     "type": "string"
+    },
+    "order": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "maxItems": 5
+    },
+    "split": {
+     "type": "array",
+     "maxItems": 4,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "goal"
+      ],
+      "properties": {
+       "goal": {
+        "type": "string",
+        "maxLength": 500
+       },
+       "after": {
+        "type": "integer",
+        "minimum": 0
+       }
+      }
+     }
+    },
+    "what": {
+     "type": "string",
+     "enum": [
+      "progress",
+      "list"
+     ]
+    }
+   },
+   "required": [
+    "decision"
+   ]
+  },
+  "turn_reply": {
+   "description": "What turn returns for one utterance, from one decisions call (none when the rules answer): route; group when groups were sent; for a command its one action (actions, or ask). A goal is then planned with plan. Parts that don't apply are absent.",
+   "allOf": [
+    {
+     "$ref": "#/$defs/heads_up"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "route": {
+       "type": "string",
+       "enum": [
+        "command",
+        "goal",
+        "amend",
+        "question",
+        "teach",
+        "small_talk",
+        "stop"
+       ]
+      },
+      "group": {
+       "$ref": "#/$defs/group_decision"
+      },
+      "actions": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/action_body"
+       },
+       "minItems": 1,
+       "maxItems": 5
+      },
+      "ask": {
+       "$ref": "#/$defs/ask"
+      },
+      "cannot": {
+       "$ref": "#/$defs/cannot"
+      },
+      "by": {
+       "type": "string"
+      },
+      "ms": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "p": {
+       "type": "number"
+      },
+      "error": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "route"
+     ]
+    }
+   ]
+  },
   "plan_reply": {
-   "description": "What plan returns: the actions, or one of ask / cannot / escalate, or replan in place of actions (the client asks plan again with that reason in the attempts).",
+   "description": "What plan returns, with the heads-up fields: the actions, or one of ask / cannot / escalate, or replan in place of actions (the client asks plan again with that reason in the attempts).",
+   "allOf": [
+    {
+     "$ref": "#/$defs/heads_up"
+    }
+   ],
    "oneOf": [
     {
      "type": "object",

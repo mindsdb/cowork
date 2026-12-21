@@ -959,6 +959,7 @@ function AppCore() {
       routeV2: (body) => voiceV2('route', body),
       resolveV2: (body) => voiceV2('resolve', body),
       nextV2: (body) => voiceV2('next', body),
+      turnV2: (body) => voiceV2('turn', body),
       decide: decideTool,
       openApp: (name) => host.runComputerAction('open_app', { name }),
       // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).

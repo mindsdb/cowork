@@ -1,7 +1,8 @@
 /*
  * C6–C9, the heads-up line for slow requests (ENG-5836, the owner's ask), offline on the recorded timings:
- * every utterance of the X1 and X2/X4 server recordings, its route answer's time (and slow cue: a route to
- * `goal`), then its resolve or plan answer's time, plus a fixed time for the step itself.
+ * every utterance of the X1 and X2/X4 server recordings, its route answer's time (and slow cue, when the
+ * answer says `slow`), then its resolve or plan answer's time, plus a fixed time for the step itself.
+ * The goals are also replayed as the turn job would time them (the slow cue, then the planning model's p50).
  *   C6: no heads-up on a fast turn (< 1.2 s).
  *   C7: exactly one on a slow turn, before its result (when the result comes after the line's 700 ms wait).
  *   C8: never after the result, a stop or a change.
@@ -22,8 +23,14 @@ const turns: Turn[] = [...new Set(rows.map((r) => `${r.case_id}#${r.event_index}
   const route = mine.find((r) => r.job === 'route')?.response ?? {};
   const work = mine.filter((r) => r.job !== 'route').reduce((sum, r) => sum + (r.response.ms ?? 0), 0);
   const routeMs = route.ms ?? 0;
-  return { key, routeMs, slowCue: route.route === 'goal', resultMs: routeMs + work + STEP_MS };
+  return { key, routeMs, slowCue: (route as { slow?: boolean }).slow === true, resultMs: routeMs + work + STEP_MS };
 });
+
+// The recordings come from the serial route path, which never says `slow`. The turn job does: each recorded
+// goal again, with the turn's slow cue at its route time and the planning model's measured p50 (2656 ms) after.
+const PLANNING_P50_MS = 2656;
+turns.push(...turns.filter((t) => rows.some((r) => `${r.case_id}#${r.event_index}` === t.key && r.job === 'route' && r.response.route === 'goal'))
+  .map((t) => ({ key: `${t.key} (turn, planning model)`, routeMs: t.routeMs, slowCue: true, resultMs: t.routeMs + PLANNING_P50_MS + STEP_MS })));
 
 /** A clock and timers that move only when told. */
 function fakeTime(start = 0) {

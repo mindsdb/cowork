@@ -78,6 +78,24 @@ describe('runPlan', () => {
     expect(await runPlan({ goal: 'x', nav: navWith(), plan: vi.fn(), route: async () => ({ route: 'command' }), resolve: async () => ({ ask: { kind: 'ask', args: { question: 'Which tab?' } } }) })).toEqual({ ask: { kind: 'ask', args: { question: 'Which tab?' } } });
     expect(await runPlan({ goal: 'x', nav: navWith(), plan: vi.fn(), route: async () => ({ route: 'command' }), resolve: async () => ({ actions: [{ id: 'a1', kind: 'key.press' }] }), stopped: () => true })).toEqual({ stopped: true });
   });
+  it('draft.7: one turn request per utterance; an older server without it still gets route then resolve', async () => {
+    const nav = vi.fn(async (op, body) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: body.actions.map((a) => ({ id: a.id, status: 'done' })) } : { ok: true }));
+    const plan = vi.fn();
+    const turn = vi.fn(async () => ({ route: 'command', slow: false, expected_ms: 0, actions: [{ kind: 'key.press', args: { combo: 'return' } }] }));
+    const route = vi.fn();
+    expect(await runPlan({ goal: 'press enter', nav, plan, turn, route, resolve: vi.fn() })).toEqual({ done: true, rounds: 0, single: true });
+    expect(route).not.toHaveBeenCalled();
+    expect(nav).toHaveBeenCalledWith('run_actions', expect.objectContaining({ actions: [expect.objectContaining({ id: 't1', kind: 'key.press' })] }));
+    const old = vi.fn(async () => ({ unavailable: true }));
+    const resolve = vi.fn(async () => ({ actions: [{ id: 'a1', kind: 'key.press' }] }));
+    expect(await runPlan({ goal: 'press enter', nav, plan, turn: old, route: async () => ({ route: 'command' }), resolve })).toMatchObject({ done: true, single: true });
+    expect(resolve).toHaveBeenCalled();
+    expect(plan).not.toHaveBeenCalled();
+    // The plan call carries the group's id and epoch (a late replan is adopted only for the same ones).
+    plan.mockResolvedValueOnce({ actions: [] });
+    await runPlan({ goal: 'plan a trip', nav, plan, group: { id: 'grp-1', epoch: 3 } });
+    expect(plan).toHaveBeenLastCalledWith(expect.objectContaining({ given: expect.objectContaining({ group: { id: 'grp-1', epoch: 3 } }) }));
+  });
   it('says each outcome in a line', () => {
     expect(planLine({ done: true }, 'type my email')).toMatch(/^Done: type my email/);
     expect(planLine({ stopped: true })).toMatch(/Stopped/);
