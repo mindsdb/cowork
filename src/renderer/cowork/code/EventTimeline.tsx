@@ -23,6 +23,7 @@ import {
   stepLabel,
   turnDiffFiles,
   type FileChange,
+  type TurnFileDiff,
   type StepIcon,
 } from './activitySummary';
 import { DiffPatchView } from './DiffPatchView';
@@ -410,7 +411,7 @@ function answerSeqs(items: TimelineItem[], turnActive: boolean): Set<number> {
 type RenderItem =
   | TimelineItem
   | { kind: 'worked'; key: string; items: TimelineItem[]; label: string }
-  | { kind: 'answer'; key: string; event: CodingEvent; diff?: CodingEvent };
+  | { kind: 'answer'; key: string; event: CodingEvent; files: TurnFileDiff[] };
 
 
 function hasVisibleContent(item: TimelineItem): boolean {
@@ -460,8 +461,22 @@ function foldFinishedTurns(items: TimelineItem[], answers: Set<number>): RenderI
       } else {
         rendered.push(...work);
       }
-      const diff = work.flatMap((entry) => (entry.kind === 'activity' ? entry.events : [])).filter((event) => event.type === 'diff' && event.text).at(-1);
-      rendered.push({ kind: 'answer', key: `${item.event.seq}-${item.event.type}`, event: item.event, diff });
+      const diffs = work.flatMap(entry => entry.kind === 'activity' ? entry.events : [])
+        .filter(event => event.type === 'diff');
+      const files = turnDiffFiles(diffs.filter(event => event.text).at(-1)?.text || '');
+      // New files from shell commands can be absent from the cumulative Git diff.
+      // Never merge the task-wide review, which includes earlier turns and user edits.
+      const seen = new Set(files.map(file => file.path));
+      for (const diff of diffs) {
+        const extra = diff.data.untracked_files;
+        if (!Array.isArray(extra)) continue;
+        for (const file of extra) {
+          if (!file || typeof file.path !== 'string' || !file.path || seen.has(file.path)) continue;
+          seen.add(file.path);
+          files.push({ path: file.path, additions: Number.isSafeInteger(file.additions) && file.additions > 0 ? file.additions : 0, deletions: 0 });
+        }
+      }
+      rendered.push({ kind: 'answer', key: `${item.event.seq}-${item.event.type}`, event: item.event, files });
       work = [];
       continue;
     }
@@ -489,9 +504,8 @@ function WorkedSummary({ label, children }: { label: string; children: () => Rea
 const TURN_CHANGES_SHOWN = 5;
 
 
-function TurnChanges({ diff, onOpenReview }: { diff: CodingEvent; onOpenReview?: () => void }) {
+function TurnChanges({ files, onOpenReview }: { files: TurnFileDiff[]; onOpenReview?: () => void }) {
   const { t } = useTranslation('code');
-  const files = turnDiffFiles(diff.text);
   if (!files.length) return null;
   const additions = files.reduce((total, file) => total + file.additions, 0);
   const deletions = files.reduce((total, file) => total + file.deletions, 0);
@@ -812,7 +826,7 @@ export const EventTimeline = memo(function EventTimeline({
       {foldFinishedTurns(visibleItems, answers).map((item) => {
         if (item.kind === 'worked') return <WorkedSummary key={item.key} label={item.label}>{() => item.items.map(renderItem)}</WorkedSummary>;
         if (item.kind === 'answer') {
-          const changes = item.diff && <TurnChanges diff={item.diff} onOpenReview={onOpenReview} />;
+          const changes = item.files.length > 0 && <TurnChanges files={item.files} onOpenReview={onOpenReview} />;
           return <TimelineEvent key={item.key} event={item.event} copyable changes={changes} />;
         }
         return renderItem(item);
