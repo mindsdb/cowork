@@ -361,17 +361,17 @@ test('Sent resolves an answered send, and a returned send\'s reason shows again 
   await openTray(page);
   await expect(tray.getByText(lost)).toBeVisible();
 
-  await expect(sentToggle(tray)).toHaveText(/^Sent\s*1$/);
+  await expect(sentToggle(tray)).toHaveText(/^Sent\s*2$/);
   await unfoldSent(tray);
   const answered = tray.locator('[data-send-id="send-answered"]');
   await expect(answered).toContainText('Answered');
-  /* The returned send's row names its return, with no Resolve and no count. */
+  /* The returned send's row names its return, with no Resolve, and Sent counts it. */
   const returned = tray.locator('[data-send-id="send-returned"]');
   await expect(returned).toContainText('Start work may not have read Cowork’s message: its session ended or restarted first, '
     + 'or Cowork lost track of the send. Your notes are back in the tray.');
   await expect(returned.getByRole('button', { name: 'Resolve' })).toHaveCount(0);
   await answered.getByRole('button', { name: 'Resolve' }).click();
-  await expect(sentToggle(tray)).toHaveText(/^Sent\s*0$/);
+  await expect(sentToggle(tray)).toHaveText(/^Sent\s*1$/);
   const folded = tray.getByRole('button', { name: /Resolved/ });
   await expect(folded).toHaveAttribute('aria-expanded', 'false');
   await expect(answered).toBeHidden();
@@ -635,7 +635,7 @@ test('Back to tray returns a send\'s notes to the tray\'s notes and keeps its ro
   await expect(page.locator('.library-reader .library-tray-mark-number')).toHaveText(['1', '2']);
 
   await unfoldSent(tray);
-  await expect(sentToggle(tray)).toHaveText(/^Sent\s*1$/);
+  await expect(sentToggle(tray)).toHaveText(/^Sent\s*2$/);
   await expect(row).toHaveAttribute('data-returned', 'taken_back_by_user');
   await fitsTheTray(row.locator('p').nth(1), returned, 'the Back to tray words on the Sent row');
   await expect(row.getByRole('button')).toHaveCount(0);
@@ -651,7 +651,7 @@ test('Back to tray returns a send\'s notes to the tray\'s notes and keeps its ro
   await openTray(page);
   await expect(footerWords(tray)).toHaveText(returned);
   await unfoldSent(tray);
-  await expect(sentToggle(tray)).toHaveText(/^Sent\s*1$/);
+  await expect(sentToggle(tray)).toHaveText(/^Sent\s*2$/);
   const kept = tray.locator('[data-send-id="send-returned"]');
   await expect(kept).toHaveAttribute('data-returned', 'taken_back_by_user');
   await expect(kept).toContainText(returned);
