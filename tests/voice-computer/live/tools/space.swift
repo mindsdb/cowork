@@ -12,6 +12,21 @@ guard let c = dlsym(h, "CGSMainConnectionID"), let a = dlsym(h, "CGSGetActiveSpa
 let conn = unsafeBitCast(c, to: ConnFn.self)()
 let active = { unsafeBitCast(a, to: ActiveFn.self)(conn) }
 let args = CommandLine.arguments
+typealias WinSpacesFn = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+if args.count > 1, args[1] == "world", let s = dlsym(h, "CGSCopyManagedDisplaySpaces"), let ws = dlsym(h, "CGSCopySpacesForWindows") {
+  let displays = (unsafeBitCast(s, to: SpacesFn.self)(conn)?.takeRetainedValue() as? [[String: Any]]) ?? []
+  let spaces = displays.flatMap { ($0["Spaces"] as? [[String: Any]]) ?? [] }.compactMap { $0["id64"] as? UInt64 }
+  let on = Set(((CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []).compactMap { $0[kCGWindowNumber as String] as? Int })
+  var wins: [[String: Any]] = []
+  for i in (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]) ?? [] {
+    guard (i[kCGWindowLayer as String] as? Int) == 0, let id = i[kCGWindowNumber as String] as? Int, let pid = i[kCGWindowOwnerPID as String] as? Int else { continue }
+    let of = (unsafeBitCast(ws, to: WinSpacesFn.self)(conn, 7, [id] as CFArray)?.takeRetainedValue() as? [UInt64]) ?? []
+    wins.append(["id": id, "pid": pid, "spaces": of, "on": on.contains(id)])
+  }
+  let data = try! JSONSerialization.data(withJSONObject: ["spaces": spaces, "active": active(), "windows": wins])
+  print(String(data: data, encoding: .utf8)!)
+  exit(0)
+}
 if args.count > 2, args[1] == "go", let target = UInt64(args[2]), let s = dlsym(h, "CGSCopyManagedDisplaySpaces") {
   let displays = (unsafeBitCast(s, to: SpacesFn.self)(conn)?.takeRetainedValue() as? [[String: Any]]) ?? []
   let order = ((displays.first?["Spaces"] as? [[String: Any]]) ?? []).compactMap { $0["id64"] as? UInt64 }

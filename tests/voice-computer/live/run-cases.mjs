@@ -5,7 +5,8 @@
 // The rules run.mjs keeps, kept here too: the person's clipboard saved before each run and put back
 // after (never read or logged), the own-window checks (harness.mjs aborts a run whose window isn't in
 // front), only the harness's own windows closed, back to the start Space after each run, and a stop
-// on a locked screen.
+// on a locked screen. The case guard (lib/guard.mjs) fails a case and stops the set when a Space
+// appears or any window of the person's (processes running at the start) changes.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -14,11 +15,13 @@ import { score } from './checks.mjs';
 import { createHarness, sleep } from './lib/harness.mjs';
 import { chromeBounds, chromeGo, chromePid, hands, keystrokeInto, spaceNow, terminalClose, textEditBounds, textEditCloseOwn, textEditFrontIs } from './lib/own.mjs';
 import { COWORK_HOME, HANDS_BIN } from './lib/paths.mjs';
+import { appPidsNow, ownerPidsOf, readWorld, worldChanges } from './lib/guard.mjs';
 import { personaAction } from './persona.mjs';
 import { NEEDS_SECOND_DESKTOP, STAGES, raiseOwn, stageFacts } from './stages.mjs';
 
 // Set from the command line in the main block (importing this module runs nothing).
-const opts = { runDir: '', rec: '', port: 9341, label: 'run', limitMs: 6 * 60_000 };
+const opts = { runDir: '', rec: '', port: 9341, label: 'run', limitMs: 6 * 60_000, owner: new Set() };
+const REPO = resolve(import.meta.dirname, '..', '..', '..');
 
 /** The dataset's cases (one JSON object per line). */
 export function loadCases(name) {
@@ -48,6 +51,8 @@ export function skipReason(c) {
   const s = STAGES[stage];
   if (!s) return `no stage ${stage}`;
   if (s.skip) return s.skip;
+  // HARNESS_NO_TEXTEDIT: TextEdit can't be scripted on this run (it stopped answering Apple events): its stages are skipped.
+  if (process.env.HARNESS_NO_TEXTEDIT && (/textedit/.test(stage) || /textedit|TextEdit/.test(String(s.build ?? '')))) return 'TextEdit unavailable on this run';
   const events = c.events ?? [];
   if (events.some((e) => e.kind === 'world') || (c.actions && !c.say && !events.some((e) => e.kind === 'say'))) return 'a helper-level case: scored by the executor, not a voice call';
   if (c.suite === 'E2' && events.some((e) => e.kind === 'change')) return 'measures the v2 world model (Phase 1): no v1 reader to time';
@@ -182,6 +187,8 @@ async function runCase(c, rep, start) {
   const h = await createHarness({ port, rec, runId, scenario: c.id, rep, runDir });
   const ctx = { runDir, h, extraTerminals: [], persona: { fields: {} }, background: Promise.resolve() };
   const t0 = Date.now();
+  // The case guard: the person's windows and the Spaces as they were, compared after the case.
+  const world0 = readWorld();
   let out;
   try {
     if (screenLocked()) throw Object.assign(new Error('screen locked'), { stop: true });
@@ -216,6 +223,8 @@ async function runCase(c, rep, start) {
     try { execFileSync(HANDS_BIN, ['restore', saved]); } finally { execFileSync('rm', ['-f', saved]); }
   }
   if (!(await backToStart(start, runId))) out = { ...out, stop: true, error: out.error || 'could not return to the start Space' };
+  const changed = worldChanges(world0, readWorld(), opts.owner);
+  if (changed.length) out = { ...out, success: false, stop: true, error: `case guard: ${changed.slice(0, 3).join('; ')}` };
   return { run: runId, id: c.id, suite: c.suite, level: c.level, ms: Date.now() - t0, ...out };
 }
 
@@ -231,6 +240,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const only = args.cases ? new Set(args.cases.split(',')) : null;
   const cases = loadCases(args.dataset).filter((c) => !only || only.has(c.id));
   const start = await spaceNow();
+  opts.owner = ownerPidsOf(readWorld(), appPidsNow(REPO));
   console.error(`start space ${start}; ${cases.length} cases`);
   outer: for (let rep = 1; rep <= reps; rep++) {
     for (const c of cases) {
