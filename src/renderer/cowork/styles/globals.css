@@ -2594,6 +2594,50 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 }
 .orbit-morph[data-state="idle"] svg { opacity: 0.7; }
 
+/* <Takeover> (ui/Takeover.tsx). Replace mode stays transparent so the page
+   background and gravity field show through; cover adds the scrim. */
+.takeover {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  overflow-y: auto;
+  color: var(--ink-2);
+  font-family: var(--font-body);
+  outline: none;
+}
+.takeover--cover {
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.takeover__body { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; overflow-wrap: anywhere; }
+/* The title may run wider than the width preset, which sizes the content under it. */
+.takeover__title { width: max-content; max-width: min(720px, 100vw - 48px); margin: 0; font-family: var(--font-display); font-size: 32px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; color: var(--ink); }
+.takeover__status { font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.takeover__status:empty { display: none; }
+.takeover__bar { width: 100%; height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
+.takeover__bar > span { display: block; height: 100%; background: var(--accent); transition: width var(--dur-layout) var(--ease-out); }
+.takeover__bar[data-indeterminate] > span { width: 35%; animation: takeover-sweep 1.4s ease-in-out infinite; }
+@keyframes takeover-sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.takeover__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; text-align: start; }
+.takeover__steps li { display: flex; align-items: center; gap: 8px; color: var(--ink-3); }
+.takeover__steps li[data-state="current"] { color: var(--ink); }
+.takeover__steps li[data-state="failed"] { color: var(--danger-text); }
+.takeover__step-mark { width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border-strong); }
+li[data-state="done"] > .takeover__step-mark { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+li[data-state="current"] > .takeover__step-mark { border-color: var(--accent); }
+li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); color: var(--danger); }
+.takeover__error { font-size: 13px; line-height: 1.5; color: var(--danger-text); }
+.takeover__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; -webkit-app-region: no-drag; }
+.takeover__footer { font-size: 12px; color: var(--ink-4); }
+@media (prefers-reduced-motion: reduce) {
+  .takeover__bar[data-indeterminate] > span { width: 100%; opacity: 0.5; animation: none; }
+}
+
 /* Sidebar is a docked flex item across the whole desktop + tablet range
    (≥640px); below 640 MobileShell replaces it. The old max-width:700 icon-rail
    and the .sidebar-overlay-wrap tablet-drawer overrides were removed in the

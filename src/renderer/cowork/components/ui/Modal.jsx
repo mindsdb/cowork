@@ -77,10 +77,12 @@ const SIZES = {
 //   1000 title bar
 //   1100 legal / onboarding overlays
 //   1200 system modals — How-to, anything that must sit on top
-const LAYERS = {
+//   2000 takeover — a full-window <Takeover mode="cover">, above every modal
+export const LAYERS = {
   default: 80,
   palette: 500,
   system:  1200,
+  takeover: 2000,
 };
 
 // Lets ModalHeader hide its X whenever the modal can't be dismissed, so the
