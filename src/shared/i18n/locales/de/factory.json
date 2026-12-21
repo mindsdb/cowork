@@ -429,7 +429,8 @@
       "empty": "Keine",
       "teamPriority": "Team: {team} · Priorität: {priority}",
       "target": "Team: {team} · Ticket: {issue}",
-      "parent": "Übergeordnetes Ticket: {issue}",
+      "subIssuesOf": "Unteraufgaben von {issue}",
+      "subIssuesBanner": "Erreicht andere Personen · die Unteraufgaben",
       "waits": "Sobald das Ticket in Linear erstellt ist, können andere es sehen. Wählen Sie auch im Auto-Modus „Ticket erstellen“, um es zu veröffentlichen.",
       "refusals": {
         "linear_changed": "Diese Karte ist nicht mehr aktuell. Wählen Sie „Nicht jetzt“ und bitten Sie den Agenten dann, sie erneut anzuzeigen.",
@@ -444,6 +445,7 @@
       "error": "Fehler",
       "retry": "Erneut versuchen",
       "answer": "Antworten",
+      "terminalTab": "Antworte darauf im Tab „Terminal“",
       "reviewSignOff": "Prüfen und freigeben"
     },
     "details": {

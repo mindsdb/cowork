@@ -101,6 +101,170 @@ for (const width of [WIDE, SPLIT]) {
   });
 }
 
+/* Fit the actual host surfaces. A standalone ask list omits the stage's
+   popover context, and cannot show whether an agent tab duplicates a draft. */
+async function openAskPage(page: Page, scene: string, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.clock.setFixedTime(new Date('2026-12-04T12:00:00Z'));
+  const session = '2ed04e18-0000-4000-8000-000000000001';
+  const envelope = { session_id: session, harness: 'claude_code', source: 'hook', prompt_id: null, partial_fields: [] };
+  const reply = scene === 'ticket' ? 'Here’s the ticket draft.' : 'Here are the three sub-issues I’d create.';
+  const events = [
+    { ...envelope, seq: 1, at: '2026-12-04T11:57:00Z', kind: 'turn.started',
+      data: { turn_index: 1, opened_by: 'user', prompt: 'Add retry to the sync job.', spans: [] } },
+    { ...envelope, seq: 2, at: '2026-12-04T11:58:00Z', kind: 'turn.ended',
+      data: { turn_index: 1, reason: 'stop', reply, historical: false, restored: false, phantom: false } },
+  ];
+  // A healthy, idle sidecar stream and an empty local draft store on this test page.
+  await page.addInitScript(() => {
+    window.EventSource = class extends EventTarget {
+      onopen?: () => void;
+      constructor() { super(); queueMicrotask(() => this.onopen?.()); }
+      close() {}
+    } as unknown as typeof EventSource;
+    Object.assign(window, { antontron: { factoryChatDrafts: {
+      read: async () => ({ kind: 'read', text: '' }),
+      write: async () => false,
+    } } });
+  });
+  // Only the isolated browser fixture reads these sidecar responses.
+  await page.route('**/api/v1/factory/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith(`/sessions/${session}/events`)) {
+      return route.fulfill({ json: { items: events, as_of_seq: 40, epoch: 1, more: false } });
+    }
+    if (path.endsWith('/answers')) return route.fulfill({ json: { asks: [], next_before: null } });
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await open(page, 'ask-page&scene=' + scene, width);
+  return reply;
+}
+
+async function checkLongTicket(page: Page) {
+  await open(page, 'ask-page&scene=ticket&long=1', SPLIT);
+  const card = page.getByRole('log').locator('[data-factory-ask="ticket"]');
+  const draft = card.locator('.factory-ask__summary[role="region"]');
+  const first = draft.getByRole('heading', { name: 'Add retry to the sync job', exact: true });
+  const last = draft.getByText(/Team Northwind/);
+  await expect(draft).toHaveAttribute('tabindex', '0');
+  expect(await draft.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(200);
+  await draft.focus();
+  await draft.press('Home');
+  await expect(draft).toHaveClass(/is-cut-end/);
+  await expect(draft).not.toHaveClass(/is-cut-start/);
+  await expect(draft).toHaveCSS('overflow-y', 'auto');
+  expect((await box(first)).y).toBeGreaterThanOrEqual((await box(draft)).y - 1);
+  expect(bottom(await box(first))).toBeLessThanOrEqual(bottom(await box(draft)) + 1);
+  await shot(page, 'H-Ticket-owed-520-start');
+  await draft.press('End');
+  await expect(draft).toHaveClass(/is-cut-start/);
+  await expect(draft).not.toHaveClass(/is-cut-end/);
+  expect((await box(last)).y).toBeGreaterThanOrEqual((await box(draft)).y - 1);
+  expect(bottom(await box(last))).toBeLessThanOrEqual(bottom(await box(draft)) + 1);
+  await expect(card.getByRole('button', { name: 'Stop here' })).toBeVisible();
+  await shot(page, 'H-Ticket-owed-520-end');
+}
+
+for (const width of [WIDE, SPLIT]) {
+  for (const scene of ['ticket', 'sub-issues'] as const) {
+    test(`the hosted ${scene} draft follows the agent's message in a ${width}px pane`, async ({ page }) => {
+      const reply = await openAskPage(page, scene, width);
+      const transcript = page.getByRole('log');
+      const message = transcript.getByText(reply, { exact: true });
+      const card = transcript.locator(`[data-factory-ask="${scene}"]`);
+      await expect(message).toBeVisible();
+      await expect(card).toBeVisible();
+      await expect(page.getByText(/Couldn’t load your unsent text|Reconnecting… this chat/)).toHaveCount(0);
+      expect((await box(card)).y).toBeGreaterThanOrEqual(bottom(await box(message)) - 1);
+      const strip = page.locator('.factory-agent-tab__cards');
+      await expect(strip.locator('[data-factory-ask]')).toHaveCount(0);
+      if (scene === 'ticket') {
+        await expect(card).toContainText('Acceptance criteria');
+        await expect(card).toContainText('A retry never writes a row twice.');
+        await expect(card.getByRole('button', { name: 'Start build' })).toBeVisible();
+        await expect(card.getByRole('button', { name: 'Stop here' })).toBeVisible();
+      } else {
+        const heading = card.getByText('Reaches other people · the sub-issues', { exact: true });
+        await expect(heading).toHaveCSS('color', 'rgb(253, 230, 138)');
+        await expect(card).toContainText('1 min');
+        const rows = card.getByRole('listitem');
+        await expect(rows).toHaveCount(3);
+        await expect(rows.first()).toContainText('a · Retry the fetch with backoff. Changes');
+        const firstRow = await box(rows.first());
+        let previousBottom = firstRow.y;
+        for (const row of await rows.all()) {
+          await expect(row).toHaveCSS('display', 'list-item');
+          await expect(row).toHaveCSS('list-style-type', 'disc');
+          const rect = await box(row);
+          expect(Math.abs(rect.x - firstRow.x)).toBeLessThan(1);
+          expect(rect.y).toBeGreaterThanOrEqual(previousBottom - 1);
+          previousBottom = bottom(rect);
+        }
+        await expect(card).not.toContainText('Parent:');
+        await expect(card.getByRole('button', { name: 'Create the sub-issues' })).toBeVisible();
+      }
+      await shot(page, `${scene === 'ticket' ? 'H-Ticket-owed' : 'H-SubIssues'}-${width}`);
+      await page.getByRole('tab', { name: 'Terminal' }).click();
+      await expect(strip.locator(`[data-factory-ask="${scene}"]`)).toBeVisible();
+      await page.getByRole('tab', { name: 'Chat' }).click();
+      await expect(card).toBeVisible();
+      await expect(page.locator(`[data-factory-ask="${scene}"]`)).toHaveCount(1);
+      if (scene === 'ticket' && width === SPLIT) await checkLongTicket(page);
+    });
+  }
+
+  test(`the agent's handoff row sits above its Terminal in a ${width}px pane`, async ({ page }) => {
+    await openAskPage(page, 'terminal', width);
+    const row = page.locator('.factory-agent-tab__cards [data-factory-ask="terminal"]');
+    const terminal = page.getByRole('tabpanel', { name: 'Terminal' });
+    await expect(row).toContainText('Build added the retries and covered them with tests.');
+    await expect(row.getByRole('button', { name: 'Open draft PR' })).toBeVisible();
+    await expect(row.getByRole('button', { name: /Details/ })).toBeVisible();
+    expect(bottom(await box(row))).toBeLessThanOrEqual((await box(terminal)).y + 1);
+    await shot(page, `R14-AgentTerm-k3-Waiting-eng5502-owed-${width}`);
+  });
+
+  test(`the stage Answer popover shows one repeated permission row in a ${width}px pane`, async ({ page }) => {
+    await openAskPage(page, 'repeated', width);
+    await page.getByRole('button', { name: 'Answer', exact: true }).click();
+    const group = page.locator('.factory-stage-row__answers .factory-asks__repeated');
+    await expect(group).toContainText('11 asks are waiting.');
+    const row = group.locator('.factory-ask-row');
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText('Permission');
+    await expect(row).toContainText('pnpm vitest run test/api/sessions.test.ts');
+    await expect(row).toContainText('Answer this in the Terminal tab');
+    await expect(row).toHaveCSS('border-top-width', '0px');
+    await expect(row.getByRole('button', { name: 'Open Terminal' })).toHaveCount(0);
+    await expectInside(group);
+    await shot(page, `D-AskingRepeatedly-${width}`);
+    await row.getByRole('button', { name: /Details/ }).click();
+    await expect(page.getByRole('dialog').filter({ hasText: 'pnpm vitest run test/api/sessions.test.ts' }).last()).toBeVisible();
+  });
+
+  test(`the stage's refusal shows under its steps before Answer opens in a ${width}px pane`, async ({ page }) => {
+    await openAskPage(page, 'refusal', width);
+    const stage = page.getByRole('region', { name: 'Stage' });
+    const line = stage.getByRole('note');
+    await expect(line).toHaveText('An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.');
+    await expect(line).toHaveCSS('color', 'rgb(252, 165, 165)');
+    await expect(line).toHaveCSS('border-top-color', 'rgba(239, 68, 68, 0.3)');
+    await expect(line).toHaveCSS('background-color', 'rgba(239, 68, 68, 0.08)');
+    await expect(line).toHaveCSS('padding', '8px 10px');
+    await expect(line).toHaveCSS('font-size', '12.5px');
+    await expect(line).toHaveCSS('border-radius', '8px');
+    await expect(line.locator('svg')).toBeVisible();
+    const rect = await box(line);
+    expect(rect.y).toBeGreaterThanOrEqual(bottom(await box(stage.getByRole('list', { name: 'Build’s steps' }))) - 1);
+    if (width === WIDE) expect(rect.width).toBeLessThan((await box(stage)).width - 1);
+    await expectInside(stage);
+    await shot(page, `C-Refusals-Line-${width}`);
+    await stage.getByRole('button', { name: 'Answer', exact: true }).click();
+    await expect(page.locator('.factory-stage-row__answers')).toBeVisible();
+    await expect(page.getByText('An approval for this plan came from outside this window.', { exact: false }).filter({ visible: true })).toHaveCount(1);
+  });
+}
+
 for (const width of [WIDE, SPLIT]) {
   for (const tab of ['open', 'done']) {
     test(`the Work items list's ${tab} rows in a ${width}px pane show each time whole`, async ({ page }) => {

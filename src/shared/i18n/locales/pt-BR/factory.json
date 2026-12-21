@@ -429,7 +429,8 @@
       "empty": "Nenhuma",
       "teamPriority": "Equipe: {team} · Prioridade: {priority}",
       "target": "Equipe: {team} · Ticket: {issue}",
-      "parent": "Ticket principal: {issue}",
+      "subIssuesOf": "Subtickets de {issue}",
+      "subIssuesBanner": "Chega a outras pessoas · os subtickets",
       "waits": "O ticket ficará visível para outras pessoas no Linear. A criação aguarda sua aprovação mesmo no modo automático.",
       "refusals": {
         "linear_changed": "Este cartão está desatualizado. Escolha “Agora não” e depois peça ao agente para mostrá-lo novamente.",
@@ -444,6 +445,7 @@
       "error": "Erro",
       "retry": "Tentar de novo",
       "answer": "Responder",
+      "terminalTab": "Responda na aba Terminal",
       "reviewSignOff": "Revisar e validar"
     },
     "details": {

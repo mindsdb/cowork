@@ -429,7 +429,8 @@
       "empty": "Aucune",
       "teamPriority": "Équipe : {team} · Priorité : {priority}",
       "target": "Équipe : {team} · Ticket : {issue}",
-      "parent": "Ticket parent : {issue}",
+      "subIssuesOf": "Sous-tickets de {issue}",
+      "subIssuesBanner": "Visible par les autres · les sous-tickets",
       "waits": "Le ticket sera visible par les autres dans Linear. Même en mode Auto, cliquez sur « Créer le ticket » pour le publier.",
       "refusals": {
         "linear_changed": "Cette carte n’est plus à jour. Choisissez « Pas maintenant », puis demandez à l’agent de l’afficher à nouveau.",
@@ -444,6 +445,7 @@
       "error": "Erreur",
       "retry": "Réessayer",
       "answer": "Répondre",
+      "terminalTab": "Répondez dans l’onglet Terminal",
       "reviewSignOff": "Relire et valider"
     },
     "details": {

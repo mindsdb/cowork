@@ -82,6 +82,21 @@ describe("a hosted agent's Chat", () => {
     expect(useSessionEvents).toHaveBeenLastCalledWith('s1', { active: true, recordsDeleted: null, store: null });
   });
 
+  it('keeps the draft slot available during a failed read and puts it after replies when history loads', async () => {
+    history({ loaded: false, error: true });
+    const draftSlot = vi.fn<(node: HTMLDivElement | null) => void>();
+    const view = render(<HostedAgentChat {...props} draftSlot={draftSlot} />);
+    const fallback = draftSlot.mock.lastCall?.[0];
+    expect(fallback?.parentElement).toContainElement(screen.getByRole('alert'));
+    history({ events: [ended(4, 'Here is the draft.')] });
+    view.rerender(<HostedAgentChat {...props} draftSlot={draftSlot} />);
+    const reply = await screen.findByText('Here is the draft.');
+    const slot = draftSlot.mock.lastCall?.[0];
+    expect(slot).toBe(fallback);
+    expect(slot?.closest('.chat-column')).toContainElement(reply);
+    expect(reply.compareDocumentPosition(slot!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('shows placeholder turns while its first read runs', () => {
     history({ loaded: false });
     render(<HostedAgentChat {...props} />);

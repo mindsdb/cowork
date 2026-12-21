@@ -50,6 +50,7 @@ import { useRelaunch } from '../agent/useRelaunch';
 import { agentTitle, offersStop } from '../agents/agentsLabels';
 import { askAgentRow, askHeadings } from '../asks/askHeading';
 import { AskCardsInFull } from '../asks/askCardsInFull';
+import { AskRowRefusal } from '../asks/AskRefusal';
 import { focusAsk } from '../asks/focusAsk';
 import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLine';
 import { dotState, StateDot, type DotState } from '../parts';
@@ -139,7 +140,7 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, stepsFit
         <span className="factory-stage-row__question">{askHeadings(ask, factoryT, askAgentRow(view.agent, entry)).question}</span>
       </p>
       <AnswerPopover stage={stage} open={open} onOpenChange={next => setAnswering(next ? ask.ask_id : null)}>
-        <AskCardsInFull.Provider value>{answers}</AskCardsInFull.Provider>
+        <AskCardsInFull.Provider value={ask}>{answers}</AskCardsInFull.Provider>
       </AnswerPopover>
       <div className="factory-stage-row__actions"><StopAction key={view.agent.session_id} agent={view.agent} live={live} /></div>
     </div>;
@@ -165,6 +166,7 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, stepsFit
       <StepsLine steps={view.steps} stage={stage} stateWord={stateWord} fit={stepsFit}
         onOpenStep={view.mode === 'asks' ? onOpenStep : undefined} />
     </div>}
+    {view.mode === 'asks' && <AskRowRefusal ask={view.ask} />}
     {/* A question's answers sit behind Answer. In every other state the
         host's cards that apply show under the line: the rows of a sign-off
         whose buttons the line doesn't draw, and otherwise another agent's

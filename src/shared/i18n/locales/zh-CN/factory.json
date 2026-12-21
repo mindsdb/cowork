@@ -429,7 +429,8 @@
       "empty": "无",
       "teamPriority": "团队：{team} · 优先级：{priority}",
       "target": "团队：{team} · 议题：{issue}",
-      "parent": "父议题：{issue}",
+      "subIssuesOf": "{issue} 的子议题",
+      "subIssuesBanner": "会影响其他人 · 子议题",
       "waits": "在 Linear 中创建工单后，其他人就能看到。因此即使在自动模式下也需要你确认。",
       "refusals": {
         "linear_changed": "此卡片已不是最新的。请选择“暂不”，然后让智能体重新显示它。",
@@ -444,6 +445,7 @@
       "error": "错误",
       "retry": "重试",
       "answer": "答复",
+      "terminalTab": "请在终端标签页中答复",
       "reviewSignOff": "审阅并签核"
     },
     "details": {

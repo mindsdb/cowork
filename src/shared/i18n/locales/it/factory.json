@@ -429,7 +429,8 @@
       "empty": "Nessuna",
       "teamPriority": "Team: {team} · Priorità: {priority}",
       "target": "Team: {team} · Ticket: {issue}",
-      "parent": "Ticket principale: {issue}",
+      "subIssuesOf": "Sottoticket di {issue}",
+      "subIssuesBanner": "Visibile agli altri · i sottoticket",
       "waits": "Il ticket sarà visibile agli altri in Linear. Anche in modalità Auto, seleziona «Crea il ticket» per pubblicarlo.",
       "refusals": {
         "linear_changed": "Questa scheda non è più aggiornata. Scegli «Non ora», poi chiedi all’agente di mostrarla di nuovo.",
@@ -444,6 +445,7 @@
       "error": "Errore",
       "retry": "Riprova",
       "answer": "Rispondi",
+      "terminalTab": "Rispondi nella scheda Terminale",
       "reviewSignOff": "Rivedi e dai il benestare"
     },
     "details": {

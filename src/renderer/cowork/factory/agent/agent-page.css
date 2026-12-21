@@ -378,6 +378,9 @@
   overflow-y: auto;
 }
 
+/* A draft in Chat leaves no margin where the strip would have been. */
+.factory-agent-tab__cards:has(> :only-child:empty) { display: none; }
+
 /* Right under the tabs, as on Chat, where no agent line sits between them,
    "1 waiting on you" starts 15px under the tabs' line, as
    R14-AgentChat-Outline draws it: this 12px margin, and 3px of the head's

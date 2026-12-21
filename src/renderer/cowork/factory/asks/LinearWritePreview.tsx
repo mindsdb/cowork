@@ -77,7 +77,7 @@ function ChangeLines({ change }: { change: LinearChange }) {
 
 /** `label` names the scrolling box, and is the card's heading. An approved
  * ticket shows the text that was published, with the user's edits. */
-export function LinearWritePreview({ write, label }: { write: LinearWrite; label: string }) {
+export function LinearWritePreview({ write, label, workItem }: { write: LinearWrite; label: string; workItem?: string }) {
   const { t } = useTranslation('factory');
   const shown = write.kind === 'ticket' ? write.published ?? write : null;
   return <ScrollBox label={label} className="factory-ask__linear-preview" frameClassName="factory-ask__linear-frame" text={JSON.stringify(write)}>
@@ -88,11 +88,10 @@ export function LinearWritePreview({ write, label }: { write: LinearWrite; label
         <p className={KEEP_LINES}>{shown.description}</p>
       </>}
       {write.kind === 'sub_issues' && <>
+        <strong>{t('asks.linear.subIssuesOf', { issue: write.parent })}{workItem && ' · ' + workItem}</strong>
         <TeamPriorityLine write={write} />
-        <p className="factory-ask__quiet m-0">{t('asks.linear.parent', { issue: write.parent })}</p>
-        <ul className="grid gap-2">{write.parts.map(part => <li key={part.label}>
-          <strong className={KEEP_LINES}>{part.label} · {part.title}</strong>
-          <p className={KEEP_LINES}>{part.description}</p>
+        <ul className="factory-ask__sub-issues grid gap-2">{write.parts.map(part => <li key={part.label} className={KEEP_LINES}>
+          <strong>{part.label} · {part.title}{/\p{Sentence_Terminal}$/u.test(part.title.trimEnd()) ? '' : '.'}</strong>{' '}{part.description}
         </li>)}</ul>
       </>}
       {write.kind === 'update' && <>

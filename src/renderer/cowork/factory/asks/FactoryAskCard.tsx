@@ -114,7 +114,7 @@ export interface AskCardProps extends StartCatalog {
    * button, whose Details the line's Sign-off step opens. `history`: one line
    * of History, with when the ask closed and how, and Details read-only, as
    * the ask was when it closed. */
-  layout?: 'card' | 'row' | 'line' | 'history';
+  layout?: 'card' | 'chat' | 'row' | 'line' | 'history';
   /** A kept Start that failed after its ask closed: the row shows it as an
    * error, and Retry opens Details, where the Start's own Retry sits. An
    * Anton refusal names itself on the row, with no Retry. */
@@ -608,7 +608,7 @@ export function FactoryAskCard(props: AskCardProps) {
   const { ask, layout = 'card' } = props;
   if (ask.kind !== 'kept_ask' || layout === 'history') return <LiveAskCard {...props} />;
   return <KeptAskCard ask={ask} agent={props.agent} workItem={props.workItem} onAnswer={props.onAnswer} onErrorChange={props.onErrorChange}
-    layout={layout === 'line' ? 'row' : layout} closedLine={ask.state === 'open' ? null : historyAnswer(ask, t).text} />;
+    layout={layout === 'line' || layout === 'row' ? 'row' : 'card'} closedLine={ask.state === 'open' ? null : historyAnswer(ask, t).text} />;
 }
 
 function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, otherPaths = [], onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
@@ -616,6 +616,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const { t } = useTranslation('factory');
   /* The stage line draws a row's buttons, and a row's Details. */
   const inLine = layout === 'line';
+  const chatDraft = layout === 'chat';
   const row = layout === 'row' || inLine;
   const history = layout === 'history';
   const [folded, setFolded] = useState(false);
@@ -1204,7 +1205,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
          folded: Escape there has nothing to close. A draft PR card and a
          Linear card never fold: what they would publish always shows. In
          the stage row's popover, Esc closes the popover. */
-      if (row || planLine || draftPr || linear || inPopover) return;
+      if (row || planLine || draftPr || linear || chatDraft || inPopover) return;
       event.preventDefault();
       event.stopPropagation();
       setFolded(true);
@@ -1484,7 +1485,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
             {linear && (linear.kind === 'ticket' && editedTicket
               ? <LinearTicketForm write={linear} draft={editedTicket} edit={setEditedTicket} disabled={!canAnswer && !fieldSending} sending={fieldSending}
                 titleTooLong={titleTooLong} descriptionTooLong={descriptionTooLong} />
-              : <LinearWritePreview write={linear} label={linearHeading} />)}
+              : <LinearWritePreview write={linear} label={linearHeading} workItem={workItem} />)}
             {open && linear?.kind === 'ticket' && <p className="factory-ask__quiet">{t('asks.linear.waits')}</p>}
             {draftPr && <DraftPrLines draft={draftPr} />}
             {repositoryReason && <p className="factory-ask__quiet">{repositoryReason}</p>}
@@ -1795,6 +1796,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       : earlierAskFirst}</p> : null;
     const sandboxNote = noteShows && !queued && outsideSandbox ? t('asks.codexOutsideSandbox') : null;
     const describedBy = heldLine || sandboxNote ? rowNoteId : undefined;
+    /* The popover's repeated row names the Terminal; Details opens it. */
+    const terminalInDetails = inPopover && status === 'terminal' && showTerminal;
     const buttons = errorMessage !== null
       ? (resend ? <Button size="sm" onClick={() => { if (lastAnswer.current) answerAgain(lastAnswer.current); }}>{t('asks.rows.retry')}</Button>
         : !failedAnswer && !failedStart?.antonRefusal && <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>)
@@ -1806,7 +1809,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         {((answerable && !rowChoices) || answersInDetails) && <Button size="sm" variant="primary" aria-describedby={describedBy} onClick={openDetails}>{t('asks.rows.answer')}</Button>}
         {reviewSignOff && <Button size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" aria-describedby={describedBy} onClick={reviewDraft}>
           {t('asks.rows.reviewSignOff')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd></Button>}
-        {showTerminal && <Button size="sm" onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
+        {showTerminal && !terminalInDetails && <Button size="sm" onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
         {showAgent && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
         {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent}
           label={handoff?.sent_back ? t('handoff.startAgain', { agent: t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) }) : undefined} />}
@@ -1815,7 +1818,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        row that says why the answers are off, show in place of a Claude Code
        plan's input state. */
     const rowNote = errorMessage !== null ? null : startOff ? <StartOffNote />
-      : status !== 'open' ? <span className="factory-ask-row__state">{t('asks.states.' + status)}</span>
+      : status !== 'open' ? <span className="factory-ask-row__state">{t(terminalInDetails ? 'asks.rows.terminalTab' : 'asks.states.' + status)}</span>
       : sandboxNote ? <Tooltip content={sandboxNote} side="top" align="start" className="break-words">
         <span id={rowNoteId} className="factory-ask-row__note">{sandboxNote}</span></Tooltip>
       : heldLine ? null : planInputState;
@@ -1891,6 +1894,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
                 {answerBelow && <p className="factory-ask__answer-below">{t('asks.answerBelow')}</p>}
               </div>
               {handOffShown ? <HandOffActions handOff={handOff} className="factory-ask-details__actions" /> : <DetailsActions actions={actions} />}
+              {terminalInDetails && <Button size="sm" onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
             </>}
           </article>
         </div>
@@ -1921,7 +1925,12 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         actions={folded ? undefined : handOffShown ? { leading: <HandOffActions handOff={handOff} /> } : actions}>
         <div className="factory-ask__body">
           {/* Folding a waiting plan draws its line, which takes the focus, as Escape's fold does. */}
-          {(draftPr || linear) ? (linear || status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
+          {chatDraft ? <TaggedLine kind={tag}>
+            {linear ? <div className="factory-ask__draft-banner">
+              <span className="factory-ask__draft-label">{linear.kind === 'sub_issues' ? t('asks.linear.subIssuesBanner') : linearHeading}</span>
+              <PlanLineWait openedAt={ask.opened_at} />
+            </div> : <p className="factory-ask__line">{asker}</p>}
+          </TaggedLine> : (draftPr || linear) ? (linear || status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
             : <TaggedLine kind={tag}><button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => {
               if (planLive && !folded) focusPlanCard.current = true;
               setFolded(!folded);
@@ -1929,11 +1938,16 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
           {headings.next && <div className="factory-ask__next-head">
             <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>{suggester}
           </div>}
-          {headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
+          {chatDraft && status !== 'open' && <p className="factory-ask__quiet">{t('asks.states.' + status)}</p>}
+          {chatDraft && !linear && <ScrollBox label={label} text={ask.summary} id={radioGroupId + '-summary'}
+            className="factory-ask__summary factory-ask-details__text" frameClassName="factory-ask__summary-frame">
+            <AskText text={ask.summary} headingShift={2} />
+          </ScrollBox>}
+          {!chatDraft && headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
           {/* The text of a hand-off's summary or a question of more than
               one line, under the one line that names it. A folded card keeps
               the line. */}
-          {textUnder && !folded && <SummaryBox label={t(headings.handoffText ? 'asks.details.handoff' : 'asks.kinds.question')}
+          {!chatDraft && textUnder && !folded && <SummaryBox label={t(headings.handoffText ? 'asks.details.handoff' : 'asks.kinds.question')}
             text={textUnder} questionId={radioGroupId + '-summary'} onDetails={() => setDetailsOpen(true)} />}
           {folded && estimate && <p className="factory-ask__estimate">{estimate}</p>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>{restContent}</div>}
