@@ -10,6 +10,11 @@
       "verify": "正在检查一切是否正常",
       "server": "正在启动 Cowork"
     },
+    "stepState": {
+      "done": "完成",
+      "current": "正在安装…",
+      "failed": "失败"
+    },
     "failedAt": "失败步骤：",
     "tryAgain": "重试",
     "cancel": "取消",

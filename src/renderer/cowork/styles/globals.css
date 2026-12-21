@@ -2666,20 +2666,23 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
 @media (prefers-reduced-motion: reduce) {
   .takeover__bar[data-indeterminate] > span { width: 100%; opacity: 0.5; animation: none; }
 }
-/* The install log behind "Show details" on the setup screen. Selectable, so an
-   error can be copied out. */
-.takeover__details { width: 100%; text-align: start; font-size: 12px; color: var(--ink-3); }
-.takeover__details > summary { cursor: pointer; width: max-content; margin-inline: auto; -webkit-app-region: no-drag; }
+/* "Show details" at the foot of the setup steps panel: a full-width row, and
+   the install log under it at the panel's width. Selectable, so an error can
+   be copied out. */
+.takeover__steps:empty { display: none; }
+.takeover__details { border-top: 1px solid var(--card-border); font-size: 12px; color: var(--ink-3); }
+.takeover__details > summary { display: flex; align-items: center; gap: 8px; padding: 10px 16px; list-style: none; cursor: pointer; -webkit-app-region: no-drag; }
+.takeover__details > summary::-webkit-details-marker { display: none; }
+.takeover__details > summary:hover { color: var(--ink); }
+.takeover__details > summary > svg { transition: transform var(--dur-glow) var(--ease-out); }
+.takeover__details[open] > summary > svg { transform: rotate(90deg); }
 .takeover__details > pre {
-  max-height: 160px; overflow: auto; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 8px;
+  max-height: 160px; overflow: auto; margin: 0; padding: 10px 16px; border-top: 1px solid var(--card-border);
   background: var(--surface-2); font-family: var(--font-mono); font-size: 11px; line-height: 1.6; white-space: pre-wrap; user-select: text;
 }
 
-/* The launch screen (WelcomeLoading): the product name sits quieter than a
-   takeover title. It fades in after its delay and out before App routes on;
-   the timings are in lib/bootWelcome.ts. */
-.launch .takeover__title { font-size: 20px; font-weight: 500; letter-spacing: -0.01em; }
-.launch .takeover__bar { width: 240px; }
+/* The launch screen (WelcomeLoading) fades in after its delay and out before
+   App routes on; the timings are in lib/bootWelcome.ts. */
 .launch[data-state="entering"] { animation: launch-fade 200ms var(--ease-out) backwards; }
 .launch[data-state="leaving"] { animation: launch-fade 200ms var(--ease-out) reverse forwards; }
 @keyframes launch-fade { from { opacity: 0; } }

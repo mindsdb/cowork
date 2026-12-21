@@ -10,6 +10,11 @@
       "verify": "動作を確認中",
       "server": "Cowork を起動中"
     },
+    "stepState": {
+      "done": "完了",
+      "current": "インストール中…",
+      "failed": "失敗"
+    },
     "failedAt": "失敗したステップ：",
     "tryAgain": "再試行",
     "cancel": "キャンセル",

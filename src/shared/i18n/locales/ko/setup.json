@@ -10,6 +10,11 @@
       "verify": "모두 작동하는지 확인 중",
       "server": "Cowork 시작 중"
     },
+    "stepState": {
+      "done": "완료",
+      "current": "설치하는 중…",
+      "failed": "실패"
+    },
     "failedAt": "실패한 단계:",
     "tryAgain": "다시 시도",
     "cancel": "취소",

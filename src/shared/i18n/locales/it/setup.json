@@ -10,6 +10,11 @@
       "verify": "Verifica del funzionamento",
       "server": "Avvio di Cowork"
     },
+    "stepState": {
+      "done": "Fatto",
+      "current": "Installazione…",
+      "failed": "Non riuscito"
+    },
     "failedAt": "Errore in:",
     "tryAgain": "Riprova",
     "cancel": "Annulla",

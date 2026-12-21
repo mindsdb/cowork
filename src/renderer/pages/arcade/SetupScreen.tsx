@@ -1,11 +1,14 @@
-// First-install setup: the installer's named steps (src/main/installer.ts) on a
-// <Takeover>, with an overall bar, the raw log behind "Show details", and
+// First-install setup: the installer's named steps (src/main/installer.ts) in
+// a <Takeover> steps panel, with the overall bar on its top edge, each step's
+// status at the right, the raw log behind "Show details" at its foot, and
 // Cancel / Try again. Host wiring is startInstall plus the progress, log, done,
 // error and cancelled events.
 
 import { useState, useEffect, useRef } from 'react';
 import { host } from '../../platform/host';
+import { ChevronRight } from 'lucide-react';
 import Takeover, { type TakeoverStepState } from '../../cowork/components/ui/Takeover';
+import { Icon } from '../../cowork/components/ui/Icon';
 import { productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import i18n, { useTranslation } from '../../lib/i18n';
@@ -99,13 +102,20 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
       width="diagnostics"
       title={t('install.title', { product: productName(STOCK_PRODUCT_NAME) })}
       status={{ installing: t('install.estimate'), done: t('install.launching'), error: null }[phase]}
-      progress={steps.length
-        ? {
-          kind: 'steps',
-          value: phase === 'done' ? 100 : (doneCount / steps.length) * 100,
-          steps: steps.map((step) => ({ label: stepLabel(step), state: STEP_STATE[step.status] })),
-        }
-        : { kind: 'indeterminate' }}
+      progress={{
+        kind: 'steps',
+        value: phase === 'done' ? 100 : steps.length ? (doneCount / steps.length) * 100 : 0,
+        steps: steps.map((step) => {
+          const state = STEP_STATE[step.status];
+          return { label: stepLabel(step), state, note: state !== 'todo' && t(`install.stepState.${state}`) };
+        }),
+        details: logs && (
+          <details className="takeover__details" open={showLog} onToggle={(e) => setShowLog(e.currentTarget.open)}>
+            <summary><Icon of={ChevronRight} size={14} />{showLog ? t('install.hideDetails') : t('install.showDetails')}</summary>
+            <pre ref={logRef}>{logs}</pre>
+          </details>
+        ),
+      }}
       error={phase === 'error' && <>{failedStep && `${t('install.failedAt')} ${stepLabel(failedStep)}. `}{errorMsg}</>}
       actions={{
         primary: phase === 'error' ? { label: t('install.tryAgain'), onClick: handleRetry } : undefined,
@@ -113,13 +123,6 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
           ? { label: isCancelling ? t('install.cancelling') : t('install.cancel'), onClick: handleCancel, disabled: isCancelling }
           : undefined,
       }}
-    >
-      {logs && (
-        <details className="takeover__details" open={showLog} onToggle={(e) => setShowLog(e.currentTarget.open)}>
-          <summary>{showLog ? t('install.hideDetails') : t('install.showDetails')}</summary>
-          <pre ref={logRef}>{logs}</pre>
-        </details>
-      )}
-    </Takeover>
+    />
   );
 }

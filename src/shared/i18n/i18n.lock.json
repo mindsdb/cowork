@@ -201653,6 +201653,108 @@
       "text": "47343ef0ed19"
     }
   },
+  "setup:install.stepState.current": {
+    "de": {
+      "from": "530bcc355f0a",
+      "text": "39cd26da2ffd"
+    },
+    "es": {
+      "from": "530bcc355f0a",
+      "text": "eff4000bcf5b"
+    },
+    "fr": {
+      "from": "530bcc355f0a",
+      "text": "79fecacd6d0d"
+    },
+    "it": {
+      "from": "530bcc355f0a",
+      "text": "63bb0744e654"
+    },
+    "ja": {
+      "from": "530bcc355f0a",
+      "text": "c38f2d5b7f92"
+    },
+    "ko": {
+      "from": "530bcc355f0a",
+      "text": "eb099e69c001"
+    },
+    "pt-BR": {
+      "from": "530bcc355f0a",
+      "text": "eff4000bcf5b"
+    },
+    "zh-CN": {
+      "from": "530bcc355f0a",
+      "text": "fc08f57a54c0"
+    }
+  },
+  "setup:install.stepState.done": {
+    "de": {
+      "from": "11a6767d5674",
+      "text": "25d52d7e8665"
+    },
+    "es": {
+      "from": "11a6767d5674",
+      "text": "b5fa51d564a9"
+    },
+    "fr": {
+      "from": "11a6767d5674",
+      "text": "f28acc85bfcb"
+    },
+    "it": {
+      "from": "11a6767d5674",
+      "text": "05981f391fe5"
+    },
+    "ja": {
+      "from": "11a6767d5674",
+      "text": "103163945403"
+    },
+    "ko": {
+      "from": "11a6767d5674",
+      "text": "727333ab0740"
+    },
+    "pt-BR": {
+      "from": "11a6767d5674",
+      "text": "2801cb53f1fa"
+    },
+    "zh-CN": {
+      "from": "11a6767d5674",
+      "text": "c0b3fbff51cc"
+    }
+  },
+  "setup:install.stepState.failed": {
+    "de": {
+      "from": "031a8f0f659d",
+      "text": "1c47a9734b27"
+    },
+    "es": {
+      "from": "031a8f0f659d",
+      "text": "54a0e8c17ebb"
+    },
+    "fr": {
+      "from": "031a8f0f659d",
+      "text": "fdf3f6d53c9e"
+    },
+    "it": {
+      "from": "031a8f0f659d",
+      "text": "d30d22166757"
+    },
+    "ja": {
+      "from": "031a8f0f659d",
+      "text": "37d266e0ab12"
+    },
+    "ko": {
+      "from": "031a8f0f659d",
+      "text": "2743911f83e1"
+    },
+    "pt-BR": {
+      "from": "031a8f0f659d",
+      "text": "253acf999f5d"
+    },
+    "zh-CN": {
+      "from": "031a8f0f659d",
+      "text": "28384d7afd2e"
+    }
+  },
   "setup:install.steps.coworkServer": {
     "de": {
       "from": "9a117a32fd9d",
