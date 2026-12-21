@@ -260,6 +260,18 @@ Where the person's attention is while they speak, for the voice call (never over
 - `pointer`, `space` (CGSGetActiveSpace's id), `clipboard_count` (NSPasteboard's change count: never the contents), `ms`.
 - A PC's helper answers `bad_command`, and main uses `windows` instead (front app, pointer).
 
+### Helper requests `window` and `menu` (contract v1.10, a Mac only; ENG-5836)
+A window's own steps and a menu item, for the voice call (never over HTTP). On the act queue: never in the middle of an act. Cowork's own windows are refused (`own_window`): the desktop moves its widget windows itself.
+```
+→ {"id": 8, "method": "window", "params": {"op": "tile", "id": 102, "title": "build — zsh", "side": "left"}}
+← {"id": 8, "ok": true, "result": {"ok": true, "op": "tile", "frame": {"x": 0, "y": 25, "width": 756, "height": 920}}}
+→ {"id": 9, "method": "menu", "params": {"path": ["Format", "Font", "Bold"]}}
+← {"id": 9, "ok": true, "result": {"ok": true, "path": ["Format", "Font", "Bold"]}}
+```
+- `window` `op`: `move` (`x`, `y`), `resize` (`width`, `height`), `frame` (all four), `tile` (`side`: `left`, `right`, `top`, `bottom`, `top_left`, `top_right`, `bottom_left`, `bottom_right`), `maximize` (the display's usable area), `minimize`, `restore` (unminimized, raised, its app activated), `close` (the window's close button: an app with unsaved work asks), `raise`. `id` is the window number (`everywhere`'s); `title` is the fallback. Global Quartz points. A size is kept between 120 points and the display's usable area.
+- `menu` `path`: up to 6 titles, matched without case or a trailing ellipsis, in the front app's menu bar; the last one is pressed.
+- Errors (`ok: false`): `bad_command`, `no_such_window`, `own_window`, `not_settable`, `no_menu`, `element_missing`, `element_disabled`. A PC's helper answers `bad_command` (unknown method) for both, and main says it can't do that yet.
+
 ### Stop and pause, detected by the helper
 
 The helper runs a listen-only event tap at session level.

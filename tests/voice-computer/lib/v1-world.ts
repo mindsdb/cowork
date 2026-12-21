@@ -105,6 +105,20 @@ export function v1World(start: WorldState, extra: Partial<NavDeps> & { focus_his
       return { ok: true, from, from_space: fromSpace, to: world.current, to_space: world.desktops.find((d) => d.number === world.current)?.id, via: 'keys', ms: 1 };
     },
     attention: async () => ({ ok: true }),
+    // Contract v1.10: window steps and menu paths, on the fixture world (Format > Font > Bold exists).
+    windowStep: async (input: { op: string; id: number }) => {
+      calls.push({ method: 'window', input });
+      const w = world.everywhere.find((x) => x.id === input.id);
+      if (!w) return { ok: false, error: 'no_such_window' };
+      if (input.op === 'minimize') w.minimized = true;
+      if (input.op === 'restore') { w.minimized = false; raise(w.id); }
+      if (input.op === 'close') world.everywhere = world.everywhere.filter((x) => x.id !== w.id);
+      return { ok: true, op: input.op };
+    },
+    menu: async (input: { path: string[] }) => {
+      calls.push({ method: 'menu', input });
+      return input.path.join('>').toLowerCase() === 'format>font>bold' ? { ok: true, path: input.path } : { ok: false, error: 'element_missing' };
+    },
     geometry: { lookup: () => null },
   };
   const focus = createFocusHistory();

@@ -34,6 +34,8 @@ describe('actionFits', () => {
     expect(actionFits(press, p, world({ front: { ...p.front!, window_title: 'News' } }))).toMatch(/something else/);
     expect(actionFits(press, p, world({ windows: [{ ...p.windows[0], id: 50 }] }))).toMatch(/closed/);
     expect(actionFits(act('key.press', { target: { app: 'TextEdit' } }), p, p)).toMatch(/not TextEdit/);
+    // Main's kinds bring their app up themselves.
+    expect(actionFits(act('window.move', { target: { app: 'TextEdit' } }), p, p)).toBeNull();
   });
   it("between its own commands, only the person's changes count", () => {
     const p = world();

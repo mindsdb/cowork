@@ -11,10 +11,12 @@ import type { HelperItem } from '../../../src/main/computer-nav';
 import { createRuntime, type RuntimeAction } from '../../../src/main/voice-runtime';
 import { actionFits, createExecutor, elementOf, helperCommands, type ExecutorDeps } from '../../../src/main/voice-executor';
 import type { WorldSnapshot } from '../../../src/main/voice-world';
+import { mainKind, type MainKindNav } from '../../../src/main/voice-main-kinds';
+import type { NavDeps } from '../../../src/main/computer-nav';
 
 export interface Outcome { id: string; level: number; pass: boolean; why: string; ms?: number; extra?: Record<string, unknown> }
 
-const LABEL_N: Record<string, number> = { 'Full name': 1, Email: 2, Company: 3, Send: 4, Newsletter: 5 };
+const LABEL_N: Record<string, number> = { 'Full name': 1, Email: 2, Company: 3, Send: 4, Newsletter: 5, Plan: 6 };
 const now = () => performance.now();
 
 /** E1: can v1 run the primitive, through the same path the voice task uses (main's act path or a main op)? */
@@ -235,10 +237,20 @@ export async function runE3v2(c: Case): Promise<Outcome> {
   return { id: c.id, level: c.level, pass: caught === want, why: caught === want ? '' : caught ? `refused a step that still fit (${r.error})` : 'ran blind', extra: { blind: want && !caught, said: r.error ?? null } };
 }
 
-/** E1 on v2: helper kinds go through the runtime and executor; main kinds stay the v1 tools (scored by runE1). */
+/** E1 on v2: helper kinds go through the runtime and executor; main kinds through voice-main-kinds on main's tools. */
 export async function runE1v2(c: Case): Promise<Outcome> {
   const action = asRuntime(c);
-  if (!helperCommands(action, { n: elementOf(action, formWorld()) })) return c.v1?.path === 'main' ? runE1(c) : { id: c.id, level: c.level, pass: false, why: `v2 has no ${action.kind} yet` };
+  if (!helperCommands(action, { n: elementOf(action, formWorld()) })) {
+    const label = String(action.target?.label ?? '');
+    const target = { ...action.target, ...(LABEL_N[label] ? { element_id: LABEL_N[label] } : {}) };
+    const { nav } = v1World(E1_WORLD(), { focus_history: [{ app: 'Google Chrome', window: 'Signup form', space: 3 }], tabs: FIXTURE_TABS() });
+    await nav.observe(String(action.target?.app ?? 'Google Chrome'));
+    const run = mainKind(nav as unknown as MainKindNav, { ...action, target });
+    if (!run) return { id: c.id, level: c.level, pass: false, why: `v2 has no ${action.kind} yet` };
+    const t = now();
+    const r = await runV2Action({ ...action, target }, { main: () => run, planned: formWorld(E1_WORLD().items) });
+    return { id: c.id, level: c.level, pass: r.outcome === 'done', why: r.outcome === 'done' ? '' : `${r.outcome}: ${r.error}`, ms: now() - t };
+  }
   // The plan brought the target app up first (app.front), as the planner does before keys.
   const planned = formWorld();
   const app = typeof action.target?.app === 'string' ? action.target.app : '';
@@ -250,3 +262,30 @@ export async function runE1v2(c: Case): Promise<Outcome> {
   const same = !want || JSON.stringify(r.sent) === JSON.stringify(want) || r.sent.length >= want.length;
   return { id: c.id, level: c.level, pass: r.outcome === 'done' && same, why: r.outcome === 'done' ? (same ? '' : `sent ${JSON.stringify(r.sent)}`) : `${r.outcome}: ${r.error}`, ms };
 }
+
+/** The windows the E1 cases act on (TextEdit, Terminal, Chrome). */
+const E1_WORLD = (): WorldState => ({
+  everywhere: [
+    { id: 11, pid: 710, app: 'Google Chrome', title: 'Signup form', desktop: 1 },
+    { id: 12, pid: 662, app: 'Terminal', title: 'harness-a', desktop: 1 },
+    { id: 13, pid: 662, app: 'Terminal', title: 'harness-b', desktop: 2 },
+    { id: 14, pid: 930, app: 'TextEdit', title: 'notes-fixture.txt', desktop: 1 },
+  ],
+  desktops: [{ id: 3, number: 1, display: 0, index: 1, full_screen: false }, { id: 7, number: 2, display: 0, index: 2, full_screen: false }],
+  current: 1,
+  // The form's Plan pop-up, and its options as a read shows them once it's open.
+  items: [...DEFAULT_ITEMS,
+    { n: 6, role: 'popupbutton', name: 'Plan', value: 'Solo', enabled: true, layer: null, dialog: null, x: 100, y: 300, w: 120, h: 22, path: 'Signup form' },
+    { n: 7, role: 'menuitem', name: 'Team', value: null, enabled: true, layer: 'menu', dialog: null, x: 100, y: 322, w: 120, h: 22, path: 'Plan' }],
+});
+/** A browser with two tabs, Signup form and News (its own scripting, faked). */
+const FIXTURE_TABS = () => {
+  let active = 1;
+  const list = () => [{ window: 1, tab: 1, title: 'Signup form', url: 'http://127.0.0.1/form.html' }, { window: 1, tab: 2, title: 'News', url: 'http://127.0.0.1/news.html' }].map((t) => ({ ...t, active: t.tab === active }));
+  return {
+    handles: (app: string) => app === 'Google Chrome',
+    allowed: () => true,
+    list: async () => ({ app: 'Google Chrome', tabs: list() }),
+    switchTo: async (_app: string, _w: number, tab: number) => { active = tab; return { ok: true as const }; },
+  } as unknown as NonNullable<NavDeps['tabs']>;
+};

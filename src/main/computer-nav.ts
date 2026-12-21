@@ -1189,6 +1189,72 @@ export function createComputerNav(deps: NavDeps) {
     return { went: true, app: found.app.name, window: target.title, desktop: desktopLabel(there, seen.raw), from: went.from, from_space: went.from_space, to: went.to, ms: went.ms, via: went.via };
   }
 
+  /* ENG-5836 (contract v1.10): a window of an app moved, sized, tiled, minimized, restored, closed or
+     raised; the window the words name (pickWindow), else the app's front one. {ok, app, window, op} or {error}. */
+  async function windowStep(name: string, words: string, step: { op: string; x?: number; y?: number; width?: number; height?: number; side?: string }): Promise<Record<string, unknown>> {
+    if (!deps.supported()) return notHere;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    const found = await resolve(name);
+    if ('error' in found) return found;
+    if (!('app' in found)) return { error: `${name} has no window open.` };
+    const seen = await layoutOf(computer);
+    const windows = (seen?.raw.everywhere ?? []).filter((w) => namesSameApp(found.app.name, w.app, found.app.bundle));
+    const target = pickWindow(windows, { words, current: seen?.raw.desktops?.current ?? null });
+    if (!target) return { error: `${found.app.name} has no window open.` };
+    const answer = await computer.ops.windowStep({ ...step, id: target.id, title: target.title }).catch((e: unknown) => ({ ok: false, error: e instanceof ComputerError ? e.code : 'failed' }));
+    traceMain('window_step', { app: found.app.name, window_id: target.id, op: step.op, ok: answer.ok === true, error: answer.error ?? null });
+    if (answer.ok === true) return { ok: true, app: found.app.name, window: target.title, op: step.op };
+    if (answer.error === 'bad_command' && !('op' in answer)) return { error: 'This version of the helper cannot do that yet.' };
+    if (answer.error === 'not_settable') return { error: `${found.app.name} doesn't let its window be changed that way.` };
+    return { error: `I couldn't change ${found.app.name}'s window.` };
+  }
+
+  /* ENG-5836 (contract v1.10): a menu item of the app (brought to the front first) pressed by its path. */
+  async function menuPath(name: string, path: string[]): Promise<Record<string, unknown>> {
+    if (!deps.supported()) return notHere;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    const clean = path.map((p) => String(p).trim().slice(0, 80)).filter(Boolean).slice(0, 6);
+    if (!clean.length) return { error: 'Which menu item?' };
+    // Its menu bar is the front app's: that app in front first.
+    if (name) { const went = await bringToFront(name); if ('error' in went) return went; }
+    const answer = await computer.ops.menu({ path: clean }).catch((e: unknown) => ({ ok: false, error: e instanceof ComputerError ? e.code : 'failed' }));
+    traceMain('menu_path', { levels: clean.length, ok: answer.ok === true, error: answer.error ?? null });
+    if (answer.ok === true) return { ok: true, path: clean };
+    if (answer.error === 'element_missing') return { error: `There's no ${clean.join(' > ')} menu item.` };
+    if (answer.error === 'element_disabled') return { error: `${clean.at(-1)} is greyed out right now.` };
+    return { error: "I couldn't use that menu." };
+  }
+
+  /* ENG-5836: a browser tab by its title words, shown. */
+  async function tabTo(app: string, title: string): Promise<Record<string, unknown>> {
+    if (!deps.tabs?.handles(app) || !deps.tabs.allowed(app)) return { error: `I can't switch ${app}'s tabs.` };
+    const listed = await deps.tabs.list(app).catch(() => null);
+    const all = listed && 'tabs' in listed ? listed.tabs : [];
+    const want = title.trim().toLowerCase();
+    const found = all.find((t) => t.title.toLowerCase() === want) ?? all.find((t) => want && t.title.toLowerCase().includes(want));
+    if (!found) return { error: `There's no ${title} tab in ${app}.` };
+    if (found.active) return { ok: true, tab: found.title };
+    const switched = await deps.tabs.switchTo(app, found.window, found.tab).catch(() => null);
+    return switched && 'ok' in switched ? { ok: true, tab: found.title } : { error: `I couldn't switch to the ${found.title} tab.` };
+  }
+
+  /* ENG-5836: an option of a pop-up button or menu (`n` in the table last read): opened, read again, the
+     option pressed by its name. Each press goes through actBody, so its checks and confirms hold. */
+  async function selectOption(n: number, option: string): Promise<Record<string, unknown>> {
+    if (!last || last.source !== 'app') return { error: 'The window changed before I could act.' };
+    const app = last.app;
+    const opened = await actBody({ table_id: last.table_id, commands: [{ op: 'el_press', n }] });
+    if ('error' in opened || 'ask' in opened) return opened;
+    await observe(app, false, true, true);
+    const now = last as ({ source: 'app'; table_id: string; items: Map<number, HelperItem> }) | null;
+    const want = option.trim().toLowerCase();
+    const item = now ? [...now.items.values()].find((i) => /menuitem|option|cell|row/i.test(i.role) && String(i.name ?? '').trim().toLowerCase() === want) : null;
+    if (!now || !item) return { error: `There's no ${option} option.` };
+    return actBody({ table_id: now.table_id, commands: [{ op: 'el_press', n: item.n }] });
+  }
+
   /* The app in front, by name, and whether it is this one: for a task that
      follows the person to the app they brought up. No permission asked. */
   async function front(): Promise<{ app: string; own: boolean } | { error: string }> {
@@ -1340,8 +1406,10 @@ export function createComputerNav(deps: NavDeps) {
   }
 
   const stopActions = (): { ok: true } => { deps.v2?.kill('stop'); return { ok: true }; };
-  return { stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
+
+const WINDOW_STEP_OPS = new Set(['move', 'resize', 'frame', 'tile', 'maximize', 'minimize', 'restore', 'close', 'raise']);
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
 export function registerComputerNav(
@@ -1413,6 +1481,20 @@ export function registerComputerNav(
       const which = given.op === 'read' || given.op === 'write' || given.op === 'copy' || given.op === 'paste' ? given.op : null;
       if (!which) return { error: "That step wasn't one I can take." };
       return nav.clipboard({ op: which, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.n === 'number' && Number.isInteger(given.n) ? { n: given.n } : {}) });
+    }
+    // ENG-5836 (contract v1.10): a window's own steps, a menu path, a tab by title, a pop-up's option.
+    if (op === 'window_step') {
+      const which = typeof given.op === 'string' && WINDOW_STEP_OPS.has(given.op) ? given.op : null;
+      if (!which) return { error: "That step wasn't one I can take." };
+      const n = (k: string) => (typeof given[k] === 'number' && Number.isFinite(given[k]) && Math.abs(given[k] as number) < 100_000 ? { [k]: given[k] as number } : {});
+      return nav.windowStep(typeof given.name === 'string' ? given.name.slice(0, 120) : '', typeof given.words === 'string' ? given.words.slice(0, 500) : '',
+        { op: which, ...n('x'), ...n('y'), ...n('width'), ...n('height'), ...(typeof given.side === 'string' ? { side: given.side.slice(0, 20) } : {}) });
+    }
+    if (op === 'menu_path') return nav.menuPath(typeof given.name === 'string' ? given.name.slice(0, 120) : '', Array.isArray(given.path) ? given.path.filter((p): p is string => typeof p === 'string') : []);
+    if (op === 'tab_to') return nav.tabTo(typeof given.app === 'string' ? given.app.slice(0, 120) : '', typeof given.title === 'string' ? given.title.slice(0, 200) : '');
+    if (op === 'select_option') {
+      if (typeof given.n !== 'number' || !Number.isInteger(given.n)) return { error: "That step wasn't one I can take." };
+      return nav.selectOption(given.n, typeof given.option === 'string' ? given.option.slice(0, 200) : '');
     }
     // The person's stop: v2 kills what runs within a tick; v1 runs nothing between steps.
     if (op === 'stop_actions') return nav.stopActions();

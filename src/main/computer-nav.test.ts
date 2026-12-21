@@ -443,6 +443,24 @@ describe('registerComputerNav', () => {
     return { call: (frame: unknown, ...args: unknown[]) => handler!({ senderFrame: frame }, ...args), mainFrame, nav };
   }
 
+  it('passes the v1.10 steps through checked, and refuses a bad one', async () => {
+    const { call, mainFrame, nav } = setup();
+    Object.assign(nav, { windowStep: vi.fn(async () => ({ ok: true })), menuPath: vi.fn(async () => ({ ok: true })), tabTo: vi.fn(async () => ({ ok: true })), selectOption: vi.fn(async () => ({ ok: true })), stopActions: vi.fn(() => ({ ok: true })) });
+    const n = nav as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    await call(mainFrame, 'window_step', { name: 'TextEdit', op: 'move', x: 10, y: 'no', width: 1e9 });
+    expect(n.windowStep).toHaveBeenCalledWith('TextEdit', '', { op: 'move', x: 10 });
+    expect(await call(mainFrame, 'window_step', { op: 'explode' })).toEqual({ error: "That step wasn't one I can take." });
+    await call(mainFrame, 'menu_path', { name: 'TextEdit', path: ['Format', 3, 'Bold'] });
+    expect(n.menuPath).toHaveBeenCalledWith('TextEdit', ['Format', 'Bold']);
+    await call(mainFrame, 'tab_to', { app: 'Google Chrome', title: 'News' });
+    expect(n.tabTo).toHaveBeenCalledWith('Google Chrome', 'News');
+    expect(await call(mainFrame, 'select_option', { n: 'x' })).toEqual({ error: "That step wasn't one I can take." });
+    await call(mainFrame, 'select_option', { n: 6, option: 'Team' });
+    expect(n.selectOption).toHaveBeenCalledWith(6, 'Team');
+    await call(mainFrame, 'stop_actions', {});
+    expect(n.stopActions).toHaveBeenCalled();
+  });
+
   it('hands a dev text row to the text log', async () => {
     const { call, mainFrame, nav } = setup();
     await call(mainFrame, 'voice_text', { row: { event: 'heard', text: 'hi' } });
@@ -1042,6 +1060,44 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     ops.observe.mockImplementation(async (body: Record<string, unknown>) => ({ frame: { seq: 1 }, elements: { table_id: 't', app: body.target_app, items: [], text: { lines: [{ text: 'one' }, { text: 'two' }, { text: '' }, { text: 'three' }, { text: 'four' }] } } }) as never);
     return { nav: createComputerNav(deps), focus, ...d, ops };
   }
+
+  // ENG-5836, contract v1.10.
+  it("changes the window the words name, by its number, and says when the helper can't", async () => {
+    const { nav, ops } = setup();
+    const windowStep = vi.fn(async (input: { op: string }) => ({ ok: true, op: input.op }));
+    Object.assign(ops, { windowStep });
+    expect(await nav.windowStep('Terminal', 'the build terminal', { op: 'tile', side: 'left' })).toEqual({ ok: true, app: 'Terminal', window: 'build — zsh', op: 'tile' });
+    expect(windowStep).toHaveBeenCalledWith({ op: 'tile', side: 'left', id: 102, title: 'build — zsh' });
+    windowStep.mockRejectedValueOnce(new ComputerError('bad_command', 'unknown method window'));
+    expect(await nav.windowStep('Terminal', '', { op: 'move', x: 1, y: 2 })).toEqual({ error: 'This version of the helper cannot do that yet.' });
+    windowStep.mockResolvedValueOnce({ ok: false, error: 'not_settable' } as never);
+    expect(await nav.windowStep('Terminal', '', { op: 'resize' })).toMatchObject({ error: expect.stringContaining("doesn't let") });
+    expect(await nav.windowStep('Nope App', '', { op: 'move' })).toHaveProperty('error');
+  });
+
+  it('presses a menu item by its path, in the app brought to the front', async () => {
+    const { nav, ops } = setup();
+    const menu = vi.fn(async (input: { path: string[] }) => (input.path[0] === 'Format' ? { ok: true, path: input.path } : { ok: false, error: 'element_missing' }));
+    Object.assign(ops, { menu });
+    expect(await nav.menuPath('Terminal', ['Format', ' Font ', 'Bold'])).toEqual({ ok: true, path: ['Format', 'Font', 'Bold'] });
+    expect(await nav.menuPath('', ['View', 'Nope'])).toEqual({ error: "There's no View > Nope menu item." });
+    menu.mockResolvedValueOnce({ ok: false, error: 'element_disabled' } as never);
+    expect(await nav.menuPath('', ['Edit', 'Undo'])).toEqual({ error: 'Undo is greyed out right now.' });
+    expect(await nav.menuPath('', [' '])).toEqual({ error: 'Which menu item?' });
+  });
+
+  it('shows a browser tab by its title', async () => {
+    let active = 1;
+    const tabs = {
+      handles: () => true, allowed: () => true,
+      list: vi.fn(async () => ({ app: 'Google Chrome', tabs: [1, 2].map((tab) => ({ window: 1, tab, title: tab === 1 ? 'Signup form' : 'News today', url: '', active: tab === active })) })),
+      switchTo: vi.fn(async (_a: string, _w: number, tab: number) => { active = tab; return { ok: true as const }; }),
+    };
+    const { nav } = setup(1, { tabs: tabs as never });
+    expect(await nav.tabTo('Google Chrome', 'news')).toEqual({ ok: true, tab: 'News today' });
+    expect(await nav.tabTo('Google Chrome', 'News today')).toEqual({ ok: true, tab: 'News today' });
+    expect(await nav.tabTo('Google Chrome', 'mail')).toEqual({ error: "There's no mail tab in Google Chrome." });
+  });
 
   it('tells the operator what is on every desktop', async () => {
     const { nav, ops } = setup();

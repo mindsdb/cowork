@@ -36,7 +36,8 @@ export function actionFits(action: RuntimeAction, planned: WorldSnapshot | null,
   if (started) return onScreen && planned.front?.app && now.front?.app && now.front.app !== planned.front.app ? `${now.front.app} came to the front` : null;
   // Keys go to the front app: a step for another app waits for the plan to bring it up (app.front first).
   const app = typeof target.app === 'string' ? target.app : '';
-  if (onScreen && app && action.kind !== 'app.open' && action.kind !== 'app.front' && now.front?.app && now.front.app !== app) return `${now.front.app} is in front, not ${app}`;
+  const keysToFront = /^(?:key|pointer|element|helper)\./.test(action.kind) || action.kind === 'app.hide' || action.kind === 'app.quit';
+  if (onScreen && app && keysToFront && now.front?.app && now.front.app !== app) return `${now.front.app} is in front, not ${app}`;
   const n = elementOf(action, planned);
   const windowId = num(target.window_id) ?? (n !== null ? planned.elements?.window_id ?? planned.front?.window_id ?? null : null);
   if (windowId !== null) {
@@ -125,9 +126,9 @@ export function helperCommands(action: RuntimeAction, { n = num(action.target?.e
     // A step already in the helper's words (v1's /act body, run by v2): each command checked as the helper checks it.
     case 'helper.commands': return Array.isArray(a.commands) && a.commands.length && a.commands.every((c) => c && typeof c === 'object' && typeof (c as Cmd).op === 'string') ? (a.commands as Cmd[]) : null;
     case 'menu.dismiss': return [{ op: 'press', keys: ['escape'] }];
-    // The app's own keys on a Mac (Windows has no one key for these): the front app or window.
+    // The app's own keys on a Mac (Windows has no one key for these): the front app. (A window's own steps,
+    // minimize included, go to main by the window's number: voice-main-kinds.ts.)
     // Quitting asks first: the plan marks it confirm (the catalog's ask_before).
-    case 'window.minimize': return win ? null : [{ op: 'press', keys: ['cmd', 'm'] }];
     case 'app.hide': return win ? null : [{ op: 'press', keys: ['cmd', 'h'] }];
     case 'app.quit': return win ? null : [{ op: 'press', keys: ['cmd', 'q'] }];
     case 'system.wait': return [{ op: 'wait', ms: Math.round(Math.min(10_000, num(a.ms) ?? 500)) }];
