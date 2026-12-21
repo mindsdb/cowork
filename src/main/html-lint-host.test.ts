@@ -95,7 +95,7 @@ describe('runHtmlLint: which runner runs', () => {
 
     runHtmlLint({ packaged: true });
 
-    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith(page, { httpOnly: false, scope: undefined });
+    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith(page, { httpOnly: false, scope: undefined, staticPage: false });
     expect(loadsOfEnvRunner()).toBe(0);
     expect(appMock.exit).not.toHaveBeenCalled();
     /* The profile still moves before the runner opens a window. */
@@ -118,7 +118,7 @@ describe('runHtmlLint: which runner runs', () => {
 
     runHtmlLint({ packaged: true });
 
-    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:8123/index.html', { httpOnly: false, scope: undefined });
+    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:8123/index.html', { httpOnly: false, scope: undefined, staticPage: false });
   });
 
   it('passes on the HTTP-only switch and the scope html_lint.py sets', () => {
@@ -129,7 +129,19 @@ describe('runHtmlLint: which runner runs', () => {
     runHtmlLint({ packaged: true });
 
     expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith(
-      'http://127.0.0.1:8123/k3y/reports/page.html', { httpOnly: true, scope: 'http://127.0.0.1:8123/k3y/reports/' },
+      'http://127.0.0.1:8123/k3y/reports/page.html', { httpOnly: true, scope: 'http://127.0.0.1:8123/k3y/reports/', staticPage: false },
+    );
+  });
+
+  it('passes on that html_lint.py serves a static page', () => {
+    vi.stubEnv('ANTON_HTML_LINT_TARGET', 'http://127.0.0.1:8123/k3y/page.html');
+    vi.stubEnv('ANTON_HTML_LINT_HTTP_ONLY', '1');
+    vi.stubEnv('ANTON_HTML_LINT_STATIC', '1');
+
+    runHtmlLint({ packaged: true });
+
+    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith(
+      'http://127.0.0.1:8123/k3y/page.html', { httpOnly: true, scope: undefined, staticPage: true },
     );
   });
 
