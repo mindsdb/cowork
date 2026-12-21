@@ -495,7 +495,26 @@
     "markAllRead": "Alle als gelesen markieren",
     "emptyTitle": "Keine Benachrichtigungen",
     "emptyDescription": "Geplante Ausführungen, die deine Aufmerksamkeit brauchen, erscheinen hier.",
-    "loadFailed": "Benachrichtigungen konnten nicht geladen werden."
+    "loadFailed": "Benachrichtigungen konnten nicht geladen werden.",
+    "sections": {
+      "needs": "Braucht dich",
+      "problems": "Probleme",
+      "finished": "Abgeschlossen"
+    },
+    "phrase": {
+      "waiting": "{count, plural, one {braucht deine Antwort} other {braucht deine Antwort (# Läufe)}}",
+      "failed": "{count, plural, one {ist fehlgeschlagen} other {ist # Mal fehlgeschlagen}}",
+      "stopped": "{count, plural, one {hat am Limit angehalten} other {hat # Mal am Limit angehalten}}",
+      "refused": "{count, plural, one {hat die Aufgabe abgelehnt} other {hat die Aufgabe # Mal abgelehnt}}",
+      "partial": "{count, plural, one {wurde teilweise erledigt} other {wurde # Mal teilweise erledigt}}",
+      "succeeded": "{count, plural, one {hat einen Lauf abgeschlossen} other {hat # Läufe abgeschlossen}}"
+    },
+    "recovered": "Seitdem erfolgreich gelaufen",
+    "action": {
+      "answer": "Antworten",
+      "viewRuns": "Läufe ansehen",
+      "open": "Öffnen"
+    }
   },
   "shortcuts": {
     "showBrowser": "Browser anzeigen"

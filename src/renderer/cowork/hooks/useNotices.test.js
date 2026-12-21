@@ -267,4 +267,21 @@ describe('useNotices', () => {
     expect(result.current.unreadCount).toBe(0);
     expect(result.current.notices.every((n) => n.readAt)).toBe(true);
   });
+
+  it('marks a folded row’s repeats read with the notice it opens', async () => {
+    const api = fakeApi([
+      notice({ id: 'a', createdAt: ago(60 * 60_000) }),
+      notice({ id: 'b', createdAt: ago(61 * 60_000) }),
+      notice({ id: 'c', createdAt: ago(62 * 60_000) }),
+    ]);
+    const onOpen = vi.fn();
+    const { result } = renderHook(() => useNotices({ api, onOpen }));
+    await act(async () => { await result.current.showList(); });
+    const [a, b] = result.current.notices;
+    act(() => result.current.openNotice(a, [a, b]));
+    expect(api.markNoticeRead.mock.calls.map(([id]) => id)).toEqual(['a', 'b']);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(result.current.unreadCount).toBe(1);
+    expect(result.current.notices.map((n) => !!n.readAt)).toEqual([true, true, false]);
+  });
 });

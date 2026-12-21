@@ -186,15 +186,19 @@ export function useNotices({
   }, [poll]);
 
   // Opens a notice, from the list or from its notification or toast, and
-  // marks it read. The list and count change at once; a failed write is
-  // corrected by the next read.
-  const openNotice = useCallback((notice) => {
+  // marks it read, with `related`: the repeats folded into its row. The list
+  // and count change at once; a failed write is corrected by the next read.
+  const openNotice = useCallback((notice, related = []) => {
     if (!notice) return;
-    if (!notice.readAt) {
+    const unread = [notice, ...related].filter((n, i, all) => (
+      !n.readAt && all.findIndex((m) => m.id === n.id) === i
+    ));
+    if (unread.length > 0) {
       const readAt = new Date().toISOString();
-      setNotices((list) => list.map((n) => (n.id === notice.id ? { ...n, readAt } : n)));
-      setUnreadCount((c) => Math.max(0, c - 1));
-      Promise.resolve(refs.current.api.markNoticeRead(notice.id)).catch(() => {});
+      const ids = new Set(unread.map((n) => n.id));
+      setNotices((list) => list.map((n) => (ids.has(n.id) ? { ...n, readAt } : n)));
+      setUnreadCount((c) => Math.max(0, c - unread.length));
+      for (const n of unread) Promise.resolve(refs.current.api.markNoticeRead(n.id)).catch(() => {});
     }
     open(notice);
   }, [open]);

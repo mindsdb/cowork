@@ -495,7 +495,26 @@
     "markAllRead": "全部标为已读",
     "emptyTitle": "没有通知",
     "emptyDescription": "需要你关注的计划运行会显示在这里。",
-    "loadFailed": "无法加载通知。"
+    "loadFailed": "无法加载通知。",
+    "sections": {
+      "needs": "需要你处理",
+      "problems": "问题",
+      "finished": "已完成"
+    },
+    "phrase": {
+      "waiting": "{count, plural, =1 {等待你的回复} other {等待你的回复（# 次）}}",
+      "failed": "{count, plural, =1 {失败} other {失败（# 次）}}",
+      "stopped": "{count, plural, =1 {在上限处停止} other {在上限处停止（# 次）}}",
+      "refused": "{count, plural, =1 {拒绝了任务} other {拒绝了任务（# 次）}}",
+      "partial": "{count, plural, =1 {仅部分完成} other {仅部分完成（# 次）}}",
+      "succeeded": "{count, plural, =1 {完成了运行} other {完成了运行（# 次）}}"
+    },
+    "recovered": "之后运行成功",
+    "action": {
+      "answer": "回复",
+      "viewRuns": "查看运行",
+      "open": "打开"
+    }
   },
   "shortcuts": {
     "showBrowser": "显示浏览器"
