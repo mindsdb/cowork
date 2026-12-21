@@ -1,6 +1,7 @@
 import Ico from './Icons';
 import Menu from './ui/Menu';
 import VoiceWaves from './VoiceWaves';
+import VoiceFeed from './VoiceFeed';
 import { VOICES, setVoicePrefs, useVoicePrefs, voiceLabel } from '../lib/voice/voicePrefs';
 import './voice-call.css';
 import { FADE_MS, fadeStyle, readingMs, useFade } from '../lib/voice/useFade';
@@ -39,7 +40,7 @@ const STATUS = {
   ending: 'voiceCall.ending',
 };
 
-export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = false, activity = null, detail = '', detailRead = false }) {
+export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = false, activity = null, detail = '', detailRead = false, feed = null }) {
   const { phase, notice, working, micOn, meters, closing, lingering } = call;
   const detailMs = detailRead ? FADE_MS.read : readingMs(detail);
   const detailShows = useFade(phase === 'live' ? detail : '', detailMs);
@@ -168,6 +169,8 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
               <div className="voice-call__status">{statusLine}</div>
             )}
             {live && detailShows && <div key={detail} className="voice-call__detail fades-out" style={fadeStyle(detailMs)} aria-live="polite">{detail}</div>}
+            {/* ENG-5836: the call's goals and how each went (v2 on: main's feed). */}
+            {live && feed?.length ? <VoiceFeed cards={feed} agentLabel={agentLabel} /> : null}
             {/* Refused for want of credits (ENG-4923): straight to adding some,
                 or for a member, a line asking an admin to. */}
             {ended && call.needsCredits && offersBilling() && asksAdmin && (

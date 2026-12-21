@@ -229,6 +229,8 @@ import { useSharingOrgName } from './hooks/useOrgSharing';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
 import { floatWorkWidget } from './lib/voice/widgetCards';
+import { useVoiceFeed } from './lib/voice/useVoiceFeed';
+import VoiceFeed from './components/VoiceFeed';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
 import { createComputerTasks, itemLines } from './lib/voice/computerTasks';
@@ -904,6 +906,8 @@ function AppCore() {
   const [callDetail, setCallDetail] = useState('');
   // Whether the detail is what a read found (shown a little longer, then gone: it was said).
   const [callDetailRead, setCallDetailRead] = useState(false);
+  // ENG-5836: the voice feed (main's, v2 on), shown on the call's card and, with no call up, on its own.
+  const voiceFeed = useVoiceFeed();
   const callDetailRef = useRef('');
   callDetailRef.current = callDetail;
   // The agent's name, for the widget's legend and the stuck ladder's lines.
@@ -6391,7 +6395,7 @@ function AppCore() {
   // and the card to show inside it while a call is up.
   // What Anton is doing for the call, on its card (ENG-5766).
   const voiceActivity = voiceCallRunning(voiceCall.phase) ? callActivity({ works: callWorkRef.current.all(), tasks }) : null;
-  const voiceCallCard = voiceCall.phase !== 'idle' && !computerWidgetShown ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} /> : null;
+  const voiceCallCard = voiceCall.phase !== 'idle' && !computerWidgetShown ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={voiceFeed.cards} /> : null;
   const voiceCallCtx = { shortcut: voiceCallShortcut, card: voiceCallCard };
   const offTaskShortcuts = (
     // The browser's button only while the shared browser is on (Settings, beta) and offered.
@@ -8297,7 +8301,7 @@ function AppCore() {
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
-          callCard={dockVoiceCall && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} /> : null}
+          callCard={dockVoiceCall && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={voiceFeed.cards} /> : null}
           onStartChat={(text) => {
             // Popout sidebar (narrow desktop, or Coding Mode) is an overlay
             // drawer. Close it like navigate/onOpenSchedule do, so the new
@@ -8525,7 +8529,7 @@ function AppCore() {
             projectTasks={projectTasksForBrowsers}
             onOpenTaskBrowser={(id, sessionId) => { selectTask(id); setBrowserRequest({ taskId: id, sessionId, at: Date.now() }); }}
             openBrowserSignal={taskBrowserSignal}
-            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} /> : null}
+            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={voiceFeed.cards} /> : null}
             phoneCall={callInTaskOnPhone ? voiceCall : null}
             browserSwitch={browserSwitchShown && currentTask
               ? { on: !currentTask.browserOff, onChange: (on) => handleTaskBrowserSwitch(currentTask.id, on), agentLabel }
@@ -9116,7 +9120,11 @@ function AppCore() {
       />
       )}
 
-      {!dockVoiceCall && !callInTaskOnPhone && voiceCardHere && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} />}
+      {/* ENG-5836: with no call up, what the voice side did lately (and what Anton told the person) stays in sight. */}
+      {voiceCall.phase === 'idle' && voiceFeed.recent.length > 0 && (
+        <div className="voice-call-slot voice-call-slot--feed"><VoiceFeed standalone cards={voiceFeed.recent} agentLabel={agentLabel} /></div>
+      )}
+      {!dockVoiceCall && !callInTaskOnPhone && voiceCardHere && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={voiceFeed.cards} />}
       {/* Narrow, or off Home and Projects: the browser floats over the page. */}
       {offTaskPane && !dockOffTask && offTaskPane}
 

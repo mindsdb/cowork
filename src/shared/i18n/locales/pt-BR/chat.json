@@ -1035,5 +1035,13 @@
     "failed": "Não foi possível enviar a denúncia. Tente novamente.",
     "rateLimited": "Você atingiu o limite diário de denúncias. Tente novamente mais tarde.",
     "retryAt": "Você atingiu o limite diário de denúncias. Tente novamente em {when, date, short} às {when, time, short}."
+  },
+  "voiceFeed": {
+    "title": "Atividade de voz",
+    "working": "Em andamento",
+    "done": "Feito",
+    "failed": "Não funcionou",
+    "asked": "Aguardando você",
+    "fromAnton": "De {agent}"
   }
 }
