@@ -1,0 +1,205 @@
+/*
+ * The v2 executor (ENG-5836 "2. World model and actions"): turns a catalog action into helper commands
+ * the runtime steps, and checks before each one that the world still fits the one it was planned on.
+ *
+ * - `actionFits(action, planned, now)`: null when the step still fits, else why not. It's checked at the
+ *   start (the runtime's precondition) and again before each command reaches the helper. A step aimed at
+ *   an element needs the same element table, the element still there with the same label, and enabled.
+ *   A step aimed at a window needs that window still in front, on the same desktop, showing the same page.
+ * - `helperCommands(action)`: the helper's commands for the kinds it runs (contract v1.9), or null.
+ * - `createExecutor(deps)`: the runtime's executor. Typing goes in chunks (a stop lands between them),
+ *   a drag lets go on stop, a key press runs to its end.
+ */
+import type { ActionRun, RuntimeAction, SafePoints } from './voice-runtime';
+import type { WorldSnapshot } from './voice-world';
+
+/** Characters typed per chunk: a stop lands between chunks. */
+export const TYPE_CHUNK = 24;
+
+type Cmd = Record<string, unknown>;
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** The element a step aims at, in the table it was planned on. */
+function plannedItem(n: number, planned: WorldSnapshot | null): Record<string, unknown> | null {
+  if (!planned?.elements) return null;
+  return planned.elements.items.find((i) => i.n === n) ?? null;
+}
+
+/** Null when the step still fits the world now; else what changed (said back, never acted on). */
+export function actionFits(action: RuntimeAction, planned: WorldSnapshot | null, now: WorldSnapshot): string | null {
+  if (!planned) return null;
+  const target = action.target ?? {};
+  const onScreen = action.lane !== 'bg';
+  if (onScreen && planned.space !== null && now.space !== null && planned.space !== now.space) return 'another desktop is in front';
+  // Keys go to the front app: a step for another app waits for the plan to bring it up (app.front first).
+  const app = typeof target.app === 'string' ? target.app : '';
+  if (onScreen && app && action.kind !== 'app.open' && action.kind !== 'app.front' && now.front?.app && now.front.app !== app) return `${now.front.app} is in front, not ${app}`;
+  const n = elementOf(action, planned);
+  const windowId = num(target.window_id) ?? (n !== null ? planned.elements?.window_id ?? planned.front?.window_id ?? null : null);
+  if (windowId !== null) {
+    if (!now.windows.some((w) => w.id === windowId) && now.windows.length) return 'the window was closed';
+    if (onScreen && now.front?.window_id !== windowId) return now.front?.app && now.front.app !== planned.front?.app ? `${now.front.app} came to the front` : 'another window came to the front';
+    // Same window, another page (a tab switch, a navigation): its elements are not the planned ones.
+    if (onScreen && planned.front?.window_id === windowId && now.front?.window_title !== planned.front?.window_title) return 'the window shows something else now';
+  }
+  if (n !== null) {
+    const tableId = String(target.table_id ?? planned.elements?.table_id ?? '');
+    if (!now.elements || now.elements.table_id !== tableId) return 'the window was read again since';
+    const item = now.elements.items.find((i) => i.n === n);
+    if (!item) return 'what it aimed at is gone';
+    const was = plannedItem(n, planned);
+    const label = String(target.label ?? was?.name ?? '');
+    if (label && String(item.name ?? '') !== label) return `it says "${String(item.name ?? '')}" now`;
+    if (item.enabled === false) return 'it is disabled now';
+    if (item.dialog && !was?.dialog) return 'a dialog opened';
+  }
+  return null;
+}
+
+const KEY_NAMES: Record<string, string[]> = {
+  copy: ['cmd', 'c'], paste: ['cmd', 'v'], cut: ['cmd', 'x'], select_all: ['cmd', 'a'], undo: ['cmd', 'z'], save: ['cmd', 's'],
+  new_tab: ['cmd', 't'], close_tab: ['cmd', 'w'], find: ['cmd', 'f'], back: ['cmd', '['], forward: ['cmd', ']'], escape: ['escape'],
+};
+const KEYS_WIN: Record<string, string> = { cmd: 'ctrl' };
+/** The element a step means, by id or else by its label (and role) in the planned table. */
+export function elementOf(action: RuntimeAction, planned: WorldSnapshot | null): number | null {
+  const n = num(action.target?.element_id);
+  if (n !== null) return n;
+  const label = String(action.target?.label ?? '').trim().toLowerCase();
+  if (!label || !planned?.elements) return null;
+  const role = String(action.target?.role ?? '').toLowerCase();
+  const hits = planned.elements.items.filter((i) => String(i.name ?? '').trim().toLowerCase() === label && (!role || String(i.role ?? '').toLowerCase() === role));
+  // Two controls with the label: not this executor's guess (the resolver asks).
+  return hits.length === 1 && typeof hits[0].n === 'number' ? hits[0].n : null;
+}
+
+/**
+ * The helper's commands for an action (contract v1.9), or null when the helper doesn't run that kind.
+ * `n`: the element, already resolved (elementOf). `win`: Windows key names (ctrl for cmd).
+ */
+export function helperCommands(action: RuntimeAction, { n = num(action.target?.element_id), win = false }: { n?: number | null; win?: boolean } = {}): Cmd[] | null {
+  const a = action.args ?? {};
+  const t = action.target ?? {};
+  const p = t.point as { x?: number; y?: number } | undefined;
+  const x = num(p?.x);
+  const y = num(p?.y);
+  const keys = (list: string[]) => (win ? list.map((k) => KEYS_WIN[k] ?? k) : list);
+  switch (action.kind) {
+    case 'pointer.move': case 'pointer.hover': return x !== null && y !== null ? [{ op: 'move', x, y }] : null;
+    case 'pointer.click': {
+      if (x === null || y === null) return n !== null && (a.button ?? 'left') === 'left' && (a.count ?? 1) === 1 ? [{ op: 'el_press', n }] : null;
+      const button = ['left', 'right', 'middle'].includes(String(a.button)) ? a.button : 'left';
+      const count = Math.min(3, Math.max(1, num(a.count) ?? 1));
+      return [{ op: 'click', x, y, button, count }];
+    }
+    case 'pointer.drag': case 'pointer.drag_select': {
+      const from = (a.from ?? p) as { x?: number; y?: number } | undefined;
+      const to = a.to as { x?: number; y?: number } | undefined;
+      const xs = [num(from?.x), num(from?.y), num(to?.x), num(to?.y)];
+      return xs.every((v) => v !== null) ? [{ op: 'drag', x1: xs[0], y1: xs[1], x2: xs[2], y2: xs[3] }] : null;
+    }
+    case 'pointer.scroll': {
+      const amount = Math.round(num(a.amount) ?? 3);
+      const dir = String(a.direction ?? '');
+      const dy = num(a.dy) ?? (dir === 'down' ? -amount : dir === 'up' ? amount : 0);
+      const dx = num(a.dx) ?? (dir === 'right' ? -amount : dir === 'left' ? amount : 0);
+      return [{ op: 'scroll', x: x ?? 0, y: y ?? 0, dx: Math.round(dx), dy: Math.round(dy) }];
+    }
+    case 'key.type': return typeof a.text === 'string' && a.text ? [{ op: 'type', text: a.text }] : null;
+    case 'key.press': {
+      const list = Array.isArray(a.keys) ? a.keys.map(String) : typeof a.combo === 'string' ? a.combo.split('+').map((k) => k.trim()).filter(Boolean) : [];
+      return list.length && list.length <= 6 ? [{ op: 'press', keys: keys(list) }] : null;
+    }
+    case 'key.shortcut': return KEY_NAMES[String(a.name)] ? [{ op: 'press', keys: keys(KEY_NAMES[String(a.name)]) }] : null;
+    case 'element.press': case 'element.toggle': return n !== null ? [{ op: 'el_press', n }] : null;
+    case 'element.focus': return n !== null ? [{ op: 'el_focus', n }] : null;
+    // Replaces what the field holds: focus, select all, then type (or delete, to clear).
+    case 'element.type': case 'element.set': {
+      const text = typeof a.text === 'string' ? a.text : null;
+      return n !== null && text ? [{ op: 'el_focus', n }, { op: 'press', keys: keys(['cmd', 'a']) }, { op: 'el_type', n, text }] : null;
+    }
+    case 'element.clear': return n !== null ? [{ op: 'el_focus', n }, { op: 'press', keys: keys(['cmd', 'a']) }, { op: 'press', keys: ['delete'] }] : null;
+    case 'menu.dismiss': return [{ op: 'press', keys: ['escape'] }];
+    // The app's own keys on a Mac (Windows has no one key for these): the front app or window.
+    // Quitting asks first: the plan marks it confirm (the catalog's ask_before).
+    case 'window.minimize': return win ? null : [{ op: 'press', keys: ['cmd', 'm'] }];
+    case 'app.hide': return win ? null : [{ op: 'press', keys: ['cmd', 'h'] }];
+    case 'app.quit': return win ? null : [{ op: 'press', keys: ['cmd', 'q'] }];
+    case 'system.wait': return [{ op: 'wait', ms: Math.round(Math.min(10_000, num(a.ms) ?? 500)) }];
+    case 'app.open': { const app = t.app ?? a.app; return typeof app === 'string' && app.trim() ? [{ op: 'open', target: app }] : null; }
+    default: return null;
+  }
+}
+
+/** How an action can be stopped, from its kind, when the plan didn't say. */
+export function safePointsFor(action: RuntimeAction): SafePoints {
+  if (action.safe_points) return action.safe_points;
+  if (action.kind === 'key.type' || action.kind === 'element.type') return 'chunks';
+  if (action.kind.startsWith('pointer.drag')) return 'release';
+  return 'none';
+}
+
+/** Splits typing into chunks (the last command's text), so a stop lands between them. */
+export function chunked(commands: Cmd[]): Cmd[] {
+  return commands.flatMap((c) => {
+    if ((c.op !== 'type' && c.op !== 'el_type') || typeof c.text !== 'string' || c.text.length <= TYPE_CHUNK) return [c];
+    const parts: Cmd[] = [];
+    for (let i = 0; i < c.text.length; i += TYPE_CHUNK) {
+      const text = c.text.slice(i, i + TYPE_CHUNK);
+      // After the first chunk, the rest goes in at the caret: no select-all, no re-focus.
+      parts.push(i === 0 ? { ...c, text } : { op: 'type', text });
+    }
+    return parts;
+  });
+}
+
+export interface ExecutorDeps {
+  act: (input: { table_id?: string; commands: Cmd[] }) => Promise<Record<string, unknown>>;
+  /** The world now, and the one the action's plan was made on (by its plan_v / goal). */
+  world: () => WorldSnapshot;
+  plannedWorld: (action: RuntimeAction) => WorldSnapshot | null;
+  /** After each command: read again (the world's invalidate). */
+  changed?: () => void;
+  /** Kinds main runs itself (a window raised, a desktop switched, a read): the v1 tools, as they are. */
+  main?: (action: RuntimeAction) => Promise<{ ok?: boolean; error?: string }> | null;
+  win?: boolean;
+}
+
+/** The runtime's executor: one helper command per tick, each checked against the world first. */
+export function createExecutor(deps: ExecutorDeps) {
+  return (action: RuntimeAction): ActionRun => {
+    const planned = deps.plannedWorld(action);
+    const commands = helperCommands(action, { n: elementOf(action, planned), win: deps.win });
+    const viaMain = commands ? null : deps.main?.(action) ?? null;
+    const queue = commands ? chunked(commands) : [];
+    let inFlight: Promise<void> | null = null;
+    let failed: string | null = commands || viaMain ? null : `I can't do ${action.kind} yet`;
+    if (viaMain) {
+      let settled = false;
+      const run = viaMain.then((r) => { if (r.error || r.ok === false) failed = r.error || 'it did not go through'; }, (e: unknown) => { failed = String((e as Error)?.message ?? e); })
+        .finally(() => { settled = true; deps.changed?.(); });
+      return { prepare: () => run, step: () => (failed ? { failed } : { done: settled }) };
+    }
+    let sent = 0;
+    const tableId = typeof action.target?.table_id === 'string' ? action.target.table_id : planned?.elements?.table_id;
+    return {
+      step: ({ stopping }) => {
+        if (failed) return { failed };
+        if (inFlight) return { progress: sent / Math.max(1, queue.length) };
+        if (sent >= queue.length) return { done: true };
+        // Stopping: nothing more goes to the helper; the runtime ends it at its safe point.
+        if (stopping) return { progress: sent / queue.length };
+        const why = actionFits(action, planned, deps.world());
+        if (why) { failed = why; return { failed }; }
+        const cmd = queue[sent];
+        inFlight = deps.act({ ...(tableId ? { table_id: tableId } : {}), commands: [cmd] }).then((answer) => {
+          const r = (answer.results as { ok?: boolean; error?: string }[] | undefined)?.[0];
+          if (!r?.ok) failed = String(r?.error || 'the step did not go through');
+          sent += 1;
+          deps.changed?.();
+        }, (e: unknown) => { failed = String((e as Error)?.message ?? e); }).finally(() => { inFlight = null; });
+        return { progress: sent / queue.length };
+      },
+    };
+  };
+}

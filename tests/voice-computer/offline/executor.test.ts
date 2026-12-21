@@ -8,7 +8,7 @@ import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseCases, scoreSuite, type Case, type SuiteScore } from '../lib/format';
 import { runRuntimeCase } from '../lib/runtime-spec';
-import { latency, runE1, runE3, runE4, runE5 } from '../lib/run-executor';
+import { latency, runE1, runE1v2, runE3, runE3v2, runE4, runE5 } from '../lib/run-executor';
 
 const DIR = path.join(__dirname, '..');
 const load = (file: string): Case[] => parseCases(readFileSync(path.join(DIR, 'datasets', file), 'utf8'), file);
@@ -86,6 +86,22 @@ describe('E3: preconditions catch a changed world (v1)', () => {
     for (const c of load('e3-preconditions.jsonl')) out.push(await runE3(c));
     record(scoreSuite('E3', out, 1, { blind: out.filter((o) => o.extra?.blind).map((o) => o.id), failed: out.filter((o) => !o.pass).map((o) => `${o.id}: ${o.why}`) }));
     expect(scores.E3.passed).toBeGreaterThanOrEqual(baseline.E3.passed);
+  });
+});
+
+describe('v2 executor (Phase 1 gate)', () => {
+  it('E3: no blind step on v2', async () => {
+    const out = [];
+    for (const c of load('e3-preconditions.jsonl')) out.push(await runE3v2(c));
+    record(scoreSuite('E3:v2', out, 1, { blind: out.filter((o) => o.extra?.blind).map((o) => o.id), failed: out.filter((o) => !o.pass).map((o) => `${o.id}: ${o.why}`) }));
+    expect(out.filter((o) => o.extra?.blind).map((o) => o.id)).toEqual([]);
+    expect(out.filter((o) => !o.pass).map((o) => `${o.id}: ${o.why}`)).toEqual([]);
+  });
+  it('E1: every primitive v1 runs, and more', async () => {
+    const out = [];
+    for (const c of load('e1-primitives.jsonl')) out.push(await runE1v2(c));
+    record(scoreSuite('E1:v2', out, 1, { failed: out.filter((o) => !o.pass).map((o) => `${o.id}: ${o.why}`) }));
+    expect(scores['E1:v2'].passed).toBeGreaterThanOrEqual(scores.E1?.passed ?? baseline.E1.passed);
   });
 });
 

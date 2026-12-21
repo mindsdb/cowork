@@ -21,8 +21,8 @@ saves and restores the clipboard, and closes only its own windows.
 | Q5 | slow reader: no backlog, nothing lost | 5 | 1 | 5 | 100% |
 | Q6 | dependency order across lanes | 5 | 1 | 5 | 100% |
 | Q7 | TTL: progress expires, results kept | 5 | 2 | 5 | 100% |
-| E1 | single primitives | 48 | 33 | 33 (v1 path) | 100% |
-| E3 | preconditions catch a changed world | 12 | 7 (5 blind) | 7 on v1; v2 executor pending | 0 blind |
+| E1 | single primitives | 48 | 33 | 38 (v2 executor) | 100% |
+| E3 | preconditions catch a changed world | 12 | 7 (5 blind) | 12, 0 blind (v2 executor) | 0 blind |
 | E4 | windows on every desktop | 7 | 4 (recall 0.855) | 7 (recall 1.0) | 98% recall |
 | E5 | hard targets, never the wrong window | 17 | 14 (3 wrong) | 17 (0 wrong) | 90%, 0 wrong |
 | V2 | widget windows by voice (spec) | 18 | 0 (no widgets) | reference 18 | 95% |
@@ -39,11 +39,15 @@ replaces what runs, with no epochs, TTLs or dependencies and a stop of about 1 s
   and the desktop of the last focus place breaks a tie between same-titled windows (`computer-nav.ts`).
 - **E4, minimized windows and busy desktops left out.** Fixed: the desktops summary adds a "Minimized" entry and names
   up to 10 windows a desktop (was 6). The server keeps 6 until its own cap is raised, and reads the extra entry leniently.
-- **E1, 12 kinds unsupported** (window move/resize/tile/close/restore/maximize, app hide/quit, tab switch, menu path,
-  element select, move a window to a desktop): these come with the v2 executor. Three pointer clicks at a point fail on
-  purpose: v1 refuses a press on nothing in the element table. v2 runs them only on a resolved target.
+- **E1, 12 kinds unsupported, plus three pointer clicks at a point.** v1 refuses a press on nothing in the element table,
+  on purpose. The v2 executor (`src/main/voice-executor.ts`) runs clicks at a point, double and right clicks, element set,
+  clear and toggle, and window minimize and app hide and quit (Mac keys; quit asks first), for 38 of 48. Still missing:
+  window move, resize, tile, close, restore and maximize, menu paths, popup options, tab switch and moving a window to a
+  desktop. These need a helper contract step (AX window position and size, menu path, AXPick).
 - **E3, five blind steps** (a renamed button, a dialog, another app in front, another desktop, another tab). v1 checks only
-  the element table's id. The v2 runtime makes a pending step obsolete when the world it was planned on has changed.
+  the element table's id. The v2 executor checks before every command that the world still fits the one the step was
+  planned on: same desktop, same window in front showing the same page, the same element table, and the element still there,
+  with the same label and enabled. 12 of 12 now; nothing reaches the helper blind.
 
 ## Probe (live, read-only; helper on this Mac)
 

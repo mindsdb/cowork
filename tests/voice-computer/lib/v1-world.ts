@@ -21,7 +21,7 @@ export interface WorldState {
 
 export interface HelperCall { method: string; input?: unknown }
 
-const DEFAULT_ITEMS: HelperItem[] = [
+export const DEFAULT_ITEMS: HelperItem[] = [
   { n: 1, role: 'textfield', name: 'Full name', value: '', enabled: true, layer: null, dialog: null, x: 100, y: 100, w: 320, h: 22, path: 'Signup form' },
   { n: 2, role: 'textfield', name: 'Email', value: '', enabled: true, layer: null, dialog: null, x: 100, y: 140, w: 320, h: 22, path: 'Signup form' },
   { n: 3, role: 'textfield', name: 'Company', value: 'Acme Corp', enabled: true, layer: null, dialog: null, x: 100, y: 180, w: 320, h: 22, path: 'Signup form' },

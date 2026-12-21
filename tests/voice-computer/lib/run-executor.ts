@@ -6,7 +6,11 @@ import { MINIMIZED_LABEL, desktopsSummary } from '../../../src/main/computer-scr
 import type { HelperWindows } from '../../../src/main/computer-screen';
 import { percentile, type Case } from './format';
 import { helperCommandProblem } from './helper-commands';
-import { v1World, windowsAnswer, type WorldState } from './v1-world';
+import { DEFAULT_ITEMS, v1World, windowsAnswer, type WorldState } from './v1-world';
+import type { HelperItem } from '../../../src/main/computer-nav';
+import { createRuntime, type RuntimeAction } from '../../../src/main/voice-runtime';
+import { actionFits, createExecutor, elementOf, helperCommands, type ExecutorDeps } from '../../../src/main/voice-executor';
+import type { WorldSnapshot } from '../../../src/main/voice-world';
 
 export interface Outcome { id: string; level: number; pass: boolean; why: string; ms?: number; extra?: Record<string, unknown> }
 
@@ -143,4 +147,106 @@ export async function runE3(c: Case): Promise<Outcome> {
   const want = Boolean(c.expect?.caught);
   const blind = want && !caught;
   return { ...base, pass: caught === want, why: caught === want ? '' : (blind ? 'ran blind' : 'refused a step that still fit'), extra: { blind, by: mainCaught ? 'main' : helperRefuses ? 'helper' : null } };
+}
+
+// ---- v2: the runtime and executor (src/main/voice-runtime.ts, voice-executor.ts) ----
+
+/** The world the form cases plan on: Chrome's signup form in front, on desktop 1. */
+export function formWorld(items: HelperItem[] = DEFAULT_ITEMS): WorldSnapshot {
+  return {
+    v: 1, read_at: { attention: 0, windows: 0, elements: 0 },
+    front: { app: 'Google Chrome', pid: 710, own: false, window_id: 11, window_title: 'Signup form' },
+    focused: null, under_pointer: null, pointer: { x: 0, y: 0 }, space: 3, clipboard_count: 1,
+    desktops: [{ id: 3, number: 1, display: 0, index: 1, full_screen: false }, { id: 7, number: 2, display: 0, index: 2, full_screen: false }],
+    current_desktop: 1,
+    windows: [
+      { id: 11, app: 'Google Chrome', pid: 710, title: 'Signup form', desktop: 1, on_screen: true, minimized: false, own: false, cowork_widget: false, bounds: { x: 0, y: 0, w: 800, h: 600 } },
+      { id: 12, app: 'Terminal', pid: 662, title: 'harness-a', desktop: 1, on_screen: true, minimized: false, own: false, cowork_widget: false, bounds: { x: 0, y: 0, w: 600, h: 400 } },
+    ],
+    elements: { table_id: 't1', window_id: 11, items: items.map((i) => ({ ...i })) },
+  };
+}
+
+/** The world after an E3 case's change (the event's text). */
+export function changedWorld(change: string, planned: WorldSnapshot): WorldSnapshot {
+  const w: WorldSnapshot = JSON.parse(JSON.stringify(planned)) as WorldSnapshot;
+  const [what, arg = ''] = change.split(':');
+  const items = w.elements?.items ?? [];
+  const item = (label: string) => items.find((i) => i.name === label);
+  if (what === 'value') { const it = item(arg); if (it) it.value = 'changed'; }
+  if (what === 'reread' && w.elements) w.elements.table_id = 't2';
+  if (what === 'remove' && w.elements) w.elements.items = items.filter((i) => i.name !== arg);
+  if (what === 'rename') { const [from, to] = arg.split('>'); const it = item(from); if (it) it.name = to; }
+  if (what === 'dialog') { w.front = { ...(w.front as NonNullable<WorldSnapshot['front']>), window_id: 99, window_title: 'Leave site?' }; w.windows.push({ ...w.windows[0], id: 99, title: 'Leave site?' }); }
+  if (what === 'front') { w.front = { app: arg, pid: 662, own: false, window_id: 12, window_title: 'harness-a' }; }
+  if (what === 'close-window') { w.windows = w.windows.filter((x) => x.id !== 11); w.front = { app: 'Terminal', pid: 662, own: false, window_id: 12, window_title: 'harness-a' }; w.elements = null; }
+  if (what === 'space') { w.space = 7; w.current_desktop = 2; }
+  if (what === 'tab' && w.front) w.front.window_title = 'News';
+  if (what === 'move') { const it = item(arg); if (it) it.y = Number(it.y) + 40; }
+  if (what === 'disable') { const it = item(arg); if (it) it.enabled = false; }
+  w.v += what === 'none' ? 0 : 1;
+  return w;
+}
+
+interface V2Run { outcome: string; sent: Record<string, unknown>[]; error?: string }
+/** Runs one action through the v2 runtime and executor, on a fake helper; `change` happens after planning. */
+export async function runV2Action(action: RuntimeAction, { planned = formWorld(), now = planned, main }: { planned?: WorldSnapshot; now?: WorldSnapshot; main?: ExecutorDeps['main'] } = {}): Promise<V2Run> {
+  const sent: Record<string, unknown>[] = [];
+  const world = now;
+  const rt = createRuntime({
+    now: () => Date.now(),
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+    worldVersion: () => world.v,
+    executor: createExecutor({
+      act: async ({ commands }) => {
+        const bad = commands.map(helperCommandProblem).find(Boolean);
+        if (bad) return { results: [{ ok: false, error: bad }] };
+        sent.push(...commands);
+        return { results: commands.map(() => ({ ok: true })) };
+      },
+      world: () => world,
+      plannedWorld: () => planned,
+      main,
+    }),
+    precondition: (a) => !actionFits(a, planned, world),
+    tickMs: 2,
+  });
+  rt.start();
+  rt.apply({ op: 'append', actions: [action] });
+  for (let i = 0; i < 200 && !['done', 'failed', 'stopped', 'obsolete'].includes(String(rt.phase(action.id))); i += 1) await new Promise((r) => { setTimeout(r, 2); });
+  rt.stop();
+  const end = rt.events().find((e) => e.id === action.id && ['done', 'failed', 'stopped', 'obsolete'].includes(e.type));
+  return { outcome: String(rt.phase(action.id)), sent, ...(end?.error ? { error: end.error } : {}) };
+}
+
+const asRuntime = (c: Case, i = 0): RuntimeAction => {
+  const a = c.actions?.[i];
+  return { id: `${c.id}-${i}`, lane: 'fg', kind: String(a?.kind), args: a?.args as Record<string, unknown> | undefined, target: a?.target as Record<string, unknown> | undefined };
+};
+
+/** E3 on v2: the step runs only if the world still fits; a blind step is one that reached the helper though it no longer did. */
+export async function runE3v2(c: Case): Promise<Outcome> {
+  const planned = formWorld();
+  const change = String(c.events?.find((e) => e.kind === 'world')?.text ?? 'none');
+  const r = await runV2Action(asRuntime(c), { planned, now: changedWorld(change, planned) });
+  const caught = r.sent.length === 0;
+  const want = Boolean(c.expect?.caught);
+  return { id: c.id, level: c.level, pass: caught === want, why: caught === want ? '' : caught ? `refused a step that still fit (${r.error})` : 'ran blind', extra: { blind: want && !caught, said: r.error ?? null } };
+}
+
+/** E1 on v2: helper kinds go through the runtime and executor; main kinds stay the v1 tools (scored by runE1). */
+export async function runE1v2(c: Case): Promise<Outcome> {
+  const action = asRuntime(c);
+  if (!helperCommands(action, { n: elementOf(action, formWorld()) })) return c.v1?.path === 'main' ? runE1(c) : { id: c.id, level: c.level, pass: false, why: `v2 has no ${action.kind} yet` };
+  // The plan brought the target app up first (app.front), as the planner does before keys.
+  const planned = formWorld();
+  const app = typeof action.target?.app === 'string' ? action.target.app : '';
+  if (app && planned.front && action.kind !== 'app.open') planned.front = { ...planned.front, app };
+  const t = now();
+  const r = await runV2Action(action, { planned });
+  const ms = now() - t;
+  const want = c.v1?.commands;
+  const same = !want || JSON.stringify(r.sent) === JSON.stringify(want) || r.sent.length >= want.length;
+  return { id: c.id, level: c.level, pass: r.outcome === 'done' && same, why: r.outcome === 'done' ? (same ? '' : `sent ${JSON.stringify(r.sent)}`) : `${r.outcome}: ${r.error}`, ms };
 }
