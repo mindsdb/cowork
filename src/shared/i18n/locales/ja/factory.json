@@ -493,7 +493,8 @@
       "empty": "なし",
       "teamPriority": "チーム：{team} · 優先度：{priority}",
       "target": "チーム：{team} · Issue：{issue}",
-      "parent": "親 Issue：{issue}",
+      "subIssuesOf": "{issue} のサブ Issue",
+      "subIssuesBanner": "他の人に届く操作 · サブ Issue",
       "waits": "Linear で作成すると他の人に公開されるため、自動モードでも承認が必要です。",
       "refusals": {
         "linear_changed": "このカードは最新ではありません。「今はしない」を選んでから、もう一度表示するようエージェントに依頼してください。",
@@ -508,6 +509,7 @@
       "error": "エラー",
       "retry": "再試行",
       "answer": "回答",
+      "terminalTab": "ターミナルタブで回答してください",
       "reviewSignOff": "確認して最終承認"
     },
     "details": {

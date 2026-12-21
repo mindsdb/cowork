@@ -1455,8 +1455,8 @@ export interface AgentPageAsks {
      its Terminal shows, since Claude Code keeps a newer one waiting behind
      it. */
   prompts: FactoryAsk[];
-  /* Every card the page shows: those prompts first, then its open hand-offs,
-     its open draft PR and Linear asks, its open kept cards, the questions on
+  /* Every card the page shows: those prompts first, then its open sign-offs,
+     other hand-offs, draft PR and Linear asks, kept cards, the questions on
      the pages it wrote and, on a Claude Code page, its open `ask_user`
      questions. */
   cards: FactoryAsk[];
@@ -1472,10 +1472,14 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
   const prompts = showsPrompts && agent ? terminalPrompts(asks, {
     projectId, workItemId, epoch, agent: id => (id === sessionId ? agent : undefined),
   }).filter(ask => ask.session_id === sessionId) : [];
-  const own = asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask)
-    || (hostedClaude && isAgentQuestion(ask) && ask.state === 'open') || (isExternalWriteAsk(ask) && ask.state === 'open')
-    || ((ask.kind === 'kept_ask' || ask.kind === 'repository_add') && ask.state === 'open'))
-    && ask.project_id === projectId && ask.work_item_id === workItemId && ask.session_id === sessionId);
+  const own = asks.filter(ask => {
+    if (ask.project_id !== projectId || ask.work_item_id !== workItemId || ask.session_id !== sessionId) return false;
+    if (isPageQuestion(ask)) return true;
+    /* The Sign-off step can focus a hook's open sign-off even when it
+       has a summary and no hand-off controls. */
+    return ask.state === 'open' && (ask.kind === 'sign_off' || ask.handoff || (hostedClaude && isAgentQuestion(ask))
+      || isExternalWriteAsk(ask) || ask.kind === 'kept_ask' || ask.kind === 'repository_add');
+  });
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
 }
 

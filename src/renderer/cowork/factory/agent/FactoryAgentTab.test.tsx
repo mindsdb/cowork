@@ -103,12 +103,13 @@ vi.mock('./EngineAgentChat', () => ({
    note's Open Terminal link and its footer, the composer, which stands in as
    its own props. */
 vi.mock('./HostedAgentChat', () => ({
-  HostedAgentChat: ({ sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, trustWait, recordsDeleted, store, active, onOpenTerminal, footer }: HostedAgentChatProps) =>
+  HostedAgentChat: ({ sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, trustWait, recordsDeleted, store, active, onOpenTerminal, footer, draftSlot }: HostedAgentChatProps) =>
     <div data-testid="hosted-chat" data-session={sessionId} data-harness={harness} data-agent={agentName} data-watch={String(watchLevel)}
       data-watch-cause={String(watchCause)} data-trust-wait={trustWait ? `${trustWait.projectId}:${trustWait.folder.target}` : 'null'}
       data-records-deleted={String(recordsDeleted)} data-store={store ? `${store.epoch}:${store.as_of_seq}` : 'null'} data-active={String(active)}>
       {terminalPrompt !== null && <p>{terminalPrompt}</p>}
       <button type="button" onClick={onOpenTerminal}>Open the Terminal from a Chat note</button>
+      <div ref={draftSlot} />
       {footer}
     </div>,
 }));
@@ -300,6 +301,120 @@ describe('an agent in the workspace', () => {
     } finally {
       resetFactoryVersionStoreForTests();
     }
+  });
+
+  it.each([
+    ['claude_code', 'Start build'],
+    ['codex_tab', 'Create ticket'],
+  ] as const)('shows the whole Plan draft once in %s Chat and keeps its hand-off action %s', async (harness, action) => {
+    const plan: HostedAgentInfo = { ...AGENT, flowAgent: 'start_work', harness };
+    launch.agents.mockResolvedValue([plan]);
+    const work: InboxWorkItem = { ...item, work_kind: 'feature', flow_step: 'start_work', agent_step: 'sign_off' };
+    const subject = { project_id: item.project_id, session_id: plan.sessionId, work_item_id: item.id, harness, repeatedly_asking: true };
+    const draft = ask('draft', { ...subject, kind: 'sign_off', opened_seq: 7,
+      summary: '# Retry sync\n\n## Acceptance criteria\n\n- Resume the import',
+      handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false,
+        then: { next_agent: action === 'Start build' ? 'build' : null, goes_on: action === 'Create ticket' ? 'linear_ticket' : null,
+          next_pick: null, send_back_to: 'start_work' } } });
+    const approval = ask('approval', { ...subject, kind: 'plan_review', opened_seq: 6,
+      handoff: { kind: 'plan', flow_agent: 'start_work', report_written: false }, summary: 'Confirm the plan.' });
+    const inbox = { ...inboxWith(snapshot({ work_items: [work], sessions: [{ ...agentRow, harness, flow_agent: 'start_work' }] })),
+      asks: [draft, approval], answer: vi.fn().mockResolvedValue(undefined) };
+    const { container } = render(<FactoryAgentTab {...props} inbox={inbox} receipt={plan} section="chat" />);
+    const chat = within(await screen.findByTestId('hosted-chat'));
+    expect(await chat.findByRole('heading', { name: 'Retry sync' })).toBeVisible();
+    expect(chat.getByRole('listitem')).toHaveTextContent('Resume the import');
+    expect(chat.getByRole('button', { name: action })).toBeVisible();
+    expect(container.querySelectorAll('[data-factory-ask="draft"]')).toHaveLength(1);
+    expect(container.querySelector('.factory-agent-tab__cards [data-factory-ask="approval"]')).toBeVisible();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(container.querySelector('.factory-agent-tab__cards [data-factory-ask="draft"]')).toHaveAttribute('role', 'group');
+    expect(container.querySelectorAll('[data-factory-ask="draft"]')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+    expect(chat.getByRole('button', { name: action })).toBeVisible();
+    expect(container.querySelectorAll('[data-factory-ask="draft"]')).toHaveLength(1);
+    expect(inbox.answer).not.toHaveBeenCalled();
+  });
+
+  it('keeps an in-flight Plan sign-off and its retry when switching from Chat to Terminal', async () => {
+    const plan: HostedAgentInfo = { ...AGENT, flowAgent: 'start_work' };
+    launch.agents.mockResolvedValue([plan]);
+    const work: InboxWorkItem = { ...item, work_kind: 'feature', flow_step: 'start_work', agent_step: 'sign_off' };
+    const draft = ask('draft', { kind: 'sign_off', opened_seq: 7, session_id: plan.sessionId, work_item_id: item.id,
+      summary: '# Retry sync', handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false,
+        then: { next_agent: null, goes_on: 'linear_ticket', next_pick: null, send_back_to: 'start_work' } } });
+    let fail!: (error: Error) => void;
+    const answer = vi.fn().mockImplementationOnce(() => new Promise<void>((_, reject) => { fail = reject; })).mockResolvedValue(undefined);
+    const inbox = { ...inboxWith(snapshot({ work_items: [work], sessions: [{ ...agentRow, flow_agent: 'start_work' }] })), asks: [draft], answer };
+    render(<FactoryAgentTab {...props} inbox={inbox} receipt={plan} section="chat" />);
+    const chat = within(await screen.findByTestId('hosted-chat'));
+    await userEvent.click(await chat.findByRole('button', { name: 'Create ticket' }));
+    const body = { decision: 'sign_off', opened_seq: 7 };
+    expect(answer).toHaveBeenCalledExactlyOnceWith('draft', body);
+    await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(screen.getByRole('button', { name: 'Create ticket' })).toBeDisabled();
+    await act(async () => fail(new Error('disconnected')));
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    await userEvent.click(retry);
+    expect(answer.mock.calls).toEqual([['draft', body], ['draft', body]]);
+  });
+
+  it('keeps a failed Linear answer when switching from Terminal to Chat', async () => {
+    const draft = ask('parts', { kind: 'reaches_people', source: 'mcp', harness: 'claude_code',
+      session_id: AGENT.sessionId, work_item_id: item.id,
+      linear_write: { kind: 'sub_issues', team: 'ENG', parent: 'ENG-12', priority: 1, parts: [{ label: 'a', title: 'Retry', description: 'Retry the fetch.' }] } });
+    const answer = vi.fn().mockRejectedValueOnce(new Error('disconnected')).mockResolvedValue(undefined);
+    render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [draft], answer }} receipt={AGENT} section="terminal" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+    const error = (await screen.findByRole('alert')).textContent;
+    await userEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+    const chat = within(await screen.findByTestId('hosted-chat'));
+    expect(await chat.findByRole('alert')).toHaveTextContent(error!);
+    await userEvent.click(chat.getByRole('button', { name: 'Not now' }));
+    expect(answer.mock.calls).toEqual([['parts', { decision: 'deny' }], ['parts', { decision: 'deny' }]]);
+  });
+
+  it('keeps a repeated Linear draft’s failed answer while Terminal folds it under an earlier ask', async () => {
+    const subject = { repeatedly_asking: true, storeEpoch: 1, session_id: AGENT.sessionId, work_item_id: item.id, harness: 'claude_code' } as const;
+    const draft = ask('parts', { ...subject, kind: 'reaches_people', source: 'mcp', opened_seq: 8,
+      linear_write: { kind: 'sub_issues', team: 'ENG', parent: 'ENG-12', priority: 1, parts: [{ label: 'a', title: 'Retry', description: 'Retry the fetch.' }] } });
+    const permission = ask('permission', { ...subject, kind: 'permission', opened_seq: 6, summary: 'Push the branch', source: 'hook' });
+    const answer = vi.fn().mockRejectedValueOnce(new Error('disconnected'));
+    const { container } = render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [permission, draft], answer }} receipt={AGENT} section="chat" />);
+    const chat = within(await screen.findByTestId('hosted-chat'));
+    await userEvent.click(await chat.findByRole('button', { name: 'Not now' }));
+    expect(await chat.findByRole('alert')).toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(container.querySelector('.factory-asks__repeated [data-factory-ask="permission"]')).toBeVisible();
+    expect(container.querySelector('[data-factory-ask="parts"]')).toBeNull();
+    await userEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+    expect(await chat.findByRole('alert')).toBeVisible();
+    expect(answer).toHaveBeenCalledOnce();
+  });
+
+  it('shows the Linear drafts in Chat and leaves an update above it', async () => {
+    const write = (id: string, linear_write: NonNullable<FactoryAsk['linear_write']>) => ask(id, { kind: 'reaches_people',
+      session_id: AGENT.sessionId, work_item_id: item.id, source: 'mcp', harness: 'claude_code', linear_write,
+      opened_at: new Date(Date.now() - 7 * 60_000).toISOString() });
+    const team = { team: 'ENG', priority: 1 } as const;
+    const asks = [
+      write('parts', { ...team, kind: 'sub_issues', parent: 'ENG-12', parts: [{ label: 'a', title: 'Retry', description: 'Retry the fetch.' }] }),
+      write('ticket', { ...team, kind: 'ticket', title: 'Fix the retry', description: 'Recover from a timeout.' }),
+      write('update', { team: 'ENG', kind: 'update', issue: 'ENG-12', changes: [{ label: 'status', before: 'Todo', after: 'Done' }] }),
+    ];
+    const inbox = { ...loaded, asks, answer: vi.fn().mockResolvedValue(undefined) };
+    const { container } = render(<FactoryAgentTab {...props} receipt={AGENT} inbox={inbox} section="chat" />);
+    const chat = within(await screen.findByTestId('hosted-chat'));
+    expect(await chat.findByText('Reaches other people · the sub-issues')).toBeVisible();
+    const parts = within(container.querySelector<HTMLElement>('[data-factory-ask="parts"]')!);
+    expect(parts.getByText('7 min')).toBeVisible();
+    expect(parts.getByRole('listitem')).toHaveTextContent('a · Retry. Retry the fetch.');
+    expect(chat.getByText('Fix the retry')).toBeVisible();
+    expect(chat.queryByText('Apply these changes in Linear?')).toBeNull();
+    expect(container.querySelector('.factory-agent-tab__cards [data-factory-ask="update"]')).toBeVisible();
+    await userEvent.click(parts.getByRole('button', { name: 'Not now' }));
+    expect(inbox.answer).toHaveBeenCalledExactlyOnceWith('parts', { decision: 'deny' });
   });
 
   it('shows only its own open hand-off above Terminal and answers it without leaving the tab', async () => {
@@ -2343,6 +2458,38 @@ describe("an agent's sign-off on its page", () => {
     expect(screen.queryByRole('group', { name: 'Continue Review' })).toBeNull();
     expect(view.answer).not.toHaveBeenCalled();
     expect(launch.deliverSignOff).not.toHaveBeenCalled();
+  });
+
+  it("shows a hook's sign-off above Terminal and opens its Details without offering a hand-off action", async () => {
+    const hook = { ...gate, handoff: null, source: 'hook', harness: 'claude_code', summary: 'The retry change is ready.' } as const;
+    const view = renderPage({ ...idleReview, state: 'needs_you', group: 'needs_you' }, atSignOff, [hook]);
+    const name = /Sign-off The retry change is ready\.$/;
+    const row = await screen.findByRole('group', { name });
+    expect(row.compareDocumentPosition(await screen.findByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(row).queryByRole('button', { name: /^Sign off/ })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' }));
+    await waitFor(() => expect(row).toHaveFocus());
+    const details = await openDetails(name);
+    expect(details.getByText(hook.summary)).toBeVisible();
+    expect(details.queryByRole('button', { name: /^Sign off/ })).toBeNull();
+    expect(view.answer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Sign off', null],
+    ['Ask for reviews', { next_agent: null, next_pick: null, goes_on: 'own_work', send_back_to: 'review' }],
+  ] as const)('submits a stage hand-off once from its Terminal row’s %s action', async (label, then) => {
+    const handoff = { kind: 'sign_off', flow_agent: 'review', report_written: true, then } as const;
+    const view = renderPage({ ...idleReview, state: 'needs_you', group: 'needs_you' }, atSignOff, [{ ...gate, source: 'sidecar', handoff }]);
+    const row = await screen.findByRole('group', { name: /Check the fixes\.$/ });
+    await userEvent.click(screen.getByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' }));
+    await waitFor(() => expect(row).toHaveFocus());
+    expect(view.answer).not.toHaveBeenCalled();
+    const primary = within(row).getByRole('button', { name: label });
+    expect(primary).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    await userEvent.click(primary);
+    expect(view.answer).toHaveBeenCalledExactlyOnceWith('gate', { decision: 'sign_off', opened_seq: 6 });
   });
 
   it("puts a notification's ask first on the next visit after the Sign-off step opened its own", async () => {

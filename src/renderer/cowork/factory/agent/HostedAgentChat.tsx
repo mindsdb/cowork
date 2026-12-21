@@ -5,9 +5,9 @@
  * mode's user bubbles, steps are Code mode's step rows, and replies render
  * as Code mode's answers do.
  *
- * The agent's asks show in the page's card strip above every section, never
- * here. A note under an item says what the Chat can't show, and its Open
- * Terminal link only selects the Terminal section. The Chat never types into
+ * Drafts awaiting approval follow the transcript in the same column. The
+ * page keeps other asks in its strip. A note under an item and its Open
+ * Terminal link explain what the Chat can't show. The Chat never types into
  * the agent's terminal: its composer, at the foot (HostedAgentComposer.tsx),
  * sends through desktop main's send queue. A prompt in the Terminal that opens
  * no ask, such as Claude Code's folder trust question, shows as the Agents
@@ -81,6 +81,8 @@ export interface HostedAgentChatProps {
   active: boolean;
   /* Selects the page's Terminal section. */
   onOpenTerminal: () => void;
+  /* Mount point for the agent page's draft cards, after its transcript. */
+  draftSlot?: (node: HTMLDivElement | null) => void;
   /* Drawn under the chat: the agent's composer. */
   footer?: ReactNode;
   /* The words the current step's header reads after its name, such as
@@ -275,7 +277,7 @@ function Placeholders() {
 
 export function HostedAgentChat({
   sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, trustWait, recordsDeleted, store, active, onOpenTerminal, footer,
-  stepState = null, outlineRail = true,
+  stepState = null, outlineRail = true, draftSlot,
 }: HostedAgentChatProps) {
   const { t, i18n } = useTranslation('factory');
   /* The Project whose trust question Answer opened, which stays open
@@ -324,20 +326,25 @@ export function HostedAgentChat({
   } else if (!history.loaded) {
     body = <Placeholders />;
   } else {
+    /* An empty session shows its line alone, with no divider above it, as R14-AgentChat-States draws it. */
+    body = empty ? <p className="factory-chat__empty">
+      {t('agent.chatView.empty')}
+      {trustHint && <>{' '}{t('agent.chatView.trustQuestion')}{' '}<OpenTerminal onOpenTerminal={onOpenTerminal} /></>}
+    </p> : groups.map((group, index) => group.step === null
+      ? <Fragment key={group.seq}>{group.items.map(entry)}</Fragment>
+      /* The run holds its header, so the header sticks only while the run is in view. */
+      : <section key={group.seq} className="factory-chat__group">
+        <StepHeader step={group.step} endedAt={group.endedAt} current={index === groups.length - 1} state={stepState} now={now} />
+        {/* The run's first item is the report that opened it, which the header stands for. */}
+        {group.items.slice(1).map(entry)}
+      </section>);
+  }
+  /* Keep the same slot as the first history arrives. A card may already
+     hold a revision note or be waiting for an answer to finish sending. */
+  if (draftSlot || (history.loaded && !history.unavailable)) {
     body = <ChatScroller stick={stick} minimap={false} className="code-timeline scroll-clean" contentClassName="code-timeline__inner chat-column">
-      {/* An empty session shows its line alone, with no divider above it, as R14-AgentChat-States draws it. */}
-      {empty ? <p className="factory-chat__empty">
-        {t('agent.chatView.empty')}
-        {trustHint && <>{' '}{t('agent.chatView.trustQuestion')}{' '}<OpenTerminal onOpenTerminal={onOpenTerminal} /></>}
-      </p>
-        : groups.map((group, index) => group.step === null
-          ? <Fragment key={group.seq}>{group.items.map(entry)}</Fragment>
-          /* The run holds its header, so the header sticks only while the run is in view. */
-          : <section key={group.seq} className="factory-chat__group">
-            <StepHeader step={group.step} endedAt={group.endedAt} current={index === groups.length - 1} state={stepState} now={now} />
-            {/* The run's first item is the report that opened it, which the header stands for. */}
-            {group.items.slice(1).map(entry)}
-          </section>)}
+      {body}
+      {draftSlot && <div ref={draftSlot} className="factory-chat__drafts" />}
     </ChatScroller>;
   }
   return <section className="factory-agent factory-hosted-chat code-page">

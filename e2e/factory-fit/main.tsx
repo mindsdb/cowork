@@ -12,13 +12,14 @@ import '../../src/renderer/cowork/styles/tailwind.css';
 import '../../src/renderer/cowork/styles/globals.css';
 import { whenI18nReady } from '../../src/renderer/lib/i18n';
 import { HistoryRows, RefusedRow, RepeatedCard } from './asks';
+import { AskPage } from './ask-pages';
 import { Chat } from './chat';
 import { Coordinator } from './coordinator';
 import { Agents, Foot, Projects, WorkItems, WorkItemTitle } from './lists';
 import { SideBar } from './sidebar';
 
 const PARTS: Readonly<Record<string, ComponentType>> = {
-  history: HistoryRows, repeated: RepeatedCard, refused: RefusedRow,
+  'ask-page': AskPage, history: HistoryRows, repeated: RepeatedCard, refused: RefusedRow,
   work: WorkItems, title: WorkItemTitle, agents: Agents, projects: Projects, foot: Foot, chat: Chat, coordinator: Coordinator, sidebar: SideBar,
 };
 

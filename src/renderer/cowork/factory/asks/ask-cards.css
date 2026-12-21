@@ -454,6 +454,7 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask__linear-frame { min-width: 0; }
 .factory-ask__linear-preview { overflow-wrap: anywhere; }
 .factory-ask__linear-preview ul { list-style: none; margin: 0; padding: 0; }
+.factory-ask__linear-preview .factory-ask__sub-issues { list-style: disc; padding-inline-start: 1.25em; }
 .factory-ask__linear-preview dt { color: var(--ink-3); overflow-wrap: normal; white-space: nowrap; }
 body:not([data-theme="dark"]) .factory-ask__linear-preview dt { color: var(--ink-2); }
 .factory-ask--linear .factory-ask__linear-preview {

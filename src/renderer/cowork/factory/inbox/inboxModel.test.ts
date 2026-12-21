@@ -1231,6 +1231,19 @@ describe("the asks an agent's page shows above its Terminal", () => {
     expect(cards.map(row => row.ask_id)).toEqual(['held', 'tab-only', 'plan-mode', 'sign-off']);
   });
 
+  it('keeps only open sign-offs of this agent, work item and project, even without a hand-off', () => {
+    const signOff = own('waiting', { kind: 'sign_off', source: 'hook', handoff: null });
+    const { cards, prompts } = agentPageAsks([
+      signOff,
+      { ...signOff, ask_id: 'closed', state: 'answered' },
+      { ...signOff, ask_id: 'other-session', session_id: 'b2' },
+      { ...signOff, ask_id: 'other-item', work_item_id: workItemUuid(3) },
+      { ...signOff, ask_id: 'other-project', project_id: 'p2' },
+    ], scope);
+    expect(cards).toEqual([signOff]);
+    expect(prompts).toEqual([]);
+  });
+
   it("shows its own hook question and plan above its Terminal, answerable there or in the Inbox", () => {
     const hook = [own('hook-question', { kind: 'question', source: 'hook', harness: 'claude_code', answerable_in: ['inbox', 'tab'] }),
       own('hook-plan', { kind: 'plan_review', source: 'hook', harness: 'claude_code', handoff: null, plan: 'Retry', answerable_in: ['inbox', 'tab'] })];

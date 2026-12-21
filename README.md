@@ -523,6 +523,10 @@ Select a result to open and focus its destination. Selecting an ended agent reve
 
 ### Factory Inbox rows
 
+On a hosted Claude Code or Codex agent’s **Chat** tab, read the ticket draft or proposed Linear sub-issues after the agent’s message. On **Terminal**, select the **Sign-off** step to focus the matching row. **Details** opens the summary. When the sign-off carries a stage handoff, its primary button shows what signing off will do.
+
+On a work item, a refused approval appears below the current stage’s steps. If an agent asks repeatedly, open **Answer** to see the representative ask. A permission that needs its Terminal says so in the row, and **Details** opens the full request.
+
 Build and Debug can give a plan an estimate. Open the work item or the agent tab to read the estimate on a Claude Code or Anton plan approval. A plan submitted at handoff shows its estimate on the work item's page too. After approval, History › Details shows the estimate saved with that version of the plan. Review reports how many findings it raised, confirmed, and refuted at handoff. When you close the work item, its Done row shows the agents’ total working hours and the upper bound of the first estimate. A work item with no estimate shows its working hours alone.
 
 After Plan or Build signs off and finishes any required ticket or draft PR, choose **Close** beside the next agent’s Start on the work item. Close checks open asks, running agents, and local changes. The work item moves to Done and keeps its draft PR. Auto never chooses Close.

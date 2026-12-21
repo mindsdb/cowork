@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useEffectEvent, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type WorkItemMode } from '../../../../shared/factory-contract';
 import { isAntonRefusal, isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
@@ -26,6 +26,9 @@ import type { StopHereFailureScope } from './stopHereFailures';
 export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage' | 'inAgentView' | 'terminalBelow'> {
   asks: FactoryAsk[];
   retainStarts?: boolean;
+  /** The draft cards' place inside the visible hosted Chat. A Plan whose
+   * flow includes Create the ticket submits its ticket draft as its summary. */
+  transcript?: { end: HTMLElement | null; ticketStep: boolean };
   /** The Starts the window's Auto sender keeps (useAutoAnswers), for the one
    * list that shows them, the Inbox's. Each draws as a click's kept Start
    * does, over the go the sidecar saved for it (SavedGoCard). */
@@ -189,9 +192,32 @@ function SavedGoCard({ note, onDone, ...card }: AskCardProps & { note: ReactNode
   </>;
 }
 
+/* Keep the same live card while its draft moves between Chat and the strip,
+   so an in-flight answer, its error and the user's edits move with it. */
+function hostedDraftSlot() {
+  let slot: HTMLDivElement | null = null;
+  let content: HTMLDivElement | null = null;
+  function attach() {
+    if (slot && content && content.parentNode !== slot) slot.appendChild(content);
+  }
+  return {
+    ref(node: HTMLDivElement | null) { slot = node; attach(); },
+    mount(node: HTMLDivElement) { content = node; attach(); },
+  };
+}
+
+function HostedDraft({ mount, reveal, children }: {
+  mount: (content: HTMLDivElement) => void; reveal?: (node: HTMLDivElement) => void; children: ReactNode;
+}) {
+  const [content] = useState(() => document.createElement('div'));
+  useLayoutEffect(() => { mount(content); }, [mount, content]);
+  useLayoutEffect(() => { if (content.isConnected) reveal?.(content); }, [reveal, content]);
+  return createPortal(children, content);
+}
+
 /** The Inbox, work-item page, and agent tab render the same Ask projection. */
 export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, autoStarts, onOpenWorkItem, terminalBelow,
-  layout = 'cards', extraRows = [], foldRepeated = true, stopHereFailures }: FactoryAskCardsProps) {
+  layout = 'cards', extraRows = [], foldRepeated = true, stopHereFailures, transcript }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
   const inFull = useContext(AskCardsInFull);
   const rows = layout === 'rows' && !inFull;
@@ -199,7 +225,19 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
      draws there alone, outside any repeated agent's group. */
   const stageLine = useContext(StageLineContext);
   const onLine = (ask: FactoryAsk) => rows && inStageLine(stageLine, ask);
-  const groupOf = (ask: FactoryAsk) => (foldRepeated && !onLine(ask) ? repeatedGroup(ask) : null);
+  const hostedDraft = (ask: FactoryAsk) => rows && transcript !== undefined && ask.state === 'open' && !ask.secret && (
+    (ask.kind === 'reaches_people' && (ask.linear_write?.kind === 'ticket' || ask.linear_write?.kind === 'sub_issues'))
+    || (transcript.ticketStep && ask.kind === 'sign_off' && ask.handoff?.kind === 'sign_off'
+      && ask.handoff.flow_agent === 'start_work' && Boolean(ask.summary.trim()))
+  );
+  const inChat = (ask: FactoryAsk) => Boolean(transcript?.end) && hostedDraft(ask);
+  const groupOf = (ask: FactoryAsk) => {
+    if (!foldRepeated || onLine(ask) || inChat(ask)) return null;
+    /* The Sign-off chip points to its own row even while other asks fold
+       under their repeated heading above Terminal. */
+    if (terminalBelow && ask.kind === 'sign_off') return null;
+    return repeatedGroup(ask);
+  };
   /* A Stop here whose work item didn't close shows its error row here,
      since its answer closes the sign-off's card. */
   const stopHereRows = useStopHereFailureRows(stopHereFailures, asks);
@@ -263,11 +301,15 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const openAsksOf = (ask: FactoryAsk) => sorted.filter(other => other.state === 'open'
     && other.project_id === ask.project_id && other.session_id === ask.session_id).length;
 
-  function render(ask: FactoryAsk, asRow: boolean, inLine = false) {
+  const notifyFor = (ask: FactoryAsk) => ask.ask_id === showing ? show : ask === revealedAsk ? reveal : undefined;
+  function render(ask: FactoryAsk, rowLayout: boolean, inLine = false) {
     const group = groupOf(ask);
     const representsGroup = Boolean(group && representatives.get(group) === ask);
+    const asRow = rowLayout || (inFull !== null && representsGroup);
     // A notification can reveal a queued card without replacing the first answerable card.
-    if (folded(ask)) return null;
+    const movableDraft = hostedDraft(ask);
+    const hidden = folded(ask);
+    if (hidden && !movableDraft) return null;
     const sessionId = ask.session_id;
     /* A card names its agent by the view's name for it, and otherwise by its
        kind, such as Build, from its row, and last by the ask's own agent
@@ -324,11 +366,12 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     </> : null;
     const card = { ask, agent, workItem, workItemMode: mode, onOpenTerminal, onOpenAgent, inAgentView, onShowEarlierAsk, otherPaths, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow,
       agentRow: row, onAnswer: retainStarts ? answer : onAnswer, route: coordinatorRoute(ask, asks), onOutcome: retainStarts ? outcome : onOutcome,
-      layout: inLine ? 'line' as const : asRow ? 'row' as const : 'card' as const,
+      layout: inLine ? 'line' as const : asRow ? 'row' as const : inChat(ask) ? 'chat' as const : 'card' as const,
       keptError: asRow && keptError ? { antonRefusal: refusal && isAntonRefusal(refusal) ? refusal : null } : null,
-      keptNote: asRow && keptFailure ? keptNote : undefined, onErrorChange: asRow && !inLine ? (error: boolean) => errorChange(key, error) : undefined };
+      keptNote: asRow && keptFailure ? keptNote : undefined, onErrorChange: (asRow && !inLine) || movableDraft ? (error: boolean) => errorChange(key, error) : undefined };
+    const cardKey = JSON.stringify([ask.storeEpoch, key]);
     // The same parent and key preserve input and focus when a rate spike regroups cards.
-    return <div key={JSON.stringify([ask.storeEpoch, key])} ref={ask.ask_id === showing ? show : ask === revealedAsk ? reveal : undefined}
+    return <div key={cardKey} ref={movableDraft ? undefined : notifyFor(ask)}
       className={representsGroup ? 'factory-asks__repeated' : savedGo ? 'empty:hidden' : undefined}>
       {representsGroup && sessionId && <div className="factory-asks__repeated-head">
         <div className="factory-asks__repeated-title">
@@ -372,6 +415,23 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const isRow = (ask: FactoryAsk) => !isExternalWriteAsk(ask) && (ask.state === 'open' || pending.has(askProjectionKey(ask))
     || Boolean(recoveries?.some(({ record, held }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq
       && (Boolean(held) || (record.state === 'approved' && !record.session_id)))));
+  /* Each hosted opening has one persistent owner, including while a repeated
+     group folds it away. Only its slot moves into the transcript or strip.
+     Ref callbacks connect the actual nodes at commit in either mount order. */
+  const drafts = new Map(sorted.filter(hostedDraft).map(ask => {
+    const key = JSON.stringify([ask.storeEpoch, askProjectionKey(ask)]);
+    const slot = hostedDraftSlot();
+    const inline = onLine(ask);
+    const view = render(ask, inline || (!inChat(ask) && isRow(ask)), inline);
+    return [ask, {
+      slot: folded(ask) ? null : <div key={key} ref={slot.ref} />,
+      owner: <HostedDraft key={key} mount={slot.mount} reveal={notifyFor(ask)}>{view}</HostedDraft>,
+    }] as const;
+  }));
+  function place(ask: FactoryAsk, rowLayout: boolean, inLine = false) {
+    const draft = drafts.get(ask);
+    return draft ? draft.slot : render(ask, rowLayout, inLine);
+  }
   const newestFirst = (a: FactoryAsk, b: FactoryAsk) => {
     if (a !== b && (a === revealedAsk || b === revealedAsk)) return a === revealedAsk ? -1 : 1;
     return openingOrder(b, a);
@@ -384,23 +444,24 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   /* Errors first, then the rest, each newest first, but for a held row,
      which follows the row that holds it. The rows one ask holds follow it
      oldest first, so the ask to answer next always sits right above. */
-  const listedRows = sorted.filter(ask => isRow(ask) && !onLine(ask)).sort(newestFirst);
+  const listedRows = sorted.filter(ask => isRow(ask) && !onLine(ask) && !inChat(ask)).sort(newestFirst);
   const rowAsks = [...heldAfterHolders(listedRows.filter(failed), revealedAsk),
     ...heldAfterHolders(listedRows.filter(ask => !failed(ask)), revealedAsk)];
-  const shown = rowAsks.map(ask => render(ask, true)).filter(Boolean);
+  const shown = rowAsks.map(ask => place(ask, true)).filter(Boolean);
   /* One array, so a caller's row that becomes an error moves without
      remounting. */
   const listed = [...stopHereRows, ...extraRows.filter(extra => extra.error).map(extra => extra.row), ...shown,
     ...extraRows.filter(extra => !extra.error).map(extra => extra.row)];
-  const cards = sorted.filter(ask => isExternalWriteAsk(ask) && ask.state === 'open').sort(newestFirst).map(ask => render(ask, false));
+  const cards = sorted.filter(ask => isExternalWriteAsk(ask) && ask.state === 'open' && !inChat(ask)).sort(newestFirst).map(ask => place(ask, false));
   /* A closed plan whose input Cowork didn't type stays a card under the rows,
      outside the count, so the user's words stay in reach: History holds the
      answer, not the words. */
-  const untyped = sorted.filter(ask => !isRow(ask) && ask.untypedNote).map(ask => render(ask, false));
+  const untyped = sorted.filter(ask => !drafts.has(ask) && !isRow(ask) && ask.untypedNote).map(ask => render(ask, false));
   /* The stage line's sign-off, at the line's end once the line draws it,
      outside the count. */
   const lineAsk = stageLine?.end ? sorted.find(onLine) : undefined;
-  const line = lineAsk && stageLine?.end ? createPortal(render(lineAsk, true, true), stageLine.end) : null;
+  const line = lineAsk && stageLine?.end ? createPortal(place(lineAsk, true, true), stageLine.end) : null;
+  const chat = transcript?.end && createPortal(sorted.filter(inChat).sort(newestFirst).map(ask => place(ask, false)), transcript.end);
   /* One wrapper whether or not a card shows, so the rows keep their parent,
      and with it their typed text and open Details, as a card comes or goes.
      It hides once AskRows draws nothing and no card shows. */
@@ -409,5 +470,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     <AskRows count={listed.length}>{listed}</AskRows>
     {untyped}
     {line}
+    {chat}
+    {[...drafts.values()].map(draft => draft.owner)}
   </div>;
 }

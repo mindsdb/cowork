@@ -1,7 +1,7 @@
 import { createContext } from 'react';
+import type { FactoryAsk } from './types';
 
-/* A host part that shows the asks as cards whatever layout its caller
-   chose, as the stage row's Answer popover does for the work item page's
-   rows: each open ask as its full card, with its options and typed answer.
-   There, Escape closes the popover rather than folding the card. */
-export const AskCardsInFull = createContext(false);
+/* The ask that opens the stage's Answer popover. The popover draws full
+   cards except for a repeated group's row. Its stage already shows this
+   ask's refusal under the steps. */
+export const AskCardsInFull = createContext<FactoryAsk | null>(null);

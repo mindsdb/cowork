@@ -429,7 +429,8 @@
       "empty": "None",
       "teamPriority": "Team: {team} · Priority: {priority}",
       "target": "Team: {team} · Issue: {issue}",
-      "parent": "Parent: {issue}",
+      "subIssuesOf": "Sub-issues of {issue}",
+      "subIssuesBanner": "Reaches other people · the sub-issues",
       "waits": "Creating it in Linear reaches other people, so it waits on you in Auto too.",
       "refusals": {
         "linear_changed": "This card is out of date. Choose Not now, then ask the agent to show it again.",
@@ -445,6 +446,7 @@
       "error": "Error",
       "retry": "Retry",
       "answer": "Answer",
+      "terminalTab": "Answer this in the Terminal tab",
       "reviewSignOff": "Review and sign off"
     },
     "details": {

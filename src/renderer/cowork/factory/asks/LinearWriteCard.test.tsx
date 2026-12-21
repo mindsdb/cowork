@@ -77,10 +77,13 @@ describe('Linear write approval', () => {
     render(list(parts, answer));
     expect(screen.getAllByRole('article')).toHaveLength(1);
     expect(screen.getByText('Team: ENG · Priority: High')).toBeVisible();
-    expect(screen.getByText('Parent: ENG-12')).toBeVisible();
+    expect(screen.getByText('Sub-issues of ENG-12')).toBeVisible();
+    expect(screen.queryByText(/^Parent:/)).toBeNull();
     for (const part of parts.parts) {
-      expect(screen.getByText(part.label + ' · ' + part.title)).toBeVisible();
-      expect(screen.getByText(part.description)).toBeVisible();
+      const title = part.label + ' · ' + part.title + '.';
+      const bullet = screen.getByText(title).closest('li');
+      expect(bullet).toHaveTextContent(title + ' ' + part.description);
+      expect(bullet?.querySelector('p')).toBeNull();
     }
     await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
     expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision: 'deny' });
@@ -389,6 +392,9 @@ describe('a closed Linear ask', () => {
     row(closed(parts, { decision: 'create_sub_issues' }));
     await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
     const details = within(await screen.findByRole('dialog'));
-    for (const part of parts.parts) expect(details.getByText(part.description)).toBeVisible();
+    expect(details.getByText('Sub-issues of ENG-12')).toBeVisible();
+    expect(details.getAllByRole('listitem').map(row => row.textContent)).toEqual(
+      parts.parts.map(part => part.label + ' · ' + part.title + '. ' + part.description),
+    );
   });
 });

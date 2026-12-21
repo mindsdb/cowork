@@ -101,6 +101,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const fromReceipt = accepted?.harness === 'codex_engine' || accepted?.harness === 'anton' ? null : accepted;
   const [requested, setRequested] = useState({ section, navigation });
   const [selected, setSelected] = useState(section);
+  const [draftSlot, setDraftSlot] = useState<HTMLDivElement | null>(null);
   /* The ask the Sign-off step opened: its card comes first until the next
      visit, such as a notification's, asks for its own. */
   const [openedAsk, setOpenedAsk] = useState<string | null>(null);
@@ -305,7 +306,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} />}
       {/* The cards give way to the Terminal's least height (agent-page.css). */}
       {cards && <div className="factory-agent-tab__cards">
-        <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={stepAsk ?? notifiedAsk ?? livePrompt} terminalBelow={terminalBelow} agentName={() => title}
+        <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards}
+          transcript={!terminalAlone && hostedChat ? { end: view === 'chat' ? draftSlot : null, ticketStep: agentSteps.includes('create_ticket') } : undefined}
+          revealedAsk={stepAsk ?? notifiedAsk ?? livePrompt} terminalBelow={terminalBelow} agentName={() => title}
           agentRow={() => row && { ...row, step: currentStep }} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title} workItemMode={() => item?.mode}
           models={models} modelMeta={modelMeta} announce={focused} stopHereFailures={{ session_id: sessionId }} />
@@ -320,7 +323,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           : hostedChat ? <HostedAgentChat sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
             watchCause={row?.watch_cause ?? null}
             terminalPrompt={terminalPromptText(translateAgents, row ?? null)} trustWait={trustWait} recordsDeleted={row ? row.records_deleted : null}
-            store={load.snapshot ?? null} active={active && view === 'chat'} onOpenTerminal={openTerminal}
+            store={load.snapshot ?? null} active={active && view === 'chat'} onOpenTerminal={openTerminal} draftSlot={setDraftSlot}
             footer={<HostedAgentComposer sessionId={sessionId} harness={hostedChat} agentName={title} live={live} projectId={projectId ?? null}
               picksHeld={flowAgent === 'coordinator' && running} row={row} hosted={hosted} models={models} modelMeta={modelMeta} />} />
           : <>

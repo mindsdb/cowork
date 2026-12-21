@@ -103,6 +103,12 @@
   padding-bottom: 10px;
 }
 
+.factory-stage-row > .factory-ask-refused {
+  align-self: flex-start;
+  max-width: 100%;
+  margin: 0 0 12px;
+}
+
 /* A steps line's room: it takes what the line leaves, and its hidden copy
    of every step measures whether they all fit. */
 .factory-stage-row__steps-room {
@@ -285,6 +291,24 @@ button.factory-stage-row__step:focus-visible {
 
 .factory-stage-row__answers {
   width: min(460px, calc(100vw - 40px));
+}
+
+.factory-stage-row__answers:has(.factory-asks__repeated) {
+  width: min(520px, calc(100vw - 40px));
+}
+
+/* The repeated permission's command takes the first line. Its state and
+   Details share the next line, aligned with the words beside the shield. */
+.factory-stage-row__answers .factory-asks__repeated .factory-ask-row {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  padding-bottom: 10px;
+}
+.factory-stage-row__answers .factory-asks__repeated .factory-ask-row__kind { width: auto; }
+.factory-stage-row__answers .factory-asks__repeated .factory-ask-row__text { flex: 1 1 60%; }
+.factory-stage-row__answers .factory-asks__repeated .factory-ask-row__state {
+  margin-inline: 25px auto;
+  white-space: normal;
 }
 
 .factory-stage-row__fold {

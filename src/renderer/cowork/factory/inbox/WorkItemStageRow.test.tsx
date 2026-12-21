@@ -158,6 +158,60 @@ describe('the stage row', () => {
     expect(await screen.findByTestId('answers')).toBeInTheDocument();
   });
 
+  describe('the stage refusal and repeated ask', () => {
+    const openTerminal = vi.fn();
+    const answer = vi.fn(async () => {});
+    const stage = (asks: FactoryAsk[]) => <WorkItemStageRow entry={{ ...entryOf(waiting), asks }} agent={waiting} live stepsFit events={[]}
+      answers={<FactoryAskCards layout="rows" asks={asks} onAnswer={answer} onOpenTerminal={openTerminal} />} />;
+
+    it('shows the refused plan once below the steps, including while Answer is open', async () => {
+      const plan = ask('plan', { kind: 'plan_review', session_id: 'build', work_item_id: ID, opened_seq: 1, summary: 'Test the retry.' });
+      const refused = { ...plan, refused_at: '2026-12-08T13:11:00Z' };
+      const words = 'An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.';
+      const next = ask('another', { session_id: 'build', opened_seq: 2, work_item_id: ID, refused_at: refused.refused_at });
+      const view = render(stage([plan]));
+      expect(within(region()).queryByRole('note')).toBeNull();
+      view.rerender(stage([refused, next]));
+      const line = within(region()).getByRole('note');
+      expect(line).toHaveClass('factory-ask-refused');
+      expect(line).toHaveTextContent(words);
+      expect(line.querySelector('svg')).toBeInTheDocument();
+      expect(screen.getByRole('list', { name: 'Build’s steps' }).compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: 'Answer' }));
+      expect(screen.getAllByText(words)).toHaveLength(1);
+      expect(within(await screen.findByRole('dialog')).getByText('An answer came from outside this window. Cowork refused it.')).toBeVisible();
+      view.rerender(stage([{ ...refused, sent_at: refused.refused_at }]));
+      expect(within(region()).queryByRole('note')).toBeNull();
+      view.rerender(stage([{ ...refused, state: 'withdrawn' }]));
+      expect(within(region()).queryByRole('note')).toBeNull();
+    });
+
+    it('shows the repeated permission in a row, with Terminal in Details, and keeps a separate ordinary ask in full', async () => {
+      const permission = ask('one', { session_id: 'build', work_item_id: ID, harness: 'claude_code', source: 'hook',
+        opened_seq: 1, answerable_in: ['tab'], repeatedly_asking: true,
+        grant: { type: 'command', command: 'pnpm test', arguments: [], paths: [], hosts: [], choices: [], patch: null, program: null, withheld: null } });
+      const later = { ...permission, ask_id: 'two', opened_seq: 2, queue_blocked: true, queue_blocked_by: permission.ask_id };
+      const ordinary = ask('elsewhere', { kind: 'question', session_id: 'review', work_item_id: ID, opened_seq: 3, summary: 'Review the report?' });
+      render(stage([permission, later, ordinary]));
+      await userEvent.click(screen.getByRole('button', { name: 'Answer' }));
+      const popup = within(await screen.findByRole('dialog', { name: 'What Build asks' }));
+      expect(popup.getByRole('heading', { name: 'Build is asking repeatedly' })).toBeVisible();
+      expect(popup.getAllByRole('article')).toHaveLength(1);
+      expect(popup.getByRole('article')).toHaveTextContent('Review the report?');
+      const row = popup.getByRole('group', { name: /Permission Run pnpm test/ });
+      expect(row.querySelector('svg[data-kind="permission"]')).toBeInTheDocument();
+      expect(within(row).getByText('Answer this in the Terminal tab')).toBeVisible();
+      expect(within(row).queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+      const details = within(row).getByRole('button', { name: /^Details / });
+      details.focus();
+      await userEvent.keyboard('{Enter}');
+      const terminal = await screen.findByRole('button', { name: 'Open Terminal' });
+      await userEvent.click(terminal);
+      expect(openTerminal).toHaveBeenCalledWith('build', 'p1');
+      expect(answer).not.toHaveBeenCalled();
+    });
+  });
+
   it('offers Resume on a stopped stage, over its steps', () => {
     const stopped = agent('build', ID, { group: 'stopped', state: 'stopped', action_code: 'resume', line_code: null });
     show({ entry: entryOf(stopped), agent: stopped });
