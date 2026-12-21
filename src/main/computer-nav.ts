@@ -38,6 +38,8 @@ import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatch
 import { isBrowserApp, tabsSummary, type BrowserTabs } from './browser-tabs';
 import type { ResultStore } from './computer-results';
 import type { VoiceV2 } from './voice-v2';
+import { fastCommand } from './voice-grammar';
+import { helperCommands } from './voice-executor';
 import { desktopLabel, desktopTarget, desktopsSummary, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
@@ -1195,6 +1197,12 @@ export function createComputerNav(deps: NavDeps) {
     if (!deps.supported()) return notHere;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
+    // No app named ("minimize this"): the app in front, never this one.
+    if (!name.trim()) {
+      const now = (await layoutOf(computer))?.layout.front;
+      if (!now?.app || now.own) return { error: `${deps.appName} is in front: say which app.` };
+      name = now.app;
+    }
     const found = await resolve(name);
     if ('error' in found) return found;
     if (!('app' in found)) return { error: `${name} has no window open.` };
@@ -1229,6 +1237,12 @@ export function createComputerNav(deps: NavDeps) {
 
   /* ENG-5836: a browser tab by its title words, shown. */
   async function tabTo(app: string, title: string): Promise<Record<string, unknown>> {
+    // No app named: the browser in front, else the default one.
+    if (!app.trim()) {
+      const computer = deps.supported() ? deps.computer() : null;
+      const now = computer ? (await layoutOf(computer))?.layout.front : null;
+      app = now?.app && !now.own && deps.tabs?.handles(now.app) ? now.app : String(deps.defaultBrowser?.() || '');
+    }
     if (!deps.tabs?.handles(app) || !deps.tabs.allowed(app)) return { error: `I can't switch ${app}'s tabs.` };
     const listed = await deps.tabs.list(app).catch(() => null);
     const all = listed && 'tabs' in listed ? listed.tabs : [];
@@ -1253,6 +1267,41 @@ export function createComputerNav(deps: NavDeps) {
     const item = now ? [...now.items.values()].find((i) => /menuitem|option|cell|row/i.test(i.role) && String(i.name ?? '').trim().toLowerCase() === want) : null;
     if (!now || !item) return { error: `There's no ${option} option.` };
     return actBody({ table_id: now.table_id, commands: [{ op: 'el_press', n: item.n }] });
+  }
+
+  /* ENG-5836 P2, the fast path (v2 only): a short command said on its own runs now, no operator turn.
+     {handled: false} when v2 is off or the words aren't one (the call goes on as before); else
+     {handled: true, ok, line} or {handled: true, error}. */
+  async function fastStep(text: string): Promise<Record<string, unknown>> {
+    if (!deps.v2 || !deps.supported()) return { handled: false };
+    const action = fastCommand(text);
+    if (!action) return { handled: false };
+    const computer = deps.computer();
+    if (!computer) return { handled: false };
+    const started = deps.now();
+    const app = typeof action.target?.app === 'string' ? action.target.app : '';
+    let answer: Record<string, unknown>;
+    const kind = action.kind;
+    if (kind.startsWith('window.') && kind !== 'window.cycle') answer = await windowStep(app, '', { op: kind.slice(7), ...(action.args?.side ? { side: String(action.args.side) } : {}) });
+    else if (kind === 'desktop.switch') answer = await desktop(typeof action.args?.n === 'number' ? { index: action.args.n } : { step: action.args?.step === -1 ? -1 : 1 });
+    else if (kind === 'tab.switch') answer = await tabTo(app, String(action.args?.title ?? ''));
+    else {
+      const full = { id: 'fast', lane: 'fg' as const, ...action };
+      // A scroll lands in the middle of the window in front, never at a corner of the screen.
+      if (kind === 'pointer.scroll') {
+        const front = (await layoutOf(computer))?.raw.windows?.find((w) => !w.own);
+        if (!front) return { handled: true, error: 'Nothing is in front to scroll.' };
+        full.target = { point: { x: Math.round(front.x + front.width / 2), y: Math.round(front.y + front.height / 2) } };
+      }
+      const commands = helperCommands(full);
+      if (!commands) return { handled: false };
+      const ran = await deps.v2.act({ commands });
+      const failed = ((ran.results as { ok?: boolean; error?: string }[] | undefined) ?? []).find((r) => !r.ok);
+      answer = failed ? { error: failed.error === 'stopped' ? 'Stopped.' : 'The window changed before I could act.' } : { ok: true };
+    }
+    traceMain('fast_step', { kind, ok: !answer.error, ms: deps.now() - started });
+    if (answer.error) return { handled: true, error: String(answer.error) };
+    return { handled: true, ok: true, kind, line: fastLine(kind, action.args ?? {}, app) };
   }
 
   /* The app in front, by name, and whether it is this one: for a task that
@@ -1406,7 +1455,19 @@ export function createComputerNav(deps: NavDeps) {
   }
 
   const stopActions = (): { ok: true } => { deps.v2?.kill('stop'); return { ok: true }; };
-  return { windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  const v2On = (): boolean => Boolean(deps.v2);
+  return { v2On, fastStep, windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+}
+
+/** What the call says after a fast step: what happened, in a few words. */
+export function fastLine(kind: string, args: Record<string, unknown>, app: string): string {
+  const it = app || 'it';
+  const lines: Record<string, string> = {
+    'window.minimize': `Minimized ${it}.`, 'window.maximize': `Maximized ${it}.`, 'window.restore': `Brought ${it} back.`,
+    'window.tile': `Moved ${it} to the ${String(args.side ?? '')}.`, 'desktop.switch': 'On that desktop.', 'tab.switch': `On the ${String(args.title ?? '')} tab.`,
+    'pointer.scroll': `Scrolled ${String(args.direction ?? '')}.`, 'clip.copy': 'Copied.', 'clip.paste': 'Pasted.', 'window.cycle': 'Next window.', 'app.hide': 'Hidden.',
+  };
+  return lines[kind] ?? 'Done.';
 }
 
 const WINDOW_STEP_OPS = new Set(['move', 'resize', 'frame', 'tile', 'maximize', 'minimize', 'restore', 'close', 'raise']);
@@ -1496,6 +1557,8 @@ export function registerComputerNav(
       if (typeof given.n !== 'number' || !Number.isInteger(given.n)) return { error: "That step wasn't one I can take." };
       return nav.selectOption(given.n, typeof given.option === 'string' ? given.option.slice(0, 200) : '');
     }
+    if (op === 'fast_step') return nav.fastStep(typeof given.text === 'string' ? given.text.slice(0, 200) : '');
+    if (op === 'v2_state') return { on: nav.v2On() };
     // The person's stop: v2 kills what runs within a tick; v1 runs nothing between steps.
     if (op === 'stop_actions') return nav.stopActions();
     if (op === 'remember_result') return nav.rememberResult(given.result);

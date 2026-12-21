@@ -178,7 +178,7 @@ export const ROUTED_MATCH = 0.34;
 // Words that say nothing of which request it was.
 const COMMON = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'please', 'can', 'you', 'actually', 'instead', 'just', 'now', 'then', 'open', 'want', 'like', 'what', 'how']);
 
-export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null }) {
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null }) {
   let task = null;
   // A stop also stops what main is running now (v2 kills it within a tick; v1 has nothing between steps).
   const stopTask = (t, note, opts) => {
@@ -282,6 +282,10 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   /* A request only about desktops, heard with no task: main moves now (or scans, after one short line);
      the operator's hand-back that follows only says where, or what is on each. */
   let desk = { at: 0, went: Promise.resolve(null) };
+  /* ENG-5836 P2, v2 only: a short command said on its own ("minimize this", "scroll down", "tile Terminal
+     left") runs in main now (fast_step), no task; the operator's hand-back that follows only says it. */
+  let fast = { at: 0, said: '', went: Promise.resolve(null) };
+  const fastLine = (r) => (r?.ok ? `${r.line} Say only that, in a few words.` : `That didn't work: ${r?.error || 'no answer'}. Say so in a few words.`);
   const toDesktop = (ask) => {
     if (ask.scan) tell(`If the person isn't talking, say exactly this now, once, and nothing more: "${SCAN_LINE}"`, { source: 'desktop-scan', priority: 3, said: SCAN_LINE, event: `desktop-scan:${Date.now()}`, ack: true, stale: () => false });
     desk = { at: Date.now(), went: Promise.resolve(nav('desktop', ask)).catch(() => null) };
@@ -483,6 +487,12 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       if (!isActive(task) && Date.now() - back.at < HELP_ANSWER_MS) return back.went.then(backLine);
       if (isGoBack(goal)) return goBack().then(backLine);
       if (!isActive(task) && Date.now() - desk.at < HELP_ANSWER_MS) return desk.went.then(desktopLine);
+      // A fast step heard just now: the hand-back only says it (a command it didn't take goes on below).
+      if (!isActive(task) && fast.at && Date.now() - fast.at < HELP_ANSWER_MS) {
+        const pending = fast.went;
+        fast = { at: 0, said: '', went: Promise.resolve(null) };
+        return pending.then((r) => (r?.handled ? fastLine(r) : this.operateNow({ goal, app, inputs, announced, read_first: readFirst })));
+      }
       const ask = desktopAsk(goal);
       if (ask && !isActive(task)) return toDesktop(ask).then(desktopLine);
       if (showApp && (isOwnApp(app) || ABOUT_THIS_APP.test(String(goal || '').trim()))) return Promise.resolve(showApp()).then((said) => String(said || 'Cowork is in front.'));
@@ -543,6 +553,14 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       }
       const ask = !isActive(task) ? desktopAsk(said) : null;
       if (ask) return toDesktop(ask).then(() => ({ tool: null }));
+      if (fastPath?.() && !isActive(task)) {
+        fast = { at: Date.now(), said, went: Promise.resolve(nav('fast_step', { text: said })).catch(() => null) };
+        return fast.went.then((r) => {
+          if (r?.handled) { log?.({ intent: 'fast_step', local: true, kind: r.kind || null, ok: Boolean(r.ok) }); return { tool: null }; }
+          fast = { at: 0, said: '', went: Promise.resolve(null) };
+          return quickSwitch(said).finally(() => { quick = { said: '', moved: Promise.resolve(null) }; }).then(() => ({ tool: null }));
+        });
+      }
       // Once this line is heard, the same words said again later are a new request.
       const quickly = quickSwitch(said).finally(() => { quick = { said: '', moved: Promise.resolve(null) }; });
       if (!isActive(task)) return quickly.then(() => ({ tool: null }));

@@ -1075,6 +1075,24 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await nav.windowStep('Nope App', '', { op: 'move' })).toHaveProperty('error');
   });
 
+  it('the fast path (v2 only): a short command runs now; anything else, or v2 off, is not handled', async () => {
+    const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { nav, ops } = setup(1, { v2 });
+    Object.assign(ops, { windowStep: vi.fn(async (input: { op: string }) => ({ ok: true, op: input.op })) });
+    expect(nav.v2On()).toBe(true);
+    expect(await nav.fastStep('write an email to Ana')).toEqual({ handled: false });
+    expect(await nav.fastStep('press enter')).toEqual({ handled: true, ok: true, kind: 'key.press', line: 'Done.' });
+    expect(v2.act).toHaveBeenLastCalledWith({ commands: [{ op: 'press', keys: ['return'] }] });
+    expect(await nav.fastStep('scroll down')).toMatchObject({ handled: true, ok: true, line: 'Scrolled down.' });
+    expect(v2.act.mock.calls.at(-1)?.[0]).toMatchObject({ commands: [{ op: 'scroll', dy: -5, x: expect.any(Number), y: expect.any(Number) }] });
+    expect(await nav.fastStep('minimize this')).toMatchObject({ handled: true, ok: true, line: 'Minimized it.' });
+    v2.act.mockResolvedValueOnce({ results: [{ ok: false, error: 'stale_target' }] } as never);
+    expect(await nav.fastStep('new tab')).toEqual({ handled: true, error: 'The window changed before I could act.' });
+    const off = setup();
+    expect(off.nav.v2On()).toBe(false);
+    expect(await off.nav.fastStep('press enter')).toEqual({ handled: false });
+  });
+
   it('presses a menu item by its path, in the app brought to the front', async () => {
     const { nav, ops } = setup();
     const menu = vi.fn(async (input: { path: string[] }) => (input.path[0] === 'Format' ? { ok: true, path: input.path } : { ok: false, error: 'element_missing' }));

@@ -946,8 +946,12 @@ function AppCore() {
     } : undefined,
   });
   if (!computerTasksRef.current) {
+    // ENG-5836 P2: main's fast path, when main has v2 on (an older main has no v2_state: off).
+    let fastPathOn = false;
+    void Promise.resolve(host.computerNav?.('v2_state', {})).then((a) => { fastPathOn = a?.on === true; }).catch(() => {});
     computerTasksRef.current = createComputerTasks({
       nav: (op, args) => host.computerNav(op, args),
+      fastPath: () => fastPathOn,
       decide: decideTool,
       openApp: (name) => host.runComputerAction('open_app', { name }),
       // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).

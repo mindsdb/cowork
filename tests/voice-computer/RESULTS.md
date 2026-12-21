@@ -25,6 +25,7 @@ saves and restores the clipboard, and closes only its own windows.
 | E3 | preconditions catch a changed world | 12 | 7 (5 blind) | 12, 0 blind (v2 executor) | 0 blind |
 | E4 | windows on every desktop | 7 | 4 (recall 0.855) | 7 (recall 1.0) | 98% recall |
 | E5 | hard targets, never the wrong window | 17 | 14 (3 wrong) | 17 (0 wrong) | 90%, 0 wrong |
+| X1g | fast-path grammar (X1 resolver:grammar rows) | 20 | n/a (every command took an operator turn) | 20 of 20, 0 wrong on the other 20 | 100% |
 | V2 | widget windows by voice (spec) | 18 | 0 (no widgets) | reference 18 | 95% |
 | V3 | feed tidiness (spec) | 10 | 0 (orphan tasks) | reference 10 | 90% |
 

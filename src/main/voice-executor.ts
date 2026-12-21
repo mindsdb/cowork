@@ -62,7 +62,7 @@ export function actionFits(action: RuntimeAction, planned: WorldSnapshot | null,
 
 const KEY_NAMES: Record<string, string[]> = {
   copy: ['cmd', 'c'], paste: ['cmd', 'v'], cut: ['cmd', 'x'], select_all: ['cmd', 'a'], undo: ['cmd', 'z'], save: ['cmd', 's'],
-  new_tab: ['cmd', 't'], close_tab: ['cmd', 'w'], find: ['cmd', 'f'], back: ['cmd', '['], forward: ['cmd', ']'], escape: ['escape'],
+  new_tab: ['cmd', 't'], close_tab: ['cmd', 'w'], find: ['cmd', 'f'], back: ['cmd', '['], forward: ['cmd', ']'], escape: ['escape'], reload: ['cmd', 'r'],
 };
 const KEYS_WIN: Record<string, string> = { cmd: 'ctrl' };
 /** The element a step means, by id or else by its label (and role) in the planned table. */
@@ -125,6 +125,10 @@ export function helperCommands(action: RuntimeAction, { n = num(action.target?.e
     case 'element.clear': return n !== null ? [{ op: 'el_focus', n }, { op: 'press', keys: keys(['cmd', 'a']) }, { op: 'press', keys: ['delete'] }] : null;
     // A step already in the helper's words (v1's /act body, run by v2): each command checked as the helper checks it.
     case 'helper.commands': return Array.isArray(a.commands) && a.commands.length && a.commands.every((c) => c && typeof c === 'object' && typeof (c as Cmd).op === 'string') ? (a.commands as Cmd[]) : null;
+    // With no element named: the front app's own keys (copy what's selected, paste where the caret is, its next window).
+    case 'clip.copy': return n === null ? [{ op: 'press', keys: keys(['cmd', 'c']) }] : null;
+    case 'clip.paste': return n === null ? [{ op: 'press', keys: keys(['cmd', 'v']) }] : null;
+    case 'window.cycle': return win ? null : [{ op: 'press', keys: ['cmd', '`'] }];
     case 'menu.dismiss': return [{ op: 'press', keys: ['escape'] }];
     // The app's own keys on a Mac (Windows has no one key for these): the front app. (A window's own steps,
     // minimize included, go to main by the window's number: voice-main-kinds.ts.)

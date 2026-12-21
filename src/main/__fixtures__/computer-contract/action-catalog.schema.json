@@ -3,7 +3,7 @@
  "$id": "cowork/voice/v2/action_catalog.schema.json",
  "title": "Voice computer control v2: the action catalog (ENG-5836)",
  "description": "The shared contract for client and server: every deterministic primitive a model may choose, with its arguments and target. Models choose the kind and the target; the helper runs it. x-confirm marks kinds that ask first under the existing ask-before rules; the queue cannot bypass them.",
- "x-version": "2.0.0-draft.4",
+ "x-version": "2.0.0-draft.5",
  "x-kinds": {
   "app.open": {
    "about": "Open (launch or bring up) an app by name.",
@@ -45,19 +45,19 @@
    "about": "Minimize a window. Default: the front window.",
    "confirm": null,
    "target": false,
-   "today": "phase1"
+   "today": "main"
   },
   "window.restore": {
    "about": "Restore a minimized window. Default: the front window.",
    "confirm": null,
    "target": false,
-   "today": "phase1"
+   "today": "main"
   },
   "window.maximize": {
    "about": "Maximize / zoom a window. Default: the front window.",
    "confirm": null,
    "target": false,
-   "today": "phase1"
+   "today": "main"
   },
   "window.fullscreen": {
    "about": "Toggle full screen. Default: the front window.",
@@ -69,25 +69,25 @@
    "about": "Close a window. Default: the front window.",
    "confirm": "always",
    "target": false,
-   "today": "phase1"
+   "today": "main"
   },
   "window.move": {
    "about": "Move a window.",
    "confirm": null,
    "target": false,
-   "today": "phase1"
+   "today": "main"
   },
   "window.resize": {
    "about": "Resize a window.",
    "confirm": null,
    "target": false,
-   "today": "phase1"
+   "today": "main"
   },
   "window.tile": {
    "about": "Tile a window to one side.",
    "confirm": null,
    "target": false,
-   "today": "phase1"
+   "today": "main"
   },
   "window.cycle": {
    "about": "Cycle to the front app's next window.",
@@ -218,7 +218,7 @@
    "about": "Select an option of a list / popup.",
    "confirm": null,
    "target": true,
-   "today": "phase1"
+   "today": "main"
   },
   "element.toggle": {
    "about": "Toggle a checkbox / switch.",
@@ -254,7 +254,7 @@
    "about": "Click a menu path, e.g. [\"File\", \"Save As…\"].",
    "confirm": null,
    "target": false,
-   "today": "phase1"
+   "today": "main"
   },
   "menu.context": {
    "about": "Open the context menu of a target.",
@@ -278,7 +278,7 @@
    "about": "Switch to a tab by title or index.",
    "confirm": null,
    "target": false,
-   "today": "phase1"
+   "today": "main"
   },
   "tab.new": {
    "about": "Open a new tab.",

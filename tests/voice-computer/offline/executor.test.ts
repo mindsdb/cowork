@@ -8,6 +8,7 @@ import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseCases, scoreSuite, type Case, type SuiteScore } from '../lib/format';
 import { runRuntimeCase } from '../lib/runtime-spec';
+import { fastCommand } from '../../../src/main/voice-grammar';
 import { latency, runE1, runE1v2, runE3, runE3v2, runE4, runE5 } from '../lib/run-executor';
 
 const DIR = path.join(__dirname, '..');
@@ -102,6 +103,26 @@ describe('v2 executor (Phase 1 gate)', () => {
     for (const c of load('e1-primitives.jsonl')) out.push(await runE1v2(c));
     record(scoreSuite('E1:v2', out, 1, { failed: out.filter((o) => !o.pass).map((o) => `${o.id}: ${o.why}`) }));
     expect(scores['E1:v2'].passed).toBeGreaterThanOrEqual(scores.E1?.passed ?? baseline.E1.passed);
+  });
+});
+
+describe('X1 grammar rows: the fast path (P2)', () => {
+  it('parses every resolver:grammar row into its action, and nothing else', () => {
+    const rows = load('x1-commands.jsonl');
+    const out = rows.filter((c) => (c.tags ?? []).includes('resolver:grammar')).map((c) => {
+      const got = fastCommand(String(c.say ?? ''));
+      const want = c.actions?.[0];
+      const pass = Boolean(got && want && got.kind === want.kind && Object.entries(want.args ?? {}).every(([k, v]) => (got.args ?? {})[k] === v));
+      return { id: c.id, level: c.level, pass, why: pass ? '' : `got ${JSON.stringify(got)}` };
+    });
+    // A row meant for the model may take the fast path only with its own action (never a wrong one).
+    const leaked = rows.filter((c) => !(c.tags ?? []).includes('resolver:grammar')).filter((c) => {
+      const got = fastCommand(String(c.say ?? ''));
+      return got && got.kind !== c.actions?.[0]?.kind;
+    }).map((c) => c.id);
+    record(scoreSuite('X1:grammar', out, 1, { leaked, failed: out.filter((o) => !o.pass).map((o) => `${o.id}: ${o.why}`) }));
+    expect(out.filter((o) => !o.pass).map((o) => `${o.id}: ${o.why}`)).toEqual([]);
+    expect(leaked).toEqual([]);
   });
 });
 

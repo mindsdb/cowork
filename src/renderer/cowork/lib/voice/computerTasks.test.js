@@ -24,6 +24,23 @@ function setup(decide) {
 }
 
 describe('createComputerTasks', () => {
+  // ENG-5836 P2: main's fast path, with v2 on.
+  it('with v2 on, a short command heard runs in main now and the hand-back only says it; v2 off, nothing changes', async () => {
+    const answers = { fast_step: { handled: true, ok: true, kind: 'window.minimize', line: 'Minimized it.' } };
+    const nav = vi.fn(async (op) => answers[op] ?? { ok: true });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true });
+    expect(await tasks.heard('minimize this')).toEqual({ tool: null });
+    expect(nav).toHaveBeenCalledWith('fast_step', { text: 'minimize this' });
+    expect(words(await tasks.operate({ goal: 'Minimize the window' }))).toBe('Minimized it. Say only that, in a few words.');
+    // Not a command main takes: the usual way (no fast step remembered for the hand-back).
+    answers.fast_step = { handled: false };
+    expect(await tasks.heard('hello there')).toEqual({ tool: null });
+    const off = vi.fn(async () => ({ ok: true }));
+    const old = createComputerTasks({ nav: off, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => false });
+    await old.heard('minimize this');
+    expect(off.mock.calls.some((c) => c[0] === 'fast_step')).toBe(false);
+  });
+
   it('call_contact starts the executor on a Zoom call goal and answers at once', async () => {
     const { tasks, nav } = setup(vi.fn().mockResolvedValueOnce(call('click', { target: 'c1' })).mockResolvedValue(call('done')));
     const said = tasks.callContact({ name: 'Sam' });
