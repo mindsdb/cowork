@@ -103,12 +103,17 @@
       "connect": "연결"
     },
     "minds": {
-      "headline": "나의 AI 동료",
-      "tagline": "Cowork에 작업을 맡기고 도구를 연결하면 보고서, 대시보드, 답변 같은 완성된 결과를 받을 수 있습니다.",
+      "title": "무료 계정 만들기",
+      "managedBy": "MindsDB에서 관리하는 MindsHub 계정입니다.",
+      "benefits": {
+        "routing": "스마트 모델 라우팅",
+        "connectors": "안전한 데이터 커넥터",
+        "dashboards": "대시보드 공유"
+      },
       "oneMoment": "잠시만 기다려 주세요…",
       "createAccount": "무료 계정 만들기",
       "signIn": "로그인",
-      "haveAccount": "계정이 있으신가요?",
+      "haveAccount": "이미 계정이 있습니다",
       "apiKeyLabel": "MindsHub API 키",
       "connecting": "연결하는 중…",
       "connect": "연결",
@@ -116,7 +121,8 @@
       "createOne": "무료로 만들기 →",
       "verifyBefore": "이메일 인증을 마치셨나요? 이제",
       "verifyAfter": "버튼만 누르면 완료됩니다. 다시 가입할 필요는 없습니다.",
-      "useOwnKey": "내 API 키 사용"
+      "useOwnKey": "내 API 키 사용",
+      "or": "또는"
     }
   },
   "startFailure": {

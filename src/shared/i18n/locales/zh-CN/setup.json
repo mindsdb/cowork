@@ -103,12 +103,17 @@
       "connect": "连接"
     },
     "minds": {
-      "headline": "你的 AI 同事",
-      "tagline": "把任务交给 Cowork，连接你的工具，即可拿回完成的成果：报告、仪表板、答案。",
+      "title": "创建免费账户",
+      "managedBy": "由 MindsDB 管理的 MindsHub 账户。",
+      "benefits": {
+        "routing": "智能模型路由",
+        "connectors": "安全的数据连接器",
+        "dashboards": "分享仪表板"
+      },
       "oneMoment": "请稍候…",
       "createAccount": "创建免费账户",
       "signIn": "登录",
-      "haveAccount": "已有账户？",
+      "haveAccount": "我已有账户",
       "apiKeyLabel": "MindsHub API 密钥",
       "connecting": "正在连接…",
       "connect": "连接",
@@ -116,7 +121,8 @@
       "createOne": "免费创建一个 →",
       "verifyBefore": "已验证邮箱？只差一步：点击",
       "verifyAfter": "即可完成，无需重新注册。",
-      "useOwnKey": "使用你自己的 API 密钥"
+      "useOwnKey": "使用你自己的 API 密钥",
+      "or": "或"
     }
   },
   "startFailure": {

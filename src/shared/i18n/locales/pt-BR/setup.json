@@ -103,12 +103,17 @@
       "connect": "Conectar"
     },
     "minds": {
-      "headline": "Seu colega de trabalho com IA",
-      "tagline": "Passe uma tarefa ao Cowork, conecte suas ferramentas e receba o trabalho pronto: relatórios, painéis, respostas.",
+      "title": "Crie sua conta gratuita",
+      "managedBy": "Uma conta MindsHub, gerenciada pela MindsDB.",
+      "benefits": {
+        "routing": "Roteamento inteligente de modelos",
+        "connectors": "Conectores de dados seguros",
+        "dashboards": "Compartilhe painéis"
+      },
       "oneMoment": "Um momento…",
       "createAccount": "Criar uma conta grátis",
       "signIn": "Entrar",
-      "haveAccount": "Já tem uma conta?",
+      "haveAccount": "Já tenho uma conta",
       "apiKeyLabel": "Chave de API do MindsHub",
       "connecting": "Conectando…",
       "connect": "Conectar",
@@ -116,7 +121,8 @@
       "createOne": "Crie uma grátis →",
       "verifyBefore": "Já verificou seu e-mail? Quase lá: clique em",
       "verifyAfter": "para concluir. Não precisa se cadastrar de novo.",
-      "useOwnKey": "Usar sua própria chave de API"
+      "useOwnKey": "Usar sua própria chave de API",
+      "or": "ou"
     }
   },
   "startFailure": {

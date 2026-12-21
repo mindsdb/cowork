@@ -203319,6 +203319,108 @@
       "text": "2f80e15c5b78"
     }
   },
+  "setup:onboarding.minds.benefits.connectors": {
+    "de": {
+      "from": "c42bbbee4b4e",
+      "text": "2170feb2aac8"
+    },
+    "es": {
+      "from": "c42bbbee4b4e",
+      "text": "afe91321eec9"
+    },
+    "fr": {
+      "from": "c42bbbee4b4e",
+      "text": "3ce5d6770229"
+    },
+    "it": {
+      "from": "c42bbbee4b4e",
+      "text": "497532ebab07"
+    },
+    "ja": {
+      "from": "c42bbbee4b4e",
+      "text": "2576a6ecacf4"
+    },
+    "ko": {
+      "from": "c42bbbee4b4e",
+      "text": "2f883db81bd3"
+    },
+    "pt-BR": {
+      "from": "c42bbbee4b4e",
+      "text": "bd56fe999659"
+    },
+    "zh-CN": {
+      "from": "c42bbbee4b4e",
+      "text": "94c022ff6a33"
+    }
+  },
+  "setup:onboarding.minds.benefits.dashboards": {
+    "de": {
+      "from": "755ecd740115",
+      "text": "efa1ff8aafb4"
+    },
+    "es": {
+      "from": "755ecd740115",
+      "text": "f048125aec1d"
+    },
+    "fr": {
+      "from": "755ecd740115",
+      "text": "bef396fdf256"
+    },
+    "it": {
+      "from": "755ecd740115",
+      "text": "cead87a56e8d"
+    },
+    "ja": {
+      "from": "755ecd740115",
+      "text": "847152d8dd64"
+    },
+    "ko": {
+      "from": "755ecd740115",
+      "text": "43bc107a2f87"
+    },
+    "pt-BR": {
+      "from": "755ecd740115",
+      "text": "36cc623f22f8"
+    },
+    "zh-CN": {
+      "from": "755ecd740115",
+      "text": "ab98106ec42d"
+    }
+  },
+  "setup:onboarding.minds.benefits.routing": {
+    "de": {
+      "from": "828acb9bcc99",
+      "text": "ff67ebc61ad3"
+    },
+    "es": {
+      "from": "828acb9bcc99",
+      "text": "78c6556e332f"
+    },
+    "fr": {
+      "from": "828acb9bcc99",
+      "text": "e8e2f1fcdd31"
+    },
+    "it": {
+      "from": "828acb9bcc99",
+      "text": "85e2c6a0f35c"
+    },
+    "ja": {
+      "from": "828acb9bcc99",
+      "text": "f7f336042ba1"
+    },
+    "ko": {
+      "from": "828acb9bcc99",
+      "text": "72a33bc98f61"
+    },
+    "pt-BR": {
+      "from": "828acb9bcc99",
+      "text": "9572ec73a847"
+    },
+    "zh-CN": {
+      "from": "828acb9bcc99",
+      "text": "097bdc896b39"
+    }
+  },
   "setup:onboarding.minds.connect": {
     "de": {
       "from": "1a2303ede074",
@@ -203457,70 +203559,70 @@
   },
   "setup:onboarding.minds.haveAccount": {
     "de": {
-      "from": "caf2093e7d77",
-      "text": "5fbd1cae29be"
+      "from": "869751325dc8",
+      "text": "28d5cf70ad2d"
     },
     "es": {
-      "from": "caf2093e7d77",
-      "text": "aa8b6d3b3cca"
+      "from": "869751325dc8",
+      "text": "7c78d3bec32b"
     },
     "fr": {
-      "from": "caf2093e7d77",
-      "text": "86bd22106097"
+      "from": "869751325dc8",
+      "text": "5c4879c2f86c"
     },
     "it": {
-      "from": "caf2093e7d77",
-      "text": "b0e5c08fe536"
+      "from": "869751325dc8",
+      "text": "2d93caa7d7f9"
     },
     "ja": {
-      "from": "caf2093e7d77",
-      "text": "712fc7796500"
+      "from": "869751325dc8",
+      "text": "99763b4a633b"
     },
     "ko": {
-      "from": "caf2093e7d77",
-      "text": "9032bc693882"
+      "from": "869751325dc8",
+      "text": "ef058b7893cc"
     },
     "pt-BR": {
-      "from": "caf2093e7d77",
-      "text": "00cb42b5a771"
+      "from": "869751325dc8",
+      "text": "e06fcd70085c"
     },
     "zh-CN": {
-      "from": "caf2093e7d77",
-      "text": "9d84da35d8cf"
+      "from": "869751325dc8",
+      "text": "169e80576e1a"
     }
   },
-  "setup:onboarding.minds.headline": {
+  "setup:onboarding.minds.managedBy": {
     "de": {
-      "from": "f4fcef610dce",
-      "text": "9a93502b671f"
+      "from": "5558e7db9be2",
+      "text": "273176a71253"
     },
     "es": {
-      "from": "f4fcef610dce",
-      "text": "c59fa558db3e"
+      "from": "5558e7db9be2",
+      "text": "26abf3a67d2b"
     },
     "fr": {
-      "from": "f4fcef610dce",
-      "text": "532f403da685"
+      "from": "5558e7db9be2",
+      "text": "e4e682b08d23"
     },
     "it": {
-      "from": "f4fcef610dce",
-      "text": "17f7d4fa9263"
+      "from": "5558e7db9be2",
+      "text": "64798f2971e3"
     },
     "ja": {
-      "from": "f4fcef610dce",
-      "text": "c592aa374df0"
+      "from": "5558e7db9be2",
+      "text": "a3eee8252693"
     },
     "ko": {
-      "from": "f4fcef610dce",
-      "text": "a41724f84ca5"
+      "from": "5558e7db9be2",
+      "text": "f3644368922e"
     },
     "pt-BR": {
-      "from": "f4fcef610dce",
-      "text": "03acd135f9a0"
+      "from": "5558e7db9be2",
+      "text": "83eb2e021814"
     },
     "zh-CN": {
-      "from": "f4fcef610dce",
-      "text": "0dc9fa248a37"
+      "from": "5558e7db9be2",
+      "text": "6483d83f7e44"
     }
   },
   "setup:onboarding.minds.noAccount": {
@@ -203591,6 +203693,40 @@
       "text": "7281e973958f"
     }
   },
+  "setup:onboarding.minds.or": {
+    "de": {
+      "from": "7175517a370b",
+      "text": "b81d9593a3f6"
+    },
+    "es": {
+      "from": "7175517a370b",
+      "text": "65c74c15a686"
+    },
+    "fr": {
+      "from": "7175517a370b",
+      "text": "fc74181ece96"
+    },
+    "it": {
+      "from": "7175517a370b",
+      "text": "baefafebee36"
+    },
+    "ja": {
+      "from": "7175517a370b",
+      "text": "ed58c03bf54f"
+    },
+    "ko": {
+      "from": "7175517a370b",
+      "text": "82d047b9fc39"
+    },
+    "pt-BR": {
+      "from": "7175517a370b",
+      "text": "fc74181ece96"
+    },
+    "zh-CN": {
+      "from": "7175517a370b",
+      "text": "a2123d69506f"
+    }
+  },
   "setup:onboarding.minds.signIn": {
     "de": {
       "from": "bfd402b2f6f3",
@@ -203625,38 +203761,38 @@
       "text": "1e2df9c3075a"
     }
   },
-  "setup:onboarding.minds.tagline": {
+  "setup:onboarding.minds.title": {
     "de": {
-      "from": "78a4bc4e67c1",
-      "text": "5842b598ad72"
+      "from": "627c03c23b0f",
+      "text": "c74678c1f14a"
     },
     "es": {
-      "from": "78a4bc4e67c1",
-      "text": "fb9c0b9f4872"
+      "from": "627c03c23b0f",
+      "text": "ad91adaaa425"
     },
     "fr": {
-      "from": "78a4bc4e67c1",
-      "text": "f6b5c641c529"
+      "from": "627c03c23b0f",
+      "text": "4edfe400a8aa"
     },
     "it": {
-      "from": "78a4bc4e67c1",
-      "text": "ce3ddc4de48a"
+      "from": "627c03c23b0f",
+      "text": "421fc2b4fa85"
     },
     "ja": {
-      "from": "78a4bc4e67c1",
-      "text": "7208b70725ae"
+      "from": "627c03c23b0f",
+      "text": "dd5f1cb3580e"
     },
     "ko": {
-      "from": "78a4bc4e67c1",
-      "text": "d6cc6e179c06"
+      "from": "627c03c23b0f",
+      "text": "3e1e4804e91c"
     },
     "pt-BR": {
-      "from": "78a4bc4e67c1",
-      "text": "c5a4cd531e8c"
+      "from": "627c03c23b0f",
+      "text": "5283c8ed4c3d"
     },
     "zh-CN": {
-      "from": "78a4bc4e67c1",
-      "text": "655afce6cd21"
+      "from": "627c03c23b0f",
+      "text": "316515ea07ca"
     }
   },
   "setup:onboarding.minds.useOwnKey": {

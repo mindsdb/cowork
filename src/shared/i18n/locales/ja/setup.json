@@ -103,12 +103,17 @@
       "connect": "接続"
     },
     "minds": {
-      "headline": "あなたの AI 同僚",
-      "tagline": "Cowork にタスクを任せ、ツールを接続すれば、レポート、ダッシュボード、回答などの完成した成果が返ってきます。",
+      "title": "無料アカウントを作成",
+      "managedBy": "MindsDB が管理する MindsHub アカウントです。",
+      "benefits": {
+        "routing": "スマートなモデルルーティング",
+        "connectors": "安全なデータコネクタ",
+        "dashboards": "ダッシュボードを共有"
+      },
       "oneMoment": "少々お待ちください…",
       "createAccount": "無料アカウントを作成",
       "signIn": "サインイン",
-      "haveAccount": "アカウントをお持ちですか？",
+      "haveAccount": "すでにアカウントをお持ちの方",
       "apiKeyLabel": "MindsHub APIキー",
       "connecting": "接続中…",
       "connect": "接続",
@@ -116,7 +121,8 @@
       "createOne": "無料で作成 →",
       "verifyBefore": "メールアドレスの確認は済みましたか？あとは",
       "verifyAfter": "をクリックするだけです。再登録は不要です。",
-      "useOwnKey": "自分の API キーを使う"
+      "useOwnKey": "自分の API キーを使う",
+      "or": "または"
     }
   },
   "startFailure": {

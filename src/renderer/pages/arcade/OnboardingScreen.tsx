@@ -21,6 +21,9 @@ import Field from '../../cowork/components/ui/Field';
 import Input from '../../cowork/components/ui/Input';
 import RadioGroup, { Radio } from '../../cowork/components/ui/RadioGroup';
 import Takeover from '../../cowork/components/ui/Takeover';
+import Button from '../../cowork/components/ui/Button';
+import { Icon } from '../../cowork/components/ui/Icon';
+import { Check } from 'lucide-react';
 import { PixelSprite } from './sprites';
 import { LegalViewer } from './TermsScreen';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
@@ -796,7 +799,6 @@ export default function OnboardingScreen({
   if (phase === 'pick-org') {
     return (
       <Takeover
-        width="form"
         title={t('onboarding.pickOrg.title')}
         status={t('onboarding.pickOrg.body')}
         actions={{ primary: {
@@ -805,7 +807,7 @@ export default function OnboardingScreen({
           onClick: () => mintMindsKey({ organizationId: pickedOrgId, chosenByUser: true }),
         } }}
       >
-        <RadioGroup value={pickedOrgId} onValueChange={setPickedOrgId} aria-label={t('onboarding.pickOrg.title')} className="grid w-full gap-2 text-start">
+        <RadioGroup value={pickedOrgId} onValueChange={setPickedOrgId} aria-label={t('onboarding.pickOrg.title')} className="grid gap-2">
           {orgChoices.map((org) => (
             <Radio key={org.id} value={org.id} variant="card">{organizationLabel(org, sharedTranslator('app'))}</Radio>
           ))}
@@ -822,12 +824,10 @@ export default function OnboardingScreen({
         title={t('onboarding.signupWait.heading')}
         status={t('onboarding.signupWait.body')}
         progress={{ kind: 'indeterminate' }}
-        footer={(
-          <span className="flex gap-4">
-            <button type="button" onClick={handleMindsSignup}>{t('onboarding.signupWait.openAgain')}</button>
-            <button type="button" onClick={() => host.oauthCancel()}>{t('onboarding.signupWait.cancel')}</button>
-          </span>
-        )}
+        actions={{
+          secondary: { label: t('onboarding.signupWait.cancel'), onClick: () => host.oauthCancel() },
+          tertiary: { label: t('onboarding.signupWait.openAgain'), onClick: handleMindsSignup },
+        }}
       />
     );
   }
@@ -1014,57 +1014,77 @@ export default function OnboardingScreen({
     setSkippedMinds(true);
     setPhase('minds-no-llm');
   };
+  // The product name is a quiet header; the card carries the offer, the two
+  // ways in, and any sign-in error.
   return (
     <Takeover
-      title={t('onboarding.minds.headline')}
-      status={phase === 'signup-verify'
-        ? <>{t('onboarding.minds.verifyBefore')} <b>{t('onboarding.minds.signIn')}</b> {t('onboarding.minds.verifyAfter')}</>
-        : t('onboarding.minds.tagline')}
+      titleSize="sm"
+      title={STOCK_PRODUCT_NAME}
       progress={busy ? { kind: 'indeterminate' } : null}
-      error={phase === 'error' && errorMsg}
-      actions={host.isElectron ? {
-        primary: { label: t(busy ? 'onboarding.minds.oneMoment' : 'onboarding.minds.createAccount'), onClick: handleMindsSignup, disabled: busy },
-      } : {
-        primary: { label: t(busy ? 'onboarding.minds.connecting' : 'onboarding.minds.connect'), onClick: handleConnect, disabled: !canConnect || busy },
-      }}
-      footer={(
-        <>
-          {host.isElectron && (
-            <span className="takeover__lead">
-              {t('onboarding.minds.haveAccount')}{' '}
-              <button type="button" data-accent disabled={busy} onClick={handleMindsSSO}>{t('onboarding.minds.signIn')}</button>
-            </span>
-          )}
-          {!busy && !host.isElectron && (
-            <span>
-              {t('onboarding.minds.noAccount')}{' '}
-              <button type="button" onClick={() => host.openExternal(mindsRegisterUrl('web'))}>{t('onboarding.minds.createOne')}</button>
-            </span>
-          )}
-          {!busy && <button type="button" onClick={useOwnKey}>{t('onboarding.minds.useOwnKey')}</button>}
-          {!busy && (
-            <span>
-              {t('onboarding.agreePrefix')}{' '}
-              <button type="button" onClick={() => setLegalDoc('terms')}>{t('legal.terms')}</button>{' '}
-              {t('onboarding.agreeAnd')}{' '}
-              <button type="button" onClick={() => setLegalDoc('privacy')}>{t('legal.privacy')}</button>.
-            </span>
-          )}
-        </>
+      actions={busy ? undefined : { tertiary: { label: t('onboarding.minds.useOwnKey'), onClick: useOwnKey } }}
+      footer={!busy && (
+        <span>
+          {t('onboarding.agreePrefix')}{' '}
+          <button type="button" onClick={() => setLegalDoc('terms')}>{t('legal.terms')}</button>{' '}
+          {t('onboarding.agreeAnd')}{' '}
+          <button type="button" onClick={() => setLegalDoc('privacy')}>{t('legal.privacy')}</button>.
+        </span>
       )}
     >
-      {!host.isElectron && (
-        <Field label={t('onboarding.minds.apiKeyLabel')} className="w-full text-start">
-          <Input
-            type="password"
-            placeholder="mdb_..."
-            value={apiKey}
-            onChange={setApiKey}
-            disabled={busy}
-            onKeyDown={(e) => { if (e.key === 'Enter' && canConnect && !busy) handleConnect(); }}
-          />
-        </Field>
-      )}
+      <section className="flex flex-col gap-5 rounded-card border border-solid border-line bg-surface p-5">
+        <div className="flex flex-col gap-2">
+          <h2 className="takeover__title">{t('onboarding.minds.title')}</h2>
+          <p className="m-0 text-sm leading-normal text-ink-3">
+            {phase === 'signup-verify'
+              ? <>{t('onboarding.minds.verifyBefore')} <b>{t('onboarding.minds.signIn')}</b> {t('onboarding.minds.verifyAfter')}</>
+              : t('onboarding.minds.managedBy')}
+          </p>
+        </div>
+        <hr className="m-0 border-0 border-t border-solid border-line" />
+        <ul className="m-0 grid list-none gap-3 p-0 text-sm text-ink-2">
+          {(['routing', 'connectors', 'dashboards'] as const).map((key) => (
+            <li key={key} className="flex items-center gap-3">
+              <span className="grid size-[18px] flex-none place-items-center rounded-full bg-accent-bg text-accent" aria-hidden="true">
+                <Icon of={Check} size={12} />
+              </span>
+              {t(`onboarding.minds.benefits.${key}`)}
+            </li>
+          ))}
+        </ul>
+        {!host.isElectron && (
+          <Field label={t('onboarding.minds.apiKeyLabel')}>
+            <Input
+              type="password"
+              placeholder="mdb_..."
+              value={apiKey}
+              onChange={setApiKey}
+              disabled={busy}
+              onKeyDown={(e) => { if (e.key === 'Enter' && canConnect && !busy) handleConnect(); }}
+            />
+          </Field>
+        )}
+        {phase === 'error' && errorMsg && <div className="takeover__error" role="alert">{errorMsg}</div>}
+        <div className="flex flex-col gap-2">
+          {host.isElectron ? (
+            <>
+              <Button variant="primary" size="lg" block disabled={busy} onClick={handleMindsSignup}>
+                {t(busy ? 'onboarding.minds.oneMoment' : 'onboarding.minds.createAccount')}
+              </Button>
+              <Button size="lg" block disabled={busy} onClick={handleMindsSSO}>{t('onboarding.minds.haveAccount')}</Button>
+            </>
+          ) : (
+            <>
+              <Button variant="primary" size="lg" block disabled={!canConnect || busy} onClick={handleConnect}>
+                {t(busy ? 'onboarding.minds.connecting' : 'onboarding.minds.connect')}
+              </Button>
+              <Button size="lg" block disabled={busy} onClick={() => host.openExternal(mindsRegisterUrl('web'))}>
+                {t('onboarding.minds.createAccount')}
+              </Button>
+            </>
+          )}
+        </div>
+      </section>
+      {!busy && <div className="takeover__or">{t('onboarding.minds.or')}</div>}
     </Takeover>
   );
 }

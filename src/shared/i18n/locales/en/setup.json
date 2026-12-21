@@ -103,12 +103,17 @@
       "connect": "Connect"
     },
     "minds": {
-      "headline": "Your AI coworker",
-      "tagline": "Hand Cowork a task, connect your tools, and get finished work back: reports, dashboards, answers.",
+      "title": "Create your free account",
+      "managedBy": "A MindsHub account, managed by MindsDB.",
+      "benefits": {
+        "routing": "Smart model routing",
+        "connectors": "Secure data connectors",
+        "dashboards": "Share dashboards"
+      },
       "oneMoment": "One moment…",
       "createAccount": "Create a free account",
       "signIn": "Sign in",
-      "haveAccount": "Have an account?",
+      "haveAccount": "I already have an account",
       "apiKeyLabel": "MindsHub API Key",
       "connecting": "Connecting…",
       "connect": "Connect",
@@ -116,7 +121,8 @@
       "createOne": "Create one for free →",
       "verifyBefore": "Verified your email? You're one click away — hit",
       "verifyAfter": "to finish. No need to register again.",
-      "useOwnKey": "Use your own API key"
+      "useOwnKey": "Use your own API key",
+      "or": "or"
     }
   },
   "startFailure": {

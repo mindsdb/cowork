@@ -103,12 +103,17 @@
       "connect": "Connetti"
     },
     "minds": {
-      "headline": "Il tuo collega IA",
-      "tagline": "Affida un compito a Cowork, collega i tuoi strumenti e ricevi il lavoro finito: report, dashboard, risposte.",
+      "title": "Crea il tuo account gratuito",
+      "managedBy": "Un account MindsHub, gestito da MindsDB.",
+      "benefits": {
+        "routing": "Instradamento intelligente dei modelli",
+        "connectors": "Connettori dati sicuri",
+        "dashboards": "Condivisione di dashboard"
+      },
       "oneMoment": "Un momento…",
       "createAccount": "Crea un account gratuito",
       "signIn": "Accedi",
-      "haveAccount": "Hai già un account?",
+      "haveAccount": "Ho già un account",
       "apiKeyLabel": "Chiave API MindsHub",
       "connecting": "Connessione…",
       "connect": "Connetti",
@@ -116,7 +121,8 @@
       "createOne": "Creane uno gratis →",
       "verifyBefore": "Hai verificato l’email? Manca solo un clic: premi",
       "verifyAfter": "per finire. Non serve registrarti di nuovo.",
-      "useOwnKey": "Usa la tua chiave API"
+      "useOwnKey": "Usa la tua chiave API",
+      "or": "oppure"
     }
   },
   "startFailure": {
