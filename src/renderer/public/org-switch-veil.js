@@ -16,14 +16,16 @@
     var track = light ? '#ECECEA' : '#1A2640'; // --surface-3
     var style = document.createElement('style');
     style.textContent =
-      '#org-switch-veil{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;pointer-events:none;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;text-align:center}' +
-      '#org-switch-veil>div{display:flex;flex-direction:column;align-items:center;gap:18px;width:100%;max-width:380px;overflow-wrap:anywhere}' +
+      '#org-switch-veil{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;pointer-events:none;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}' +
+      // Takeover's column: a centred header, then the bar at the full 400 px width.
+      '#org-switch-veil>div{display:flex;flex-direction:column;gap:16px;width:100%;max-width:400px;overflow-wrap:anywhere}' +
+      '#org-switch-veil .h{display:flex;flex-direction:column;align-items:center;gap:12px;margin-bottom:8px;text-align:center}' +
       '#org-switch-veil .m{display:flex;align-items:center;gap:12px;color:' + muted + '}' +
       '#org-switch-veil .i{width:40px;height:40px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:' + accent + ';background:color-mix(in srgb,' + accent + ' 18%,' + (light ? '#fff' : '#0E1626') + ')}' +
       '#org-switch-veil .i.f{color:' + muted + ';background:' + track + '}' +
-      '#org-switch-veil h1{margin:0;font-size:22px;font-weight:600;line-height:1.2;letter-spacing:-0.01em;color:' + ink + ';max-width:min(720px,100vw - 48px);width:max-content}' +
+      '#org-switch-veil h1{margin:0;font-size:24px;font-weight:600;line-height:1.25;letter-spacing:-0.01em;color:' + ink + '}' +
       '#org-switch-veil p{margin:0;font-size:13px;line-height:1.6;color:' + muted + '}' +
-      '#org-switch-veil .b{width:240px;max-width:100%;height:4px;border-radius:2px;background:' + track + ';overflow:hidden}' +
+      '#org-switch-veil .b{height:4px;border-radius:2px;background:' + track + ';overflow:hidden}' +
       '#org-switch-veil .b>span{display:block;width:35%;height:100%;background:' + accent + ';animation:osv 1.4s ease-in-out infinite}' +
       '@keyframes osv{from{transform:translateX(-100%)}to{transform:translateX(300%)}}' +
       '@media (prefers-reduced-motion:reduce){#org-switch-veil .b>span{width:100%;opacity:.5;animation:none}}';
@@ -40,16 +42,17 @@
     var veil = el('div');
     veil.id = 'org-switch-veil';
     var body = veil.appendChild(el('div'));
+    var head = body.appendChild(el('div', 'h'));
     if (r.to) {
-      var marks = body.appendChild(el('div', 'm'));
+      var marks = head.appendChild(el('div', 'm'));
       if (r.from) {
         marks.appendChild(initial(r.from, 'i f'));
         marks.appendChild(el('span', '', '\u2192'));
       }
       marks.appendChild(initial(r.to, 'i'));
     }
-    body.appendChild(el('h1', '', r.title));
-    if (typeof r.status === 'string' && r.status) body.appendChild(el('p', '', r.status));
+    head.appendChild(el('h1', '', r.title));
+    if (typeof r.status === 'string' && r.status) head.appendChild(el('p', '', r.status));
     body.appendChild(el('div', 'b')).appendChild(el('span'));
     document.head.appendChild(style);
     document.body.appendChild(veil);

@@ -31,5 +31,5 @@ export function OrgSwitchTakeover({ mode }: { mode: 'replace' | 'cover' }) {
       <OrgIcon iconUrl={sw.to.iconUrl} label={sw.to.name} size={40} />
     </div>
   ) : undefined;
-  return <Takeover mode={mode} titleSize="md" title={title} status={status} mark={mark} progress={{ kind: 'indeterminate' }} />;
+  return <Takeover mode={mode} title={title} status={status} mark={mark} progress={{ kind: 'indeterminate' }} />;
 }
