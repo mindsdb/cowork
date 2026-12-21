@@ -67,6 +67,8 @@ After a restart, reopen an interrupted local task and send a follow-up to contin
 
 Factory agents load the skill their kind selects for the role and follow its requirements. Open **Settings › Factory › Kinds of work** for the dependency tree, or open an agent in **Agents** for its pinned skills. Claude Code lists its plugin skills under `/skills`. A Codex tab gets its skills in its own Git worktree. Start reports when a required resource cannot be copied. Factory uses the local single-user Skills library. Skills shared with a signed-in person are deferred. [Factory agent skills](FACTORY-DEV.md#factory-agent-skills)
 
+If GitHub refuses a draft pull request because the connection’s fine-grained token lacks permission, Project settings shows a warning under that connection. Check the token’s Pull requests permission on GitHub, then replace the token in **Connect Apps and Data**.
+
 In Factory project settings, open **Repositories → Add from a folder…** and pick the folder containing your checkouts. Select the repositories you want and click **Add**. Each uses its existing checkout and the remote’s default branch. A project can hold up to 64 repositories and folders combined.
 
 To choose where Factory creates new worktrees on this computer, open **Settings › Factory › Work** and choose **Change folder…**. To use a different folder for one Project, open its **Project settings › Worktrees**. Existing worktrees keep their recorded folders when you change either setting.

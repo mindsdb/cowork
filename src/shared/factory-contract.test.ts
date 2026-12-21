@@ -344,7 +344,7 @@ import {
   TEAM_SOURCES_UNREADABLE, skillSourceUpdatePath,
   type FactorySkillLayers, type SkillLayer, type SkillLayerAnswer, type SkillLayerState, type SkillLayerUnavailable,
   type SkillLayerWinner, type SkillSourceUpdate, type SkillSourceUpdateRefusal, type WorkKind,
-  CARD_CHANGED, DRAFT_PR_AGENTS, DRAFT_PR_MISSING, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
+  GITHUB_PR_PERMISSION_REFUSED, CARD_CHANGED, DRAFT_PR_AGENTS, DRAFT_PR_MISSING, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
   type DraftPr, type WorkItemChangeRefusal, parsePlanRestart, FACTORY_STATE_INCLUDES, type FactoryStartAnswer,
   CLAUDE_TRUST_SESSION_UNKNOWN, CLAUDE_TRUST_TARGET_KINDS, CLAUDE_TRUST_TARGET_UNKNOWN, FACTORY_PROJECT_CLAUDE_TRUST_PATH, NO_CLAUDE_TRUST,
   CLAUDE_TRUST_ANSWERS_MAX, CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS, CLAUDE_TRUST_WAIT_FOLDERS_MAX, CLAUDE_TRUST_WAIT_MARKER,
@@ -462,6 +462,22 @@ describe('the factory contract with the sidecar', () => {
     expect(SET_ASIDE_SUFFIX).toBe('.factory-restore-old');
     expect(SQLITE_COMPANION_SUFFIXES).toEqual(['-journal', '-wal', '-shm']);
   });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads the PR refusal flag from the paired sidecar's connection summary", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.schemas.connectors import ConnectionSummaryResponse',
+      'key = sys.argv[1]',
+      'def dumped(fields):',
+      '    row = ConnectionSummaryResponse(engine="github", name="personal", **fields)',
+      '    return row.model_dump(mode="json").get(key)',
+      'print(json.dumps([dumped({}), dumped({key: True}), dumped({key: False})]))',
+    ].join('\n'), GITHUB_PR_PERMISSION_REFUSED], { encoding: 'utf8', timeout: 25_000 });
+    const [unknown, refused, cleared] = JSON.parse(output);
+    expect(unknown).not.toBe(true);
+    expect(refused).toBe(true);
+    expect(cleared).toBe(false);
+  }, 30_000);
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s backup, restore marker and restore file names', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [

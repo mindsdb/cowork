@@ -413,6 +413,7 @@
     "runsOnAnyComputer": "모든 컴퓨터에서 실행"
   },
   "projectConnectedTools": {
+    "prPermissionRefused": "{name} 연결로 풀 리퀘스트를 열 수 없습니다. GitHub 토큰에 풀 리퀘스트 쓰기 권한이 있는지 확인한 다음 ‘앱 및 데이터 연결’에서 토큰을 업데이트하세요.",
     "title": "커넥터",
     "usedByRepository": " · 저장소에서 사용 중",
     "reconnect": "다시 연결",

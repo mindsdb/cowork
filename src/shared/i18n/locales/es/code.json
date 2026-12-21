@@ -413,6 +413,7 @@
     "runsOnAnyComputer": "Se ejecuta en cualquier computadora"
   },
   "projectConnectedTools": {
+    "prPermissionRefused": "{name} no pudo abrir una solicitud de extracción. Comprueba que su token de GitHub tenga permiso de escritura en «Pull requests» y actualízalo en «Conectar apps y datos».",
     "title": "Conectores",
     "usedByRepository": " · Lo usa un repositorio",
     "reconnect": "Volver a conectar",

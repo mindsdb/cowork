@@ -413,6 +413,7 @@
     "runsOnAnyComputer": "可在任意电脑上运行"
   },
   "projectConnectedTools": {
+    "prPermissionRefused": "{name} 无法创建拉取请求。请确认其 GitHub 令牌具有拉取请求的写入权限，然后在“连接应用和数据”中更新令牌。",
     "title": "连接器",
     "usedByRepository": " · 已被仓库使用",
     "reconnect": "重新连接",

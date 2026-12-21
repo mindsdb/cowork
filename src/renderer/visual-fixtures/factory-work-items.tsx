@@ -44,6 +44,7 @@ import { FINDING_ID, isScene, LOGIN_ID, PROJECT_ID, SCENE_REPOSITORY, sceneOf } 
    due, account, activity, project, rerun, or library for ENG-5501's
    Library page, where &page=long draws R8-Reader-UltraWide's longer page
    and &comment=none leaves out the comment whose thread takes a margin.
+   On the project scene, &token=refused shows the GitHub permission warning under Personal.
    On findings, &chips=full gives Plan, Build and Review all four chips.
    Remind me later comes from the app's own host (WorkItemRemindHost), and
    ?actions=later adds the Combine action that the app's providers don't
@@ -85,7 +86,8 @@ const codeProject: CodeProject = {
 /* The account's connections, as Connect Apps and Data lists them. */
 const CONNECTIONS: ConnectorConnection[] = [
   { engine: 'github', name: 'Northwind work', display_name: 'Northwind work', status: 'connected' },
-  { engine: 'github', name: 'Personal', display_name: 'Personal', status: 'connected' },
+  { engine: 'github', name: 'Personal', display_name: 'Personal', status: 'connected',
+    github_pr_permission_refused: params.get('token') === 'refused' },
   { engine: 'linear', name: 'Northwind', display_name: 'Northwind', status: 'connected' },
 ];
 
@@ -112,6 +114,7 @@ const versionsRoute = /\/factory\/library\/pages\/([^/]+)\/versions(?:\/(\d+))?$
 window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const path = url.pathname;
+  if (path === '/api/v1/connectors/connections/') return answer(CONNECTIONS);
   if (sceneName === 'plan-handoff') {
     if (path === '/api/v1/coding/projects/' + PROJECT_ID) return answer({ ...codeProject,
       resources: codeProject.resources?.map(repo => ({ ...repo, local_path: '/Users/alex/Projects/mindsdb/cowork' })) });
@@ -230,7 +233,7 @@ function OpenProjectSettings({ ready }: { ready: boolean }) {
   useEffect(() => {
     if (!ready || !asked || opened.current || sceneName !== 'project') return;
     opened.current = true;
-    open(PROJECT_ID, { repositoryId: SCENE_REPOSITORY.resource_id });
+    open(PROJECT_ID, params.get('token') === 'refused' ? {} : { repositoryId: SCENE_REPOSITORY.resource_id });
   }, [ready, asked, open]);
   return null;
 }

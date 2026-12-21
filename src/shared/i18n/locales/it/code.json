@@ -413,6 +413,7 @@
     "runsOnAnyComputer": "Viene eseguito su qualsiasi computer"
   },
   "projectConnectedTools": {
+    "prPermissionRefused": "{name} non ha potuto aprire una pull request. Verifica che il token GitHub abbia il permesso di scrittura per le pull request, poi aggiornalo in «Connetti app e dati».",
     "title": "Connettori",
     "usedByRepository": " · Usato da un repository",
     "reconnect": "Riconnetti",
