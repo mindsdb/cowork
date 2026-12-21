@@ -2644,7 +2644,7 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
 .takeover__error { padding: 10px 12px; border: 1px solid var(--danger-border); border-radius: var(--r-8); background: var(--danger-bg); font-size: 13px; line-height: 1.5; color: var(--danger-text); }
 .takeover__actions { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; -webkit-app-region: no-drag; }
 .takeover__link, .takeover__footer { align-self: center; text-align: center; font-size: 12px; line-height: 1.5; color: var(--ink-4); }
-.takeover__link { padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; -webkit-app-region: no-drag; }
+.takeover__link { padding: 0; border: 0; background: none; font: 13px/1.5 var(--font-body); color: var(--ink-3); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; -webkit-app-region: no-drag; }
 .takeover__link:hover { color: var(--ink); }
 .takeover__link:disabled { opacity: 0.5; cursor: default; }
 .takeover__link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
