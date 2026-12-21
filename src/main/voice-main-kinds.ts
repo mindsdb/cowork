@@ -52,7 +52,7 @@ function readOf(a: Answer, pick: { n?: number; label?: string } | null, list = f
   const label = (pick.label ?? '').trim().toLowerCase();
   const byLabel = label ? items.filter((i) => String(i.name ?? '').trim().toLowerCase() === label) : [];
   const item = pick.n !== undefined ? items.find((i) => i.n === pick.n) : byLabel.length === 1 ? byLabel[0] : undefined;
-  if (!item) return { ok: false, error: "That element isn't on screen." };
+  if (!item) return { ok: false, error: 'That element is not on screen.' };
   // A terminal's output area reads as its last lines (contract v1.7), not the one line its value holds.
   if (item.role === 'terminal') return { ok: true, read: windowText(observation) };
   const value = item.secure ? '' : String(item.value ?? '');

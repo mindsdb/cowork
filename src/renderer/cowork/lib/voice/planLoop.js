@@ -103,7 +103,8 @@ export async function runPlan({ goal, app = '', nav, plan, route = null, resolve
   const reads = [];
   // Hands the goal to v1's task on its stuck ladder, with what was tried (any round): never a bare "couldn't finish".
   const handOver = (reason) => ({ fallback: true, escalated: { attempts: attempts.slice(-12), reason } });
-  const doneCount = () => attempts.filter((a) => RAN_OK.has(a.status)).length;
+  // Steps that succeeded: a skipped one did nothing (blind B1).
+  const doneCount = () => attempts.filter((a) => a.status === 'done').length;
   for (let round = 0; round < PLAN_ROUNDS; round += 1) {
     if (stopped()) return { stopped: true };
     const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
@@ -170,8 +171,8 @@ export function missedTwice(attempts) {
 /** Why a goal stopped, said so it can't be misread: only a spoken stop is "as they asked". Never done. */
 export function stopLine(why) {
   if (why === 'heard' || why === undefined) return 'Stopped, as they asked.';
-  if (why === 'control') return "It stopped before finishing: the Stop control, or the person using the mouse or keyboard on the screen, ended it. Nothing more ran and it is not done. Say so in a few words; don't say it's done.";
-  return "It stopped before finishing, and it is not done. Say so in a few words; don't say it's done.";
+  if (why === 'control') return 'It stopped before finishing: the Stop control, or the person using the mouse or keyboard on the screen, ended it. Nothing more ran and it is not done. Say so in a few words.';
+  return 'It stopped before finishing, and it is not done. Say so in a few words.';
 }
 
 // The planner's ask and cannot are catalog actions ({kind, args: {question | reason}}); a step's ask is a line.
