@@ -3,6 +3,7 @@ import {
   BACKOFF_AFTER_LIMIT_MS,
   HEARTBEAT_ANSWER_MS,
   HEARTBEAT_IDLE_MS,
+  HELLO_TIMEOUT_MS,
   createRealtimeConnection,
   type RealtimeDeps,
   type RealtimeFrame,
@@ -153,7 +154,8 @@ describe('realtimeConnection', () => {
     h.last().serverCloses(4401);
     await vi.waitFor(() => expect(h.sockets).toHaveLength(2));
     expect(h.last().url).toBe('ws://api/api/v1/ws?ticket=t2');
-    expect(h.delays()).toEqual([]);
+    // No retry delay; only the new socket's hello timer is pending.
+    expect(h.delays()).toEqual([HELLO_TIMEOUT_MS]);
   });
 
   it('retries one refusal and stops after the second in a row', async () => {
@@ -287,5 +289,52 @@ describe('realtimeConnection', () => {
     expect(h.delays()).toEqual([]);
     await h.goOnline();
     await vi.waitFor(() => expect(h.sockets).toHaveLength(2));
+  });
+
+  it('gives up on a socket that never sends hello', async () => {
+    const h = harness();
+    const connection = createRealtimeConnection(h.deps);
+    connection.onMessage(() => {});
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(1));
+    const first = h.last();
+    first.readyState = 1;
+    first.onopen?.({});
+    await h.advance(HELLO_TIMEOUT_MS);
+    expect(first.closedWith).toBeDefined();
+    expect(h.delays()).toEqual([500]);
+    await h.advance(500);
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(2));
+  });
+
+  it('waits before retrying a lease end that came before hello', async () => {
+    const h = harness();
+    const connection = createRealtimeConnection(h.deps);
+    connection.onMessage(() => {});
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(1));
+    h.last().serverCloses(4401);
+    await vi.waitFor(() => expect(h.delays()).toContain(500));
+    expect(h.sockets).toHaveLength(1);
+  });
+
+  it('survives listeners that throw', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const h = harness();
+    const connection = createRealtimeConnection(h.deps);
+    connection.onStatus((status) => {
+      if (status === 'reconnecting') throw new Error('bad status listener');
+    });
+    const got: RealtimeFrame[] = [];
+    connection.onMessage(() => {
+      throw new Error('bad message listener');
+    });
+    connection.onMessage((frame) => got.push(frame));
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(1));
+    h.last().serverAccepts();
+    h.last().serverSends('{"type":"doc"}');
+    expect(got).toEqual(['{"type":"doc"}']);
+    h.last().serverCloses(1006);
+    await vi.waitFor(() => expect(h.delays()).toEqual([500]));
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
   });
 });

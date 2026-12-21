@@ -47,6 +47,7 @@ export interface RealtimeConnection {
 export const CAPABILITY = 'websocket';
 export const HEARTBEAT_IDLE_MS = 25_000;
 export const HEARTBEAT_ANSWER_MS = 10_000;
+export const HELLO_TIMEOUT_MS = HEARTBEAT_IDLE_MS + HEARTBEAT_ANSWER_MS;
 export const BACKOFF_MIN_MS = 500;
 export const BACKOFF_MAX_MS = 30_000;
 export const BACKOFF_AFTER_LIMIT_MS = 10_000;
@@ -90,6 +91,7 @@ export function createRealtimeConnection(deps: RealtimeDeps): RealtimeConnection
   let retryTimer: unknown = null;
   let idleTimer: unknown = null;
   let answerTimer: unknown = null;
+  let helloTimer: unknown = null;
   let stopWaitingOnline: (() => void) | null = null;
 
   const wanted = () => messageListeners.size > 0;
@@ -97,12 +99,28 @@ export function createRealtimeConnection(deps: RealtimeDeps): RealtimeConnection
   function setStatus(next: RealtimeStatus): void {
     if (current === next) return;
     current = next;
-    statusListeners.forEach((listener) => listener(next));
+    statusListeners.forEach((listener) => {
+      try {
+        listener(next);
+      } catch (error) {
+        console.error('realtime status listener threw', error);
+      }
+    });
+  }
+
+  function emitMessage(frame: RealtimeFrame): void {
+    messageListeners.forEach((listener) => {
+      try {
+        listener(frame);
+      } catch (error) {
+        console.error('realtime message listener threw', error);
+      }
+    });
   }
 
   function clearTimers(): void {
-    for (const handle of [retryTimer, idleTimer, answerTimer]) if (handle !== null) deps.clearTimer(handle);
-    retryTimer = idleTimer = answerTimer = null;
+    for (const handle of [retryTimer, idleTimer, answerTimer, helloTimer]) if (handle !== null) deps.clearTimer(handle);
+    retryTimer = idleTimer = answerTimer = helloTimer = null;
     stopWaitingOnline?.();
     stopWaitingOnline = null;
   }
@@ -171,9 +189,11 @@ export function createRealtimeConnection(deps: RealtimeDeps): RealtimeConnection
   // Every way a socket ends goes through here, so the 30-second reset applies to all.
   function handleClose(code: number): void {
     if (openedAt !== null && deps.now() - openedAt >= STABLE_AFTER_MS) attempts = 0;
+    const hadHello = openedAt !== null;
     openedAt = null;
     if (code !== 4403) refusalsInRow = 0;
-    if (code === 4401) {
+    // Before hello a 4401 would loop on fresh tickets without a pause.
+    if (code === 4401 && hadHello) {
       void attempt();
     } else if (code === 4403) {
       refusalsInRow += 1;
@@ -198,6 +218,14 @@ export function createRealtimeConnection(deps: RealtimeDeps): RealtimeConnection
     opened.binaryType = 'arraybuffer';
     socket = opened;
     openedAt = null;
+    // A socket that never sends hello (e.g. a stuck ticket check) must not hang in connecting.
+    helloTimer = deps.setTimer(() => {
+      helloTimer = null;
+      generation += 1;
+      dropSocket(4000);
+      clearTimers();
+      handleClose(1006);
+    }, HELLO_TIMEOUT_MS);
     opened.onmessage = (event) => {
       if (mine !== generation) return;
       const data = event.data;
@@ -210,6 +238,8 @@ export function createRealtimeConnection(deps: RealtimeDeps): RealtimeConnection
             refusalsInRow = 0;
             const seconds = service.heartbeat_s;
             heartbeatIdleMs = typeof seconds === 'number' && seconds > 0 ? seconds * 1000 : HEARTBEAT_IDLE_MS;
+            if (helloTimer !== null) deps.clearTimer(helloTimer);
+            helloTimer = null;
             setStatus('open');
             armHeartbeat();
           }
@@ -217,10 +247,10 @@ export function createRealtimeConnection(deps: RealtimeDeps): RealtimeConnection
         }
         armHeartbeat();
         if (service !== null) return;
-        messageListeners.forEach((listener) => listener(data));
+        emitMessage(data);
       } else if (openedAt !== null && data instanceof ArrayBuffer) {
         armHeartbeat();
-        messageListeners.forEach((listener) => listener(data));
+        emitMessage(data);
       }
     };
     opened.onclose = (event) => {
