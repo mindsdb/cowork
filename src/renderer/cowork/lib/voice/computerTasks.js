@@ -12,6 +12,7 @@
 // to the front with the result, unless the task's point was to show the
 // person another app (open, show, start or join something there).
 
+import { planLine, runPlan } from './planLoop';
 import { compactState, createTaskState, taskInputs } from './taskState';
 import { runComputerTask } from './computerNav';
 import { BROWSER_WORDS, MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isActive, routeIntent, saysNo, saysStop, spokenValue, switchTask } from './intent';
@@ -178,11 +179,11 @@ export const ROUTED_MATCH = 0.34;
 // Words that say nothing of which request it was.
 const COMMON = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'please', 'can', 'you', 'actually', 'instead', 'just', 'now', 'then', 'open', 'want', 'like', 'what', 'how']);
 
-export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null }) {
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null }) {
   let task = null;
   // A stop also stops what main is running now (v2 kills it within a tick; v1 has nothing between steps).
   const stopTask = (t, note, opts) => {
-    t.stop(note, opts);
+    t?.stop(note, opts);
     void Promise.resolve(nav('stop_actions', {})).catch(() => null);
   };
   // The running task's run, settled when it has finished (its last step too).
@@ -285,6 +286,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   /* ENG-5836 P2, v2 only: a short command said on its own ("minimize this", "scroll down", "tile Terminal
      left") runs in main now (fast_step), no task; the operator's hand-back that follows only says it. */
   let fast = { at: 0, said: '', went: Promise.resolve(null) };
+  // A v2 plan loop going (P3): a stop ends it before its next round, and main kills its step.
+  let planning = null;
   const fastLine = (r) => (r?.ok ? `${r.line} Say only that, in a few words.` : `That didn't work: ${r?.error || 'no answer'}. Say so in a few words.`);
   const toDesktop = (ask) => {
     if (ask.scan) tell(`If the person isn't talking, say exactly this now, once, and nothing more: "${SCAN_LINE}"`, { source: 'desktop-scan', priority: 3, said: SCAN_LINE, event: `desktop-scan:${Date.now()}`, ack: true, stale: () => false });
@@ -500,6 +503,15 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       if (!isActive(task) && !readFirst && BRING_UP_ONLY.test(String(goal || '').trim())) {
         return bringUp(goal, app).then((line) => line ?? start({ goal, app, inputs, announced }));
       }
+      // ENG-5836 P3, v2 on: the server's planner first; anything it can't serve starts the v1 task below.
+      if (plan && fastPath?.() && !isActive(task) && !readFirst) {
+        planning = { stopped: false };
+        const mine = planning;
+        const text = [goal, ...Object.values(inputs || {})].filter(Boolean).join(' ');
+        return runPlan({ goal: text, app: app || '', nav, plan, stopped: () => mine.stopped, log })
+          .then((out) => (out?.fallback ? start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) }) : planLine(out, goal)))
+          .finally(() => { if (planning === mine) planning = null; });
+      }
       // Look, then act: `read_first` {app, what}, an app to read for what it then types.
       return start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) });
     },
@@ -535,6 +547,12 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const before = recent.slice();
       recent.push(said);
       if (recent.length > 8) recent.shift();
+      if (planning && saysStop(said)) {
+        planning.stopped = true;
+        void Promise.resolve(nav('stop_actions', {})).catch(() => null);
+        log?.({ intent: 'stop_task', local: true, v2: true });
+        return Promise.resolve({ tool: 'stop_task', p: 1, rewritten: null });
+      }
       // "Stop" ends a running task here and now, whatever it is doing and whatever GPT-Live or the router make
       // of it: its decision in flight is dropped with it (computerNav). The delegation that follows finds it routed.
       if (isActive(task) && saysStop(said)) {
@@ -606,6 +624,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     current: () => task,
     /** The person's stop (the menu bar, a takeover, the widget's Stop): the task ends, the call goes on. */
     stop(note = 'Stopped by the person.') {
+      if (planning) { planning.stopped = true; void Promise.resolve(nav('stop_actions', {})).catch(() => null); }
       if (task && isActive(task)) stopTask(task, note);
     },
     /** The call ended: the task stops with it. */

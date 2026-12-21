@@ -40,6 +40,9 @@ import type { ResultStore } from './computer-results';
 import type { VoiceV2 } from './voice-v2';
 import { fastCommand } from './voice-grammar';
 import { helperCommands } from './voice-executor';
+import { mainKind, type MainKindNav } from './voice-main-kinds';
+import type { RuntimeAction } from './voice-runtime';
+import type { VoiceStore } from './voice-store';
 import { desktopLabel, desktopTarget, desktopsSummary, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
@@ -164,6 +167,8 @@ export interface NavDeps {
   focus?: FocusHistory | null;
   /** Voice computer control v2 (voice-v2.ts), when its flag is on: runs the steps. */
   v2?: VoiceV2 | null;
+  /** The call's context store (voice-store.ts), with v2 on. */
+  store?: VoiceStore | null;
 }
 
 /** A place the person was: the app, its front window's title, a browser's shown tab, and its desktop's Space id (contract v1.8). */
@@ -1304,6 +1309,57 @@ export function createComputerNav(deps: NavDeps) {
     return { handled: true, ok: true, kind, line: fastLine(kind, action.args ?? {}, app) };
   }
 
+  /* ENG-5836 P3: the planner's view (the server's /voice/v2 `given`): the app's window read now, the
+     windows on every desktop and where the person was. Values are the read's own (secure fields none). */
+  async function planGiven(app: string): Promise<Record<string, unknown>> {
+    if (!deps.supported()) return notHere;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    const read = await observe(app, false, true, true);
+    if ('error' in read) return read;
+    const seen = await layoutOf(computer);
+    const front = seen?.layout.front;
+    const table = last?.source === 'app' ? last : null;
+    return {
+      given: {
+        stage: {
+          app: table?.app ?? front?.app ?? app, window: front?.title ?? '', window_id: (seen?.raw.everywhere ?? []).find((w) => w.on_screen && !w.own)?.id ?? null, table_id: table?.table_id ?? null,
+          elements: table ? [...table.items.values()].slice(0, 400).map((i) => ({ n: i.n, role: i.role, label: clip(i.name, MAX_LABEL_CHARS), ...(i.secure ? {} : i.value ? { value: clip(i.value, 200) } : {}), ...(i.enabled === false ? { enabled: false } : {}), ...(i.path ? { path: i.path } : {}) })) : [],
+        },
+        windows: (seen?.raw.everywhere ?? []).filter((w) => !w.own).slice(0, 80).map((w) => ({ id: w.id, app: w.app, title: clip(w.title, 120), desktop: w.desktop, ...(w.desktop === null ? { minimized: true } : {}) })),
+        focus_history: deps.focus?.all() ?? [],
+      },
+    };
+  }
+
+  /* ENG-5836 P3: the planner's actions, in order. Keys, pointer and element steps go through actBody on
+     the table planGiven read (its checks, asks and dry run; v2 checks the world first); the rest through
+     main's tools. Stops at the first that fails or asks. {results: [{id, status, error?}], ask?}. */
+  async function runActions(actions: RuntimeAction[], goal_id = ''): Promise<Record<string, unknown>> {
+    const results: { id: string; status: string; error?: string }[] = [];
+    const tools = { bringToFront, goToWindow, windowStep, menuPath, tabTo, tabs, selectOption, desktop, focusBack, clipboard, observe, screen, look } as unknown as MainKindNav;
+    for (const action of actions.slice(0, 12)) {
+      deps.store?.write({ kind: 'action', by: 'executor', goal_id, action: { id: action.id, kind: action.kind, target: action.target ?? null } });
+      const n = typeof action.target?.element_id === 'number' ? action.target.element_id : null;
+      const commands = helperCommands(action, { n });
+      let answer: Record<string, unknown>;
+      if (commands) {
+        const table = last;
+        answer = table ? await actBody({ table_id: table.table_id, ...(table.source === 'app' ? { frame_seq: table.frame_seq } : {}), commands }) : { error: 'The window changed before I could act.' };
+      } else {
+        const run = mainKind(tools, action);
+        answer = run ? await run : { error: `I can't do ${action.kind} yet.` };
+        if ((answer as { ok?: boolean }).ok === false) answer = { error: String((answer as { error?: string }).error ?? 'it did not go through') };
+      }
+      const status = 'ask' in answer ? 'asked' : answer.error ? 'failed' : 'done';
+      results.push({ id: action.id, status, ...(answer.error ? { error: String(answer.error) } : {}) });
+      deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status, error: answer.error ?? null } });
+      if ('ask' in answer) return { results, ask: answer.ask };
+      if (status !== 'done') break;
+    }
+    return { results };
+  }
+
   /* The app in front, by name, and whether it is this one: for a task that
      follows the person to the app they brought up. No permission asked. */
   async function front(): Promise<{ app: string; own: boolean } | { error: string }> {
@@ -1456,7 +1512,8 @@ export function createComputerNav(deps: NavDeps) {
 
   const stopActions = (): { ok: true } => { deps.v2?.kill('stop'); return { ok: true }; };
   const v2On = (): boolean => Boolean(deps.v2);
-  return { v2On, fastStep, windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  const store = deps.store ?? null;
+  return { store, planGiven, runActions, v2On, fastStep, windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** What the call says after a fast step: what happened, in a few words. */
@@ -1557,6 +1614,21 @@ export function registerComputerNav(
       if (typeof given.n !== 'number' || !Number.isInteger(given.n)) return { error: "That step wasn't one I can take." };
       return nav.selectOption(given.n, typeof given.option === 'string' ? given.option.slice(0, 200) : '');
     }
+    if (op === 'plan_given') return nav.planGiven(typeof given.app === 'string' ? given.app.slice(0, 120) : '');
+    if (op === 'run_actions') {
+      if (!nav.v2On()) return { error: "That step wasn't one I can take." };
+      const actions = (Array.isArray(given.actions) ? given.actions : []).filter((a): a is RuntimeAction => !!a && typeof a === 'object' && typeof (a as { kind?: unknown }).kind === 'string' && typeof (a as { id?: unknown }).id === 'string')
+        .map((a) => ({ id: a.id.slice(0, 40), lane: 'fg' as const, kind: a.kind.slice(0, 40), ...(a.args && typeof a.args === 'object' ? { args: a.args } : {}), ...(a.target && typeof a.target === 'object' ? { target: a.target } : {}) }));
+      return nav.runActions(actions, typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '');
+    }
+    if (op === 'store_write') {
+      // The renderer writes only what the conversation and the planner own.
+      const kind = typeof given.kind === 'string' ? given.kind : '';
+      const by = given.by === 'conversation' || given.by === 'planner' ? given.by : null;
+      if (!by || !nav.store) return { ok: false };
+      return { ok: Boolean(nav.store.write({ kind: kind as never, by, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.goal_id === 'string' ? { goal_id: given.goal_id.slice(0, 80) } : {}), ...(given.plan && typeof given.plan === 'object' ? { plan: given.plan } : {}) })) };
+    }
+    if (op === 'store_recent') return { events: nav.store?.recent(typeof given.n === 'number' ? Math.min(200, Math.max(1, given.n)) : 50) ?? [] };
     if (op === 'fast_step') return nav.fastStep(typeof given.text === 'string' ? given.text.slice(0, 200) : '');
     if (op === 'v2_state') return { on: nav.v2On() };
     // The person's stop: v2 kills what runs within a tick; v1 runs nothing between steps.

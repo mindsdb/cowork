@@ -1093,6 +1093,26 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await off.nav.fastStep('press enter')).toEqual({ handled: false });
   });
 
+  it("P3: gives the planner its view, runs its actions in order through actBody and main's tools, and records them", async () => {
+    const { createVoiceStore } = await import('./voice-store');
+    const store = createVoiceStore({ now: () => 1 });
+    const { nav, ops } = setup(1, { store });
+    Object.assign(ops, { windowStep: vi.fn(async (input: { op: string }) => ({ ok: true, op: input.op })) });
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal' } } as never);
+    const view = await nav.planGiven('Terminal') as { given: { stage: { table_id: string; app: string }; windows: unknown[] } };
+    expect(view.given.stage).toMatchObject({ app: 'Terminal', table_id: 't9' });
+    expect(view.given.windows.length).toBeGreaterThan(0);
+    const out = await nav.runActions([
+      { id: 'a1', lane: 'fg', kind: 'window.tile', target: { app: 'Terminal' }, args: { side: 'left' } },
+      { id: 'a2', lane: 'fg', kind: 'key.press', args: { combo: 'return' } },
+      { id: 'a3', lane: 'fg', kind: 'desktop.move_window' },
+      { id: 'a4', lane: 'fg', kind: 'key.press', args: { combo: 'return' } },
+    ], 'g1');
+    expect(out).toEqual({ results: [{ id: 'a1', status: 'done' }, { id: 'a2', status: 'done' }, { id: 'a3', status: 'failed', error: "I can't do desktop.move_window yet." }] });
+    expect(ops.act).toHaveBeenCalledWith(expect.objectContaining({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] }));
+    expect(store.recent(20, ['result'])).toHaveLength(3);
+  });
+
   it('presses a menu item by its path, in the app brought to the front', async () => {
     const { nav, ops } = setup();
     const menu = vi.fn(async (input: { path: string[] }) => (input.path[0] === 'Format' ? { ok: true, path: input.path } : { ok: false, error: 'element_missing' }));

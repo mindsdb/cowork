@@ -23,6 +23,7 @@ import { createAppCatalog, openApp as openComputerApp, registerComputerActions }
 import { createAskBeforeStore } from './computer-ask-before';
 import { callLogPath, createComputerNav, createFocusHistory, registerComputerNav } from './computer-nav';
 import { createVoiceV2, voiceV2Enabled } from './voice-v2';
+import { createVoiceStore } from './voice-store';
 import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -2106,6 +2107,17 @@ function setupIPC() {
     results: computerResults,
     focus: computerFocus,
     // ENG-5836: v2's runtime runs the call's steps, behind COWORK_VOICE_V2=1 (off by default).
+    // ENG-5836 P3: the call's context store, with v2 on; dev builds also keep it as JSONL beside the call logs.
+    store: voiceV2Enabled(process.env) ? createVoiceStore({
+      now: () => Date.now(),
+      append: !app.isPackaged
+        ? async (line) => {
+          const dir = path.join(coworkHome(), 'memory', 'voice_v2');
+          await fs.promises.mkdir(dir, { recursive: true });
+          await fs.promises.appendFile(path.join(dir, `${new Date().toISOString().slice(0, 10)}.jsonl`), line, 'utf8');
+        }
+        : null,
+    }) : null,
     v2: voiceV2Enabled(process.env) ? createVoiceV2({
       ops: () => { const access = computerControl.voiceAccess(); return access ? { attention: () => access.ops.attention(), windows: () => access.ops.windows(), act: (input: unknown) => access.ops.act(input) } : null; },
       now: () => Date.now(),

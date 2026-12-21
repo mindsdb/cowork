@@ -24,6 +24,26 @@ function setup(decide) {
 }
 
 describe('createComputerTasks', () => {
+  // ENG-5836 P3: the server's planner first, with v2 on; v1's task when it can't serve the goal.
+  it('with v2 on, a goal goes to the planner loop; unavailable starts the v1 task; a stop ends the loop', async () => {
+    const nav = vi.fn(async (op) => (op === 'plan_given' ? { given: { stage: {} } } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true }));
+    const plan = vi.fn().mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.press', args: { combo: 'return' } }] }).mockResolvedValueOnce({ actions: [] });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(async () => call('done')), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan });
+    expect(words(await tasks.operate({ goal: 'press enter in the form', app: 'Google Chrome' }))).toMatch(/^Done: press enter in the form/);
+    plan.mockResolvedValueOnce({ unavailable: true });
+    expect(words(await tasks.operate({ goal: 'turn on dark mode', app: 'System Settings' }))).toMatch(/^Started on the computer/);
+    tasks.end();
+    let release;
+    const slow = vi.fn(() => new Promise((r) => { release = r; }));
+    const again = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan: slow });
+    const going = again.operate({ goal: 'fill the form', app: 'Google Chrome' });
+    await vi.waitFor(() => expect(slow).toHaveBeenCalled());
+    expect((await again.heard('stop')).tool).toBe('stop_task');
+    release({ actions: [{ id: 'a1', kind: 'key.press' }] });
+    expect(words(await going)).toBe('Stopped, as they asked.');
+    expect(nav).toHaveBeenCalledWith('stop_actions', {});
+  });
+
   // ENG-5836 P2: main's fast path, with v2 on.
   it('with v2 on, a short command heard runs in main now and the hand-back only says it; v2 off, nothing changes', async () => {
     const answers = { fast_step: { handled: true, ok: true, kind: 'window.minimize', line: 'Minimized it.' } };
