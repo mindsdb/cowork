@@ -696,13 +696,11 @@ async function untilSuggestionsChange(host: StepHost, id: number, before: string
   }
 }
 
-/* After a step scrolled to element `id`: waits for the page to settle, reads
-   the element again, and refuses one now covered, when `refuseCovered`. */
-async function afterScroll(host: StepHost, id: number, refuseCovered: boolean): Promise<LocateResult> {
+/* After a step scrolled to element `id`: waits for the page to settle and
+   reads the element again. */
+async function afterScroll(host: StepHost, id: number): Promise<LocateResult> {
   await host.page.quiet(SCROLLED_QUIET_MS);
-  const located = await host.page.locate(id, false);
-  if (refuseCovered && located.found && located.covered) throw stale(id, 'is covered after scrolling to it');
-  return located;
+  return host.page.locate(id, false);
 }
 
 /* A point inside the element, scrolled into view first. The scroll is wheel
@@ -725,12 +723,12 @@ async function elementPoint(
     located = await host.page.locate(id, true);
     scrolled = true;
   }
-  if (scrolled) located = await afterScroll(host, id, false);
+  if (scrolled) located = await afterScroll(host, id);
   // A covered element would take the click on whatever lies over it. One under a
   // fixed bar may come clear at the centre of the view, so it gets that scroll first.
   if (centreCovered && located.found && located.covered && !scrolled) {
     await host.page.locate(id, true);
-    located = await afterScroll(host, id, false);
+    located = await afterScroll(host, id);
   }
   if (!located.found) throw stale(id, 'is no longer on the page');
   if (!located.shown) throw stale(id, 'is not visible');
@@ -793,7 +791,7 @@ async function intoView(host: StepHost, id: number): Promise<void> {
   const located = await host.page.locate(id, false);
   if (!located.found || !located.shown || located.inViewport) return;
   await host.page.locate(id, true);
-  await afterScroll(host, id, false);
+  await afterScroll(host, id);
 }
 
 export async function runStep(host: StepHost, request: StepRequest, platform: NodeJS.Platform = process.platform): Promise<void> {
