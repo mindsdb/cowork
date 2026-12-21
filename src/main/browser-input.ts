@@ -502,8 +502,10 @@ async function dragSlider(
   let now = first.now;
   const pressAt = async (): Promise<Point | null> => {
     try {
-      const { at, located } = await elementPoint(host, input, id, true);
-      return located.covered ? null : at;
+      // The handle's centre each time: a slider that keeps the grab offset moves by where it was pressed.
+      const { located } = await elementPoint(host, input, id, true);
+      const box = located.part ?? located.box;
+      return located.covered ? null : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     } catch (error) {
       if (error instanceof BridgeError) return null;
       throw error;

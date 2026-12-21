@@ -685,7 +685,7 @@ describe('runStep', () => {
       page.locate = vi.fn(async () => located({ box: handle() }));
       const drags = () => events(dbg.sent, 'Input.dispatchMouseEvent').filter((e) => e.type === 'mouseReleased').length;
       const keys = () => events(dbg.sent, 'Input.dispatchKeyEvent').filter((e) => e.type === 'rawKeyDown' || e.type === 'keyDown').length;
-      return { stepHost, page, drags, keys };
+      return { stepHost, page, drags, keys, dbg };
     };
 
     it('drags the handle where an arrow moves 1 ms on a scale of hours, as Kayak\'s take-off filter does', async () => {
@@ -708,6 +708,20 @@ describe('runStep', () => {
       // The drag lands near 180; the arrows, which move a minute each here, finish it.
       expect(await page.slider(241)).toMatchObject({ now: 180 });
       expect(drags()).toBeLessThanOrEqual(7);
+    });
+
+    it('scrolls a handle back into view before a drag presses it', async () => {
+      const { stepHost, page, drags, dbg } = dragged(1420, 0, 1420, 1, (x) => 1420 * ((x - 100) / 400));
+      // As on Kayak: PageDown scrolls the page instead, taking the handle out of view until a wheel brings it back.
+      const inView = page.locate;
+      const sent = (test: (e: Record<string, unknown>) => boolean) => dbg.sent.some(([, e]) => test(e));
+      page.locate = vi.fn(async (id: number, reveal: boolean) => (
+        sent((e) => e.key === 'PageDown') && !sent((e) => e.type === 'mouseWheel') ? located({ inViewport: false }) : inView(id, reveal)
+      ));
+      await runStep(stepHost, step({ action: 'select', element: 241, value: '710' }));
+      expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mouseWheel')).toBe(true);
+      expect(drags()).toBeGreaterThan(0);
+      expect(await page.slider(241)).toMatchObject({ now: 710 });
     });
 
     it('drags on a scale that runs right to left', async () => {
