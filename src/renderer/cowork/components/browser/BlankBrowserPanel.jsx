@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Ico from '../Icons';
 import Button from '../ui/Button';
-import { Input } from '../ui';
 import { BrowserFrame } from './BrowserFrame';
 import { typedUrl } from '../../lib/browserSession';
 import { useTranslation } from '../../../lib/i18n';
@@ -85,14 +84,14 @@ function BlankStart({ taskKey, agentLabel, browserOn, state, autoFocus = true })
         {browserOn ? t(`browser.blank.lines.${line}.subtitle`) : t('browser.blank.off', { agent: agentLabel })}
       </p>
       <form className="browser-panel__blank-form" onSubmit={(e) => { e.preventDefault(); void go(search); }}>
-        <Input
+        <input /* ds-ignore: pill-shaped search with its own phone sizing; .field-input would override both */
           type="text"
           className="browser-panel__blank-input"
           placeholder={t('browser.blank.searchPlaceholder')}
           aria-label={t('browser.blank.searchLabel')}
           value={search}
           disabled={!usable || !!busy}
-          onChange={setSearch}
+          onChange={(e) => setSearch(e.target.value)}
           autoFocus={autoFocus}
         />
         <Button type="submit" size="sm" variant="primary" disabled={!usable || !!busy || !search.trim()}>
