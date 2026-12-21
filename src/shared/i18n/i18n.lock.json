@@ -206719,6 +206719,40 @@
       "text": "069a7a5e5180"
     }
   },
+  "factoryInbox:row.addedByCoordinator": {
+    "de": {
+      "from": "56aed63c6266",
+      "text": "1aae9c566929"
+    },
+    "es": {
+      "from": "56aed63c6266",
+      "text": "62ee147594bd"
+    },
+    "fr": {
+      "from": "56aed63c6266",
+      "text": "b9c7df775b65"
+    },
+    "it": {
+      "from": "56aed63c6266",
+      "text": "b92b9f6d41e8"
+    },
+    "ja": {
+      "from": "56aed63c6266",
+      "text": "58b191f45630"
+    },
+    "ko": {
+      "from": "56aed63c6266",
+      "text": "d59cddd64d72"
+    },
+    "pt-BR": {
+      "from": "56aed63c6266",
+      "text": "9d3a99d71032"
+    },
+    "zh-CN": {
+      "from": "56aed63c6266",
+      "text": "e0d49179b02d"
+    }
+  },
   "factoryInbox:row.due": {
     "de": {
       "from": "48986e133619",

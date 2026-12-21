@@ -33,6 +33,7 @@ import { StateDot, type DotState } from '../parts/StateDot';
 import { useNow } from './useNow';
 import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
 import { NewDot, NewLineText, useNewLineText } from './NewMark';
+import { addedByCoordinator, CoordinatorTimeMark } from './CoordinatorMark';
 
 /* A row's dot: amber while it waits on the user, cyan while an agent runs, dim while idle. A to-do has no agent, so no dot. */
 const ROW_DOTS: Readonly<Record<EntryStanding, DotState | null>> = {
@@ -110,7 +111,8 @@ function Row({ entry, now, selection, onOpen, onOpenItem, splitMenu, keys }: {
         <span className="factory-sidebar__item-line flex h-[18px] min-w-0 items-center gap-2 pl-[15px] text-[11.5px] leading-[18px] text-ink-3">
           {newLine ? <NewLineText text={newLine} />
             : retained ? <span>{stateLabel(t, entry, now, i18n.language)}</span> : <ProgressLine entry={entry} wait={wait} />}
-          {time && <span className="ml-auto shrink-0 whitespace-nowrap">
+          {time && <span className="ml-auto inline-flex shrink-0 items-center gap-[5px] whitespace-nowrap">
+            {addedByCoordinator(entry.item) && <CoordinatorTimeMark />}
             {'kind' in time ? <PartTime kind={time.kind} value={time.value} title={time.title} /> : <span className="factory-time" title={time.title}>{time.words}</span>}
           </span>}
         </span>

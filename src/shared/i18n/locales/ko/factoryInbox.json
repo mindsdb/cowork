@@ -169,7 +169,8 @@
     "inTerminal": "터미널에서 대기 중",
     "pr": "PR #{number}",
     "prs": "PR {count}개",
-    "prsLabel": "{count, plural, other {PR {numbers}}}"
+    "prsLabel": "{count, plural, other {PR {numbers}}}",
+    "addedByCoordinator": "{coordinator}가 추가함"
   },
   "state": {
     "needsYouFor": "응답 필요 · {time}",

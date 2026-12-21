@@ -169,7 +169,8 @@
     "inTerminal": "Waiting in its terminal",
     "pr": "PR #{number}",
     "prs": "{count} PRs",
-    "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}"
+    "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}",
+    "addedByCoordinator": "Added by {coordinator}"
   },
   "state": {
     "needsYouFor": "Needs you · {time}",

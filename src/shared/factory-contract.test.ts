@@ -348,9 +348,9 @@ import {
   type DraftPr, type WorkItemChangeRefusal, parsePlanRestart, FACTORY_STATE_INCLUDES, type FactoryStartAnswer,
   CLAUDE_TRUST_SESSION_UNKNOWN, CLAUDE_TRUST_TARGET_KINDS, CLAUDE_TRUST_TARGET_UNKNOWN, FACTORY_PROJECT_CLAUDE_TRUST_PATH, NO_CLAUDE_TRUST,
   CLAUDE_TRUST_ANSWERS_MAX, CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS, CLAUDE_TRUST_WAIT_FOLDERS_MAX, CLAUDE_TRUST_WAIT_MARKER,
-  CLAUDE_TRUST_MARKER, CLAUDE_TRUST_TARGET_MAX_CHARS, LAUNCH_EXTRA_FOLDERS_MAX,
+  CLAUDE_TRUST_MARKER, CLAUDE_TRUST_TARGET_MAX_CHARS, LAUNCH_EXTRA_FOLDERS_MAX, WORK_ITEM_ORIGIN_ADDED_BY,
   type ClaudeTrustWaitFolder, type ClaudeTrust, type ClaudeTrustAnswers, type ClaudeTrustRefusalDetail, type ClaudeTrustTarget, type ClaudeTrustWrite,
-  type WorktreeResource,
+  type WorktreeResource,type SnapshotWorkItemOrigin, type WorkItemOrigin,
 } from './factory-contract';
 import {
   parseLibraryFolder, parseLibraryFolderListing, parseLibraryFolderPlan, parseRefusal, parseRun,
@@ -3602,7 +3602,7 @@ describe('the factory launch contract with the sidecar', () => {
     agent_step: 'code', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
     sources: [{ provider: 'linear', ref: 'EX-1', url: 'https://linear.app/example/issue/EX-1' },
       { provider: 'github', ref: 'example/auth#7', url: 'https://github.com/example/auth/pull/7', kind: 'pull_request' }],
-    origin: { page_id: 'pg_0123456789abcdef0123456789abcdef', session_id: null, url: null, line: 3 },
+    origin: { page_id: 'pg_0123456789abcdef0123456789abcdef', session_id: null, url: null, line: 3, added_by: 'coordinator' },
     repositories: [{ resource_id: 'r1', repo: 'example/auth', base_branch: 'main', branch_created_at: '2026-12-04T11:00:00Z',
       tier_key: 'github.com/example/auth' }],
     work_kind: 'small_fix', work_kind_fixed: true, owner_user_id: 'owner', session_ids: ['s1'], parts_requested: 1,
@@ -5659,6 +5659,16 @@ it.skipIf(!markerSidecar).each([
    through the sidecar's PostToolUse stop: its marker says so, so a sidecar
    without the change reads as one this build is not written against
    (factoryVersion.js). */
+/* A work item the coordinator added carries added_by in its snapshot origin,
+   which cowork-server's test_factory_contract pins as ("coordinator",). A
+   capture's origin can't name it, since the sidecar refuses it there. */
+it('reads the coordinator mark on a snapshot origin and never sends it in a capture', () => {
+  expect(WORK_ITEM_ORIGIN_ADDED_BY).toEqual(['coordinator']);
+  expect(FACTORY_API_MARKERS).toContain('coordinator-creates-work-item');
+  expectTypeOf<SnapshotWorkItemOrigin['added_by']>().toEqualTypeOf<'coordinator' | undefined>();
+  expectTypeOf<WorkItemOrigin>().not.toHaveProperty('added_by');
+});
+
 it('names the plan approval as shown marker among the Factory API markers this build is written against', () => {
   expect(FACTORY_API_MARKERS).toContain('plan-approval-as-shown');
 });
@@ -5822,7 +5832,8 @@ describe('the to-do contract with the sidecar', () => {
       '                    (contract.WorkItemComment, comment)]:',
       '    model.model_validate(body)',
       '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
-      'assert set(contract.Origin.model_fields) == set(capture["origin"]), tuple(contract.Origin.model_fields)',
+      '# The capture sends every origin field but added_by, which only the coordinator\'s work_item_create sets.',
+      'assert set(contract.Origin.model_fields) == set(capture["origin"]) | {"added_by"}, tuple(contract.Origin.model_fields)',
       'assert set(contract.WorkItemCommentCreate.model_fields) == {"body"}',
       'assert set(contract.WorkItemComments.model_fields) == {"comments"}',
       'print(json.dumps([contract.TODO_TEXT_MAX_CHARS, contract.TODO_TITLE_MAX_CHARS, contract.COMMENT_BODY_MAX_CHARS,',

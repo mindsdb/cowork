@@ -169,7 +169,8 @@
     "inTerminal": "ターミナルで待機中",
     "pr": "PR #{number}",
     "prs": "PR {count} 件",
-    "prsLabel": "{count, plural, other {PR {numbers}}}"
+    "prsLabel": "{count, plural, other {PR {numbers}}}",
+    "addedByCoordinator": "{coordinator} が追加"
   },
   "state": {
     "needsYouFor": "対応が必要 · {time}",

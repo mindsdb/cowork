@@ -169,7 +169,8 @@
     "inTerminal": "正在终端中等待",
     "pr": "PR #{number}",
     "prs": "{count} 个 PR",
-    "prsLabel": "{count, plural, other {PR {numbers}}}"
+    "prsLabel": "{count, plural, other {PR {numbers}}}",
+    "addedByCoordinator": "由 {coordinator} 添加"
   },
   "state": {
     "needsYouFor": "需要你处理 · {time}",

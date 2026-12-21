@@ -143,6 +143,20 @@ describe('the Work items list', () => {
     expect(within(row('D to-do')).getByText('To-do')).toHaveClass('factory-chip');
   });
 
+  it("gives the coordinator's work item a Coordinator chip after its step chip, and every other row none", () => {
+    render(<List edit={data => {
+      const asks = data.work_items.findIndex(item => item.title === 'A asks');
+      data.work_items[asks] = { ...data.work_items[asks], origin: { page_id: null, session_id: 'coord-1', url: null, line: null, added_by: 'coordinator' as const } };
+    }} />);
+    const chip = within(row('A asks')).getByText('Coordinator');
+    expect(chip).toHaveClass('factory-chip');
+    expect(chip).toHaveAttribute('title', 'Added by Coordinator');
+    const step = row('A asks').querySelector('.factory-work-step');
+    expect(step).not.toBeNull();
+    expect(step!.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const title of ['B runs', 'D to-do']) expect(within(row(title)).queryByText('Coordinator')).toBeNull();
+  });
+
   it('marks a New row after its title with the dot, its line and the accent edge, and leaves the others plain', () => {
     render(<List edit={data => {
       data.unread.push({ entry_key: workItemUuid(2), last_read_seq: 3, marked_seq: 9, unread_reason: 'ci.failing',
