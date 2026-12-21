@@ -75,8 +75,10 @@
     },
     "byok": {
       "title": "Use your own key",
-      "skippedIntro": "Pick an LLM provider to run on. You can connect MindsHub later in Settings → Providers (needed to share to the web).",
-      "noCreditsIntro": "Your MindsHub account has no LLM credits yet. Top up to use managed models — or connect your own provider below.",
+      "subtitle": "Run Cowork on your own model provider.",
+      "skippedNote": "You can connect a MindsHub account later in Settings → Providers. It's needed to share to the web.",
+      "noCreditsSubtitle": "Your MindsHub account has no LLM credits yet.",
+      "noCreditsNote": "Top up to use managed models, or connect your own provider below.",
       "back": "Back to account options",
       "selectProvider": "Select a provider",
       "custom": "Custom",

@@ -75,8 +75,10 @@
     },
     "byok": {
       "title": "Eigenen Schlüssel verwenden",
-      "skippedIntro": "Wählen Sie einen LLM-Anbieter. MindsHub können Sie später unter Einstellungen → Anbieter verbinden (erforderlich, um im Web zu teilen).",
-      "noCreditsIntro": "Ihr MindsHub-Konto hat noch kein LLM-Guthaben. Laden Sie Guthaben auf, um verwaltete Modelle zu nutzen, oder verbinden Sie unten Ihren eigenen Anbieter.",
+      "subtitle": "Nutzen Sie Cowork mit Ihrem eigenen Modellanbieter.",
+      "skippedNote": "Ein MindsHub-Konto können Sie später unter Einstellungen → Anbieter verbinden. Es ist erforderlich, um im Web zu teilen.",
+      "noCreditsSubtitle": "Ihr MindsHub-Konto hat noch kein LLM-Guthaben.",
+      "noCreditsNote": "Laden Sie Guthaben auf, um verwaltete Modelle zu nutzen, oder verbinden Sie unten Ihren eigenen Anbieter.",
       "back": "Zurück zu den Kontooptionen",
       "selectProvider": "Anbieter auswählen",
       "custom": "Benutzerdefiniert",

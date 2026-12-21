@@ -75,8 +75,10 @@
     },
     "byok": {
       "title": "使用你自己的密钥",
-      "skippedIntro": "选择一个用于运行的 LLM 提供商。你可以稍后在“设置 → 提供商”中连接 MindsHub（分享到网页时需要）。",
-      "noCreditsIntro": "你的 MindsHub 账户还没有 LLM 积分。充值后即可使用托管模型，你也可以在下方连接自己的提供商。",
+      "subtitle": "使用你自己的模型提供商运行 Cowork。",
+      "skippedNote": "你可以稍后在“设置 → 提供商”中连接 MindsHub 账户。在网页上分享时需要它。",
+      "noCreditsSubtitle": "你的 MindsHub 账户还没有 LLM 额度。",
+      "noCreditsNote": "充值以使用托管模型，或在下方连接你自己的提供商。",
       "back": "返回账户选项",
       "selectProvider": "选择提供商",
       "custom": "自定义",

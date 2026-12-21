@@ -79,11 +79,7 @@ export default function StartFailureScreen({ diagnostics, onStarted, onBack }: S
           <strong>{copy.headline}</strong>
           {diag.lastError && <div className="select-text">{diag.lastError}</div>}
         </div>
-        {copy.hints.length > 0 && (
-          <ul className="m-0 grid gap-1 pl-5">
-            {copy.hints.map((hint) => <li key={hint}>{hint}</li>)}
-          </ul>
-        )}
+        {copy.hints.map((hint) => <p key={hint} className="m-0">{hint}</p>)}
         {diag.dataStoreRefusal && (
           <div className="box-border rounded-card border border-solid border-line bg-surface p-4">
             <DataStoreFailurePanel

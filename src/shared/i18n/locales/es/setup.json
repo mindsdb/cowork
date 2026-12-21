@@ -75,8 +75,10 @@
     },
     "byok": {
       "title": "Usa tu propia clave",
-      "skippedIntro": "Elige el proveedor de LLM que quieres usar. Puedes conectar MindsHub más adelante en Configuración → Proveedores (necesario para compartir en la web).",
-      "noCreditsIntro": "Tu cuenta de MindsHub aún no tiene créditos de LLM. Recarga para usar los modelos administrados, o conecta tu propio proveedor abajo.",
+      "subtitle": "Usa Cowork con tu propio proveedor de modelos.",
+      "skippedNote": "Puedes conectar una cuenta de MindsHub más tarde en Configuración → Proveedores. Es necesaria para compartir en la web.",
+      "noCreditsSubtitle": "Tu cuenta de MindsHub aún no tiene créditos de LLM.",
+      "noCreditsNote": "Recarga para usar modelos administrados o conecta tu propio proveedor abajo.",
       "back": "Volver a las opciones de cuenta",
       "selectProvider": "Elige un proveedor",
       "custom": "Personalizado",

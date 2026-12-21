@@ -202605,38 +202605,72 @@
       "text": "4b3585ecabcf"
     }
   },
-  "setup:onboarding.byok.noCreditsIntro": {
+  "setup:onboarding.byok.noCreditsNote": {
     "de": {
-      "from": "8de3da5dda9a",
-      "text": "e6faea6d596b"
+      "from": "83fe15024ba1",
+      "text": "6a9a2b93facd"
     },
     "es": {
-      "from": "8de3da5dda9a",
-      "text": "b41d1c976dcc"
+      "from": "83fe15024ba1",
+      "text": "af09a51b2c1a"
     },
     "fr": {
-      "from": "8de3da5dda9a",
-      "text": "0ad19a5e1618"
+      "from": "83fe15024ba1",
+      "text": "61ed67d67663"
     },
     "it": {
-      "from": "8de3da5dda9a",
-      "text": "fb90ec7e9e99"
+      "from": "83fe15024ba1",
+      "text": "24f240cec724"
     },
     "ja": {
-      "from": "8de3da5dda9a",
-      "text": "f751ee98524f"
+      "from": "83fe15024ba1",
+      "text": "3116df581b8d"
     },
     "ko": {
-      "from": "8de3da5dda9a",
-      "text": "5ab8040fc0c5"
+      "from": "83fe15024ba1",
+      "text": "1b4e2ac5e588"
     },
     "pt-BR": {
-      "from": "8de3da5dda9a",
-      "text": "b84bbd639f6d"
+      "from": "83fe15024ba1",
+      "text": "0c513490c671"
     },
     "zh-CN": {
-      "from": "8de3da5dda9a",
-      "text": "3fe23f25663d"
+      "from": "83fe15024ba1",
+      "text": "0853c4978c6b"
+    }
+  },
+  "setup:onboarding.byok.noCreditsSubtitle": {
+    "de": {
+      "from": "f1cbe8f7063a",
+      "text": "3dcaf3dfd72c"
+    },
+    "es": {
+      "from": "f1cbe8f7063a",
+      "text": "1c41737e3cfe"
+    },
+    "fr": {
+      "from": "f1cbe8f7063a",
+      "text": "348a8d58466f"
+    },
+    "it": {
+      "from": "f1cbe8f7063a",
+      "text": "8f07165bf530"
+    },
+    "ja": {
+      "from": "f1cbe8f7063a",
+      "text": "a6b234acb9bf"
+    },
+    "ko": {
+      "from": "f1cbe8f7063a",
+      "text": "3236eec4e369"
+    },
+    "pt-BR": {
+      "from": "f1cbe8f7063a",
+      "text": "40d3e2195f84"
+    },
+    "zh-CN": {
+      "from": "f1cbe8f7063a",
+      "text": "7a1a5391ca2a"
     }
   },
   "setup:onboarding.byok.selectProvider": {
@@ -202673,38 +202707,72 @@
       "text": "149c3aebebbb"
     }
   },
-  "setup:onboarding.byok.skippedIntro": {
+  "setup:onboarding.byok.skippedNote": {
     "de": {
-      "from": "c3c6eb5a8431",
-      "text": "eaad052b2296"
+      "from": "e584c95f0816",
+      "text": "eee71743dd2c"
     },
     "es": {
-      "from": "c3c6eb5a8431",
-      "text": "4e493059dc2f"
+      "from": "e584c95f0816",
+      "text": "691e2350a663"
     },
     "fr": {
-      "from": "c3c6eb5a8431",
-      "text": "b6041750e2ae"
+      "from": "e584c95f0816",
+      "text": "f6ad69a7bb4c"
     },
     "it": {
-      "from": "c3c6eb5a8431",
-      "text": "f6227e540f60"
+      "from": "e584c95f0816",
+      "text": "b9c1ba12ba12"
     },
     "ja": {
-      "from": "c3c6eb5a8431",
-      "text": "90187aa70864"
+      "from": "e584c95f0816",
+      "text": "3e34cb6d3f82"
     },
     "ko": {
-      "from": "c3c6eb5a8431",
-      "text": "fc3b351cc49b"
+      "from": "e584c95f0816",
+      "text": "0ccb678df63b"
     },
     "pt-BR": {
-      "from": "c3c6eb5a8431",
-      "text": "97b85f778d32"
+      "from": "e584c95f0816",
+      "text": "dd460bd39b15"
     },
     "zh-CN": {
-      "from": "c3c6eb5a8431",
-      "text": "2c829fdb722c"
+      "from": "e584c95f0816",
+      "text": "88cc7f09ac73"
+    }
+  },
+  "setup:onboarding.byok.subtitle": {
+    "de": {
+      "from": "5d7671b783cb",
+      "text": "51c2a0a5bc65"
+    },
+    "es": {
+      "from": "5d7671b783cb",
+      "text": "f0e8c228fb0d"
+    },
+    "fr": {
+      "from": "5d7671b783cb",
+      "text": "e7352156fd6a"
+    },
+    "it": {
+      "from": "5d7671b783cb",
+      "text": "66fab1798867"
+    },
+    "ja": {
+      "from": "5d7671b783cb",
+      "text": "4f1a76bebfef"
+    },
+    "ko": {
+      "from": "5d7671b783cb",
+      "text": "2794a2d5d9a1"
+    },
+    "pt-BR": {
+      "from": "5d7671b783cb",
+      "text": "a27b84f55624"
+    },
+    "zh-CN": {
+      "from": "5d7671b783cb",
+      "text": "246f892169a8"
     }
   },
   "setup:onboarding.byok.title": {

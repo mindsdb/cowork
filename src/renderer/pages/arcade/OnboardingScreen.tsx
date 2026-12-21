@@ -846,7 +846,7 @@ export default function OnboardingScreen({
         title={t('onboarding.byok.title')}
         // Reaching this screen means either "Use your own API key"
         // (skippedMinds) or a finalize that came back upgradeRequired.
-        status={skippedMinds ? t('onboarding.byok.skippedIntro') : t('onboarding.byok.noCreditsIntro')}
+        status={t(skippedMinds ? 'onboarding.byok.subtitle' : 'onboarding.byok.noCreditsSubtitle')}
         progress={testing ? { kind: 'indeterminate' } : null}
         error={errorMsg}
         actions={{
@@ -868,6 +868,9 @@ export default function OnboardingScreen({
           },
         }}
       >
+        <p className="m-0 text-[13px] leading-normal text-ink-3">
+          {t(skippedMinds ? 'onboarding.byok.skippedNote' : 'onboarding.byok.noCreditsNote')}
+        </p>
         <fieldset disabled={testing} className="m-0 grid min-w-0 gap-4 border-0 p-0">
           <ToggleGroup
             aria-label={t('onboarding.byok.selectProvider')}

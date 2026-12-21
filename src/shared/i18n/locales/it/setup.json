@@ -75,8 +75,10 @@
     },
     "byok": {
       "title": "Usa la tua chiave",
-      "skippedIntro": "Scegli un provider LLM da usare. Puoi collegare MindsHub in seguito da Impostazioni → Provider (necessario per condividere sul web).",
-      "noCreditsIntro": "Il tuo account MindsHub non ha ancora crediti LLM. Ricarica per usare i modelli gestiti, oppure collega qui sotto un tuo provider.",
+      "subtitle": "Usa Cowork con il tuo fornitore di modelli.",
+      "skippedNote": "Puoi collegare un account MindsHub più tardi in Impostazioni → Provider. Serve per condividere sul web.",
+      "noCreditsSubtitle": "Il tuo account MindsHub non ha ancora crediti LLM.",
+      "noCreditsNote": "Ricarica per usare i modelli gestiti, oppure collega qui sotto il tuo provider.",
       "back": "Torna alle opzioni dell’account",
       "selectProvider": "Seleziona un provider",
       "custom": "Personalizzato",

@@ -75,8 +75,10 @@
     },
     "byok": {
       "title": "自分のキーを使う",
-      "skippedIntro": "使用するLLMプロバイダーを選んでください。MindsHubはあとから「設定 → プロバイダー」で接続できます（Webで共有する場合に必要です）。",
-      "noCreditsIntro": "MindsHubアカウントにLLMクレジットがまだありません。チャージしてマネージドモデルを使うか、下で自分のプロバイダーを接続してください。",
+      "subtitle": "自分のモデルプロバイダーで Cowork を使います。",
+      "skippedNote": "MindsHub アカウントはあとから「設定 → プロバイダー」で接続できます。Web で共有するには必要です。",
+      "noCreditsSubtitle": "MindsHub アカウントに LLM クレジットがまだありません。",
+      "noCreditsNote": "チャージしてマネージドモデルを使うか、下で自分のプロバイダーを接続してください。",
       "back": "アカウントの選択に戻る",
       "selectProvider": "プロバイダーを選択",
       "custom": "カスタム",
