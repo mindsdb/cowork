@@ -689,6 +689,41 @@ describe('the stuck ladder (ENG-5770)', () => {
     expect(say.mock.calls).toEqual([[LOOK_CLOSER]]);
   }, 10_000);
 
+  // ENG-5836: the v2 planner handed the goal over. The ladder's look comes first, with what it tried, before any decision.
+  const HANDED = { attempts: [{ action: { kind: 'element.click', target: { element_id: 4 } }, status: 'failed', error: 'not_found' }, { action: { kind: 'read.element' }, status: 'done' }], reason: 'no progress' };
+  it('a v2 hand-over consults once at the first read, with what the planner tried, then asks the person', async () => {
+    const t = task();
+    const consult = vi.fn(async () => ({ id: 'k9', plan: [], confident: false }));
+    const consultOutcome = vi.fn();
+    const decide = vi.fn(async () => call('done'));
+    const running = runComputerTask(t, { nav: fakeNav(), decide, frames: false, consult, consultOutcome, escalated: HANDED });
+    await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
+    expect(consult).toHaveBeenCalledTimes(1);
+    expect(decide).not.toHaveBeenCalled();
+    const body = consult.mock.calls[0][0];
+    expect(body).toMatchObject({ mode: 'help', images: ['data:image/jpeg;base64,QUJD'] });
+    expect(body.stuck).toMatch(/planner handed the goal over/);
+    expect(body.stuck).toContain('The planner said: no progress.');
+    expect(body.stuck).toContain('What the planner tried: element.click (failed: not_found); read.element (done).');
+    expect(consultOutcome).toHaveBeenCalledWith('k9', false);
+    t.stop();
+    await running;
+  });
+
+  it("a v2 hand-over runs the consult's step on that same read, or leads the next steps with its plan", async () => {
+    const nav = fakeNav();
+    const consult = vi.fn(async () => ({ id: 'k8', plan: [], next: { name: 'click', arguments: { target: 'c2' } }, act: actOf('click', { target: 'c2' }), confident: true }));
+    const decide = vi.fn(async () => call('done'));
+    const final = await runComputerTask(task(), { nav, decide, frames: true, consult, escalated: HANDED });
+    expect(final.status).toBe('done');
+    expect(nav).toHaveBeenCalledWith(...actedOn(2));
+    expect(consult).toHaveBeenCalledTimes(1);
+    const planned = vi.fn(async () => ({ plan: ['Open the File menu', 'Choose New Note'], confident: true }));
+    const decided = vi.fn(async () => call('done'));
+    await runComputerTask(task(), { nav: fakeNav(), decide: decided, frames: false, consult: planned, escalated: HANDED });
+    expect(decided.mock.calls[0][0].state.last_steps[0]).toBe('Plan: Open the File menu; Choose New Note');
+  });
+
   it('with no consult on the server (404), or Anton unsure, asks the person at once', async () => {
     for (const answer of [{ unavailable: true }, { plan: [], confident: false }]) {
       const t = task();

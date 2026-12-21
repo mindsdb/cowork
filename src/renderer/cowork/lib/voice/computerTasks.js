@@ -435,7 +435,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     return upLine(name);
   };
 
-  function start({ goal, app = '', inputs = {}, announced = '', readFirst = null }) {
+  function start({ goal, app = '', inputs = {}, announced = '', readFirst = null, escalated = null }) {
     const text = String(goal || '').trim();
     if (!text) return 'Say what to do on the computer.';
     // The task it replaces stops, and finishes its step before this one starts.
@@ -454,7 +454,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     seen.observe(current.get(), null);
     const say = (line) => seen.say(line, current.get());
     const attending = attend(current, text, app).catch(() => null);
-    const run = () => attending.then((lookFirst) => runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, extract, recent: () => recent.slice(), say, announced, lookFirst, ...(askBefore ? { askBefore } : {}) }));
+    const run = () => attending.then((lookFirst) => runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, extract, recent: () => recent.slice(), say, announced, lookFirst, ...(escalated ? { escalated } : {}), ...(askBefore ? { askBefore } : {}) }));
     const handedOver = prior ? new Promise((resolve) => {
       const gaveUp = setTimeout(resolve, HANDOVER_MS);
       prior.then(() => { clearTimeout(gaveUp); resolve(); });
@@ -607,7 +607,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
             : runPlan({ goal: text, app: app || '', nav, plan, route: routeV2, resolve: resolveV2, turn: turnV2, group: group ? { id: group.id, epoch: groups.epoch() } : null, stopped: () => mine.stopped, log, onEvent, background: route?.background ? route : null })
               .then((out) => {
                 if (out?.fallback) mine.handedToV1 = true;
-                return mine.stopped ? planLine({ stopped: true }, goal) : out?.fallback ? start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) }) : planLine(out, goal);
+                return mine.stopped ? planLine({ stopped: true }, goal) : out?.fallback ? start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst), escalated: out.escalated || null }) : planLine(out, goal);
               })))
           .finally(() => {
             // The result reaches the person now: no heads-up after it.

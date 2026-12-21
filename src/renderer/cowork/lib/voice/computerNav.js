@@ -35,7 +35,9 @@
 //   asks before the task starts. A dry run (COWORK_COMPUTER_DRY_RUN=1, main)
 //   stops before such a click.
 // - Stuck (stuck.js: unsure twice, a loop, no progress, a target missing;
-//   or a done while a text field is empty and an input is still untyped),
+//   or a done while a text field is empty and an input is still untyped;
+//   or the v2 planner handed the goal over, in any round: `escalated`, with
+//   what it tried, climbs at the first read, before any decision),
 //   it asks the person's own reasoning model before clicking around
 //   (POST /voice/consult mode "help": the steps tried, why it is stuck, the
 //   running apps, the other windows and terminal lines, the elements and the
@@ -87,14 +89,22 @@ const STUCK_WHY = {
   no_progress: 'nothing on screen changed over the last steps',
   missing: 'the step named a control that is not on screen',
   empty_fields: 'the step model said done, but a text field is still empty and an input was never typed',
+  escalated: 'the planner handed the goal over: its actions failed, or it could not plan the next one',
 };
 
-/** What the consult is told besides the steps: why it is stuck, the running apps, the other windows, the terminal's last lines. */
-export function stuckContext(reason, observe, apps = []) {
+/** One thing the v2 planner tried, in a few words: "element.click (failed: not_found)". */
+const triedLine = (a) => `${String(a?.action?.kind || 'unknown')} (${String(a?.status || '?')}${a?.error ? `: ${String(a.error).slice(0, 60)}` : ''})`;
+
+/** What the consult is told besides the steps: why it is stuck, the running apps, the other windows, the terminal's last lines;
+ * after a v2 hand-over (`tried`: {attempts, reason}), what the planner tried and why it stopped. */
+export function stuckContext(reason, observe, apps = [], tried = null) {
+  const attempts = Array.isArray(tried?.attempts) ? tried.attempts.slice(-12) : [];
   const others = Array.isArray(observe?.elements?.other_windows) ? observe.elements.other_windows.map(String).filter(Boolean) : [];
   const lines = readLines(observe, { most: 20, chars: 200 });
   return [
     `Why it is stuck: ${STUCK_WHY[reason] || reason}.`,
+    tried?.reason ? `The planner said: ${String(tried.reason).slice(0, 200)}.` : '',
+    attempts.length ? `What the planner tried: ${attempts.map(triedLine).join('; ')}.` : '',
     apps.length ? `Running apps: ${apps.slice(0, 20).join(', ')}.` : '',
     others.length ? `The app's other windows: ${others.slice(0, 10).join('; ')}.` : '',
     lines.length ? `The window's last lines:\n${lines.join('\n')}` : '',
@@ -409,7 +419,7 @@ const signature = (items) => items.map((i) => `${i.role}|${i.name}|${i.value}|${
  */
 export async function runComputerTask(task, {
   nav, decide, openApp = null, resolveApp = null, announced = '', record = null, log = null, frames = true, confirmTimeoutS = CONFIRM_TIMEOUT_S, lookFirst = null,
-  consult = null, consultOutcome = null, say = null, extract = null, recent = () => [],
+  consult = null, consultOutcome = null, say = null, extract = null, recent = () => [], escalated = null,
   askBefore = () => ASK_BEFORE_DEFAULTS,
   wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), maxSteps = MAX_STEPS, now = Date.now,
 }) {
@@ -437,8 +447,10 @@ export async function runComputerTask(task, {
   // The window's picture at the last look, sent with the next one; the look-closer line, once a task.
   let lastPicture = null;
   let lookedCloser = false;
-  // A rescue's step that needs no table (switch_app, done, ...): taken at the next step instead of a decision.
+  // A rescue's step ({call, act?}): taken at the next decision instead of asking the step model.
   let forced = null;
+  // The v2 planner handed this goal over ({attempts, reason}): the first read climbs the ladder with it, before any decision.
+  let handedOver = escalated && typeof escalated === 'object' ? escalated : null;
   // The objective version a done with empty fields last got a look for.
   let emptyLookedFor = 0;
   // Consults whose fix isn't judged yet: it worked if the task gets done, not if it ends otherwise or asks the person.
@@ -563,7 +575,7 @@ export async function runComputerTask(task, {
   /* One look up the stuck ladder. Resolves false when the task ended meanwhile;
      {call, act} for a rescue step to run now on this same read; true to go on
      (with a plan, or the person's answer). */
-  async function climb({ reason, observe, app, source }) {
+  async function climb({ reason, observe, app, source, tried = null }) {
     rung += 1;
     seen = [];
     unsure = 0;
@@ -592,7 +604,7 @@ export async function runComputerTask(task, {
     const slow = say && !lookedCloser ? setTimeout(() => { lookedCloser = true; say(LOOK_CLOSER); }, LOOK_CLOSER_MS) : null;
     const answer = await consult({
       mode: 'help', objective: objective.text, app, last_steps: lastSteps, inputs, observe: elementsOnly(observe), images,
-      stuck: stuckContext(reason, observe, stepApps || []),
+      stuck: stuckContext(reason, observe, stepApps || [], tried),
     }).catch(() => null);
     clearTimeout(slow);
     log?.({ rescue: rung, reason, ms: now() - started, next: answer?.next?.name || null, confident: answer?.confident ?? null, images: images.length });
@@ -603,7 +615,7 @@ export async function runComputerTask(task, {
     plan = Array.isArray(answer.plan) ? answer.plan.map(String).filter(Boolean).slice(0, 8) : plan;
     const next = answer.next?.name ? { name: String(answer.next.name), arguments: answer.next.arguments || {}, p: 1 } : null;
     if (next && answer.act) return { call: next, act: answer.act };
-    if (next && !TABLE_CALLS.has(next.name)) forced = next;
+    if (next && !TABLE_CALLS.has(next.name)) forced = { call: next };
     return true;
   }
 
@@ -795,6 +807,17 @@ export async function runComputerTask(task, {
     // for the task, and again after each switch.
     if (stepApps === null) stepApps = await appsToSwitchTo();
     if (halted()) return task.get();
+    // Handed over by the v2 planner: the ladder's look (and, if it's unsure, the person) before any decision.
+    if (handedOver) {
+      const tried = handedOver;
+      handedOver = null;
+      log?.({ step: i + 1, stuck: 'escalated', rung: rung + 1, tried: Array.isArray(tried.attempts) ? tried.attempts.length : 0 });
+      const went = await climb({ reason: 'escalated', observe, app: where, source, tried });
+      if (!went) return task.get();
+      // Its step runs on this same read; else read again, with its plan (or the person's answer) leading the steps.
+      if (went.call) forced = { call: went.call, act: went.act };
+      else continue;
+    }
     const state = { ...stepState(task.get(), observe, plan), ...(tabs ? { tabs: stepTabs(tabs) } : {}), ...(stepApps.length ? { apps: stepApps } : {}) };
     const started = now();
     let answer;
@@ -819,11 +842,12 @@ export async function runComputerTask(task, {
       // they spoke goes with the first decision, once.
       const shown = lookFirst && !forced ? lookFirst : null;
       lookFirst = null;
-      answer = forced ? { tool_calls: [forced], model: 'rescue' } : await decide({ state, purpose: 'voice_step', signal, ...(shown ? { images: [shown] } : {}) });
+      answer = forced ? { tool_calls: [forced.call], ...(forced.act ? { act: forced.act } : {}), model: 'rescue' } : await decide({ state, purpose: 'voice_step', signal, ...(shown ? { images: [shown] } : {}) });
       forced = null;
       const first = answer.tool_calls?.[0];
       const labelled = items.some((i) => i.name);
-      if (frames && (!first || !labelled)) {
+      // A rescue's step was chosen by the reasoning model over this table: no frame second-guesses it.
+      if (frames && answer.model !== 'rescue' && (!first || !labelled)) {
         const why = first ? 'no labelled controls' : 'below threshold';
         if (halted()) return task.get();
         const shot = await nav('observe', { app: source === 'pane' ? 'browser' : where, window: true, quiet: true });
