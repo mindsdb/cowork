@@ -9,7 +9,7 @@
 /** Rounds of plan → act before the loop gives up (the planner sends up to 12 actions a round). */
 export const PLAN_ROUNDS = 6;
 
-export async function runPlan({ goal, app = '', nav, plan, stopped = () => false, log = null }) {
+export async function runPlan({ goal, app = '', nav, plan, stopped = () => false, log = null, onEvent = null }) {
   const attempts = [];
   const goalId = `g${Date.now().toString(36)}`;
   void Promise.resolve(nav('store_write', { kind: 'goal', by: 'conversation', text: goal, goal_id: goalId })).catch(() => {});
@@ -26,12 +26,14 @@ export async function runPlan({ goal, app = '', nav, plan, stopped = () => false
     if (!actions.length) return { done: true, rounds: round };
     void Promise.resolve(nav('store_write', { kind: 'plan', by: 'planner', goal_id: goalId, plan: { actions: actions.map((a) => ({ id: a.id, kind: a.kind })) } })).catch(() => {});
     if (stopped()) return { stopped: true };
+    onEvent?.({ type: 'round', goal_id: goalId, round, actions: actions.map((a) => ({ id: a.id, kind: a.kind })) });
     const ran = await Promise.resolve(nav('run_actions', { actions, goal_id: goalId })).catch(() => null);
     if (!ran || ran.error) return round ? { done: false, error: ran?.error || 'no answer' } : { fallback: true };
     for (const r of ran.results || []) {
       const action = actions.find((a) => a.id === r.id);
       attempts.push({ action: action ? { kind: action.kind, target: action.target ?? null } : { kind: 'unknown' }, status: r.status, ...(r.error ? { error: r.error } : {}) });
     }
+    onEvent?.({ type: 'ran', goal_id: goalId, round, results: ran.results || [] });
     if (ran.ask) return { ask: ran.ask, confirm: true };
   }
   return { done: false, error: 'too many rounds' };

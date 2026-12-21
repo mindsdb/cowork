@@ -13,6 +13,7 @@
 // person another app (open, show, start or join something there).
 
 import { planLine, runPlan } from './planLoop';
+import { speechItem } from './presenters';
 import { compactState, createTaskState, taskInputs } from './taskState';
 import { runComputerTask } from './computerNav';
 import { BROWSER_WORDS, MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isActive, routeIntent, saysNo, saysStop, spokenValue, switchTask } from './intent';
@@ -508,7 +509,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         planning = { stopped: false };
         const mine = planning;
         const text = [goal, ...Object.values(inputs || {})].filter(Boolean).join(' ');
-        return runPlan({ goal: text, app: app || '', nav, plan, stopped: () => mine.stopped, log })
+        // P4: the speech presenter hands the loop's progress to the arbiter, never GPT-Live directly.
+        const onEvent = (e) => { const item = speechItem(e, { goal, live: () => planning === mine && !mine.stopped }); if (item) tell(item.content, item); };
+        return runPlan({ goal: text, app: app || '', nav, plan, stopped: () => mine.stopped, log, onEvent })
           .then((out) => (out?.fallback ? start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) }) : planLine(out, goal)))
           .finally(() => { if (planning === mine) planning = null; });
       }
@@ -543,6 +546,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const said = String(utterance || '').trim();
       if (!said) return Promise.resolve({ tool: null });
       noteSpoken(said, true);
+      // P4: the conversation on the store (v2 on): what the person said, for the planner and the feed.
+      if (fastPath?.()) void Promise.resolve(nav('store_write', { kind: 'utterance', by: 'conversation', text: said })).catch(() => null);
       clearTimeout(partialTimer);
       const before = recent.slice();
       recent.push(said);

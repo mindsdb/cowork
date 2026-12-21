@@ -18,6 +18,10 @@ describe('runPlan', () => {
     expect(await runPlan({ goal: 'type my email', nav, plan })).toEqual({ done: true, rounds: 1 });
     expect(plan.mock.calls[1][0].given.attempts).toEqual([{ action: { kind: 'element.type', target: { element_id: 2 } }, status: 'done' }]);
     expect(nav).toHaveBeenCalledWith('run_actions', expect.objectContaining({ actions: [expect.objectContaining({ id: 'a1' })] }));
+    const events = [];
+    plan.mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.press' }] }).mockResolvedValueOnce({ actions: [] });
+    await runPlan({ goal: 'x', nav, plan, onEvent: (e) => events.push(e.type) });
+    expect(events).toEqual(['round', 'ran']);
   });
   it('falls back to v1 when v2 can not serve the first round, and reports later failures', async () => {
     expect(await runPlan({ goal: 'x', nav: navWith(), plan: async () => ({ unavailable: true }) })).toEqual({ fallback: true });
