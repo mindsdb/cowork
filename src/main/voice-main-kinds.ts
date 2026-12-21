@@ -29,7 +29,7 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : u
 /** Whether an answer is a success: no error, no question pending. */
 const ok = (a: Answer) => (a && typeof a === 'object' && !('error' in a && a.error) && !('ask' in a) ? { ok: true } : { ok: false, error: String((a as { error?: unknown })?.error ?? (a as { ask?: unknown })?.ask ?? 'it did not go through') });
 /** What a read gives back for the result line and the never-repeat check: at most this much text. */
-export const MAX_READ_CHARS = 2000;
+const MAX_READ_CHARS = 2000;
 const MAX_READ_LINES = 40;
 type ReadItem = { n?: number; role?: string; name?: string | null; value?: string | null; secure?: boolean };
 type ReadLine = { path?: string; text?: string };
@@ -52,6 +52,7 @@ function readOf(a: Answer, pick: { n?: number; label?: string } | null, list = f
   const label = (pick.label ?? '').trim().toLowerCase();
   const byLabel = label ? items.filter((i) => String(i.name ?? '').trim().toLowerCase() === label) : [];
   const item = pick.n !== undefined ? items.find((i) => i.n === pick.n) : byLabel.length === 1 ? byLabel[0] : undefined;
+  if (!item && byLabel.length > 1) return { ok: false, error: `${byLabel.length} elements on screen are called that: say which.` };
   if (!item) return { ok: false, error: 'That element is not on screen.' };
   // A terminal's output area reads as its last lines (contract v1.7), not the one line its value holds.
   if (item.role === 'terminal') return { ok: true, read: windowText(observation) };

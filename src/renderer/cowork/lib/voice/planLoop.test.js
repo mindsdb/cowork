@@ -45,6 +45,25 @@ describe('runPlan', () => {
     const items = [{ kind: 'utterance', text: 'type a message asking if the build passed' }, { kind: 'goal', text: 'ask in Terminal', goal_id: 'g1' }];
     expect(resolve.mock.calls[0][0].items).toEqual(items);
     expect(plan.mock.calls[0][0].items).toEqual(items);
+    // An earlier call's words stay out: the store outlives calls.
+    const old = [{ kind: 'utterance', text: 'an earlier call', at_ms: 10 }, { kind: 'goal', text: 'this call', goal_id: 'g2', at_ms: 500 }];
+    const nav2 = vi.fn(async (op) => (op === 'store_recent' ? { events: old } : op === 'plan_given' ? view : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : {}));
+    const plan2 = vi.fn().mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.press' }] }).mockResolvedValueOnce({ actions: [] });
+    await runPlan({ goal: 'x', nav: nav2, plan: plan2, since: 100 });
+    expect(plan2.mock.calls[0][0].items).toEqual([{ kind: 'goal', text: 'this call', goal_id: 'g2' }]);
+  });
+  it("writes how the goal ended for the feed: done, failed, asked; nothing while v1 still has it", async () => {
+    const written = [];
+    const nav = (results) => vi.fn(async (op, a) => {
+      if (op === 'store_write') written.push(a);
+      return op === 'plan_given' ? view : op === 'run_actions' ? { results } : {};
+    });
+    const statuses = () => written.filter((w) => w.kind === 'goal' && w.status).map((w) => w.status);
+    await runPlan({ goal: 'x', nav: nav([{ id: 'a1', status: 'done' }]), plan: vi.fn().mockResolvedValueOnce({ actions: [{ id: 'a1', kind: 'key.press' }] }).mockResolvedValueOnce({ actions: [] }) });
+    await runPlan({ goal: 'x', nav: nav([]), plan: async () => ({ cannot: { reason: 'no' } }) });
+    await runPlan({ goal: 'x', nav: nav([]), plan: async () => ({ ask: { question: 'which?' } }) });
+    await runPlan({ goal: 'x', nav: nav([]), plan: async () => ({ unavailable: true }) });
+    expect(statuses()).toEqual(['done', 'failed', 'asked']);
   });
   it('hands an escalate in any round to v1 with what was tried, never a bare failure', async () => {
     const plan = vi.fn()

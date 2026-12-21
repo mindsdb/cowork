@@ -469,6 +469,10 @@ describe('registerComputerNav', () => {
     store.write({ kind: 'goal', by: 'conversation', goal_id: 'g1', text: 'fill the form' });
     store.write({ kind: 'result', by: 'executor', goal_id: 'g1', result: { status: 'done' } });
     Object.assign(nav, { store });
+    // A step that worked is not the goal done: only the planner's last word on it is.
+    expect(await call(mainFrame, 'feed', {})).toMatchObject({ cards: [{ status: 'working' }] });
+    await call(mainFrame, 'store_write', { kind: 'goal', by: 'planner', goal_id: 'g1', status: 'done' });
+    store.write({ kind: 'result', by: 'executor', goal_id: 'g1', result: { status: 'done' } });
     expect(await call(mainFrame, 'feed', {})).toMatchObject({ groups: [{ project: 'Unsorted', cards: [{ id: 'card-g1', folded: false }] }], cards: [{ status: 'done', text: 'fill the form' }] });
     expect(await call(mainFrame, 'store_recent', { n: 1 })).toMatchObject({ events: [{ kind: 'result' }] });
   });

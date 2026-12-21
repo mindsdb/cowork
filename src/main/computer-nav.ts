@@ -1808,7 +1808,7 @@ export function registerComputerNav(
       const kind = typeof given.kind === 'string' ? given.kind : '';
       const by = given.by === 'conversation' || given.by === 'planner' ? given.by : null;
       if (!by || !nav.store) return { ok: false };
-      return { ok: Boolean(nav.store.write({ kind: kind as never, by, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.goal_id === 'string' ? { goal_id: given.goal_id.slice(0, 80) } : {}), ...(given.plan && typeof given.plan === 'object' ? { plan: given.plan } : {}), ...(kind === 'group' ? { group: groupOf(given.group) } : {}) })) };
+      return { ok: Boolean(nav.store.write({ kind: kind as never, by, ...(typeof given.text === 'string' ? { text: given.text } : {}), ...(typeof given.goal_id === 'string' ? { goal_id: given.goal_id.slice(0, 80) } : {}), ...(given.plan && typeof given.plan === 'object' ? { plan: given.plan } : {}), ...(kind === 'group' ? { group: groupOf(given.group) } : {}), ...(kind === 'goal' && (given.status === 'done' || given.status === 'failed' || given.status === 'asked') ? { status: given.status } : {}) })) };
     }
     // ENG-5836 P4: the voice feed, one card per goal of the call (the store's), grouped as the canvas groups them.
     if (op === 'feed') {

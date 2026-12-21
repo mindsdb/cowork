@@ -805,6 +805,12 @@ function AppCore() {
   // Inference. Its requests go to Anton in the task callTaskIdRef names, and
   // callContextRef (set below) says what that task is about.
   const callTaskIdRef = useRef(null);
+  // ENG-5836: main has voice v2 on (v2_state); off, or an older main: everything as before.
+  const voiceV2Ref = useRef(false);
+  // When the call that runs started (ms): the feed and the planner's context are that call's.
+  const callStartRef = useRef(0);
+  // The widgets this window floated already (card ids): a piece of work never floats the same one twice.
+  const floatedWidgetsRef = useRef(new Set());
   const callContextRef = useRef(null);
   const [voiceAvailable, setVoiceAvailable] = useState(false);
   // Read with the rest of the app's data (refreshData): at start, and again
@@ -908,6 +914,7 @@ function AppCore() {
   const [callDetailRead, setCallDetailRead] = useState(false);
   // ENG-5836: the voice feed (main's, v2 on), shown on the call's card and, with no call up, on its own.
   const voiceFeed = useVoiceFeed();
+  const callFeed = voiceFeed.cards.filter((c) => typeof c?.t === 'number' && c.t >= callStartRef.current);
   const callDetailRef = useRef('');
   callDetailRef.current = callDetail;
   // The agent's name, for the widget's legend and the stuck ladder's lines.
@@ -969,7 +976,7 @@ function AppCore() {
   if (!computerTasksRef.current) {
     // ENG-5836 P2: main's fast path, when main has v2 on (an older main has no v2_state: off).
     let fastPathOn = false;
-    void Promise.resolve(host.computerNav?.('v2_state', {})).then((a) => { fastPathOn = a?.on === true; }).catch(() => {});
+    void Promise.resolve(host.computerNav?.('v2_state', {})).then((a) => { fastPathOn = a?.on === true; voiceV2Ref.current = fastPathOn; }).catch(() => {});
     computerTasksRef.current = createComputerTasks({
       nav: (op, args) => host.computerNav(op, args),
       fastPath: () => fastPathOn,
@@ -980,6 +987,8 @@ function AppCore() {
       resolveV2: (body) => voiceV2('resolve', body),
       nextV2: (body) => voiceV2('next', body),
       turnV2: (body) => voiceV2('turn', body),
+      // When this call started: the planner's context and the feed are this call's only.
+      callSince: () => callStartRef.current,
       decide: decideTool,
       openApp: (name) => host.runComputerAction('open_app', { name }),
       // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).
@@ -1060,6 +1069,7 @@ function AppCore() {
   }, [voiceZdrOn, voiceCall.phase, endCallForZdr]);
   // A computer task lasts as long as its call.
   const callUp = voiceCallRunning(voiceCall.phase);
+  useEffect(() => { if (callUp) callStartRef.current = Date.now(); }, [callUp]);
   useEffect(() => {
     if (!callUp) computerTasksRef.current?.end();
   }, [callUp]);
@@ -5784,11 +5794,17 @@ function AppCore() {
   /* Work the voice call gave Anton finished: said on the call while it is up,
      or in a call back when the call hung up to wait for it. A call the person
      ended themselves stays ended. */
-  const floatWidget = (work) => floatWorkWidget(work, {
+  // v2 only (main shows nothing otherwise), and each widget once.
+  const floatWidget = (work) => (!voiceV2Ref.current ? Promise.resolve(null) : floatWorkWidget(work, {
     listed: tasksRef.current.find((t) => t.id === work.taskId),
     read: fetchSession,
-    show: (card) => host.computerNav?.('widget_show', { card }),
-  });
+    show: (card) => {
+      const key = card?.artifact?.path ? `${card.artifact.path}@${card.artifact.mtime ?? ''}` : card?.card_id;
+      if (!key || floatedWidgetsRef.current.has(key)) return null;
+      floatedWidgetsRef.current.add(key);
+      return host.computerNav?.('widget_show', { card });
+    },
+  }));
   const reportCallWork = (work, { content = '', error = '' }) => {
     const title = tasksRef.current.find((t) => t.id === work.taskId)?.title;
     // ENG-5836 Phase 7: a widget the work made floats on the desktop (main shows it only with v2 on). A task
@@ -5876,7 +5892,10 @@ function AppCore() {
     ask_anton: async ({ request, task_id: askedTask, project, separate }) => {
       // One call, one task (ENG-5836): "new" stays in the call's task unless a project is named;
       // busy there, it waits its turn behind the call's work.
-      const target = callTaskFor({ taskId: askedTask, project, separate, callTaskId: callTaskIdRef.current, tasks: tasksRef.current, busyIn: callBusyIn });
+      // v2 off (or an older main): "new" is a new task, as before.
+      const target = voiceV2Ref.current
+        ? callTaskFor({ taskId: askedTask, project, separate, callTaskId: callTaskIdRef.current, tasks: tasksRef.current, busyIn: callBusyIn })
+        : { taskId: askedTask && askedTask !== 'new' ? askedTask : null, queue: false };
       if (target.queue) return callActions.queue_for_anton({ request, task_id: target.taskId });
       const taskId = target.taskId;
       const existing = taskId ? callTask(taskId) : null;
@@ -6400,7 +6419,7 @@ function AppCore() {
   // and the card to show inside it while a call is up.
   // What Anton is doing for the call, on its card (ENG-5766).
   const voiceActivity = voiceCallRunning(voiceCall.phase) ? callActivity({ works: callWorkRef.current.all(), tasks }) : null;
-  const voiceCallCard = voiceCall.phase !== 'idle' && !computerWidgetShown ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={voiceFeed.cards} /> : null;
+  const voiceCallCard = voiceCall.phase !== 'idle' && !computerWidgetShown ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null;
   const voiceCallCtx = { shortcut: voiceCallShortcut, card: voiceCallCard };
   const offTaskShortcuts = (
     // The browser's button only while the shared browser is on (Settings, beta) and offered.
@@ -8306,7 +8325,7 @@ function AppCore() {
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
-          callCard={dockVoiceCall && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={voiceFeed.cards} /> : null}
+          callCard={dockVoiceCall && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null}
           onStartChat={(text) => {
             // Popout sidebar (narrow desktop, or Coding Mode) is an overlay
             // drawer. Close it like navigate/onOpenSchedule do, so the new
@@ -8534,7 +8553,7 @@ function AppCore() {
             projectTasks={projectTasksForBrowsers}
             onOpenTaskBrowser={(id, sessionId) => { selectTask(id); setBrowserRequest({ taskId: id, sessionId, at: Date.now() }); }}
             openBrowserSignal={taskBrowserSignal}
-            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={voiceFeed.cards} /> : null}
+            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null}
             phoneCall={callInTaskOnPhone ? voiceCall : null}
             browserSwitch={browserSwitchShown && currentTask
               ? { on: !currentTask.browserOff, onChange: (on) => handleTaskBrowserSwitch(currentTask.id, on), agentLabel }
@@ -9129,7 +9148,7 @@ function AppCore() {
       {voiceCall.phase === 'idle' && voiceFeed.recent.length > 0 && (
         <div className="voice-call-slot voice-call-slot--feed"><VoiceFeed standalone cards={voiceFeed.recent} agentLabel={agentLabel} /></div>
       )}
-      {!dockVoiceCall && !callInTaskOnPhone && voiceCardHere && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={voiceFeed.cards} />}
+      {!dockVoiceCall && !callInTaskOnPhone && voiceCardHere && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} />}
       {/* Narrow, or off Home and Projects: the browser floats over the page. */}
       {offTaskPane && !dockOffTask && offTaskPane}
 

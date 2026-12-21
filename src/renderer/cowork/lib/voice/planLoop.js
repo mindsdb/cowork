@@ -17,10 +17,11 @@ export const PLAN_ROUNDS = MAX_STEPS;
 const ITEM_KINDS = new Set(['utterance', 'goal']);
 const MAX_ITEMS = 20;
 /** The call's recent store events, as the server reads `items` (kind, text, goal_id): never throws. */
-async function recentItems(nav) {
+async function recentItems(nav, since = 0) {
   const got = await Promise.resolve(nav('store_recent', { n: 50 })).catch(() => null);
   const events = Array.isArray(got?.events) ? got.events : [];
-  return events.filter((e) => ITEM_KINDS.has(e?.kind) && typeof e.text === 'string')
+  // This call's only (`since`: when it started): the store outlives calls.
+  return events.filter((e) => ITEM_KINDS.has(e?.kind) && typeof e.text === 'string' && !(typeof e.at_ms === 'number' && e.at_ms < since))
     .slice(-MAX_ITEMS).map((e) => ({ kind: e.kind, text: e.text.slice(0, 400), ...(e.goal_id ? { goal_id: String(e.goal_id) } : {}) }));
 }
 
@@ -86,11 +87,19 @@ async function singleStep({ goal, app, nav, route, resolve, turn, stopped, log, 
   return { escalate: tried };
 }
 
-export async function runPlan({ goal, app = '', nav, plan, route = null, resolve = null, turn = null, group = null, stopped = () => false, log = null, onEvent = null, background = null }) {
+export async function runPlan(args) {
+  const goalId = `g${Date.now().toString(36)}`;
+  const out = await planGoal({ ...args, goalId });
+  // How the goal ended, for the feed: never guessed from a step. Handed to v1, it is still going.
+  const status = out?.done ? 'done' : out?.ask || out?.waiting ? 'asked' : out?.fallback ? null : 'failed';
+  if (status) void Promise.resolve(args.nav('store_write', { kind: 'goal', by: 'planner', goal_id: goalId, status })).catch(() => {});
+  return out;
+}
+
+async function planGoal({ goal, app = '', nav, plan, route = null, resolve = null, turn = null, group = null, stopped = () => false, log = null, onEvent = null, background = null, since = 0, goalId }) {
   const attempts = [];
   // The call's recent store events (what was said, the goals): context for text the server writes (draft.8 compose).
-  const items = await recentItems(nav);
-  const goalId = `g${Date.now().toString(36)}`;
+  const items = await recentItems(nav, since);
   void Promise.resolve(nav('store_write', { kind: 'goal', by: 'conversation', text: goal, goal_id: goalId })).catch(() => {});
   // Background work keeps its own route (the lane and the screen gate): only a foreground ask is tried as one step.
   const one = background?.background ? null : await singleStep({ goal, app, nav, route, resolve, turn, stopped, log, goalId, onEvent, items });
@@ -161,7 +170,7 @@ export async function runPlan({ goal, app = '', nav, plan, route = null, resolve
 
 const sameAction = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** The last two attempts: the same action, each failed or changed nothing (as the server's _loop). */
-export function missedTwice(attempts) {
+function missedTwice(attempts) {
   if (attempts.length < 2) return false;
   const [a, b] = attempts.slice(-2);
   const missed = (x) => x.status === 'failed' || x.changed === 'nothing';
@@ -169,7 +178,7 @@ export function missedTwice(attempts) {
 }
 
 /** Why a goal stopped, said so it can't be misread: only a spoken stop is "as they asked". Never done. */
-export function stopLine(why) {
+function stopLine(why) {
   if (why === 'heard' || why === undefined) return 'Stopped, as they asked.';
   if (why === 'control') return 'It stopped before finishing: the Stop control, or the person using the mouse or keyboard on the screen, ended it. Nothing more ran and it is not done. Say so in a few words.';
   return 'It stopped before finishing, and it is not done. Say so in a few words.';
