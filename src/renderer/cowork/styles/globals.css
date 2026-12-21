@@ -1365,9 +1365,8 @@ body[data-theme="dark"] .btn.default:active {
   transform: translateY(0.5px);
 }
 
-/* Primary — the prominent accent-fill CTA (brandbook). Light mode is an
-   opaque accent fill with contrasting ink; dark mode is a luminous accent
-   glass so it still reads as "made of light" against the dark UI. */
+/* Primary — the prominent accent-fill CTA (brandbook): an opaque
+   --accent-solid fill with --accent-solid-ink in both themes. */
 .btn.primary {
   --glow:  var(--accent-glow);
   font-weight: 600;
@@ -1384,8 +1383,7 @@ body[data-theme="dark"] .btn.default:active {
   border: 1px solid var(--accent-solid);
   /* Solid fill with the shared subtle shadow at rest; the accent ring +
      glow halo appears on hover, matching every other variant's hover
-     signature (no inset/3d drop shadow). Dark mode overrides this with
-     the luminous-glass treatment below. */
+     signature (no inset/3d drop shadow). Dark drops the hover halo below. */
   box-shadow: var(--sh-1);
   font-family: var(--font-sans);
   font-size: 13px;
@@ -1412,24 +1410,10 @@ body[data-theme="dark"] .btn.default:active {
 .btn.primary[aria-disabled="true"] {
   cursor: not-allowed; opacity: 0.55; pointer-events: none;
 }
-/* Dark: luminous accent glass (mirrors the dark solid CTA). */
-body[data-theme="dark"] .btn.primary {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-  color: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 18%, transparent);
-}
-body[data-theme="dark"] .btn.primary:hover {
-  background: color-mix(in srgb, var(--accent) 24%, transparent);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent), 0 0 28px var(--glow);
-}
-body[data-theme="dark"] .btn.primary:active {
-  background: color-mix(in srgb, var(--accent) 32%, transparent);
-}
-body[data-theme="dark"] .btn.primary:focus-visible {
-  box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--glow);
-}
+/* Dark: the same opaque fill as light. The tokens already give a cyan
+   slab with --bg ink; the old translucent "glass" read as a secondary
+   outline. Hover only brightens the fill; the ring stays for focus. */
+body[data-theme="dark"] .btn.primary:hover:not(:focus-visible) { box-shadow: var(--sh-1); }
 
 /* Busy variant — used while the button is awaiting an async result
    (e.g. a connection probe in the data-vault form). Reads as
