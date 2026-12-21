@@ -152,6 +152,29 @@ public enum ElementNaming {
     }
 }
 
+/// Which of an app's windows a read walks (contract v1.7, `other_windows`):
+/// the window the person is in (the first that doesn't float, focused first)
+/// and the ones that float on the app (a dialog, a sheet: `transient`), all of
+/// them. The app's other windows
+/// are only named, so two windows of one app (two Chrome windows, each with a
+/// form) never read as one.
+public enum WindowScope {
+    /// At most this many other windows are named.
+    public static let maxNamed = 10
+
+    public static func split(count: Int, transient: Set<Int>) -> (walked: [Int], named: [Int]) {
+        let main = (0..<count).first { !transient.contains($0) }
+        let walked = (0..<count).filter { $0 == main || transient.contains($0) }
+        let named = (0..<count).filter { $0 != main && !transient.contains($0) }
+        return (walked, Array(named.prefix(maxNamed)))
+    }
+
+    /// The other windows' titles, as the read lists them: capped, untitled ones left out.
+    public static func titles(_ raw: [String]) -> [String] {
+        raw.map(ElementNaming.capped).filter { !$0.isEmpty }
+    }
+}
+
 public enum ElementOrdering {
     public static let defaultLimit = 150
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { END_MS_TRUST_MS, EXPIRE_MS, GAP_MS, P1, P2, P3, P4, QUESTION_HOLD_MS, createSpeechArbiter } from './speechArbiter';
+import { ACK_MS, END_MS_TRUST_MS, EXPIRE_MS, GAP_MS, P1, P2, P3, P4, QUESTION_HOLD_MS, REPEAT_MS, SAY_NOTHING, asksAgain, createSpeechArbiter, isAck, likeness } from './speechArbiter';
 
 /* A fake timeline: a clock, timers that run as it moves, and what was sent when. */
 function timeline() {
@@ -39,6 +39,16 @@ function timeline() {
 }
 
 describe('the speech arbiter', () => {
+  it('logs what each item is: its key, its words and what it sends (dev, the voice test harness)', () => {
+    const { arbiter, log, item } = timeline();
+    arbiter.submit(item('task-done', P1, { key: 't1:done', said: 'Filled the form.' }));
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_submit', source: 'task-done', key: 't1:done', said: 'Filled the form.', text: 'task-done', question: false, silent: false }));
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_start', source: 'task-done', key: 't1:done', text: 'task-done' }));
+    arbiter.submit(item('progress', P3));
+    arbiter.submit(item('progress', P3));
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_drop', why: 'coalesced', key: 'progress', text: null }));
+  });
+
   it('says an item at once when nothing plays, and waits for the end plus the gap otherwise', () => {
     const { arbiter, sent, advance, item, speak } = timeline();
     arbiter.submit(item('answer', P2));
@@ -275,3 +285,161 @@ describe('the speech arbiter', () => {
 });
 
 const PROGRESS_SETTLE = 4_100;
+
+describe('the speech arbiter, one thing said once', () => {
+    it("drops a second acknowledgement: GPT-Live's own \"Let me look into that.\", then the task's \"On it.\"", () => {
+      const { arbiter, sent, log, item, speak, advance } = timeline();
+      speak('Let me look into that.', 800);
+      advance(GAP_MS + 10);
+      arbiter.submit(item('delegation-result', P2, { said: 'On it.' }));
+      advance(200);
+      expect(sent).toEqual([]);
+      expect(log).toContainEqual(expect.objectContaining({ event: 'speech_drop', source: 'delegation-result', why: 'acknowledged' }));
+      // Long after, an acknowledgement is said again.
+      advance(ACK_MS);
+      arbiter.submit(item('delegation-result', P2, { said: 'On it.' }));
+      advance(200);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('drops what says the same as a line heard in the last 30 s: a failure said by the narrator, then by the operator', () => {
+      const { arbiter, sent, log, item, speak, advance } = timeline();
+      speak("It didn't work: Terminal has no window open.", 1500);
+      advance(GAP_MS + 10);
+      arbiter.submit(item('delegation-result', P2, { said: 'Terminal has no window open, so it did not work.' }));
+      advance(200);
+      expect(sent).toEqual([]);
+      expect(log).toContainEqual(expect.objectContaining({ why: 'similar' }));
+      // Something else is said.
+      arbiter.submit(item('delegation-result', P2, { said: 'Chrome has three tabs open: GitHub, Docs and Mail.' }));
+      advance(200);
+      expect(sent).toHaveLength(1);
+      // After REPEAT_MS the same words may come again.
+      advance(REPEAT_MS);
+      arbiter.submit(item('task-failed', P1, { said: 'Terminal has no window open, so it did not work.' }));
+      advance(200);
+      expect(sent).toHaveLength(2);
+    });
+
+    it("says a task's event once: its result never twice, whoever brings it", () => {
+      const { arbiter, sent, item, advance, speak } = timeline();
+      arbiter.submit(item('task-done', P2, { event: 't1:end', said: 'Filled the form.' }));
+      advance(200);
+      speak('I filled the form.', 600);
+      advance(GAP_MS + 10);
+      arbiter.submit(item('task-done', P2, { event: 't1:end', said: 'All set, the contact form has your details.' }));
+      advance(200);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('keeps what was heard for "what did you just say?", and hands each line on', () => {
+      let t = 0;
+      const lines = [];
+      const arbiter = createSpeechArbiter({ now: () => t, setTimer: () => null, clearTimer: () => {}, onSaid: (l) => lines.push(l) });
+      arbiter.agentAudio(true);
+      arbiter.agentDelta('Chrome has three tabs ');
+      arbiter.agentDelta('open.');
+      t = 500;
+      arbiter.agentAudio(false);
+      expect(arbiter.said()).toEqual([{ text: 'Chrome has three tabs open.', at: 500 }]);
+      expect(lines).toEqual(['Chrome has three tabs open.']);
+      // Cut by the person: what they heard of it.
+      arbiter.agentAudio(true);
+      arbiter.agentDelta('The first one is');
+      t = 2000;
+      arbiter.personSpeech();
+      expect(arbiter.said().map((h) => h.text)).toEqual(['Chrome has three tabs open.', 'The first one is']);
+      t = 2000 + REPEAT_MS;
+      expect(arbiter.said()).toEqual([]);
+    });
+
+    it('likeness and acknowledgements', () => {
+      expect(likeness('It is done.', 'Done.')).toBe(1);
+      expect(likeness('I filled the contact form.', 'The contact form is filled.')).toBeGreaterThanOrEqual(0.6);
+      expect(likeness('Chrome has three tabs.', 'Slack has five channels.')).toBeLessThan(0.6);
+      expect(['On it.', 'Okay.', 'Sure, one moment.', 'Let me look into that.', 'Got it!'].every(isAck)).toBe(true);
+      expect(isAck('On it, opening Chrome.')).toBe(false);
+    });
+  });
+
+describe('the speech arbiter, review of one thing said once (ENG-5770 overnight)', () => {
+  it('a dropped answer still answers its delegation, silent: "Is Slack open?" → "Sure." → "Yes." is said, and a repeat goes out as "Say nothing."', () => {
+    const { arbiter, sent, item, speak, advance } = timeline();
+    speak('Sure.', 400);
+    advance(GAP_MS + 10);
+    // "Yes." answers something: never dropped as an acknowledgement.
+    arbiter.submit(item('delegation-result', P2, { said: 'Yes.', closes: true }));
+    advance(200);
+    expect(sent.at(-1).content).toBe('delegation-result');
+    speak('Yes, Slack is open.', 800);
+    advance(GAP_MS + 10);
+    arbiter.submit(item('delegation-result', P2, { said: 'Slack is open.', closes: true }));
+    advance(200);
+    expect(sent.at(-1).content).toBe(SAY_NOTHING);
+    // A line that closes nothing just drops.
+    arbiter.submit(item('delegation-line', P2, { said: 'Slack is open.' }));
+    advance(200);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('"say that again": the same words go out, on purpose', () => {
+    const { arbiter, sent, item, speak, advance } = timeline();
+    speak('Chrome has three tabs: GitHub, Docs and Mail.', 1500);
+    advance(GAP_MS + 10);
+    arbiter.submit(item('delegation-result', P2, { said: 'Chrome has three tabs: GitHub, Docs and Mail.', closes: true, again: true }));
+    advance(200);
+    expect(sent.at(-1).content).toBe('delegation-result');
+    expect(['Say that again?', 'what did you just say', 'Sorry, I didn\'t catch that.', 'Can you repeat that?'].every(asksAgain)).toBe(true);
+    expect(asksAgain('Say hello to Ana.')).toBe(false);
+  });
+
+  it("a task's questions are keyed by their event, never by their words: the Company field's question after the Title field's", () => {
+    const { arbiter, sent, item, speak, advance } = timeline();
+    arbiter.submit(item('task-waiting_help', P1, { question: true, event: 't1:waiting_help:title', said: 'What should I put in the Title field?' }));
+    advance(200);
+    speak('What should I put in the Title field?', 1000);
+    advance(QUESTION_HOLD_MS);
+    arbiter.submit(item('task-waiting_help', P1, { question: true, event: 't1:waiting_help:company', said: 'What should I put in the Company field?' }));
+    advance(200);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('what plays while the barge-in mutes the agent is not heard', () => {
+    let t = 0;
+    const arbiter = createSpeechArbiter({ now: () => t, setTimer: () => null, clearTimer: () => {} });
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('Chrome has three tabs. ');
+    arbiter.agentMuted(true);
+    arbiter.agentDelta('The first is GitHub.');
+    arbiter.agentMuted(false);
+    arbiter.agentDelta(' The last is Mail.');
+    t = 500;
+    arbiter.agentAudio(false);
+    expect(arbiter.said().map((h) => h.text)).toEqual(['Chrome has three tabs.', 'The last is Mail.']);
+  });
+
+  it('a line already playing counts: the same answer sent again while it plays drops', () => {
+    const { arbiter, sent, item, advance } = timeline();
+    arbiter.submit(item('delegation-result', P2, { said: 'Chrome has three tabs open.', closes: true }));
+    advance(100);
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('Chrome has');
+    arbiter.submit(item('delegation-result', P2, { said: 'Three tabs are open in Chrome.', closes: true }));
+    advance(100);
+    arbiter.agentAudio(false);
+    advance(GAP_MS + 200);
+    expect(sent.map((x) => x.content)).toEqual(['delegation-result', SAY_NOTHING]);
+  });
+
+  it('likeness hears a no, what is about to happen, and any script', () => {
+    expect(likeness('Chrome is open.', 'Chrome is not open.')).toBe(0);
+    expect(likeness("Slack isn't running.", 'Slack is running.')).toBe(0);
+    expect(likeness('Let me open Clock.', 'Clock is open.')).toBe(0);
+    expect(likeness('Chrome est ouvert.', 'Chrome est ouvert.')).toBe(1);
+    expect(likeness('Chrome ist nicht offen.', 'Chrome ist offen.')).toBe(0);
+    expect(likeness('浏览器已经打开了', '浏览器已经打开了')).toBe(1);
+    expect(likeness('浏览器已经打开了', '终端没有窗口')).toBeLessThan(0.6);
+    expect(likeness('Chrome にタブが三つあります', 'Chrome にタブが三つあります')).toBe(1);
+    expect(['Yes.', 'Done.', 'Right.'].some(isAck)).toBe(false);
+  });
+});

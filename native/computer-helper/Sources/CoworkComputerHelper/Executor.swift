@@ -36,6 +36,19 @@ final class Executor {
         var results: [[String: Any]] = []
         var stopped: String?
         var failed = false
+        // The table's app in front first, Space and all: a step never lands on whatever is on top.
+        let decoded = raw.compactMap { try? Command.decode($0) }
+        if let tableId, let pid = tables().pid(of: tableId), FrontRule.needsFront(decoded) {
+            let front = bringToFront(pid)
+            if front != .front {
+                let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "the app"
+                let first: [String: Any] = front == .stopped
+                    ? ["i": 0, "ok": false, "error": "stopped", "message": "Stopped before this step."]
+                    : ["i": 0, "ok": false, "error": "not_front", "message": "I couldn't bring \(name) to the front."]
+                let results: [[String: Any]] = raw.indices.map { i in i == 0 ? first : ["i": i, "ok": false, "error": "skipped"] }
+                return (results, front == .stopped ? (stopState()?.rawValue ?? StopState.stopRequest.rawValue) : nil)
+            }
+        }
         for (i, rawCommand) in raw.enumerated() {
             if failed {
                 results.append(["i": i, "ok": false, "error": "skipped"])
@@ -114,6 +127,55 @@ final class Executor {
         }
     }
 
+    enum Front { case front, failed, stopped }
+
+    /// Brings `pid`'s app to the front (unhidden, to its Space) and waits until it is, at most
+    /// FrontRule.activateTimeout: activate first, then the way `open -a` does it, which
+    /// macOS honours from a background helper and which switches Spaces. After any real
+    /// activation its key window gets a moment to take the keyboard, so the first key isn't
+    /// lost or sent to the app before. A stop while waiting ends it.
+    func bringToFront(_ pid: pid_t) -> Front {
+        if Apps.frontmost?.processIdentifier == pid { return .front }
+        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return .failed }
+        let deadline = Date().addingTimeInterval(FrontRule.activateTimeout)
+        func waitFront(until: Date) -> Front? {
+            while Date() < until {
+                if stopState() != nil { return .stopped }
+                if Apps.frontmost?.processIdentifier == pid { return .front }
+                usleep(UInt32(FrontRule.pollInterval * 1_000_000))
+            }
+            return Apps.frontmost?.processIdentifier == pid ? .front : nil
+        }
+        app.unhide()
+        app.activate(options: [.activateAllWindows])
+        var got = waitFront(until: min(deadline, Date().addingTimeInterval(0.4)))
+        if got == nil, let url = app.bundleURL {
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = true
+            NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, _ in }
+            got = waitFront(until: deadline)
+        }
+        guard got == .front else { return got ?? .failed }
+        usleep(UInt32(FrontRule.settle * 1_000_000))
+        return stopState() != nil ? .stopped : .front
+    }
+
+    /// Whether a click at `point` reaches `node`: the window there is its app's, and the
+    /// element there is the node or one inside it.
+    static func hitIs(_ node: AXNode, at point: CGPoint, pid: pid_t) -> Bool {
+        guard Apps.pidAt(point) == pid else { return false }
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
+              let found = hit else { return false }
+        var current: AXNode? = AXNode(found)
+        for _ in 0..<12 {
+            guard let c = current else { return false }
+            if CFEqual(c.element, node.element) { return true }
+            current = c.parent
+        }
+        return false
+    }
+
     private func requirePosting() throws {
         guard AXIsProcessTrusted() else {
             throw Failure(code: "permission_missing", message: "Accessibility is off for MindsHub Cowork, so it can't click or type.")
@@ -184,6 +246,8 @@ final class Executor {
         if ownerPids.contains(entry.snapshot.pid) {
             throw Failure(code: "self_target", message: "That element is in Cowork.")
         }
+        // A terminal's output is read, never pressed or typed into (contract v1.7).
+        if entry.item.role == TerminalText.role { throw Failure(code: "element_disabled", message: TerminalText.readOnly) }
         guard AXIsProcessTrusted() else { throw Failure(code: "permission_missing", message: "Accessibility is off.") }
         let node = entry.ref
         let now = node.snapshot()
@@ -201,6 +265,32 @@ final class Executor {
         case .elPress:
             guard now.enabled else { throw Failure(code: "element_disabled", message: "That element is disabled.") }
             if node.isText, focus() { return ["via": "ax-focus", "observed": NSNull()] }
+            // A web view's list row (Slack's channel) takes AXPress and does nothing: a real click opens
+            // it, only where the hit test finds the row itself (never a header over it, nor another app).
+            if PressRoute.clicks(role: node.role, subrole: node.subrole) {
+                var scrolled = false
+                while true {
+                    guard let at = node.snapshot()?.center else { throw Failure(code: "stale_target", message: "The element is gone.") }
+                    let point = CGPoint(x: at.x, y: at.y)
+                    switch PressRoute.next(pointIsElement: Self.hitIs(node, at: point, pid: now.pid), scrolled: scrolled,
+                                           canAXPress: node.actions.contains(kAXPressAction)) {
+                    case .click:
+                        try requirePosting()
+                        try requireNotSelf(point, forbidden: forbidden)
+                        try post(EventPlanner.plan(.click(x: point.x, y: point.y, button: .left, count: 1)))
+                        return ["via": "hid-events", "observed": NSNull()]
+                    case .scrollAndRetry:
+                        scrolled = true
+                        node.perform("AXScrollToVisible")
+                        usleep(150_000)
+                    case .axPress:
+                        if node.perform(kAXPressAction) { return ["via": "ax-press", "observed": NSNull()] }
+                        throw Failure(code: "off_screen", message: "That row isn't where it can be clicked.")
+                    case .fail:
+                        throw Failure(code: "off_screen", message: "That row isn't where it can be clicked.")
+                    }
+                }
+            }
             if node.actions.contains(kAXPressAction), node.perform(kAXPressAction) { return ["via": "ax-press", "observed": NSNull()] }
             try clickCenter()
             return ["via": "hid-events", "observed": NSNull()]
@@ -239,6 +329,10 @@ final class Executor {
                 usleep(10_000)
             }
             return nil
+        }
+        if let whole = TypeReplace.wholeRange(of: before), node.isSettable(kAXSelectedTextRangeAttribute) {
+            var range = CFRange(location: whole.location, length: whole.length)
+            if let asked = AXValueCreate(.cfRange, &range) { node.set(kAXSelectedTextRangeAttribute, asked) }
         }
         if node.isSettable(kAXSelectedTextAttribute), node.set(kAXSelectedTextAttribute, text as CFString),
            let after = readBack(countMustGrow: false) { return after }
