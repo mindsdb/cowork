@@ -2,7 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComputerHost, readComputerSwitch, toAccelerator, TURN_IDLE_MS } from './computer-host';
+import { ComputerHost, readComputerSwitch, readHelperProbe, toAccelerator, TURN_IDLE_MS, type ComputerHostDeps, type HelperProbe } from './computer-host';
+import { win32Platform } from './computer-platform-win32';
 import { COMPUTER_REGISTRATION_PATH, COMPUTER_STATUS_PATH } from '../shared/computer-contract';
 import type { ComputerWidgetWindow } from './computer-widget-window';
 import type { ComputerTray } from './computer-tray';
@@ -17,6 +18,8 @@ describe('the server switch', () => {
     expect(readComputerSwitch(null)).toEqual({ on: false, reason: 'unreadable' });
     expect(readComputerSwitch({ enabled: true, reason: 'agent_unsupported' })).toEqual({ on: false, reason: 'agent_unsupported' });
     expect(readComputerSwitch({ enabled: true, reason: 'org_disabled' })).toEqual({ on: false, reason: 'org_disabled' });
+    expect(readComputerSwitch({ enabled: true, reason: 'unsupported_platform' })).toEqual({ on: false, reason: 'unsupported_platform' });
+    expect(readComputerSwitch({ enabled: true, reason: 'agent_unsupported_platform' })).toEqual({ on: false, reason: 'agent_unsupported_platform' });
     // A reason this build doesn't know fails closed.
     expect(readComputerSwitch({ enabled: true, reason: 'something_new' })).toEqual({ on: false, reason: 'something_new' });
   });
@@ -57,10 +60,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function host(switchBody: unknown = { enabled: true, reason: 'not_registered' }, lastInjection = { at: 0, acting: false }) {
+function host(switchBody: unknown = { enabled: true, reason: 'not_registered' }, lastInjection = { at: 0, acting: false }, extra: Partial<ComputerHostDeps> = {}) {
   const { spawn, spawned } = fakeHelperSpawner((method) => {
     if (method === 'set_shortcut') return { registered: true, via: 'hotkey' };
     if (method === 'last_injection') return lastInjection;
+    if (method === 'act') return { results: [{ i: 0, ok: true, via: 'hid-events' }], stopped: null, last_seq: 1 };
     return {};
   });
   const calls: Array<{ url: string; method: string; body: unknown; headers: Record<string, string> }> = [];
@@ -94,6 +98,7 @@ function host(switchBody: unknown = { enabled: true, reason: 'not_registered' },
     unregisterShortcut: vi.fn(),
     showSettings: vi.fn(),
     buildMenu: vi.fn((template) => template as never),
+    ...extra,
   });
   return { h, spawned, calls, widget, tray, mainWin, fetch, setSwitch: (next: unknown) => { body = next; } };
 }
@@ -138,6 +143,89 @@ describe('turning the feature on and off', () => {
     await h.stop();
   });
 
+  it("shows granted permissions before Save: main's own reading until the helper reports (owner retest)", async () => {
+    const granted = { screen: true, accessibility: true };
+    const { h, spawned, setSwitch } = host({ enabled: false, reason: 'disabled' }, undefined, {
+      screenGranted: () => granted.screen, accessibilityGranted: () => granted.accessibility,
+    });
+    await h.serverStarted();
+    // Off, no helper: what macOS says of the app, live, and the stop controls it would have.
+    expect(spawned).toHaveLength(0);
+    expect(h.status()).toMatchObject({ permissions: { screen: true, accessibility: true, microphone: true }, stopControls: true });
+    granted.accessibility = false;
+    expect(h.status()).toMatchObject({ permissions: { accessibility: false }, stopControls: false });
+    // On, the helper ready: its own report wins.
+    granted.accessibility = true;
+    setSwitch({ enabled: true, reason: 'not_registered' });
+    await h.refresh();
+    spawned[0].emit({ event: 'ready', permissions: { screen: false, accessibility: true }, stop_controls: false });
+    expect(h.status()).toMatchObject({ permissions: { screen: false, accessibility: true }, stopControls: false });
+  });
+
+  it("Check again reads the helper binary's own permissions before Save, the same reading Save leads to (owner retest)", async () => {
+    // Electron says no (a run from the repository: macOS answers for Electron), the helper's probe says yes.
+    let probe: HelperProbe | null = { screen: true, accessibility: true, stopControls: true };
+    const lines: string[] = [];
+    const { h, spawned } = host({ enabled: false, reason: 'disabled' }, undefined, {
+      screenGranted: () => false, accessibilityGranted: () => false,
+      probeHelper: async () => probe, recordStatus: (line) => lines.push(line),
+    });
+    await h.serverStarted();
+    expect(h.status()).toMatchObject({ permissions: { screen: false, accessibility: false }, stopControls: false });
+    // Settings' read (on show, every 2 s, Check again): no Save, no helper started.
+    await expect(h.recheck()).resolves.toMatchObject({ enabled: false, permissions: { screen: true, accessibility: true, microphone: true }, stopControls: true });
+    expect(spawned).toHaveLength(0);
+    expect(JSON.parse(lines[0])).toMatchObject({ from: 'probe', main: { screen: false, accessibility: false }, shown: { screen: true, stopControls: true } });
+    // A revoked permission reads as revoked on the next check.
+    probe = { screen: true, accessibility: false, stopControls: false };
+    await expect(h.recheck()).resolves.toMatchObject({ permissions: { accessibility: false }, stopControls: false });
+    // A probe that can't run leaves the last reading.
+    probe = null;
+    await expect(h.recheck()).resolves.toMatchObject({ permissions: { screen: true, accessibility: false } });
+  });
+
+  it('runs one probe at a time: reads while it runs share it', async () => {
+    let release: (value: HelperProbe) => void = () => {};
+    const probeHelper = vi.fn(() => new Promise<HelperProbe>((resolve) => { release = resolve; }));
+    const { h } = host({ enabled: false, reason: 'disabled' }, undefined, { probeHelper });
+    await h.serverStarted();
+    const reads = [h.recheck(), h.recheck(), h.recheck()];
+    expect(probeHelper).toHaveBeenCalledTimes(1);
+    release({ screen: true, accessibility: true, stopControls: true });
+    for (const status of await Promise.all(reads)) expect(status).toMatchObject({ permissions: { screen: true } });
+    // Once it has answered, the next read probes again.
+    const next = h.recheck();
+    expect(probeHelper).toHaveBeenCalledTimes(2);
+    release({ screen: true, accessibility: false, stopControls: false });
+    await expect(next).resolves.toMatchObject({ permissions: { accessibility: false } });
+  });
+
+  it('reads the probe line, and nothing else, as the probe', () => {
+    expect(readHelperProbe('{"screen":true,"accessibility":false,"stop_controls":true}\n')).toEqual({ screen: true, accessibility: false, stopControls: true });
+    expect(readHelperProbe('')).toBeNull();
+    expect(readHelperProbe('{"screen":"yes"}')).toBeNull();
+  });
+
+  it("drops the server's \"not_registered\" once the bridge registered: it was read before the registration (owner retest)", async () => {
+    let made: ReturnType<typeof host> | null = null;
+    // Once the registration's PUT has gone out, the server has the bridge and says so.
+    const authHeader = () => {
+      if (made?.calls.some((c) => c.method === 'PUT')) made.setSwitch({ enabled: true, reason: null });
+      return { Authorization: 'Bearer sidecar' };
+    };
+    made = host({ enabled: true, reason: 'not_registered' }, undefined, { authHeader });
+    await made.h.serverStarted();
+    const gets = made.calls.filter((c) => c.method === 'GET' && c.url.endsWith(COMPUTER_STATUS_PATH));
+    expect(gets).toHaveLength(2);
+    expect(made.h.status()).toMatchObject({ registered: true, reason: null });
+  });
+
+  it("without main's reading, Settings shows what the helper last said", async () => {
+    const { h } = host({ enabled: false, reason: 'disabled' });
+    await h.serverStarted();
+    expect(h.status()).toMatchObject({ permissions: { screen: false, accessibility: false }, stopControls: false });
+  });
+
   it('stays off with the switch off, and under zero data retention', async () => {
     for (const body of [{ enabled: false, reason: 'disabled' }, { enabled: true, reason: 'zdr_restricted' }]) {
       const { h, calls, spawned } = host(body);
@@ -154,6 +242,60 @@ describe('turning the feature on and off', () => {
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'computer-control.json'), 'utf-8'))).toEqual({ talkShortcut: 'alt+space' });
     expect(host().h.status().shortcut).toBe('alt+space');
     await expect(h.setShortcut('cmd+q')).rejects.toThrow();
+  });
+});
+
+describe('on Windows ("Talk to your PC", ENG-5822)', () => {
+  // Electron's DIPs at 150 %: the helper measures physical pixels.
+  const screen = {
+    dipToScreenRect: (_w: null, r: { x: number; y: number; width: number; height: number }) => ({ x: r.x * 1.5, y: r.y * 1.5, width: r.width * 1.5, height: r.height * 1.5 }),
+    screenToDipPoint: (p: { x: number; y: number }) => ({ x: p.x / 1.5, y: p.y / 1.5 }),
+  };
+  const windows = (extra: Partial<ComputerHostDeps> = {}) => host(undefined, undefined, {
+    platform: 'win32', computerPlatform: win32Platform({ screen }), openExternal: vi.fn(), ...extra,
+  });
+
+  it('registers the helper as win32, asks only for the microphone, and defaults the talk key to Ctrl+Alt+Space', async () => {
+    const { h, calls } = windows();
+    expect(h.supported()).toBe(true);
+    await h.serverStarted();
+    expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ platform: 'win32' });
+    expect(h.status()).toMatchObject({ os: 'win32', asks: ['microphone'], shortcut: 'ctrl+alt+space', shortcutChoices: ['ctrl+alt+space', 'ctrl+shift+space', 'ctrl+space'] });
+    // A Mac's choices aren't a PC's: the Windows key is never a talk key.
+    await expect(h.setShortcut('cmd+shift+space')).rejects.toThrow();
+    await h.setShortcut('ctrl+shift+space');
+    expect(h.status().shortcut).toBe('ctrl+shift+space');
+    await h.stop();
+  });
+
+  it("opens Windows' microphone page, and no page for what Windows doesn't ask", async () => {
+    const openExternal = vi.fn();
+    const { h } = windows({ openExternal });
+    await h.openPrivacy('microphone');
+    expect(openExternal).toHaveBeenCalledWith('ms-settings:privacy-microphone');
+    await expect(h.openPrivacy('accessibility')).rejects.toThrow('bad pane');
+  });
+
+  it("presses the contract's cmd as Ctrl, refuses Task Manager, and hands the helper the widget's rect in its pixels", async () => {
+    const made = windows();
+    const { h, widget } = made;
+    widget.forbiddenRects.mockReturnValue([[100, 100, 20, 10]] as never);
+    await h.serverStarted();
+    made.spawned[0].emit({ event: 'ready', permissions: {} });
+    await vi.waitFor(() => expect(h.helperState()).toBe('ready'));
+    const ops = h.voiceAccess()!.ops;
+    expect(await ops.act({ frame_seq: 1, commands: [{ op: 'press', keys: ['cmd', 'l'] }] })).toMatchObject({ results: [{ ok: true }] });
+    const act = made.spawned[0].requests.find((r) => r.method === 'act')!;
+    expect(act.params).toMatchObject({ commands: [{ op: 'press', keys: ['ctrl', 'l'] }], forbidden_rects: [[150, 150, 30, 15]] });
+    const refused = await ops.act({ frame_seq: 1, commands: [{ op: 'press', keys: ['ctrl', 'shift', 'esc'] }] });
+    expect(refused.results).toEqual([expect.objectContaining({ ok: false, error: 'refused_chord' })]);
+    expect(made.spawned[0].requests.filter((r) => r.method === 'act')).toHaveLength(1);
+    await h.stop();
+  });
+
+  it('is unsupported where no helper ships', () => {
+    expect(host(undefined, undefined, { platform: 'linux', computerPlatform: null }).h.supported()).toBe(false);
+    expect(host(undefined, undefined, { helperBinary: () => null }).h.supported()).toBe(false);
   });
 });
 

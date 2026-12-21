@@ -9,9 +9,11 @@ interface AntonTronAPI {
   /** True on shells whose main process hosts the in-app browser. */
   supportsInAppBrowser?: boolean;
   browser?: import('../shared/browser-contract').InAppBrowserBridge;
-  /** True on macOS shells that ship the "Talk to your Mac" helper. */
+  /** True on shells that ship the computer-control helper ("Talk to your Mac", "Talk to your PC"). */
   supportsComputerControl?: boolean;
   computerHelperMissing?: boolean;
+  /** The helper's OS, on shells from ENG-5822 on: what the renderer's words and capability checks read. */
+  computerOs?: 'darwin' | 'win32';
   computer?: import('../shared/computer-contract').ComputerControlBridge;
   /** Main says the local server took the in-app browser's registration. */
   onBrowserRegistered?: (cb: () => void) => () => void;

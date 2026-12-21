@@ -117,6 +117,13 @@ win:
   extraResources:
     - from: server-credentials.json
       to: server-credentials.json
+    # The "Talk to your PC" helper (native/computer-helper-windows, ENG-5822),
+    # a self-contained single-file .NET build that the beforePack hook makes
+    # (scripts/build-computer-helper-windows.sh). It sits in
+    # resources\computer-helper, beside the Mac's in Contents/Resources, and
+    # package-signed-windows.mjs signs it with every other .exe in the payload.
+    - from: build/computer-helper-windows/CoworkComputerHelper.exe
+      to: computer-helper/CoworkComputerHelper.exe
 
 nsis:
   oneClick: false

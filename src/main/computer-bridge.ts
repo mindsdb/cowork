@@ -31,6 +31,7 @@ import {
   frameToGlobal,
   type HelperCommand,
   type HelperStatus,
+  maskTerminalOutput,
   MAX_COMPUTER_BODY_BYTES,
   type OverlayRequest,
   parseActRequest,
@@ -72,6 +73,18 @@ export interface ComputerBridgeDeps {
   stopped(): void;
   /** /act started or ended, for the tray's busy dot and the widget. */
   acting?(busy: boolean): void;
+  /** The OS's keys (ComputerPlatform): the contract's names as this OS's helper
+      presses them, and the chords this OS refuses besides the contract's. A Mac's are the contract's. */
+  keys?: { map(keys: readonly string[]): string[]; refuses(keys: readonly string[]): boolean };
+}
+
+/** A press command with the OS's keys, or the refusal: the contract's
+    refusals ran already, on the contract's names. */
+export function withOsKeys(command: HelperCommand, keys: ComputerBridgeDeps['keys']): { ok: true; command: HelperCommand } | { ok: false; error: 'refused_chord'; message: string } {
+  if (!keys || command.op !== 'press' || !Array.isArray(command.keys)) return { ok: true, command };
+  const mapped = keys.map(command.keys as string[]);
+  if (keys.refuses(mapped)) return { ok: false, error: 'refused_chord', message: 'That key combination locks, logs out or opens Task Manager, so it is never sent.' };
+  return { ok: true, command: { ...command, keys: mapped } };
 }
 
 export interface ComputerBridge {
@@ -193,18 +206,28 @@ export interface ComputerOps {
   stop(): Promise<Record<string, unknown>>;
   /** What the person can see (contract v1.4): the frontmost app, Cowork included, and the windows on screen. Voice only, never over HTTP. */
   windows(): Promise<Record<string, unknown>>;
+  /** To another desktop ({op: "switch", to}) or one window wherever it is ({op: "window", id, title}): contract v1.8, a Mac's helper only. Voice only. */
+  desktop(input: { op: 'switch'; to?: number; space?: number } | { op: 'window'; id: number; title: string }): Promise<Record<string, unknown>>;
+  /** Where the person's attention is (contract v1.9): front window, focused element and selection, the element under the pointer, the clipboard's change count. A Mac's helper only. Voice only. */
+  attention(): Promise<Record<string, unknown>>;
   /** The geometry of the frames still mapped. */
   geometry: FrameGeometryRing;
 }
 
 // The window list is one CGWindowList call: quick, or the helper is stuck.
 const WINDOWS_TIMEOUT_MS = 3000;
+// A desktop switch: a Space at a time, each waited for (1.5 s at most), then the window raised.
+const DESKTOP_TIMEOUT_MS = 12_000;
+// An attention read is a few Accessibility reads, each timed out at 0.1 s.
+const ATTENTION_TIMEOUT_MS = 1500;
 
 export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
   const ring = new FrameGeometryRing();
   const state: BridgeState = { capture: undefined };
   return {
     windows: () => deps.helperRequest('windows', {}, WINDOWS_TIMEOUT_MS),
+    desktop: (input) => deps.helperRequest('desktop', { ...input }, DESKTOP_TIMEOUT_MS),
+    attention: () => deps.helperRequest('attention', {}, ATTENTION_TIMEOUT_MS),
     geometry: ring,
     async healthz() {
       const [permissions, displays] = await Promise.all([deps.permissions(), deps.displays().catch(() => [])]);
@@ -227,7 +250,11 @@ export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
         if (g) ring.add(frame.seq, g);
       }
       // `stopped`: the stop that was pending when this observe began; the helper cleared it.
-      return { ok: true, ...result, frame: frame ? publicFrame(frame) : null, stopped: result.stopped ?? null };
+      // v1.7: a terminal's output leaves the desktop with its secrets masked.
+      return {
+        ok: true, ...result, frame: frame ? publicFrame(frame) : null, stopped: result.stopped ?? null,
+        ...(result.elements ? { elements: maskTerminalOutput(result.elements) } : {}),
+      };
     },
     async act(input: unknown) {
       const body = checked(parseActRequest(input));
@@ -246,7 +273,8 @@ export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
           failure = { i, ok: false, error: 'no_frame_mapping', message: `frame ${body.frame_seq} is no longer mapped; observe again` };
           break;
         }
-        const out = toHelperCommand(cmd, geometry ?? { x: 0, y: 0, width_pt: 1, height_pt: 1, width: 1, height: 1 });
+        const converted = toHelperCommand(cmd, geometry ?? { x: 0, y: 0, width_pt: 1, height_pt: 1, width: 1, height: 1 });
+        const out = converted.ok ? withOsKeys(converted.command, deps.keys) : converted;
         if (!out.ok) {
           failure = { i, ok: false, error: out.error, message: out.message };
           break;

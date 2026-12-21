@@ -3696,6 +3696,9 @@ async function zdrNoted(request) {
    arguments}]}) out, with `route`: how the server routed it (its
    X-Operator-Route; "decision" when the decisions model chose the calls and
    no words come with them). The app runs the calls (lib/voice/operator.js). */
+/** What this client does itself, for /voice/operate's `client_caps`. */
+const VOICE_CLIENT_CAPS = ['silent_after_task'];
+
 export async function voiceOperate(messages, snapshot, widgets, taskState, extra = null) {
   // The actions on this computer the operator may offer (ENG-5766): only the
   // desktop app on a Mac has any. None is no field, as an older client sends.
@@ -3710,6 +3713,9 @@ export async function voiceOperate(messages, snapshot, widgets, taskState, extra
     // lib/voice/screenWidgets.js), when the caller reads them.
     body: JSON.stringify({
       messages, snapshot, widgets, ...(capabilities.length ? { capabilities } : {}),
+      // What this client does itself (cowork-server #1449): a computer task's narrator says its start and
+      // result, so the operator answers operate_computer's results with no words. Older servers ignore it.
+      client_caps: VOICE_CLIENT_CAPS,
       // The running computer task, compact (ENG-5770, lib/voice/taskState.js).
       ...(taskState ? { task_state: taskState } : {}),
       // With Computer control on: the frontmost app that isn't this one
@@ -3729,8 +3735,11 @@ export async function voiceOperate(messages, snapshot, widgets, taskState, extra
 
 /* The stuck ladder's consult (ENG-5770, cowork-server POST /voice/consult):
    {mode: "plan" | "help", objective, app, last_steps, observe (elements
-   only), images (help: the window's frame)} in, {plan: [step], next,
-   confident, where?} out. A server without it (404) answers
+   only), images (help: the window now, and at the last look), stuck (why,
+   and what else is on screen)} in, {plan: [step], next, act?, confident,
+   where?} out: `act` is `next`'s /act body over the observe sent, run as a
+   decided step's is (a server without it: `next` alone, run only when it
+   needs no table). A server without it (404) answers
    {unavailable: true}: the ladder then asks the person. */
 export async function voiceConsult(body) {
   try {
@@ -3744,6 +3753,52 @@ export async function voiceConsult(body) {
     if (err?.status === 404 || err?.status === 405) return { unavailable: true };
     throw err;
   }
+}
+
+/* A read's values for a task that acts on them (ENG-5770, POST /voice/extract):
+   `goal` (what the person asked), `read` ({app, lines}: what the read app's
+   window says) and the call's `recent` words in; {found: {name: value},
+   missing: [name], note} out. Never throws: a server without it (404), one
+   that refuses it (403: ZDR, or Computer control off), a body it won't take
+   (422), no model (`note: "unavailable"`) or any other failure answers
+   {found: {}, missing: [], note: "unavailable"}, and the task asks the person
+   for the values instead. */
+export const EXTRACT_LIMITS = { goal: 2000, app: 200, lines: 400, line: 1000, recent: 12, said: 1000 };
+const UNAVAILABLE = () => ({ found: {}, missing: [], note: 'unavailable' });
+
+/** The extract body, clipped to what the server takes: the last lines and the latest words are the ones kept. */
+export function extractBody({ goal, read, recent = [] }) {
+  const L = EXTRACT_LIMITS;
+  const clip = (v, most) => String(v ?? '').slice(0, most);
+  const lines = (Array.isArray(read?.lines) ? read.lines : []).slice(-L.lines).map((l) => clip(l, L.line));
+  return {
+    goal: clip(goal, L.goal),
+    read: { app: clip(read?.app, L.app), lines },
+    recent: (Array.isArray(recent) ? recent : []).slice(-L.recent).map((r) => clip(r, L.said)),
+  };
+}
+
+export async function voiceExtract(body) {
+  let answer;
+  try {
+    answer = await req('/voice/extract', {
+      method: 'POST',
+      timeoutMs: 30_000,
+      headers: await hubHeaders(),
+      body: JSON.stringify(extractBody(body || {})),
+    });
+  } catch {
+    return UNAVAILABLE();
+  }
+  const found = {};
+  if (answer?.found && typeof answer.found === 'object') {
+    Object.entries(answer.found).forEach(([k, v]) => { if (typeof v === 'string' || typeof v === 'number') found[k] = String(v); });
+  }
+  return {
+    found,
+    missing: Array.isArray(answer?.missing) ? answer.missing.map(String) : [],
+    note: typeof answer?.note === 'string' ? answer.note : '',
+  };
 }
 
 /* Whether a consult's plan worked (POST /voice/consult/outcome): one that

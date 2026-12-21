@@ -142,14 +142,25 @@ export function onInAppBrowserRegistered(cb: () => void): () => void {
   return () => {};
 }
 
-/* "Talk to your Mac" (ENG-5748): a macOS shell that ships the helper says so
-   with exactly true and exposes the computer bridge. Settings shows its
-   section only then; the floating widget runs only there. */
-/** An unpackaged run on macOS whose "Talk to your Mac" helper isn't built. */
+/* "Talk to your Mac" (ENG-5748) and "Talk to your PC" (ENG-5822): a shell
+   that ships the helper says so with exactly true and exposes the computer
+   bridge. Settings shows its section only then; the floating widget runs only
+   there. */
+/** An unpackaged run whose computer-control helper isn't built. */
 export const computerHelperMissing: boolean = isElectron && !(bridge.supportsComputerControl === true) && bridge.computerHelperMissing === true;
 
 export const supportsComputerControl: boolean =
   isElectron && bridge.supportsComputerControl === true && typeof bridge.computer === 'object' && bridge.computer !== null;
+
+/** The OS whose helper this shell has ("Talk to your Mac" or "Talk to your
+    PC"), or null where there is none. A shell names it (ENG-5822); an older
+    one doesn't, and only Mac shells had a helper then. What the words say and
+    what the voice call may offer read this, never the OS itself. */
+export function computerOs(): 'darwin' | 'win32' | null {
+  if (!isElectron) return null;
+  if (bridge.computerOs === 'darwin' || bridge.computerOs === 'win32') return bridge.computerOs;
+  return isMac() ? 'darwin' : null;
+}
 
 const NO_COMPUTER: ComputerControlBridge = {
   getStatus: async () => ({
@@ -471,13 +482,13 @@ if (supportsComputerControl) {
   computerControl.onStatus((status) => { computerControlOn = status.enabled === true; });
 }
 
-/* Whether the voice call's steps can run here: a Mac shell with the helper
-   and the computerNav call, and Computer control on. */
+/* Whether the voice call's steps can run here: a shell with the helper and
+   the computerNav call, and Computer control on. */
 function computerStepsReady(): boolean {
-  return isElectron && isMac() && typeof bridge.computerNav === 'function' && supportsComputerControl && computerControlOn;
+  return isElectron && computerOs() !== null && typeof bridge.computerNav === 'function' && supportsComputerControl && computerControlOn;
 }
 
-/** Whether the voice call may read the screen here: the same as its steps (Computer control on, on a Mac). */
+/** Whether the voice call may read the screen here: the same as its steps (Computer control on, with a helper). */
 export function computerScreenReady(): boolean {
   return computerStepsReady();
 }
@@ -486,22 +497,26 @@ export function computerScreenReady(): boolean {
    bring this app's own window to the front (show_cowork), and, with Computer
    control on, start a Zoom call with a contact and look at the frontmost
    window that isn't this app's (look_at_screen). Only a desktop
-   shell on a Mac whose preload has the bridge calls; elsewhere none.
+   shell on an OS with a helper (a Mac, a PC) whose preload has the bridge
+   calls; elsewhere none.
    Operating an app is not listed: the server offers it from Computer
    control's switch, the bridge's registration, the org's switch and the
    decisions model. */
 export function computerCapabilities(): string[] {
-  if (!isElectron || typeof bridge.computerAction !== 'function' || !isMac()) return [];
+  if (!isElectron || typeof bridge.computerAction !== 'function' || computerOs() === null) return [];
   return computerStepsReady() ? ['open_app', 'show_cowork', 'call_contact', 'look_at_screen'] : ['open_app', 'show_cowork'];
 }
 
 /** Runs open_app or show_cowork in main; resolves the sentence for the operator. */
 export async function runComputerAction(action: string, args: Record<string, unknown>): Promise<string> {
-  if ((action !== 'open_app' && action !== 'show_cowork') || !computerCapabilities().includes(action)) return 'That only works in the desktop app on a Mac.';
+  if ((action !== 'open_app' && action !== 'show_cowork') || !computerCapabilities().includes(action)) return NOT_ON_THIS_COMPUTER;
   return String(await bridge.computerAction(action, args));
 }
 
-export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen' | 'apps' | 'resolve_app' | 'confirm_spoken' | 'ask_before' | 'set_ask_before' | 'timing' | 'turn_debug' | 'speech_debug' | 'tabs';
+/** What the voice operator hears where computer control doesn't run. */
+const NOT_ON_THIS_COMPUTER = 'That only works in the desktop app on a Mac or a PC.';
+
+export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen' | 'apps' | 'resolve_app' | 'confirm_spoken' | 'ask_before' | 'set_ask_before' | 'timing' | 'turn_debug' | 'speech_debug' | 'tabs' | 'resolve_browser' | 'front_app' | 'bring_to_front' | 'go_to_window' | 'desktop' | 'clipboard' | 'attention' | 'focus_back' | 'remember_result' | 'recent_results' | 'voice_text';
 
 /* One operation of operate_computer's loop in main (ENG-5770): `observe`
    the app's element table (or with `window`, its window's frame), run the
@@ -510,11 +525,11 @@ export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confir
    answer, or {error} where the shell can't or Computer control is off. */
 export async function computerNav(op: ComputerNavOp, args: Record<string, unknown>): Promise<Record<string, unknown>> {
   if (!computerStepsReady()) {
-    const mac = isElectron && isMac() && typeof bridge.computerNav === 'function' && supportsComputerControl;
+    const here = isElectron && computerOs() !== null && typeof bridge.computerNav === 'function' && supportsComputerControl;
     return {
-      error: mac
+      error: here
         ? 'Computer control is off. Tell the person: turn it on in Settings, then Agent, then Computer control, and ask again.'
-        : 'That only works in the desktop app on a Mac.',
+        : NOT_ON_THIS_COMPUTER,
     };
   }
   return (await bridge.computerNav(op, args)) as Record<string, unknown>;
@@ -2606,6 +2621,7 @@ export const host = {
   supportsInAppBrowser,
   supportsComputerControl,
   computerHelperMissing,
+  computerOs,
   computerControl,
   inAppBrowser,
   onInAppBrowserRegistered,

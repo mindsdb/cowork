@@ -1,0 +1,216 @@
+import AppKit
+import ApplicationServices
+import ComputerCore
+
+/// The person's desktops (Mission Control Spaces), across displays (ENG-5822
+/// owner retest: "not capable at looking across desktops", "not capable of
+/// switching between desktops"). Accessibility sees only the current Space's
+/// windows; CGWindowList with kCGWindowListOptionAll sees every window, and
+/// the CGS calls yabai and Hammerspoon read say which Space each is on.
+/// Those calls are private: looked up at run time, read only, and when one
+/// is missing the map is nil and windows carry `on_screen` alone.
+enum Desktops {
+    private typealias Connection = @convention(c) () -> Int32
+    private typealias CopyManaged = @convention(c) (Int32) -> Unmanaged<CFArray>?
+    private typealias ActiveSpace = @convention(c) (Int32) -> UInt64
+    private typealias SpacesForWindows = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+    private typealias WindowOfElement = @convention(c) (AXUIElement, UnsafeMutablePointer<UInt32>) -> AXError
+
+    private static func symbol<T>(_ name: String, as: T.Type) -> T? {
+        guard let p = dlsym(UnsafeMutableRawPointer(bitPattern: -2), name) else { return nil }  // RTLD_DEFAULT
+        return unsafeBitCast(p, to: T.self)
+    }
+    private static let connection = symbol("CGSMainConnectionID", as: Connection.self)
+    private static let copyManaged = symbol("CGSCopyManagedDisplaySpaces", as: CopyManaged.self)
+    private static let activeSpace = symbol("CGSGetActiveSpace", as: ActiveSpace.self)
+    private static let spacesForWindows = symbol("CGSCopySpacesForWindows", as: SpacesForWindows.self)
+    private static let windowOfElement = symbol("_AXUIElementGetWindow", as: WindowOfElement.self)
+
+    /// Every desktop on every display, and the active one; nil without the CGS calls.
+    static func map() -> SpaceMap? {
+        guard let cid = connection?(), let copy = copyManaged, let active = activeSpace,
+              let displays = copy(cid)?.takeRetainedValue() as? [[String: Any]] else { return nil }
+        return SpaceMap.parse(displays, active: active(cid))
+    }
+
+    /// The window number of an AX window (or element in one), when the private call is there.
+    static func windowNumber(_ node: AXNode) -> Int? {
+        var number: UInt32 = 0
+        guard windowOfElement?(node.element, &number) == .success, number > 0 else { return nil }
+        return Int(number)
+    }
+
+    static func active() -> UInt64? {
+        guard let cid = connection?(), let active = activeSpace else { return nil }
+        return active(cid)
+    }
+
+    /// The Spaces a window is on (all of them for a window shown on every desktop); [] when unknown or minimised.
+    static func spaces(of window: Int) -> [UInt64] {
+        guard let cid = connection?(), let copy = spacesForWindows,
+              let ids = copy(cid, 0x7, [NSNumber(value: window)] as CFArray)?.takeRetainedValue() as? [NSNumber] else { return [] }
+        return ids.map(\.uint64Value)
+    }
+
+    /// Every normal window of a regular app, on any desktop, front to back, at most `most`.
+    static func everyWindow(most: Int = 80) -> [AnyWindow] {
+        let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return WindowStack.everyWindow(info)
+            .filter { NSRunningApplication(processIdentifier: $0.pid)?.activationPolicy == .regular }
+            .prefix(most).map { $0 }
+    }
+
+    /// `windows`' `desktops` and `everywhere` (contract v1.8): the desktops,
+    /// and every window with its desktop's number (null when minimised or unknown).
+    static func describe(owners: Set<pid_t>) -> (desktops: [String: Any]?, everywhere: [[String: Any]]) {
+        let map = map()
+        let everywhere: [[String: Any]] = everyWindow().map { w in
+            let desktop = map?.desktop(of: spaces(of: w.id))
+            return [
+                "id": w.id, "pid": w.pid, "app": w.app, "title": w.title, "own": owners.contains(w.pid),
+                "on_screen": w.onScreen, "desktop": desktop.map { $0.number as Any } ?? NSNull(),
+                "x": Double(w.bounds.minX), "y": Double(w.bounds.minY), "width": Double(w.bounds.width), "height": Double(w.bounds.height),
+            ]
+        }
+        guard let map, !map.desktops.isEmpty else { return (nil, everywhere) }
+        let desktops: [String: Any] = [
+            "current": map.current?.number ?? NSNull(),
+            "list": map.desktops.map { d in
+                ["id": d.id, "number": d.number, "display": d.display, "index": d.index, "full_screen": d.fullScreen, "shown": d.shown] as [String: Any]
+            },
+        ]
+        return (desktops, everywhere)
+    }
+
+    // MARK: Moving
+
+    /// How long a Space change may take to show in CGSGetActiveSpace, per try.
+    static let switchTimeout: TimeInterval = 1.5
+    static let poll: useconds_t = 30_000
+
+    /// Waits until the active Space is one of `ids`; true once it is.
+    private static func waitActive(_ ids: [UInt64], timeout: TimeInterval = switchTimeout) -> Bool {
+        let until = Date().addingTimeInterval(timeout)
+        repeat {
+            if let now = active(), ids.contains(now) { return true }
+            usleep(poll)
+        } while Date() < until
+        return active().map { ids.contains($0) } ?? false
+    }
+
+    private static func hotkeys() -> [String: Any]? {
+        UserDefaults(suiteName: "com.apple.symbolichotkeys")?.dictionary(forKey: "AppleSymbolicHotKeys")
+    }
+
+    /// A Mission Control shortcut as it is bound (SpaceKeys.binding), tagged
+    /// as ours. The Dock matches it against the modifier keys held, not just
+    /// the key's flags: each modifier goes down first and up after.
+    private static func press(_ id: Int, keys: [String: Any]?, poster: EventPoster) {
+        guard let (code, flags) = SpaceKeys.binding(id, in: keys) else { return }
+        let modifiers: [(CGEventFlags, CGKeyCode)] = [(.maskControl, 59), (.maskAlternate, 58), (.maskShift, 56), (.maskCommand, 55)]
+            .filter { flags & $0.0.rawValue != 0 }
+        func post(_ key: CGKeyCode, _ down: Bool, _ f: UInt64) {
+            guard let ev = CGEvent(keyboardEventSource: poster.source, virtualKey: key, keyDown: down) else { return }
+            ev.flags = CGEventFlags(rawValue: f)
+            ev.setIntegerValueField(.eventSourceUserData, value: coworkEventTag)
+            ev.post(tap: .cghidEventTap)
+            usleep(12_000)
+        }
+        let held = modifiers.reduce(UInt64(0)) { $0 | $1.0.rawValue }
+        for (_, key) in modifiers { post(key, true, held) }
+        post(CGKeyCode(code), true, flags)
+        post(CGKeyCode(code), false, flags)
+        for (_, key) in modifiers.reversed() { post(key, false, 0) }
+    }
+
+    /// To desktop `target` with the keys: ctrl+arrow a Space at a time (on as
+    /// macOS ships), then ctrl+N when that shortcut is on. Each press waits
+    /// for the Space to change. The way it got there, or nil.
+    static func keys(to target: Desktop, in map: SpaceMap, poster: EventPoster) -> String? {
+        let keys = hotkeys()
+        if let from = map.current?.id, let steps = map.steps(from: from, to: target.id), steps != 0 {
+            let id = steps > 0 ? SpaceKeys.right : SpaceKeys.left
+            if SpaceKeys.enabled(id, in: keys) {
+                let line = map.desktops.filter { $0.display == target.display }.sorted { $0.position < $1.position }
+                var at = map.current?.position ?? 0
+                for _ in 0..<abs(steps) {
+                    at += steps > 0 ? 1 : -1
+                    guard let next = line.first(where: { $0.position == at }) else { break }
+                    press(id, keys: keys, poster: poster)
+                    if !waitActive([next.id]) { break }
+                }
+                if waitActive([target.id], timeout: 0.1) { return "keys" }
+            }
+        }
+        if let id = SpaceKeys.desktop(target.index), SpaceKeys.enabled(id, in: keys) {
+            press(id, keys: keys, poster: poster)
+            if waitActive([target.id]) { return "desktop_key" }
+        }
+        return nil
+    }
+
+    /// `desktop` {op: "switch", space: id} (or `to`: a number): to that desktop.
+    /// Numbers move when macOS rearranges Spaces by most recent use; a Space's
+    /// id never does, so the way back goes by id. {ok, from, to, from_space, to_space, via, ms}.
+    static func switchTo(space: UInt64?, number: Int, poster: EventPoster) -> [String: Any] {
+        let started = Date()
+        guard let map = map(), let here = map.current else { return ["ok": false, "error": "no_spaces"] }
+        guard let target = space.flatMap({ map.desktop(id: $0) }) ?? map.desktop(number: number) else {
+            return ["ok": false, "error": "no_such_desktop", "from": here.number, "from_space": here.id]
+        }
+        if target.id == here.id { return ["ok": true, "from": here.number, "to": target.number, "from_space": here.id, "to_space": here.id, "via": "here", "ms": 0] }
+        let via = keys(to: target, in: map, poster: poster)
+        let now = active().flatMap { map.desktop(id: $0) }
+        return ["ok": via != nil, "from": here.number, "from_space": here.id, "to": now?.number ?? NSNull(), "to_space": now?.id ?? NSNull(),
+                "via": via ?? NSNull(), "ms": Int(Date().timeIntervalSince(started) * 1000)]
+    }
+
+    /// `desktop` {op: "window", id, title}: that window in front, on whatever
+    /// desktop it is: its app activated (macOS moves to a Space with its
+    /// windows), else the keys to its desktop; then the window raised, found
+    /// by its number (else its title) now that Accessibility sees it.
+    static func goToWindow(_ id: Int, title: String, poster: EventPoster) -> [String: Any] {
+        let started = Date()
+        let ms = { Int(Date().timeIntervalSince(started) * 1000) }
+        guard let w = everyWindow(most: 400).first(where: { $0.id == id }),
+              let app = NSRunningApplication(processIdentifier: w.pid), !app.isTerminated else { return ["ok": false, "error": "no_such_window"] }
+        let map = map()
+        let from = map?.current
+        let ids = spaces(of: id)
+        var via = "here"
+        if let map, !ids.isEmpty, let here = from, !ids.contains(here.id) {
+            via = "activate"
+            app.unhide()
+            app.activate(options: [])
+            if !waitActive(ids, timeout: 0.8) {
+                via = map.desktop(of: ids).flatMap { keys(to: $0, in: map, poster: poster) } ?? "none"
+            }
+        }
+        let raised = raise(pid: w.pid, window: id, title: title.isEmpty ? w.title : title)
+        app.activate(options: [])
+        let now = active()
+        let to = now.flatMap { a in map?.desktop(id: a)?.number }
+        return ["ok": via != "none" && raised, "raised": raised, "via": via, "from": from?.number ?? NSNull(), "from_space": from?.id ?? NSNull(),
+                "to": to ?? NSNull(), "to_space": now ?? NSNull(), "ms": ms()]
+    }
+
+    /// AXRaise on the app's window with that number (else that title), waited
+    /// for while a Space change settles and Accessibility starts to list it.
+    private static func raise(pid: pid_t, window id: Int, title: String) -> Bool {
+        let until = Date().addingTimeInterval(1.5)
+        repeat {
+            let windows = AXNode.application(pid: pid).windows
+            let match = windows.first { node in
+                var number: UInt32 = 0
+                return windowOfElement?(node.element, &number) == .success && Int(number) == id
+            } ?? windows.first { !title.isEmpty && $0.title == title }
+            if let node = match {
+                node.perform(kAXRaiseAction)
+                node.set(kAXMainAttribute, kCFBooleanTrue)
+                return true
+            }
+            usleep(50_000)
+        } while Date() < until
+        return false
+    }
+}
