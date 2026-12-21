@@ -14,9 +14,12 @@
     var muted = light ? '#6B6F73' : '#8A97AE';
     var accent = light ? '#1F9CB0' : 'rgb(34, 211, 238)';
     var track = light ? '#ECECEA' : '#1A2640'; // --surface-3
+    // --bg, opaque: the cover that follows hides the field behind its scrim,
+    // so the veil does too, and the two frames match.
+    var bg = light ? '#FAFAFA' : '#080d18';
     var style = document.createElement('style');
     style.textContent =
-      '#org-switch-veil{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;pointer-events:none;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}' +
+      '#org-switch-veil{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;pointer-events:none;background:' + bg + ';font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}' +
       // Takeover's column: a centred header, then the bar at the full 400 px width.
       '#org-switch-veil>div{display:flex;flex-direction:column;gap:16px;width:100%;max-width:400px;overflow-wrap:anywhere}' +
       '#org-switch-veil .h{display:flex;flex-direction:column;align-items:center;gap:12px;margin-bottom:8px;text-align:center}' +
