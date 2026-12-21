@@ -11,6 +11,10 @@ import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import Tooltip from '../../components/ui/Tooltip';
 import { displayFolder } from '../../terminal/userTerminalLabels';
+import { dismissClaudeTrustQuestion, targetKey, trustAnswer, type ClaudeTrustRow } from '../projects/claudeTrust';
+import { ClaudeTrustLine } from '../projects/ClaudeTrustLine';
+import { ClaudeTrustQuestion } from '../projects/ClaudeTrustQuestion';
+import { useClaudeTrust } from '../projects/useClaudeTrust';
 import { extraFoldersFailure, readExtraFolders, saveExtraFolders, type ExtraFoldersFailure } from './extraFolders';
 /* The list takes Code's Repositories list look, whose rules live in code.css. */
 import '../../code/code.css';
@@ -123,25 +127,42 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
   </p>;
 }
 
+/* The row's Claude Code trust lines: the saved list's rows, Trust's save,
+   and Answer, which opens the Project's question (null where the row can't
+   open it). */
+interface TrustLines {
+  readonly rows: readonly ClaudeTrustRow[];
+  readonly onTrust: (row: ClaudeTrustRow) => Promise<void>;
+  readonly onAnswer: (() => void) | undefined;
+}
+
 /* The list, with a note under each folder that holds what a link in the
-   user's agent config points to (`linked`). */
-function FolderList({ folders, linked, busy, onRemove }: {
+   user's agent config points to (`linked`), and the line that says what
+   Claude Code does with a saved folder (`trust`, null while it is off). Once
+   a line's Trust lands, focus moves to its folder's name. */
+function FolderList({ folders, linked, busy, onRemove, trust }: {
   folders: readonly string[];
   linked: ReadonlyMap<string, readonly ExtraFolderLink[]>;
   busy: boolean;
   onRemove: (folder: string) => void;
+  trust: TrustLines | null;
 }) {
   const { t } = useTranslation('factory');
+  const names = useRef(new Map<string, HTMLElement>());
   return <div className="code-project-list mb-1.5 mt-2">
     {folders.map((folder) => {
       const shown = displayFolder(folder, host.homeDir);
       const links = linked.get(folder);
+      const trustRow = trust?.rows.find((row) => targetKey(row.target) === targetKey({ kind: 'extra_folder', target: folder }));
       return <div className="code-project-resource" key={folder}>
         <div className="code-project-resource__row flex w-full items-center">
           <span className="code-project-resource__main">
             <span className="code-project-resource__icon" aria-hidden="true">{Ico.folder(16)}</span>
             <span className="code-project-resource__identity">
-              <strong>{folderName(folder)}</strong>
+              <strong tabIndex={-1} className="outline-none" ref={(node) => {
+                if (node) names.current.set(folder, node);
+                else names.current.delete(folder);
+              }}>{folderName(folder)}</strong>
               <code title={folder}>{shown}</code>
             </span>
           </span>
@@ -156,6 +177,8 @@ function FolderList({ folders, linked, busy, onRemove }: {
           <Icon of={TriangleAlert} size={14} className="mt-px shrink-0" />
           <LinksLine textKey="linkNote" links={links} t={t} />
         </p>}
+        {trust && trustRow && <ClaudeTrustLine row={trustRow} rows={trust.rows} place="folder" onTrust={trust.onTrust}
+          onTrusted={() => names.current.get(folder)?.focus()} onAnswer={trust.onAnswer} />}
       </div>;
     })}
   </div>;
@@ -198,10 +221,16 @@ export type PendingExtraFoldersSave = MutableRefObject<(() => Promise<boolean>) 
  * first, through pendingSaveRef. The sidecar checks each folder on Save. A
  * refusal keeps the picked folders, names the folder it refused and why,
  * and leaves Save on. A saved list shows no Save, so when Save held focus,
- * focus moves to Add extra folder.
+ * focus moves to Add extra folder. Under each saved folder, a line says what
+ * Claude Code does with it (ClaudeTrustLine). With `projectName`, an
+ * unanswered folder's Answer opens the Project's trust question over the
+ * dialog, and closing it keeps its folders out of the question's next
+ * automatic opening, as the Repositories card's does.
  */
-export function FactoryProjectExtraFoldersRow({ projectId, disabled, pendingSaveRef }: {
+export function FactoryProjectExtraFoldersRow({ projectId, projectName, disabled, pendingSaveRef }: {
   projectId: string;
+  /* The project's name, which the trust question's lead names. */
+  projectName?: string;
   disabled?: boolean;
   pendingSaveRef?: PendingExtraFoldersSave;
 }) {
@@ -269,6 +298,17 @@ export function FactoryProjectExtraFoldersRow({ projectId, disabled, pendingSave
      or saved since. */
   const savedLinkNotes = savedLinks.saved === saved ? savedLinks.links : NO_LINKS;
   const dirty = saved !== null && draft !== null && !sameList(draft, saved);
+  /* The saved list's Claude Code trust, read once the list loads and again
+     whenever it saves. */
+  const trust = useClaudeTrust(projectId, { active: saved !== null, revision: saved?.join('\u0000') ?? '' });
+  const trustRows = trust.load.kind === 'ready' ? trust.load.rows : null;
+  /* Set by a folder's Answer, which opens the Project's trust question. */
+  const [answering, setAnswering] = useState(false);
+  const trustLines: TrustLines | null = trustRows && {
+    rows: trustRows,
+    onTrust: (row: ClaudeTrustRow) => trust.save([trustAnswer(row)]),
+    onAnswer: projectName === undefined ? undefined : () => setAnswering(true),
+  };
 
   const edit = (next: readonly string[]) => {
     setDraft(next);
@@ -378,7 +418,7 @@ export function FactoryProjectExtraFoldersRow({ projectId, disabled, pendingSave
         ? <p className={LINE}>{t('projectSettings.extraFolders.none')}</p>
         : <>
           <FolderList folders={folders} linked={new Map([...savedLinkNotes, ...addedLinks])} busy={Boolean(disabled) || saving}
-            onRemove={(folder) => edit(folders.filter((item) => item !== folder))} />
+            onRemove={(folder) => edit(folders.filter((item) => item !== folder))} trust={trustLines} />
           <p className={`${ICON_LINE} text-warning-text`}>
             <Icon of={TriangleAlert} size={14} className="mt-px shrink-0" />
             <span>{t('projectSettings.extraFolders.warning')}</span>
@@ -389,6 +429,11 @@ export function FactoryProjectExtraFoldersRow({ projectId, disabled, pendingSave
       {pending && <PendingAddWarning pending={pending} onAdd={addPending} onCancel={cancelPending} />}
       <div role="status">{status}</div>
       {problem && <ProblemLine id={problemId} problem={problem} />}
+      {answering && projectName !== undefined && trustRows && <ClaudeTrustQuestion projectName={projectName} rows={trustRows}
+        onSave={trust.save} onStale={trust.reread} onClose={() => {
+          dismissClaudeTrustQuestion(projectId, trustRows);
+          setAnswering(false);
+        }} />}
     </div>
     {/* Each button keeps its label on one line. Where two don't fit side by
         side, as in German or French, the second goes under the first. */}

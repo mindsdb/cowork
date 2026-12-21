@@ -36,7 +36,8 @@ import { homeDir } from '../../../platform/host';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { agentTitle, pickLine, terminalPromptLine } from '../agents/agentsLabels';
+import { agentTitle, pickLine } from '../agents/agentsLabels';
+import { terminalPromptText, trustWaitAnswer } from '../agents/terminalPromptText';
 import { AgentTerminal } from '../agent/AgentTerminal';
 import { AntonAgentChat } from '../agent/AntonAgentChat';
 import { agentFolderLine, openFactoryAgentTerminal, planRestartingLine } from '../agent/agentPage';
@@ -168,6 +169,9 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
   const serviceDeleted = (agent.harness === 'codex_engine' || agent.harness === 'anton') && agent.records_deleted;
   const engine: EngineAgentInfo | null = agent.harness === 'codex_engine'
     ? { harness: 'codex_engine', sessionId, workItemId: agent.work_item_id, name: agent.name, flowAgent: agent.flow_agent } : null;
+  /* The folder the agent's Chat offers Answer for (HostedAgentChat). */
+  const waitFolder = trustWaitAnswer(agent);
+  const trustWait = waitFolder ? { projectId: agent.project_id, folder: waitFolder } : null;
   let chat: JSX.Element;
   if (serviceDeleted) {
     chat = <EngineAgentRecordsDeleted />;
@@ -176,7 +180,7 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
       authority={authority} onOpenPage={onOpenPage} />;
   } else if (hostedHarness) {
     chat = <HostedAgentChat sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
-      watchCause={agent.watch_cause} terminalPrompt={terminalPromptLine(translateAgents, agent.line_code)} recordsDeleted={agent.records_deleted}
+      watchCause={agent.watch_cause} terminalPrompt={terminalPromptText(translateAgents, agent)} trustWait={trustWait} recordsDeleted={agent.records_deleted}
       store={load?.snapshot ?? null} active={chatShows} onOpenTerminal={openTerminal} outlineRail={false}
       stepState={agent.state ? translateInbox('agentStates.' + agent.state) : null}
       footer={<HostedAgentComposer sessionId={sessionId} harness={hostedHarness} agentName={title} live={live} projectId={agent.project_id}

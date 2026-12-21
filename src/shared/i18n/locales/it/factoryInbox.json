@@ -798,6 +798,10 @@
       "linear_update": "{agent} chiede di aggiornare {target} in Linear"
     },
     "trust_pending": "Rispondi alla richiesta di fiducia nel terminale di {agent}",
+    "trustPendingFolder": "{agent} attende di considerare attendibile {target}",
+    "trustPendingFolders": "{count, plural, one {{agent} attende di considerare attendibili {target} e # altra cartella} other {{agent} attende di considerare attendibili {target} e altre # cartelle}}",
+    "trustPendingFolderInside": "{agent} attende di considerare attendibile {target}, in {inside}",
+    "trustPendingFoldersInside": "{count, plural, one {{agent} attende di considerare attendibili {target}, in {inside}, e # altra cartella} other {{agent} attende di considerare attendibili {target}, in {inside}, e altre # cartelle}}",
     "setup_pending": "Completa la configurazione di Claude Code nel terminale di {agent}",
     "waiting": "{agent} ti sta aspettando",
     "report": {

@@ -12,6 +12,8 @@ import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { catalogModelName, modelName } from '../agent/agentPage';
 import { harnessName } from '../harness/harnessName';
 import type { PartTimeKind } from '../parts/PartTime';
+import { host } from '../../../platform/host';
+import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { InboxAgent, InboxEntry, NewLine } from './inboxModel';
 import type { ProgressSegment } from './progress';
 
@@ -232,7 +234,7 @@ export function stateLabel(t: Translate, entry: InboxEntry, now: number, locale:
 }
 
 /* The values a line can lack, which its text then names another way. */
-type NamedValue = 'agent' | 'other_agent' | 'target' | 'summary' | 'checks';
+type NamedValue = 'agent' | 'other_agent' | 'target' | 'summary' | 'checks' | 'folder' | 'inside';
 
 /* The lines whose text names a value the event may lack, with the value and
    the line that reads in its place: a permission ask with no target reads
@@ -269,6 +271,20 @@ function names(params: InboxNewLineParams, value: NamedValue): boolean {
   return typeof named === 'string' ? named.trim() !== '' : Boolean(named?.length);
 }
 
+/* A Claude Code agent's trust_pending line that names the folder it waits
+   to trust as the agent's row does (trustWaitLine in
+   ../agents/agentsLabels.ts): by its name, "Build waits to trust
+   mindsdb/anton", or by its path where the sidecar sends one, for a folder
+   the Project's trust question can't answer, with the repository it sits
+   inside, "Build waits to trust ~/code/cowork/docs, inside mindsdb/cowork".
+   "and 2 more folders" follows when the sidecar counts more. Without a
+   folder it reads as before. */
+function trustPendingLine(params: InboxNewLineParams): { key: string; target: string | undefined } | null {
+  if (!names(params, 'target') && !names(params, 'folder')) return null;
+  const key = (params.count ? 'trustPendingFolders' : 'trustPendingFolder') + (names(params, 'inside') ? 'Inside' : '');
+  return { key, target: params.folder ? displayFolder(params.folder, host.homeDir) : params.target };
+}
+
 /* A New row's one line on what changed, such as "Build asks to run npm
    test" or "PR #812 merged", or null for a code this build doesn't know or
    a line that lacks its value.
@@ -279,11 +295,12 @@ export function newLineText(t: Translate, line: NewLine): string | null {
   const required = code === null ? undefined : REQUIRED[code];
   if (code === null || (required && params[required] === undefined)) return null;
   const unnamed = UNNAMED[code];
-  const key = unnamed && !names(params, unnamed.needs) ? unnamed.key : code;
+  const trust = code === 'trust_pending' ? trustPendingLine(params) : null;
+  const key = trust ? trust.key : unnamed && !names(params, unnamed.needs) ? unnamed.key : code;
   const agentName = (agent: FlowAgent | undefined) => (agent ? t('agents.' + agent) : t('workItemPage.activity.anAgent'));
   return t('newLine.' + key, {
     ...params, agent: agentName(params.agent), other_agent: agentName(params.other_agent),
-    checks: params.checks && formatList(params.checks),
+    checks: params.checks && formatList(params.checks), ...(trust && { target: trust.target }),
   });
 }
 

@@ -17,8 +17,8 @@
 
 import { execFile } from 'child_process';
 import { randomUUID } from 'crypto';
-import { mkdirSync, readFileSync, realpath, renameSync, unlinkSync, writeFileSync } from 'fs';
-import { rm, stat } from 'fs/promises';
+import { constants as fsConstants, mkdirSync, readFileSync, realpath, renameSync, unlinkSync, writeFileSync } from 'fs';
+import { open, realpath as nativeRealpath, rm, stat, type FileHandle } from 'fs/promises';
 import { homedir } from 'os';
 import * as path from 'path';
 import {
@@ -28,7 +28,7 @@ import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 
 import { diagnostic } from '../../shared/diagnostics';
 import {
-  ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, EXTRA_FOLDER_MAX_CHARS, EXTRA_FOLDERS_MAX, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
+  ASK_ID_MAX_CHARS, CLAUDE_TRUST_ANSWERS_MAX, CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, EXTRA_FOLDER_MAX_CHARS, EXTRA_FOLDERS_MAX, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
   parsePlanRestart, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type KeptOnQuit, type RestorableTab, type SendRecordState,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
@@ -36,7 +36,7 @@ import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
 import type { NotificationSession } from '../../shared/factory-notifications';
 import {
   CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, parseCoordinatorBringLog, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult,
-  type ExtraFolderCheck, type LaunchOptions, type LaunchResult, type LibraryFolderConfigRefusal, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent,
+  type ClaudeTrustReading, type ExtraFolderCheck, type LaunchOptions, type LaunchResult, type LibraryFolderConfigRefusal, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent,
   type QuitAskAgents, type RestoreCard, type RestoreStopNotice,
   type ResumeResult, type StartAgainRow, type StoppedLaunch,
 } from '../../shared/factory-launch';
@@ -54,7 +54,7 @@ import { getAccessToken } from '../token-store';
 import { desktopIdentityFromToken } from '../jwt';
 import { factoryInferenceIdentityReady } from '../minds-credential';
 import {
-  hostedClaudeConfigDir, hostedClaudeSetupUnfinished, importHostedClaudeTranscript, managedSettingsDir, prepareMindsHubConfig,
+  hostedClaudeConfigDir, hostedClaudeSetupUnfinished, importHostedClaudeTranscript, managedSettingsDir, mindshubConfigDir, prepareMindsHubConfig,
 } from '../coding-resume';
 import { accountDataRoot } from '../cowork-home';
 import { authHeader } from '../server-auth';
@@ -110,6 +110,7 @@ import {
 import { createTrayReopen, readTrayReopenCheckRequest, readTrayReopenRequest, type TrayReopenCalls } from './tray-reopen';
 import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
+import { diskTrustWrites, readClaudeTrustFolders, recordClaudeTrust, type GitRoots } from './claude-trust';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
 
 /* The sidecar this app started and handed its app secret, or null. */
@@ -141,21 +142,82 @@ export function storeSidecarTarget(scope: string | null): SidecarTarget | null {
 
 /* The main checkout's root when `workingFolder` is a linked worktree, else
    null. Claude Code reads a worktree's local settings from the main
-   checkout's .claude folder. */
-export function mainCheckoutRoot(workingFolder: string, env: Readonly<Record<string, string>>): Promise<string | null> {
-  return new Promise((resolve) => {
+   checkout's .claude folder. It reads what gitRoots reads, so the settings
+   reads and folder trust take one answer from git. */
+export async function mainCheckoutRoot(workingFolder: string, env: Readonly<Record<string, string>>): Promise<string | null> {
+  const roots = await gitRoots(workingFolder, env);
+  if (roots?.kind !== 'repository' || path.basename(roots.commonDir) !== '.git') return null;
+  const root = path.dirname(roots.commonDir);
+  return path.resolve(root) === path.resolve(workingFolder) ? null : root;
+}
+
+/* The variables that point git at another git folder, work tree, index or
+   object store than the folder's own repository's, which a login shell can
+   export. */
+const GIT_REDIRECTS = [
+  'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_DISCOVERY_ACROSS_FILESYSTEM',
+] as const;
+
+/* `env` for a git read of a folder's own repository: each of GIT_REDIRECTS
+   left out, so an exported GIT_DIR can't answer for every folder, and git's
+   messages in English (LC_ALL=C, with LANGUAGE empty), since gitRoots tells
+   a folder outside any repository by git's message. */
+export function gitReadEnv(env: Readonly<Record<string, string>>): Record<string, string> {
+  const read: Record<string, string> = { ...env, LC_ALL: 'C', LANGUAGE: '' };
+  for (const name of GIT_REDIRECTS) delete read[name];
+  return read;
+}
+
+/* The longest `gitdir` file of a linked worktree's record read. */
+const GITDIR_FILE_MAX_BYTES = 64 * 1024;
+
+/* The `.git` file git's record of a linked worktree names: the path in
+   `<gitDir>/gitdir`, resolved against gitDir as git resolves a relative one.
+   null when that isn't a regular file of at most GITDIR_FILE_MAX_BYTES that
+   names a path, or couldn't be read. */
+async function worktreeBackLink(gitDir: string): Promise<string | null> {
+  let handle: FileHandle | null = null;
+  try {
+    handle = await open(path.join(gitDir, 'gitdir'), fsConstants.O_RDONLY | fsConstants.O_NONBLOCK | fsConstants.O_NOCTTY);
+    if (!(await handle.stat()).isFile()) return null;
+    const bytes = Buffer.alloc(GITDIR_FILE_MAX_BYTES + 1);
+    const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0);
+    const named = bytes.subarray(0, bytesRead).toString('utf8').trimEnd();
+    if (bytesRead > GITDIR_FILE_MAX_BYTES || named === '' || named.includes('\0')) return null;
+    return path.resolve(gitDir, named);
+  } catch {
+    return null;
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+}
+
+/* What git says of `folder` for Claude Code folder trust (claude-trust.ts):
+   its checkout's root, the repository's shared git folder and the checkout's
+   own, with the `.git` file a linked worktree's record names, or that it is
+   in no repository. null when git couldn't say, as when it is missing, timed
+   out or refused the folder for another reason, such as an owner it
+   distrusts. git runs with gitReadEnv(env). */
+export async function gitRoots(folder: string, env: Readonly<Record<string, string>>): Promise<GitRoots | null> {
+  const answer = await new Promise<string[] | 'not_repository' | null>((resolve) => {
     execFile(
       'git',
-      ['-C', workingFolder, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-      { env, timeout: GIT_TIMEOUT_MS },
-      (error, stdout) => {
-        const commonDir = error ? '' : String(stdout).trim();
-        if (!commonDir || path.basename(commonDir) !== '.git') return resolve(null);
-        const root = path.dirname(commonDir);
-        resolve(path.resolve(root) === path.resolve(workingFolder) ? null : root);
+      ['-C', folder, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir', '--absolute-git-dir'],
+      { env: gitReadEnv(env), timeout: GIT_TIMEOUT_MS },
+      (error, stdout, stderr) => {
+        if (!error) return resolve(String(stdout).split('\n'));
+        const notRepository = error.code === 128 && /not a git repository/i.test(String(stderr));
+        resolve(notRepository ? 'not_repository' : null);
       },
     );
   });
+  if (answer === null) return null;
+  if (answer === 'not_repository') return { kind: 'not_repository' };
+  const [topLevel, commonDir, gitDir] = answer;
+  if (!topLevel || !commonDir || !gitDir || !path.isAbsolute(topLevel) || !path.isAbsolute(commonDir) || !path.isAbsolute(gitDir)) return null;
+  const backLink = gitDir === commonDir ? null : await worktreeBackLink(gitDir);
+  return { kind: 'repository', topLevel, commonDir, gitDir, backLink };
 }
 
 /* The next-agent ask's read of the user's own permission setting, from the
@@ -731,6 +793,15 @@ export function spelledRealpath(folder: string): Promise<string> {
   });
 }
 
+/* Whether `configFile` sits in Cowork's own Claude Code config folder, the
+   signed-in account's MindsHub one (mindshubConfigDir), which only Cowork's
+   tabs use and the account's first MindsHub launch finds without a config
+   file. Trust for that launch makes the file (recordClaudeTrust's
+   createMissing); a person's own config folder is left to Claude Code. */
+export function inCoworkClaudeConfig(configFile: string, home: string | null = activeAccountDataRoot()): boolean {
+  return home !== null && path.dirname(configFile) === mindshubConfigDir(home);
+}
+
 /* Whether a directory is at `folder`. Only a path that is not there
    (ENOENT, or ENOTDIR for a file in the way above it) answers false, as a
    file at the path does. Any other failure, such as EACCES or EIO, rejects:
@@ -788,6 +859,11 @@ export function createAppFactoryLauncher(
       return releaseFactoryWorktrees(sessionId, () => scope !== null && scope === currentScope() && launchSidecarTarget() !== null, launchSeq);
     },
     mainCheckoutRoot,
+    claudeTrust: {
+      gitRoots,
+      realpath: nativeRealpath,
+      record: (configFile, roots) => recordClaudeTrust(configFile, roots, diskTrustWrites, { createMissing: inCoworkClaudeConfig(configFile) }),
+    },
     sideload: createSideloadDelivery({
       coworkMcp: () => {
         const home = runningAccountHome();
@@ -985,13 +1061,15 @@ function pushRestoreCard(window: BrowserWindow | null, card: RestoreCard | null,
 
 /* The environment a launch's tab gets (LaunchPreflight's tabEnv): the login
    shell's, or desktop main's own when the read fails (buildTabEnv() in
-   launch-env.ts). The read is fresh, never the cached one: a Save is rare
-   and the user's own click, and after a refusal the user moves the config
-   folder in the shell's startup file and saves again, which no launch would
-   read until Cowork restarts. A fresh read that succeeds also becomes the
-   cached one, so the next launch sees the same folders. */
-async function launchTabEnv(): Promise<Readonly<Record<string, string>>> {
-  return buildTabEnv(await readLoginShellEnv({ fresh: true })).env;
+   launch-env.ts). A Save's check reads fresh, never the cached read: a Save
+   is rare and the user's own click, and after a refusal the user moves the
+   config folder in the shell's startup file and saves again, which no
+   launch would read until Cowork restarts. A fresh read that succeeds also
+   becomes the cached one, so the next launch sees the same folders. A read
+   that runs on every Project open, as the trust question's, asks for the
+   cached read with `fresh: false`. */
+async function launchTabEnv(options: { readonly fresh?: boolean } = {}): Promise<Readonly<Record<string, string>>> {
+  return buildTabEnv(await readLoginShellEnv({ fresh: options.fresh ?? true })).env;
 }
 
 /* The Library folder Save's refusal for each agent config folder a picked
@@ -1010,6 +1088,16 @@ function extraFoldersToCheck(folders: unknown): folders is string[] {
       && !folder.includes('\0') && path.isAbsolute(folder));
 }
 
+/* The folders a Claude Code trust read may ask about: 1 to
+   CLAUDE_TRUST_ANSWERS_MAX absolute paths, each NUL-free and at most
+   CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS long, a Project folder path's bound,
+   since a repository's folder is read as well as each target's. */
+function claudeTrustFoldersToRead(folders: unknown): folders is string[] {
+  return Array.isArray(folders) && folders.length > 0 && folders.length <= CLAUDE_TRUST_ANSWERS_MAX
+    && folders.every((folder) => typeof folder === 'string' && folder.length <= CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS
+      && !folder.includes('\0') && path.isAbsolute(folder));
+}
+
 /* The window's calls. A call from anywhere but the main window's top frame
    gets the empty answer, and launches nothing. */
 export function registerFactoryLaunchHandlers(
@@ -1020,7 +1108,7 @@ export function registerFactoryLaunchHandlers(
   readPermission: (request: PermissionReadRequest) => Promise<PermissionReading | null> = readAskPermission,
   cards: RestoreCards = APP_RESTORE_CARDS,
   restoreAgain: () => Promise<void> = restoreFactoryAgentsAgain,
-  tabEnv: () => Promise<Readonly<Record<string, string>>> = launchTabEnv,
+  tabEnv: (options?: { readonly fresh?: boolean }) => Promise<Readonly<Record<string, string>>> = launchTabEnv,
 ): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   const notMainFrame: LaunchResult = { ok: false, refusal: { code: 'not_main_frame' } };
@@ -1067,6 +1155,29 @@ export function registerFactoryLaunchHandlers(
     const origin = documents.get(window);
     const checks = await checkExtraFolders(folders, await tabEnv(), homedir());
     return trusted(event) && documents.get(window) === origin ? checks : null;
+  });
+  /* The Project's question about Claude Code folder trust reads which
+     folders Claude Code already trusts, in the config file the login shell's
+     environment names, so it can say so beside each one, and the root a
+     linked worktree's trust keys on. It runs on every Project open and
+     after every save, once per reader, so it takes the cached login shell
+     read: a stale one at worst shows a wrong note, and each launch reads its
+     own environment again. Paths compare by the native realpath, as Claude
+     Code keys them. A call from anywhere but the main window's top frame, or
+     with folders claudeTrustFoldersToRead() refuses, gets null. */
+  ipcMain.handle(IPC.FACTORY_CLAUDE_TRUST_READ, async (event, folders: unknown): Promise<ClaudeTrustReading[] | null> => {
+    if (!trusted(event) || !claudeTrustFoldersToRead(folders)) return null;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const env = await tabEnv({ fresh: false });
+    const { home, globalConfigFile } = claudeConfigLocations(env, homedir());
+    const readings = await readClaudeTrustFolders(folders, globalConfigFile, {
+      gitRoots: (folder) => gitRoots(folder, env), realpath: nativeRealpath, home,
+    }).catch((error: unknown) => {
+      diagnostic('main.factory.launch', 'WARNING', 'factory_claude_trust_read_failed', error);
+      return null;
+    });
+    return trusted(event) && documents.get(window) === origin ? readings : null;
   });
   /* A Codex tab's checkouts come only with its harness. */
   ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event, harness?: unknown, checkouts?: unknown) => {

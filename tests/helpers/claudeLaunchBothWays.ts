@@ -81,7 +81,7 @@ function goAnswer(shape: ClaudeLaunchShape): GoCheckAnswer {
     work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'high',
     ultracode: false, mode: 'manual', permission_mode: shape === 'ask_first' ? 'default' : null, start_line: 'Start work item 12.',
     memory_md: '# Rules\n', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: false,
-    extra_folders: [], library_folders: [], read_folders: [], ...(shape === 'ask_first' && { ask_first: true }),
+    extra_folders: [], claude_trust: { trusted_resources: [], declined_resources: [], trusted_folders: [], declined_folders: [] }, library_folders: [], read_folders: [], ...(shape === 'ask_first' && { ask_first: true }),
   };
 }
 
@@ -92,7 +92,7 @@ function relaunchAnswer(worktree: string, otherWorktree: string): ClaudeRelaunch
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: null, conversation_empty: false, memory_md: '# Rules\n', auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], tab_open: true, ports: {}, sideload_locked: false,
-    start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, extra_folders: [], library_folders: [], read_folders: [],
+    start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, extra_folders: [], claude_trust: { trusted_resources: [], declined_resources: [], trusted_folders: [], declined_folders: [] }, library_folders: [], read_folders: [],
   };
 }
 
@@ -113,9 +113,19 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
   const version = shape === 'old_claude_code' ? OLD_VERSION : VERSION;
   const hosts: StartedHost[] = [];
   const checks: LaunchCheck[][] = [];
+  /* No answer reaches these launches, so none reads or records Claude Code
+     folder trust. The launcher catches a failed read of a folder's root and
+     at most logs it, so a throw alone would pass unseen: each call also goes
+     into trustCalls, and the capture throws when the list isn't empty. */
+  const trustCalls: string[] = [];
+  const noTrust = (call: string): never => {
+    trustCalls.push(call);
+    throw new Error('no folder trust in this run');
+  };
   let uuid = 0;
   const ok = async () => ({ ok: true as const });
   const client = {
+    servesMarker: async () => 'not_served' as const,
     goCheck: async () => ({ ok: true as const, answer: goAnswer(shape), target: { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'g' } }),
     relaunch: async () => ({ ok: true as const, answer: relaunchAnswer(worktree, otherWorktree) }),
     registerTokens: ok, revokeTokens: ok, launchFailed: ok, repairMcpShim: ok, setVisible: ok, putHostedTab: ok, hostedTabExit: ok,
@@ -155,6 +165,12 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
     }),
     releaseWorktrees: async () => ({ skipped: null, removed: ['wt_1', 'wt_2'], error: null }),
     mainCheckoutRoot: async () => null,
+    /* None may be called here (trustCalls above). */
+    claudeTrust: {
+      gitRoots: async (folder) => noTrust(`gitRoots ${folder}`),
+      realpath: async (path) => noTrust(`realpath ${path}`),
+      record: async (configFile) => noTrust(`record ${configFile}`),
+    },
     readPermissionKeys: ({ workingFolder, mainCheckoutRoot, env: keysEnv }) => readClaudePermissionKeys({
       ...claudeConfigLocations(keysEnv, '/nonexistent-home'), workingFolder, mainCheckoutRoot, managedDir: join(root, 'managed'),
     }),
@@ -206,6 +222,7 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
   }
   const start = hosts[0]?.started[0];
   try {
+    if (trustCalls.length > 0) throw new Error(`the ${shape} launch read or recorded Claude Code folder trust: ${trustCalls.join('; ')}`);
     return {
       shape,
       result: resultText(result),

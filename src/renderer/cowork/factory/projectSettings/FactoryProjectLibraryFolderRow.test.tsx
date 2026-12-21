@@ -15,7 +15,7 @@ vi.mock('../../../platform/host', async (original) => {
   const host = await original<typeof import('../../../platform/host')>();
   return {
     ...host,
-    host: { getApiOrigin: () => 'http://sidecar.test', isWeb: false, pickCodeFolder, homeDir: '/Users/me' },
+    host: { getApiOrigin: () => 'http://sidecar.test', isWeb: false, isElectron: false, pickCodeFolder, homeDir: '/Users/me' },
     /* Desktop main's check of the picked folder before the Save. */
     factoryLaunch: { ...host.factoryLaunch, checkLibraryFolder },
   };

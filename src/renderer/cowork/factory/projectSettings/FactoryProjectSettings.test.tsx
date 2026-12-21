@@ -34,7 +34,12 @@ vi.mock('../../code/api', () => ({ codingApi }));
 vi.mock('../../../platform/host', () => ({
   getAccessToken: () => Promise.resolve(null),
   onMindsHubCredentialChanged: () => () => {},
-  host: { get isElectron() { return false; }, getApiOrigin: () => 'http://127.0.0.1:26866', openExternal: vi.fn(), openPath: vi.fn(), pickCodeFolder: vi.fn() },
+  host: {
+    get isElectron() { return false; }, getApiOrigin: () => 'http://127.0.0.1:26866', getPlatform: () => 'darwin',
+    openExternal: vi.fn(), openPath: vi.fn(), pickCodeFolder: vi.fn(),
+  },
+  /* Claude Code's own trust, which the trust question reads once settings close. */
+  factoryLaunch: { readClaudeTrust: async (folders: string[]) => folders.map(() => ({ kind: 'not_trusted' })) },
 }));
 
 import { host } from '../../../platform/host';
@@ -1062,6 +1067,118 @@ describe("Project settings' GitHub account picker", { timeout: 20_000 }, () => {
     expect(within(dialog).getByRole('combobox', { name: 'acme/api' })).not.toHaveFocus();
     expect(within(dialog).getByRole('combobox', { name: 'acme/web' })).not.toHaveFocus();
     expect(within(dialog).getByRole('textbox', { name: 'Project name' })).toHaveFocus();
+  });
+});
+
+/* Settings shown in Factory ask the Project's Claude Code trust question as
+   the Projects page's Repositories card does, once they close with a folder
+   they didn't list when they opened. */
+describe("Project settings' Claude Code trust question", { timeout: 20_000 }, () => {
+  const TRUST_TITLE = 'Trust these folders for Claude Code?';
+  const API_TARGET = { kind: 'repository', target: 'api-1a2b3c4d', name: 'api', folder: '/code/api', library: false };
+  const CLIENT_TARGET = { kind: 'repository', target: 'client-1a2b3c4d', name: 'client', folder: '/code/client', library: false };
+  let trustTargets: (typeof API_TARGET)[];
+  let trustReads: number;
+  /* Set to hold each trust read until it settles. */
+  let trustReadHeld: Promise<void> | null;
+
+  /* A desktop window whose sidecar serves the trust route and the folder import. */
+  async function desktopWithTrust(answers: { kind: string; target: string; trusted: boolean }[]) {
+    const { resetFactoryVersionStoreForTests } = await import('../useFactoryVersion');
+    const { resetClaudeTrustDismissalsForTests } = await import('../projects/claudeTrust');
+    resetFactoryVersionStoreForTests();
+    resetClaudeTrustDismissalsForTests();
+    onTestFinished(resetFactoryVersionStoreForTests);
+    onTestFinished(resetClaudeTrustDismissalsForTests);
+    vi.spyOn(host, 'isElectron', 'get').mockReturnValue(true);
+    trustTargets = [API_TARGET];
+    trustReads = 0;
+    trustReadHeld = null;
+    const revision = 'a'.repeat(64);
+    const branch = repository('client', 'release');
+    stored = { ...stored, settings_revision: revision, max_project_resources: 64 };
+    const otherRoutes = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const path = new URL(String(input), 'http://localhost').pathname;
+      if (path.endsWith('/factory/version')) return Response.json({
+        factory_api_markers: ['project-repository-folder-import', 'claude-folder-trust'], factory_api_version: '0123456789ab',
+        branch: 'factory-m0', commit: 'a'.repeat(40),
+      });
+      if (path.endsWith('/projects/alpha-id/claude-trust')) {
+        trustReads += 1;
+        const targets = trustTargets;
+        if (trustReadHeld) await trustReadHeld;
+        return Response.json({ project_id: 'alpha-id', targets, answers });
+      }
+      if (path.endsWith('/repository-import/preview')) return Response.json({
+        rows: [{ name: branch.name, remote: branch.source_url, default_branch: branch.default_branch, status: 'available', revision: 'd'.repeat(64) }],
+        preview_revision: 'c'.repeat(64),
+      });
+      if (path.endsWith('/repository-import/add')) {
+        stored = { ...stored, resources: [...stored.resources, branch], settings_revision: 'b'.repeat(64) };
+        return Response.json(stored);
+      }
+      return otherRoutes(input, init);
+    };
+  }
+
+  it('asks once they close with a repository added there, listing every folder with no answer', async () => {
+    await desktopWithTrust([]);
+    vi.mocked(host.pickCodeFolder).mockResolvedValueOnce({ ok: true, path: '/code', folderGrant: 'grant' });
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, undefined, { skillScopeKey: 'person:org' });
+    /* The dialog's read of the folders it opened with, and its Extra folders row's. */
+    await waitFor(() => expect(trustReads).toBe(2));
+    await user.click(await within(dialog).findByRole('button', { name: 'Add from a folder…' }));
+    const picker = await screen.findByRole('dialog', { name: 'Add from a folder…' });
+    await user.click(await within(picker).findByRole('checkbox', { name: /^client\b/ }));
+    await user.click(within(picker).getByRole('button', { name: 'Add' }));
+    await within(dialog).findByRole('button', { name: /^client\b/ });
+    trustTargets = [API_TARGET, CLIENT_TARGET];
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    const question = await screen.findByRole('dialog', { name: TRUST_TITLE });
+    expect(screen.queryByRole('dialog', { name: 'Project settings' })).toBeNull();
+    expect(within(question).getAllByRole('group').map((group) => group.getAttribute('aria-label'))).toEqual(['api', 'client']);
+    await user.click(within(question).getByRole('button', { name: 'Not now' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: TRUST_TITLE })).toBeNull());
+  });
+
+  it('asks nothing when they close with no folder added, though a folder has no answer', async () => {
+    await desktopWithTrust([]);
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user);
+    await waitFor(() => expect(trustReads).toBe(2));
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(trustReads).toBe(3));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('waits while the settings open again before it decides, then asks about a folder added before they did', async () => {
+    await desktopWithTrust([]);
+    const user = userEvent.setup({ delay: null });
+    const first = await openFromFactoryView(user);
+    await waitFor(() => expect(trustReads).toBe(2));
+    /* A folder the Project gained while the settings showed, as from the Extra folders row's own Save. */
+    trustTargets = [API_TARGET, CLIENT_TARGET];
+    let release!: () => void;
+    trustReadHeld = new Promise((resolve) => { release = resolve; });
+    await user.click(within(first).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(trustReads).toBe(3));
+
+    await user.click(screen.getByRole('button', { name: 'Project settings' }));
+    const again = await screen.findByRole('dialog', { name: 'Project settings' });
+    trustReadHeld = null;
+    act(() => release());
+    /* The reopened dialog's read of its folders, and its Extra folders row's. */
+    await waitFor(() => expect(trustReads).toBe(5));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(screen.queryByRole('dialog', { name: TRUST_TITLE })).toBeNull();
+
+    await user.click(within(again).getByRole('button', { name: 'Close' }));
+    const question = await screen.findByRole('dialog', { name: TRUST_TITLE });
+    expect(within(question).getAllByRole('group').map((group) => group.getAttribute('aria-label'))).toEqual(['api', 'client']);
   });
 });
 

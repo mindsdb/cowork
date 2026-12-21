@@ -2,7 +2,8 @@
  * A project's coordinator as a page (R6-Coordinator-Load): the title row
  * with "Coordinator" and its state once, then its section pills and the right panel's toggle. While a stop of the
  * coordinator hasn't finished, Stop now or Force stop follows the state, and the stop's line shows whole on a row of its own under the title
- * row. Chat is the coordinator's
+ * row. While the coordinator waits on Claude Code's folder-trust prompt, that row names the folder as its Agents row does, with Answer
+ * while the Project's trust question answers a folder it waits on, and Open Terminal. Chat is the coordinator's
  * chat (CoordinatorPanel). Terminal is the coordinator's own Terminal, which
  * the agent page keeps mounted once it showed, so this page is the one place
  * it draws: every open of the coordinator's agent lands here
@@ -14,11 +15,14 @@ import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Info } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { cn } from '../../lib/cn';
+import Button from '../../components/ui/Button';
 import { AgentMessages } from '../agent/AgentMessages';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
 import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
 import { coordinatorOf } from '../agents/agentsModel';
-import { agentTitle, harnessModel, lineTone, stateLine, STOP_LINES, stopLineAction } from '../agents/agentsLabels';
+import { agentTitle, harnessModel, lineTone, stateLine, STOP_LINES, stopLineAction, trustWaitFolder } from '../agents/agentsLabels';
+import { terminalPromptText, trustAnswerLabel, trustWaitAnswer } from '../agents/terminalPromptText';
+import { ClaudeTrustWaitQuestion } from '../projects/ClaudeTrustWait';
 import type { AgentGroup, AgentHarness, InboxAgent } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
@@ -103,6 +107,27 @@ function CoordinatorStopLine({ coordinator, now }: { coordinator: InboxAgent; no
   return line ? <p className={cn('factory-coordinator-page__stop-line', TONE_INK[lineTone(coordinator.line_code)])}>{line}</p> : null;
 }
 
+/* The coordinator's line while it waits on Claude Code's folder-trust
+   prompt and its spawn named the folder, on a row of its own under the title
+   row, as its Agents row says it (terminalPromptText): Answer, while the
+   Project's trust question answers a folder it waits on (trustWaitAnswer),
+   and Open Terminal, which the Terminal pill doesn't need. */
+function CoordinatorTrustWait({ coordinator, onAnswer, onOpenTerminal }: {
+  coordinator: InboxAgent;
+  onAnswer: () => void;
+  onOpenTerminal: (() => void) | null;
+}) {
+  const { t } = useTranslation('factory');
+  const { t: agents } = useTranslation('factoryAgents');
+  const answerFolder = trustWaitAnswer(coordinator);
+  return <p role="status" className="factory-coordinator-page__prompt-line">
+    <span className={TONE_INK[lineTone(coordinator.line_code)]}>{terminalPromptText(agents, coordinator)}</span>
+    {answerFolder && <Button size="xs" aria-label={trustAnswerLabel(t, answerFolder, agentTitle(t, coordinator))}
+      onClick={onAnswer}>{t('claudeTrust.row.answer')}</Button>}
+    {onOpenTerminal && <Button size="xs" onClick={onOpenTerminal}>{t('asks.openTerminal')}</Button>}
+  </p>;
+}
+
 export function CoordinatorPage({ route, projectId, projectName, inbox, active, focused, onOpenHarness, onBack, onOutcome,
   ...chat }: CoordinatorPageProps) {
   const { t } = useTranslation('factory');
@@ -144,6 +169,10 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
      (CoordinatorPanel). */
   const restartCard = view.load.status === 'loaded' && owner !== null && view.load.coordinator.lifecycle?.kind === 'coordinator_restart';
   const stopUnderWay = coordinator && coordinator.line_code !== null && STOP_LINES.has(coordinator.line_code) ? coordinator : null;
+  const trustWait = coordinator && trustWaitFolder(coordinator) !== null ? coordinator : null;
+  /* The coordinator whose Project's trust question Answer opened, which
+     stays open whatever the coordinator's line does meanwhile. */
+  const [answering, setAnswering] = useState<{ projectId: string; sessionId: string } | null>(null);
   const noteResume = offersNoteResume(coordinator) && !(section === 'chat' && restartCard);
   const openFor = coordinator?.launched_at && coordinator.group !== 'ended' && coordinator.group !== 'stopped'
     ? hoursAndMinutes(inboxT, (now - Date.parse(coordinator.launched_at)) / 1000) : null;
@@ -161,6 +190,9 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
         {noteResume && <NoteResumeButton agent={coordinator} name={t('workspace.coordinator')} variant="subtle" icon={Ico.refresh(12)} className="ml-auto flex-none" />}
       </header>
       {stopUnderWay && <CoordinatorStopLine coordinator={stopUnderWay} now={now} />}
+      {trustWait && <CoordinatorTrustWait coordinator={trustWait}
+        onAnswer={() => setAnswering({ projectId: trustWait.project_id, sessionId: trustWait.session_id })}
+        onOpenTerminal={hasTerminal && section !== 'terminal' ? () => setPicked('terminal') : null} />}
       <BaseTabs.Root value={section} onValueChange={value => setPicked(value as Section)} className="factory-coordinator-page__tabs">
         <PillsRow label={t('coordinatorPage.views')} actions={<button type="button" className="factory-coordinator-page__toggle"
           aria-pressed={details} aria-label={t('coordinatorPage.details')} title={t('coordinatorPage.details')}
@@ -203,5 +235,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
         </dl>
       </FoldCard>}
     </aside>}
+    {answering && <ClaudeTrustWaitQuestion projectId={answering.projectId} sessionId={answering.sessionId} agentName={t('workspace.coordinator')}
+      onClose={() => setAnswering(null)} />}
   </section>;
 }

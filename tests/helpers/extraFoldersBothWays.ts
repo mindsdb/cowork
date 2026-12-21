@@ -244,9 +244,19 @@ async function captureOne(shape: ExtraFolderShape, sidecar: SidecarFolders, pare
   const hosts: StartedHost[] = [];
   const rows: HostedTabSpawned[] = [];
   const rulesRequests: CodexRulesRequest[] = [];
+  /* No answer reaches these launches, so none reads or records Claude Code
+     folder trust. The launcher catches a failed read of a folder's root and
+     at most logs it, so a throw alone would pass unseen: each call also goes
+     into trustCalls, and the capture throws when the list isn't empty. */
+  const trustCalls: string[] = [];
+  const noTrust = (call: string): never => {
+    trustCalls.push(call);
+    throw new Error('no folder trust in this run');
+  };
   let uuid = 0;
   const ok = async () => ({ ok: true as const });
   const client = {
+    servesMarker: async () => 'not_served' as const,
     goCheck: async (request: { readonly session_id: string; readonly harness?: StartHarness }) => {
       const answer = parseGoCheckAnswer(goBody(shape, request.session_id, folders, sidecar), request.session_id, request.harness);
       if (!answer) throw new Error(`the ${shape} go answer did not parse`);
@@ -298,6 +308,12 @@ async function captureOne(shape: ExtraFolderShape, sidecar: SidecarFolders, pare
     prepareWorktrees: async () => ({ ok: true, shellFallback: null, answer: { setup: null, worktrees: preparedFolders(shape, folders) } }),
     releaseWorktrees: async () => ({ skipped: null, removed: [], error: null }),
     mainCheckoutRoot: async () => null,
+    /* None may be called here (trustCalls above). */
+    claudeTrust: {
+      gitRoots: async (folder) => noTrust(`gitRoots ${folder}`),
+      realpath: async (path) => noTrust(`realpath ${path}`),
+      record: async (configFile) => noTrust(`record ${configFile}`),
+    },
     readPermissionKeys: ({ workingFolder, mainCheckoutRoot, env: keysEnv }) => readClaudePermissionKeys({
       ...claudeConfigLocations(keysEnv, '/nonexistent-home'), workingFolder, mainCheckoutRoot, managedDir: join(root, 'managed'),
     }),
@@ -368,6 +384,7 @@ async function captureOne(shape: ExtraFolderShape, sidecar: SidecarFolders, pare
   const atRoot = (value: string) => value.split(root).join('<root>');
   const rules = rulesRequests[0];
   try {
+    if (trustCalls.length > 0) throw new Error(`the ${shape} launch read or recorded Claude Code folder trust: ${trustCalls.join('; ')}`);
     return {
       shape,
       result: resultText(result),

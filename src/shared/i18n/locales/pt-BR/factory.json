@@ -2199,5 +2199,49 @@
     "triggerElsewhere": "Projeto: {name}. {count, plural, one {# solicitação espera} other {# solicitações esperam}} em outros projetos. Trocar de projeto",
     "needsYou": "{count, plural, one {# solicitação precisa de você} other {# solicitações precisam de você}}",
     "projectSettings": "Configurações do projeto"
+  },
+  "claudeTrust": {
+    "question": {
+      "title": "Confiar nestas pastas para o Claude Code?",
+      "lead": "Os agentes do Claude Code da Factory trabalham nos repositórios e nas pastas extras de {project}. O Claude Code pergunta antes de trabalhar em uma pasta em que você não confiou, em toda sessão nova. Responda aqui uma vez só.",
+      "waitLead": "{agent} aguarda o Claude Code confiar nestas pastas. Salve suas respostas, e o Cowork inicia {agent} de novo no Terminal. {agent} começa sem cada pasta em que você não confia, exceto a pasta em que trabalha.",
+      "allows": "Confiar permite que o Claude Code, nessa pasta:",
+      "allowsFiles": "leia, edite e execute os arquivos dela;",
+      "allowsSettings": "carregue as configurações de {settings}, os hooks e as skills dela. Um hook executa o próprio código quando uma sessão começa.",
+      "holds": "O Cowork grava sua resposta no arquivo de configuração do Claude Code que os agentes da Factory usam. Com o seu próprio login, esse é o arquivo do seu próprio Claude Code neste computador, então a resposta vale em todas as sessões nele, não só nas da Factory.",
+      "repositories": "Repositórios",
+      "folders": "Pastas extras",
+      "dontTrust": "Não confiar",
+      "trust": "Confiar",
+      "alreadyTrusted": "O seu próprio Claude Code já confia nela",
+      "perSession": "Pergunta a cada sessão",
+      "workingFolder": "O Claude Code sempre pergunta sobre a pasta em que {agent} trabalha.",
+      "trustsRoot": "Confia no repositório em {root}.",
+      "footer": "O Cowork grava a confiança no arquivo de configuração do Claude Code quando o próximo agente do Claude Code começa, e ela fica lá. Para confiar em uma pasta que você recusou, use Confiar no cartão Repositórios ou na linha Pastas extras.",
+      "later": "Agora não",
+      "trustAll": "Confiar em todas",
+      "save": "Salvar respostas",
+      "saveAndStart": "Salvar e iniciar {agent} de novo",
+      "changed": "Uma pasta desta lista não está mais no projeto, então o Cowork leu a lista de novo. Confira suas respostas e salve.",
+      "saveFailed": "Não foi possível salvar suas respostas. Tente de novo.",
+      "readFailed": "Não foi possível ler as pastas deste projeto. Feche e clique em Responder de novo.",
+      "noLongerWaits": "{agent} não aguarda mais este aviso. Suas respostas valem a partir do próximo início."
+    },
+    "insideLong": "Dentro de {repository}. O Claude Code confia em um repositório inteiro ou em nada, então pergunta sobre esta pasta até você confiar em {repository}.",
+    "insideLongUnnamed": "Dentro de um repositório. O Claude Code confia em um repositório inteiro ou em nada, então pergunta sobre esta pasta até você confiar nesse repositório.",
+    "insideShort": "Dentro de {repository}, então o Claude Code pergunta sobre ela até você confiar em {repository}.",
+    "insideShortUnnamed": "Dentro de um repositório, então o Claude Code pergunta sobre ela até você confiar nesse repositório.",
+    "accessFailed": "Só a janela do Cowork em que você iniciou sessão pode ler e salvar estas respostas. Tente de novo nela.",
+    "row": {
+      "notTrusted": "Sem confiança para o Claude Code",
+      "notTrustedFolder": "Sem confiança para o Claude Code. Os agentes do Claude Code começam sem ela.",
+      "trust": "Confiar",
+      "trustLabel": "Confiar em {name} para o Claude Code",
+      "trustFailed": "Não foi possível salvar. Tente de novo.",
+      "asksEachSession": "O Claude Code pergunta a cada sessão",
+      "answer": "Responder",
+      "answerLabel": "Responder se o Claude Code pode trabalhar em {name}",
+      "answerLabelAgent": "Responder se o Claude Code pode trabalhar nas pastas que {agent} aguarda"
+    }
   }
 }

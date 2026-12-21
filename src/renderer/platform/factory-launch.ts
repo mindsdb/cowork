@@ -56,6 +56,10 @@ const NO_FACTORY_LAUNCH: FactoryLaunchBridge = {
   /* Nor an extra folder: the row adds each pick as the sidecar's Save
      decides, with no warning. */
   checkExtraFolders: async () => null,
+  /* readClaudeTrust stays absent here, so an older bridge this stub fills in
+     doesn't gain it: its presence says the shell records the Project's
+     Claude Code trust answers at a launch (recordsClaudeTrust), and a shell
+     without it never asks the trust question. */
 };
 
 /* The launcher as host.ts exposes it, from the preload's `factoryLaunch`

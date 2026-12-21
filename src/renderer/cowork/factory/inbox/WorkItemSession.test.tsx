@@ -14,8 +14,12 @@ vi.mock('../agent/AgentTerminal', () => ({
     <div data-testid="terminal" data-session={sessionId} data-focused={String(focused)} />,
 }));
 vi.mock('../agent/HostedAgentChat', () => ({
-  HostedAgentChat: ({ active, stepState, outlineRail, footer }: { active: boolean; stepState?: string | null; outlineRail?: boolean; footer?: ReactNode }) =>
-    <div data-testid="hosted-chat" data-active={String(active)} data-step-state={stepState ?? ''} data-rail={String(outlineRail)}>{footer}</div>,
+  HostedAgentChat: ({ active, stepState, outlineRail, terminalPrompt, trustWait, footer }: {
+    active: boolean; stepState?: string | null; outlineRail?: boolean; terminalPrompt?: ReactNode; footer?: ReactNode;
+    trustWait?: { projectId: string; folder: { target: string } } | null;
+  }) =>
+    <div data-testid="hosted-chat" data-active={String(active)} data-step-state={stepState ?? ''} data-rail={String(outlineRail)}
+      data-trust-wait={trustWait ? `${trustWait.projectId}:${trustWait.folder.target}` : 'null'}>{terminalPrompt}{footer}</div>,
 }));
 /* The composer records the props it got, so a test reads whether it takes sends. */
 vi.mock('../agent/HostedAgentComposer', () => ({ HostedAgentComposer: vi.fn(() => null) }));
@@ -30,6 +34,11 @@ vi.mock('../agent/useSessionEvents', () => ({
   useSessionEvents: () => ({ events: [], loaded: true, error: false, unavailable: false, syncedAt: null, retry: () => {} }),
 }));
 vi.mock('../agent/useHostedAgent', () => ({ useHostedAgent: vi.fn(), showSession: vi.fn(() => () => {}) }));
+/* Answer shows only where Cowork records Claude Code's trust: Cowork's
+   desktop app, off Windows. */
+vi.mock('../projects/useClaudeTrust', async actual => ({
+  ...await actual<typeof import('../projects/useClaudeTrust')>(), recordsClaudeTrust: () => true,
+}));
 
 import { HostedAgentComposer } from '../agent/HostedAgentComposer';
 import { showSession, useHostedAgent } from '../agent/useHostedAgent';
@@ -99,6 +108,25 @@ describe("a work item's session window", () => {
     /* The chat stays mounted, hidden, and reads nothing while it hides. */
     expect(screen.getByTestId('hosted-chat').closest('[hidden]')).not.toBeNull();
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-active', 'false');
+  });
+
+  it("names the folder a Claude Code agent waits to trust in its Chat, and offers Answer only while the Project's question answers one", () => {
+    const folder = {
+      kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
+    } as const;
+    const waiting = (answerable: boolean, answerable_any: boolean): InboxAgent => ({
+      ...build, state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust',
+      line_args: { ...build.line_args, trust_folder: { ...folder, answerable }, more_folders: 2, answerable_any },
+    });
+    const view = render(session({ agent: waiting(true, true), view: 'chat' }));
+    const chat = screen.getByTestId('hosted-chat');
+    expect(within(chat).getByText('Waiting to trust mindsdb/anton and 2 more folders')).toBeVisible();
+    expect(chat).toHaveAttribute('data-trust-wait', `${build.project_id}:res_anton`);
+    /* The question answers a later folder, though not the first. */
+    view.rerender(session({ agent: waiting(false, true), view: 'chat' }));
+    expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', `${build.project_id}:res_anton`);
+    view.rerender(session({ agent: waiting(false, false), view: 'chat' }));
+    expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', 'null');
   });
 
   it('shows the chat in the same box on the Chat view, and keeps the terminal mounted under it, hidden', () => {
