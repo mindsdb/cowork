@@ -228,7 +228,7 @@ import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/v
 import { useSharingOrgName } from './hooks/useOrgSharing';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
-import { widgetCardFor } from './lib/voice/widgetCards';
+import { floatWorkWidget } from './lib/voice/widgetCards';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
 import { createComputerTasks, itemLines } from './lib/voice/computerTasks';
@@ -5780,11 +5780,16 @@ function AppCore() {
   /* Work the voice call gave Anton finished: said on the call while it is up,
      or in a call back when the call hung up to wait for it. A call the person
      ended themselves stays ended. */
+  const floatWidget = (work) => floatWorkWidget(work, {
+    listed: tasksRef.current.find((t) => t.id === work.taskId),
+    read: fetchSession,
+    show: (card) => host.computerNav?.('widget_show', { card }),
+  });
   const reportCallWork = (work, { content = '', error = '' }) => {
     const title = tasksRef.current.find((t) => t.id === work.taskId)?.title;
-    // ENG-5836 Phase 7: a widget the work made floats on the desktop (main shows it only with v2 on).
-    const widgetCard = !error ? widgetCardFor(tasksRef.current.find((t) => t.id === work.taskId), work) : null;
-    if (widgetCard) void Promise.resolve(host.computerNav?.('widget_show', { card: widgetCard })).catch(() => {});
+    // ENG-5836 Phase 7: a widget the work made floats on the desktop (main shows it only with v2 on). A task
+    // the call made may not have its messages in the list yet when its turn ends: then its session is read.
+    if (!error) void floatWidget(work);
     const where = title ? ` in "${title}"` : '';
     const news = error === TURN_STOPPED
       ? `${agentLabel}'s work on "${work.request}"${where} was stopped before it finished.`
