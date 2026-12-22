@@ -58,7 +58,7 @@ function message(seq: number, text: string): CodingEvent {
 }
 function showEvents(events: CodingEvent[]) {
   vi.mocked(useCodingSession).mockReturnValue({
-    session, events, latestEvents: {}, diff: [], git: null, loading: false, error: '',
+    session, events, latestEvents: {}, diff: [], git: null, loading: false, error: '', reviewError: '',
     refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
   });
   return render(<Chat agent={agent} modelMeta={modelMeta} />).container;
