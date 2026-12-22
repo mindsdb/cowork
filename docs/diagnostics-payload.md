@@ -21,7 +21,7 @@ deliberate.
 
 Assembled by `src/renderer/cowork/lib/diagnostics.js`:
 
-- The version rows from `lib/versionRows.js` — App shell, the build ring when
+- The version rows from `lib/versionRows.ts` — App shell, the build ring when
   known, UI, Server, Agent. The same function feeds the Updates settings panel,
   so the two cannot report different versions.
 - `Reference:` — the turn's server-side correlation id.

@@ -2,7 +2,15 @@
 
 import i18n from '../../lib/i18n';
 
-const RUN_KINDS = {
+type RunKind = 'failed' | 'stopped' | 'succeeded';
+type Notice = {
+  kind: string;
+  subject?: string | null;
+  target?: { outcome?: string } | null;
+  fallback?: { summary?: unknown } | null;
+};
+
+const RUN_KINDS: Partial<Record<string, RunKind>> = {
   'scheduled_run.failed': 'failed',
   'scheduled_run.stopped': 'stopped',
   'scheduled_run.succeeded': 'succeeded',
@@ -10,13 +18,14 @@ const RUN_KINDS = {
 
 // The scheduled-run ending a notice reports ('failed', 'stopped' or
 // 'succeeded'), or null for any other kind.
-export function runKind(notice) {
+export function runKind(notice: Notice) {
   return RUN_KINDS[notice?.kind] || null;
 }
 
-export const msg = (key, vars) => i18n.t(`scheduleRunNotice.${key}`, { ns: 'projects', ...vars });
+export const msg = (key: string, vars?: Record<string, string | number>) =>
+  i18n.t(`scheduleRunNotice.${key}`, { ns: 'projects', ...vars });
 
-export function noticeText(notice) {
+export function noticeText(notice: Notice) {
   const kind = runKind(notice);
   if (kind) {
     const outcome = notice.target?.outcome;

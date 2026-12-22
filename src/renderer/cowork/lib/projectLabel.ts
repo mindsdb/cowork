@@ -1,3 +1,10 @@
+export type ProjectName = {
+  name?: string | null;
+  display_label?: string | null;
+  displayLabel?: string | null;
+  display_name?: string | null;
+};
+
 /**
  * The name a person reads for a project.
  *
@@ -19,7 +26,7 @@
  * selector all key on `name` and must keep doing so — two projects are allowed
  * to share a display label only because nothing resolves by it.
  */
-export function projectLabel(project) {
+export function projectLabel(project?: ProjectName | null) {
   if (!project) return null;
   return project.display_label || project.displayLabel || project.display_name || project.name || null;
 }
@@ -29,7 +36,7 @@ export function projectLabel(project) {
  * server's `display_label` (ENG-4943), which is not always the name they
  * gave it (an unrenamed built-in project reads "My workspace").
  */
-export function projectEditableName(project) {
+export function projectEditableName(project?: ProjectName | null) {
   if (!project) return null;
   return project.display_name || project.name || null;
 }
@@ -43,7 +50,7 @@ export function projectEditableName(project) {
  * from the folder on disk. Matching both can only ever return more, never
  * fewer, so no existing search result disappears (ENG-1676).
  */
-export function projectMatches(project, query) {
+export function projectMatches(project: ProjectName | null | undefined, query?: string | null) {
   const q = (query || '').trim().toLowerCase();
   if (!q) return true;
   return (projectLabel(project) || '').toLowerCase().includes(q)
@@ -57,7 +64,7 @@ export function projectMatches(project, query) {
  * dialog. Matching only the slug would offer to create a duplicate of a
  * project the user just typed the visible name of.
  */
-export function projectNamed(project, query) {
+export function projectNamed(project: ProjectName | null | undefined, query?: string | null) {
   const q = (query || '').trim().toLowerCase();
   if (!q) return false;
   return (projectLabel(project) || '').toLowerCase() === q
@@ -75,7 +82,7 @@ export function projectNamed(project, query) {
  * Falls back to the slug itself when the list has not loaded or no longer
  * contains that project, so a row never renders blank (ENG-1676).
  */
-export function projectLabelByName(projects, name) {
+export function projectLabelByName(projects: readonly ProjectName[] | null | undefined, name?: string | null) {
   if (!name) return null;
   const match = (projects || []).find((p) => p?.name === name);
   return projectLabel(match) || name;

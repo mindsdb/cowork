@@ -8,13 +8,21 @@
 // Returns the same array when there is nothing to do, so a caller can use the
 // identity to skip a state update.
 
+type Message = {
+  role: string;
+  id?: string | null;
+  _unsent?: boolean;
+  _replyToUserId?: string;
+  placeholder?: boolean;
+};
+
 // A send that never reached the server: a preflight with no provider appends
 // the typed message locally and stops. The id belongs to a different row, and
 // stamping it here would hand this one a delete affordance that cuts a real
 // turn server-side. usageNoticePlacement excludes these for the same reason.
-const isStampable = (m) => m?.role === 'user' && !m?._unsent;
+const isStampable = (m: Message) => m?.role === 'user' && !m?._unsent;
 
-export function stampUserMessageId(messages, userMessageId) {
+export function stampUserMessageId<T extends Message>(messages: T[], userMessageId?: string | null) {
   // Returned unchanged, not normalized to []: callers compare by identity to
   // decide whether to rebuild the task, and handing back a fresh array would
   // make every stream event look like a change.
@@ -36,9 +44,9 @@ export function stampUserMessageId(messages, userMessageId) {
 // A turn this window didn't send, such as a scheduled run opened before its
 // prompt was saved, has no row for its question. Puts the saved one in, above
 // the live rows, unless a row with its id is already there.
-const isLiveRow = (m) => m?.role === '_streaming' || (m?.role === 'activity' && m?.placeholder);
+const isLiveRow = (m: Message) => m?.role === '_streaming' || (m?.role === 'activity' && m?.placeholder);
 
-export function withTurnQuestion(messages, question) {
+export function withTurnQuestion<T extends Message>(messages: T[], question?: T | null) {
   if (!Array.isArray(messages) || !question?.id) return messages;
   if (messages.some((m) => m?.id === question.id)) return messages;
   // Completion may have replaced the live row while the prompt was loading.

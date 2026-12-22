@@ -143,7 +143,7 @@ export default function UpdatesSection({
             const baked = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '';
             const shellVer = versionInfo.app || baked;
             // Derived the same way versionRows does it, and for the same
-            // reason — see lib/versionRows.js.
+            // reason — see lib/versionRows.ts.
             const uiVer = baked || versionInfo.ui || '';
             // Unified "content" headline = release week of the newest of the
             // hot-updated components (UI + server + agent). App shell is

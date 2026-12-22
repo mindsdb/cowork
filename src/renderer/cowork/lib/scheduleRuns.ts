@@ -18,23 +18,30 @@
 // The server cuts a run's conversation title to the width of its column.
 const RUN_TITLE_MAX_LENGTH = 255;
 
-const time = (raw) => {
+type Timestamp = string | number | null;
+type Row = { projectId?: string | null; title?: string | null; createdAt?: Timestamp };
+type Task = Row & { id?: string | number; scheduledId?: string | null };
+type Schedule = Row & {
+  id: string;
+  lastResultConversationId?: string | null;
+  lastRun?: { conversationId?: string | null } | null;
+};
+
+const time = (raw?: Timestamp) => {
   if (!raw) return null;
   const t = typeof raw === 'number' ? raw : Date.parse(raw);
   return Number.isFinite(t) ? t : null;
 };
 
-const titleKey = (projectId, title) => `${projectId}\u0000${title}`;
+const titleKey = (projectId: string, title: string) => `${projectId}\u0000${title}`;
 
 /**
  * Builds a resolver from the schedules list.
- * @param {Array<object>} schedules
- * @returns {(task: object) => string | null} the schedule id the task is a run of
  */
-export function scheduleRunResolver(schedules) {
-  const byConversation = new Map();
+export function scheduleRunResolver(schedules?: readonly Schedule[] | null) {
+  const byConversation = new Map<string, string>();
   // titleKey → schedule, or null when two schedules share the key.
-  const byTitle = new Map();
+  const byTitle = new Map<string, Schedule | null>();
   for (const s of schedules || []) {
     if (!s?.id) continue;
     for (const conv of [s.lastResultConversationId, s.lastRun?.conversationId]) {
@@ -46,7 +53,7 @@ export function scheduleRunResolver(schedules) {
     }
   }
 
-  return (task) => {
+  return (task?: Task | null) => {
     if (!task) return null;
     if (task.scheduledId) return task.scheduledId;
     const exact = task.id != null ? byConversation.get(String(task.id)) : undefined;
