@@ -370,6 +370,16 @@ describe('maybeUpdateServer (orchestration)', () => {
     );
   });
 
+  it('leaves the Git install running if a new task needs confirmation', async () => {
+    gitInstallBehindRemote();
+    vi.mocked(isServerRunning).mockReturnValueOnce(true);
+    const confirmation = { confirm: true as const, runningTasks: 1 };
+
+    expect(await maybeUpdateServer(async () => confirmation)).toEqual({ updated: false, confirmation });
+    expect(stopServer).not.toHaveBeenCalled();
+    expect(lockedServerInstallArgs).not.toHaveBeenCalled();
+  });
+
   it('stops a build that fails the auth probe before it puts the database back and reinstalls', async () => {
     gitInstallBehindRemote();
     vi.mocked(startServer).mockResolvedValue({ ok: true, port: 26866 } as never);
@@ -816,6 +826,17 @@ describe('stream repair — prod install stranded on a pre-release', () => {
   function installCalls(execCalls: string[][]): string[][] {
     return execCalls.filter((c) => c[1] === 'tool' && c[2] === 'install');
   }
+
+  it('keeps the PyPI server running when the final task count is unavailable', async () => {
+    installOnPypiChannel('0.1.9.1');
+    const calls = mockUv('0.1.9.1');
+    vi.mocked(isServerRunning).mockReturnValueOnce(true);
+    const confirmation = { confirm: true as const, runningTasks: null };
+
+    expect(await maybeUpdateServer(async () => confirmation)).toEqual({ updated: false, confirmation });
+    expect(stopServer).not.toHaveBeenCalled();
+    expect(installCalls(calls)).toEqual([]);
+  });
 
   it('repairs a prod install holding a pre-release down to the latest stable', async () => {
     installOnPypiChannel(RC);
