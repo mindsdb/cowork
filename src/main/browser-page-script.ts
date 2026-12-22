@@ -442,13 +442,13 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const hiddenPart = (el: Element): boolean =>
     el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true' || win.getComputedStyle(el).display === 'none';
 
-  /* A label's own words (not its control's), a picture by its alt, without
-     style sheets or parts hidden inside it. The label itself is read even when
-     hidden, as an aria-labelledby target often is. */
-  const labelText = (label: Element, control: Element | null): string => {
+  /* A label's words, not its control's, with pictures by alt and no style sheets or hidden
+     parts; the label itself is read even hidden, as aria-labelledby targets often are. */
+  const LABEL_TEXT_CHARS = 500;
+  const labelText = (label: Element, control: Element): string => {
     let text = '';
     const walk = (node: Node, top: boolean) => {
-      if (node === control) return;
+      if (node === control || text.length > LABEL_TEXT_CHARS) return;
       if (node.nodeType === 3) {
         text += node.textContent || '';
         return;
@@ -470,7 +470,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     if (labelledBy) {
       const text = clean(labelledBy.split(/\s+/).map((id) => {
         const target = doc.getElementById(id);
-        return target ? labelText(target, null) : '';
+        return target ? labelText(target, el) : '';
       }).join(' '), 120);
       if (text) return text;
     }
