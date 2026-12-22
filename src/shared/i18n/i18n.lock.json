@@ -67965,6 +67965,40 @@
       "text": "051836569928"
     }
   },
+  "code:approval.grant.command": {
+    "de": {
+      "from": "7388a965b114",
+      "text": "264fd939c8f6"
+    },
+    "es": {
+      "from": "7388a965b114",
+      "text": "853b02dc5c40"
+    },
+    "fr": {
+      "from": "7388a965b114",
+      "text": "4162653815a5"
+    },
+    "it": {
+      "from": "7388a965b114",
+      "text": "a163fe1db04f"
+    },
+    "ja": {
+      "from": "7388a965b114",
+      "text": "931de051cc7f"
+    },
+    "ko": {
+      "from": "7388a965b114",
+      "text": "ab92df7aeb4b"
+    },
+    "pt-BR": {
+      "from": "7388a965b114",
+      "text": "dcc31c5d6a7c"
+    },
+    "zh-CN": {
+      "from": "7388a965b114",
+      "text": "3cc85da9a4e8"
+    }
+  },
   "code:approval.grant.files": {
     "de": {
       "from": "08d8082b3868",

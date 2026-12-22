@@ -1681,6 +1681,7 @@
         "delete": "Delete"
       },
       "writeRoot": "Codex also asks to write anywhere in this folder for the rest of the task:",
+      "command": "This command requests the following access:",
       "paths": "Allow gives the agent this access for this turn:",
       "access": {
         "read": "Read",
