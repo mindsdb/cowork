@@ -75,25 +75,31 @@ export interface ClaudeAgentRead {
 
 export type StopKeyReceipt = TerminalWriteReceipt;
 
-/* What the prompt reader knows beyond the keys, from the stop command, as for a tray send. */
-export type StopPromptContext = Pick<SendContext, 'askedSincePrompt' | 'recentPrompts'>;
+/* What the prompt reader knows beyond the keys, from the stop command, as for
+   a tray send. Resume also sets `screenOverKeys`, as the queue's Send now
+   does: the user asked for the typing, so an empty box on screen answers for
+   an old key, such as Cowork's own stop key (redirects.ts). */
+export type StopPromptContext = Pick<SendContext, 'askedSincePrompt' | 'recentPrompts' | 'screenOverKeys'>;
 
 /*
  * What a stop's prompt typing left in the agent's box (typeStopPrompt):
  * - `entered`: every word went in, then Enter, at `writtenAt`, or null when
  *   Enter's receipt never came;
  * - `not_typed`: none of the text sits in the box, and `draft` says the
- *   user's own input there refused the typing or stopped it;
+ *   user's own input there refused the typing or stopped it. `unclear` marks
+ *   a refusal where the box showed empty and the key log couldn't tell what
+ *   the prompt holds, as with a dialog, a command line or a recent key;
  * - `typed_not_sent`: some of the text may sit in the box with no Enter, and
  *   pressing it back out left the box holding something.
  */
 export type StopPromptResult =
   | { readonly kind: 'entered'; readonly writtenAt: string | null }
-  | { readonly kind: 'not_typed'; readonly draft: boolean }
+  | { readonly kind: 'not_typed'; readonly draft: boolean; readonly unclear?: true }
   | { readonly kind: 'typed_not_sent' };
 
 export const STOP_PROMPT_NOT_TYPED: StopPromptResult = { kind: 'not_typed', draft: false };
 const STOP_PROMPT_DRAFT: StopPromptResult = { kind: 'not_typed', draft: true };
+const STOP_PROMPT_UNCLEAR: StopPromptResult = { kind: 'not_typed', draft: true, unclear: true };
 
 export interface StopTerminal {
   harness: 'claude_code' | 'codex_tab';
@@ -284,7 +290,7 @@ export async function typeStopPrompt(
     /* Logged at the default level, so a stop prompt the key log keeps
        holding names its cause. */
     if (input.kind === 'not_clear') diagnostic(LOGGER, 'WARNING', `factory_stop_prompt_input_not_clear_${input.cause}`);
-    return STOP_PROMPT_DRAFT;
+    return input.kind === 'not_clear' ? STOP_PROMPT_UNCLEAR : STOP_PROMPT_DRAFT;
   }
   const holdEnterUntil = clock.now() + PROMPT_ENTER_HOLD_MS;
   /* The box or composer read empty before the typing. */

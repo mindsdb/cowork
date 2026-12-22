@@ -193493,6 +193493,74 @@
       "text": "418eb5c49dd0"
     }
   },
+  "factoryAgents:resumeNote.held.terminal_busy": {
+    "de": {
+      "from": "4ccacca47b6c",
+      "text": "12af9a316a28"
+    },
+    "es": {
+      "from": "4ccacca47b6c",
+      "text": "7cc0603d4e50"
+    },
+    "fr": {
+      "from": "4ccacca47b6c",
+      "text": "6922a5ad1e2e"
+    },
+    "it": {
+      "from": "4ccacca47b6c",
+      "text": "11a70ee7e0d3"
+    },
+    "ja": {
+      "from": "4ccacca47b6c",
+      "text": "0010ef0126a9"
+    },
+    "ko": {
+      "from": "4ccacca47b6c",
+      "text": "6a888f745fd3"
+    },
+    "pt-BR": {
+      "from": "4ccacca47b6c",
+      "text": "6045b288665a"
+    },
+    "zh-CN": {
+      "from": "4ccacca47b6c",
+      "text": "737c2dac7905"
+    }
+  },
+  "factoryAgents:resumeNote.held.unsent_text": {
+    "de": {
+      "from": "f3ec308c6a79",
+      "text": "219ba9593d31"
+    },
+    "es": {
+      "from": "f3ec308c6a79",
+      "text": "5b0676ae119b"
+    },
+    "fr": {
+      "from": "f3ec308c6a79",
+      "text": "a8c8ec39172e"
+    },
+    "it": {
+      "from": "f3ec308c6a79",
+      "text": "8fa046d6a8ca"
+    },
+    "ja": {
+      "from": "f3ec308c6a79",
+      "text": "3b000f44b136"
+    },
+    "ko": {
+      "from": "f3ec308c6a79",
+      "text": "948c2c430fa1"
+    },
+    "pt-BR": {
+      "from": "f3ec308c6a79",
+      "text": "9f72fb1cc34d"
+    },
+    "zh-CN": {
+      "from": "f3ec308c6a79",
+      "text": "9661a869e7a4"
+    }
+  },
   "factoryAgents:resumeNote.interrupted": {
     "de": {
       "from": "326429582eab",

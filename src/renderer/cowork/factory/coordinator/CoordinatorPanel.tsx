@@ -343,6 +343,11 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
           return Promise.reject(new Error());
         }
         if (resumed === 'failed') throw new Error();
+        if (resumed !== 'sent') {
+          setFootLine({ kind: 'held', hold: resumed });
+          view.reload();
+          return Promise.reject(new Error());
+        }
         setFootLine({ kind: 'typed', state: 'typed' });
         view.reload();
         return;

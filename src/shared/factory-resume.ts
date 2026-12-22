@@ -69,9 +69,19 @@ export function isCoordinatorReplacement(value: unknown): value is CoordinatorRe
     && typeof value.start_line === 'string' && value.start_line.trim().length > 0;
 }
 export interface ResumeEdit { readonly session_id: string; readonly markdown: string }
-export type ContinueResult = { readonly ok: true } |
+/* Why Resume typed nothing into the agent's Terminal: `unsent_text` when its
+   box holds text nobody sent, and `terminal_busy` when it can't take input
+   for another reason, such as an open dialog or a key pressed meanwhile. */
+export const RESUME_HOLDS = ['unsent_text', 'terminal_busy'] as const;
+export type ResumeHold = (typeof RESUME_HOLDS)[number];
+export interface HeldResume { readonly ok: false; readonly reason: ResumeHold; readonly session_id: string }
+export type ContinueResult = { readonly ok: true } | HeldResume |
   { readonly ok: false; readonly reason: 'launch_refused'; readonly refusal: LaunchRefusal } |
   { readonly ok: false; readonly reason: 'stale' | 'unavailable' | 'not_main_frame' | 'open_terminal' | 'open_agent'; readonly session_id?: string };
+
+export function isHeldResume(result: ContinueResult | null | undefined): result is HeldResume {
+  return !!result && !result.ok && isOneOf(RESUME_HOLDS, result.reason);
+}
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);

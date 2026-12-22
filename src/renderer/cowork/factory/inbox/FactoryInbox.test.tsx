@@ -3154,6 +3154,20 @@ describe("the coordinators' requests", () => {
     await waitFor(() => expect(restart).toHaveBeenCalledExactlyOnceWith('coord-1', 'reviewed', []));
   });
 
+  it("says why a row's Restart typed nothing into the coordinator's Terminal", async () => {
+    state = snapshot({ sessions: [coordinator('coord-1', 'p1', { state: 'stopped' })], open_asks: [
+      ask('restart', { kind: 'coordinator_restart', session_id: 'coord-1', opened_seq: 40 })] });
+    answering({ '/factory/coordinator?project_id=p1': () => json(restartRead(NOTE)) });
+    vi.spyOn(factoryLaunch, 'previewStoppedAgent').mockImplementation(async () => stoppedAgent(NOTE) as never);
+    vi.spyOn(factoryLaunch, 'continueStoppedAgent').mockResolvedValue({ ok: false, reason: 'unsent_text', session_id: 'coord-1' });
+    render(<Window />);
+    await openStream();
+    const row = within(await findRequestRow(/^Restart the coordinator from its note\?/));
+    await row.findByText(/^Written by /);
+    await userEvent.click(row.getByRole('button', { name: 'Restart' }));
+    expect(await row.findByRole('alert')).toHaveTextContent('Its Terminal holds text that wasn’t sent.');
+  });
+
   it('says that an action of the row failed, without a card to check', async () => {
     lifecycle.mockResolvedValue(false);
     state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [

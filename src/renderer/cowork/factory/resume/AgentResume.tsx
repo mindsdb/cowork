@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { ResumeEdit, ResumePreview } from '../../../../shared/factory-resume';
+import { isHeldResume, type ResumeEdit, type ResumePreview } from '../../../../shared/factory-resume';
 import { factoryLaunch } from '../../../platform/host';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
-import { ResumeNotePopover, type Notice } from './ResumeNotePopover';
+import { ResumeNotePopover, type Held, type Notice } from './ResumeNotePopover';
 
 interface Options {
   origin: 'agents' | 'page' | 'restore' | 'send';
@@ -21,6 +21,7 @@ interface View {
   preview: ResumePreview | null;
   busy: boolean;
   notice?: Notice;
+  held?: Held;
 }
 type Begin = (sessionId: string, options: Options, signal: AbortSignal) => Promise<boolean>;
 interface Controller {
@@ -50,9 +51,9 @@ function useResumeController(scope?: string | null): Controller {
     request.finish(ok);
   }
 
-  function failure(request: Request, notice: Notice) {
+  function failure(request: Request, why: Pick<View, 'notice' | 'held'>) {
     if (active.current !== request) return;
-    setView({ request, preview: null, busy: false, notice });
+    setView({ request, preview: null, busy: false, ...why });
     request.finish(false);
   }
 
@@ -76,16 +77,21 @@ function useResumeController(scope?: string | null): Controller {
       } else if (answer?.reason === 'open_agent') {
         close(request, false);
         openFactoryAgentPage(answer.session_id ?? request.sessionId);
-      } else if (answer?.reason === 'stale') {
-        const fresh = await factoryLaunch.previewStoppedAgent?.(request.sessionId);
+      } else if (isHeldResume(answer) || answer?.reason === 'stale') {
+        /* A held Resume may have saved the note's edits, or resumed the
+           coordinator, before it stopped, so the next click needs a fresh read too. */
+        const why = isHeldResume(answer)
+          ? { held: { reason: answer.reason, target: preview.coordinator?.session_id === answer.session_id ? preview.coordinator : preview.agent } }
+          : { notice: 'stale' as const };
+        const fresh = await factoryLaunch.previewStoppedAgent?.(request.sessionId).catch(() => null);
         if (active.current !== request) return;
-        if (fresh && allowed(request, fresh)) setView({ request, preview: fresh, busy: false, notice: 'stale' });
-        else failure(request, 'stale');
+        if (fresh && allowed(request, fresh)) setView({ request, preview: fresh, busy: false, ...why });
+        else failure(request, why);
       } else {
-        failure(request, 'unavailable');
+        failure(request, { notice: 'unavailable' });
       }
     } catch {
-      failure(request, 'unavailable');
+      failure(request, { notice: 'unavailable' });
     } finally {
       if (active.current === request) sending.current = false;
     }
@@ -95,8 +101,8 @@ function useResumeController(scope?: string | null): Controller {
     try {
       const preview = await factoryLaunch.previewStoppedAgent?.(request.sessionId);
       if (active.current !== request) return;
-      if (!preview) return failure(request, 'unavailable');
-      if (!allowed(request, preview)) return failure(request, request.origin === 'send' && preview.agent.replacement ? 'wrongWriter' : 'stale');
+      if (!preview) return failure(request, { notice: 'unavailable' });
+      if (!allowed(request, preview)) return failure(request, { notice: request.origin === 'send' && preview.agent.replacement ? 'wrongWriter' : 'stale' });
       // A fresh process starts with the reviewed note as its start line.
       // Ordinary Send/Continue already covers the resume in its original conversation.
       const freshStart = preview.agent.replacement || preview.coordinator?.state === 'done' || preview.coordinator?.replacement;
@@ -108,7 +114,7 @@ function useResumeController(scope?: string | null): Controller {
       if (requiresReview) setView({ request, preview, busy: false, ...(recipientsChanged && { notice: 'stale' as const }) });
       else await confirm(request, preview, [], false);
     } catch {
-      failure(request, 'unavailable');
+      failure(request, { notice: 'unavailable' });
     }
   }
 
@@ -129,7 +135,8 @@ function useResumeController(scope?: string | null): Controller {
     if (request) close(request, false);
   }, [scope]);
   const popover = view && <ResumeNotePopover key={view.request.sessionId + '/' + (view.preview?.revision ?? '')}
-    anchor={view.request.anchor ?? null} agentName={view.request.agentName} preview={view.preview} notice={view.notice} busy={view.busy}
+    anchor={view.request.anchor ?? null} agentName={view.request.agentName} preview={view.preview} notice={view.notice} held={view.held} busy={view.busy}
+    onOpenTerminal={sessionId => { close(view.request, false); openFactoryAgentTerminal(sessionId); }}
     onClose={() => close(view.request, false)} onConfirm={edits => { if (view.preview) void confirm(view.request, view.preview, edits, true); }} />;
   const dismiss = () => {
     const request = active.current;

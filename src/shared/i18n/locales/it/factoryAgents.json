@@ -271,6 +271,10 @@
     "stale": "La nota o l’agente è cambiato. Controlla l’ultima versione prima di continuare.",
     "unavailable": "Impossibile riprendere questo agente.",
     "wrongWriter": "L’agente che ha scritto questa pagina non può più ricevere queste note.",
+    "held": {
+      "unsent_text": "Non è stato inviato nulla a {agent}. Il suo terminale contiene testo non inviato. Invialo o eliminalo lì, poi riprova.",
+      "terminal_busy": "Non è stato inviato nulla a {agent}. Il suo terminale non può ricevere testo in questo momento. Controlla cosa mostra, poi riprova."
+    },
     "replacement": "La trascrizione non è più disponibile. Avvia un nuovo agente per questo passaggio dello stesso elemento di lavoro.",
     "endedTranscriptGone": "La trascrizione di {agent} non è più disponibile, quindi {agent} non può essere riaperto.",
     "loading": "Lettura della nota di ripresa…"

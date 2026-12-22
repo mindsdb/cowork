@@ -28,6 +28,7 @@ const wrapUp = { ...cmd, how: 'wrap_up' };
 const TYPED_AT = '2026-12-05T00:00:12.345Z';
 const ENTERED: StopPromptResult = { kind: 'entered', writtenAt: TYPED_AT };
 const DRAFT: StopPromptResult = { kind: 'not_typed', draft: true };
+const UNCLEAR: StopPromptResult = { kind: 'not_typed', draft: true, unclear: true };
 const TYPED_NOT_SENT: StopPromptResult = { kind: 'typed_not_sent' };
 
 function harness(commands = [cmd]) {
@@ -1081,7 +1082,7 @@ describe('typeStopPrompt', () => {
     ['a terminal that stopped running', { running: () => false }, STOP_PROMPT_NOT_TYPED],
     ['a screen it cannot read', { screen: async () => ({ kind: 'unread', reason: 'timeout' }) as const }, STOP_PROMPT_NOT_TYPED],
     ['a prompt the user typed into', { promptInput: () => ({ kind: 'draft' as const }) }, DRAFT],
-    ['a prompt that is not clear', { promptInput: () => ({ kind: 'not_clear' as const, cause: 'recalled' as const }) }, DRAFT],
+    ['a prompt that is not clear', { promptInput: () => ({ kind: 'not_clear' as const, cause: 'recalled' as const }) }, UNCLEAR],
   ] as const)('types nothing for %s', async (_name, change, expected) => {
     const t = promptTerminal();
     await expect(typeStopPrompt({ ...t.terminal, ...change }, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(expected);
@@ -1097,7 +1098,7 @@ describe('typeStopPrompt', () => {
     try {
       const held = promptTerminal();
       const terminal = { ...held.terminal, promptInput: () => ({ kind: 'not_clear' as const, cause: 'recalled' as const }) };
-      await expect(typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, held.clock, NO_PROMPT)).resolves.toEqual(DRAFT);
+      await expect(typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, held.clock, NO_PROMPT)).resolves.toEqual(UNCLEAR);
       expect(events()).toEqual([expect.objectContaining({
         logger: 'main.factory.agent-stop', log_level: 'WARNING', event: 'factory_stop_prompt_input_not_clear_recalled',
       })]);
@@ -1232,9 +1233,9 @@ describe('typeStopPrompt', () => {
      with no turn running, once it came KEY_ECHO_MS before the typing's
      input mark, which comes before the screen read. */
   it.each<[string, string, number, number, StopPromptResult | 'entered']>([
-    ['a turn runs', 'running-empty', 6_000, 0, DRAFT],
+    ['a turn runs', 'running-empty', 6_000, 0, UNCLEAR],
     ['the writer is idle', 'idle-empty', 6_000, 0, 'entered'],
-    ['the writer is idle, but the Down came 4.5 s before the mark and the read took 1 s', 'idle-empty', 4_500, 1_000, DRAFT],
+    ['the writer is idle, but the Down came 4.5 s before the mark and the read took 1 s', 'idle-empty', 4_500, 1_000, UNCLEAR],
   ])('reads an old Down by the screen when %s', async (_name, label, keyAge, readMs, expected) => {
     /* The recorded screens replay through xterm.js, whose write callback
        needs real timers. */
