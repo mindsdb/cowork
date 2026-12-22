@@ -90,7 +90,7 @@ function ClosedTabToasts({ shown }: { shown: boolean }) {
   useNativeOverlay(shown && toasts.length > 0);
   return <Toast.Viewport className="factory-tabs__notifications">
     {toasts.map(toast => <Toast.Root key={toast.id} toast={toast} className="factory-tabs__notice">
-      <Toast.Title>{toast.title}</Toast.Title>
+      <Toast.Title className="factory-tabs__notice-title">{toast.title}</Toast.Title>
       <Toast.Action className="factory-tabs__undo" />
       <Toast.Close className="sr-only focus:not-sr-only" aria-label={t('ui.toast.dismiss')}>×</Toast.Close>
     </Toast.Root>)}
@@ -389,7 +389,7 @@ export function FactoryWorkspace({ tabs, getTabEntry, renderRoute, describeRoute
         </div>
       </div>
       {menu && menu.tab === activeKey && <Menu open anchor={menu.anchor} align="start" width={270}
-        ariaLabel={t('workspace.backTo')} items={menuItems(menu.tab)}
+        popupClassName="factory-tabs__menu" ariaLabel={t('workspace.backTo')} items={menuItems(menu.tab)}
         onClose={() => { setMenu(null); if (hold.current) hold.current.opened = false; }} />}
       {inboxMenu && route.kind === 'inbox' && onStartWork && <Menu open anchor={inboxMenu} align="start" ariaLabel={t('workspace.inboxOptions')}
         items={inboxMenuItems(onStartWork)} onClose={() => setInboxMenu(null)} />}

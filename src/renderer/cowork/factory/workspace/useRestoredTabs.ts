@@ -138,7 +138,7 @@ export function useRestoredTabs(scope: string, tabs: WorkspaceTabs, inbox: Facto
     const title = !restoredTerminals ? t('workspace.restored', { count })
       : count ? t('workspace.restoredWithTerminals', { count, terminals: restoredTerminals })
       : t('workspace.restoredTerminals', { count: restoredTerminals });
-    toast.add({ title });
+    toast.add({ title, type: 'factory-workspace-restored' });
   }, [keys, scope, active, snapshot, owners, stale, failed, layout, closeMissing, dropMissing, reports, terminals, terminalWaitOver, t, toast]);
 
   return { reports, report, title: (route: WorkspaceRoute) => reports.get(routeKey(route))?.title,

@@ -217,6 +217,7 @@ export function Menu({
   // Min width of the popup (px). Items can still push it wider. 'anchor'
   // makes the popup exactly as wide as its trigger, and long labels truncate.
   width = 200,
+  popupClassName,
   // z-index of the positioner. Default sits above default-layer modals
   // (Modal.jsx `default` layer is 80) so a kebab inside a modal stacks
   // over the modal chrome. Bump for menus inside system-layer modals.
@@ -322,7 +323,7 @@ export function Menu({
             style={{ zIndex }}
           >
             <BaseMenu.Popup
-              className={MENU_POPUP_CLASSES}
+              className={cn(MENU_POPUP_CLASSES, popupClassName)}
               finalFocus={finalFocus}
               aria-label={ariaLabel}
               style={width === 'anchor'

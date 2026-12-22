@@ -489,7 +489,10 @@ test('Factory work-item tabs cycle from the running agent terminal and reopen wi
   await expect(bar).toContainText('Build');
   await strip.getByRole('button', { name: 'Close Fix the flaky login test' }).click();
   await expect(login).toHaveCount(0);
-  await expect(page.getByText('Build keeps running.', { exact: true })).toBeVisible();
+  const notice = page.getByText('Build keeps running.', { exact: true });
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveCSS('font-size', '13px');
+  await expect(notice).toHaveCSS('font-weight', '400');
   await page.keyboard.press('Meta+Shift+t');
   await expect(login).toHaveAttribute('aria-selected', 'true');
   await expect(bar).toContainText('Build');
@@ -506,8 +509,18 @@ test('the overflow menu lists the hidden work items and selecting one focuses it
   await page.goto('/visual-fixtures/factory-work-items.html?scene=wi-working&board=R14-Tabs-Overflow');
   const hidden = page.getByRole('menuitem', { name: /Add a --version flag to the CLI/ });
   await expect(hidden).toBeVisible();
+  await expect(hidden).toHaveCSS('padding-top', '7px');
+  await expect(page.getByRole('button', { name: /^\d+ more$/ })).toHaveCSS('font-size', '12px');
   await hidden.click();
   const strip = page.locator('.factory-tabs');
   await expect(strip.getByRole('tab', { name: 'Add a --version flag to the CLI' })).toHaveAttribute('aria-selected', 'true');
   expect(await strip.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
+
+test('restoring three work items and two terminals shows their counts in the restore notice', async ({ page }) => {
+  await page.goto('/visual-fixtures/factory-work-items.html?scene=wi-working&board=R14-Relaunch');
+  const notice = page.getByRole('heading', { name: 'Your 3 tabs and 2 terminals are back.' });
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveCSS('line-height', '19.5px');
+  await expect(page.locator('.factory-tabs').getByRole('tab')).toHaveCount(4);
 });

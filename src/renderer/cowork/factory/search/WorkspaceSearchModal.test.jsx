@@ -211,6 +211,18 @@ it.each([false, true])('returns focus on cancel and focuses the view of the sele
   expect(screen.getAllByText(page.id)).toHaveLength(1);
 });
 
+it('moves keyboard focus onto an owned ended agent opened from search', async () => {
+  authFetch.mockResolvedValue(json([{ ...agent, group: 'ended', state: 'done' }]));
+  render(<SearchWorkspace />);
+  const user = userEvent.setup();
+  fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+  query('start');
+  await screen.findByRole('option');
+  await user.keyboard('{Enter}');
+  const agentView = screen.getByText(agent.id).closest('[data-factory-key-view]');
+  await waitFor(() => expect(agentView).toHaveFocus());
+});
+
 it('shows the query in the store it is given in Factory, looks it up, and writes each edit back to the store', async () => {
   authFetch.mockResolvedValue(json([page]));
   const searchStore = createFactorySearchStore();

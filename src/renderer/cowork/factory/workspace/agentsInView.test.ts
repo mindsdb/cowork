@@ -32,6 +32,13 @@ describe('agentsInView', () => {
   it("reports only the active agent or coordinator while another tab has an agent open", () => {
     expect(agentsInView(withBackgroundTab(item, build), true, sessions)).toEqual(['build-1']);
     expect(agentsInView(withBackgroundTab(review, coordinator), true, sessions)).toEqual(['coord-1']);
+    const tabs = [
+      { key: 'home', history: [{ kind: 'inbox' as const }], index: 0 },
+      { key: 'workItem:1', history: [{ ...build, workItemId: '1' }], index: 0 },
+      { key: 'workItem:2', history: [{ ...review, workItemId: '2' }], index: 0 },
+    ];
+    expect(agentsInView(restoredLayout({ tabs, activeTab: 'workItem:1' }), true, sessions)).toEqual(['build-1']);
+    expect(agentsInView(restoredLayout({ tabs, activeTab: 'workItem:2' }), true, sessions)).toEqual(['review-1']);
   });
 
   it('names nothing while Factory is off screen', () => {

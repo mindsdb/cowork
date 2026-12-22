@@ -56,7 +56,7 @@ it('closes a confirmed missing owner even when its restored tab shows a finding 
   expect(result.current.tabs.layout.tabs.map(tab => tab.key)).toEqual(['home', 'workItem:13']);
   expect(result.current.tabs.layout.activeTab).toBe('workItem:13');
   expect(result.current.tabs.layout.closed).toHaveLength(0);
-  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ title: 'workspace.restored:1' });
+  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ type: 'factory-workspace-restored', title: 'workspace.restored:1' });
 });
 
 it.each([true, false])('checks an absent owner against a full read, dropped owner exists = %s', exists => {
@@ -66,7 +66,7 @@ it.each([true, false])('checks an absent owner against a full read, dropped owne
   expect(toasts.add).not.toHaveBeenCalled();
   hook.rerender({ ...hook.props, ids: exists ? ['12'] : [], leftOut: [] });
   expect(hook.result.current.tabs.layout.tabs.some(tab => tab.key === itemKey)).toBe(exists);
-  if (exists) expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ title: 'workspace.restored:1' });
+  if (exists) expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ type: 'factory-workspace-restored', title: 'workspace.restored:1' });
   else expect(toasts.add).not.toHaveBeenCalled();
   expect(hook.release).toHaveBeenCalledOnce();
 });
@@ -77,7 +77,7 @@ it('keeps a restored work item through a stale read and counts it once the read 
   expect(toasts.add).not.toHaveBeenCalled();
   hook.rerender({ ...hook.props, stale: false, ids: ['12'] });
   expect(hook.result.current.tabs.route).toBe(agent);
-  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ title: 'workspace.restored:1' });
+  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ type: 'factory-workspace-restored', title: 'workspace.restored:1' });
 });
 
 it('uses the surviving work item when its restored page reports a confirmed absence after a failed read', () => {
@@ -128,7 +128,7 @@ it('counts three work items and two terminals, including when the inactive tabs 
   expect(toasts.add).not.toHaveBeenCalled();
   terminals.count = 2;
   hook.rerender(hook.props);
-  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ title: 'workspace.restoredWithTerminals:3+2' });
+  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ type: 'factory-workspace-restored', title: 'workspace.restoredWithTerminals:3+2' });
 });
 
 it('toasts without the terminal count once the count has not answered in time', () => {
@@ -139,7 +139,7 @@ it('toasts without the terminal count once the count has not answered in time', 
     act(() => { vi.advanceTimersByTime(TERMINAL_COUNT_WAIT_MS - 1); });
     expect(toasts.add).not.toHaveBeenCalled();
     act(() => { vi.advanceTimersByTime(1); });
-    expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ title: 'workspace.restored:1' });
+    expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ type: 'factory-workspace-restored', title: 'workspace.restored:1' });
   } finally { vi.useRealTimers(); }
 });
 
@@ -148,8 +148,8 @@ it('holds the terminal-only toast until disk answers and counts the terminals on
   const hook = boot(initialWorkspace(), { keys: null });
   expect(toasts.add).not.toHaveBeenCalled();
   hook.rerender({ ...hook.props, keys: [] });
-  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ title: 'workspace.restoredTerminals:3' });
+  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ type: 'factory-workspace-restored', title: 'workspace.restoredTerminals:3' });
   act(() => hook.result.current.tabs.replaceLayout(open(initialWorkspace(), item)));
   hook.rerender({ ...hook.props, keys: [itemKey] });
-  expect(toasts.add).toHaveBeenLastCalledWith({ title: 'workspace.restored:1' });
+  expect(toasts.add).toHaveBeenLastCalledWith({ type: 'factory-workspace-restored', title: 'workspace.restored:1' });
 });

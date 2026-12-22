@@ -125,7 +125,7 @@ export function WorkItemTabStrip({ tabs, getTabEntry, describeRoute, title, clos
       <button type="button" ref={setMore} className="factory-tabs__more" aria-haspopup="menu" aria-expanded={menuOpen}
         style={drag ? { order: preview.length + 1 } : undefined}
         onClick={() => setMenuOpen(!menuOpen)}>{t('workspace.moreTabs', { count: overflow.length })}<ChevronDown size={13} /></button>
-      <Menu width={300} open={menuOpen} anchor={more} align="end" onClose={() => setMenuOpen(false)}
+      <Menu width={300} popupClassName="factory-tabs__menu" open={menuOpen} anchor={more} align="end" onClose={() => setMenuOpen(false)}
         items={overflow.map(tab => {
           const { name, glyph, dot } = itemInfo(tab);
           return { key: tab.key, label: name, icon: <Icon of={glyph} size={14} />, hint: dot, onClick: () => tabs.focus(tab.key) };
