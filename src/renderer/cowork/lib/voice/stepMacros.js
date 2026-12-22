@@ -568,6 +568,10 @@ export const STEP_MACROS = {
       // Accessibility, nor keys typed at it).
       if (p.option && els.some((e) => same(e.name, p.menu) && /popup/i.test(e.role || ''))) return [{ kind: 'element.select', target: { label: p.menu }, args: { option: p.option } }];
       if (p.option && els.some((e) => same(e.name, p.menu) && /combo/i.test(e.role || ''))) return [{ kind: 'element.set', target: { label: p.menu }, args: { text: p.option } }];
+      // A suggestion list open under a field (a To or guests field): the suggestion itself pressed, so the field takes
+      // what the list gives (the address), never the name typed over it.
+      const listed = p.option && els.filter((e) => /option/i.test(e.role || '') && phraseOf(e.name).startsWith(phraseOf(p.option)));
+      if (listed?.length === 1) return [press(listed[0].name, listed[0].role)];
       // A text field (a web page's date box): what it holds is replaced, never added to.
       if (p.option && els.some((e) => same(e.name, p.menu) && /text\s*field/i.test(e.role || ''))) return [{ kind: 'element.focus', target: { label: p.menu } }, selectAll(c.os), typeText(p.option)];
       return [{ kind: 'element.select', target: { label: p.menu || '' }, args: { option: p.option || String(p.nth || 1) } }];

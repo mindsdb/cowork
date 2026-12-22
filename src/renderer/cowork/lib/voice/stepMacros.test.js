@@ -457,6 +457,8 @@ describe('what a step records and reads back', () => {
     // A menu named by what it offers: the one pop-up holding that option. A date box: replaced, not added to.
     const cal = () => form([{ n: 11, role: 'popupbutton', name: 'View', value: 'Week', options: ['Day', 'Week', 'Month'] }, { n: 12, role: 'AXTextField', name: 'Date', value: 'December 22, 2026' }]);
     expect(await sent({ macro: 'pick_option', params: { option: 'Month', menu: 'Day/Week/Month' } }, cal())).toEqual([expect.objectContaining({ kind: 'element.select', label: 'View', args: { option: 'Month' } })]);
+    const to = form([{ n: 12, role: 'AXTextField', name: 'To', value: 'minura' }, { n: 13, role: 'option', name: 'Minura Testperson <minura@example.com>' }]);
+    expect(await sent({ macro: 'pick_option', params: { option: 'Minura Testperson', menu: 'To' } }, to)).toEqual([expect.objectContaining({ kind: 'element.press', label: 'Minura Testperson <minura@example.com>' })]);
     const bare = form([{ n: 11, role: 'popupbutton', name: 'View', value: 'Week' }]);
     expect(await sent({ macro: 'pick_option', params: { option: 'Month', menu: 'Day/Week/Month' } }, bare)).toEqual([expect.objectContaining({ kind: 'element.select', label: 'View', args: { option: 'Month' } })]);
     expect((await sent({ macro: 'pick_option', params: { option: 'December 24, 2026', menu: 'date' } }, cal())).map((x) => x.kind)).toEqual(['element.focus', 'key.press', 'key.type']);
