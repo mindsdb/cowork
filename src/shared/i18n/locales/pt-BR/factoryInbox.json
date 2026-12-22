@@ -69,7 +69,6 @@
     "list": "Em uma lista",
     "item": "Em um item de trabalho",
     "ask": "Em uma solicitação",
-    "panes": "Histórico, painéis e terminal",
     "destinations": "Caixa de entrada, agentes e biblioteca",
     "searchAll": "Pesquisar em tudo",
     "startWork": "Iniciar trabalho",
@@ -97,12 +96,16 @@
     "dismissAsk": "Fechar sem responder",
     "back": "Voltar",
     "forward": "Avançar",
-    "closePane": "Fechar a visualização dividida",
-    "otherPane": "Abrir um link no outro painel",
     "toggleTerminal": "Mostrar ou ocultar o terminal",
     "newTerminal": "Nova aba do terminal",
     "leaveTerminal": "Sair do terminal",
-    "click": "clique"
+    "click": "clique",
+    "tabs": "Abas",
+    "closeTab": "Fechar a aba",
+    "reopenTab": "Reabrir a última aba fechada",
+    "nextTab": "Próxima aba",
+    "previousTab": "Aba anterior",
+    "historyTerminal": "Histórico e Terminal"
   },
   "selection": {
     "cannotClose": "A ação Fechar não está disponível para {titles}.",
@@ -133,7 +136,7 @@
   },
   "inbox": "Caixa de entrada",
   "sidebar": {
-    "openInSplit": "Abrir na visualização dividida"
+    "openTab": "Aberto em uma aba"
   },
   "workItems": "Itens de trabalho",
   "groups": {

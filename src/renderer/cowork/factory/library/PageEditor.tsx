@@ -687,7 +687,7 @@ export function PageEditSession({
      view's one action, it sits in the editor's place, and Cmd-S reaches the
      page from it. Merge, which had focus, stays on the line above. It takes
      focus only from where focus was as Merge started, or from nowhere: a
-     user who moved focus while the versions loaded, to another pane or to
+     user who moved focus while the versions loaded, to another tab or to
      Versions, keeps it there, and the next key presses nothing in the clash
      view. The stopped line still announces itself as an alert, and it names
      the region focus enters. */

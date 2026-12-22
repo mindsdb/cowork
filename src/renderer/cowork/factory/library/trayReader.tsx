@@ -161,7 +161,7 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
   const canPlace = tray?.canPlaceThreads !== false && ready && version !== undefined;
   const attached = tray !== null && version !== undefined;
   const connected = tray?.connected ?? false;
-  /* A new choice in another pane, or leaving this page, cancels this
+  /* A new choice in another view, or leaving this page, cancels this
      reader's pending selection. */
   if (picking && (picking.thread.page_id !== pageId || !rows?.some(thread =>
     thread.thread_id === picking.thread.thread_id && thread.state === 'orphaned' && thread.revision === picking.thread.revision))) {

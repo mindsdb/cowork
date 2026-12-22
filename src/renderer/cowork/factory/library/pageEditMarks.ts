@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 /*
  * What a workspace view's page edit holds that isn't saved yet, which the
- * pane's breadcrumb shows as a dot after the view's name. The mark belongs to
+ * active tab's breadcrumb shows as a dot after the view's name. The mark belongs to
  * the view that holds the edit. `unsaved`: the draft holds a change no save
  * carried, a failed save's included. `saving`: a save of the text on screen
  * is on its way. An edit that holds nothing to save, or one outside the

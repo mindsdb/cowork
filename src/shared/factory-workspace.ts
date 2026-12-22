@@ -17,25 +17,33 @@ export interface WorkspaceLocation {
   tab?: WorkItemTab;
 }
 
+export const HOME_TAB = 'home';
+
+/** Lists and unowned pages share the first tab. Only a work item receives a tab of its own. */
+export function tabKeyForRoute(route: WorkspaceLocation): string {
+  const owner = route.kind === 'workItem' ? route.id
+    : route.kind === 'page' || route.kind === 'agent' ? route.workItemId : undefined;
+  return owner ? `workItem:${owner}` : HOME_TAB;
+}
+
 export type WorkspaceMode = 'cowork' | 'code' | 'factory';
 
-/** The steps a pane's history keeps, in the renderer and in the saved layout. */
+/** The steps a tab's history keeps, in the renderer and in the saved layout. */
 export const WORKSPACE_HISTORY_LIMIT = 50;
 
-/** Each pane's history of views and the step it shows, the split and the active pane. */
+/** The open tabs in strip order, with a history and current step for each. */
 export interface SavedWorkspace {
   mode?: WorkspaceMode;
-  panes: { history: WorkspaceLocation[]; index: number }[];
-  activePane: number;
-  splitFraction: number;
+  tabs: { key: string; history: WorkspaceLocation[]; index: number }[];
+  activeTab: string;
 }
 
 export interface FactoryWorkspaceBridge {
   read(): Promise<{ scope: string; layout: SavedWorkspace | null }>;
   save(scope: string, layout: SavedWorkspace): Promise<void>;
   captureClose(active: boolean): Promise<void>;
-  /** Desktop main's close chord, Cmd+W on macOS, which closes the second pane. */
-  onClosePane(callback: () => void): () => void;
+  /** Desktop main's close chord, Cmd+W on macOS, which closes the active work item tab. */
+  onCloseTab(callback: () => void): () => void;
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -96,18 +104,31 @@ function location(value: unknown): WorkspaceLocation {
   return route;
 }
 
-/** Pick the fields needed to reopen the views. Titles, content and transient load state are never stored.
- * A layout in any other shape, such as the tab lists an earlier build saved, is refused. */
+/** Store only what relaunch needs. Labels, transient events, mounted views and Undo stay in the renderer. */
 export function savedWorkspace(value: unknown): SavedWorkspace {
-  if (!record(value) || !Array.isArray(value.panes) || value.panes.length < 1 || value.panes.length > 2
-    || !indexOfArray(value.activePane, value.panes) || typeof value.splitFraction !== 'number'
-    || !Number.isFinite(value.splitFraction) || value.splitFraction < 0.2 || value.splitFraction > 0.8) return invalid();
-  const panes = value.panes.map((pane: unknown) => {
-    if (!record(pane) || !Array.isArray(pane.history) || pane.history.length > WORKSPACE_HISTORY_LIMIT
-      || !indexOfArray(pane.index, pane.history)) return invalid();
-    return { history: pane.history.map(location), index: pane.index };
+  if (!record(value) || !Array.isArray(value.tabs) || !text(value.activeTab)) return invalid();
+  const keys = new Set<string>();
+  const tabs = value.tabs.map((tab: unknown, index: number) => {
+    if (!record(tab) || !text(tab.key) || keys.has(tab.key)
+      || (index === 0 ? tab.key !== HOME_TAB : !tab.key.startsWith('workItem:') || tab.key === 'workItem:')
+      || !Array.isArray(tab.history) || tab.history.length > WORKSPACE_HISTORY_LIMIT
+      || !indexOfArray(tab.index, tab.history)) return invalid();
+    keys.add(tab.key);
+    const history = tab.history.map(location);
+    if (history.some(route => tabKeyForRoute(route) !== tab.key)) return invalid();
+    return { key: tab.key, history, index: tab.index };
   });
+  if (!keys.has(value.activeTab)) return invalid();
   const mode = value.mode;
   if (mode !== undefined && mode !== 'cowork' && mode !== 'code' && mode !== 'factory') return invalid();
-  return { ...(mode === undefined ? {} : { mode }), panes, activePane: value.activePane, splitFraction: value.splitFraction };
+  return { ...(mode === undefined ? {} : { mode }), tabs, activeTab: value.activeTab };
+}
+
+/** Keep live route objects (and their pending notification) when disk already describes that visit. */
+export function sameSavedWorkspace(a: unknown, b: unknown): boolean {
+  try {
+    return JSON.stringify(savedWorkspace(a)) === JSON.stringify(savedWorkspace(b));
+  } catch {
+    return false;
+  }
 }

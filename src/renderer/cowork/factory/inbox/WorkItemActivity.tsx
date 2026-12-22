@@ -30,7 +30,7 @@ import { harnessModel } from './WorkItemAgents';
 import type { OpenFinding } from './WorkItemFindings';
 import { useNow } from './useNow';
 import {
-  ACTIVITY_FILTERS, byDay, inFilter, otherPane, plainLine, type ActivityEntry, type ActivityFilter, type CommentPage,
+  ACTIVITY_FILTERS, byDay, inFilter, plainLine, type ActivityEntry, type ActivityFilter, type CommentPage,
 } from './workItemView';
 
 const HOUR = 60 * 60_000;
@@ -210,7 +210,7 @@ export function ActivityList({ entries, models, onOpenFinding, full = false, use
       <span className="factory-wi-event__icon"><EntryMark type={entry.type} userInitials={userInitials} /></span>
       {entry.type === 'finding'
         ? <button type="button" className="factory-wi-event__text factory-wi-event__open"
-          onClick={event => onOpenFinding(entry.page, otherPane(event))}>{words}</button>
+          onClick={() => onOpenFinding(entry.page)}>{words}</button>
         : <span className="factory-wi-event__text">{words}{picks && <Chip>{picks}</Chip>}</span>}
       {full && <span className="factory-wi-event__time" title={title}>{time}</span>}
       {((entry.type === 'description' && entry.added) || thread || body)

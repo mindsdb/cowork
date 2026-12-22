@@ -4313,10 +4313,10 @@ function AppCore() {
   }, [codeSkillScopeKey]);
   const localWorkspaceMode = workspaceChoice?.scope === codeSkillScopeKey ? workspaceChoice.mode : undefined;
   const libraryRequests = useLibraryRequests(codeSkillScopeKey);
-  // Factory's search query for this account: the search modal edits it, and each pane bar's field shows it.
+  // Factory's search query for this account: the search modal edits it, and each workspace bar's field shows it.
   const factorySearch = useFactorySearchStore(codeSkillScopeKey);
   const factoryKeysActive = factoryModeEnabled && effectiveWorkspaceMode === 'factory' && !settingsOpen;
-  const { panes: workspacePanes, inbox: factoryInbox, items: workspaceItems, restore: factoryRestore,
+  const { tabs: workspaceTabs, inbox: factoryInbox, items: workspaceItems, restore: factoryRestore,
     view: activeFactoryView, itemId: factoryItemId, notificationsUnavailable: factoryNotificationsUnavailable,
     navigationKey: factoryNavigationKey, openAsk } = useFactoryWindow({
     scope: codeSkillScopeKey, enabled: factoryModeEnabled, selectedMode: localWorkspaceMode, active: factoryKeysActive,
@@ -4342,7 +4342,7 @@ function AppCore() {
   const [startUpdate, setStartUpdate] = useState(null);
   // A new object each time Start work (⌘N) runs, so the Start view's box takes the caret once.
   const [startFocus, setStartFocus] = useState(null);
-  // In Factory the Terminal draws in the workspace's slot below its panes.
+  // In Factory the Terminal draws in the workspace's slot below its tabs.
   const { shown: terminalShown } = useTerminalPanel();
   const [terminalSlot, setTerminalSlot] = useState(null);
   const terminalInFactory = effectiveWorkspaceMode === 'factory' && terminalShown && terminalAvailable(factoryAvailable, host.userTerminal);
@@ -4648,13 +4648,15 @@ function AppCore() {
   // last section (it has no list) but resets the mobile surface to its section
   // list — hence the isMobile-gated null. Single home for this rule so the
   // call sites don't each re-spell it.
+  const focusFactoryTab = workspaceTabs.focus;
   const openSettings = useCallback((section = null, from = 'other') => {
+    if (effectiveWorkspaceMode === 'factory') focusFactoryTab('home');
     setKindsEntry(null);
     setSettingsOpenedFrom(from);
     if (section) setSettingsSection(section);
     else if (isMobile) setSettingsSection(null);
     setSettingsOpen(true);
-  }, [isMobile]);
+  }, [isMobile, effectiveWorkspaceMode, focusFactoryTab]);
   const openBackendSettings = useCallback(() => openSettings('backend'), [openSettings]);
 
   const openProjectKinds = useCallback((projectId, focusKind) => {
@@ -4682,11 +4684,7 @@ function AppCore() {
   };
 
   // The "Talk to your Mac" menu-bar item's Settings: the Agent page, where its group lives.
-  useEffect(() => host.computerControl.onOpenSettings(() => {
-    setSettingsOpenedFrom('other');
-    setSettingsSection('agent');
-    setSettingsOpen(true);
-  }), []);
+  useEffect(() => host.computerControl.onOpenSettings(() => openSettings('agent')), [openSettings]);
 
   // A link into Settings (?settings=appearance&section=branding, captured in
   // web-main.tsx before login): open that page once, scrolled to that part.
@@ -4750,9 +4748,9 @@ function AppCore() {
   const factoryOnScreenProjectId = () => {
     const itemProject = factoryItemId && factoryInbox.latest.find(({ item }) => item.id === factoryItemId)?.item.project_id;
     if (itemProject) return itemProject;
-    if (workspacePanes.route?.kind !== 'agent') return null;
-    const session = factoryInbox.load.snapshot?.sessions.find(row => row.session_id === workspacePanes.route.id);
-    const workItemId = workspaceItems.receipts.get(workspacePanes.route.id)?.workItemId;
+    if (workspaceTabs.route?.kind !== 'agent') return null;
+    const session = factoryInbox.load.snapshot?.sessions.find(row => row.session_id === workspaceTabs.route.id);
+    const workItemId = workspaceItems.receipts.get(workspaceTabs.route.id)?.workItemId;
     return session?.project_id ?? factoryInbox.latest.find(({ item }) => item.id === workItemId)?.item.project_id ?? null;
   };
   const coworkSourceProjectId = () => {
@@ -4762,7 +4760,7 @@ function AppCore() {
   };
   const factorySourceProjectId = () => factorySourceProject({
     onScreen: factoryOnScreenProjectId(),
-    route: workspacePanes.route?.kind !== 'library' && workspacePanes.route?.kind !== 'start' ? workspacePanes.route?.projectId : null,
+    route: workspaceTabs.route?.kind !== 'library' && workspaceTabs.route?.kind !== 'start' ? workspaceTabs.route?.projectId : null,
     picked: factoryPickedProjectId,
     cowork: coworkSourceProjectId,
   }, canRunProjectId);
@@ -4776,7 +4774,7 @@ function AppCore() {
   // link, a notification or ⌘K, switches the window to its project, so the
   // switcher names what shows and the lists list it.
   const factoryFollowProjectId = effectiveWorkspaceMode === 'factory'
-    ? factoryOnScreenProjectId() ?? (workspacePanes.route?.kind === 'coordinator' ? workspacePanes.route.projectId ?? null : null)
+    ? factoryOnScreenProjectId() ?? (workspaceTabs.route?.kind === 'coordinator' ? workspaceTabs.route.projectId ?? null : null)
     : null;
   const factoryFollows = factoryFollowProjectId !== null && factoryFollowProjectId !== factoryWindowProjectId && canRunProjectId(factoryFollowProjectId);
   useEffect(() => {
@@ -4798,13 +4796,13 @@ function AppCore() {
   const startFactoryWork = () => {
     if (sidebarPopout) setNavPopoutOpen(false);
     setStartFocus({});
-    workspacePanes.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });
+    workspaceTabs.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });
   };
   // "Update it with an agent" and a to-do's Start open the Start view on
   // their project, and only that view's box gets the opening.
   const openStartTab = (projectId, opening) => {
     setStartUpdate({ store: codeSkillScopeKey, opening });
-    workspacePanes.open({ kind: 'start', projectId });
+    workspaceTabs.open({ kind: 'start', projectId });
   };
   usePageUpdateStart(codeSkillScopeKey, openStartTab);
   useTodoStart(codeSkillScopeKey, openStartTab);
@@ -4815,12 +4813,12 @@ function AppCore() {
       ? openNewCodingTask
       : effectiveWorkspaceMode === 'factory' ? startFactoryWork : newTask;
   });
-  // Factory's side bar opens its views in Factory's own pane, never through
+  // Factory's side bar opens its views in Factory's first tab, never through
   // navigate(), which would return the window to Cowork.
   const openFactoryView = (view) => {
     if (sidebarPopout) setNavPopoutOpen(false);
     if (view === 'inbox') factoryInbox.showList();
-    else workspacePanes.open({ kind: view, projectId: view === 'library' ? factorySourceProjectId() ?? undefined : undefined });
+    else workspaceTabs.open({ kind: view, projectId: view === 'library' ? factorySourceProjectId() ?? undefined : undefined });
   };
   // Factory's Coordinator row opens the coordinator of the window's project,
   // which the side bar's switcher names.
@@ -4833,14 +4831,14 @@ function AppCore() {
     (projectId) => (factoryWindowProjectId === null || projectId === factoryWindowProjectId) && canRunProjectId(projectId), factoryWindowProjectId);
   const openFactoryCoordinator = () => {
     if (sidebarPopout) setNavPopoutOpen(false);
-    if (waitingCoordinatorProjectId) workspacePanes.open({ kind: 'coordinator', projectId: waitingCoordinatorProjectId, section: 'chat' });
-    else if (coordinatorProjectId) workspacePanes.open({ kind: 'coordinator', projectId: coordinatorProjectId });
+    if (waitingCoordinatorProjectId) workspaceTabs.open({ kind: 'coordinator', projectId: waitingCoordinatorProjectId, section: 'chat' });
+    else if (coordinatorProjectId) workspaceTabs.open({ kind: 'coordinator', projectId: coordinatorProjectId });
   };
   /* The Start box's line that says a coordinator didn't start opens that
      project's coordinator page. */
   const openFactoryCoordinatorFor = (projectId) => {
     if (sidebarPopout) setNavPopoutOpen(false);
-    if (canRunProjectId(projectId)) workspacePanes.open({ kind: 'coordinator', projectId });
+    if (canRunProjectId(projectId)) workspaceTabs.open({ kind: 'coordinator', projectId });
   };
   /* Factory's Project settings sends its Connections and Skills buttons to
      Cowork's own Connect Apps and Data and Skills pages, closing Settings on
@@ -8476,14 +8474,16 @@ function AppCore() {
   // Entering Factory, a launch straight into it included, or picking a
   // project there opens the project's Coordinator page and starts or resumes
   // its coordinator (useCoordinatorOnEntry).
+  const projectHasWork = Boolean(factoryWindowProjectId &&
+    factoryInbox.load.snapshot?.work_items.some(item => item.project_id === factoryWindowProjectId));
   const coordinatorEntry = useCoordinatorOnEntry({
+    keepEntryView: projectHasWork || workspaceTabs.route.kind !== 'welcome' || workspaceTabs.layout.tabs.length > 1,
     storeKey: codeSkillScopeKey,
     ready: effectiveWorkspaceMode === 'factory' && factoryRestore.ready && factoryInbox.load.snapshot !== null,
     projectId: coordinatorProjectId ?? null,
     catalog: { models: factoryModels, modelMeta: factoryModelMeta },
-    route: workspacePanes.route,
-    open: workspacePanes.open,
-    // A relaunch that brought back a pane on a page leaves the panes as they came back.
+    route: workspaceTabs.route,
+    open: workspaceTabs.open,
     restoredPlace: factoryRestore.restoredPlace,
   });
   const modelOptions = selectedModel && selectedModel.id !== MODEL_ROUTER_ID && !models.some((m) => m.id === selectedModel.id)
@@ -8578,26 +8578,32 @@ function AppCore() {
     setHomeCompare(next === 'compare');
     navigate('home');
   };
-  const factoryRouteKind = workspacePanes.route?.kind;
+  const factoryRouteKind = workspaceTabs.route?.kind;
   const factorySidebarView = factoryRouteKind === 'workItem' ? 'inbox' : factoryRouteKind;
   // The lists show the window's project alone (projectScope); the pages that
   // show one item keep the whole Inbox.
   const factoryNow = Date.now();
   const factoryScope = windowScope(factoryWindowProjectId, canRunProjectId);
+  const initializeFactoryInbox = workspaceTabs.initializeInbox;
+  useEffect(() => {
+    if (factoryKeysActive && !factoryRestore.loading && projectHasWork) initializeFactoryInbox();
+  }, [factoryKeysActive, factoryRestore.loading, projectHasWork, initializeFactoryInbox]);
   const factoryListInbox = scopeInbox(factoryInbox, factoryScope, factoryNow);
   const factoryCounts = factoryCountsOf({ ...factoryListInbox, load: scopeLoad(factoryInbox.load, factoryScope) }, waitingCoordinatorProjectId);
-  // The switcher picks the window's project, and the page in the active pane
+  // The switcher picks the window's project, and the page in the active tab
   // follows: a coordinator, the Library or Start work opens the new project's,
   // and a work item, an agent or a page of the old project gives way to the Inbox.
   const switchFactoryProject = (projectId) => {
     if (sidebarPopout) setNavPopoutOpen(false);
     pickFactoryProject(codeSkillScopeKey, projectId);
-    const kind = workspacePanes.route?.kind;
-    if (kind === 'coordinator' || kind === 'library' || kind === 'start') workspacePanes.open({ kind, projectId });
+    const kind = workspaceTabs.route?.kind;
+    if (kind === 'coordinator' || kind === 'library' || kind === 'start') workspaceTabs.open({ kind, projectId });
     else if (kind === 'workItem' || kind === 'agent' || kind === 'page') factoryInbox.showList();
   };
   const factoryProjectSwitcher = <FactoryProjectSwitcher projects={runnableProjects} projectId={factoryWindowProjectId}
-      needs={openAsksByProject(factoryInbox.load.snapshot, factoryNow)} onPick={switchFactoryProject} />;
+      needs={openAsksByProject(factoryInbox.load.snapshot, factoryNow)} onPick={switchFactoryProject} onSettings={() => focusFactoryTab('home')} />;
+  const openWorkItemIds = useMemo(() => new Set(workspaceTabs.layout.tabs.slice(1)
+    .map(tab => tab.key.slice('workItem:'.length))), [workspaceTabs.layout.tabs]);
   const factorySideBar = {
     view: factorySidebarView,
     views: { inbox: true, agents: true, library: true },
@@ -8611,9 +8617,9 @@ function AppCore() {
       active={factorySidebarView === 'inbox'} keysActive={factoryKeysActive}
       visible={factoryKeysActive && (!sidebarPopout || navPopoutOpen)} envLines={ignoredEnvLines}
       notificationsUnavailable={factoryNotificationsUnavailable} startShortcut={START_WORK_SHORTCUT}
-      selection={{ workItemId: factoryItemId, agentId: factoryRouteKind === 'agent' ? workspacePanes.route.id : undefined,
-        pageId: factoryRouteKind === 'page' ? workspacePanes.route.id : undefined }}
-      onOpen={workspacePanes.open} />,
+      selection={{ workItemId: factoryItemId, agentId: factoryRouteKind === 'agent' ? workspaceTabs.route.id : undefined,
+        pageId: factoryRouteKind === 'page' ? workspaceTabs.route.id : undefined }}
+      openWorkItemIds={openWorkItemIds} />,
     status: <InboxReconnectingLine stale={factoryListInbox.load.stale} />,
   };
   const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
@@ -9471,7 +9477,7 @@ function AppCore() {
               {i18n.t('workspace.layoutUnavailable', { ns: 'factory' })}
               <Button size="sm" onClick={factoryRestore.retry}>{i18n.t('load.retry', { ns: 'factoryInbox' })}</Button>
             </div>}
-            <FactoryWorkspace panes={workspacePanes} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
+            <FactoryWorkspace tabs={workspaceTabs} getTabEntry={id => factoryInbox.latest.find(entry => entry.item.id === id)} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
               shown={effectiveWorkspaceMode === 'factory'} modeSwitch={sidebarCollapsedEffective ? modeSwitch : null}
               onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
               startBox={factoryKeysActive ? <InboxSnapshotProvider value={factoryInbox.load.snapshot}><InboxEntriesProvider value={factoryInbox.latest}>
@@ -9626,7 +9632,7 @@ function AppCore() {
         <UserTerminalDock available={terminalAvailable(factoryAvailable, host.userTerminal)} project={terminalProject} projects={runnableProjects}
           slot={effectiveWorkspaceMode === 'factory' ? terminalSlot : undefined} />
       </AppShell>
-      <WorkspaceSearchModal factory={effectiveWorkspaceMode === 'factory'} accountKey={codeSkillScopeKey} openView={workspacePanes.open}
+      <WorkspaceSearchModal factory={effectiveWorkspaceMode === 'factory'} accountKey={codeSkillScopeKey} openView={workspaceTabs.open}
         factoryModels={factoryModels} factorySnapshot={factoryInbox.load.snapshot} searchStore={factorySearch}
         open={searchOpen}
         onClose={() => setSearchOpen(false)}

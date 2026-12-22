@@ -69,7 +69,6 @@
     "list": "In un elenco",
     "item": "In un elemento di lavoro",
     "ask": "In una richiesta",
-    "panes": "Cronologia, riquadri e terminale",
     "destinations": "Posta in arrivo, agenti e libreria",
     "searchAll": "Cerca ovunque",
     "startWork": "Avvia lavoro",
@@ -97,12 +96,16 @@
     "dismissAsk": "Chiudi senza rispondere",
     "back": "Indietro",
     "forward": "Avanti",
-    "closePane": "Chiudi la vista divisa",
-    "otherPane": "Apri un link nell’altro riquadro",
     "toggleTerminal": "Mostra o nascondi il terminale",
     "newTerminal": "Nuova scheda del terminale",
     "leaveTerminal": "Esci dal terminale",
-    "click": "clic"
+    "click": "clic",
+    "tabs": "Schede",
+    "closeTab": "Chiudi la scheda",
+    "reopenTab": "Riapri l’ultima scheda chiusa",
+    "nextTab": "Scheda successiva",
+    "previousTab": "Scheda precedente",
+    "historyTerminal": "Cronologia e terminale"
   },
   "selection": {
     "cannotClose": "L’azione Chiudi non è disponibile per {titles}.",
@@ -133,7 +136,7 @@
   },
   "inbox": "Posta in arrivo",
   "sidebar": {
-    "openInSplit": "Apri nella vista divisa"
+    "openTab": "Aperto in una scheda"
   },
   "workItems": "Elementi di lavoro",
   "groups": {

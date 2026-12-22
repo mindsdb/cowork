@@ -7,27 +7,20 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { coordinatorOf } from '../coordinator/CoordinatorPage';
 import type { InboxAgent } from '../inbox/inboxModel';
 import { reportAgentsInView } from '../workItems';
-import { currentView, type WorkspaceLayout } from './workspaceModel';
+import { activeView, type WorkspaceLayout } from './workspaceModel';
 
 /**
- * The agent sessions whose page a pane shows, in order. Each pane shows one
- * view, and a split shows both. An agent's page names its session; a
- * coordinator's page shows its project's coordinator (coordinatorOf). Nothing
- * is in view while Factory isn't on screen: another mode is picked, or the
- * window is hidden.
+ * Only the active tab's agent (or project coordinator) is on screen.
  */
 export function agentsInView(layout: WorkspaceLayout, onScreen: boolean, sessions: readonly InboxAgent[]): string[] {
   if (!onScreen) return [];
-  const ids = new Set<string>();
-  for (const pane of layout.panes) {
-    const route = currentView(pane);
-    if (route.kind === 'agent' && route.id) ids.add(route.id);
-    if (route.kind === 'coordinator' && route.projectId) {
-      const coordinator = coordinatorOf(sessions, route.projectId);
-      if (coordinator) ids.add(coordinator.session_id);
-    }
+  const route = activeView(layout);
+  if (route.kind === 'agent' && route.id) return [route.id];
+  if (route.kind === 'coordinator' && route.projectId) {
+    const coordinator = coordinatorOf(sessions, route.projectId);
+    if (coordinator) return [coordinator.session_id];
   }
-  return [...ids].sort();
+  return [];
 }
 
 function windowShown(): boolean {

@@ -1812,7 +1812,7 @@ describe("the Agents list's links to an Anton agent's Live Artifacts", () => {
     await loaded();
     expect(row('a1')).toHaveTextContent('Wrote a page: Retry limits in our other jobs · Open');
     await userEvent.click(within(row('a1')).getByRole('button', { name: 'Open Retry limits in our other jobs' }));
-    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'page-7', title: 'Retry limits in our other jobs', projectId: 'p1' }, false);
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'page-7', title: 'Retry limits in our other jobs', projectId: 'p1' });
   });
 });
 
