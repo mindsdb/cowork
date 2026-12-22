@@ -10,7 +10,7 @@ import { defaultPreferences } from '../library/pages';
 import { folderLevelAnswer } from '../library/folderTreeFixtures';
 import { FactoryViewContent } from '../workspace/FactoryViewContent';
 import { FactoryWorkspace } from '../workspace/FactoryWorkspace';
-import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
+import { useWorkspaceTabs } from '../workspace/useWorkspaceTabs';
 import { createFactorySearchStore, useFactorySearchStore } from './useFactorySearchQuery';
 import { WorkspaceSearchModal } from './WorkspaceSearchModal';
 
@@ -176,23 +176,23 @@ it.each([
 });
 
 function SearchWorkspace() {
-  const panes = useWorkspacePanes('alice');
+  const tabs = useWorkspaceTabs('alice');
   const [open, setOpen] = useState(false);
   const searchStore = useFactorySearchStore('alice');
   return <>
-    <button onClick={() => panes.open({ kind: 'page', id: page.id }, { otherPane: true })}>Open page in split</button>
-    <FactoryWorkspace panes={panes} keysActive onOpenSearch={() => setOpen(true)}
+    <button onClick={() => { tabs.open({ kind: 'workItem', id: 'other' }); tabs.focus('home'); }}>Open background tab</button>
+    <FactoryWorkspace tabs={tabs} keysActive onOpenSearch={() => setOpen(true)}
       startBox={<input aria-label="Welcome input" />} renderRoute={route => <p>{route.id}</p>} />
-    <WorkspaceSearchModal factory accountKey="alice" open={open} openView={panes.open} onClose={() => setOpen(false)}
+    <WorkspaceSearchModal factory accountKey="alice" open={open} openView={tabs.open} onClose={() => setOpen(false)}
       searchStore={searchStore} />
   </>;
 }
 
-it.each([false, true])('returns focus on cancel and focuses the view of the selected result after opening (split: %s)', async split => {
+it.each([false, true])('returns focus on cancel and focuses the view of the selected result after opening (background tab: %s)', async background => {
   authFetch.mockResolvedValue(json([page]));
   render(<SearchWorkspace />);
   const user = userEvent.setup();
-  if (split) await user.click(screen.getByRole('button', { name: 'Open page in split' }));
+  if (background) await user.click(screen.getByRole('button', { name: 'Open background tab' }));
   const origin = screen.getByRole('textbox', { name: 'Welcome input' });
   await user.click(origin);
   fireEvent.keyDown(origin, { key: 'k', metaKey: true });
@@ -209,6 +209,18 @@ it.each([false, true])('returns focus on cancel and focuses the view of the sele
   await waitFor(() => expect(target).toHaveFocus());
   expect(within(target).getByText(page.id)).toBeVisible();
   expect(screen.getAllByText(page.id)).toHaveLength(1);
+});
+
+it('moves keyboard focus onto an owned ended agent opened from search', async () => {
+  authFetch.mockResolvedValue(json([{ ...agent, group: 'ended', state: 'done' }]));
+  render(<SearchWorkspace />);
+  const user = userEvent.setup();
+  fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+  query('start');
+  await screen.findByRole('option');
+  await user.keyboard('{Enter}');
+  const agentView = screen.getByText(agent.id).closest('[data-factory-key-view]');
+  await waitFor(() => expect(agentView).toHaveFocus());
 });
 
 it('shows the query in the store it is given in Factory, looks it up, and writes each edit back to the store', async () => {
@@ -288,17 +300,17 @@ class QuietStream extends EventTarget {
 
 /* The workspace as App mounts it, with the Library route that FactoryViewContent draws. */
 function LibraryWorkspace() {
-  const panes = useWorkspacePanes('alice');
+  const tabs = useWorkspaceTabs('alice');
   const [open, setOpen] = useState(false);
   const searchStore = useFactorySearchStore('alice');
   const requests = useLibraryRequests('alice');
   const inbox = { latest: [], load: { snapshot: null } };
   return <ToastProvider>
-    <button onClick={() => panes.open({ kind: 'library' })}>Open the Library</button>
-    <FactoryWorkspace panes={panes} keysActive onOpenSearch={() => setOpen(true)}
+    <button onClick={() => tabs.open({ kind: 'library' })}>Open the Library</button>
+    <FactoryWorkspace tabs={tabs} keysActive onOpenSearch={() => setOpen(true)}
       renderRoute={(route, context) => <FactoryViewContent route={route} context={context} inbox={inbox} requests={requests}
         loadProjects={async () => [{ id: 'auth', name: 'Auth' }]} serverOnline />} />
-    <WorkspaceSearchModal factory accountKey="alice" open={open} openView={panes.open} onClose={() => setOpen(false)}
+    <WorkspaceSearchModal factory accountKey="alice" open={open} openView={tabs.open} onClose={() => setOpen(false)}
       searchStore={searchStore} />
   </ToastProvider>;
 }

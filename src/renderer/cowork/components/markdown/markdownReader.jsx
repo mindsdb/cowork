@@ -200,7 +200,7 @@ function LibraryLink({ href, pageId, children }) {
         className={_LINK_CLASS}
         style={{ font: 'inherit' }}
         data-library-href={href}
-        onClick={event => event.metaKey || event.ctrlKey ? onLibraryLink(href, true) : onLibraryLink(href)}
+        onClick={() => onLibraryLink(href)}
       >
         {children}
       </button>

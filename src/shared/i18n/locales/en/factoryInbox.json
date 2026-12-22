@@ -69,7 +69,6 @@
     "list": "In a list",
     "item": "On a work item",
     "ask": "On an ask",
-    "panes": "History, panes and the Terminal",
     "destinations": "Inbox, Agents, Library",
     "searchAll": "Search everything",
     "startWork": "Start work",
@@ -97,12 +96,16 @@
     "dismissAsk": "Close it without answering",
     "back": "Back",
     "forward": "Forward",
-    "closePane": "Close the split view",
-    "otherPane": "Open a link in the other pane",
     "toggleTerminal": "Show or hide the Terminal",
     "newTerminal": "New terminal tab",
     "leaveTerminal": "Leave the terminal",
-    "click": "click"
+    "click": "click",
+    "tabs": "Tabs",
+    "closeTab": "Close the tab",
+    "reopenTab": "Reopen the last closed tab",
+    "nextTab": "Next tab",
+    "previousTab": "Previous tab",
+    "historyTerminal": "History and the Terminal"
   },
   "selection": {
     "cannotClose": "Close is unavailable for {titles}.",
@@ -133,7 +136,7 @@
   },
   "inbox": "Inbox",
   "sidebar": {
-    "openInSplit": "Open in split view"
+    "openTab": "Open in a tab"
   },
   "workItems": "Work items",
   "groups": {

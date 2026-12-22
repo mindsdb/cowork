@@ -65,6 +65,7 @@
 }
 
 .factory-workspace {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -73,10 +74,7 @@
   padding-top: var(--titlebar-safe-top, 0px);
 }
 
-/* Each pane's bar: Back and Forward, the breadcrumb, and
-   Split or the split's close at the right end, with the mode switch on the
-   last pane. The bar is a size container, so its parts can size against the
-   pane's width.
+/* The bar below the tab strip holds history, the breadcrumb and the mode switch.
    The 11px left padding puts Back's chevron ink on the main column's 22px
    edge: 11px of padding, then the 16px icon's 5px inset in its 26px button,
    then about 6px of Lucide's chevron-left before its ink starts. */
@@ -96,13 +94,9 @@
   font: 400 13px/1.45 var(--font-sans);
 }
 
-/* The boards' Dark bar sits between the page and the panel surfaces, and the
-   active pane's bar a step lighter; no token holds them. */
+/* The boards' dark bar sits between the page and the panel surfaces. */
 body[data-theme="dark"] .factory-workspace__bar {
   background: #0B1322;
-}
-body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
-  background: #0d1627;
 }
 
 .factory-workspace__history {
@@ -336,32 +330,136 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   font-weight: 600;
 }
 
-/* Both bars and every mounted view share a grid. Repositioning a view keeps its
-   reader, scroll container and Terminal mounted when it moves across the divider. */
+/* A retained view keeps its DOM position across history steps and tab switches. */
 .factory-workspace__grid {
-  display: grid;
+  display: flex;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
-.factory-workspace__grid[data-split="true"] {
-  grid-template-columns: minmax(0, var(--factory-drag-fraction, var(--factory-pane-fraction))) 5px minmax(0, 1fr);
-}
-.factory-workspace__bar { grid-row: 1; }
-.factory-workspace__panel { grid-row: 2; }
 .factory-workspace__panel[hidden] { display: none; }
 .factory-workspace__panel:focus { outline: none; }
-.factory-workspace__divider, .factory-workspace__terminal-divider {
+.factory-workspace__terminal-divider {
   touch-action: none;
   background: var(--border-01);
 }
-.factory-workspace__divider { grid-row: 1 / -1; grid-column: 2; cursor: col-resize; }
 .factory-workspace__terminal-divider { flex: none; height: 5px; cursor: row-resize; }
-.factory-workspace__divider:is(:hover,:focus-visible),
 .factory-workspace__terminal-divider:is(:hover,:focus-visible) {
   background: var(--accent);
   outline: none;
 }
 .factory-workspace__terminal { flex: 0 1 auto; min-height: 0; overflow: auto; }
+
+.factory-tabs {
+  --tab-active-bg: var(--surface-2);
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-3);
+  font: 400 12.5px/1.5 var(--font-sans);
+}
+body[data-theme="dark"] .factory-tabs { --tab-active-bg: #0b1322; background: #080d18; }
+.factory-tabs button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.factory-tabs__item, .factory-tabs button.factory-tabs__home {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 220px;
+  min-width: 120px;
+  max-width: 220px;
+  height: 30px;
+  padding: 0 6px 0 10px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  position: relative;
+}
+.factory-tabs[data-overflow] .factory-tabs__item { flex: 0 0 120px; }
+.factory-tabs button.factory-tabs__home { flex: none; min-width: 0; width: 40px; padding: 0; justify-content: center; }
+.factory-tabs__item:hover, .factory-tabs__home:hover { background: var(--surface-3); color: var(--ink-2); }
+.factory-tabs__item[data-selected], .factory-tabs button.factory-tabs__home[aria-selected="true"] {
+  height: 31px;
+  margin-bottom: -1px;
+  background: var(--tab-active-bg);
+  border-color: var(--line);
+  color: var(--ink);
+  font-weight: 500;
+}
+.factory-tabs__item[data-dragging]::after {
+  content: '';
+  position: absolute;
+  inset-block: 1px;
+  inset-inline-start: -2px;
+  border-left: 2px solid var(--accent);
+}
+.factory-tabs__item[data-dragging] { background: transparent; border-color: transparent; }
+.factory-tabs__item[data-dragging] > button { opacity: 0; }
+.factory-tabs__pick { display: flex; flex: 1; gap: 7px; height: 100%; align-items: center; min-width: 0; padding: 0; text-align: start; }
+.factory-tabs__pick svg { flex: none; }
+.factory-tabs__pick span:first-of-type { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.factory-tabs__close { display: none; flex: none; width: 20px; height: 20px; padding: 0; margin-left: 4px; border-radius: 5px; place-items: center; }
+.factory-tabs__item:is([data-selected], :hover, :focus-within) .factory-tabs__close { display: grid; }
+.factory-tabs button.factory-tabs__close:hover, .factory-tabs__more:hover { background: var(--surface-3); }
+.factory-tabs button.factory-tabs__more { display: flex; flex: none; gap: 4px; align-items: center; align-self: center; margin-left: auto; padding: 0 6px 0 8px; height: 24px; border-radius: 6px; white-space: nowrap; font-size: 12px; font-weight: 500; }
+.factory-tabs__menu [role="menuitem"] { padding-block: 7px; border-radius: 7px; }
+
+.factory-sidebar__open-tab {
+  position: relative;
+  flex: none;
+  width: 10px;
+  height: 7px;
+  margin: 0 4px 0 auto;
+  border: 1.5px solid var(--ink-3);
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+}
+.factory-sidebar__open-tab::after {
+  content: '';
+  position: absolute;
+  left: -5px;
+  right: -5px;
+  bottom: -1.5px;
+  height: 1.5px;
+  background: var(--ink-3);
+}
+.factory-tabs__notifications {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  transform: translateX(-50%);
+}
+.factory-tabs__notice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #f2f6ff;
+  color: #0e1626;
+  font: 400 13px/1.5 var(--font-sans);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+}
+h2[data-type="factory-workspace-restored"] { line-height: 1.5; }
+.factory-tabs__notice-title { margin: 0; font: inherit; }
+.factory-tabs__undo {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #0e7490;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

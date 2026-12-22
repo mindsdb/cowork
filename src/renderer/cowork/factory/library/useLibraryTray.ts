@@ -65,7 +65,7 @@ import {
 import { StaleTrayPreview, previewTray, createTrayNote, listTrayNotes, listTraySends, removeTrayNote, resolveTraySend, takeBackTraySend } from './trayRequests';
 
 /* The window event this window sends after it adds or removes a note, so
-   another pane that shows the same page reads its notes again. */
+   each reader of the page can refresh its notes. */
 export const TRAY_NOTES_CHANGED = 'anton:library-tray-notes-changed';
 
 export interface TrayNotesChangedDetail {

@@ -58,20 +58,20 @@ describe("the work item page's Findings card", () => {
     expect(time).toHaveAttribute('title', new Date(minutesAgo(3)).toLocaleString('en', { dateStyle: 'full', timeStyle: 'short' }));
   });
 
-  it('opens a finding in this pane, and in the other pane with ⌘ or Ctrl', async () => {
+  it('opens the selected finding with plain and modified clicks', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const onOpenFinding = vi.fn();
     render(<WorkItemFindings pages={PAGES} agents={[review]} onOpenFinding={onOpenFinding} />);
     await user.click(screen.getByRole('button', { name: /^Where the sync job calls the API,/ }));
-    expect(onOpenFinding).toHaveBeenLastCalledWith(PAGES[1], false);
+    expect(onOpenFinding).toHaveBeenLastCalledWith(PAGES[1]);
     await user.keyboard('{Meta>}');
     await user.click(screen.getByRole('button', { name: /^PR #812/ }));
     await user.keyboard('{/Meta}');
-    expect(onOpenFinding).toHaveBeenLastCalledWith(PAGES[0], true);
+    expect(onOpenFinding).toHaveBeenLastCalledWith(PAGES[0]);
     await user.keyboard('{Control>}');
     await user.click(screen.getByRole('button', { name: /^A note with no writer/ }));
     await user.keyboard('{/Control}');
-    expect(onOpenFinding).toHaveBeenLastCalledWith(PAGES[2], true);
+    expect(onOpenFinding).toHaveBeenLastCalledWith(PAGES[2]);
   });
 });
 

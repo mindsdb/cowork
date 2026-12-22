@@ -15,7 +15,7 @@ import { StartCatalogProvider } from '../start/startCatalog';
 import { FactoryStartColumn } from './FactoryStartColumn';
 import { scopeLoad, type ProjectScope } from './projectScope';
 import type { FactoryWorkspaceProps } from './types';
-import type { Outcome, Report } from './useRestoredPanes';
+import type { Outcome, Report } from './useRestoredTabs';
 import type { WorkspaceRoute } from './workspaceModel';
 
 export function inboxViewFor(route: WorkspaceRoute | undefined, list: InboxView, epoch?: number): InboxView {
@@ -60,7 +60,7 @@ interface Props {
   receipt?: ComponentProps<typeof FactoryAgentTab>['receipt'];
 }
 
-/** The view a pane shows for one step of its history. Every view reads the
+/** The view a tab shows for one step of its history. Every view reads the
     Inbox snapshot: an agent named only by its session gets its kind there. */
 export function FactoryViewContent(props: Props) {
   return <InboxSnapshotProvider value={props.inbox.load.snapshot}><RouteView {...props} /></InboxSnapshotProvider>;
@@ -83,10 +83,10 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
   useEffect(() => {
     if (isItem && itemOutcome) onOutcome(route, { outcome: itemOutcome });
   }, [isItem, itemOutcome, onOutcome, route]);
-  const onPage: OpenLibraryTab = (target, otherPane, detail) => {
+  const onPage: OpenLibraryTab = (target, detail) => {
     const next = { ...target, kind: 'page' as const, ...(detail?.work_item_id && { workItemId: detail.work_item_id }) };
     if (detail) requests.seedPage(next, detail, load.snapshot?.epoch);
-    open(next, { otherPane });
+    open(next);
   };
   const onAgent = (id: string, terminalOnly = false) => open({ kind: 'agent', id, ...(terminalOnly && { section: 'terminal' as const }) });
   /* With an ask, the page opens with it in view, as a notification's click
@@ -106,11 +106,10 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
   switch (route.kind) {
     case 'inbox':
     case 'workItem':
-      return <FactoryInboxMain inbox={{ ...inbox, view: inboxViewFor(route, inbox.view, load.snapshot?.epoch), showItem: onItem,
-        showList: inbox.showList,
+      return <FactoryInboxMain inbox={{ ...inbox, view: inboxViewFor(route, inbox.view, load.snapshot?.epoch),
         showTab: tab => open({ kind: 'inbox', listTab: tab }) }}
         models={models} modelMeta={modelMeta} onStarted={startProps.onStarted} onOpenPage={onPage} navigationActive={context.active && keysActive}
-        onOpenAgent={(id, { terminal, otherPane }) => open({ kind: 'agent', id, ...(terminal && { section: 'terminal' as const }) }, { otherPane })}
+        onOpenAgent={(id, { terminal }) => open({ kind: 'agent', id, workItemId: route.id, ...(terminal && { section: 'terminal' as const }) })}
         projectName={projectName} storeKey={storeKey} onOpenMemories={onOpenMemories} onBack={back}
         visible={visible && keysActive} connected={serverOnline && !load.stale && !load.failed}
         workItemTab={route.tab} onWorkItemTab={context.workItemTab} />;

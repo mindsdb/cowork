@@ -7,7 +7,7 @@ import type { LibraryRequests } from './libraryRequests';
 import { LoadError } from './LoadError';
 import { FirstReadRefusedLine, MissingFileLine } from './PageFileLines';
 import { readFailure, readPage, type PageDetail, type ReadFailure } from './pages';
-import type { Report } from '../workspace/useRestoredPanes';
+import type { Report } from '../workspace/useRestoredTabs';
 
 interface Props {
   pageId: string;

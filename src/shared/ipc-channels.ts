@@ -108,7 +108,7 @@ export const IPC = {
   FACTORY_STOP: 'factory:stop',
   FACTORY_STOP_ALL: 'factory:stop-all',
   FACTORY_WORKSPACE_CAPTURE_CLOSE: 'factory:workspace-capture-close',
-  FACTORY_WORKSPACE_CLOSE_PANE: 'factory:workspace-close-pane',
+  FACTORY_WORKSPACE_CLOSE_TAB: 'factory:workspace-close-tab',
   FACTORY_WORKSPACE_READ: 'factory:workspace-read',
   FACTORY_WORKSPACE_SAVE: 'factory:workspace-save',
   FACTORY_TERMINAL_PAGE: 'factory:terminal-page',

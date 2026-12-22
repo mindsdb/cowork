@@ -471,3 +471,56 @@ test("a coordinator request row keeps its hint beside it, its failure in view an
   expect(await replace.evaluate(row => row.contains(document.activeElement)), 'the focus stays in the row').toBe(true);
   await shot('inbox-coordinator-request-failed', replace);
 });
+
+test('Factory work-item tabs cycle from the running agent terminal and reopen with their history', async ({ page }) => {
+  await page.goto('/visual-fixtures/factory-work-items.html?scene=wi-working&board=R14-Tabs');
+  const strip = page.locator('.factory-tabs');
+  const login = strip.getByRole('tab', { name: 'Fix the flaky login test' });
+  const speed = strip.getByRole('tab', { name: 'Speed up the test suite' });
+  await expect(login).toHaveAttribute('aria-selected', 'true');
+  const terminal = page.locator('[data-factory-key-view] .xterm-helper-textarea');
+  await terminal.focus();
+  await expect(terminal).toBeFocused();
+  await page.keyboard.press('Control+Tab');
+  await expect(speed).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Control+Shift+Tab');
+  await expect(login).toHaveAttribute('aria-selected', 'true');
+  const bar = page.getByRole('navigation', { name: 'Where you are' });
+  await expect(bar).toContainText('Build');
+  await strip.getByRole('button', { name: 'Close Fix the flaky login test' }).click();
+  await expect(login).toHaveCount(0);
+  const notice = page.getByText('Build keeps running.', { exact: true });
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveCSS('font-size', '13px');
+  await expect(notice).toHaveCSS('font-weight', '400');
+  await page.keyboard.press('Meta+Shift+t');
+  await expect(login).toHaveAttribute('aria-selected', 'true');
+  await expect(bar).toContainText('Build');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(bar).toContainText('Fix the flaky login test');
+  await expect(bar).not.toContainText('Build');
+  const firstItem = strip.locator('.factory-tabs__item').first();
+  await speed.locator('..').dragTo(firstItem, { targetPosition: { x: 1, y: 10 } });
+  await expect(strip.getByRole('tab').nth(1)).toHaveAttribute('aria-label', 'Speed up the test suite');
+});
+
+test('the overflow menu lists the hidden work items and selecting one focuses its existing tab', async ({ page }) => {
+  await page.setViewportSize({ width: 1320, height: 950 });
+  await page.goto('/visual-fixtures/factory-work-items.html?scene=wi-working&board=R14-Tabs-Overflow');
+  const hidden = page.getByRole('menuitem', { name: /Add a --version flag to the CLI/ });
+  await expect(hidden).toBeVisible();
+  await expect(hidden).toHaveCSS('padding-top', '7px');
+  await expect(page.getByRole('button', { name: /^\d+ more$/ })).toHaveCSS('font-size', '12px');
+  await hidden.click();
+  const strip = page.locator('.factory-tabs');
+  await expect(strip.getByRole('tab', { name: 'Add a --version flag to the CLI' })).toHaveAttribute('aria-selected', 'true');
+  expect(await strip.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
+
+test('restoring three work items and two terminals shows their counts in the restore notice', async ({ page }) => {
+  await page.goto('/visual-fixtures/factory-work-items.html?scene=wi-working&board=R14-Relaunch');
+  const notice = page.getByRole('heading', { name: 'Your 3 tabs and 2 terminals are back.' });
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveCSS('line-height', '19.5px');
+  await expect(page.locator('.factory-tabs').getByRole('tab')).toHaveCount(4);
+});

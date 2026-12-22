@@ -16,6 +16,7 @@
    hand-off frame does. */
 
 import './factory-next-agent-bridge';
+import type { UserTerminalBridge } from '../../shared/user-terminal';
 import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
 import type { FactoryLaunchBridge, TerminalChunk } from '../../shared/factory-launch';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../shared/factory-send-queue';
@@ -116,3 +117,29 @@ Object.assign(window, { antontron: {
   getPlatform: () => 'darwin',
   getAccessToken: async () => TOKEN,
 } });
+
+/* The saved tab order is read through the desktop bridge on the relaunch board. */
+if (new URLSearchParams(window.location.search).get('board') === 'R14-Relaunch') {
+  Object.assign(window.antontron, {
+    factoryWorkspace: {
+      read: async () => {
+        const { savedBoard } = await import('./factory-workspace-samples');
+        return { scope: 'fixture', layout: savedBoard('R14-Relaunch') };
+      },
+      save: async () => {},
+      captureClose: async () => {},
+      onCloseTab: () => () => {},
+    },
+    userTerminal: {
+      restoredCount: async () => 2,
+      list: async () => ({ home: '/Users/alex', tabs: ['cowork', 'cowork-server'].map(folder => ({
+        id: folder, run: 1, folder: '/Users/alex/Projects/' + folder, shell: '/bin/zsh', name: null,
+        restored: true, state: { kind: 'running' as const },
+      })) }),
+      settings: async () => ({ loginShell: '/bin/zsh', shells: ['/bin/zsh'], defaultShell: null, screenReaderMode: false }),
+      page: async id => ({ status: 'running', firstSeq: 1, nextSeq: 1, exitCode: null, items: [{ seq: 1, data: '~/Projects/' + id + ' % ' }] }),
+      onToggle: () => () => {}, onNewTab: () => () => {}, onChanged: () => () => {}, onData: () => () => {},
+      resize() {}, write() {}, setAvailable() {}, focusWindow() {},
+    } satisfies Partial<UserTerminalBridge>,
+  });
+}

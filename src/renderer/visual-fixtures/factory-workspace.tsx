@@ -46,13 +46,13 @@ import { boardLayout, boardSample, CAPTURE_QUOTE, CAPTURE_SOURCE, CAPTURE_TITLE,
   codexSample, type CodexAskCase, deployKeyTodo, detailsSample, LINEAR_BOARDS, linearAnswers, linearPages, linearSample, linearVersionBody,
   linearVersions, navigationPages, samplePages, SIDE_BAR_BOARDS, TODO_BOARDS, todoBoardSample, todoPages, workspaceSample } from './factory-workspace-samples';
 import { FactoryAskCards } from '../cowork/factory/asks/FactoryAskCards';
-import { useWorkspacePanes } from '../cowork/factory/workspace/useWorkspacePanes';
+import { useWorkspaceTabs } from '../cowork/factory/workspace/useWorkspaceTabs';
 import { activeView } from '../cowork/factory/workspace/workspaceModel';
 import { FactoryWorkspace } from '../cowork/factory/workspace/FactoryWorkspace';
 import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspace/types';
 
 /* Factory on Cowork's switch: the side bar, its rail, Welcome with the Start
-   box, and the Inbox. ?board names a canvas board, whose panes open as the
+   box, and the Inbox. ?board names a canvas board, whose tabs open as the
    steps that reach it; ?board=C-Details opens the sync job's page with its
    Details open, ?board=WI-Linear-a4 the page in Linear's layout,
    ?board=WI-Linear-a-Activity the same page on its Activity view,
@@ -672,19 +672,19 @@ if (layersCase === 'reader') markShot('[role="dialog"]', 'reader');
 
 function Fixture() {
   const [workspace, setWorkspace] = useState<WorkspaceMode>(params.get('case') === 'cowork' || before ? 'cowork' : 'factory');
-  const panes = useWorkspacePanes('fixture');
+  const tabs = useWorkspaceTabs('fixture');
   // Start work gives the Start view's box the caret, as the app does.
   const [startFocus, setStartFocus] = useState<object | null>(null);
-  const { open, replaceLayout } = panes;
+  const { open, replaceLayout } = tabs;
   const restore = useWorkspaceRestore({ scopeKey: 'fixture', enabled: board === 'R14-Relaunch',
-    layout: panes.layout, replaceLayout });
+    layout: tabs.layout, restoreLayout: tabs.restoreLayout });
   useEffect(() => {
     if (board && board !== 'R14-Relaunch') replaceLayout(boardLayout(board));
     // The Codex asks show on the sync job's page alone, as C-Details opens it.
     else if (codexCase) replaceLayout(boardLayout('C-Details'));
     else if (startView !== 'welcome') open({ kind: startView });
   }, [open, replaceLayout]);
-  const route = panes.route;
+  const route = tabs.route;
   const view = route.kind === 'workItem' ? 'inbox'
     : route.kind === 'inbox' || route.kind === 'library' || route.kind === 'agents' ? route.kind : 'welcome';
   const inbox = useFactoryInbox({ enabled: !before, storeKey: 'fixture',
@@ -692,8 +692,8 @@ function Fixture() {
   const { t } = useTranslation('factory');
   const account = useFactoryAccount();
   const requests = useLibraryRequests('fixture');
-  const items = useWorkspaceItems('fixture', panes, inbox, restore.restoredPanes, workspace === 'factory', !before, () => setWorkspace('factory'));
-  const selection = { workItemId: items.describe(activeView(panes.layout)).workItem?.id,
+  const items = useWorkspaceItems('fixture', tabs, inbox, restore.restoredTabs, workspace === 'factory', !before, () => setWorkspace('factory'));
+  const selection = { workItemId: items.describe(activeView(tabs.layout)).workItem?.id,
     agentId: route.kind === 'agent' ? route.id : undefined, pageId: route.kind === 'page' ? route.id : undefined };
   const envLines = useIgnoredEnvLines(!before, true);
   const counts = populated ? factoryCountsOf(inbox)
@@ -709,7 +709,7 @@ function Fixture() {
     onOpenCoordinator: navigation || railDots || params.has('signedout') ? () => {} : undefined,
     onStartWork: () => { setStartFocus({}); open({ kind: 'start' }); },
     groups: <InboxSidebarSection inbox={inbox} active={view === 'inbox'} keysActive envLines={envLines} startShortcut={START_WORK_SHORTCUT}
-      selection={selection} onOpen={open} />,
+      selection={selection} openWorkItemIds={new Set(tabs.layout.tabs.slice(1).map(tab => tab.key.slice('workItem:'.length)))} />,
     status: <InboxReconnectingLine stale={inbox.load.stale} />,
   };
   const startProps = (sourceKey: string, focusRequest: object | null = null) => ({ embedded: true, projects: startProjects, storeKey: 'fixture',
@@ -746,7 +746,7 @@ function Fixture() {
       />
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', ...(paneWidth && { flex: 'none', width: paneWidth }) }} data-shot="pane">
         {workspace === 'factory' && (
-          <FactoryWorkspace panes={panes} describeRoute={items.describe}
+          <FactoryWorkspace tabs={tabs} getTabEntry={id => inbox.latest.find(entry => entry.item.id === id)} describeRoute={items.describe}
             renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive
               storeKey="fixture" serverOnline={!serviceDown && !inbox.load.stale} requests={requests} loadProjects={async () => [project]}
               startProps={startProps(context.viewKey, shown.kind === 'start' ? startFocus : null)} models={undefined} modelMeta={undefined} projectName={id => (id === 'p-auth' ? 'auth' : project.name)}

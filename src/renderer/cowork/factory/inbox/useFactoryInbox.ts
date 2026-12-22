@@ -105,8 +105,8 @@ const OPEN_LIST: InboxView = { kind: 'list', tab: 'open' };
 
 /* An agent's ask notification, which opens the agent where its page shows
    the ask: an Anton agent's Chat, or a Claude Code agent's Terminal with the
-   ask's card above it. It opens in place in its work item's tab, or in its
-   own tab (useFactoryWindow). The Inbox's own view stays as it was. */
+   ask's card above it. It opens in its work item's tab (useFactoryWindow).
+   The Inbox's own view stays as it was. */
 export interface AgentOpening {
   kind: 'agent';
   sessionId: string;

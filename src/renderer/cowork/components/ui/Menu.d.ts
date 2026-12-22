@@ -31,6 +31,7 @@ export interface MenuProps {
   sideOffset?: number;
   /** Min width in px; 'anchor' makes the popup exactly as wide as its trigger. */
   width?: number | 'anchor';
+  popupClassName?: string;
   ariaLabel?: string;
   tooltip?: ReactNode;
   /** Where focus goes when the menu closes (Base UI's Menu.Popup finalFocus). */

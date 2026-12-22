@@ -615,7 +615,7 @@ describe("a to-do's source line", () => {
     expect(source()).toHaveTextContent('Captured from a Library page, line 42, Tue, Dec 1');
     await userEvent.click(await within(page()).findByRole('button', { name: 'Login flake' }));
     expect(source()).toHaveTextContent('Captured from Login flake, line 42, Tue, Dec 1');
-    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg1', title: 'Login flake', projectId: 'p1', line: 42 }, false,
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg1', title: 'Login flake', projectId: 'p1', line: 42 },
       expect.objectContaining({ page_id: 'pg1' }));
     view.rerender(<Page state={withTodo({ origin: { page_id: 'pg1', session_id: null, url: null, line: null } })} onOpenPage={onOpenPage} />);
     expect(source()).toHaveTextContent('Captured from Login flake, Tue, Dec 1');
@@ -628,7 +628,7 @@ describe("a to-do's source line", () => {
       { sessions: [agent('build-9', null, { name: 'build-9', flow_agent: 'build' })] })} />);
     expect(source()).toHaveTextContent('Captured from Build’s chat, Tue, Dec 1');
     await userEvent.click(within(source()).getByRole('button', { name: 'Build' }));
-    expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('build-9', { terminal: false, otherPane: false });
+    expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('build-9', { terminal: false });
   });
 
   it("names an agent no longer in the Inbox without a link", () => {

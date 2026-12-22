@@ -69,7 +69,6 @@
     "list": "リスト内",
     "item": "作業項目のページ",
     "ask": "リクエスト上",
-    "panes": "履歴、ペイン、ターミナル",
     "destinations": "受信トレイ、エージェント、ライブラリ",
     "searchAll": "すべてを検索",
     "startWork": "作業開始",
@@ -97,12 +96,16 @@
     "dismissAsk": "回答せずに閉じる",
     "back": "戻る",
     "forward": "進む",
-    "closePane": "分割表示を閉じる",
-    "otherPane": "もう一方のペインでリンクを開く",
     "toggleTerminal": "ターミナルの表示を切り替える",
     "newTerminal": "新しいターミナルタブ",
     "leaveTerminal": "ターミナルからフォーカスを移す",
-    "click": "クリック"
+    "click": "クリック",
+    "tabs": "タブ",
+    "closeTab": "タブを閉じる",
+    "reopenTab": "最後に閉じたタブを開き直す",
+    "nextTab": "次のタブ",
+    "previousTab": "前のタブ",
+    "historyTerminal": "履歴とターミナル"
   },
   "selection": {
     "cannotClose": "{titles} は閉じることができません。",
@@ -133,7 +136,7 @@
   },
   "inbox": "受信トレイ",
   "sidebar": {
-    "openInSplit": "分割表示で開く"
+    "openTab": "タブで開いています"
   },
   "workItems": "作業項目",
   "groups": {

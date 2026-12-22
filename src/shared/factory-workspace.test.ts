@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { savedWorkspace } from './factory-workspace';
 
 const layout = (route: Record<string, unknown>) => ({
-  panes: [{ history: [{ kind: 'welcome' }, route], index: 1 }], activePane: 0, splitFraction: 0.5,
+  tabs: [{ key: 'home', history: [{ kind: 'welcome' }, route], index: 1 }], activeTab: 'home',
 });
 
 describe("a saved layout's coordinator page", () => {
   it('keeps a coordinator step with its project and section', () => {
-    expect(savedWorkspace(layout({ kind: 'coordinator', projectId: 'p1', section: 'terminal' })).panes[0].history[1])
+    expect(savedWorkspace(layout({ kind: 'coordinator', projectId: 'p1', section: 'terminal' })).tabs[0].history[1])
       .toEqual({ kind: 'coordinator', projectId: 'p1', section: 'terminal' });
   });
 
@@ -18,18 +18,29 @@ describe("a saved layout's coordinator page", () => {
 });
 
 describe("a saved layout's work item tab", () => {
+  function savedSelection(route: Record<string, unknown>) {
+    if (route.kind !== 'workItem') return savedWorkspace(layout(route)).tabs[0].history[1];
+    return savedWorkspace({
+      tabs: [
+        { key: 'home', history: [{ kind: 'welcome' }], index: 0 },
+        { key: 'workItem:w1', history: [route], index: 0 },
+      ],
+      activeTab: 'workItem:w1',
+    }).tabs[1].history[0];
+  }
+
   it('keeps the tab a work item step shows', () => {
-    expect(savedWorkspace(layout({ kind: 'workItem', id: 'w1', tab: 'terminal' })).panes[0].history[1])
+    expect(savedSelection({ kind: 'workItem', id: 'w1', tab: 'terminal' }))
       .toEqual({ kind: 'workItem', id: 'w1', tab: 'terminal' });
   });
 
   it('drops a tab the page does not draw, or a tab on another kind of step, and keeps the step', () => {
-    expect(savedWorkspace(layout({ kind: 'workItem', id: 'w1', tab: 'logs' })).panes[0].history[1]).toEqual({ kind: 'workItem', id: 'w1' });
-    expect(savedWorkspace(layout({ kind: 'workItem', id: 'w1', tab: 3 })).panes[0].history[1]).toEqual({ kind: 'workItem', id: 'w1' });
-    expect(savedWorkspace(layout({ kind: 'page', id: 'p1', tab: 'terminal' })).panes[0].history[1]).toEqual({ kind: 'page', id: 'p1' });
+    expect(savedSelection({ kind: 'workItem', id: 'w1', tab: 'logs' })).toEqual({ kind: 'workItem', id: 'w1' });
+    expect(savedSelection({ kind: 'workItem', id: 'w1', tab: 3 })).toEqual({ kind: 'workItem', id: 'w1' });
+    expect(savedSelection({ kind: 'page', id: 'p1', tab: 'terminal' })).toEqual({ kind: 'page', id: 'p1' });
   });
 
   it('reads a layout an older build saved with no tab', () => {
-    expect(savedWorkspace(layout({ kind: 'workItem', id: 'w1' })).panes[0].history[1]).toEqual({ kind: 'workItem', id: 'w1' });
+    expect(savedSelection({ kind: 'workItem', id: 'w1' })).toEqual({ kind: 'workItem', id: 'w1' });
   });
 });
