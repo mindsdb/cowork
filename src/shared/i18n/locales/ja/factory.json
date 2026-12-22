@@ -179,6 +179,23 @@
     "sentBackWork": "{agent} の作業が差し戻されました",
     "sentBackRow": "差し戻し",
     "startAgain": "{agent} をもう一度開始",
+    "sentBack": {
+      "group": "メモと {agent} が開始しなかった理由",
+      "noteTitle": "次回の実行へのメモ",
+      "revised": {
+        "start_work": "引き継ぎで計画を修正しました · {time}",
+        "build": "引き継ぎでビルドを修正しました · {time}",
+        "review": "引き継ぎでレビューを修正しました · {time}",
+        "debug": "引き継ぎでデバッグを修正しました · {time}",
+        "answer": "引き継ぎで回答を修正しました · {time}",
+        "pr_review": "引き継ぎで PR レビューを修正しました · {time}"
+      },
+      "refusedTitle": "{agent} の新しい実行は開始しませんでした",
+      "extraFolder": "プロジェクトの追加フォルダーの 1 つが見つからないか、移動されたか、読み取れません: {folder}。フォルダーが戻ったら、{agent} をもう一度開始してください。",
+      "extraFolderUnnamed": "プロジェクトの追加フォルダーの 1 つが見つからないか、移動されたか、読み取れません。フォルダーが戻ったら、{agent} をもう一度開始してください。",
+      "openSettings": "プロジェクト設定を開く",
+      "editNote": "メモを編集"
+    },
     "startNext": "{agent}を開始しますか？",
     "suggests": "{agent} がこの設定を提案しています",
     "startedOn": "{agent}を{harness}で開始しました。",
@@ -1362,9 +1379,9 @@
       "sideload_no_worktree": "組織がClaude Codeのsideloadフラグをオフにしていて、このプロジェクトには読み込み元のリポジトリがないため、スキルとCoworkのツールを読み込めません。{agent}はこれらなしで開始します。"
     },
     "autoStartHold": {
-      "kind_own_login": "自動モードは {agent} の起動を保留しています。この引き継ぎが開かれたとき、{kind} の実行環境は個人のアカウントを使う設定でした。",
-      "kind_anton_outside_mindshub": "自動モードは {agent} の起動を保留しています。{kind} の行で選択された Anton は、現在 MindsHub の外部で動作しています。",
-      "openKind": "{kind} の実行環境の設定を開く"
+      "kind_own_login": "自動モードは {agent} の起動を待っています。この引き継ぎが開かれたとき、{kind} の実行環境は個人のアカウントでサインインしていました。",
+      "kind_anton_outside_mindshub": "自動モードは {agent} の起動を待っています。{kind} の行で選択された Anton は、現在 MindsHub の外部で動作しています。",
+      "openKind": "実行環境の設定"
     },
     "refusals": {
       "row_pending": "エージェントが起動しました。Coworkがタブを保存しています。",
@@ -1878,8 +1895,8 @@
     }
   },
   "branch": {
-    "line": "{agent} には専用のブランチ {name} と、作業用のコードのコピーが用意されます。",
-    "nameLabel": "ブランチ名",
+    "line": "{agent} には専用のブランチと、作業用のコードのコピーが用意されます。",
+    "nameLabel": "ブランチ",
     "own": "この作業項目にはすでにブランチがあるため、{agent} はそのブランチで作業し、Cowork は新しいブランチを作りません。",
     "taken": "{repo} には名前 {name} を使うブランチがすでにあります。名前を変更すると開始できます。",
     "unreachable": "名前を確認するために {repo} のリモートに接続できませんでした。開始すると再確認します。",
@@ -1999,7 +2016,11 @@
     }
   },
   "permission": {
-    "claudeUnreadableRow": "Cowork が {file} を使用できなかったため、修正するまでエージェントは開始できません。",
+    "claudeUnknown": {
+      "not_json": "権限: 不明。{file} が有効な JSON ではありません。Claude Code はこのファイルをスキップするため、修正するまでエージェントは開始できません。",
+      "bad_shape": "権限: 不明。{file} に Claude Code が想定する設定が含まれていません。Claude Code はこのファイルをスキップするため、修正するまでエージェントは開始できません。",
+      "unreadable": "権限: 不明。Cowork が {file} を読み取れません。修正するまでエージェントは開始できません。"
+    },
     "codexLine": "権限: {setting}（Codex の設定より）。",
     "codexDefaults": "権限: Codex のデフォルト。Codex の設定で権限キーが設定されていません。",
     "codexUnknown": "権限: 不明。Cowork が {file} を読み取れませんでした。",

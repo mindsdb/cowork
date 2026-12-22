@@ -2692,10 +2692,10 @@ describe('a sign-off that says what it leads to', () => {
     expect(parsed({ next_pick: { harness: 'claude_code', launch_mode: 'mindshub', model: 'claude-opus-5-5', effort: 'high', ultracode: true } })?.next_pick)
       .toEqual({ harness: 'claude_code', launch_mode: 'mindshub', model: 'claude-opus-5-5', effort: 'high', ultracode: true });
     /* An absent pick, as an older sidecar sends, and one this build can't read keep `then`. */
-    expect(parsed({})).toEqual({ next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: null });
+    expect(parsed({})).toEqual({ next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: null, next_start_line_heads: null });
     for (const unreadable of [{ harness: 'vim', model: null, effort: null, ultracode: false }, { harness: 'claude_code', launch_mode: 'cloud' },
       { harness: 'claude_code', effort: 3 }, { harness: 'claude_code', ultracode: 'yes' }, 'claude_code']) {
-      expect(parsed({ next_pick: unreadable })).toEqual({ next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: null });
+      expect(parsed({ next_pick: unreadable })).toEqual({ next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: null, next_start_line_heads: null });
     }
     expect(parsed({ next_agent: null, goes_on: 'draft_pr', next_pick: { harness: 'claude_code', ultracode: false } })?.next_pick).toBeNull();
   });

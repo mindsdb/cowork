@@ -179,6 +179,23 @@
     "sentBackWork": "{agent}의 작업이 반려되었습니다",
     "sentBackRow": "반려됨",
     "startAgain": "{agent} 다시 시작",
+    "sentBack": {
+      "group": "메모와 {agent}이(가) 시작되지 않은 이유",
+      "noteTitle": "다음 실행을 위한 메모",
+      "revised": {
+        "start_work": "인수인계에서 계획을 수정했습니다 · {time}",
+        "build": "인수인계에서 빌드를 수정했습니다 · {time}",
+        "review": "인수인계에서 리뷰를 수정했습니다 · {time}",
+        "debug": "인수인계에서 디버그를 수정했습니다 · {time}",
+        "answer": "인수인계에서 답변을 수정했습니다 · {time}",
+        "pr_review": "인수인계에서 PR 리뷰를 수정했습니다 · {time}"
+      },
+      "refusedTitle": "{agent}의 새 실행이 시작되지 않았습니다",
+      "extraFolder": "프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없습니다: {folder}. 폴더가 돌아오면 {agent}을(를) 다시 시작하세요.",
+      "extraFolderUnnamed": "프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없습니다. 폴더가 돌아오면 {agent}을(를) 다시 시작하세요.",
+      "openSettings": "프로젝트 설정 열기",
+      "editNote": "메모 편집"
+    },
     "startNext": "{agent} 시작할까요?",
     "suggests": "{agent}이(가) 이 선택을 제안합니다",
     "startedOn": "{agent}을(를) {harness}에서 시작했습니다.",
@@ -1362,9 +1379,9 @@
       "sideload_no_worktree": "조직에서 Claude Code의 sideload 플래그를 꺼 두었고 이 프로젝트에는 불러올 저장소가 없어서 스킬과 Cowork의 도구를 불러올 수 없습니다. {agent}은(는) 이것들 없이 시작합니다."
     },
     "autoStartHold": {
-      "kind_own_login": "자동 모드에서 {agent}의 시작을 보류했습니다. 이 인수인계가 열렸을 때 {kind}의 실행 환경은 개인 계정을 사용하도록 설정되어 있었습니다.",
-      "kind_anton_outside_mindshub": "자동 모드에서 {agent}의 시작을 보류했습니다. {kind} 행에서 선택한 Anton은 현재 MindsHub 외부에서 실행됩니다.",
-      "openKind": "{kind}의 실행 환경 설정 열기"
+      "kind_own_login": "자동 모드가 {agent}의 시작을 기다리고 있습니다. 이 인수인계가 열렸을 때 {kind}의 실행 환경은 개인 계정으로 로그인되어 있었습니다.",
+      "kind_anton_outside_mindshub": "자동 모드가 {agent}의 시작을 기다리고 있습니다. {kind} 행에서 선택한 Anton은 현재 MindsHub 외부에서 실행됩니다.",
+      "openKind": "실행 환경 설정"
     },
     "refusals": {
       "row_pending": "에이전트가 시작되었습니다. Cowork에서 탭을 저장하고 있습니다.",
@@ -1878,8 +1895,8 @@
     }
   },
   "branch": {
-    "line": "{agent}에게 전용 브랜치 {name}와 작업할 코드 사본이 주어집니다.",
-    "nameLabel": "브랜치 이름",
+    "line": "{agent}에게 전용 브랜치와 작업할 코드 사본이 주어집니다.",
+    "nameLabel": "브랜치",
     "own": "이 작업 항목에는 이미 브랜치가 있으므로 {agent}는 그 브랜치에서 작업하며 Cowork는 새 브랜치를 만들지 않습니다.",
     "taken": "{repo}에 이미 {name} 이름을 차지하는 브랜치가 있습니다. 이름을 바꾸면 시작할 수 있습니다.",
     "unreachable": "이름을 확인하려고 {repo}의 원격 저장소에 연결하지 못했습니다. 시작하면 다시 확인합니다.",
@@ -1999,7 +2016,11 @@
     }
   },
   "permission": {
-    "claudeUnreadableRow": "Cowork가 {file}을(를) 사용하지 못했으므로, 수정할 때까지 에이전트를 시작할 수 없습니다.",
+    "claudeUnknown": {
+      "not_json": "권한: 알 수 없음. {file}이(가) 올바른 JSON이 아닙니다. Claude Code는 이 파일을 건너뛰므로, 수정할 때까지 에이전트를 시작할 수 없습니다.",
+      "bad_shape": "권한: 알 수 없음. {file}에 Claude Code가 기대하는 설정이 들어 있지 않습니다. Claude Code는 이 파일을 건너뛰므로, 수정할 때까지 에이전트를 시작할 수 없습니다.",
+      "unreadable": "권한: 알 수 없음. Cowork가 {file}을(를) 읽을 수 없습니다. 수정할 때까지 에이전트를 시작할 수 없습니다."
+    },
     "codexLine": "권한: {setting}, Codex 설정 기준.",
     "codexDefaults": "권한: Codex 기본값. Codex 설정에 권한 키가 설정되어 있지 않습니다.",
     "codexUnknown": "권한: 알 수 없음. Cowork가 {file}을(를) 읽지 못했습니다.",

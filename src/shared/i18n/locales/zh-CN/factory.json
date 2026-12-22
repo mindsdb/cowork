@@ -115,6 +115,23 @@
     "sentBackWork": "{agent} 的工作已退回",
     "sentBackRow": "已退回",
     "startAgain": "重新启动 {agent}",
+    "sentBack": {
+      "group": "你的备注以及 {agent} 未启动的原因",
+      "noteTitle": "给下一次运行的备注",
+      "revised": {
+        "start_work": "你在交接时修改了计划 · {time}",
+        "build": "你在交接时修改了构建 · {time}",
+        "review": "你在交接时修改了审查 · {time}",
+        "debug": "你在交接时修改了调试 · {time}",
+        "answer": "你在交接时修改了回答 · {time}",
+        "pr_review": "你在交接时修改了 PR 审查 · {time}"
+      },
+      "refusedTitle": "{agent} 的新一次运行未能启动",
+      "extraFolder": "项目的某个额外文件夹缺失、已移动或无法读取：{folder}。文件夹恢复后，请再次启动 {agent}。",
+      "extraFolderUnnamed": "项目的某个额外文件夹缺失、已移动或无法读取。文件夹恢复后，请再次启动 {agent}。",
+      "openSettings": "打开项目设置",
+      "editNote": "编辑备注"
+    },
     "startNext": "启动{agent}？",
     "suggests": "{agent} 建议使用这些选项",
     "startedOn": "{agent}已在{harness}上启动。",
@@ -1298,9 +1315,9 @@
       "sideload_no_worktree": "你的组织关闭了 Claude Code 的 sideload 参数，而此项目没有可从中加载的仓库，所以技能和 Cowork 的工具无法加载。{agent} 会在没有它们的情况下启动。"
     },
     "autoStartHold": {
-      "kind_own_login": "自动模式正在等待启动 {agent}。发起此次交接时，{kind} 的运行环境使用的是你的个人账号。",
-      "kind_anton_outside_mindshub": "自动模式正在等待启动 {agent}。{kind} 对应的设置行选中了 Anton。Anton 目前在 MindsHub 之外运行。",
-      "openKind": "打开 {kind} 的运行环境设置"
+      "kind_own_login": "自动模式正在等待启动 {agent}：发起此次交接时，{kind} 的运行环境使用的是你的个人登录。",
+      "kind_anton_outside_mindshub": "自动模式正在等待启动 {agent}：{kind} 对应的设置行选中了 Anton，而 Anton 目前在 MindsHub 之外运行。",
+      "openKind": "运行环境设置"
     },
     "refusals": {
       "row_pending": "代理已启动。Cowork 正在保存其标签页。",
@@ -1814,8 +1831,8 @@
     }
   },
   "branch": {
-    "line": "{agent} 会获得自己的分支 {name}，以及一份用于工作的代码副本。",
-    "nameLabel": "分支名称",
+    "line": "{agent} 会获得自己的分支，以及一份用于工作的代码副本。",
+    "nameLabel": "分支",
     "own": "此工作项已经有自己的分支，因此 {agent} 在该分支上工作，Cowork 不会新建分支。",
     "taken": "{repo} 中已有分支占用了名称 {name}。修改名称后即可开始。",
     "unreachable": "Cowork 无法连接 {repo} 的远程仓库来检查名称。点击开始时会再次检查。",
@@ -1999,7 +2016,11 @@
     }
   },
   "permission": {
-    "claudeUnreadableRow": "Cowork 无法使用 {file}，因此在你修复它之前，智能体无法启动。",
+    "claudeUnknown": {
+      "not_json": "权限：未知，因为 {file} 不是有效的 JSON。Claude Code 会跳过该文件，因此在你修复它之前，智能体无法启动。",
+      "bad_shape": "权限：未知，因为 {file} 不包含 Claude Code 预期的设置。Claude Code 会跳过该文件，因此在你修复它之前，智能体无法启动。",
+      "unreadable": "权限：未知，因为 Cowork 无法读取 {file}。在你修复它之前，智能体无法启动。"
+    },
     "codexLine": "权限：{setting}，来自你的 Codex 设置。",
     "codexDefaults": "权限：Codex 的默认值，因为你的 Codex 设置未设置任何权限键。",
     "codexUnknown": "权限：未知，因为 Cowork 无法读取 {file}。",

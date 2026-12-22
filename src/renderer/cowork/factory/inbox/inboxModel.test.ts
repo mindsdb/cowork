@@ -498,6 +498,37 @@ describe('the snapshot', () => {
     expect([redo('starts'), redo('waits'), redo(null), redo(undefined), redo('later'), redo(1)]).toEqual(['starts', 'waits', null, null, null, null]);
   });
 
+  it("reads a Send back's time on its redo, and one this build can't read as absent, so the note card names no time", () => {
+    const redo = (at: unknown) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [ask('redo', {
+      kind: 'next_agent', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true, redo_of: 'sign-1', sent_back: 'waits',
+        sent_back_at: at as string },
+    })] }).open_asks[0].handoff?.sent_back_at;
+    expect([redo('2026-12-21T15:14:00Z'), redo(null), redo(undefined), redo('soon'), redo(7)])
+      .toEqual(['2026-12-21T15:14:00Z', null, null, null, null]);
+  });
+
+  it("reads a sign-off's next start line heads with its next agent alone, and heads it can't read as none", () => {
+    const heads = { claude_code: 'Build on work item 1a2b3c4d.', codex_tab: 'Build on work item 1a2b3c4d. Read it.' };
+    const then = (value: Record<string, unknown>) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [ask('sign', {
+      kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true,
+        then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: null, ...value } as never },
+    })] }).open_asks[0].handoff?.then;
+    expect(then({ next_start_line_heads: heads })?.next_start_line_heads).toEqual(heads);
+    expect(then({})?.next_start_line_heads).toBeNull();
+    expect(then({ next_start_line_heads: { claude_code: 7 } })?.next_start_line_heads).toBeNull();
+    expect(then({ next_start_line_heads: { cursor: 'Build.' } })?.next_start_line_heads).toBeNull();
+    expect(then({ next_start_line_heads: ['Build.'] })?.next_start_line_heads).toBeNull();
+    expect(then({ next_agent: null, goes_on: 'draft_pr', next_start_line_heads: heads })?.next_start_line_heads).toBeNull();
+  });
+
+  it("reads the folder a refused go left on its reopened ask, and one this build can't read as none", () => {
+    const folder = (value: unknown) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [ask('redo', {
+      kind: 'next_agent', launch_failure_reason: 'extra_folder_unavailable', launch_failure_folder: value as string,
+    })] }).open_asks[0].launch_failure_folder;
+    expect([folder('/Users/me/work/fixtures'), folder(null), folder(''), folder(7), folder(undefined)])
+      .toEqual(['/Users/me/work/fixtures', null, null, null, undefined]);
+  });
+
   it('reads the open state a dropped work item left, and rejects any other', () => {
     const state = { epoch: 1, as_of_seq: 3 };
     const dropped = { ...workItem(1), state: 'dropped', closed_reason: 'dropped' };

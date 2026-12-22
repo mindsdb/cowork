@@ -3155,7 +3155,7 @@ describe('a step that fails after the yes', () => {
     } });
     expect(failedWith(await createFactoryLauncher(h.deps).launch('ask_1'))).toEqual({ code: 'extra_folder_unavailable', folder: NOTES });
     expect(h.order).toEqual(['goCheck', 'registerTokens', 'prepareWorktrees', 'revokeTokens', 'releaseWorktrees', 'launchFailed']);
-    expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'extra_folder_unavailable', undefined, undefined);
+    expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'extra_folder_unavailable', undefined, undefined, NOTES);
     expect(h.hosts).toHaveLength(0);
     expect(h.deps.writeFolder).not.toHaveBeenCalled();
     /* Only the window hears the folder: no log line names it. */
@@ -3177,7 +3177,7 @@ describe('a step that fails after the yes', () => {
       vi.mocked(h.deps.prepareWorktrees).mockResolvedValueOnce(PREPARED);
       expect(failedWith(await launcher.launch('ask_1', action))).toEqual({ code: 'extra_folder_unavailable', folder: NOTES });
       expect(h.hosts).toHaveLength(0);
-      expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'extra_folder_unavailable', undefined, undefined);
+      expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'extra_folder_unavailable', undefined, undefined, NOTES);
       expect(await launcher.heldSetup('ask_1')).toBeNull();
     }
   });
@@ -8501,7 +8501,7 @@ describe('a Codex tab', () => {
       .toEqual({ ok: false, refusal: { code: 'extra_folder_unavailable', folder: NOTES } });
     expect(h.hosts).toEqual([]);
     expect(codex.writeRules).not.toHaveBeenCalled();
-    expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'extra_folder_unavailable', undefined, undefined);
+    expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'extra_folder_unavailable', undefined, undefined, NOTES);
   });
 
   it('carries the go’s start line to the Terminal on a restore that opens Codex’s picker', async () => {

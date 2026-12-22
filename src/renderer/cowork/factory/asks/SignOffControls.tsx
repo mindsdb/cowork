@@ -101,6 +101,9 @@ export interface NextPicksPillProps extends StartCatalog {
   suggestion: { by: FlowAgent; pick: SuggestedPick } | null;
   onPick: (pick: FactoryStartPick) => void;
   disabled: boolean;
+  /** "Before Build starts" under the picks (SignOffBefore), or null where
+   * the sidecar doesn't serve it. */
+  before?: ReactNode;
 }
 
 /* The pill's words: the harness by its own name, "Claude", "Codex" or
@@ -123,7 +126,7 @@ function pillText(t: Translate, pick: FactoryStartPick, models: StartCatalog['mo
  * reads at FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION or later, as a running
  * agent's composer decides it. Where the sidecar sent no pick, it names the
  * agent alone and stays off. */
-export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, models, modelMeta }: NextPicksPillProps) {
+export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, before, models, modelMeta }: NextPicksPillProps) {
   const { t } = useTranslation('factory');
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -139,11 +142,13 @@ export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, model
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Positioner anchor={control} side="bottom" align="end" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
-        <Popover.Popup className="factory-ask__next-picks-popup" aria-label={t('handoff.nextPicksTitle', { agent: name })}>
+        <Popover.Popup className="factory-ask__next-picks-popup" data-before={before ? '' : undefined}
+          aria-label={t('handoff.nextPicksTitle', { agent: name })}>
           {pick && <StartPicks layout="panel" agent={name} pick={pick} onChange={onPick} supported={factoryLaunch.supportsHostedClaude()}
             engineSupported={factoryLaunch.supportsEngine?.() === true} disabled={disabled} flexibleUltracode={flexibleUltracode}
             suggested={suggestion?.pick} suggestedTip={suggestion ? t('handoff.suggests', { agent: agentName(t, suggestion.by) }) : undefined}
             models={models} modelMeta={modelMeta} />}
+          {pick && before && <><hr className="factory-picks-panel__rule" />{before}</>}
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>
