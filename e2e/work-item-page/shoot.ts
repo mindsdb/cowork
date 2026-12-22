@@ -36,6 +36,13 @@ const openAnswer = async (page: Page) => {
   await expect(page.getByRole('dialog', { name: 'What Build asks' })).toBeVisible();
 };
 
+/* The page's More menu, then Close: the dialog as the close's check fills it. */
+async function openClose(page: Page) {
+  await page.locator('.factory-wi').getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: /^Close/ }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+}
+
 const SHOTS: Shot[] = [
   { board: 'WI-A3-Overview', scene: 'wi-asks', tab: 'Overview', before: openAnswer },
   { board: 'WI-A6-Terminal', scene: 'wi-asks', tab: 'Terminal' },
@@ -123,6 +130,10 @@ const SHOTS: Shot[] = [
     },
   },
   { board: 'WI-SentBack-Strip-Overview', scene: 'wi-sent-back', tab: 'Overview' },
+  { board: 'R10-Close-States-eng5781', scene: 'wi-review-sign-off', tab: 'Overview', height: 1040, before: openClose },
+  /* Build signed off, before Review starts: no board draws it. */
+  { board: 'Stages-SignedOff', scene: 'wi-signed-off', tab: 'Overview' },
+  { board: 'Stages-SignedOff-Details', scene: 'wi-signed-off', tab: 'Details' },
 ];
 
 /* The first load compiles the page's modules on a cold server. */
