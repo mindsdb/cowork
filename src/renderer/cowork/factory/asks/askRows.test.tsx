@@ -559,7 +559,17 @@ describe("a row's Details", () => {
     const before = details.getByRole('tab', { name: /^Before Answer starts/ });
     expect(within(before).getByText('1 refused')).toBeVisible();
     const foot = screen.getByRole('dialog').querySelector<HTMLElement>('.factory-ask-details__actions')!;
-    expect(within(foot).getByRole('button', { name: 'Start' })).toBeDisabled();
+    const start = within(foot).getByRole('button', { name: 'Start' });
+    expect(start).toBeDisabled();
+    /* The foot holds two groups, the picks and then the buttons, so the buttons wrap
+       together to the right and Start ends the foot's last line (WI-HandOff-FixRow). */
+    const [picks, buttons] = [...foot.children];
+    expect(foot.children).toHaveLength(2);
+    expect(picks).toHaveClass('factory-start__agent-picks');
+    expect(picks).toHaveTextContent(/^Answer runs on/);
+    expect(buttons).toHaveClass('factory-ask-details__buttons');
+    expect([...buttons.children].map(button => button.textContent)).toEqual(['Project settings', 'Not now', expect.stringMatching(/^Start/)]);
+    expect(buttons.lastElementChild).toBe(start);
     await userEvent.click(within(foot).getByRole('button', { name: 'Project settings' }));
     expect(openSettings).toHaveBeenCalledExactlyOnceWith('p1');
     checksTab();
@@ -914,6 +924,8 @@ describe("a sign-off's row that says what it leads to", () => {
     await userEvent.click(within(row).getByRole('button', { name: /^Details/ }));
     const footer = (await screen.findByRole('dialog')).querySelector('.factory-ask-details__actions.factory-ask__handoff')!;
     expect(within(footer as HTMLElement).getAllByRole('button').map(button => button.textContent)).toEqual(order);
+    /* A sign-off's foot holds no picks, so it keeps its own layout. */
+    expect(footer.querySelector('.factory-ask-details__buttons, .factory-start__agent-picks')).toBeNull();
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const primary = within(row).getByRole('button', { name: 'Start build' });

@@ -33,8 +33,10 @@ export interface FactoryCounts {
   coordinatorWaiting?: boolean;
   /** Open asks: the Inbox row's count and the amber dot on Factory in the switch. */
   openAsks?: number | null;
-  /** Running agents: the Agents row's count. */
+  /** Running agents: the Agents row's count, and its cyan dot on the rail. */
   agents?: number | null;
+  /** The running agents in Needs you: the Agents row's amber dot on the rail. */
+  agentsWaiting?: number | null;
 }
 
 export interface FactorySideBarProps {

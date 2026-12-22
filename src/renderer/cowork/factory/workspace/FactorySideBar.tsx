@@ -35,6 +35,10 @@ export function useFactoryRowLabels(): Record<FactoryRow, string> {
   };
 }
 
+/** A row's dot: amber (`--warning`) when something there needs the user,
+    cyan (`--state-running`) when agents work and nothing needs the user. */
+export type FactoryRowDot = 'warning' | 'running';
+
 /** One side bar row as both the expanded side bar and the rail draw it. */
 export interface FactoryRowItem {
   row: FactoryRow;
@@ -46,10 +50,11 @@ export interface FactoryRowItem {
   onClick?: () => void;
   /** A view row that is open, as aria-current. */
   current: boolean;
-  /** Shown only when there is something to count. */
+  /** Shown only when there is something to count, and only in the expanded side bar. */
   count: number | null;
-  waiting?: boolean;
   countTone: 'warning' | 'muted';
+  /** The rail shows this dot in place of a count. The expanded side bar shows it only on a row with no count. */
+  dot: FactoryRowDot | null;
 }
 
 export function useFactoryRows({
@@ -66,7 +71,8 @@ export function useFactoryRows({
   const running = counts?.agents;
   const openAsks = hasCount(asked) ? asked : null;
   const agents = hasCount(running) ? running : null;
-  const page = (row: FactoryPage, count: number | null, name: string): FactoryRowItem => ({
+  const agentsDot: FactoryRowDot | null = hasCount(counts?.agentsWaiting) ? 'warning' : agents !== null ? 'running' : null;
+  const page = (row: FactoryPage, count: number | null, name: string, dot: FactoryRowDot | null): FactoryRowItem => ({
     row,
     label: labels[row],
     name,
@@ -75,16 +81,17 @@ export function useFactoryRows({
     current: rowActive?.[row] ?? view === row,
     count,
     countTone: row === 'inbox' ? 'warning' : 'muted',
+    dot,
   });
   return [
-    page('inbox', openAsks, openAsks === null ? labels.inbox : t('workspace.inboxCount', { count: openAsks })),
-    page('agents', agents, agents === null ? labels.agents : t('workspace.agentsCount', { count: agents })),
-    page('library', null, labels.library),
+    page('inbox', openAsks, openAsks === null ? labels.inbox : t('workspace.inboxCount', { count: openAsks }), openAsks === null ? null : 'warning'),
+    page('agents', agents, agents === null ? labels.agents : t('workspace.agentsCount', { count: agents }), agentsDot),
+    page('library', null, labels.library, null),
     {
       row: 'coordinator',
       label: labels.coordinator,
       name: counts?.coordinatorWaiting ? t('coordinator.waitsOnYou') : labels.coordinator,
-      waiting: counts?.coordinatorWaiting,
+      dot: counts?.coordinatorWaiting ? 'warning' : null,
       glyph: FACTORY_ROW_GLYPHS.coordinator,
       onClick: onOpenCoordinator,
       current: rowActive?.coordinator ?? false,
@@ -155,7 +162,7 @@ export function FactorySideBar(props: FactorySideBarProps) {
               >
                 <span className="nav-row__icon inline-flex shrink-0 items-center"><Icon of={item.glyph} size={16} /></span>
                 <span className="nav-row__label flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{item.label}</span>
-                {item.waiting && <span aria-hidden="true" className="size-[7px] shrink-0 rounded-full bg-warning" />}
+                {item.dot && item.count === null && <span aria-hidden="true" className={`factory-dot factory-dot--${item.dot} shrink-0`} />}
                 {item.count !== null && (
                   <Badge variant={item.countTone} size="xs">{badgeText(item.count)}</Badge>
                 )}

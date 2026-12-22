@@ -110,7 +110,9 @@
 }
 
 /* The picks wrap as one group, so Start takes a line of its own, at the
-   right, as soon as the picks and Start no longer fit on one. */
+   right, as soon as the picks and Start no longer fit on one. In a Details
+   popup's foot, Start leads the buttons group to that line instead. */
+.factory-ask-details__actions .factory-start__agent-picks,
 .factory-start__picks--wrap .factory-start__agent-picks,
 .factory-start__foot .factory-start__agent-picks {
   display: flex;
@@ -119,6 +121,11 @@
   align-items: center;
   gap: 8px 6px;
   min-width: 0;
+}
+
+/* The Details foot keeps its 8 px between pills, as WI-HandOff-FixRow draws it. */
+.factory-ask-details__actions .factory-start__agent-picks {
+  gap: 8px;
 }
 
 .factory-start__picks--wrap .factory-start__go,
