@@ -88,7 +88,7 @@ describe("the agent page's steps", () => {
     const props = { steps: ['ux', 'sign_off'], definitions, current: 'ux', onOpenAsk: vi.fn() };
     const view = render(<AgentSteps {...props} signOff={{ ...NONE, waitingStep: gate }} />);
     const button = within(steps()[0]).getByRole('button');
-    expect(button).toHaveTextContent('Design');
+    expect(button).toHaveTextContent('DesignNeeds you');
     await userEvent.click(button);
     expect(props.onOpenAsk).toHaveBeenCalledExactlyOnceWith(gate);
     view.rerender(<AgentSteps {...props} signOff={{ ...NONE, approvedStops: new Map([['ux', minutesAgo(2)]]) }} />);

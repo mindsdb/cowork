@@ -118,7 +118,7 @@ export function AgentSteps({ steps, definitions, current, signOff, onOpenAsk }: 
           onOpenAsk(pending);
           setFocusing({ ask: pending });
         }}>
-        <b>{label}</b>{translateAgents('state.needs_you')}<ChevronRight aria-hidden size={12} />
+        <b>{label}</b>{name === 'sign_off' ? translateAgents('state.needs_you') : translateInbox('agentStates.needs_you')}<ChevronRight aria-hidden size={12} />
       </button>;
     }
     if (name === 'sign_off' && signedAt) {
