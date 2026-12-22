@@ -19,7 +19,10 @@ describe('answerFor', () => {
     expect(answerFor('https://docs.google.com/somewhere/else', WEB)).toBeNull();
   });
   it('answers nothing else: other hosts, other paths, other schemes', () => {
-    for (const url of ['https://example.org/', 'https://accounts.google.com/signin', 'https://www.google.com/search?q=x', 'https://www.google.com/favicon.ico', 'file:///etc/hosts', 'not a url']) expect(answerFor(url, WEB), url).toBeNull();
+    for (const url of ['https://example.org/favicon.ico', 'https://accounts.google.com/signin', 'https://www.google.com/search?q=x', 'https://www.google.com/favicon.ico', 'file:///etc/hosts', 'not a url']) expect(answerFor(url, WEB), url).toBeNull();
+  });
+  it('answers a site a case goes to by name with its usual title', () => {
+    expect(text(answerFor('https://example.org/', WEB))).toContain('<title>Example Domain</title>');
   });
   it('sends every host the browser resolves to a closed local port', () => {
     expect(BROWSER_FLAGS).toContain('--host-resolver-rules=MAP * 127.0.0.1:1');
@@ -38,7 +41,7 @@ describe('createHostMap', () => {
   it('fulfills a mapped request and fails any other', async () => {
     const { calls, map } = fake();
     map.onEvent({ method: 'Fetch.requestPaused', sessionId: 's', params: { requestId: 'r1', request: { url: APP_PAGES.gmail.url, method: 'GET' } } });
-    map.onEvent({ method: 'Fetch.requestPaused', sessionId: 's', params: { requestId: 'r2', request: { url: 'https://example.org/', method: 'GET' } } });
+    map.onEvent({ method: 'Fetch.requestPaused', sessionId: 's', params: { requestId: 'r2', request: { url: 'https://example.org/favicon.ico', method: 'GET' } } });
     map.onEvent({ method: 'Fetch.requestPaused', sessionId: 's', params: { requestId: 'r3', request: { url: APP_PAGES.gmail.url, method: 'POST' } } });
     await Promise.resolve();
     expect(calls.map((c) => [c.method, c.params.requestId])).toEqual([['Fetch.fulfillRequest', 'r1'], ['Fetch.failRequest', 'r2'], ['Fetch.failRequest', 'r3']]);

@@ -25,7 +25,7 @@ import { createWorld, PAGES, SEARCH_RESULTS, SIDEBAR, SWITCHER_ORDER } from './w
 import { APP_PAGES, BROWSER_FLAGS, createHostMap } from './hosts.mjs';
 import { arrange } from './arrange.mjs';
 import { scoreTurn } from './score.mjs';
-import { canonical, heardOurs, loadCases, parseArgs, pickAll, prime, reportOf } from './common.mjs';
+import { canonical, frozenOf, heardOurs, loadCases, parseArgs, pickAll, prime, reportOf } from './common.mjs';
 const { createStepMemory, runStep, screenFromGiven } = await import('../../../src/renderer/cowork/lib/voice/stepMacros.js');
 const { createStepTurns } = await import('../../../src/renderer/cowork/lib/voice/stepTurn.js');
 
@@ -539,6 +539,11 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'pages_scrolled_max': { const n = turnEvents.filter((e) => e.kind === 'pointer.scroll').length; return n > 0 && n <= v; }
     case 'selected': { const m = /^message:'(.+)'$/.exec(String(v)); return m ? state.slack?.selected === m[1] : 'unimplemented:live:selected'; }
     case 'results_count': return state.slack?.results === v;
+    // A list of suggestions (the switcher's, the To field's): its options as the screen reads them.
+    case 'suggestions_visible': return (after.elements || []).some((e) => /option/.test(lower(e.role))) === v;
+    case 'suggestions_contain': return (after.elements || []).some((e) => /option|row|listitem|menuitem/.test(lower(e.role)) && lower(e.name).includes(lower(v)));
+    case 'title_unchanged': return (after.window === before.window) === v;
+    case 'view': return /direct messages|dms?/i.test(String(v)) && state.slack ? Boolean(state.slack.dmView) : `unimplemented:live:${k}`;
     case 'field_value_contains': return lower(focusedValue()).includes(lower(v)) || Object.values(state.form?.form || {}).some((x) => typeof x === 'string' && lower(x).includes(lower(v))) || lower(winOf(state, after.window)?.body).includes(lower(v));
     case 'results_shown': if (onSearch) return Boolean(gs.results) === v; if (onMail) return Boolean(gm.results) === v; return (state.slack?.results !== null && state.slack?.results !== undefined) === v;
     case 'results_contain': if (onSearch) return Boolean(gs.results) && lower(gs.query).includes(lower(v)); if (onMail) return Boolean(gm.results) && lower(gm.query).includes(lower(v)); return state.slack?.results !== null && lower(state.slack?.query).includes(lower(v));
@@ -781,7 +786,7 @@ let cleaned = false;
 const cleanOnce = async () => { if (!cleaned) { cleaned = true; await cleanup(); } };
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { stopReason = `stopped by ${sig}`; cleanOnce().finally(() => process.exit(130)); });
 try { await main(); } finally { await cleanOnce(); }
-const report = reportOf(results, { picker: 'rules only', judged: 'live: checks read from the fixture pages; checks a page cannot say are unread (counted as unverified), never passed' });
+const report = reportOf(results, { hashes: frozenOf(args.set), picker: 'rules only', judged: 'live: checks read from the fixture pages; checks a page cannot say are unread (counted as unverified), never passed' });
 report.live = { cases: results.length, aborted: results.filter((r) => r.aborted).map((r) => ({ id: r.id, why: r.aborted })), stopped: stopReason, not_live_testable: results.filter((r) => r.not_live_testable).map((r) => ({ id: r.id, why: r.not_live_testable })), unread_checks: results.flatMap((r) => r.turns).filter((t) => t.unverified || (t.why || []).some((w) => /^check /.test(w) && /unimplemented/.test(w))).length };
 if (args.out) writeFileSync(args.out, JSON.stringify({ report, results }, null, 1));
 console.log(JSON.stringify(report, null, 1));

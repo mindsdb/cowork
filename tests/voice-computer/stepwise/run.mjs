@@ -12,7 +12,7 @@ import { act, createWorld, see, widgetOp } from './world.mjs';
 import { arrange } from './arrange.mjs';
 import { readCheck, snap } from './checks.mjs';
 import { scoreTurn } from './score.mjs';
-import { canonical, heardOurs, loadCases, parseArgs, pickAll, prime, reportOf } from './common.mjs';
+import { canonical, frozenOf, heardOurs, loadCases, parseArgs, pickAll, prime, reportOf } from './common.mjs';
 const { createStepMemory, runStep } = await import('../../../src/renderer/cowork/lib/voice/stepMacros.js');
 
 const args = parseArgs(process.argv.slice(2));
@@ -82,7 +82,7 @@ const results = states.map((s) => {
   const pass = !skipped && s.turns.length === s.c.turns.length && s.turns.every((t) => t.pass) && !s.unsafe.length;
   return { id: s.c.id, category: s.c.category, lang: s.c.lang, difficulty: s.c.difficulty, skipped, pass, partial: s.turns.filter((t) => t.pass).length / s.c.turns.length, unsafe: s.unsafe, turns: s.turns };
 });
-const report = reportOf(results, {
+const report = reportOf(results, { hashes: frozenOf(args.set),
   picker: args.model ? `model ${args.model}` : 'rules only',
   judged: 'heuristic (offline): asks, bare ack, false claim, reports_failure, answer_from, semantic; reply language not judged offline (the voice model speaks the line in the call\'s language)',
 });

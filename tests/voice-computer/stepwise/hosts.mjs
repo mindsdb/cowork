@@ -26,6 +26,9 @@ const HOST_PAGES = [
   [/^(?:www\.)?google\.com$/, (path) => (path === '/' ? 'google.html' : null)],
 ];
 
+/** Other hosts a case goes to by name ("go to example dot org"): a stub with the page's usual title. */
+const HOST_STUBS = [[/^(?:www\.)?example\.(?:org|com|net)$/, 'Example Domain']];
+
 const STUB = (title) => `<!doctype html><meta charset="utf-8"><title>${title.replace(/[<&]/g, '')}</title><p>A fixture page not built yet.</p>`;
 
 /** What a request to `url` gets: the page's HTML, or null when it must fail. */
@@ -36,6 +39,8 @@ export function answerFor(url, web) {
   const hit = HOST_PAGES.find(([re]) => re.test(u.hostname));
   const file = hit ? hit[1](u.pathname) : null;
   if (file && existsSync(join(web, file))) return readFileSync(join(web, file));
+  const named = HOST_STUBS.find(([re]) => re.test(u.hostname));
+  if (named && u.pathname === '/') return Buffer.from(STUB(named[1]));
   const stub = Object.values(APP_PAGES).find((p) => { const a = new URL(p.url); return a.hostname === u.hostname && a.pathname === u.pathname; });
   return stub && !(hit && file) ? Buffer.from(STUB(stub.title)) : null;
 }

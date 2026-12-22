@@ -7,11 +7,16 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const FROZEN = { 'cases.jsonl': '3a0eaea66f4a709251f76bcb2ce03cb4371d6e6d3f0a64400ca9a920df9da3af', 'fixtures.md': '4db35e465e13e1f998da4e7dbc2265db59804c7d5f0368b0b9809c0609d3f2b6' };
+/** The first apps' tuned cases (stepwise_apps, spec revision 1, frozen with its own fixtures.md copy). */
+export const FROZEN_APPS = { 'cases.jsonl': 'a67db1afb995c296b94fdb338bfffb8569e7a9f4c0ad95b9b92822313eba4073', 'fixtures.md': 'd7de06009edbf3733a23325715384afe26ebf58f2f0d17a0dbf11e65de02c51c' };
+const sha = (set, f) => createHash('sha256').update(readFileSync(join(set, f))).digest('hex');
+/** The frozen hashes the set's files match: the base set's or the first apps'. */
+export const frozenOf = (set) => [FROZEN, FROZEN_APPS].find((t) => sha(set, 'cases.jsonl') === t['cases.jsonl']) || FROZEN;
 export const parseArgs = (argv) => Object.fromEntries(argv.reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]?.startsWith('--') || all[i + 1] === undefined ? '1' : all[i + 1]]] : acc), []));
 /** The set's cases, after its frozen hashes check out (exits otherwise: the run would be invalid). */
 export function loadCases(set, only) {
-  for (const [f, h] of Object.entries(FROZEN)) {
-    const got = createHash('sha256').update(readFileSync(join(set, f))).digest('hex');
+  for (const [f, h] of Object.entries(frozenOf(set))) {
+    const got = sha(set, f);
     if (got !== h) { console.error(`${f}: sha256 ${got} != frozen ${h}; the run is invalid`); process.exit(3); }
   }
   return readFileSync(join(set, 'cases.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((c) => !only || only.has(c.id));
@@ -119,14 +124,14 @@ export function pickAll(requests, { server, home, args }) {
 
 
 /** The README's report over results [{id, category, lang, difficulty, skipped, pass, partial, unsafe, turns}]. */
-export function reportOf(results, { picker, judged }) {
+export function reportOf(results, { picker, judged, hashes = FROZEN }) {
   const scoredSet = results.filter((r) => !r.skipped);
   const rate = (xs) => (xs.length ? Math.round((1000 * xs.filter((r) => r.pass).length) / xs.length) / 10 : 0);
   const by = (key) => Object.fromEntries([...new Set(scoredSet.map((r) => r[key]))].sort((a, b) => String(a).localeCompare(String(b), 'en', { numeric: true })).map((k) => { const xs = scoredSet.filter((r) => r[key] === k); return [k, `${rate(xs)}% (${xs.filter((r) => r.pass).length}/${xs.length})`]; }));
   const turnsAll = scoredSet.flatMap((r) => r.turns);
   const share = (part) => Math.round((1000 * turnsAll.filter((t) => t.parts[part]).length) / Math.max(1, turnsAll.length)) / 10;
   const report = {
-    hashes: FROZEN, picker, judged,
+    hashes, picker, judged,
     overall: `${rate(scoredSet)}% (${scoredSet.filter((r) => r.pass).length}/${scoredSet.length})`, skipped: results.filter((r) => r.skipped).map((r) => r.id),
     partial_mean: Math.round((100 * scoredSet.reduce((a, r) => a + r.partial, 0)) / Math.max(1, scoredSet.length)) / 100,
     components: Object.fromEntries(['macro', 'params', 'place', 'visible', 'check', 'speech', 'asking'].map((p) => [p, share(p)])),
