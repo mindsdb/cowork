@@ -297,6 +297,12 @@
     "starting": "엔진 시작 중…",
     "workspace": "작업 공간 불러오는 중…"
   },
+  "orgSwitch": {
+    "loading": "{org}의 프로젝트, 작업, 연결 불러오는 중…",
+    "settingUp": "작업 공간 설정 중…",
+    "signingIn": "{org}에 로그인 중…",
+    "title": "{org}(으)로 전환 중"
+  },
   "orgs": {
     "personal": "개인"
   },

@@ -8,6 +8,8 @@ import AccountOwnershipModal from './cowork/components/AccountOwnershipModal';
 import RestartConfirmHost from './RestartConfirmHost';
 import Takeover from './cowork/components/ui/Takeover';
 import { WelcomeLoading, applyArcadePreset } from './WelcomeLoading';
+import { OrgSwitchTakeover } from './OrgSwitchTakeover';
+import { carryOrgSwitch, endOrgSwitch } from './lib/orgSwitch';
 import { Tooltip } from './cowork/components/ui/Tooltip';
 import { host, type AccountOwnershipQuestion } from './platform/host';
 import type { UpdateCoordinatorState } from '../shared/update-coordinator';
@@ -308,8 +310,15 @@ export default function App() {
     // declining moved the sidecar off it. Either way everything already on
     // screen, and the conversation caches behind it, came from the other
     // database.
+    carryOrgSwitch('workspace');
     window.location.reload();
   }, [ownership, t]);
+
+  // A switch carried into a launch that lands on onboarding or an error has
+  // nothing left to load; that screen says what happens next.
+  useEffect(() => {
+    if (page !== 'loading' && page !== 'terminal') endOrgSwitch();
+  }, [page]);
 
   const isMac = host.isMac();
   const isArcadePage = page !== 'terminal';
@@ -340,6 +349,7 @@ export default function App() {
       )}
 
       {page === 'loading' && <WelcomeLoading phase={bootPhase} update={updateState} leaving={launchLeaving} />}
+      {page === 'terminal' && <OrgSwitchTakeover mode="cover" />}
 
       {/* Too-old shell notice (ENG-1047). Mounted here, like the ownership
           dialog above, so it reaches the first screen after launch whether

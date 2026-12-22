@@ -297,6 +297,12 @@
     "starting": "Engine wird gestartet…",
     "workspace": "Arbeitsbereich wird geladen…"
   },
+  "orgSwitch": {
+    "loading": "Projekte, Aufgaben und Verbindungen von {org} werden geladen…",
+    "settingUp": "Arbeitsbereich wird eingerichtet…",
+    "signingIn": "Anmeldung bei {org}…",
+    "title": "Wechsel zu {org}"
+  },
   "orgs": {
     "personal": "Persönlich"
   },

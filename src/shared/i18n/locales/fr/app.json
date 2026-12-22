@@ -297,6 +297,12 @@
     "starting": "Démarrage du moteur…",
     "workspace": "Chargement de votre espace de travail…"
   },
+  "orgSwitch": {
+    "loading": "Chargement des projets, tâches et connexions de {org}…",
+    "settingUp": "Configuration de votre espace de travail…",
+    "signingIn": "Connexion à {org}…",
+    "title": "Passage à {org}"
+  },
   "orgs": {
     "personal": "Personnel"
   },
