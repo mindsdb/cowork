@@ -1497,7 +1497,7 @@ export function createComputerNav(deps: NavDeps) {
       given: {
         stage: {
           app: table?.app ?? front?.app ?? app, window: front?.title ?? '', window_id: (seen?.raw.everywhere ?? []).find((w) => w.on_screen && !w.own)?.id ?? null, table_id: table?.table_id ?? null,
-          elements: table ? [...table.items.values()].slice(0, 400).map((i) => ({ n: i.n, role: i.role, label: clip(i.name, MAX_LABEL_CHARS), ...(i.secure ? {} : i.value ? { value: clip(i.value, 200) } : {}), ...(i.enabled === false ? { enabled: false } : {}), ...(i.focused ? { focused: true } : {}), ...(i.path ? { path: i.path } : {}) })) : [],
+          elements: table ? [...table.items.values()].slice(0, 400).map((i) => ({ n: i.n, role: i.role, label: clip(i.name, MAX_LABEL_CHARS), ...(i.secure ? {} : i.value ? { value: clip(i.value, 200) } : {}), ...(i.enabled === false ? { enabled: false } : {}), ...(i.focused ? { focused: true } : {}), ...(Number.isFinite(i.y) ? { y: Math.round(i.y) } : {}), ...(i.path ? { path: i.path } : {}) })) : [],
         },
         // Minimized: no desktop, or (macOS 15 keeps a minimized window's Space) off screen on the desktop in view.
         windows: (seen?.raw.everywhere ?? []).filter((w) => !w.own).slice(0, 80).map((w) => ({ id: w.id, app: w.app, title: clip(w.title, 120), desktop: w.desktop,

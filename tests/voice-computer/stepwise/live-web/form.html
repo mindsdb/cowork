@@ -21,6 +21,7 @@
 <script>
 const val = (id) => { const e = document.getElementById(id); return e.type === 'checkbox' ? e.checked : e.value; };
 window.S = { get form() { return Object.fromEntries(['Name', 'Subject', 'Seats', 'Notes', 'City', 'Plan', 'Subscribe to updates', 'Dark mode', 'Volume'].map((k) => [k, val(k)]).concat([['Size', document.querySelector('[name=size]:checked')?.value]])); }, saved: false };
+document.getElementById('cancel').onclick = () => { window.S.cancelled = true; };
 document.getElementById('save').onclick = () => { window.S.saved = true; document.getElementById('toast').textContent = 'Saved'; };
 window.setup = ({ focused, value } = {}) => { const f = focused && document.getElementById(String(focused).replace(/ slider$/i, '')); if (f) { if (value !== undefined) f.value = value; f.focus(); } };
 </script></body></html>

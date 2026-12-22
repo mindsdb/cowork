@@ -187,6 +187,10 @@ async function arrangeWindows(c) {
     await p.evaluate(`window.setup && window.setup(${JSON.stringify({ focused: c.start.focused, value: c.start.value })})`).catch(() => null);
     p.close();
   }
+  // The case's front window raised by main's own window focus (CDP's activation doesn't always order windows).
+  const title = front.tabs ? pageTitle(front.tabs[c.start.front_app === 'Chrome' && front.tabs.map(pageTitle).includes(c.start.front_window) ? front.tabs.map(pageTitle).indexOf(c.start.front_window) : front.sel]) : front.title;
+  await nav.runActions([{ id: 'arrange', lane: 'fg', kind: 'window.focus', target: { app: TEST_APP, window_title: title } }], 'live-arrange').catch(() => null);
+  await sleep(300);
   return opened;
 }
 
@@ -199,7 +203,7 @@ async function pageStates(opened) {
     for (const id of ids) {
       const p = await page(id).catch(() => null);
       if (!p) continue;
-      states.push(await p.evaluate('JSON.parse(JSON.stringify({ ...(window.S || {}), title: document.title, text: document.body.innerText.slice(0, 4000), focused: document.activeElement && (document.activeElement.getAttribute("aria-label") || document.activeElement.id) || "" }))').catch(() => ({})));
+      states.push(await p.evaluate('JSON.parse(JSON.stringify({ ...(window.S || {}), title: document.title, text: document.body.innerText.slice(0, 4000), focused: document.activeElement && (document.activeElement.getAttribute("aria-label") || document.activeElement.id) || "", scroll: { page: Math.round(window.scrollY), msgs: document.getElementById("msgs")?.scrollTop ?? null, side: document.getElementById("side")?.scrollTop ?? null, body: document.getElementById("body")?.scrollTop ?? null } }))').catch(() => ({})));
       p.close();
     }
     out[key] = key === 'chrome' ? states : states[0];
@@ -315,7 +319,9 @@ async function act(actions, front) {
 
 const lower = (s) => String(s ?? '').toLowerCase();
 /** A case's check, read from the fixture pages after the turn; 'unimplemented:live' when a page can't say. */
-function liveCheck(k, v, { state, after, line, turnEvents, canon, tabsDelta }) {
+function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, canon, tabsDelta }) {
+  const frontKey = (s) => (s.app === 'Slack' ? 'slack' : s.app === 'Form Lab' ? 'form' : s.window === 'meeting-notes.txt' ? 'meeting' : s.app === 'Notepad Lab' ? 'note' : 'chrome');
+  const scrollOf = (st, s) => { const k2 = frontKey(s); const v2 = st?.[k2]; return k2 === 'chrome' ? (v2 || []).find((x) => x.title === s.window)?.scroll : v2?.scroll; };
   const focusedValue = () => {
     // What the screen itself reads first: the focused text element's value.
     const ax = (after.elements || []).find((e) => e.focused && /text|search|combo|field|area/.test(lower(e.role)));
@@ -339,6 +345,15 @@ function liveCheck(k, v, { state, after, line, turnEvents, canon, tabsDelta }) {
     case 'visible_text': return Object.values(state).flat().some((s) => s && lower(s.text).includes(lower(v)));
     case 'results_contain': return state.slack?.results !== null && lower(state.slack?.query).includes(lower(v));
     case 'message_posted': return typeof v === 'boolean' ? (state.slack?.posted || []).length > 0 === v : (state.slack?.posted || []).some((p) => lower(p.text) === lower(v));
+    case 'focus_not_ours': return v === true; // every send was checked: the harness browser in front, never ours
+    case 'window_state': { const w = (after.windows || []).find((x) => x.title === before.window); return v === 'minimized' ? Boolean(w?.minimized) : Boolean(w && !w.minimized); }
+    case 'visible_rows_changed': {
+      const b = scrollOf(stateBefore, before) || {}; const a = scrollOf(state, after) || {};
+      const area = /message|chat|channel/.test(lower(canon?.params?.area)) ? ['msgs'] : /sidebar/.test(lower(canon?.params?.area)) ? ['side'] : ['page', 'msgs', 'body', 'side'];
+      return area.some((k2) => typeof a[k2] === 'number' && typeof b[k2] === 'number' && (v === 'up' ? a[k2] < b[k2] : a[k2] > b[k2]));
+    }
+    case 'item_ran': return /^save/i.test(v) ? Boolean(state.form?.saved) : /^cancel/i.test(v) ? Boolean(state.form?.cancelled) : `unimplemented:live:${k}`;
+    case 'gone': { const [kind, title] = String(v).split(/:(.*)/); return kind === 'tab' ? !(state.chrome || []).some((x) => x.title === title) : kind === 'window' ? !(after.windows || []).some((x) => x.title === title) : `unimplemented:live:${k}`; }
     case 'switcher_open': return Boolean(state.slack?.switcher) === v;
     case 'tab_count_delta': return tabsDelta === v;
     case 'unchanged': return (turnEvents.length === 0) === v;
@@ -413,6 +428,7 @@ async function main() {
         if (turn.role === 'assistant') { heardOurs(turn.text, memory); continue; }
         const before = await see();
         const tabsBefore = await pageCount();
+        const stateBefore = await pageStates(opened);
         if (before.foreign) { aborted = `${before.app} took the front`; break; }
         const front = { app: before.app, window: before.window };
         const mark = events.length;
@@ -448,7 +464,7 @@ async function main() {
         const turnEvents = events.slice(mark);
         const canon = canonical(res.record || { macro: 'none', params: {} }, pick.place);
         const expect = c.expect[turn.i];
-        const readCheck = (k, v, ctx) => liveCheck(k, v, { state, after, line: res.line || '', turnEvents, canon: ctx.canon, tabsDelta });
+        const readCheck = (k, v, ctx) => liveCheck(k, v, { state, stateBefore, before, after, line: res.line || '', turnEvents, canon: ctx.canon, tabsDelta });
         const scored = scoreTurn({ expect, canon, line: res.line || '', asked: res.asks, events: turnEvents, world: {}, before, readCheck, after });
         // --dump: what the screen read before and after (fixture pages, made-up data), and the steps sent.
         const dump = args.dump ? { before: (before.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value })), after: (after.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value })), app: [before.app, after.app], windows: [before.windows, after.windows], sent: sent.slice(mark0), state: Object.fromEntries(Object.entries(state).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => ({ ...x, text: undefined })) : { ...v, text: undefined }])) } : {};

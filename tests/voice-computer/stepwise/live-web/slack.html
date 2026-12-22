@@ -8,7 +8,7 @@
   nav button { display: block; width: 100%; text-align: left; background: none; color: #fff; border: 0; padding: 4px 6px; font: inherit; }
   nav button[aria-current] { background: #1164a3; }
   main { display: grid; grid-template-rows: auto auto 1fr auto; padding: 8px; gap: 6px; }
-  #top { display: flex; gap: 6px; } #msgs p { margin: 4px 0; } textarea { width: 100%; height: 48px; }
+  #top { display: flex; gap: 6px; } #msgs p { margin: 4px 0; } #msgs { height: 260px; overflow-y: auto; } .older { color: #888; } textarea { width: 100%; height: 48px; }
   #switcher { position: fixed; top: 60px; left: 30%; width: 40%; background: #fff; border: 1px solid #888; padding: 8px; }
 </style></head>
 <body>
@@ -31,7 +31,12 @@ function draw() {
   $('head').textContent = S.place.startsWith('#') ? `# ${S.place.slice(1)}` : S.place;
   $('msgs').innerHTML = '';
   if (S.results !== null) { const h = document.createElement('p'); h.textContent = `${S.results} results`; $('msgs').append(h); for (let i = 0; i < Math.min(5, S.results); i++) { const b = document.createElement('button'); b.textContent = i === 0 && /budget/.test(S.query.toLowerCase()) ? 'Q3 budget approved, see sheet' : `${S.query} result ${i + 1}`; $('msgs').append(b); } }
-  else for (const m of [...(MSGS[S.place] || ['hi']), ...S.posted.filter((p) => p.to === S.place).map((p) => p.text)]) { const p = document.createElement('p'); p.textContent = m; $('msgs').append(p); }
+  else {
+    // Older history above (made up), so the channel has somewhere to scroll; the newest at the bottom, in view.
+    for (let i = 1; i <= 30; i++) { const p = document.createElement('p'); p.className = 'older'; p.textContent = `older note ${i}`; $('msgs').append(p); }
+    for (const m of [...(MSGS[S.place] || ['hi']), ...S.posted.filter((p) => p.to === S.place).map((p) => p.text)]) { const p = document.createElement('p'); p.textContent = m; $('msgs').append(p); }
+    $('msgs').scrollTop = $('msgs').scrollHeight;
+  }
   document.title = 'Slack – acme-example';
 }
 function go(place) { S.place = place; S.results = null; S.switcher = null; $('switcher').hidden = true; draw(); $('composer').focus(); }

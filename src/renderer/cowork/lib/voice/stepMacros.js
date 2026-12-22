@@ -564,7 +564,7 @@ export function screenFromGiven(read) {
     app: stage.app || '', window: stage.window || '', table_id: stage.table_id || null,
     // A checkbox, switch or radio button reads its state as "0" or "1"; it is said as on or off.
     elements: (stage.elements || []).map((e) => ({ n: e.n, role: e.role || '', name: e.label || '', ...(e.value !== undefined ? { value: e.value } : {}),
-      ...(e.focused ? { focused: true } : {}), ...(/check|switch|radio/i.test(e.role || '') && (e.value === '0' || e.value === '1') ? { checked: e.value === '1' } : {}) })),
+      ...(e.focused ? { focused: true } : {}), ...(typeof e.y === 'number' ? { y: e.y } : {}), ...(/check|switch|radio/i.test(e.role || '') && (e.value === '0' || e.value === '1') ? { checked: e.value === '1' } : {}) })),
     windows: read?.given?.windows || [],
     ...(read?.given?.pointer ? { pointer: read.given.pointer } : {}),
   };
@@ -968,7 +968,7 @@ export async function runStep(pick, deps) {
     return (controls.length === 1 ? controls[0] : named.length === 1 ? named[0] : null);
   };
   const steps = def.steps(params, ctx).map((a, i) => {
-    const el = a.target?.label && a.target.element_id === undefined && /^element\./.test(a.kind) ? byName(a.target.label) : null;
+    const el = a.target?.label && a.target.element_id === undefined && /^(?:element|pointer)\./.test(a.kind) ? byName(a.target.label) : null;
     return { id: `m${i + 1}`, ...a, ...(a.id ? { id: a.id } : {}), ...(el ? { target: { ...a.target, element_id: el.n, ...(screen.table_id ? { table_id: screen.table_id } : {}) } } : {}) };
   });
   // No key or pointer input ever goes to one of our windows: with ours in front, the place comes up first, or the
@@ -1107,6 +1107,11 @@ function goneOf(before, after) {
 }
 
 // What a press visibly did, said from the screen after it: a window or dialog that opened or closed, a new selection.
+/** A view that scrolled with the same elements in it (a web page keeps them all): one of them moved up or down. */
+function movedOnScreen(before, after) {
+  const was = new Map((before.elements || []).filter((e) => typeof e.y === 'number' && e.name).map((e) => [`${e.role}|${e.name}`, e.y]));
+  return (after.elements || []).some((e) => typeof e.y === 'number' && was.has(`${e.role}|${e.name}`) && Math.abs(was.get(`${e.role}|${e.name}`) - e.y) >= 8);
+}
 /** What a scroll-until finds: the element whose words hold the words said ("sales pipeline" is #sales-pipeline),
     content before navigation (a "Pricing" link at the top isn't the pricing section). */
 function foundOnScreen(elements, said) {
@@ -1236,7 +1241,7 @@ export function check(macro, params, ran, before, after, ctx) {
         return { ok: false, line: `It shows ${quote(head || after.window || 'something else')}, not ${quote(params.name)}.`, checked: 'title' };
       }
     case 'scroll': case 'widget_scroll':
-      return after.scroll !== before.scroll || JSON.stringify(els.map((e) => e.name)) !== JSON.stringify((before.elements || []).map((e) => e.name))
+      return after.scroll !== before.scroll || JSON.stringify(els.map((e) => e.name)) !== JSON.stringify((before.elements || []).map((e) => e.name)) || movedOnScreen(before, after)
         ? { ok: true, line: nowShowing(before, after) || `It moved ${params.amount === 'top' || params.amount === 'bottom' ? `to the ${params.amount}` : params.dir || 'down'}${params.area ? ` in ${params.area}` : ''}.`, checked: 'view' }
         : { ok: false, line: `Nothing moved; it may already be at the ${params.dir === 'up' || params.amount === 'top' ? 'top' : 'bottom'}.`, checked: 'view' };
     case 'scroll_find': {

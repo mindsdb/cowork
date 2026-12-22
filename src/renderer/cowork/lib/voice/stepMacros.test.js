@@ -284,6 +284,11 @@ describe('what a step records and reads back', () => {
     await runStep({ macro: 'pick_option', params: { menu: 'Plan', option: 'Team' } }, { ...d, memory: createStepMemory(), os: 'mac' });
     expect(d.act.mock.calls[1][0][0]).toMatchObject({ kind: 'element.select', target: { element_id: 5 } });
   });
+  it('a web page that scrolled keeps its elements; it moved when they moved on screen', async () => {
+    const d = at({ app: 'Chrome', elements: [{ n: 1, role: 'link', name: 'Pricing', y: 300 }, { n: 2, role: 'statictext', name: 'Intro', y: 400 }] });
+    d.act.mockImplementation(async (actions) => { d.s.elements = d.s.elements.map((e) => ({ ...e, y: e.y - 500 })); return { results: actions.map((x) => ({ id: x.id, status: 'done' })) }; });
+    expect((await runStep({ macro: 'scroll', params: { dir: 'down', amount: 'page' } }, { ...d, memory: createStepMemory(), os: 'mac' })).ok).toBe(true);
+  });
   it('scroll until: "sales pipeline" is found as #sales-pipeline, and a link with the words is not the section', async () => {
     const d = at({ elements: [{ n: 1, role: 'link', name: 'Pricing' }] });
     let page = 0;
