@@ -2,11 +2,10 @@ import { PLATFORM_UI } from '../../lib/deployment';
 import { cn } from '../lib/cn';
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
-import { Spinner, Kbd, Badge, Input, Button, Tooltip, Menu, Collapsible } from './ui';
+import { Spinner, Kbd, Badge, Input, Tooltip, Menu, Collapsible } from './ui';
 import { TaskMenu } from './TaskMenu';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
-import { shortcut } from '../lib/shortcutLabel';
 import { debInstallStep } from '../../../shared/update-banner';
 import { relativeAge } from '../lib/formatTime';
 import { useAccountUser } from '../hooks/useAccountUser';
@@ -24,8 +23,10 @@ import WorkspaceModeSwitch from './WorkspaceModeSwitch';
 import { UsageGaugeBar, UsageGaugeRail } from './usage/UsageGauge';
 import RailRecentTasks, { railRecents } from './RailRecentTasks';
 import { surfaceCopy } from '../lib/surface';
-import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
-import { STOCK_PRODUCT_NAME, STOCK_WORDMARK } from '../../../shared/product-name';
+import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
+import { shortcutLabel as shortcut } from '../lib/shortcut';
+import { SidebarBrand } from './WorkspaceBrand';
+import { useAppHeaderSlots } from './appHeader';
 import { sharedTranslator, useTranslation } from '../../lib/i18n';
 import { scheduleRunResolver } from '../lib/scheduleRuns';
 import { UserTerminalToggle } from '../terminal/UserTerminalToggle';
@@ -49,7 +50,6 @@ const UPDATE_TONE_CLASS = {
     action: 'text-[var(--warning,#c47f00)]',
   },
 };
-
 
 function NavItem({ icon, label, tooltip, active, onClick, badge, comingSoon, elementRef }) {
   const { t } = useTranslation('shell');
@@ -394,7 +394,13 @@ export default function Sidebar({
   activeRoute,
   activeTaskId,
   activeWorkspace = 'cowork',
+  // The switch's value, which adds Compare to the two workspaces.
+  workspaceSwitchValue = activeWorkspace,
   showWorkspaceSwitch = false,
+  // Code only offers the desktop app (the web build).
+  codeOffersDesktop = false,
+  // Whether the switch offers Code at all.
+  showCodeInSwitch = true,
   activeCodeRoute = null,
   codingSessions = [],
   activeCodingSessionId = null,
@@ -424,6 +430,16 @@ export default function Sidebar({
   // The voice call's card, docked above the footer while a call runs.
   callCard = null,
   onToggleCollapsed,
+  // Off-canvas drawer (web's narrow band): its head row closes it instead of
+  // collapsing to the rail.
+  popout = false,
+  // Where the head row starts: past the macOS window controls.
+  lightsInset = 18,
+  // The brand row: { wordmark, logo, stockMark, logoWide, titleHidden }.
+  brand = null,
+  // Display settings, docked in the footer: { label, icon, onClick }, or
+  // null when both Appearance switches are off.
+  displayToggle = null,
   onPinTask,
   onUnpinTask,
   onRenameTask,
@@ -452,18 +468,9 @@ export default function Sidebar({
   // false, hide the per-nav badge counts AND the time-since slot
   // on each Recent row. Default true.
   showCounters = false,
-  // Settings → Appearance → Sidebar title/logo. Replaces the "MindsHub"
-  // wordmark; null/empty falls back to the default (text-only, no logo).
-  navTitle = null,
-  navLogo = null,
-  // The collapsed rail's square mark (orgBranding's railIcon); null: the logo.
+  // The collapsed rail's square mark (orgBranding's railIcon); null: the
+  // brand's logo.
   navRailIcon = null,
-  // The org's logo is a wordmark, not a square icon, so it gets a
-  // wider box than a logo uploaded in Settings.
-  navLogoWide = false,
-  // The org chose "None (logo only)": no title at all, not even
-  // the product name.
-  navTitleHidden = false,
   // Onboarding — "Get to know Cowork" checklist. Each step seeds a new
   // chat via this handler (App's send-from-home). Omit to hide the card
   // (tests, web shells that don't wire it).
@@ -500,17 +507,26 @@ export default function Sidebar({
   // footer shows the account row + user menu or the plain Settings row.
   const accountUser = useAccountUser(isSsoConnected);
   const workspaceReturnFocusRef = useRef(null);
+  // Code's attention bell portals into the brand row, or onto the rail.
+  const { setAttention } = useAppHeaderSlots();
 
-  // Footer states. The status pill wins over everything (Electron-only, the
-  // server needs attention); otherwise a signed-in user gets the account row.
-  // The quick toggles are keyed off "is the user menu actually rendered", not
-  // "is the user signed in" — while the pill shows, the menu (which hosts the
-  // theme switch) isn't on screen, so the toggles must stay.
   // The macOS desktop app hides its title bar and draws the traffic lights
   // over the sidebar's top-left corner. Windows and Linux keep a native one.
   const hasTrafficLights = !host.isWeb && host.isMac();
   const showsStatusPill = !host.isWeb && (!serverOnline || serverBusy);
   const showsUserMenu = !showsStatusPill && !!accountUser;
+  const displayButton = displayToggle && (
+    <Tooltip content={displayToggle.label}>
+      <button
+        type="button"
+        className="anton-sidebar__footer-btn shrink-0 [-webkit-app-region:no-drag]"
+        onClick={displayToggle.onClick}
+        aria-label={displayToggle.label}
+      >
+        {displayToggle.icon}
+      </button>
+    </Tooltip>
+  );
   // Which app this is (ENG-2172), and the note that explains an empty list
   // to someone whose work lives in the other one (ENG-2169).
   const surface = surfaceCopy(host.isWeb);
@@ -658,12 +674,11 @@ export default function Sidebar({
           and draggable like the full sidebar's chrome row. */}
       {hasTrafficLights && <div className="sidebar-rail__lights drag-region" aria-hidden="true" />}
       <RailBrand
-        logo={navRailIcon || navLogo || brandLogoUrl()}
+        logo={navRailIcon || brand?.logo}
         onExpand={onToggleCollapsed}
         expandTooltip={`${t('sidebar.expand')}  (${shortcut('B')})`}
         notices={notices}
       />
-      <div className="sidebar-rail__divider" aria-hidden="true" />
       {factoryRoute ? factoryRail : (<>
       <RailButton
         icon={Ico.plus(16)}
@@ -674,6 +689,7 @@ export default function Sidebar({
       />
       {codeRoute ? (
         <>
+          <div ref={setAttention} className="sidebar-rail__attention" />
           <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={onOpenCodingProjects} active={activeCodeRoute === 'projects'} />
           <RailButton icon={Ico.list(16)} label={t('sidebar.nav.allTasks')} onClick={onOpenCodingTasks} active={activeCodeRoute === 'tasks'} />
           <RailButton icon={Ico.plug(16)} label={t('sidebar.nav.connectors')} onClick={onOpenCodingConnectors} active={activeCodeRoute === 'connectors'} />
@@ -746,6 +762,10 @@ export default function Sidebar({
           onClick={onShowServerHelp}
         />
       )}
+      {/* Display settings, as at the end of the full sidebar's footer. */}
+      {displayToggle && (
+        <RailButton icon={displayToggle.icon} label={displayToggle.label} onClick={displayToggle.onClick} />
+      )}
       {/* Signed in, the account avatar ends the rail and its menu holds
           Settings (ENG-4923); otherwise the cog does. */}
       {/* The gauge is the Cowork chat's usage, so Factory's rail draws none. */}
@@ -768,156 +788,119 @@ export default function Sidebar({
     </nav>
   );
 
+  // Width animates only while collapsing or expanding. The open width is
+  // --sidebar-w (a vw clamp), so a standing width transition also eased every
+  // window resize and the sidebar lagged the titlebar row beside it. The flag
+  // flips in the same render as `collapsed`, so the toggle still animates.
+  const [prevCollapsed, setPrevCollapsed] = useState(collapsed);
+  const [widthAnimating, setWidthAnimating] = useState(false);
+  if (prevCollapsed !== collapsed) {
+    setPrevCollapsed(collapsed);
+    setWidthAnimating(true);
+  }
+  const canToggle = typeof onToggleCollapsed === 'function';
+  const toggleLabel = popout ? t('sidebar.close') : t('sidebar.collapse');
+
   return (
     <aside
       data-factory-destination={factoryRoute ? '' : undefined}
-      className={`app-sidebar${collapsed ? ' collapsed' : ''} shrink-0 h-full bg-[var(--sidebar-bg,var(--surface))] border border-solid border-line rounded-[14px] shadow-sh-2 origin-left flex flex-col overflow-hidden will-change-[width] [transition:width_var(--dur-layout)_var(--ease-out)]`}
+      // A card inset from the window's top, left and bottom edges, docked or
+      // as the web's drawer.
+      className={cn(
+        'app-sidebar shrink-0 bg-[var(--sidebar-bg,var(--surface))] border border-solid border-line rounded-[14px] shadow-sh-2 flex flex-col overflow-hidden',
+        'my-[var(--sidebar-inset)] ml-[var(--sidebar-inset)] h-[calc(100%-2*var(--sidebar-inset))]',
+        collapsed && 'collapsed',
+        widthAnimating && 'will-change-[width] [transition:width_var(--dur-layout)_var(--ease-out)]',
+      )}
+      onTransitionEnd={(e) => {
+        if (e.target === e.currentTarget && e.propertyName === 'width') setWidthAnimating(false);
+      }}
       style={{
-        // Dynamic-only: the transition lives in the className above.
-        // Collapsed, the sidebar narrows to its icon rail (ENG-4923); on
-        // macOS it stays wide enough for the traffic lights over its top.
-        width: collapsed ? (hasTrafficLights ? 78 : 60) : 'clamp(240px, 24vw, 320px)',
+        // The card's inset, and its offset with the 1px border. The top row and
+        // the rail's spacer shrink by the offset, so their contents keep the
+        // titlebar's line, and the content pulls in by it, so it starts on the
+        // traffic lights' left edge (x 26, src/main/app.ts).
+        '--sidebar-inset': '9px',
+        '--sidebar-offset': '10px',
+        // Collapsed, the sidebar narrows to its icon rail. In the macOS app
+        // the traffic lights (52px wide at x 26) sit centred over its icons:
+        // a 104px column, less the card's 9px inset each side.
+        width: collapsed ? (hasTrafficLights ? 86 : 60) : 'var(--sidebar-w)',
       }}
     >
       {collapsed ? rail : (
       <>
-      {/* Top chrome row: traffic-light pad + collapse/search + ANTON wordmark.
-          padding-top reduced from 14 → 9 to bring the buttons + wordmark
-          5px upward, so they line up with the macOS traffic lights at
-          their new (x:18, y:22) position. */}
-      <div
-        className="anton-sidebar__chrome drag-region shrink-0"
-        // cascade-forced: overrides .anton-sidebar__chrome's default
-        // `padding: 14px 14px 8px` — also dynamic: only the macOS desktop
-        // app draws traffic lights inside the window, so only it needs the
-        // wide left inset. Windows and Linux keep their native title bar
-        // (ENG-4415).
-        style={{ padding: `9px 14px 8px ${hasTrafficLights ? 88 : 14}px` }}
-      >
-        {/* Collapse + search icons, then a middle-dot separator, then the
-            ANTON wordmark. On macOS and the web the cluster sits against the
-            right edge (on macOS the left half is the traffic-light pad). On
-            Windows and Linux there is nothing to clear, so it starts at the
-            left edge (ENG-4415). */}
-        {(host.isWeb || hasTrafficLights) && <div className="flex-1" />}
-        <div
-          className={cn(host.isWeb || hasTrafficLights ? 'anton-sidebar__chrome-left ml-auto' : 'anton-sidebar__chrome-left', 'gap-1')}
-          // cascade-forced: overrides .anton-sidebar__chrome-left's default
-          // `gap: 14px` with a tighter 4px for this cluster.
-        >
-          <div className="anton-sidebar__chrome-buttons">
-            {/* Collapse button — always mounted so the search icon
-                next to it never shifts when the host route changes
-                whether the toggle is allowed or not.
-                  • allowed   (chat task)  → fully visible, clickable
-                  • disallowed (other routes) → fades + scales out +
-                    soft blur, but the layout slot stays put so the
-                    search icon doesn't displace.
-                The transition is gentle and a touch over-eased so
-                the hide reads as deliberate without being theatrical. */}
-            {(() => {
-              const canToggle = typeof onToggleCollapsed === 'function';
-              return (
-                <Tooltip content={canToggle ? `${t('sidebar.collapse')}  (${shortcut('B')})` : ''}>
-                  <button
-                    className="icon-btn [-webkit-app-region:no-drag] origin-center"
-                    onClick={canToggle ? onToggleCollapsed : undefined}
-                    disabled={!canToggle}
-                    aria-hidden={canToggle ? undefined : 'true'}
-                    tabIndex={canToggle ? undefined : -1}
-                    aria-label={canToggle ? t('sidebar.collapse') : undefined}
-                    style={{
-                      // All dynamic (canToggle-gated), plus `transition` stays
-                      // inline: .icon-btn sets its own `transition: background
-                      // var(--dur-hover), color var(--dur-hover)` — a Tailwind class would lose that
-                      // cascade tie (same specificity, .icon-btn declared later
-                      // in the stylesheet), silently dropping this custom
-                      // opacity/transform/filter transition.
-                      opacity: canToggle ? 1 : 0,
-                      // Slight scale + tilt + blur on hide so the
-                      // motion is recognisable from the corner of the
-                      // eye but never noisy. Origin pinned to center
-                      // so the slot's geometry stays symmetric.
-                      transform: canToggle
-                        ? 'scale(1) rotate(0deg)'
-                        : 'scale(0.72) rotate(-8deg)',
-                      filter: canToggle ? 'blur(0)' : 'blur(2px)',
-                      pointerEvents: canToggle ? 'auto' : 'none',
-                      cursor: canToggle ? 'pointer' : 'default',
-                      transition:
-                        'opacity var(--dur-layout) var(--ease-out), ' +
-                        'transform var(--dur-layout) var(--ease-out), ' +
-                        'filter var(--dur-layout) var(--ease-out)',
-                    }}
-                  >
-                    {Ico.sidebarCollapseLeft(16)}
-                  </button>
-                </Tooltip>
-              );
-            })()}
-            <Tooltip content={`${t('search.ariaLabel')}  (${shortcut('K')})`}>
-              <button
-                className="icon-btn [-webkit-app-region:no-drag]"
-                onClick={onOpenSearch}
-                aria-label={t('search.ariaLabel')}
-              >
-                {Ico.search(16)}
-              </button>
-            </Tooltip>
-            {notices && <NoticeBell {...notices} />}
-          </div>
-          {(!navTitleHidden || navLogo || brandLogoUrl()) && (
-            <span
-              aria-hidden="true"
-              className="text-ink-3 opacity-50 text-13 select-none"
-            >·</span>
-          )}
-          {(navLogo || brandLogoUrl()) && (
-            <img
-              src={navLogo || brandLogoUrl()}
-              alt=""
-              aria-hidden="true"
-              className={navLogoWide ? 'anton-sidebar__logo anton-sidebar__logo--wide' : 'anton-sidebar__logo'}
-            />
-          )}
-          {!navTitleHidden && <div className="anton-sidebar__wordmark">{navTitle || productName(STOCK_WORDMARK)}</div>}
-        </div>
+      {/* Head row: the sidebar's share of the titlebar band, past the window
+          controls. Its toggle collapses the sidebar to the rail (in the
+          drawer, closes it); the workspace switch ends the row. */}
+      <div className="app-sidebar__head" style={{ paddingLeft: `calc(${lightsInset}px - var(--sidebar-offset))` }}>
+        {canToggle && (
+          <Tooltip content={popout ? toggleLabel : `${toggleLabel}  (${shortcut('B')})`}>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={onToggleCollapsed}
+              aria-label={toggleLabel}
+            >
+              {Ico.sidebarCollapseLeft(16)}
+            </button>
+          </Tooltip>
+        )}
+        {/* The mobile app has its own tabs, and no Code. */}
+        {showWorkspaceSwitch && !host.isMobileShell && (
+          <WorkspaceModeSwitch
+            value={workspaceSwitchValue}
+            onChange={onWorkspaceChange}
+            withCompare={showCompare}
+            codeOffersDesktop={codeOffersDesktop}
+            withCode={showCodeInSwitch}
+            withFactory={showFactory}
+            factoryDot={factoryDot}
+          />
+        )}
       </div>
+      {brand && (
+        <SidebarBrand
+          wordmark={brand.wordmark}
+          logo={brand.logo}
+          stockMark={brand.stockMark}
+          logoWide={brand.logoWide}
+          titleHidden={brand.titleHidden}
+          // One bell per workspace: Code's attention bell portals in here;
+          // in Cowork, the account's notices.
+          bell={codeRoute
+            ? <div ref={setAttention} className="app-brand__attention" />
+            : (notices && <NoticeBell {...notices} />)}
+          onOpenSearch={onOpenSearch}
+          searchShortcut={shortcut('K')}
+        />
+      )}
 
       {/* Body — fades + slides in slightly behind the container so
           the motion staggers. On appearance the body lags two stagger
           steps (--dur-stagger) so
           the surrounding chrome lands first; on dismissal it leads
           the container so the contents exit before the box does. */}
-      <div className="flex-1 min-h-0 flex flex-col">
-        {!host.isWeb && showWorkspaceSwitch && (
-          <WorkspaceModeSwitch
-            value={activeWorkspace}
-            onChange={onWorkspaceChange}
-            withFactory={showFactory}
-            factoryDot={factoryDot}
-          />
-        )}
-        {/* Desktop only. On the web, where Code only offers the desktop app,
-            the sidebar stays clean: New task's own Cowork / Code switch is
-            where people find Code mode. */}
-
+      {/* px-1.5: flush to the window, the rows need their own inset from the
+          sidebar's edges. */}
+      <div className="app-sidebar__body flex-1 min-h-0 flex flex-col px-1.5 pt-1">
         {factoryRoute ? factoryBody : (<>
         {/* The primary action follows the active workspace. Code tasks stay
             distinct from Cowork conversations, but use the same shell grammar. */}
         <div className="anton-sidebar__cta-wrap">
-          <Button
-            variant="tinted"
-            block
-            size="lg"
+          {/* A row like the nav below it: the brand above carries the
+              emphasis. */}
+          <button
+            type="button"
+            className="nav-item anton-sidebar__new-task"
             onClick={codeRoute ? onNewCodingTask : onNewTask}
-            // cascade-forced: .btn sets `gap: 6px`; match the nav rows' 9px.
-            style={{ gap: 9 }}
           >
-            {Ico.plus(14)}
-            <span className="flex-1 text-left font-medium">{codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}</span>
-            <Kbd>{shortcut('N')}</Kbd>
-          </Button>
+            <span className="nav-row__icon inline-flex shrink-0 items-center">{Ico.newTask(16)}</span>
+            <span className="nav-row__label flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+              {codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}
+            </span>
+            <Kbd aria-hidden="true">{shortcut('N')}</Kbd>
+          </button>
         </div>
 
         {/* Cowork navigation belongs to Cowork. Keeping it out of Code avoids
@@ -1250,96 +1233,73 @@ export default function Sidebar({
 
         {WORKSPACE_SELECTOR_ENABLED && PLATFORM_UI && accountUser && <WorkspaceSelector user={accountUser} returnFocusRef={workspaceReturnFocusRef} />}
 
-        {/* Footer — the settings / backend-status controls stay
-            Electron-only: the FastAPI process IS the host on web, so
-            start/stop/diagnostics don't apply. Settings itself is NOT
-            Electron-only any more — the web shell used to hide it
-            entirely, which also hid the only workaround for ENG-1042;
-            see the gate below (ENG-932).
+        {/* Footer. Signed in, the account row is always here, and Settings
+            lives in its menu. Signed out there is no menu, so the footer
+            shows Settings directly. Display settings (light/dark, skin) end
+            the footer's last row in every state. Settings is reachable on web
+            too: it holds the reasoning-effort control, the user's workaround
+            for a turn that spends its whole output budget and returns nothing.
 
-            Normal state: a settings nav row — no server noise when everything
-            is working fine.
-            Disconnected / busy: the status pill replaces the settings row so
-            the problem is immediately visible. */}
+            The backend status pill is Electron-only: on web the FastAPI
+            process is the host, so there is no local server to report on.
+            When the server is down or busy, the pill sits in its own row
+            above the account row; signed out, it replaces the Settings row. */}
         <div className="anton-sidebar__footer">
           {factoryRoute && factoryFooterNotice && <p role="status" className="px-2 text-xs text-ink-3">{factoryFooterNotice}</p>}
-          {/* The controls keep one row of their own, so the notice over them takes none of its width. */}
-          <div className="anton-sidebar__footer-row">
-            {/* The status-pill variant is Electron-only — on web the FastAPI
-                process IS the host, so there is no local server lifecycle to
-                report on. But Settings itself must be reachable on web
-                (ENG-932): it holds the reasoning-effort control, which is the
-                only user-side workaround for a turn that burns its whole
-                output budget and returns nothing (ENG-1042). So web always
-                gets the plain Settings row; only the pill is gated. */}
-            {showsStatusPill ? (
-                <>
-                  <Tooltip content={t('sidebar.status.details')}>
-                    <button
-                      type="button"
-                      className={
-                        'backend-status-control is-clickable flex-1 [-webkit-app-region:no-drag]' +
-                        (serverBusy ? ' is-busy' : '')
-                      }
-                      onClick={onShowServerHelp}
-                      aria-label={t('sidebar.status.details')}
-                    >
-                      <span className={'status-dot' + (serverBusy ? ' busy' : ' offline')} />
-                      <span className="status-text">
-                        <span className="status-text__faded">{t('sidebar.status.backend')}</span>{' '}
-                        {serverBusy ? (
-                          <>
-                            <span className="status-text__live">{serverBusyKind === 'stopping' ? t('sidebar.status.stopping')
-                              : serverBusyKind === 'starting' ? t('sidebar.status.starting')
-                              : serverBusyKind}</span>{' '}
-                            <Spinner />
-                          </>
-                        ) : (
-                          <span className="status-text__faded">{t('sidebar.status.offline')}</span>
-                        )}
-                      </span>
-                    </button>
-                  </Tooltip>
-                  <Tooltip content={t('sidebar.settings')}>
-                    <button
-                      ref={workspaceReturnFocusRef}
-                      className={'chrome-btn--small shrink-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
-                      onClick={() => onNavigate('settings:backend')}
-                      aria-label={t('sidebar.settings')}
-                    >
-                      {Ico.settings(14)}
-                    </button>
-                  </Tooltip>
-                </>
-              ) : showsUserMenu ? (
-                // Signed in: the account row + user menu (ENG-1408), curated to
-                // the account destinations (Settings, Billing & Usage, Members,
-                // Help & Feedback, Logout).
-                <>
-                  <UserMenu
-                    user={accountUser}
-                    onOpenSettings={() => onNavigate('settings')}
-                    onOpenAppearance={onOpenDisplaySettings}
-                  />
-                  {/* Quick shortcut — kept visible even with the user menu
-                      present, so Settings stays one click away rather than
-                      buried behind opening the menu first. The status-pill
-                      and signed-out states already show a Settings button
-                      directly, so this only adds value here. Display
-                      settings (theme/8-bit/coding mode) moved to the
-                      floating corner button — see App.jsx. */}
-                  <Tooltip content={t('sidebar.settings')}>
-                    <button
-                      ref={workspaceReturnFocusRef}
-                      // Level with the account row's 36px, not centred on the plan line under it.
-                      className="chrome-btn--small shrink-0 ml-auto self-start mt-2 [-webkit-app-region:no-drag]"
-                      onClick={() => onNavigate('settings')}
-                      aria-label={t('sidebar.openSettings')}
-                    >
-                      {Ico.settings(16)}
-                    </button>
-                  </Tooltip>
-                </>
+          {showsStatusPill && (
+            <div className="anton-sidebar__footer-row">
+              <Tooltip content={t('sidebar.status.details')}>
+                <button
+                  type="button"
+                  className={
+                    'backend-status-control is-clickable flex-1 [-webkit-app-region:no-drag]' +
+                    (serverBusy ? ' is-busy' : '')
+                  }
+                  onClick={onShowServerHelp}
+                  aria-label={t('sidebar.status.details')}
+                >
+                  <span className={'status-dot' + (serverBusy ? ' busy' : ' offline')} />
+                  <span className="status-text">
+                    <span className="status-text__faded">{t('sidebar.status.backend')}</span>{' '}
+                    {serverBusy ? (
+                      <>
+                        <span className="status-text__live">{serverBusyKind === 'stopping' ? t('sidebar.status.stopping')
+                          : serverBusyKind === 'starting' ? t('sidebar.status.starting')
+                          : serverBusyKind}</span>{' '}
+                        <Spinner />
+                      </>
+                    ) : (
+                      <span className="status-text__faded">{t('sidebar.status.offline')}</span>
+                    )}
+                  </span>
+                </button>
+              </Tooltip>
+              {!accountUser && (
+                <Tooltip content={t('sidebar.settings')}>
+                  <button
+                    ref={workspaceReturnFocusRef}
+                    type="button"
+                    className={'anton-sidebar__footer-btn shrink-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
+                    onClick={() => onNavigate('settings:backend')}
+                    aria-label={t('sidebar.settings')}
+                  >
+                    {Ico.settings(14)}
+                  </button>
+                </Tooltip>
+              )}
+              {!accountUser && displayButton}
+              {!accountUser && terminalToggle && <UserTerminalToggle />}
+            </div>
+          )}
+          {(accountUser || !showsStatusPill) && (
+            <div className="anton-sidebar__footer-row">
+              {accountUser ? (
+                <UserMenu
+                  user={accountUser}
+                  onOpenSettings={() => onNavigate('settings')}
+                  onOpenAppearance={onOpenDisplaySettings}
+                  buttonRef={workspaceReturnFocusRef}
+                />
               ) : (
                 <button
                   ref={workspaceReturnFocusRef}
@@ -1351,8 +1311,10 @@ export default function Sidebar({
                   <span>{t('sidebar.settings')}</span>
                 </button>
               )}
-            {terminalToggle && <UserTerminalToggle />}
-          </div>
+              {displayButton}
+              {terminalToggle && <UserTerminalToggle />}
+            </div>
+          )}
         </div>
 
         {/* Version is shown on the Settings page — no need to repeat here. */}

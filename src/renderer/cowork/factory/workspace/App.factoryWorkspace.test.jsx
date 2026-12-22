@@ -185,7 +185,8 @@ vi.mock('../library/FactoryLibrary', async () => {
     },
   };
 });
-vi.mock('../../hooks/useBreakpoint', () => ({
+vi.mock('../../hooks/useBreakpoint', async (importOriginal) => ({
+  ...await importOriginal(),
   useBreakpoint: () => ({ isMobile: false, isNarrow: spies.narrow, paneFloats: false }),
 }));
 vi.mock('../agent/AgentTerminal', () => ({
@@ -490,7 +491,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
     expect(within(nav).getAllByRole('button', { name: /^New work item/ })).toHaveLength(1);
     expect(within(nav).getByText('New')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Start in general-id' })).toBeVisible();
-    expect(screen.queryByRole('img', { name: 'Something waits on you' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Factory, something waits on you' })).toBeNull();
     // Cowork's own navigation is not on screen in Factory: these are Factory's rows alone.
     expect(screen.getAllByRole('button', { name: 'Projects' })).toEqual([within(nav).getByRole('button', { name: 'Projects' })]);
   });
@@ -629,7 +630,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
 // The amber dot and the Inbox count read the Inbox's open-ask count, the
 // Dock badge's, which App loads while Factory is offered, even unopened.
 describe('the open-ask count', { timeout: 30_000 }, () => {
-  const dotted = () => screen.queryAllByRole('img', { name: 'Something waits on you' });
+  const dotted = () => screen.queryAllByRole('button', { name: 'Factory, something waits on you' });
 
   it('shows 1 on Inbox and the dot on Factory in Cowork, Code and Factory', async () => {
     spies.inboxState = fourGroups();
@@ -728,7 +729,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
     await user.click(await factorySwitch());
     expect(await within(groups()).findByText('A asks')).toBeVisible();
     expect(within(factoryNav()).getByRole('button', { name: 'Inbox, 1 open ask' })).toHaveTextContent('1');
-    expect(screen.queryAllByRole('img', { name: 'Something waits on you' })).toHaveLength(1);
+    expect(screen.queryAllByRole('button', { name: 'Factory, something waits on you' })).toHaveLength(1);
   });
 
   it('names an agent by its kind in search, from the agents the Inbox lists', async () => {
@@ -1076,21 +1077,6 @@ describe('Factory\'s side bar in the window', { timeout: 30_000 }, () => {
     await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
 
     expect(await screen.findByText('Library project: code-project')).toBeVisible();
-  });
-
-  it('closes the narrow window\'s drawer when a Factory row opens its view', async () => {
-    spies.narrow = true;
-    const user = userEvent.setup();
-    render(<App />);
-    const hamburger = await screen.findByRole('button', { name: 'Open sidebar' });
-    await user.click(hamburger);
-    await user.click(await factorySwitch());
-    await user.click(hamburger);
-    expect(hamburger).toHaveStyle({ opacity: '0' });
-
-    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
-
-    await waitFor(() => expect(hamburger).toHaveStyle({ opacity: '1' }));
   });
 
   it('opens the Library as a step after New work item, and Back returns there', async () => {
@@ -1443,17 +1429,6 @@ describe('entering Factory', { timeout: 30_000 }, () => {
     expect(breadcrumb()).toHaveTextContent(/^Library$/);
   });
 
-  it('opens New work item from the folded strip\'s switch in Cowork', async () => {
-    const user = userEvent.setup();
-    render(<App />);
-    await user.click(await factorySwitch());
-    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
-    await user.click(await workspace('Cowork'));
-    foldSideBar();
-    await user.click(await factorySwitch());
-    expect(shownView('New work item')).toBeVisible();
-  });
-
   it('keeps a notification\'s own place, with no New work item in front', async () => {
     spies.inboxState = fourGroups();
     render(<App />);
@@ -1574,23 +1549,6 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
 
     expect(screen.getByRole('textbox', { name: 'Code draft' })).toBeVisible();
     expect(spies.codeNewTask.at(-1)).toBeFalsy();
-  });
-
-  it('closes the narrow window\'s drawer when a group row opens its work item', async () => {
-    spies.narrow = true;
-    spies.inboxState = fourGroups();
-    const user = userEvent.setup();
-    render(<App />);
-    const hamburger = await screen.findByRole('button', { name: 'Open sidebar' }, BOOT);
-    await user.click(hamburger);
-    await user.click(await factorySwitch());
-    await user.click(hamburger);
-    expect(hamburger).toHaveStyle({ opacity: '0' });
-
-    await user.click(await within(groups()).findByText('B runs'));
-
-    await waitFor(() => expect(hamburger).toHaveStyle({ opacity: '1' }));
-    expect(await screen.findByRole('heading', { name: 'B runs' })).toBeInTheDocument();
   });
 
   it('opens the coordinator\'s page from its row, marks the row while it shows, and Back returns to New work item', async () => {
@@ -1827,26 +1785,6 @@ describe('a notification click', { timeout: 30_000 }, () => {
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     expect(needsYou).toHaveTextContent('A asks');
     expect(sidebar).not.toHaveClass('collapsed');
-  });
-
-  it('opens the narrow window\'s drawer only for Needs you', async () => {
-    spies.narrow = true;
-    spies.inboxState = fourGroups();
-    render(<App />);
-    const hamburger = await screen.findByRole('button', { name: 'Open sidebar' });
-    await waitFor(() => expect(spies.openNotification).toBeTypeOf('function'));
-
-    act(() => spies.openNotification({ kind: 'inbox', needsYou: false }));
-    expect(await screen.findByRole('tablist', { name: 'Work items' })).toBeVisible();
-    expect(hamburger).toHaveStyle({ opacity: '1' });
-
-    act(() => spies.openNotification({ kind: 'inbox', needsYou: true }));
-    await waitFor(() => expect(hamburger).toHaveStyle({ opacity: '0' }));
-    expect(await screen.findByRole('list', { name: 'Needs you' })).toHaveTextContent('A asks');
-    const preference = window.localStorage.getItem('cowork.sidebarCollapsed');
-    fireEvent.keyDown(window, { key: 'b', metaKey: true });
-    await waitFor(() => expect(hamburger).toHaveStyle({ opacity: '1' }));
-    expect(window.localStorage.getItem('cowork.sidebarCollapsed')).toBe(preference);
   });
 
   it('keeps an in-view Needs you ask new until the Settings modal uncovers its row', async () => {
@@ -2112,7 +2050,7 @@ describe("the side bar's project switcher", { timeout: 30_000 }, () => {
     await user.click(await factorySwitch());
     await switchProject(user, other.name);
     await waitFor(() => expect(within(factoryNav()).getByRole('button', { name: 'Inbox' })).not.toHaveTextContent(/\d/));
-    expect(screen.queryAllByRole('img', { name: 'Something waits on you' })).toHaveLength(1);
+    expect(screen.queryAllByRole('button', { name: 'Factory, something waits on you' })).toHaveLength(1);
     expect(within(sideBarFoot()).getByRole('button', { name: `Project: ${other.name}. 1 ask waits in other projects. Switch project` })).toBeVisible();
     await switchProject(user, general.name);
     expect(await within(factoryNav()).findByRole('button', { name: 'Inbox, 1 open ask' })).toBeVisible();

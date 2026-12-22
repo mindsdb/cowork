@@ -88,16 +88,10 @@
 /* ViewerSidePanel holds Live edit, Comments, or Stats beside the stage.
    It slides in when opened and out when closed. Switching between panels
    fades in the new content. */
+/* The frame is the shared SidePanel; the viewer adds its stacking and slide. */
 .artifact-side-panel {
-  position: relative;
   z-index: 30;
-  width: 342px;
-  flex: 0 0 342px;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  border-left: 1px solid var(--line);
-  background: var(--surface);
+  flex-direction: row;
   animation: cw-comments-panel-in var(--dur-layout) var(--ease-out);
 }
 .artifact-side-panel.is-leaving { animation: cw-comments-panel-out 160ms var(--ease-out) forwards; pointer-events: none; }
@@ -359,7 +353,7 @@
   .artifact-compare-grid section + section { border-left: 0; border-top: 1px solid var(--line); }
   /* The side panel covers the stage, as the Comments panel always did here; Live
      edit's sits under the canvas instead, so the page stays editable. */
-  .artifact-side-panel { position: absolute; inset: 0; width: 100%; height: 100%; border-left: 0; }
+  .side-panel.artifact-side-panel { position: absolute; inset: 0; width: 100%; height: 100%; border-left: 0; }
   .artifact-viewer-body:has(.artifact-side-panel[data-mode="source"]) { flex-direction: column; }
   .artifact-side-panel[data-mode="source"] { position: relative; inset: auto; width: auto; flex: 0 0 auto; height: auto; max-height: 45%; overflow-y: auto; border-top: 1px solid var(--line); }
   .artifact-visual-change-summary { grid-template-columns: 1fr; gap: var(--space-2); }

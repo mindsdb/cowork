@@ -14,7 +14,8 @@ vi.mock('../api', () => ({
   fetchArtifacts: vi.fn(async () => []),
   countNonEmptyMemory: vi.fn(() => 0),
 }));
-vi.mock('../components/rail', () => ({ WorkingFolderBox: () => null, ContextBox: () => null, ScheduledBox: () => null }));
+vi.mock('../components/rail', async (importOriginal) => ({
+  ...(await importOriginal()), WorkingFolderBox: () => null, ContextBox: () => null, ScheduledBox: () => null }));
 // The composer's meta row, reduced to the project name and what it is handed.
 vi.mock('../components/Composer', () => ({
   default: ({ project, metaTrailing }) => <div data-testid="meta-row">{project.name}{metaTrailing}</div>,

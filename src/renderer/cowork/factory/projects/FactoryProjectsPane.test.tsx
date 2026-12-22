@@ -21,7 +21,8 @@ const { codingApi } = vi.hoisted(() => ({
 }));
 vi.mock('../../code/api', () => ({ codingApi }));
 
-vi.mock('../../components/rail', () => ({
+vi.mock('../../components/rail', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../components/rail')>(),
   WorkingFolderBox: () => null,
   ContextBox: () => null,
   ScheduledBox: () => null,

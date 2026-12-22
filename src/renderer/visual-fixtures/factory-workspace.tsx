@@ -701,7 +701,7 @@ function Fixture() {
     /* The kind menu ends in Edit in Skills, as in the app. */
     ...(startBoxWidth && { models: START_BOX_MODELS, modelMeta: START_BOX_CATALOG, onOpenSkills: () => {} }) });
   const modeSwitch = collapsed ? (
-    <WorkspaceModeSwitch iconOnly withFactory factoryDot={hasCount(counts.openAsks)} value="factory" onChange={setWorkspace} />
+    <WorkspaceModeSwitch withFactory factoryDot={hasCount(counts.openAsks)} value="factory" onChange={setWorkspace} />
   ) : null;
   return (
     <div style={{ display: 'flex', overflow: 'hidden', padding: 9, gap: 9, ...(linear || codexCase
