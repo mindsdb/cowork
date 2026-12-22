@@ -182,7 +182,8 @@ export function requireDirectRoute(
   return (details, settle) => {
     try {
       const url = new URL(details.url);
-      if (!isServerAddress(url, serverPort()) && !isLabelledLoopbackRequest(url, serverPort())) return false;
+      const port = serverPort();
+      if (!isServerAddress(url, port) && !isLabelledLoopbackRequest(url, port)) return false;
     } catch {
       return false;
     }

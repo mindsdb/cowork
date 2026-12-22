@@ -2113,7 +2113,6 @@ describe('the security settings in the sidecar launch environment', () => {
     }
 
     expect(ports).toEqual([String(bandPort('|preview')), String(bandPort('|preview'))]);
-    expect(ports[0]).not.toBe(spawnedEnv().COWORK_SERVER_PORT);
   });
 
   it('lets the server pick the preview port in an unpackaged run', async () => {

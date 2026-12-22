@@ -511,7 +511,7 @@ describe('a request the route check holds', () => {
   });
 
   it('holds a preview listener request and cancels it when it is routed through a proxy', async () => {
-    const { access, main } = guardedFrames();
+    const { main } = guardedFrames();
     const url = 'http://a1b2.localhost:41000/_t/x/';
     const lookup = pendingLookup();
     const onFirstRefusal = vi.fn();

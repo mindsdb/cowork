@@ -16,7 +16,9 @@ export function normalizeExternalBrowserUrl(value: unknown): string | null {
     if (!ALLOWED_PROTOCOLS.has(parsed.protocol)) return null;
     // A preview listener link carries a capability that works until the
     // server restarts; it must never reach another browser or its history.
-    if (isPreviewListenerHost(parsed.hostname) && parsed.pathname.startsWith('/_t/')) return null;
+    // The server decodes the path, so the check does too; a malformed escape
+    // throws and is refused.
+    if (isPreviewListenerHost(parsed.hostname) && decodeURIComponent(parsed.pathname).startsWith('/_t/')) return null;
     return parsed.href;
   } catch {
     return null;
