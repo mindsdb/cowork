@@ -583,12 +583,15 @@ input, textarea { font-family: inherit; }
 }
 .app-sidebar__head > .icon-btn { width: 32px; height: 32px; border-radius: var(--r-8); color: var(--ink-3); }
 .app-sidebar__head .workspace-mode-switcher { margin-left: auto; padding: 0; }
-.app-sidebar__head .workspace-mode-switch { width: auto; }
+.app-sidebar__head .workspace-mode-switch { width: auto; --toggle-track-bg: transparent; --toggle-track-border: 0; }
+/* Icons alone, so no separators between them either; the selected mode keeps
+   its fill. */
+.app-sidebar__head .workspace-mode-switch > span[aria-hidden]:not([data-toggle-pill]) { visibility: hidden; }
 .app-sidebar__head .workspace-mode-switch > button { flex: none; min-height: 24px; height: 24px; }
 /* The card's content starts on the traffic lights' left edge, not the
    card's border plus padding; the list reaches out as far on
    the right, so its shortcuts end under the brand row's search. */
-.app-sidebar > .app-brand { margin-left: calc(-1 * var(--sidebar-offset, 0px)); }
+.app-sidebar > .app-brand { margin-left: calc(-1 * var(--sidebar-offset, 0px)); margin-bottom: var(--space-2); }
 .app-sidebar > .app-sidebar__body { margin-inline: calc(-1 * var(--sidebar-offset, 0px)); }
 /* The task list's scrollbar stays inside the card: its edge comes back in and
    its padding gives way, so the rows keep their line. */
@@ -2373,17 +2376,14 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
 }
 .usage-gauge__bar:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .usage-gauge__bar:focus-visible, .usage-gauge__rail-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* The expanded sidebar's line between the scrolling task list and the docked
-   footer (ENG-5766): the --line colour, the sidebar's width, with a
-   slight shadow cast up onto the list so the footer reads as sitting over it. */
+/* The expanded sidebar's break between the scrolling task list and the docked
+   footer (ENG-5766). Space rather than a rule: the task titles sit a step
+   below the footer's ink, so the balance no longer reads as one more task. */
 .sidebar-dock-divider {
-  height: 1px;
-  margin: var(--space-1-5) var(--space-2-5) var(--space-0-5);
+  height: 0;
+  margin-top: var(--space-3);
   flex-shrink: 0;
-  background: var(--line);
-  box-shadow: 0 -4px 8px -2px rgba(15, 16, 17, 0.08);
 }
-body[data-theme="dark"] .sidebar-dock-divider { box-shadow: 0 -4px 10px -2px rgba(0, 0, 0, 0.45); }
 .sidebar-rail__update { position: relative; display: inline-flex; }
 /* The rail's top (ENG-4923): the logo, which turns into the expand control
    on hover or keyboard focus. The two cross-fade in place, the logo easing
@@ -2435,11 +2435,18 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
      subheadings. */
   font-size: 13px;
   /* More space above than below, so each heading groups with the rows it
-     introduces. The 20px inline padding (10px nav-list gutter + 10px row
-     inset) starts the text where the row icons and titles start. */
-  padding: 20px 20px 6px;
+     introduces, and enough above that each group reads as its own block
+     without a rule between them. The 20px inline padding (10px nav-list
+     gutter + 10px row inset) starts the text where the row icons and titles
+     start. */
+  padding: 32px 20px 10px;
   margin: 0;
 }
+/* A section's chevron shows only while its heading is hovered or focused: the
+   heading still opens and closes, without a mark on every group. */
+.app-sidebar .section-label .lucide-chevron-down { opacity: 0; transition: opacity var(--dur-hover) ease; }
+.app-sidebar .section-label:hover .lucide-chevron-down,
+.app-sidebar .section-label:focus-within .lucide-chevron-down { opacity: 1; }
 
 /* Recent row — same shape, mono meta on the right */
 .app-sidebar .recent-item {
@@ -2454,7 +2461,9 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
   border-radius: var(--r);
   font-family: var(--font-sans);
   font-size: var(--text-13);
-  color: var(--ink-2);
+  /* A step below the nav rows' ink, so the places to go and the task list
+     read as two kinds of row. */
+  color: var(--ink-3);
   cursor: pointer;
   transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
   border: 0; background: transparent; width: 100%; text-align: left;
@@ -2487,9 +2496,8 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
 
 /* Footer status bar */
 .anton-sidebar__footer {
-  border-top: 1px solid var(--line);
-  /* The sidebar body is inset 6px (px-1.5); the divider still runs edge to
-     edge, and the contents keep the same inset as the rows above. */
+  /* The sidebar body is inset 6px (px-1.5); the footer runs edge to edge,
+     and its contents keep the same inset as the rows above. */
   margin-inline: -6px;
   /* More room below than above, so the account row sits clear of the
      window's bottom edge. */
