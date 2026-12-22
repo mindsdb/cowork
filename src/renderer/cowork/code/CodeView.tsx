@@ -837,6 +837,7 @@ export default function CodeView({
           <RuntimeControlsModal
             open={controlsOpen}
             sessionId={session.id}
+            windowsLocal={session.windows_local_identity != null}
             value={{
               model: session.model,
               permission_mode: session.next_permission_mode || session.permission_mode,
