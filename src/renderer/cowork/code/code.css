@@ -269,19 +269,12 @@
 .code-plan__dot.is-inProgress,
 .code-plan__dot.is-in_progress { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
 .code-activity-group { margin: var(--space-3-5) 0; }
-.code-activity-group > summary,
-.code-activity-group__line { width: fit-content; max-width: 100%; display: flex; align-items: baseline; gap: var(--space-1-5); color: var(--ink-4); font-size: var(--text-base); line-height: 1.45; list-style: none; }
-.code-activity-group > summary { cursor: pointer; }
-.code-activity-group > summary:hover { color: var(--ink-3); }
+.code-activity-group__line { max-width: 100%; display: flex; align-items: center; gap: var(--space-1-5); font-size: var(--text-base); }
+.code-activity-group__copy { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-4); }
+button:hover > * > .code-activity-group__copy,
 .code-activity-group__target { color: var(--ink-3); }
-.code-activity-group > summary::-webkit-details-marker { display: none; }
-.code-activity-group__copy { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.code-activity-group__failures { flex: none; color: var(--danger); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.code-activity-group__chevron { display: inline-flex; align-self: center; color: var(--ink-4); transition: transform var(--dur-hover) ease; }
-.code-activity-group[open] .code-activity-group__chevron { transform: rotate(180deg); }
-.code-activity-group__body { padding: var(--space-1-5) 0 var(--space-0-5); display: grid; gap: 3px; }
 .code-step__detail { margin: 3px 0 7px 20px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
-.code-activity-group__body > .code-step__detail { margin-left: 0; }
+.code-activity-group .grid > .code-step__detail { margin-left: 0; }
 .code-step__shell pre,
 .code-step__detail > pre { max-height: 240px; margin: 0; padding: var(--space-2) var(--space-2-5); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.5 var(--font-mono); }
 .code-step__command { color: var(--ink-2); }
@@ -299,17 +292,6 @@
 .code-line-counts { flex: none; font: 12.5px var(--font-mono); font-variant-numeric: tabular-nums; }
 .code-line-counts .is-addition { color: var(--ok); }
 .code-line-counts .is-deletion { color: var(--danger); }
-.code-worked { margin: var(--space-3-5) 0; }
-.code-worked > summary { padding: 0 0 var(--space-2-5); display: flex; align-items: center; gap: var(--space-1-5); border-bottom: 1px solid var(--line); color: var(--ink-4); font-size: var(--text-base); cursor: pointer; list-style: none; }
-/* The divider spans the column, but only the label and chevron respond to
-   the pointer: hovering or clicking the empty run beside them does nothing. */
-.code-worked > summary { pointer-events: none; }
-.code-worked > summary > * { pointer-events: auto; }
-.code-worked > summary > .code-activity-group__chevron { margin-left: -6px; padding-left: var(--space-1-5); }
-.code-worked > summary:hover { color: var(--ink); }
-.code-worked > summary::-webkit-details-marker { display: none; }
-.code-worked[open] > summary .code-activity-group__chevron { transform: rotate(180deg); }
-.code-worked__body { padding-top: 1px; }
 .code-turn-changes { margin: var(--space-3) 0 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-raised); }
 .code-turn-changes header { min-height: 38px; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); display: flex; align-items: center; gap: var(--space-2); color: var(--ink-2); font-size: var(--text-sm); }
 .code-turn-changes header strong { font-weight: 550; }

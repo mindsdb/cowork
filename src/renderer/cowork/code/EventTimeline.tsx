@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Ico from '../components/Icons';
 import Button from '../components/ui/Button';
+import { Collapsible } from '../components/ui/Collapsible';
 import { MarkdownContent } from '../components/markdown/MarkdownContent';
 import { WorkingIndicator } from '../components/thinking/WorkingIndicator';
 import { StepRow } from '../components/steps/StepRow';
@@ -317,13 +318,19 @@ function stepHeadline(row: ActivityRow): string {
 }
 
 
+// A Collapsible mounts its panel only while open, but its children are built
+// either way. A turn can hold hundreds of steps, so build them on open too.
+function Deferred({ children }: { children: () => ReactNode }) {
+  return <>{children()}</>;
+}
+
+
 function ActivityGroup({ events }: { events: CodingEvent[] }) {
   const { t } = useTranslation('code');
   const rows = activityRows(events);
   // Retries are recoverable, so they do not count as failures.
   const failures = rows.filter((row) => row.kind === 'step' && stepFailed(row.event)).length;
   const failed = failures > 0;
-  const [open, setOpen] = useState(false);
   // A lone step's headline already names it, so the group opens straight
   // onto its detail instead of repeating the line.
   const [only] = rows;
@@ -336,9 +343,9 @@ function ActivityGroup({ events }: { events: CodingEvent[] }) {
   const copy = sole
     ? <span className="code-activity-group__copy">{sole.verb && <>{sole.verb} </>}<span className="code-activity-group__target">{sole.target}</span></span>
     : <span className="code-activity-group__copy">{headline}</span>;
-  const failureCount = failed && (
-    <small className="code-activity-group__failures">{t('timeline.failedCount', { count: failures })}</small>
-  );
+  const failureCount = failed
+    ? <span className="text-sm text-danger tabular-nums">{t('timeline.failedCount', { count: failures })}</span>
+    : null;
   const groupClass = `code-activity-group${failed ? ' is-failed' : ''}`;
   if (sole && !single) {
     return (
@@ -348,24 +355,13 @@ function ActivityGroup({ events }: { events: CodingEvent[] }) {
     );
   }
   return (
-    <details
-      className={groupClass}
-      open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary>
-        {copy}
-        {failureCount}
-        <span className="code-activity-group__chevron">{Ico.chevDown(12)}</span>
-      </summary>
-      {open && (
-        <div className="code-activity-group__body">
-          {single ? <div className="code-step__detail">{single()}</div> : rows.map((row) => (row.kind === 'change'
-            ? <ChangeRow key={row.key} change={row.change} />
-            : <EventStepRow key={row.key} event={row.event} />))}
-        </div>
-      )}
-    </details>
+    <Collapsible variant="inline" className={groupClass} title={copy} meta={failureCount} panelClassName="grid gap-[3px] pt-1.5 pb-0.5">
+      <Deferred>
+        {() => (single ? <div className="code-step__detail">{single()}</div> : rows.map((row) => (row.kind === 'change'
+          ? <ChangeRow key={row.key} change={row.change} />
+          : <EventStepRow key={row.key} event={row.event} />)))}
+      </Deferred>
+    </Collapsible>
   );
 }
 
@@ -489,16 +485,19 @@ function foldFinishedTurns(items: TimelineItem[], answers: Set<number>): RenderI
 }
 
 
+// The divider spans the column, but only the label and chevron respond to the
+// pointer.
 function WorkedSummary({ label, children }: { label: string; children: () => ReactNode }) {
-  const [open, setOpen] = useState(false);
   return (
-    <details className="code-worked" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>
-        <span>{label}</span>
-        <span className="code-activity-group__chevron">{Ico.chevDown(12)}</span>
-      </summary>
-      {open && <div className="code-worked__body">{children()}</div>}
-    </details>
+    <Collapsible
+      variant="inline"
+      title={label}
+      className="my-3.5"
+      triggerClassName="pointer-events-none w-full rounded-none border-b border-solid border-line pb-2.5 [&>*]:pointer-events-auto"
+      panelClassName="pt-px [&>:last-child]:!mb-0"
+    >
+      <Deferred>{children}</Deferred>
+    </Collapsible>
   );
 }
 
