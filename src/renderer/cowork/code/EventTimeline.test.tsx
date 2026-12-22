@@ -137,7 +137,7 @@ describe('EventTimeline', () => {
 
     const count = screen.getByText('1 failed');
     expect(count.parentElement).toHaveTextContent(message);
-    expect(count.closest('details')).toBeNull();
+    expect(count.closest('button')).toBeNull();
   });
 
   it('shows an error that ended work as a failed step with its message', () => {
@@ -150,7 +150,7 @@ describe('EventTimeline', () => {
 
     const group = container.querySelector('.code-activity-group.is-failed');
     expect(group).not.toBeNull();
-    expect(group).not.toHaveAttribute('open');
+    expect(group).not.toHaveAttribute('data-open');
     expect(screen.getByText('Ran 1 command, retried once, and hit an error')).toBeInTheDocument();
     expect(screen.getByText('1 failed')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Ran 1 command, retried once, and hit an error'));
@@ -180,7 +180,7 @@ describe('EventTimeline', () => {
     expect(container.querySelectorAll('.code-activity-group')).toHaveLength(1);
     expect(screen.getByText('Ran 2 commands and retried once')).toBeInTheDocument();
     expect(container.querySelector('.code-activity-group.is-failed')).toBeNull();
-    expect(container.querySelector('.code-activity-group[open]')).toBeNull();
+    expect(container.querySelector('.code-activity-group[data-open]')).toBeNull();
   });
 
   it('says a new task is preparing its workspace before the agent starts', () => {
@@ -422,7 +422,7 @@ describe('EventTimeline', () => {
     const { container } = render(<EventTimeline {...timelineProps([failed])} session={session('completed')} />);
 
     expect(screen.getByText('1 failed')).toBeInTheDocument();
-    expect(container.querySelector('.code-activity-group.is-failed')).not.toHaveAttribute('open');
+    expect(container.querySelector('.code-activity-group.is-failed')).not.toHaveAttribute('data-open');
     expect(screen.queryByText('Exit code 1')).toBeNull();
 
     fireEvent.click(screen.getByText('1 failed'));
@@ -456,7 +456,7 @@ describe('EventTimeline', () => {
 
     // A lone step opens straight onto its detail.
     fireEvent.click(screen.getByText(headline('Created notes.md')));
-    expect(screen.queryByRole('button', { name: /Created notes\.md/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /Created notes\.md/ })).toHaveLength(1);
     expect(screen.getByText('/work/shop/notes.md')).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'File diff' })).toHaveTextContent('+second');
   });
@@ -487,7 +487,7 @@ describe('EventTimeline', () => {
     const tool = { ...event(1, 'tool', ''), item_id: 't1', data: { type: 'mcpToolCall', server: 'linear', tool: 'get_issue' } };
     const { container } = render(<EventTimeline {...timelineProps([tool])} session={session('completed')} />);
 
-    expect(container.querySelector('.code-activity-group summary')).toBeNull();
+    expect(container.querySelector('.code-activity-group button')).toBeNull();
     expect(container.querySelector('.code-activity-group__line')).toHaveTextContent('Called linear · get_issue');
   });
 
@@ -601,7 +601,7 @@ describe('EventTimeline', () => {
       { ...event(4, 'agent_message', 'Fixed a.ts.'), item_id: 'answer', timestamp: '2026-08-21T09:01:00Z' },
     ];
     const view = render(<EventTimeline {...timelineProps(events.slice(0, 3))} session={session('running')} />);
-    expect(view.container.querySelector('.code-activity-group.is-failed')).not.toHaveAttribute('open');
+    expect(view.container.querySelector('.code-activity-group.is-failed')).not.toHaveAttribute('data-open');
     expect(screen.getByText('1 failed')).toBeInTheDocument();
     expect(screen.queryByText('Exit code 1')).toBeNull();
 
@@ -609,12 +609,12 @@ describe('EventTimeline', () => {
     fireEvent.click(screen.getByText('Worked for 1m 0s'));
     const group = view.container.querySelector('.code-activity-group.is-failed');
     expect(group).not.toBeNull();
-    expect(group).not.toHaveAttribute('open');
+    expect(group).not.toHaveAttribute('data-open');
     expect(screen.getByText('1 failed')).toBeInTheDocument();
     expect(screen.queryByText('Exit code 1')).toBeNull();
 
     fireEvent.click(screen.getByText('1 failed'));
-    expect(group).toHaveAttribute('open');
+    expect(group).toHaveAttribute('data-open');
     const step = screen.getByRole('button', { name: /npm test/ });
     expect(step).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(step);

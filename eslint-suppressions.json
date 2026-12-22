@@ -209,7 +209,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/markdown/MarkdownImage.jsx": {
+  "src/renderer/cowork/components/markdown/MarkdownImage.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -250,7 +250,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/thinking/FirstTake.jsx": {
+  "src/renderer/cowork/components/thinking/FirstTake.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

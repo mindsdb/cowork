@@ -1041,7 +1041,7 @@ Which file owns what, under `src/renderer/cowork/`:
 | `components/AudiencePanel.jsx`, `AudienceOption.jsx` | The cards both panels use (`onlyMeOption`, `everyoneOption`, `specificOption`) |
 | `components/RecipientField.jsx`, `hooks/useRecipientTokens.js` | The teams, people and emails picker, and how a typed or pasted address resolves |
 | `components/RecipientRows.jsx` | The read-only rows of who something is shared with |
-| `components/LoadStatus.jsx` | Loading, a failed read, and the Retry notices |
+| `components/LoadStatus.tsx` | Loading, a failed read, and the Retry notices |
 | `components/SkillAudienceFields.jsx`, `SkillShareMenu.jsx`, `SkillModal.jsx`, `SkillDetail.jsx`, `views/SkillsView.jsx`, `views/useSkillSharing.js` | Skills |
 | `components/artifact/publish/AccessChooser.jsx`, `PublishMenu.jsx`, `useArtifactShareState.js`, `usePublish.js`, `publishErrors.js`, `components/artifacts/ArtifactStatus.jsx` | Artifacts |
 
