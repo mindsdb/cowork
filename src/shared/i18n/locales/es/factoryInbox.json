@@ -858,7 +858,9 @@
     "doneStepsLabel": "{count, plural, one {# paso hecho} other {# pasos hechos}}",
     "openAsk": "{step} te necesita. Abre las respuestas.",
     "openSignOff": "{step} te necesita. Ve a la aprobación.",
-    "openSignOffDetails": "{step} te necesita. Abre los detalles de la aprobación."
+    "openSignOffDetails": "{step} te necesita. Abre los detalles de la aprobación.",
+    "cutOff": "{count, plural, one {Se interrumpió # solicitud} other {Se interrumpieron # solicitudes}}",
+    "newestFirst": "las más recientes primero"
   },
   "session": {
     "label": "Sesión de {agent}"

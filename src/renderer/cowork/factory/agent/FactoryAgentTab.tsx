@@ -24,7 +24,10 @@ import { isAntonAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
 import { agentPageAsks, compareAsks, namesDroppedItem, stoppedStartAgain } from '../inbox/inboxModel';
+import { useWorkItemMode, WorkItemModeSwitch } from '../inbox/WorkItemMode';
+import { PropertyEditorFailure } from '../inbox/WorkItemProperties';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
+import type { WorkItemWithoutRepositories } from '../workItems';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { SendQueueList } from '../queue/SendQueueList';
 import { SendRecordList } from '../queue/SendRecordList';
@@ -72,6 +75,16 @@ interface Props extends StartCatalog {
   /* The coordinator's page shows the agent's Terminal alone, under its own
      title row and pills: no title, state or section tabs here. */
   terminalAlone?: boolean;
+}
+
+/* The work item's Manual | Auto switch beside End agent, as on the work
+   item's page, with a failed switch's line before it. */
+function AgentItemMode({ item }: { item: WorkItemWithoutRepositories }) {
+  const control = useWorkItemMode(item);
+  return <>
+    <PropertyEditorFailure editor={control.editor} />
+    <WorkItemModeSwitch control={control} />
+  </>;
 }
 
 export function FactoryAgentTab(props: Props) {
@@ -274,7 +287,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         <StatusDot tone={restarting !== null ? 'accent' : ends ? (exitedAlone ? 'warning' : 'muted') : row ? GROUP_TONES[row.group] : 'accent'}>{state}</StatusDot>
       </span>}
       <div className="factory-agent-tab__actions">
-        {item && <span className="factory-agent-tab__mode">{translateInbox('modes.' + item.mode)}</span>}
+        {item && <AgentItemMode item={item} />}
         {exitResume && resume.failed && !resume.dependency && <span className="factory-agent-tab__resume-failed" role="alert">{resumeFailedLine(resume, t)}</span>}
         {exitResume && <Button size="sm" variant="subtle" disabled={resume.pending} onClick={() => void resume.relaunch()}>
           {Ico.refresh(12)} {t('agent.resume')}

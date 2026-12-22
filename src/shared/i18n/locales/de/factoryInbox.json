@@ -858,7 +858,9 @@
     "doneStepsLabel": "{count, plural, one {# Schritt erledigt} other {# Schritte erledigt}}",
     "openAsk": "{step} braucht Sie. Antworten öffnen.",
     "openSignOff": "{step} braucht Sie. Zur Freigabe.",
-    "openSignOffDetails": "{step} braucht Sie. Details der Freigabe öffnen."
+    "openSignOffDetails": "{step} braucht Sie. Details der Freigabe öffnen.",
+    "cutOff": "{count, plural, one {# Anfrage wurde unterbrochen} other {# Anfragen wurden unterbrochen}}",
+    "newestFirst": "neueste zuerst"
   },
   "session": {
     "label": "Sitzung von {agent}"

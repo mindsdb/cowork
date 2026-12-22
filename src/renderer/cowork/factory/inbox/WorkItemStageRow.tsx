@@ -52,7 +52,7 @@ import { resumeFailedLine } from '../agent/resumeFailedLine';
 import { useHostedAgent } from '../agent/useHostedAgent';
 import { useRelaunch } from '../agent/useRelaunch';
 import { agentTitle, offersStop } from '../agents/agentsLabels';
-import { askAgentRow, askHeadings } from '../asks/askHeading';
+import { askAgentRow, askHeadings, keptHeading } from '../asks/askHeading';
 import { AskRowRefusal } from '../asks/AskRefusal';
 import { isRowStartKey } from '../asks/AskRow';
 import { focusAsk } from '../asks/focusAsk';
@@ -147,18 +147,26 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, chatSlot
       {stageLine && <div ref={setLineEnd} className="factory-stage-row__end" />}
     </div>;
   } else if (view.mode === 'asks') {
-    const { ask } = view;
+    const { ask, cutOff } = view;
     const open = answering === ask.ask_id;
     onOpenStep = () => setAnswering(ask.ask_id);
     stageAnswer = { ask, slot: open ? answerBox : chatSlot ?? answerBox };
+    /* Cut-off requests read as their count, and a lone one as its card's
+       heading. The popover then lists them newest first, under the count. */
+    const question = cutOff > 1 ? t('stageRow.cutOff', { count: cutOff })
+      : ask.kind === 'kept_ask' && ask.kept ? keptHeading(ask.kept.shown, factoryT)
+        : askHeadings(ask, factoryT, askAgentRow(view.agent, entry)).question;
     line = <div className="factory-stage-row__line">
       <p className="factory-stage-row__words">
         <StateDot state="needs_you" />
         {/* A span, not a b: Normal Dark draws every b in the ink color. */}
         <span className="factory-stage-row__asker">{t('stageRow.asks', { stage })}</span>
-        <span className="factory-stage-row__question">{askHeadings(ask, factoryT, askAgentRow(view.agent, entry)).question}</span>
+        <span className="factory-stage-row__question">{question}</span>
       </p>
       <AnswerPopover stage={stage} open={open} onOpenChange={next => setAnswering(next ? ask.ask_id : null)}>
+        {cutOff > 1 && <p className="factory-stage-row__cut-head">
+          <span className="factory-stage-row__cut-count">{t('stageRow.cutOff', { count: cutOff })}</span><Dot /><span>{t('stageRow.newestFirst')}</span>
+        </p>}
         <div ref={setAnswerBox} className="factory-stage-row__answer-box" />
       </AnswerPopover>
       <div className="factory-stage-row__actions"><StopAction key={view.agent.session_id} agent={view.agent} live={live} /></div>

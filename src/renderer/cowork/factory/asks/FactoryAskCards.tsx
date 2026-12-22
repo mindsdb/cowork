@@ -223,7 +223,8 @@ function HostedDraft({ mount, reveal, children }: {
    it draws in full, in the stage's compact look, and Escape closes the
    popover rather than folding the card. */
 function StageCard({ ask, slot, children }: { ask: FactoryAsk; slot: HTMLElement | null; children: ReactNode }) {
-  const [content] = useState(() => document.createElement('div'));
+  /* A column, so cut-off requests stand 8px apart, as the list's cards do. */
+  const [content] = useState(() => Object.assign(document.createElement('div'), { className: 'flex flex-col gap-2' }));
   useLayoutEffect(() => {
     if (!slot) return undefined;
     slot.appendChild(content);
@@ -263,7 +264,11 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const stageAnswer = useContext(StageAnswerContext);
   const asked = rows ? asks.find(ask => isStageAnswer(stageAnswer, ask)) : undefined;
   const askedGroup = asked ? groupOf(asked) : null;
-  const inStage = (ask: FactoryAsk) => ask === asked
+  /* Asked on a cut-off request, the stage holds every open cut-off request
+     of that agent. */
+  const keptOfAsked = (ask: FactoryAsk) => asked?.kind === 'kept_ask' && ask.kind === 'kept_ask' && ask.state === 'open'
+    && ask.project_id === asked.project_id && ask.session_id === asked.session_id;
+  const inStage = (ask: FactoryAsk) => ask === asked || keptOfAsked(ask)
     || (askedGroup !== null && groupOf(ask) === askedGroup && !isExternalWriteAsk(ask));
   /* A Stop here whose work item didn't close shows its error row here,
      since its answer closes the sign-off's card. */
@@ -496,8 +501,12 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
      puts it. A proposed write keeps its full card, with its whole preview. */
   const stageItem = asked && sorted.find(ask => inStage(ask) && !folded(ask));
   const groupRow = Boolean(stageItem && askedGroup !== null && representatives.get(askedGroup) === stageItem && !isExternalWriteAsk(stageItem));
+  /* Cut-off requests list newest first, as the popover's heading says. */
+  const kept = asked?.kind === 'kept_ask' ? sorted.filter(keptOfAsked).sort((a, b) => openingOrder(b, a)) : [];
   const stage = stageAnswer && stageItem
-    ? <StageCard ask={stageAnswer.ask} slot={stageAnswer.slot}>{render(stageItem, groupRow)}</StageCard> : null;
+    ? <StageCard ask={stageAnswer.ask} slot={stageAnswer.slot}>
+      {kept.length > 1 ? kept.map(ask => render(ask, false)) : render(stageItem, groupRow)}
+    </StageCard> : null;
   /* One wrapper whether or not a card shows, so the rows keep their parent,
      and with it their typed text and open Details, as a card comes or goes.
      It hides once AskRows draws nothing and no card shows. */

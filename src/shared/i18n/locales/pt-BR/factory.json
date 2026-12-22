@@ -712,7 +712,14 @@
       "dismiss": "Descartar",
       "roomLeft": "{count, plural, one {# caractere restante} other {# caracteres restantes}}",
       "overLimit": "{count, plural, one {# caractere a mais} other {# caracteres a mais}}",
-      "draftPrHead": "{head} em {base} no {repo}"
+      "draftPrHead": "{head} em {base} no {repo}",
+      "shows": {
+        "plan": "plano",
+        "question": "pergunta",
+        "questions": "perguntas",
+        "draft_pr": "PR de rascunho",
+        "linear_write": "solicitação do Linear"
+      }
     },
     "permission": {
       "lasting": "Permitir de agora em diante",

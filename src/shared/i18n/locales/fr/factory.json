@@ -712,7 +712,14 @@
       "dismiss": "Ignorer",
       "roomLeft": "{count, plural, one {# caractère restant} other {# caractères restants}}",
       "overLimit": "{count, plural, one {# caractère de trop} other {# caractères de trop}}",
-      "draftPrHead": "{head} vers {base} sur {repo}"
+      "draftPrHead": "{head} vers {base} sur {repo}",
+      "shows": {
+        "plan": "plan",
+        "question": "question",
+        "questions": "questions",
+        "draft_pr": "PR brouillon",
+        "linear_write": "demande Linear"
+      }
     },
     "permission": {
       "lasting": "Autoriser désormais",

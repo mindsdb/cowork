@@ -712,7 +712,14 @@
       "dismiss": "Ignora",
       "roomLeft": "{count, plural, one {# carattere rimasto} other {# caratteri rimasti}}",
       "overLimit": "{count, plural, one {# carattere di troppo} other {# caratteri di troppo}}",
-      "draftPrHead": "{head} in {base} su {repo}"
+      "draftPrHead": "{head} in {base} su {repo}",
+      "shows": {
+        "plan": "piano",
+        "question": "domanda",
+        "questions": "domande",
+        "draft_pr": "PR in bozza",
+        "linear_write": "richiesta Linear"
+      }
     },
     "permission": {
       "lasting": "Consenti d’ora in poi",

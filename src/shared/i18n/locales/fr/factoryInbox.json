@@ -858,7 +858,9 @@
     "doneStepsLabel": "{count, plural, one {# étape terminée} other {# étapes terminées}}",
     "openAsk": "{step} a besoin de vous. Ouvrir les réponses.",
     "openSignOff": "{step} a besoin de vous. Aller à la validation.",
-    "openSignOffDetails": "{step} a besoin de vous. Ouvrir les détails de la validation."
+    "openSignOffDetails": "{step} a besoin de vous. Ouvrir les détails de la validation.",
+    "cutOff": "{count, plural, one {# demande a été interrompue} other {# demandes ont été interrompues}}",
+    "newestFirst": "les plus récentes d’abord"
   },
   "session": {
     "label": "Session de {agent}"
