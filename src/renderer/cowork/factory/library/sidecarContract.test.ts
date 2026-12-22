@@ -243,7 +243,7 @@ SAVE_REFUSAL_DETAILS = {"too_large": {"size": 1, "limit": 1}}
 def first_read_refusal(code):
     # The page route's answer, in a desktop launch, to a first read that its
     # store refuses with code.
-    return answer(routes.read_library_page, "get_page", LibraryError(code))
+    return refusal(routes.read_library_page, "get_page", code)
 
 def save_refusal(code):
     return answer(
