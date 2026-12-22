@@ -42,7 +42,11 @@ vi.mock('../../api', () => ({
   previewArtifact: vi.fn(),
   unpublishArtifact: vi.fn(async () => undefined),
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 vi.mock('../../lib/artifactWorkspaceApi', () => ({
   loadArtifactStats: vi.fn(),
@@ -144,6 +148,15 @@ describe('the chat an artifact repair is addressed to', () => {
     expect(onAddressWithAgent).toHaveBeenCalledWith(
       expect.objectContaining({ conversationId: ORIGIN_CHAT }),
     );
+  });
+
+  // The repair is reviewed in the viewer, so the host runs its turn without
+  // showing the chat (ENG-4560).
+  it('asks the host to run the turn in the background', async () => {
+    const onAddressWithAgent = addressWithAgent({ resolveRepairConversation: vi.fn(async () => ORIGIN_CHAT) });
+
+    await waitFor(() => expect(onAddressWithAgent).toHaveBeenCalled());
+    expect(onAddressWithAgent).toHaveBeenCalledWith(expect.objectContaining({ inBackground: true }));
   });
 
   it('mints a new chat when the host cannot reach the origin chat', async () => {

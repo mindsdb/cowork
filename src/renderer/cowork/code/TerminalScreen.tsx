@@ -14,10 +14,10 @@ function terminalTheme() {
   const token = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
   const ink = token('--ink', '#e6e6e6');
   return {
-    background: token('--surface-0', '#0b1220'),
+    background: token('--surface', '#0b1220'),
     foreground: ink,
     cursor: ink,
-    cursorAccent: token('--surface-0', '#0b1220'),
+    cursorAccent: token('--surface', '#0b1220'),
     selectionBackground: token('--line-2', '#334155'),
   };
 }

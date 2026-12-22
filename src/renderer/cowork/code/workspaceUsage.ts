@@ -95,11 +95,13 @@ export function diskUsageRows(usage: TaskDiskUsage | null): DiskUsageRow[] {
  */
 export function useWorkspaceUsage(taskId: string | null, workspacePath = ''): WorkspaceUsagePage | null {
   const [page, setPage] = useState<WorkspaceUsagePage | null>(null);
+  const [seen, setSeen] = useState({ taskId, workspacePath });
+  if (seen.taskId !== taskId || seen.workspacePath !== workspacePath) {
+    setSeen({ taskId, workspacePath });
+    if (!taskId) setPage(null);
+  }
   useEffect(() => {
-    if (!taskId) {
-      setPage(null);
-      return undefined;
-    }
+    if (!taskId) return undefined;
     let current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let polls = 0;
@@ -123,5 +125,5 @@ export function useWorkspaceUsage(taskId: string | null, workspacePath = ''): Wo
       if (timer) clearTimeout(timer);
     };
   }, [taskId, workspacePath]);
-  return page;
+  return taskId ? page : null;
 }

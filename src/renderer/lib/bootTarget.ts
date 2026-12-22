@@ -23,13 +23,25 @@ export interface BootDecision {
    * what every other deployment shows.
    */
   draftLinks: boolean;
+  /**
+   * Whether the deployment lets an owner publish a public website. False when
+   * /health could not be read: the Share dialog then hides the card.
+   */
+  artifactWebsites: boolean;
+  /**
+   * What /health reported as `docs_enabled`; undefined when the server did not
+   * say (an older server, the desktop bridge) or could not be read. The caller
+   * resolves it with resolveDocsEnabled after its orgMode fail-safe.
+   */
+  docsEnabled?: boolean;
 }
 
 // The minimal host surface the boot decision needs. Kept as its own interface
 // so tests can pass a stub without the full platform bridge.
 export interface BootHost {
+  isWeb?: boolean;
   readSettings: () => Promise<Record<string, string>>;
-  checkConfigured: () => Promise<{ configured: boolean; provider: string; orgMode?: boolean; liveApps?: boolean; draftLinks?: boolean }>;
+  checkConfigured: () => Promise<{ configured: boolean; provider: string; orgMode?: boolean; liveApps?: boolean; draftLinks?: boolean; artifactWebsites?: boolean; docsEnabled?: boolean }>;
   checkInstall: () => Promise<{ antonInstalled: boolean; serverDepsReady: boolean }>;
   // Resolves once the boot sequence (sidecar start + boot-time update poll) has
   // settled. Awaited only on the terminal route so the loading screen stays up
@@ -97,9 +109,11 @@ export async function resolveBootTarget(
 ): Promise<BootDecision> {
   // Unknown until /health answers. Reported as null rather than false so the
   // caller can tell "standalone" apart from "could not find out".
-  let orgMode: boolean | null = null;
-  let liveApps = false;
-  let draftLinks = false;
+  let orgMode: boolean | null;
+  let liveApps: boolean;
+  let draftLinks: boolean;
+  let artifactWebsites: boolean;
+  let docsEnabled: boolean | undefined;
   try {
     // readSettings() and checkConfigured() are independent, so run them
     // concurrently — on web these are two ingress round-trips that used to be
@@ -108,9 +122,15 @@ export async function resolveBootTarget(
     // Promise.all and lands on 'auth' via the catch, exactly as the sequential
     // awaits did. Promise.all attaches a reject handler to both inputs, so even
     // when both reject (server fully unreachable) the sibling rejection is
-    // handled — no unhandledrejection escapes. checkInstall() stays conditional
-    // (only consulted once we know we're headed into the app) so the auth path
-    // pays no extra request.
+    // handled — no unhandledrejection escapes.
+    //
+    // On web checkInstall is a third round trip, so it starts with the other
+    // two and every app boot stops waiting for it. Desktop answers it over IPC
+    // from main, so there it still waits until the app route needs it.
+    const earlyInstall = host.isWeb ? host.checkInstall() : null;
+    // Awaited below when the route needs it, and rejects there; an unused one
+    // must not surface as an unhandled rejection.
+    earlyInstall?.catch(() => {});
     const [settings, configuredResult] = await Promise.all([
       host.readSettings(),
       host.checkConfigured(),
@@ -119,20 +139,23 @@ export async function resolveBootTarget(
     orgMode = Boolean(configuredResult.orgMode);
     liveApps = configuredResult.liveApps === true;
     draftLinks = configuredResult.draftLinks === true;
+    artifactWebsites = configuredResult.artifactWebsites === true;
+    // The Electron bridge is untyped IPC: only a real boolean counts.
+    docsEnabled = typeof configuredResult.docsEnabled === 'boolean' ? configuredResult.docsEnabled : undefined;
     const consented =
       settings.ANTON_TERMS_CONSENT === 'true' || hasLocalConsent || hasRegistrationConsent;
     if (consented && configured) {
-      const status = await host.checkInstall();
-      if (!status.antonInstalled || !status.serverDepsReady) return { target: 'setup', orgMode, liveApps, draftLinks };
+      const status = await (earlyInstall ?? host.checkInstall());
+      if (!status.antonInstalled || !status.serverDepsReady) return { target: 'setup', orgMode, liveApps, draftLinks, artifactWebsites, docsEnabled };
       // Headed into the app — but wait for the boot sequence to settle first, so
       // a pending boot-time update (which restarts the sidecar) doesn't flash the
       // chat UI in a server-down state before reloading (ENG-749). Fast when
       // nothing is pending.
       await host.awaitBootReady();
-      return { target: 'terminal', orgMode, liveApps, draftLinks };
+      return { target: 'terminal', orgMode, liveApps, draftLinks, artifactWebsites, docsEnabled };
     }
   } catch {
-    return { target: 'auth', orgMode: null, liveApps: false, draftLinks: false };
+    return { target: 'auth', orgMode: null, liveApps: false, draftLinks: false, artifactWebsites: false };
   }
-  return { target: 'auth', orgMode, liveApps, draftLinks };
+  return { target: 'auth', orgMode, liveApps, draftLinks, artifactWebsites, docsEnabled };
 }

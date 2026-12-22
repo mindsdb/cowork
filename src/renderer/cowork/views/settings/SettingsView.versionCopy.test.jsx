@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 // Regression (ENG-1154): the "Copy" button under Settings → Updates →
 // Version details called navigator.clipboard.writeText() directly, without
@@ -20,7 +20,6 @@ vi.mock('../../../platform/host', () => ({
     isElectron: true,
     isMac: () => true,
     getPlatform: () => 'darwin',
-    getKeychainPref: vi.fn(async () => false),
     openExternal: vi.fn(),
     serverDiagnostics: vi.fn(async () => ({})),
     checkForUpdates: vi.fn(async () => ({ ok: true, offline: false, updateAvailable: false, uiUpdateAvailable: false, serverUpdateAvailable: false, shellUpdateAvailable: false })),
@@ -31,6 +30,7 @@ vi.mock('../../../platform/host', () => ({
   getAccessToken: vi.fn(async () => null),
 }));
 vi.mock('../../lib/analytics', () => ({
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   resetDeviceIdentity: vi.fn(),
 }));
 vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));

@@ -23,18 +23,16 @@
   },
   "attribution": {
     "createdBy": "由 {name} 创建",
-    "lastModifiedBy": "最后由 {name} 修改"
+    "lastModifiedBy": "最后由 {name} 修改",
+    "createdByYou": "由你创建",
+    "lastModifiedByYou": "最后由你修改"
   },
   "share": {
     "shared": "已分享",
     "share": "分享",
-    "whoCanUseSkill": "谁可以使用此技能",
     "changeFailed": "无法更改此技能的使用者。",
     "shareNamed": "分享 {name}",
-    "dismiss": "关闭",
-    "audienceLocked": "只有其所有者或管理员可以更改谁能使用它。",
-    "updating": "正在更新…",
-    "update": "更新"
+    "dismiss": "关闭"
   },
   "recipients": {
     "directoryFailed": {
@@ -62,9 +60,8 @@
     },
     "team": "团队",
     "teams": "团队",
-    "invite": "邀请 {email}",
     "add": "添加 {email}",
-    "outside": "（{org} 外部）",
+    "outsideAccess": "仅获得访问权限，不会加入{org}",
     "peopleIn": "{org} 的成员",
     "noOneElse": "{org} 中还没有其他成员。",
     "invitePeople": "邀请成员 ↗",
@@ -107,12 +104,14 @@
     "verifyFailed": "无法验证你是否有权替换此共享技能。请重试。",
     "sharingKept": "已覆盖保存现有技能。使用者未发生变化：请在技能页面上设置。",
     "saveFailed": "无法保存技能。",
-    "saved": "已保存",
-    "draft": "草稿 · 未保存",
-    "download": "下载技能",
+    "saved": "技能 · 已保存",
+    "draft": "技能草稿 · 未保存",
+    "download": "下载",
     "saving": "正在保存…",
     "readOnly": "只读",
-    "save": "保存技能"
+    "save": "保存技能",
+    "downloadFile": "下载 {filename}",
+    "preview": "预览技能：{name}"
   },
   "skillDetail": {
     "you": "你",
@@ -348,8 +347,16 @@
       "busy": "正在重置…"
     },
     "empty": "未找到记忆条目。",
-    "selectHint": "选择一个记忆条目以查看详情。",
-    "active": "· 生效中"
+    "selectHint": "在左侧选择一项即可查看。",
+    "active": "· 生效中",
+    "emptyHelp": {
+      "title": "还没有记住任何内容",
+      "body": "在你工作时，{product} 会记下一些笔记，帮助它下次做得更好：",
+      "profile": "个人资料：你是谁，以及你喜欢怎样工作。",
+      "rules": "规则：一定要做或绝不能做的事。",
+      "lessons": "经验：以前什么有效，什么无效。",
+      "howTo": "你不需要做任何设置。想现在教它点什么，只需在任意任务中说出来，例如：“记住我们的一周从周一开始。”它会显示在这里。"
+    }
   },
   "publish": {
     "title": "分享",
@@ -378,7 +385,8 @@
     "custom": "自定义",
     "legacy": "由旧版本保存。请断开后重新连接。",
     "activateLabel": "{action, select, view {查看} reconnect {重新连接} other {管理}} {title}：{subtitle}{hint}",
-    "removing": "正在移除…"
+    "removing": "正在移除…",
+    "settingsLabel": "{title} 的设置：{subtitle}"
   },
   "datasource": {
     "failed": "操作未成功。",
@@ -418,7 +426,12 @@
     "working": "正在处理…",
     "tryAgain": "重试",
     "removeTitle": "移除 {name}？",
-    "removeMessage": "存储的凭据将被删除，使用此连接的对话将失去访问权限。你之后可以再次添加。"
+    "removeMessage": "存储的凭据将被删除，使用此连接的对话将失去访问权限。你之后可以再次添加。",
+    "description": "描述",
+    "type": "类型",
+    "status": "状态",
+    "access": "谁可以使用",
+    "sharedReadOnly": "已与你共享。你可以在聊天和任务中使用它，但无法查看其连接详情或进行更改。"
   },
   "connectorPicker": {
     "category": {
@@ -488,7 +501,8 @@
     "cloudAvailable": "可在此使用（MindsHub Cloud）",
     "available": "可用的连接器",
     "featured": "精选",
-    "desktopOnly": "可在 Cowork 桌面应用中使用的连接器"
+    "desktopOnly": "可在 Cowork 桌面应用中使用的连接器",
+    "bot": "机器人"
   },
   "sharepoint": {
     "folderListFailed": "无法列出此文件夹的内容。",
@@ -535,6 +549,18 @@
       "skipped": "已跳过 {count, plural, other {# 项}}：",
       "done": "完成"
     }
+  },
+  "teamsBot": {
+    "title": "Microsoft Teams（机器人）",
+    "about": "在 Teams 聊天和频道中向 {name} 提问。这是一个机器人，不是数据连接器：{name} 无法读取你的 Teams 消息。",
+    "notConnected": "先连接，然后在 Teams 中给 {name} 发一条消息。你的 Teams 账户会通过 Microsoft 登录名与此账户匹配，该登录名必须是你的 {name} 邮箱。",
+    "waiting": "此处已连接。在 Teams 中给 {name} 发一条消息即可完成：这会把你的 Teams 账户与此账户关联。",
+    "connected": "已连接。在 Teams 中向 {name} 提问。",
+    "connectedAs": "已以 {teamsName} 身份连接。",
+    "connect": "连接",
+    "disconnect": "断开连接",
+    "close": "关闭",
+    "unavailable": "Teams 连接暂不可用，请稍后再试。"
   },
   "dataVault": {
     "howTo": "操作指南",
@@ -701,6 +727,7 @@
       "needsClientId": "此服务器需要客户端 ID。请在“高级”中添加。",
       "timeout": "服务器响应时间过长。请重试。",
       "loginFailed": "登录未完成：{reason}",
+      "stoppedWaiting": "已停止等待登录。如果你已完成登录，服务器会显示在你的连接中。",
       "unavailable": "目前无法使用通过 URL 添加的 MCP 服务器。请重启应用后重试。",
       "keychain": "系统钥匙串不可用，因此无法安全地保存此连接。",
       "serverChanged": "登录期间应用切换了账户或重新启动。请重试。",
@@ -710,7 +737,20 @@
       "unreachable": "无法访问服务器。请稍后重试。",
       "notHandedOver": "应用尚未将设置交给此服务器。请重启应用后重试。",
       "missing": "此连接已不存在。",
-      "unreadable": "暂时无法读取此连接的记录。请稍后重试。"
+      "unreadable": "暂时无法读取此连接的记录。请稍后重试。",
+      "notMcp": "该地址没有以 MCP 服务器的方式响应。请确认它是服务器的 MCP 地址。",
+      "port": "Anton 云端只通过标准 https 端口连接。请从 URL 中删除端口。",
+      "listingTooLarge": "此服务器的工具列表太大，无法读取。",
+      "unreadableResponse": "服务器返回了 Anton 无法读取的响应。请重试。",
+      "insecureLoginUrl": "服务器的登录页面不是 https 地址，因此未打开。",
+      "popupBlocked": "浏览器阻止了登录窗口，或窗口已被关闭。请允许此网站的弹出窗口，然后重试。",
+      "staleRevision": "工具列表已更改，已重新加载；请再次尝试开关。",
+      "refused": "此登录是在其他人的账户中完成的，因此未被使用。请重新添加服务器。",
+      "loginNotYours": "此登录链接由其他人发起，因此未被使用。只完成你自己发起的登录。",
+      "wrongOrganization": "此登录是在另一个组织中发起的。请切换回你添加服务器时所在的组织，然后重新添加。",
+      "expired": "此登录已过期或已被使用。请重新添加服务器。",
+      "moved": "服务器从另一个地址作出了响应。请检查 URL，包括它是否应以斜杠结尾。",
+      "tooManyTools": "你在所有 MCP 服务器中最多只能开启 {limit} 个工具。请先关闭一些。"
     },
     "detail": {
       "server": "服务器",
@@ -722,7 +762,48 @@
       "reconnected": "已重新连接。你的工具选择已保留。",
       "disconnect": "断开连接",
       "disconnectTitle": "断开 {name} 的连接？",
-      "disconnectMessage": "Anton 将停止使用此服务器，在服务器允许时撤销其登录，并从这台电脑上删除其设置。"
+      "disconnectMessage": "Anton 将停止使用此服务器，在服务器允许时撤销其登录，并从这台电脑上删除其设置。",
+      "disconnectMessageWeb": "Anton 将停止使用此服务器，在服务器允许时撤销其登录，并删除其设置。",
+      "stale": "无法刷新工具列表。这些是上次列出的工具，它们的开关仍然可用。",
+      "reasonReadOnlyRemoved": "已关闭：服务器不再将此工具标记为只读。",
+      "reasonSizeCeiling": "已关闭：你开启的工具已达到大小上限。",
+      "reasonDefinitionChanged": "已关闭：服务器更改了此工具的描述或输入。请查看后重新开启。",
+      "reasonCountCeiling": "已关闭：你在所有 MCP 服务器中最多只能开启 {limit} 个工具。",
+      "reasonUnusable": "Anton 无法使用此工具。"
+    },
+    "finish": {
+      "title": "MCP 服务器登录",
+      "working": "正在完成登录…",
+      "done": "已登录。你可以关闭此窗口。",
+      "close": "关闭窗口"
     }
+  },
+  "connectorSignIn": {
+    "finish": {
+      "title": "连接器登录",
+      "working": "正在完成登录…",
+      "done": "已连接。你可以关闭此窗口。",
+      "notYours": "此登录链接由其他人发起，因此未连接任何内容。请只使用你自己在 Cowork 中发起的登录链接。",
+      "expired": "此登录链接已过期或已被使用。请在 Cowork 中重新连接。",
+      "wrongOrganization": "此登录是在另一个组织中发起的。请在 Cowork 中切换到该组织后重新连接。",
+      "failed": "无法完成登录。请在 Cowork 中重新连接。",
+      "close": "关闭窗口"
+    }
+  },
+  "datasourceShare": {
+    "share": "共享",
+    "title": "共享 {name}",
+    "whoCanUse": "谁可以使用 {name}",
+    "reviewTitle": "确认他们将看到的内容",
+    "nameLabel": "名称",
+    "descriptionLabel": "描述",
+    "descriptionPlaceholder": "包含什么内容、用途是什么",
+    "whatTheySee": "他们将看到名称、描述和数据库类型，但看不到主机、用户名或密码。",
+    "back": "返回",
+    "cancel": "取消",
+    "next": "下一步",
+    "save": "保存",
+    "stopOnly": "你已无法再共享连接，但可以停止共享此连接。停止后只有你可以使用它。",
+    "stopSharing": "停止共享"
   }
 }

@@ -70,6 +70,7 @@
     "needFolder": "Scegli un progetto con una cartella prima di avviare Claude Code.",
     "needModel": "Scegli un modello prima di avviare Claude Code.",
     "noKey": "Nessuna chiave API MindsHub configurata: accedi con MindsHub o aggiungi una chiave in Impostazioni prima di usare la modalità codice.",
+    "noTurnKey": "La chiave MindsHub per questa organizzazione non è ancora disponibile. Riconnettiti e riprova.",
     "createFailed": "Impossibile creare l’attività di Claude Code."
   },
   "deleteTask": {
@@ -93,6 +94,7 @@
     "title": "Eliminare il progetto «{name}»?",
     "messageExternal": "Il progetto e le sue conversazioni verranno rimossi. La cartella {path} resta dov’è e i tuoi file al suo interno non vengono toccati, ma le cartelle skills/ e .anton/ di Cowork rimangono al suo interno. L’operazione non può essere annullata.",
     "message": "Tutte le conversazioni, l’output del blocco appunti, la memoria e gli artefatti di questo progetto verranno rimossi dal disco. L’operazione non può essere annullata.",
+    "messageShared": "Le tue conversazioni, gli output dello scratchpad, la memoria e gli artefatti di questo progetto verranno rimossi dal disco. Questa azione non può essere annullata.",
     "confirm": "Elimina progetto",
     "failed": "Impossibile eliminare questo progetto. Non è stato rimosso nulla; riprova."
   },
@@ -122,7 +124,6 @@
     "tryAgain": "Riprova"
   },
   "shell": {
-    "welcome": "Ti diamo il benvenuto in {product}",
     "setupErrorTitle": "Impossibile completare la configurazione",
     "setupErrorBody": "Il provider è stato salvato, ma non è stato possibile applicare il modello. Controlla la connessione e riprova.",
     "retrying": "Nuovo tentativo…",
@@ -169,9 +170,11 @@
     "newVersion": "Nuova versione disponibile{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "L’ultimo tentativo di riavvio non è riuscito. L’aggiornamento è ancora scaricato. Riprova a riavviare.",
     "abortedHintReason": "L’ultimo tentativo di riavvio non è riuscito: {reason}. L’aggiornamento è ancora scaricato. Riprova a riavviare.",
+    "abortedHintAuthDeclined": "macOS ha chiesto l’autorizzazione di un amministratore per sostituire l’app e la richiesta è stata rifiutata. L’aggiornamento è ancora scaricato. Riprova e approva la richiesta per riavviare.",
     "debInstallStep": "esegui {command} dalla cartella in cui l’hai scaricato",
     "otaHint": "Ricarica l’app per completare l’aggiornamento{hasVersion, select, yes { alla versione {version}} other {}}. Viene applicato anche automaticamente la prossima volta che apri l’app.",
-    "otaFailed": "Aggiornamento non riuscito{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Aggiornamento non riuscito{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "Il server non è riuscito ad avviarsi dopo l’aggiornamento. Riavvia l’app per ripristinarlo."
   },
   "shellSupport": {
     "tooOld": {
@@ -229,6 +232,12 @@
       "reopen": "Chiudi completamente {product} e riaprilo per installare e avviare il backend corrispondente.",
       "rerun": "Se l’aggiornamento non si completa, esegui di nuovo il programma di installazione più recente."
     },
+    "dataStore": {
+      "headline": "Cowork non è riuscito ad aprire i tuoi dati locali.",
+      "unstamped": "I dati su questo computer non hanno un’indicazione di versione, quindi Cowork non può sapere di quali aggiornamenti hanno bisogno. Non è stato modificato nulla.",
+      "newer": "I dati su questo computer sono stati scritti da una versione più recente di Cowork. Aggiorna Cowork per aprirli.",
+      "migrationFailed": "Un aggiornamento dei dati su questo computer non è riuscito e Cowork lo ha annullato."
+    },
     "notRunning": {
       "headline": "Il backend non è in esecuzione.",
       "startBelow": "Avvialo qui sotto."
@@ -245,6 +254,33 @@
       "default": "Non è stato ancora acquisito alcun log, quindi non c’è nulla da inviare."
     }
   },
+  "dataStore": {
+    "heading": "Che cosa puoi fare",
+    "file": "File di dati",
+    "fileUnknown": "Questa versione dell’app non indica dove si trova il file. È il file cowork.db nella cartella dei dati di Cowork su questo computer.",
+    "startFreshNote": "Esegui il backup e ricomincia: il tuo file di dati attuale resta sul disco con un nuovo nome e Cowork si avvia con dati locali vuoti.",
+    "upgradeNote": "Aggiorna questi dati: Cowork aggiorna il tuo file di dati attuale dove si trova. Se l’aggiornamento non riesce, Cowork ripristina il file com’era.",
+    "noActions": "Questa versione dell’app non può risolvere il problema da qui. Installa l’app Cowork più recente e riaprila.",
+    "actions": {
+      "startFresh": "Esegui il backup e ricomincia",
+      "startingFresh": "Backup in corso…",
+      "upgrade": "Aggiorna questi dati",
+      "upgrading": "Aggiornamento…",
+      "quit": "Esci"
+    },
+    "error": {
+      "notApplicable": "L’ultimo avvio non si è interrotto a causa dei tuoi dati locali, quindi non è stato modificato nulla.",
+      "serverActive": "Il backend è in esecuzione o in fase di avvio, quindi non è stato modificato nulla.",
+      "storeMissing": "Cowork non ha trovato il file di dati, quindi non è stato modificato nulla.",
+      "unsafeFile": "Il file di dati, o un file che lo accompagna, è un collegamento, una cartella o il file di un altro utente. Non è stato modificato nulla.",
+      "targetExists": "Esiste già un file con il nome del backup, quindi non è stato modificato nulla. Riprova tra un momento.",
+      "moveFailed": "Cowork non è riuscito a mettere da parte il file di dati, quindi non è stato modificato nulla.",
+      "moveIncomplete": "Cowork ha rinominato alcuni file di dati e non è riuscito a ripristinarne il nome. Controlla la cartella dei dati prima di riprovare.",
+      "startFailed": "Il tuo file di dati ora si chiama {file}, ma il backend non si è comunque avviato.",
+      "upgradeFailed": "L’aggiornamento non è stato completato e il backend non si è avviato.",
+      "unexpected": "Si è verificato un problema e Cowork non può sapere se qualcosa è cambiato."
+    }
+  },
   "restartConfirm": {
     "confirm": "Riavvia comunque",
     "cancel": "Annulla",
@@ -256,7 +292,16 @@
   "bootStatus": {
     "downloading": "Download dell’ultimo aggiornamento…",
     "finishing": "Ultimi ritocchi…",
-    "installing": "Installazione dell’aggiornamento: Cowork si riaprirà…"
+    "installing": "Installazione dell’aggiornamento: Cowork si riaprirà…",
+    "signingIn": "Accesso in corso…",
+    "starting": "Avvio del motore…",
+    "workspace": "Caricamento dell’area di lavoro…"
+  },
+  "orgSwitch": {
+    "loading": "Caricamento di progetti, attività e connessioni di {org}…",
+    "settingUp": "Configurazione dell’area di lavoro…",
+    "signingIn": "Accesso a {org}…",
+    "title": "Passaggio a {org}"
   },
   "orgs": {
     "personal": "Personale"
@@ -266,14 +311,22 @@
     "stayQueued": "{agent} non può accettarlo ora. Resta in coda."
   },
   "voiceCall": {
-    "backToCall": "Torna alla chiamata con {agent}",
-    "onCall": "In chiamata con {agent}",
+    "backToCall": "Torna alla modalità vocale",
+    "onCall": "Modalità vocale attiva",
     "callBackPending": "{agent} ti richiamerà quando avrà finito",
-    "call": "Chiama {agent}",
+    "call": "Modalità vocale",
     "anotherCall": "È in corso un’altra chiamata"
   },
   "notion": {
     "connectTitle": "Collegare Notion?",
     "connectMessage": "Devi collegare il tuo workspace Notion per aggiungere pagine da Notion."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {Eliminare # attività?} other {Eliminare # attività?}}",
+    "message": "La cronologia delle conversazioni e le celle di appunti di ogni attività verranno rimosse. L'operazione non può essere annullata."
+  },
+  "projects": {
+    "defaultSet": "Le nuove attività ora iniziano in {name}.",
+    "defaultFailed": "Impossibile impostare questo progetto come predefinito."
   }
 }

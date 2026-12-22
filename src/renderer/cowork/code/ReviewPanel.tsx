@@ -62,7 +62,7 @@ export function ReviewPanel({
   onClose: () => void;
   onBranch: (name: string) => Promise<void>;
   onCommit: (message: string) => Promise<void>;
-  onApply: () => Promise<void>;
+  onApply: (versions?: Record<string, string>) => Promise<void>;
   onValidate?: () => Promise<ProjectCommandResult[]>;
   /** Copies the commands now saved in Project settings onto this task. Absent when the host cannot offer it. */
   onAdoptProjectCommands?: () => Promise<ProjectCommandRefresh>;
@@ -86,7 +86,7 @@ export function ReviewPanel({
   const [tab, setTab] = useState<'changes' | 'git'>('changes');
   const [branch, setBranch] = useState('');
   const [message, setMessage] = useState('');
-  const [applyOpen, setApplyOpen] = useState(false);
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const [applyError, setApplyError] = useState('');
   const [validationNotice, setValidationNotice] = useState<{ variant: 'info' | 'success' | 'danger'; text: string; offerAdopt?: boolean } | null>(null);
 
@@ -149,19 +149,23 @@ export function ReviewPanel({
   const offersGitOptions = session.computer_is_local !== false && gitWorkspaces.length > 0
     && (!session.project_id || inPlace);
   const sourceChanged = workspaceEntries.some((workspace) => workspace.source_dirty);
-  const changeKey = files.map((file) => `${file.folder_id || 'folder'}:${file.status}:${file.path}:${file.patch}`).join('\n');
+  const changeKey = files.map((file) => `${file.review_version || ''}:${file.folder_id || 'folder'}:${file.status}:${file.path}:${file.patch}`).join('\n');
+  const applyOpen = confirmKey !== null && confirmKey === changeKey;
+  if (confirmKey !== null && !applyOpen) setConfirmKey(null);
   const applied = !!changeKey && appliedChangeKey === changeKey;
   const handoffConflict = /handoff stopped|conflict/i.test(error);
 
-  useEffect(() => {
+  const [shownSessionId, setShownSessionId] = useState(session.id);
+  if (shownSessionId !== session.id) {
+    setShownSessionId(session.id);
     setTab('changes');
     setBranch('');
     setMessage('');
-    setApplyOpen(false);
+    setConfirmKey(null);
     setApplyError('');
     setValidationNotice(null);
     setAppliedChangeKey('');
-  }, [session.id]);
+  }
 
   useEffect(() => {
     if (!open) return undefined;
@@ -304,7 +308,7 @@ export function ReviewPanel({
                   <Alert variant={validationNotice.variant}>
                     {validationNotice.text}
                     {validationNotice.offerAdopt && onAdoptProjectCommands && (
-                      <div className="mt-[8px]">
+                      <div className="mt-2">
                         <Button size="sm" variant="subtle" disabled={active || busy} onClick={() => void adoptProjectCommands()}>
                           {t('reviewPanel.checks.adopt')}
                         </Button>
@@ -335,7 +339,7 @@ export function ReviewPanel({
                       <div className="code-field-label">{t('reviewPanel.applyLocally.title')}</div>
                     </div>
                     <Tooltip content={t('reviewPanel.applyLocally.tooltip')}>
-                      <Button variant="subtle" size="sm" disabled={active || busy || files.length === 0 || applied} onClick={() => { setApplyError(''); setApplyOpen(true); }}>
+                      <Button variant="subtle" size="sm" disabled={active || busy || files.length === 0 || applied} onClick={() => { setApplyError(''); setConfirmKey(changeKey); }}>
                         {applied ? t('reviewPanel.applyLocally.applied') : t('reviewPanel.applyLocally.title')}
                       </Button>
                     </Tooltip>
@@ -371,13 +375,17 @@ export function ReviewPanel({
           confirmLabel={t('reviewPanel.applyConfirm.confirm')}
           busy={busy}
           error={applyError}
-          onClose={() => { if (!busy) setApplyOpen(false); }}
+          onClose={() => { if (!busy) setConfirmKey(null); }}
           onConfirm={async () => {
             setApplyError('');
             try {
-              await onApply();
+              // Older servers have no versions. Preserve their existing request shape.
+              const versions = files.every(file => file.review_version)
+                ? Object.fromEntries(files.map(file => [file.folder_id ?? '', file.review_version!]))
+                : undefined;
+              await onApply(versions);
               setAppliedChangeKey(changeKey);
-              setApplyOpen(false);
+              setConfirmKey(null);
             } catch (reason) {
               setApplyError(reason instanceof Error && reason.message ? reason.message : t('reviewPanel.applyConfirm.error'));
             }

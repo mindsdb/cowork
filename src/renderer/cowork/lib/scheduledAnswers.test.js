@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createScheduleForAnswer,
+  forgetSchedule,
   isAnswerScheduled,
   markAnswerScheduled,
   resetScheduledAnswersForTests,
@@ -40,5 +41,16 @@ describe('scheduledAnswers', () => {
     const create = vi.fn().mockRejectedValue(new Error('nope'));
     await expect(createScheduleForAnswer(create, { prompt: 'p' }, 't1:m:a1')).rejects.toThrow('nope');
     expect(isAnswerScheduled('t1:m:a1')).toBe(false);
+  });
+
+  it('offers the step again once its schedule is deleted, and only that one', async () => {
+    await createScheduleForAnswer(vi.fn().mockResolvedValue({ id: 's1' }), {}, 't1:m:a1');
+    await createScheduleForAnswer(vi.fn().mockResolvedValue({ id: 's2' }), {}, 't1:m:a2');
+    const listener = vi.fn();
+    subscribeScheduledAnswers(listener);
+    forgetSchedule('s1');
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(isAnswerScheduled('t1:m:a1')).toBe(false);
+    expect(isAnswerScheduled('t1:m:a2')).toBe(true);
   });
 });

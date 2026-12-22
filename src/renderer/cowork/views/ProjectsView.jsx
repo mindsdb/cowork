@@ -7,7 +7,7 @@
 // See components/project/ProjectCard.jsx.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { projectLabel, projectMatches } from '../lib/projectLabel';
+import { projectEditableName, projectLabel, projectMatches } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import Composer from '../components/Composer';
 import { WorkingFolderBox, ContextBox, ScheduledBox } from '../components/rail';
@@ -28,7 +28,6 @@ import {
   useCollectionView,
 } from '../components/collection';
 import {
-  createProject as createProjectApi,
   renameProject,
   revealProjectInFinder,
 } from '../api';
@@ -37,11 +36,24 @@ import { Crumb, CrumbSep, CrumbCurrent } from '../components/ui/Crumb';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
+import { SharingSectionTitle } from '../components/SharingSectionTitle';
+import { useAccountUser } from '../hooks/useAccountUser';
 import {
+  canRunProject,
   canUseSharedResource,
-  isReservedProjectName,
+  isPersonalProject,
+  isReservedProject,
+  isUndeletableProject,
+  ownerDisplayName,
 } from '../lib/sharedResourceAccess';
 import { useTranslation } from '../../lib/i18n';
+import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
+import {
+  builtinStaysPrivate, canMakeDefaultProject, defaultStaysPrivate, groupProjectsBySection, isProjectSharingOn, projectSection, readProjectAccess,
+} from '../lib/orgSharing';
+import { ProjectShareButton } from '../components/share/ProjectShareDialog';
+import { DefaultProjectBadge, ProjectAccessTag, ProjectSharedTags } from '../components/project/ProjectAccessTag';
+import { ProjectSharedNotice } from '../components/project/ProjectSharedNotice';
 
 // ─── Pin persistence (localStorage) ──────────────────────────────────────
 //
@@ -135,8 +147,8 @@ function NewProjectButton({ onClick }) {
 
 // Page padding of the card grid and the row group, shared with their
 // loading skeletons so loading does not shift the layout.
-const GRID_CLASS = 'px-8 pb-[60px]';
-const LIST_CLASS = 'mx-8 mb-[60px]';
+const GRID_CLASS = 'px-8 max-sm:px-3.5 pb-[60px]';
+const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
 
 // Sort options for the projects collection. Kept here (and not in
 // the kit) because the choices are page-specific. Labels translate at render.
@@ -170,7 +182,7 @@ function ProjectsCounts({ search, total, filtered, pinnedCount }) {
 
 // ─── Project menu (kebab popover) ────────────────────────────────────────
 
-function ProjectMenu({ open, anchorRect, project, pinned, isReserved, undeletable = false, hideOpen = false, hidePin = false, onClose, onOpen, onRename, onTogglePin, onReveal, onDelete }) {
+function ProjectMenu({ open, anchorRect, project, pinned, isReserved, undeletable = false, hideOpen = false, hidePin = false, onClose, onOpen, onRename, onTogglePin, onReveal, onDelete, onMakeDefault }) {
   const { t } = useTranslation('projects');
   const canRename = !isReserved && canUseSharedResource(project, 'canRename');
   const directoryIsExternal = project?.capabilities?.directoryIsExternal === true;
@@ -206,6 +218,14 @@ function ProjectMenu({ open, anchorRect, project, pinned, isReserved, undeletabl
         : undefined,
       onClick: () => onRename?.(project),
     },
+    // A private project the caller owns can be where new tasks start
+    // (ENG-5823); the one that already is isn't offered it.
+    onMakeDefault && canMakeDefaultProject(project) && {
+      id: 'make-default',
+      label: t('projectsView.menu.makeDefault'),
+      icon: Ico.check(14),
+      onClick: () => onMakeDefault(project),
+    },
     onReveal && {
       id: 'reveal',
       label: t('projectsView.menu.revealInFinder'),
@@ -221,7 +241,7 @@ function ProjectMenu({ open, anchorRect, project, pinned, isReserved, undeletabl
       disabled: undeletable || !canDelete,
       hint: !undeletable && !canDelete ? t('projectsView.menu.adminOrCreatorHint') : undefined,
       title: undeletable
-        ? t('projectsView.menu.generalUndeletable')
+        ? t(isReserved ? 'projectsView.menu.generalUndeletable' : 'projectsView.menu.personalUndeletable')
         : !canDelete
           ? t('projectsView.menu.noDeletePermission')
           : undefined,
@@ -273,6 +293,9 @@ function ProjectDetail({
   disabledConnections = [],
   onUpdateConnectorMute,
   onStartVoiceCall = null,
+  // The voice call's button, in Send's place while the box is empty (Composer's voiceCall).
+  composerVoiceCall = null,
+  dictationAvailable = false,
   // The browser and call icons, in the header beside New project.
   topShortcuts = null,
   browserSwitch = null,
@@ -298,20 +321,42 @@ function ProjectDetail({
   codingModelDefault,
   harnessClaudeCodeEnabled,
   showMobileContext = false,
+  // MindsHub mode's project sharing (ENG-4943): `{ capabilities, orgName }`
+  // when it shows, else null; `onSharingChanged` gets the save's answer.
+  sharing = null,
+  onSharingChanged,
+  // Makes a project the caller's default for new tasks (ENG-5823).
+  onMakeDefault,
 }) {
+  // The signed-in person, so the attribution beside the project name reads
+  // "Created by you" for their own project. Read only when there is one.
+  const accountUser = useAccountUser(false, { active: !!project?.attribution });
   const { t } = useTranslation('projects');
   const projectTasks = (tasks || [])
     .filter((t) => t.projectName === project.name || t.projectPath === project.path)
     .sort((a, b) => timestampOfProject(b, []) - timestampOfProject(a, []) || 0);
-  const projectSchedules = (scheduled || [])
-    .filter((s) => (s.project || s.projectName) === project.name);
+  // Schedules name their project only by id.
+  const projectSchedules = (scheduled || []).filter((s) => project.id && s.projectId === project.id);
 
   const [railOpen, setRailOpen] = useState(true);
+  const [shareOpen, setShareOpen] = useState(false);
+  // The Share dialog belongs to the project it was opened on.
+  const [shareProjectId, setShareProjectId] = useState(project.id);
+  if (shareProjectId !== project.id) {
+    setShareProjectId(project.id);
+    setShareOpen(false);
+  }
+  const access = sharing ? readProjectAccess(project) : null;
+  // A viewer of a shared project reads it and starts no task in it (ENG-5283);
+  // the server refuses one too. Older servers send no `canRun`: runnable.
+  const canRun = canRunProject(project);
   const [menuRect, setMenuRect] = useState(null);
   const [actionFocused, setActionFocused] = useState(false);
   const kebabRef = useRef(null);
   const renameInputRef = useRef(null);
-  const isReserved = isReservedProjectName(project.name);
+  const isReserved = isReservedProject(project);
+  // Why the default can't be shared, shown when its tag is clicked.
+  const [explainOpen, setExplainOpen] = useState(false);
   const { revealed, hoverProps } = useRevealOnHover(!!menuRect);
   /* Reveal state only, never the reserved check. A reserved project's kebab is
      withheld by not rendering it at all, so no stylesheet can hand a coarse
@@ -331,43 +376,52 @@ function ProjectDetail({
   }, [editing]);
 
   const submitRename = () => {
-    const next = renameInputRef.current?.value ?? projectLabel(project);
+    const next = renameInputRef.current?.value ?? projectEditableName(project);
     onRenameSubmit?.(next);
   };
+
+  // Share / Shared (ENG-4943, ENG-5283): the Share dialog, read-only for
+  // anyone the project is shared with. Always just left of the side panel's
+  // toggle. The caller's default project and their built-in one stay
+  // private (ENG-5823): no Share, and the access tag says why.
+  const isDefault = !!project.is_default;
+  const staysPrivate = isDefault ? defaultStaysPrivate() : isPersonalProject(project) ? builtinStaysPrivate() : null;
+  const shareControl = access && !editing && !staysPrivate ? (
+    <ProjectShareButton
+      project={project}
+      capabilities={sharing.capabilities}
+      orgName={sharing.orgName}
+      open={shareOpen}
+      onOpenChange={setShareOpen}
+      onSaved={onSharingChanged}
+    />
+  ) : null;
+  // Who can see it, beside its name (ENG-5823): opens Share, or, on a
+  // project that stays private, says why.
+  const accessTag = access && !editing ? (
+    <span className="inline-flex shrink-0 items-center gap-1.5 [-webkit-app-region:no-drag]">
+      <ProjectAccessTag
+        project={project}
+        orgName={sharing.orgName}
+        teams={sharing.teams || []}
+        testId="project-header-access-tag"
+        onClick={staysPrivate ? () => setExplainOpen(true) : () => setShareOpen(true)}
+        hint={staysPrivate}
+        hintOpen={staysPrivate ? explainOpen : undefined}
+        onHintOpenChange={staysPrivate ? setExplainOpen : undefined}
+      />
+      <DefaultProjectBadge project={project} />
+    </span>
+  ) : null;
 
   return (
     <div className={`project-detail-root flex-1 min-h-0 grid grid-rows-[1fr] bg-transparent font-body text-ink-2 relative overflow-hidden [transition:grid-template-columns_var(--dur-layout)_var(--ease-out)] ${railOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}>
       <div className="relative overflow-hidden grid grid-rows-[auto_1fr] min-w-0 min-h-0">
-        {/* The browser and call icons, beside the Expand button (mirrors ChatView). */}
-        {!railOpen && !showMobileContext && topShortcuts && (
-          <div className="absolute top-3.5 z-10" style={{ right: 44 }}>{topShortcuts}</div>
-        )}
-        {/* Floating expand-rail button (mirrors ChatView). */}
-        {!showMobileContext && (
-          <Tooltip content={t('projectsView.expandPanel')}>
-            <button
-              type="button"
-              onClick={() => setRailOpen(true)}
-              aria-label={t('projectsView.expandPanel')}
-              style={{
-                // Dynamic: the resting/hover-mirroring transition delay differs
-                // by railOpen (none vs three/two stagger steps) — not a clean binary class swap.
-                transition:
-                  `opacity var(--dur-layout) var(--ease-out) ${railOpen ? '0ms' : 'calc(3 * var(--dur-stagger))'}, ` +
-                  `transform var(--dur-layout) var(--ease-out) ${railOpen ? '0ms' : 'calc(2 * var(--dur-stagger))'}`,
-              }}
-              className={`project-detail-rail-toggle absolute top-3.5 right-3.5 z-10 w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent hover:bg-surface-2 border-0 text-ink-3 hover:text-ink [-webkit-app-region:no-drag] ${railOpen ? 'opacity-0 translate-x-2 pointer-events-none' : 'opacity-100 translate-x-0 pointer-events-auto'}`}
-            >
-              {Ico.panelExpandLeft(16)}
-            </button>
-          </Tooltip>
-        )}
-
         {/* Header — Projects › [project] crumb. Top padding honours the
             shell's --titlebar-safe-top so the crumb drops below the traffic
             lights when the sidebar isn't docked (0 → normal 14px), staying
             left-aligned with the detail below. */}
-        <div className="flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-[14px] pr-7 pl-7 border-b border-t-0 border-x-0 border-solid border-line bg-transparent shrink-0 min-w-0 overflow-hidden">
+        <div className={`flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 ${!showMobileContext && !railOpen ? 'pr-3.5' : 'pr-7'} pl-7 max-sm:px-3.5 border-b border-t-0 border-x-0 border-solid border-line bg-transparent shrink-0 min-w-0 overflow-hidden`}>
           <div className="flex items-center gap-2 min-w-0 flex-[1_1_0] overflow-hidden">
             <Crumb label={t('projectsView.title')} onClick={onShowAll} title={t('projectsView.allProjects')} />
             <CrumbSep />
@@ -379,7 +433,7 @@ function ProjectDetail({
                 <input
                   ref={renameInputRef}
                   type="text"
-                  defaultValue={projectLabel(project)}
+                  defaultValue={projectEditableName(project)}
                   onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => e.stopPropagation()}
                   onKeyDown={(e) => {
@@ -396,7 +450,7 @@ function ProjectDetail({
                   spellCheck={false}
                   autoCapitalize="none"
                   autoCorrect="off"
-                  className="flex-[1_1_0] min-w-0 font-display font-semibold text-[13px] tracking-normal text-ink bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
+                  className="flex-[1_1_0] min-w-0 font-display font-semibold text-13 tracking-normal text-ink bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
                 />
               ) : (
                 <CrumbCurrent
@@ -404,6 +458,7 @@ function ProjectDetail({
                   className="flex-[0_1_auto]"
                 />
               )}
+              {accessTag}
               {deleting && (
                 <span
                   aria-live="polite"
@@ -431,6 +486,28 @@ function ProjectDetail({
               )}
             </div>
           </div>
+          {/* The row's end: Share, then, with the side panel closed, the
+              browser and call icons and the Expand button. With the panel open
+              they sit in its top row instead, so Share is always just left of
+              the panel's toggle. */}
+          {(showMobileContext || !railOpen) && (
+            <div className="flex items-center gap-2 shrink-0 ml-3 [-webkit-app-region:no-drag]">
+              {shareControl}
+              {!showMobileContext && topShortcuts}
+              {!showMobileContext && (
+                <Tooltip content={t('projectsView.expandPanel')}>
+                  <button
+                    type="button"
+                    onClick={() => setRailOpen(true)}
+                    aria-label={t('projectsView.expandPanel')}
+                    className="project-detail-rail-toggle w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent hover:bg-surface-2 border-0 text-ink-3 hover:text-ink [-webkit-app-region:no-drag]"
+                  >
+                    {Ico.panelExpandLeft(16)}
+                  </button>
+                </Tooltip>
+              )}
+            </div>
+          )}
         </div>
 
         <ProjectMenu
@@ -438,21 +515,29 @@ function ProjectDetail({
           anchorRect={menuRect}
           project={project}
           isReserved={isReserved}
-          undeletable={project.name === 'general'}
+          undeletable={isUndeletableProject(project)}
           hideOpen
           hidePin
           onClose={() => setMenuRect(null)}
           onRename={() => onRenameStart?.(project)}
+          onMakeDefault={onMakeDefault}
           onReveal={host.isWeb ? undefined : () => onReveal?.(project)}
           onDelete={() => onDelete?.(project)}
         />
 
-        <div data-scroll="true" className="min-h-0 overflow-y-auto overflow-x-hidden pt-8 px-7 pb-[60px] bg-transparent [-webkit-app-region:no-drag]">
+        <div data-scroll="true" className="min-h-0 overflow-y-auto overflow-x-hidden pt-8 px-7 max-sm:px-3.5 max-sm:pt-4 pb-[60px] bg-transparent [-webkit-app-region:no-drag]">
           {/* Composer caps itself at --composer-max-width (640px by default);
               widen it to match the task list below. */}
           <div className="max-w-[720px] mx-auto flex flex-col gap-7 [--composer-max-width:720px]">
+            {access && (
+              <ProjectSharedNotice
+                project={project}
+                orgName={sharing.orgName}
+                onChange={() => setShareOpen(true)}
+                onKept={() => onSharingChanged?.({ access: { ...project.access, shared_notice: false } })}
+              />
+            )}
             <div className="flex flex-col gap-2">
-              <SharedResourceAttribution resource={project} />
               <Composer
                 onSend={onSend}
                 project={project}
@@ -475,6 +560,8 @@ function ProjectDetail({
                 disabledConnections={disabledConnections}
                 onUpdateConnectorMute={onUpdateConnectorMute}
                 onStartVoiceCall={onStartVoiceCall}
+                voiceCall={composerVoiceCall}
+                dictationAvailable={dictationAvailable}
                 browserSwitch={browserSwitch}
                 metaReadOnly
                 modelReadOnly={false}
@@ -483,7 +570,23 @@ function ProjectDetail({
                 codingModelDefault={codingModelDefault}
                 harnessClaudeCodeEnabled={harnessClaudeCodeEnabled}
                 sendsMeta
-                placeholder={t('projectsView.composerPlaceholder', { project: projectLabel(project) })}
+                disabled={!canRun}
+                placeholder={canRun
+                  ? t('projectsView.composerPlaceholder', { project: projectLabel(project) })
+                  : t('projectsView.viewerCantRun')}
+                // Who can see the project, as its header says (ENG-5823).
+                metaProjectTag={access ? (
+                  <ProjectAccessTag project={project} orgName={sharing.orgName} teams={sharing.teams || []} compact testId="composer-project-access" />
+                ) : null}
+                // Who made the project, beside its name under the composer.
+                metaTrailing={(
+                  <SharedResourceAttribution
+                    resource={project}
+                    viewerEmail={accountUser?.email}
+                    leadingSeparator
+                    className="items-center"
+                  />
+                )}
                 // Keyed on the id, not the name: renaming a project must not
                 // orphan the draft the user is in the middle of typing.
                 draftKey={`project:${project.id || project.name}`}
@@ -493,6 +596,7 @@ function ProjectDetail({
             {showMobileContext && (
               <div className="project-detail-mobile-context">
                 <ContextBox
+                  defaultOpen={false}
                   project={project}
                   onAddGoogleDriveFiles={onAddGoogleDriveProjectFiles}
                   onAddSharePointFiles={onAddSharePointFiles}
@@ -518,8 +622,11 @@ function ProjectDetail({
       </div>
 
       {!showMobileContext && (
-        <aside className={`project-detail-rail bg-transparent pt-[14px] px-[14px] pb-[22px] flex flex-col gap-[10px] overflow-x-hidden overflow-y-auto min-w-0 [-webkit-app-region:no-drag] [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
-          <div className="project-detail-rail-toggle-row flex items-center justify-end shrink-0">
+        <aside className={`project-detail-rail bg-transparent pt-3.5 px-3.5 pb-[22px] flex flex-col gap-2.5 overflow-x-hidden overflow-y-auto min-w-0 [-webkit-app-region:no-drag] [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
+          <div className="project-detail-rail-toggle-row flex items-center justify-end gap-2 shrink-0">
+            {/* Here only while the panel shows: closed, it stays mounted but
+                hidden, and Share moves to the header's end. */}
+            {railOpen && shareControl}
             {topShortcuts}
             <Tooltip content={t('projectsView.collapsePanel')}>
               <button
@@ -570,6 +677,9 @@ export default function ProjectsView({
   onSelectProject,
   onCreateProject,
   onDeleteProject,
+  // Makes a project the caller's default for new tasks (ENG-5823): the
+  // parent calls the server, says how it went and refetches.
+  onMakeDefaultProject,
   // Keys (id, else name) of the projects whose DELETE the server is still
   // working through. Their card, row, and detail header say so and stop
   // offering the actions that would fire a second one.
@@ -595,6 +705,9 @@ export default function ProjectsView({
   disabledConnections = [],
   onUpdateConnectorMute,
   onStartVoiceCall = null,
+  // The voice call's button, in Send's place while the box is empty (Composer's voiceCall).
+  composerVoiceCall = null,
+  dictationAvailable = false,
   topShortcuts = null,
   browserSwitch = null,
   onNavigateToConnectors,
@@ -618,6 +731,29 @@ export default function ProjectsView({
   // we own the "which card" state.
   const [editingProjectName, setEditingProjectName] = useState(null);
   const searchRef = useRef(null);
+
+  // Project sharing in MindsHub mode (ENG-4943): sections, access tags and
+  // the Share button, only when the server says who can see each project.
+  const sharingState = useSharingCapabilities();
+  const sharingOn = isProjectSharingOn(sharingState.capabilities, projects);
+  const orgName = useSharingOrgName(sharingOn);
+  const teams = useMindsHubTeams(sharingOn).teams;
+  const ownerIds = useMemo(() => (sharingOn ? [...new Set(projects
+    .filter((project) => projectSection(project) === 'shared_with_me')
+    .map((project) => readProjectAccess(project)?.ownerUserId)
+    .filter(Boolean))] : []), [sharingOn, projects]);
+  const { people: owners } = useKnownPeople(ownerIds);
+  const ownerNameOf = (project) => {
+    const id = readProjectAccess(project)?.ownerUserId;
+    return id ? ownerDisplayName(owners.find((person) => person.id === id)) : null;
+  };
+  const projectSharing = sharingOn ? { capabilities: sharingState.capabilities, orgName, teams } : null;
+  const handleSharingChanged = (answer) => {
+    if (answer?.access) {
+      setDetailProject((current) => (current ? { ...current, access: { ...current.access, ...answer.access } } : current));
+    }
+    window.dispatchEvent(new CustomEvent('anton:projects-changed'));
+  };
 
   // Detail-mode state — when a project is "open" the page swaps from
   // the grid/list to the per-project workspace. Seeded from the
@@ -646,11 +782,19 @@ export default function ProjectsView({
       if (
         sameServerField(current.capabilities, fresh.capabilities)
         && sameServerField(current.attribution, fresh.attribution)
+        && sameServerField(current.access, fresh.access)
+        && sameServerField(current.display_label, fresh.display_label)
+        && sameServerField(current.is_default, fresh.is_default)
       ) return current;
       return {
         ...current,
         capabilities: fresh.capabilities,
         attribution: fresh.attribution,
+        // Who can see it, and its `org-<name>` label (ENG-4943).
+        access: fresh.access,
+        display_label: fresh.display_label,
+        // Whether it is the caller's default for new tasks (ENG-5823).
+        is_default: fresh.is_default,
       };
     });
   }, [projects]);
@@ -676,13 +820,6 @@ export default function ProjectsView({
     window.addEventListener('anton:open-new-project', onOpen);
     return () => window.removeEventListener('anton:open-new-project', onOpen);
   }, []);
-  const handleCreateProject = async (name) => {
-    if (onCreateProject) await onCreateProject({ name });
-    else await createProjectApi(name);
-    // App-level listener refetches projects on this event.
-    window.dispatchEvent(new CustomEvent('anton:projects-changed'));
-  };
-
   const isDeleting = (project) => (
     !!project && deletingProjectKeys.includes(project.id || project.name)
   );
@@ -718,7 +855,7 @@ export default function ProjectsView({
       return;
     }
     const next = (rawNext || '').trim();
-    if (!next || next === oldName) return;
+    if (!next || next === oldName || next === projectEditableName(sourceProject)) return;
     try {
       const result = await renameProject(sourceProject, next);
       const finalName = result?.name || next;
@@ -779,8 +916,12 @@ export default function ProjectsView({
     return [...pinnedList, ...unpinnedList];
   }, [projects, tasks, search, sort, pinned]);
 
+  // The signed-in person, so their own projects read "Created by you". Read
+  // only when a project carries who made it.
+  const listViewer = useAccountUser(false, { active: (projects || []).some((p) => p?.attribution) });
   // What the card and the row share; the card adds selection.
   const itemProps = (p) => ({
+    viewerEmail: listViewer?.email ?? null,
     project: p,
     tasks,
     scheduled,
@@ -792,7 +933,26 @@ export default function ProjectsView({
     onMenuOpen: (proj, rect) => setMenuFor({ project: proj, rect }),
     onRenameSubmit: (next) => handleRenameSubmit(p.name, next),
     onRenameCancel: handleRenameCancel,
+    sharingTag: !sharingOn ? null
+      : projectSection(p) === 'mine'
+        ? <ProjectAccessTag project={p} orgName={orgName} teams={teams} />
+        : <ProjectSharedTags project={p} ownerName={ownerNameOf(p)} orgName={orgName} teams={teams} />,
   });
+  const sections = sharingOn ? groupProjectsBySection(visibleProjects) : null;
+  const renderGrid = (list, className) => (
+    <CardGrid className={className}>
+      {list.map((p) => (
+        <ProjectCard key={p.id || p.name || p.path} {...itemProps(p)} isSelected={selectedProject?.id === p.id} />
+      ))}
+    </CardGrid>
+  );
+  const renderList = (list, className, groupProps = {}) => (
+    <ListGroup className={className} {...groupProps}>
+      {list.map((p) => (
+        <ProjectRow key={p.id || p.name || p.path} {...itemProps(p)} />
+      ))}
+    </ListGroup>
+  );
 
   if (detailProject?.shared) {
     return <SharedProjectFiles key={detailProject.id} project={detailProject} onShowAll={() => setDetailProject(null)} />;
@@ -833,12 +993,17 @@ export default function ProjectsView({
         disabledConnections={disabledConnections}
         onUpdateConnectorMute={onUpdateConnectorMute}
         onStartVoiceCall={onStartVoiceCall}
+        composerVoiceCall={composerVoiceCall}
+        dictationAvailable={dictationAvailable}
         topShortcuts={topShortcuts}
         browserSwitch={browserSwitch}
         onOpenSettings={onOpenSettings}
         codingModelDefault={codingModelDefault}
         harnessClaudeCodeEnabled={harnessClaudeCodeEnabled}
         showMobileContext={isMobile}
+        sharing={projectSharing}
+        onSharingChanged={handleSharingChanged}
+        onMakeDefault={onMakeDefaultProject}
         onShowAll={() => setDetailProject(null)}
         editing={editingProjectName === detailProject.name}
         deleting={isDeleting(detailProject)}
@@ -862,12 +1027,9 @@ export default function ProjectsView({
       <PageHeader
         title={t('projectsView.title')}
         subtitle={t('projectsView.subtitle', { agent: agentLabel ?? t('projectsView.theAgent') })}
-        actions={(
-          <div className="flex items-center gap-2">
-            {topShortcuts}
-            <NewProjectButton onClick={handleNewProject} />
-          </div>
-        )}
+        // No browser shortcut on the list (ENG-5106): nothing here runs in it;
+        // a project's own page and its tasks keep it.
+        actions={<NewProjectButton onClick={handleNewProject} />}
         // Bake the breathing room into the header itself rather than a
         // sibling spacer. The previous 18px spacer div collapsed in
         // some grid-view layouts (the flex column let it disappear
@@ -915,22 +1077,37 @@ export default function ProjectsView({
           description: t('projectsView.empty.description'),
           // proj-new-action: hidden on phones, where the FAB is the create entry.
           action: { label: t('projectsView.empty.action'), onClick: handleNewProject, className: 'proj-new-action' },
-          className: 'mx-8 mb-8',
+          className: 'mx-8 max-sm:mx-3.5 mb-8',
         }}
       >
-        {effectiveView === 'grid' ? (
-          <CardGrid className={GRID_CLASS}>
-            {visibleProjects.map((p) => (
-              <ProjectCard key={p.id || p.name || p.path} {...itemProps(p)} isSelected={selectedProject?.id === p.id} />
-            ))}
-          </CardGrid>
-        ) : (
-          <ListGroup className={LIST_CLASS}>
-            {visibleProjects.map((p) => (
-              <ProjectRow key={p.id || p.name || p.path} {...itemProps(p)} />
-            ))}
-          </ListGroup>
-        )}
+        {sections ? (
+          // "Yours" and "Shared by others", as the Artifacts page (ENG-4943).
+          effectiveView === 'grid' ? (
+            <div className={`${GRID_CLASS} flex flex-col gap-6`}>
+              {sections.map((section) => (
+                <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
+                  <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
+                    <SharingSectionTitle section={section} className="m-0 text-13 font-semibold" />
+                    <span className="font-normal text-ink-4" data-testid="section-count">{section.projects.length}</span>
+                  </div>
+                  {renderGrid(section.projects, '')}
+                </section>
+              ))}
+            </div>
+          ) : (
+            <div className={`${LIST_CLASS} flex flex-col gap-6`}>
+              {sections.map((section) => (
+                <div key={section.id}>
+                  {renderList(section.projects, '', {
+                    'aria-label': section.title,
+                    title: <SharingSectionTitle section={section} className="m-0 text-13 font-semibold" />,
+                    description: <span data-testid="section-count">{section.projects.length}</span>,
+                  })}
+                </div>
+              ))}
+            </div>
+          )
+        ) : effectiveView === 'grid' ? renderGrid(visibleProjects, GRID_CLASS) : renderList(visibleProjects, LIST_CLASS)}
       </CollectionState>
 
       <ProjectMenu
@@ -938,8 +1115,10 @@ export default function ProjectsView({
         anchorRect={menuFor?.rect}
         project={menuFor?.project}
         pinned={menuFor ? pinned.has(menuFor.project.shared ? menuFor.project.id : menuFor.project.name) : false}
-        isReserved={isReservedProjectName(menuFor?.project?.name)}
+        isReserved={isReservedProject(menuFor?.project)}
+        undeletable={isUndeletableProject(menuFor?.project)}
         onClose={() => setMenuFor(null)}
+        onMakeDefault={onMakeDefaultProject}
         onOpen={handleOpen}
         onRename={handleRenameStart}
         onTogglePin={(proj, next) => togglePin(proj.shared ? proj.id : proj.name, next)}
@@ -952,6 +1131,7 @@ export default function ProjectsView({
           uploads, then notifies the parent so the projects list
           refetches and the new project appears in the grid. */}
       <NewProjectModal
+        from="projects_page"
         open={creating}
         onClose={() => setCreating(false)}
         onCreated={(result) => {

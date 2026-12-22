@@ -70,6 +70,7 @@
     "needFolder": "Wählen Sie ein Projekt mit Ordner, bevor Sie Claude Code starten.",
     "needModel": "Wählen Sie ein Modell, bevor Sie Claude Code starten.",
     "noKey": "Kein MindsHub-API-Schlüssel konfiguriert – melden Sie sich mit MindsHub an oder fügen Sie in den Einstellungen einen Schlüssel hinzu, bevor Sie den Code-Modus verwenden.",
+    "noTurnKey": "Der MindsHub-Schlüssel für diese Organisation ist noch nicht verfügbar. Verbinden Sie sich erneut und versuchen Sie es noch einmal.",
     "createFailed": "Die Claude Code-Aufgabe konnte nicht erstellt werden."
   },
   "deleteTask": {
@@ -93,6 +94,7 @@
     "title": "Projekt „{name}“ löschen?",
     "messageExternal": "Das Projekt und seine Unterhaltungen werden entfernt. Ihr Ordner {path} bleibt, wo er ist, und Ihre eigenen Dateien darin bleiben unberührt; die Cowork-Ordner skills/ und .anton/ verbleiben jedoch darin. Dies kann nicht rückgängig gemacht werden.",
     "message": "Alle Unterhaltungen, Scratchpad-Ausgaben, Gedächtnisinhalte und Artefakte dieses Projekts werden vom Datenträger entfernt. Dies kann nicht rückgängig gemacht werden.",
+    "messageShared": "Deine Unterhaltungen, Scratchpad-Ausgaben, Erinnerungen und Artefakte in diesem Projekt werden von der Festplatte entfernt. Das kann nicht rückgängig gemacht werden.",
     "confirm": "Projekt löschen",
     "failed": "Dieses Projekt konnte nicht gelöscht werden. Es wurde nichts entfernt; versuchen Sie es erneut."
   },
@@ -122,7 +124,6 @@
     "tryAgain": "Erneut versuchen"
   },
   "shell": {
-    "welcome": "Willkommen bei {product}",
     "setupErrorTitle": "Einrichtung konnte nicht abgeschlossen werden",
     "setupErrorBody": "Ihr Anbieter ist gespeichert, aber Ihr Modell konnte nicht übernommen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
     "retrying": "Neuer Versuch…",
@@ -169,9 +170,11 @@
     "newVersion": "Neue Version verfügbar{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "Der letzte Neustartversuch ist fehlgeschlagen. Das Update ist weiterhin heruntergeladen. Versuchen Sie es erneut, um neu zu starten.",
     "abortedHintReason": "Letzter Neustartversuch fehlgeschlagen: {reason}. Das Update ist weiterhin heruntergeladen. Versuchen Sie es erneut, um neu zu starten.",
+    "abortedHintAuthDeclined": "macOS hat zum Ersetzen der App eine Administratorfreigabe angefordert, und die Anfrage wurde abgelehnt. Das Update ist weiterhin heruntergeladen. Versuchen Sie es erneut und bestätigen Sie die Anfrage, um neu zu starten.",
     "debInstallStep": "führen Sie {command} in dem Ordner aus, in den Sie die Datei heruntergeladen haben",
     "otaHint": "Lädt die App neu, um das Update{hasVersion, select, yes { auf {version}} other {}} abzuschließen. Es wird auch automatisch angewendet, wenn Sie die App das nächste Mal öffnen.",
-    "otaFailed": "Update fehlgeschlagen{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Update fehlgeschlagen{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "Der Server konnte nach dem Update nicht starten. Starten Sie die App neu, um ihn wiederherzustellen."
   },
   "shellSupport": {
     "tooOld": {
@@ -229,6 +232,12 @@
       "reopen": "Beenden Sie {product} vollständig und öffnen Sie es erneut, damit das passende Backend installiert und gestartet werden kann.",
       "rerun": "Wenn das Update nicht abgeschlossen wird, führen Sie das neueste Installationsprogramm erneut aus."
     },
+    "dataStore": {
+      "headline": "Cowork konnte Ihre lokalen Daten nicht öffnen.",
+      "unstamped": "Die Daten auf diesem Computer haben keinen Versionseintrag, daher kann Cowork nicht feststellen, welche Aktualisierungen sie benötigen. Es wurde nichts geändert.",
+      "newer": "Eine neuere Version von Cowork hat die Daten auf diesem Computer geschrieben. Aktualisieren Sie Cowork, um sie zu öffnen.",
+      "migrationFailed": "Eine Aktualisierung der Daten auf diesem Computer ist fehlgeschlagen, und Cowork hat sie rückgängig gemacht."
+    },
     "notRunning": {
       "headline": "Das Backend läuft nicht.",
       "startBelow": "Starten Sie es unten."
@@ -245,6 +254,33 @@
       "default": "Es wurde noch kein Protokoll erfasst, daher gibt es nichts zu senden."
     }
   },
+  "dataStore": {
+    "heading": "Das können Sie tun",
+    "file": "Datendatei",
+    "fileUnknown": "Diese App-Version meldet den Speicherort der Datei nicht. Es ist die Datei cowork.db im Cowork-Datenordner auf diesem Computer.",
+    "startFreshNote": "Sichern und neu beginnen: Ihre aktuelle Datendatei bleibt unter einem neuen Namen auf dem Datenträger, und Cowork startet mit leeren lokalen Daten.",
+    "upgradeNote": "Diese Daten aktualisieren: Cowork aktualisiert Ihre aktuelle Datendatei an Ort und Stelle. Wenn die Aktualisierung fehlschlägt, stellt Cowork die Datei wieder her.",
+    "noActions": "Diese App-Version kann das von hier aus nicht beheben. Installieren Sie die neueste Cowork-App und öffnen Sie sie erneut.",
+    "actions": {
+      "startFresh": "Sichern und neu beginnen",
+      "startingFresh": "Wird gesichert…",
+      "upgrade": "Diese Daten aktualisieren",
+      "upgrading": "Wird aktualisiert…",
+      "quit": "Beenden"
+    },
+    "error": {
+      "notApplicable": "Der letzte Start ist nicht an Ihren lokalen Daten gescheitert, daher wurde nichts geändert.",
+      "serverActive": "Das Backend läuft oder startet gerade, daher wurde nichts geändert.",
+      "storeMissing": "Cowork konnte die Datendatei nicht finden, daher wurde nichts geändert.",
+      "unsafeFile": "Die Datendatei oder eine Datei daneben ist eine Verknüpfung, ein Ordner oder die Datei eines anderen Benutzers. Es wurde nichts geändert.",
+      "targetExists": "Eine Datei trägt bereits den Namen der Sicherung, daher wurde nichts geändert. Versuchen Sie es gleich noch einmal.",
+      "moveFailed": "Cowork konnte die Datendatei nicht beiseitelegen, daher wurde nichts geändert.",
+      "moveIncomplete": "Cowork hat einige der Datendateien umbenannt und konnte sie nicht zurückbenennen. Prüfen Sie den Datenordner, bevor Sie es erneut versuchen.",
+      "startFailed": "Ihre Datendatei heißt jetzt {file}, aber das Backend ist trotzdem nicht gestartet.",
+      "upgradeFailed": "Die Aktualisierung wurde nicht abgeschlossen, und das Backend ist nicht gestartet.",
+      "unexpected": "Etwas ist schiefgegangen, und Cowork kann nicht feststellen, ob etwas geändert wurde."
+    }
+  },
   "restartConfirm": {
     "confirm": "Trotzdem neu starten",
     "cancel": "Abbrechen",
@@ -256,7 +292,16 @@
   "bootStatus": {
     "downloading": "Neuestes Update wird heruntergeladen…",
     "finishing": "Wird abgeschlossen…",
-    "installing": "Update wird installiert – Cowork wird neu geöffnet…"
+    "installing": "Update wird installiert – Cowork wird neu geöffnet…",
+    "signingIn": "Anmeldung läuft…",
+    "starting": "Engine wird gestartet…",
+    "workspace": "Arbeitsbereich wird geladen…"
+  },
+  "orgSwitch": {
+    "loading": "Projekte, Aufgaben und Verbindungen von {org} werden geladen…",
+    "settingUp": "Arbeitsbereich wird eingerichtet…",
+    "signingIn": "Anmeldung bei {org}…",
+    "title": "Wechsel zu {org}"
   },
   "orgs": {
     "personal": "Persönlich"
@@ -266,14 +311,22 @@
     "stayQueued": "{agent} kann sie gerade nicht annehmen. Sie bleibt in der Warteschlange."
   },
   "voiceCall": {
-    "backToCall": "Zurück zum Anruf mit {agent}",
-    "onCall": "Im Anruf mit {agent}",
+    "backToCall": "Zurück zum Sprachmodus",
+    "onCall": "Sprachmodus ist aktiv",
     "callBackPending": "{agent} ruft Sie zurück, wenn es erledigt ist",
-    "call": "{agent} anrufen",
+    "call": "Sprachmodus",
     "anotherCall": "Ein anderer Anruf läuft"
   },
   "notion": {
     "connectTitle": "Notion verbinden?",
     "connectMessage": "Sie müssen Ihren Notion-Workspace verbinden, um Seiten aus Notion hinzuzufügen."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {# Aufgabe löschen?} other {# Aufgaben löschen?}}",
+    "message": "Ihr Gesprächsverlauf und alle Notizzellen der einzelnen Aufgaben werden entfernt. Das lässt sich nicht rückgängig machen."
+  },
+  "projects": {
+    "defaultSet": "Neue Aufgaben beginnen jetzt in {name}.",
+    "defaultFailed": "Dieses Projekt konnte nicht als Standard festgelegt werden."
   }
 }

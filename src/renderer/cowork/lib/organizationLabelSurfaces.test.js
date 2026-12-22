@@ -40,8 +40,10 @@ const SURFACES = [
 describe.each(SURFACES)('%s', (_name, rel, presentationOnly) => {
   const src = readFileSync(resolve(SRC, rel), 'utf-8');
 
+  // `activeOrganizationLabel` (lib/orgSharing) wraps organizationLabel for the
+  // active organization, adding the token-claim and branding fallbacks.
   it('routes the organization name through organizationLabel', () => {
-    expect(src).toContain('organizationLabel');
+    expect(src).toMatch(/\b(organizationLabel|activeOrganizationLabel)\b/);
   });
 
   it('never interpolates a displayName into user-facing text', () => {
@@ -56,17 +58,10 @@ describe.each(SURFACES)('%s', (_name, rel, presentationOnly) => {
     expect(interpolated).toEqual([]);
   });
 
-  /*
-   * Stronger, and only fair where every read would be a label. A file that also
-   * ingests the raw Keycloak shape is exempt -- the interpolation rule above is
-   * what guards it.
-   *
-   * `skipIf`, not an early `return`: returning would report a PASS for the
-   * exempt surface while asserting nothing, and a green tick that proves
-   * nothing is worse than an honest skip.
-   */
-  it.skipIf(!presentationOnly)('never reads an organization displayName at all', () => {
-    const direct = [...src.matchAll(/\.displayName\b/g)].map((m) => m[0]);
-    expect(direct).toEqual([]);
-  });
+  if (presentationOnly) {
+    it('never reads an organization displayName at all', () => {
+      const direct = [...src.matchAll(/\.displayName\b/g)].map((m) => m[0]);
+      expect(direct).toEqual([]);
+    });
+  }
 });

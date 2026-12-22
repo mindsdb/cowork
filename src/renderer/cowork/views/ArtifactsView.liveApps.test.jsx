@@ -82,9 +82,9 @@ describe.each(['grid', 'list'])('%s view', (view) => {
       expect(fetchMyLiveApps).not.toHaveBeenCalled();
     });
 
-    it('keeps the page Share item and its "Not shared" pill on a full-stack app', () => {
+    it('keeps the page Share item and its "Only you" pill on a full-stack app', () => {
       render(<ArtifactsView artifacts={[app]} />);
-      expect(screen.getByText('Not shared')).toBeInTheDocument();
+      expect(screen.getByText('Only you')).toBeInTheDocument();
       openKebab();
       expect(pageShareItem()).toBeInTheDocument();
     });
@@ -114,7 +114,7 @@ describe.each(['grid', 'list'])('%s view', (view) => {
     });
 
     it('offers no "Let others duplicate…" on an app someone else owns', () => {
-      render(<ArtifactsView artifacts={[{ ...app, capabilities: { role: 'reviewer', canEdit: false } }]} />);
+      render(<ArtifactsView artifacts={[{ ...app, capabilities: { role: 'commenter', canEdit: false } }]} />);
       openKebab();
       expect(screen.queryByText('Let others duplicate…')).toBeNull();
     });
@@ -127,17 +127,17 @@ describe.each(['grid', 'list'])('%s view', (view) => {
       expect(await screen.findByText('Live at app1.view.localhost:8080')).toBeInTheDocument();
     });
 
-    it('drops the page Share item and the "Not shared" pill, which can only mislead on a live app', () => {
+    it('drops the page Share item and the "Only you" pill, which can only mislead on a live app', () => {
       render(<ArtifactsView artifacts={[app]} />);
-      expect(screen.queryByText('Not shared')).toBeNull();
+      expect(screen.queryByText('Only you')).toBeNull();
       openKebab();
       expect(pageShareItem()).toBeNull();
       expect(screen.getByText('Let others duplicate…')).toBeInTheDocument();
     });
 
-    it('keeps the page Share item and the "Not shared" pill on a static page', () => {
+    it('keeps the page Share item and the "Only you" pill on a static page', () => {
       render(<ArtifactsView artifacts={[page]} />);
-      expect(screen.getByText('Not shared')).toBeInTheDocument();
+      expect(screen.getByText('Only you')).toBeInTheDocument();
       openKebab();
       expect(pageShareItem()).toBeInTheDocument();
     });
@@ -333,19 +333,38 @@ describe('"Shared with you" on the page', () => {
       expect(toastAdd).not.toHaveBeenCalled();
     });
 
-    it('says where the copy goes, copies into General on confirm, says it worked, and reads the list again', async () => {
+    /* ENG-5823: the copy goes to the person's built-in project, named as it
+       reads now (a renamed one by its new name). */
+    it('says where the copy goes, copies into the built-in project on confirm, says it worked, and reads the list again', async () => {
       duplicateLiveApp.mockResolvedValue(copy);
       const onRefreshArtifacts = vi.fn();
-      render(<ArtifactsView artifacts={[]} projects={[GENERAL]} onRefreshArtifacts={onRefreshArtifacts} />);
+      const builtin = { ...GENERAL, name: '_general-1', is_personal: true, display_label: 'Home base' };
+      render(<ArtifactsView artifacts={[]} projects={[{ id: 'p-org', name: 'general', is_personal: false }, builtin]} onRefreshArtifacts={onRefreshArtifacts} />);
       fireEvent.click(await screen.findByRole('button', { name: 'Duplicate Pipeline Health' }));
       const dialog = await screen.findByRole('dialog');
-      expect(within(dialog).getByText(/ana@example.com lets you duplicate this app\..*Your copy goes to your General project\.$/)).toBeInTheDocument();
+      expect(within(dialog).getByText(/ana@example.com lets you duplicate this app\..*Your copy goes to Home base\.$/)).toBeInTheDocument();
       fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate' }));
 
       await waitFor(() => expect(onRefreshArtifacts).toHaveBeenCalledTimes(1));
       expect(duplicateLiveApp).toHaveBeenCalledWith({ shareId: 's1', projectId: 'p-general' });
-      expect(toastAdd).toHaveBeenCalledWith({ title: 'Duplicated into your General project.', type: 'success' });
+      expect(toastAdd).toHaveBeenCalledWith({ title: 'Duplicated into Home base.', type: 'success' });
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
+  });
+});
+
+describe('the gallery under an empty page (ENG-4923)', () => {
+  beforeEach(() => { fetchSharedLiveApps.mockResolvedValue([]); });
+
+  it('shows the starters under the empty card while there are no artifacts', async () => {
+    render(<ArtifactsView artifacts={[]} projects={[GENERAL]} starters={<div>Gallery row</div>} />);
+    expect(await screen.findByText('No artifacts yet')).toBeInTheDocument();
+    expect(screen.getByText('Gallery row')).toBeInTheDocument();
+  });
+
+  it('leaves them out once there is an artifact', async () => {
+    render(<ArtifactsView artifacts={[page]} projects={[GENERAL]} starters={<div>Gallery row</div>} />);
+    expect((await screen.findAllByText(page.title))[0]).toBeInTheDocument();
+    expect(screen.queryByText('Gallery row')).toBeNull();
   });
 });

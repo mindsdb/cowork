@@ -6,10 +6,13 @@ import OnboardingScreen from './pages/arcade/OnboardingScreen';
 import CoworkApp from './CoworkApp';
 import AccountOwnershipModal from './cowork/components/AccountOwnershipModal';
 import RestartConfirmHost from './RestartConfirmHost';
-import OrbitMorph from './cowork/components/ui/OrbitMorph';
+import Takeover from './cowork/components/ui/Takeover';
 import { WelcomeLoading, applyArcadePreset } from './WelcomeLoading';
+import { OrgSwitchTakeover } from './OrgSwitchTakeover';
+import { carryOrgSwitch, endOrgSwitch } from './lib/orgSwitch';
 import { Tooltip } from './cowork/components/ui/Tooltip';
-import { host, type AccountOwnershipQuestion, type ShellAutoUpdateSnapshot } from './platform/host';
+import { host, type AccountOwnershipQuestion } from './platform/host';
+import type { UpdateCoordinatorState } from '../shared/update-coordinator';
 import { ShellTooOldNotice } from './ShellTooOldNotice';
 import { ShellOsCappedNotice } from './ShellOsCappedNotice';
 import type { ShellSupportVerdict } from '../shared/shell-support';
@@ -19,14 +22,15 @@ import { resolveBootTarget, resolveRegistrationConsent } from './lib/bootTarget'
 import { setOrgMode } from './lib/orgMode';
 import { setLiveApps } from './lib/liveApps';
 import { setDraftLinks } from './lib/draftLinks';
+import { setArtifactWebsites } from './lib/artifactWebsites';
+import { resolveDocsEnabled, setDocsEnabled } from './lib/docsEnabled';
 import { trackBootScreenResolved, trackShellUpdatePhase, drainUpdateJournal } from './cowork/lib/analytics';
-import { hasBootedBefore, rememberBooted, welcomeFloorMs } from './lib/bootWelcome';
+import { FADE_MS, launchHold } from './lib/bootWelcome';
 import { runPostAuthHandshake } from './lib/postAuth';
-import { deriveBootStatus } from '../shared/boot-status';
+import type { BootPhase } from '../shared/boot-status';
 import { PLATFORM_UI } from './lib/deployment';
 import { checkServiceReady } from './lib/serviceReady';
-import ServiceUnavailable from './ServiceUnavailable';
-import { sharedTranslator, useTranslation } from './lib/i18n';
+import { useTranslation } from './lib/i18n';
 import './styles.css';
 
 // Onboarding flow:
@@ -38,11 +42,6 @@ type Page = 'loading' | 'auth' | 'setup' | 'setupError' | 'terminal';
 // Per-browser terms-consent flag (web). Desktop also records consent in
 // ~/.anton/.env (ANTON_TERMS_CONSENT), written when auth completes.
 const TERMS_CONSENT_KEY = 'anton.termsConsent';
-// Minimum time the welcome orb stays up so it doesn't flash on fast boots.
-// The boot veil only briefly masks the window-show moment (~140ms + ~260ms
-// fade), so the animated orb is on screen almost immediately and stays for
-// roughly this long before routing onward.
-const WELCOME_MIN_MS = 1600;
 
 function hasCodeFixture(): boolean {
   return import.meta.env.DEV
@@ -91,21 +90,23 @@ export default function App() {
     setRetrying(true);
     try {
       const result = await checkServiceReady(() => host.checkConfigured());
-      setOrgMode(result.orgMode ?? host.isWeb);
+      const orgMode = result.orgMode ?? host.isWeb;
+      setOrgMode(orgMode);
       setLiveApps(result.liveApps);
       setDraftLinks(result.draftLinks);
+      setArtifactWebsites(result.artifactWebsites);
+      setDocsEnabled(resolveDocsEnabled(result.docsEnabled, orgMode));
       setServiceUnconfigured(result.state === 'unconfigured');
       setPage(result.state === 'ready' ? 'terminal' : 'auth');
     } finally {
       setRetrying(false);
     }
   }, []);
-  // ENG-749: progress line under the welcome orb while the loading screen is
-  // held open through a boot-time update: an OTA, or the boot install of a
-  // stranded shell update.
-  const [otaPhase, setOtaPhase] = useState<string | null>(null);
-  const [shellAuto, setShellAuto] = useState<ShellAutoUpdateSnapshot | null>(null);
-  const bootStatus = deriveBootStatus({ ota: { phase: otaPhase }, shell: { phase: shellAuto?.phase ?? null } }, sharedTranslator('app'));
+  const [updateState, setUpdateState] = useState<UpdateCoordinatorState | null>(null);
+  // Names the launch screen's status line. A boot-time update (an OTA, or the
+  // boot install of a stranded shell update) outranks it.
+  const [bootPhase, setBootPhase] = useState<BootPhase>(host.isWeb ? 'workspace' : 'starting');
+  const [launchLeaving, setLaunchLeaving] = useState(false);
   // ENG-1047: is the installed shell inside the supported desktop window? The
   // UI hot-updates while the shell waits for a relaunch, so a newer UI on a
   // shell weeks old is routine — and until now silent. Resolved once per
@@ -153,30 +154,13 @@ export default function App() {
     applyArcadePreset(skin);
   }, [theme, skin]);
 
-  // Reflect boot-time OTA progress on the loading screen (ENG-749). Mounted for
-  // the app's lifetime so the message is live while init() holds on the gate.
-  // `shell-available` is the manual reinstall notice (ENG-849), which the
-  // sidebar banner owns.
+  // Mounted for the app's lifetime so shell milestones reach PostHog from the
+  // first screen, onboarding included.
   useEffect(() => {
-    return host.onUpdateStatus((status) => {
-      if (status?.phase === 'shell-available') return;
-      setOtaPhase(status?.phase ?? null);
+    return host.watchUpdateState((state) => {
+      setUpdateState(state);
+      trackShellUpdatePhase(state.shell.snapshot);
     });
-  }, []);
-
-  // Report shell auto-update milestones to PostHog, and feed the boot line.
-  // Pull once for reload recovery, then subscribe. No-ops in web.
-  // Tracked here, not in CoworkApp, so onboarding screens are covered.
-  useEffect(() => {
-    let cancelled = false;
-    const receive = (snapshot: ShellAutoUpdateSnapshot) => {
-      if (cancelled) return;
-      setShellAuto(snapshot ?? null);
-      trackShellUpdatePhase(snapshot);
-    };
-    host.getShellAutoUpdate().then(receive).catch(() => {});
-    const unsubscribe = host.onShellAutoUpdate(receive);
-    return () => { cancelled = true; unsubscribe(); };
   }, []);
 
   useEffect(() => {
@@ -186,13 +170,6 @@ export default function App() {
         await enterService();
         return;
       }
-      const started = Date.now();
-      // Whether this browser has booted before is read up front: the web SPA
-      // re-mounts on every refresh, and a returning session shouldn't replay the
-      // artificial welcome floor (ENG-1232). welcomeFloorMs gates purely on
-      // isWeb, so Electron always keeps the floor regardless of this flag (it
-      // rarely re-mounts anyway — only on things like a sign-out reload).
-      const bootedBefore = hasBootedBefore();
       // Boot-routing decision lives in a pure, tested unit (resolveBootTarget).
       // readSettings() is best-effort there, so a hosted-web /settings/raw 403
       // (ENG-817) can't abort the gate and strand a configured instance on the
@@ -206,8 +183,9 @@ export default function App() {
       // per-browser. Registration already agreed the same Terms and Privacy
       // Policy. Resolved here rather than inside resolveBootTarget so that unit
       // stays free of module loading, and never throws (see its doc comment).
+      // On desktop, checkConfigured waits for the local server to start.
       const decision = await resolveBootTarget(
-        host,
+        { ...host, checkConfigured: () => host.checkConfigured().finally(() => setBootPhase('workspace')) },
         hasLocalTermsConsent(),
         await resolveRegistrationConsent(host.isWeb, () => import('./lib/keycloak')),
       );
@@ -215,9 +193,14 @@ export default function App() {
       // Fail-safe for an unresolved mode: treat it as org in the web build. The
       // opposite default would render desktop-only artifact actions (Share,
       // Update, the iframe preview) in an org deployment whose /health blipped.
-      setOrgMode(decision.orgMode ?? host.isWeb);
+      const orgMode = decision.orgMode ?? host.isWeb;
+      setOrgMode(orgMode);
       setLiveApps(decision.liveApps);
       setDraftLinks(decision.draftLinks);
+      setArtifactWebsites(decision.artifactWebsites);
+      // After the fail-safe above: an unreadable /health hides doc entries in
+      // the web build and keeps them on desktop.
+      setDocsEnabled(resolveDocsEnabled(decision.docsEnabled, orgMode));
       // ENG-921: record the resolved first screen + ground-truth server-install
       // state before sign-in, so first-run breakage between download and a
       // healthy server is measurable (app_installed only fires once the server
@@ -226,26 +209,12 @@ export default function App() {
       // The UI/server update outcomes of the launch that just reloaded into
       // this renderer. After the boot gate, so a boot-time apply is in it.
       void drainUpdateJournal();
-      // Keep the welcome orb up briefly so it doesn't flash on a genuine cold
-      // start — but skip that floor on a web refresh, where it was pure latency
-      // on every reload (ENG-1232).
-      const floor = welcomeFloorMs({
-        isWeb: host.isWeb,
-        bootedBefore,
-        elapsedMs: Date.now() - started,
-        minMs: WELCOME_MIN_MS,
-      });
-      if (floor > 0) {
-        await new Promise((r) => setTimeout(r, floor));
+      const { holdMs, fade } = launchHold(performance.now());
+      if (holdMs) await new Promise((r) => setTimeout(r, holdMs));
+      if (fade) {
+        setLaunchLeaving(true);
+        await new Promise((r) => setTimeout(r, FADE_MS));
       }
-      // Mark this browser "booted" on every boot, including boots that land on
-      // 'auth': the login screen is a place web users sit and refresh, and
-      // gating the flag on the target would replay the floor on every such
-      // refresh — exactly the latency ENG-1232 removes. The only cost is
-      // cosmetic: if the very first boot ever errored to 'auth' (server
-      // unreachable), the next boot skips the floor, which is fine — a second
-      // mount is not a genuine cold start.
-      rememberBooted();
       setPage(target);
     }
     init();
@@ -341,11 +310,23 @@ export default function App() {
     // declining moved the sidecar off it. Either way everything already on
     // screen, and the conversation caches behind it, came from the other
     // database.
+    carryOrgSwitch('workspace');
     window.location.reload();
   }, [ownership, t]);
 
+  // A switch carried into a launch that lands on onboarding or an error has
+  // nothing left to load; that screen says what happens next.
+  useEffect(() => {
+    if (page !== 'loading' && page !== 'terminal') endOrgSwitch();
+  }, [page]);
+
   const isMac = host.isMac();
   const isArcadePage = page !== 'terminal';
+  // The two dead ends before the app: setup failed, or the hosted service isn't ready.
+  const blocked = page === 'setupError' ? 'setupError'
+    : page === 'auth' && !PLATFORM_UI ? (serviceUnconfigured ? 'serviceUnconfigured' : 'serviceUnavailable')
+    : null;
+  const retrySetup = async () => { setRetrying(true); try { await handlePostAuth(); } finally { setRetrying(false); } };
 
   return (
     <>
@@ -367,7 +348,8 @@ export default function App() {
         />
       )}
 
-      {page === 'loading' && <WelcomeLoading status={bootStatus} />}
+      {page === 'loading' && <WelcomeLoading phase={bootPhase} update={updateState} leaving={launchLeaving} />}
+      {page === 'terminal' && <OrgSwitchTakeover mode="cover" />}
 
       {/* Too-old shell notice (ENG-1047). Mounted here, like the ownership
           dialog above, so it reaches the first screen after launch whether
@@ -377,7 +359,7 @@ export default function App() {
       {page !== 'loading' && shellSupport?.status === 'too-old' && !tooOldDismissed && (
         <ShellTooOldNotice
           verdict={shellSupport}
-          shellAuto={shellAuto}
+          shellAuto={updateState?.shell.snapshot ?? null}
           onDismiss={() => setTooOldDismissed(true)}
           topOffset={isMac ? 40 : 12}
         />
@@ -391,32 +373,20 @@ export default function App() {
         />
       )}
 
-      {page === 'auth' && (
-        PLATFORM_UI
-          ? <OnboardingScreen onComplete={handleAuthComplete} />
-          : <ServiceUnavailable unconfigured={serviceUnconfigured} retrying={retrying} onRetry={enterService} />
-      )}
+      {page === 'auth' && PLATFORM_UI && <OnboardingScreen onComplete={handleAuthComplete} />}
 
       {page === 'setup' && <SetupScreen onComplete={handleInstallComplete} />}
 
-      {page === 'setupError' && (
-        <div
-          className="arc-root welcome-loading"
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 18, padding: 24, textAlign: 'center' }}
-        >
-          <OrbitMorph state="thinking" size={72} />
-          <div className="arc-welcome-title">{t('shell.setupErrorTitle')}</div>
-          <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--arc-muted)', maxWidth: 380 }}>
-            {t('shell.setupErrorBody')}
-          </div>
-          <button
-            className="arc-btn"
-            disabled={retrying}
-            onClick={async () => { setRetrying(true); try { await handlePostAuth(); } finally { setRetrying(false); } }}
-          >
-            {retrying ? t('shell.retrying') : t('shell.retry')}
-          </button>
-        </div>
+      {blocked && (
+        <Takeover
+          title={t(`shell.${blocked}Title`)}
+          status={t(`shell.${blocked}Body`)}
+          actions={{ primary: {
+            label: retrying ? t('shell.retrying') : t(blocked === 'setupError' ? 'shell.retry' : 'shell.tryAgain'),
+            disabled: retrying,
+            onClick: blocked === 'setupError' ? retrySetup : enterService,
+          } }}
+        />
       )}
 
       {page === 'terminal' && <CoworkApp />}

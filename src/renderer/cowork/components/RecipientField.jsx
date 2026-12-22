@@ -37,7 +37,7 @@
 // by a scrolling panel. It stays in the React tree of the field, so the
 // Share popover around it counts a press inside it as inside.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useInsertionEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Ico from './Icons';
 import { openExternal } from '../../platform/host';
@@ -56,6 +56,7 @@ import { useKnownPeople, useMindsHubTeams, useOrgDirectory } from '../hooks/useO
 import { useRecipientTokens } from '../hooks/useRecipientTokens';
 import { LOAD_STATUS } from '../lib/sharingContract';
 import { useAccountUser } from '../hooks/useAccountUser';
+import { useConsoleLink } from '../hooks/useConsoleLink';
 import { RecipientRow, RecipientTile, recipientItems } from './RecipientRows';
 import i18n, { formatList, useTranslation } from '../../lib/i18n';
 
@@ -64,6 +65,10 @@ const SEPARATORS = /[\s,;]+/;
 // above instead.
 const MENU_MAX_HEIGHT = 320;
 const MENU_MIN_BELOW = 200;
+// With a boundary (a panel's footer) the list stays under the field and
+// shrinks to fit above it: flipping up at 200px moved it from above to below
+// as the panel grew. It goes above only when about two rows don't fit.
+const MENU_MIN_BELOW_BOUNDED = 96;
 const MENU_GAP = 4;
 
 const EMPTY_VALUE = Object.freeze({ teamIds: [], userIds: [], emails: [] });
@@ -97,7 +102,7 @@ function RetryLink({ onClick, keepFocus = false }) {
 /* A gray placeholder row while the directory loads. */
 function SkeletonRow({ width }) {
   return (
-    <li role="presentation" aria-hidden="true" data-testid="recipient-skeleton" className="flex items-center gap-2.5 py-[7px] px-2">
+    <li role="presentation" aria-hidden="true" data-testid="recipient-skeleton" className="flex items-center gap-2.5 py-2 px-2">
       <span className={`${SKELETON_TILE} bg-surface-2 animate-pulse`} />
       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
         <span className="h-[9px] rounded-full bg-surface-2 animate-pulse" style={{ width }} />
@@ -107,8 +112,10 @@ function SkeletonRow({ width }) {
   );
 }
 
-/** Where the dropdown goes: under the input, or above when there's no room. */
-function useMenuPosition(anchorRef, open) {
+/** Where the dropdown goes: under the input, or above when there's no room.
+    `boundaryRef`, when given, is an element the dropdown must stop above
+    (a panel's footer, so its buttons stay in view). */
+function useMenuPosition(anchorRef, open, boundaryRef = null) {
   const [position, setPosition] = useState(null);
   useLayoutEffect(() => {
     if (!open) { setPosition(null); return undefined; }
@@ -117,14 +124,18 @@ function useMenuPosition(anchorRef, open) {
       if (!anchor) return;
       const rect = anchor.getBoundingClientRect();
       const viewport = window.innerHeight || document.documentElement.clientHeight || 0;
-      const below = viewport - rect.bottom - MENU_GAP - 12;
+      const boundaryTop = boundaryRef?.current?.getBoundingClientRect().top;
+      const floor = typeof boundaryTop === 'number' && boundaryTop > rect.bottom ? Math.min(viewport, boundaryTop) : viewport;
+      const below = floor - rect.bottom - MENU_GAP - 12;
       const above = rect.top - MENU_GAP - 12;
-      const flip = below < MENU_MIN_BELOW && above > below;
+      const flip = below < (boundaryRef?.current ? MENU_MIN_BELOW_BOUNDED : MENU_MIN_BELOW) && above > below;
       setPosition({
         left: rect.left,
         width: rect.width,
         ...(flip ? { bottom: viewport - rect.top + MENU_GAP } : { top: rect.bottom + MENU_GAP }),
-        maxHeight: Math.max(160, Math.min(MENU_MAX_HEIGHT, flip ? above : below)),
+        maxHeight: boundaryRef?.current
+          ? Math.max(0, Math.min(MENU_MAX_HEIGHT, flip ? above : below))
+          : Math.max(160, Math.min(MENU_MAX_HEIGHT, flip ? above : below)),
       });
     };
     place();
@@ -138,7 +149,7 @@ function useMenuPosition(anchorRef, open) {
       window.removeEventListener('scroll', place, true);
       observer?.disconnect();
     };
-  }, [open, anchorRef]);
+  }, [open, anchorRef, boundaryRef]);
   return position;
 }
 
@@ -152,7 +163,13 @@ function useMenuPosition(anchorRef, open) {
  *   teamsState?: { status: string, reachable: boolean, failure?: import('../lib/sharingContract').MindsHubFailure | null, teams: Array<{ id: string, display_name: string, is_default?: boolean }> } | null,
  *   label?: string,
  *   autoFocus?: boolean,
+ *   menuBoundaryRef?: import('react').RefObject<HTMLElement | null> | null,
+ *   showList?: boolean,
  * }} props
+ *
+ * `showList` false leaves out the rows of who is picked and their summary,
+ * for a caller that lists them itself (the Share dialog's people with
+ * access); the field then only adds.
  */
 export function RecipientField({
   value,
@@ -163,15 +180,20 @@ export function RecipientField({
   teamsState: teamsProp = null,
   label,
   autoFocus = false,
+  menuBoundaryRef = null,
+  showList = true,
 }) {
   const { t } = useTranslation('library');
+  const consoleLink = useConsoleLink();
   const teamIds = value?.teamIds || EMPTY_VALUE.teamIds;
   const userIds = value?.userIds || EMPTY_VALUE.userIds;
   const emails = value?.emails || EMPTY_VALUE.emails;
   // Several additions can land from one paste, so each builds on the last
   // rather than on this render's value.
   const latest = useRef({ teamIds, userIds, emails });
-  latest.current = { teamIds, userIds, emails };
+  useInsertionEffect(() => {
+    latest.current = { teamIds, userIds, emails };
+  });
   const emit = (patch) => {
     latest.current = { ...latest.current, ...patch };
     onChange(latest.current);
@@ -259,10 +281,20 @@ export function RecipientField({
   const teamsLoading = !emailsOnly && !teamsProp && teamsState.status !== LOAD_STATUS.READY;
   const nothingFound = !emailsOnly && !!query && options.length === 0 && !directoryLoading
     && directory.status !== LOAD_STATUS.ERROR && !(typedIsEmail && !allowExternal);
-  const menuOpen = open && !emailsOnly ? true : open && options.length > 0;
+  const teamsUnreachable = !emailsOnly && teamsState.status === LOAD_STATUS.READY && !teamsState.reachable;
+  // The directory answered but offers nobody: say so under its title rather
+  // than drop the group, which reads as "people aren't supported here".
+  const peopleEmpty = !emailsOnly && !query && directoryReady && peopleOptions.length === 0;
+  const anyAdded = teamIds.length > 0 || userIds.length > 0 || emails.length > 0;
+  // Nobody else in the org at all: once someone is added the note only covers them.
+  const nobodyElseHidden = peopleEmpty && directoryPeople.length === 0 && anyAdded;
+  // Nothing left to suggest after an add: the menu stays shut rather than
+  // cover the people just added with a note. Typing opens it again.
+  const menuIdle = peopleEmpty && anyAdded && options.length === 0 && !teamsLoading && !teamsUnreachable;
+  const menuOpen = open && !emailsOnly ? !menuIdle : open && options.length > 0;
   // A typed email nobody in the org has, where only the org may be named.
   const showOrgOnlyHint = !emailsOnly && !allowExternal && typedIsEmail && emailAnswered && !matchedPerson && !typedIsOwn;
-  const position = useMenuPosition(anchorRef, menuOpen);
+  const position = useMenuPosition(anchorRef, menuOpen, menuBoundaryRef);
 
   // Keep the highlighted row in view as the arrows move it.
   useEffect(() => {
@@ -365,20 +397,17 @@ export function RecipientField({
   // ── The list ──
   // Newest first: keys already shown keep their place, new ones go on top.
   const items = recipientItems({ teamIds, userIds, emails }, { teamsState, people: known.people, orgName, emailsOnly });
-  const order = useRef(null);
   const quietFocus = useRef(false);
   const listRef = useRef(null);
   const keys = items.map((item) => item.key);
-  if (order.current === null) {
-    order.current = keys;
-  } else {
-    const present = new Set(keys);
-    const kept = order.current.filter((k) => present.has(k));
-    const keptSet = new Set(kept);
-    order.current = [...keys.filter((k) => !keptSet.has(k)), ...kept];
-  }
+  const [shownOrder, setShownOrder] = useState(keys);
+  const present = new Set(keys);
+  const kept = shownOrder.filter((k) => present.has(k));
+  const keptSet = new Set(kept);
+  const order = [...keys.filter((k) => !keptSet.has(k)), ...kept];
+  if (order.length !== shownOrder.length || order.some((k, i) => k !== shownOrder[i])) setShownOrder(order);
   const byKey = new Map(items.map((item) => [item.key, item]));
-  const rows = order.current.map((k) => byKey.get(k));
+  const rows = order.map((k) => byKey.get(k));
   const newest = rows[0]?.key;
   // An addition shows at the top, so the list scrolls back there.
   useEffect(() => {
@@ -405,7 +434,7 @@ export function RecipientField({
 
   // ── The dropdown ──
   const groupHeader = (key, title) => (
-    <li key={key} role="presentation" className="px-2 pt-2 pb-1 font-body text-[11.5px] font-medium text-ink-4">{title}</li>
+    <li key={key} role="presentation" className="px-2 pt-2 pb-1 font-body text-sm font-medium text-ink-4">{title}</li>
   );
   const optionRow = (option, i) => {
     const selected = i === current;
@@ -416,15 +445,15 @@ export function RecipientField({
       // mousedown, not click: the input's blur would close the list first.
       onMouseDown: (e) => { e.preventDefault(); add(option, { close: true }); },
       onMouseMove: () => { if (active !== i) setActive(i); },
-      className: `flex min-w-0 cursor-pointer items-center gap-2.5 rounded-[8px] py-[6px] px-2 font-body ${selected ? 'bg-surface-2' : ''}`,
+      className: `flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg py-1.5 px-2 font-body ${selected ? 'bg-surface-2' : ''}`,
     };
     if (option.kind === 'team') {
       return (
         <li key={option.key} {...rowProps}>
           <RecipientTile item={{ kind: 'team' }} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[13px] font-medium leading-[18px] text-ink" title={option.team.display_name}>{option.team.display_name}</span>
-            <span className="truncate text-[11.5px] leading-[16px] text-ink-3">{t('recipients.team')}</span>
+            <span className="truncate text-13 font-medium leading-[18px] text-ink" title={option.team.display_name}>{option.team.display_name}</span>
+            <span className="truncate text-sm leading-[16px] text-ink-3">{t('recipients.team')}</span>
           </span>
         </li>
       );
@@ -435,20 +464,33 @@ export function RecipientField({
         <li key={option.key} {...rowProps}>
           <RecipientTile item={{ kind: 'person', person: option.person }} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[13px] font-medium leading-[18px] text-ink" title={name || email}>{name || email}</span>
-            {name && email && <span className="truncate text-[11.5px] leading-[16px] text-ink-3" title={email}>{email}</span>}
+            <span className="truncate text-13 font-medium leading-[18px] text-ink" title={name || email}>{name || email}</span>
+            {name && email && <span className="truncate text-sm leading-[16px] text-ink-3" title={email}>{email}</span>}
           </span>
         </li>
       );
     }
-    // Known to be outside the org: Invite. Not checked yet: Add, no claim.
+    // Known to be outside the org: the address, and that picking it shares
+    // rather than adds them to the org. Not checked yet: Add, no claim.
     const outside = !emailsOnly && emailAnswered;
+    if (outside) {
+      const note = t('recipients.outsideAccess', { org });
+      return (
+        <li key={option.key} {...rowProps} aria-label={`${option.email}, ${note}`}>
+          <RecipientTile item={{ kind: 'outside' }} />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-13 font-medium leading-[18px] text-ink" title={option.email}>{option.email}</span>
+            {/* Wraps rather than truncates: the point of the row is in this line. */}
+            <span className="break-words text-sm leading-[16px] text-ink-3">{note}</span>
+          </span>
+        </li>
+      );
+    }
     return (
       <li key={option.key} {...rowProps}>
-        <RecipientTile item={{ kind: outside ? 'outside' : 'email' }} />
-        <span className="min-w-0 flex-1 truncate text-[13px] text-ink" title={option.email}>
-          {outside ? t('recipients.invite', { email: option.email }) : t('recipients.add', { email: option.email })}
-          {outside && <span className="text-ink-3">{t('recipients.outside', { org })}</span>}
+        <RecipientTile item={{ kind: 'email' }} />
+        <span className="min-w-0 flex-1 truncate text-13 text-ink" title={option.email}>
+          {t('recipients.add', { email: option.email })}
         </span>
       </li>
     );
@@ -470,10 +512,7 @@ export function RecipientField({
   ];
   if (teamsLoading && !query) listChildren.unshift(...skeletons('st', t('recipients.teams'), ['38%']));
   if (directoryLoading) listChildren.push(...skeletons('sp', t('recipients.peopleIn', { org }), ['42%', '30%', '36%']));
-  // The directory answered but offers nobody: say so under its title rather
-  // than drop the group, which reads as "people aren't supported here".
-  const peopleEmpty = !emailsOnly && !query && directoryReady && peopleOptions.length === 0;
-  if (peopleEmpty) {
+  if (peopleEmpty && !nobodyElseHidden) {
     listChildren.push(groupHeader('h-person-empty', t('recipients.peopleIn', { org })));
     listChildren.push(
       <li key="person-empty" role="presentation" className="px-2 py-1.5 font-body text-xs text-ink-3">
@@ -483,7 +522,7 @@ export function RecipientField({
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => { openExternal(MINDS_MEMBERS_URL); }}
+              onClick={() => { openExternal(consoleLink(MINDS_MEMBERS_URL)); }}
               className="bg-transparent border-0 cursor-pointer p-0 font-body text-xs font-semibold text-accent"
             >{t('recipients.invitePeople')}</button>
           </>
@@ -501,7 +540,6 @@ export function RecipientField({
       </div>
     );
   }
-  const teamsUnreachable = !emailsOnly && teamsState.status === LOAD_STATUS.READY && !teamsState.reachable;
   const statusLine = typedIsOwn ? t('recipients.thatsYou')
     : showOrgOnlyHint ? t('recipients.onlyPeopleIn', { org })
     : nothingFound ? t('recipients.noMatches')
@@ -545,7 +583,7 @@ export function RecipientField({
         {footer}
       </div>
       {truncatedNote && (
-        <div className="shrink-0 border-t border-b-0 border-x-0 border-solid border-line py-2 px-3 font-body text-[11.5px] text-ink-3" role="note">
+        <div className="shrink-0 border-t border-b-0 border-x-0 border-solid border-line py-2 px-3 font-body text-sm text-ink-3" role="note">
           {truncatedNote}
         </div>
       )}
@@ -558,7 +596,7 @@ export function RecipientField({
         ref={anchorRef}
         // In the tones of the cards and switches beside it (the access card,
         // viewer analytics), so it reads as a field to use, not a disabled one.
-        className="flex h-[36px] min-w-0 items-center gap-2 rounded-card-row border border-solid bg-surface-2 pl-[10px] pr-2"
+        className="flex h-[36px] min-w-0 items-center gap-2 rounded-card-row border border-solid bg-surface-2 pl-2.5 pr-2"
         style={{
           borderColor: focused ? 'var(--accent)' : 'var(--line)',
           transition: 'border-color var(--dur-hover) ease',
@@ -602,12 +640,12 @@ export function RecipientField({
       {menu && typeof document !== 'undefined' ? createPortal(menu, document.body) : null}
 
       {notAdded.length > 0 && (
-        <span className="mt-[6px] font-body text-xs text-danger" role="alert">
+        <span className="mt-1.5 font-body text-xs text-danger" role="alert">
           {t('recipients.notAdded', { list: formatList(notAdded.map((n) => `${n.raw} (${n.reason})`)) })}
         </span>
       )}
       {known.failure && (
-        <span className="mt-[6px] font-body text-xs text-ink-3" role="status">
+        <span className="mt-1.5 font-body text-xs text-ink-3" role="status">
           {mindsHubFailureText(known.failure, NAMES_FAILED())}
           {mindsHubRetryHelps(known.failure) && (
             <>
@@ -617,16 +655,18 @@ export function RecipientField({
           )}
         </span>
       )}
-      {rows.length > 0 && (
+      {showList && rows.length > 0 && (
         <ul
           ref={listRef}
           aria-label={t('recipients.ariaLabel')}
-          className="m-0 mt-2 flex min-w-0 max-h-[206px] list-none flex-col overflow-y-auto rounded-card-row border border-solid border-line bg-surface py-[2px] px-0"
+          className="m-0 mt-2 flex min-w-0 max-h-[206px] list-none flex-col overflow-y-auto rounded-card-row border border-solid border-line bg-surface py-0.5 px-0"
         >
           {rows.map((item) => <RecipientRow key={item.key} item={item} onRemove={() => removeItem(item)} />)}
         </ul>
       )}
-      <span className="mt-[6px] font-body text-xs leading-[1.4] text-ink-3" data-testid="recipient-summary" aria-live="polite">{held ? t('recipients.checking') : summary}</span>
+      {(showList || held) && (
+        <span className="mt-1.5 font-body text-xs leading-snug text-ink-3" data-testid="recipient-summary" aria-live="polite">{held ? t('recipients.checking') : summary}</span>
+      )}
     </div>
   );
 }

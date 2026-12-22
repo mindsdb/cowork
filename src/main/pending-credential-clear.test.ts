@@ -16,6 +16,7 @@ import {
 } from './account-data';
 import {
   PENDING_CLEAR_MARKER,
+  credentialClearState,
   hasPendingCredentialClear,
   forgetServerClearsPendingCredentials,
   holdUnconfirmedClears,
@@ -280,5 +281,65 @@ describe('forgetServerClearsPendingCredentials', () => {
     expect(installedServerClearsPendingCredentials(home)).toBeNull();
     expect(hasPendingCredentialClear(a)).toBe(true);
     expect(fs.existsSync(path.join(home, '.pending-credential-clear-unconfirmed'))).toBe(true);
+  });
+});
+
+describe('sign-out and the pre-migration backup', () => {
+  it('deletes the backup and its temp beside each marked store\'s database', () => {
+    const a = store('a');
+    fs.writeFileSync(path.join(a, 'cowork.db.pre-migration'), 'keys from before the sign-out');
+    fs.writeFileSync(path.join(a, 'cowork.db.pre-migration.tmp'), 'partial copy');
+
+    markStoresForCredentialClear([a], null);
+
+    expect(hasPendingCredentialClear(a)).toBe(true);
+    expect(fs.existsSync(path.join(a, 'cowork.db.pre-migration'))).toBe(false);
+    expect(fs.existsSync(path.join(a, 'cowork.db.pre-migration.tmp'))).toBe(false);
+    expect(fs.existsSync(path.join(a, 'cowork.db'))).toBe(true);
+  });
+
+  it('keeps a backup an unfinished restore needs, and the marker clears what it puts back', () => {
+    const a = store('a');
+    fs.writeFileSync(path.join(a, 'cowork.db.pre-migration'), 'keys from before the sign-out');
+    fs.writeFileSync(path.join(a, 'cowork.db.pre-migration.restoring'), 'intent');
+
+    markStoresForCredentialClear([a], null);
+
+    expect(fs.existsSync(path.join(a, 'cowork.db.pre-migration'))).toBe(true);
+    expect(hasPendingCredentialClear(a)).toBe(true);
+  });
+});
+
+describe('credentialClearState', () => {
+  it('names the marker, whether it exists, and how many times this run marked the store', () => {
+    const a = store('a');
+    expect(credentialClearState(a)).toEqual({ markerPath: path.join(a, PENDING_CLEAR_MARKER), marked: false, markSequence: 0 });
+
+    markStoresForCredentialClear([a], null);
+    expect(credentialClearState(a)).toMatchObject({ marked: true, markSequence: 1 });
+
+    // The server consumes the marker; the count of marks stays.
+    fs.rmSync(path.join(a, PENDING_CLEAR_MARKER));
+    expect(credentialClearState(a)).toMatchObject({ marked: false, markSequence: 1 });
+
+    markStoresForCredentialClear([a], null);
+    expect(credentialClearState(a).markSequence).toBe(2);
+  });
+
+  it('counts a store by its resolved path, and each store on its own', () => {
+    const a = store('a');
+    const b = store('b');
+    markStoresForCredentialClear([path.join(a, '.')], null);
+
+    expect(credentialClearState(a).markSequence).toBe(1);
+    expect(credentialClearState(b).markSequence).toBe(0);
+  });
+
+  it('counts a mark whose marker could not be written', () => {
+    const missing = path.join(home, 'never-created');
+
+    markStoresForCredentialClear([missing], null);
+
+    expect(credentialClearState(missing)).toMatchObject({ marked: false, markSequence: 1 });
   });
 });

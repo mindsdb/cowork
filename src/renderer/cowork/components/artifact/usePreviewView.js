@@ -12,7 +12,7 @@
 // our preview frame's window may send it, and every field is type-checked and
 // capped here before it goes anywhere near the editor frame.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import { VIEW_KEY_CODES, VIEW_LIMITS } from './workspace/htmlVisualEditorRuntime';
 
 const PATH_STEP = /^(?:#[A-Za-z][A-Za-z0-9_.:-]{0,99}|[A-Za-z][A-Za-z0-9-]{0,63}:[0-9]{1,4})$/;
@@ -93,6 +93,106 @@ export function normalizePreviewView(data) {
 
 // The parent's tag on a `restore` sent down to the shim (preview_shim.js).
 export const PREVIEW_PARENT_SOURCE = 'anton-preview-parent';
+
+/*
+ * The host's look a page in a preview frame may match (a widget's cards,
+ * ENG-5738), by name, from the app's own tokens on <body>, where skins and
+ * custom themes set them. The same tokens the browser viewer gets
+ * (browserViewerTheme), plus the card radius and the body font.
+ */
+const PREVIEW_THEME_TOKENS = {
+  bg: '--bg',
+  surface: '--surface',
+  text: '--ink',
+  muted: '--ink-3',
+  border: '--line',
+  accent: '--accent',
+  radius: '--card-radius',
+  font: '--font-body',
+};
+
+/**
+ * The host's look as `{ bg, surface, text, muted, border, accent, radius,
+ * font }` (CSS values as strings), each left out when `style` does not set it.
+ *
+ * @param {Pick<CSSStyleDeclaration, 'getPropertyValue'> | null | undefined} style
+ * @returns {Record<string, string>}
+ */
+export function previewThemeVars(style) {
+  const vars = {};
+  if (!style || typeof style.getPropertyValue !== 'function') return vars;
+  for (const [name, token] of Object.entries(PREVIEW_THEME_TOKENS)) {
+    const value = String(style.getPropertyValue(token) || '').trim();
+    if (value) vars[name] = value;
+  }
+  return vars;
+}
+
+/** The host's look now, read off <body>; {} where it cannot be read. */
+export function readPreviewThemeVars() {
+  if (typeof document === 'undefined' || !document.body || typeof getComputedStyle !== 'function') return {};
+  return previewThemeVars(getComputedStyle(document.body));
+}
+
+/**
+ * Tells the page in a preview frame which theme the app shows, so a page
+ * that follows it (an inline chart, ENG-4684; a widget, ENG-5738) can match:
+ * the shim sets `data-theme` and `color-scheme` on the page's root, and the
+ * host's look (`vars`, previewThemeVars) as `--host-<name>` variables there.
+ * Same channel and tag as `restore`. A frame with no window yet is skipped.
+ *
+ * @param {Window | null | undefined} win
+ * @param {'light' | 'dark'} mode
+ * @param {Record<string, string>} [vars]
+ */
+export function postPreviewTheme(win, mode, vars = undefined) {
+  if (!win || typeof win.postMessage !== 'function') return;
+  win.postMessage({
+    source: PREVIEW_PARENT_SOURCE,
+    type: 'theme',
+    mode: mode === 'dark' ? 'dark' : 'light',
+    ...(vars && Object.keys(vars).length ? { vars } : {}),
+  }, '*');
+}
+
+/**
+ * Asks the page in a preview frame to open the print dialog on itself, for a
+ * slide deck's Export > PDF. Same channel and tag as `theme`; the shim takes
+ * it only from this window. A frame with no window yet is skipped.
+ *
+ * @param {Window | null | undefined} win
+ */
+export function postPreviewPrint(win) {
+  if (!win || typeof win.postMessage !== 'function') return;
+  win.postMessage({ source: PREVIEW_PARENT_SOURCE, type: 'print' }, '*');
+}
+
+/**
+ * Hands the page in an inline frame its saved state (ENG-4684), which the
+ * shim gives the page through `window.anton.getState` / `onState`. Same
+ * channel and tag as the theme. A frame with no window yet is skipped.
+ *
+ * @param {Window | null | undefined} win
+ * @param {unknown} state  JSON-safe value, as the page last set it
+ */
+export function postPreviewState(win, state) {
+  if (!win || typeof win.postMessage !== 'function') return;
+  win.postMessage({ source: PREVIEW_PARENT_SOURCE, type: 'state', state }, '*');
+}
+
+/**
+ * Hands the page in an inline frame the form controls it last reported
+ * (ENG-4684): the shim sets their values again when the page does not keep
+ * its own state. Same channel and tag as the state. A frame with no window
+ * yet is skipped.
+ *
+ * @param {Window | null | undefined} win
+ * @param {{ controls?: Array<{ label?: string, name?: string, type?: string, value?: unknown }>, text?: string }} snapshot
+ */
+export function postPreviewSnapshot(win, snapshot) {
+  if (!win || typeof win.postMessage !== 'function') return;
+  win.postMessage({ source: PREVIEW_PARENT_SOURCE, type: 'snapshot', snapshot }, '*');
+}
 // A place kept for a reload that never produced a new document (the reload
 // failed, the viewer moved on) is not applied to some later one.
 export const KEEP_PLACE_MS = 60000;
@@ -128,7 +228,9 @@ export function usePreviewView(iframeRef, { enabled = true, resetKey = '', scope
   const [state, setState] = useState({ view: null, seq: 0 });
   const lastRef = useRef('');
   const viewRef = useRef(null);
-  viewRef.current = state.view;
+  useInsertionEffect(() => {
+    viewRef.current = state.view;
+  });
   // { view, at } kept for the next document; the view being restored; the
   // next report is the restored place (no `seq` move).
   const pendingRef = useRef(null);

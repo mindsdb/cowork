@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import {
   applyHtmlVisualEditAtRanges,
   createHtmlVisualEditorDocument,
@@ -11,7 +11,10 @@ import {
   HTML_VISUAL_EDITOR_SOURCE,
 } from './htmlVisualEditorRuntime';
 import { absoluteDraftUrl, useInlinedFrameDocument } from './inlineArtifactFrame';
+import { restoreOnlineImageUrls } from '../onlineImageProxy';
+import { restoreInlinedRefs } from '../../../lib/inlineHtmlAssets';
 import { normalizePreviewView } from '../usePreviewView';
+import { useArtifactFrameName } from '../useArtifactFrameName';
 import { EditModeSwitch } from './EditModeSwitch';
 import { LiveEditControls } from './LiveEditPanel';
 import { useTranslation } from '../../../../lib/i18n';
@@ -92,7 +95,19 @@ export function ArtifactHtmlVisualEditor({
   // Built from the source first, then inlined: element ranges are offsets
   // into the source, and parse5 never parses the inlined document.
   const inlined = useInlinedFrameDocument(frame.content, documentUrl);
+  // What wasn't inlined loads from the draft's folder.
+  const { ready: frameNameReady, name: frameName } = useArtifactFrameName(documentUrl);
+  // The data: copies the canvas shows of the page's own files, and the refs
+  // they stand for: an edit saves `assets/logo.png`, never the copy (ENG-5509).
+  const inlinedOriginalsRef = useRef(inlined.originals);
+  useInsertionEffect(() => {
+    inlinedOriginalsRef.current = inlined.originals;
+  });
   const elementRangesRef = useRef(frame.elements);
+  // An edit to text a script writes is waiting for the canvas to run it.
+  const scriptEditedRef = useRef(false);
+  const scriptRebuildTimerRef = useRef(0);
+  useEffect(() => () => clearTimeout(scriptRebuildTimerRef.current), []);
   const cancelSnapshotRef = useRef(null);
   const [ready, setReady] = useState(false);
   const [editableCount, setEditableCount] = useState(frame.editableCount);
@@ -100,10 +115,14 @@ export function ArtifactHtmlVisualEditor({
   // hear it again on their 'ready'.
   const [editMode, setEditMode] = useState('edit');
   const editModeRef = useRef(editMode);
-  editModeRef.current = editMode;
+  useInsertionEffect(() => {
+    editModeRef.current = editMode;
+  });
   const [selection, setSelection] = useState(null);
   const selectionRef = useRef(selection);
-  selectionRef.current = selection;
+  useInsertionEffect(() => {
+    selectionRef.current = selection;
+  });
   const [error, setError] = useState('');
   // The unsaved changes, one per element edited since the last save:
   // `{ id, label, before, after }`, `before` the element's HTML in the source
@@ -136,7 +155,9 @@ export function ArtifactHtmlVisualEditor({
   // inside the artifact: it is checked like the Preview's.
   const ownViewRef = useRef(null);
   const onViewChangeRef = useRef(onViewChange);
-  onViewChangeRef.current = onViewChange;
+  useInsertionEffect(() => {
+    onViewChangeRef.current = onViewChange;
+  });
 
   const postMode = useCallback((mode) => {
     iframeRef.current?.contentWindow?.postMessage({
@@ -262,6 +283,19 @@ export function ArtifactHtmlVisualEditor({
         postMode(editModeRef.current);
       } else if (message.type === 'selection') {
         setSelection(message.elementId ? { id: message.elementId, label: message.label } : null);
+        // Text a script wrote was edited in its literal, but the running
+        // script still holds the old text and draws it again when the page
+        // moves: once editing is done, the canvas runs the new source, in the
+        // same place. Moving to other text clears the selection for a moment
+        // on the way, so only a selection that stays clear counts.
+        clearTimeout(scriptRebuildTimerRef.current);
+        if (!message.elementId && scriptEditedRef.current) {
+          scriptRebuildTimerRef.current = setTimeout(() => {
+            if (!scriptEditedRef.current || selectionRef.current) return;
+            scriptEditedRef.current = false;
+            rebuildFrame(visualValueRef.current, { keepPlace: true });
+          }, 200);
+        }
         if (message.elementId) {
           // Escape returns the source to this point. The DOM can't serve as the
           // original: artifact scripts may have rewritten the element's text.
@@ -290,9 +324,12 @@ export function ArtifactHtmlVisualEditor({
             previous.content,
             previous.elements,
             message.elementId,
-            message.html,
+            // The canvas shows online images and the page's own files as
+            // data: copies; save the URLs and refs the page wrote.
+            restoreInlinedRefs(restoreOnlineImageUrls(message.html), inlinedOriginalsRef.current),
           );
           recordChange(message.elementId, next.content, next.elements, previous);
+          if (previous.elements.find((element) => element.id === message.elementId)?.kind) scriptEditedRef.current = true;
           visualValueRef.current = next.content;
           frameValueRef.current = next.content;
           elementRangesRef.current = next.elements;
@@ -318,7 +355,7 @@ export function ArtifactHtmlVisualEditor({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [frame.token, onChange, onSave, postMode, rebuildFrame, recordChange]);
+  }, [frame.token, onChange, onSave, postMode, rebuildFrame, recordChange, t]);
 
   useEffect(() => {
     if (!active || showSource || !previewView || previewView.seq === seenViewSeqRef.current) return;
@@ -448,10 +485,11 @@ export function ArtifactHtmlVisualEditor({
       <div className="artifact-html-edit-canvas" hidden={showSource}>
         {/* Over the page, where Comments has its Navigate / Comment. */}
         {ready && editableCount > 0 && <EditModeSwitch mode={editMode} onChange={changeEditMode} />}
-        {!inlined.pending && (
+        {!inlined.pending && frameNameReady && (
           <iframe
-            key={frame.key}
+            key={`${frame.key}:${frameName || ''}`}
             ref={iframeRef}
+            name={frameName}
             title={t('htmlEditor.canvasTitle')}
             srcDoc={inlined.content}
             sandbox="allow-scripts"
@@ -469,5 +507,3 @@ export function ArtifactHtmlVisualEditor({
     </div>
   );
 }
-
-export default ArtifactHtmlVisualEditor;

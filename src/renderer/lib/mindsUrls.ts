@@ -2,6 +2,8 @@
 // cowork SPA views (billing/API-key links), so every external MindsHub
 // destination is derived in one place from the two VITE_ overrides.
 
+import { START_SURFACE_PARAM, coworkStartSurface } from './startSurface';
+
 // Derive the MindsHub API base from the SPA's own origin so a single web build
 // serves every environment without baking a per-env URL. The MindsHub cloud API
 // is a sibling of the cowork host on the same domain, reached by swapping the
@@ -111,8 +113,23 @@ export const MINDS_ADD_FUNDS_URL = `${MINDS_BILLING_URL}?exhausted=1`;
    the console's auto top up controls call owner-only wallet endpoints, and a
    member who follows this link gets a dialog they cannot submit. */
 export const MINDS_AUTO_TOP_UP_URL = `${MINDS_BILLING_URL}?autoTopUp=1`;
+/* The billing page told to open the plan's confirm dialog. The console
+   checks who may buy (the owner of a personal organization) before it
+   subscribes, so the link is safe to follow for anyone; callers only offer
+   it where a purchase can be made. Always opened through `mindsUpgradeUrl`,
+   which names the organization. */
+export const MINDS_UPGRADE_URL = Object.freeze({
+  plus: `${MINDS_BILLING_URL}?upgrade=plus`,
+  pro: `${MINDS_BILLING_URL}?upgrade=pro`,
+});
+export type UpgradeTier = keyof typeof MINDS_UPGRADE_URL;
+// The billing page scrolled to its "Use my balance beyond my plan" row (ENG-4707).
+export const MINDS_BALANCE_USE_URL = `${MINDS_BILLING_URL}?highlight=balance-use`;
 // The org's Budgets tab; an administrator raises a spent budget here.
 export const MINDS_BUDGETS_URL = `${MINDS_BILLING_URL}?tab=budgets`;
+// From a budget denial (the stopped-task card, Code's composer lip). `from` lets
+// the console's Budgets tab count the visit as a denial's; other links stay bare.
+export const MINDS_BUDGETS_DENIAL_URL = `${MINDS_BUDGETS_URL}&from=budget_denial`;
 export const MINDS_API_KEY_URL = `${MINDS_CONSOLE_URL}/apiKeys`;
 
 // Console settings pages the sidebar user menu deep-links to (ENG-1408) —
@@ -143,6 +160,22 @@ export function consoleUrlFor(
   const target = new URL(url);
   if (organizationId) target.searchParams.set('organization', organizationId);
   if (subject) target.searchParams.set('subject', subject);
+  return target.toString();
+}
+
+/** The console link that opens the plan's confirm dialog for `tier` (Plus
+ *  unless Pro is named), for the organization and account this session runs
+ *  in. A `placement` names the card or control that offered the upgrade, and
+ *  the link carries it as its start surface when coworkStartSurface gives one
+ *  (see startSurface.ts). */
+export function mindsUpgradeUrl(
+  tier: string | null | undefined,
+  account: { organizationId?: string | null; subject?: string | null } = {},
+  placement?: string | null,
+): string {
+  const target = new URL(consoleUrlFor(MINDS_UPGRADE_URL[tier === 'pro' ? 'pro' : 'plus'], account));
+  const startSurface = coworkStartSurface(placement);
+  if (startSurface) target.searchParams.set(START_SURFACE_PARAM, startSurface);
   return target.toString();
 }
 
@@ -199,9 +232,9 @@ export function coworkWelcomeUrl(source: SignupSource): string {
 //
 // A new account lands in Cowork web with the composer ready, not in the
 // console (ENG-4288): people should try the product before they meet budgets
-// and settings. Keycloak's public-client allowlists `https://cowork.<env>/*`
-// in prod, staging and dev, and `https://cowork-<env>.dev…/*` in every PR
-// environment, so this redirect URI is accepted everywhere the link is built.
+// and settings. Keycloak's public-client registers both exact landing URLs
+// (`/?welcome=1` and `/?welcome=1&from=desktop`) in prod, staging and dev, so
+// keep this query string and its parameter order unchanged.
 export function mindsRegisterUrl(source: SignupSource): string {
   return `${KEYCLOAK_BASE}/auth/realms/mindsdb/protocol/openid-connect/registrations?client_id=public-client&response_type=code&scope=openid&redirect_uri=${encodeURIComponent(coworkWelcomeUrl(source))}`;
 }

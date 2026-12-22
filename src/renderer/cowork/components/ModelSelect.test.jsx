@@ -4,6 +4,8 @@ import { render, screen, waitFor, within, fireEvent } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 
 const hostSpies = vi.hoisted(() => ({ openExternal: vi.fn() }));
+const accountMock = vi.hoisted(() => ({ user: { orgId: 'org-1', sub: 'u1' } }));
+vi.mock('../hooks/useAccountUser', () => ({ useAccountUser: () => accountMock.user }));
 vi.mock('../../platform/host', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, host: { ...actual.host, openExternal: hostSpies.openExternal } };
@@ -17,7 +19,10 @@ vi.mock('../lib/analytics', async (importOriginal) => {
 
 import { ModelSelect } from './ModelSelect';
 import { host } from '../../platform/host';
-import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL } from '../../lib/mindsUrls';
+import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, consoleUrlFor } from '../../lib/mindsUrls';
+
+// Console links name the session's organization and account (ENG-4333).
+const forOrg = (url) => consoleUrlFor(url, { organizationId: 'org-1', subject: 'u1' });
 import { HubUsageContext } from '../lib/hubUsageContext';
 import { buildModelPickerOptions } from '../lib/modelPickerOptions';
 
@@ -262,7 +267,7 @@ describe('ModelSelect — the route to credits on a locked row', () => {
     const row = screen.getByRole('option', { name: /Claude Opus 5/ });
     await user.click(within(row).getByRole('button', { name: 'Add credits' }));
 
-    expect(hostSpies.openExternal).toHaveBeenCalledWith(MINDS_BILLING_URL);
+    expect(hostSpies.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BILLING_URL));
     // Its own trigger, distinct from the no-credits notice and the top-up hint,
     // so the three are not read as one in the funnel.
     expect(analyticsSpies.trackBillingOpened).toHaveBeenCalledWith('locked_model_row');
@@ -284,7 +289,7 @@ describe('ModelSelect — the route to credits on a locked row', () => {
     const row = screen.getByRole('option', { name: /Claude Opus 5/ });
     await user.click(within(row).getByRole('button', { name: 'Add credits' }));
 
-    expect(hostSpies.openExternal).toHaveBeenCalledWith(MINDS_ADD_FUNDS_URL);
+    expect(hostSpies.openExternal).toHaveBeenCalledWith(forOrg(MINDS_ADD_FUNDS_URL));
   });
 
   it('sends a member to the billing page, where the dialog would be one they cannot submit', async () => {
@@ -300,7 +305,7 @@ describe('ModelSelect — the route to credits on a locked row', () => {
     const row = screen.getByRole('option', { name: /Claude Opus 5/ });
     await user.click(within(row).getByRole('button', { name: 'Add credits' }));
 
-    expect(hostSpies.openExternal).toHaveBeenCalledWith(MINDS_BILLING_URL);
+    expect(hostSpies.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BILLING_URL));
   });
 
   it('inside the mobile app, shows a locked model as unavailable without a billing action', async () => {
@@ -628,5 +633,34 @@ describe('ModelSelect — reasoning-effort footer (ENG-1940)', () => {
   it('shows just the model name when modelEfforts was not passed at all (regression)', () => {
     render(<Harness initial="sonnet" effort="high" />);
     expect(screen.getByRole('combobox')).toHaveTextContent('Claude Sonnet 5');
+  });
+});
+
+describe('ModelSelect: the Auto router row', () => {
+  const options = buildModelPickerOptions([
+    { id: 'sonnet', name: 'Claude Sonnet 5' },
+    { id: 'mindshub_air', name: 'MindsHub Air' },
+    { id: 'auto', name: 'Auto' },
+  ], { modelProviders: { sonnet: 'anthropic', auto: 'mindshub' }, routerModels: ['auto'] });
+
+  it('lists Auto first under MindsHub, with an info icon and a screen-reader description', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial="sonnet" options={options} />);
+    await user.click(screen.getByRole('combobox'));
+    const row = screen.getAllByRole('option')[0];
+    expect(row).toHaveTextContent('Auto');
+    expect(row).not.toHaveAttribute('title');
+    expect(within(row).getByTestId('combobox-item-info')).toBeInTheDocument();
+    expect(row).toHaveAttribute('aria-description', 'Picks the best model for each task');
+  });
+
+  it('shows the MindsHub mark on the trigger and no effort footer', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial="auto" options={options} modelEfforts={{ sonnet: { efforts: ['low', 'high'] } }} />);
+    // The mindshub mark is the one wider than tall (see the aspect-ratio test above).
+    const svg = screen.getByRole('combobox').querySelector('svg');
+    expect(Number(svg.getAttribute('height'))).toBeLessThan(15);
+    await user.click(screen.getByRole('combobox'));
+    expect(screen.queryByText('Effort')).not.toBeInTheDocument();
   });
 });

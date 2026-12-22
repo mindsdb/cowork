@@ -39,9 +39,9 @@ describe("a deployment brand's name", () => {
     expect(document.body.textContent).not.toMatch(/Anton|desktop app/);
   });
 
-  it('welcomes the user', () => {
-    render(<WelcomeLoading />);
-    expect(screen.getByText("Welcome to Acme & Co's Cowork")).toBeInTheDocument();
+  it('names the product on the launch screen', () => {
+    render(<WelcomeLoading phase="starting" />);
+    expect(screen.getByRole('heading', { name: "Acme & Co's Cowork" })).toBeInTheDocument();
   });
 
   it('labels search and its empty result', async () => {

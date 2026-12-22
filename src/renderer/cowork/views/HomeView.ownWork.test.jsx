@@ -425,7 +425,6 @@ describe('HomeView own-work mode', () => {
     let finishFirst;
     const onSend = vi.fn()
       .mockImplementationOnce(() => new Promise((r) => { finishFirst = r; }))
-      .mockImplementationOnce(async () => false)
       .mockImplementation(async () => true);
     render(<Home onSend={onSend} />);
     const user = userEvent.setup();
@@ -433,16 +432,18 @@ describe('HomeView own-work mode', () => {
     await user.click(screen.getByRole('textbox'));
     await user.paste('notes from the call');
 
+    // A second Enter while the first send is still settling is the same send
+    // asked for twice, so the composer takes it once (ENG-5258).
     await user.keyboard('{Enter}');
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
     await act(async () => { finishFirst(false); });
 
     expect(screen.getByText('What should Cowork work on?')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('notes from the call'));
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(3));
-    expect(onSend.mock.calls[2][0]).toBe(composeOwnWorkMessage('notes from the call'));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
+    expect(onSend.mock.calls[1][0]).toBe(composeOwnWorkMessage('notes from the call'));
   });
 
   it('clears the retired own-work prompt saved as a draft when Home opens', async () => {

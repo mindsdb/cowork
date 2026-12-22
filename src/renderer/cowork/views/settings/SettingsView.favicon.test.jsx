@@ -16,13 +16,12 @@ vi.mock('../../../platform/host', () => ({
     get isElectron() { return !deployment.isWeb; },
     isMac: () => false,
     openExternal: vi.fn(),
-    getKeychainPref: vi.fn(async () => false),
   },
   getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
   isElectron: false,
   getAccessToken: vi.fn(async () => null),
 }));
-vi.mock('../../lib/analytics', () => ({ resetDeviceIdentity: vi.fn() }));
+vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn() }));
 import SettingsView from './SettingsView';
 
 const PNG = 'data:image/png;base64,aWNvbg==';

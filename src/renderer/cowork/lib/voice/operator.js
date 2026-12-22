@@ -13,6 +13,8 @@
 import { voiceOperate } from '../../api';
 import { describeArtifacts } from './screenArtifacts';
 import { describeWaiting } from './callNeeds';
+import { describeCallProjects } from './callProjects';
+import { projectLabel, projectLabelByName } from '../projectLabel';
 
 export const MAX_ROUNDS = 6;
 const MAX_HISTORY = 40;
@@ -33,32 +35,169 @@ function asCall(call) {
 
 /**
  * Resolves with what to say. `snapshot()` describes the screen now; it is read
- * every round, so it sees what the previous round's actions changed.
+ * every round, so it sees what the previous round's actions changed. So is
+ * `widgets()`, when given: the inline artifacts and widgets live on screen
+ * (screenWidgets.js), sent beside the snapshot. And `taskState()`, when
+ * given: the running computer task, compact (taskState.js), or null, for
+ * the operator's context (ENG-5770).
+ *
+ * A turn's tool calls may come from the model or from the server's quick
+ * router (ids `jev_…`: `hang_up`, or `ask_anton` with a task id or "new"); both
+ * run the same way. A turn the decisions model chose (`route` "decision")
+ * comes with no words: its calls run, and the next round, the LLM's, speaks.
+ * A decided `hang_up` has no goodbye to wait for: `actions.hang_up` gets
+ * `{ now: true }` and the request ends there, with nothing to say.
  */
-export async function runOperator({ request, history, snapshot, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS }) {
+export async function runOperator({
+  request, history, snapshot, widgets = null, taskState = null, context = null, onDetail = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
+  filler = '', say = null, onRound = null, onCall = null,
+}) {
+  // GPT-Live's own line as it handed the request over ("One moment"): the
+  // operator sees it as said, so its answer doesn't say it again. It goes
+  // before the request, which the server reads as the last message. The
+  // history gets it once, as heard (noteSpoken), never from here.
+  const said = String(filler || '').trim().slice(0, 400);
+  const heardAlready = said && history.some((m) => m.role === 'assistant' && m.name === 'spoken' && m.content === said);
+  const lead = said && !heardAlready ? [{ role: 'assistant', content: said }] : [];
   const exchange = [{ role: 'user', content: fitRequest(request) }];
-  const settle = (said) => {
-    history.push(...exchange, { role: 'assistant', content: said });
-    return said;
+  // The history keeps the request and its tool calls; the answer joins it as heard (noteSpoken), once, and only if said.
+  const settle = (answer) => {
+    // A picture is for the round that asked for it: the history keeps its words.
+    history.push(...exchange.map(withoutImages));
+    return answer;
   };
+  // A computer task started (or took the request) in this exchange: its narrator says how it goes, so nothing more is said.
+  let narrated = false;
+  // The last tool result: a round that ends with no words says it, never a bare "Done." it may contradict
+  // (the owner's smoke test: "Done." after "Stopped" and after "It didn't finish").
+  let lastResult = '';
   for (let round = 0; round < maxRounds; round += 1) {
-    const turn = await operate([...history, ...exchange].slice(-MAX_HISTORY), snapshot());
+    const messages = [...history, ...lead, ...exchange].slice(-MAX_HISTORY);
+    let turn;
+    // The screen and Anton's work (Computer control on), read once a round; never waited on long.
+    const extra = context ? await context() : null;
+    if (extra) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState ? taskState() || undefined : undefined, extra);
+    else if (taskState) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState() || undefined);
+    else turn = await (widgets ? operate(messages, snapshot(), widgets()) : operate(messages, snapshot()));
     const calls = turn?.tool_calls || [];
-    if (!calls.length) return settle(String(turn?.content || '').trim() || 'Done.');
+    // How the server routed this round and what it called (the dev log: a decided call vs a text answer).
+    onRound?.({ round, route: String(turn?.route || ''), calls: calls.map((c) => c.name), words: Boolean(String(turn?.content || '').trim()) });
+    if (!calls.length) {
+      // The server's longer answer (a look at the screen), for showing, not saying.
+      if (turn?.detail) onDetail?.(String(turn.detail));
+      return settle(String(turn?.content || '').trim() || (narrated ? '' : lastResult || 'Done.'));
+    }
+    const decided = turn.route === 'decision';
+    // A decided turn's line ("Let me open Clock."), said now, before its calls run.
+    const line = decided ? String(turn.content || '').trim() : '';
+    if (line) say?.(line);
     exchange.push({ role: 'assistant', content: turn.content || '', tool_calls: calls.map(asCall) });
     // One at a time: an action can depend on the one before (create, then move).
     for (const call of calls) {
       let result;
+      const hangUpNow = decided && call.name === 'hang_up';
       try {
         const run = actions[call.name];
-        result = run ? await run(call.arguments || {}) : `There is no action called ${call.name}.`;
+        // `said`: what was just said for it, so the action doesn't say it again.
+        result = run ? await run(call.arguments || {}, { now: hangUpNow, said: line }) : `There is no action called ${call.name}.`;
       } catch (err) {
         result = `That failed: ${err?.message || err}`;
       }
-      exchange.push({ role: 'tool', tool_call_id: call.id, content: String(result ?? 'Done.').slice(0, MAX_RESULT_CHARS) });
+      // The dev call log: each call and what it answered (onCall redacts what was typed).
+      try { onCall?.({ round, name: call.name, args: call.arguments || {}, result }); } catch { /* a log never breaks the call */ }
+      // A result the computer task speaks for ({text, narrated: true}): no round after it, so nothing more is said.
+      if (result && typeof result === 'object' && result.narrated === true) {
+        narrated = true;
+        result = result.text;
+      }
+      exchange.push({ role: 'tool', tool_call_id: call.id, content: toolContent(result) });
+      if (typeof result === 'string' && result.trim()) lastResult = result.trim();
+      if (hangUpNow) return settle('');
     }
+    if (narrated) return settle('');
   }
   return settle('That took more steps than I can take on a call. Have a look at the screen.');
+}
+
+/**
+ * A computer task ended (ENG-5770): its outcome joins the call's history as
+ * operate_computer's own exchange, finished, so the next /voice/operate
+ * carries what was done ({objective, app, status, outcome, steps}) for the
+ * server to remember, and the operator knows it. operate_computer itself
+ * answers at the start, before any outcome.
+ */
+export function noteComputerResult(history, result, id) {
+  const callId = `ct_done_${id}`;
+  history.push(
+    { role: 'assistant', content: '', tool_calls: [asCall({ id: callId, name: 'operate_computer', arguments: { goal: result.objective, app: result.app } })] },
+    { role: 'tool', tool_call_id: callId, content: JSON.stringify({ finished: true, ...result }).slice(0, MAX_RESULT_CHARS) },
+  );
+}
+
+/**
+ * A line the person heard (the speech arbiter's `onSaid`: GPT-Live's words,
+ * whoever prompted them), into the call's history as the server takes it
+ * (cowork-server #1449: `name: "spoken"`), so "what did you just say?" and
+ * the repeat guard know everything said. The only way a said line joins the
+ * history: each once, never empty.
+ */
+export function noteSpoken(history, line) {
+  const text = String(line || '').replace(/\s+/g, ' ').trim().slice(0, MAX_SPOKEN_LINE);
+  if (!text) return;
+  const last = [...history].reverse().find((m) => m.role === 'assistant' && m.name === 'spoken');
+  if (last && last.content === text) return;
+  history.push({ role: 'assistant', name: 'spoken', content: text });
+}
+// A spoken line in the history, at most.
+export const MAX_SPOKEN_LINE = 600;
+
+/**
+ * What the computer did on earlier calls, kept by main for 30 minutes
+ * (ENG-5770 owner retest): each joins a new call's history as a finished
+ * operate_computer, so the operator knows it ("fill it in again", "what was
+ * her email?").
+ */
+export function seedComputerResults(history, results) {
+  (Array.isArray(results) ? results : []).forEach((result, i) => {
+    if (result?.objective) noteComputerResult(history, { ...result, earlier_call: true }, `earlier_${i}`);
+  });
+}
+
+/** One line for the call's model at its start: what the computer did on earlier calls; '' for nothing. */
+export function computerRecap(results) {
+  const done = (Array.isArray(results) ? results : []).filter((r) => r?.objective).slice(-4);
+  if (!done.length) return '';
+  const said = done.map((r) => {
+    const when = Number.isFinite(r.minutes_ago) ? `, ${r.minutes_ago} min ago` : '';
+    const found = r.found && Object.keys(r.found).length ? `, found ${Object.keys(r.found).join(', ')}` : '';
+    return `"${String(r.objective).slice(0, 120)}"${r.app ? ` in ${r.app}` : ''} (${r.status}${found}${when})`;
+  });
+  // Said as a rule, not a note (ENG-5770 overnight: "What did you just do?" got "I just said hi" in every set):
+  // GPT-Live answered from its greeting and never handed the question over. The rule is kept whole under the cap.
+  const rule = ' "What did you do?", "what did you just do?", "do the same again" or "do it again" mean this, not your greeting: hand them to the agent, never answer them yourself.';
+  return `${`What you did on this computer for the user on a past call: ${said.join('; ')}.`.slice(0, 600 - rule.length)}${rule}`;
+}
+
+/**
+ * A tool's result as its message content: its words, or, for a result with a
+ * picture ({text, image: data URL}, look_at_screen), the words and the image
+ * as OpenAI content parts.
+ */
+export function toolContent(result) {
+  if (result && typeof result === 'object' && typeof result.image === 'string') {
+    return [
+      { type: 'text', text: String(result.text || 'The window.').slice(0, MAX_RESULT_CHARS) },
+      { type: 'image_url', image_url: { url: result.image } },
+    ];
+  }
+  return String(result ?? 'Done.').slice(0, MAX_RESULT_CHARS);
+}
+
+/** A message with its pictures replaced by a note, for the history. */
+function withoutImages(message) {
+  if (!Array.isArray(message.content)) return message;
+  const text = message.content.filter((p) => p.type === 'text').map((p) => p.text).join(' ');
+  return { ...message, content: `${text} (The picture was shown then.)`.trim() };
 }
 
 export const isRunning = (task) => (task.messages || []).some((m) => m.role === '_streaming');
@@ -66,18 +205,22 @@ export const isRunning = (task) => (task.messages || []).some((m) => m.role === 
 /**
  * What the operator is told about the screen: where the person is, an open
  * artifact (`artifacts`, from screenArtifacts.js: its title, type and the
- * start of its text), projects and recent tasks.
+ * start of its text), the call's work still running (`working`, a list),
+ * projects, recent tasks and any older task still running.
  */
 export function describeScreen({
   route, currentTask, selectedProject, projects, tasks, callTaskId = null, working = null, browserPage = '', artifacts = [], waiting = [], maxTasks = 30,
+  orgName = null,
 }) {
   const lines = [];
+  // A task's project by the name people see, never its slug (ENG-5823).
+  const projectOf = (task) => (task?.projectName ? projectLabelByName(projects, task.projectName) : 'no project');
   if (route === 'task' && currentTask) {
     // Each id comes before the text around it: the server cuts every snapshot
     // line to a fixed length, and a long title must not cut off the id.
-    lines.push(`On screen: the task (id ${currentTask.id}) "${currentTask.title || 'Untitled'}" in project "${currentTask.projectName || 'general'}".`);
+    lines.push(`On screen: the task (id ${currentTask.id}) "${currentTask.title || 'Untitled'}" in project "${projectOf(currentTask)}".`);
   } else if (route === 'projects' && selectedProject) {
-    lines.push(`On screen: the project "${selectedProject.name}".`);
+    lines.push(`On screen: the project "${projectLabel(selectedProject)}".`);
   } else {
     lines.push('On screen: Home. A request for work starts a new task.');
   }
@@ -90,17 +233,31 @@ export function describeScreen({
   lines.push(...describeWaiting(waiting));
   const callTask = callTaskId && (tasks || []).find((t) => t.id === callTaskId);
   if (callTask) lines.push(`The task this call last gave Anton work in (id ${callTask.id})${isRunning(callTask) ? ', running now' : ''}: "${callTask.title || 'Untitled'}".`);
-  if (working) {
-    const where = (tasks || []).find((t) => t.id === working.taskId);
-    lines.push(`Anton is busy right now${where ? ` in task ${where.id} ("${where.title || 'Untitled'}")` : ''} on the call's request "${working.request}". New work waits for it.`);
+  // The call's own work still running, each in its task (ENG-4631): more work
+  // in one of those tasks queues behind it; work for a new task or another
+  // task starts beside it.
+  const works = (Array.isArray(working) ? working : [working]).filter(Boolean);
+  if (works.length) {
+    lines.push("Anton is working on the call's requests:");
+    works.forEach((work) => {
+      const where = (tasks || []).find((t) => t.id === work.taskId);
+      lines.push(where ? `- in task ${where.id} ("${where.title || 'Untitled'}"): "${work.request}"` : `- "${work.request}" (starting)`);
+    });
+    lines.push('More work in one of those tasks queues behind it there. Work for a new task or another task starts at once, beside it.');
   }
-  lines.push(`Projects: ${(projects || []).map((p) => `"${p.name}"`).join(', ') || 'none'}.`);
+  lines.push(describeCallProjects(projects, { orgName }));
   const recent = (tasks || []).slice(0, maxTasks);
   if (recent.length) {
     lines.push('Recent tasks, newest first:');
     recent.forEach((t) => {
-      lines.push(`- id ${t.id}: "${t.title || 'Untitled'}" in "${t.projectName || 'general'}"${isRunning(t) ? ', running now' : ''}`);
+      lines.push(`- id ${t.id}: "${t.title || 'Untitled'}" in "${projectOf(t)}"${isRunning(t) ? ', running now' : ''}`);
     });
+  }
+  // A running task past that list still counts: the person can ask for it.
+  const older = (tasks || []).slice(maxTasks).filter(isRunning);
+  if (older.length) {
+    lines.push('Also running, older:');
+    older.forEach((t) => lines.push(`- id ${t.id}: "${t.title || 'Untitled'}" in "${projectOf(t)}", running now`));
   }
   return lines.join('\n');
 }
@@ -126,4 +283,63 @@ export function describeSteps(task, { maxSteps = 25 } = {}) {
   const answer = String(turn.content || '').trim();
   if (answer) lines.push(`${live ? 'Its answer so far' : 'Its answer'}: ${answer.slice(0, 1200)}`);
   return lines.join('\n');
+}
+
+// Words in how people name a task ("the one where we talked about pricing")
+// that say nothing about which.
+const NOT_A_NAME = new Set([
+  'the', 'one', 'ones', 'an', 'task', 'tasks', 'chat', 'my', 'our', 'that', 'this', 'about', 'with', 'on', 'of',
+  'for', 'in', 'where', 'we', 'talked', 'discussed', 'was', 'were', 'is', 'and', 'it', 'from', 'to', 'you',
+]);
+const searchTerms = (text) => String(text ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u)
+  .filter((w) => w.length > 1 && !NOT_A_NAME.has(w));
+
+/**
+ * search_tasks (ENG-4631): the tasks that match `query`, best first, from the
+ * app's search (`hits`, `/search` results: every task's title, beyond the
+ * recent ones the snapshot lists) and the tasks loaded here (`tasks`), which
+ * also know which are running. At most `max`, as `{id, title, project, running}`.
+ */
+export function findTasks({ query, tasks = [], hits = [], projects = [], max = 8 }) {
+  const terms = searchTerms(query);
+  if (!terms.length) return [];
+  const loaded = new Map((tasks || []).map((t) => [String(t.id), t]));
+  const found = new Map();
+  const add = (id, title, project, score) => {
+    const key = String(id);
+    const task = loaded.get(key);
+    const prior = found.get(key);
+    if (prior && prior.score >= score) return;
+    found.set(key, {
+      id: key,
+      title: task?.title || title || 'Untitled',
+      // The name people see (ENG-5823): a slug resolves to its label.
+      project: projectLabelByName(projects, task?.projectName || project) || 'no project',
+      running: task ? isRunning(task) : false,
+      score,
+    });
+  };
+  (hits || []).forEach((hit, i) => {
+    if (hit?.type !== 'task' || !hit.id) return;
+    // The server's order first: it scored every task's title. Loaded tasks it
+    // didn't return come after.
+    add(hit.id, hit.title, hit.subtitle && hit.subtitle !== 'Task' ? hit.subtitle : '', 10_000 - i);
+  });
+  (tasks || []).forEach((t, i) => {
+    const words = new Set(searchTerms(`${t.title || ''} ${t.projectName || ''}`));
+    const matched = terms.filter((term) => [...words].some((w) => w.startsWith(term))).length;
+    // Every word, or most of a longer query; newest first among equals.
+    if (!matched || matched < Math.ceil(terms.length / 2)) return;
+    add(t.id, t.title, t.projectName, matched * 100 - i / 1000 + (matched === terms.length ? 2000 : 0));
+  });
+  return [...found.values()].sort((a, b) => b.score - a.score).slice(0, max).map(({ score, ...task }) => task);
+}
+
+/** What search_tasks tells the operator about what it found. */
+export function describeFound(query, found) {
+  if (!found.length) return `No task matches "${query}". Ask the user to say it another way, or which project it is in.`;
+  return [
+    `Tasks matching "${query}", best first:`,
+    ...found.map((t) => `- id ${t.id}: "${t.title}" in "${t.project}"${t.running ? ', running now' : ''}`),
+  ].join('\n');
 }

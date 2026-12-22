@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import Ico from '../../components/Icons';
 import { Alert, Button, Tooltip } from '../../components/ui';
+import DataStoreFailurePanel from '../../components/DataStoreFailurePanel';
 import { host } from '../../../platform/host';
 import { backendFailureCopy, exitCodeLabel } from '../../../../shared/server-status';
 import { scrubLog } from '../../lib/diagnostics';
-import { Section, SettingsSectionPanel } from './settingsLayout';
+import { SettingsSectionPanel } from './settingsLayout';
 import { sharedTranslator, useTranslation } from '../../../lib/i18n';
 
 // Port / Exit / Started chips in the status card.
@@ -83,6 +84,11 @@ export default function BackendSection({
     }
   };
 
+  // Scrubbed: this is raw sidecar output and it is about to be on screen.
+  // Memoised because the scrub walks the whole 32KB tail on every render.
+  // Above the web return: a hook must run on every render or none.
+  const log = useMemo(() => scrubLog(diag?.recentLog).trim(), [diag?.recentLog]);
+
   // Unreachable from the nav since ENG-932 — `navItemsForHost` drops Backend
   // on web, and `effectiveSection` refuses to resolve to a section the host
   // doesn't offer. Kept as a defensive fallback for any future caller that
@@ -90,7 +96,7 @@ export default function BackendSection({
   if (host.isWeb) {
     return (
       <SettingsSectionPanel>
-        <div className="py-8 px-0 flex flex-col items-center justify-center gap-2.5 text-center text-ink-3 text-[13px]">
+        <div className="py-8 px-0 flex flex-col items-center justify-center gap-2.5 text-center text-ink-3 text-13">
           <span className="text-[32px] leading-none">☁</span>
           <div className="font-semibold text-ink text-base">{t('backend.web.title')}</div>
           <div className="max-w-[320px]">{t('backend.web.body')}</div>
@@ -100,9 +106,6 @@ export default function BackendSection({
   }
 
   const error = diag?.lastError;
-  // Scrubbed: this is raw sidecar output and it is about to be on screen.
-  // Memoised because the scrub walks the whole 32KB tail on every render.
-  const log = useMemo(() => scrubLog(diag?.recentLog).trim(), [diag?.recentLog]);
   const port = diag?.port;
   const errorKind = diag?.lastErrorKind ?? null;
   const startedAt = diag?.lastStartAt
@@ -122,6 +125,7 @@ export default function BackendSection({
     hasLog: log.length > 0,
     port: port ?? null,
     portHolderPid: diag?.portHolderPid ?? null,
+    dataStoreRefusal: diag?.dataStoreRefusal ?? null,
   }, sharedTranslator('app'));
 
   const state = serverBusy
@@ -164,14 +168,14 @@ export default function BackendSection({
 
   return (
     <SettingsSectionPanel footer={backendFooter}>
-      <div className="flex flex-col gap-[14px]">
+      <div className="flex flex-col gap-3.5">
 
         {/* Status card — status header + port + logs */}
         <div className="border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] overflow-hidden">
           <div className="py-2.5 px-4 border-b border-x-0 border-t-0 border-solid border-line section-label">{t('backend.statusHeading')}</div>
 
           {/* Status summary row */}
-          <div className="flex items-start gap-3 py-[14px] px-4">
+          <div className="flex items-start gap-3 py-3.5 px-4">
             <span
               className="inline-grid place-items-center w-[34px] h-[34px] rounded-lg shrink-0 border border-solid"
               style={{
@@ -183,13 +187,13 @@ export default function BackendSection({
               {Ico.power ? Ico.power(16) : '⏻'}
             </span>
             <div className="flex-1 min-w-0">
-              <div className="font-semibold text-[13.5px] text-ink">{STATUS_META.title}</div>
-              <div className="text-[12px] text-ink-3 mt-0.5 leading-[1.5]">{STATUS_META.subtitle}</div>
+              <div className="font-semibold text-base text-ink">{STATUS_META.title}</div>
+              <div className="text-sm text-ink-3 mt-0.5 leading-normal">{STATUS_META.subtitle}</div>
             </div>
           </div>
 
           {/* Port + exit code + last attempt chips */}
-          <div className="flex gap-2 pt-0 px-4 pb-[14px] text-xs tabular-nums">
+          <div className="flex gap-2 pt-0 px-4 pb-3.5 text-xs tabular-nums">
             <div className={CHIP_CLASS}>
               <span className={CHIP_LABEL_CLASS}>{t('backend.port')}</span>
               <span className="text-ink">{port ?? '—'}</span>
@@ -210,24 +214,24 @@ export default function BackendSection({
 
           {/* Headline error inside card — offline + start-failure */}
           {state === 'offline' && offlineKind === 'failed' && (
-            <div className="pt-0 px-4 pb-[14px]">
+            <div className="pt-0 px-4 pb-3.5">
               {error ? (
                 <Alert variant="danger" className="font-[family-name:var(--font-mono)] break-words">{error}</Alert>
               ) : (
-                <div className="py-2.5 px-3 rounded-lg bg-surface-2 border border-solid border-line text-ink-3 text-sm leading-[1.5]">{t('backend.noStartError')}</div>
+                <div className="py-2.5 px-3 rounded-lg bg-surface-2 border border-solid border-line text-ink-3 text-sm leading-normal">{t('backend.noStartError')}</div>
               )}
             </div>
           )}
 
           {/* Recent log */}
-          <div className="border-t border-x-0 border-b-0 border-solid border-line pt-2.5 px-4 pb-[14px]">
+          <div className="border-t border-x-0 border-b-0 border-solid border-line pt-2.5 px-4 pb-3.5">
             <div className="section-label mb-1.5">{t('backend.log')}</div>
             {/* ENG-1320: grow to fill the modal instead of a fixed 200px cap
                 that squeezed a long log into a tiny scroller while the panel
                 had room to spare. Viewport-relative so it scales with the
                 modal (min(820px, 88vh)); still capped + scrollable so a very
                 long log can't push the section controls off-screen. */}
-            <pre className="m-0 py-2.5 px-3 bg-surface-2 border border-solid border-line rounded-lg font-[family-name:var(--font-mono)] text-[11.5px] leading-[1.55] text-ink-2 max-h-[min(520px,52vh)] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('backend.noLog')}</pre>
+            <pre className="m-0 py-2.5 px-3 bg-surface-2 border border-solid border-line rounded-lg font-[family-name:var(--font-mono)] text-sm leading-[1.55] text-ink-2 max-h-[min(520px,52vh)] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('backend.noLog')}</pre>
           </div>
         </div>
 
@@ -235,14 +239,26 @@ export default function BackendSection({
             failure kind, so the panel never asks for a log in the state
             where no log can exist. */}
         {state === 'offline' && offlineKind === 'failed' && (
-          <div className="text-[12px] text-ink-3 leading-[1.5]">
+          <div className="text-sm text-ink-3 leading-normal">
             <div className="text-ink-2 font-semibold mb-1">{failureCopy.headline}</div>
-            <ul className="m-0 pl-[18px] flex flex-col gap-[3px]">
+            <ul className="m-0 pl-5 flex flex-col gap-[3px]">
               {failureCopy.hints.map((hint) => <li key={hint}>{hint}</li>)}
             </ul>
           </div>
         )}
 
+        {/* A data store the backend would not open: what the user can do
+            about it. Main already started the server when an action succeeds,
+            so handleBackendStart only tells the app that it runs. */}
+        {state === 'offline' && diag?.dataStoreRefusal && (
+          <DataStoreFailurePanel
+            refusal={diag.dataStoreRefusal}
+            storePath={diag.dataStorePath ?? null}
+            disabled={diagBusy || serverBusy}
+            onStarted={handleBackendStart}
+            onSettled={refreshDiag}
+          />
+        )}
 
       </div>
     </SettingsSectionPanel>

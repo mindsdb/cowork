@@ -2,8 +2,12 @@ import type { ComponentType } from 'react';
 
 export type ArtifactExportFormat = 'html' | 'docx' | 'pdf';
 
+/** A slide deck's own exports: printed in the browser, or copied by the agent. */
+export type DeckExportFormat = 'pdf' | 'pptx' | 'google-slides';
+
 export interface ArtifactCapabilities {
-  role?: 'owner' | 'editor' | 'reviewer' | 'viewer';
+  /** `commenter` and `viewer` are someone the owner shared it with (ENG-5283). */
+  role?: 'owner' | 'commenter' | 'viewer';
   canPreview?: boolean;
   canComment?: boolean;
   canEdit?: boolean;
@@ -14,6 +18,12 @@ export interface ArtifactCapabilities {
    * each once, in the order html, docx, pdf. Missing or empty hides Export.
    */
   exportFormats?: ArtifactExportFormat[];
+  /**
+   * A slide deck's formats, in menu order: PDF for anyone who can preview it,
+   * PowerPoint and Google Slides for who may run a turn in its chat. Present
+   * and non-empty only for a deck; Export then lists these instead.
+   */
+  deckExports?: DeckExportFormat[];
 }
 
 /** The export route's 200 answer. `draftUrl` is the new file's download link. */
@@ -141,11 +151,23 @@ export interface ArtifactViewerProps {
   resolveRepairConversation?: ((artifact: ArtifactViewerArtifact) => Promise<string>) | null;
   /**
    * One Share clicked outside the viewer, a new object per click: the viewer
-   * opens with its Share panel showing, once.
+   * opens with its Share dialog showing, once.
    */
   shareRequest?: object | null;
   /** Where that panel was opened from, for its sharing events. Defaults to 'viewer'. */
   shareEntry?: string;
+  /**
+   * One open-comments counter clicked outside the viewer, a new object per
+   * click: the viewer opens on its Comments panel, for that open only.
+   */
+  commentsRequest?: object | null;
+  /**
+   * Where a live inline copy of the artifact was when its Preview was
+   * clicked, a new object per click: the preview opens on the same place.
+   */
+  viewRequest?: { view: object } | null;
+  /** An inline artifact's Submit from the full view: the chat card's turn. */
+  onInlineSubmit?: ((artifact: object, submission: { state: unknown; message: string }) => void) | null;
 }
 
 export const ArtifactViewer: ComponentType<ArtifactViewerProps>;

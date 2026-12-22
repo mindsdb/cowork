@@ -28,7 +28,7 @@ describe('responseStreamAdapter — tool message', () => {
       status: 'completed',
       startedAt: 20,
       completedAt: 20,
-      data: { markdown: '## Goal\nA clock.' },
+      data: { markdown: '## Goal\nA clock.', toolName: 'generate_artifact' },
     });
   });
 

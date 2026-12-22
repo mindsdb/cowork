@@ -7,10 +7,16 @@ import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
+const platform = vi.hoisted(() => ({ isElectron: false, isMac: false }));
 vi.mock('../../../platform/host', () => ({
-  host: { isWeb: true, isElectron: false, isMac: () => false, getApiOrigin: () => 'https://cowork.example' },
+  host: {
+    isWeb: true,
+    get isElectron() { return platform.isElectron; },
+    isMac: () => platform.isMac,
+    getApiOrigin: () => 'https://cowork.example',
+  },
 }));
-vi.mock('./publish/PublishMenu', () => ({ PublishMenu: () => <button type="button">Share</button> }));
+vi.mock('../share/ArtifactShareButton', () => ({ ArtifactShareButton: () => <button type="button">Share</button>, SharedArtifactButton: () => null }));
 
 import { ArtifactViewerHeader } from './ArtifactViewerHeader';
 
@@ -37,7 +43,7 @@ describe('the centred header', () => {
     render(<ArtifactViewerHeader {...props()} />);
     const bar = document.querySelector('.artifact-viewer-topbar');
     expect(bar).toHaveClass('is-centered');
-    expect([...bar.children].map((child) => child.className)).toEqual([
+    expect([...bar.children].map((child) => child.classList[0])).toEqual([
       'artifact-viewer-title-zone', 'artifact-viewer-mode-zone', 'artifact-viewer-action-zone',
     ]);
     expect(bar.children[1].querySelector('.artifact-address-pill')).not.toBeNull();
@@ -66,6 +72,32 @@ describe('the action line', () => {
   it('keeps the actions on one line', () => {
     render(<ArtifactViewerHeader {...props()} />);
     const actions = document.querySelector('.artifact-viewer-action-zone');
-    expect(actions.style.flexWrap).toBe('nowrap');
+    expect(actions).toHaveClass('flex-nowrap');
+  });
+});
+
+describe('the header under a Mac window\'s buttons', () => {
+  const corner = (layout) => {
+    render(<ArtifactViewerHeader {...props()} layout={layout} />);
+    return document.querySelector('.artifact-viewer-topbar').getAttribute('data-corner');
+  };
+  const full = { maximized: true, onToggle: vi.fn() };
+
+  it('starts past the buttons when the viewer fills the window of the Mac app', () => {
+    Object.assign(platform, { isElectron: true, isMac: true });
+    try {
+      expect(corner(full)).toBe('window');
+      expect(css).toMatch(/\.artifact-viewer-topbar\[data-corner='window'\] \{[^}]*padding-left: 103px/);
+    } finally { Object.assign(platform, { isElectron: false, isMac: false }); }
+  });
+
+  it('keeps its own padding at the modal\'s size, on Windows and on the web', () => {
+    expect(corner(full)).toBeNull(); // the web
+    Object.assign(platform, { isElectron: true, isMac: true });
+    try {
+      expect(corner({ maximized: false, onToggle: vi.fn() })).toBeNull();
+      platform.isMac = false; // Windows draws its title bar above the page
+      expect(corner(full)).toBeNull();
+    } finally { Object.assign(platform, { isElectron: false, isMac: false }); }
   });
 });

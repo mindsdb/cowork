@@ -6,8 +6,8 @@
 // The title is a real button stretched over the item, so it opens on
 // click, Enter or Space anywhere outside the actions.
 
-import { useEffect, useRef, useState } from 'react';
-import { projectLabel } from '../../lib/projectLabel';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { projectEditableName, projectLabel } from '../../lib/projectLabel';
 import Ico from '../Icons';
 import { Button, Tooltip } from '../ui';
 import { cn } from '../../lib/cn';
@@ -17,7 +17,8 @@ import { relativeAge } from '../../lib/formatTime';
 import { belongsToProject } from '../../lib/artifactProject';
 import SharedResourceAttribution from '../SharedResourceAttribution';
 import SharedProjectReference from './SharedProjectReference';
-import { isReservedProjectName } from '../../lib/sharedResourceAccess';
+import { isReservedProject } from '../../lib/sharedResourceAccess';
+import { DefaultProjectBadge, showsDefaultBadge } from './ProjectAccessTag';
 import i18n, { useTranslation } from '../../../lib/i18n';
 
 function tasksFor(project, tasks) {
@@ -60,10 +61,13 @@ function useProjectStats(project, { tasks = [], scheduled = [] }) {
   const [memCount, setMemCount] = useState(null);
   const [artCount, setArtCount] = useState(null);
 
+  // The effect asks again when the project's id or path changes, not when a
+  // refetched list hands over an equal project object.
+  const readMemory = useEffectEvent(() => fetchMemory(project));
   useEffect(() => {
     if (project?.shared || (!project?.id && !project?.path)) return;
     let cancelled = false;
-    fetchMemory(project).then((data) => {
+    readMemory().then((data) => {
       if (cancelled) return;
       setMemCount(countNonEmptyMemory(data));
     }).catch(() => setMemCount(0));
@@ -83,9 +87,8 @@ function useProjectStats(project, { tasks = [], scheduled = [] }) {
   return {
     tasks: tasksFor(project, tasks).length,
     memories: memCount ?? 0,
-    schedules: project?.shared ? 0 : (scheduled || []).filter((s) =>
-      (s.project || s.projectName) === project?.name,
-    ).length,
+    schedules: project?.shared || !project?.id ? 0
+      : (scheduled || []).filter((s) => s.projectId === project.id).length,
     artifacts: artCount ?? 0,
   };
 }
@@ -128,6 +131,11 @@ function useProjectSlots({
   onMenuOpen,
   onRenameSubmit,
   onRenameCancel,
+  // Who can see it, in MindsHub mode (ENG-4943): the access tag on the
+  // caller's own project, or who shared someone else's. Null otherwise.
+  sharingTag = null,
+  // The signed-in person's email: their own project reads "Created by you".
+  viewerEmail = null,
 }) {
   const { t } = useTranslation('projects');
   const stats = useProjectStats(project, { tasks, scheduled });
@@ -139,7 +147,7 @@ function useProjectSlots({
   const running = tasksFor(project, tasks).filter((t) => t.status === 'active').length;
   const triggerRef = useRef(null);
   const renameInputRef = useRef(null);
-  const isReserved = isReservedProjectName(project.name);
+  const isReserved = isReservedProject(project);
 
   // When entering edit mode, focus + select the entire name on the
   // next paint so the user can type immediately to replace it (or
@@ -156,7 +164,7 @@ function useProjectSlots({
   }, [editing]);
 
   const submitRename = () => {
-    const next = renameInputRef.current?.value ?? projectLabel(project);
+    const next = renameInputRef.current?.value ?? projectEditableName(project);
     onRenameSubmit?.(next);
   };
 
@@ -164,7 +172,7 @@ function useProjectSlots({
     <input
       ref={renameInputRef}
       type="text"
-      defaultValue={projectLabel(project)}
+      defaultValue={projectEditableName(project)}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
@@ -232,6 +240,7 @@ function useProjectSlots({
     leading: Ico.folder(14),
     title,
     actions: actions || undefined,
+    badges: sharingTag || undefined,
     selected: isSelected || editing,
     busy: deleting,
     onActivate: editing ? undefined : () => onOpen?.(project),
@@ -239,16 +248,19 @@ function useProjectSlots({
       : project.shared ? t('projectCard.sharedReadOnly')
       : summary ? summary.text
       : <span className="italic text-ink-4">{t('projectCard.noActivity')}</span>,
-    children: <>
-      <SharedProjectReference project={project} />
-      <SharedResourceAttribution resource={project} />
-    </>,
+    children: <SharedProjectReference project={project} />,
+    // One quiet line, dot separated (ENG-5106): last activity, what runs, the
+    // counts, then who made it and when, in the same type.
     meta: (
-      <>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        {/* The caller's default for new tasks (ENG-5823), first on the line
+            so the title row keeps its room for the name. */}
+        {showsDefaultBadge(project) && <span className="self-center"><DefaultProjectBadge project={project} /></span>}
         {active ? <StatusDot tone="success">{when}</StatusDot> : <span className="whitespace-nowrap">{when}</span>}
-        {running > 0 && <span className="whitespace-nowrap text-accent">{t('projectCard.running', { count: running })}</span>}
-        {cardStats.length > 0 && <span className="truncate">{cardStats.map((s) => s.label).join(' · ')}</span>}
-      </>
+        {running > 0 && <span className="whitespace-nowrap text-accent"><span aria-hidden="true" className="text-ink-4">· </span>{t('projectCard.running', { count: running })}</span>}
+        {cardStats.length > 0 && <span className="min-w-0"><span aria-hidden="true">· </span>{cardStats.map((s) => s.label).join(' · ')}</span>}
+        <SharedResourceAttribution resource={project} viewerEmail={viewerEmail} leadingSeparator inline />
+      </span>
     ),
   };
 }

@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { fetchDatasources, fetchSavedConnection, deletePickedFile } from '../api';
 import { host } from '../../platform/host';
 import { connectViaWebRedirect } from '../lib/connectViaWebRedirect';
+import { trackDataSourceConnected } from '../lib/analytics';
 
 // All Google Drive picker/connect orchestration used by the composer's "+"
 // menu and the Project files (Context card) "+" menu. Owns the two modal
@@ -15,6 +16,9 @@ import { connectViaWebRedirect } from '../lib/connectViaWebRedirect';
 // `setRoute` are the app-level state setters those flows drive.
 export function useGoogleDrivePicker({
   selectedProject,
+  // The caller's default project's name (ENG-5823): where files go with no
+  // project picked, never the org's `general` while there is one.
+  defaultProjectName = null,
   currentTask,
   setComposerAttachments,
   setActiveTaskId,
@@ -78,8 +82,7 @@ export function useGoogleDrivePicker({
 
   // Opens the Google Picker for an already-connected google_drive
   // connection and adds the chosen files as reference-only chips to
-  // whichever composer is currently visible (composerAttachments is shared
-  // across Home/Task/Projects — see resolveComposerAttachmentsForSend).
+  // the draft of the composer it was opened from (see useDraftAttachments).
   //
   // Shared by both entry points below (composer chips + project files):
   // resolves the google_drive connection's account email and opens the
@@ -102,7 +105,7 @@ export function useGoogleDrivePicker({
     // `cancelled` lets handleAddGoogleDriveFiles/ProjectFiles treat this as
     // a silent no-op instead of surfacing an error.
     if (!conn) return { ok: false, cancelled: true };
-    let accountEmail = '';
+    let accountEmail;
     try {
       const detail = await fetchSavedConnection('google_drive', conn.name);
       accountEmail = detail?.fields?.account_email || '';
@@ -228,6 +231,9 @@ export function useGoogleDrivePicker({
     if (!result?.ok) {
       throw new Error(result?.reason || 'Could not connect Google Drive.');
     }
+    // The connect form isn't involved, so record the connection here (the web
+    // branch's helper records its own).
+    trackDataSourceConnected('google_drive');
     await onConnected();
   }, []);
 
@@ -235,10 +241,10 @@ export function useGoogleDrivePicker({
   // own `project` prop (Home/Task/Projects all pass one) — tags the picked
   // file(s) so they also show under that project's Project files, matching
   // the composer/project-files parity the user expects. Falls back to
-  // `selectedProject`/'general' the same way handleSendFromHome does, since
+  // `selectedProject`, then the default project, the same way handleSendFromHome does, since
   // Home's `project` can be null before the user has explicitly picked one.
   const handleAddGoogleDriveFiles = useCallback(async (projectName) => {
-    const effectiveProjectName = projectName || selectedProject?.name || 'general';
+    const effectiveProjectName = projectName || selectedProject?.name || defaultProjectName || 'general';
     const matches = await fetchGoogleDriveConnections();
     if (matches.length > 0) {
       const res = await addGoogleDriveFiles(effectiveProjectName, matches);
@@ -249,7 +255,7 @@ export function useGoogleDrivePicker({
       return;
     }
     await connectGoogleDriveThenRun(() => addGoogleDriveFiles(effectiveProjectName));
-  }, [fetchGoogleDriveConnections, addGoogleDriveFiles, connectGoogleDriveThenRun, selectedProject]);
+  }, [fetchGoogleDriveConnections, addGoogleDriveFiles, connectGoogleDriveThenRun, selectedProject, defaultProjectName]);
 
   // Project files "+" menu entry point (right-rail Context card).
   const handleAddGoogleDriveProjectFiles = useCallback(async (projectName) => {

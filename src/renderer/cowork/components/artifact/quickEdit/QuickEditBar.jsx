@@ -4,9 +4,13 @@
 // send. State and the stream live in useQuickEdit; this file only draws them.
 //
 // A message handed to the chat shows the agent's reply here as it streams,
-// read from the chat's own task state (lib/quickEditPrompt chatReplyFor).
-// Closing the viewer shows that chat, so the bar offers "Open in chat" only
-// while the turn waits for an answer there.
+// read from the chat's own task state (lib/quickEditPrompt chatReplyFor), in
+// a chat or on Live Artifacts alike (ENG-4560), with the agent's steps as
+// they happen, the chat's own step block, so a long run shows what it is
+// doing (ENG-5490). Closing the viewer shows that
+// chat (or the host opens it), so the bar offers "Open in chat" only while the
+// turn waits for an answer there. Once the agent has answered a comment sent
+// to it, the bar asks whether to resolve the comment.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Ico from '../../Icons';
@@ -14,7 +18,10 @@ import { ArrowUpIcon } from '../comments/icons';
 import { Button, Spinner, Tooltip } from '../../ui';
 import { MarkdownContent } from '../../markdown/MarkdownContent';
 import { chatReplyFor } from '../../../lib/quickEditPrompt';
+import { ThinkingBlock } from '../../thinking/ThinkingBlock';
+import { stepDisplayLabel } from '../../../lib/responseStreamAdapter';
 import { useImageAttachments } from '../../../lib/imageAttachments';
+import { imageRefNumbers, imageRefNumbersForAdded, insertImageRefs, removeImageRef } from '../../../lib/imageRefs';
 import { FileDropOverlay } from '../../../lib/useFileDrop';
 import { AttachmentStrip } from '../../AttachmentChip';
 import { AttachmentThumbnail } from '../../AttachmentThumbnail';
@@ -55,11 +62,11 @@ const isTypingTarget = (el) => !!el && (el.isContentEditable
  * when nobody has started elsewhere: no click or key since the request, no
  * other field focused, and never on a touch or phone-width screen.
  */
-function useAutoFocus(inputRef, { focusRequest, focusUsed, blocked }) {
+function useAutoFocus(inputRef, { focusRequest, focusUsed: focusUsedRef, blocked }) {
   useEffect(() => {
-    if (!focusRequest || !focusUsed || focusUsed.current === focusRequest) return undefined;
+    if (!focusRequest || !focusUsedRef || focusUsedRef.current === focusRequest) return undefined;
     if (blocked || isTouchViewport()) {
-      focusUsed.current = focusRequest;
+      focusUsedRef.current = focusRequest;
       return undefined;
     }
     let interacted = false;
@@ -69,7 +76,7 @@ function useAutoFocus(inputRef, { focusRequest, focusUsed, blocked }) {
     // Used up when the timer fires, not when it is set: StrictMode runs this
     // effect twice, and the first run's timer is cleared before it fires.
     const timer = setTimeout(() => {
-      focusUsed.current = focusRequest;
+      focusUsedRef.current = focusRequest;
       const input = inputRef.current;
       const active = document.activeElement;
       if (interacted || !input || input.disabled) return;
@@ -81,7 +88,7 @@ function useAutoFocus(inputRef, { focusRequest, focusUsed, blocked }) {
       document.removeEventListener('pointerdown', onInteract, true);
       document.removeEventListener('keydown', onInteract, true);
     };
-  }, [focusRequest, focusUsed, blocked, inputRef]);
+  }, [focusRequest, focusUsedRef, blocked, inputRef]);
 }
 
 function useThreadHeight(innerRef, active) {
@@ -99,7 +106,7 @@ function useThreadHeight(innerRef, active) {
   }, [innerRef, active]);
   return height;
 }
-const KNOWN_STAGES = new Set(['reading', 'writing', 'checking', 'fixing']);
+const KNOWN_STAGES = new Set(['reading', 'writing', 'checking', 'fixing', 'publishing']);
 
 // The images a sent message carried, small, under its text.
 function SentImages({ images }) {
@@ -136,13 +143,102 @@ function OpenInChat({ onOpenChat }) {
   return <ReplyAction icon={Ico.arrowUpRight(14)} label={t('quickEdit.openInChat')} onClick={onOpenChat} />;
 }
 
+const CLOSED_THREAD = new Set(['resolved', 'dismissed']);
+
+/*
+ * After the agent answered a comment sent to it (Address with agent), the
+ * comment is not resolved for the person: the bar asks, with Resolve beside
+ * the question (ENG-4560). `choice` is this bar's own record for the reply:
+ * 'resolving', 'resolved', 'failed' or 'dismissed'.
+ */
+function ResolveThreadPrompt({ reply, choice, threadStatus, onResolve, onDismiss }) {
+  const { t } = useTranslation('artifacts');
+  if (choice === 'resolved') {
+    return (
+      <span className="artifact-quick-edit-resolve is-done" role="status">
+        {Ico.check(14)}<span>{t('quickEdit.resolveThread.resolved')}</span>
+      </span>
+    );
+  }
+  if (choice === 'dismissed') return null;
+  // Resolved or dismissed some other way since: nothing left to ask.
+  if (choice !== 'resolving' && CLOSED_THREAD.has(threadStatus?.(reply.threadId))) return null;
+  return (
+    <div className="artifact-quick-edit-resolve" role="group" aria-label={t('quickEdit.resolveThread.question')}>
+      <span className="artifact-quick-edit-resolve-question">{t('quickEdit.resolveThread.question')}</span>
+      <span className="artifact-quick-edit-actions">
+        <ReplyAction
+          icon={Ico.check(14)}
+          label={t('quickEdit.resolveThread.resolve')}
+          busy={choice === 'resolving'}
+          onClick={onResolve}
+        />
+        <ReplyAction
+          icon={Ico.close(14)}
+          label={t('quickEdit.resolveThread.notNow')}
+          disabled={choice === 'resolving'}
+          onClick={onDismiss}
+        />
+      </span>
+      {choice === 'failed' && (
+        <div className="artifact-quick-edit-error" role="alert">{t('quickEdit.resolveThread.failed')}</div>
+      )}
+    </div>
+  );
+}
+
+// The agent's steps for a message that went to the chat: the chat's step
+// block, open while it works and folded to "Worked for …" after, in a box
+// that scrolls (and follows the newest step) so a long run doesn't push the
+// preview away.
+function MirrorSteps({ mirror }) {
+  const { t } = useTranslation('artifacts');
+  const boxRef = useRef(null);
+  const { steps, active } = mirror;
+  const current = active ? [...steps].reverse().find((s) => s.status === 'in_progress') : null;
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (box && active) box.scrollTop = box.scrollHeight;
+  }, [steps, active, mirror.currentThought]);
+  if (!active && steps.length === 0) return null;
+  return (
+    <div ref={boxRef} className="artifact-quick-edit-steps">
+      <ThinkingBlock
+        steps={steps}
+        isActive={active}
+        startedAt={mirror.startedAt}
+        endedAt={mirror.endedAt}
+        currentThought={mirror.currentThought}
+        currentLabel={(current && stepDisplayLabel(current)) || t('quickEdit.workingOnIt')}
+      />
+    </div>
+  );
+}
+
 // The reply of a message that went to the chat, mirrored from it.
-function ChatMirror({ reply, chatMessages, onOpenChat }) {
+function ChatMirror({ reply, chatMessages, onOpenChat, resolve = null }) {
   const { t } = useTranslation('artifacts');
   const mirror = chatMessages ? chatReplyFor(chatMessages, reply.chatPrompt, reply.chatBefore || 0) : null;
+  // A comment's message, its turn over (no live row, no question waiting,
+  // no error): ask whether the comment is resolved.
+  const askResolve = !!resolve && !!reply.threadId && !!mirror
+    && !mirror.live && !mirror.needsAnswer && !mirror.failed;
+  const resolvePrompt = askResolve ? (
+    <ResolveThreadPrompt
+      reply={reply}
+      choice={resolve.choiceFor(reply.id)}
+      threadStatus={resolve.threadStatus}
+      onResolve={() => resolve.resolve(reply)}
+      onDismiss={() => resolve.dismiss(reply)}
+    />
+  ) : null;
+  const steps = mirror ? <MirrorSteps mirror={mirror} /> : null;
+  // The step block's header says the agent is working; no second spinner.
+  const working = !!mirror?.active;
   if (mirror?.needsAnswer) {
     return (
       <>
+        {steps}
         <span className="artifact-quick-edit-muted">{t('quickEdit.needsAnswer')}</span>
         <div className="artifact-quick-edit-actions"><OpenInChat onOpenChat={onOpenChat} /></div>
       </>
@@ -151,25 +247,30 @@ function ChatMirror({ reply, chatMessages, onOpenChat }) {
   if (mirror?.text) {
     return (
       <>
+        {steps}
         <div className="artifact-quick-edit-mirror" data-live={mirror.live || undefined}>
           <MarkdownContent text={mirror.text} id={`quick-edit-${reply.id}`} complete={!mirror.live} size="dense" isAssistant animateStreamingWords={false} />
         </div>
-        {mirror.live && (
+        {mirror.live && !working && (
           <div className="artifact-quick-edit-actions"><span className="artifact-quick-edit-status"><Spinner /></span></div>
         )}
+        {resolvePrompt}
       </>
     );
   }
-  const label = mirror?.failed
-    ? t('quickEdit.chatStopped')
-    : mirror
-      ? t('quickEdit.workingInChat')
-      : t('quickEdit.sentToChat');
+  // Working, or done with nothing to say beyond its steps.
+  if (working || (mirror && !mirror.live && !mirror.failed && mirror.steps.length > 0)) {
+    return <>{steps}{resolvePrompt}</>;
+  }
+  // Not in the chat yet (or its live row has not started): working on it.
+  const failed = !!mirror?.failed;
   return (
     <>
+      {steps}
       <span className="artifact-quick-edit-status" role="status">
-        {mirror && !mirror.failed ? <Spinner /> : null}{label}
+        {!failed && !askResolve ? <Spinner /> : null}{failed ? t('quickEdit.chatStopped') : t('quickEdit.workingOnIt')}
       </span>
+      {resolvePrompt}
     </>
   );
 }
@@ -207,7 +308,7 @@ function ReplySide({ reply, canUndo, busy, onUndo, onAskAgent }) {
   return null;
 }
 
-function ReplyStatus({ reply, canUndo, busy, onUndo, onAskAgent, onOpenChat, chatMessages }) {
+function ReplyStatus({ reply, onOpenChat, chatMessages, resolve }) {
   const { t } = useTranslation('artifacts');
   if (reply.state === 'running' || reply.state === 'handing-off') {
     const stage = reply.state === 'handing-off'
@@ -254,7 +355,7 @@ function ReplyStatus({ reply, canUndo, busy, onUndo, onAskAgent, onOpenChat, cha
     );
   }
   if (reply.state === 'chat') {
-    return <ChatMirror reply={reply} chatMessages={chatMessages} onOpenChat={onOpenChat} />;
+    return <ChatMirror reply={reply} chatMessages={chatMessages} onOpenChat={onOpenChat} resolve={resolve} />;
   }
   return <span className="artifact-quick-edit-error" role="alert">{reply.error || t('quickEdit.errors.failed')}</span>;
 }
@@ -269,6 +370,10 @@ export function QuickEditBar({
   controller, onOpenChat, chatMessages = null, picker = null,
   focusRequest = 0, focusUsed = null,
   unsaved = false, onSaveUnsaved, onDiscardUnsaved,
+  // `threadStatus(threadId)`: a comment's status now. `onResolveThread`
+  // resolves it (truthy when it did). Together they let a comment the agent
+  // answered in the chat be resolved from here (ENG-4560).
+  threadStatus = null, onResolveThread = null,
 }) {
   const { t } = useTranslation('artifacts');
   const {
@@ -276,23 +381,109 @@ export function QuickEditBar({
     queue = [], removeQueued,
   } = controller;
   const [text, setText] = useState('');
-  // Pasted or dropped images, sent with the message (ENG-4410).
-  const attachments = useImageAttachments({ disabled: running });
   const taRef = useRef(null);
+  // Pasted or dropped images get `[image n]` at the caret, numbered in the
+  // order they were added, like the main composer's (ENG-5498): the agent
+  // they go to sees each image under the same label.
+  const onImagesAdded = useCallback((added, before) => {
+    const numbers = imageRefNumbersForAdded(before, added);
+    if (!numbers.length) return;
+    const ta = taRef.current;
+    const caret = ta && typeof ta.selectionEnd === 'number' ? ta.selectionEnd : null;
+    let nextCaret = null;
+    setText((prev) => {
+      const out = insertImageRefs(prev, caret ?? prev.length, numbers);
+      nextCaret = out.caret;
+      return out.text;
+    });
+    requestAnimationFrame(() => {
+      const el = taRef.current;
+      if (el && nextCaret != null) el.setSelectionRange(nextCaret, nextCaret);
+    });
+  }, []);
+  // Pasted or dropped images, sent with the message (ENG-4410).
+  const attachments = useImageAttachments({ disabled: running, onAdded: onImagesAdded });
+  const imageRefs = imageRefNumbers(attachments.images);
+  const removeImage = useCallback((id) => {
+    const n = imageRefNumbers(attachments.images).get(id);
+    if (n != null) {
+      const ta = taRef.current;
+      setText((prev) => removeImageRef(prev, n, ta?.selectionEnd ?? prev.length).text);
+    }
+    attachments.remove(id);
+  }, [attachments]);
   const threadRef = useRef(null);
   const threadInnerRef = useRef(null);
   useAutoFocus(taRef, { focusRequest, focusUsed, blocked: unsaved });
   // The unsaved-changes confirm: null, 'open', or 'saving' while a save runs.
   const [confirm, setConfirm] = useState(null);
   const [sendError, setSendError] = useState('');
+  // What the person chose at each reply's "Mark the comment as resolved?".
+  const [resolveChoices, setResolveChoices] = useState({});
+  const chooseResolve = useCallback((replyId, choice) => {
+    setResolveChoices((prev) => ({ ...prev, [replyId]: choice }));
+  }, []);
+  const resolve = onResolveThread ? {
+    threadStatus,
+    choiceFor: (replyId) => resolveChoices[replyId] || null,
+    dismiss: (reply) => chooseResolve(reply.id, 'dismissed'),
+    resolve: async (reply) => {
+      chooseResolve(reply.id, 'resolving');
+      let ok;
+      try { ok = await onResolveThread(reply.threadId); } catch { ok = false; }
+      chooseResolve(reply.id, ok === false ? 'failed' : 'resolved');
+    },
+  } : null;
   const threadHeight = useThreadHeight(threadInnerRef, messages.length > 0);
   // The thread floats over the artifact rather than pushing it up (ENG-4455).
   // It opens when the pointer comes back over the bar, on a click into it
   // (even into an input that kept the focus) or the focus arriving there,
   // and when a message arrives
   // or a reply settles (applied, failed, answered, handed to the chat); it
-  // folds away when the pointer goes back to the artifact, leaving the input.
+  // folds away when the pointer goes back to the artifact, leaving the input,
+  // or at once from its Hide button, for anyone who doesn't think to move
+  // away, or on a click anywhere else once nothing is on its way, the
+  // artifact included (ENG-4594).
   const [threadOpen, setThreadOpen] = useState(true);
+  const barRef = useRef(null);
+  // A change on its way: an edit running here, or a message the agent is
+  // answering in the chat (its live row). The thread stays open meanwhile.
+  const lastReply = [...messages].reverse().find((m) => m.role === 'assistant') || null;
+  const working = running
+    || lastReply?.state === 'running' || lastReply?.state === 'handing-off'
+    || (lastReply?.state === 'chat' && !!chatMessages?.some((m) => m?.role === '_streaming'));
+  // A click elsewhere folds it, once nothing is on its way (ENG-4594). A
+  // click in the artifact never reaches this document, as the preview is
+  // its own frame: the focus moving into a frame stands for it. Menus the
+  // bar opens (the model picker) are portaled out of it and don't count.
+  useEffect(() => {
+    if (!threadOpen || working || messages.length === 0) return undefined;
+    const fold = () => {
+      // Folding would hide the focused Undo or Ask the agent instead.
+      if (threadRef.current?.contains(document.activeElement)) return;
+      setThreadOpen(false);
+    };
+    const onPointerDown = (e) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      if (barRef.current?.contains(target)) return;
+      if (target.closest('[role="menu"], [role="listbox"], [role="option"], [role="tooltip"]')) return;
+      fold();
+    };
+    const onWindowBlur = () => {
+      // After the focus has moved: into a frame (the artifact), not to
+      // another app.
+      setTimeout(() => {
+        if (document.activeElement?.tagName === 'IFRAME') fold();
+      }, 0);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, [threadOpen, working, messages.length]);
   const lastStageRef = useRef('');
   useEffect(() => {
     const last = messages[messages.length - 1];
@@ -301,14 +492,11 @@ export function QuickEditBar({
     lastStageRef.current = stage;
   }, [messages]);
   // Messages whose entrance has played: they never get .is-entering again.
-  const enteredRef = useRef(new Set());
-  const [, setEnteredCount] = useState(0);
+  const [enteredIds, setEnteredIds] = useState(() => new Set());
   const entered = useCallback((id) => {
-    if (enteredRef.current.has(id)) return;
-    enteredRef.current.add(id);
-    setEnteredCount(enteredRef.current.size);
+    setEnteredIds((ids) => (ids.has(id) ? ids : new Set(ids).add(id)));
   }, []);
-  const entryClass = (id) => (enteredRef.current.has(id) ? '' : ' is-entering');
+  const entryClass = (id) => (enteredIds.has(id) ? '' : ' is-entering');
 
   const grow = useCallback(() => {
     const ta = taRef.current;
@@ -351,7 +539,7 @@ export function QuickEditBar({
 
   const saveAndSend = useCallback(async () => {
     setConfirm('saving');
-    let revisionId = null;
+    let revisionId;
     try {
       revisionId = await onSaveUnsaved?.();
     } catch {
@@ -378,6 +566,7 @@ export function QuickEditBar({
 
   return (
     <div
+      ref={barRef}
       className="artifact-quick-edit"
       aria-label={t('quickEdit.ariaLabel')}
       role="region"
@@ -387,6 +576,8 @@ export function QuickEditBar({
         if (e.pointerType === 'touch') return;
         // Folding would hide the focused Undo or Ask the agent instead.
         if (threadRef.current?.contains(document.activeElement)) return;
+        // Nor while a change is on its way: the thread is where it shows.
+        if (working) return;
         setThreadOpen(false);
       }}
       onFocus={() => setThreadOpen(true)}
@@ -399,8 +590,36 @@ export function QuickEditBar({
           data-open={threadOpen || undefined}
           style={{ height: threadHeight }}
         >
+          {/* Pinned to the thread's top-right corner as it scrolls. The bar's
+              own pointer and focus handlers open the thread on the way in;
+              the click, which comes last, folds it. Its focus is dropped so
+              the folded thread doesn't hold a hidden focused button. */}
+          <div className="artifact-quick-edit-thread-head">
+            <Tooltip content={t('quickEdit.hide')}>
+              <button
+                type="button"
+                className="mini-icon-btn artifact-quick-edit-hide"
+                aria-label={t('quickEdit.hide')}
+                onClick={(e) => {
+                  setThreadOpen(false);
+                  e.currentTarget.blur();
+                }}
+              >
+                {Ico.chevDown(14)}
+              </button>
+            </Tooltip>
+          </div>
           <div className="artifact-quick-edit-thread-inner" ref={threadInnerRef}>
-          {messages.map((m) => (m.role === 'user' ? (
+          {messages.map((m) => (m.role === 'note' ? (
+            <div
+              key={m.id}
+              className={`artifact-quick-edit-msg is-reply is-note${entryClass(m.id)}`}
+              role="status"
+              onAnimationEnd={() => entered(m.id)}
+            >
+              <span className="artifact-quick-edit-note">{Ico.check(14)} {m.text}</span>
+            </div>
+          ) : m.role === 'user' ? (
             <div
               key={m.id}
               className={`artifact-quick-edit-msg is-user${entryClass(m.id)}`}
@@ -423,6 +642,7 @@ export function QuickEditBar({
                   onAskAgent={() => askAgent(m.id)}
                   onOpenChat={onOpenChat}
                   chatMessages={chatMessages}
+                  resolve={resolve}
                 />
               </div>
               {hasReplySide(m, m.id === undoableId) && (
@@ -498,8 +718,10 @@ export function QuickEditBar({
           one step stronger on hover, accent while focused (artifactWorkspace.css).
           Images dropped anywhere on it attach, as in the main composer. */}
       <div className="artifact-quick-edit-input relative shrink-0 flex flex-col" {...attachments.dropHandlers}>
-        <AttachmentStrip attachments={attachments.images} onRemove={attachments.remove} className="artifact-image-strip" />
-        <div className="flex items-end gap-[2px] py-[7px] pl-[8px] pr-[4px]">
+        <AttachmentStrip attachments={attachments.images} onRemove={removeImage} imageRefs={imageRefs} className="artifact-image-strip" />
+        {/* One row on a wide screen; narrow, the text gets its own line and
+            the model and Send go on the line under it (artifactWorkspace.css). */}
+        <div className="artifact-quick-edit-inputrow flex items-end gap-0.5 py-2 pl-2 pr-1">
           <textarea
             ref={taRef}
             rows={1}
@@ -508,8 +730,8 @@ export function QuickEditBar({
             placeholder={direct ? t('quickEdit.placeholder') : t('quickEdit.placeholderChat')}
             aria-label={t('quickEdit.inputLabel')}
             className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent
-              text-[14px] leading-[24px] text-ink placeholder:text-ink-4 px-[4px]"
-            style={{ fontFamily: 'inherit', height: 24, overflowY: 'hidden' }}
+              text-base max-sm:text-[16px] leading-[24px] text-ink placeholder:text-ink-4 px-1 overflow-y-hidden"
+            style={{ fontFamily: 'inherit', height: 24 }}
             onChange={(e) => { setText(e.target.value); requestAnimationFrame(grow); }}
             onPaste={attachments.onPaste}
             onKeyDown={(e) => {
@@ -527,7 +749,7 @@ export function QuickEditBar({
               disabled={!canSend}
               onClick={submit}
               className={[
-                'w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0',
+                'artifact-quick-edit-send w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0',
                 'border-0 p-0 transition-[background,opacity,transform] active:scale-[.92]',
                 canSend
                   ? 'bg-[#146573] text-white opacity-100 cursor-pointer'

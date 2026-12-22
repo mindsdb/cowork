@@ -22,7 +22,11 @@ import { host, onMindsHubCredentialChanged } from '../../platform/host';
 import { decodeJwtPayload } from './jwtClaims';
 import { startCreditsFlow } from './creditsFlow';
 import { subscribeOrganizationChanges } from './organizationChanges';
+import { subscribeUsagePlanTier, usagePlanTier } from './usagePlanTier';
+import { ANALYTICS_MERGED_SUB_KEY, isFirstVisit, firstVisitRecorded } from './accountVisit';
 import { posthogKeyForBuildKind } from '../../../shared/analytics-project';
+import { DESKTOP_DOWNLOAD_FROM } from './desktopOffer';
+import { coworkStartSurface } from '../../lib/startSurface';
 
 // The single register of product events, so every event and its own properties
 // are visible at a glance. capture() additionally stamps surface, app_version,
@@ -43,30 +47,50 @@ const EVENTS = {
   // the action ran under (actingOrganizationId); sso_organization_id is the
   // signed-in session's, which on Desktop can differ.
   // `entry` is where the person acted: 'viewer'|'viewer_delete'|'list'|'list_delete'|'utilities'|'chat'|'chat_card'|'rail'|'rail_delete'|'other'.
-  // 'chat_card' is the Share panel opened by Share on the chat's artifact card,
+  // 'chat_card' is the Share dialog opened by Share on the chat's artifact card,
   // and every save, copy and pull-back made in that panel; 'chat' is the card's
   // own Download.
   // Deleting a shared artifact reports a pull-back on both surfaces: on Desktop
   // after the client's own unpublish, on Web after the delete succeeds, since
   // the server's delete takes the page down or fails.
   // Audiences are categories and counts only, never an email, name or password.
-  ARTIFACT_SHARE_OPENED:    'artifact_share_opened',    // { is_shared: true|false|null (null while Web still reads who has access) } — the Share panel or dialog opened
+  ARTIFACT_SHARE_OPENED:    'artifact_share_opened',    // { is_shared: true|false|null (null while Web still reads who has access) } — the Share dialog opened
   // Every successful save that changes who can open the artifact, while it
   // reached someone besides its owner before or after: a first share
   // (was_shared false → is_shared true), a change (true → true) or a pull-back
   // (true → false, Stop sharing included). Saving the same access again, or a
   // save that leaves it reaching only its owner, sends nothing. was_shared is
   // null when the panel didn't know the audience before the save.
-  ARTIFACT_ACCESS_CHANGED:  'artifact_access_changed',  // { was_shared, is_shared, was_audience, audience: 'unpublished'|'public'|'password'|'only_me'|'organization'|'specific'|'unknown', org_wide, team_count, people_count, notified }
-  ARTIFACT_ACCESS_CHANGE_FAILED: 'artifact_access_change_failed', // { reason: 'share_org_not_allowed'|'owned_by_other'|'left_live'|'error' } — never counted as a share; 'left_live' is a Stop sharing or delete whose page the server could not take down, so nobody lost access
-  ARTIFACT_LINK_COPIED:     'artifact_link_copied',     // {} — only when the copy succeeded
+  ARTIFACT_ACCESS_CHANGED:  'artifact_access_changed',  // { was_shared, is_shared, was_audience, audience: 'unpublished'|'public'|'website'|'password'|'only_me'|'organization'|'specific'|'unknown', org_wide, team_count, people_count, notified }
+  ARTIFACT_ACCESS_CHANGE_FAILED: 'artifact_access_change_failed', // { reason: publishFailure's list or 'left_live', http_status: HTTP status | null (status is text project-wide in PostHog) } — never counted as a share; 'left_live' is a Stop sharing or delete whose page the server could not take down, so nobody lost access
+  ARTIFACT_LINK_COPIED:     'artifact_link_copied',     // { access: the audience it was set to (artifact_access_changed's values), copied_from: 'panel'|'viewer_header' } — only when the copy succeeded
+  ARTIFACT_SHARE_PANEL_SHOWN: 'artifact_share_panel_shown', // { panel: 'choose_audience'|'current_access'|'first_share' } — once per open, when the Share dialog knows which it shows
+  ARTIFACT_COPY_WARNING_ANSWERED: 'artifact_copy_warning_answered', // { choice: 'choose_who'|'copy_for_myself'|'dismissed', copied_from: 'viewer_header' } — the warning before copying a link only its owner can open
   ARTIFACT_DOWNLOADED:      'artifact_downloaded',      // { kind: 'file'|'export', format? ('pdf'|'docx'|'html', exports only) } — only when the file was saved
-  AGENT_SESSION_STARTED:    'agent_session_started',    // { entry_source?, example_id?, entry_placement? } — only on the first task within 30 min of a console handoff
-  COMPOSER_READY:           'composer_ready',           // { entry_source, example_id, prefilled, entry_placement? } — Home composer interactive after a console handoff
+  AGENT_SESSION_STARTED:    'agent_session_started',    // { entry_source?: 'console'|'site', example_id?, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content? } — only on the first task within 30 min of a console or website handoff
+  COMPOSER_READY:           'composer_ready',           // { entry_source: 'console'|'site', example_id, prefilled, composer_blocked, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content?, entry_via?, first_visit? } — a console or website handoff reached Home; entry_via: 'link' when the website link brought the use case, 'account' when the account's sign-up entry did (a browser the link never reached); composer_blocked when the provider panel stood in for the composer
   ONBOARDING_ROW_CLICKED:   'onboarding_row_clicked',   // { step_id } — a checklist row was clicked (a finished row is inert and sends nothing)
   ONBOARDING_STEP_COMPLETED:'onboarding_step_completed',// { step_id, via: 'checklist'|'composer' } — once per step per browser
-  EXAMPLE_PICKED:           'example_picked',           // { example_id, list: 'examples'|<task mode id> } — an example was picked on Home; it fills the composer and sends nothing
-  NEW_TASK_MESSAGE_SENT:    'new_task_message_sent',    // { start_kind: 'own_work'|'example'|'onboarding_step'|'free_text', example_id?, via: 'checklist'|'console_link'|'composer'|'app', attachments, has_link, chars, added_chars?, task_mode?, mode_line?: 'appended'|'replaced_example'|'example', example_placed? } — the first message of a new task; never carries its text
+  EXAMPLE_PICKED:           'example_picked',           // { example_id, list: 'examples'|<task mode id>|'gallery' } — an example was placed in Home's composer; from the gallery, one the list marks start 'send' is then sent at once
+  // The Use Case Gallery column beside Home. Its own names, apart
+  // from the console Gallery's gallery_* events, so neither funnel counts the other.
+  HOME_GALLERY_SHOWN:       'home_gallery_shown',       // { how: 'first_run'|'restored'|'button'|'checklist'|'mode'|'auto'|'preview', first_visit, from_link } — the column opened; first_visit = during the person's first visit (no task yet), from_link = the opening a website link made (use_case_start_picked's from_link) ('first_run': by itself on a new account's first visit; 'restored': by itself, as the person last left it, ENG-5349) (not sent when it was already open); 'preview' is a replayed first run (?gallery=first-run, never production)
+  HOME_GALLERY_CLOSED:      'home_gallery_closed',      // { how: 'button'|'escape'|'started'|'own_work'|'own_task' } — it folded away; 'started' = an example was started from it, 'own_work' = Use my own file, 'own_task' = the person started a task of their own while it was open
+  HOME_GALLERY_EXAMPLE_OPENED: 'home_gallery_example_opened', // { example_id, from: 'start_here'|'list'|'search'|'step'|'link' } — 'link': a website link opened the column on it, not a click
+  HOME_GALLERY_EXAMPLE_STARTED: 'home_gallery_example_started', // { example_id, sends_at_once } — Try this example (start 'send': sent at once) or Start from this example (composer filled, nothing sent)
+  HOME_GALLERY_USE_CASE_OPENED: 'home_gallery_use_case_opened', // { use_case, from: 'list'|'search' } — a use case picked from the list at the top of the column's first view, which opens the column on it and selects it in the box
+  HOME_GALLERY_SEARCHED:    'home_gallery_searched',    // { query_length, results } — once a typed search settles; never the text
+  HOME_GALLERY_UNAVAILABLE: 'home_gallery_unavailable', // { reason: 'network'|'http'|'invalid'|'empty' } — the console's list did not load
+  USE_CASE_START_PICKED:    'use_case_start_picked',    // { use_case, start, from_link, where: 'gallery'|'home' } — a way to begin a use case was picked (Slides: 'make'|'improve'|'document'; Reports: 'analyze'|'automate'|'dashboard'; Email: 'prospecting'|'marketing'|'follow-ups'; both its examples, from links only); from_link = it came picked from a website link, not a click; 'home' = on Home on a phone, where the gallery is not shown
+  // A finished task on Home (lib/finishedTasks, ENG-5106), a task that
+  // finished since the person last had it open. The names are kept from the
+  // Continue card it replaced, so its dashboards carry on. `state` is how the
+  // task ended; `age_days` whole days since its last activity;
+  // `conversation_id` the task, the key a turn sent after a click joins on.
+  // Never the task's title or text.
+  HOME_CONTINUE_SHOWN:      'home_continue_shown',      // { conversation_id, state: 'artifact'|'answer'|'question'|'stopped'|'failed', age_days } — once per task per app run
+  HOME_CONTINUE_CLICKED:    'home_continue_clicked',    // { conversation_id, action: 'open', state } — opened from its row
+  NEW_TASK_MESSAGE_SENT:    'new_task_message_sent',    // { start_kind: 'own_work'|'example'|'onboarding_step'|'free_text', example_id?, via: 'checklist'|'console_link'|'site_link'|'composer'|'app'|'gallery', attachments, has_link, chars, added_chars?, task_mode?, mode_line?: 'appended'|'replaced_example'|'example', example_placed?, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content? } — the first message of a new task; never carries its text
   FIRST_QUERY:              'first_query',              // {}  once per user (ENG-501)
   FIRST_RESPONSE:           'first_response',           // { outcome: 'success'|'error', reason } once per user (ENG-736)
   // SERIES DISCONTINUITY, read this before trending token_cap_hit. The series
@@ -135,9 +159,18 @@ const EVENTS = {
   // Segment on them; do not count organisations-per-limit with them. The `sso_`
   // prefix exists to stop the unprefixed name reading as authoritative, and
   // ENG-2206 remains open for a subject carried on the gateway denial itself.
-  TOKEN_CAP_HIT:            'token_cap_hit',            // { reason: 'token_limit'|'included_allowance_exhausted'|'model_access_denied' } credit-block impression (ENG-385, widened ENG-1533 + ENG-1537)
-  BILLING_OPENED:           'billing_opened',           // { trigger: 'token_limit'|'included_allowance_exhausted'|'free_serving_paused'|'budget_exceeded'|'model_access_denied'|'model_disabled'|'key_provisioning_refused'|'connect_provider'|'no_credits_notice'|'allowance_used_notice'|'free_air_paused_notice'|'budget_notice'|'locked_model_hint'|'locked_model_row'|'usage_notice'|'usage_at_rest'|'usage_alert'|'usage_settings'|'nav' } every route to the billing page; 'nav', 'usage_settings', 'budget_exceeded' and 'budget_notice' are NOT upgrade intent (credits do not lift a budget). 'usage_at_rest' IS intent but is the standing allowance figure rather than a warning, so it is kept apart from 'usage_notice' to grade the two surfaces separately
+  // ENG-4186 adds two more reasons, both from paid plans and both labelled
+  // from their first event, so nothing here is unlabelled: a plan window used
+  // up with an empty wallet (`window_allowance_exhausted`) and a model outside
+  // the plan with an empty wallet (`model_not_in_tier`). The series steps up
+  // again where a build carrying them meets an org on a plan.
+  TOKEN_CAP_HIT:            'token_cap_hit',            // { reason: 'token_limit'|'included_allowance_exhausted'|'model_access_denied'|'window_allowance_exhausted'|'model_not_in_tier' } credit-block impression (ENG-385, widened ENG-1533 + ENG-1537 + ENG-4186)
+  UPGRADE_CLICKED:          'upgrade_clicked',          // { placement: 'allowance_card'|'balance_card'|'window_card'|'model_card'|'model_picker'|'usage_bar'|'usage_settings'|'usage_panel'|'code_composer'|'compare'|'home'|'account_row'|'user_menu'|'unknown' (UPGRADE_PLACEMENTS in lib/startSurface.ts, or 'unknown' when the caller named none), start_surface: 'cowork_<placement>' (absent for 'unknown' or a placement outside UPGRADE_PLACEMENTS), tier: 'plus'|'pro', from_tier: 'free'|'plus' } a plan upgrade was clicked. `placement` is the card or control that offered it; `surface` stays the client type, as on every event. Opens the console billing page with the same start_surface, but is NOT also a billing_opened: the two series stay disjoint, so the funnels add up
+  USAGE_PANEL_OPENED:       'usage_panel_opened',       // { mode: 'limits'|'balance'|'error', tier: 'free'|'plus'|'pro', tone: 'ok'|'warn'|'danger'|'quiet' ('quiet': the balance couldn't be checked), balance_pays: bool, reason: 'outside_plan'|'limit_spent'|'no_allowance' (absent when the allowance pays), from: 'rail'|'sidebar' } the usage gauge's panel was opened. Once per open
+  USAGE_PANEL_ACTION:       'usage_panel_action',       // { action: 'manage_usage'|'upgrade'|'add_funds'|'retry'|'view_usage', tier: 'free'|'plus'|'pro' (absent when unknown), from: 'panel'|'composer_banner' } a usage action was clicked: in the gauge's panel, or the composer banner's View usage, which opens Settings > Usage and no longer sends billing_opened. An upgrade also sends upgrade_clicked with placement 'usage_panel'; Add funds also sends billing_opened with trigger 'usage_panel'
+  BILLING_OPENED:           'billing_opened',           // { trigger: 'token_limit'|'included_allowance_exhausted'|'window_allowance_exhausted'|'model_not_in_tier'|'balance_use_off'|'free_serving_paused'|'budget_exceeded'|'model_access_denied'|'model_disabled'|'key_provisioning_refused'|'connect_provider'|'no_credits_notice'|'allowance_used_notice'|'free_air_paused_notice'|'budget_notice'|'locked_model_hint'|'locked_model_row'|'voice_call'|'usage_notice'|'usage_alert'|'usage_settings'|'usage_panel'|'nav' } every route to the billing page; 'nav', 'usage_settings', 'budget_exceeded' and 'budget_notice' are NOT upgrade intent (credits do not lift a budget).
   KEY_PROVISIONING_REFUSED: 'key_provisioning_refused', // { outcome: 'byok_offered'|'billing_opened'|'unhandled' } (ENG-1533)
+  ORGANIZATION_CHANGED:     'organization_changed',     // { from_kind: 'personal'|'company', to_kind: 'personal'|'company', cause: 'menu'|'landing'|'outside_app' } this device found the account in a different organization than it last saw. 'outside_app' = nothing in this app instance asked for it: another tab, window, app or the server moved it
   APP_INSTALLED:            'app_installed',            // {}  desktop, once per install
   BOOT_SCREEN_RESOLVED:     'boot_screen_resolved',     // { target, anton_installed, server_deps_ready, build_kind, shell_version, ui_version, server_version } desktop, per launch (ENG-921). One row per layer's running version, so adoption per layer needs no join
   SHELL_UPDATE_PHASE:       'shell_update_phase',       // { phase: 'available'|'ready-to-install'|'installing'|'failed'|'relaunched' (see trackShellUpdatePhase), channel, mode, trigger, install_source, current_version, target_version, error_code, recoverable } desktop shell auto-update, once per milestone per app run
@@ -172,6 +205,17 @@ const EVENTS = {
   COMPARISON_VERDICT_RECORDED:'comparison_verdict_recorded', // { comparison_id, turn_index, winner, winner_model?, other_model?, changed, ...cost }
   COMPARISON_CONTINUED:     'comparison_continued',     // { comparison_id, side, model, other_model, turns, carried_all, chose_winner?, ...cost }
   // ...cost: cost_a_usd?, cost_b_usd?, cost_total_usd?, cost_partial, cost_stale?, tokens_a?, tokens_b?, cheaper_side?: 'a'|'b'|'same' (complete figures only)
+  // Cowork's own screens. Categories and counts only: never a project or
+  // schedule name, a prompt, a file name or a setting's value.
+  PROJECTS_VIEW_OPENED:     'projects_view_opened',     // {}  first open of Projects per launch
+  SCHEDULED_VIEW_OPENED:    'scheduled_view_opened',    // {}  first open of Scheduled tasks, or of one task's page, per launch
+  ARTIFACTS_VIEW_OPENED:    'artifacts_view_opened',    // {}  first open of Artifacts per launch
+  PROJECT_CREATED:          'project_created',          // { from: 'projects_page'|'composer'|'move'|'voice_call'|'code_view', file_count, has_instructions, own_folder } — on the server's create response; never the app's own default project
+  SCHEDULE_CREATED:         'schedule_created',         // { from: 'scheduled_page'|'answer', cadence } — on the server's create response
+  SETTINGS_OPENED:          'settings_opened',          // { section: the nav id shown, or 'list' on mobile's section list, from: 'nav'|'link'|'server_help'|'usage'|'other' } — every open
+  SETTINGS_SECTION_VIEWED:  'settings_section_viewed',  // { section }  a move to another section while Settings is open
+  SETTING_CHANGED:          'setting_changed',          // { section, setting } — one per setting the person changed, after the save where there is one to wait for; the setting's name only, never its value. The language picker, outside any section, sends section 'language'
+  TASK_OPENED:              'task_opened',              // { from: 'sidebar'|'home'|'tasks_page'|'project'|'search'|'artifact'|'schedule_run'|'notification'|'voice_call' } — an existing chat the person chose to open
   // A message sent while a turn runs (ENG-4194). Never carries its text.
   ADDON_ADDED:              'addon_added',              // { decided_by: 'jev'|'user', via: 'send'|'queue' } — joined the running task
   ADDON_QUEUED:             'addon_queued',             // { reason } — queued as the next task: the server's reason, or 'attachments'|'no_conversation'|'no_live_stream'|'turn_ending'|'not_found'|'unsupported'|'timeout'|'error'|'unknown'
@@ -181,21 +225,38 @@ const EVENTS = {
   // `position` is the clicked step's 0-based place in that list. An
   // artifact's card holds Preview and Share and is not part of this row: its
   // Share is counted by artifact_share_opened with entry 'chat_card'.
-  NEXT_STEPS_SHOWN:         'next_steps_shown',         // { result_kind: 'example'|'file'|'artifact'|'table'|'research'|'other', steps: ('own_data'|'another_file'|'make_page'|'schedule')[] } — once per answer per app run
-  NEXT_STEP_CLICKED:        'next_step_clicked',        // { step, result_kind, position }
+  NEXT_STEPS_SHOWN:         'next_steps_shown',         // { result_kind: 'example'|'file'|'artifact'|'table'|'research'|'other', steps: ('own_data'|'another_file'|'make_page'|'schedule'|'keep_updated'|'another_topic'|'for_what_i_sell'|'for_my_product'|'save_drafts'|'with_my_email'|'new_leads')[] } — once per answer per app run
+  NEXT_STEP_CLICKED:        'next_step_clicked',        // { step, result_kind, position } — step as in next_steps_shown; an email step with no email connected opens Connect Gmail instead of sending
+  // The web build's offers of the desktop app, opened only when the person
+  // picks an entry for something the browser can't do (lib/desktopOffer).
+  // feature: 'code_mode'|'local_folder'|'connector'; entry: 'mobile_drawer'|
+  // 'new_project'|'chat_context'|'connector_directory'|'connector_note', and
+  // 'sidebar_switch' until the web sidebar's Cowork / Code tabs were dropped
+  // (ENG-5349; the web's Code offer is New task's switch now).
+  // connector_id only for connectors. offer says what the dialog's main button
+  // did: 'download', or for a connector a member can stand in for,
+  // 'connect_custom'|'build_custom'.
+  DESKTOP_OFFER_SHOWN:      'desktop_offer_shown',      // { feature, entry, connector_id?, offer }
+  DESKTOP_OFFER_DOWNLOAD_CLICKED: 'desktop_offer_download_clicked', // { feature, entry, connector_id?, from } — from is the download link's from= tag
   // The account menu's developer links (ENG-4288). Sign-in lands in Cowork now,
   // so these are how a developer who came for the API still reaches it; the
   // count is the measure of whether that path is being found.
   MENU_API_KEYS_CLICKED:    'menu_api_keys_clicked',    // {}  user menu -> console API keys page
   MENU_API_DOCS_CLICKED:    'menu_api_docs_clicked',    // {}  user menu -> docs.mindshub.ai
-  SIGNUP_LANDED:            'signup_landed',            // { from: 'desktop'|'web' }  a new account reached Cowork web Home from a sign-up link
+  SIGNUP_LANDED:            'signup_landed',            // { from: 'desktop'|'web' }  a new account reached Cowork web Home from one of Cowork's sign-up links
 };
 
 const ORG_STAMPED_EVENTS = new Set([
+  EVENTS.COMPOSER_READY,
+  EVENTS.SIGNUP_LANDED,
+  EVENTS.USAGE_PANEL_OPENED,
+  EVENTS.USAGE_PANEL_ACTION,
   EVENTS.ARTIFACT_SHARE_OPENED,
   EVENTS.ARTIFACT_ACCESS_CHANGED,
   EVENTS.ARTIFACT_ACCESS_CHANGE_FAILED,
   EVENTS.ARTIFACT_LINK_COPIED,
+  EVENTS.ARTIFACT_SHARE_PANEL_SHOWN,
+  EVENTS.ARTIFACT_COPY_WARNING_ANSWERED,
   EVENTS.ARTIFACT_DOWNLOADED,
 ]);
 
@@ -329,6 +390,10 @@ const identity = {
 // reloading the document) re-reads the token on the next event, so the
 // organization the events name is the one switched to.
 subscribeOrganizationChanges(() => { identity.cacheExpiry = 0; });
+// A plan the usage read names (a subscribe, a cancel, the first read after
+// launch) re-reads the identity on the next event too, so the plan tier it
+// stamps follows at once rather than after the cache expires.
+subscribeUsagePlanTier(() => { identity.cacheExpiry = 0; });
 
 // The organization a Desktop's MindsHub work runs under, read from the sidecar.
 // A key the person pasted wins over their sign-in, and it can belong to another
@@ -427,16 +492,20 @@ function getDeviceId() {
   return identity.deviceId;
 }
 
-// Resolve the plan tier from Keycloak realm roles, mirroring the web console's
-// useHasFullAccess (ENG-452). An account can carry several tier roles at once (a
-// paid user keeps the `free` role too), so a paid/staff role must win over
-// `free`. Precedence: staff > team > pro/pro-hub > free. Returns undefined when
-// roles are absent, so the property is omitted rather than guessed.
+// Resolve the plan tier, mirroring the web console's useHasFullAccess for the
+// Keycloak realm roles. An account can carry several tier roles at once (a paid
+// user keeps the `free` role too), so a paid/staff role must win over `free`.
+// The usage read's plan is the subscription itself, so it wins over the roles,
+// which know no Plus and read a legacy `pro-hub` holder as pro. Precedence:
+// staff > team > the usage read's plan > pro/pro-hub > free. Returns undefined
+// when roles are absent, so the property is omitted rather than guessed.
 function resolvePlanTier(roles) {
   if (!Array.isArray(roles)) return undefined;
   const set = new Set(roles.map((r) => String(r).toLowerCase()));
   if (set.has('staff')) return 'staff';
   if (set.has('team')) return 'team';
+  const planTier = usagePlanTier();
+  if (planTier) return planTier;
   if (set.has('pro') || set.has('pro-hub')) return 'pro';
   return 'free';
 }
@@ -451,16 +520,9 @@ function personSet() {
 
 // anton's analytics install id, learned from the sidecar's /health (ENG-1689).
 //
-// This is the join key, and it is the ONLY reason this value exists here.
-// `turn_completed` — written by anton — carries `aid` on 100% of events and an
-// identified person on 0%. cowork's events are the mirror image: aid on 0%,
-// identified on ~85%. Neither side can reach the other, so per-user cost is
-// unanswerable today; we can name the 78 people who hit ENG-1286's spend
-// ceiling but not what a single one of their turns cost.
-//
-// Stamping the same id on an event that already knows the person turns the
-// existing cost rows into attributable ones — including rows already stored.
-// It adds no cost data of its own; it is a lookup table.
+// Signed-in desktop events carry both the account ID and this installation ID.
+// The installation ID lets queries link agent events to the account even when
+// those events carry only the installation ID, including older cost rows.
 //
 // The app cannot compute it: it is a truncated SHA-256 of the machine's MAC,
 // produced inside anton's Python process and never written to disk on desktop
@@ -551,9 +613,10 @@ async function getDistinctId() {
     identity.isInternal = resolveIsInternal(email, roles);
     identity.distinctId = payload.sub;
     // Account attributes for `$set`. Active org is the `activate_organization`
-    // claim; tier comes from realm roles via resolvePlanTier. is_internal rides
-    // `$set` too, so the internal/external split is a stable person property and
-    // pre-login events inherit it via the merge.
+    // claim; tier comes from resolvePlanTier (the usage read's plan, else the
+    // realm roles). is_internal rides `$set` too, so the internal/external
+    // split is a stable person property and pre-login events inherit it via
+    // the merge.
     const activeOrg = payload.activate_organization;
     const planTier = resolvePlanTier(roles);
     identity.personProps = {
@@ -619,7 +682,7 @@ function postCapture(event, distinctId, properties, envelope = {}, apiKey = POST
 // app_installed) follow the user in. PostHog's server-side merge is an
 // `$identify` event carrying `$anon_distinct_id`. Idempotent via a localStorage
 // marker so it fires once per account, not on every event.
-const IDENTITY_MERGED_KEY = 'cowork_identity_merged_sub';
+const IDENTITY_MERGED_KEY = ANALYTICS_MERGED_SUB_KEY;
 // The merge happens in the project the events go to, so its marker is kept per
 // project: an install that merged into production before it was routed
 // elsewhere still merges once where its events now land. Production keeps the
@@ -762,17 +825,24 @@ function capture(event, properties = {}, envelope = {}) {
           eventProps.sso_plan_tier = identity.personProps.plan_tier;
         }
       }
-      // The sharing events carry the session's organisation too, because a
-      // person who switches organisations would otherwise be read against the
-      // last one their profile names. The same session caveats apply, so they
-      // also carry `acting_organization_id`, the organization the action ran
-      // under (actingOrganizationId).
+      // The sharing events and the two arrivals carry the session's
+      // organisation too, because a person who switches organisations would
+      // otherwise be read against the last one their profile names. The same
+      // session caveats apply, so they also carry `acting_organization_id`,
+      // the organization the action ran under (actingOrganizationId).
       if (ORG_STAMPED_EVENTS.has(event) && identity.personProps.organization_id) {
         eventProps.sso_organization_id = identity.personProps.organization_id;
       }
       if (ORG_STAMPED_EVENTS.has(event)) {
         const acting = await actingOrganizationId();
         if (acting) eventProps.acting_organization_id = acting;
+      }
+      // Decided by web-main from the account's first token, so absent on
+      // Desktop and wherever storage could not be read.
+      if (event === EVENTS.COMPOSER_READY && distinctId) {
+        const first = isFirstVisit(distinctId);
+        if (first !== undefined) eventProps.first_visit = first;
+        if (first) firstVisitRecorded(distinctId);
       }
       // Account attributes apply only to an identified person; pre-login events
       // inherit these via the `$identify` merge on sign-in.
@@ -848,35 +918,49 @@ export function trackArtifactAccessChanged({ before, after, notified = false, ..
   });
 }
 
-export function trackArtifactAccessChangeFailed({ reason = 'error', ...ref } = {}) {
-  capture(EVENTS.ARTIFACT_ACCESS_CHANGE_FAILED, { ...artifactProps(ref), reason });
+export function trackArtifactAccessChangeFailed({ reason = 'error', status = null, ...ref } = {}) {
+  capture(EVENTS.ARTIFACT_ACCESS_CHANGE_FAILED, {
+    ...artifactProps(ref),
+    reason,
+    http_status: Number.isInteger(status) ? status : null,
+  });
 }
 
-export function trackArtifactLinkCopied(ref = {}) {
-  capture(EVENTS.ARTIFACT_LINK_COPIED, artifactProps(ref));
+export function trackArtifactLinkCopied({ access = 'unknown', copiedFrom = 'panel', ...ref } = {}) {
+  capture(EVENTS.ARTIFACT_LINK_COPIED, { ...artifactProps(ref), access: access || 'unknown', copied_from: copiedFrom });
+}
+
+export function trackArtifactSharePanelShown({ panel, ...ref } = {}) {
+  capture(EVENTS.ARTIFACT_SHARE_PANEL_SHOWN, { ...artifactProps(ref), panel });
+}
+
+export function trackArtifactCopyWarningAnswered({ choice, copiedFrom = 'viewer_header', ...ref } = {}) {
+  capture(EVENTS.ARTIFACT_COPY_WARNING_ANSWERED, { ...artifactProps(ref), choice, copied_from: copiedFrom });
 }
 
 export function trackArtifactDownloaded({ kind = 'file', format = '', ...ref } = {}) {
   const props = { ...artifactProps(ref), kind };
-  if (kind === 'export' && format) props.format = format;
+  if ((kind === 'export' || kind === 'deck_export') && format) props.format = format;
   capture(EVENTS.ARTIFACT_DOWNLOADED, props);
 }
 
-// Where the next task came from, when Home was opened by a console link. Held
-// here rather than threaded through App's send path because the handoff is
-// consumed in HomeView and the event fires in App; it attributes exactly one
-// task and is then cleared. Ids only: never prompt text.
+// Where the next task came from, when Home was opened by a console or website
+// link. Held here rather than threaded through App's send path because the
+// handoff is consumed in HomeView and the event fires in App; it attributes
+// exactly one task and is then cleared. Ids and checked slugs only: never
+// prompt text or the link itself.
 // Bounded in time too: a task started long after the handoff, say after an
 // afternoon spent in existing conversations, is not the one the link led to.
 const ENTRY_ATTRIBUTION_TTL_MS = 30 * 60 * 1000;
 let pendingEntryAttribution = null;
 
-export function setEntryAttribution(entrySource, exampleId, placement) {
+export function setEntryAttribution(entrySource, exampleId, placement, arrival) {
   pendingEntryAttribution = entrySource
     ? {
       entry_source: entrySource,
       example_id: exampleId || null,
       entry_placement: placement || null,
+      arrival: arrivalProps(arrival),
       at: Date.now(),
     }
     : null;
@@ -886,6 +970,25 @@ export function setEntryAttribution(entrySource, exampleId, placement) {
 // link named one; absent rather than null so a missing placement reads as
 // "not recorded", the same as before the console sent it.
 const placementProps = (placement) => (placement ? { entry_placement: placement } : {});
+
+// A website handoff's use case, start, landing page, campaign and ad content,
+// as event properties. Only the values the link carried, each already checked
+// by the handoff; absent rather than null, like entry_placement.
+const ARRIVAL_PROPS = [
+  ['useCase', 'entry_use_case'],
+  ['start', 'entry_start'],
+  ['landing', 'entry_landing'],
+  ['campaign', 'entry_campaign'],
+  ['content', 'entry_content'],
+  ['via', 'entry_via'],
+];
+function arrivalProps(arrival) {
+  const props = {};
+  for (const [key, prop] of ARRIVAL_PROPS) {
+    if (typeof arrival?.[key] === 'string' && arrival[key]) props[prop] = arrival[key];
+  }
+  return props;
+}
 
 // `exampleId` rides with a send whose start is only known when it goes out
 // (the own-work mode a console link opened): set on arrival, it would also
@@ -901,6 +1004,7 @@ export function trackAgentSessionStarted({ exampleId } = {}) {
         entry_source: pending.entry_source,
         example_id: exampleId || pending.example_id,
         ...placementProps(pending.entry_placement),
+        ...pending.arrival,
       }
       : {}
   );
@@ -939,6 +1043,62 @@ export function trackOnboardingStepCompleted(stepId, via) {
   capture(EVENTS.ONBOARDING_STEP_COMPLETED, { step_id: stepId, via });
 }
 
+const continueShownFor = new Set();
+
+// The listed task's id, the key its events join turns on. A client placeholder
+// (`tmp-…`, a task not yet saved) matches nothing on the server, so it is left out.
+const continueConversationId = (taskId) => (
+  typeof taskId === 'string' && taskId && !taskId.startsWith('tmp-') ? taskId : undefined
+);
+
+export function trackContinueShown(taskId, { state, ageDays = null } = {}) {
+  if (!taskId || continueShownFor.has(taskId)) return;
+  continueShownFor.add(taskId);
+  capture(EVENTS.HOME_CONTINUE_SHOWN, {
+    conversation_id: continueConversationId(taskId),
+    state: state || 'unknown',
+    age_days: Number.isInteger(ageDays) ? ageDays : null,
+  });
+}
+
+export function trackContinueClicked(taskId, { state } = {}) {
+  capture(EVENTS.HOME_CONTINUE_CLICKED, {
+    conversation_id: continueConversationId(taskId), action: 'open', state: state || 'unknown',
+  });
+}
+
+export function trackGalleryShown(how, { firstVisit = false, fromLink = false } = {}) {
+  capture(EVENTS.HOME_GALLERY_SHOWN, { how, first_visit: firstVisit, from_link: fromLink });
+}
+
+export function trackGalleryClosed(how) {
+  capture(EVENTS.HOME_GALLERY_CLOSED, { how });
+}
+
+export function trackGalleryExampleOpened(exampleId, from) {
+  capture(EVENTS.HOME_GALLERY_EXAMPLE_OPENED, { example_id: exampleId, from });
+}
+
+export function trackGalleryExampleStarted(exampleId, sendsAtOnce) {
+  capture(EVENTS.HOME_GALLERY_EXAMPLE_STARTED, { example_id: exampleId, sends_at_once: Boolean(sendsAtOnce) });
+}
+
+export function trackGalleryUseCaseOpened(useCase, from) {
+  capture(EVENTS.HOME_GALLERY_USE_CASE_OPENED, { use_case: useCase, from });
+}
+
+export function trackGallerySearched(queryLength, results) {
+  capture(EVENTS.HOME_GALLERY_SEARCHED, { query_length: queryLength, results });
+}
+
+export function trackGalleryUnavailable(reason) {
+  capture(EVENTS.HOME_GALLERY_UNAVAILABLE, { reason });
+}
+
+export function trackUseCaseStartPicked(useCase, start, { fromLink = false, where = 'gallery' } = {}) {
+  capture(EVENTS.USE_CASE_START_PICKED, { use_case: useCase, start, from_link: Boolean(fromLink), where });
+}
+
 export function trackExamplePicked(exampleId, list) {
   capture(EVENTS.EXAMPLE_PICKED, { example_id: exampleId, list });
 }
@@ -955,13 +1115,16 @@ export function trackExamplePicked(exampleId, list) {
  * `startVia` is a start label that rode with the send the same way, and wins
  * over one set with setStartVia.
  */
+// The `via` of a task started from Home that a handoff opened.
+const ENTRY_VIA = { console: 'console_link', site: 'site_link' };
+
 export function trackNewTaskMessageSent({ text, attachments = 0, start, taskMode, startVia }) {
   const entry = pendingEntryAttribution && Date.now() - pendingEntryAttribution.at <= ENTRY_ATTRIBUTION_TTL_MS
     ? pendingEntryAttribution : null;
   const pending = pendingStartVia;
   pendingStartVia = null;
   const fresh = pending && Date.now() - pending.at <= START_VIA_TTL_MS;
-  const via = startVia || (fresh ? pending.via : (entry?.entry_source === 'console' ? 'console_link' : 'composer'));
+  const via = startVia || (fresh ? pending.via : (ENTRY_VIA[entry?.entry_source] || 'composer'));
   const body = typeof text === 'string' ? text : '';
   const props = {
     start_kind: start?.start_kind || 'free_text',
@@ -977,19 +1140,24 @@ export function trackNewTaskMessageSent({ text, attachments = 0, start, taskMode
     props.mode_line = taskMode.mode_line;
     props.example_placed = taskMode.example_placed;
   }
-  Object.assign(props, placementProps(entry?.entry_placement));
+  Object.assign(props, placementProps(entry?.entry_placement), entry?.arrival);
   capture(EVENTS.NEW_TASK_MESSAGE_SENT, props);
 }
 
-// The console handoff's arrival: the Home composer is on screen and usable,
+// A console or website handoff's arrival: the Home composer is on screen and usable,
 // with the sample in it (`prefilled`) or empty. Separate from the console's
-// click, which only says the user asked to come here.
-export function trackComposerReady(entrySource, exampleId, prefilled, placement) {
+// click, which only says the user asked to come here. `blocked` is the arrival
+// that found the connect-a-provider panel instead of a composer; it is still
+// recorded, once, so a person who never gets a composer is not read as never
+// having arrived.
+export function trackComposerReady(entrySource, exampleId, prefilled, placement, { blocked = false, arrival = null } = {}) {
   capture(EVENTS.COMPOSER_READY, {
     entry_source: entrySource,
     example_id: exampleId || null,
     prefilled: Boolean(prefilled),
+    composer_blocked: Boolean(blocked),
     ...placementProps(placement),
+    ...arrivalProps(arrival),
   });
 }
 
@@ -1041,7 +1209,15 @@ export function trackTurnFailed(conversationId, event) {
 //   token_limit               out of credits mid-turn; pairs with token_cap_hit
 //   included_allowance_exhausted  the free allowance is spent, not the
 //                             wallet; also pairs with token_cap_hit (ENG-1537)
-//   free_serving_paused       free MindsHub Air is paused for everyone by the
+//   window_allowance_exhausted  "Add funds" on a Plus or Pro plan whose window
+//                             is used up (ENG-4186); pairs with token_cap_hit
+//   model_not_in_tier         "Add funds" on a model the plan does not cover
+//                             (ENG-4186); pairs with token_cap_hit. The
+//                             upgrade on both cards is upgrade_clicked instead
+//   balance_use_off           "Turn on balance use" on either plan stop when
+//                             balance use beyond the plan is off (ENG-4707);
+//                             opens Billing at that setting, not a top-up
+//   free_serving_paused       free serving is paused for everyone by the
 //                             daily spend fuse; NOT paired with token_cap_hit,
 //                             because it is not this user's cap
 //   budget_exceeded           a spending budget is used up; "View
@@ -1053,14 +1229,15 @@ export function trackTurnFailed(conversationId, event) {
 //   connect_provider          "Start for free" on the connect-a-provider card
 //                             (chat and home render the same card)
 //   no_credits_notice         Settings, after a minds-cloud provider test came
-//                             back wallet_empty, or, from a sidecar that sends
-//                             no reasons map at all, with any 402/429/credit/
-//                             quota in the detail. A sidecar that sends the map
-//                             and names no reason never records this.
+//                             back wallet_empty or window_allowance_exhausted,
+//                             or, from a sidecar that sends no reasons map at
+//                             all, with any 402/429/credit/quota in the
+//                             detail. A sidecar that sends the map and names
+//                             no reason never records this.
 //   allowance_used_notice     Settings, after a minds-cloud provider test came
 //                             back included_allowance_exhausted
 //   free_air_paused_notice    Settings, after a minds-cloud provider test hit
-//                             the daily free-Air spend fuse; not this user's cap
+//                             the daily free spend fuse; not this user's cap
 //   budget_notice             Settings, after a minds-cloud provider test came
 //                             back budget_exceeded, or the hint under a current
 //                             model the spent budget stops
@@ -1090,6 +1267,45 @@ export function trackBillingOpened(trigger, workspaceMode, kind) {
     workspace_mode: workspaceMode || undefined,
     kind: kind || undefined,
   });
+}
+
+/* A plan upgrade was clicked: "Get Plus", "Upgrade to Pro" or "Upgrade".
+   `placement` is the card or control that offered it, so conversion can be
+   graded per placement; a click with none is sent as 'unknown'. It is not
+   `surface`: capture() stamps `surface` with the client type on every event,
+   over anything passed here. `start_surface` is the value the console link
+   carries for the same placement (mindsUpgradeUrl), so a click joins to the
+   subscription it led to; a placement outside UPGRADE_PLACEMENTS sends none,
+   as its link carries none. `tier` is the plan offered and `from_tier` the
+   plan the org is on. It opens the console's plan confirm dialog, so it arms
+   the same post-payment availability follow-up as a billing link: a new plan
+   unlocks models just as funds do. */
+export function trackUpgradeClicked(placement, tier, fromTier) {
+  startCreditsFlow();
+  capture(EVENTS.UPGRADE_CLICKED, {
+    placement: placement || 'unknown',
+    start_surface: coworkStartSurface(placement) ?? undefined,
+    tier: tier || undefined,
+    from_tier: fromTier || undefined,
+  });
+}
+
+// The usage gauge's panel: how often people open it, and what they do from
+// it. `from` says which gauge opened it: the collapsed rail's ring or the wide
+// sidebar's bar.
+export function trackUsagePanelOpened({ mode, tier, tone, balancePays, reason, from }) {
+  capture(EVENTS.USAGE_PANEL_OPENED, {
+    mode,
+    tier,
+    tone,
+    balance_pays: !!balancePays,
+    reason: reason || undefined,
+    from: from === 'sidebar' ? 'sidebar' : 'rail',
+  });
+}
+
+export function trackUsagePanelAction(action, tier, from = 'panel') {
+  capture(EVENTS.USAGE_PANEL_ACTION, { action, tier: tier || undefined, from: from === 'composer_banner' ? 'composer_banner' : 'panel' });
 }
 
 // The user menu's API keys and API docs links (ENG-4288). One event each
@@ -1173,7 +1389,71 @@ export function trackCompareViewOpened() {
   capture(EVENTS.COMPARE_VIEW_OPENED);
 }
 
-export function trackComparisonStarted(comparison, { fileCount = 0, exampleId = null } = {}) {
+// Cowork's own screens: who opens them and who does their main thing there.
+// The once-per-launch views share one set, cleared on an account switch.
+const viewsOpenedThisLaunch = new Set();
+const VIEW_OPENED_EVENTS = {
+  projects: EVENTS.PROJECTS_VIEW_OPENED,
+  scheduled: EVENTS.SCHEDULED_VIEW_OPENED,
+  // One task's page, which the sidebar and Recents open without the list.
+  'schedule-detail': EVENTS.SCHEDULED_VIEW_OPENED,
+  artifacts: EVENTS.ARTIFACTS_VIEW_OPENED,
+};
+export function trackViewOpened(route) {
+  const event = VIEW_OPENED_EVENTS[route];
+  if (!event || viewsOpenedThisLaunch.has(event)) return;
+  viewsOpenedThisLaunch.add(event);
+  capture(event);
+}
+
+const PROJECT_CREATED_FROM = new Set(['projects_page', 'composer', 'move', 'voice_call', 'code_view']);
+export function trackProjectCreated({ from, fileCount = 0, hasInstructions = false, ownFolder = false } = {}) {
+  capture(EVENTS.PROJECT_CREATED, {
+    from: PROJECT_CREATED_FROM.has(from) ? from : 'other',
+    file_count: Number.isFinite(fileCount) ? fileCount : 0,
+    has_instructions: !!hasInstructions,
+    own_folder: !!ownFolder,
+  });
+}
+
+const SCHEDULE_CREATED_FROM = new Set(['scheduled_page', 'answer']);
+// The server's Cadence values (cowork-server schemas/schedules.py).
+const SCHEDULE_CADENCES = new Set(['once', 'every_15_minutes', 'every_30_minutes', 'hourly', 'daily', 'weekdays', 'weekly', 'monthly']);
+export function trackScheduleCreated({ from, cadence } = {}) {
+  capture(EVENTS.SCHEDULE_CREATED, {
+    from: SCHEDULE_CREATED_FROM.has(from) ? from : 'other',
+    cadence: SCHEDULE_CADENCES.has(cadence) ? cadence : 'other',
+  });
+}
+
+const SETTINGS_OPENED_FROM = new Set(['nav', 'link', 'server_help', 'usage']);
+export function trackSettingsOpened({ section, from } = {}) {
+  capture(EVENTS.SETTINGS_OPENED, {
+    section: section || 'list',
+    from: SETTINGS_OPENED_FROM.has(from) ? from : 'other',
+  });
+}
+
+export function trackSettingsSectionViewed(section) {
+  if (!section) return;
+  capture(EVENTS.SETTINGS_SECTION_VIEWED, { section });
+}
+
+// One event per key. `keys` are setting names from the app's own settings
+// model; a value is never read here.
+export function trackSettingsChanged(section, keys) {
+  for (const setting of new Set(keys || [])) {
+    if (typeof setting !== 'string' || !setting) continue;
+    capture(EVENTS.SETTING_CHANGED, { section: section || 'unknown', setting });
+  }
+}
+
+const TASK_OPENED_FROM = new Set(['sidebar', 'home', 'tasks_page', 'project', 'search', 'artifact', 'schedule_run', 'notification', 'voice_call']);
+export function trackTaskOpened(from) {
+  capture(EVENTS.TASK_OPENED, { from: TASK_OPENED_FROM.has(from) ? from : 'other' });
+}
+
+export function trackComparisonStarted(comparison, { fileCount = 0 } = {}) {
   if (!comparison?.id) return;
   const [a, b] = comparison.sides || [];
   capture(EVENTS.COMPARISON_STARTED, {
@@ -1184,7 +1464,6 @@ export function trackComparisonStarted(comparison, { fileCount = 0, exampleId = 
     effort_b: b?.reasoningEffort || undefined,
     from_project: Boolean(comparison.sourceProjectId),
     file_count: fileCount,
-    example_id: exampleId || undefined,
   });
 }
 
@@ -1269,6 +1548,18 @@ export function trackKeyProvisioningRefused(outcome) {
   capture(EVENTS.KEY_PROVISIONING_REFUSED, { outcome: outcome || 'unknown' });
 }
 
+// The active organization is one value per account, shared by every surface the
+// person is signed in to, so a page can load into one nobody here picked. This
+// counts those loads. Kinds only: the organization itself is already a person
+// property, and the question is how often a session starts in the wrong kind.
+export function trackOrganizationChanged({ fromKind, toKind, cause } = {}) {
+  capture(EVENTS.ORGANIZATION_CHANGED, {
+    from_kind: fromKind,
+    to_kind: toKind,
+    cause: cause || 'outside_app',
+  });
+}
+
 // Once per user (ENG-501). Mark the localStorage flag only after the event is
 // actually delivered (mirrors trackAppInstalled), otherwise an offline first
 // query sets the flag, fails to send, and is lost forever. If localStorage is
@@ -1306,14 +1597,12 @@ export function trackFirstQuery() {
 // React send handlers (ENG-736):
 //   - failed turn → error (wire code, else config_required for auth, else unknown)
 //   - no completion observed → null: outcome unknown, let the next query settle it
-//   - completed with a config error in the body → error
-//   - any other completed turn → success (empty body is fine, e.g. artifact-only)
+//   - completed turn → success, whatever its text (empty is fine, e.g. artifact-only)
 export function classifyFirstResponse({ failed = false, completed = false, code, isConfigError = false } = {}) {
   if (failed) {
     return { outcome: 'error', reason: code || (isConfigError ? 'config_required' : 'unknown') };
   }
   if (!completed) return null;
-  if (isConfigError) return { outcome: 'error', reason: 'config_required' };
   return { outcome: 'success', reason: undefined };
 }
 
@@ -1540,6 +1829,7 @@ export function resetDeviceIdentity() {
   // The next account's first Code visit is its own.
   codeViewOpenedThisLaunch = false;
   compareViewOpenedThisLaunch = false;
+  viewsOpenedThisLaunch.clear();
   try {
     window.localStorage.removeItem(DEVICE_ID_KEY);
     window.localStorage.removeItem(IDENTITY_MERGED_KEY);
@@ -1563,5 +1853,23 @@ export function trackNextStepClicked({ step, resultKind, position } = {}) {
     step: step || 'unknown',
     result_kind: resultKind || 'other',
     position: Number.isInteger(position) ? position : null,
+  });
+}
+
+export function trackDesktopOfferShown({ feature, entry, connectorId = null, offer = 'download' } = {}) {
+  capture(EVENTS.DESKTOP_OFFER_SHOWN, {
+    feature: feature || 'unknown',
+    entry: entry || 'unknown',
+    ...(connectorId ? { connector_id: connectorId } : {}),
+    offer,
+  });
+}
+
+export function trackDesktopOfferDownloadClicked({ feature, entry, connectorId = null } = {}) {
+  capture(EVENTS.DESKTOP_OFFER_DOWNLOAD_CLICKED, {
+    feature: feature || 'unknown',
+    entry: entry || 'unknown',
+    ...(connectorId ? { connector_id: connectorId } : {}),
+    from: DESKTOP_DOWNLOAD_FROM[feature] || 'cowork-web',
   });
 }

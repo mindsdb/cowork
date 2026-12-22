@@ -14,6 +14,7 @@
 //
 //   <ToggleGroup size="sm" ... />
 //   <ToggleGroup disabled={busy} ... />
+//   <ToggleGroup block ... />   fills its column, options equal width
 //
 // The selected fill is one pill that slides to the chosen option rather than
 // each option painting its own, so a change reads as motion, not a swap.
@@ -56,6 +57,8 @@ export interface ToggleGroupProps {
   'aria-label'?: string;
   /** Overrides the size's item padding, e.g. to tighten a mostly icon-only group. */
   itemPadding?: string;
+  /** Fill the container's width, splitting it evenly between the options. */
+  block?: boolean;
 }
 
 export function ToggleGroup({
@@ -67,6 +70,7 @@ export function ToggleGroup({
   className,
   'aria-label': ariaLabel,
   itemPadding,
+  block = false,
 }: ToggleGroupProps) {
   const cs = CONTAINER_SIZE[size] ?? CONTAINER_SIZE.md;
   const is = ITEM_SIZE[size] ?? ITEM_SIZE.md;
@@ -77,7 +81,9 @@ export function ToggleGroup({
   const [settled, setSettled] = useState(false);
 
   // Measured, not computed: option widths change when labels hide at narrow
-  // widths, so the pill follows the group's size as well as the selection.
+  // widths, and content-sized options change width on their own (a label
+  // translated live), so the pill follows the group's and each option's size
+  // as well as the selection.
   useLayoutEffect(() => {
     const group = groupRef.current;
     const measure = () => {
@@ -89,6 +95,7 @@ export function ToggleGroup({
     if (!group || typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(measure);
     observer.observe(group);
+    items.current.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, [value, options.length]);
   useLayoutEffect(() => {
@@ -109,7 +116,7 @@ export function ToggleGroup({
       }}
       disabled={disabled}
       ref={groupRef}
-      className={cn('relative inline-flex items-center', disabled && 'opacity-[0.55]', className)}
+      className={cn('relative items-center', block ? 'flex w-full' : 'inline-flex', disabled && 'opacity-[0.55]', className)}
       style={{
         padding: cs.padding,
         borderRadius: cs.borderRadius,
@@ -159,7 +166,8 @@ export function ToggleGroup({
             // Ink lives in classes, not the style below, so an unselected
             // option can darken a step on hover.
             className={cn(
-              'relative inline-flex items-center gap-[6px] text-ink-3 data-[pressed]:text-ink',
+              'relative inline-flex items-center gap-1.5 text-ink-3 data-[pressed]:text-ink',
+              block && 'min-w-0 flex-1 basis-0 justify-center',
               disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:text-ink-2',
             )}
             style={(state: { pressed: boolean }) => ({
@@ -206,5 +214,3 @@ export function ToggleGroup({
     </BaseToggleGroup>
   );
 }
-
-export default ToggleGroup;

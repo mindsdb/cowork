@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { diagnostic } from '../../../../shared/diagnostics';
 import { BrowserNote } from './BrowserNote';
 import Ico from '../Icons';
@@ -128,7 +128,8 @@ function SignInForm({ site, onAnswer }) {
 }
 
 /**
- * @param {{ sessionId: string, agentLabel?: string, onClose: () => void }} props
+ * @param {{ sessionId: string, agentLabel?: string, onClose: () => void,
+ *   footer?: import('react').ReactNode }} props
  */
 /* How long Save waits after a download starts waiting before it takes a click. */
 export const DOWNLOAD_ARM_MS = 700;
@@ -149,7 +150,7 @@ export function downloadLine(download) {
 
 export function LocalBrowserStage({
   sessionId, agentLabel = 'Anton', onClose, floating = false, extraActions = null, dock = null,
-  taskKey = '', onSend, onOpenUrl, onPageUrl = null, onControl = null,
+  taskKey = '', onSend, onOpenUrl, onPageUrl = null, onControl = null, footer = null,
 }) {
   const { t } = useTranslation('chat');
   const browser = host.inAppBrowser;
@@ -161,9 +162,14 @@ export function LocalBrowserStage({
   const [squeezed, setSqueezed] = useState(false);
   const overlayOpen = useNativeOverlayOpen();
 
-  useEffect(() => {
+  // Another task's browser starts unknown until main reports it.
+  const [shownSession, setShownSession] = useState(sessionId);
+  if (shownSession !== sessionId) {
+    setShownSession(sessionId);
     setState(null);
     setExists(true);
+  }
+  useEffect(() => {
     return browser.onState((next) => {
       if (next.sessionId !== sessionId) return;
       setState(next);
@@ -178,12 +184,16 @@ export function LocalBrowserStage({
   // The page it shows, for whoever opened it (the off-task browser's
   // carry-over, which strips it before it reaches a prompt).
   const onPageUrlRef = useRef(onPageUrl);
-  onPageUrlRef.current = onPageUrl;
+  useInsertionEffect(() => {
+    onPageUrlRef.current = onPageUrl;
+  });
   const shownUrl = state?.url ?? '';
   useEffect(() => { onPageUrlRef.current?.(shownUrl); }, [shownUrl]);
   // Who holds the browser, reported once per change (state arrives on every page change too).
   const onControlRef = useRef(onControl);
-  onControlRef.current = onControl;
+  useInsertionEffect(() => {
+    onControlRef.current = onControl;
+  });
   const holder = state && state.open !== false ? state.control.holder : null;
   const controlReason = state?.control.reason ?? '';
   const controlWatching = state?.watching === true;
@@ -355,7 +365,7 @@ export function LocalBrowserStage({
   );
 
   return (
-    <BrowserFrame hint={hint} actions={actions} below={below} stageRef={stageRef} onClose={onClose} floating={floating} extraActions={extraActions} dock={dock}>
+    <BrowserFrame hint={hint} actions={actions} below={below} stageRef={stageRef} onClose={onClose} floating={floating} extraActions={extraActions} dock={dock} footer={footer}>
       {closed ? (
         <EmptyState
           size="sm"

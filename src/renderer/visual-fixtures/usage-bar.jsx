@@ -66,17 +66,17 @@ const CASES = [
     opts: { model: null },
   },
   {
-    label: 'Free Air allowance running low, balance healthy. Closing this hides the bar: with a wallet to fall through to there is no figure to step down to.',
+    label: 'Free allowance running low, balance healthy. Closing this hides the bar: with a wallet to fall through to there is no figure to step down to.',
     usage: usage({ freeTokens: { percentRemaining: 12, limit: 100, used: 88, remaining: 12, resetsAt: RESET } }),
     opts: AIR,
   },
   {
-    label: 'Free Air allowance running low, no wallet. Closing this steps down to the standing figure, which closes in turn.',
+    label: 'Free allowance running low, no wallet. Closing this steps down to the standing figure, which closes in turn.',
     usage: unpaid({ freeTokens: { percentRemaining: 12, limit: 100, used: 88, remaining: 12, resetsAt: RESET } }),
     opts: AIR,
   },
   {
-    label: 'Free Air allowance used up, paid balance carrying Air.',
+    label: 'Free allowance used up, paid balance carrying Air.',
     usage: usage({ freeTokens: { percentRemaining: 0, limit: 100, used: 100, remaining: 0, resetsAt: RESET } }),
     opts: AIR,
   },
@@ -126,7 +126,7 @@ function Case({ label, usage: view, opts, owner = true }) {
     // a page too tall to read at review size. Off the label, because several
     // cases render the same `kind`.
     <section id={slug(label)} style={{ marginBottom: 28 }}>
-      <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--text-faint)', margin: '0 0 6px' }}>
+      <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--ink-4)', margin: '0 0 6px' }}>
         {label}{warning ? '' : ' — nothing to show'}
       </p>
       <div style={{ width: 640, maxWidth: '100%' }}>

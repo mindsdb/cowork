@@ -1,12 +1,57 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { projectLabel, projectLabelByName } from '../lib/projectLabel';
 import Ico from './Icons';
+import { MobileChatHeaderTarget } from './MobileChatHeader';
 import { Badge } from './ui';
 import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import { ConfirmModal } from './ConfirmModal';
 import { useLogout, LOGOUT_CONFIRM_COPY } from '../hooks/useLogout';
-import { useTranslation } from '../../lib/i18n';
+import DesktopOfferModal from './DesktopOfferModal';
+import { desktopOfferAvailable } from '../lib/desktopOffer';
+import { UsageGaugeBar } from './usage/UsageGauge';
+import { sharedTranslator, useTranslation } from '../../lib/i18n';
+import { organizationLabel } from '../../../shared/minds-orgs';
+import { useMindsOrgs } from '../hooks/useMindsOrgs';
+import { rememberLastOrg } from '../lib/orgLanding';
+
+function MobileOrganizationPicker({ user }) {
+  const { t } = useTranslation('shell');
+  const { orgs, activeOrg, switching, switchOrg } = useMindsOrgs(user);
+  const [error, setError] = useState('');
+  if (orgs.length < 2) return null;
+
+  async function selectOrganization(event) {
+    const id = event.target.value;
+    setError('');
+    const result = await switchOrg(id);
+    if (result?.ok || result?.reloadRequired) {
+      rememberLastOrg(user.sub, id);
+    } else {
+      setError(result?.error || t('userMenu.switchOrgFailed'));
+    }
+  }
+
+  return (
+    <div className="px-4 py-2">
+      <label className="flex flex-col gap-1">
+        <span className="section-label">{t('userMenu.organization')}</span>
+        <select
+          className="w-full min-h-11 rounded-lg border border-line bg-surface px-2 text-ink"
+          value={activeOrg?.id ?? ''}
+          onChange={selectOrganization}
+          disabled={switching}
+        >
+          {!activeOrg && <option value="" disabled>{t('userMenu.organization')}</option>}
+          {orgs.map((org) => (
+            <option key={org.id} value={org.id}>{organizationLabel(org, sharedTranslator('app'))}</option>
+          ))}
+        </select>
+      </label>
+      {error && <span role="alert">{error}</span>}
+    </div>
+  );
+}
 
 // Mobile chrome for the cowork SPA. Active at viewport widths < 640px
 // (see useBreakpoint.isMobile). Replaces the desktop sidebar + main
@@ -21,11 +66,10 @@ export const RECENT_CHATS = 4;
 const SECTIONS = [
   { key: 'projects',  label: 'sidebar.nav.projects',  route: 'projects' },
   { key: 'scheduled', label: 'sidebar.nav.scheduled', route: 'scheduled' },
-  { key: 'artifacts', label: 'sidebar.nav.artifacts', route: 'artifacts' },
 ];
 
 function titleForRoute(t, route, { selectedProject, currentTask } = {}) {
-  if (route === 'home') return selectedProject?.name ? t('mobile.titles.newTaskIn', { project: projectLabel(selectedProject) }) : t('sidebar.newTask');
+  if (route === 'home') return selectedProject?.name ? projectLabel(selectedProject) : t('sidebar.newTask');
   if (route === 'task') return currentTask?.title || t('mobile.titles.conversation');
   if (route === 'projects') return projectLabel(selectedProject) || t('sidebar.nav.projects');
   if (route === 'scheduled' || route === 'schedule-detail') return t('mobile.titles.scheduled');
@@ -86,10 +130,22 @@ function ListRow({ primary, secondary, onClick, badge }) {
   );
 }
 
+/** Whether `el` takes typed text, so focusing it brings up the keyboard. */
+export function isTextEntry(el) {
+  if (!el || el === document.body) return false;
+  if (el.isContentEditable) return true;
+  if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
+  if (el.tagName !== 'INPUT') return false;
+  const type = (el.getAttribute('type') || 'text').toLowerCase();
+  const noKeyboard = ['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit'];
+  return !noKeyboard.includes(type) && !el.readOnly && !el.disabled;
+}
+
 export default function MobileShell({
   route,
   currentTask,
   selectedProject,
+  renderHomeProjectPicker,
   tasks,
   projects,
   scheduled,
@@ -106,35 +162,55 @@ export default function MobileShell({
   navLogo = null,        // Settings → Appearance → Sidebar logo override
   navLogoWide = false,   // the org's wordmark logo, not a square icon
   navTitleHidden = false, // the org chose logo only: no title, not even the product name
-  // Top-bar theme toggle, opposite the hamburger — the desktop
-  // floating-toggle-row has no room on mobile, and the coding-mode toggle
-  // that sits beside it there is dropped entirely rather than given a
-  // second spot here.
-  theme = 'dark',
-  showThemeToggle = true,
-  onToggleTheme,
   // The voice call icon beside the browser's ({label, onClick, live,
-  // disabled}, as VoiceLauncher's `call`); null hides it.
+  // disabled}, as the composer's voiceCall); null hides it.
   callShortcut = null,
+  // The account's wallet can pay for voice (usageWarnings.walletCanPay): the
+  // big round button starts a call instead of opening New task (ENG-4923).
+  callPays = false,
   // The browser icon beside it: opens the task's browser, or the blank one.
   onShowBrowser = null,
   // The signed-in account (useAccountUser): the drawer's footer shows it and
   // logs out. null when nobody is signed in to MindsHub.
   accountUser = null,
+  // Asks for a background refresh of `tasks`: opening the menu calls it, so
+  // its chats include work done elsewhere (ENG-5491).
+  onPeekTasks = null,
   children,
 }) {
   const { t } = useTranslation('shell');
+  const [chatHeader, setChatHeader] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   // The drawer's Chat row lists the newest chats; See all opens the rest in place.
   const [allChats, setAllChats] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const [codeOfferOpen, setCodeOfferOpen] = useState(false);
   const { loggingOut, waitNote, logout } = useLogout();
   const [openSection, setOpenSection] = useState(null);
   const [fabMenuOpen, setFabMenuOpen] = useState(false);
+  // Whether a text field in the page has focus, so the keyboard is up.
+  const [typing, setTyping] = useState(false);
 
   // Close the FAB menu whenever the route changes — landing in a new
   // view should never leave the popover floating from the prior one.
-  useEffect(() => { setFabMenuOpen(false); }, [route]);
+  const [fabRoute, setFabRoute] = useState(route);
+  if (fabRoute !== route) {
+    setFabRoute(route);
+    setFabMenuOpen(false);
+  }
+
+  // The round button tucks away while the person types (ENG-5288): the
+  // keyboard shrinks the screen and the button, pinned bottom-right, lands on
+  // the composer's Send. A call is still one tap away in the top bar.
+  useEffect(() => {
+    const sync = () => setTyping(isTextEntry(document.activeElement));
+    document.addEventListener('focusin', sync);
+    document.addEventListener('focusout', sync);
+    return () => {
+      document.removeEventListener('focusin', sync);
+      document.removeEventListener('focusout', sync);
+    };
+  }, []);
 
   // Close FAB menu on Escape (keyboard users + iPad with kb).
   useEffect(() => {
@@ -147,7 +223,13 @@ export default function MobileShell({
   const projectsList = useMemo(() => projects || [], [projects]);
   const tasksList = useMemo(() => tasks || [], [tasks]);
   const schedulesList = useMemo(() => scheduled || [], [scheduled]);
-  const artifactsList = useMemo(() => artifacts || [], [artifacts]);
+  const artifactCount = artifacts?.length ?? 0;
+
+  // Opening the menu refreshes the chats it lists, in the background: the
+  // ones loaded show at once and the fresh list swaps in (ENG-5491).
+  useEffect(() => {
+    if (drawerOpen) onPeekTasks?.();
+  }, [drawerOpen, onPeekTasks]);
 
   // Lock body scroll while the drawer is open so swipe-to-scroll
   // doesn't bleed through to the content underneath.
@@ -207,11 +289,6 @@ export default function MobileShell({
     onNavigate?.(key);
   }, [closeDrawer, onNavigate]);
 
-  const handleNewChat = useCallback(() => {
-    closeDrawer();
-    onNewTask?.();
-  }, [closeDrawer, onNewTask]);
-
   const title = titleForRoute(t, route, { selectedProject, currentTask });
 
   // FAB is the universal "create" affordance on mobile. Hidden on:
@@ -221,7 +298,12 @@ export default function MobileShell({
   //                   tasks, not by an explicit "+ artifact" action.
   // Tap opens a 2-row menu: New task / New project. "New task" honors
   // the current project context if any.
-  const showFab = !['task', 'settings', 'artifacts'].includes(route);
+  // Also hidden while typing (see `typing`).
+  const projectComposer = route === 'projects' && Boolean(selectedProject);
+  const showFab = !typing && !projectComposer && !['home', 'task', 'settings', 'artifacts'].includes(route);
+  // With credits for voice, the round button is the call's (ENG-4923): New
+  // task stays in the drawer, and the top bar drops its own call button.
+  const fabCall = showFab && callPays && callShortcut?.onClick && !callShortcut.disabled ? callShortcut : null;
   const fabProject = route === 'projects' && selectedProject ? selectedProject : null;
 
   return (
@@ -238,42 +320,44 @@ export default function MobileShell({
           <span />
           <span />
         </button>
+        {route === 'task' && <div className="mobile-chat-header" ref={setChatHeader} />}
         <div className="mshell__title" title={title}>{title}</div>
         {/* Top-bar "+" removed — the FAB is now the universal create
             entry, so two affordances would just duplicate each other. */}
         {onShowBrowser && (
-          <button type="button" className="mshell__theme-toggle mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
+          <button type="button" className="mshell__header-action mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
             {Ico.globe(16)}
           </button>
         )}
-        {callShortcut && (
+        {callShortcut && !fabCall && (
           <button
             type="button"
-            className={`mshell__theme-toggle mshell__call${callShortcut.live ? ' is-live' : ''}`}
+            className={`mshell__header-action mshell__call${callShortcut.live ? ' is-live' : ''}`}
             aria-label={callShortcut.label}
             aria-disabled={callShortcut.disabled || undefined}
             onClick={callShortcut.disabled ? undefined : callShortcut.onClick}
           >
-            {Ico.voice(16)}
+            {Ico.voice(20)}
           </button>
-        )}
-        {showThemeToggle ? (
-          <button
-            type="button"
-            className="mshell__theme-toggle"
-            aria-label={theme === 'dark' ? t('mobile.switchToLight') : t('mobile.switchToDark')}
-            onClick={onToggleTheme}
-          >
-            {theme === 'dark' ? Ico.sun(16) : Ico.moon(16)}
-          </button>
-        ) : (
-          <span className="mshell__top-spacer" aria-hidden="true" />
         )}
       </header>
 
-      <div className="mshell__body">{children}</div>
+      <MobileChatHeaderTarget.Provider value={chatHeader}>
+        <div className="mshell__body">{children}</div>
+      </MobileChatHeaderTarget.Provider>
 
-      {showFab && (
+      {fabCall && (
+        <button
+          type="button"
+          className={`mshell__fab mshell__fab--call${fabCall.live ? ' is-live' : ''}`}
+          aria-label={fabCall.label}
+          onClick={fabCall.onClick}
+        >
+          {Ico.voice(20)}
+        </button>
+      )}
+
+      {showFab && !fabCall && (
         <>
           {/* Tap-outside scrim. Sits below the menu, above page content. */}
           <div
@@ -339,7 +423,7 @@ export default function MobileShell({
         aria-hidden={!drawerOpen}
       >
         <div className="mshell__drawer-head">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <div className="flex items-center gap-2.5 min-w-0">
             {(navLogo || brandLogoUrl()) && (
               <img src={navLogo || brandLogoUrl()} alt="" aria-hidden="true" className={navLogoWide ? 'mshell__drawer-logo mshell__drawer-logo--wide' : 'mshell__drawer-logo'} />
             )}
@@ -356,6 +440,7 @@ export default function MobileShell({
         </div>
 
         <nav className="mshell__drawer-body">
+          {drawerOpen && renderHomeProjectPicker && <div className="px-3 py-2">{renderHomeProjectPicker(closeDrawer)}</div>}
           {/* Wrapped in mshell-accordion so the row divider is a full-width,
               square border-bottom (matching the section rows) — a border on
               the rounded row button itself curved oddly at the corners. */}
@@ -405,6 +490,22 @@ export default function MobileShell({
             )}
           </div>
 
+          {/* A phone's browser has no sidebar, so Code mode gets its row
+              here. It opens the offer of the desktop app over the drawer;
+              closing the offer leaves the drawer as it was. */}
+          {desktopOfferAvailable() && (
+            <div className="mshell-accordion">
+              <button
+                type="button"
+                className="mshell-accordion__head"
+                aria-haspopup="dialog"
+                onClick={() => setCodeOfferOpen(true)}
+              >
+                <span className="mshell-accordion__label">{t('workspaceMode.code')}</span>
+              </button>
+            </div>
+          )}
+
           {SECTIONS.map((section) => {
             const isOpen = openSection === section.key;
             let count = 0;
@@ -428,26 +529,23 @@ export default function MobileShell({
               });
             } else if (section.key === 'scheduled') {
               count = schedulesList.length;
-              content = schedulesList.length === 0 ? (
-                <div className="mshell-empty">{t('mobile.noScheduled')}</div>
-              ) : schedulesList.map((s) => (
-                <ListRow
-                  key={s.id}
-                  primary={s.title || s.name || t('mobile.schedule')}
-                  secondary={s.cron || s.schedule || ''}
-                  onClick={() => handleScheduleTap(s.id)}
-                />
-              ));
-            } else if (section.key === 'artifacts') {
-              count = artifactsList.length;
-              content = artifactsList.length === 0 ? (
-                <div className="mshell-empty">{t('mobile.noArtifacts')}</div>
-              ) : (
-                <ListRow
-                  primary={t('mobile.viewAllArtifacts')}
-                  secondary={t('mobile.total', { count: artifactsList.length })}
-                  onClick={() => handleNavigate('artifacts')}
-                />
+              content = (
+                <>
+                  <ListRow
+                    primary={t('projects:scheduleDetail.allScheduledTasks')}
+                    onClick={() => handleNavigate('scheduled')}
+                  />
+                  {schedulesList.length === 0 ? (
+                    <div className="mshell-empty">{t('mobile.noScheduled')}</div>
+                  ) : schedulesList.map((s) => (
+                    <ListRow
+                      key={s.id}
+                      primary={s.title || s.name || t('mobile.schedule')}
+                      secondary={s.cron || s.schedule || ''}
+                      onClick={() => handleScheduleTap(s.id)}
+                    />
+                  ))}
+                </>
               );
             } else if (section.key === 'tasks') {
               // Show only recently-touched tasks in the drawer so the
@@ -484,9 +582,24 @@ export default function MobileShell({
                 onToggle={() => handleSectionTap(section)}
               >
                 {content}
+                {section.key === 'projects' && onNewProject && (
+                  <ListRow primary={t('mobile.newProject')} onClick={() => { closeDrawer(); onNewProject(); }} />
+                )}
               </AccordionRow>
             );
           })}
+
+          <div className="mshell-accordion">
+            <button
+              type="button"
+              className="mshell-accordion__head"
+              onClick={() => handleNavigate('artifacts')}
+            >
+              <span className="mshell-accordion__label">{t('sidebar.nav.artifacts')}</span>
+              {artifactCount > 0 && <span className="mshell-accordion__count">{artifactCount}</span>}
+              <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
+            </button>
+          </div>
 
           {/* Connect + Settings are top-level nav too, so render them with
               the same accordion-row markup as the sections above — matching
@@ -518,8 +631,10 @@ export default function MobileShell({
               <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
             </button>
           </div>
+          {accountUser && <MobileOrganizationPicker key={accountUser.sub} user={accountUser} />}
         </nav>
 
+        {accountUser && <UsageGaugeBar onManage={() => handleNavigate('settings:usage')} />}
         {/* Footer: who is signed in, and Log out, confirmed like the
             desktop account menu's (useLogout). */}
         {accountUser && (
@@ -533,6 +648,11 @@ export default function MobileShell({
           </div>
         )}
       </aside>
+      <DesktopOfferModal
+        feature={codeOfferOpen ? 'code_mode' : null}
+        entry="mobile_drawer"
+        onClose={() => setCodeOfferOpen(false)}
+      />
       <ConfirmModal
         open={logoutOpen}
         title={LOGOUT_CONFIRM_COPY.title}

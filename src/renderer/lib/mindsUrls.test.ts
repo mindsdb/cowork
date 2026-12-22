@@ -291,3 +291,60 @@ describe('consoleUrlFor (ENG-3274)', () => {
     expect(consoleUrlFor(MINDS_ADD_FUNDS_URL, {})).toBe(MINDS_ADD_FUNDS_URL);
   });
 });
+
+describe('MINDS_BALANCE_USE_URL (ENG-4707)', () => {
+  it('opens billing at the balance-use row, keeping the highlight once the organization is named', async () => {
+    const { MINDS_BALANCE_USE_URL, MINDS_BILLING_URL, consoleUrlFor } = await importUrls();
+    expect(MINDS_BALANCE_USE_URL).toBe(`${MINDS_BILLING_URL}?highlight=balance-use`);
+    const url = new URL(consoleUrlFor(MINDS_BALANCE_USE_URL, { organizationId: 'org-1', subject: 'user-1' }));
+    expect(url.searchParams.get('highlight')).toBe('balance-use');
+    expect(url.searchParams.get('organization')).toBe('org-1');
+  });
+});
+
+describe('mindsUpgradeUrl (ENG-4186)', () => {
+  it('opens the plan confirm for the named plan and organization', async () => {
+    const { MINDS_BILLING_URL, MINDS_UPGRADE_URL, mindsUpgradeUrl } = await importUrls();
+    expect(MINDS_UPGRADE_URL.plus).toBe(`${MINDS_BILLING_URL}?upgrade=plus`);
+    const url = new URL(mindsUpgradeUrl('pro', { organizationId: 'org-1', subject: 'user-1' }));
+    expect(`${url.origin}${url.pathname}`).toBe(MINDS_BILLING_URL);
+    expect(url.searchParams.get('upgrade')).toBe('pro');
+    expect(url.searchParams.get('organization')).toBe('org-1');
+    expect(url.searchParams.get('subject')).toBe('user-1');
+  });
+
+  it('offers Plus for anything that is not Pro', async () => {
+    const { MINDS_UPGRADE_URL, mindsUpgradeUrl } = await importUrls();
+    expect(mindsUpgradeUrl('plus')).toBe(MINDS_UPGRADE_URL.plus);
+    expect(mindsUpgradeUrl(null)).toBe(MINDS_UPGRADE_URL.plus);
+  });
+
+  it('carries the placement as a cowork start surface, beside the plan and organization', async () => {
+    const { mindsUpgradeUrl } = await importUrls();
+    const url = new URL(mindsUpgradeUrl('pro', { organizationId: 'org-1', subject: 'user-1' }, 'window_card'));
+    expect(url.searchParams.get('start_surface')).toBe('cowork_window_card');
+    expect(url.searchParams.get('upgrade')).toBe('pro');
+    expect(url.searchParams.get('organization')).toBe('org-1');
+    expect(url.searchParams.get('subject')).toBe('user-1');
+  });
+
+  it('names no start surface when no placement is given', async () => {
+    const { mindsUpgradeUrl } = await importUrls();
+    for (const placement of [undefined, null, '']) {
+      const url = new URL(mindsUpgradeUrl('plus', { organizationId: 'org-1' }, placement));
+      expect(url.searchParams.has('start_surface')).toBe(false);
+      expect(url.searchParams.get('upgrade')).toBe('plus');
+    }
+  });
+
+  it('names no start surface for a placement outside UPGRADE_PLACEMENTS', async () => {
+    const { mindsUpgradeUrl } = await importUrls();
+    // 'plan-banner' fails START_SURFACE_PATTERN; 'plan_banner' matches it but is not listed.
+    for (const placement of ['plan-banner', 'plan_banner']) {
+      const url = new URL(mindsUpgradeUrl('pro', { organizationId: 'org-1' }, placement));
+      expect(url.searchParams.has('start_surface')).toBe(false);
+      expect(url.searchParams.get('upgrade')).toBe('pro');
+      expect(url.searchParams.get('organization')).toBe('org-1');
+    }
+  });
+});

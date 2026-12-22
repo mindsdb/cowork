@@ -3,18 +3,21 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { CodingSession } from './api';
 
-const { createSession, forkSession, analytics } = vi.hoisted(() => ({
+const { createSession, forkSession, setArchived, listSessions, analytics } = vi.hoisted(() => ({
   createSession: vi.fn(async (): Promise<{ id: string }> => ({ id: 'task-created' })),
   forkSession: vi.fn(async (): Promise<{ id: string }> => ({ id: 'task-forked' })),
+  setArchived: vi.fn(async () => ({})),
+  listSessions: vi.fn(async () => ({ items: [] })),
   analytics: { trackCodeTaskStarted: vi.fn(), trackCodeTaskStartFailed: vi.fn() },
 }));
 
 vi.mock('./api', () => ({
-  codingApi: { create: createSession, forkSession },
+  codingApi: { create: createSession, forkSession, setArchived, sessions: listSessions },
 }));
 vi.mock('../lib/analytics', () => analytics);
 
 import { useCodeTaskActions } from './useCodeTaskActions';
+import { useCodeWorkspace } from './useCodeWorkspace';
 
 
 function renderActions({
@@ -264,5 +267,108 @@ describe('useCodeTaskActions', () => {
     expect(analytics.trackCodeTaskStarted).not.toHaveBeenCalled();
     expect(analytics.trackCodeTaskStartFailed).toHaveBeenCalledWith('fork', null, refusal);
     expect(result.current.error).toBe('Workspace missing');
+  });
+
+  it('archives through the task list loader, then opens the next active task', async () => {
+    setArchived.mockClear();
+    listSessions.mockClear();
+    const task = { id: 'task-1', archived: false } as CodingSession;
+    const next = { id: 'task-2', archived: false } as CodingSession;
+    const loadSessions = vi.fn(async (): Promise<CodingSession[]> => [{ ...task, archived: true }, next]);
+    const onSessionsChange = vi.fn();
+    const onSelectionChange = vi.fn();
+    const { result } = renderActions({ session: task, sessions: [task, next], loadSessions, onSessionsChange, onSelectionChange });
+
+    await act(async () => { await result.current.toggleArchive(); });
+
+    expect(setArchived).toHaveBeenCalledWith('task-1', true);
+    /* The loader publishes the list, so a poll that started earlier cannot overwrite it. */
+    expect(loadSessions).toHaveBeenCalledExactlyOnceWith();
+    expect(listSessions).not.toHaveBeenCalled();
+    expect(onSessionsChange).not.toHaveBeenCalled();
+    expect(onSelectionChange).toHaveBeenCalledWith('task-2', false);
+  });
+
+  it('restores through the task list loader, then selects the restored task', async () => {
+    setArchived.mockClear();
+    listSessions.mockClear();
+    const task = { id: 'task-1', archived: true } as CodingSession;
+    const loadSessions = vi.fn(async (): Promise<CodingSession[]> => [{ ...task, archived: false }]);
+    const refresh = vi.fn(async () => {});
+    const onSessionsChange = vi.fn();
+    const onSelectionChange = vi.fn();
+    const { result } = renderActions({ session: task, sessions: [task], loadSessions, refresh, onSessionsChange, onSelectionChange });
+
+    await act(async () => { await result.current.toggleArchive(); });
+
+    expect(setArchived).toHaveBeenCalledWith('task-1', false);
+    expect(loadSessions).toHaveBeenCalledExactlyOnceWith();
+    expect(onSelectionChange).toHaveBeenCalledWith('task-1', false);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(listSessions).not.toHaveBeenCalled();
+    expect(onSessionsChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps a slow action on one task from disabling another task', async () => {
+    const settle: Array<() => void> = [];
+    const pending = () => new Promise<void>(resolve => { settle.push(resolve); });
+    const { result, rerender } = renderHook(({ selectedId }) => useCodeTaskActions({
+      selectedId, session: null, sessions: [], refresh: async () => {}, loadSessions: async () => [],
+      onSessionsChange: () => {}, onSelectionChange: () => {},
+    }), { initialProps: { selectedId: 'task-a' as string | null } });
+
+    act(() => { void result.current.run(pending); });
+    expect(result.current.busy).toBe(true);
+    rerender({ selectedId: 'task-b' });
+    expect(result.current.busy).toBe(false);
+    rerender({ selectedId: null });
+    expect(result.current.busy).toBe(false);
+
+    rerender({ selectedId: 'task-a' });
+    act(() => { void result.current.run(pending); });
+    await act(async () => { settle[0](); });
+    // The second action on task A is still in flight.
+    expect(result.current.busy).toBe(true);
+    await act(async () => { settle[1](); });
+    expect(result.current.busy).toBe(false);
+  });
+
+  it('keeps the new-task panel and the task selected behind it independent', async () => {
+    let finishAction = () => {};
+    let finishCreate: (task: { id: string }) => void = () => {};
+    createSession.mockImplementationOnce(() => new Promise(resolve => { finishCreate = resolve; }));
+    const { result } = renderHook(() => {
+      const workspace = useCodeWorkspace(() => {});
+      const actions = useCodeTaskActions({
+        selectedId: workspace.selectedId, newTask: workspace.newTask, session: null, sessions: [],
+        refresh: async () => {}, loadSessions: async () => [],
+        onSessionsChange: () => {}, onSelectionChange: workspace.changeSelection,
+      });
+      return { workspace, actions };
+    });
+
+    act(() => { result.current.workspace.selectSession('task-a'); });
+    act(() => { void result.current.actions.run(() => new Promise<void>(resolve => { finishAction = resolve; })); });
+    act(() => { result.current.workspace.openNewTask(); });
+    expect(result.current.workspace.selectedId).toBe('task-a');
+    expect(result.current.actions.busy).toBe(false);
+
+    act(() => {
+      void result.current.actions.create({
+        projectId: 'p', prompt: 'Read', engineId: 'codex', model: 'gpt', permissionMode: 'supervised',
+        attachments: [], sourceContexts: [], resourceIds: [],
+      });
+    });
+    expect(result.current.actions.busy).toBe(true);
+    await act(async () => { finishAction(); });
+    expect(result.current.actions.busy).toBe(true);
+    act(() => { result.current.workspace.selectSession('task-a'); });
+    expect(result.current.actions.busy).toBe(false);
+    act(() => { result.current.workspace.openNewTask(); });
+    expect(result.current.actions.busy).toBe(true);
+
+    await act(async () => { finishCreate({ id: 'task-created' }); });
+    expect(result.current.workspace.selectedId).toBe('task-created');
+    expect(result.current.actions.busy).toBe(false);
   });
 });

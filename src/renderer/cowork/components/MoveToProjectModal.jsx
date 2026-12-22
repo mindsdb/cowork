@@ -3,35 +3,78 @@
 // and files along ("move everything", default on). The actual move +
 // (optional) object relocation happens server-side; the parent's onConfirm
 // creates the project if it's new, then calls the move endpoint.
+//
+// `tasks` is one task from a row's menu, or several from a list's selection
+// (ENG-4937); the choices apply to each.
+//
+// In MindsHub mode each project says who can see it, with the tag its header
+// wears, and the default is marked (ENG-5823). Moving a task out of a
+// private project into a shared one says who will see it before it happens.
+// Projects read by the names people see, never the slug.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { projectLabel, projectMatches, projectNamed } from '../lib/projectLabel';
+import { projectLabel, projectLabelByName, projectMatches, projectNamed } from '../lib/projectLabel';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './ui/Modal';
 import { Button, Checkbox, Input } from './ui';
 import { useTranslation } from '../../lib/i18n';
+import { useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
+import { AUDIENCE_CHOICE, isProjectSharingOn, moveRevealsTo, readProjectAccess } from '../lib/orgSharing';
+import { DefaultProjectBadge, ProjectAccessTag } from './project/ProjectAccessTag';
 
-export default function MoveToProjectModal({ open, task, projects = [], onClose, onConfirm }) {
+/** What the move says about who will see the task, or null when nobody new
+    will: a task from a private project going to a shared one. */
+export function moveRevealLine(t, tasks, target, projects, { teams = [], orgName = null } = {}) {
+  if (!target) return null;
+  const sources = [...new Set(tasks.map((task) => task?.projectName || ''))]
+    .map((name) => projects.find((p) => p.name === name))
+    .filter(Boolean);
+  const reveal = sources.map((source) => moveRevealsTo(source, target, { teams, orgName })).find(Boolean);
+  if (!reveal) return null;
+  if (reveal.choice === AUDIENCE_CHOICE.ORG) {
+    return orgName ? t('moveToProjectModal.revealsOrg', { org: orgName }) : t('moveToProjectModal.revealsOrgGeneric');
+  }
+  return t('moveToProjectModal.revealsSpecific');
+}
+
+export default function MoveToProjectModal({ open, tasks = [], projects = [], onClose, onConfirm }) {
   const { t } = useTranslation('projects');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);   // existing project name
   const [moveEverything, setMoveEverything] = useState(true);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
+  // Who can see each project (ENG-5823), read only when the server says.
+  const hasAccess = projects.some((p) => readProjectAccess(p) !== null);
+  const sharingOn = isProjectSharingOn(useSharingCapabilities(open && hasAccess).capabilities, projects);
+  const orgName = useSharingOrgName(open && sharingOn);
+  const teams = useMindsHubTeams(open && sharingOn).teams || [];
 
+  const task = tasks.length === 1 ? tasks[0] : null;
+  const taskKey = tasks.map((x) => x?.id).join(',');
   // Reset each time the modal opens for a (possibly different) task.
-  useEffect(() => {
+  const openFor = open ? taskKey : null;
+  const [shownFor, setShownFor] = useState(openFor);
+  if (shownFor !== openFor) {
+    setShownFor(openFor);
     if (open) {
       setQuery('');
       setSelected(null);
       setMoveEverything(true);
       setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (open) {
       // focus the search after the modal paints
       const timer = setTimeout(() => inputRef.current?.focus(), 30);
       return () => clearTimeout(timer);
     }
-  }, [open, task?.id]);
+  }, [open, taskKey]);
 
-  const currentName = task?.projectName || '';
+  // The project every task is already in, if they share one: moving there
+  // would do nothing, so it isn't offered.
+  const names = [...new Set(tasks.map((x) => x?.projectName || ''))];
+  const currentName = names.length === 1 ? names[0] : '';
   const q = query.trim();
 
   const candidates = useMemo(() => {
@@ -48,8 +91,13 @@ export default function MoveToProjectModal({ open, task, projects = [], onClose,
 
   const destName = selected || (canCreateNew ? q : null);
   const canConfirm = !!destName && !busy;
+  const target = selected ? projects.find((p) => p.name === selected) || null : null;
+  // The name people see on the button, never the slug ("Move to My workspace").
+  const destLabel = target ? projectLabel(target) : destName;
+  const currentLabel = currentName ? projectLabelByName(projects, currentName) : '';
+  const reveal = sharingOn ? moveRevealLine(t, tasks, target, projects, { teams, orgName }) : null;
 
-  const ROW_CLASS = 'flex items-center gap-2 w-full text-left py-[9px] px-[11px] rounded-[9px] cursor-pointer text-[13px]';
+  const ROW_CLASS = 'flex items-center gap-2 w-full text-left py-2 px-3 rounded-[9px] cursor-pointer text-13';
 
   const submit = async () => {
     if (!canConfirm) return;
@@ -74,7 +122,9 @@ export default function MoveToProjectModal({ open, task, projects = [], onClose,
       <ModalHeader
         id="move-modal-title"
         title={t('moveToProjectModal.title')}
-        subtitle={task?.title ? t('moveToProjectModal.subtitleNamed', { title: task.title }) : t('moveToProjectModal.subtitle')}
+        subtitle={tasks.length > 1
+          ? t('moveToProjectModal.subtitleMany', { count: tasks.length })
+          : task?.title ? t('moveToProjectModal.subtitleNamed', { title: task.title }) : t('moveToProjectModal.subtitle')}
         onClose={onClose}
       />
       <ModalBody>
@@ -92,7 +142,7 @@ export default function MoveToProjectModal({ open, task, projects = [], onClose,
           }}
         />
 
-        <div className="max-h-[220px] overflow-y-auto flex flex-col gap-[2px]">
+        <div className="max-h-[220px] overflow-y-auto flex flex-col gap-0.5">
           {candidates.map((p) => (
             <button
               key={p.name}
@@ -102,6 +152,8 @@ export default function MoveToProjectModal({ open, task, projects = [], onClose,
               onClick={() => { setSelected(p.name); }}
             >
               <span className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{projectLabel(p)}</span>
+              {sharingOn && <ProjectAccessTag project={p} orgName={orgName} teams={teams} testId="move-project-access-tag" />}
+              <DefaultProjectBadge project={p} />
               {selected === p.name && <span aria-hidden>✓</span>}
             </button>
           ))}
@@ -121,13 +173,21 @@ export default function MoveToProjectModal({ open, task, projects = [], onClose,
           )}
 
           {!candidates.length && !canCreateNew && (
-            <div className="py-[10px] px-1 text-sm opacity-60">
-              {currentName ? t('moveToProjectModal.alreadyIn', { name: currentName }) : t('moveToProjectModal.noOtherProjects')}
+            <div className="py-2.5 px-1 text-sm opacity-60">
+              {currentName
+                ? (tasks.length > 1 ? t('moveToProjectModal.alreadyInMany', { name: currentLabel }) : t('moveToProjectModal.alreadyIn', { name: currentLabel }))
+                : t('moveToProjectModal.noOtherProjects')}
             </div>
           )}
         </div>
 
-        <label className="flex items-center gap-2 mt-[14px] text-[13px] cursor-pointer">
+        {reveal && (
+          <p className="mt-2.5 mb-0 text-sm text-warning" role="status" data-testid="move-reveal">
+            {reveal}
+          </p>
+        )}
+
+        <label className="flex items-center gap-2 mt-3.5 text-13 cursor-pointer">
           <Checkbox
             checked={moveEverything}
             onCheckedChange={setMoveEverything}
@@ -138,7 +198,7 @@ export default function MoveToProjectModal({ open, task, projects = [], onClose,
       </ModalBody>
       <ModalFooter cancel={<Button variant="subtle" onClick={onClose} disabled={busy}>{t('moveToProjectModal.cancel')}</Button>}>
         <Button variant="primary" onClick={submit} disabled={!canConfirm}>
-          {busy ? t('moveToProjectModal.moving') : destName ? t('moveToProjectModal.moveTo', { name: destName }) : t('moveToProjectModal.move')}
+          {busy ? t('moveToProjectModal.moving') : destName ? t('moveToProjectModal.moveTo', { name: destLabel }) : t('moveToProjectModal.move')}
         </Button>
       </ModalFooter>
     </Modal>

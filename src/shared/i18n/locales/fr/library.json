@@ -23,18 +23,16 @@
   },
   "attribution": {
     "createdBy": "Créé par {name}",
-    "lastModifiedBy": "Dernière modification par {name}"
+    "lastModifiedBy": "Dernière modification par {name}",
+    "createdByYou": "Créé par vous",
+    "lastModifiedByYou": "Dernière modification par vous"
   },
   "share": {
     "shared": "Partagée",
     "share": "Partager",
-    "whoCanUseSkill": "Qui peut utiliser cette compétence",
     "changeFailed": "Impossible de modifier qui peut utiliser cette compétence.",
     "shareNamed": "Partager {name}",
-    "dismiss": "Fermer",
-    "audienceLocked": "Seul son propriétaire ou un administrateur peut modifier qui peut l’utiliser.",
-    "updating": "Mise à jour…",
-    "update": "Mettre à jour"
+    "dismiss": "Fermer"
   },
   "recipients": {
     "directoryFailed": {
@@ -62,9 +60,8 @@
     },
     "team": "Équipe",
     "teams": "Équipes",
-    "invite": "Inviter {email}",
     "add": "Ajouter {email}",
-    "outside": " (hors de {org})",
+    "outsideAccess": "Obtient l’accès seulement, sans rejoindre {org}",
     "peopleIn": "Membres de {org}",
     "noOneElse": "Personne d’autre n’a encore rejoint {org}. ",
     "invitePeople": "Inviter des personnes ↗",
@@ -107,12 +104,14 @@
     "verifyFailed": "Impossible de vérifier l’autorisation de remplacer cette compétence partagée. Réessayez.",
     "sharingKept": "La compétence existante a été remplacée. Les personnes qui peuvent l’utiliser n’ont pas changé : modifiez-les sur la page de la compétence.",
     "saveFailed": "Impossible d’enregistrer la compétence.",
-    "saved": "Enregistrée",
-    "draft": "Brouillon · non enregistré",
-    "download": "Télécharger la compétence",
+    "saved": "Compétence · enregistrée",
+    "draft": "Brouillon de compétence · non enregistré",
+    "download": "Télécharger",
     "saving": "Enregistrement…",
     "readOnly": "Lecture seule",
-    "save": "Enregistrer la compétence"
+    "save": "Enregistrer la compétence",
+    "downloadFile": "Télécharger {filename}",
+    "preview": "Aperçu de la compétence : {name}"
   },
   "skillDetail": {
     "you": "Vous",
@@ -348,8 +347,16 @@
       "busy": "Réinitialisation…"
     },
     "empty": "Aucune entrée de mémoire.",
-    "selectHint": "Sélectionnez une entrée de mémoire pour l’examiner.",
-    "active": "· active"
+    "selectHint": "Choisissez un élément à gauche pour le lire.",
+    "active": "· active",
+    "emptyHelp": {
+      "title": "Rien de mémorisé pour l’instant",
+      "body": "Pendant que vous travaillez, {product} prend des notes qui l’aident à mieux faire la prochaine fois :",
+      "profile": "Profil : qui vous êtes et comment vous aimez travailler.",
+      "rules": "Règles : ce qu’il faut toujours faire, ou ne jamais faire.",
+      "lessons": "Leçons : ce qui a marché, et ce qui n’a pas marché.",
+      "howTo": "Vous n’avez rien à configurer. Pour lui apprendre quelque chose maintenant, dites-le dans n’importe quelle tâche, par exemple : « Souviens-toi que nos semaines commencent le lundi. » Cela apparaîtra ici."
+    }
   },
   "publish": {
     "title": "Partager",
@@ -378,7 +385,8 @@
     "custom": "Personnalisé",
     "legacy": "Enregistrée par une ancienne version. Déconnectez-la, puis reconnectez-la.",
     "activateLabel": "{action, select, view {Afficher} reconnect {Reconnecter} other {Gérer}} {title} : {subtitle}{hint}",
-    "removing": "Suppression…"
+    "removing": "Suppression…",
+    "settingsLabel": "Paramètres de {title} : {subtitle}"
   },
   "datasource": {
     "failed": "Cela n’a pas fonctionné.",
@@ -418,7 +426,12 @@
     "working": "En cours…",
     "tryAgain": "Réessayer",
     "removeTitle": "Retirer {name} ?",
-    "removeMessage": "Les identifiants enregistrés seront supprimés et les conversations qui utilisent cette connexion n’y auront plus accès. Vous pourrez l’ajouter de nouveau plus tard."
+    "removeMessage": "Les identifiants enregistrés seront supprimés et les conversations qui utilisent cette connexion n’y auront plus accès. Vous pourrez l’ajouter de nouveau plus tard.",
+    "description": "Description",
+    "type": "Type",
+    "status": "Statut",
+    "access": "Qui peut l'utiliser",
+    "sharedReadOnly": "Partagée avec vous. Vous pouvez l'utiliser dans les chats et les tâches, mais vous ne pouvez ni voir ses informations de connexion ni la modifier."
   },
   "connectorPicker": {
     "category": {
@@ -488,7 +501,8 @@
     "cloudAvailable": "Disponibles ici (MindsHub Cloud)",
     "available": "Connecteurs disponibles",
     "featured": "À la une",
-    "desktopOnly": "Connecteurs disponibles dans l’application de bureau Cowork"
+    "desktopOnly": "Connecteurs disponibles dans l’application de bureau Cowork",
+    "bot": "Bot"
   },
   "sharepoint": {
     "folderListFailed": "Impossible de lister le contenu de ce dossier.",
@@ -535,6 +549,18 @@
       "skipped": "{count, plural, one {# élément ignoré} other {# éléments ignorés}} :",
       "done": "Terminé"
     }
+  },
+  "teamsBot": {
+    "title": "Microsoft Teams (Bot)",
+    "about": "Interrogez {name} depuis les conversations et canaux Teams. C'est un bot, pas un connecteur de données : {name} ne peut pas lire vos messages Teams.",
+    "notConnected": "Connectez-vous, puis envoyez un message à {name} dans Teams. Votre compte Teams est associé à celui-ci par votre nom de connexion Microsoft, qui doit être votre e-mail {name}.",
+    "waiting": "Connecté ici. Envoyez un message à {name} dans Teams pour terminer : cela associe votre compte Teams à celui-ci.",
+    "connected": "Connecté. Interrogez {name} dans Teams.",
+    "connectedAs": "Connecté en tant que {teamsName}.",
+    "connect": "Connecter",
+    "disconnect": "Déconnecter",
+    "close": "Fermer",
+    "unavailable": "La connexion Teams est indisponible. Réessayez dans un instant."
   },
   "dataVault": {
     "howTo": "Mode d’emploi",
@@ -701,6 +727,7 @@
       "needsClientId": "Ce serveur a besoin d'un ID client. Ajoutez-le dans Avancé.",
       "timeout": "Le serveur a mis trop de temps à répondre. Réessayez.",
       "loginFailed": "La connexion n'a pas abouti : {reason}",
+      "stoppedWaiting": "L'attente de la connexion a été arrêtée. Si vous l'avez déjà terminée, le serveur apparaît dans vos connexions.",
       "unavailable": "Les serveurs MCP par URL ne sont pas disponibles pour le moment. Redémarrez l'application et réessayez.",
       "keychain": "Le trousseau du système n'est pas disponible, donc la connexion ne peut pas être enregistrée en sécurité.",
       "serverChanged": "L'application a changé de compte ou redémarré pendant la connexion. Réessayez.",
@@ -710,7 +737,20 @@
       "unreachable": "Le serveur est injoignable. Réessayez plus tard.",
       "notHandedOver": "L'application n'a pas encore transmis ses réglages à ce serveur. Redémarrez l'application et réessayez.",
       "missing": "Cette connexion n'existe plus.",
-      "unreadable": "L'enregistrement de cette connexion est illisible pour le moment. Réessayez plus tard."
+      "unreadable": "L'enregistrement de cette connexion est illisible pour le moment. Réessayez plus tard.",
+      "notMcp": "Cette adresse n'a pas répondu comme un serveur MCP. Vérifiez qu'il s'agit bien de l'adresse MCP du serveur.",
+      "port": "Le cloud d'Anton se connecte uniquement sur le port https standard. Retirez le port de l'URL.",
+      "listingTooLarge": "La liste d'outils de ce serveur est trop volumineuse pour être lue.",
+      "unreadableResponse": "Le serveur a envoyé une réponse qu'Anton n'a pas pu lire. Réessayez.",
+      "insecureLoginUrl": "La page de connexion du serveur n'est pas une adresse https, elle n'a donc pas été ouverte.",
+      "popupBlocked": "Votre navigateur a bloqué la fenêtre de connexion, ou elle a été fermée. Autorisez les fenêtres pop-up pour ce site et réessayez.",
+      "staleRevision": "La liste des outils a changé. Elle a été rechargée ; réessayez l'interrupteur.",
+      "refused": "Cette connexion a été finalisée dans le compte de quelqu'un d'autre, elle n'a donc pas été utilisée. Ajoutez à nouveau le serveur.",
+      "loginNotYours": "Ce lien de connexion a été lancé par quelqu'un d'autre, il n'a donc pas été utilisé. Ne finalisez que les connexions que vous avez lancées vous-même.",
+      "wrongOrganization": "Cette connexion a été lancée dans une autre organisation. Revenez à l'organisation dans laquelle vous avez ajouté le serveur, puis ajoutez-le à nouveau.",
+      "expired": "Cette connexion a expiré ou a déjà été utilisée. Ajoutez à nouveau le serveur.",
+      "moved": "Le serveur a répondu depuis une autre adresse. Vérifiez l'URL, y compris si elle doit se terminer par une barre oblique.",
+      "tooManyTools": "Vous pouvez activer au plus {limit} outils sur l'ensemble de vos serveurs MCP. Désactivez-en d'abord quelques-uns."
     },
     "detail": {
       "server": "Serveur",
@@ -722,7 +762,48 @@
       "reconnected": "Reconnecté. Vos choix d'outils sont conservés.",
       "disconnect": "Déconnecter",
       "disconnectTitle": "Déconnecter {name} ?",
-      "disconnectMessage": "Anton n'utilise plus ce serveur, sa connexion est révoquée quand le serveur le permet, et ses réglages sont supprimés de cet ordinateur."
+      "disconnectMessage": "Anton n'utilise plus ce serveur, sa connexion est révoquée quand le serveur le permet, et ses réglages sont supprimés de cet ordinateur.",
+      "disconnectMessageWeb": "Anton n'utilise plus ce serveur, sa connexion est révoquée quand le serveur le permet, et ses réglages sont supprimés.",
+      "stale": "La liste d'outils n'a pas pu être actualisée. Voici les derniers outils listés, et leurs interrupteurs fonctionnent toujours.",
+      "reasonReadOnlyRemoved": "Désactivé : le serveur ne marque plus cet outil comme en lecture seule.",
+      "reasonSizeCeiling": "Désactivé : les outils que vous avez activés ont atteint leur limite de taille.",
+      "reasonDefinitionChanged": "Désactivé : le serveur a modifié la description ou les entrées de cet outil. Vérifiez-le et réactivez-le.",
+      "reasonCountCeiling": "Désactivé : vous pouvez activer au plus {limit} outils sur l'ensemble de vos serveurs MCP.",
+      "reasonUnusable": "Anton ne peut pas utiliser cet outil."
+    },
+    "finish": {
+      "title": "Connexion au serveur MCP",
+      "working": "Finalisation de la connexion…",
+      "done": "Connecté. Vous pouvez fermer cette fenêtre.",
+      "close": "Fermer la fenêtre"
     }
+  },
+  "connectorSignIn": {
+    "finish": {
+      "title": "Connexion du connecteur",
+      "working": "Finalisation de la connexion…",
+      "done": "Connecté. Vous pouvez fermer cette fenêtre.",
+      "notYours": "Ce lien de connexion a été lancé par quelqu'un d'autre, rien n'a donc été connecté. N'utilisez que les liens de connexion que vous avez lancés vous-même dans Cowork.",
+      "expired": "Ce lien de connexion a expiré ou a déjà été utilisé. Reconnectez-vous depuis Cowork.",
+      "wrongOrganization": "Cette connexion a été lancée dans une autre organisation. Passez-y dans Cowork et reconnectez-vous.",
+      "failed": "Impossible de finaliser la connexion. Reconnectez-vous depuis Cowork.",
+      "close": "Fermer la fenêtre"
+    }
+  },
+  "datasourceShare": {
+    "share": "Partager",
+    "title": "Partager {name}",
+    "whoCanUse": "Qui peut utiliser {name}",
+    "reviewTitle": "Vérifiez ce qu'ils verront",
+    "nameLabel": "Nom",
+    "descriptionLabel": "Description",
+    "descriptionPlaceholder": "Ce qu'elle contient et à quoi elle sert",
+    "whatTheySee": "Ils verront le nom, la description et le type de base de données. Ils ne verront ni l'hôte, ni le nom d'utilisateur, ni le mot de passe.",
+    "back": "Retour",
+    "cancel": "Annuler",
+    "next": "Suivant",
+    "save": "Enregistrer",
+    "stopOnly": "Vous ne pouvez plus partager de connexions, mais vous pouvez arrêter de partager celle-ci. Vous seul pourrez l'utiliser.",
+    "stopSharing": "Arrêter le partage"
   }
 }

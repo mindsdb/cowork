@@ -7,7 +7,8 @@ import { host } from '../../../platform/host';
 import { useAccountUser } from '../../hooks/useAccountUser';
 import { useLogout, LOGOUT_CONFIRM_COPY } from '../../hooks/useLogout';
 import { useMindsOrgs } from '../../hooks/useMindsOrgs';
-import { organizationLabel, orgDisplayName } from '../../../../shared/minds-orgs';
+import { useOrgBrandingName } from '../../hooks/useOrgBrandingName';
+import { activeOrganizationLabel } from '../../lib/orgSharing';
 import { accountInitials } from '../../lib/accountUser';
 import { MINDS_CONSOLE_HOME_URL, consoleUrlFor } from '../../../lib/mindsUrls';
 import { Section, SettingsSectionPanel } from './settingsLayout';
@@ -64,14 +65,14 @@ function DeleteAccountRow({ card }) {
   };
 
   return (
-    <div className={`${card} pt-0 px-[18px] pb-2`}>
+    <div className={`${card} pt-0 px-5 pb-2`}>
       <Section
         title={t('account.delete.title')}
         subtitle={t('account.delete.subtitle')}
         notice={error && <Alert variant="danger">{t('account.delete.error')}</Alert>}
       >
         {request ? (
-          <div className="text-[13px] text-ink-2" role="status">
+          <div className="text-13 text-ink-2" role="status">
             {t('account.delete.requested', {
               requestedOn: formatDay(request.requestedAt),
               deleteBy: formatDay(request.deleteBy),
@@ -127,13 +128,11 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
   // (Tailwind can't reliably "override" a same-property utility later in the
   // class string, so each card states its own colors exactly once).
   const CARD_BASE =
-    'border border-solid rounded-card backdrop-blur-[var(--surface-glass-blur)] mb-[14px] overflow-hidden';
+    'border border-solid rounded-card backdrop-blur-[var(--surface-glass-blur)] mb-3.5 overflow-hidden';
   const CARD = `${CARD_BASE} border-line bg-surface-glass`;
 
-  // Through `organizationLabel` so this row and the account menu cannot
-  // disagree, and so a personal organization does not flash `Personal` and then
-  // swap to auth's long generated label once the listing lands (ENG-2109).
-  const orgName = organizationLabel(activeOrg, sharedTranslator('app')) || orgDisplayName(accountUser?.org, sharedTranslator('app'));
+  const brandingOrgName = useOrgBrandingName();
+  const orgName = activeOrganizationLabel(activeOrg, accountUser, brandingOrgName, sharedTranslator('app'));
 
   // Names the organization and account, as the account menu's console links do
   // (ENG-3274), so the console opens on the organization shown here rather
@@ -147,7 +146,7 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
   // User info card — shown on both Electron and web if we have a token
   const userCard = accountUser && (
     <div className={CARD}>
-      <div className="flex items-center gap-[14px] py-4 px-[18px]">
+      <div className="flex items-center gap-3.5 py-4 px-5">
         {/* Avatar circle with initials */}
         <div
           className="w-[44px] h-[44px] rounded-full shrink-0 bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_35%,transparent)] inline-flex items-center justify-center text-[16px] font-bold text-accent select-none"
@@ -161,7 +160,7 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
             </div>
           )}
           {accountUser.email && (
-            <div className={`text-[13px] text-ink-3 overflow-hidden text-ellipsis whitespace-nowrap ${accountUser.name ? 'mt-0.5' : 'mt-0'}`}>
+            <div className={`text-13 text-ink-3 overflow-hidden text-ellipsis whitespace-nowrap ${accountUser.name ? 'mt-0.5' : 'mt-0'}`}>
               {accountUser.email}
             </div>
           )}
@@ -173,22 +172,22 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
           href={consoleHomeUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="shrink-0 text-[12px] font-medium text-accent no-underline py-[5px] px-2.5 rounded-md border border-solid border-[color-mix(in_srgb,var(--accent)_40%,transparent)] bg-[color-mix(in_srgb,var(--accent)_8%,transparent)]"
+          className="shrink-0 text-sm font-medium text-accent no-underline py-1 px-2.5 rounded-md border border-solid border-[color-mix(in_srgb,var(--accent)_40%,transparent)] bg-[color-mix(in_srgb,var(--accent)_8%,transparent)]"
         >MindsHub ↗</a>
       </div>
       {/* Extra rows for username / org if present */}
       {(accountUser.username || orgName) && (
-        <div className="border-t border-x-0 border-b-0 border-solid border-line py-2.5 px-[18px] flex gap-5">
+        <div className="border-t border-x-0 border-b-0 border-solid border-line py-2.5 px-5 flex gap-5">
           {accountUser.username && (
             <div>
               <div className="section-label mb-0.5">{t('account.username')}</div>
-              <div className="text-[13px] text-ink-2">{accountUser.username}</div>
+              <div className="text-13 text-ink-2">{accountUser.username}</div>
             </div>
           )}
           {orgName && (
             <div>
               <div className="section-label mb-0.5">{t('account.organization')}</div>
-              <div className="text-[13px] text-ink-2">{orgName}</div>
+              <div className="text-13 text-ink-2">{orgName}</div>
             </div>
           )}
         </div>
@@ -203,7 +202,7 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
         <div className="text-[18px] font-bold text-ink leading-[1.25] mb-1.5">
           {t('account.signIn.title')}
         </div>
-        <div className="text-[13.5px] text-ink-3 leading-[1.6] max-w-[440px]">
+        <div className="text-base text-ink-3 leading-relaxed max-w-[440px]">
           {t('account.signIn.subtitle')}
         </div>
       </div>
@@ -219,13 +218,13 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
           <div key={label} className="flex gap-2.5 items-start">
             <span className="text-[16px] leading-none text-accent mt-0.5 shrink-0 inline-flex items-center">{icon}</span>
             <div>
-              <div className="text-[13px] font-[650] text-ink mb-0.5 flex items-center gap-1.5">
+              <div className="text-13 font-[650] text-ink mb-0.5 flex items-center gap-1.5">
                 {label}
                 {soon && (
-                  <span className="text-[9.5px] font-semibold tracking-[0.05em] uppercase py-px px-[5px] rounded-[99px] bg-surface-2 border border-solid border-line text-ink-3">{t('account.signIn.comingSoon')}</span>
+                  <span className="text-[9.5px] font-semibold tracking-[0.05em] uppercase py-px px-1 rounded-[99px] bg-surface-2 border border-solid border-line text-ink-3">{t('account.signIn.comingSoon')}</span>
                 )}
               </div>
-              <div className="text-[12px] text-ink-3 leading-[1.5]">{desc}</div>
+              <div className="text-sm text-ink-3 leading-normal">{desc}</div>
             </div>
           </div>
         ))}
@@ -272,7 +271,7 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
       <>
         <SettingsSectionPanel>
           {userCard || (
-            <div className="py-8 px-0 flex flex-col items-center justify-center gap-2.5 text-center text-ink-3 text-[13px]">
+            <div className="py-8 px-0 flex flex-col items-center justify-center gap-2.5 text-center text-ink-3 text-13">
               <div className="font-semibold text-ink text-base">{t('account.web.title')}</div>
               <div className="max-w-[320px]">{t('account.web.body')}</div>
             </div>
@@ -289,7 +288,7 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
       <SettingsSectionPanel>
         {signInCard}
         {userCard}
-        {accountUser && <div className={`${CARD} pt-0 px-[18px] pb-2`}>
+        {accountUser && <div className={`${CARD} pt-0 px-5 pb-2`}>
           <Section title={t('account.signOut')} subtitle={LOGOUT_CONFIRM_COPY.paneSubtitle}>
             <div className="flex justify-end">
               <Tooltip content={LOGOUT_CONFIRM_COPY.tooltip}>

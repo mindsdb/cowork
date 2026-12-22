@@ -56,6 +56,7 @@ vi.mock('../../../lib/orgMode', () => ({
   useOrgMode: () => deployment.orgMode,
 }));
 vi.mock('../../lib/analytics', () => ({
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   resetDeviceIdentity: vi.fn(),
 }));
 vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));
@@ -72,7 +73,7 @@ vi.mock('../../code/api', () => ({
       status: 'online',
       active_run_count: 0,
       last_seen_at: new Date().toISOString(),
-      capabilities: { platform: 'darwin', architecture: 'arm64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['bash'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: 4 },
+      capabilities: { platform: 'darwin', architecture: 'arm64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['bash'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: null },
     }] })),
     computerRegistrationToken: vi.fn(async () => ({ registration_token: 'test-token', expires_in_seconds: 600 })),
     renameComputer: vi.fn(),

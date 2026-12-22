@@ -1,5 +1,7 @@
 import i18n, { currentLocale } from '../../lib/i18n';
 import type { CodingEvent } from './api';
+import type { StepIconName } from '../components/steps/stepIcons';
+import type { StepStatus } from '../components/steps/stepStatus';
 
 
 // Codex runs every command through a login shell. The wrapper is the same on
@@ -9,9 +11,9 @@ const SHELL_WRAPPER = /^\/bin\/(?:ba|z)?sh\s+-l?c\s+(['"])([\s\S]*)\1$/;
 // Codex echoes the user's own message back as an item. It is not work.
 const IGNORED_ITEM_TYPES = new Set(['userMessage']);
 
-type ActionKind = 'edit' | 'command' | 'read' | 'search' | 'list' | 'tool' | 'plan' | 'compact' | 'retry';
+type ActionKind = 'edit' | 'command' | 'read' | 'search' | 'web' | 'list' | 'tool' | 'plan' | 'compact' | 'retry' | 'error';
 
-const ACTION_ORDER: ActionKind[] = ['edit', 'command', 'read', 'search', 'list', 'tool', 'plan', 'compact', 'retry'];
+const ACTION_ORDER: ActionKind[] = ['edit', 'command', 'read', 'search', 'web', 'list', 'tool', 'plan', 'compact', 'retry', 'error'];
 
 function t(key: string, values?: Record<string, unknown>): string {
   return i18n.t(key, { ns: 'code', ...values });
@@ -22,11 +24,13 @@ const ACTION_PHRASE: Record<ActionKind, (count: number) => string> = {
   command: (count) => t('activity.phrase.command', { count }),
   read: (count) => t('activity.phrase.read', { count }),
   search: (count) => t('activity.phrase.search', { count }),
+  web: (count) => t('activity.phrase.web', { count }),
   list: (count) => t('activity.phrase.list', { count }),
   tool: (count) => t('activity.phrase.tool', { count }),
   plan: () => t('activity.phrase.plan'),
   compact: () => t('activity.phrase.compact'),
   retry: (count) => t('activity.phrase.retry', { count }),
+  error: (count) => t('activity.phrase.error', { count }),
 };
 
 interface CommandAction {
@@ -56,6 +60,18 @@ function commandActions(event: CodingEvent): CommandAction[] {
 }
 
 
+// Codex reports each reconnect attempt as an `error` notification with
+// `willRetry` set and a message such as "Reconnecting... 1/5". The server
+// forwards only the message, so the message is what tells a retry apart.
+// Every other error, from Codex or from the server, ended some work.
+const RETRY_NOTICE = /\breconnecting(?:\.{3}|…)/i;
+
+
+export function isRetryNotice(event: CodingEvent): boolean {
+  return event.type === 'error' && RETRY_NOTICE.test(event.text.trim());
+}
+
+
 export function isIgnoredActivity(event: CodingEvent): boolean {
   return event.type === 'tool' && IGNORED_ITEM_TYPES.has(text(event.data.type));
 }
@@ -65,6 +81,52 @@ export function isIgnoredActivity(event: CodingEvent): boolean {
 // files afterwards, so group headlines name it rather than count it as a tool.
 export function isCompaction(event: CodingEvent): boolean {
   return event.type === 'tool' && text(event.data.type) === 'contextCompaction';
+}
+
+
+// Codex's own web search. The item carries the query, and an action that
+// says whether it searched, opened a page, or looked inside one.
+export function isWebSearch(event: CodingEvent): boolean {
+  return event.type === 'tool' && text(event.data.type) === 'webSearch';
+}
+
+
+interface WebSearchAction {
+  type: string;
+  query: string;
+  url: string;
+  pattern: string;
+}
+
+
+function webSearchAction(event: CodingEvent): WebSearchAction {
+  const raw = event.data.action && typeof event.data.action === 'object' ? event.data.action as Record<string, unknown> : {};
+  const queries = Array.isArray(raw.queries) ? raw.queries.filter((query): query is string => typeof query === 'string' && !!query.trim()) : [];
+  return {
+    type: text(raw.type),
+    query: (text(event.data.query) || text(raw.query) || queries.join(', ')).trim(),
+    url: text(raw.url).trim(),
+    pattern: text(raw.pattern).trim(),
+  };
+}
+
+
+// "https://www.example.com/docs/" reads as "example.com/docs".
+function pageName(url: string): string {
+  return url.replace(/^[a-z][a-z\d+.-]*:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '');
+}
+
+
+function webSearchLabel(event: CodingEvent): StepLabel {
+  const action = webSearchAction(event);
+  const page = pageName(action.url);
+  if (action.type === 'findInPage' && action.pattern) {
+    return { icon: 'web', verb: page ? t('activity.step.searchedPageFor', { page }) : t('activity.step.searchedThePageFor'), target: action.pattern };
+  }
+  if (action.type === 'openPage' || action.type === 'findInPage') return { icon: 'web', verb: t('activity.step.opened'), target: page || t('activity.step.aPage') };
+  return action.query
+    ? { icon: 'web', verb: t('activity.step.searchedWebFor'), target: action.query }
+    : { icon: 'web', verb: t('activity.step.searchedWeb'), target: '' };
 }
 
 
@@ -84,8 +146,9 @@ function actionKinds(event: CodingEvent): ActionKind[] {
     return Array.from({ length: Math.max(1, changes) }, () => 'edit' as const);
   }
   if (isCompaction(event)) return ['compact'];
+  if (isWebSearch(event)) return ['web'];
   if (event.type === 'tool') return ['tool'];
-  if (event.type === 'error') return ['retry'];
+  if (event.type === 'error') return [isRetryNotice(event) ? 'retry' : 'error'];
   if (isPlanUpdate(event)) return ['plan'];
   if (event.type !== 'command') return [];
   const actions = commandActions(event);
@@ -122,7 +185,7 @@ export function activityHeadline(events: CodingEvent[]): string {
     for (const kind of actionKinds(event)) counts.set(kind, (counts.get(kind) || 0) + 1);
   }
   // One action reads better by name than as a count, e.g. "Read api.ts".
-  if (finished.length === 1 && actionKinds(finished[0]).length === 1 && finished[0].type !== 'error') {
+  if (finished.length === 1 && actionKinds(finished[0]).length === 1 && !isRetryNotice(finished[0])) {
     const step = stepLabel(finished[0]);
     return [step.verb, step.target].filter(Boolean).join(' ');
   }
@@ -140,6 +203,12 @@ function isLive(event: CodingEvent): boolean {
 
 
 const STATUS_MAX_LENGTH = 80;
+
+
+function firstSentence(value: string): string {
+  const sentence = value.trim().split(/(?<=[.!?])\s|\n/)[0]?.trim() || '';
+  return sentence.length > STATUS_MAX_LENGTH ? `${sentence.slice(0, STATUS_MAX_LENGTH - 1).trimEnd()}…` : sentence;
+}
 
 
 // A summary streams in as text deltas, or arrives whole on the finished
@@ -161,8 +230,7 @@ export function reasoningHeading(event: CodingEvent): string {
   const summary = reasoningSummary(event).trim();
   const heading = summary.match(/\*\*([^*\n]+)\*\*/);
   if (heading) return heading[1].trim();
-  const sentence = summary.split(/(?<=[.!?])\s|\n/)[0]?.trim() || '';
-  return sentence.length > STATUS_MAX_LENGTH ? `${sentence.slice(0, STATUS_MAX_LENGTH - 1).trimEnd()}…` : sentence;
+  return firstSentence(summary);
 }
 
 
@@ -172,6 +240,10 @@ function presentTense(event: CodingEvent): string {
     return path ? t('activity.live.editingFile', { name: path.split(/[\\/]/).at(-1) }) : t('activity.live.editingFiles');
   }
   if (isCompaction(event)) return t('activity.live.compacting');
+  if (isWebSearch(event)) {
+    const { query } = webSearchAction(event);
+    return query ? t('activity.live.searchingWebFor', { query }) : t('activity.live.searchingWeb');
+  }
   if (event.type === 'tool' && text(event.data.tool)) return t('activity.live.calling', { tool: text(event.data.tool) });
   if (event.type === 'tool') return event.title ? t('activity.live.using', { tool: event.title }) : t('activity.live.usingTool');
   const actions = commandActions(event);
@@ -184,9 +256,10 @@ function presentTense(event: CodingEvent): string {
 
 
 export function liveStatusLabel(events: CodingEvent[]): string {
-  // Codex reports each reconnect attempt, e.g. "Reconnecting... 1/2".
+  // Codex reports each reconnect attempt, e.g. "Reconnecting... 1/2". Any
+  // other error is a finished step, so the line names what is still running.
   const latest = events.at(-1);
-  if (latest?.type === 'error') return latest.text.replace(/\.\.\./g, '…') || t('activity.live.reconnecting');
+  if (latest && isRetryNotice(latest)) return latest.text.trim().replace(/\.\.\./g, '…');
   const current = latestPerItem(events);
   for (let index = current.length - 1; index >= 0; index -= 1) {
     const event = current[index];
@@ -206,10 +279,8 @@ function basename(path: string): string {
 }
 
 
-export type StepIcon = 'read' | 'search' | 'list' | 'command' | 'edit' | 'tool' | 'image' | 'thought' | 'plan' | 'compact' | 'retry' | 'approval';
-
 export interface StepLabel {
-  icon: StepIcon;
+  icon: StepIconName;
   verb: string;
   target: string;
 }
@@ -229,12 +300,14 @@ export function stepLabel(event: CodingEvent): StepLabel {
     return { icon: 'plan', verb: t('activity.step.updatedPlan'), target: steps.length ? t('activity.step.planProgress', { done, total: steps.length }) : '' };
   }
   if (event.type === 'reasoning') return { icon: 'thought', verb: '', target: reasoningHeading(event) || t('activity.thoughtItThrough') };
-  if (event.type === 'error') {
+  if (isRetryNotice(event)) {
     const attempt = event.text.match(/\d+\/\d+/)?.[0];
     return { icon: 'retry', verb: t('activity.step.retried'), target: attempt ? t('activity.step.retryTargetAttempt', { attempt }) : t('activity.step.retryTarget') };
   }
+  if (event.type === 'error') return { icon: 'error', verb: errorTitle(event), target: '' };
   if (event.type === 'approval') return { icon: 'approval', verb: t('activity.step.askedToRun'), target: displayCommand({ ...event, data: { command: event.text } }) || event.title };
   if (isCompaction(event)) return { icon: 'compact', verb: t('activity.step.compacted'), target: '' };
+  if (isWebSearch(event)) return webSearchLabel(event);
   if (event.type === 'tool') {
     if (text(event.data.type) === 'imageView') return { icon: 'image', verb: t('activity.step.viewed'), target: basename(event.title) || t('activity.step.anImage') };
     const tool = text(event.data.tool);
@@ -251,6 +324,18 @@ export function stepLabel(event: CodingEvent): StepLabel {
 }
 
 
+// Server errors carry a specific title, such as "Task did not start". Codex
+// errors all arrive as "Agent error", so their message says more.
+const GENERIC_ERROR_TITLE = 'Agent error';
+
+
+export function errorTitle(event: CodingEvent): string {
+  const title = event.title.trim();
+  const label = (title && title !== GENERIC_ERROR_TITLE ? title : firstSentence(event.text)) || title || t('activity.step.somethingWentWrong');
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+
 export function commandOutput(event: CodingEvent): string {
   return (text(event.data.aggregatedOutput) || event.text).replace(/\n+$/, '');
 }
@@ -262,9 +347,17 @@ export function exitCode(event: CodingEvent): number | null {
 
 
 export function stepFailed(event: CodingEvent): boolean {
-  if (event.type === 'error') return false;
+  if (event.type === 'error') return !isRetryNotice(event);
   const code = exitCode(event);
   return event.phase === 'failed' || (code !== null && code !== 0);
+}
+
+
+// Code Mode's rows on the shared step status vocabulary. A row is never
+// `running`: the live status line names the work in progress, and
+// activityRows leaves live commands and tools out.
+export function codeStepStatus(event: CodingEvent): StepStatus {
+  return stepFailed(event) ? 'failed' : 'done';
 }
 
 

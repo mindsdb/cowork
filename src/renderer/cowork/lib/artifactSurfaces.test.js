@@ -102,18 +102,28 @@ describe.each(SURFACES.map(({ name, file }) => [name, file]))('%s', (_name, rel)
 // cards never learned the artifact was gone (ENG-1673). The wrapper is what
 // records the tombstone, and a surface that skips it silently reintroduces the
 // bug — the same "a caller that never asks" failure this file already guards
-// against for the deployment gate.
+// against for the deployment gate. Surfaces delete through
+// deleteArtifactWithPage, which unpublishes first and calls the wrapper.
 const DELETE_SURFACES = [
   ['artifacts panel', 'cowork/views/ArtifactsView.jsx'],
   ['rail working-folder list', 'cowork/components/rail/WorkingFolderLive.jsx'],
   ['artifact viewer', 'cowork/components/artifact/ArtifactViewer.jsx'],
+  ['doc pane', 'cowork/components/doc/DocPane.jsx'],
 ];
+
+describe('the shared delete flow', () => {
+  it('deletes through the store wrapper', () => {
+    const src = readFileSync(resolve(ROOT, 'cowork/lib/artifactDelete.js'), 'utf-8');
+    expect(src).toContain('deleteArtifactAndSync');
+    expect(src).not.toMatch(/\bdeleteArtifact\b/);
+  });
+});
 
 describe.each(DELETE_SURFACES)('%s deletion', (_name, rel) => {
   const src = readFileSync(resolve(ROOT, rel), 'utf-8');
 
-  it('deletes through the store wrapper', () => {
-    expect(src).toContain('deleteArtifactAndSync');
+  it('deletes through the shared delete flow', () => {
+    expect(src).toContain('deleteArtifactWithPage');
   });
 
   it('does not reach for the bare api helper', () => {
@@ -126,7 +136,9 @@ describe.each(DELETE_SURFACES)('%s deletion', (_name, rel) => {
 // The "Another member" marker (ENG-2979) must come from the shared helper. A
 // surface deciding on its own would key it on canEdit (wrong for an owner
 // without artifact.manage) or miss ownerUnknown. The inline chat card is not
-// listed: it belongs to the conversation that created the artifact.
+// listed: it belongs to the conversation that created the artifact. Each
+// surface reaches it through useArtifactAuthorship(s), which adds the owner's
+// name (ENG-4455).
 const AUTHORSHIP_SURFACES = [
   ['artifacts panel (grid + list)', 'cowork/views/ArtifactsView.jsx'],
   ['rail working-folder list', 'cowork/components/rail/WorkingFolderLive.jsx'],
@@ -137,7 +149,7 @@ describe.each(AUTHORSHIP_SURFACES)('%s authorship marker', (_name, rel) => {
   const src = readFileSync(resolve(ROOT, rel), 'utf-8');
 
   it('derives the marker from the shared helper', () => {
-    expect(src).toContain('artifactAuthorship(');
+    expect(src).toMatch(/useArtifactAuthorships?\(/);
   });
 
   it('does not test the reviewer role itself', () => {

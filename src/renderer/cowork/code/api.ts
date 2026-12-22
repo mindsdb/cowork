@@ -6,11 +6,9 @@ import { workspaceReasonText } from './workspaceMode';
 import type {
   CodeComputer,
   ComputerStatus,
-  ProjectCommand,
   ProjectFolder,
   ProjectResource,
   ProjectResourceState,
-  ResourceAvailability,
   TaskRunStatus,
 } from './resourceModels';
 
@@ -78,6 +76,8 @@ export type WorkspaceMode = 'in_place' | 'worktree';
 
 /** The modes a new task could run in, resolved by the server for its project and computer. */
 export interface WorkspaceModeOptions {
+  windows_local_setup?: boolean;
+  windows_local_ready?: boolean;
   supported: WorkspaceMode[];
   default: WorkspaceMode | null;
   /** Why working in the folder itself is not offered; older servers omit it. */
@@ -177,6 +177,30 @@ export interface RecoveryPlan {
 
 export type SessionUpdateBody = Partial<RuntimeControls> & { writes_allowed?: boolean };
 
+/** A path an access request asks for, and the access it asks: a glob pattern when Codex sent one. */
+export interface GrantedPath {
+  path: string;
+  access: 'read' | 'write' | 'deny';
+}
+
+/** A file a patch writes, and how. A move deletes its source and creates its destination. */
+export interface ChangedFile {
+  path: string;
+  kind: 'add' | 'update' | 'delete';
+}
+
+/** What a click on the card grants, as cowork-server's approval_grant builds it from the request's fields. */
+export interface ApprovalGrant {
+  /** The files a file change writes, from the patch the model sent before Codex asked. */
+  files: ChangedFile[];
+  paths: GrantedPath[];
+  network: boolean;
+  /** The folder a file change asks to write under for the rest of the task. */
+  write_root: string | null;
+  /** What the request grants that the card can't name field by field, as Codex sent it. */
+  other: string | null;
+}
+
 export interface PendingApproval {
   id: string;
   kind: string;
@@ -185,7 +209,14 @@ export interface PendingApproval {
   cwd?: string | null;
   risk: string;
   scope: string;
+  grant?: ApprovalGrant | null;
   allow_session: boolean;
+  /** The words Always allow keeps: commands that start with them run without asking for the rest of the task.
+      Set whenever allow_session is. */
+  session_rule: string | null;
+  /** Why Always allow keeps more than its words say, as cowork-server's command_warning names it. The card asks a
+      second click for it. */
+  session_warning: 'any_code' | 'editable_scripts' | null;
 }
 
 export interface ResolvedSkill {
@@ -222,6 +253,8 @@ export interface CodingSession {
   engine_adapter_version: string;
   model: string;
   permission_mode: PermissionMode;
+  /** Chosen during a turn; the next one takes it. */
+  next_permission_mode?: PermissionMode | null;
   reasoning_effort?: ReasoningEffort | null;
   service_tier?: ServiceTier;
   personality?: Personality;
@@ -249,6 +282,7 @@ export interface CodingSession {
   workspace_kind: 'git_worktree' | 'local_copy' | 'direct_folder';
   /** Absent on tasks created before modes were recorded; those are all isolated. */
   workspace_mode?: WorkspaceMode | null;
+  windows_local_identity?: [number, number] | null;
   workspaces?: TaskWorkspace[];
   repository_root?: string | null;
   base_revision?: string | null;
@@ -671,6 +705,7 @@ export interface DeliveryPlanItem {
   remote_url?: string | null;
   base_branch?: string | null;
   task_branch?: string | null;
+  head_revision?: string | null;
   status: 'ready' | 'needs_commit' | 'no_changes' | 'unavailable' | 'published';
   detail: string;
   external_url?: string | null;
@@ -693,6 +728,7 @@ export interface IntegrationStatus {
 }
 
 export interface DiffFile {
+  review_version?: string | null;
   folder_id?: string | null;
   folder_name?: string | null;
   path: string;
@@ -811,7 +847,7 @@ export async function requestJson<T>(path: string, init?: RequestInit, policy: R
     if (!isElectron || (method !== 'GET' && method !== 'HEAD')) throw error;
     const recovered = await serverStart();
     if (!recovered.running) {
-      throw new Error(recovered.error || i18n.t('api.serviceStartFailed', { ns: 'code' }));
+      throw new Error(recovered.error || i18n.t('api.serviceStartFailed', { ns: 'code' }), { cause: error });
     }
     response = await fetch(url, request);
   }
@@ -893,8 +929,11 @@ const liveCodingApi = {
     const suffix = query.size ? `?${query.toString()}` : '';
     return requestJson<WorkspaceModeOptions>(`/workspace-modes${suffix}`);
   },
-  initializeGit: (path: string) => requestJson<WorkspaceModeOptions>('/workspace/initialize-git', {
-    method: 'POST', body: JSON.stringify({ path }),
+  setupWindowsLocal: (path: string | undefined, projectId?: string) => requestJson<WorkspaceModeOptions>('/workspace/windows-local', {
+    method: 'POST', body: JSON.stringify(projectId ? { project_id: projectId } : { path }),
+  }),
+  initializeGit: (path: string | undefined, projectId?: string) => requestJson<WorkspaceModeOptions>('/workspace/initialize-git', {
+    method: 'POST', body: JSON.stringify(projectId ? { project_id: projectId } : { path }),
   }),
   computerRegistrationToken: () => requestJson<RuntimeRegistrationToken>('/runtime/registration-token', {
     method: 'POST',
@@ -986,8 +1025,11 @@ const liveCodingApi = {
     requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue/${encodeURIComponent(instructionId)}`, { method: 'DELETE' }),
   steerQueued: (id: string, instructionId: string) =>
     requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue/${encodeURIComponent(instructionId)}/steer`, { method: 'POST' }),
-  runQueued: (id: string, instructionId?: string) =>
-    requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue/run`, { method: 'POST', body: JSON.stringify({ instruction_id: instructionId || null }) }),
+  runQueued: (id: string, instructionId: string, options?: { userRequested: true }) =>
+    requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue/run`, {
+      method: 'POST',
+      body: JSON.stringify({ instruction_id: instructionId, user_requested: options?.userRequested }),
+    }),
   cancel: (id: string) => requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
   recoveryOptions: (id: string) => requestJson<RecoveryPlan>(
     `/sessions/${encodeURIComponent(id)}/recovery-options`,
@@ -1002,7 +1044,7 @@ const liveCodingApi = {
     }),
   git: (id: string) => requestJson<GitState>(`/sessions/${encodeURIComponent(id)}/git`),
   diff: (id: string) => requestJson<{ files: DiffFile[] }>(`/sessions/${encodeURIComponent(id)}/diff`),
-  reviewFile: (id: string, body: { folder_id?: string | null; path: string; action: 'stage' | 'unstage' | 'discard' }) =>
+  reviewFile: (id: string, body: { review_version?: string | null; folder_id?: string | null; path: string; action: 'stage' | 'unstage' | 'discard' }) =>
     requestJson<{ files: DiffFile[] }>(`/sessions/${encodeURIComponent(id)}/review/file`, {
       method: 'POST', body: JSON.stringify(body),
     }),
@@ -1011,7 +1053,10 @@ const liveCodingApi = {
   gitIdentity: () => requestJson<GitIdentity>('/git/identity'),
   /** Fills in whichever of name / email Git has no value for; configured values are kept. */
   setGitIdentity: (body: { name: string; email: string }) => requestJson<GitIdentity>('/git/identity', { method: 'PUT', body: JSON.stringify(body) }),
-  apply: (id: string) => requestJson<{ status: string; snapshot?: string | null }>(`/sessions/${encodeURIComponent(id)}/apply`, { method: 'POST' }),
+  apply: (id: string, versions?: Record<string, string>) =>
+    requestJson<{ status: string; snapshot?: string | null }>(`/sessions/${encodeURIComponent(id)}/apply`, {
+      method: 'POST', body: versions && JSON.stringify({ review_versions: versions }),
+    }),
   validate: (id: string) => requestJson<{ items: ProjectCommandResult[] }>(`/sessions/${encodeURIComponent(id)}/validate`, { method: 'POST' }),
   runProjectAction: (id: string, body: { resource_id: string; command_id: string; shell?: TerminalShellPreference; cols?: number; rows?: number }) =>
     requestJson<ProjectActionRunResponse>(`/sessions/${encodeURIComponent(id)}/project-actions/run`, {
@@ -1027,7 +1072,7 @@ const liveCodingApi = {
   claimDeliveryAutomation: (id: string, fingerprint: string) => requestJson<{ claimed: boolean; attempts: number; limit: number }>(`/sessions/${encodeURIComponent(id)}/delivery-automation/claim`, {
     method: 'POST', body: JSON.stringify({ fingerprint }),
   }),
-  draftPullRequests: (id: string, body: { title: string; body: string; drafts?: Array<{ folder_id: string; title: string; body: string }>; connection_name?: string | null; confirmed: boolean }) => requestJson<{ items: DeliveryRecord[] }>(`/sessions/${encodeURIComponent(id)}/draft-pull-requests`, {
+  draftPullRequests: (id: string, body: { title: string; body: string; drafts?: Array<{ folder_id: string; title: string; body: string; head_revision?: string | null; base_branch?: string | null; task_branch?: string | null; remote_url?: string | null }>; connection_name?: string | null; confirmed: boolean }) => requestJson<{ items: DeliveryRecord[] }>(`/sessions/${encodeURIComponent(id)}/draft-pull-requests`, {
     method: 'POST', body: JSON.stringify(body),
   }),
   pullRequestAction: (id: string, body: { action: 'ready' | 'merge' | 'resolve_thread'; target_url: string; connection_name?: string | null; thread_id?: string | null; confirmed: boolean }) => requestJson<PullRequestStatus>(`/sessions/${encodeURIComponent(id)}/pull-request-action`, {

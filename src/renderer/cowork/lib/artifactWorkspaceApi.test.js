@@ -10,10 +10,12 @@ import {
   canUseArtifactWorkspace,
   createDraftLink,
   deleteArtifactStats,
+  loadArtifactAudience,
   loadArtifactDraftText,
   loadArtifactDraftDocument,
   loadArtifactStats,
   loadArtifactStatsViewer,
+  renameArtifact,
   requestArtifactExport,
   setArtifactAccess,
   setArtifactTracking,
@@ -288,6 +290,29 @@ describe('createDraftLink', () => {
 
   it('refuses to call without a full identity', async () => {
     await expect(createDraftLink('', 'x')).rejects.toThrow('Artifact has no full identity');
+  });
+});
+
+// The read-only audience (ENG-4455): any previewer may ask it, and it is a
+// GET of its own, never the owner-only `/access`.
+describe('loadArtifactAudience', () => {
+  afterEach(() => { authFetch.mockReset(); });
+
+  it('reads the audience route for the artifact', async () => {
+    const answer = { accessMode: 'restricted', ownerOnly: false, orgAllowed: false, allowedTeamIds: [], allowedUserIds: ['u1'], accessEmails: [], names: true };
+    authFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve(answer) });
+
+    await expect(loadArtifactAudience({ id: '7db94eb8f0a54c7e9c1d2b3a4f5e6d70', projectId: 'proj 1' })).resolves.toEqual(answer);
+
+    expect(authFetch).toHaveBeenLastCalledWith(
+      '/api/v1/artifacts/workspace/proj%201/7db94eb8f0a54c7e9c1d2b3a4f5e6d70/audience',
+      { headers: { 'Content-Type': 'application/json' } },
+    );
+  });
+
+  it('refuses to call without a full identity', async () => {
+    await expect(loadArtifactAudience({ id: 'x' })).rejects.toThrow('Artifact has no full identity');
+    expect(authFetch).not.toHaveBeenCalled();
   });
 });
 
@@ -575,5 +600,25 @@ describe('undoQuickEdit', () => {
       status: 409, detail: { reason: 'files_changed', paths: ['app.js'] },
     });
     expect(JSON.parse(authFetch.mock.calls[0][1].body)).toEqual({ expectedRevisionId: null });
+  });
+});
+
+describe('renameArtifact', () => {
+  afterEach(() => { authFetch.mockReset(); });
+
+  it('renames through PATCH on the workspace route', async () => {
+    authFetch.mockResolvedValueOnce(new Response(JSON.stringify({ name: 'New', linkTitle: 'updated' }), { status: 200 }));
+    const result = await renameArtifact({ id: 'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa', projectId: 'p1' }, 'New');
+    expect(result).toEqual({ name: 'New', linkTitle: 'updated' });
+    const [url, init] = authFetch.mock.calls.at(-1);
+    expect(url).toMatch(/\/artifacts\/workspace\/p1\/aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa$/);
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(init.body)).toEqual({ name: 'New' });
+  });
+
+  it('turns a 422 detail into the error text', async () => {
+    authFetch.mockResolvedValueOnce(new Response(JSON.stringify({ detail: "The name can't be empty." }), { status: 422 }));
+    await expect(renameArtifact({ id: 'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa', projectId: 'p1' }, ' '))
+      .rejects.toThrow("The name can't be empty.");
   });
 });

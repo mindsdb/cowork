@@ -96,4 +96,103 @@ describe('ViewerModeRail', () => {
     const comments = screen.getByRole('button', { name: 'Comments, 3 unread' });
     expect(comments.parentElement.querySelector('.artifact-feedback-badge')).toHaveTextContent('3');
   });
+
+  describe('actions', () => {
+    const openChat = (over = {}) => ({
+      id: 'open-chat',
+      icon: <svg />,
+      label: 'Open chat',
+      description: 'Close the preview and go to the chat this was made in',
+      onSelect: vi.fn(),
+      ...over,
+    });
+
+    it('renders an action after the tabs, as a plain button with no pressed state', () => {
+      render(<ViewerModeRail label="Viewer panels" tabs={tabs()} actions={[openChat()]} />);
+
+      const buttons = within(screen.getByRole('toolbar')).getAllByRole('button');
+      expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Live edit', 'Comments', 'Stats', 'Open chat']);
+      const action = buttons[3];
+      expect(action).not.toHaveAttribute('aria-pressed');
+      expect(action).not.toHaveAttribute('aria-controls');
+      expect(action).not.toHaveAttribute('aria-disabled');
+      expect(action.closest('.artifact-mode-rail-actions')).not.toBeNull();
+    });
+
+    it('renders an action alone, with no tab', () => {
+      render(<ViewerModeRail label="Viewer panels" tabs={[]} actions={[openChat()]} />);
+      expect(screen.getByRole('button', { name: 'Open chat' })).toBeInTheDocument();
+    });
+
+    it('runs an enabled action on click', () => {
+      const action = openChat();
+      render(<ViewerModeRail label="Viewer panels" tabs={tabs()} actions={[action]} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Open chat' }));
+      expect(action.onSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a disabled action focusable, never runs it, and says why on hover', async () => {
+      const user = userEvent.setup();
+      const action = openChat({ disabled: true, description: 'The chat this was made in has been deleted' });
+      render(<ViewerModeRail label="Viewer panels" tabs={tabs()} actions={[action]} />);
+
+      const button = screen.getByRole('button', { name: 'Open chat' });
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).not.toBeDisabled();
+      expect(button).toHaveAccessibleDescription('The chat this was made in has been deleted');
+      await user.hover(button);
+      const tip = await screen.findByText('The chat this was made in has been deleted', { selector: '.artifact-mode-rail-tip span' });
+      expect(tip.closest('.artifact-mode-rail-tip')).toHaveTextContent('Open chat');
+      await user.click(button);
+      expect(action.onSelect).not.toHaveBeenCalled();
+    });
+
+    it('names a disabled action with no reason yet, and describes nothing', () => {
+      render(<ViewerModeRail label="Viewer panels" tabs={tabs()} actions={[openChat({ disabled: true, description: '' })]} />);
+      const button = screen.getByRole('button', { name: 'Open chat' });
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).not.toHaveAttribute('aria-describedby');
+    });
+
+    it('reaches the action with the arrow keys', () => {
+      render(<ViewerModeRail label="Viewer panels" tabs={tabs()} actions={[openChat()]} />);
+      const buttons = screen.getAllByRole('button');
+      buttons[2].focus();
+      fireEvent.keyDown(buttons[2], { key: 'ArrowDown' });
+      expect(buttons[3]).toHaveFocus();
+    });
+  });
+});
+
+// The voice call's button, right under the tabs: no pressed state, live
+// while a call is on, and dim when another call is on.
+describe('ViewerModeRail tools', () => {
+  const call = (over = {}) => ({ id: 'voice', icon: <svg />, label: 'Call Anton', description: 'Ask for changes by voice', onSelect: vi.fn(), ...over });
+
+  it('sits right under the tabs, above the actions, and runs on a click', () => {
+    const tool = call();
+    const open = { id: 'open-chat', icon: <svg />, label: 'Open chat', description: '', onSelect: vi.fn() };
+    render(<ViewerModeRail label="Viewer panels" tabs={tabs()} tools={[tool]} actions={[open]} />);
+    const buttons = within(screen.getByRole('toolbar', { name: 'Viewer panels' })).getAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Live edit', 'Comments', 'Stats', 'Call Anton', 'Open chat']);
+    expect(buttons[3]).not.toHaveAttribute('aria-pressed');
+    fireEvent.click(buttons[3]);
+    expect(tool.onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('shows a call that is on, and does nothing when it has nothing to do', () => {
+    render(<ViewerModeRail label="Viewer panels" tabs={[]} tools={[call({ label: 'On a call with Anton', live: true, onSelect: undefined })]} />);
+    const button = screen.getByRole('button', { name: 'On a call with Anton' });
+    expect(button).toHaveAttribute('data-live');
+    fireEvent.click(button);
+  });
+
+  it('is dim, and does nothing, while another call is on', () => {
+    const tool = call({ label: 'Another call is on', disabled: true });
+    render(<ViewerModeRail label="Viewer panels" tabs={[]} tools={[tool]} />);
+    const button = screen.getByRole('button', { name: 'Another call is on' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(button);
+    expect(tool.onSelect).not.toHaveBeenCalled();
+  });
 });

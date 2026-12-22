@@ -12,6 +12,7 @@ const tr = (key, vars) => i18n.t(`messages.providerStatus.${key}`, { ns: 'projec
 
 /**
  * @typedef {'wallet_empty'
+ *   | 'window_allowance_exhausted'
  *   | 'included_allowance_exhausted'
  *   | 'free_air_daily_spend_fuse_exceeded'
  *   | 'budget_exceeded'
@@ -32,7 +33,7 @@ const tr = (key, vars) => i18n.t(`messages.providerStatus.${key}`, { ns: 'projec
  *   classified and found no MindsHub refusal for. A type with no entry has no
  *   classification: its last result came from a sidecar that predates the
  *   map, or it has no result yet.
- * @typedef {'no_credits' | 'allowance_used' | 'paused' | 'budget_reached' | 'slow_down' | 'billing_unavailable'} ProbeNoticeKind
+ * @typedef {'no_credits' | 'plan_limit' | 'allowance_used' | 'paused' | 'budget_reached' | 'slow_down' | 'billing_unavailable'} ProbeNoticeKind
  * @typedef {{ kind: ProbeNoticeKind, resetAt: string | null }} ProbeNotice
  */
 
@@ -92,6 +93,9 @@ export function deriveProviderStatus(type, {
    turns it into presentation. */
 const PROBE_NOTICE_KIND = {
   wallet_empty: 'no_credits',
+  // A Plus or Pro window is used up and the wallet is empty: credits are the
+  // way on now, as for an empty wallet.
+  window_allowance_exhausted: 'no_credits',
   included_allowance_exhausted: 'allowance_used',
   free_air_daily_spend_fuse_exceeded: 'paused',
   budget_exceeded: 'budget_reached',
@@ -116,9 +120,10 @@ const PROBE_NOTICE_KIND = {
  * @param {{ reason?: ProbeDenialReason | null, detail?: string }} probe
  * @returns {ProbeNotice | null}
  */
-export function mindsProbeNotice({ reason, detail = '' } = {}) {
+export function mindsProbeNotice({ reason, detail = '', balanceOff = false } = {}) {
   if (reason) {
-    const kind = PROBE_NOTICE_KIND[reason.code];
+    // A spent window with balance use off (ENG-4707) is the plan's limit, not an empty wallet.
+    const kind = balanceOff && reason.code === 'window_allowance_exhausted' ? 'plan_limit' : PROBE_NOTICE_KIND[reason.code];
     return kind ? { kind, resetAt: reason.resetAt || null } : null;
   }
   if (reason === null) return null;
@@ -151,7 +156,8 @@ export function probePolicyUnavailableSentence() {
    by the gateway reason. Shorter than the role-row notice, and it never names
    a refill time: the row has no room to be wrong about one. */
 const PROBE_REASON_ROW_COPY = {
-  wallet_empty: () => tr(billingCopyKey('row.walletEmpty')),
+  wallet_empty: ({ asksAdmin }) => tr(billingCopyKey('row.walletEmpty', { asksAdmin })),
+  window_allowance_exhausted: ({ asksAdmin }) => tr(billingCopyKey('row.walletEmpty', { asksAdmin })),
   included_allowance_exhausted: () => tr('row.allowanceExhausted'),
   free_air_daily_spend_fuse_exceeded: () => tr('row.freeAirPaused'),
   budget_exceeded: () => tr('row.budgetExceeded'),
@@ -165,11 +171,15 @@ const PROBE_REASON_ROW_COPY = {
    (`ProbeDenialReason`) wins over the detail: every MindsHub billing stop and
    the velocity limit share "HTTP 429" or "HTTP 402", and only the reason says
    which one fired. */
-export function friendlyProviderError(detail, reason = null) {
-  if (!offersBilling() && ['wallet_empty', 'included_allowance_exhausted', 'budget_exceeded', 'policy_unavailable'].includes(reason?.code)) {
+export function friendlyProviderError(detail, reason = null, { balanceOff = false, walletEmpty = false, asksAdmin = false, asksOwner = false } = {}) {
+  if (!offersBilling() && ['wallet_empty', 'window_allowance_exhausted', 'included_allowance_exhausted', 'budget_exceeded', 'policy_unavailable'].includes(reason?.code)) {
     return i18n.t('providers.unavailable', { ns: 'settings' });
   }
-  if (reason && Object.hasOwn(PROBE_REASON_ROW_COPY, reason.code)) return PROBE_REASON_ROW_COPY[reason.code]();
+  // Balance use off (ENG-4707): the plan's limit, which funds alone don't lift.
+  // Only the plan's owner can turn balance use on; anyone else is asked to get them to.
+  if (balanceOff && reason?.code === 'window_allowance_exhausted') return tr(`${walletEmpty && (!asksOwner || asksAdmin) ? 'row.planLimitFunds' : 'row.planLimit'}${asksOwner ? 'Member' : ''}`);
+  // A member can't add funds, so the empty-wallet row asks an admin to.
+  if (reason && Object.hasOwn(PROBE_REASON_ROW_COPY, reason.code)) return PROBE_REASON_ROW_COPY[reason.code]({ asksAdmin });
   if (!detail) return '';
   if (detail === 'missing API key') return tr('missingApiKey');
   if (detail === 'missing base URL') return tr('missingBaseUrl');

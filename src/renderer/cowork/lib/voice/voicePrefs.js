@@ -17,8 +17,8 @@ const KEY = 'cowork.voiceCall';
 
 // GPT-Live's voices (the server keeps the same list, cowork.services.voice).
 export const VOICES = [
-  { value: 'cinder', label: 'Cinder', accent: 'Southern U.S. · default' },
-  { value: 'marin', label: 'Marin', accent: 'North American' },
+  { value: 'cinder', label: 'Cinder', accent: 'Southern U.S.' },
+  { value: 'marin', label: 'Marin', accent: 'North American · default' },
   { value: 'cedar', label: 'Cedar', accent: 'North American' },
   { value: 'gleam', label: 'Gleam', accent: 'North American' },
   { value: 'meridian', label: 'Meridian', accent: 'North American' },
@@ -41,9 +41,11 @@ export const VOICES = [
   { value: 'shida', label: 'Shida', accent: 'Japanese' },
   { value: 'noeul', label: 'Noeul', accent: 'Korean' },
 ];
-export const DEFAULT_VOICE = 'cinder';
+export const DEFAULT_VOICE = 'marin';
 
-const DEFAULTS = { enabled: true, voice: DEFAULT_VOICE };
+// floatingWidgets (ENG-5836, the owner's feedback): a call's widgets open in their own window on the desktop; off,
+// they show in the app only, as before.
+const DEFAULTS = { enabled: true, voice: DEFAULT_VOICE, floatingWidgets: true };
 const listeners = new Set();
 let current = null;
 
@@ -52,6 +54,7 @@ function read() {
     const saved = JSON.parse(window.localStorage.getItem(KEY) || '{}');
     return {
       enabled: saved.enabled !== false,
+      floatingWidgets: saved.floatingWidgets !== false,
       voice: VOICES.some((v) => v.value === saved.voice) ? saved.voice : DEFAULT_VOICE,
     };
   } catch {
@@ -86,7 +89,7 @@ export function useVoicePrefs() {
 }
 
 export function voiceLabel(value) {
-  return VOICES.find((v) => v.value === value)?.label || 'Cinder';
+  return VOICES.find((v) => v.value === value)?.label || 'Marin';
 }
 
 // For tests: forget the cached read.

@@ -63,16 +63,17 @@
 // doesn't already control `open`) so it has a `close()` to call for the
 // same effect after a footer pick, which Base UI wouldn't grant it for free
 // since the footer is plain content, not a selectable item (see
-// ui/Combobox.jsx's `footer` slot docs).
+// ui/Combobox.tsx's `footer` slot docs).
 //
-// Option shape: { value, label, disabled?, locked?, restricted?, budgetReached?, title?, tag?, note?, maker?, provider?, pin? }.
+// Option shape: { value, label, disabled?, locked?, restricted?, zdr?, budgetReached?, title?, tag?, note?, maker?, provider?, pin?, description? }.
+//   - `description`: hover text and accessible description (Auto's "Picks the best model for each task").
 //   - `provider`: MindsHub's serving-vendor field (the ENG-1111 backend
 //     contract), which decides the section.
 //   - `maker`: explicit maker key, trusted over inference when present. It is
 //     the icon identity only, never the section.
 //   - `tag`: compact right-aligned pill on the row (availability: "Needs
-//     credits", "Restricted" or "Budget reached"), kept out of the label so the trigger and the search see
-//     the bare name.
+//     credits", "Restricted", "Zero data retention" or "Budget reached"), kept out of
+//     the label so the trigger and the search see the bare name.
 //   - `note`: muted "(latest)" text after the name on the row only, kept out
 //     of the label for the same reason.
 //   - `locked`: the wallet can't pay for this model. Both option builders set
@@ -82,8 +83,17 @@
 //   - `restricted`: an org admin's model rule blocks this model. Disabled,
 //     tagged "Restricted" with an explanatory `title`, and never `locked`, so
 //     no "Add credits" button attaches: credits cannot lift an admin rule.
+//   - `zdr`: set beside `restricted` when the org's zero data retention is
+//     the block; tagged "Zero data retention" and the `title` says why.
 //   - `budgetReached`: a spending budget is used up. Disabled, tagged
 //     "Budget reached", never `locked`: credits do not raise a budget.
+//   - `tierLocked` (ENG-4186): the org's plan does not cover this model and
+//     the wallet cannot pay for it. Also `locked`, so "Add credits" stays;
+//     "Upgrade" joins it when this session may buy a plan (useUpgradeOffer).
+//   - `coveredByTier`: the cheapest plan covering the model. On a Plus or
+//     Pro plan, an available row with no other tag shows that plan's name,
+//     so a subscriber sees what the allowance covers and what it does not.
+//     On Free or with no plan it is not shown: those pickers read as before.
 //   - `pin: 'top' | 'bottom'`: render outside the maker groups, unheaded,
 //     at the top/bottom of the list (stale-pin and "Other…" entries).
 //     Pinned entries also bypass the search filter: "Other…" is the escape
@@ -92,20 +102,23 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
-import { ChevronRight, Check } from 'lucide-react';
+import { ChevronRight, Check, Split } from 'lucide-react';
 import { Icon } from './ui/Icon';
 import { cn } from '../lib/cn';
 import { groupModelOptions, modelMaker } from '../lib/modelCatalog';
-import { USAGE_ACTIONS, usageActionUrl } from '../lib/usageWarnings';
-import { offersBilling } from '../lib/billingLinks';
+import { USAGE_ACTIONS, balanceKnownEmpty, formatResetTime, usageActionUrl } from '../lib/usageWarnings';
+import { useConsoleLink } from '../hooks/useConsoleLink';
+import { asksAdminForFunds, asksOwnerForPlan, offersBilling } from '../lib/billingLinks';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { trackBillingOpened } from '../lib/analytics';
-import Combobox from './ui/Combobox.jsx';
+import Combobox from './ui/Combobox';
 import ProviderIcon from './ProviderIcon.jsx';
 import { Tooltip } from './ui';
 import { useTranslation } from '../../lib/i18n';
+import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
+import { cleanRequiredTier, isPaidPlan, windowState } from '../lib/subscriptionPlan';
 
 // How long the flyout stays open after the pointer leaves both the footer
 // row and the panel itself, with nothing else happening — long enough that
@@ -168,30 +181,62 @@ const PIN_BOTTOM = '__pinned-bottom__';
  * the stopPropagation, and none can without a `locked` row that is not also
  * disabled, which the builders never produce.
  */
-function creditsAction(t, isBillingOwner) {
+// The row pills: quiet (outlined) and strong (tinted, bold). `border-solid` is
+// load-bearing: preflight is off, so a bare `border` leaves style at the UA default.
+const QUIET_PILL = [
+  'shrink-0 rounded-full border border-solid border-accent bg-transparent',
+  'px-2 py-[1px] text-xs leading-[15px] text-accent',
+  'cursor-pointer [transition:background-color_var(--dur-hover)_ease]',
+  'hover:bg-surface-2',
+];
+const STRONG_PILL = [
+  'shrink-0 rounded-full border border-solid border-accent bg-accent-bg',
+  'px-2 py-[1px] text-xs leading-[15px] text-accent font-semibold',
+  'cursor-pointer [transition:opacity_var(--dur-hover)_ease]',
+  'hover:opacity-85',
+];
+
+function creditsAction(t, isBillingOwner, consoleLink, balanceOff = false, walletEmpty = false) {
   if (!offersBilling()) return null;
+  // Balance use off (ENG-4707): credits alone won't run it, so the pill opens that setting.
+  const action = balanceOff ? USAGE_ACTIONS.turnOnBalanceUse : USAGE_ACTIONS.addFunds;
+  const tooltip = !balanceOff ? 'picker.addCreditsTooltip' : walletEmpty ? 'picker.useBalanceFundsTooltip' : 'picker.useBalanceTooltip';
   return (
-    <Tooltip content={t('picker.addCreditsTooltip')}>
+    <Tooltip content={t(tooltip)}>
       <button
         type="button"
-        /* Same metrics as the "Needs credits" tag it sits beside, in accent so
-           the pair reads as state then action rather than as two tags.
-           `border-solid` is load-bearing: preflight is off, so a bare `border`
-           sets width and leaves style at the UA default. */
-        className={cn(
-          'shrink-0 rounded-full border border-solid border-accent bg-transparent',
-          'px-[7px] py-[1px] text-[10.5px] leading-[15px] text-accent',
-          'cursor-pointer [transition:background-color_var(--dur-hover)_ease]',
-          'hover:bg-surface-2',
-        )}
+        /* Same metrics as the "Needs credits" tag beside it; strong when it is
+           the lead action, with balance use off (ENG-4707). */
+        className={cn(balanceOff ? STRONG_PILL : QUIET_PILL)}
         onClick={(e) => {
           e.stopPropagation();
-          trackBillingOpened('locked_model_row');
-          return host.openExternal(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner }));
+          trackBillingOpened(balanceOff ? 'balance_use_off' : 'locked_model_row');
+          return host.openExternal(consoleLink(usageActionUrl(action, { isBillingOwner })));
         }}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        {t('picker.addCredits')}
+        {t(balanceOff ? 'picker.useBalance' : 'picker.addCredits')}
+      </button>
+    </Tooltip>
+  );
+}
+
+/* The "Upgrade" button on a row the plan does not cover (ENG-4186), beside
+   "Add credits": either one makes the model usable. Same metrics and the same
+   click guards as creditsAction. */
+function upgradeRowAction(t, tier, onUpgrade, quiet = false) {
+  return (
+    <Tooltip content={t('picker.upgradeTooltip', { tier })}>
+      <button
+        type="button"
+        className={cn(quiet ? QUIET_PILL : STRONG_PILL)}
+        onClick={(e) => {
+          e.stopPropagation();
+          onUpgrade(tier);
+        }}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        {t('picker.upgrade')}
       </button>
     </Tooltip>
   );
@@ -273,7 +318,7 @@ function AnimatedWidthText({ text, fadeOnChange = false }) {
 }
 
 /*
- * The "Effort" row rendered as ModelSelect's `footer` (see ui/Combobox.jsx).
+ * The "Effort" row rendered as ModelSelect's `footer` (see ui/Combobox.tsx).
  * Only mounted at all when the selected model actually has effort options
  * (see `showEffortFooter` below) — a model with none gets no footer, not a
  * disabled "Default" row.
@@ -322,15 +367,15 @@ function EffortFooter({
     // through in both themes. Same reset the flyout's own level buttons
     // carry below.
     'appearance-none border-0 bg-transparent font-body',
-    'flex items-center justify-between gap-[8px] w-[calc(100%-8px)] mx-[4px]',
-    'px-[10px] py-[8px] rounded-[5px] text-[13px] text-ink-2 select-none outline-none box-border',
+    'flex items-center justify-between gap-2 w-[calc(100%-8px)] mx-1',
+    'px-2.5 py-2 rounded-[5px] text-13 text-ink-2 select-none outline-none box-border',
     'cursor-pointer data-[popup-open]:bg-surface-2 hover:bg-surface-2',
   );
 
   const rowContent = (
     <>
       <span>{t('effort.label')}</span>
-      <span className="inline-flex items-center gap-[4px] text-ink-3">
+      <span className="inline-flex items-center gap-1 text-ink-3">
         <span className="truncate max-w-[110px]">{valueLabel}</span>
         {CHEVRON_RIGHT}
       </span>
@@ -369,23 +414,23 @@ function EffortFooter({
               'data-[open]:animate-scale-in data-[closed]:animate-scale-out',
             )}
           >
-            <p className="m-0 px-[14px] pt-[10px] pb-[8px] text-[12px] leading-[1.5] text-ink-3">
+            <p className="m-0 px-3.5 pt-2.5 pb-2 text-sm leading-normal text-ink-3">
               {t('effort.description')}
             </p>
-            <div className="pb-[4px]">
+            <div className="pb-1">
               {effortOptions.map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
                   onClick={() => { onPick(lvl); cancelClose(); setFlyoutOpen(false); }}
-                  className="grid grid-cols-[16px_1fr_auto] items-center gap-[6px] w-[calc(100%-8px)] mx-[4px] px-[10px] py-[7px] rounded-[5px] appearance-none border-0 bg-transparent font-body text-[13px] text-ink-2 cursor-pointer select-none outline-none box-border hover:bg-surface-2"
+                  className="grid grid-cols-[16px_1fr_auto] items-center gap-1.5 w-[calc(100%-8px)] mx-1 px-2.5 py-2 rounded-[5px] appearance-none border-0 bg-transparent font-body text-13 text-ink-2 cursor-pointer select-none outline-none box-border hover:bg-surface-2"
                 >
                   <span className="inline-flex justify-center text-accent">
                     {lvl === resolvedEffort && CHECK}
                   </span>
                   <span className="min-w-0 truncate text-left">{effortLabel(t, lvl)}</span>
                   {lvl === defaultEffort && (
-                    <span className="shrink-0 rounded-full border border-line px-[7px] py-[1px] text-[10.5px] leading-[15px] text-ink-4 select-none">
+                    <span className="shrink-0 rounded-full border border-line px-2 py-[1px] text-xs leading-[15px] text-ink-4 select-none">
                       {t('effort.default')}
                     </span>
                   )}
@@ -396,6 +441,25 @@ function EffortFooter({
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
+  );
+}
+
+/** The fields a Model Router option carries for what it will run:
+    `detail` names the model and effort, on the closed pill in place of the
+    name and beside the name on its menu row; `detailWarning` when the
+    Settings model can't run as it is. */
+export function routerDetailFields(status) {
+  return status ? { detail: status.text, detailWarning: status.warning } : {};
+}
+
+/* Model Router's mark on the pill: a split turned to point right, one request
+   going to one of several models. It says Model Router picked the model, not
+   the person. */
+function RouterMark() {
+  return (
+    <span className="inline-flex shrink-0 rotate-90 text-ink-2" aria-hidden="true">
+      <Icon of={Split} size={16} strokeWidth={2} />
+    </span>
   );
 }
 
@@ -416,7 +480,21 @@ export function ModelSelect({
   const { t } = useTranslation('models');
   const placeholder = placeholderProp ?? t('picker.placeholder');
   const emptyText = emptyTextProp ?? t('picker.empty');
-  const isBillingOwner = !!useHubUsageContext()?.usage?.isBillingOwner;
+  const hubRead = useHubUsageContext()?.usage;
+  const isBillingOwner = !!hubRead?.isBillingOwner;
+  // An empty wallet needs funds as well as the setting; the tooltips say so (ENG-4707).
+  const walletEmpty = balanceKnownEmpty(hubRead);
+  // A member can't add funds: a locked row says why on hover and offers no button.
+  const asksAdmin = asksAdminForFunds(hubRead);
+  const asksOwner = asksOwnerForPlan(hubRead);
+  const consoleLink = useConsoleLink();
+  const upgrade = useUpgradeOffer();
+  const paidTier = isPaidPlan(upgrade.plan) ? upgrade.plan.tier : null;
+  const freeTier = upgrade.plan?.tier === 'free';
+  const { canOffer, open: openUpgrade } = upgrade;
+  const balanceOff = isPaidPlan(upgrade.plan) && upgrade.plan.useBalanceBeyondPlan === false;
+  // When the spent window frees up, for a row it pauses; null when unknown.
+  const pausedUntil = balanceOff ? formatResetTime(windowState(upgrade.plan).exhausted?.resetsAt) : null;
   const groups = useMemo(() => {
     // A locked row gets the route to credits attached here, so neither builder
     // has to know how to render one. An explicit `action` from a call site wins
@@ -427,7 +505,71 @@ export function ModelSelect({
           return { ...o, title: undefined, tag: t('picker.unavailable'), action: undefined };
         }
         if (!PLATFORM_UI && o.locked) return { ...o, tag: t('picker.unavailable') };
-        return o.locked && !o.action ? { ...o, action: creditsAction(t, isBillingOwner) } : o;
+        // A spent window with balance use off (ENG-4707): paused, and credits alone won't run it.
+        // Only the plan's owner can turn balance use on: anyone else is told
+        // to ask them, with no button. A pick outside the plan says so rather
+        // than "Needs credits", since funds alone won't unlock it.
+        if (balanceOff && asksOwner && (o.windowLocked || (o.locked && o.tierLocked)) && !o.action) {
+          return {
+            ...o,
+            tag: o.windowLocked
+              ? (pausedUntil ? t('picker.pausedUntil', { time: pausedUntil }) : t('picker.planLimit'))
+              : t('picker.notInPlan'),
+            title: t(walletEmpty && asksAdmin ? 'picker.askOwnerBalanceUseFunds' : 'picker.askOwnerBalanceUse'),
+            action: undefined,
+          };
+        }
+        if (balanceOff && o.windowLocked && !o.action) {
+          return {
+            ...o,
+            tag: pausedUntil ? t('picker.pausedUntil', { time: pausedUntil }) : t('picker.planLimit'),
+            title: t(walletEmpty ? 'picker.useBalanceFundsTooltip' : 'picker.useBalanceTooltip'),
+            action: creditsAction(t, isBillingOwner, consoleLink, true, walletEmpty),
+          };
+        }
+        // A member can't upgrade or add funds: every other locked row reads
+        // "Needs credits", a tier-locked one included, and says on hover to ask an admin.
+        if (o.locked && !o.action && asksAdmin) {
+          return { ...o, tag: t('messages.modelCatalog.needsCredits', { ns: 'projects' }), title: t('picker.askAdmin') };
+        }
+        if (o.locked && !o.action) {
+          // Outside the plan: "Upgrade" to the tier that covers it, beside
+          // "Add credits" (ENG-4186). Falls back to the next tier up when the
+          // catalog does not say which.
+          //
+          // On Free, auth never refuses a model as outside the tier: a priced
+          // model is locked by the wallet alone, so the row would only say
+          // "Needs credits". Where Plus or Pro includes it, the row says so
+          // and offers that plan beside the credits.
+          const freeCover = !o.tierLocked && freeTier ? cleanRequiredTier(o.coveredByTier) : null;
+          const tier = o.tierLocked ? (o.requiredTier || upgrade.tier) : freeCover;
+          const offBalance = balanceOff && !!o.tierLocked;
+          const credits = creditsAction(t, isBillingOwner, consoleLink, offBalance, walletEmpty);
+          const offTitle = offBalance
+            ? { title: t(walletEmpty ? 'messages.modelCatalog.notInTier.titleBalanceOffFunds' : 'messages.modelCatalog.notInTier.titleBalanceOff', { ns: 'projects' }) }
+            : {};
+          if (tier && canOffer(tier)) {
+            return {
+              ...o,
+              ...offTitle,
+              ...(freeCover ? { tag: t('picker.includedIn', { tier: freeCover }) } : {}),
+              action: (
+                <span className="inline-flex shrink-0 items-center gap-1">
+                  {/* Balance use off: "Use balance" leads, as everywhere else (ENG-4707). */}
+                  {offBalance && credits}
+                  {upgradeRowAction(t, tier, (pick) => openUpgrade(pick, 'model_picker'), offBalance)}
+                  {!offBalance && credits}
+                </span>
+              ),
+            };
+          }
+          return { ...o, ...offTitle, action: credits };
+        }
+        // On Plus or Pro, an open row names the plan that covers it.
+        if (paidTier && !o.disabled && !o.tag && !o.pin && cleanRequiredTier(o.coveredByTier)) {
+          return { ...o, tag: t('picker.tierTag', { tier: o.coveredByTier }) };
+        }
+        return o;
       });
     const top = entries.filter((o) => o.pin === 'top');
     const bottom = entries.filter((o) => o.pin === 'bottom');
@@ -438,7 +580,12 @@ export function ModelSelect({
       ...grouped,
       ...(bottom.length ? [{ key: PIN_BOTTOM, name: null, items: bottom }] : []),
     ];
-  }, [options, t, isBillingOwner]);
+  }, [options, t, isBillingOwner, asksAdmin, asksOwner, paidTier, freeTier, canOffer, openUpgrade, upgrade.tier, consoleLink, balanceOff, pausedUntil, walletEmpty]);
+
+  // A row with a `detail` (Model Router: the model it will run) shows it on
+  // the closed pill in place of its name.
+  const selectedOption = options.find((o) => o && o.value === rest.value) || null;
+  const selectedDetail = selectedOption?.detail || null;
 
   // This component takes over the Combobox's open state ONLY when the effort
   // feature is opted into (`modelEfforts` passed at all) — a footer pick
@@ -492,12 +639,12 @@ export function ModelSelect({
   // the OLD model's footer one last time with a fade-out, then closes the
   // popup on a timer. `pendingFooterExitRef` is the synchronous pick-time
   // signal (same ref pattern as pendingEffortModelRef above);
-  // `exitFooterDataRef` snapshots the outgoing model's footer content, since
+  // `exitFooterData` snapshots the outgoing model's footer content, since
   // by exit-render time `value` already points at the new, effort-less model
   // and the live derivations have nothing to show; `footerExiting` is state
   // because the exit render itself must happen.
   const pendingFooterExitRef = useRef(false);
-  const exitFooterDataRef = useRef(null);
+  const [exitFooterData, setExitFooterData] = useState(null);
   const footerExitTimerRef = useRef(null);
   const [footerExiting, setFooterExiting] = useState(false);
   useEffect(() => () => { if (footerExitTimerRef.current) clearTimeout(footerExitTimerRef.current); }, []);
@@ -549,7 +696,7 @@ export function ModelSelect({
         footerExitTimerRef.current = setTimeout(() => {
           footerExitTimerRef.current = null;
           setFooterExiting(false);
-          exitFooterDataRef.current = null;
+          setExitFooterData(null);
           closePopup();
         }, FOOTER_EXIT_MS);
         return;
@@ -574,7 +721,7 @@ export function ModelSelect({
         clearTimeout(footerExitTimerRef.current);
         footerExitTimerRef.current = null;
         setFooterExiting(false);
-        exitFooterDataRef.current = null;
+        setExitFooterData(null);
       }
       // Effort model → no-effort model, footer on screen: snapshot the
       // OUTGOING model's footer for the exit render (the live derivations
@@ -582,12 +729,12 @@ export function ModelSelect({
       // the item-press veto that gives the fade-out its moment.
       if (!nextHasEfforts && showEffortFooter && comboboxOpen) {
         pendingFooterExitRef.current = true;
-        exitFooterDataRef.current = {
+        setExitFooterData({
           valueLabel: effortLabel(t, resolvedEffort),
           effortOptions,
           resolvedEffort,
           defaultEffort: effortEntry?.default,
-        };
+        });
       }
       onValueChange?.(nextValue);
     }
@@ -602,7 +749,16 @@ export function ModelSelect({
       // Match on the display label OR the raw id — "opus" finds Claude Opus
       // whether typed as alias or name. Pinned entries bypass the filter.
       filter={(item, query, contains) => !!item?.pin || contains(item?.label ?? '', query) || contains(item?.value ?? '', query)}
-      renderValue={(selected) => (
+      // Model Router: one line naming what it will run, under a router mark.
+      // Its name is on the menu row, and on hover.
+      renderValue={(selected) => (selected?.detail ? (
+        <>
+          <RouterMark />
+          <span className={cn('min-w-0 truncate', selected.detailWarning && 'text-warning-text')}>
+            {selected.detail}
+          </span>
+        </>
+      ) : (
         <>
           {selected && <ProviderIcon maker={makerKeyFor(selected)} className="text-ink-2" />}
           <span className={cn('truncate', !selected && 'text-ink-4')}>
@@ -618,7 +774,7 @@ export function ModelSelect({
             )}
           </span>
         </>
-      )}
+      ))}
       footer={showEffortFooter ? (
         <EffortFooter
           valueLabel={effortLabel(t, resolvedEffort)}
@@ -628,23 +784,30 @@ export function ModelSelect({
           onPick={(lvl) => { onEffortChange?.(lvl); closePopup(); }}
           zIndex={(rest.zIndex ?? 95) + 1}
         />
-      ) : (footerExiting && exitFooterDataRef.current ? (
+      ) : (footerExiting && exitFooterData ? (
         // The outgoing model's footer, played out one last time with a
         // fade — inert (onPick no-ops; there's nothing to pick for the
         // newly selected model), snapshotted content, unmounted when the
         // exit timer closes the popup.
         <div className="animate-fade-out">
           <EffortFooter
-            valueLabel={exitFooterDataRef.current.valueLabel}
-            effortOptions={exitFooterDataRef.current.effortOptions}
-            resolvedEffort={exitFooterDataRef.current.resolvedEffort}
-            defaultEffort={exitFooterDataRef.current.defaultEffort}
+            valueLabel={exitFooterData.valueLabel}
+            effortOptions={exitFooterData.effortOptions}
+            resolvedEffort={exitFooterData.resolvedEffort}
+            defaultEffort={exitFooterData.defaultEffort}
             onPick={() => {}}
             zIndex={(rest.zIndex ?? 95) + 1}
           />
         </div>
       ) : undefined)}
       {...rest}
+      className={cn(rest.className, selectedDetail && 'meta-pill-routed')}
+      {...(selectedDetail ? {
+        'aria-description': `${selectedOption.label}: ${selectedDetail}`,
+        // The line truncates on a narrow composer; hover reads it whole,
+        // with the name the pill no longer shows.
+        title: `${selectedOption.label}: ${selectedDetail}`,
+      } : {})}
       open={comboboxOpen}
       onOpenChange={comboboxOnOpenChange}
       onValueChange={comboboxOnValueChange}

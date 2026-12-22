@@ -9,7 +9,7 @@ import { Command, CommandFooter, CommandGroup, CommandInput, CommandItem, Comman
 import { Modal } from './ui/Modal';
 import { productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
-import { useTranslation } from '../../lib/i18n';
+import i18n, { useTranslation } from '../../lib/i18n';
 
 const PRODUCT_NAME = productName(STOCK_PRODUCT_NAME);
 
@@ -17,7 +17,7 @@ const PRODUCT_NAME = productName(STOCK_PRODUCT_NAME);
 const TYPES = {
   task: { label: 'search.types.task', icon: Ico.list },
   project: { label: 'search.types.project', icon: Ico.folder },
-  artifact: { label: 'search.types.artifact', icon: Ico.sparkle },
+  artifact: { label: 'search.types.artifact', icon: Ico.fileStack },
   attachment: { label: 'search.types.attachment', icon: Ico.attach },
   schedule: { label: 'search.types.schedule', icon: Ico.clock },
   pin: { label: 'search.types.pin', icon: Ico.pin },
@@ -61,7 +61,7 @@ export default function SearchModal({ open, onClose, onSearch, onSelect, recents
         const data = await onSearch(query);
         setResults(data.results || []);
       } catch (err) {
-        setError(err.message || t('search.failed'));
+        setError(err.message || i18n.t('search.failed', { ns: 'shell' }));
       } finally {
         setBusy(false);
       }
@@ -100,8 +100,8 @@ export default function SearchModal({ open, onClose, onSearch, onSelect, recents
                 <CommandItem key={`${result.type}-${result.id}`} value={result} onClick={() => choose(result)}>
                   <span className="inline-flex shrink-0 text-ink-3">{(TYPES[result.type]?.icon || Ico.list)(15)}</span>
                   <span className="flex flex-col min-w-0 flex-1">
-                    <span className="truncate text-[13.5px] font-medium text-ink">{result.title}</span>
-                    {result.subtitle && <span className="truncate text-[12px] text-ink-4">{result.subtitle}</span>}
+                    <span className="truncate text-base font-medium text-ink">{result.title}</span>
+                    {result.subtitle && <span className="truncate text-sm text-ink-4">{result.subtitle}</span>}
                   </span>
                 </CommandItem>
               )}

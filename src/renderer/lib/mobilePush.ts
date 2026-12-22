@@ -9,11 +9,11 @@
 //   - After sign-in: if notifications are already allowed, register with
 //     APNs/FCM and send the device token to the server
 //     (POST /api/v1/push/devices). If the OS has not asked yet, it does NOT ask
-//     at launch. The first time the user starts a task, a small in-app card
+//     at launch. When the user first composes or starts a task, a small in-app card
 //     offers "Get notified when your tasks finish"; "Turn on" fires the OS
 //     prompt, "Not now" snoozes the offer for 14 days.
 //   - A tap on a notification opens its `path` in the app's router, or its
-//     `url` (a shared artifact's page) in the system browser. A tap that
+//     shared artifact through the signed-in preview lookup. A tap that
 //     arrives before the router exists (cold start, or before sign-in, which
 //     reloads the page) is kept in sessionStorage and applied once it does.
 //   - On sign-out, before the tokens are cleared: DELETE the device token, so
@@ -33,8 +33,6 @@ import { isMobileShell, mobileShell, type MobileShellPlatform } from './mobileSh
 // ---------------------------------------------------------------------------
 
 export type PushPermission = 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale';
-
-interface ListenerHandle { remove(): Promise<void> | void }
 
 export interface PushNotificationsPlugin {
   checkPermissions(): Promise<{ receive: PushPermission }>;
@@ -119,6 +117,12 @@ export function actionForNotification(data: unknown): PushTapAction {
   const record = data && typeof data === 'object' ? data as Record<string, unknown> : {};
   const path = safeInAppPath(record.path);
   if (path) return { type: 'navigate', path };
+  if (record.kind === 'artifact_shared') {
+    const ref = record.artifact_ref;
+    const params = new URLSearchParams({ shared: '' });
+    if (typeof ref === 'string' && /^[a-f0-9-]{36}\/[a-f0-9]{32}$/i.test(ref)) params.set('ref', ref);
+    return { type: 'navigate', path: '/artifacts#' + params };
+  }
   const url = safeExternalUrl(record.url);
   if (url) return { type: 'open-url', url };
   return { type: 'none' };
@@ -143,7 +147,7 @@ type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** True while a "Not now" from the last 14 days stands. Unreadable storage: not snoozed. */
 export function isSoftPromptSnoozed(storage: KeyValueStorage | null | undefined, now: number): boolean {
-  let raw: string | null = null;
+  let raw: string | null;
   try {
     raw = storage?.getItem(SOFT_PROMPT_SNOOZE_KEY) ?? null;
   } catch {
@@ -242,8 +246,8 @@ export interface MobilePushController {
   start(): void;
   /** The user is signed in: register if allowed, or get ready to offer. */
   signedIn(userId: string | null | undefined): Promise<void>;
-  /** The user started a task: the moment to offer push, once. */
-  noteTaskStarted(): void;
+  /** Offer push once when composing or starting a task. */
+  offerForTask(): void;
   acceptSoftPrompt(): Promise<void>;
   dismissSoftPrompt(): void;
   getSoftPrompt(): SoftPromptState;
@@ -270,7 +274,7 @@ export function createMobilePush(deps: MobilePushDeps): MobilePushController {
   const registrations = new Set<Promise<unknown>>();
   const registeredTokens = new Set<string>();
   let signingOut: Promise<void> | null = null;
-  let taskStarted = false;
+  let taskInitiated = false;
   let offeredThisSession = false;
   let softPrompt: SoftPromptState = { visible: false };
   let navigator: ((path: string) => void) | null = null;
@@ -349,8 +353,8 @@ export function createMobilePush(deps: MobilePushDeps): MobilePushController {
     }
   };
 
-  function noteTaskStarted() {
-    taskStarted = true;
+  function offerForTask() {
+    taskInitiated = true;
     if (!userId || unavailable) return;
     if (!shouldOfferSoftPrompt({
       supported,
@@ -412,10 +416,10 @@ export function createMobilePush(deps: MobilePushDeps): MobilePushController {
         return;
       }
       // Signed in after a task was already started this session.
-      if (taskStarted) noteTaskStarted();
+      if (taskInitiated) offerForTask();
     },
 
-    noteTaskStarted,
+    offerForTask,
 
     async acceptSoftPrompt() {
       setSoftPrompt(false);
@@ -535,8 +539,8 @@ export function mobilePushSignedIn(userId: string | null | undefined): void {
   void mobilePush()?.signedIn(userId);
 }
 
-export function noteMobilePushTaskStarted(): void {
-  mobilePush()?.noteTaskStarted();
+export function offerMobileTaskNotifications(): void {
+  mobilePush()?.offerForTask();
 }
 
 export function setMobilePushNavigator(navigate: ((path: string) => void) | null): () => void {

@@ -166,10 +166,9 @@ describe('resolveBootTarget', () => {
     expect((await resolveBootTarget(host, false)).target).toBe('terminal');
   });
 
-  // ENG-1232: readSettings + checkConfigured now run concurrently to save an
-  // ingress round-trip, but checkInstall stays conditional — the auth path (not
-  // configured) must not pay an extra request for an install status it won't use.
-  it('does not call checkInstall when the instance is not configured', async () => {
+  // Desktop answers checkInstall over IPC from main, so the auth path (not
+  // configured) must not ask it for an install status it won't use.
+  it('does not call checkInstall on desktop when the instance is not configured', async () => {
     let installChecked = false;
     const host = makeHost({
       checkConfigured: async () => ({ configured: false, provider: '' }),
@@ -180,6 +179,58 @@ describe('resolveBootTarget', () => {
     });
     expect((await resolveBootTarget(host, true)).target).toBe('auth');
     expect(installChecked).toBe(false);
+  });
+
+  // On web each read is a round trip through the ingress, so the install read
+  // must already be in flight before the other two answer. Like the test above,
+  // a serial version deadlocks here instead of passing.
+  it('starts checkInstall on web while readSettings and checkConfigured are in flight', async () => {
+    let markInstallStarted!: () => void;
+    const installStarted = new Promise<void>((r) => {
+      markInstallStarted = r;
+    });
+    const host = makeHost({
+      isWeb: true,
+      readSettings: async () => {
+        await installStarted;
+        return { ANTON_TERMS_CONSENT: 'true' };
+      },
+      checkInstall: async () => {
+        markInstallStarted();
+        return INSTALLED;
+      },
+    });
+    expect((await resolveBootTarget(host, false)).target).toBe('terminal');
+  });
+
+  it('routes to auth on web when the early checkInstall rejects', async () => {
+    const host = makeHost({
+      isWeb: true,
+      checkInstall: async () => {
+        throw new Error('install-status 500');
+      },
+    });
+    expect((await resolveBootTarget(host, true)).target).toBe('auth');
+  });
+
+  it('leaves an unused web checkInstall rejection handled on the auth path', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const host = makeHost({
+        isWeb: true,
+        checkConfigured: async () => ({ configured: false, provider: '' }),
+        checkInstall: async () => {
+          throw new Error('install-status 500');
+        },
+      });
+      expect((await resolveBootTarget(host, true)).target).toBe('auth');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 });
 
@@ -282,6 +333,38 @@ describe('resolveBootTarget draftLinks', () => {
   });
 });
 
+describe('resolveBootTarget docsEnabled', () => {
+  it.each([true, false])('passes docsEnabled=%s through on every route', async (value) => {
+    const flag = async () => ({ ...CONFIGURED, orgMode: true, docsEnabled: value });
+    const terminal = makeHost({ readSettings: async () => ({ ANTON_TERMS_CONSENT: 'true' }), checkConfigured: flag });
+    const setup = makeHost({
+      readSettings: async () => ({ ANTON_TERMS_CONSENT: 'true' }),
+      checkConfigured: flag,
+      checkInstall: async () => ({ antonInstalled: false, serverDepsReady: true }),
+    });
+    const auth = makeHost({ readSettings: async () => ({}), checkConfigured: flag });
+
+    expect(await resolveBootTarget(terminal, true)).toMatchObject({ target: 'terminal', docsEnabled: value });
+    expect(await resolveBootTarget(setup, true)).toMatchObject({ target: 'setup', docsEnabled: value });
+    expect(await resolveBootTarget(auth, false)).toMatchObject({ target: 'auth', docsEnabled: value });
+  });
+
+  // The caller resolves a missing value after its orgMode fail-safe.
+  it('leaves docsEnabled unset when the server does not report it', async () => {
+    const absent = makeHost({ checkConfigured: async () => ({ ...CONFIGURED, orgMode: true }) });
+    expect((await resolveBootTarget(absent, true)).docsEnabled).toBeUndefined();
+  });
+
+  it('leaves docsEnabled unset when the health read failed', async () => {
+    const host = makeHost({
+      checkConfigured: async () => {
+        throw new Error('offline');
+      },
+    });
+    expect((await resolveBootTarget(host, true)).docsEnabled).toBeUndefined();
+  });
+});
+
 describe('resolveRegistrationConsent', () => {
   // The keycloak module is imported dynamically at every call site precisely so
   // keycloak-js never loads on Electron (see the auto-finalize effect in
@@ -312,5 +395,39 @@ describe('resolveRegistrationConsent', () => {
   it('returns false when the keycloak module fails to load', async () => {
     const load = async () => { throw new Error('chunk load failed'); };
     expect(await resolveRegistrationConsent(true, load)).toBe(false);
+  });
+});
+
+describe('resolveBootTarget artifactWebsites', () => {
+  it('reports artifactWebsites from checkConfigured on every route', async () => {
+    const sites = async () => ({ ...CONFIGURED, artifactWebsites: true });
+    const terminal = makeHost({ readSettings: async () => ({ ANTON_TERMS_CONSENT: 'true' }), checkConfigured: sites });
+    const setup = makeHost({
+      readSettings: async () => ({ ANTON_TERMS_CONSENT: 'true' }),
+      checkConfigured: sites,
+      checkInstall: async () => ({ antonInstalled: false, serverDepsReady: true }),
+    });
+    const auth = makeHost({ readSettings: async () => ({}), checkConfigured: sites });
+
+    expect(await resolveBootTarget(terminal, true)).toMatchObject({ target: 'terminal', artifactWebsites: true });
+    expect(await resolveBootTarget(setup, true)).toMatchObject({ target: 'setup', artifactWebsites: true });
+    expect(await resolveBootTarget(auth, false)).toMatchObject({ target: 'auth', artifactWebsites: true });
+  });
+
+  it('reports artifactWebsites false when the server does not say true', async () => {
+    const absent = makeHost({ checkConfigured: async () => CONFIGURED });
+    const off = makeHost({ checkConfigured: async () => ({ ...CONFIGURED, artifactWebsites: false }) });
+    expect((await resolveBootTarget(absent, true)).artifactWebsites).toBe(false);
+    expect((await resolveBootTarget(off, true)).artifactWebsites).toBe(false);
+  });
+
+  // False hides the card, which is the safe answer when /health can't be read.
+  it('reports artifactWebsites false when the health read failed', async () => {
+    const host = makeHost({
+      checkConfigured: async () => {
+        throw new Error('offline');
+      },
+    });
+    expect((await resolveBootTarget(host, true)).artifactWebsites).toBe(false);
   });
 });

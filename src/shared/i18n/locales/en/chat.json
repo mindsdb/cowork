@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "Notice",
-    "question": "Question"
+    "question": "Question",
+    "answered": "Answered",
+    "declined": "Declined",
+    "noLongerActive": "No longer active",
+    "connection": "Connection"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Click to re-open the form",
-      "fillOutForm": "Fill out the form on the side panel",
+      "fillOutForm": "Fill out the form to connect",
       "cancel": "Cancel",
       "disconnect": "Disconnect"
     },
@@ -20,19 +24,24 @@
       "deleting": "Deleting…",
       "copyMessage": "Copy message",
       "copyResponse": "Copy response",
-      "agentFallback": "Agent"
+      "agentFallback": "Agent",
+      "submittedData": "Submitted data",
+      "deckCopyPptx": "Make an editable PowerPoint copy of this deck.",
+      "deckCopyGoogleSlides": "Make a Google Slides copy of this deck.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} routed this reply to {model}",
+      "servedModelAlso": "Also used: {models}"
     },
     "incomplete": {
-      "spendCeiling": "Stopped early: this task reached its token budget.",
-      "roundCap": "Stopped early: this task reached its step limit.",
-      "handbackBudget": "Stopped early: automatic continuations ran out before the task was done.",
-      "handbackVerifierFailure": "Stopped early: the agent couldn't confirm the task was done.",
-      "handbackStuck": "Stopped early: the agent judged the task stuck.",
-      "retryExhausted": "Stopped early: the task kept failing.",
+      "spendCeiling": "Stopped at this task's token limit. Reply “keep going” to pick up where it left off.",
+      "roundCap": "Stopped at this task's step limit. Reply “keep going” to pick up where it left off.",
+      "timeLimit": "Stopped at this task's time limit. Reply “keep going” to pick up where it left off.",
+      "taskRefused": "The assistant declined this task.",
+      "partialRefusal": "The assistant completed part of this task and declined the rest.",
       "questionUnanswered": "Stopped early: a question went unanswered.",
-      "contentFilter": "Stopped early: the model's content filter blocked a reply.",
-      "userStopped": "Stopped.",
-      "fallback": "Stopped before it finished."
+      "contentFilter": "The model's safety filter blocked part of this reply. Try rephrasing the request.",
+      "userStopped": "Stopped."
     },
     "figureFile": {
       "attachedFile": "Attached file",
@@ -74,7 +83,13 @@
       "liveArtifact": "live artifact",
       "deletedBadge": "Deleted",
       "share": "Share",
-      "shareTooltip": "Choose who can open it"
+      "shareTooltip": "Choose who can open it",
+      "goToLatestTooltip": "Scroll to the latest version",
+      "openLink": "Open link",
+      "openLinkTooltip": "Open the artifact's link in a new tab",
+      "updatedSeeBelow": "This was updated. See the latest version below.",
+      "previewThisVersion": "Preview this version",
+      "hideVersionPreview": "Hide this version"
     },
     "kinds": {
       "provider": "Provider",
@@ -86,26 +101,31 @@
       "attachment": "Attachment",
       "conversation": "Conversation",
       "agent": "Agent",
-      "server": "Server"
+      "server": "Server",
+      "error": "Error"
     },
     "cards": {
       "taskStopped": "Task stopped",
       "providerLimitBody": "The provider's usage limit was reached. Contact your administrator before starting another task.",
       "addFunds": "Add funds",
+      "balanceEmptyAirOnPlan": "Your balance is empty, so this model can't run. Your plan's allowance still covers MindsHub Air.",
       "switchToAir": "Switch to MindsHub Air",
       "balanceRanOut": "Your balance ran out before this task finished. Add funds before starting another task.",
-      "balanceEmptyAirLeft": "Your balance is empty, so this model can't run. MindsHub Air still has free allowance left.",
+      "balanceEmptyAirLeft": "Your balance is empty, so this model can't run. MindsHub Air can still run on your free allowance.",
+      "askAdmin": "Ask an admin of your organization to add funds.",
+      "autoTopUpYouCan": "You can also set up auto top up.",
       "providerUnavailableTitle": "The provider is temporarily unavailable",
       "providerPausedBody": "The provider has paused requests. Try again later or contact your administrator.",
-      "freeAirPausedTitle": "Free MindsHub Air is paused",
+      "freeAirPausedTitle": "Free models are paused",
       "connectProviderTitle": "Connect a provider to start chatting",
       "providerSetupRequiredTitle": "Provider setup is required",
-      "connectProviderBody": "Start with MindsHub and get a free allowance on MindsHub Air, then pay as you go. Or add your own API key in Settings.",
+      "connectProviderBody": "Start with MindsHub and get a free allowance, then pay as you go. Or add your own API key in Settings.",
       "providerSetupRequiredBody": "Ask your operator to configure the model provider before starting a task.",
       "startForFree": "Start for free",
       "openSettings": "Open Settings",
       "autoTopUpFailedTitle": "Auto top up failed",
       "autoTopUpFailedBody": "We couldn't add funds to your balance. Add funds or update your payment method to keep tasks running.",
+      "autoTopUpFailedBodyFundsOnly": "We couldn't charge your card. Add funds to keep going.",
       "rateLimitedTitle": "Too many requests too quickly",
       "tryAgainIn": "Try again in {seconds}s",
       "tryAgain": "Try again",
@@ -113,14 +133,41 @@
       "budgetUsedUpTitle": "{scope, select, org {{period, select, day {Your organization's daily budget is used up} month {Your organization's monthly budget is used up} year {Your organization's yearly budget is used up} other {Your organization's budget is used up}}} workspace {{period, select, day {This workspace's daily budget is used up} month {This workspace's monthly budget is used up} year {This workspace's yearly budget is used up} other {This workspace's budget is used up}}} api_key {{period, select, day {This API key's daily budget is used up} month {This API key's monthly budget is used up} year {This API key's yearly budget is used up} other {This API key's budget is used up}}} team {{period, select, day {Your team's daily budget is used up} month {Your team's monthly budget is used up} year {Your team's yearly budget is used up} other {Your team's budget is used up}}} member {{period, select, day {Your daily budget is used up} month {Your monthly budget is used up} year {Your yearly budget is used up} other {Your budget is used up}}} other {{period, select, day {A daily budget is used up} month {A monthly budget is used up} year {A yearly budget is used up} other {A budget is used up}}}}",
       "viewBudgets": "View budgets",
       "balanceRanOutMobile": "Your balance ran out before this task finished.",
+      "balanceRanOutMember": "Your balance ran out before this task finished. Ask an admin of your organization to add funds.",
       "autoTopUpFailedBodyMobile": "We couldn't charge your card.",
-      "connectProviderBodyMobile": "Connect your own provider in Settings."
+      "autoTopUpFailedBodyMember": "We couldn't charge your card. Ask an admin of your organization to add funds or update the payment method.",
+      "connectProviderBodyMobile": "Connect your own provider in Settings.",
+      "windowUsedUpTitle": "Plan limit used up",
+      "windowPausedUntil": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit and your balance is empty. Paused until {time}. Add funds to keep going.",
+      "windowPaused": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit and your balance is empty. Paused until more is available. Add funds to keep going.",
+      "windowPausedUntilMobile": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until {time}.",
+      "windowPausedUntilMember": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until {time}. Ask an admin of your organization to add funds.",
+      "windowPausedMobile": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until more is available.",
+      "windowPausedMember": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until more is available. Ask an admin of your organization to add funds.",
+      "windowUsedUpBalanceOffTitle": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit",
+      "windowPausedUntilBalanceOff": "Paused until {time}. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "windowPausedUntilBalanceOffMember": "Paused until {time}. Ask an owner of your organization to turn on balance use.",
+      "windowPausedBalanceOff": "Paused until more is available. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "windowPausedBalanceOffMember": "Paused until more is available. Ask an owner of your organization to turn on balance use.",
+      "windowPausedUntilBalanceOffFunds": "Paused until {time}. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "windowPausedUntilBalanceOffFundsMember": "Paused until {time}. Ask an owner of your organization to turn on balance use and add funds.",
+      "windowPausedBalanceOffFunds": "Paused until more is available. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "windowPausedBalanceOffFundsMember": "Paused until more is available. Ask an owner of your organization to turn on balance use and add funds.",
+      "turnOnBalanceUse": "Turn on balance use",
+      "planOffer": "{tier, select, pro {Or get Pro, which includes this model, for a larger allowance instead of paying as you go.} other {Or get Plus for a larger allowance instead of paying as you go.}}",
+      "planNowActive": "You're on {tier, select, pro {Pro} other {Plus}} now. Send the task again to keep going."
     },
     "usageAlert": {
-      "freeLow": "Free Air allowance {percent} left",
-      "freeLowRefills": "Free Air allowance {percent} left · refills at {time}",
-      "freeUsed": "Free Air allowance used up · now using your balance",
-      "freeUsedUntil": "Free Air allowance used up · now using your balance until {time}"
+      "freeLow": "Free allowance {percent} left",
+      "freeLowRefills": "Free allowance {percent} left · more available at {time}",
+      "freeUsed": "Free allowance used up · now using your balance",
+      "freeUsedUntil": "Free allowance used up · now using your balance until {time}",
+      "windowLow": "{percent} of your {window, select, 7d {weekly} other {session}} limit left",
+      "windowLowResets": "{percent} of your {window, select, 7d {weekly} other {session}} limit left · more available at {time}",
+      "windowUsed": "{window, select, 7d {Weekly limit used up} other {Session limit used up}}",
+      "windowUsedUntil": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · paused until {time}",
+      "windowOnWallet": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · now using your balance at API rates",
+      "windowOnWalletIfOn": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · your balance pays at API rates if balance use is on in Billing"
     },
     "reconnect": {
       "couldNotReconnect": "Could not reconnect. Try signing out and back in.",
@@ -142,14 +189,24 @@
     "model": {
       "thisModel": "This model",
       "restrictedTitle": "{model} is restricted",
+      "zdrRestrictedTitle": "{model} isn't available under zero data retention",
       "unavailableTitle": "{model} isn't available right now",
       "askOperatorBody": "Ask your operator to check the configured model and its access.",
       "restrictedBody": "An admin in your organization restricted this model. Choose another model in Settings.",
+      "zdrRestrictedBody": "Zero data retention is on for your organization, so this model isn't available. Choose another model in Settings.",
       "needsCreditsTitle": "{model} needs credits",
       "needsCreditsBody": "You don't have enough credits for this model. Top up your balance to use it.",
       "disabledBody": "This model is turned off for your workspace. Choose another model in Settings.",
       "topUpBalance": "Top up balance",
-      "needsCreditsBodyMobile": "You don't have enough credits for this model."
+      "needsCreditsBodyMobile": "You don't have enough credits for this model.",
+      "needsCreditsBodyMember": "You don't have enough credits for this model. Ask an admin of your organization to add funds.",
+      "notInTierTitle": "{model} isn't in your plan",
+      "notInTierBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or add funds to use it at API rates.",
+      "notInTierBodyMember": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Ask an admin of your organization to add funds.",
+      "notInTierBalanceOffBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or turn on balance use in Billing to use it at API rates.",
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Ask an owner of your organization to turn on balance use.",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or turn on balance use and add funds in Billing to use it at API rates.",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Ask an owner of your organization to turn on balance use and add funds."
     },
     "overloaded": {
       "theModelProvider": "The model provider",
@@ -207,7 +264,8 @@
       "stalledTitle": "The response stalled",
       "stalledBody": "{product} stopped hearing from the agent. The answer may still be running. Wait for it to finish before sending again.",
       "serverBusyTitle": "The server is busy",
-      "coworkUnavailableTitle": "The server isn't answering"
+      "coworkUnavailableTitle": "The server isn't answering",
+      "genericTitle": "Something went wrong"
     },
     "addon": {
       "sending": "Sending…",
@@ -230,6 +288,8 @@
       }
     },
     "reconnecting": "Trying to reconnect",
+    "reconnectIn": "Couldn’t reach the task. Trying again in {seconds, plural, one {# second} other {# seconds}}.",
+    "reconnectNow": "Try now",
     "nextSteps": {
       "groupLabel": "Next steps",
       "ownData": "Do this with my own data",
@@ -237,7 +297,15 @@
       "makePage": "Turn it into a page",
       "schedule": "Run this on a schedule",
       "scheduled": "Scheduled “{title}”",
-      "scheduledDone": "Scheduled ✓"
+      "scheduledDone": "Scheduled ✓",
+      "keepUpdated": "Keep it updated every Monday",
+      "anotherTopic": "Make one about something else",
+      "forWhatISell": "Do this for what I sell",
+      "forMyProduct": "Write one for my product",
+      "withMyEmail": "Do this with my email",
+      "saveDrafts": "Save these as drafts in my email",
+      "newLeads": "Add new ones every weekday",
+      "followUpsWeekdays": "Check for these every weekday morning"
     }
   },
   "composer": {
@@ -246,6 +314,7 @@
     "attachment": {
       "connector": "Connector",
       "image": "Image",
+      "imageRef": "image {n}",
       "file": "File",
       "queued": "Queued",
       "remove": "Remove attachment"
@@ -258,6 +327,11 @@
       "fixed": "Model is fixed for this task",
       "model": "Model",
       "connectProvider": "Connect a provider in Settings to choose a model",
+      "loading": "Loading models",
+      "loadingTitle": "Loading models… Click to try again.",
+      "unavailable": "Couldn't load models",
+      "unavailableTitle": "Click to try again, or check your provider in Settings.",
+      "loaded": "Models loaded",
       "choose": "Choose model",
       "select": "Select model",
       "effort": "Reasoning effort"
@@ -274,11 +348,17 @@
     },
     "dropFiles": "Drop files to attach",
     "addContext": "Add context",
+    "docOutput": {
+      "chip": "Doc",
+      "remove": "Output: Doc. Remove",
+      "title": "The answer will be written as a doc. Click to remove."
+    },
     "menu": {
       "attachFiles": "Attach files or photos",
       "openingGoogleDrive": "Opening Google Drive…",
       "addFromGoogleDrive": "Add files from Google Drive",
       "addFromSharePoint": "Add files from SharePoint",
+      "writeAsDoc": "Write it as a doc",
       "browserTitle": "{agent} can use browser mode in this task. Off applies from your next message.",
       "browser": "Browser",
       "browserOff": "Turn the browser off for this task",
@@ -288,7 +368,8 @@
       "noConnectors": "No connectors yet. Add one in {link}.",
       "connectAppsAndData": "Connect Apps and Data",
       "enableConnector": "Enable {name} for this chat",
-      "disableConnector": "Disable {name} for this chat"
+      "disableConnector": "Disable {name} for this chat",
+      "sharedWithYou": "Shared with you"
     },
     "stop": "Stop generation",
     "send": "Send",
@@ -297,7 +378,11 @@
       "none": "No project"
     },
     "chooseHarness": "Choose harness",
-    "voiceCall": "Voice call"
+    "voiceCall": "Voice mode",
+    "dictation": {
+      "start": "Dictate",
+      "stop": "Stop dictating"
+    }
   },
   "attachmentThumbnail": {
     "open": "Open image",
@@ -305,6 +390,7 @@
   },
   "askUser": {
     "announcement": "The agent is asking a question",
+    "needsAnswer": "Needs your answer",
     "hintCustom": "…or type your own answer below.",
     "hintSelectOnly": "Pick an option above — a typed reply won't be accepted. Skip to type something else.",
     "skip": "Skip",
@@ -379,9 +465,12 @@
     "timedOutTitle": "{count, plural, one {# cell timed out — the agent retried with smaller steps. Expand to see which.} other {# cells timed out — the agent retried with smaller steps. Expand to see which.}}",
     "timedOutBadge": "{count} timed out",
     "cellTimedOutTitle": "This cell was stopped — it timed out or went silent. The next cell should be smaller, or split the work across cells.",
-    "cellTimedOut": "timed out",
+    "cellTimedOut": "Timed out",
     "cellErrorTitle": "This cell ended with an error.",
-    "artifactBadge": "artifact"
+    "artifactBadge": "artifact",
+    "skillBadge": "skill",
+    "stepFailed": "Failed",
+    "stepRecovered": "Ended with an error"
   },
   "phaseProgress": {
     "thinking": {
@@ -458,7 +547,7 @@
     "popoverTitle": "Where {figure} came from"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "This file is in the Live Artifacts panel — open or download it there",
+    "artifactLocalLinkTitle": "This file is in the Artifacts panel — open or download it there",
     "linkBlocked": "Link blocked: unsupported URL scheme",
     "opensInNewWindow": " (opens in new window)",
     "copied": "Copied",
@@ -472,11 +561,9 @@
       "askRetry": "Ask the agent to retry",
       "dismiss": "Dismiss",
       "preparing": "Preparing form…",
-      "specDidNotParse": "Form spec did not parse.",
-      "useSidePanel": "Use the side panel to ask the agent to retry.",
-      "openInSidePanel": "Open in the side panel",
-      "form": "Form",
-      "fillItOut": " — fill it out in the side panel →"
+      "askToResend": "Ask the agent to send the form again.",
+      "open": "Open form",
+      "enterDetails": "Enter the connection details in the form."
     },
     "chart": {
       "invalidSpec": "Invalid chart specification",
@@ -484,7 +571,19 @@
       "missingType": "Missing chart type",
       "unsupportedType": "Unsupported chart type: \"{type}\". Supported: {supported}.",
       "invalidJson": "Invalid JSON in chart specification",
-      "error": "ERROR: {error}"
+      "error": "ERROR: {error}",
+      "loading": "Drawing chart…",
+      "chartLabel": "Chart",
+      "diagramLabel": "Diagram",
+      "copyImage": "Copy as image",
+      "downloadPng": "Download PNG",
+      "showSource": "Show source",
+      "hideSource": "Hide source",
+      "tooLarge": "The specification is larger than {limit} KB",
+      "tooManyDatasets": "Too many datasets ({count}); the limit is {limit}",
+      "tooManyPoints": "Too many data points ({count}); the limit is {limit}",
+      "tooManyNodes": "Too many nodes ({count}); the limit is {limit}",
+      "emptyDiagram": "The diagram is empty"
     }
   },
   "taskModes": {
@@ -492,6 +591,7 @@
       "pillLabel": "Create slides",
       "chipLabel": "Slides",
       "placeholder": "Describe your presentation topic",
+      "summary": "A finished presentation you can present, share by link or print to PDF.",
       "samples": {
         "0": "Build quarterly sales performance dashboard",
         "1": "Analyze competitor landscape and positioning",
@@ -499,6 +599,80 @@
         "3": "Research market opportunity for product launch",
         "4": "Draft this week's update from last week's",
         "5": "Turn a report into a presentation"
+      },
+      "starts": {
+        "make": {
+          "label": "Make a new deck",
+          "description": "From an idea or a few notes",
+          "heading": "Let's make your presentation",
+          "placeholder": "What's your presentation about? Paste notes or attach a document"
+        },
+        "improve": {
+          "label": "Improve my deck",
+          "description": "Redesign, shorten or add speaker notes",
+          "heading": "Let's improve your deck",
+          "placeholder": "What should change? For example: a cleaner design, cut it to 10 slides, add speaker notes",
+          "attachTitle": "Attach your deck",
+          "attachHint": "PowerPoint or PDF",
+          "fallback": "No deck to hand? Pick {start} instead.",
+          "phoneFallback": "Deck not on this phone? Describe it instead"
+        },
+        "document": {
+          "label": "Turn a document into slides",
+          "description": "From a report, doc or article",
+          "heading": "Let's turn your document into slides",
+          "placeholder": "Paste your document here or attach it, and say who the talk is for",
+          "attachTitle": "Attach your document",
+          "attachHint": "Word, PDF or text, or paste it into the box"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "Reports",
+      "chipLabel": "Reports",
+      "placeholder": "What do you want to report on?",
+      "summary": "Answers, reports and dashboards you can share by link and keep up to date.",
+      "samples": {
+        "0": "A report that updates itself",
+        "1": "Find out why sales fell",
+        "2": "Track monthly KPIs across departments",
+        "3": "Compare this month's sales with last month's",
+        "4": "Build a marketing dashboard with filters"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "See a report that updates itself"
+        },
+        "analyze": {
+          "heading": "See what your data could tell you"
+        },
+        "dashboard": {
+          "heading": "See a dashboard built in a minute"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "Email",
+      "chipLabel": "Email",
+      "placeholder": "Who are you writing to, and why?",
+      "summary": "Campaigns, first emails and follow-ups, ready for you to send.",
+      "samples": {
+        "0": "Find new leads and write the first email",
+        "1": "Write a product launch in four emails",
+        "2": "Find the emails nobody answered",
+        "3": "Research a prospect and draft outreach",
+        "4": "Build a ranked lead list"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "See your next customers found for you"
+        },
+        "marketing": {
+          "heading": "See a whole email campaign written for you"
+        },
+        "follow-ups": {
+          "heading": "See which emails need a follow-up"
+        }
       }
     },
     "website": {
@@ -599,11 +773,14 @@
       "placeholder": "Pick an example, or describe your own task"
     },
     "samplePrompts": "Sample prompts",
+    "startNew": "Start something new",
+    "allActions": "All actions",
     "pillsAriaLabel": "Task types",
     "own-work": {
       "chipLabel": "Your work",
       "placeholder": "Paste text or a link, or attach a file"
-    }
+    },
+    "chooseFile": "Choose file"
   },
   "taskRows": {
     "openProject": "Open {project}",
@@ -615,7 +792,8 @@
     "delete": "Delete",
     "scheduledTask": "Scheduled task",
     "runs": "{count, plural, one {# run} other {# runs}}",
-    "openLatestRun": "Open latest run"
+    "openLatestRun": "Open latest run",
+    "select": "Select {title}"
   },
   "taskList": {
     "title": "Tasks",
@@ -738,10 +916,14 @@
     "phoneWorking": "Working on it…",
     "phoneDone": "Done. Minimize to see the answer.",
     "phoneMinimize": "Minimize",
-    "talkTo": "Talk to {agent}"
+    "talkTo": "Talk to {agent}",
+    "overlayQuestion": "{agent} has a question waiting in the chat.",
+    "overlayHandOver": "Your turn on {site}: {reason}.",
+    "overlayHandOverWatching": "Your turn on {site}: {reason}. {agent} carries on by itself once it's done.",
+    "overlayGoToQuestion": "Go to the question"
   },
   "voiceCall": {
-    "dialogLabel": "Voice call with {agent}",
+    "dialogLabel": "Voice mode",
     "connecting": "Connecting…",
     "ending": "Ending…",
     "working": "Working on it…",
@@ -763,7 +945,17 @@
     "allowMicrophone": "Allow the microphone in your browser to start a voice call.",
     "noMicrophone": "No microphone found.",
     "couldNotStart": "Couldn't start the voice call.",
-    "endedReason": "The call ended ({reason})."
+    "endedReason": "The call ended ({reason}).",
+    "endedZdr": "The call ended because zero data retention is on.",
+    "needsCredits": "You need to add credits to your account to use voice mode.",
+    "needsCreditsMobile": "Voice mode needs credits on your account.",
+    "addCredits": "Add credits",
+    "askAdmin": "Ask an admin of your organization to add funds.",
+    "stop": "Stop",
+    "stopListening": "Stop listening and end the call",
+    "tapForUpdate": "Tap for a spoken update",
+    "activityStep": "Now: {step}",
+    "activityRequest": "On it: {request}"
   },
   "connectorDraft": {
     "notSaved": "Connector template · not saved",
@@ -850,5 +1042,16 @@
     "failed": "Could not send the report. Please try again.",
     "rateLimited": "Daily report limit reached. Please try again later.",
     "retryAt": "Daily report limit reached. Try again on {when, date, short} at {when, time, short}."
+  },
+  "voiceFeed": {
+    "title": "Voice activity",
+    "working": "Working",
+    "done": "Done",
+    "failed": "Didn't work",
+    "asked": "Waiting for you",
+    "fromAnton": "From {agent}",
+    "tierAct": "On screen",
+    "tierThink": "From the screen",
+    "tierAgent": "With {agent}"
   }
 }

@@ -11,6 +11,8 @@
 //   that queues behind other work waits for its own queue item's turn.
 // - `askInTask()` is the same for ask_anton in a task that exists: its
 //   `finished` resolves with the answer of the request's own turn.
+// - `sendUntilTurnEnd()` calls back once the request's own turn is over, for
+//   a doc's "Edit with agent", which unlocks the blocks it asked about then.
 
 import { waitForTurnEnd } from './turnEnds';
 
@@ -40,6 +42,8 @@ export function createCallWork() {
     busy: () => works.size > 0,
     first: () => works.values().next().value || null,
     last: () => [...works.values()].at(-1) || null,
+    // Everything still running for the call, oldest first.
+    all: () => [...works.values()],
     inTask: (taskId) => [...works.values()].filter((w) => w.taskId === taskId),
     clear: () => { [...works.values()].forEach((w) => w.settle()); },
   };
@@ -75,26 +79,31 @@ export function createQueueWatch() {
 }
 
 /**
- * `send(onQueued)` sends the request into `taskId` (handleSendInTask), calling
- * `onQueued(itemId)` if it queued it, and resolves false when it couldn't take
- * it. Resolves with `{sent, turn}`, where `turn` resolves with
- * `{content, error}` at the end of the request's own turn, an error when its
- * queue item was removed first, or `{timedOut: true}` after `timeoutMs`.
+ * `send(onQueued, onStarting)` sends the request into `taskId`
+ * (handleSendInTask), calling `onQueued(itemId)` if it queued it, or
+ * `onStarting()` as it reserves the task for the request's own turn, and
+ * resolves false when it couldn't take it. Resolves with `{sent, turn}`, where
+ * `turn` resolves with `{content, error}` at the end of the request's own
+ * turn, an error when its queue item was removed first, or `{timedOut: true}`
+ * after `timeoutMs`.
  */
 export async function sendForOwnTurn({ taskId, send, queueWatch, timeoutMs = OWN_TURN_WAIT_MS }) {
   let settle;
   const ended = new Promise((resolve) => { settle = resolve; });
   let waiting = null;
   const follow = (id) => {
+    waiting?.cancel();
     waiting = waitForTurnEnd(id);
     waiting.promise.then(({ content, error }) => settle({ content, error: error ? String(error) : '' }));
   };
-  // Sent at once, it runs in the next turn there; the waiter is set first, so
-  // a short turn can't end before it.
-  follow(taskId);
+  // Followed from the moment its own turn is reserved, not from the send: a
+  // turn still running there may end while the send checks the provider, and
+  // that end is not this request's.
+  const onStarting = () => follow(taskId);
   let unwatch = null;
   const onQueued = (itemId) => {
-    waiting.cancel();
+    waiting?.cancel();
+    waiting = null;
     unwatch = queueWatch.watch(itemId, {
       run: (runTaskId) => follow(runTaskId || taskId),
       drop: () => settle({ content: '', error: 'it was taken off the queue before it ran' }),
@@ -109,12 +118,14 @@ export async function sendForOwnTurn({ taskId, send, queueWatch, timeoutMs = OWN
   });
   let sent;
   try {
-    sent = await send(onQueued);
+    sent = await send(onQueued, onStarting);
   } catch (err) {
     settle({ content: '', error: 'not sent' });
     throw err;
   }
   if (sent === false) settle({ content: '', error: 'not sent' });
+  // A sender that says neither (a new task's first send): its turn is the next one there.
+  else if (!waiting && !unwatch) follow(taskId);
   return { sent: sent !== false, turn };
 }
 
@@ -133,4 +144,40 @@ export async function askInTask(args) {
     return content;
   });
   return { sent, finished };
+}
+
+/**
+ * Sends with `send(onQueued)` (as sendForOwnTurn) and resolves with whether it
+ * was sent; `onTurnEnd()` is called once the request's own turn is over: done,
+ * failed or stopped, taken off the queue before it ran, never sent, or waited
+ * on past the timeout. Without `onTurnEnd` it only sends.
+ */
+export async function sendUntilTurnEnd({ onTurnEnd, send, ...args }) {
+  if (!onTurnEnd) return send();
+  try {
+    const { sent, turn } = await sendForOwnTurn({ ...args, send });
+    turn.then(() => onTurnEnd());
+    return sent;
+  } catch (err) {
+    onTurnEnd();
+    throw err;
+  }
+}
+
+/**
+ * The task a call's ask_anton goes to (ENG-5836: the owner's "voice work stops scattering into new
+ * tasks"). One call, one task: a request with no task named, or "new", goes to the call's own task
+ * when it has one, and waits its turn there when that task is busy (`queue`). A new task only for
+ * the call's first request, when a project is named (the person asked for it there), or when the
+ * call's task is gone, or when the operator marks it separate work (`separate`, sent by newer
+ * servers; older ones never send it, so "new" alone stays in the call's task). A task named by id is
+ * that task.
+ * @returns {{taskId: string|null, queue: boolean}} taskId null: a new task.
+ */
+export function callTaskFor({ taskId = null, project = null, separate = false, callTaskId = null, tasks = [], busyIn = () => false }) {
+  if (taskId && taskId !== 'new') return { taskId, queue: false };
+  if (project || separate === true) return { taskId: null, queue: false };
+  const own = callTaskId && tasks.find((t) => t.id === callTaskId);
+  if (!own) return { taskId: null, queue: false };
+  return { taskId: own.id, queue: Boolean(busyIn(own.id)) };
 }

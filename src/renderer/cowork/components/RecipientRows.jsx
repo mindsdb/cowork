@@ -5,10 +5,10 @@
 // second line ("Team", the person's email, "Outside ‹org›"), and, where the
 // list is editable, a remove ×.
 //
-// The editable list lives in `<RecipientField>`. Read-only, the same rows say
-// who a skill reaches on its detail page (`<AudienceList>`) and who a
-// published artifact is shared with in its Share panel (`<SharedWithList>`),
-// both cut to the first few with a "+N more".
+// The editable list lives in `<RecipientField>`, and the Share dialog lists
+// who has access with the same rows (components/share). Read-only, they say
+// who a skill reaches on its detail page (`<AudienceList>`), cut to the first
+// few with a "+N more".
 
 import { useState } from 'react';
 import Ico from './Icons';
@@ -107,13 +107,13 @@ const TILE = 'inline-grid shrink-0 place-items-center w-[28px] h-[28px] rounded-
 export function RecipientTile({ item }) {
   if (item.kind === 'person' && !item.muted) {
     return (
-      <span aria-hidden="true" className={`${TILE} border-transparent bg-accent-bg text-accent font-body text-[11px] font-semibold`}>
+      <span aria-hidden="true" className={`${TILE} border-transparent bg-accent-bg text-accent font-body text-xs font-semibold`}>
         {personInitials(item.person)}
       </span>
     );
   }
   if (item.kind === 'person') {
-    return <span aria-hidden="true" className={`${TILE} border-line bg-surface-2 font-body text-[12px] font-semibold text-ink-4`}>?</span>;
+    return <span aria-hidden="true" className={`${TILE} border-line bg-surface-2 font-body text-sm font-semibold text-ink-4`}>?</span>;
   }
   if (item.kind === 'outside') {
     return <span aria-hidden="true" className={`${TILE} border-warning-border bg-warning-bg text-warning-text`}>{Ico.mail(14)}</span>;
@@ -127,31 +127,33 @@ export function RecipientTile({ item }) {
   );
 }
 
-/** One recipient. With `onRemove` it ends in a remove ×. */
-export function RecipientRow({ item, onRemove = null }) {
+/** One recipient. `trailing` (a role, its picker) sits at its end; with
+    `onRemove` it ends in a remove × after that. */
+export function RecipientRow({ item, onRemove = null, trailing = null }) {
   const { t } = useTranslation('library');
   return (
     <li
       data-recipient-row={item.kind}
-      className="flex min-w-0 items-center gap-2.5 py-[6px] px-2"
+      className="flex min-w-0 items-center gap-2.5 py-1.5 px-2"
     >
       <RecipientTile item={item} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span
-          className={`truncate font-body text-[13px] font-medium leading-[18px] ${item.muted ? 'text-ink-3' : 'text-ink'}`}
+          className={`truncate font-body text-13 font-medium leading-[18px] ${item.muted ? 'text-ink-3' : 'text-ink'}`}
           title={item.primary}
         >{item.primary}</span>
         {item.secondary && (
-          <span className="truncate font-body text-[11.5px] leading-[16px] text-ink-3" title={item.secondary}>{item.secondary}</span>
+          <span className="truncate font-body text-sm leading-[16px] text-ink-3" title={item.secondary}>{item.secondary}</span>
         )}
       </span>
+      {trailing}
       {onRemove && (
         <Tooltip content={t('recipients.removeTooltip')}>
           <button
             type="button"
             aria-label={item.removeLabel}
             onClick={onRemove}
-            className="inline-grid shrink-0 place-items-center w-[26px] h-[26px] rounded-[6px] bg-transparent border-0 cursor-pointer text-ink-4 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+            className="inline-grid shrink-0 place-items-center w-[26px] h-[26px] rounded-md bg-transparent border-0 cursor-pointer text-ink-4 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
           >{Ico.close(14)}</button>
         </Tooltip>
       )}
@@ -181,7 +183,7 @@ export function ReadOnlyRecipientRows({ items, label, limit = 4, testId, classNa
         <button
           type="button"
           onClick={() => setExpanded(true)}
-          className="self-start bg-transparent border-0 cursor-pointer mt-0.5 py-1 px-2 font-body text-[12.5px] font-medium text-accent"
+          className="self-start bg-transparent border-0 cursor-pointer mt-0.5 py-1 px-2 font-body text-sm font-medium text-accent"
         >{t('recipients.more', { count: items.length - limit })}</button>
       )}
     </div>
@@ -200,17 +202,6 @@ export function useRecipientItems({ teamIds = NONE, userIds = NONE, emails = NON
   const teamsState = teamsProp || ownTeams;
   const known = useKnownPeople(emailsOnly ? NONE : userIds);
   return recipientItems({ teamIds, userIds, emails }, { teamsState, people: known.people, orgName, emailsOnly });
-}
-
-/**
- * Who a published artifact is shared with, read-only: the teams, people in
- * the org and outside emails its access lists.
- */
-export function SharedWithList({ teamIds = NONE, userIds = NONE, emails = NONE, orgName = null, teamsState = null, emailsOnly = false, limit = 4 }) {
-  const { t } = useTranslation('library');
-  const items = useRecipientItems({ teamIds, userIds, emails }, { teamsState, orgName, emailsOnly });
-  if (items.length === 0) return null;
-  return <ReadOnlyRecipientRows items={items} label={t('recipients.sharedWith')} limit={limit} testId="shared-with" />;
 }
 
 /**
@@ -253,5 +244,5 @@ export function AudienceList({
   }
   // `flush`: pulled out by the rows' own padding, so names line up with the
   // text around them.
-  return <ReadOnlyRecipientRows items={items} label={label} limit={limit} testId="audience-list" className={flush ? '-mx-2 -my-[4px]' : ''} />;
+  return <ReadOnlyRecipientRows items={items} label={label} limit={limit} testId="audience-list" className={flush ? '-mx-2 -my-1' : ''} />;
 }

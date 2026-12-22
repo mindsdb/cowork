@@ -19,7 +19,7 @@ import { EventTimeline } from './EventTimeline';
 import { useDockInset } from '../components/chat/useDockInset';
 import { ComposerLip } from './ComposerLip';
 import { PromptQueue } from './ComposerMenus';
-import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNotice, releaseNotice, writesNotice } from './composerNotices';
+import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNotice, releaseNotice, usageNotice, writesNotice } from './composerNotices';
 import { ExtensionsModal, type ExtensionTab } from './ExtensionsModal';
 import { FilesPanel } from './FilesPanel';
 import { NewTaskPanel } from './NewTaskPanel';
@@ -46,11 +46,14 @@ import { SkillScopeContext } from './useSkillLibrary';
 import { codeFixtureReviewOpen } from './fixtures';
 import { isActiveStatus, promptHistory } from './presentation';
 import { useComposerNotice } from './useComposerNotice';
+import { permitsRecovery, readRecoveryPlan, recoveryDestinations, useRecreationPlan } from './useRecreationPlan';
 import type { ModelPickerMeta, ModelPickerSource } from '../lib/modelPickerOptions';
 import { trackBillingOpened } from '../lib/analytics';
-import { MINDS_BUDGETS_URL, consoleUrlFor } from '../../lib/mindsUrls';
-import { USAGE_ACTIONS, usageActionUrl } from '../lib/usageWarnings';
+import { MINDS_BALANCE_USE_URL, MINDS_BUDGETS_DENIAL_URL, consoleUrlFor } from '../../lib/mindsUrls';
+import { USAGE_ACTIONS, balanceKnownEmpty, deriveComposerWarning, usageActionUrl } from '../lib/usageWarnings';
 import { useHubUsageContext } from '../lib/hubUsageContext';
+import { asksAdminForFunds, asksOwnerForPlan } from '../lib/billingLinks';
+import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
 import { openCodeExternalUrl } from './shellLinks';
 import { useTranslation } from '../../lib/i18n';
 import './code.css';
@@ -62,6 +65,7 @@ export default function CodeView({
   sessions,
   selectedId,
   newTask,
+  modeSwitch = null,
   projectsOpen = false,
   tasksOpen = false,
   tasksProjectId = null,
@@ -69,6 +73,7 @@ export default function CodeView({
   skillsOpen = false,
   defaultEngineId,
   defaultModel,
+  onDraftModelChange,
   models,
   modelLabels,
   modelMeta,
@@ -77,6 +82,7 @@ export default function CodeView({
   connections = [],
   onConnectionsChange = () => {},
   onOpenConnectors = () => {},
+  onOpenUsage,
   onOpenProjects = () => {},
   onOpenTasks = () => {},
   onOpenSkills = () => {},
@@ -91,6 +97,8 @@ export default function CodeView({
   sessions: CodingSession[];
   selectedId: string | null;
   newTask: boolean;
+  /** Handed to the new-task panel (ENG-4923). */
+  modeSwitch?: React.ReactNode;
   projectsOpen?: boolean;
   tasksOpen?: boolean;
   tasksProjectId?: string | null;
@@ -98,6 +106,7 @@ export default function CodeView({
   skillsOpen?: boolean;
   defaultEngineId: string;
   defaultModel: string;
+  onDraftModelChange?: (model: string | null) => void;
   models: ModelPickerSource[];
   /** The catalog's display labels by model id, from settings. */
   modelLabels?: Record<string, string>;
@@ -108,6 +117,8 @@ export default function CodeView({
   connections?: ConnectorConnection[];
   onConnectionsChange?: (connections: ConnectorConnection[]) => void;
   onOpenConnectors?: () => void;
+  /** Settings > Usage, for a usage warning's View usage. */
+  onOpenUsage?: () => void;
   onOpenProjects?: () => void;
   onOpenTasks?: (projectId?: string | null) => void;
   onOpenSkills?: () => void;
@@ -121,9 +132,12 @@ export default function CodeView({
   taskActions?: CodeTaskListActions;
 }) {
   const { t } = useTranslation('code');
-  const isBillingOwner = !!useHubUsageContext()?.usage?.isBillingOwner;
+  const hubUsage = useHubUsageContext();
+  const isBillingOwner = !!hubUsage?.usage?.isBillingOwner;
+  const upgrade = useUpgradeOffer();
   const [filesOpen, setFilesOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(codeFixtureReviewOpen);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const openReview = useCallback(() => {
     setReviewOpen(true);
     setFilesOpen(false);
@@ -134,13 +148,8 @@ export default function CodeView({
   // A commit that stopped because Git has no author identity on this
   // computer; Review › Deliver shows a setup card and retries this message.
   const [gitIdentitySetup, setGitIdentitySetup] = useState<{ sessionId: string; message: string } | null>(null);
-  // The setup belongs to the task whose commit stopped; switching tasks drops it.
-  useEffect(() => {
-    setGitIdentitySetup((current) => (current && current.sessionId === selectedId ? current : null));
-  }, [selectedId]);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalFocusId, setTerminalFocusId] = useState<string | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [extensionsOpen, setExtensionsOpen] = useState(false);
   const [extensionTab, setExtensionTab] = useState<ExtensionTab>('skills');
@@ -158,10 +167,15 @@ export default function CodeView({
   const [recoveryPlan, setRecoveryPlan] = useState<RecoveryPlan | null>(null);
   const [recoveryComputerId, setRecoveryComputerId] = useState('');
   const [recoveryError, setRecoveryError] = useState('');
+  const recoveryRequest = useRef(0);
   const [referenceRequest, setReferenceRequest] = useState<{ id: number; sessionId: string; item: InputReference } | null>(null);
   const catalog = useCodingCatalog();
   const managementOpen = projectsOpen || tasksOpen || connectorsOpen || skillsOpen;
   const detail = useCodingSession(newTask || managementOpen ? null : selectedId, active);
+  const { refreshReview } = detail;
+  useEffect(() => {
+    if (active && reviewOpen && selectedId) void refreshReview(selectedId);
+  }, [active, reviewOpen, selectedId, refreshReview]);
   const cachedSession = sessions.find((item) => item.id === selectedId) || null;
   // The session list already contains enough information to render the task
   // shell. Keep it interactive while detailed history and review data load in
@@ -179,6 +193,7 @@ export default function CodeView({
   });
   const actions = useCodeTaskActions({
     selectedId,
+    newTask: newTask || draftSuspended,
     session,
     sessions,
     refresh: detail.refresh,
@@ -230,6 +245,16 @@ export default function CodeView({
   }, [catalog.engines, engineId, canSlashCommands, canFork, canControls, canTerminal, canExtensions]);
   const project = useProjectActions(session?.id, active);
 
+  const [seenView, setSeenView] = useState({ selectedId, connectorsOpen });
+  if (seenView.selectedId !== selectedId || seenView.connectorsOpen !== connectorsOpen) {
+    setSeenView({ selectedId, connectorsOpen });
+    // The setup belongs to the task whose commit stopped; switching tasks drops it.
+    if (seenView.selectedId !== selectedId) setGitIdentitySetup((current) => (current && current.sessionId === selectedId ? current : null));
+    // Leaving Connectors by any other route (the sidebar, opening a task) ends
+    // the hand-back, so a later standalone visit adds nothing to that project.
+    if (seenView.connectorsOpen !== connectorsOpen && !connectorsOpen) setConnectorReturn(null);
+  }
+
   useEffect(() => {
     setReviewOpen(codeFixtureReviewOpen());
     setFilesOpen(false);
@@ -245,29 +270,22 @@ export default function CodeView({
     setRecoveryComputerId('');
     setRecoveryError('');
     setReferenceRequest(null);
-  }, [newTask, projectsOpen, tasksOpen, connectorsOpen, skillsOpen, selectedId]);
+    return () => { recoveryRequest.current++; };
+  }, [newTask, projectsOpen, tasksOpen, connectorsOpen, skillsOpen, selectedId, setActionError]);
 
   // Keep the editor across explicit Connectors round trips, including a new
   // project with no ID. Other navigation still closes it. This runs during
   // render, not in an effect: an effect would commit one frame with the stale
   // editor open, and a Base UI dialog opened and closed in consecutive commits
   // never unmounts, leaving its backdrop over the app.
-  const resumeProjectEditor = useRef<{ id: string | null } | null>(null);
+  const [resumeProjectEditor, setResumeProjectEditor] = useState<{ id: string | null } | null>(null);
   const editorRoute = [newTask, projectsOpen, tasksOpen, tasksProjectId, connectorsOpen, skillsOpen, selectedId].join('|');
   const [projectEditorRoute, setProjectEditorRoute] = useState(editorRoute);
   if (projectEditorRoute !== editorRoute) {
     setProjectEditorRoute(editorRoute);
-    setProjectEditor(resumeProjectEditor.current);
+    setProjectEditor(resumeProjectEditor);
+    setResumeProjectEditor(null);
   }
-  useEffect(() => {
-    resumeProjectEditor.current = null;
-  }, [editorRoute]);
-
-  // Leaving Connectors by any other route (the sidebar, opening a task) ends
-  // the hand-back, so a later standalone visit adds nothing to that project.
-  useEffect(() => {
-    if (!connectorsOpen) setConnectorReturn(null);
-  }, [connectorsOpen]);
 
   const restoring = !!selectedId && !session;
   const taskBarSession = session;
@@ -287,57 +305,83 @@ export default function CodeView({
   const latestSessionEvent = detail.latestEvents.session?.latest;
   const latestErrorEvent = detail.latestEvents.error?.latest;
   const taskRecovering = !!session && recoveringTaskId === session.id;
-  // One lip at a time, most blocking first; queued follow-ups come last.
+  const recreationPlan = useRecreationPlan(
+    active && !newTask && !managementOpen && session?.run_id && recoveryDestinations(session) === 'recreate' ? session.id : null,
+  );
+  const turnFailure = session ? failureNotice(
+    accountFailure(session, latestSessionEvent, latestErrorEvent, taskRecovering),
+    models.find((model) => model.id === session.model)?.name || session.model,
+    (id) => budgetModelName(id, modelLabels, (alias) => models.find((model) => model.id === alias)?.name),
+    balanceKnownEmpty(hubUsage?.usage),
+    { asksAdmin: asksAdminForFunds(hubUsage?.usage), asksOwner: asksOwnerForPlan(hubUsage?.usage) },
+  ) : null;
+  // The chat composer's usage rule, for this task's model: said before a turn
+  // stops, and left out once a billing failure already says why it stopped.
+  const usageWarning = session && hubUsage && !turnFailure?.billingTrigger
+    ? deriveComposerWarning(hubUsage.usage, {
+      // Code tasks always run on MindsHub, whatever provider chat uses.
+      providerType: 'minds-cloud',
+      model: session.model,
+      coveredByTier: modelMeta?.modelCoveredByTier?.[session.model] ?? null,
+    })
+    : null;
+  // One lip at a time, most blocking first; queued follow-ups, then the usage warning, come last.
   const lip = useComposerNotice(session ? [
-    failureNotice(
-      accountFailure(session, latestSessionEvent, latestErrorEvent, taskRecovering),
-      models.find((model) => model.id === session.model)?.name || session.model,
-      (id) => budgetModelName(id, modelLabels, (alias) => models.find((model) => model.id === alias)?.name),
-    ),
-    recoveryNotice(session, latestSessionEvent, latestErrorEvent, taskRecovering),
+    turnFailure,
+    recoveryNotice(session, latestSessionEvent, latestErrorEvent, taskRecovering, recreationPlan),
     releaseNotice(session),
     messageNotice('error', conversationError),
     messageNotice('workspace', workspaceWarning === conversationError ? '' : workspaceWarning),
     writesNotice(session),
     queueNotice(session),
+    // The account's usage warning comes last: it can hold for hours, and must
+    // not hide the task's own short-lived controls (Allow edits, the queue).
+    usageNotice(usageWarning, (tier) => upgrade.canOffer(tier)),
   ] : [], selectedId);
   const approval = session?.pending_approval?.id === resolvingApprovalId
     ? null
     : session?.pending_approval;
   const suggestedUpdate = detail.latestEvents.agent_message?.latestWithText?.text.trim() || '';
   const history = useMemo(() => promptHistory(detail.events), [detail.events]);
-  const performRecovery = async (sessionId: string, option: RecoveryOption) => {
-    setRecoveringTaskId(sessionId);
-    setRecoveryError('');
-    try {
-      await runAction(
-        () => codingApi.recover(sessionId, option.computer.id, option.mode === 'recreate'),
-        true,
-        true,
-      );
-      setRecoveryPlan(null);
-    } catch (reason) {
-      setRecoveryError(reason instanceof Error ? reason.message : t('codeView.resumeFailed'));
-    } finally {
-      setRecoveringTaskId((current) => current === sessionId ? null : current);
-    }
+  const showRecoveryPlan = (plan: RecoveryPlan, preferredId?: string) => {
+    setRecoveryPlan(plan);
+    const selected = plan.options.find(option => option.computer.id === preferredId)
+      ?? plan.options.find(option => option.recommended) ?? plan.options[0];
+    setRecoveryComputerId(selected?.computer.id ?? '');
   };
-  const recoverTask = async (sessionId: string) => {
-    setRecoveringTaskId(sessionId);
+  const recoverTask = async (task: CodingSession, confirmed?: RecoveryOption) => {
+    const request = ++recoveryRequest.current;
+    const stillSelected = () => recoveryRequest.current === request;
+    const destinations = recoveryDestinations(task);
+    const loadPlan = () => readRecoveryPlan(task.id, destinations);
+    setRecoveringTaskId(task.id);
     setRecoveryError('');
     try {
-      const plan = await codingApi.recoveryOptions(sessionId);
-      const recommended = plan.options.find((option) => option.recommended) || plan.options[0];
-      if (plan.options.length === 1 && recommended?.mode === 'restore') {
-        await performRecovery(sessionId, recommended);
-        return;
+      let option = confirmed;
+      if (!option || !permitsRecovery(option, destinations)) {
+        const plan = await loadPlan();
+        if (!stillSelected()) return;
+        const [only] = plan.options;
+        if (confirmed || plan.options.length !== 1 || only.mode !== 'restore') {
+          showRecoveryPlan(plan);
+          return;
+        }
+        option = only;
       }
-      setRecoveryPlan(plan);
-      setRecoveryComputerId(recommended?.computer.id || '');
+      const { computer, mode } = option;
+      try {
+        await runAction(() => codingApi.recover(task.id, computer.id, mode === 'recreate'), true, true);
+        if (stillSelected()) setRecoveryPlan(null);
+      } catch (reason) {
+        if (!stillSelected()) return;
+        setRecoveryError(reason instanceof Error ? reason.message : t('codeView.resumeFailed'));
+        const updated = await loadPlan();
+        if (stillSelected()) showRecoveryPlan(updated, computer.id);
+      }
     } catch (reason) {
-      setActionError(reason instanceof Error ? reason.message : t('codeView.recoveryOptionsFailed'));
+      if (stillSelected()) setActionError(reason instanceof Error ? reason.message : t('codeView.recoveryOptionsFailed'));
     } finally {
-      setRecoveringTaskId((current) => current === sessionId ? null : current);
+      if (stillSelected()) setRecoveringTaskId(null);
     }
   };
   const startProjectAction = async (action: ProjectActionSummary) => {
@@ -361,7 +405,7 @@ export default function CodeView({
         <TaskAttentionBar sessions={sessions} selectedId={newTask ? null : selectedId} active={active} scopeKey={skillScopeKey} onSelect={id => onAttentionSelect ? onAttentionSelect(id) : onSelectionChange(id, false)} />
         <DeliveryAutomationMonitor
           sessions={sessions}
-          onSessionsChange={onSessionsChange}
+          loadSessions={taskList.load}
           onError={(sessionId, message) => setAutomationErrors((current) => {
             if ((current[sessionId] || '') === message) return current;
             const next = { ...current };
@@ -377,7 +421,7 @@ export default function CodeView({
           error={recoveryError}
           onSelect={setRecoveryComputerId}
           onClose={() => { if (!recoveringTaskId) setRecoveryPlan(null); }}
-          onConfirm={(option) => { if (selectedId) void performRecovery(selectedId, option); }}
+          onConfirm={(option) => { if (session) void recoverTask(session, option); }}
         />
         {!newTask && !managementOpen && selectedId && taskBarSession && (
           <TaskBar
@@ -424,10 +468,9 @@ export default function CodeView({
             backLabel={connectorReturn ? connectorReturnLabel(projectEditor ? 'settings' : connectorReturn.destination) : undefined}
             onBack={connectorReturn ? () => {
               const { projectId, destination } = connectorReturn;
-              resumeProjectEditor.current = projectEditor;
+              setResumeProjectEditor(destination === 'settings' ? { id: projectId } : projectEditor);
               if (destination === 'settings') {
                 projects.setSelectedId(projectId);
-                resumeProjectEditor.current = { id: projectId };
                 onOpenProjects();
               } else if (connectorReturn.destination === 'session') {
                 onSelectionChange(connectorReturn.sessionId, false);
@@ -486,10 +529,12 @@ export default function CodeView({
           <div className="code-loading"><Spinner className="text-lg" /> {t('codeView.loadingTasks')}</div>
         ) : newTask || !selectedId || draftSuspended ? (
           <NewTaskPanel
+            modeSwitch={modeSwitch}
             suspended={draftSuspended}
             busy={busy}
             error={actionError || taskList.error}
             defaultEngineId={defaultEngineId}
+            onDraftModelChange={onDraftModelChange}
             defaultModel={defaultModel}
             models={models}
             modelMeta={modelMeta}
@@ -537,6 +582,10 @@ export default function CodeView({
                         () => withControlTimeout(codingApi.steerQueued(session.id, instructionId), t('codeView.steerTimeout')),
                         true,
                       )}
+                      onSend={isActiveStatus(session.status) ? undefined : (instructionId) => runAction(
+                        () => codingApi.runQueued(session.id, instructionId, { userRequested: true }),
+                        true,
+                      )}
                       onRemove={(instructionId) => runAction(
                         () => codingApi.removeQueued(session.id, instructionId),
                         true,
@@ -553,17 +602,29 @@ export default function CodeView({
                       onChooseModel={() => setControlsOpen(true)}
                       onAddCredits={(billingTrigger) => {
                         trackBillingOpened(billingTrigger, 'code');
-                        void openCodeExternalUrl(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner }));
-                      }}
-                      onViewBudgets={() => {
-                        trackBillingOpened('budget_exceeded', 'code');
-                        // The session's organization, so the console opens its Budgets tab.
-                        void openCodeExternalUrl(consoleUrlFor(MINDS_BUDGETS_URL, {
+                        void openCodeExternalUrl(consoleUrlFor(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner }), {
                           organizationId: account?.orgId ?? null,
                           subject: account?.sub ?? null,
                         }));
                       }}
-                      onReopen={() => void recoverTask(session.id)}
+                      onViewBudgets={() => {
+                        trackBillingOpened('budget_exceeded', 'code');
+                        // The session's organization, so the console opens its Budgets tab.
+                        void openCodeExternalUrl(consoleUrlFor(MINDS_BUDGETS_DENIAL_URL, {
+                          organizationId: account?.orgId ?? null,
+                          subject: account?.sub ?? null,
+                        }));
+                      }}
+                      onUpgrade={(tier) => upgrade.open(tier, 'code_composer')}
+                      onTurnOnBalanceUse={() => {
+                        trackBillingOpened('balance_use_off', 'code');
+                        void openCodeExternalUrl(consoleUrlFor(MINDS_BALANCE_USE_URL, {
+                          organizationId: account?.orgId ?? null,
+                          subject: account?.sub ?? null,
+                        }));
+                      }}
+                      onViewUsage={onOpenUsage}
+                      onReopen={() => void recoverTask(session)}
                       onAllowWrites={() => runAction(
                         () => codingApi.updateSession(session.id, { writes_allowed: true }),
                         true,
@@ -612,6 +673,7 @@ export default function CodeView({
                     session={session}
                     busy={busy}
                     supportsPlanning={session.computer_is_local !== false && catalog.engines.find(engine => engine.id === session.engine_id)?.features?.planning === 'supported'}
+                    canRecreateWorkspace={typeof recreationPlan === 'string' ? null : !!recreationPlan}
                     planningLoading={session.computer_is_local !== false && catalog.enginesLoading}
                     onModeSend={(prompt, mode, attachments) => runAction(
                       () => codingApi.modeTurn(session.id, prompt, mode, session.event_count, attachments), true, true,
@@ -666,7 +728,7 @@ export default function CodeView({
               git={detail.git}
               files={detail.diff}
               busy={busy}
-              error={actionError || automationError}
+              error={actionError || automationError || detail.reviewError}
               onClose={() => setReviewOpen(false)}
               onBranch={(name) => runAction(() => codingApi.branch(session.id, name), false, true)}
               onCommit={(message) => commitTask(session.id, message)}
@@ -678,7 +740,14 @@ export default function CodeView({
                   await commitTask(gitIdentitySetup.sessionId, gitIdentitySetup.message);
                 },
               } : null}
-              onApply={() => runAction(() => codingApi.apply(session.id), false, true)}
+              onApply={async versions => {
+                try {
+                  await runAction(() => codingApi.apply(session.id, versions), false, true);
+                } catch (reason) {
+                  await refreshReview(session.id);
+                  throw reason;
+                }
+              }}
               onValidate={async () => (await runResult(
                 () => codingApi.validate(session.id),
                 false,
@@ -730,11 +799,19 @@ export default function CodeView({
               }), true, true)}
               onDeliveryPolicyChange={(policy) => runAction(() => codingApi.updateDeliveryPolicy(session.id, policy), true, true)}
               onArchive={toggleArchive}
-              onFileAction={(file, action) => runAction(() => codingApi.reviewFile(session.id, {
-                folder_id: file.folder_id,
-                path: file.path,
-                action,
-              }), false, true)}
+              onFileAction={async (file, action) => {
+                try {
+                  await runAction(() => codingApi.reviewFile(session.id, {
+                    folder_id: file.folder_id,
+                    path: file.path,
+                    action,
+                    review_version: file.review_version,
+                  }), false, true);
+                } catch {
+                  // runAction already surfaced the error. Require a fresh decision.
+                  await refreshReview(session.id);
+                }
+              }}
               suggestedUpdate={suggestedUpdate}
               onResolveConflicts={() => runAction(() => codingApi.turn(
                 session.id,
@@ -760,9 +837,10 @@ export default function CodeView({
           <RuntimeControlsModal
             open={controlsOpen}
             sessionId={session.id}
+            windowsLocal={session.windows_local_identity != null}
             value={{
               model: session.model,
-              permission_mode: session.permission_mode,
+              permission_mode: session.next_permission_mode || session.permission_mode,
               reasoning_effort: session.reasoning_effort ?? null,
               service_tier: session.service_tier || 'standard',
               personality: session.personality || 'pragmatic',
@@ -816,7 +894,7 @@ export default function CodeView({
             }
           }}
           onOpenConnectors={() => {
-            resumeProjectEditor.current = projectEditor;
+            setResumeProjectEditor(projectEditor);
             const projectId = projectEditor?.id ?? null;
             if (projectsOpen) {
               setConnectorReturn({ projectId, destination: 'settings' });

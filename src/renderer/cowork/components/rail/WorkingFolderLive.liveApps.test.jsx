@@ -32,7 +32,9 @@ vi.mock('../../../platform/host', () => ({
   },
 }));
 vi.mock('../artifact', () => ({ ArtifactViewer: () => null }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn(), noteArtifactCreated: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(), noteArtifactCreated: vi.fn(), onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 const toastAdd = vi.fn();
 vi.mock('../ui/Toast', () => ({ useToastManager: () => ({ add: toastAdd }) }));
@@ -133,7 +135,7 @@ describe('with live apps on', () => {
 
   it.each([
     ['a static page', page],
-    ["someone else's app", app({ title: 'Their App', capabilities: { role: 'reviewer', canEdit: false } })],
+    ["someone else's app", app({ title: 'Their App', capabilities: { role: 'commenter', canEdit: false } })],
   ])('offers no "Let others duplicate…" on %s', async (_label, artifact) => {
     await renderRail([artifact]);
     expect(within(await menuOf(0)).queryByRole('menuitem', { name: /Share with/ })).toBeNull();

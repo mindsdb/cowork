@@ -7,7 +7,9 @@ import { createFrameToken } from './frameToken';
 import { HTML_COMPARISON_HIGHLIGHT_MS } from './htmlComparisonRuntime';
 import { createHtmlVisualComparisonDocuments } from './htmlVisualEditorDocument';
 import { compareSourceLines } from './sourceComparison';
-import { absoluteDraftUrl, useInlinedFrameDocument } from './inlineArtifactFrame';
+import { absoluteDraftUrl, comparisonSideRevisions, useInlinedFrameDocument } from './inlineArtifactFrame';
+import { DocumentPreview } from '../../../preview/DocumentPreview';
+import { useArtifactFrameName } from '../useArtifactFrameName';
 import i18n, { useTranslation } from '../../../../lib/i18n';
 
 function labelOf(revision, fallback) {
@@ -32,7 +34,6 @@ function DiffSource({ lines, changeIndexes, flashIndex, sourceRef }) {
         return (
           <span
             // Line index is stable within one immutable revision.
-            // eslint-disable-next-line react/no-array-index-key
             key={index}
             className={className}
             data-change-index={change < 0 ? undefined : change}
@@ -76,6 +77,10 @@ export function ArtifactComparison({
   // `{ busy, error, onPublish, onKeepDraft, onUndo }`, onUndo absent when the
   // change has no undo.
   publishReview = null,
+  // A document's two versions have no text to compare (ENG-4687):
+  // `(revision) => DocumentPreview props | null`, the viewer's own document
+  // preview fed one revision's bytes. Both sides show side by side.
+  documentFor = null,
 }) {
   const { t } = useTranslation('artifacts');
   const beforeRef = useRef(null);
@@ -111,11 +116,20 @@ export function ArtifactComparison({
   // Only an open HTML comparison has documents to inline; the component stays
   // mounted while no comparison is open.
   const frameUrl = comparison && visualModel ? documentUrl : '';
-  const inlinedBefore = useInlinedFrameDocument(visualModel?.before ?? '', frameUrl);
-  const inlinedAfter = useInlinedFrameDocument(visualModel?.after ?? '', frameUrl);
+  // Each side's files are its own (ENG-5509): a saved revision reads them
+  // from that revision, the draft (or a change not saved yet) from the draft.
+  const sideRevisions = comparisonSideRevisions(comparison);
+  const inlinedBefore = useInlinedFrameDocument(visualModel?.before ?? '', frameUrl, { revisionId: sideRevisions.before });
+  const inlinedAfter = useInlinedFrameDocument(visualModel?.after ?? '', frameUrl, { revisionId: sideRevisions.after });
+  // What wasn't inlined loads from the draft's folder or the revision's files.
+  const { ready: frameNameReady, name: frameName } = useArtifactFrameName(frameUrl);
 
+  const beforeDocument = comparison && documentFor ? documentFor(comparison.before) : null;
+  const afterDocument = comparison && documentFor ? documentFor(comparison.after) : null;
+  const documentSides = beforeDocument && afterDocument ? { before: beforeDocument, after: afterDocument } : null;
   const showVisual = !!visualModel && !showSource;
-  const navCount = showVisual ? visualModel.changes.length : changes.hunks.length;
+  // A document's changes aren't counted or stepped through: both versions show whole.
+  const navCount = documentSides ? 0 : showVisual ? visualModel.changes.length : changes.hunks.length;
   // `seq` counts jumps, so stepping onto the same change (the only one, or a
   // full lap) still scrolls to and flashes it again.
   const [jump, setJump] = useState({ index: 0, seq: 0 });
@@ -128,8 +142,12 @@ export function ArtifactComparison({
     }));
   }, [navCount]);
 
-  useEffect(() => setShowSource(false), [comparison]);
-  useEffect(() => setJump({ index: 0, seq: 0 }), [comparison, showVisual]);
+  const [shownFor, setShownFor] = useState({ comparison, showVisual });
+  if (shownFor.comparison !== comparison || shownFor.showVisual !== showVisual) {
+    setShownFor({ comparison, showVisual });
+    if (shownFor.comparison !== comparison) setShowSource(false);
+    setJump({ index: 0, seq: 0 });
+  }
 
   // Opening the source view centres the first change; each later jump centres
   // the current one in both panes and flashes it.
@@ -151,16 +169,19 @@ export function ArtifactComparison({
   if (!comparison) return null;
   const isAgent = comparison.kind === 'agent';
   const isPublish = comparison.kind === 'publish';
+  // Changes not shared yet, opened with the artifact (ENG-4595): the live
+  // page against the draft, which may hold several changes.
+  const isUnshared = isPublish && comparison.review?.unshared === true;
   // Closing a publish review keeps the change as a draft, as the button says.
   const close = isPublish && publishReview?.onKeepDraft ? publishReview.onKeepDraft : onClose;
   const before = comparison.before;
   const after = comparison.after;
-  const changeCount = visualModel ? visualModel.changes.length : changes.count;
+  const changeCount = documentSides ? 0 : visualModel ? visualModel.changes.length : changes.count;
   const changeLabel = visualModel
     ? t('comparison.textChanges', { count: changeCount })
     : t('comparison.changedLines', { count: changeCount });
-  const beforeLabel = labelOf(before, t('comparison.earlier'));
-  const afterLabel = labelOf(after, t('comparison.current'));
+  const beforeLabel = isUnshared ? t('comparison.sharedVersion') : labelOf(before, t('comparison.earlier'));
+  const afterLabel = isUnshared ? t('comparison.draftVersion') : labelOf(after, t('comparison.current'));
 
   return (
     <div className="artifact-compare" role="dialog" aria-modal="true" aria-labelledby="artifact-compare-title">
@@ -175,7 +196,9 @@ export function ArtifactComparison({
           <h3 id="artifact-compare-title">
             {isAgent
               ? t('comparison.reviewChange')
-              : isPublish
+              : isUnshared
+                ? t('comparison.reviewUnshared')
+                : isPublish
                 ? t('comparison.reviewBeforePublishing')
                 : t('comparison.compareWith', { label: labelOf(before, t('comparison.earlierDraft')) })}
           </h3>
@@ -196,13 +219,25 @@ export function ArtifactComparison({
           </button>
         </div>
       </header>
-      {showVisual ? (
+      {documentSides ? (
+        <div className="artifact-compare-grid artifact-compare-documents">
+          <section>
+            <div className="artifact-compare-label section-label">{t('comparison.beforeLabel', { label: beforeLabel })}</div>
+            <DocumentPreview {...documentSides.before} />
+          </section>
+          <section>
+            <div className="artifact-compare-label section-label">{t('comparison.afterLabel', { label: afterLabel })}</div>
+            <DocumentPreview {...documentSides.after} />
+          </section>
+        </div>
+      ) : showVisual ? (
         <ArtifactHtmlComparison
           key={`${before?.id || 'before'}:${after?.id || 'after'}`}
           model={visualModel}
           beforeDocument={inlinedBefore.content}
           afterDocument={inlinedAfter.content}
-          pending={inlinedBefore.pending || inlinedAfter.pending}
+          pending={inlinedBefore.pending || inlinedAfter.pending || !frameNameReady}
+          frameName={frameName}
           beforeLabel={beforeLabel}
           afterLabel={afterLabel}
           changeIndex={jump.index}
@@ -251,7 +286,9 @@ export function ArtifactComparison({
               aria-busy={publishReview?.busy || undefined}
               onClick={publishReview?.onPublish}
             >
-              {publishReview?.busy ? t('comparison.publishing') : t('comparison.publishChange')}
+              {publishReview?.busy
+                ? t('comparison.publishing')
+                : isUnshared ? t('comparison.publishChanges') : t('comparison.publishChange')}
             </Button>
           </>
         ) : isAgent ? (

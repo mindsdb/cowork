@@ -1,5 +1,5 @@
 import { diagnostic } from '../shared/diagnostics';
-import { app, type BrowserWindow } from 'electron';
+import { app, ipcMain, type BrowserWindow } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { IPC } from '../shared/ipc-channels';
@@ -23,6 +23,7 @@ import { decideBootShellInstall } from './update-logic';
 import { withUpdateMaintenance } from './update-maintenance';
 import { SERVER_STOP_CEILING_MS, forceReapServer, isServerRunning, startServer, stopServer, withServerMaintenance } from './server-process';
 import { countRunningTasks } from './running-tasks';
+import { holdQuitWriters, runQuitFlushes } from './quit-flush';
 import type { RestartRequestResult } from '../shared/restart-confirmation';
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
@@ -56,6 +57,18 @@ interface DownloadedTargetEvidence {
 type GetWindow = () => BrowserWindow | null;
 
 let controller: ShellAutoUpdater | null = null;
+const snapshotListeners = new Set<(snapshot: ShellUpdateSnapshot) => void>();
+
+/** Called at once with the current snapshot, then on every change. */
+export function onShellAutoUpdateSnapshot(listener: (snapshot: ShellUpdateSnapshot) => void): () => void {
+  snapshotListeners.add(listener);
+  listener(getShellAutoUpdateSnapshot());
+  return () => { snapshotListeners.delete(listener); };
+}
+
+function publishSnapshot(snapshot: ShellUpdateSnapshot): void {
+  snapshotListeners.forEach((listener) => listener(snapshot));
+}
 // Target of a boot auto-install that already failed. Kept until the target
 // changes or installs, and carried into every evidence write for it.
 let priorBootInstallTarget: string | null = null;
@@ -172,8 +185,8 @@ function markBootInstallAttempt(snapshot: ShellUpdateSnapshot): boolean {
 
 function clearEvidence(): void {
   lastEvidenceVersion = null;
-  try { fs.unlinkSync(evidencePath()); } catch (error: any) {
-    if (error?.code !== 'ENOENT') diagnostic("main.shell-auto-update-runtime", "WARNING", "shell_updater_could_not_clear_target_evidence", '[shell-updater] could not clear target evidence:', error);
+  try { fs.unlinkSync(evidencePath()); } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') diagnostic("main.shell-auto-update-runtime", "WARNING", "shell_updater_could_not_clear_target_evidence", '[shell-updater] could not clear target evidence:', error);
   }
 }
 
@@ -218,7 +231,7 @@ export function configureShellAutoUpdate(options: {
   timings?: { bootInstallWindowMs?: number; installLaunchWindowMs?: number };
 }): ShellUpdateSnapshot {
   bootInstallWindowMs = options.timings?.bootInstallWindowMs ?? DEFAULT_BOOT_INSTALL_WINDOW_MS;
-  let buildKind: string | null = null;
+  let buildKind: string | null;
   try { buildKind = buildKindStrict(); } catch { buildKind = null; }
   const feed = resolveShellUpdateFeed(buildKind, process.platform);
   const mode = options.getMode();
@@ -236,6 +249,7 @@ export function configureShellAutoUpdate(options: {
           ? 'not-packaged'
           : 'unsupported-channel-or-platform',
     };
+    publishSnapshot(currentSnapshot);
     return currentSnapshot;
   }
 
@@ -257,7 +271,9 @@ export function configureShellAutoUpdate(options: {
     : null;
   // Stranded evidence stays on disk until the boot check has answered, so a
   // crash in between does not lose the record (settleStrandedEvidence).
-  if (evidence && !strandedTarget) clearEvidence();
+  // Another channel's record is left alone: deleting it would lose that
+  // channel's pending install and its relaunch verdict.
+  if (channelEvidence && !strandedTarget) clearEvidence();
   // A failed install must be remembered even through a launch that never
   // reaches ready-to-install (offline, say), so rewrite its record now. The
   // relaunch verdict goes to the renderer this launch, so mark it reported.
@@ -281,6 +297,7 @@ export function configureShellAutoUpdate(options: {
       currentSnapshot = snapshot;
       writeEvidence(snapshot);
       liveWindow(options.getWindow)?.webContents.send(IPC.SHELL_UPDATE_STATUS, snapshot);
+      publishSnapshot(snapshot);
     },
     onFailure(report) {
       // Full detail, stack included, to the app log ONLY — never the UI (which
@@ -309,6 +326,7 @@ export function configureShellAutoUpdate(options: {
     },
   });
   diagnostic("main.shell-auto-update-runtime", "INFO", "shell_updater_configured_feed_mode", `[shell-updater] configured ${feed.channel} feed (${feed.url}, mode: ${mode})`);
+  publishSnapshot(currentSnapshot);
   return currentSnapshot;
 }
 
@@ -363,14 +381,31 @@ async function stopServerForInstall(): Promise<void> {
  *  quitting within the launch window, the sidecar is started again and the
  *  install is re-armed, so the app the user still has open keeps its backend. */
 export async function installShellAutoUpdate(source: ShellInstallSource = 'user'): Promise<boolean> {
+  return (await queueShellInstall(source, false)) === true;
+}
+
+async function queueShellInstall(source: ShellInstallSource, checkTasks: boolean): Promise<RestartRequestResult> {
   if (!controller) return false;
   return withUpdateMaintenance(() => withServerMaintenance(async () => {
+    // Another apply may have held either queue since the first count.
+    if (checkTasks) {
+      const runningTasks = await countRunningTasks();
+      if (runningTasks === null || runningTasks > 0) return { confirm: true, runningTasks };
+    }
     const active = controller;
     if (!active?.beginInstall(source)) return false;
     const wasRunning = isServerRunning();
     let launched = false;
+    let resumeWriters: (() => void) | null = null;
     try {
       await stopServerForInstall();
+      // macOS quits inside quitAndInstall before before-quit can drain, so
+      // writes still queued for disk are flushed here. New writes stay held
+      // until the app quits or the install is abandoned.
+      resumeWriters = holdQuitWriters();
+      if (!(await runQuitFlushes())) {
+        diagnostic("main.shell-auto-update-runtime", "WARNING", "shell_updater_quit_flush_did_not_finish", '[shell-updater] pending writes did not finish before the install');
+      }
       // Resolves true only once the app has begun quitting. A normal return
       // from electron-updater's quitAndInstall() is not that: the installer
       // can fail and report it as an `error` event, and macOS can fail while
@@ -380,6 +415,7 @@ export async function installShellAutoUpdate(source: ShellInstallSource = 'user'
       active.abortInstall(error);
     }
     if (launched) return true;
+    resumeWriters?.();
     if (wasRunning) await restoreServerAfterAbortedInstall();
     return false;
   }));
@@ -405,11 +441,10 @@ export async function requestShellInstall(options: { force?: boolean } = {}): Pr
     const runningTasks = await countRunningTasks();
     if (runningTasks === null || runningTasks > 0) return { confirm: true, runningTasks };
   }
-  return installShellAutoUpdate();
+  return queueShellInstall('user', !options.force);
 }
 
 export function registerShellAutoUpdateHandlers(): void {
-  const { ipcMain } = require('electron');
   ipcMain.handle(IPC.SHELL_UPDATE_GET, () => getShellAutoUpdateSnapshot());
   ipcMain.handle(IPC.SHELL_UPDATE_CHECK, () => checkShellAutoUpdate('manual'));
   ipcMain.handle(IPC.SHELL_UPDATE_DOWNLOAD, () => downloadShellAutoUpdate());

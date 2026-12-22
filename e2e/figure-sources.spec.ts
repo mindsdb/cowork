@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { axeViolations } from './helpers/axe';
 
 /* happy-dom has no layout, so whether a figure's popover fits a small screen
    needs a real browser. The app's page never scrolls (globals.css pins html
@@ -41,6 +42,15 @@ for (const size of SIZES) {
     expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(box.y + box.height);
   });
 }
+
+test('figure source accessibility with the popover open', async ({ page }) => {
+  await page.goto('/figure-sources-fixture.html');
+  const answer = page.locator('#case-sourced-and-unsourced');
+  await answer.getByRole('button', { name: '250, from a file' }).click();
+  await expect(page.getByRole('dialog', { name: 'Where 250 came from' })).toBeVisible();
+  // The popover renders in a portal outside the answer, so the scan names both.
+  expect(await axeViolations(page, '#case-sourced-and-unsourced', '[role="dialog"]')).toEqual([]);
+});
 
 test('a one-source popover is as wide as its content, not the widest it may be', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });

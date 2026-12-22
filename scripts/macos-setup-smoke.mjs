@@ -4,12 +4,16 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createWriteStream, existsSync, appendFileSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, copyFile, realpath } from 'node:fs/promises';
-import { join, resolve, relative, isAbsolute } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createServer } from 'node:net';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { assertAppIdentity, assertSetupPassed, failureStep, packageIdentity, validateManifest, STEP_NAMES } from './macos-setup-contract.mjs';
+import { checkLaunches, LAUNCH_STEP } from './installed-app-checks.mjs';
+import { assertAppIdentity, assertSetupPassed, failureStep, packageIdentity, validateManifest, within, STEP_NAMES } from './macos-setup-contract.mjs';
+import { heldEntitlements } from './release-app-check.mjs';
+import { checkFuses } from './release-fuses.mjs';
+import { makeInspectableCopy } from './inspectable-copy.mjs';
 
 const execute = promisify(execFile);
 const channel = process.env.MACOS_SETUP_CHANNEL;
@@ -25,11 +29,6 @@ const started = Date.now();
 
 function save(name, value) {
   writeFileSync(join(output, name), typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`);
-}
-
-function within(parent, child) {
-  const path = relative(parent, child);
-  return path === '' || (!path.startsWith('..') && !isAbsolute(path));
 }
 
 async function bounded(promise, milliseconds, message) {
@@ -57,6 +56,30 @@ async function freePort() {
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   if (!address || typeof address === 'string') throw new Error('Could not allocate a loopback port.');
   return address.port;
+}
+
+/** A fresh folder in RUNNER_TEMP to stand in for the app's home, with its temporary folder. */
+async function freshHome(prefix) {
+  const home = await mkdtemp(join(process.env.RUNNER_TEMP, prefix));
+  await mkdir(join(home, 'tmp'));
+  return home;
+}
+
+// An allowlist keeps CI tokens, provider configuration, and source overrides out of the app.
+function isolatedEnvironment(home, port) {
+  return {
+    HOME: home, CFFIXED_USER_HOME: home, TMPDIR: join(home, 'tmp'), MAC_CHROMIUM_TMPDIR: join(home, 'tmp'),
+    PATH: '/usr/bin:/bin:/usr/sbin:/sbin', SHELL: '/bin/sh', LANG: 'en_US.UTF-8',
+    USER: process.env.USER, LOGNAME: process.env.LOGNAME,
+    COWORK_SERVER_PORT: String(port),
+    UV_CACHE_DIR: join(home, 'uv-cache'), UV_PYTHON_INSTALL_DIR: join(home, 'uv-python'),
+  };
+}
+
+/** A throwaway profile for one launch of the installed app (installed-app-checks.mjs). */
+async function throwawayProfile(purpose) {
+  const home = await freshHome(`cowork-${purpose}-`);
+  return { env: isolatedEnvironment(home, await freePort()), userDataDir: join(home, 'chromium') };
 }
 
 async function downloadManifest() {
@@ -101,20 +124,42 @@ async function run() {
   await command('/usr/bin/sudo', ['-n', '/usr/sbin/installer', '-pkg', pkg, '-target', '/'], { timeout: 5 * 60_000 });
   const executableName = await command('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleExecutable', join(bundle, 'Contents/Info.plist')]);
   if (!executableName || executableName.includes('/')) throw new Error('Invalid installed executable name.');
-  const executablePath = join(bundle, 'Contents/MacOS', executableName);
+
+  result.failingStep = 'Check release fuses';
+  const fuses = await checkFuses(bundle);
+  save('fuses-installed.json', fuses.states);
+  if (fuses.mismatches.length) throw new Error(`Installed app does not carry the release fuses: ${fuses.mismatches.join('; ')}.`);
+
+  result.failingStep = 'Check entitlements';
+  // The same check the build runs before it uploads the app (release-app-check.mjs).
+  const held = await heldEntitlements(bundle);
+  if (held.length) throw new Error(`${held.join('; ')}.`);
+
+  /* The installed, notarized app under its hardened runtime and library
+     validation, which the inspectable copy below gives up. Each launch uses a
+     throwaway home and Chromium profile and is killed before the next. */
+  const installedApp = { executable: join(bundle, 'Contents/MacOS', executableName), profile: throwawayProfile, save };
+  result.failingStep = LAUNCH_STEP;
+  await checkLaunches(installedApp);
+
+  result.failingStep = 'Prepare inspectable copy';
+  /* Playwright attaches through Node's inspector, which the release fuses off,
+     so the smoke drives the copy that testers make with scripts/inspectable-copy.mjs,
+     and leaves the installed app as shipped. */
+  const copy = await makeInspectableCopy({
+    installed: bundle, executable: join(bundle, 'Contents/MacOS', executableName),
+    folder: await mkdtemp(join(process.env.RUNNER_TEMP, 'cowork-app-')), exec: command,
+  }).catch((error) => {
+    if (error.fuses) save('fuses-copy.json', error.fuses);
+    throw error;
+  });
+  save('fuses-copy.json', copy.fuses);
+  const executablePath = copy.executable;
 
   result.failingStep = 'Launch and isolate app';
-  profile = await mkdtemp(join(process.env.RUNNER_TEMP, 'cowork-profile-'));
-  await mkdir(join(profile, 'tmp'));
+  profile = await freshHome('cowork-profile-');
   const port = await freePort();
-  // An allowlist keeps CI tokens, provider configuration, and source overrides out of the app.
-  appEnvironment = {
-    HOME: profile, CFFIXED_USER_HOME: profile, TMPDIR: join(profile, 'tmp'), MAC_CHROMIUM_TMPDIR: join(profile, 'tmp'),
-    PATH: '/usr/bin:/bin:/usr/sbin:/sbin', SHELL: '/bin/sh', LANG: 'en_US.UTF-8',
-    USER: process.env.USER, LOGNAME: process.env.LOGNAME,
-    COWORK_SERVER_PORT: String(port),
-    UV_CACHE_DIR: join(profile, 'uv-cache'), UV_PYTHON_INSTALL_DIR: join(profile, 'uv-python'),
-  };
+  appEnvironment = isolatedEnvironment(profile, port);
   app = await _electron.launch({ executablePath, args: [`--user-data-dir=${join(profile, 'chromium')}`], env: appEnvironment, timeout: 60_000 });
   app.process().stdout?.on('data', (chunk) => appendFileSync(join(output, 'electron-stdout.log'), chunk));
   app.process().stderr?.on('data', (chunk) => appendFileSync(join(output, 'electron-stderr.log'), chunk));
@@ -133,7 +178,7 @@ async function run() {
     };
   }), 15_000, 'App isolation probe timed out.');
   save('isolation.json', isolation);
-  if (!isolation.packaged || await realpath(isolation.executable) !== await realpath(executablePath)) throw new Error('Not running the installed packaged executable.');
+  if (!isolation.packaged || await realpath(isolation.executable) !== await realpath(executablePath)) throw new Error('Not running the inspectable copy\'s packaged executable.');
   for (const path of [isolation.nodeHome, isolation.coworkHome, isolation.serverLog, ...Object.values(isolation.paths), isolation.toolDir, isolation.toolBinDir].filter(Boolean)) {
     if (!within(profile, path)) throw new Error(`App path escapes the fresh profile: ${path}`);
   }

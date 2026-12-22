@@ -70,6 +70,7 @@
     "needFolder": "Elige un proyecto con una carpeta antes de iniciar Claude Code.",
     "needModel": "Elige un modelo antes de iniciar Claude Code.",
     "noKey": "No hay una clave API de MindsHub configurada: inicia sesión con MindsHub o agrega una clave en Configuración antes de usar el modo de código.",
+    "noTurnKey": "La clave de MindsHub para esta organización aún no está disponible. Vuelve a conectarte e inténtalo de nuevo.",
     "createFailed": "No se pudo crear la tarea de Claude Code."
   },
   "deleteTask": {
@@ -93,6 +94,7 @@
     "title": "¿Eliminar el proyecto \"{name}\"?",
     "messageExternal": "Se eliminarán el proyecto y sus conversaciones. Tu carpeta {path} se queda donde está y tus propios archivos no se tocan, aunque las carpetas skills/ y .anton/ de Cowork quedan dentro de ella. Esto no se puede deshacer.",
     "message": "Se eliminarán del disco todas las conversaciones, la salida del scratchpad, la memoria y los artefactos de este proyecto. Esto no se puede deshacer.",
+    "messageShared": "Tus conversaciones, resultados del scratchpad, memoria y artefactos de este proyecto se eliminarán del disco. Esto no se puede deshacer.",
     "confirm": "Eliminar proyecto",
     "failed": "No se pudo eliminar este proyecto. No se quitó nada; inténtalo de nuevo."
   },
@@ -122,7 +124,6 @@
     "tryAgain": "Intentar de nuevo"
   },
   "shell": {
-    "welcome": "Te damos la bienvenida a {product}",
     "setupErrorTitle": "No se pudo terminar la configuración",
     "setupErrorBody": "Tu proveedor está guardado, pero no pudimos aplicar tu modelo. Revisa tu conexión e inténtalo de nuevo.",
     "retrying": "Reintentando…",
@@ -169,9 +170,11 @@
     "newVersion": "Nueva versión disponible{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "Falló el último intento de reinicio. La actualización sigue descargada. Vuelve a intentarlo para reiniciar.",
     "abortedHintReason": "Falló el último intento de reinicio: {reason}. La actualización sigue descargada. Vuelve a intentarlo para reiniciar.",
+    "abortedHintAuthDeclined": "macOS pidió permiso de administrador para reemplazar la app y la solicitud se rechazó. La actualización sigue descargada. Vuelve a intentarlo y aprueba la solicitud para reiniciar.",
     "debInstallStep": "ejecuta {command} desde la carpeta donde lo descargaste",
     "otaHint": "Recarga la app para terminar de actualizar{hasVersion, select, yes { a {version}} other {}}. También se aplica sola la próxima vez que abras la app.",
-    "otaFailed": "Falló la actualización{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Falló la actualización{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "El servidor no pudo iniciarse después de la actualización. Reinicia la app para recuperarlo."
   },
   "shellSupport": {
     "tooOld": {
@@ -229,6 +232,12 @@
       "reopen": "Cierra {product} por completo y vuelve a abrirlo para que se instale e inicie el backend correspondiente.",
       "rerun": "Si la actualización no termina, vuelve a ejecutar el instalador más reciente."
     },
+    "dataStore": {
+      "headline": "Cowork no pudo abrir tus datos locales.",
+      "unstamped": "Los datos de esta computadora no tienen registro de versión, así que Cowork no puede saber qué actualizaciones necesitan. No se cambió nada.",
+      "newer": "Una versión más reciente de Cowork escribió los datos de esta computadora. Actualiza Cowork para abrirlos.",
+      "migrationFailed": "Una actualización de los datos de esta computadora falló, y Cowork la deshizo."
+    },
     "notRunning": {
       "headline": "El backend no se está ejecutando.",
       "startBelow": "Inícialo abajo."
@@ -245,6 +254,33 @@
       "default": "Todavía no se capturó ningún registro, así que no hay nada que enviar."
     }
   },
+  "dataStore": {
+    "heading": "Qué puedes hacer",
+    "file": "Archivo de datos",
+    "fileUnknown": "Esta versión de la app no indica dónde está el archivo. Es el archivo cowork.db de la carpeta de datos de Cowork en esta computadora.",
+    "startFreshNote": "Respaldar y empezar de cero: tu archivo de datos actual se queda en el disco con un nombre nuevo, y Cowork se inicia con datos locales vacíos.",
+    "upgradeNote": "Actualizar estos datos: Cowork actualiza tu archivo de datos actual donde está. Si la actualización falla, Cowork deja el archivo como estaba.",
+    "noActions": "Esta versión de la app no puede resolverlo desde aquí. Instala la app de Cowork más reciente y vuelve a abrirla.",
+    "actions": {
+      "startFresh": "Respaldar y empezar de cero",
+      "startingFresh": "Respaldando…",
+      "upgrade": "Actualizar estos datos",
+      "upgrading": "Actualizando…",
+      "quit": "Salir"
+    },
+    "error": {
+      "notApplicable": "El último inicio no se detuvo por tus datos locales, así que no se cambió nada.",
+      "serverActive": "El backend está en ejecución o iniciándose, así que no se cambió nada.",
+      "storeMissing": "Cowork no encontró el archivo de datos, así que no se cambió nada.",
+      "unsafeFile": "El archivo de datos, o un archivo que lo acompaña, es un enlace, una carpeta o un archivo de otro usuario. No se cambió nada.",
+      "targetExists": "Ya existe un archivo con el nombre del respaldo, así que no se cambió nada. Vuelve a intentarlo en un momento.",
+      "moveFailed": "Cowork no pudo apartar el archivo de datos, así que no se cambió nada.",
+      "moveIncomplete": "Cowork cambió el nombre de algunos archivos de datos y no pudo devolverles el anterior. Revisa la carpeta de datos antes de volver a intentarlo.",
+      "startFailed": "Tu archivo de datos ahora se llama {file}, pero el backend sigue sin iniciarse.",
+      "upgradeFailed": "La actualización no terminó, y el backend no se inició.",
+      "unexpected": "Algo salió mal, y Cowork no puede saber si cambió algo."
+    }
+  },
   "restartConfirm": {
     "confirm": "Reiniciar de todos modos",
     "cancel": "Cancelar",
@@ -256,7 +292,16 @@
   "bootStatus": {
     "downloading": "Descargando la última actualización…",
     "finishing": "Terminando…",
-    "installing": "Instalando la actualización — Cowork se volverá a abrir…"
+    "installing": "Instalando la actualización — Cowork se volverá a abrir…",
+    "signingIn": "Iniciando sesión…",
+    "starting": "Iniciando el motor…",
+    "workspace": "Cargando tu espacio de trabajo…"
+  },
+  "orgSwitch": {
+    "loading": "Cargando los proyectos, tareas y conexiones de {org}…",
+    "settingUp": "Configurando tu espacio de trabajo…",
+    "signingIn": "Iniciando sesión en {org}…",
+    "title": "Cambiando a {org}"
   },
   "orgs": {
     "personal": "Personal"
@@ -266,14 +311,22 @@
     "stayQueued": "{agent} no puede recibirlo ahora. Se queda en la cola."
   },
   "voiceCall": {
-    "backToCall": "Volver a la llamada con {agent}",
-    "onCall": "En una llamada con {agent}",
+    "backToCall": "Volver al modo de voz",
+    "onCall": "Modo de voz activo",
     "callBackPending": "{agent} te llamará cuando termine",
-    "call": "Llamar a {agent}",
+    "call": "Modo de voz",
     "anotherCall": "Hay otra llamada en curso"
   },
   "notion": {
     "connectTitle": "¿Conectar Notion?",
     "connectMessage": "Necesitas conectar tu espacio de trabajo de Notion para añadir páginas de Notion."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {¿Eliminar # tarea?} other {¿Eliminar # tareas?}}",
+    "message": "Se eliminarán su historial de conversación y las celdas de borrador de cada tarea. No se puede deshacer."
+  },
+  "projects": {
+    "defaultSet": "Las tareas nuevas ahora empiezan en {name}.",
+    "defaultFailed": "No se pudo hacer de este tu proyecto predeterminado."
   }
 }

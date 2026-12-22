@@ -12,6 +12,7 @@ import { forwardRef } from 'react';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { Card } from '../ui/Card';
 import { cn } from '../../lib/cn';
+import { Checkbox } from '../ui/Checkbox';
 import { ITEM_ROOT, ItemActions, ItemTitle } from './itemParts';
 import type { ItemElement, ItemSlots } from './itemParts';
 
@@ -23,7 +24,7 @@ export interface CardGridProps {
 
 /** Responsive card grid, the same track and gap as the loading skeleton. */
 export function CardGrid({ children, className }: CardGridProps) {
-  return <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-[14px]', className)}>{children}</div>;
+  return <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3.5', className)}>{children}</div>;
 }
 
 export interface ItemCardProps extends ItemSlots, Omit<HTMLAttributes<HTMLElement>, 'title' | 'children' | 'className'> {
@@ -33,7 +34,7 @@ export interface ItemCardProps extends ItemSlots, Omit<HTMLAttributes<HTMLElemen
 
 export const ItemCard = forwardRef<HTMLElement, ItemCardProps>(function ItemCard({
   as = 'div', leading, title, badges, description, meta, actions,
-  onActivate, activateLabel, selected = false, busy = false, children, className, ...rest
+  onActivate, activateLabel, selected = false, select, busy = false, children, className, ...rest
 }, ref) {
   return (
     <Card
@@ -48,6 +49,11 @@ export const ItemCard = forwardRef<HTMLElement, ItemCardProps>(function ItemCard
       {...rest}
     >
       <div className="flex min-h-7 min-w-0 items-center gap-2">
+        {select && (
+          <ItemActions>
+            <Checkbox size="sm" checked={select.checked} onCheckedChange={select.onChange} aria-label={select.label} />
+          </ItemActions>
+        )}
         {leading && <span className="inline-flex shrink-0 text-ink-4">{leading}</span>}
         <ItemTitle
           title={title}
@@ -68,5 +74,3 @@ export const ItemCard = forwardRef<HTMLElement, ItemCardProps>(function ItemCard
   );
 });
 ItemCard.displayName = 'ItemCard';
-
-export default ItemCard;

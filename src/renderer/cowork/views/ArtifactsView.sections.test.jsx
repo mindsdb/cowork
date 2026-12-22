@@ -12,8 +12,7 @@
 // tests drive the real component through both views.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen } from '@testing-library/react';
 
 vi.mock('../api', () => ({
   revealArtifact: vi.fn(),
@@ -65,8 +64,9 @@ vi.mock('../hooks/useOrgSharing', async (importOriginal) => ({
 import ArtifactsView from './ArtifactsView';
 import { setOrgMode } from '../../lib/orgMode';
 
-// With sharing in the org, the Artifacts page groups as the Skills page does:
-// Yours, Shared with me, My teams, Everyone at the org (ENG-4455).
+// With sharing in the org, the Artifacts page groups by whose an artifact is,
+// and only that (ENG-4647): Yours, then Shared by others. Who each reaches is
+// its badge and the Access filter.
 const art = (id, title, extra = {}) => ({
   id, path: `/proj/.anton/artifacts/${id}/index.html`, title, type: 'html-app', mtime: 2000,
   draftUrl: `/api/v1/artifacts/drafts/project/${id}/index.html`, publishedUrl: '',
@@ -75,7 +75,7 @@ const art = (id, title, extra = {}) => ({
 const ARTIFACTS = [
   art('a1', 'Sales deck'),
   art('a2', 'Team board', { allowedTeamIds: ['t-1'] }),
-  art('a3', 'Their report', { capabilities: { role: 'reviewer' } }),
+  art('a3', 'Their report', { capabilities: { role: 'commenter' } }),
   art('a4', 'Company page', { orgAllowed: true }),
 ];
 
@@ -85,14 +85,14 @@ afterEach(() => { localStorage.clear(); setOrgMode(false); });
 describe.each(['grid', 'list'])('ArtifactsView sections (%s)', (view) => {
   beforeEach(() => { localStorage.setItem('anton:artifacts-view', view); });
 
-  it('groups artifacts under the sections skills use, in their order, with counts', () => {
+  it('puts every artifact in one of two groups: the caller\'s own, then what others shared', () => {
     render(<ArtifactsView artifacts={ARTIFACTS} />);
-    const sections = screen.getAllByRole('region', { name: /Yours|Shared with me|My teams|Everyone at Acme/ });
-    expect(sections.map((s) => s.getAttribute('aria-label'))).toEqual(['Yours', 'Shared with me', 'My teams', 'Everyone at Acme']);
-    expect(sections[0]).toHaveTextContent('Sales deck');
+    const sections = screen.getAllByRole('region', { name: /Yours|Shared by others|Shared with me|My teams|Everyone at Acme/ });
+    expect(sections.map((s) => s.getAttribute('aria-label'))).toEqual(['Yours', 'Shared by others']);
+    // The caller's own, at every access level, are all under Yours.
+    for (const title of ['Sales deck', 'Team board', 'Company page']) expect(sections[0]).toHaveTextContent(title);
+    expect(sections[0]).not.toHaveTextContent('Their report');
     expect(sections[1]).toHaveTextContent('Their report');
-    expect(sections[2]).toHaveTextContent('Team board');
-    expect(sections[3]).toHaveTextContent('Company page');
   });
 
   it('keeps one ungrouped list where the org does not share', () => {

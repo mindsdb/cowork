@@ -24,6 +24,25 @@ export const TLS_MODES = ['system', 'custom_ca', 'encrypted', 'disabled', 'prefe
 const CONNECTED_STATUSES = new Set(['verified']);
 const FAILED_STATUSES = new Set(['failed']);
 
+// The two budget limits auth stores per connection, and their bounds.
+export const BUDGET_FIELDS = Object.freeze({
+  max_concurrent: { min: 1, max: null },
+  max_per_minute: { min: 1, max: 600 },
+});
+
+/* A budget limit as the form holds it: left out when empty, a whole number in
+   bounds otherwise, refused with a sentence the form shows. */
+function budgetLimit(key, raw) {
+  const text = typeof raw === 'string' ? raw.trim() : raw;
+  if (text === '' || text == null) return null;
+  const value = Number(text);
+  const { min, max } = BUDGET_FIELDS[key];
+  if (!Number.isSafeInteger(value) || value < min || (max != null && value > max)) {
+    throw new Error(max != null ? tr('errors.budgetRange', { min, max }) : tr('errors.budgetMin', { min }));
+  }
+  return value;
+}
+
 export function buildDatasourcePayload({ spec, method, values, name }) {
   const trimmedName = String(name || '').trim();
   if (!trimmedName) {
@@ -59,7 +78,16 @@ export function buildDatasourcePayload({ spec, method, values, name }) {
     }
   }
 
+  // Only a manager's form while sharing is on offers the limits, and an empty
+  // one is left out: unchanged on an edit, the server's defaults on a create.
+  const budget = {};
+  for (const key of Object.keys(BUDGET_FIELDS)) {
+    const value = budgetLimit(key, values?.[key]);
+    if (value != null) budget[key] = value;
+  }
+
   return {
+    ...budget,
     connector_id: spec?._connector_id || spec?.engine || '',
     method,
     name: trimmedName,
