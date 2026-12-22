@@ -326,7 +326,7 @@ function Fixture() {
   };
   const startProps = { embedded: true, projects: [projectRow], storeKey: 'fixture', initialProjectId: projectRow.id, focusRequest: null };
   return (
-    <div style={{ display: 'flex', overflow: 'hidden', padding: 9, gap: 9, width: '100vw', height: '100vh' }} data-shot="window">
+    <div style={{ display: 'flex', overflow: 'hidden', width: '100vw', height: '100vh' }} data-shot="window">
       <Sidebar
         tasks={[]}
         onNavigate={() => {}}
