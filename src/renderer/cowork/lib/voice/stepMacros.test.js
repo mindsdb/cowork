@@ -162,6 +162,15 @@ describe('safety and saying only what was seen', () => {
     const web = chat('');
     web.s.elements = [{ n: 1, role: 'button', name: 'Dana Example' }, { n: 2, role: 'button', name: 'Jonas Mockley' }, { n: 3, role: 'statictext', name: 'Dana Example' }, { n: 4, role: 'statictext', name: 'hi' }, { n: 5, role: 'textarea', name: 'composer', value: 'ok', focused: true }];
     expect(await runStep({ macro: 'confirm', params: { action: 'send' } }, { ...web, memory: createStepMemory() })).toMatchObject({ line: 'Send "ok" to Dana Example? Say yes to go ahead.' });
+    // Named somewhere else ("…in general") or with no conversation in view: nothing typed here.
+    const elsewhere = chat('');
+    elsewhere.s.elements = numbered('');
+    await runStep({ macro: 'confirm', params: { action: 'send', text: 'lunch at one', target: '#general' } }, { ...elsewhere, memory: createStepMemory() });
+    const inbox = chat('');
+    inbox.s.elements = [{ n: 1, role: 'textarea', name: 'Message Body' }, { n: 2, role: 'button', name: 'Inbox' }];
+    await runStep({ macro: 'confirm', params: { action: 'send', text: 'lunch at one' } }, { ...inbox, memory: createStepMemory() });
+    expect(elsewhere.act).not.toHaveBeenCalled();
+    expect(inbox.act).not.toHaveBeenCalled();
     // Other words already in the box: left as the person wrote them, nothing asked.
     const other = chat('');
     other.s.elements = numbered('running late');
@@ -180,6 +189,22 @@ describe('safety and saying only what was seen', () => {
     const sent = w.act.mock.calls.flatMap((c) => c[0]);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ kind: 'element.press', target: { element_id: 3 } });
+  });
+  it('Reply opens the draft with no question; only its send asks, once', async () => {
+    const w = chat('');
+    Object.assign(w.s, { app: 'Chrome', window: 'Inbox – Mail Example', elements: [{ n: 1, role: 'heading', name: 'Launch checklist' }, { n: 2, role: 'button', name: 'Reply' }] });
+    w.voiceAsk = vi.fn();
+    w.act.mockImplementation(async (actions) => {
+      if (actions.some((a) => a.target?.element_id === 2 || a.target?.label === 'Reply')) w.s.elements = [{ n: 1, role: 'heading', name: 'Launch checklist' }, { n: 3, role: 'textarea', name: 'Message Body', value: 'Thanks, looks good', focused: true }, { n: 4, role: 'button', name: 'Send' }];
+      return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
+    });
+    const memory = createStepMemory();
+    const opened = await runStep({ macro: 'click', params: { label: 'Reply' } }, { ...w, memory, os: 'mac' });
+    expect(opened.asks).toBeFalsy();
+    expect(w.voiceAsk).not.toHaveBeenCalled();
+    expect(await runStep({ macro: 'confirm', params: { action: 'send' } }, { ...w, memory, os: 'mac' })).toMatchObject({ asks: true });
+    expect(w.voiceAsk).toHaveBeenCalledTimes(1);
+    expect(w.voiceAsk).toHaveBeenCalledWith('c4');
   });
   it('a press main holds for a yes (a call button, with sending asking) is asked out loud once; the yes presses it', async () => {
     const w = chat('');

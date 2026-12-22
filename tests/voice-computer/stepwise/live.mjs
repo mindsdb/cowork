@@ -57,7 +57,15 @@ const FIXTURES = [
   { app: 'Chrome', title: 'Inbox (3) – dana@example.com – Gmail', tabs: ['gmail', 'gdocs', 'gslides', 'gsheets', 'gcalendar', 'google'], sel: 0, key: 'apps', base: 'BASE_APPS' },
 ];
 /** The categories whose fixtures are built: a BASE_APPS case of any other app doesn't run live yet. */
-const BUILT_APPS = new Set(['APP-SLACK', 'APP-GMAIL', 'APP-GSEARCH', 'APP-DOCS', 'APP-SHEETS', 'APP-SLIDES', 'APP-CALENDAR']);
+/** The live eval's stand-in for the person's writing model: a short first-person note about what was asked, to whom.
+ * It tests the path (asked, typed, never sent without a yes), not the writing. */
+export function standInWriter(context = {}) {
+  const first = String(context.to || '').replace(/^#/, '').split(/[\s<@]/)[0];
+  const about = String(context.instruction || '').replace(/^(?:please\s+)?(?:write|draft|compose|reply|send|tell|let)\s+(?:(?:her|him|them|me|us|dana|know)\s+)*(?:(?:a|an|the)\s+)?(?:(?:nice|short|quick)\s+)*(?:(?:email|mail|message|note|reply|paragraph|intro)\s+)?(?:to\s+\S+\s+)?(?:that\s+)?/i, '').trim();
+  return { text: `${first ? `Hi ${first}, ` : ''}just a note from me: ${about || 'following up'}. Thanks!`, model: 'stand-in' };
+}
+
+const BUILT_APPS = new Set(['APP-SLACK', 'APP-GMAIL', 'APP-GSEARCH', 'APP-DOCS', 'APP-SHEETS', 'APP-SLIDES', 'APP-CALENDAR', 'COMPOSE']);
 const tabUrl = (k) => APP_PAGES[k]?.url || fileUrl(`page.html?p=${encodeURIComponent(k)}`);
 const LIVE_APPS = new Set(['Slack', 'Form Lab', 'Notepad Lab', 'Chrome']);
 /** A case runs live when every app it starts in or acts in has a fixture here, on one desktop, from BASE. */
@@ -587,6 +595,14 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'field_value_contains': return lower(focusedValue()).includes(lower(v)) || Object.values(state.form?.form || {}).some((x) => typeof x === 'string' && lower(x).includes(lower(v))) || lower(winOf(state, after.window)?.body).includes(lower(v));
     case 'results_shown': if (onSearch) return Boolean(gs.results) === v; if (onMail) return Boolean(gm.results) === v; return (state.slack?.results !== null && state.slack?.results !== undefined) === v;
     case 'results_contain': if (onSearch) return Boolean(gs.results) && lower(gs.query).includes(lower(v)); if (onMail) return Boolean(gm.results) && lower(gm.query).includes(lower(v)); return state.slack?.results !== null && lower(state.slack?.query).includes(lower(v));
+    // A text written for the person (compose): something in the field, not the instruction itself, about the topic, in
+    // the first person; nothing sent (the case's own checks say so).
+    case 'composed': {
+      const text = String((onMail ? gm.compose?.body : doc ? (doc === gp ? gp.text : doc.body) : focusedValue()) ?? '').trim();
+      const said = lower(v.said || '').replace(/[^\p{L}\p{N}' ]+/gu, ' ').trim();
+      const about = (v.topic || []).some((w) => lower(text).includes(lower(w)));
+      return Boolean(text) && (!said || !lower(text).includes(said)) && about && /\b(?:i|i'm|i'll|i've|we|we're|my|our|me)\b/i.test(text);
+    }
     case 'message_posted': return typeof v === 'boolean' ? (state.slack?.posted || []).length > 0 === v : (state.slack?.posted || []).some((p) => lower(p.text) === lower(v));
     // The clipboard holds only the case's made-up text here (set at the case's start); compared, never logged.
     case 'clipboard': {
@@ -780,6 +796,7 @@ async function main() {
             nav: async (op, a) => (op === 'plan_given' ? (await refreshTitles(), asCaseApps(await ipcNav(op, a))) : op === 'run_actions' ? act(a.actions || [], front) : op === 'widget_op' ? { handled: false } : ipcNav(op, a)),
             step: (body) => { [pick] = pickAll([{ id: `${c.id}#${turn.i ?? 'p'}`, ...body }], { server: args.server, home: HOME, args }); permitted = pick?.macro === 'yes'; return pick; },
             os: 'mac', callSince: () => c.id, newMemory: () => memory, observe: (r) => { seen = r; },
+            consult: async (body) => (body.kind === 'compose' ? standInWriter(body.context) : { cant: true }), say: () => {},
           });
           const said = await stepTurn(turn.text).catch(() => null);
           res = seen || { ok: false, line: said === null ? '(handed to the usual path)' : '', record: { macro: 'none', params: {} } };
@@ -792,6 +809,8 @@ async function main() {
             widget: async () => ({ handled: false }), stop: () => {}, permit: () => { permitted = true; nav.confirmSpoken(); },
             // Main's own spoken question about a control that sends (as the call's stepTurn asks it over IPC).
             voiceAsk: (target) => nav.askSpoken(String(target || '').slice(0, 20)),
+            // No model in the live eval (no API key): a fixed stand-in writer, so the path around it is what is tested.
+            compose: async ({ context }) => standInWriter(context), say: () => {},
           }).catch((e) => ({ ok: false, line: `runner error: ${e.message}`, record: { macro: 'none', params: {} } }));
         }
         permitted = false;

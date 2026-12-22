@@ -890,7 +890,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
           log?.({ intent: 'step_mode', repeat_after_failure: true });
           return Promise.resolve(`${again.line} Say that in a few words, and claim nothing beyond this.`);
         }
-        return Promise.resolve(stepTurn(text, app || '')).catch(() => null)
+        return Promise.resolve(stepTurn(text, app || '', { inputs })).catch(() => null)
           .then((line) => {
             stepFailed = line && /claim nothing beyond this\.$/.test(line) ? { text, line: personWords(line), at: Date.now() } : null;
             return line ?? this.operateNow({ goal, app, inputs, announced, read_first: readFirst, stepped: true });

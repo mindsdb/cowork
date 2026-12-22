@@ -38,7 +38,9 @@ describe('the "Ask before" categories', () => {
   it('by default deleting and sending (posting, replying, calling) ask; buying and paying go ahead', () => {
     expect(ASK_BEFORE_DEFAULTS).toEqual({ delete: true, buy: false, send: true });
     expect(asksBefore('button', 'Delete Note')).toBe('delete');
-    for (const label of ['Send', 'Post', 'Reply', 'Call']) expect(asksBefore('button', label)).toBe('send');
+    for (const label of ['Send', 'Post', 'Call', 'Send reply']) expect(asksBefore('button', label)).toBe('send');
+    // Opening a reply or a forward only opens a draft: its Send asks, not the Reply.
+    for (const label of ['Reply', 'Reply all', 'Forward']) expect(asksBefore('button', label)).toBeNull();
     for (const label of ['Buy now', 'Pay']) expect(asksBefore('button', label)).toBeNull();
   });
 

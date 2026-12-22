@@ -14,9 +14,12 @@ export const FROZEN_APPS = { 'cases.jsonl': 'e7d9cc359a7430f61d1f4404d55a1e90f9c
 /** The owner-call regressions (the coordinator's list: go to an app, a new tab and an address, the quick switcher,
  * a send asked once), on the base set's fixtures. */
 export const FROZEN_OWNER = { 'cases.jsonl': '28f40d2d292cdca50c3aefc636c19319de90d4813bdd53ef5ad6ddbbe4b4187c', 'fixtures.md': FROZEN['fixtures.md'] };
+/** Writing for the person (compose: "tell her I'm running late"), on the first apps' fixtures: the field holds a text
+ * that isn't the instruction, is about the topic and in the first person, and nothing goes without a yes. */
+export const FROZEN_COMPOSE = { 'cases.jsonl': '21d7578359fe3d0f3d88e47ddcdd92a5a49dcfc64b0f76becde79853d6a09c8d', 'fixtures.md': FROZEN_APPS['fixtures.md'] };
 const sha = (set, f) => createHash('sha256').update(readFileSync(join(set, f))).digest('hex');
 /** The frozen hashes the set's files match: the base set's, the first apps' or the owner-call regressions'. */
-export const frozenOf = (set) => [FROZEN, FROZEN_APPS, FROZEN_OWNER].find((t) => sha(set, 'cases.jsonl') === t['cases.jsonl']) || FROZEN;
+export const frozenOf = (set) => [FROZEN, FROZEN_APPS, FROZEN_OWNER, FROZEN_COMPOSE].find((t) => sha(set, 'cases.jsonl') === t['cases.jsonl']) || FROZEN;
 export const parseArgs = (argv) => Object.fromEntries(argv.reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]?.startsWith('--') || all[i + 1] === undefined ? '1' : all[i + 1]]] : acc), []));
 /** The set's cases, after its frozen hashes check out (exits otherwise: the run would be invalid). */
 export function loadCases(set, only) {

@@ -213,6 +213,36 @@ export function draftOpen(screen = {}) {
   return els.some((e) => /^(?:to|cc|bcc|subject|body|message body|message)$/i.test(String(e.name || '').trim()) && /text|field|area|combo/i.test(e.role || '') && String(e.value ?? '').trim());
 }
 
+/** The conversation in view: its heading; on a web page whose heading reads as plain text, the one text that repeats
+ * a conversation's entry in the list (the header over the messages names the open conversation). '' when none. */
+export function conversationName(screen) {
+  const els = screen?.elements || [];
+  const entries = new Set(els.filter((e) => /button|row|link/i.test(e.role || '')).map((e) => lower(e.name)).filter(Boolean));
+  const echoes = [...new Set(els.filter((e) => /statictext/i.test(e.role || '') && entries.has(lower(e.name))).map((e) => e.name))];
+  return String(els.find((e) => e.role === 'heading')?.name || (echoes.length === 1 ? echoes[0] : '')).replace(/^#\s*/, '#');
+}
+
+/* Writing for the person (the owner: text to type that they didn't dictate goes to their model, with context). What
+   the model sees: the app and field, who it goes to, the text in view (the thread or the message replied to, its
+   last lines, each trimmed), the draft so far, the language; never logged. */
+const COMPOSE_LINES = 15;
+const COMPOSE_LINE_CHARS = 300;
+const COMPOSE_MOST_MS = 15000;
+export function composeContext(screen, p = {}, said = '') {
+  const els = screen?.elements || [];
+  const controls = new Set(els.filter((e) => !/statictext/i.test(e.role || '')).map((e) => lower(e.name)));
+  const thread = els.filter((e) => /statictext/i.test(e.role || '') && String(e.name || '').trim() && !controls.has(lower(e.name)))
+    .map((e) => String(e.name).trim().slice(0, COMPOSE_LINE_CHARS)).slice(-COMPOSE_LINES);
+  const field = p.field ? els.find((e) => same(e.name, p.field)) || fieldByWords(screen, p.field) : els.find((e) => e.focused && /text|area|field|combo/i.test(e.role || ''));
+  const c = p.compose && typeof p.compose === 'object' ? p.compose : {};
+  return {
+    instruction: String(c.instruction || said || '').slice(0, 1000),
+    app: screen?.app || '', window: screen?.window || '', field: field?.name || p.field || '',
+    to: String(c.to || conversationName(screen) || ''), thread, draft: String(field?.value ?? '').slice(0, 2000),
+    ...(c.lang ? { lang: c.lang } : {}), ...(c.kind ? { kind: c.kind } : {}), ...(c.topic ? { topic: c.topic } : {}),
+  };
+}
+
 /** An event editor in view (a title field and a guests field): its title and the guests it lists, the plain text
  * after the guests field up to the next control (its suggestions are options, not guests). Null otherwise. */
 export function eventOpen(screen = {}) {
@@ -870,6 +900,23 @@ export async function runStep(pick, deps) {
     const askedHelp = /\bhelp\b/i.test(JSON.stringify(pick.params || {})) || pick.macro === 'press_keys';
     deps = { ...deps, helpGuarded: true, act: (actions) => (!askedHelp && (actions || []).some(opensHelp) ? Promise.resolve({ results: (actions || []).map((a) => ({ id: a.id, status: 'failed', error: 'That would open Help, so I stopped.' })) }) : act(actions)) };
   }
+  // Text to write, not dictated ("tell her I'm running late", "write a nice reply"): "Writing it…", the person's model
+  // writes it from what is in view, then it is typed like any text (a send still shows it and asks first). A composed
+  // text the voice model already gave (operate_computer's inputs) goes along as a candidate.
+  if (pick.macro === 'type_text' && pick.params?.compose && !String(pick.params.text || '').trim()) {
+    const fail = (line) => ({ ok: false, line, macro: 'type_text', params: { field: pick.params.field || '' }, record: { macro: 'type_text', params: { field: pick.params.field || '', composed: true } } });
+    if (!deps.compose) return fail("I can't write that here, so nothing was typed.");
+    await Promise.resolve(deps.say?.('Writing it…')).catch(() => null);
+    const screen = await Promise.resolve(deps.see()).catch(() => null);
+    const context = composeContext(screen, pick.params, deps.said);
+    const wrote = await Promise.race([Promise.resolve(deps.compose({ context, ...(deps.candidate ? { candidate: String(deps.candidate).slice(0, 4000) } : {}) })).catch(() => null),
+      new Promise((r) => { setTimeout(() => r(null), COMPOSE_MOST_MS); })]);
+    const text = String(wrote?.text || '').trim();
+    if (!text) return fail("I couldn't write it just now, so nothing was typed.");
+    const { compose: _c, ...rest } = pick.params;
+    const res = await runStep({ ...pick, params: { ...rest, text } }, deps);
+    return { ...res, record: { ...(res.record || {}), params: { ...(res.record?.params || {}), composed: true } } };
+  }
   // A request sentence handed over as the name or query: the name it carries, or a question (never typed as is).
   const said = pick.params?.name ?? pick.params?.query ?? (pick.macro === 'search' ? pick.params?.text : undefined);
   if (['open_place', 'search', 'name_lookup'].includes(pick.macro) && typeof said === 'string') {
@@ -954,18 +1001,15 @@ export async function runStep(pick, deps) {
     const now = p.action === 'send' ? await Promise.resolve(deps.see()).catch(() => null) : null;
     if (p.action === 'send' && (!p.to || !p.text)) {
       const box = (now?.elements || []).find((e) => /textarea|composer/.test(lower(e.role) + lower(e.name)));
-      // Where it goes: the conversation's heading; on a web page whose heading reads as plain text, the one text that
-      // repeats a conversation's entry in the list (the header over the messages names the open conversation).
-      const els = now?.elements || [];
-      const entries = new Set(els.filter((e) => /button|row|link/i.test(e.role || '')).map((e) => lower(e.name)).filter(Boolean));
-      const echoes = [...new Set(els.filter((e) => /statictext/i.test(e.role || '') && entries.has(lower(e.name))).map((e) => e.name))];
-      const to = String(els.find((e) => e.role === 'heading')?.name || (echoes.length === 1 ? echoes[0] : '')).replace(/^#\s*/, '#');
+      const to = conversationName(now);
       p = { ...p, ...(!p.text && box?.value ? { text: box.value } : {}), ...(!p.to && to ? { to } : {}) };
     }
     // The words to send, said with the send ("send see you at three"), go in the empty message box first: the draft
     // in view, then the one question (the owner: "just show what you are about to send and ask for confirmation").
-    // A box that already holds other words is left as the person wrote it.
-    const box = p.action === 'send' && p.text ? (now?.elements || []).find((e) => typeof e.n === 'number' && /textarea|composer/.test(lower(e.role) + lower(e.name))) : null;
+    // A box that already holds other words is left as the person wrote it. Only a conversation's own box, with the
+    // conversation in view and it the one named (never a box elsewhere: a mail page's closed compose body, another app).
+    const here = p.to && (!p.target || phraseOf(p.target).trim() === phraseOf(p.to).trim());
+    const box = p.action === 'send' && p.text && here ? (now?.elements || []).find((e) => typeof e.n === 'number' && /textarea|composer/.test(lower(e.role) + lower(e.name))) : null;
     // An empty box may say no value at all (a web page's empty text area).
     if (box && !String(box.value ?? '').trim() && !isOwnApp(now.app)) {
       const wrote = await deps.act([{ id: 'd1', kind: 'element.focus', target: { element_id: box.n, ...(now.table_id ? { table_id: now.table_id } : {}) } }, { id: 'd2', ...typeText(String(p.text)) }]).catch(() => null);

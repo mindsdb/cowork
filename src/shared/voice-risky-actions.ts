@@ -3,7 +3,7 @@
 // is one category with its label words, in this one table, which the
 // Settings › Agent › Computer control "Ask before" switches and the guard
 // (main's computer-nav.ts, the renderer's computerNav.js) both read. By
-// default deleting and sending (posting, replying, calling) ask: what goes
+// default deleting and sending (posting, calling) ask: what goes
 // to another person is shown first and asked about once (the owner: "just
 // show what you are about to send and ask for confirmation, should be the
 // default behavior"). Buying and paying ask when switched on. A dry run (COWORK_COMPUTER_DRY_RUN=1) stops before a click of
@@ -40,7 +40,8 @@ export const ASK_CATEGORIES: { id: AskCategory; first: string; anywhere?: RegExp
   },
   {
     id: 'send',
-    first: 'call(?!\\s+(?:history|log)\\b)|dial|facetime|meet|join|send|submit|reply|forward|post|publish|tweet|share|'
+    // Reply, Reply all and Forward only open a draft (the owner's decision): the draft's own Send asks.
+    first: 'call(?!\\s+(?:history|log)\\b)|dial|facetime|meet|join|send|submit|post|publish|tweet|share|'
       + 'start\\s+(?:a\\s+|the\\s+)?(?:call|meeting|video)|new\\s+meeting',
     anywhere: /\b(?:audio|video|voice|phone)\s+call\b|\bjoin\s+(?:a\s+|the\s+)?(?:meeting|call)\b/i,
     ask: true,

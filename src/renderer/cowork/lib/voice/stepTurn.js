@@ -30,13 +30,20 @@ export function stepStuck(res) {
   return res.ok === false && !res.asks;
 }
 
+/** A text the voice model composed, among operate_computer's inputs (a message, a body, a reply). */
+export function composedInput(inputs) {
+  if (!inputs || typeof inputs !== 'object') return '';
+  const key = ['message', 'text', 'body', 'reply', 'content', 'draft'].find((k) => typeof inputs[k] === 'string' && inputs[k].trim());
+  return key ? inputs[key].trim() : '';
+}
+
 export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, log = null, newMemory = createStepMemory, observe = null, consult = null, consultOutcome = null, say = null }) {
   let memory = newMemory();
   let since = null;
   // This instruction's id: the server consults once per instruction.
   let instructionId = '';
   const see = async (app = '') => screenFromGiven(await Promise.resolve(nav('plan_given', { app })).catch(() => null));
-  return async function stepTurn(text, app = '') {
+  return async function stepTurn(text, app = '', { inputs = null } = {}) {
     // One memory per call.
     const call = callSince();
     if (call !== since) { memory = newMemory(); since = call; }
@@ -60,6 +67,15 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
       // approval (no second pill). Typed and other paths keep main's pill.
       voiceAsk: (target) => Promise.resolve(nav('voice_ask', { target })).catch(() => null),
       permit: () => Promise.resolve(nav('confirm_spoken', {})).catch(() => null),
+      // Text to write for the person: their model, through the consult route (kind "compose"); a text the voice model
+      // composed already (operate_computer's inputs) goes along as a candidate.
+      ...(consult ? { compose: async ({ context, candidate }) => {
+        const answer = await Promise.resolve(consult({ kind: 'compose', instruction: instructionId, say: String(text || '').slice(0, 1000), context, ...(candidate ? { candidate } : {}) })).catch(() => null);
+        log?.({ intent: 'step_compose', model: answer?.model || null, ok: Boolean(answer?.text) });
+        return answer?.text ? { text: String(answer.text) } : null;
+      } } : {}),
+      ...(say ? { say } : {}),
+      ...(composedInput(inputs) ? { candidate: composedInput(inputs) } : {}),
     };
     let res = await runStep(pick, deps).catch(() => null);
     if (!res) return null;

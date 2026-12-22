@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createStepTurns, stepStuck } from './stepTurn';
+import { composedInput, createStepTurns, stepStuck } from './stepTurn';
 import { createComputerTasks, namesPlaceInside, withInputs } from './computerTasks';
 import { appsAsked } from './intent';
 import { nameFit, nameFromInstruction, opensHelp, runStep, createStepMemory } from './stepMacros';
@@ -231,6 +231,41 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     expect(stepStuck({ ok: true, asks: true, macro: 'confirm' })).toBe(false);
     expect(stepStuck({ ok: true, asks: true, macro: 'ask' })).toBe(false);
     expect(stepStuck({ ok: false, line: "That didn't work." })).toBe(true);
+  });
+  // The owner: text to type that wasn't dictated is written by the person's model, with what is in view (made-up names).
+  it('"tell her I\'m running late": "Writing it…", the model writes from the thread, the text is typed, and nothing is sent', async () => {
+    const world = { box: '' };
+    const elements = () => [
+      { n: 1, role: 'button', label: 'Dana Example' }, { n: 2, role: 'statictext', label: 'Dana Example' },
+      { n: 3, role: 'statictext', label: 'are we still on for 3?' }, { n: 4, role: 'textarea', label: 'composer', value: world.box, focused: true }, { n: 5, role: 'button', label: 'Send' },
+    ];
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'plan_given') return { given: { stage: { app: 'Slack', window: 'Slack – Example', elements: elements() }, windows: [{ app: 'Slack', title: 'Slack – Example', desktop: 1 }] } };
+      if (op === 'run_actions') { for (const a of args.actions) if (a.kind === 'key.type') world.box += a.args.text; return { results: args.actions.map((a) => ({ id: a.id, status: 'done' })) }; }
+      return { ok: true };
+    });
+    const step = vi.fn(async () => ({ macro: 'type_text', params: { field: 'composer', compose: { instruction: "tell her I'm running late", to: 'Dana Example', kind: 'message' } } }));
+    const consult = vi.fn(async () => ({ id: 'w1', model: 'example-writer', text: "Sorry, I'm running about 15 minutes late." }));
+    const said = vi.fn();
+    const rows = [];
+    const stepTurn = createStepTurns({ nav, step, consult, say: said, log: (r) => rows.push(r) });
+    const line = await stepTurn("tell her I'm running late", 'Slack', { inputs: { message: "I'm running late, sorry!" } });
+    expect(said).toHaveBeenCalledWith('Writing it…');
+    expect(consult).toHaveBeenCalledTimes(1);
+    expect(consult.mock.calls[0][0]).toMatchObject({ kind: 'compose', say: "tell her I'm running late", candidate: "I'm running late, sorry!",
+      context: { instruction: "tell her I'm running late", app: 'Slack', field: 'composer', to: 'Dana Example', thread: ['are we still on for 3?'], draft: '', kind: 'message' } });
+    expect(world.box).toBe("Sorry, I'm running about 15 minutes late.");
+    expect(nav.mock.calls.flatMap(([op, a]) => (op === 'run_actions' ? a.actions : [])).some((a) => /return/.test(a.args?.combo || '') || a.target?.label === 'Send')).toBe(false);
+    expect(line).not.toMatch(/claim nothing/);
+    // The row says a text was written, never the text.
+    expect(JSON.stringify(rows)).not.toMatch(/running/);
+    // No answer from the model: nothing typed, said as it is.
+    world.box = '';
+    const none = createStepTurns({ nav, step, consult: async () => ({ cant: true }) });
+    expect(await none("tell her I'm running late", 'Slack')).toMatch(/couldn't write it.*claim nothing/);
+    expect(world.box).toBe('');
+    expect(composedInput({ goal: 'x', body: ' Hi Dana ' })).toBe('Hi Dana');
+    expect(composedInput(null)).toBe('');
   });
   // The owner's 16:34 call (made-up names): a calendar's event chips are buttons with long labels; the name said
   // is one phrase in them. Today's chip (the one on now) is clicked, and what the consult sees holds the chips.
