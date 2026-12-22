@@ -307,7 +307,7 @@ import {
   TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_SEND_STATES, TRAY_REOPENABLE_REASONS, TRAY_REOPENABLE_KEPT, TRAY_OPEN_STATES, TRAY_REASONS, TRAY_DELIVERY_RESULTS, TRAY_DELIVERED, TRAY_PART_KINDS,
   TRAY_QUEUED_REASONS, TRAY_REFUSALS, TRAY_WRITER_HARNESSES, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
   TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SCREEN_TURNS, TRAY_TAKE_BACK_EVIDENCE, type TrayNoteList,
-  type TrayWriter, type TraySendRequest, type TrayScreenRead, type TrayThreadReply,
+  type TrayWriter, type TraySendRequest, type TrayScreenRead, type TrayScreenTurn, type TrayThreadReply,
   type TrayReturned, trayNotePath, trayDeliveryPath, trayResolvePath, trayTakeBackPath,
   type TrayPrompt, type TraySentPassage, type TraySendAnswer, type TraySendRow, type TraySendChangedData, type TrayDelivery,
   type TrayAnchor, type TrayNote, type TrayNoteCreate, type TrayPart, type TraySendList, type TraySendNote, type TrayStaleNotes,
@@ -4095,7 +4095,9 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TrayThreadReply>().toEqualTypeOf<'thread_id' | 'revision' | 'version' | 'line' | 'text' | 'to' | 'to_explicit' | 'request_id'>();
     expectTypeOf<TrayThreadReply['to']>().toEqualTypeOf<TraySendRequest['to']>();
     expectTypeOf<NonNullable<TraySendRequest['thread_reply']>['handoff_attempt']>().toEqualTypeOf<string | undefined>();
-    expectTypeOf<keyof TrayScreenRead>().toEqualTypeOf<'session_id' | 'turn'>();
+    expectTypeOf<keyof TrayScreenRead>().toEqualTypeOf<'session_id' | 'turn' | 'box'>();
+    expectTypeOf<TrayScreenRead['turn']>().toEqualTypeOf<TrayScreenTurn | null>();
+    expectTypeOf<TrayScreenRead['box']>().toEqualTypeOf<'clear' | null | undefined>();
     expectTypeOf<keyof TrayNoteList>().toEqualTypeOf<'notes' | 'writer' | 'coordinator' | 'returned'>();
     expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness' | 'state' | 'closed_item_reopen'>();
     expectTypeOf<keyof TrayReturned>().toEqualTypeOf<'send_id' | 'agent_name' | 'reason' | 'returned_at' | 'note_count'>();
@@ -4203,7 +4205,7 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.queued).toEqual([...TRAY_QUEUED_REASONS]);
     expect(contract.screen_turns).toEqual([...TRAY_SCREEN_TURNS]);
     expect(contract.evidence).toEqual([...TRAY_TAKE_BACK_EVIDENCE]);
-    expect(contract.screen_read).toEqual(['session_id', 'turn']);
+    expect(contract.screen_read).toEqual(['box', 'session_id', 'turn']);
     /* The hook relay adds started_at to every hook it posts (cowork-hook.ts),
        and the sidecar reads it on every hook. */
     expect(contract.hook_input).toContain('started_at');
@@ -4269,7 +4271,7 @@ describe('the tray contract with the sidecar', () => {
      one literal, so a field or a literal renamed on one side turns a
      release, an Edit, a Send now's report or a Reopen into a 422. */
   it.skipIf(!sidecar)('accepts the desktop release, notes edit, queued delivery and go bodies and the tray rows in the paired sidecar', () => {
-    const screen = { session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', turn: 'idle' } satisfies TrayScreenRead;
+    const screen = { session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', turn: 'idle', box: 'clear' } satisfies TrayScreenRead;
     const release = { screen, recipient_session_id: screen.session_id, send_now: true, attempt_id: `ra_${'0123456789abcdef'.repeat(2)}` } satisfies TrayRelease;
     const edit = { notes: [{ note_id: 'tn_1', note: 'Is this cached?' }, { note_id: 'tn_2', note: null }] } satisfies TrayNotesEdit;
     const sendNow = {
@@ -4323,6 +4325,9 @@ describe('the tray contract with the sidecar', () => {
       '    tray.TrayDelivery.model_validate(body)',
       '# A release with no attempt reads as one with none.',
       'tray.TrayRelease.model_validate({key: release[key] for key in ("screen", "send_now")})',
+      '# A screen that reads the box clear and no turn, and a read from before the box, both validate.',
+      'tray.TrayRelease.model_validate({**release, "screen": {**release["screen"], "turn": None}})',
+      'tray.TrayRelease.model_validate({**release, "screen": {k: v for k, v in release["screen"].items() if k != "box"}})',
       'refused = []',
       'def is_refused(model, body):',
       '    try:',

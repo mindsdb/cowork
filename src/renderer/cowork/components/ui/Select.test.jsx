@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Select } from './Select';
 import { useNativeOverlayOpen } from '../../lib/nativeOverlay';
@@ -184,6 +184,78 @@ describe('Select', () => {
     render(<Harness />);
     await user.click(screen.getByRole('combobox'));
     expect(screen.getByRole('listbox').closest('[data-align]')).toHaveAttribute('data-align', 'center');
+  });
+
+  it('fixes the menu at menuWidth and caps it at menuMaxHeight, within the room the window leaves', async () => {
+    const user = userEvent.setup();
+    render(<Harness menuWidth={340} menuMaxHeight={380} />);
+    await user.click(screen.getByRole('combobox'));
+    const popup = document.querySelector('.shadow-sh-popup');
+    expect(popup.style.width).toBe('340px');
+    expect(popup.style.minWidth).toBe('340px');
+    expect(popup.style.maxHeight).toBe('min(380px, var(--available-height, 380px))');
+  });
+
+  it('sets no width, floor or cap on the menu without those props', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(screen.getByRole('combobox'));
+    const popup = document.querySelector('.shadow-sh-popup');
+    expect(popup.getAttribute('style') ?? '').not.toMatch(/width|max-height/);
+  });
+
+  it('keeps the pinned last entries at the foot of a list that scrolls under the heading, still as options', async () => {
+    const user = userEvent.setup();
+    render(<Harness menuLabel="Sort" options={[
+      ...OPTIONS.slice(0, 2),
+      { separator: true, pinned: true },
+      { value: 'more', label: 'More', pinned: true },
+    ]} />);
+    await user.click(screen.getByRole('combobox'));
+    const list = screen.getByRole('listbox');
+    expect(list.className).not.toContain('overflow-y-auto');
+    expect(document.querySelector('.shadow-sh-popup').className).toContain('overflow-y-hidden');
+    expect(list.contains(screen.getByText('Sort'))).toBe(false);
+    const options = screen.getAllByRole('option');
+    expect(options.map(option => option.textContent)).toEqual(['Name', 'Date', 'More']);
+    expect(list.children).toHaveLength(2);
+    const [rows, foot] = list.children;
+    expect(rows.className).toContain('overflow-y-auto');
+    expect(options.slice(0, 2).every(option => rows.contains(option))).toBe(true);
+    expect(foot.className).toContain('flex-none');
+    expect(foot.children).toHaveLength(2);
+    expect(foot.contains(options[2])).toBe(true);
+  });
+
+  it('scrolls the popup itself, with no foot, when no entry is pinned', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(screen.getByRole('combobox'));
+    expect(screen.getByRole('listbox').className).not.toContain('overflow-y-auto');
+    expect(document.querySelector('.shadow-sh-popup').className).not.toContain('overflow-y-hidden');
+    expect(screen.getByRole('listbox').querySelector('.overflow-y-auto')).toBeNull();
+  });
+
+  it("merges an option's textClassName and metaClassName over the row's own", async () => {
+    const user = userEvent.setup();
+    render(<Harness options={[{ value: 'name', label: 'Name', meta: 'A to Z', textClassName: 'flex-none', metaClassName: 'text-ink-3' }]} />);
+    await user.click(screen.getByRole('combobox'));
+    const meta = screen.getByText('A to Z');
+    expect(meta.className).toContain('text-ink-3');
+    expect(meta.className).not.toContain('text-ink-4');
+    const text = within(screen.getByRole('listbox')).getByText('Name').parentElement;
+    expect(text.className).toContain('flex-none');
+    expect(text.className).not.toContain('flex-1');
+  });
+
+  it('adds menuItemClassName to every option row, pinned ones too, over the defaults', async () => {
+    const user = userEvent.setup();
+    render(<Harness menuItemClassName="py-[6px]" options={[{ value: 'name', label: 'Name' }, { value: 'more', label: 'More', pinned: true }]} />);
+    await user.click(screen.getByRole('combobox'));
+    for (const row of screen.getAllByRole('option')) {
+      expect(row.className).toContain('py-[6px]');
+      expect(row.className).not.toContain('py-[8px]');
+    }
   });
 
   // Base UI 1.7.0 repointed `Select.Separator` from the generic Separator

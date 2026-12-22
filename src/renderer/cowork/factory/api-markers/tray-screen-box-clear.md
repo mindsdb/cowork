@@ -1,0 +1,1 @@
+A `TrayScreenRead` carries `box`, `clear` when the input box shows, holds nothing and nothing covers it, and its `turn` may be null. A writer whose own tab reads a clear box takes a tray send, a release, a retry or a text send record whatever its ask state or watch level says, unless it is stopped, stopping, limited, waiting on trust, approval or setup, or ended.

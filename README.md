@@ -59,7 +59,9 @@ On deployments with selective project sharing, a recipient sees shared projects 
 
 ## Starting and reopening Code mode tasks
 
-On Windows, Code mode requires [Git for Windows](https://git-scm.com/downloads/win) to prepare task worktrees. If Git is missing, the task composer offers **Install Git for Windows** and **Check again**. Install Git, then check again to continue with the same folder and prompt. Standard machine-wide and per-user installations are detected without restarting the app. For a custom installation, add Git to PATH and restart the app.
+On Windows, select a single local folder and choose **Set up Local** to work without Git in the offline sandbox. Windows may ask for administrator approval. Local starts read-only in an unversioned folder. Allow writes only when you want direct edits without Git rollback.
+
+Worktree mode requires [Git for Windows](https://git-scm.com/downloads/win) to prepare task worktrees. If Git is missing, the task composer offers **Install Git for Windows** and **Check again**. Install Git, then check again to continue with the same folder and prompt. Standard machine-wide and per-user installations are detected without restarting the app. For a custom installation, add Git to PATH and restart the app.
 
 When the server advertises no local run limit (`max_concurrent_runs: null`), you can start or fork a local Code mode task regardless of how many are running on this computer. Older servers still enforce their advertised local limit. A connected worker advertises how many runs it can handle.
 

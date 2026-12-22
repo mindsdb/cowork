@@ -1,0 +1,19 @@
+ ▐▛███▛█   Claude Code v2.1.355
+▝▜██████▀  Haiku 5.5 with medium effort · Claude Ultra
+ ▝▝   ▝▝   /private/tmp/cowork-fixtures/claude-code-2.1.355/screens/vim
+
+
+❯ Reply with the single word ok.
+
+⏺ ok
+
+✻ Crunched for 0s · done 1:40 AM
+
+※ recap: Goal: start work item 9, the terminal demo that counts numbers, by getting your Approve
+  or Revise on the draft ticket. You declined that ask and sent counting requests instead, so next
+  I'll re-ask for approval, unless you tell me what to change. (turn off recaps in /config)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  -- INSERT -- ⏸ manual mode on · ← for agents

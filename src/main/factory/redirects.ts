@@ -2629,7 +2629,23 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
       return;
     }
     if (log.dialogs.length === 0) return;
-    const closed = log.dialogs.filter((dialog) => closesDialog(log, hook, at, dialog));
+    closeDialogs(sessionId, log, at, log.dialogs.filter((dialog) => closesDialog(log, hook, at, dialog)));
+  }
+
+  /* A PermissionRequest's run that ended with a decision Claude Code
+     applies, as when Cowork's Inbox answers the ask, or that Claude Code
+     left (ASK_CLOSING_ENDS), closed its dialog then: the dialog leaves the
+     log at once, not at the tool's report, so a send waits only while the
+     dialog shows and not while the allowed tool runs. */
+  function closeAnsweredDialog(sessionId: string, mark: ToolMark): void {
+    const log = logs.get(sessionId);
+    if (!log) return;
+    closeDialogs(sessionId, log, deps.now().getTime(), log.dialogs.filter((dialog) => dialog.mark === mark));
+  }
+
+  /* Takes the closed dialogs out of the log, and logs the close once none
+     is left open. */
+  function closeDialogs(sessionId: string, log: PromptLog, at: number, closed: readonly OpenDialog[]): void {
     if (closed.length === 0) return;
     log.dialogs = log.dialogs.filter((dialog) => !closed.includes(dialog));
     for (const dialog of closed) {
@@ -2901,7 +2917,9 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
       }
       if (asked && end) {
         void end.then((how) => {
-          if (ASK_CLOSING_ENDS.has(how)) clearMark(sessionId, asked);
+          if (!ASK_CLOSING_ENDS.has(how)) return;
+          clearMark(sessionId, asked);
+          closeAnsweredDialog(sessionId, asked);
         });
       }
       return wait;
