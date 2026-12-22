@@ -228,7 +228,7 @@ function ImportBody({ projectName, projectLabel, connections, busy, setBusy, onC
             className="max-h-[360px] overflow-auto rounded-lg border border-solid border-line py-1.5"
           >
             {blocked ? (
-              <div className="px-3 py-2 text-[12px] text-danger">{blocked}</div>
+              <div className="px-3 py-2 text-sm text-danger">{blocked}</div>
             ) : driveId ? (
               <TreeLevel
                 tree={tree}
@@ -241,12 +241,12 @@ function ImportBody({ projectName, projectLabel, connections, busy, setBusy, onC
                 onToggleSelected={toggleSelected}
               />
             ) : (
-              <div className="flex items-center gap-2 px-3 py-2 text-[12px] text-ink-3">
+              <div className="flex items-center gap-2 px-3 py-2 text-sm text-ink-3">
                 <Spinner /> {t('recipients.loading')}
               </div>
             )}
           </div>
-          <p className="m-0 text-[12px] text-ink-3" aria-live="polite">
+          <p className="m-0 text-sm text-ink-3" aria-live="polite">
             {t('sharepoint.import.picked', { count: selected.size, max: MAX_PICKS })}
           </p>
         </div>
@@ -276,7 +276,7 @@ function TreeLevel({ tree, folderId, depth, covered, selected, atCap, busy, onTo
         const child = isFolder ? tree.node(item.id) : null;
         return (
           <li key={item.id}>
-            <div className="flex items-center gap-2 py-1 pr-3 text-[13px]" style={indent}>
+            <div className="flex items-center gap-2 py-1 pr-3 text-13" style={indent}>
               {isFolder ? (
                 <button
                   type="button"
@@ -300,7 +300,7 @@ function TreeLevel({ tree, folderId, depth, covered, selected, atCap, busy, onTo
               />
               <span className="inline-flex text-ink-3">{isFolder ? Ico.folder(14) : Ico.doc(14)}</span>
               <span className="min-w-0 flex-1 truncate">{item.name}</span>
-              {!isFolder && <span className="shrink-0 text-[12px] text-ink-4">{formatSize(item.size)}</span>}
+              {!isFolder && <span className="shrink-0 text-sm text-ink-4">{formatSize(item.size)}</span>}
             </div>
             {isFolder && child.expanded && (
               <TreeLevel
@@ -319,18 +319,18 @@ function TreeLevel({ tree, folderId, depth, covered, selected, atCap, busy, onTo
       })}
       </ul>
       {node.loading && (
-        <div className="flex items-center gap-2 py-1 text-[12px] text-ink-3" style={indent}>
+        <div className="flex items-center gap-2 py-1 text-sm text-ink-3" style={indent}>
           <Spinner /> {t('recipients.loading')}
         </div>
       )}
       {node.error && (
-        <div className="flex items-center gap-2 py-1 text-[12px] text-danger" style={indent}>
+        <div className="flex items-center gap-2 py-1 text-sm text-danger" style={indent}>
           <span>{node.error}</span>
           <Button size="sm" variant="subtle" onClick={() => tree.retry(folderId)}>{t('datasource.tryAgain')}</Button>
         </div>
       )}
       {node.loaded && !node.loading && !node.error && node.items.length === 0 && (
-        <div className="py-1 text-[12px] italic text-ink-4" style={indent}>{t('sharepoint.import.emptyFolder')}</div>
+        <div className="py-1 text-sm italic text-ink-4" style={indent}>{t('sharepoint.import.emptyFolder')}</div>
       )}
       {node.cursor && !node.loading && (
         <div className="py-1" style={indent}>
@@ -355,10 +355,10 @@ function ImportResult({ result, onDone }) {
           </Alert>
           {skipped.length > 0 && (
             <div className="flex flex-col gap-1.5">
-              <div className="text-[12px] text-ink-3">
+              <div className="text-sm text-ink-3">
                 {t('sharepoint.import.skipped', { count: skipped.length })}
               </div>
-              <ul className="m-0 pl-[18px] text-[12px] text-ink-2">
+              <ul className="m-0 pl-5 text-sm text-ink-2">
                 {skipped.map((item) => (
                   <li key={item.path}>{item.path}: {item.reason}</li>
                 ))}

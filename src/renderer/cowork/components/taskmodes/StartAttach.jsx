@@ -24,7 +24,7 @@ export default function StartAttach({ start, onAttachFiles, disabled = false }) 
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-sm font-semibold text-ink">{start.attach.title}</span>
-        <span className="text-[12.5px] text-ink-3">{start.attach.hint}</span>
+        <span className="text-sm text-ink-3">{start.attach.hint}</span>
       </span>
       <Button variant="primary" size="sm" disabled={disabled} onClick={() => fileRef.current?.click()}>
         {t('taskModes.chooseFile')}

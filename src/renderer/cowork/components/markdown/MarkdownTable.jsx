@@ -12,7 +12,7 @@ export function MarkdownTable(props) {
 
 export const TableHead = (props) => (
   <th
-    className="border-0 border-b border-solid border-line pl-0 pr-4 py-2.5 text-left font-body text-[13px] font-semibold text-ink"
+    className="border-0 border-b border-solid border-line pl-0 pr-4 py-2.5 text-left font-body text-13 font-semibold text-ink"
     {...props}
   />
 );

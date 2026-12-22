@@ -138,7 +138,7 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
                   key={t.id}
                   type="button"
                   onClick={() => setActiveTabId(t.id)}
-                  className="relative inline-flex items-center gap-2 shrink-0 py-[10px] px-3 bg-transparent border-0 cursor-pointer font-[family-name:var(--font-display)] text-sm font-medium tracking-[0] [transition:color_var(--dur-hover)_ease]"
+                  className="relative inline-flex items-center gap-2 shrink-0 py-2.5 px-3 bg-transparent border-0 cursor-pointer font-[family-name:var(--font-display)] text-sm font-medium tracking-[0] [transition:color_var(--dur-hover)_ease]"
                   // Colour is active-state driven; the hover tint only applies to
                   // inactive tabs, so it stays a conditional JS handler rather
                   // than a CSS :hover (which can't see `active`).
@@ -283,7 +283,7 @@ function CellView({ cell, index, total, focused = false }) {
           a single column (see globals.css) so output/code fill the
           full width. */}
       <div className="scratchpad-cell-grid grid items-start grid-cols-[auto_1fr] gap-x-3">
-        <span className="text-xs tabular-nums text-ink-4 pt-[2px]">
+        <span className="text-xs tabular-nums text-ink-4 pt-0.5">
           {t('scratchpad.stepOf', { index, total })}
         </span>
 
@@ -355,7 +355,7 @@ function CellView({ cell, index, total, focused = false }) {
               }
               const outputBlock = outputLang
                 ? <div className="overflow-hidden rounded-md border border-line"><CodeBlock code={formattedOutput} language={outputLang} /></div>
-                : <pre className="overflow-x-auto rounded-md border border-line bg-surface-2 p-3 font-mono text-[12px] leading-snug text-ink">{formattedOutput}</pre>;
+                : <pre className="overflow-x-auto rounded-md border border-line bg-surface-2 p-3 font-mono text-sm leading-snug text-ink">{formattedOutput}</pre>;
               return showCode
                 ? <Section label={t('scratchpad.output')}>{outputBlock}</Section>
                 : <div className="mt-4">{outputBlock}</div>;
@@ -368,7 +368,7 @@ function CellView({ cell, index, total, focused = false }) {
               the check that flips showCode true above. */}
           {showCode && hasErr && (
             <Section label={t('scratchpad.stderr')}>
-              <pre className="overflow-x-auto rounded-md border border-red-200 bg-red-50 p-3 font-mono text-[12px] leading-snug text-red-700">
+              <pre className="overflow-x-auto rounded-md border border-red-200 bg-red-50 p-3 font-mono text-sm leading-snug text-red-700">
 {stderr}
               </pre>
             </Section>
@@ -396,7 +396,7 @@ function CodeToggle({ checked, onChange, isToolCall = false }) {
       aria-checked={!!checked}
       aria-label={ariaLabel}
       onClick={() => onChange?.(!checked)}
-      className="inline-flex items-center gap-2 shrink-0 py-1 px-[6px] bg-transparent border-0 rounded-[6px] cursor-pointer font-[family-name:var(--font-body)] text-[11.5px] font-medium text-ink-3 hover:text-ink-2 [transition:color_var(--dur-hover)_ease]"
+      className="inline-flex items-center gap-2 shrink-0 py-1 px-1.5 bg-transparent border-0 rounded-md cursor-pointer font-[family-name:var(--font-body)] text-sm font-medium text-ink-3 hover:text-ink-2 [transition:color_var(--dur-hover)_ease]"
     >
       <span>{label}</span>
       <span
@@ -409,7 +409,7 @@ function CodeToggle({ checked, onChange, isToolCall = false }) {
         }}
       >
         <span
-          className="absolute top-[2px] w-[14px] h-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(15,16,17,0.18)] [transition:left_var(--dur-hover)_var(--ease-in-out)]"
+          className="absolute top-0.5 w-[14px] h-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(15,16,17,0.18)] [transition:left_var(--dur-hover)_var(--ease-in-out)]"
           style={{ left: checked ? 16 : 2 }}
         />
       </span>

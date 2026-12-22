@@ -56,13 +56,13 @@ export default function DesktopOfferModal({ feature, entry = '', onClose }) {
               <p className="s-body">{t(copy.body(entry))}</p>
               <ul className="m-0 p-0 list-none flex flex-col gap-2">
                 {copy.points.map((key) => (
-                  <li key={key} className="flex gap-2 items-start text-[13px] text-ink-2">
-                    <span aria-hidden="true" className="text-accent inline-flex mt-[2px]">{Ico.check(14)}</span>
+                  <li key={key} className="flex gap-2 items-start text-13 text-ink-2">
+                    <span aria-hidden="true" className="text-accent inline-flex mt-0.5">{Ico.check(14)}</span>
                     <span>{t(key)}</span>
                   </li>
                 ))}
               </ul>
-              <p className="text-[12px] text-ink-4 m-0">{t(copy.note)}</p>
+              <p className="text-sm text-ink-4 m-0">{t(copy.note)}</p>
             </div>
           </ModalBody>
           <ModalFooter

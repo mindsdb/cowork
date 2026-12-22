@@ -44,7 +44,7 @@ function Avatar({ viewer }) {
   return (
     <span
       aria-hidden="true"
-      className="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
+      className="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-full text-xs font-semibold"
       style={tileStyle(viewer.id || viewer.email)}
     >
       {initials(viewer.email)}
@@ -102,8 +102,8 @@ function Whereabouts({ device, os, location }) {
   const item = 'inline-flex min-w-0 items-center gap-1';
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-[11px] font-medium leading-[14px] text-ink-3">{t('stats.activity.whereabouts')}</span>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-[16px] text-ink-2">
+      <span className="text-xs font-medium leading-[14px] text-ink-3">{t('stats.activity.whereabouts')}</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm leading-[16px] text-ink-2">
         <span className={item}>
           <span aria-hidden="true" className="inline-flex text-ink-4">{deviceIcon(device)}</span>
           {deviceLabel(device, t)}
@@ -132,7 +132,7 @@ function ViewerDetail({ viewer, summary, outline, timing, onRetry }) {
   if (viewer.error) return <StatsFailure failure={describeStatsError(viewer.error)} onRetry={onRetry} />;
   const visits = Array.isArray(viewer.data?.visits) ? viewer.data.visits : NO_ROWS;
   if (!visits.length) {
-    return <span className="text-[12px] leading-[16px] text-ink-4">{t('stats.activity.noVisits')}</span>;
+    return <span className="text-sm leading-[16px] text-ink-4">{t('stats.activity.noVisits')}</span>;
   }
   const person = { ...summary, ...(viewer.data?.viewer || {}) };
   const visit = picked === 'all' ? null : visits.find((row, i) => String(row.id ?? i) === picked) || null;
@@ -150,13 +150,13 @@ function ViewerDetail({ viewer, summary, outline, timing, onRetry }) {
   return (
     <div className="flex flex-col gap-3">
       {visits.length > 1 && (
-        <label className="flex items-center gap-2 text-[11px] font-medium leading-[14px] text-ink-3">
+        <label className="flex items-center gap-2 text-xs font-medium leading-[14px] text-ink-3">
           {t('stats.activity.visit')}
           <select
             value={visit ? picked : 'all'}
             onChange={(event) => setPicked(event.target.value)}
-            className="min-w-0 flex-1 cursor-pointer rounded-[6px] border border-line bg-surface px-2 py-1
-              font-body text-[12px] leading-[16px] text-ink outline-none focus-visible:border-accent"
+            className="min-w-0 flex-1 cursor-pointer rounded-md border border-line bg-surface px-2 py-1
+              font-body text-sm leading-[16px] text-ink outline-none focus-visible:border-accent"
           >
             <option value="all">
               {t('stats.activity.allVisits', {
@@ -179,7 +179,7 @@ function ViewerDetail({ viewer, summary, outline, timing, onRetry }) {
       <Whereabouts {...where} />
       {bars.length > 0 && (
         <div className="flex flex-col gap-2">
-          <span className="text-[11px] font-medium leading-[14px] text-ink-3">{t('stats.pages.title')}</span>
+          <span className="text-xs font-medium leading-[14px] text-ink-3">{t('stats.pages.title')}</span>
           <PageBars
             key={picked}
             bars={bars}
@@ -205,17 +205,17 @@ function ViewerRow({ viewer, open, detail, outline, timing, onToggle, onRetry })
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={onToggle}
-        className={`flex w-full cursor-pointer items-center gap-[10px] rounded-[8px] border-0 px-2 py-2
+        className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 px-2 py-2
           text-left font-body transition-colors hover:bg-surface-2 motion-reduce:transition-none
           focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent
           ${open ? 'bg-surface-2' : 'bg-transparent'}`}
       >
         <Avatar viewer={viewer} />
-        <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-          <span className={`truncate text-[13px] font-medium leading-[18px] ${viewer.email ? 'text-ink' : 'text-ink-2'}`}>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className={`truncate text-13 font-medium leading-[18px] ${viewer.email ? 'text-ink' : 'text-ink-2'}`}>
             {viewerName(viewer, t)}
           </span>
-          <span className="truncate text-[11px] leading-[14px] text-ink-3" title={exactTime(viewer.last_seen)}>
+          <span className="truncate text-xs leading-[14px] text-ink-3" title={exactTime(viewer.last_seen)}>
             {t('stats.activity.summary', {
               count: viewer.visits || 0,
               lastSeen: relativeAge(viewer.last_seen) || '—',
@@ -223,7 +223,7 @@ function ViewerRow({ viewer, open, detail, outline, timing, onToggle, onRetry })
           </span>
         </span>
         {timing && (
-          <span className="shrink-0 text-[12px] font-medium leading-[16px] tabular-nums text-ink-2">
+          <span className="shrink-0 text-sm font-medium leading-[16px] tabular-nums text-ink-2">
             <span className="sr-only">{t('stats.activity.totalTime', { time: formatDuration(viewer.total_seconds || 0) })}</span>
             <span aria-hidden="true">{formatClock(viewer.total_seconds || 0)}</span>
           </span>
@@ -256,7 +256,7 @@ function ViewerRow({ viewer, open, detail, outline, timing, onToggle, onRetry })
 export function ActivityList({ viewers, outline = NO_ROWS, timing = true, openViewer, onOpenViewer, onCloseViewer }) {
   const { t } = useTranslation('artifacts');
   return (
-    <ul aria-label={t('stats.activity.title')} className="m-0 flex list-none flex-col gap-[2px] p-0">
+    <ul aria-label={t('stats.activity.title')} className="m-0 flex list-none flex-col gap-0.5 p-0">
       {viewers.map((viewer, i) => {
         const open = !!openViewer && openViewer.id === viewer.id;
         return (

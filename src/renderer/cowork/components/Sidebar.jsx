@@ -792,10 +792,9 @@ export default function Sidebar({
             left edge (ENG-4415). */}
         {(host.isWeb || hasTrafficLights) && <div className="flex-1" />}
         <div
-          className={host.isWeb || hasTrafficLights ? 'anton-sidebar__chrome-left ml-auto' : 'anton-sidebar__chrome-left'}
+          className={cn(host.isWeb || hasTrafficLights ? 'anton-sidebar__chrome-left ml-auto' : 'anton-sidebar__chrome-left', 'gap-1')}
           // cascade-forced: overrides .anton-sidebar__chrome-left's default
           // `gap: 14px` with a tighter 4px for this cluster.
-          style={{ gap: 4 }}
         >
           <div className="anton-sidebar__chrome-buttons">
             {/* Collapse button — always mounted so the search icon
@@ -861,7 +860,7 @@ export default function Sidebar({
           {(!navTitleHidden || navLogo || brandLogoUrl()) && (
             <span
               aria-hidden="true"
-              className="text-ink-3 opacity-50 text-[13px] select-none"
+              className="text-ink-3 opacity-50 text-13 select-none"
             >·</span>
           )}
           {(navLogo || brandLogoUrl()) && (
@@ -1084,7 +1083,7 @@ export default function Sidebar({
           {tasksStatus === 'failed' && tasksWithPin.length === 0 && (
             // Distinct from "No tasks yet" on purpose: an empty list after a
             // failed fetch reads as lost work, which is the bug this fixes.
-            <div role="alert" className="px-2.5 py-3 text-xs" style={{ color: 'var(--text-secondary, #6b7280)' }}>
+            <div role="alert" className="px-2.5 py-3 text-xs text-ink-2">
               <div>{t('sidebar.loadFailed')}</div>
               {onRetryTasks && (
                 <button
@@ -1099,7 +1098,7 @@ export default function Sidebar({
             </div>
           )}
           {tasksStatus === 'ready' && tasksWithPin.length === 0 && (
-            <div className="px-2.5 py-3 text-xs" style={{ color: 'var(--text-secondary, #6b7280)' }}>
+            <div className="px-2.5 py-3 text-xs text-ink-2">
               <div>{t('sidebar.noTasks')}</div>
               {/* Where a returning user looks for missing work. The two apps
                   keep separate work by design, so the honest answer is to
@@ -1160,7 +1159,7 @@ export default function Sidebar({
           const box = `mt-0 mx-2.5 mb-1.5 py-2 px-3 border border-solid rounded-lg flex items-center gap-2 w-[calc(100%-20px)] [-webkit-app-region:no-drag] ${tone.box}`;
           const dot = <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone.dot}`} />;
           const label = (
-            <span className="flex-1 text-[11.5px] text-left text-ink font-[family-name:var(--font-sans)]">
+            <span className="flex-1 text-sm text-left text-ink font-[family-name:var(--font-sans)]">
               {updateBanner.title}
             </span>
           );
@@ -1312,7 +1311,7 @@ export default function Sidebar({
                   <button
                     ref={workspaceReturnFocusRef}
                     // Level with the account row's 36px, not centred on the plan line under it.
-                    className="chrome-btn--small shrink-0 ml-auto self-start mt-[7px] [-webkit-app-region:no-drag]"
+                    className="chrome-btn--small shrink-0 ml-auto self-start mt-2 [-webkit-app-region:no-drag]"
                     onClick={() => onNavigate('settings')}
                     aria-label={t('sidebar.openSettings')}
                   >

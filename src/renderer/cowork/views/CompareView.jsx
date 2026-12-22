@@ -413,7 +413,7 @@ function ModelTag({ id, name }) {
   return (
     <span className="inline-flex items-center gap-1.5 min-w-0">
       <ProviderIcon maker={makerOf(id, name)} size={13} />
-      <span className="truncate text-[13px] text-ink font-medium">{name}</span>
+      <span className="truncate text-13 text-ink font-medium">{name}</span>
     </span>
   );
 }
@@ -434,7 +434,7 @@ function WinnerChip({ verdict, names }) {
   return <Badge>{verdict === 'tie' ? t('compare.tie') : t('compare.neither')}</Badge>;
 }
 
-const LABEL_CLASS = 'font-[family-name:var(--font-mono)] text-[10.5px] text-ink-4 tracking-[0.10em] uppercase';
+const LABEL_CLASS = 'font-[family-name:var(--font-mono)] text-xs text-ink-4 tracking-[0.10em] uppercase';
 
 // At module scope: a component defined inside a render is a new type on every
 // render, so React remounts its cells each time.
@@ -446,7 +446,7 @@ function HistoryHeaderRow() {
   const { t } = useTranslation('artifacts');
   return (
     <div
-      className="grid gap-[14px] py-[10px] px-[14px] border-b border-t-0 border-x-0 border-solid border-line"
+      className="grid gap-3.5 py-2.5 px-3.5 border-b border-t-0 border-x-0 border-solid border-line"
       style={{ gridTemplateColumns: historyGrid() }}
     >
       <Cell>{t('compare.columns.prompt')}</Cell>
@@ -530,7 +530,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
             />
           )}
           {all.length > 0 && (
-            <div className="rounded-[12px] border border-solid border-line overflow-hidden">
+            <div className="rounded-xl border border-solid border-line overflow-hidden">
               {!stacked && <HistoryHeaderRow />}
               {rows.map((c) => {
                 const [a, b] = c.sides || [];
@@ -538,7 +538,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
                 const turns = turnsLabel(a?.turnCount, b?.turnCount, names);
                 const cost = historyCost(c.sides || []);
                 const costText = cost?.included ? t('compare.includedInPlan') : cost?.text;
-                const title = (extra = '') => <span className={`truncate text-[14px] text-ink font-medium${extra}`} title={c.title}>{c.title}</span>;
+                const title = (extra = '') => <span className={`truncate text-base text-ink font-medium${extra}`} title={c.title}>{c.title}</span>;
                 /* One model per line, so each name is shown whole. */
                 const modelTags = (
                   <span className="flex flex-col gap-1 min-w-0">
@@ -566,7 +566,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
                 };
                 if (stacked) {
                   return (
-                    <CardRow key={c.id} {...rowProps} className="group flex flex-col gap-2 py-3 px-[14px] cursor-pointer transition-colors hover:bg-surface-2">
+                    <CardRow key={c.id} {...rowProps} className="group flex flex-col gap-2 py-3 px-3.5 cursor-pointer transition-colors hover:bg-surface-2">
                       <span className="flex items-center gap-2 min-w-0">
                         {title(' flex-1 min-w-0')}
                         {age}
@@ -591,7 +591,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
                   <CardRow
                     key={c.id}
                     {...rowProps}
-                    className="group grid gap-[14px] py-3 px-[14px] items-center cursor-pointer transition-colors hover:bg-surface-2"
+                    className="group grid gap-3.5 py-3 px-3.5 items-center cursor-pointer transition-colors hover:bg-surface-2"
                     style={{ gridTemplateColumns: historyGrid() }}
                   >
                     {title()}
@@ -605,7 +605,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
                 );
               })}
               {rows.length === 0 && (
-                <div className="py-10 text-center text-[13px] text-ink-4">{t('compare.noMatch')}</div>
+                <div className="py-10 text-center text-13 text-ink-4">{t('compare.noMatch')}</div>
               )}
             </div>
           )}
@@ -683,7 +683,7 @@ function SidePicker({ label, value, onChange, models, modelMeta }) {
     <span className="inline-flex min-w-0 items-center gap-1">
       <span
         aria-hidden
-        className="inline-grid place-items-center w-5 h-5 rounded-[5px] bg-surface-2 font-mono text-[11px] text-ink-3 flex-shrink-0"
+        className="inline-grid place-items-center w-5 h-5 rounded-[5px] bg-surface-2 font-mono text-xs text-ink-3 flex-shrink-0"
       >
         {label.toUpperCase()}
       </span>
@@ -1096,10 +1096,10 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
         )}
       />
       <div className="px-7 max-sm:px-3.5 pb-3 flex flex-col gap-1">
-        <h1 className="m-0 font-[family-name:var(--font-display)] text-[22px] leading-7 font-semibold text-strong" title={firstPrompt || comparison.title}>
+        <h1 className="m-0 font-[family-name:var(--font-display)] text-xl leading-7 font-semibold text-strong" title={firstPrompt || comparison.title}>
           {comparison.title}
         </h1>
-        <span className="text-[12.5px] text-ink-3">
+        <span className="text-sm text-ink-3">
           {t('compare.byline', { a: names.a, b: names.b, started: relativeAge(comparison.createdAt) || t('comments.card.justNow') })}
           {combined && (
             <span title={t('compare.combinedCostTitle')}>
@@ -1165,7 +1165,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
       </div>
       <div className="px-7 max-sm:px-3.5 pt-3 pb-5 flex flex-col gap-2 max-w-[1100px] w-full mx-auto">
         {judgeable === null && cannotJudge && (
-          <div role="status" className="px-4 py-2.5 rounded-[12px] border border-solid border-line bg-surface text-[13px] text-ink-3">
+          <div role="status" className="px-4 py-2.5 rounded-xl border border-solid border-line bg-surface text-13 text-ink-3">
             {cannotJudge}
           </div>
         )}
@@ -1184,7 +1184,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
           {block ? (
             // A message cannot go out right now. Say so where the text box
             // would be, rather than showing a box that looks usable.
-            <div role="status" aria-label={t('compare.followUp')} className="flex items-center gap-2 min-h-[56px] px-[18px] text-[13.5px] text-ink-2">
+            <div role="status" aria-label={t('compare.followUp')} className="flex items-center gap-2 min-h-[56px] px-5 text-base text-ink-2">
               {!block.canSwitch && !block.action && (starting === 'loading' || starting === 'sending' || SIDE_LABELS.some((l) => sideState[l].busy)) && <Spinner />}
               <span className="flex-1">{block.message}</span>
               {block.action === 'recheck' && (
@@ -1226,7 +1226,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
                 }}
-                className="block w-full border-0 outline-0 resize-none bg-transparent font-[family-name:var(--font-sans)] text-[length:var(--text-md)] leading-[1.5] text-strong px-[18px] pt-3.5 pb-1 min-h-[56px] placeholder:text-[color:var(--frost-500)]"
+                className="block w-full border-0 outline-0 resize-none bg-transparent font-[family-name:var(--font-sans)] text-[length:var(--text-md)] leading-normal text-strong px-5 pt-3.5 pb-1 min-h-[56px] placeholder:text-[color:var(--ink-4)]"
               />
               <div className="composer-toolbar">
                 <span className="text-xs text-ink-4 px-2 truncate">
@@ -1300,10 +1300,10 @@ function VerdictBar({ turnIndex, showTurn, chosen, saving, names, sides, onChoos
     <div
       role="group"
       aria-label={t('compare.whichBetter')}
-      className="flex items-center gap-3 flex-wrap px-4 py-2.5 rounded-[12px] border border-solid border-line bg-surface"
+      className="flex items-center gap-3 flex-wrap px-4 py-2.5 rounded-xl border border-solid border-line bg-surface"
     >
       <span className="flex items-baseline gap-2">
-        <span className="text-[13.5px] font-medium text-ink">{t('compare.whichBetter')}</span>
+        <span className="text-base font-medium text-ink">{t('compare.whichBetter')}</span>
         {showTurn && <span className="text-xs text-ink-4">{t('compare.turn', { turn: turnIndex + 1 })}</span>}
       </span>
       <span className="flex-1" />
@@ -1318,7 +1318,7 @@ function VerdictBar({ turnIndex, showTurn, chosen, saving, names, sides, onChoos
               aria-pressed={selected}
               disabled={saving}
               onClick={() => onChoose(winner)}
-              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-solid text-[13px] cursor-pointer transition-colors disabled:cursor-default ${
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-solid text-13 cursor-pointer transition-colors disabled:cursor-default ${
                 selected
                   ? 'border-accent bg-accent-bg text-accent'
                   : 'border-line bg-transparent text-ink-2 hover:bg-surface-2 hover:text-ink'
@@ -1363,7 +1363,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
         <div className="flex items-center gap-2 min-w-0">
           <span
             aria-hidden
-            className="inline-grid place-items-center w-6 h-6 rounded-[6px] bg-surface-2 font-mono text-[11px] text-ink-3 flex-shrink-0"
+            className="inline-grid place-items-center w-6 h-6 rounded-md bg-surface-2 font-mono text-xs text-ink-3 flex-shrink-0"
           >
             {label.toUpperCase()}
           </span>
@@ -1378,7 +1378,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
         </div>
         <div className="flex items-center gap-3 pl-8 min-w-0">
           <span
-            className="flex flex-1 items-center gap-1.5 text-[12px] text-ink-3 min-w-0"
+            className="flex flex-1 items-center gap-1.5 text-sm text-ink-3 min-w-0"
             role="status"
             aria-label={t('compare.sideStatus', { side: label.toUpperCase() })}
             title={total.counted > 1 ? t('compare.allTurns', { duration: formatDuration(total.total) }) : undefined}
@@ -1400,7 +1400,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
               onClick={onToggleUsage}
               aria-expanded={!!usageOpen}
               aria-label={t('compare.costToggle', { side: label.toUpperCase(), cost: cost.text, open: usageOpen ? 'yes' : 'no' })}
-              className="flex-shrink-0 inline-flex items-center gap-1 border-0 bg-transparent p-0 font-body text-[12.5px] text-ink-3 cursor-pointer hover:text-ink"
+              className="flex-shrink-0 inline-flex items-center gap-1 border-0 bg-transparent p-0 font-body text-sm text-ink-3 cursor-pointer hover:text-ink"
             >
               <span className="font-semibold text-ink tabular-nums">{cost.text}</span>
               <span>{t('compare.total')}</span>
@@ -1412,7 +1412,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
               />
             </button>
           )}
-          {included && <span className="flex-shrink-0 text-[12.5px] text-ink-3">{t('compare.includedInPlan')}</span>}
+          {included && <span className="flex-shrink-0 text-sm text-ink-3">{t('compare.includedInPlan')}</span>}
         </div>
       </header>
       {cost && usageOpen && <UsageTable label={label} usage={usage} turns={turns} notes={cost.notes} />}
@@ -1470,12 +1470,12 @@ function UsageTable({ label, usage, turns, notes = [] }) {
   return (
     <div className="px-4 py-3 bg-surface-2 border-b border-x-0 border-t-0 border-solid border-line">
       <div className="flex items-baseline justify-between gap-3 mb-1.5">
-        <h3 className="m-0 text-[13px] font-semibold text-ink">{t('compare.usageByTurn')}</h3>
-        <span className="text-[12px] text-ink-3 tabular-nums">
+        <h3 className="m-0 text-13 font-semibold text-ink">{t('compare.usageByTurn')}</h3>
+        <span className="text-sm text-ink-3 tabular-nums">
           {t('compare.usageSummary', { count: turnCount, tokens: formatTokens(usageTokens(usage)) })}
         </span>
       </div>
-      <table aria-label={t('compare.sideUsage', { side: label.toUpperCase() })} className="w-full border-collapse text-[12.5px] text-ink-2">
+      <table aria-label={t('compare.sideUsage', { side: label.toUpperCase() })} className="w-full border-collapse text-sm text-ink-2">
         <thead>
           <tr className="text-ink-3">
             <th scope="col" className="py-1.5 text-left font-normal">{t('compare.columns.turn')}</th>
@@ -1503,7 +1503,7 @@ function UsageTable({ label, usage, turns, notes = [] }) {
           ))}
         </tbody>
       </table>
-      <p className="m-0 mt-2 text-[11.5px] text-ink-3">
+      <p className="m-0 mt-2 text-sm text-ink-3">
         {t('compare.listPriceNote')}
         {notes.map((note) => ` ${note}`).join('')}
       </p>

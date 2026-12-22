@@ -185,7 +185,7 @@ export function ThinkingBlock({
 
           {timedOutCount > 0 && (
             <span
-              className="ml-2 flex-none rounded-md border border-line bg-surface-2 px-1.5 py-px text-[10px] uppercase tracking-wider text-danger"
+              className="ml-2 flex-none rounded-md border border-line bg-surface-2 px-1.5 py-px text-2xs uppercase tracking-wider text-danger"
               title={t('thinking.timedOutTitle', { count: timedOutCount })}
             >
               {t('thinking.timedOutBadge', { count: timedOutCount })}
@@ -227,7 +227,7 @@ export function ThinkingBlock({
               </div>
               <div className="flex min-w-0 flex-1 items-center py-1.5">
                 <span
-                  className="thinking-shimmer min-w-0 truncate px-1 text-[12.5px] italic"
+                  className="thinking-shimmer min-w-0 truncate px-1 text-sm italic"
                   title={currentThought.text}
                 >
                   {truncateLabel(currentThought.text)}

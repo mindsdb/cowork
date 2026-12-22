@@ -107,7 +107,7 @@ export function Radio({ value, disabled, size, variant, indicator = 'start', chi
         indicatorVariants({ size }),
         // Nudge the dot onto the first text line of a multi-line row.
         children != null && (indicator === 'start' || variant === 'card') && 'mt-0.5',
-        'border-[var(--border-strong)] bg-[var(--surface)]',
+        'border-[var(--line-2)] bg-[var(--surface)]',
         'group-data-[checked]:border-[var(--primary-700)] group-data-[checked]:bg-[var(--primary-700)]',
       )}
     >
