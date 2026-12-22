@@ -128,8 +128,9 @@ const PREVIEW_LISTENER_TTL_MS = 30_000;
 let previewListenerAnswer: { promise: Promise<boolean>; at: number } | null = null;
 
 /* Whether the server runs its preview listener (/health `preview_port`). One
-   request answers every preview that asks within the TTL; a failed one is
-   forgotten at once. */
+   request answers every preview that asks within the TTL. A failed request
+   rejects and is forgotten at once: an unknown answer must not send previews
+   back to the API port, which only a server without the listener does. */
 export function previewListenerAvailable(): Promise<boolean> {
   if (!supportsPreviewListener) return Promise.resolve(false);
   if (previewListenerAnswer && Date.now() - previewListenerAnswer.at < PREVIEW_LISTENER_TTL_MS) {
@@ -138,9 +139,9 @@ export function previewListenerAvailable(): Promise<boolean> {
   const entry = { at: Date.now(), promise: Promise.resolve(false) };
   entry.promise = fetchJson<{ preview_port?: unknown }>('/api/v1/health/')
     .then(({ preview_port: port }) => typeof port === 'number' && Number.isInteger(port) && port > 0)
-    .catch(() => {
+    .catch((error) => {
       if (previewListenerAnswer === entry) previewListenerAnswer = null;
-      return false;
+      throw error;
     });
   previewListenerAnswer = entry;
   return entry.promise;

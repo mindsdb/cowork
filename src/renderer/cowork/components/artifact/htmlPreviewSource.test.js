@@ -284,6 +284,27 @@ describe('loadHtmlPreview on a desktop with the preview listener', () => {
     expect(setDraftLinks).not.toHaveBeenCalled();
   });
 
+  it('fails, without the API draft URL, when the listener check fails', async () => {
+    const down = new TypeError('Failed to fetch');
+    previewListenerUsable.mockRejectedValue(down);
+    const err = await loadHtmlPreview({ ...base, artifact: draft }).catch((e) => e);
+    expect(err).toBeInstanceOf(HtmlPreviewError);
+    expect(err.stage).toBe('preview-link');
+    expect(err.cause).toBe(down);
+    expect(createDraftLink).not.toHaveBeenCalled();
+    expect(registerArtifactFrame).not.toHaveBeenCalled();
+  });
+
+  it('fails a static mount, without its serve URL, when the listener check fails', async () => {
+    mountArtifactPreview.mockResolvedValue({
+      kind: 'static', url: 'http://127.0.0.1:26866/m/tok/index.html', previewUrl: LINK,
+    });
+    previewListenerUsable.mockRejectedValue(new TypeError('Failed to fetch'));
+    const err = await loadHtmlPreview({ ...base, artifact: { path: base.actionPath } }).catch((e) => e);
+    expect(err).toBeInstanceOf(HtmlPreviewError);
+    expect(err.stage).toBe('preview-link');
+  });
+
   it('loads a static mount from its preview URL', async () => {
     mountArtifactPreview.mockResolvedValue({
       kind: 'static', url: 'http://127.0.0.1:26866/m/tok/index.html', previewUrl: LINK,
