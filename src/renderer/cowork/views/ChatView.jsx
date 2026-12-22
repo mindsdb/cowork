@@ -1,3 +1,4 @@
+import { useLiveAnnouncement } from '../hooks/useLiveAnnouncement';
 import { downloadUnavailableMessage } from '../lib/browserDownload';
 import { diagnostic } from '../../../shared/diagnostics';
 /* Anton Chat — Direction A: Conservative.
@@ -2307,10 +2308,7 @@ function RateLimitedCard({
      empty and fills on the next commit, because a live region announces content
      changes, not the text it mounts with. The countdown button stays outside
      it, so its ticking label is not read out every second. */
-  const [announcement, setAnnouncement] = useState('');
-  useEffect(() => {
-    setAnnouncement(body ? `${title}. ${body}` : title);
-  }, [title, body]);
+  const announcement = useLiveAnnouncement(body ? `${title}. ${body}` : title);
 
   return (
     <>
@@ -3273,10 +3271,7 @@ export default function ChatView({
      often land in the same commit (the default "only when needed" path),
      and filling the announcement in that same commit would mean the
      region's first commit, once the footer mounts, already has the text. */
-  const [browserWaitAnnouncement, setBrowserWaitAnnouncement] = useState('');
-  useEffect(() => {
-    setBrowserWaitAnnouncement(browserPaneOpen ? browserWaitMessage : '');
-  }, [browserWaitMessage, browserPaneOpen]);
+  const browserWaitAnnouncement = useLiveAnnouncement(browserPaneOpen ? browserWaitMessage : '');
   const phoneBrowserExpanded = Boolean(browserDock) && browserPaneOpen && !browserMinimized;
   // While it is expanded the page under it stays put: no scroll, so typing in
   // the address row can't move the screen.
