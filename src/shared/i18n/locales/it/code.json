@@ -1662,6 +1662,7 @@
         "delete": "Eliminare"
       },
       "writeRoot": "Codex chiede anche di scrivere ovunque in questa cartella per il resto dell’attività:",
+      "command": "Consenti dà a questo comando questo accesso:",
       "paths": "Consenti dà all’agente questo accesso per questo turno:",
       "access": {
         "read": "Lettura",
