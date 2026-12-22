@@ -499,7 +499,26 @@
     "markAllRead": "Segna tutte come lette",
     "emptyTitle": "Nessuna notifica",
     "emptyDescription": "Le esecuzioni pianificate che richiedono la tua attenzione compaiono qui.",
-    "loadFailed": "Impossibile caricare le notifiche."
+    "loadFailed": "Impossibile caricare le notifiche.",
+    "sections": {
+      "needs": "Ti aspetta",
+      "problems": "Problemi",
+      "finished": "Completate"
+    },
+    "phrase": {
+      "waiting": "{count, plural, one {attende la tua risposta} other {attende la tua risposta (# esecuzioni)}}",
+      "failed": "{count, plural, one {non è riuscita} other {non è riuscita # volte}}",
+      "stopped": "{count, plural, one {si è fermata al limite} other {si è fermata al limite # volte}}",
+      "refused": "{count, plural, one {ha rifiutato l’attività} other {ha rifiutato l’attività # volte}}",
+      "partial": "{count, plural, one {è stata completata in parte} other {è stata completata in parte # volte}}",
+      "succeeded": "{count, plural, one {ha completato un’esecuzione} other {ha completato # esecuzioni}}"
+    },
+    "recovered": "Eseguita correttamente in seguito",
+    "action": {
+      "answer": "Rispondi",
+      "viewRuns": "Vedi esecuzioni",
+      "open": "Apri"
+    }
   },
   "shortcuts": {
     "showBrowser": "Mostra il browser"

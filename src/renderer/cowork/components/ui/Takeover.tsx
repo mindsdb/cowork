@@ -28,7 +28,7 @@
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, X } from 'lucide-react';
+import { Check, LoaderCircle, X } from 'lucide-react';
 import Button from './Button';
 import { Icon } from './Icon';
 import OrbitMorph from './OrbitMorph.jsx';
@@ -48,7 +48,8 @@ export type TakeoverProgress =
     head?: ReactNode;
     details?: ReactNode;
   };
-export interface TakeoverAction { label: ReactNode; onClick: () => void; disabled?: boolean }
+/** `busy`: the action is running; disabled, with a spinner before its label. */
+export interface TakeoverAction { label: ReactNode; onClick: () => void; disabled?: boolean; busy?: boolean }
 
 export interface TakeoverProps {
   mode?: 'replace' | 'cover';
@@ -102,7 +103,12 @@ export default function Takeover({
         {error && <div className="takeover__error" role="alert">{error}</div>}
         {(primary || secondary) && (
           <div className="takeover__actions">
-            {primary && <Button variant="primary" size="lg" block disabled={primary.disabled} onClick={primary.onClick}>{primary.label}</Button>}
+            {primary && (
+              <Button variant="primary" size="lg" block disabled={primary.disabled || primary.busy} aria-busy={primary.busy || undefined} onClick={primary.onClick}>
+                {primary.busy && <Icon of={LoaderCircle} size={14} className="animate-spin motion-reduce:animate-none" />}
+                {primary.label}
+              </Button>
+            )}
             {secondary && <Button size="lg" block disabled={secondary.disabled} onClick={secondary.onClick}>{secondary.label}</Button>}
           </div>
         )}

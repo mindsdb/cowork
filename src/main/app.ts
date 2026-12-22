@@ -2798,7 +2798,6 @@ app.whenReady().then(async () => {
   });
 });
 
-// Tracks whether we've already drained the python child during this
 // Repeated quit events share one drain; only the final app.quit may pass through.
 let quitDrain: Promise<void> | null = null;
 let quitReady = false;
@@ -2806,11 +2805,16 @@ let quitReady = false;
 function requestQuitDrain(): Promise<void> {
   appQuitting = true;
   endServerSupervision();
-  quitDrain ??= drainServerForQuit().finally(() => { quitReady = true; });
+  // A failed cleanup is reported, and the quit still goes ahead.
+  quitDrain ??= drainServerForQuit()
+    .catch((err) => diagnostic('main.app', 'ERROR', 'quit_drain_failed', 'Cleanup failed during quit', err))
+    .finally(() => { quitReady = true; });
   return quitDrain;
 }
 
 async function drainServerForQuit(): Promise<void> {
+  // The widget, the tray and the helper go first; the helper also exits when main does.
+  void computerControl.stop();
   const notificationsDrained = factoryNotifier?.stop();
   // Stop all OAuth refresh loops before the server shuts down so no
   // in-flight tick can call PATCH /token against a dead server.
@@ -2916,8 +2920,6 @@ app.on('before-quit', (event) => {
   if (quitConfirm.intercept(event)) return;
   appQuitting = true;
   if (quitReady) return;
-  // The widget, the tray and the helper go first; the helper also exits when main does.
-  void computerControl.stop();
   event.preventDefault();
   if (quitDrain) return;
   requestQuitDrain().finally(() => {
