@@ -6,7 +6,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { host } from '../../platform/host';
-import Takeover, { type TakeoverStepState } from '../../cowork/components/ui/Takeover';
+import Takeover, { TakeoverLog, type TakeoverStepState } from '../../cowork/components/ui/Takeover';
 import { productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import i18n, { useTranslation } from '../../lib/i18n';
@@ -50,9 +50,6 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
   const [logs, setLogs] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [isCancelling, setIsCancelling] = useState(false);
-  const logRef = useRef<HTMLPreElement>(null);
-  // The log follows new lines unless the reader has scrolled up to look back.
-  const followLog = useRef(true);
   // App hands a fresh onComplete every render; the done event fires it once.
   const complete = useRef(onComplete);
   useEffect(() => { complete.current = onComplete; });
@@ -75,14 +72,6 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
     }));
     return () => unsubs.forEach((fn) => fn());
   }, []);
-
-  useEffect(() => {
-    if (logRef.current && followLog.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [logs]);
-  const onLogScroll = () => {
-    const el = logRef.current;
-    if (el) followLog.current = el.scrollHeight - el.scrollTop - el.clientHeight < 4;
-  };
 
   const handleRetry = async () => {
     setIsCancelling(false);
@@ -120,13 +109,7 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
           const state = STEP_STATE[step.status];
           return { label: stepLabel(step), state, note: state !== 'todo' && t(`install.stepState.${state}`) };
         }),
-        details: (
-          <div className="takeover__log">
-            <pre ref={logRef} role="log" aria-live="polite" onScroll={onLogScroll}>
-              {logs || <span className="takeover__log-empty">{t('install.waitingForOutput')}</span>}
-            </pre>
-          </div>
-        ),
+        details: <TakeoverLog text={logs} empty={t('install.waitingForOutput')} />,
       }}
       error={phase === 'error' && <>{failedStep && `${t('install.failedAt')} ${stepLabel(failedStep)}. `}{errorMsg}</>}
       actions={{

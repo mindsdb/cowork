@@ -2666,15 +2666,6 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
 @media (prefers-reduced-motion: reduce) {
   .takeover__bar[data-indeterminate] > span { width: 100%; opacity: 0.5; animation: none; }
 }
-/* The setup install log, always open at the foot of the steps panel. Older
-   lines fade out under the top edge; selectable, so an error can be copied. */
-.takeover__log { border-top: 1px solid var(--card-border); background: var(--surface-2); }
-.takeover__log > pre {
-  height: 132px; overflow-y: auto; margin: 0; padding: 10px 16px; box-sizing: border-box;
-  font-family: var(--font-mono); font-size: 11.5px; line-height: 1.6; color: var(--ink-3); white-space: pre-wrap; user-select: text;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px); mask-image: linear-gradient(to bottom, transparent, #000 28px);
-}
-.takeover__log-empty { color: var(--ink-4); }
 
 /* The launch screen (WelcomeLoading) fades in after its delay and out before
    App routes on; the timings are in lib/bootWelcome.ts. */
