@@ -65,7 +65,7 @@ export default defineConfig({
         // Boot routing with the sidecar down. A branch that stops running sends
         // signed-in users to sign-in, which looks like an ordinary session loss.
         'src/main/boot-configured.ts': { statements: 100, branches: 100 },
-        'src/renderer/cowork/hooks/useLogout.js': { statements: 100, branches: 93 },
+        'src/renderer/cowork/hooks/useLogout.ts': { statements: 100, branches: 93 },
         'src/main/ui-updater.ts': { statements: 75, branches: 68 },
         'src/renderer/platform/host.ts': { statements: 38, branches: 32 },
         // What a comparison treats as the same question, a finished turn and a
@@ -90,7 +90,7 @@ export default defineConfig({
         // decides a colour that must not move when a workspace is renamed.
         // Neither has a visible failure mode, so the branch table is the only
         // thing that proves the guards still fire.
-        'src/renderer/cowork/hooks/useHubWorkspaces.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/hooks/useHubWorkspaces.ts': { statements: 100, branches: 100 },
         'src/renderer/cowork/lib/letterTile.js': { statements: 100, branches: 100 },
         'src/renderer/cowork/components/WorkspaceSelector.jsx': { statements: 100, branches: 90 },
         // Which organization an API key is minted in. Same reasoning one level
@@ -145,7 +145,7 @@ export default defineConfig({
         // missing (or rides on the wrong message) looks like an agent that
         // didn't read the page.
         'src/renderer/cowork/components/doc/docLayout.js': { statements: 100, branches: 100 },
-        'src/renderer/cowork/lib/docViewContext.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/lib/docViewContext.ts': { statements: 100, branches: 100 },
         // Which doc sits beside which chat, and what its requests send. A doc
         // left beside the next conversation, or one that never opens when the
         // agent makes it, looks like an agent that did nothing.

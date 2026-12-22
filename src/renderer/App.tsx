@@ -1,6 +1,4 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Sun, Moon } from 'lucide-react';
-import { Icon, type IconSize } from './cowork/components/ui/Icon';
 import SetupScreen from './pages/arcade/SetupScreen';
 import OnboardingScreen from './pages/arcade/OnboardingScreen';
 import CoworkApp from './CoworkApp';
@@ -10,7 +8,6 @@ import Takeover from './cowork/components/ui/Takeover';
 import { WelcomeLoading, applyArcadePreset } from './WelcomeLoading';
 import { OrgSwitchTakeover } from './OrgSwitchTakeover';
 import { carryOrgSwitch, endOrgSwitch } from './lib/orgSwitch';
-import { Tooltip } from './cowork/components/ui/Tooltip';
 import { host, type AccountOwnershipQuestion } from './platform/host';
 import type { UpdateCoordinatorState } from '../shared/update-coordinator';
 import { ShellTooOldNotice } from './ShellTooOldNotice';
@@ -35,8 +32,8 @@ import './styles.css';
 
 // Onboarding flow:
 //   loading (welcome orb) → auth (sign in / register / continue without) →
-//   setup (install) → terminal. Agent + theme are not onboarding steps; the
-//   look (arcade ↔ normal) is toggled via the corner controller button.
+//   setup (install) → terminal. Agent + theme are not onboarding steps: these
+//   pages show the saved look, which is changed inside the app.
 type Page = 'loading' | 'auth' | 'setup' | 'setupError' | 'terminal';
 
 // Per-browser terms-consent flag (web). Desktop also records consent in
@@ -60,14 +57,6 @@ function hasLocalTermsConsent(): boolean {
 
 function rememberTermsConsent(): void {
   try { window.localStorage.setItem(TERMS_CONSENT_KEY, 'true'); } catch {}
-}
-
-function SunIcon({ size = 16 }: { size?: IconSize }) {
-  return <Icon of={Sun} size={size} />;
-}
-
-function MoonIcon({ size = 16 }: { size?: IconSize }) {
-  return <Icon of={Moon} size={size} />;
 }
 
 export default function App() {
@@ -122,12 +111,10 @@ export default function App() {
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
-  // No setter needed here — the onboarding corner no longer offers a skin
-  // toggle (light/dark only), but a page already in the 8bit skin (set via
-  // the in-app Settings on a prior visit) still reads it to render in that
-  // style.
+  // No setters: the pages before the app show the saved look and offer no
+  // control to change it.
   const [skin] = useState(loadSkin);
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+  const [theme] = useState<'light' | 'dark'>(() => {
     try {
       const saved = window.localStorage.getItem('anton.theme');
       if (saved === 'light' || saved === 'dark') return saved;
@@ -390,28 +377,6 @@ export default function App() {
       )}
 
       {page === 'terminal' && <CoworkApp />}
-
-      {/* Theme toggle on the onboarding corner. CoworkApp hasn't mounted
-          yet on these pages (no sidebar to host it), so the pre-app flow
-          keeps its own floating corner toggle — namespaced `arcade-*`
-          (arcade.css) so it's independent of the in-app sidebar footer
-          toggle (Sidebar.jsx) that replaced the old shared floating-chrome
-          buttons. Just light/dark here, matching the rest of the app — no
-          8-bit skin toggle button; a page already in the 8bit skin (from a
-          prior visit) still renders in it, there's just no control to
-          switch into/out of it from onboarding. */}
-      {isArcadePage && (
-        <Tooltip content={theme === 'dark' ? t('shell.switchToLight') : t('shell.switchToDark')}>
-          <button
-            onClick={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
-            aria-label={t('shell.toggleTheme')}
-            className="arcade-theme-toggle"
-            style={{ zIndex: 200 }}
-          >
-            {theme === 'dark' ? <SunIcon size={16} /> : <MoonIcon size={16} />}
-          </button>
-        </Tooltip>
-      )}
     </>
   );
 }

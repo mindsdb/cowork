@@ -6,8 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error -- the renderer's voice lib is plain JS
 import { createComputerTasks } from '../../../src/renderer/cowork/lib/voice/computerTasks.js';
-// @ts-expect-error -- the renderer's voice lib is plain JS
-import { callLanguage } from '../../../src/renderer/cowork/lib/voice/callLanguage.js';
+import { callLanguage } from '../../../src/renderer/cowork/lib/voice/callLanguage';
 // @ts-expect-error -- the renderer's voice lib is plain JS
 import { AGENT_TIER_LINE } from '../../../src/renderer/cowork/lib/voice/planLoop.js';
 // @ts-expect-error -- the renderer's voice lib is plain JS
