@@ -265,7 +265,8 @@ function makerKeyFor(option) {
  * e.g. Low → Max).
  *
  * No-ops on first mount (nothing to glide from), under
- * prefers-reduced-motion, and in jsdom (offsetWidth is always 0 there).
+ * prefers-reduced-motion, in a hidden window, and in jsdom (offsetWidth is
+ * always 0 there).
  */
 function AnimatedWidthText({ text, fadeOnChange = false }) {
   const ref = useRef(null);
@@ -273,14 +274,18 @@ function AnimatedWidthText({ text, fadeOnChange = false }) {
 
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el) return undefined;
     const prev = prevWidthRef.current;
-    // offsetWidth AFTER this render committed = the new natural width.
+    // offsetWidth AFTER this render committed = the new natural width. The
+    // previous run's cleanup already dropped any width it pinned.
     const next = el.offsetWidth;
     prevWidthRef.current = next;
-    if (prev == null || prev === next || next === 0) return;
+    if (prev == null || prev === next || next === 0) return undefined;
+    // A hidden window, as at a relaunch, runs no animation frames, so a glide
+    // started there would hold the old width until the window shows.
+    if (document.hidden) return undefined;
     if (typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
     // border-box so the pinned px width means the same thing offsetWidth
     // measured.
     el.style.boxSizing = 'border-box';
@@ -292,13 +297,21 @@ function AnimatedWidthText({ text, fadeOnChange = false }) {
       el.style.boxSizing = '';
       el.removeEventListener('transitionend', finish);
     };
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       el.style.width = `${next}px`;
       el.addEventListener('transitionend', finish);
-      // Safety: transitionend can be swallowed (tab hidden, interrupted
-      // animation) — never leave a stale pinned width behind.
-      setTimeout(finish, 260);
     });
+    // Safety: transitionend can be swallowed (tab hidden, interrupted
+    // animation), and the frame above may never run, so this timer starts
+    // outside it. Never leave a stale pinned width behind.
+    const timer = setTimeout(finish, 260);
+    // A new text, or an unmount, mid-glide hands sizing back to the content
+    // first, so the next run measures the new text's own width.
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      finish();
+    };
   }, [text]);
 
   return (

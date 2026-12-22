@@ -91,7 +91,9 @@
   line-height: 16px;
 }
 .factory-request-row .factory-ask-row__icon { display: none; }
-.factory-request-row .factory-ask-row__kind { grid-column: 1; grid-row: 2; align-self: start; width: auto; max-width: 84px; margin-inline-end: 8px; font-size: 12px; }
+/* The kind shows whole, "Work item change" included, and what it asks takes
+   the room that leaves. */
+.factory-request-row .factory-ask-row__kind { grid-column: 1; grid-row: 2; align-self: start; width: auto; margin-inline-end: 8px; font-size: 12px; }
 .factory-request-row .factory-ask-row__kind:empty { display: none; }
 /* A permission's line, "Run npm run test?", says its kind, which stays for
    screen readers alone and leaves its room to the command. */

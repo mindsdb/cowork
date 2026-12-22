@@ -1197,7 +1197,7 @@ describe('Factory Start', () => {
 
   it.each([
     ['host without a supported launcher', false, '/work/project', /Mac with Apple silicon/],
-    ['remote-only repository', true, null, /Clone this project's repository/],
+    ['remote-only repository', true, null, /Clone this project’s repository/],
   ])('holds %s before creating anything', async (_label, supported, path, reason) => {
     host.supportsHostedClaude.mockReturnValue(supported);
     if (!supported) host.supportsEngine.mockReturnValue(false);

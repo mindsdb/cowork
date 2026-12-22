@@ -744,9 +744,9 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
    board's 8px from each edge. */
 .factory-ask__way-back .btn.subtle { padding: 0 7px; color: var(--ink-2); font-weight: 500; }
 .factory-ask__way-back .btn.subtle:hover { color: var(--ink); }
-/* Revise while its note's popover is open (RevisePopover): the quiet
-   button's hover fill and ink. */
-.factory-ask__way-back .btn.subtle.factory-ask__revise[data-popup-open] { background: var(--ghost-hover); color: var(--ink); }
+/* Revise while its note's popover is open (RevisePopover): the raised
+   surface's fill, as WI-Pick-A-Revise draws it, and the body ink. */
+.factory-ask__way-back .btn.subtle.factory-ask__revise[data-popup-open] { background: var(--surface-3); color: var(--ink); }
 .factory-ask__way-back-dot { flex: none; color: var(--ink-4); }
 .factory-ask__handoff-rule { flex: none; width: 1px; height: 18px; margin: 0 14px; background: var(--line-2); }
 .factory-ask__way-forward { display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 100%; }
@@ -1154,10 +1154,11 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-answers__head span { color: var(--ink-3); font-size: 12px; font-weight: 400; }
 /* The list owns the columns and each row takes them (subgrid), so the rows
    stay in line. The time's column fits its longest text, up to a width that
-   holds a date and a time. The answer's stops at 280px, and the question
-   keeps at least 9rem. */
+   holds a date and a time. The kind's fits its longest kind, up to 150px,
+   which holds "Reaches other people". The answer's stops at 280px, and the
+   question keeps at least 9rem. */
 .factory-answers__list {
-  --factory-answer-kind: 96px;
+  --factory-answer-kind: fit-content(150px);
   display: grid;
   grid-template-columns: fit-content(160px) var(--factory-answer-kind) minmax(9rem, 1fr) fit-content(280px) minmax(64px, auto);
   align-content: start;

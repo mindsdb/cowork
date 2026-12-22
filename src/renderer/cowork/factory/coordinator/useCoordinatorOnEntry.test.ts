@@ -6,8 +6,10 @@ const host = vi.hoisted(() => ({
   launch: vi.fn(), resumeStopped: vi.fn(), supportsHostedClaude: vi.fn(), agents: vi.fn(), logCoordinatorBring: vi.fn(),
 }));
 const account = vi.hoisted(() => ({ signedOut: false }));
+/* Desktop main's saved workspace, which the restore reads at launch. */
+const workspaceHost = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), captureClose: vi.fn(), onClosePane: vi.fn() }));
 vi.mock('../../../platform/host', async importOriginal => ({
-  ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: host,
+  ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: host, factoryWorkspace: workspaceHost,
 }));
 vi.mock('../account/useFactoryAccount', async importOriginal => ({
   ...await importOriginal<typeof import('../account/useFactoryAccount')>(), useFactorySignedOut: () => account.signedOut,
@@ -22,6 +24,9 @@ import { storeComposerPick } from './composerPick';
 import { readCoordinator, startCoordinator } from './coordinatorApi';
 import { heldCoordinatorStart, releaseCoordinatorStart } from './heldStart';
 import { useCoordinatorOnEntry, type CoordinatorOnEntryOptions } from './useCoordinatorOnEntry';
+import { savedWorkspace, type SavedWorkspace } from '../../../../shared/factory-workspace';
+import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
+import { useWorkspaceRestore } from '../workspace/useWorkspaceRestore';
 
 const STORE = 'alice-store';
 const ALPHA = 'a0000000-0000-4000-8000-000000000001';
@@ -41,7 +46,9 @@ let reads: Record<string, { coordinator: FactoryCoordinatorSession | null; lifec
 
 function render(initial: Partial<CoordinatorOnEntryOptions> = {}) {
   const open = vi.fn();
-  const base: CoordinatorOnEntryOptions = { storeKey: STORE, ready: false, projectId: ALPHA, catalog: {}, route: { kind: 'welcome' }, open };
+  const base: CoordinatorOnEntryOptions = {
+    storeKey: STORE, ready: false, projectId: ALPHA, catalog: {}, route: { kind: 'welcome' }, open, restoredPlace: false,
+  };
   const hook = renderHook((options: CoordinatorOnEntryOptions) => useCoordinatorOnEntry(options), { initialProps: { ...base, ...initial } });
   let current = { ...base, ...initial };
   const update = (next: Partial<CoordinatorOnEntryOptions>) => {
@@ -81,6 +88,7 @@ beforeEach(() => {
   host.agents.mockResolvedValue([]);
   host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
   host.resumeStopped.mockResolvedValue({ ok: true });
+  workspaceHost.save.mockResolvedValue(undefined);
   vi.mocked(readStartPrefill).mockRejectedValue(new TypeError('Failed to fetch'));
   vi.mocked(startCoordinator).mockResolvedValue(started);
   reads = {};
@@ -257,6 +265,53 @@ describe('entering Factory', () => {
     update({ ready: false });
     update({ ready: true });
     await waitFor(() => expect(host.resumeStopped).toHaveBeenCalledTimes(2));
+  });
+});
+
+/* The window as App.jsx wires it: the panes, the restore of the saved layout,
+   and the entry once the restore and the Inbox's first snapshot answered. */
+function mountWindow(layout: SavedWorkspace | null) {
+  workspaceHost.read.mockResolvedValue({ scope: STORE, layout });
+  return renderHook(({ inFactory }: { inFactory: boolean }) => {
+    const panes = useWorkspacePanes(STORE);
+    const restore = useWorkspaceRestore({ enabled: true, scopeKey: STORE, layout: panes.layout, replaceLayout: panes.replaceLayout });
+    useCoordinatorOnEntry({
+      storeKey: STORE, ready: inFactory && restore.ready, projectId: ALPHA, catalog: {}, route: panes.route, open: panes.open,
+      restoredPlace: restore.restoredPlace,
+    });
+    return { panes, restore };
+  }, { initialProps: { inFactory: true } });
+}
+const restored = (right: SavedWorkspace['panes'][number]['history'][number]) => savedWorkspace({
+  panes: [{ history: [{ kind: 'workItem', id: 'w1' }], index: 0 }, { history: [right], index: 0 }], activePane: 1, splitFraction: .5,
+});
+
+describe('entering Factory after a relaunch', () => {
+  it('brings the coordinator and keeps the page the restore brought back in the right pane', async () => {
+    const { result } = mountWindow(restored({ kind: 'page', id: 'page-1' }));
+    await waitFor(() => expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ project_id: ALPHA })));
+    expect(result.current.panes.route).toEqual({ kind: 'page', id: 'page-1' });
+    expect(result.current.panes.layout.panes.map(pane => pane.history)).toEqual([[{ kind: 'workItem', id: 'w1' }], [{ kind: 'page', id: 'page-1' }]]);
+  });
+
+  it('opens the Coordinator page on the next entry, after the user left Factory', async () => {
+    const { result, rerender } = mountWindow(restored({ kind: 'page', id: 'page-1' }));
+    await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
+    rerender({ inFactory: false });
+    rerender({ inFactory: true });
+    expect(result.current.panes.route).toEqual({ kind: 'coordinator', projectId: ALPHA });
+  });
+
+  it('opens the Coordinator page on a fresh start, with no saved layout', async () => {
+    const { result } = mountWindow(null);
+    await waitFor(() => expect(result.current.panes.route).toEqual({ kind: 'coordinator', projectId: ALPHA }));
+    await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
+  });
+
+  it('opens the Coordinator page over a saved layout that shows only the welcome', async () => {
+    const { result } = mountWindow(savedWorkspace({ panes: [{ history: [{ kind: 'welcome' }], index: 0 }], activePane: 0, splitFraction: .5 }));
+    await waitFor(() => expect(result.current.restore.restoredPanes).toBe(1));
+    await waitFor(() => expect(result.current.panes.route).toEqual({ kind: 'coordinator', projectId: ALPHA }));
   });
 });
 

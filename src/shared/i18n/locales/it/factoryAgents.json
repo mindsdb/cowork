@@ -18,6 +18,7 @@
     "woke": "ha riattivato {agent}",
     "asked": "{sender} ha chiesto a {receiver}",
     "wakeDetail": "Questo messaggio ha riattivato {agent}.",
+    "wakeAnsweredDetail": "Questo messaggio ha riattivato {agent}, e {agent} ha risposto nella sua chat.",
     "openChat": "Apri la chat di {agent}",
     "stopped": "{count, plural, one {# messaggio in attesa della ripresa} other {# messaggi in attesa della ripresa}}",
     "unchecked": "I messaggi provengono dagli altri agenti senza verifica.",

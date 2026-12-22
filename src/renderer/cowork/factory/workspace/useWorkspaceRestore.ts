@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { factoryWorkspace } from '../../../platform/host';
-import { savedWorkspace, type WorkspaceMode } from '../../../../shared/factory-workspace';
+import { savedWorkspace, type SavedWorkspace, type WorkspaceMode } from '../../../../shared/factory-workspace';
 import { dialogOwnsFactoryKeys } from '../keys/factoryKeys';
 import { initialWorkspace, restoredLayout, workspaceReducer, type WorkspaceLayout } from './workspaceModel';
 
@@ -18,6 +18,8 @@ interface Loaded {
   scope: string;
   /* The panes the last quit saved: none when nothing was saved. */
   restoredPanes: number;
+  /* A saved pane showed a place of its own: a view other than the welcome or the Start box. */
+  restoredPlace: boolean;
   mode?: WorkspaceMode;
   initialContents: string;
 }
@@ -38,6 +40,15 @@ function includeEarlyOpens(saved: WorkspaceLayout, current: WorkspaceLayout) {
     }
   });
   return workspaceReducer(layout, { type: 'focus', pane: Math.min(current.activePane, layout.panes.length - 1) });
+}
+
+/* Whether a saved pane shows a place the user went to, which the coordinator's
+   entry leaves on screen. The welcome and the Start box are where a fresh pane opens. */
+function showsPlace(saved: SavedWorkspace | null): boolean {
+  return saved?.panes.some(pane => {
+    const kind = pane.history[pane.index].kind;
+    return kind !== 'welcome' && kind !== 'start';
+  }) ?? false;
 }
 
 function sameSaved(a: WorkspaceLayout, b: WorkspaceLayout) {
@@ -67,7 +78,8 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
         const contents = saved ?? savedWorkspace(initialWorkspace());
         const { mode, ...panes } = contents;
         if (saved) live.current.replaceLayout(includeEarlyOpens(restoredLayout(panes), live.current.layout));
-        setLoaded({ attempt, scope, mode, restoredPanes: saved?.panes.length ?? 0, initialContents: JSON.stringify(savedWorkspace(contents)) });
+        setLoaded({ attempt, scope, mode, restoredPanes: saved?.panes.length ?? 0, restoredPlace: showsPlace(saved),
+          initialContents: JSON.stringify(savedWorkspace(contents)) });
       }).catch(() => { if (!cancelled) setReadFailure(attempt); });
     }
     return () => { cancelled = true; };
@@ -111,6 +123,8 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
     /* Null while the saved layout loads, so the restore toast waits for the
        panes it should count. */
     restoredPanes: ready ? loaded.restoredPanes : loading ? null : 0,
+    /* The read brought back a pane on a place of its own (showsPlace). False until the read answers. */
+    restoredPlace: Boolean(ready && loaded.restoredPlace),
     failed: Boolean(failed),
     retry,
   };

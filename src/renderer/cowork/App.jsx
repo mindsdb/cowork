@@ -140,7 +140,7 @@ import { FactorySideBar, START_WORK_SHORTCUT } from './factory/workspace/Factory
 import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount, waitingCoordinatorProject } from './factory/workspace/counts';
-import { InboxEntriesProvider, InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
+import { InboxEntriesProvider, InboxReconnectingLine, InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
 import { factoryFooterReconnecting, setFactoryServiceAnswering, useFactoryAccount } from './factory/account/useFactoryAccount';
 import { FactorySignInProvider } from './factory/account/FactorySignIn';
 import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
@@ -8483,6 +8483,8 @@ function AppCore() {
     catalog: { models: factoryModels, modelMeta: factoryModelMeta },
     route: workspacePanes.route,
     open: workspacePanes.open,
+    // A relaunch that brought back a pane on a page leaves the panes as they came back.
+    restoredPlace: factoryRestore.restoredPlace,
   });
   const modelOptions = selectedModel && selectedModel.id !== MODEL_ROUTER_ID && !models.some((m) => m.id === selectedModel.id)
     ? [selectedModel, ...models]
@@ -8612,6 +8614,7 @@ function AppCore() {
       selection={{ workItemId: factoryItemId, agentId: factoryRouteKind === 'agent' ? workspacePanes.route.id : undefined,
         pageId: factoryRouteKind === 'page' ? workspacePanes.route.id : undefined }}
       onOpen={workspacePanes.open} />,
+    status: <InboxReconnectingLine stale={factoryListInbox.load.stale} />,
   };
   const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, projectsLoaded, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
