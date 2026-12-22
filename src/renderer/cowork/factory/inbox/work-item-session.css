@@ -32,14 +32,10 @@
   background: var(--terminal-surface);
 }
 
-/* The Chat view's box sits between the page and the panels, as the boards'
-   `.chv` draws it (#0B1220 in Normal Dark); the Terminal keeps its screen's
-   fill. Every other look mixes it from its own tokens. */
-.factory-wi-session__window[data-view="chat"] {
-  --factory-chat-step-head-surface: color-mix(in srgb, var(--bg) 50%, var(--surface));
-  background: color-mix(in srgb, var(--bg) 50%, var(--surface));
-}
-
+/* In Normal Dark the Chat view's box, and its sticky step heads, sit between
+   the page and the panels, as the boards' `.chv` draws it (#0B1220); the
+   Terminal keeps its screen's fill. Every other look, light included, keeps
+   --terminal-surface for both views, which light resolves to --surface. */
 body[data-skin="normal"][data-theme="dark"] .factory-wi-session__window[data-view="chat"] {
   --factory-chat-step-head-surface: #0B1220;
   background: #0B1220;
