@@ -36,7 +36,7 @@ import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { ClaudeAgentRead } from './agent-stop';
 import {
   findInputBox, readInputArea, readTakeBackScreen, rowText, SCREEN_TERMINAL_OPTIONS, screenMessage, snapshotOf, type ScreenRead, type ScreenSnapshot,
-  type ScreenUnread,
+  type ScreenUnread, type ScreenVerdict,
 } from './claude-screen';
 import type { SidecarTarget } from './launch-client';
 import type { InputHold, TypingTerminal } from './launcher';
@@ -45,7 +45,7 @@ import { createRedirectCounter, type EditorMode, type PromptInput, type SendCont
 import { createSendQueue, type RecordAnswer, type SendQueueSidecar, type SidecarAnswer, type TrayJoin } from './send-queue';
 import { PASTE_END, PASTE_START, writtenParts, type TerminalWriteReceipt, type TypingClock, type TypingHarness } from './terminal-typing';
 import {
-  agentListHold, createTrayTyping, createTypingTurns, deliveryFor, newReleaseAttemptId, parseTraySendAnswer, readTrayReopen,
+  agentListHold, createTrayTyping, createTypingTurns, deliveryFor, newReleaseAttemptId, parseTraySendAnswer, readTrayReopen, screenReadOf,
   readTrayReopenSendRequest, readTrayRetryRequest, readTraySendRequest, takeBackEvidence, WRITTEN_REPEAT_MS,
   type TextTyping, type TextTypingResult,
 } from './tray-send';
@@ -583,7 +583,7 @@ describe('the send', () => {
         authorization: 'Bearer bearer-1', 'x-cowork-window-proof': 'proof-1', 'x-cowork-app-secret': 'secret-1',
         [FACTORY_SIGNED_IN_HEADER.toLowerCase()]: '1', 'content-type': 'application/json',
       }),
-      body: { page_id: 'pg_1', to: 'writer', notes: REQUEST.notes, screen: { session_id: SESSION, turn: 'idle' } },
+      body: { page_id: 'pg_1', to: 'writer', notes: REQUEST.notes, screen: { session_id: SESSION, turn: 'idle', box: 'clear' } },
     });
     expect(calls[1].headers).toMatchObject({ 'x-cowork-app-secret': 'secret-1', [FACTORY_SIGNED_IN_HEADER.toLowerCase()]: '1' });
   });
@@ -1314,21 +1314,52 @@ describe("a released item's typing", () => {
   });
 
   /* The last poll can predate a dialog that opened since, or the answer that
-     closed one, so only the fresh read counts. */
-  it("holds a working writer whose fresh read shows it waiting on the user, whatever the last poll says, and types on a clear fresh read", async () => {
+     closed one, so only the fresh read counts, and it holds only where the
+     screen doesn't read the box clear. */
+  it("holds a working writer whose fresh read shows it waiting on the user over a screen that isn't clear, whatever the last poll says", async () => {
     const answered = sidecar({
       agent: (fresh) => (fresh ? agentRead({ status: 'busy' }) : agentRead({ status: 'busy', waitingFor: 'permission prompt' })),
       delivery: () => json(200, { state: 'next_step', reason: null }),
     });
     expect(await release(answered, { writer_state: 'working' })).toEqual(typedAs('next_step'));
     expect(answered.agentFresh).toEqual([true]);
-    const opened = sidecar({ agent: (fresh) => (fresh ? agentRead({ waitingFor: 'permission prompt' }) : agentRead()) });
+    const menu = (await fixtureScreen('slash-menu')).screen;
+    const overMenu = () => {
+      const terminal = new FakeTerminal();
+      terminal.screenFor = () => menu;
+      return sidecar({ terminal, agent: (fresh) => (fresh ? agentRead({ waitingFor: 'permission prompt' }) : agentRead()) });
+    };
+    const opened = overMenu();
     expect(await release(opened, { writer_state: 'working' })).toEqual(held('needs_you'));
     expect(opened.agentFresh).toEqual([true]);
     expect(opened.terminal?.written).toEqual([]);
-    const textOpened = sidecar({ agent: (fresh) => (fresh ? agentRead({ waitingFor: 'permission prompt' }) : agentRead()) });
+    const textOpened = overMenu();
     expect(await text(textOpened, { writerState: 'working' })).toMatchObject({ kind: 'held', reason: 'needs_you' });
     expect(textOpened.terminal?.written).toEqual([]);
+  });
+
+  /* Factory's own record of the agent holds nothing by itself: a box the
+     screen reads clear takes the message whether or not a turn runs. */
+  it("types over a clear box though the fresh list read shows the writer waiting on the user", async () => {
+    const asking = sidecar({
+      agent: () => agentRead({ status: 'busy', waitingFor: 'permission prompt' }),
+      delivery: () => json(200, { state: 'next_step', reason: null }),
+    });
+    expect(await release(asking, { writer_state: 'working' })).toEqual(typedAs('next_step'));
+    expect(asking.terminal?.written.at(-1)).toBe('\r');
+    const textAsking = sidecar({ agent: () => agentRead({ waitingFor: 'permission prompt' }) });
+    expect(await text(textAsking)).toMatchObject({ kind: 'typed', state: 'typed' });
+  });
+
+  /* Over a dialog the screen check would hold the send anyway; the list's
+     waitingFor names it needs_you there. */
+  it.each([['bash-dialog'], ['ask-dialog']])("holds as needs_you a send whose fresh list read waits on the user over the %s screen", async (label) => {
+    const shown = (await fixtureScreen(label)).screen;
+    const terminal = new FakeTerminal();
+    terminal.screenFor = () => shown;
+    const asking = sidecar({ terminal, agent: () => agentRead({ waitingFor: 'permission prompt' }) });
+    expect(await release(asking)).toEqual(held('needs_you'));
+    expect(terminal.written).toEqual([]);
   });
 
   it('tells the queue it writes only once its checks passed, and never for a typing its checks hold', async () => {
@@ -1339,7 +1370,10 @@ describe("a released item's typing", () => {
       cancelled: () => false, writing: () => { writes += 1; },
     })).toEqual(typedAs('typed'));
     expect(writes).toBe(1);
-    const asked = sidecar({ agent: () => agentRead({ waitingFor: 'permission prompt' }) });
+    const menu = (await fixtureScreen('slash-menu')).screen;
+    const blocked = new FakeTerminal();
+    blocked.screenFor = () => menu;
+    const asked = sidecar({ terminal: blocked, agent: () => agentRead({ waitingFor: 'permission prompt' }) });
     expect(await asked.typing.typeTray({
       answer: answer({ writer_state: 'working' }), target: asked.target(), pageId: REQUEST.pageId, sendAnyway: false, sendNow: false,
       screenOverKeys: false, postedAt: CLOCK.now(), cancelled: () => false, writing: () => { writes += 1; },
@@ -1348,24 +1382,49 @@ describe("a released item's typing", () => {
   });
 
   /* Send now types whatever the writer's turn, so the list's busy read for
-     a writer the hooks read idle holds nothing; a dialog still does. */
-  it("types Send now through a busy list read, and holds it for the list's waitingFor", async () => {
-    /* A screen that can't tell the turn, so the busy row holds a release
-       that isn't a Send now. */
-    const quiet = (await fixtureScreen('sl1-idle-empty')).screen;
-    const harness = (read: ClaudeAgentRead) => {
+     a writer the hooks read idle holds nothing. Over a box the screen reads
+     clear, neither the busy read nor the list's waitingFor holds anything;
+     over a screen that isn't clear, the busy read holds a release that
+     isn't a Send now, and waitingFor holds every one. */
+  it("types through a busy list read or the list's waitingFor over a clear box, and holds for them over a menu", async () => {
+    /* A clear box under a footer with no idle sign, so the screen can't
+       tell the turn. */
+    const quiet = (written: readonly string[]) => interruptedScreen(NO_IDLE_SIGN_FOOTERS[1][1], boxText(written));
+    const menu = (await fixtureScreen('slash-menu')).screen;
+    const harness = (read: ClaudeAgentRead, screenFor: (written: readonly string[]) => ScreenSnapshot) => {
       const terminal = new FakeTerminal();
-      terminal.screenFor = (written) => (written.length === 0 ? quiet : inputScreen(boxText(written)));
+      terminal.screenFor = screenFor;
       return sidecar({ terminal, agent: () => read });
     };
     const busy = agentRead({ status: 'busy' });
-    expect(await release(harness(busy), { writer_state: 'idle' })).toEqual(held('no_input_state'));
-    expect(await text(harness(busy))).toEqual({ kind: 'held', reason: 'no_input_state' });
-    expect(await release(harness(busy), { writer_state: 'idle' }, true)).toMatchObject({ kind: 'typed' });
-    expect(await text(harness(busy), { sendNow: true })).toMatchObject({ kind: 'typed' });
-    const asking = harness(agentRead({ waitingFor: 'permission prompt' }));
-    expect(await release(asking, { writer_state: 'idle' }, true)).toEqual(held('needs_you'));
-    expect(asking.terminal?.written).toEqual([]);
+    expect(await release(harness(busy, quiet), { writer_state: 'idle' })).toMatchObject({ kind: 'typed' });
+    expect(await text(harness(busy, quiet))).toMatchObject({ kind: 'typed' });
+    expect(await release(harness(busy, quiet), { writer_state: 'idle' }, true)).toMatchObject({ kind: 'typed' });
+    expect(await text(harness(busy, quiet), { sendNow: true })).toMatchObject({ kind: 'typed' });
+    expect(await release(harness(busy, () => menu), { writer_state: 'idle' })).toEqual(held('no_input_state'));
+    expect(await text(harness(busy, () => menu))).toEqual({ kind: 'held', reason: 'no_input_state' });
+    const asking = harness(agentRead({ waitingFor: 'permission prompt' }), quiet);
+    expect(await release(asking, { writer_state: 'idle' }, true)).toMatchObject({ kind: 'typed' });
+    const askingOverMenu = harness(agentRead({ waitingFor: 'permission prompt' }), () => menu);
+    expect(await release(askingOverMenu, { writer_state: 'idle' }, true)).toEqual(held('needs_you'));
+    expect(askingOverMenu.terminal?.written).toEqual([]);
+  });
+
+  /* A busy list over the sidecar's idle answer, over a clear box, types as
+     a writer that works: the screen alone no longer says the writer is
+     idle where it can't tell the turn. */
+  it('types over a clear box a send whose list reads busy what the sidecar answered idle, as working', async () => {
+    const terminal = new FakeTerminal();
+    terminal.screenFor = (written) => interruptedScreen(NO_IDLE_SIGN_FOOTERS[1][1], boxText(written));
+    const busy = sidecar({ terminal, agent: () => agentRead({ status: 'busy' }) });
+    expect(await release(busy, { writer_state: 'idle' })).toEqual(typedAs('typed'));
+    expect(terminal.written.at(-1)).toBe('\r');
+    expect(terminal.contexts.map((context) => context.screenIdleClear)).toEqual([false]);
+    /* The same screen with the list idle reads the writer idle. */
+    const idleTerminal = new FakeTerminal();
+    idleTerminal.screenFor = terminal.screenFor;
+    expect(await release(sidecar({ terminal: idleTerminal, agent: () => agentRead() }), { writer_state: 'idle' })).toEqual(typedAs('typed'));
+    expect(idleTerminal.contexts.map((context) => context.screenIdleClear)).toEqual([true]);
   });
 
   /* The user's Send now on an input_not_clear hold (send-queue.ts's
@@ -1570,7 +1629,7 @@ describe("a released item's typing", () => {
   });
 
   it.each<[string, (terminal: FakeTerminal) => void, ClaudeAgentRead | null, 'needs_you' | 'writer_paused']>([
-    ['the agent list shows the writer waiting on the user', () => {}, agentRead({ waitingFor: 'permission prompt' }), 'needs_you'],
+    ['the agent list shows the writer waiting on the user over text in the box', (terminal) => { terminal.screenFor = () => inputScreen('my draft'); }, agentRead({ waitingFor: 'permission prompt' }), 'needs_you'],
     ['factory-m0 holds the input', (terminal) => { terminal.held = 'writer_paused'; }, null, 'writer_paused'],
   ])('holds a text send while %s', async (_name, arrange, read, reason) => {
     const terminal = new FakeTerminal();
@@ -1766,7 +1825,7 @@ describe("a release check's screen read", () => {
 
   it('says an empty input reads clear with no dialog, and a menu blocks it', async () => {
     expect(await sidecar().typing.screen(SESSION)).toEqual({
-      turn: { session_id: SESSION, turn: 'idle' }, dialog: false, clear: true, boxText: false, blocker: null, unread: null,
+      turn: { session_id: SESSION, turn: 'idle', box: 'clear' }, dialog: false, clear: true, boxText: false, blocker: null, unread: null,
     });
     const menu = (await fixtureScreen('slash-menu')).screen;
     const terminal = new FakeTerminal();
@@ -2424,6 +2483,24 @@ describe("the screen check on a Claude Code writer's screen", () => {
     expect(deliveries()).toEqual(AFTER_KEYS);
   });
 
+  /* The agent list's waitingFor holds nothing over a clear box, and the
+     interrupting Enter still takes Cowork's words back out. */
+  it("takes a send's words back out at Responsive mode's interrupting Enter though the agent list shows the writer waiting on the user", async () => {
+    let at = 0;
+    const clock: TypingClock = { now: () => at, sleep: async (ms) => { at += ms; } };
+    const terminal = new FakeTerminal();
+    let shown = '';
+    terminal.afterWrite = () => { shown = terminal.written.at(-1) === '\x15' ? afterCtrlU(shown) : boxText(terminal.written); };
+    terminal.screenFor = () => responsive(shown);
+    const { send, deliveries } = sidecar({
+      terminal, clock, agent: () => agentRead({ status: 'busy', waitingFor: 'permission prompt' }), send: () => json(200, answer({ writer_state: 'working' })),
+    });
+    expect(await send(REQUEST)).toEqual(screened(returned('input_not_clear'), 'interrupting_enter'));
+    expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x15']);
+    expect(shown).toBe('');
+    expect(deliveries()).toEqual(AFTER_KEYS);
+  });
+
   it("presses nothing at Responsive mode's interrupting Enter after the user's key, and says Cowork's words may be left", async () => {
     let at = 0;
     const clock: TypingClock = { now: () => at, sleep: async (ms) => { at += ms; } };
@@ -2446,9 +2523,10 @@ describe("the screen check on a Claude Code writer's screen", () => {
     terminal.harness = 'codex_tab';
     terminal.screenFor = () => idle;
     const { typing } = sidecar({ terminal });
-    expect(await typing.screen(SESSION)).toMatchObject({ turn: { session_id: SESSION, turn: 'idle' }, clear: true, boxText: false, blocker: null });
+    expect(await typing.screen(SESSION)).toMatchObject({ turn: { session_id: SESSION, turn: 'idle', box: 'clear' }, clear: true, boxText: false, blocker: null });
     terminal.screenFor = () => codexComposerShowing(idle, 'my draft');
-    expect(await typing.screen(SESSION)).toMatchObject({ clear: false, boxText: true, blocker: null, dialog: false });
+    expect(await typing.screen(SESSION)).toMatchObject({ turn: { session_id: SESSION, turn: 'idle' }, clear: false, boxText: true, blocker: null, dialog: false });
+    expect((await typing.screen(SESSION)).turn).not.toHaveProperty('box');
   });
 
   /* A Codex tab's screen gives the send its turn from Codex's own state. */
@@ -2462,7 +2540,7 @@ describe("the screen check on a Claude Code writer's screen", () => {
       terminal, send: () => json(200, answer({ harness: 'codex_tab' })), notes: () => json(200, codexWriter),
     });
     expect(await send(REQUEST)).toEqual(typedAs('typed'));
-    expect((calls[0].body as Record<string, unknown>).screen).toEqual({ session_id: SESSION, turn: 'idle' });
+    expect((calls[0].body as Record<string, unknown>).screen).toEqual({ session_id: SESSION, turn: 'idle', box: 'clear' });
     expect(terminal.written.at(-1)).toBe('\r');
     expect(agentReads).toEqual([]);
   });
@@ -2497,19 +2575,17 @@ function agentRead(overrides: Partial<ClaudeAgentRead> = {}): ClaudeAgentRead {
 }
 
 describe("Claude Code's agent list, read afresh before typing", () => {
-  /* A busy row holds only while the screen, read after the list, reads the
-     turn working or can't tell. */
-  it.each<[string, ClaudeAgentRead, TraySendAnswer['writer_state'], string | null, 'needs_you' | 'no_input_state']>([
-    ['a row that waits on a permission prompt', agentRead({ waitingFor: 'permission prompt' }), 'idle', null, 'needs_you'],
-    ['a busy row that waits on the user', agentRead({ status: 'busy', waitingFor: 'permission prompt' }), 'working', null, 'needs_you'],
-    ['a busy row for a writer the sidecar answered idle, whose screen reads working', agentRead({ status: 'busy' }), 'idle', 'sl2-running', 'no_input_state'],
-    ["a busy row for a writer the sidecar answered idle, whose screen can't tell", agentRead({ status: 'busy' }), 'idle', 'sl1-idle-empty', 'no_input_state'],
+  /* The list holds only where the screen doesn't read the box clear, and a
+     busy row only while the screen, read after the list, reads the turn
+     working or can't tell. */
+  it.each<[string, ClaudeAgentRead, TraySendAnswer['writer_state'], string, 'needs_you' | 'no_input_state']>([
+    ['a row that waits on a permission prompt, over the dialog', agentRead({ waitingFor: 'permission prompt' }), 'idle', 'bash-dialog', 'needs_you'],
+    ['a busy row that waits on the user, over a menu', agentRead({ status: 'busy', waitingFor: 'permission prompt' }), 'working', 'slash-menu', 'needs_you'],
+    ['a busy row for a writer the sidecar answered idle, over a menu', agentRead({ status: 'busy' }), 'idle', 'slash-menu', 'no_input_state'],
   ])('holds the send for %s, and types nothing', async (_name, read, writerState, label, reason) => {
     const terminal = new FakeTerminal();
-    if (label) {
-      const shown = (await fixtureScreen(label)).screen;
-      terminal.screenFor = () => shown;
-    }
+    const shown = (await fixtureScreen(label)).screen;
+    terminal.screenFor = () => shown;
     const { send, deliveries, agentReads, joined } = sidecar({
       terminal, agent: () => read, send: () => json(200, answer({ writer_state: writerState })),
     });
@@ -2521,15 +2597,25 @@ describe("Claude Code's agent list, read afresh before typing", () => {
     expect(joined).toEqual([expect.objectContaining({ sendId: 'ts_1', sessionId: SESSION, reason })]);
   });
 
-  it.each<[string, ClaudeAgentRead | null, TraySendAnswer['writer_state']]>([
-    ['no row in time', null, 'idle'],
-    ['an idle row', agentRead(), 'idle'],
-    ['a busy row for a writer the sidecar answered working', agentRead({ status: 'busy' }), 'working'],
-    ['a busy row for a writer the sidecar answered idle, whose screen reads idle', agentRead({ status: 'busy' }), 'idle'],
-  ])('leaves the send to the hooks and the screen for %s', async (_name, read, writerState) => {
-    const { send, terminal } = sidecar({ agent: () => read, send: () => json(200, answer({ writer_state: writerState })) });
+  /* A box that shows, is empty and nothing covers takes the message
+     whatever the list says, whether or not a turn runs. */
+  const working = (written: readonly string[]) => transcriptScreen(['❯ send 1', '', '✶ Tinkering… (2s · ↓ 10 tokens)'], boxText(written));
+  const quiet = (written: readonly string[]) => interruptedScreen(NO_IDLE_SIGN_FOOTERS[1][1], boxText(written));
+  it.each<[string, ClaudeAgentRead | null, TraySendAnswer['writer_state'], ((written: readonly string[]) => ScreenSnapshot) | null]>([
+    ['no row in time', null, 'idle', null],
+    ['an idle row', agentRead(), 'idle', null],
+    ['a busy row for a writer the sidecar answered working', agentRead({ status: 'busy' }), 'working', null],
+    ['a busy row for a writer the sidecar answered idle, whose screen reads idle', agentRead({ status: 'busy' }), 'idle', null],
+    ['a row that waits on a permission prompt, over a clear box', agentRead({ waitingFor: 'permission prompt' }), 'idle', null],
+    ['a busy row that waits on the user, over a clear box with the turn working', agentRead({ status: 'busy', waitingFor: 'permission prompt' }), 'working', working],
+    ['a busy row for a writer the sidecar answered idle, over a clear box with the turn working', agentRead({ status: 'busy' }), 'idle', working],
+    ["a busy row for a writer the sidecar answered idle, over a clear box whose screen can't tell the turn", agentRead({ status: 'busy' }), 'idle', quiet],
+  ])('leaves the send to the hooks and the screen for %s', async (_name, read, writerState, screenFor) => {
+    const terminal = new FakeTerminal();
+    if (screenFor) terminal.screenFor = screenFor;
+    const { send } = sidecar({ terminal, agent: () => read, send: () => json(200, answer({ writer_state: writerState })) });
     expect(await send(REQUEST)).toEqual(typedAs('typed'));
-    expect(terminal?.written.at(-1)).toBe('\r');
+    expect(terminal.written.at(-1)).toBe('\r');
   });
 
   /* Sends from two pages one writer owns: the sidecar answers both before
@@ -2581,10 +2667,13 @@ describe("Claude Code's agent list, read afresh before typing", () => {
       expect(terminal.written).toEqual(['send 1', '\r', 'send 3', '\r']);
     });
 
-    it('holds as no_input_state a send that waited behind one whose Enter never went in', async () => {
+    /* The list reads busy what the sidecar answered idle with no Enter of
+       Cowork's before the first send, but the screen reads the box clear,
+       so each types as a writer that works. */
+    it('types sends whose list reads busy what the sidecar answered idle over a clear box, though no Enter went in before them', async () => {
       const { outcomes, terminal } = await queuedSends(['send 1', 'send 2'], () => true);
-      expect(outcomes).toEqual([held('no_input_state', 'ts_1'), held('no_input_state', 'ts_2')]);
-      expect(terminal.written).toEqual([]);
+      expect(outcomes).toEqual([typedAs('typed', 'ts_1'), typedAs('typed', 'ts_2')]);
+      expect(terminal.written).toEqual(['send 1', '\r', 'send 2', '\r']);
     });
   });
 
@@ -2613,7 +2702,7 @@ describe("the writer's screen turn on the send", () => {
     expect(reads).toEqual([{ method: 'GET', path: `${FACTORY_TRAY_NOTES_PATH}?page_id=pg_1`, headers: expect.objectContaining({
       authorization: 'Bearer bearer-1',
     }), body: null }]);
-    expect(calls[0].body).toEqual({ page_id: 'pg_1', to: 'writer', notes: REQUEST.notes, screen: { session_id: SESSION, turn: 'working' } });
+    expect(calls[0].body).toEqual({ page_id: 'pg_1', to: 'writer', notes: REQUEST.notes, screen: { session_id: SESSION, turn: 'working', box: 'clear' } });
   });
 
   it.each<[string, SidecarOptions]>([
@@ -2628,9 +2717,10 @@ describe("the writer's screen turn on the send", () => {
   });
 
   /* Idle goes only on a positive sign: a finished-turn row, or the idle
-     footer over a clear empty input. */
-  it('sends a null screen read for a screen with no sign, one that blocks, or a box taller than the screen', async () => {
-    for (const label of ['sn-stream-draft-2', 'sv-stream-insert-2', 'slash-menu', 'tall-100x24-5-before-enter']) {
+     footer over a clear empty input. A screen that shows no sign of the
+     turn and doesn't read the box clear sends no read. */
+  it('sends a null screen read for a draft with no sign, a screen that blocks, or a box taller than the screen', async () => {
+    for (const label of ['sn-stream-draft-2', 'slash-menu', 'tall-100x24-5-before-enter']) {
       const shown = (await fixtureScreen(label)).screen;
       const terminal = new FakeTerminal();
       terminal.screenFor = () => shown;
@@ -2640,13 +2730,43 @@ describe("the writer's screen turn on the send", () => {
     }
   });
 
+  it('sends no turn for a streamed reply in a vim launch, whatever it reads of the box', async () => {
+    const shown = (await fixtureScreen('sv-stream-insert-2')).screen;
+    const terminal = new FakeTerminal();
+    terminal.screenFor = () => shown;
+    const { send, calls } = sidecar({ terminal });
+    await send(REQUEST);
+    const screen = (calls[0].body as { screen: { turn: unknown } | null }).screen;
+    expect(screen?.turn ?? null).toBeNull();
+  });
+
+  /* A box that shows, is empty and nothing covers goes as box clear, with
+     the turn the screen reads or none, so the sidecar answers the writer
+     from the screen whatever its own record of the agent says. */
+  it('sends the box clear with no turn for an empty box under a footer with no idle sign', async () => {
+    const terminal = new FakeTerminal();
+    terminal.screenFor = (written) => interruptedScreen(NO_IDLE_SIGN_FOOTERS[1][1], boxText(written));
+    const { send, calls } = sidecar({ terminal });
+    expect(await send(REQUEST)).toEqual(typedAs('typed'));
+    expect((calls[0].body as Record<string, unknown>).screen).toEqual({ session_id: SESSION, turn: null, box: 'clear' });
+  });
+
+  it('builds the read from the turn and the verdict: box clear only on a clear verdict', () => {
+    const clear: ScreenVerdict = { kind: 'clear' };
+    expect(screenReadOf(SESSION, 'working', clear)).toEqual({ session_id: SESSION, turn: 'working', box: 'clear' });
+    expect(screenReadOf(SESSION, null, clear)).toEqual({ session_id: SESSION, turn: null, box: 'clear' });
+    expect(screenReadOf(SESSION, 'idle', { kind: 'text', glyphShown: true })).toEqual({ session_id: SESSION, turn: 'idle' });
+    expect(screenReadOf(SESSION, 'working', { kind: 'blocked', blocker: 'dialog' })).toEqual({ session_id: SESSION, turn: 'working' });
+    expect(screenReadOf(SESSION, null, { kind: 'blocked', blocker: 'menu' })).toBeNull();
+  });
+
   /* The read names its session, and the sidecar ignores a read of another
      session than the writer it picks. */
   it("types for another writer than the one whose screen read idle, and sends the read's session", async () => {
     const other = '3b2f6a9e-1c44-4d5e-9e8a-000000000002';
     const { send, calls } = sidecar({ notes: () => json(200, { ...NOTES_LIST, writer: { ...NOTES_LIST.writer, session_id: other } }) });
     expect(await send(REQUEST)).toEqual(typedAs('typed'));
-    expect((calls[0].body as Record<string, unknown>).screen).toEqual({ session_id: other, turn: 'idle' });
+    expect((calls[0].body as Record<string, unknown>).screen).toEqual({ session_id: other, turn: 'idle', box: 'clear' });
   });
 
   it('types for another writer than the one whose screen read working, which says nothing of idle', async () => {
@@ -3016,6 +3136,22 @@ describe('a long typed part, and an Enter while a tool may ask', () => {
        well inside it. */
     expect(now()).toBeGreaterThan(90_000);
     expect(now()).toBeLessThan(110_000);
+  });
+
+  /* The agent list's waitingFor holds nothing over a clear box, and the
+     Enter still holds for a tool call that may ask. */
+  it("holds the Enter for a pending tool call though the agent list shows the writer waiting on the user over a clear box", async () => {
+    const { clock } = clocked();
+    const terminal = new FakeTerminal();
+    terminal.pending = () => true;
+    let shown = '';
+    terminal.afterWrite = () => { shown = terminal.written.at(-1) === '\x15' ? afterCtrlU(shown) : boxText(terminal.written); };
+    terminal.screenFor = () => transcriptScreen([], shown, 120);
+    const { send, deliveries } = sidecar({ terminal, clock, agent: () => agentRead({ status: 'busy', waitingFor: 'permission prompt' }) });
+    expect(await send(REQUEST)).toEqual(screened(returned('input_not_clear')));
+    expect(terminal.written).not.toContain('\r');
+    expect(shown).toBe('');
+    expect(deliveries()).toEqual(AFTER_KEYS);
   });
 
   /* Fifteen lines could take thirty presses, and each press waits up to
@@ -3993,16 +4129,27 @@ describe('a take-back key evidence from the screen before it', () => {
 });
 
 describe("the agent list's hold", () => {
-  it.each<[string, Partial<ClaudeAgentRead> | null, 'idle' | 'working', 'idle' | 'working' | null, string | null]>([
-    ['no read', null, 'idle', null, null],
-    ['a row that waits on the user', { waitingFor: 'permission prompt' }, 'idle', 'idle', 'needs_you'],
-    ['a busy row the sidecar answered idle, screen working', { status: 'busy' }, 'idle', 'working', 'no_input_state'],
-    ["a busy row the sidecar answered idle, screen can't tell", { status: 'busy' }, 'idle', null, 'no_input_state'],
-    ['a busy row the sidecar answered idle, screen idle', { status: 'busy' }, 'idle', 'idle', null],
-    ['a busy row the sidecar answered working', { status: 'busy' }, 'working', 'working', null],
-    ['an idle row', {}, 'idle', null, null],
-  ])('%s', (_name, read, writerState, screenTurn, hold) => {
-    expect(agentListHold(read && agentRead(read), writerState, screenTurn)).toBe(hold);
+  const CLEAR: ScreenVerdict = { kind: 'clear' };
+  const DIALOG: ScreenVerdict = { kind: 'blocked', blocker: 'dialog' };
+  const MENU: ScreenVerdict = { kind: 'blocked', blocker: 'menu' };
+  const TEXT: ScreenVerdict = { kind: 'text', glyphShown: true };
+  /* The list holds only where the screen doesn't read the box clear. */
+  it.each<[string, Partial<ClaudeAgentRead> | null, 'idle' | 'working', 'idle' | 'working' | null, ScreenVerdict, string | null]>([
+    ['no read', null, 'idle', null, MENU, null],
+    ['a row that waits on the user, over a dialog', { waitingFor: 'permission prompt' }, 'idle', 'idle', DIALOG, 'needs_you'],
+    ['a row that waits on the user, over a menu', { waitingFor: 'permission prompt' }, 'idle', null, MENU, 'needs_you'],
+    ['a row that waits on the user, over text in the box', { waitingFor: 'permission prompt' }, 'idle', null, TEXT, 'needs_you'],
+    ['a row that waits on the user, over a clear box', { waitingFor: 'permission prompt' }, 'idle', 'idle', CLEAR, null],
+    ['a busy row that waits on the user, over a clear box with the turn working', { status: 'busy', waitingFor: 'permission prompt' }, 'working', 'working', CLEAR, null],
+    ['a busy row the sidecar answered idle, screen working, over a menu', { status: 'busy' }, 'idle', 'working', MENU, 'no_input_state'],
+    ["a busy row the sidecar answered idle, screen can't tell, over a menu", { status: 'busy' }, 'idle', null, MENU, 'no_input_state'],
+    ['a busy row the sidecar answered idle, screen working, over a clear box', { status: 'busy' }, 'idle', 'working', CLEAR, null],
+    ["a busy row the sidecar answered idle, screen can't tell, over a clear box", { status: 'busy' }, 'idle', null, CLEAR, null],
+    ['a busy row the sidecar answered idle, screen idle', { status: 'busy' }, 'idle', 'idle', MENU, null],
+    ['a busy row the sidecar answered working', { status: 'busy' }, 'working', 'working', MENU, null],
+    ['an idle row', {}, 'idle', null, MENU, null],
+  ])('%s', (_name, read, writerState, screenTurn, verdict, hold) => {
+    expect(agentListHold(read && agentRead(read), writerState, screenTurn, verdict)).toBe(hold);
   });
 });
 
@@ -4082,7 +4229,7 @@ describe('Retry and Ask again', () => {
     expect(posts).toEqual([expect.objectContaining({
       method: 'POST', path: '/api/v1/factory/library/tray/sends/ts_1/retry',
       body: {
-        screen: { session_id: SESSION, turn: 'idle' }, attempt_id: `ra_${'1'.padStart(32, '0')}`,
+        screen: { session_id: SESSION, turn: 'idle', box: 'clear' }, attempt_id: `ra_${'1'.padStart(32, '0')}`,
         notes: [{ note_id: 'tn_1', resolved_version: 4, line: 7 }],
       },
     })]);
@@ -4213,7 +4360,7 @@ describe("the reopen send route", () => {
     expect(await typing.reopenSend({ ...REOPEN_SEND, harness: 'claude_code' })).toEqual(typedAs('typed'));
     expect(calls.filter((call) => RETRY_PATH.test(call.path))).toEqual([expect.objectContaining({
       method: 'POST', path: '/api/v1/factory/library/tray/sends/ts_1/reopen',
-      body: { screen: { session_id: SESSION, turn: 'idle' }, attempt_id: `ra_${'1'.padStart(32, '0')}`, notes: REOPEN_SEND.notes },
+      body: { screen: { session_id: SESSION, turn: 'idle', box: 'clear' }, attempt_id: `ra_${'1'.padStart(32, '0')}`, notes: REOPEN_SEND.notes },
     })]);
     expect(terminal?.written.join('')).toContain('Notes on the intro (ts_1):');
     expect(deliveries()).toEqual([expect.objectContaining({ result: 'written' })]);

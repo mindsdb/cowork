@@ -1150,19 +1150,25 @@ describe('the release checks', () => {
      the sidecar's receipt of the ask's open and close;
    - the turn's end at 9495 (20:47:15.753Z), after which the writer is idle;
    - Cowork's Enter at 10373 (written_at 20:47:16.631Z), 2.42 s after the
-     answer and 373 ms after the check at 10000 that released the line. */
+     answer and 373 ms after the check at 10000 that released the line.
+   Each check now posts the screen read with `box: 'clear'` once the box
+   shows again, and the sidecar answers the writer from the screen whatever
+   its ask says, so the first check after the answer releases the line. */
 const ASK_POLL_AT = -833;
 const ANSWER_AT = 7_957;
 const LIST_RUN_MS = 165;
 const TURN_END_AT = 9_495;
 const TYPING_MS = 373;
-const RERUN_ENTER_AT = 10_373;
+/* The first check after the answer, at 8000, and its typing. */
+const FIRST_CHECK_TOOK_MS = 8_000 + TYPING_MS - ANSWER_AT;
 
 describe.each(['tray', 'text'] as const)("a needs_you %s send whose dialog only the agent list reported", (kind) => {
   const WAITING: ClaudeAgentRead = { seq: 1, at: WALL, turnIndex: 2, harnessSessionId: 'h-1', status: 'busy', waitingFor: 'permission prompt' };
   const MOVED_ON: ClaudeAgentRead = { ...WAITING, waitingFor: null };
   const DIALOG_SCREEN: TabScreen = { turn: null, dialog: true, clear: false, boxText: false, blocker: 'dialog', unread: null };
-  const WORKING_SCREEN: TabScreen = { ...CLEAR_SCREEN, turn: { session_id: SESSION, turn: 'working' } };
+  /* A screen that reads the box clear posts it (tray-send.ts's screenReadOf). */
+  const WORKING_SCREEN: TabScreen = { ...CLEAR_SCREEN, turn: { session_id: SESSION, turn: 'working', box: 'clear' } };
+  const IDLE_SCREEN: TabScreen = { ...CLEAR_SCREEN, turn: { ...TURN, box: 'clear' } };
 
   interface Replay {
     /* When the user answers the dialog, on the queue's clock. */
@@ -1171,16 +1177,15 @@ describe.each(['tray', 'text'] as const)("a needs_you %s send whose dialog only 
     readonly listRunMs?: number;
     /* Whether a fresh read posts the row, as the list's own poll does. */
     readonly posts?: boolean;
-    /* Whether the screen shows the dialog while it is up. */
-    readonly screenSees?: boolean;
   }
 
   /* The store's order above, on the queue's clock. Each read of the list
      posts the writer's row as it stood when the read started, and the
-     sidecar holds the item with `needs_you` until a posted row shows the
-     writer moved on. Answers the harness and Cowork's Enter, or null. */
+     sidecar holds the item with `needs_you` while a posted row shows the
+     writer waiting and the posted screen read doesn't show the box clear.
+     Answers the harness and Cowork's Enter, or null. */
   async function replay(given: Replay = {}) {
-    const { answerAt = ANSWER_AT, listRunMs = LIST_RUN_MS, posts = true, screenSees = true } = given;
+    const { answerAt = ANSWER_AT, listRunMs = LIST_RUN_MS, posts = true } = given;
     const h = harness();
     const run = { askOpen: true, enteredAt: null as number | null, sidecarHeld: 0 };
     const listed = (startedAt: number) => (startedAt < answerAt ? WAITING : MOVED_ON);
@@ -1201,19 +1206,20 @@ describe.each(['tray', 'text'] as const)("a needs_you %s send whose dialog only 
       h.clock.after(listRunMs, () => { resolve(posts ? post(listed(startedAt)) : h.state.lastPoll); });
     });
     h.typing.screenWith = () => {
-      if (h.clock.at < answerAt) return screenSees ? DIALOG_SCREEN : WORKING_SCREEN;
-      return h.clock.at < TURN_END_AT ? WORKING_SCREEN : CLEAR_SCREEN;
+      if (h.clock.at < answerAt) return DIALOG_SCREEN;
+      return h.clock.at < TURN_END_AT ? WORKING_SCREEN : IDLE_SCREEN;
     };
     const writer = () => (h.clock.at < TURN_END_AT ? 'working' : 'idle');
-    h.sidecar.releaseWith = () => {
-      if (!run.askOpen) return answered(trayAnswer({ writer_state: writer() }));
+    const holdsOn = (screen: TrayScreenRead | null) => run.askOpen && screen?.box !== 'clear';
+    h.sidecar.releaseWith = (_id, body) => {
+      if (!holdsOn(body.screen)) return answered(trayAnswer({ writer_state: writer() }));
       run.sidecarHeld += 1;
       return answered(trayAnswer({ delivered: 'queued', reason: 'needs_you', writer_state: null }));
     };
     const closing = h.sidecar.recordWith;
     h.sidecar.recordWith = (id, body) => {
       if (body.state !== 'queued') return closing(id, body);
-      if (!run.askOpen) return answered(recordAnswer({ writerState: writer() }));
+      if (!holdsOn(body.screen)) return answered(recordAnswer({ writerState: writer() }));
       run.sidecarHeld += 1;
       return answered(recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null }));
     };
@@ -1232,49 +1238,67 @@ describe.each(['tray', 'text'] as const)("a needs_you %s send whose dialog only 
     return { h, run, took };
   }
 
-  it("reproduces the re-run's 2.42 s when no read of the queue's posts the row", async () => {
-    const { h, run, took } = await replay({ posts: false });
-    await h.clock.advance(RERUN_ENTER_AT + 1_000);
-    expect(run.enteredAt).toBe(RERUN_ENTER_AT);
-    expect(took()).toBe(2_416);
-  });
-
-  it("types the line 0.58 s after the answer: the first check after it reads the list afresh, and the sidecar releases it", async () => {
-    const { h, took } = await replay();
-    await h.clock.advance(ANSWER_AT);
-    expect(items(h)).toEqual([expect.objectContaining({ reason: 'needs_you' })]);
-    /* No check before the answer read the list: the screen showed the dialog. */
-    expect(h.state.freshReads).toBe(0);
-    await h.clock.advance(2_000);
-    expect(items(h)).toEqual([]);
-    expect(h.state.freshReads).toBe(1);
-    expect(took()).toBe(581);
-  });
+  it.each([true, false])(
+    "types the line 0.42 s after the answer, at the first check after it, as the screen reads the box clear (a read of the list posts: %s)",
+    async (posts) => {
+      const { h, run, took } = await replay({ posts });
+      await h.clock.advance(ANSWER_AT);
+      expect(items(h)).toEqual([expect.objectContaining({ reason: 'needs_you' })]);
+      /* Each check before the answer posted the dialog's screen, which
+         shows no box, and the sidecar held the item. */
+      expect(run.sidecarHeld).toBe(7 + (kind === 'text' ? 1 : 0));
+      await h.clock.advance(2_000);
+      expect(items(h)).toEqual([]);
+      expect(took()).toBe(FIRST_CHECK_TOOK_MS);
+      /* The check that released the line posted the box clear, and no
+         check read the list afresh. */
+      const posted = kind === 'tray' ? h.sidecar.of('release') : h.sidecar.of('writeRecord').filter((body) => (body as SendRecordWrite).state === 'queued');
+      expect(posted.at(-1)).toMatchObject({ screen: { session_id: SESSION, turn: 'working', box: 'clear' } });
+      expect(h.state.freshReads).toBe(0);
+    },
+  );
 
   it.each([1, 250, 500, 750, 999])(
-    "types within 2 s of an answer %i ms after a check, though each fresh read waits out the list's own run",
+    "types within 1.4 s of an answer %i ms after a check, with no read of the list",
     async (offset) => {
       const { h, took } = await replay({ answerAt: 7_000 + offset, listRunMs: 2 * LIST_RUN_MS });
       await h.clock.advance(7_000 + offset + 2_000);
       expect(items(h)).toEqual([]);
-      expect(took()).toBe(1_000 - offset + 2 * LIST_RUN_MS + TYPING_MS);
-      expect(took()).toBeLessThan(2_000);
+      expect(took()).toBe(1_000 - offset + TYPING_MS);
+      expect(took()).toBeLessThan(1_400);
+      expect(h.state.freshReads).toBe(0);
     },
   );
 
-  it('types nothing while the list shows the writer waiting, though the screen misses the dialog', async () => {
-    const { h, run, took } = await replay({ screenSees: false });
-    await h.clock.advance(ANSWER_AT);
-    expect(h.typing.trays.length + h.typing.texts.length).toBe(0);
-    expect(items(h)).toEqual([expect.objectContaining({ reason: 'needs_you' })]);
-    /* Each check read the list afresh, and the sidecar held the item. */
-    expect(h.state.freshReads).toBe(7);
-    expect(run.sidecarHeld).toBe(7 + (kind === 'text' ? 1 : 0));
-    await h.clock.advance(2_000);
-    expect(took()).toBe(581);
+  it('types at the next check while only the list shows the writer waiting and the screen reads the box clear', async () => {
+    const h = harness();
+    const id = await queueItem(h, kind, 'needs_you');
+    h.state.lastPoll = WAITING;
+    h.typing.screenWith = () => WORKING_SCREEN;
+    h.sidecar.releaseWith = (_id, body) => (body.screen?.box === 'clear'
+      ? answered(trayAnswer({ writer_state: 'working' })) : answered(trayAnswer({ delivered: 'queued', reason: 'needs_you', writer_state: null })));
+    const closing = h.sidecar.recordWith;
+    h.sidecar.recordWith = (recordId, body) => {
+      if (body.state !== 'queued') return closing(recordId, body);
+      return body.screen?.box === 'clear'
+        ? answered(recordAnswer({ writerState: 'working' })) : answered(recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null }));
+    };
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(items(h)).toEqual([]);
+    if (kind === 'tray') {
+      expect(h.sidecar.of('release').at(-1)).toEqual({
+        recipient_session_id: SESSION, screen: { session_id: SESSION, turn: 'working', box: 'clear' }, send_now: false,
+        attempt_id: expect.stringMatching(TRAY_RELEASE_ATTEMPT_ID_PATTERN),
+      });
+      expect(h.typing.trays).toEqual([expect.objectContaining({ sendNow: false })]);
+    } else {
+      expect(h.sidecar.of('writeRecord')).toContainEqual(expect.objectContaining({ state: 'queued', screen: { session_id: SESSION, turn: 'working', box: 'clear' } }));
+      expect(h.typing.texts).toEqual([expect.objectContaining({ recordId: id, writerState: 'working' })]);
+    }
+    expect(h.state.freshReads).toBe(0);
   });
 
-  it('reads the list no more than its own poll while the screen shows the dialog', async () => {
+  it('takes no read of the list, and types nothing, while the screen shows the dialog', async () => {
     const { h } = await replay({ answerAt: 60_000 });
     await h.clock.advance(30_000);
     expect(h.state.freshReads).toBe(0);
@@ -1321,34 +1345,54 @@ describe('Send now', () => {
     }
   });
 
-  it.each(['tray', 'text'] as const)('stays off for a %s send that waits on a dialog', async (kind) => {
+  /* A needs_you hold alone is no dialog: the release checks type the item
+     once the screen reads the box clear, and Send now leaves it as it is. */
+  it.each(['tray', 'text'] as const)('leaves a needs_you %s send queued, with no dialog refusal, while no dialog shows', async (kind) => {
     const h = harness();
     const id = await queueItem(h, kind, 'needs_you');
+    /* The check after the action finds the sidecar still holding it. */
+    h.sidecar.releaseWith = () => answered(trayAnswer({ delivered: 'queued', reason: 'needs_you', writer_state: null }));
+    h.sidecar.recordWith = () => answered(recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null }));
     h.sidecar.calls.length = 0;
-    expect(await h.queue.act({ action: 'send_now', id })).toEqual({ kind: 'refused', refusal: 'dialog_open' });
+    expect(await h.queue.act({ action: 'send_now', id })).toEqual({ kind: 'queued', reason: 'needs_you' });
     expect(h.sidecar.calls.filter((call) => (call.body as { send_now?: boolean }).send_now)).toEqual([]);
+    expect(items(h)).toEqual([expect.objectContaining({ reason: 'needs_you' })]);
   });
 
-  it.each<[string, (h: Harness) => void]>([
-    ["the agent list's last poll shows the writer waiting on the user", (h) => {
-      h.state.lastPoll = { seq: 1, at: WALL, turnIndex: 1, harnessSessionId: 'h-1', status: 'busy', waitingFor: 'permission prompt' };
-    }],
-    ['the screen shows a dialog', (h) => { h.typing.screenWith = () => ({ ...CLEAR_SCREEN, turn: null, dialog: true, clear: false, blocker: 'unrecognized' }); }],
-  ])('answers dialog_open, and asks the sidecar nothing, while %s', async (_name, arrange) => {
+  it('answers dialog_open, and asks the sidecar nothing, while the screen shows a dialog', async () => {
     const h = harness();
     h.join(trayJoin());
-    arrange(h);
+    h.typing.screenWith = () => ({ ...CLEAR_SCREEN, turn: null, dialog: true, clear: false, blocker: 'unrecognized' });
     expect(await h.queue.act({ action: 'send_now', id: 'ts_1' })).toEqual({ kind: 'refused', refusal: 'dialog_open' });
     expect(h.sidecar.of('release').filter((body) => (body as TrayRelease).send_now)).toEqual([]);
     expect(items(h)).toEqual([expect.objectContaining({ reason: 'no_input_state' })]);
   });
 
-  it.each(['tray', 'text'] as const)('answers dialog_open when the sidecar answers a %s send needs_you, and keeps it so', async (kind) => {
+  it("types while only the agent list's last poll shows the writer waiting on the user, and the screen shows no dialog", async () => {
+    const h = harness();
+    h.join(trayJoin());
+    h.state.lastPoll = { seq: 1, at: WALL, turnIndex: 1, harnessSessionId: 'h-1', status: 'busy', waitingFor: 'permission prompt' };
+    expect(await h.queue.act({ action: 'send_now', id: 'ts_1' })).toMatchObject({ kind: 'typed' });
+    expect(h.sidecar.of('release')).toEqual([expect.objectContaining({ send_now: true })]);
+    expect(items(h)).toEqual([]);
+  });
+
+  it.each(['tray', 'text'] as const)('keeps a %s send queued as needs_you, with no dialog refusal, when the sidecar answers needs_you and the screen shows no dialog', async (kind) => {
     const h = harness();
     const id = await queueItem(h, kind);
     h.sidecar.releaseWith = () => answered(trayAnswer({ delivered: 'queued', reason: 'needs_you', writer_state: null }));
     h.sidecar.recordWith = () => answered(recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null }));
-    expect(await h.queue.act({ action: 'send_now', id })).toEqual({ kind: 'refused', refusal: 'dialog_open' });
+    expect(await h.queue.act({ action: 'send_now', id })).toEqual({ kind: 'queued', reason: 'needs_you' });
+    expect(items(h)).toEqual([expect.objectContaining({ reason: 'needs_you' })]);
+  });
+
+  /* The typing's own hold names needs_you only where the screen didn't read
+     the box clear; with no dialog blocker, Send now keeps the item held. */
+  it("keeps the item queued as needs_you, with no dialog refusal, when desktop main's agent list holds the typing", async () => {
+    const h = harness();
+    h.join(trayJoin());
+    h.typing.trayWith = ({ answer }) => ({ kind: 'queued', sendId: answer.send_id, agentName: 'build-7', reason: 'needs_you' });
+    expect(await h.queue.act({ action: 'send_now', id: 'ts_1' })).toEqual({ kind: 'queued', reason: 'needs_you' });
     expect(items(h)).toEqual([expect.objectContaining({ reason: 'needs_you' })]);
   });
 
@@ -1801,8 +1845,6 @@ describe('Send now on an input_not_clear hold', () => {
     ["the writer's hooks hold the item for a dialog", () => {}, { cause: 'dialog' }],
     ['the screen check held the item for a dialog', () => {}, { screen: 'dialog', cause: 'recalled' }],
     ['the screen shows a dialog', (h) => { h.typing.screenWith = () => ({ ...CLEAR_SCREEN, turn: null, dialog: true, clear: false, blocker: 'unrecognized' }); }, {}],
-    ["the agent list's last poll shows the writer waiting on the user", (h) => { h.state.lastPoll = { ...IDLE_POLL, waitingFor: 'permission prompt' }; }, {}],
-    ['the sidecar answers needs_you', (h) => { h.sidecar.releaseWith = () => answered(trayAnswer({ delivered: 'queued', reason: 'needs_you', writer_state: null })); }, {}],
     ["the typing finds a dialog the writer's hooks opened", (h) => {
       h.typing.trayWith = ({ answer }) => ({ kind: 'queued', sendId: answer.send_id, agentName: answer.agent_name, reason: 'input_not_clear', cause: 'dialog' });
     }, {}],
@@ -1816,14 +1858,34 @@ describe('Send now on an input_not_clear hold', () => {
     expect(h.sidecar.of('release').filter((body) => (body as TrayRelease).send_now)).toEqual([]);
   });
 
+  /* The agent list's waitingFor and the sidecar's needs_you alone are no
+     dialog: with none on the screen, the click types or the item stays
+     queued with the sidecar's reason. */
+  it("types while only the agent list's last poll shows the writer waiting on the user", async () => {
+    const h = harness();
+    h.state.lastPoll = { ...IDLE_POLL, waitingFor: 'permission prompt' };
+    h.join(trayJoin({ reason: 'input_not_clear', cause: 'recalled' }));
+    h.clock.at += 60_000;
+    expect(await h.queue.act({ action: 'send_now', id: 'ts_1' })).toEqual({ kind: 'typed', state: 'typed' });
+  });
+
+  it.each(['tray', 'text'] as const)('keeps a %s send queued as needs_you, with no dialog refusal, when the sidecar answers needs_you', async (kind) => {
+    const h = harness();
+    h.state.lastPoll = IDLE_POLL;
+    h.typing.textWith = () => ({ kind: 'held', reason: 'input_not_clear', cause: 'recalled' });
+    const id = await heldOnKey(h, kind);
+    h.sidecar.releaseWith = () => answered(trayAnswer({ delivered: 'queued', reason: 'needs_you', writer_state: null }));
+    h.sidecar.recordWith = (_id, body) => answered(body.state === 'queued'
+      ? recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null })
+      : recordAnswer({ state: body.state, reason: body.reason, delivered: null, writerState: null }));
+    h.clock.at += 60_000;
+    expect(await h.queue.act({ action: 'send_now', id })).toEqual({ kind: 'queued', reason: 'needs_you' });
+    expect(items(h)).toEqual([expect.objectContaining({ reason: 'needs_you' })]);
+  });
+
   /* A text send's release writes its record, and its typing answers as a
      text send's does. */
   it.each<[string, (h: Harness) => void]>([
-    ['the sidecar answers needs_you', (h) => {
-      h.sidecar.recordWith = (_id, body) => answered(body.state === 'queued'
-        ? recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null })
-        : recordAnswer({ state: body.state, reason: body.reason, delivered: null, writerState: null }));
-    }],
     ["the typing finds a dialog the writer's hooks opened", (h) => { h.typing.textWith = () => ({ kind: 'held', reason: 'input_not_clear', cause: 'dialog' }); }],
   ])('answers dialog_open for a text send while %s', async (_name, arrange) => {
     const h = harness();
@@ -2960,10 +3022,13 @@ describe('the items behind a held head', () => {
       ['ts_1', 'input_not_clear', 'dialog'], ['ts_2', 'input_not_clear', 'dialog'], [id, 'input_not_clear', 'dialog'],
     ]);
     /* So Send now on an item behind the head answers dialog_open too. */
+    expect(await h.queue.act({ action: 'send_now', id: 'ts_2' })).toEqual({ kind: 'refused', refusal: 'dialog_open' });
+    /* A needs_you hold alone is no dialog: Send now leaves those items
+       queued with the head's reason. */
     h.sidecar.releaseWith = () => answered(trayAnswer({ delivered: 'queued', reason: 'needs_you', writer_state: null }));
     await h.clock.advance(SEND_QUEUE_POLL_MS);
     expect(items(h).map((item) => item.reason)).toEqual(['needs_you', 'needs_you', 'needs_you']);
-    expect(await h.queue.act({ action: 'send_now', id: 'ts_2' })).toEqual({ kind: 'refused', refusal: 'dialog_open' });
+    expect(await h.queue.act({ action: 'send_now', id: 'ts_2' })).toEqual({ kind: 'queued', reason: 'needs_you' });
   });
 });
 

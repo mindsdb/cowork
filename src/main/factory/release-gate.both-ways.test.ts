@@ -48,9 +48,11 @@ import { agentListHold, createTrayTyping, createTypingTurns, screenAllowsStart, 
  *
  * Every changed cell must have its reason in EXPLAINED, and every key row
  * that holds both ways its reason, cause and screen blocker in KEPT. No row
- * the base held for a dialog may type at the head, nor any key row the base
- * held for a menu, a paste, a command, a recalled line on screen or text in
- * the box.
+ * the base held for a dialog its tab shows may type at the head, nor any key
+ * row the base held for a menu, a paste, a command, a recalled line on
+ * screen or text in the box. The agent list's waitingFor counts as a dialog
+ * only where the screen doesn't read the box clear: a box that shows, is
+ * empty and nothing covers takes the message whatever the list says.
  * RELEASE_GATE_TABLE=<file> writes the changed cells' table for the PR body.
  */
 
@@ -173,6 +175,14 @@ function lastPollOf(row: { readonly agent?: string; readonly poll?: string }): A
 /* The composite rows' screens that show a dialog at the base (dialogShows,
    or a `dialog` blocker): permission, question and trust dialogs. */
 const DIALOG_SCREENS: readonly GateScreen[] = ['bash-dialog', 'ask-dialog', 'trust-dialog', 'auto-teach-dialog', 'dialog-over-typed'];
+/* The composite rows' screens whose verdict reads the box clear, over
+   which the agent list holds nothing. */
+const CLEAR_SCREENS: readonly GateScreen[] = ['idle-empty', 'running-empty'];
+
+/* The verdicts the agentListHold rows run under: one that doesn't read the
+   box clear, where the list holds as the base's did, and a clear box. */
+const OVER_DIALOG: ScreenVerdict = { kind: 'blocked', blocker: 'dialog' };
+const BOX_CLEAR: ScreenVerdict = { kind: 'clear' };
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
 const TARGET: SidecarTarget = { origin: 'http://127.0.0.1:47311', headers: { Authorization: 'Bearer b-1' }, generation: 'gen-1' };
@@ -440,9 +450,10 @@ interface Cell {
   readonly base: string;
   readonly head: string;
   /* The base held the row for what its tab shows that typing must never
-     go over: for the grid's rows, a dialog (the agent list's waitingFor, or
-     a screen that shows a dialog, as dialogShows reads it, or a `dialog`
-     blocker); for a key row, any of the row's truths (KeyTruth). */
+     go over: for the grid's rows, a dialog (a screen that shows a dialog,
+     as dialogShows reads it, or a `dialog` blocker, or the agent list's
+     waitingFor where the screen doesn't read the box clear); for a key row,
+     any of the row's truths (KeyTruth). */
   readonly baseHeldForShown: boolean;
   readonly inputs: CellInputs;
 }
@@ -467,6 +478,10 @@ function onDialogScreen(inputs: CellInputs): boolean {
   return (DIALOG_SCREENS as readonly (string | undefined)[]).includes(inputs.screen);
 }
 
+function onClearScreen(inputs: CellInputs): boolean {
+  return (CLEAR_SCREENS as readonly (string | undefined)[]).includes(inputs.screen);
+}
+
 /* The key rows' modes for a send that goes at once, and for one that goes
    at once or that the queue's checks release. */
 const TYPE_MODES = KEY_KINDS.map((kind) => keyMode('type', kind));
@@ -484,28 +499,41 @@ const EXPLAINED: readonly Explained[] = [
     reason: "Send now passes `working` as the writer state, so the list's busy read holds nothing. Its waitingFor still holds.",
   },
   {
+    layer: 'agentListHold', modes: ['box_clear'], bases: ['needs_you', 'no_input_state'], heads: ['null'],
+    when: 'the screen reads the box clear',
+    matches: () => true,
+    reason: "A box that shows, is empty and nothing covers takes the message whether or not a turn runs, so neither the list's waitingFor nor its busy read holds it. The Enter hold for a pending tool call, Responsive mode's interrupting Enter and the pty host's dialog check still guard Cowork's Enter.",
+  },
+  {
     layer: 'gate', modes: SEND_NOW_MODES, bases: ['held:no_input_state'], heads: ['typed'],
-    when: 'list reads busy, writer idle, screen reads the turn working, no dialog on screen or in the last poll, prompt clear',
-    matches: (i) => i.agent === 'busy' && i.writer === 'idle' && lastPollOf(i) !== 'waiting' && !onDialogScreen(i),
+    when: 'list reads busy, writer idle, screen reads the turn working, no dialog on screen, prompt clear',
+    matches: (i) => i.agent === 'busy' && i.writer === 'idle' && !onDialogScreen(i),
     reason: "Send now types whatever the writer's turn. The base held this row only for the list's busy read, and every other check passes.",
   },
   {
     layer: 'gate', modes: SEND_NOW_MODES, bases: ['held:no_input_state'], heads: ['held:input_not_clear', 'held:unsent_text'],
-    when: 'list reads busy, writer idle, no dialog on screen or in the last poll',
-    matches: (i) => i.agent === 'busy' && i.writer === 'idle' && lastPollOf(i) !== 'waiting' && !onDialogScreen(i),
+    when: 'list reads busy, writer idle, no dialog on screen',
+    matches: (i) => i.agent === 'busy' && i.writer === 'idle' && !onDialogScreen(i),
     reason: 'The busy read no longer holds a Send now, so the prompt or screen check, which the base never reached, holds it. Nothing types.',
   },
   {
     layer: 'gate', modes: SEND_NOW_MODES, bases: HELD, heads: ['dialog_open'],
-    when: 'the screen shows a dialog, the last poll shows the writer waiting, or the fresh read before the typing finds it waiting',
-    matches: (i) => onDialogScreen(i) || lastPollOf(i) === 'waiting' || i.agent === 'waiting',
-    reason: "Send now's dialog check runs before the typing's checks and refuses with `dialog_open` on tabScreen's dialog flag or the last poll's waitingFor, and Send now answers a `needs_you` hold from the typing's own fresh read the same way. The base held the same row with the first check it met. Nothing types.",
+    when: 'the screen shows a dialog',
+    matches: (i) => onDialogScreen(i),
+    reason: "Send now's dialog check runs before the typing's checks and refuses with `dialog_open` on tabScreen's dialog flag, and Send now answers the screen check's `dialog` blocker the same way. The base held the same row with the first check it met. Nothing types.",
   },
   {
-    layer: 'gate', modes: SEND_NOW_MODES, bases: ['typed'], heads: ['dialog_open'],
-    when: 'the last poll shows the writer waiting, the fresh read does not, no dialog on screen',
-    matches: (i) => i.poll === 'waiting' && i.agent !== 'waiting' && !onDialogScreen(i),
-    reason: "New hold. Send now's dialog check trusts the last poll's waitingFor, up to 15 s old, and takes no fresh read, while the typing reads the list again. After the user answers a dialog, Send now answers `dialog_open` until the next poll lands.",
+    layer: 'gate', modes: HEAD_MODES, bases: ['held:needs_you'], heads: ['typed', 'held:input_not_clear', 'held:unsent_text'],
+    when: "the fresh list read waits on the user, the screen reads the box clear",
+    matches: (i) => i.agent === 'waiting' && onClearScreen(i),
+    reason: "The list's waitingFor holds only where the screen doesn't read the box clear, so the prompt check, which the base never reached, decides: a clear prompt types, a draft holds unless Send anyway, and input Cowork can't follow holds.",
+  },
+  {
+    layer: 'gate', modes: HEAD_MODES.filter((mode) => !SEND_NOW_MODES.includes(mode)), bases: ['held:no_input_state'],
+    heads: ['typed', 'held:input_not_clear', 'held:unsent_text'],
+    when: 'list reads busy, writer idle, the screen reads the turn working and the box clear',
+    matches: (i) => i.agent === 'busy' && i.writer === 'idle' && onClearScreen(i),
+    reason: "A busy list over the sidecar's idle answer holds nothing over a clear box: the send types as a writer that works, and the prompt check, which the base never reached, decides.",
   },
   {
     layer: 'keys', modes: SENDS, bases: ['held:input_not_clear'], heads: ['typed'],
@@ -690,15 +718,27 @@ describe('the release gate, both ways', () => {
       .map((row) => row.label).sort()).toEqual([...DIALOG_SCREENS].sort());
   });
 
-  it('runs agentListHold over the grid, and with the writer state Send now passes', () => {
+  it('runs agentListHold over the grid, with the writer state Send now passes, and over a clear box', () => {
     for (const row of base.agentListHold) {
       const read = AGENT_READS[row.agent];
       const inputs = inputsOf({ agent: row.agent, writer: row.writer, turn: row.turn });
       const key = `${row.agent}|${row.writer}|${row.turn}`;
       const baseHeldForDialog = row.hold === 'needs_you';
-      cells.push({ layer: 'agentListHold', mode: 'check', key, base: String(row.hold), head: String(agentListHold(read, row.writer, row.turn)), baseHeldForShown: baseHeldForDialog, inputs });
+      cells.push({
+        layer: 'agentListHold', mode: 'check', key, base: String(row.hold), head: String(agentListHold(read, row.writer, row.turn, OVER_DIALOG)),
+        baseHeldForShown: baseHeldForDialog, inputs,
+      });
       /* Send now passes `working` whatever the writer's state. */
-      cells.push({ layer: 'agentListHold', mode: 'send_now', key, base: String(row.hold), head: String(agentListHold(read, 'working', row.turn)), baseHeldForShown: baseHeldForDialog, inputs });
+      cells.push({
+        layer: 'agentListHold', mode: 'send_now', key, base: String(row.hold), head: String(agentListHold(read, 'working', row.turn, OVER_DIALOG)),
+        baseHeldForShown: baseHeldForDialog, inputs,
+      });
+      /* A clear box shows no dialog, so the list's waitingFor there is no
+         catch. */
+      cells.push({
+        layer: 'agentListHold', mode: 'box_clear', key, base: String(row.hold), head: String(agentListHold(read, row.writer, row.turn, BOX_CLEAR)),
+        baseHeldForShown: false, inputs,
+      });
     }
   });
 
@@ -740,7 +780,8 @@ describe('the release gate, both ways', () => {
       for (const poll of POLLS) {
         const row: HeadRow = { ...inputs, mode, poll };
         const baseCell = atBase.get(gateKey(inputs))!;
-        const baseHeldForDialog = baseCell.startsWith('held:') && (baseCell === 'held:needs_you' || DIALOG_SCREENS.includes(inputs.screen));
+        const baseHeldForDialog = baseCell.startsWith('held:')
+          && ((baseCell === 'held:needs_you' && !CLEAR_SCREENS.includes(inputs.screen)) || DIALOG_SCREENS.includes(inputs.screen));
         cells.push({
           layer: 'gate', mode, key: `${gateKey(inputs)}|poll=${poll}`, base: baseCell, head: await runHead(row, screens), baseHeldForShown: baseHeldForDialog,
           inputs: inputsOf({ ...inputs, poll }),
@@ -853,13 +894,13 @@ describe('the release gate, both ways', () => {
   });
 });
 
-/* A head the sidecar held with `needs_you` gets a fresh read of the agent
-   list at its release check when its screen shows no dialog and the last
-   poll shows the writer waiting (send-queue.ts's release). The sidecar then
+/* A head the sidecar held with `needs_you` goes to the sidecar at each
+   release check with the screen read (send-queue.ts's release). The sidecar
    releases it here whatever the read, so only the typing's own checks stand
-   between the release and Cowork's first key. */
+   between the release and Cowork's first key, and the agent list's
+   waitingFor holds nothing over a box the screen reads clear. */
 describe('the needs_you release check over the grid', () => {
-  it.each([['release_tray'], ['release_text']] as const)('types as %s only into a clear input whose fresh read waits on nothing', async (mode) => {
+  it.each([['release_tray'], ['release_text']] as const)('types as %s only into a clear input, whatever the fresh list read', async (mode) => {
     const screens = new Map((await fixtureScreens()).map((screen) => [screen.label, screen]));
     const typed: GateInputs[] = [];
     for (const inputs of gateInputs()) {
@@ -877,7 +918,7 @@ describe('the needs_you release check over the grid', () => {
       }
     }
     expect(typed.length).toBeGreaterThan(0);
-    expect(typed.filter((row) => !['idle-empty', 'running-empty'].includes(row.screen) || row.agent === 'waiting'
-      || row.prompt !== 'clear' || row.hold !== null).map(gateKey)).toEqual([]);
+    expect(typed.some((row) => row.agent === 'waiting')).toBe(true);
+    expect(typed.filter((row) => !CLEAR_SCREENS.includes(row.screen) || row.prompt !== 'clear' || row.hold !== null).map(gateKey)).toEqual([]);
   }, 600_000);
 });

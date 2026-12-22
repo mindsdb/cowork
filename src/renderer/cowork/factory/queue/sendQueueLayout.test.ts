@@ -125,10 +125,20 @@ describe('the Terminal’s least height in an agent’s tab', () => {
     expect(agent.indexOf('.factory-agent-tab__terminal-panel:has(> .factory-agent__lines) {')).toBeGreaterThan(floorAt);
     expect(declarations(agent, '.factory-agent-tab__terminal-panel:has(> .factory-send-queue--terminal)').get('--factory-agent-queue-room'))
       .toBe('calc(1rem + var(--factory-agent-queue-min))');
-    /* The first item's words row and its button row, 28 px each with the
-       item's 10 px gap between them, inside the bar's padding and border.
-       At a Terminal's usual width the buttons wrap under the words. */
-    expect(tab().get('--factory-agent-queue-min')).toBe('calc(2 * 28px + 10px + 2 * 8px + 2px)');
+    /* The first item whole: three lines of words, the item's 10 px gap and
+       its 28 px button row, which wraps under the words at a Terminal's
+       usual width, then its reason line and its Send now line, each one
+       line at the body's 1.5 line height, inside the bar's padding and
+       border. A held item whose words wrap to three lines shows why it
+       waits with no scrolling. */
+    expect(tab().get('--factory-agent-queue-min'))
+      .toBe('calc(3 * 1.5 * 12.5px + 10px + 28px + 1.5 * 12px + 1.5 * 11.5px + 2 * 8px + 2px)');
+    expect(declarations(queue, '.factory-send-queue').get('font-size')).toBe('12.5px');
+    expect(declarations(queue, '.factory-send-queue__line').get('font-size')).toBe('12px');
+    expect(declarations(queue, '.factory-send-queue__off').get('font-size')).toBe('11.5px');
+    /* The page's own body rule, at the start of a line, not a rule whose
+       selector ends in `body`, such as `.modal-body`. */
+    expect(declarations(globals, '\nbody').get('line-height')).toBe('1.5');
     const item = declarations(queue, '.factory-send-queue .code-prompt-queue__item');
     expect(item.get('min-height')).toBe('28px');
     expect(item.get('gap')).toBe('10px');

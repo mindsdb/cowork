@@ -93,30 +93,29 @@ import { holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type Ta
  * keeps its process, so its head item still gets its checks and types. A tab
  * any of whose items an open Edit box holds (`edit_begin`, until `edit_end`
  * or SEND_QUEUE_EDIT_HOLD_MS) gets no check either. A check reads the tab's
- * screen for the writer's turn. For a head held by desktop main's own checks
- * (`unsent_text`, `input_not_clear`, `writer_paused`), it first runs those
- * checks itself, with no sidecar call: factory-m0's hold on the input, and
- * the screen, which must read clear, with the prompt's draft naming the
- * reason. Only once they pass does it ask the sidecar, so a draft the user
+ * screen for the writer's turn and whether its box reads clear. For a head
+ * held by desktop main's own checks (`unsent_text`, `input_not_clear`,
+ * `writer_paused`), it first runs those checks itself, with no sidecar
+ * call: factory-m0's hold on the input, and the screen, which must read
+ * clear, with the prompt's draft naming the reason. Only once they pass does it ask the sidecar, so a draft the user
  * leaves in the input never moves the send between `queued` and `sending`.
- * A head held with `needs_you` whose screen reads with no dialog, while the
- * agent list's last poll still shows the writer waiting on the user, first
- * gets a fresh read of the agent list, which posts the writer's row to the
- * sidecar, and then a new screen read. A dialog only the agent list
- * reported, as the coordinator's or that of a session whose hooks don't
- * arrive, closes its ask only when a read of the list shows the writer moved
- * on (the sidecar's claude_agent_view), and the list's own poll comes every
- * AGENT_LIST_POLL_MS. The sidecar still holds the item until that ask
- * closes, and a screen that shows the dialog takes no read.
- * Then it asks the sidecar: the release route for a tray send, a `queued`
+ * Every other head, one held with `needs_you` or `no_input_state` included,
+ * goes to the sidecar at each check with the screen read as it is then
+ * (tray-send.ts's screenReadOf). A read that shows the box clear (it shows,
+ * is empty and nothing covers it) carries `box: 'clear'`, and the sidecar
+ * then answers the writer idle or working from the screen, whatever its own
+ * record of the agent says (an open ask, the agent list's waitingFor, a
+ * watch level), so such a head types once its box reads clear.
+ * The check asks the sidecar: the release route for a tray send, a `queued`
  * record write for a text send. A tray send's release names an attempt id,
  * kept on the item while no answer came and posted again at the next check,
  * so the sidecar answers a release whose answer was lost again. The answer
  * keeps the item with its new hold reason (TRAY_HOLD_REASONS), or releases
  * it (`to_type`), and the item types through tray-send.ts's typing, which
- * runs desktop main's own checks: the screen, the agent list and
- * promptInput. Every item behind a held head waits for what the head waits
- * for, so each takes the head's reason and blocker. A check the sidecar
+ * runs desktop main's own checks: the screen, the agent list, which holds
+ * only where the screen doesn't read the box clear, and promptInput. Every
+ * item behind a held head waits for what the head waits for, so each takes
+ * the head's reason and blocker. A check the sidecar
  * answers with `not_found`, `send_not_queued` or `send_record_closed` drops
  * the item, and a text send's words go back to their box with
  * `not_delivered`, since desktop main may hold the only copy. A tray send
@@ -139,11 +138,14 @@ import { holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type Ta
  * The actions, one at a time per tab with the release checks (section 1.2 of
  * the build spec):
  * - Send now types a `no_input_state` item at once, whatever the writer's
- *   state. It answers `dialog_open` when the agent list's last poll shows
- *   the writer waiting on the user, the screen shows a dialog (no input box,
- *   or a dialog under it), the writer's hooks report one, or the sidecar
- *   answers `needs_you`. It also answers `dialog_open` for a tab that isn't
- *   Claude Code's, whose dialogs neither the screen nor the agent list sees.
+ *   state. It answers `dialog_open` when the screen shows a dialog (no input
+ *   box, or a dialog under it), the screen check's `dialog` blocker held the
+ *   item, or the writer's hooks report one (the key counter's `dialog`
+ *   cause; showsDialog). An open ask, the agent list's waitingFor or the
+ *   sidecar's `needs_you` with no dialog on the screen leaves the item
+ *   queued with its reason, and the release checks type it once the box
+ *   reads clear. It also answers `dialog_open` for a tab that isn't Claude
+ *   Code's, whose dialogs neither the screen nor the agent list sees.
  *   Desktop main's own checks still run, so a draft or a menu holds the
  *   item. Its `written` report carries `send_now`.
  * - Send now on an `input_not_clear` item the key counter held in a Claude
@@ -732,15 +734,17 @@ export function textRefusal(text: string): Extract<SendRefusal, 'command' | 'emp
   return Array.from(text).length > SEND_RECORD_TEXT_MAX_CHARS ? 'too_long' : null;
 }
 
-/* Send now's dialog: the sidecar's `needs_you`, the screen check's
-   `dialog` blocker, or the key counter's `dialog` cause on an
-   input_not_clear hold. That cause comes from a dialog the writer's hooks
-   reported open, and also from a key the counter can't follow inside a
-   dialog (redirects.ts's readDialogKey, through makeDirty with `dialog`),
-   which lasts until Cowork can follow the input again, as after the user
-   sends a message in the tab, even once the dialog closed. */
+/* Send now's dialog: the screen check's `dialog` blocker, or the key
+   counter's `dialog` cause on an input_not_clear hold. That cause comes from
+   a dialog the writer's hooks reported open, and also from a key the counter
+   can't follow inside a dialog (redirects.ts's readDialogKey, through
+   makeDirty with `dialog`), which lasts until Cowork can follow the input
+   again, as after the user sends a message in the tab, even once the dialog
+   closed. The sidecar's `needs_you` alone is no dialog: it holds an item only
+   while the screen doesn't read the box clear, and the release checks type
+   the item once it does. */
 function showsDialog(reason: SendHoldReason, screen: ScreenBlocker | null, cause: InputHoldCause | null): boolean {
-  return reason === 'needs_you' || screen === 'dialog' || (reason === 'input_not_clear' && cause === 'dialog');
+  return screen === 'dialog' || (reason === 'input_not_clear' && cause === 'dialog');
 }
 
 export function createSendQueue(deps: SendQueueDeps): SendQueue {
@@ -1073,21 +1077,6 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     if (entry.scope !== null) readScopes.delete(entry.scope);
   }
 
-  /* Whether the agent list's last poll shows the writer waiting on the
-     user. */
-  async function waitsOnUser(sessionId: string): Promise<boolean> {
-    const read = await deps.readAgent(sessionId, false);
-    return read !== null && read.waitingFor !== null;
-  }
-
-  /* Whether a head the sidecar holds for a dialog shows none on its read
-     screen while the agent list's last poll still shows the writer waiting
-     on the user, so the list's read is what keeps the ask open (the module
-     header's release). */
-  async function listBehindScreen(entry: Entry, screen: TabScreen): Promise<boolean> {
-    return entry.reason === 'needs_you' && screen.unread === null && !screen.dialog && await waitsOnUser(entry.sessionId);
-  }
-
   /* Logs a screen the release check couldn't read, once per item and
      reason. */
   function logUnread(entry: Entry, unread: ScreenUnread | null): void {
@@ -1106,7 +1095,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
      screen (KEY_ECHO_MS), with no key in the tab to mark it. */
   async function clearOnScreen(entry: Entry, terminal: TypingTerminal, screen: TabScreen, readFrom: number): Promise<boolean> {
     if (!screen.clear) return false;
-    const idle = screen.turn === null ? (await deps.readAgent(entry.sessionId, false))?.status === 'idle' : screen.turn.turn === 'idle';
+    const turn = screen.turn?.turn ?? null;
+    const idle = turn === null ? (await deps.readAgent(entry.sessionId, false))?.status === 'idle' : turn === 'idle';
     if (!idle) return false;
     /* A Codex tab's composer stands for its prompt (localHold). */
     if (terminal.harness === 'codex_tab') return true;
@@ -1198,10 +1188,12 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     /* Before the screen read, so a key's age on that read counts from here
        (localHold). */
     const readFrom = deps.clock.now();
-    let screen = await deps.typing.screen(entry.sessionId);
+    const screen = await deps.typing.screen(entry.sessionId);
     logUnread(entry, screen.unread);
-    /* Send now never types while a dialog shows. */
-    if (sendsNow(mode) && (screen.dialog || await waitsOnUser(entry.sessionId))) return DIALOG;
+    /* Send now never types while the screen shows a dialog. The agent
+       list's waitingFor and the sidecar's needs_you alone refuse nothing:
+       the screen read the release posts decides. */
+    if (sendsNow(mode) && screen.dialog) return DIALOG;
     if (!holds(entry)) return LEFT;
     if (mode === 'send_now_over_keys') {
       const held = await overKeysHold(entry, screen);
@@ -1210,11 +1202,6 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
         update(entry, held.reason, held.screen, held.cause, held.sendNowOff);
         return held;
       }
-    }
-    if (mode === 'check' && await listBehindScreen(entry, screen)) {
-      await deps.readAgent(entry.sessionId, true);
-      if (!holds(entry)) return LEFT;
-      screen = await deps.typing.screen(entry.sessionId);
     }
     if (mode === 'check' && LOCAL_HOLD_REASONS.includes(entry.reason)) {
       const held = await localHold(entry, screen, readFrom);
@@ -1286,11 +1273,11 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     return LEFT;
   }
 
-  async function releaseTray(entry: TrayEntry, mode: ReleaseMode, turn: TrayScreenRead | null): Promise<Released> {
+  async function releaseTray(entry: TrayEntry, mode: ReleaseMode, screenRead: TrayScreenRead | null): Promise<Released> {
     const sendNow = mode === 'send_now';
     const postedAt = deps.clock.now();
     entry.attemptId ??= deps.newAttemptId();
-    const answered = await deps.sidecar.release(entry.id, { recipient_session_id: entry.sessionId, screen: turn, send_now: sendNow, attempt_id: entry.attemptId });
+    const answered = await deps.sidecar.release(entry.id, { recipient_session_id: entry.sessionId, screen: screenRead, send_now: sendNow, attempt_id: entry.attemptId });
     /* No answer: the attempt may have released the send, so the next check
        names it again. */
     if (answered.kind === 'unavailable') return UNAVAILABLE;
@@ -1328,7 +1315,10 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     if (answer.delivered === 'queued') {
       const reason = holdReasonOf(answer.reason) ?? entry.reason;
       update(entry, reason, null, null, null);
-      return sendsNow(mode) && reason === 'needs_you' ? DIALOG : { kind: 'held', reason, screen: null, cause: null, sendNowOff: null };
+      /* A `needs_you` answer keeps the item held with its reason, for Send
+         now too, which already refused on a dialog the screen showed
+         (release). */
+      return { kind: 'held', reason, screen: null, cause: null, sendNowOff: null };
     }
     const { result: outcome, typing } = await typeAs(entry, (cancelled, writing) => deps.typing.typeTray({
       answer, target: answered.target, pageId: entry.pageId, sendAnyway: mode === 'send_anyway', sendNow,
@@ -1373,11 +1363,11 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     }
   }
 
-  async function releaseText(entry: TextEntry, mode: ReleaseMode, turn: TrayScreenRead | null): Promise<Released> {
+  async function releaseText(entry: TextEntry, mode: ReleaseMode, screenRead: TrayScreenRead | null): Promise<Released> {
     if (entry.scope !== deps.scope()) return UNAVAILABLE;
     const sendNow = mode === 'send_now';
     const postedAt = deps.clock.now();
-    const answered = await deps.sidecar.writeRecord(entry.id, queuedWrite(entry, turn, sendNow));
+    const answered = await deps.sidecar.writeRecord(entry.id, queuedWrite(entry, screenRead, sendNow));
     if (answered.kind === 'unavailable') return UNAVAILABLE;
     if (answered.kind === 'refused') {
       const claimedElsewhere = entry.box === 'mail_delivery' && answered.status === 409 && answered.refusal === 'send_record_queued';
@@ -1411,7 +1401,10 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     if (answer.delivered === 'queued') {
       const reason = recordHoldOf(answer.reason) ?? entry.reason;
       update(entry, reason, null, null, null);
-      return sendsNow(mode) && reason === 'needs_you' ? DIALOG : { kind: 'held', reason, screen: null, cause: null, sendNowOff: null };
+      /* A `needs_you` answer keeps the item held with its reason, for Send
+         now too, which already refused on a dialog the screen showed
+         (release). */
+      return { kind: 'held', reason, screen: null, cause: null, sendNowOff: null };
     }
     /* A kept card's record answered with no line to type: nothing types,
        and the record closes, so the card takes another click. */
