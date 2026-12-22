@@ -242,7 +242,7 @@ describe('StartPicks', () => {
     expect(row).toHaveAttribute('aria-checked', 'true');
     expect(row).toHaveTextContent('your Claude plan');
     expect(row).not.toHaveAttribute('title');
-    expect(row).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in.');
+    expect(row).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in. Sign-in can’t be checked');
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
     expect(screen.getByRole('menuitemradio', { name: 'Default effort' })).toHaveAttribute('aria-checked', 'true');
@@ -409,7 +409,7 @@ describe("the user's own Codex", () => {
     const own = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
     expect(own).toHaveTextContent('your ChatGPT plan or key');
     expect(own).not.toHaveAttribute('title');
-    expect(own).toHaveAccessibleDescription('your ChatGPT plan or key Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.');
+    expect(own).toHaveAccessibleDescription('your ChatGPT plan or key Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key. Sign-in can’t be checked');
     await user.click(own);
     expect(onChange).toHaveBeenCalledExactlyOnceWith(tab);
   });

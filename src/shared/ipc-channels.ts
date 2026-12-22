@@ -70,6 +70,8 @@ export const IPC = {
   FACTORY_NOTIFIER_CHANGE: 'factory:notifier-change',
   FACTORY_NOTIFIER_SYSTEM_SETTINGS: 'factory:notifier-system-settings',
   FACTORY_CLI_VERSIONS: 'factory:cli-versions',
+  FACTORY_PERSONAL_SIGN_IN_STATUS: 'factory:personal-sign-in-status',
+  FACTORY_PERSONAL_SIGN_IN_OPEN: 'factory:personal-sign-in-open',
   /* The models the installed Codex ships with, for the "Codex · your
      sign-in" model menu (src/main/factory/ipc.ts). */
   FACTORY_CODEX_MODELS: 'factory:codex-models',

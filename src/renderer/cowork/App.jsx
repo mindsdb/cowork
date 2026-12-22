@@ -144,6 +144,7 @@ import { factoryCountsOf, hasCount, waitingCoordinatorProject } from './factory/
 import { InboxEntriesProvider, InboxReconnectingLine, InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
 import { factoryFooterReconnecting, setFactoryServiceAnswering, useFactoryAccount } from './factory/account/useFactoryAccount';
 import { FactorySignInProvider } from './factory/account/FactorySignIn';
+import { HarnessAccountProvider, useAntonSignInRoute } from './factory/account/HarnessAccountSignIn';
 import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
 import { WorkItemRemindHost } from './factory/inbox/WorkItemRemindHost';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
@@ -813,6 +814,7 @@ function AppCore() {
   // Whether this session's settings have arrived from the server, so a choice
   // that depends on them (such as the models an operator offers) is final.
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const { route: antonRoute, begin: beginAntonRead, invalidate: invalidateAntonRead } = useAntonSignInRoute();
   const [appearancePreview, setAppearancePreview] = useState({});
   const appearanceSettings = { ...settings, ...appearancePreview };
   const previewAppearance = useCallback((key, value) => {
@@ -3164,7 +3166,9 @@ function AppCore() {
 
   // Load data from server on mount
   const refreshData = useCallback(() => {
-    fetchHealth().then((h) => {
+    const recordAntonRoute = beginAntonRead();
+    const healthRead = fetchHealth();
+    healthRead.then((h) => {
       setHealth(h);
       logServerVersions(h);
       const online = h.status === 'ok';
@@ -3230,10 +3234,11 @@ function AppCore() {
         noteZdrRead(data.routing, settingsAskedAt, settingsScope);
         setSettings((prev) => ({ ...prev, ...data }));
         setSettingsLoaded(true);
+        void healthRead.then(h => recordAntonRoute(data, h));
       }
     });
     readVoiceStatus();
-  }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript, noteZdrRead]);
+  }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript, noteZdrRead, beginAntonRead]);
 
   // A switch carried across its reload holds its cover until the sidebar has
   // the new organization's tasks and projects, so the app never shows empty.
@@ -3334,6 +3339,7 @@ function AppCore() {
   const saveSettings = useCallback(async (patch) => {
     const savedAt = Date.now();
     const savedScope = zdrScopeRef.current;
+    const recordAntonRoute = beginAntonRead();
     const result = await updateSettings(patch);
     // Only acknowledged writes or a successful canonical read enter App state.
     // Drafts and failed-read fallback values never become committed settings.
@@ -3341,11 +3347,12 @@ function AppCore() {
     setSettings((prev) => ({ ...prev, ...(result.settings || result.committedPatch) }));
     fetchHealth().then((h) => {
       setHealth(h);
+      recordAntonRoute(result.settings, h);
       // Main's pushed state, where there is one, says whether the backend runs.
       if (!host.pushesServerState) setServerOnline(h.status === 'ok');
     });
     return result;
-  }, [noteZdrRead, setServerOnline]);
+  }, [noteZdrRead, setServerOnline, beginAntonRead]);
   // A held step's card can turn Approve browser steps off (its Skip approvals).
   useEffect(() => setBrowserSettingSaver(saveSettings), [saveSettings]);
 
@@ -4296,7 +4303,8 @@ function AppCore() {
     setSettingsOpen,
     refreshData,
   });
-  const codeAccountUser = useAccountUser(ssoConnected);
+  const [accountSessionRead, setAccountSessionRead] = useState({ state: 'unknown' });
+  const codeAccountUser = useAccountUser(ssoConnected, { onSessionRead: setAccountSessionRead });
   // The org's name as the project header shows it, for what the voice call
   // says about who can see a project ("everyone at Acme", ENG-5823).
   const callOrgName = useSharingOrgName(orgMode);
@@ -4308,6 +4316,12 @@ function AppCore() {
     return warmBrowserForSession({ warm: warmBrowser, readStatus: readBrowseStatus });
   }, [warmAccount]);
   const codeSkillScopeKey = skillScopeKey(codeAccountUser);
+  const lastHarnessScope = useRef(null);
+  useLayoutEffect(() => {
+    if (accountSessionRead.state === 'unknown') return;
+    if (lastHarnessScope.current !== null && lastHarnessScope.current !== codeSkillScopeKey) invalidateAntonRead();
+    lastHarnessScope.current = codeSkillScopeKey;
+  }, [codeSkillScopeKey, accountSessionRead.state, invalidateAntonRead]);
   useLayoutEffect(() => {
     workspaceScope.current = codeSkillScopeKey;
     // A pick made while the native account identity was loading belongs to the
@@ -9978,7 +9992,10 @@ function AppCore() {
                     <AgentResumeProvider scope={codeSkillScopeKey}>
                       {/* Factory's signed-out lines offer Cowork's own sign-in. */}
                       <FactorySignInProvider signIn={host.isElectron ? handleSsoSignIn : undefined}>
-                        <CoworkRouterProvider router={routerRef.current} />
+                        <HarnessAccountProvider session={accountSessionRead} factoryAccount={factoryAccount}
+                          route={serverOnline ? antonRoute : 'unknown'}>
+                          <CoworkRouterProvider router={routerRef.current} />
+                        </HarnessAccountProvider>
                       </FactorySignInProvider>
                     </AgentResumeProvider>
                   </FactoryProjectSettingsProvider>

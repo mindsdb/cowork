@@ -78,6 +78,13 @@
     }
   },
   "harnessMenu": {
+    "signedIn": "サインイン済み",
+    "signedOut": "未サインイン",
+    "cannotCheck": "サインイン状態を確認できません",
+    "signIn": "サインイン",
+    "checking": "サインイン状態を確認中…",
+    "signInFailed": "サインインが完了しませんでした。もう一度お試しください。",
+    "signInTo": "{harness} にサインイン",
     "whoRuns": "{agent}の実行元",
     "chatAgent": "このチャット",
     "claude": "Claude",

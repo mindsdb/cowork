@@ -78,6 +78,13 @@
     }
   },
   "harnessMenu": {
+    "signedIn": "로그인됨",
+    "signedOut": "로그인되지 않음",
+    "cannotCheck": "로그인 상태를 확인할 수 없음",
+    "signIn": "로그인",
+    "checking": "로그인 상태 확인 중…",
+    "signInFailed": "로그인이 완료되지 않았습니다. 다시 시도하세요.",
+    "signInTo": "{harness}에 로그인",
     "whoRuns": "{agent} 실행 주체",
     "chatAgent": "이 채팅",
     "claude": "Claude",

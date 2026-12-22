@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-const hostMock = vi.hoisted(() => ({ getAccessToken: vi.fn() }));
+const hostMock = vi.hoisted(() => ({ getAccessToken: vi.fn(), onMindsHubAuthChanged: vi.fn() }));
 vi.mock('../../platform/host', () => hostMock);
 const tokenMock = vi.hoisted(() => ({ accountUserFromToken: (token) => (token ? { orgId: token, sub: 'u1' } : null) }));
 vi.mock('../lib/accountUser', () => tokenMock);
@@ -52,6 +52,30 @@ describe('useAccountUser', () => {
 
     await act(async () => { resolveFirst('org-personal'); });
     expect(result.current?.orgId).toBe('org-f');
+  });
+
+  it('reports only session state and expiry, and discards an earlier read after an auth push', async () => {
+    let notify;
+    let finishOldRead;
+    const stop = vi.fn();
+    hostMock.onMindsHubAuthChanged.mockImplementation(cb => { notify = cb; return stop; });
+    const exp = 1975000000;
+    const token = 'header.' + btoa(JSON.stringify({ exp })) + '.signature';
+    hostMock.getAccessToken.mockImplementationOnce(() => new Promise(resolve => { finishOldRead = resolve; }));
+    hostMock.getAccessToken.mockResolvedValueOnce(token);
+    const onSessionRead = vi.fn();
+    const { unmount } = renderHook(() => useAccountUser(false, { onSessionRead }));
+    expect(onSessionRead).toHaveBeenLastCalledWith({ state: 'unknown' });
+    await act(async () => notify({ authenticated: true }));
+    expect(onSessionRead).toHaveBeenLastCalledWith({ state: 'signed_in', expiresAt: exp * 1000 });
+    await act(async () => finishOldRead(null));
+    expect(onSessionRead).toHaveBeenLastCalledWith({ state: 'signed_in', expiresAt: exp * 1000 });
+    const beforeLogout = hostMock.getAccessToken.mock.calls.length;
+    await act(async () => notify({ authenticated: false }));
+    expect(hostMock.getAccessToken).toHaveBeenCalledTimes(beforeLogout);
+    expect(onSessionRead).toHaveBeenLastCalledWith({ state: 'signed_out' });
+    unmount();
+    expect(stop).toHaveBeenCalledOnce();
   });
 
   it('stops listening once unmounted', () => {

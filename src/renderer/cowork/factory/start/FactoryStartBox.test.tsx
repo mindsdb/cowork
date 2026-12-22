@@ -1232,7 +1232,7 @@ describe('Factory Start', () => {
     expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex, ownCodex, within(menu).getByRole('menuitemradio', { name: 'Anton' })]);
     expect(claude).toHaveTextContent('your Claude plan');
     expect(claude).not.toHaveAttribute('title');
-    expect(claude).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in.');
+    expect(claude).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in. Sign-in can’t be checked');
     await userEvent.keyboard('{Escape}');
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
@@ -1309,7 +1309,7 @@ describe('Factory Start', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
     const menu = await screen.findByRole('menu', { name: 'Who runs Plan' });
     const row = within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
-    await waitFor(() => expect(row).toHaveAccessibleDescription("your Claude plan Runs your own Claude Code in a terminal, on your own sign-in.\nClaude Code isn't installed on this computer"));
+    await waitFor(() => expect(row).toHaveAccessibleDescription("your Claude plan Runs your own Claude Code in a terminal, on your own sign-in.\nClaude Code isn't installed on this computer Sign-in can’t be checked"));
     await userEvent.click(row);
     expect(onStarted).not.toHaveBeenCalled();
     await userEvent.click(start());
@@ -1483,7 +1483,7 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
     : [codex, within(menu).getByRole('menuitemradio', { name: 'Anton' })]);
   expect(cliVersions).toHaveBeenCalledOnce();
   expect(codex).not.toHaveAttribute('title');
-  expect(codex).toHaveAccessibleDescription("your MindsHub credits Built on OpenAI's open-source Codex. Uses MindsHub models and your MindsHub credits. Nothing to install.");
+  expect(codex).toHaveAccessibleDescription("your MindsHub credits Built on OpenAI's open-source Codex. Uses MindsHub models and your MindsHub credits. Nothing to install. Sign-in can’t be checked");
   expect(codex).toHaveTextContent('your MindsHub credits');
   await user.click(codex);
   expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeVisible();
@@ -1518,7 +1518,7 @@ it.each([
   const own = await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' });
   expect(own).toHaveTextContent('your ChatGPT plan or key');
   expect(own).not.toHaveAttribute('title');
-  expect(own).toHaveAccessibleDescription('your ChatGPT plan or key Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.');
+  expect(own).toHaveAccessibleDescription('your ChatGPT plan or key Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key. Sign-in can’t be checked');
   await user.click(own);
   expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible();
   await waitFor(() => expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'feature', expect.any(AbortSignal), 'codex_tab'));
