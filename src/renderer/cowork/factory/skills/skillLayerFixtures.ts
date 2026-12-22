@@ -24,6 +24,7 @@ export const AGENT_SKILLS: Readonly<Record<FlowAgent, string>> = {
    cowork/factory/starter_skills.py. */
 export const FACTORY_SKILL_SLUGS: readonly string[] = [...new Set([
   ...Object.values(KIND_SKILLS), ...Object.values(AGENT_SKILLS), 'cowork-review', 'anton-git-pr', 'findings-format',
+  'work-item-format',
 ])].sort();
 
 export const BUILT_IN: SkillLayerWinner = {

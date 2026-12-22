@@ -1506,7 +1506,7 @@ describe('the factory launch contract with the sidecar', () => {
     const preview = parseSkillPreview(body);
     expect(preview.roots).toEqual(['feature', 'kickoff-ticket']);
     expect(preview.refusal).toBeNull();
-    expect(preview.skills.map(skill => skill.name).sort()).toEqual(['cowork-review', 'feature', 'findings-format', 'kickoff-ticket']);
+    expect(preview.skills.map(skill => skill.name).sort()).toEqual(['cowork-review', 'feature', 'findings-format', 'kickoff-ticket', 'work-item-format']);
   }, 35_000);
 
   /* The sidecar's restore models, each validated with a body the desktop
