@@ -543,6 +543,10 @@
     "deny": "拒否",
     "sendAnswer": "回答を送信",
     "yourAnswer": "あなたの回答",
+    "compact": {
+      "asks": "{agent} からの質問",
+      "typeSomething": "何か入力"
+    },
     "timeLeft": "残り時間：{time}",
     "refused": "このウィンドウの外部から回答が届きました。Coworkは拒否しました。",
     "planRefused": "このプランに対する承認がウィンドウの外部から届きました。Coworkは拒否しました。プランは引き続きあなたの判断を待っています。",

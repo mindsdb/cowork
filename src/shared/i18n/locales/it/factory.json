@@ -479,6 +479,10 @@
     "deny": "Nega",
     "sendAnswer": "Invia risposta",
     "yourAnswer": "La tua risposta",
+    "compact": {
+      "asks": "{agent} chiede",
+      "typeSomething": "Scrivi qualcosa"
+    },
     "timeLeft": "Tempo rimasto: {time}",
     "refused": "È arrivata una risposta dall’esterno di questa finestra. Cowork l’ha rifiutata.",
     "planRefused": "È arrivata un’approvazione per questo piano dall’esterno di questa finestra. Cowork l’ha rifiutata e il piano attende ancora la tua decisione.",

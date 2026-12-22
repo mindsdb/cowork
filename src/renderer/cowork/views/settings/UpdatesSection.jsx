@@ -56,7 +56,7 @@ export default function UpdatesSection({
   const { result: factoryVersion } = useFactoryVersion();
   const [showVersionDetails, setShowVersionDetails] = useState(false);
   // 'idle' | 'copied' | 'failed' — 'failed' surfaces feedback when the
-  // clipboard helper's fallback chain (see lib/clipboard.js) also fails,
+  // clipboard helper's fallback chain (see lib/clipboard.ts) also fails,
   // instead of leaving the button looking like it silently did nothing.
   const [versionCopyState, setVersionCopyState] = useState('idle');
   // ENG-671 — on-demand "Check for updates". `checkResult` is null (idle) or a

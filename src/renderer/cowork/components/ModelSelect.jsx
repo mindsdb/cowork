@@ -63,7 +63,7 @@
 // doesn't already control `open`) so it has a `close()` to call for the
 // same effect after a footer pick, which Base UI wouldn't grant it for free
 // since the footer is plain content, not a selectable item (see
-// ui/Combobox.jsx's `footer` slot docs).
+// ui/Combobox.tsx's `footer` slot docs).
 //
 // Option shape: { value, label, triggerLabel?, disabled?, locked?, restricted?, zdr?, budgetReached?, title?, tag?, note?, maker?, provider?, pin?, description? }.
 //   - `description`: hover text and accessible description (Auto's "Picks the best model for each task").
@@ -113,7 +113,7 @@ import { useHubUsageContext } from '../lib/hubUsageContext';
 import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { trackBillingOpened } from '../lib/analytics';
-import Combobox from './ui/Combobox.jsx';
+import Combobox from './ui/Combobox';
 import ProviderIcon from './ProviderIcon.jsx';
 import { Tooltip } from './ui';
 import { useTranslation } from '../../lib/i18n';
@@ -331,7 +331,7 @@ function AnimatedWidthText({ text, fadeOnChange = false }) {
 }
 
 /*
- * The "Effort" row rendered as ModelSelect's `footer` (see ui/Combobox.jsx).
+ * The "Effort" row rendered as ModelSelect's `footer` (see ui/Combobox.tsx).
  * Only mounted at all when the selected model actually has effort options
  * (see `showEffortFooter` below) — a model with none gets no footer, not a
  * disabled "Default" row.

@@ -134,6 +134,30 @@ describe('useCodingSession', () => {
     expect(result.current.loading).toBe(false);
   });
 
+  it('keeps the last review when a read fails, and reports it only once the turn is over', async () => {
+    const file: DiffFile = { path: 'a.ts', status: 'M', additions: 1, deletions: 0, patch: '+a', binary: false };
+    api.session.mockResolvedValue({ ...session('a'), status: 'running' });
+    api.diff.mockResolvedValueOnce({ files: [file] });
+    const { result } = renderHook(() => useCodingSession('a'));
+    await waitFor(() => expect(result.current.diff).toEqual([file]));
+    await waitFor(() => expect(result.current.session?.status).toBe('running'));
+
+    api.diff.mockRejectedValue(new Error('Files changed since review'));
+    await act(async () => { await result.current.refreshReview('a'); });
+    expect(result.current.diff).toEqual([file]);
+    expect(result.current.reviewError).toBe('');
+
+    api.session.mockResolvedValue(session('a'));
+    await act(async () => { await result.current.refresh(); });
+    await waitFor(() => expect(result.current.reviewError).toBe('Files changed since review'));
+    expect(result.current.diff).toEqual([file]);
+
+    api.diff.mockResolvedValue({ files: [] });
+    await act(async () => { await result.current.refreshReview('a'); });
+    expect(result.current.diff).toEqual([]);
+    expect(result.current.reviewError).toBe('');
+  });
+
   it('closes live updates and reconciliation while the Code workspace is hidden', async () => {
     vi.useFakeTimers();
     try {
