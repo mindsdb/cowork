@@ -178,6 +178,8 @@
     "sentBackDraft": "{agent} の下書きが差し戻されました",
     "sentBackWork": "{agent} の作業が差し戻されました",
     "sentBackRow": "差し戻し",
+    "sentBackLine": "{agent} はあなたのメモで再開します:「{note}」",
+    "sentBackLineNoNote": "{agent} は同じ選択で再開します。",
     "startAgain": "{agent} をもう一度開始",
     "sentBack": {
       "group": "メモと {agent} が開始しなかった理由",
@@ -519,7 +521,7 @@
       }
     },
     "rows": {
-      "waiting": "{count, plural, other {#件があなたの対応待ち}}",
+      "waiting": "{count, plural, other {#件 対応が必要}}",
       "order": "· エラーが先、次に質問、新しい順",
       "details": "詳細",
       "startOff": "開始できません",

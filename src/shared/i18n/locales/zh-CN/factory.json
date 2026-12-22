@@ -114,6 +114,8 @@
     "sentBackDraft": "{agent} 的草稿已退回",
     "sentBackWork": "{agent} 的工作已退回",
     "sentBackRow": "已退回",
+    "sentBackLine": "{agent} 将按你的备注重新开始：“{note}”",
+    "sentBackLineNoNote": "{agent} 将按相同的选择重新开始。",
     "startAgain": "重新启动 {agent}",
     "sentBack": {
       "group": "你的备注以及 {agent} 未启动的原因",
@@ -455,7 +457,7 @@
       }
     },
     "rows": {
-      "waiting": "{count, plural, other {# 项等待你处理}}",
+      "waiting": "{count, plural, other {# 项需要你处理}}",
       "order": "· 错误优先，其次是请求，最新的在前",
       "details": "详情",
       "startOff": "无法开始",

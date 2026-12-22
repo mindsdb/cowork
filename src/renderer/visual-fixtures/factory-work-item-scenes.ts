@@ -34,7 +34,7 @@ import { SYNC_JOB_ID } from './factory-sample-ids';
 
 /* The scenes of ENG-5776's boards, each a state of Build's stage, or of
    Plan's before it. */
-const FLAKY_SCENES = ['wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal'] as const;
+const FLAKY_SCENES = ['wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal', 'wi-sent-back'] as const;
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
 export const SCENES = ['start', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
@@ -68,6 +68,9 @@ export interface Scene {
   chatEvents: SessionEvent[];
   /* An engine agent's Code task and its events, as the coding routes serve them. */
   coding: SceneCoding | null;
+  /* The work item's closed asks, newest first, as the answers route serves
+     them; none where the scene leaves it out. */
+  answers?: FactoryAsk[];
 }
 
 export interface SceneTerminal {
@@ -1112,6 +1115,7 @@ function flakyScene(name: FlakySceneName): Scene {
   let asks: FactoryAsk[] = [];
   let terminal: SceneTerminal | null = flakyTerminal('working');
   let coding: SceneCoding | null = null;
+  let answers: FactoryAsk[] | undefined;
   switch (name) {
     case 'wi-working': break;
     case 'wi-asks':
@@ -1167,6 +1171,36 @@ function flakyScene(name: FlakySceneName): Scene {
       terminal = null;
       coding = REVIEW_CODING;
       break;
+    /* Build sent back with a note, its redo kept as a Start while a launch
+       check holds it, as WI-SentBack-Strip draws it. The hand-off's summary
+       names its finding by page id, which the row never shows. The answers
+       mix today's clocks and Monday's day, so their questions share one
+       edge only on a fixed time column. */
+    case 'wi-sent-back': {
+      agents = [{ ...flakyBuild, group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume', state_since: tue(10, 52) },
+        flakyPlan];
+      asks = [ask('build-redo', {
+        kind: 'next_agent', source: 'sidecar', session_id: flakyBuild.session_id, work_item_id: flaky.id, agent_name: 'Build',
+        handoff: { kind: 'next', flow_agent: 'build', report_written: true, redo_of: 'build-sign-off', sent_back: 'waits',
+          note: 'Make the row write safe to repeat, and let the third try wait longer.' },
+        proposal: { flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'xhigh',
+          ultracode: false, start_line: 'Revise work item 1.', proposed_by_session_id: null, proposed_by_name: null },
+        answerable_in: ['inbox'], opened_at: tue(10, 52), opened_seq: 16,
+        summary: 'Build is done: the retry wraps the sync call (pg_075d1c2e) and the test covers three tries.',
+      })];
+      answers = [
+        { ...signOff, state: 'answered', decision: 'send_back', closed_at: tue(10, 52), answered_at: tue(10, 52),
+          summary: 'Build’s work is ready for review' },
+        ask('build-404', { kind: 'question', session_id: flakyBuild.session_id, work_item_id: flaky.id, agent_name: 'Build', state: 'withdrawn',
+          summary: 'Should a 404 retry too?', closed_at: tue(10, 41) }),
+        ask('build-log', { kind: 'question', session_id: flakyBuild.session_id, work_item_id: flaky.id, agent_name: 'Build', state: 'answered',
+          summary: 'Should each try log its wait?', answer_text: 'Yes, at debug level.', closed_at: tue(10, 33) }),
+        ask('plan-draft', { kind: 'sign_off', session_id: flakyPlan.session_id, work_item_id: flaky.id, agent_name: 'Plan', state: 'answered',
+          decision: 'sign_off', summary: 'Plan’s draft for ' + flaky.title, closed_at: mon(15, 10) }),
+      ];
+      terminal = flakyTerminal('stopped');
+      break;
+    }
   }
   const findingOf = (id: string, title: string, writer: string, flowAgent: FlowAgent, sessionId: string, updatedAt: string) =>
     page(id, title, '## What I found\n\n' + title + '.', 'findings', { work_item_id: flaky.id, work_item_title: flaky.title, writer_name: writer,
@@ -1193,6 +1227,7 @@ function flakyScene(name: FlakySceneName): Scene {
     terminal,
     chatEvents: terminal ? FLAKY_CHAT : [],
     coding,
+    answers,
   };
 }
 
@@ -1220,7 +1255,8 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'wi-handoff':
     case 'wi-handoff-long':
     case 'wi-stopped':
-    case 'wi-no-terminal': return flakyScene(name);
+    case 'wi-no-terminal':
+    case 'wi-sent-back': return flakyScene(name);
   }
 }
 

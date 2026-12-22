@@ -929,7 +929,7 @@ test.describe("an agent's sign-off on its page", () => {
 
   test("Continue sits 10px under an open ask's row", async ({ page }) => {
     await openSignOff(page, '?case=signed-off&ask=page-question');
-    await expect(page.getByRole('region', { name: '1 waiting on you' })).toBeVisible();
+    await expect(page.getByRole('region', { name: '1 needs you' })).toBeVisible();
     const continueCard = page.locator('.factory-agent-continue');
     await expect(continueCard.getByRole('group', { name: 'Continue Review' })).toBeVisible();
     const cards = await box(page.locator('.factory-agent-tab__cards'));

@@ -17,7 +17,7 @@ import { expect, test, type Page } from '@playwright/test';
 const BOARD_TIME = new Date('2026-12-01T11:02:00-05:00');
 const OUT = process.env.WORK_ITEM_SHOTS ?? resolve(__dirname, '../../test-results/work-item-page-shots');
 
-type Tab = 'Overview' | 'Terminal' | 'Chat' | 'Details';
+type Tab = 'Overview' | 'Terminal' | 'Chat' | 'Details' | 'Activity';
 
 interface Shot {
   board: string;
@@ -104,6 +104,16 @@ const SHOTS: Shot[] = [
     },
   },
   { board: 'C-PartsLinear', scene: 'parts-linear', tab: 'Details', height: 1000 },
+  /* Build sent back with a note: the strip at the top of the left pane, over
+     Your answers on this work item on Activity, and over the session window
+     on Overview, where it sits in the same place. */
+  {
+    board: 'WI-SentBack-Strip', scene: 'wi-sent-back', tab: 'Activity',
+    before: async page => {
+      await expect(page.getByRole('region', { name: 'Your answers on this work item' }).getByRole('listitem')).toHaveCount(4);
+    },
+  },
+  { board: 'WI-SentBack-Strip-Overview', scene: 'wi-sent-back', tab: 'Overview' },
 ];
 
 /* The first load compiles the page's modules on a cold server. */

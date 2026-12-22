@@ -67,7 +67,7 @@ describe('open asks as rows', () => {
     const answered = command('answered', 'touch done.txt', { state: 'answered', decision: 'allow_once' });
     const onAnswer = vi.fn(async (id: string) => { if (id === 'older') throw new Error('offline'); });
     render(rows([older, answered, newer], onAnswer));
-    const list = screen.getByRole('region', { name: '2 waiting on you' });
+    const list = screen.getByRole('region', { name: '2 need you' });
     expect(within(list).getByText('· errors first, then asks, newest first')).toBeVisible();
     expect(order()).toEqual(['Run touch newer.txt?', 'Run touch older.txt?']);
     expect(screen.queryByText(/touch done\.txt/)).toBeNull();
@@ -76,7 +76,7 @@ describe('open asks as rows', () => {
     const error = await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
     expect(error).toHaveAttribute('data-tone', 'error');
     expect(order()).toEqual(['Cowork could not send your answer.', 'Run touch newer.txt?']);
-    expect(screen.getByRole('region', { name: '2 waiting on you' })).toBeVisible();
+    expect(screen.getByRole('region', { name: '2 need you' })).toBeVisible();
     /* Retry sends the same answer again. */
     onAnswer.mockResolvedValue(undefined);
     await userEvent.click(within(error).getByRole('button', { name: 'Retry' }));
@@ -228,17 +228,17 @@ describe('open asks as rows', () => {
       onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()}
       recoveries={[{ record: { ...record, state, session_id }, held: null, refresh: vi.fn() }]} />;
     const { rerender } = render(kept('used', 'answer-1'));
-    expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /needs? you/ })).toBeNull();
     /* Claimed: the go named its agent's session, which desktop main then confirms. */
     rerender(kept('approved', 'answer-1'));
-    expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /needs? you/ })).toBeNull();
     rerender(kept('approved', null));
-    expect(screen.getByRole('region', { name: '1 waiting on you' })).toBeVisible();
+    expect(screen.getByRole('region', { name: '1 needs you' })).toBeVisible();
   });
 
   it('shows nothing when no ask is open', () => {
     render(rows([command('answered', 'touch done.txt', { state: 'answered', decision: 'deny' })]));
-    expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /needs? you/ })).toBeNull();
     expect(screen.queryByText(/touch done\.txt/)).toBeNull();
   });
 
@@ -625,6 +625,56 @@ describe("a Send back's redo", () => {
     view.unmount();
     render(<FactoryAskCards asks={[redo(flowAgent)]} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()} />);
     expect(screen.getByRole('article').textContent).toContain(head);
+  });
+
+  /* WI-SentBack-Strip: the row says in Cowork's words that the agent starts
+     again on the user's note, never the hand-off's summary or a page id, and
+     shows no state while its Start waits, though the sign-off it answered
+     closed. The note reads as the user typed it, trimmed. */
+  const SUMMARY = 'Build fixed the timeout (pg_075d1c2e) and wrote the report.';
+  const keptRedo = (note: string | null, fields: Partial<FactoryAsk> = {}) => handoff({
+    summary: SUMMARY,
+    handoff: { kind: 'next', flow_agent: 'start_work', report_written: true, redo_of: 'sign-1', sent_back: 'waits', note },
+    proposal: { ...handoff().proposal!, flow_agent: 'build', start_line: 'Revise work item 1.' },
+    ...fields,
+  });
+  const redoRow = () => screen.getAllByRole('group').find(group => group.classList.contains('factory-ask-row'))!;
+
+  /* Closed, it stays a row while its saved go waits, as a launch check holds it. */
+  const savedGo = { work_item_id: 'wi_1', ask_id: 'handoff', opened_seq: 7, original_opening: false, work_kind: 'small_fix',
+    flow_agent: 'build', pick: { model: null, effort: null, ultracode: false }, start_line: 'Revise work item 1.',
+    state: 'approved', session_id: null } as const;
+
+  it.each([
+    ['open', {}],
+    ['kept while its saved go waits, after its sign-off closed', { state: 'answered', decision: 'start' }],
+  ] as const)("reads in Cowork's words from the note, with no summary, page id or state, %s", (_, fields) => {
+    render(<FactoryAskCards layout="rows" asks={[keptRedo('  Make the row write safe to repeat.  ', fields)]}
+      onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()} recoveries={[{ record: savedGo, held: null, refresh: vi.fn() }]} />);
+    const row = redoRow();
+    expect(row.querySelector('.factory-ask-row__text')!.textContent).toBe('Build starts again on your note: “Make the row write safe to repeat.”');
+    expect(row).toHaveAccessibleName('Sent back Build starts again on your note: “Make the row write safe to repeat.”');
+    expect(row).not.toHaveTextContent(/pg_|fixed the timeout/);
+    expect(row).not.toHaveTextContent('Answered');
+    expect(row.querySelector('.factory-ask-row__state')).toBeNull();
+    /* The send-back glyph, and the kind in the waiting color (ask-cards.css keys it on data-sent-back). */
+    expect(row).toHaveAttribute('data-sent-back');
+    expect(row.querySelector('.factory-ask-row__icon')).toHaveClass('lucide-undo-2');
+    expect(within(row).getByRole('button', { name: /^Start Build again/ })).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    expect(within(row).getByRole('button', { name: /^Details / })).toBeInTheDocument();
+  });
+
+  it('reads "starts again on the same picks" with no note', () => {
+    render(rows([keptRedo(null)]));
+    expect(redoRow().querySelector('.factory-ask-row__text')!.textContent).toBe('Build starts again on the same picks.');
+  });
+
+  it("keeps the summary's line and icon for a next agent that wasn't sent back", () => {
+    render(rows([handoff({ summary: SUMMARY })]));
+    const row = redoRow();
+    expect(row).not.toHaveAttribute('data-sent-back');
+    expect(row.querySelector('.factory-ask-row__text')!.textContent).toContain('fixed the timeout');
+    expect(row.querySelector('.factory-ask-row__icon')).not.toHaveClass('lucide-undo-2');
   });
 });
 

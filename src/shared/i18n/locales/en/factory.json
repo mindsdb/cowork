@@ -114,6 +114,8 @@
     "sentBackDraft": "{agent}’s draft is sent back",
     "sentBackWork": "{agent}’s work is sent back",
     "sentBackRow": "Sent back",
+    "sentBackLine": "{agent} starts again on your note: “{note}”",
+    "sentBackLineNoNote": "{agent} starts again on the same picks.",
     "startAgain": "Start {agent} again",
     "sentBack": {
       "group": "Your note and why {agent} didn’t start",
@@ -456,7 +458,7 @@
     },
     "agentKind": "{agent} · {kind}",
     "rows": {
-      "waiting": "{count, plural, one {# waiting on you} other {# waiting on you}}",
+      "waiting": "{count, plural, one {# needs you} other {# need you}}",
       "order": "· errors first, then asks, newest first",
       "details": "Details",
       "startOff": "Start is off",

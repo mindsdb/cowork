@@ -994,6 +994,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const sentBackCards = proposal && open && ask.handoff?.kind === 'next'
     ? <SentBackCards ask={ask} agent={proposal.proposal.flow_agent} onEditNote={editNote} /> : null;
   const handoff = ask.handoff;
+  /* The note the user sent the work back with, when there is one. */
+  const sentBackNote = handoff?.note?.trim();
   const next = handoff?.kind === 'next' ? ask.proposal : null;
   /* "Plan suggests these picks", beside "Start Build?" on the same
      baseline, while the hand-off's proposal names the agent that suggested
@@ -1665,7 +1667,6 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
 
   if (history) {
     const answer = historyAnswer(ask, t, models);
-    const sentBackNote = ask.handoff?.note?.trim();
     const at = closedAt(ask);
     /* A Claude Code agent's own plan shows in Details as it was approved or
        sent back, and its row, like a question's, reads the plan's first line
@@ -1761,8 +1762,16 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     const rowGrant = errorMessage === null && ask.kind === 'permission' && headings.grant ? ask.grant : null;
     const grantLine = rowGrant ? grantQuestion(rowGrant, t, otherPaths) : null;
     const rowLabel = rowGrant && lonePath(rowGrant) !== null ? nodeText(grantLine) : undefined;
-    const rowText: ReactNode = errorMessage ?? grantLine ?? repositoryLine ?? antonHeading ?? oneLine(hookLine ?? detailsText ?? asked ?? summary);
-    const rowTitle = errorMessage ?? (ask.kind === 'permission' && headings.grant ? undefined
+    /* A Send back's redo, kept as a Start until its agent runs, says in
+       Cowork's words what happens next, from the agent's name and the note
+       the user sent it back with. It never shows the hand-off's summary,
+       whose words and page ids are the agent's; Details keeps it whole. */
+    const sentBackRow = Boolean(handoff?.sent_back) && proposalShown;
+    const redoAgent = sentBackRow && proposal ? t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) : null;
+    const sentBackLine = redoAgent === null ? null : sentBackNote ? t('handoff.sentBackLine', { agent: redoAgent, note: sentBackNote })
+      : t('handoff.sentBackLineNoNote', { agent: redoAgent });
+    const rowText: ReactNode = errorMessage ?? sentBackLine ?? grantLine ?? repositoryLine ?? antonHeading ?? oneLine(hookLine ?? detailsText ?? asked ?? summary);
+    const rowTitle = errorMessage ?? sentBackLine ?? (ask.kind === 'permission' && headings.grant ? undefined
       : repositoryLine ?? antonHeading ?? oneLineText(hookLine ?? detailsText ?? asked ?? summary));
     /* An error's Details opens where its failure and Retry show: a Start's
        on the Before tab, and an answer's beside the answer. */
@@ -1849,7 +1858,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        row that says why the answers are off, show in place of a Claude Code
        plan's input state. */
     const rowNote = errorMessage !== null ? null : startOff ? <StartOffNote />
-      : status !== 'open' ? <span className="factory-ask-row__state">{t(terminalInDetails ? 'asks.rows.terminalTab' : 'asks.states.' + status)}</span>
+      /* A redo waits on its Start, so it shows no state, such as its closed sign-off's Answered. */
+      : status !== 'open' && !sentBackRow ? <span className="factory-ask-row__state">{t(terminalInDetails ? 'asks.rows.terminalTab' : 'asks.states.' + status)}</span>
       : sandboxNote ? <Tooltip content={sandboxNote} side="top" align="start" className="break-words">
         <span id={rowNoteId} className="factory-ask-row__note">{sandboxNote}</span></Tooltip>
       : heldLine ? null : planInputState;
@@ -1877,12 +1887,13 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       {heldLine}
       {!detailsOpen && <AskRowRefusal ask={ask} />}
     </div> : <>
-      <AskRow tone={errorMessage !== null ? 'error' : 'ask'} icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} />}
+      <AskRow tone={errorMessage !== null ? 'error' : 'ask'}
+        icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} sentBack={sentBackRow} />}
         kind={rowKind} text={rowText} label={rowLabel} title={rowTitle} description={estimate} note={<>{tag && <AutoTag kind={tag} />}{rowNote}</>}
         reason={errorMessage === null ? repositoryReason ?? undefined : undefined}
         supplement={heldLine || autoHold ? <>{heldLine}{autoHold}</> : undefined} onDetails={repositoryAdd ? undefined : openDetails} rowRef={rowElement} onKeyDown={rowKey}
         data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind, 'data-plan-row': ask.kind === 'plan_review' || estimate ? '' : undefined,
-          'data-tagged': tag ? '' : undefined }}
+          'data-tagged': tag ? '' : undefined, 'data-sent-back': sentBackRow ? '' : undefined }}
         live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
         {buttons}
       </AskRow>

@@ -25,6 +25,10 @@
  *   controls wrap under it, at its end. Any other sign-off's row sits under
  *   the line, and its Sign-off step goes to that row.
  *
+ * Outside a question's popover, the host's cards show as the page's strip:
+ * in the slot the page gives (`cardsSlot`), at the top of its left pane, or
+ * under the line when the caller gives none.
+ *
  * When a steps line has no room for every step, the done steps at its start
  * fold into one "✓ 7 steps" chip that opens their list. The line measures a
  * hidden copy of itself against its room (ResizeObserver), unless the caller
@@ -33,6 +37,7 @@
  * Resume is the note Resume (NoteResumeButton). Both wait for a live Inbox
  * stream.
  */
+import { createPortal } from 'react-dom';
 import { useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ArrowRight, Check, ChevronDown, ChevronRight } from 'lucide-react';
@@ -73,6 +78,11 @@ export interface WorkItemStageRowProps {
   answers: ReactNode;
   /* The Inbox stream is live; Stop and Resume wait on it. */
   live: boolean;
+  /* Where the cards that wait on the user draw, outside a question's
+     popover: the page's strip at the top of its left pane. Null while that
+     slot mounts, so the cards mount once, in the slot. Unset, they draw
+     under the line. */
+  cardsSlot?: HTMLElement | null;
   /* Whether every step fits on its line. Unset, the line measures itself. */
   stepsFit?: boolean;
   /* The notification that opened the page, once the host lists the open ask
@@ -83,7 +93,7 @@ export interface WorkItemStageRowProps {
 
 export type WorkItemNotification = Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
 
-export function WorkItemStageRow({ entry, agent, events, answers, live, stepsFit, notification }: WorkItemStageRowProps) {
+export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlot, stepsFit, notification }: WorkItemStageRowProps) {
   const { t } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
   const row = useRef<HTMLDivElement>(null);
@@ -105,9 +115,11 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, stepsFit
   /* With no session, the work item has no stage to name, but the host's
      cards still show: a Start proposal, a change card's Undo, a setup
      retry. Each card draws nothing when it has nothing to show. */
-  if (!view) return <div className="factory-stage-row" data-mode="none">
-    <div className="factory-stage-row__cards">{answers}</div>
-  </div>;
+  if (!view) {
+    const cards = <div className="factory-stage-row__cards">{answers}</div>;
+    if (cardsSlot !== undefined) return cardsSlot && createPortal(cards, cardsSlot);
+    return <div className="factory-stage-row" data-mode="none">{cards}</div>;
+  }
   const stage = agentTitle(t, view.agent);
   /* A split's count after the state: "1 of 2 parts done", or "1 failed". */
   const { parts } = entry.progress;
@@ -123,7 +135,10 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, stepsFit
        its controls, and otherwise goes to its row under the line. */
     onOpenStep = () => {
       if (stageLine && openDetails.current) openDetails.current();
-      else if (row.current) focusAsk(row.current, ask, ask.storeEpoch ?? 0);
+      else {
+        const scope = cardsSlot ?? row.current;
+        if (scope) focusAsk(scope, ask, ask.storeEpoch ?? 0);
+      }
     };
     line = <div className="factory-stage-row__line" data-ends={stageLine ? 'handoff' : undefined}>
       <b className="factory-stage-row__stage">{stage}</b>
@@ -171,6 +186,15 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, stepsFit
     </div>;
   }
 
+  /* A question's answers sit behind Answer. In every other state the host's
+     cards that apply show in the strip: the rows of a sign-off whose buttons
+     the line doesn't draw, and otherwise another agent's ask, a Send back's
+     redo or a change card's Undo. A sign-off that says what it leads to
+     draws its buttons at the line's end (StageLine), from here. */
+  const cards = view.mode === 'asks' ? null
+    : <div className={view.mode === 'handoff' && !stageLine ? 'factory-stage-row__cards factory-stage-row__handoff' : 'factory-stage-row__cards'}>
+      <StageLineContext.Provider value={stageLine}>{answers}</StageLineContext.Provider>
+    </div>;
   return <div ref={row} className="factory-stage-row" data-mode={view.mode} role="region" aria-label={t('stageRow.label')}>
     {line}
     {view.mode !== 'working' && view.mode !== 'handoff' && <div className="factory-stage-row__steps-row">
@@ -178,14 +202,7 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, stepsFit
         onOpenStep={view.mode === 'asks' ? onOpenStep : undefined} />
     </div>}
     {view.mode === 'asks' && <AskRowRefusal ask={view.ask} />}
-    {/* A question's answers sit behind Answer. In every other state the
-        host's cards that apply show under the line: the rows of a sign-off
-        whose buttons the line doesn't draw, and otherwise another agent's
-        ask or a change card's Undo. A sign-off that says what it leads to
-        draws its buttons at the line's end (StageLine), from here. */}
-    {view.mode !== 'asks' && <div className={view.mode === 'handoff' && !stageLine ? 'factory-stage-row__cards factory-stage-row__handoff' : 'factory-stage-row__cards'}>
-      <StageLineContext.Provider value={stageLine}>{answers}</StageLineContext.Provider>
-    </div>}
+    {cardsSlot === undefined ? cards : cards && cardsSlot && createPortal(cards, cardsSlot)}
   </div>;
 }
 

@@ -114,6 +114,8 @@
     "sentBackDraft": "La bozza di {agent} è stata rimandata indietro",
     "sentBackWork": "Il lavoro di {agent} è stato rimandato indietro",
     "sentBackRow": "Rimandato",
+    "sentBackLine": "{agent} riparte dalla tua nota: «{note}»",
+    "sentBackLineNoNote": "{agent} riparte con le stesse scelte.",
     "startAgain": "Riavvia {agent}",
     "sentBack": {
       "group": "La tua nota e perché {agent} non si è avviato",
@@ -455,7 +457,7 @@
       }
     },
     "rows": {
-      "waiting": "{count, plural, one {# in attesa di te} other {# in attesa di te}}",
+      "waiting": "{count, plural, one {# ha bisogno di te} other {# hanno bisogno di te}}",
       "order": "· prima gli errori, poi le richieste, dalla più recente",
       "details": "Dettagli",
       "startOff": "Avvia è disattivato",

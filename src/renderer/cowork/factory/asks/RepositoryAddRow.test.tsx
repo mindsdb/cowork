@@ -84,7 +84,7 @@ describe("an agent's ask to add a repository", () => {
 describe("a repository_add ask's row", () => {
   it("draws the repository icon, the kind, the line, Deny then Allow, and the reason under them, with no Details", () => {
     render(rows([repositoryAdd()]));
-    expect(screen.getByText('1 waiting on you')).toBeVisible();
+    expect(screen.getByText('1 needs you')).toBeVisible();
     const row = askRow(`Repository ${LINE}`);
     expect(row).toHaveAttribute('data-has-reason');
     /* The icon Project settings draws beside a repository (Ico.code). */

@@ -1856,14 +1856,14 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    const rows = await page.findByRole('region', { name: '1 waiting on you' });
+    const rows = await page.findByRole('region', { name: '1 needs you' });
     expect(within(rows).getByRole('group', { name: /^Start Answer\?/ })).toBeVisible();
 
     go = { ...savedGo, state: 'used', session_id: 'n1' };
     await frame({ ...state, as_of_seq: 41,
       work_items: state.work_items.map(item => item.id === workItemUuid(1) ? { ...item, session_ids: ['a1', 'n1'] } : item),
       sessions: [...state.sessions, agent('n1', workItemUuid(1), { name: 'Answer', flow_agent: 'answer', state: 'starting' })] }, 'session.state');
-    await waitFor(() => expect(page.queryByRole('region', { name: /waiting on you/ })).toBeNull());
+    await waitFor(() => expect(page.queryByRole('region', { name: /needs? you/ })).toBeNull());
   });
 
   it.each([
@@ -2090,7 +2090,7 @@ describe('Work items and the work item page', () => {
     await openStream();
     const page = await openFirstItem();
     const answers = await openAnswers();
-    expect(answers.queryByRole('region', { name: /waiting on you/ })).toBeNull();
+    expect(answers.queryByRole('region', { name: /needs? you/ })).toBeNull();
     const plan = answerCard('Approve Build’s plan?');
     expect(plan.getByRole('region', { name: 'Plan approval' })).toHaveTextContent('Retry the sync job');
     expect(plan.getByRole('button', { name: 'Approve build plan' })).toHaveTextContent('Approve build planCtrl↵');
@@ -2293,7 +2293,7 @@ describe('Work items and the work item page', () => {
     /* The open asks wait behind the stage row's Answer, above the agents. */
     const stage = within(main).getByRole('region', { name: 'Stage' });
     expect(stage.compareDocumentPosition(main.querySelector('.factory-wi-agents') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect((await openAnswers()).queryByRole('region', { name: /waiting on you/ })).toBeNull();
+    expect((await openAnswers()).queryByRole('region', { name: /needs? you/ })).toBeNull();
     expect(answerCard('Run npm test?').getByRole('region', { name: 'Build 2 · Permission' })).toBeVisible();
     expect(Array.from(main.querySelectorAll('.factory-group-bar__name'), bar => bar.textContent)).toEqual(['Needs you', 'Working', 'Idle', 'Ended']);
     const agents = Array.from(main.querySelectorAll<HTMLElement>('.factory-wi-agent'));

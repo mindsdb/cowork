@@ -114,6 +114,8 @@
     "sentBackDraft": "Der Entwurf von {agent} wurde zurückgeschickt",
     "sentBackWork": "Die Arbeit von {agent} wurde zurückgeschickt",
     "sentBackRow": "Zurückgeschickt",
+    "sentBackLine": "{agent} startet erneut mit Ihrer Notiz: „{note}“",
+    "sentBackLineNoNote": "{agent} startet erneut mit derselben Auswahl.",
     "startAgain": "{agent} erneut starten",
     "sentBack": {
       "group": "Ihre Notiz und warum {agent} nicht gestartet ist",
@@ -455,7 +457,7 @@
       }
     },
     "rows": {
-      "waiting": "{count, plural, one {# wartet auf Sie} other {# warten auf Sie}}",
+      "waiting": "{count, plural, one {# braucht Sie} other {# brauchen Sie}}",
       "order": "· Fehler zuerst, dann Fragen, neueste zuerst",
       "details": "Details",
       "startOff": "Start ist aus",

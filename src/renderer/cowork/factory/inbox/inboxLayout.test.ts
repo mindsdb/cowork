@@ -151,12 +151,12 @@ describe("a coordinator request's row", () => {
     /* No other rule caps it: the card's own rule sets a width the list's
        replaces and no cap, the narrow pane's sets only its margin, and each
        cap in the card's sheet needs an attribute a request's AskRow never
-       sets (CoordinatorRequestRow passes no reason, tag or plan row). */
+       sets (CoordinatorRequestRow passes no reason, tag, plan row or Send back). */
     expect(declarations(askCards, '.factory-ask-row__kind').has('max-width')).toBe(false);
     expect([...declarations(narrow, '.factory-request-row .factory-ask-row__kind').keys()]).toEqual(['margin']);
     const caps = [...askCards.matchAll(/([^{}\n]*\.factory-ask-row__kind[^{}\n]*) \{[^}]*\bmax-width:/g)].map(rule => rule[1].trim());
     expect(caps.length).toBeGreaterThan(0);
-    for (const selector of caps) expect(selector).toMatch(/\[data-(?:plan-row|tagged|has-reason)\]/);
+    for (const selector of caps) expect(selector).toMatch(/\[data-(?:plan-row|tagged|has-reason|sent-back)\]/);
     expect(list.match(/[^\n]*\.factory-ask-row__kind[^\n]*\{[^}]*max-width/g)).toBeNull();
   });
 

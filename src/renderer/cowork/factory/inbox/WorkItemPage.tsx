@@ -370,6 +370,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const [versionsRequest, setVersionsRequest] = useState(0);
   if (tab !== 'details' && versionsRequest !== 0) setVersionsRequest(0);
   const [propertiesOpen, setPropertiesOpen] = useState(true);
+  /* The strip's slot at the top of the left pane, where the stage row draws its cards. */
+  const [strip, setStrip] = useState<HTMLDivElement | null>(null);
   const [request, setRequest] = useState<PropertyRequest | null>(null);
   const [filter, setFilter] = useState<ActivityFilter>('all');
   const { item } = entry;
@@ -527,45 +529,52 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         <ViewPill value="messages">{t('agent.messages', { ns: 'factory' })}</ViewPill>
       </PillsRow>
       <SavedStartFrameContext.Provider value={frame}>
-        <WorkItemStageRow entry={entry} agent={agent} events={events} answers={asks} live={live} notification={notification} />
+        <WorkItemStageRow entry={entry} agent={agent} events={events} answers={asks} live={live} cardsSlot={strip} notification={notification} />
         {notice}
         <div className="factory-wi__body">
-          {/* The session window, on every tab: the layout shows it on
-              Overview, Terminal and Chat, and keeps it mounted on the rest. */}
-          <div className="factory-wi__session">
-            {!agent && startNode}
-            {!agent && draftFrame && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'}
-              notice={lineFor('draft', item.id)} onStart={() => calls.startDraft(item.work_kind)} />}
-            {!agent && timeline.loaded && !start && !draftFrame && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
-            <WorkItemSession item={item} agent={agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
-              focused={navigationActive !== false}
-              load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} />
-          </div>
-          <div className="factory-wi__main">
-            <BaseTabs.Panel value="details" className="factory-wi__panel select-text">
-              {descriptionProps
-                ? <LabeledDescription {...descriptionProps} fill versionsRequest={versionsRequest} frame={parts => <DescriptionCard {...parts} />} />
-                : <div className="factory-wi-description">
-                  <PanelCard title={t('workItemPage.cards.description')}>{noDescription}</PanelCard>
-                </div>}
-            </BaseTabs.Panel>
-            <BaseTabs.Panel value="activity" className="factory-wi__panel select-text">
-              <WorkItemAnswers key={JSON.stringify([item.project_id, item.id, snapshot?.epoch])} entry={entry}
-                windowAsks={inbox?.asks ?? entry.asks} epoch={snapshot?.epoch} fileRead={load?.fileRead}
-                visible={visible} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} />
-              {description.failed && <NoticeLine text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
-              {timeline.failed && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
-              {timeline.commentsFailure && <NoticeLine text={t('todoPage.commentsFailed')}
-                retry={timeline.commentsFailure.retry ? timeline.retry : undefined} />}
-              <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
-                onOpenFinding={openFinding} userInitials={userInitials} />
-            </BaseTabs.Panel>
-            <BaseTabs.Panel value="messages" className="factory-wi__panel select-text">
-              {agent
-                ? <AgentMessages key={JSON.stringify([item.project_id, snapshot?.epoch, agent.session_id])} sessionId={agent.session_id}
-                  name={agentTitle(t, agent)} agent={agent} active={visible && tab === 'messages'} openConversation={() => setTab('chat')} />
-                : <p className="factory-wi-empty">{t('workItemPage.messages.none')}</p>}
-            </BaseTabs.Panel>
+          {/* The left pane: the strip of what waits on you, at its top on
+              every tab, then the session window or the tab's body. The
+              stage row draws its cards into the strip, which never moves
+              between tabs, so they mount once. */}
+          <div className="factory-wi__left">
+            <div ref={setStrip} className="factory-wi__strip" />
+            {/* The session window, on every tab: the layout shows it on
+                Overview, Terminal and Chat, and keeps it mounted on the rest. */}
+            <div className="factory-wi__session">
+              {!agent && startNode}
+              {!agent && draftFrame && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'}
+                notice={lineFor('draft', item.id)} onStart={() => calls.startDraft(item.work_kind)} />}
+              {!agent && timeline.loaded && !start && !draftFrame && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
+              <WorkItemSession item={item} agent={agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
+                focused={navigationActive !== false}
+                load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} />
+            </div>
+            <div className="factory-wi__main">
+              <BaseTabs.Panel value="details" className="factory-wi__panel select-text">
+                {descriptionProps
+                  ? <LabeledDescription {...descriptionProps} fill versionsRequest={versionsRequest} frame={parts => <DescriptionCard {...parts} />} />
+                  : <div className="factory-wi-description">
+                    <PanelCard title={t('workItemPage.cards.description')}>{noDescription}</PanelCard>
+                  </div>}
+              </BaseTabs.Panel>
+              <BaseTabs.Panel value="activity" className="factory-wi__panel select-text">
+                <WorkItemAnswers key={JSON.stringify([item.project_id, item.id, snapshot?.epoch])} entry={entry}
+                  windowAsks={inbox?.asks ?? entry.asks} epoch={snapshot?.epoch} fileRead={load?.fileRead}
+                  visible={visible} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} />
+                {description.failed && <NoticeLine text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
+                {timeline.failed && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
+                {timeline.commentsFailure && <NoticeLine text={t('todoPage.commentsFailed')}
+                  retry={timeline.commentsFailure.retry ? timeline.retry : undefined} />}
+                <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
+                  onOpenFinding={openFinding} userInitials={userInitials} />
+              </BaseTabs.Panel>
+              <BaseTabs.Panel value="messages" className="factory-wi__panel select-text">
+                {agent
+                  ? <AgentMessages key={JSON.stringify([item.project_id, snapshot?.epoch, agent.session_id])} sessionId={agent.session_id}
+                    name={agentTitle(t, agent)} agent={agent} active={visible && tab === 'messages'} openConversation={() => setTab('chat')} />
+                  : <p className="factory-wi-empty">{t('workItemPage.messages.none')}</p>}
+              </BaseTabs.Panel>
+            </div>
           </div>
           <div className="factory-wi__side">
             {/* The document stays mounted on every tab, so an edit in it

@@ -178,6 +178,8 @@
     "sentBackDraft": "{agent}의 초안이 반려되었습니다",
     "sentBackWork": "{agent}의 작업이 반려되었습니다",
     "sentBackRow": "반려됨",
+    "sentBackLine": "{agent}이(가) 메모를 반영해 다시 시작합니다: “{note}”",
+    "sentBackLineNoNote": "{agent}이(가) 같은 선택으로 다시 시작합니다.",
     "startAgain": "{agent} 다시 시작",
     "sentBack": {
       "group": "메모와 {agent}이(가) 시작되지 않은 이유",
@@ -519,7 +521,7 @@
       }
     },
     "rows": {
-      "waiting": "{count, plural, other {#개가 답변 대기 중}}",
+      "waiting": "{count, plural, other {#개 응답 필요}}",
       "order": "· 오류 먼저, 그다음 질문, 최신순",
       "details": "자세히",
       "startOff": "시작할 수 없음",
