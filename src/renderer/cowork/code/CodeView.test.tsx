@@ -1287,6 +1287,21 @@ describe('CodeView session-list reconciliation', () => {
     expect(indexReads).toBeLessThan(10);
   });
 
+  it('checks for external edits each time Review opens', async () => {
+    const refreshReview = vi.fn(async () => {});
+    mocks.useCodingSession.mockReturnValue({
+      session: session('task-1'), events: [], latestEvents: {}, git: null, diff: [], loading: false,
+      error: '', refresh: vi.fn(), refreshReview,
+    });
+    renderCode({ sessions: [session('task-1')], selectedId: 'task-1' });
+    const toggle = await screen.findByText('Review menu action');
+    fireEvent.click(toggle);
+    expect(refreshReview).toHaveBeenCalledWith('task-1');
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(refreshReview).toHaveBeenCalledTimes(2);
+  });
+
   it('asks for the identity, prefilled from the account, then saves it and reruns the same commit', async () => {
     const missing = Object.assign(new Error('Git needs your name and email before it can commit on this computer.'), { status: 409, code: 'git_identity_missing' });
     mocks.commit.mockRejectedValueOnce(missing).mockResolvedValueOnce({ is_git: true, worktree_path: '', source_path: '' });
