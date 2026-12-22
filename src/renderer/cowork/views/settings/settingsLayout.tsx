@@ -58,19 +58,24 @@ export function SettingsGroup({ title, description = null, children, collapsible
   );
 }
 
-// Org-level controls for a caller who can't change them: greyed out and inert, with the reason.
-export function OrgReadOnly({ locked, note = true, children }: { locked: boolean; note?: boolean; children?: ReactNode }) {
+// The boxed reason shown once above org-level controls a member can't change.
+export function OrgReadOnlyNote() {
   const { t } = useTranslation('settings');
+  return (
+    <div role="note" className="mb-2.5 flex items-center gap-2 py-2.5 px-3 rounded-lg bg-surface-2 border border-solid border-line text-ink-2 text-sm leading-normal">
+      <span aria-hidden="true" className="inline-flex shrink-0 text-ink-3">{Ico.lock(14)}</span>
+      {t('agent.orgAdminOnly')}
+    </div>
+  );
+}
+
+// Org-level controls for a caller who can't change them: the controls are disabled, text and links stay readable.
+export function OrgReadOnly({ locked, note = true, children }: { locked: boolean; note?: boolean; children?: ReactNode }) {
   if (!locked) return children;
   return (
     <div data-testid="org-read-only">
-      {note && (
-        <div role="note" className="mb-2.5 flex items-center gap-2 py-2.5 px-3 rounded-lg bg-surface-2 border border-solid border-line text-ink-2 text-sm leading-normal">
-          <span aria-hidden="true" className="inline-flex shrink-0 text-ink-3">{Ico.lock(14)}</span>
-          {t('agent.orgAdminOnly')}
-        </div>
-      )}
-      <div inert aria-disabled="true" className="opacity-50 select-none">{children}</div>
+      {note && <OrgReadOnlyNote />}
+      <fieldset disabled className="m-0 min-w-0 border-0 p-0 opacity-50 select-none">{children}</fieldset>
     </div>
   );
 }

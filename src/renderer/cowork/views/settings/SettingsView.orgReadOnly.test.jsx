@@ -72,8 +72,7 @@ describe('org settings for a member', () => {
     renderSettings(settingsWith({ canManageOrg: false }));
     expect(screen.getAllByText('Only organization admins can change this.').length).toBeGreaterThan(0);
     const locked = screen.getAllByTestId('org-read-only');
-    expect(locked.some((el) => el.textContent.includes('Planning model'))).toBe(true);
-    expect(locked.every((el) => el.querySelector('[inert]'))).toBe(true);
+    expect(locked.every((el) => el.querySelector('fieldset[disabled]'))).toBe(true);
   });
 
   it('leaves them editable for an admin', () => {
@@ -94,12 +93,31 @@ describe('org settings for a member', () => {
     expect(screen.queryByTestId('org-read-only')).toBeNull();
   });
 
-  it('locks the controls themselves, not only a wrapper', () => {
+  it('disables the controls but leaves the hint text readable', () => {
     setOrgMode(true);
     renderSettings(settingsWith({ canManageOrg: false }));
     for (const el of screen.getAllByTestId('org-read-only')) {
-      expect(el.querySelector('[inert]').children.length).toBeGreaterThan(0);
+      expect(el.querySelector('fieldset[disabled]').children.length).toBeGreaterThan(0);
+      expect(el.querySelector('[inert]')).toBeNull();
     }
+  });
+
+  it('keeps the personal image model editable for a member', () => {
+    setOrgMode(true);
+    renderSettings(settingsWith({
+      canManageOrg: false,
+      imageModels: ['img-a', 'img-b'],
+      imageModel: 'img-a',
+      modelEnabled: { mindshub_air: true, sonnet: true, 'img-a': true, 'img-b': true },
+    }));
+    const image = screen.getByText('Image model').closest('section, div');
+    expect(image.closest('[data-testid="org-read-only"]')).toBeNull();
+  });
+
+  it('shows the notice once for the model router', () => {
+    setOrgMode(true);
+    renderSettings(settingsWith({ canManageOrg: false }));
+    expect(screen.getAllByRole('note').length).toBeGreaterThan(0);
   });
 
   it('keeps the flag across a payload that omits it, and follows a change', () => {

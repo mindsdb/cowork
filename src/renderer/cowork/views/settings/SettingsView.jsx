@@ -33,7 +33,7 @@ import UpdatesSection from './UpdatesSection';
 import BackendSection from './BackendSection';
 import AccountSection from './AccountSection';
 import UsageSection from './UsageSection';
-import { SettingsGroup, SettingsLayoutContext, Section, SettingsSectionPanel, OrgReadOnly } from './settingsLayout';
+import { SettingsGroup, SettingsLayoutContext, Section, SettingsSectionPanel, OrgReadOnly, OrgReadOnlyNote } from './settingsLayout';
 import CodingAgentSettingsSection from './CodingAgentSettingsSection';
 import OrgBrandingFields from './OrgBrandingFields';
 import BrowserSettingsSection from './BrowserSettingsSection';
@@ -1777,7 +1777,7 @@ export default function SettingsView({
           </div>}
           {PLATFORM_UI && <div className={anyProviderConfigured ? 'order-1' : 'order-none'}>
             <SettingsGroup title={t('agent.modelRouter')}>
-              <OrgReadOnly locked={orgReadOnly}>
+              {orgReadOnly && <OrgReadOnlyNote />}
               {(() => {
                 // The default-mode provider is the implicit fallback for
                 // any role that hasn't been explicitly assigned an
@@ -1924,7 +1924,9 @@ export default function SettingsView({
                             {fieldLabel(t('agent.providerLabel'))}
                             <Select
                               value={curType}
+                              disabled={orgReadOnly}
                               onValueChange={(type) => {
+                                if (orgReadOnly) return;
                                 // Seed the first wallet-affordable candidate,
                                 // not the raw pair value: writing a locked
                                 // model on a provider switch converts the
@@ -1969,7 +1971,7 @@ export default function SettingsView({
                             // maker field (so the picker's sections stop being
                             // inferred from the alias) plus the family metadata
                             // that tags the moving aliases "latest".
-                            const modelOptions = buildModelOptions(
+                            const builtOptions = buildModelOptions(
                               curModel, modelList, allowOther, showStalePin, modelEnabled,
                               settings.modelLabels || {},
                               {
@@ -1980,6 +1982,10 @@ export default function SettingsView({
                                 modelCoveredByTier: settings.modelCoveredByTier,
                               },
                             );
+                            // A member can open the picker (effort stays editable) but not change the model.
+                            const modelOptions = orgReadOnly
+                              ? builtOptions.map((o) => ({ ...o, disabled: true }))
+                              : builtOptions;
                             return (
                               <>
                               <label className="grid gap-1">
@@ -1987,6 +1993,7 @@ export default function SettingsView({
                                 <ModelSelect
                                   value={selectValue || firstEnabledModel}
                                   onValueChange={(next) => {
+                                    if (orgReadOnly) return;
                                     if (next === '__custom__') {
                                       setModelInputMode((m) => ({ ...m, [role]: true }));
                                       writeOverride({ providerType: curType, model: curModel || '' });
@@ -2015,6 +2022,7 @@ export default function SettingsView({
                                   <TextInput
                                     value={curModel}
                                     onChange={(v) => writeOverride({ providerType: curType, model: v })}
+                                    disabled={orgReadOnly}
                                     placeholder={t('agent.customModelPlaceholder')}
                                     title={t('agent.customModelHint')}
                                   />
@@ -2052,6 +2060,7 @@ export default function SettingsView({
                             <TextInput
                               value={curModel}
                               onChange={(v) => writeOverride({ providerType: curType, model: v })}
+                              disabled={orgReadOnly}
                               placeholder="model-id"
                               title={t('agent.modelIdHint')}
                             />
@@ -2158,17 +2167,18 @@ export default function SettingsView({
                     {/* The decision model: Jev when signed in to MindsHub for
                         inference, else the organization's own endpoint, for
                         whoever may set it (routing.canSetDecisionModel). */}
-                    <DecisionModelSettingsGroup
-                      embedded
-                      settings={settings}
-                      setSetting={setSetting}
-                      agentLabel={agentLabel || 'Anton'}
-                      mindsConnected={mindsConnected}
-                    />
+                    <OrgReadOnly locked={orgReadOnly} note={false}>
+                      <DecisionModelSettingsGroup
+                        embedded
+                        settings={settings}
+                        setSetting={setSetting}
+                        agentLabel={agentLabel || 'Anton'}
+                        mindsConnected={mindsConnected}
+                      />
+                    </OrgReadOnly>
                   </>
                 );
               })()}
-              </OrgReadOnly>
             </SettingsGroup>
           </div>}
           {/* Without the Model router card, the decision model is a group of its own. */}
