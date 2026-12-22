@@ -10471,6 +10471,40 @@
       "text": "421ae9e7d4fe"
     }
   },
+  "artifacts:column.resize": {
+    "de": {
+      "from": "d58b364d1f62",
+      "text": "b8c449701d4c"
+    },
+    "es": {
+      "from": "d58b364d1f62",
+      "text": "db344b9e1a97"
+    },
+    "fr": {
+      "from": "d58b364d1f62",
+      "text": "2425d8d94766"
+    },
+    "it": {
+      "from": "d58b364d1f62",
+      "text": "9b99a7ea59cf"
+    },
+    "ja": {
+      "from": "d58b364d1f62",
+      "text": "2de650728c9e"
+    },
+    "ko": {
+      "from": "d58b364d1f62",
+      "text": "e55899f21322"
+    },
+    "pt-BR": {
+      "from": "d58b364d1f62",
+      "text": "54cf4ad61cd6"
+    },
+    "zh-CN": {
+      "from": "d58b364d1f62",
+      "text": "c469e8b32b64"
+    }
+  },
   "artifacts:comments.card.addressWithAgent": {
     "de": {
       "from": "5e9c7c3012ad",

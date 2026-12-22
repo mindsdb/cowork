@@ -989,5 +989,8 @@
     "linkSettingsHint": "비밀번호 및 기타 링크 설정",
     "moreSettings": "설정 더 보기",
     "advancedSettings": "고급 설정"
+  },
+  "column": {
+    "resize": "아티팩트 크기 조정"
   }
 }

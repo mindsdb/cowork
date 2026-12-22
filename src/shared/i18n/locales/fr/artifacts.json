@@ -989,5 +989,8 @@
     "linkSettingsHint": "Mot de passe et autres paramètres du lien",
     "moreSettings": "Plus de paramètres",
     "advancedSettings": "Paramètres avancés"
+  },
+  "column": {
+    "resize": "Redimensionner l’artefact"
   }
 }

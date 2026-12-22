@@ -989,5 +989,8 @@
     "linkSettingsHint": "Senha e outras configurações do link",
     "moreSettings": "Mais configurações",
     "advancedSettings": "Configurações avançadas"
+  },
+  "column": {
+    "resize": "Redimensionar o artefato"
   }
 }

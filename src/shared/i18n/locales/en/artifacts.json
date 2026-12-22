@@ -989,5 +989,8 @@
     "linkSettingsHint": "Password and other link settings",
     "moreSettings": "More settings",
     "advancedSettings": "Advanced settings"
+  },
+  "column": {
+    "resize": "Resize the artifact"
   }
 }

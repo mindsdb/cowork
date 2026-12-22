@@ -989,5 +989,8 @@
     "linkSettingsHint": "密码和其他链接设置",
     "moreSettings": "更多设置",
     "advancedSettings": "高级设置"
+  },
+  "column": {
+    "resize": "调整产物大小"
   }
 }

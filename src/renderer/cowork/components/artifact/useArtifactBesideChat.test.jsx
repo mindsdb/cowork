@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { useEffect } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { useArtifactBesideChat } from './useArtifactBesideChat';
 
@@ -77,6 +78,38 @@ describe('useArtifactBesideChat', () => {
     const { result, rerender } = setup();
     act(() => result.current.open(A));
     rerender({ taskId: 'c2' });
+    expect(result.current.item).toBeNull();
+    rerender({ taskId: 'c1' });
+    expect(result.current.item).toBeNull();
+  });
+
+  it('keeps an item opened by an effect of the commit that switches chats', () => {
+    const { result, rerender } = renderHook(({ taskId }) => {
+      const side = useArtifactBesideChat({ taskId });
+      const { open } = side;
+      useEffect(() => {
+        if (taskId === 'c2') open(B);
+      // Only the chat switch opens; `open` is new on every render.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [taskId]);
+      return side;
+    }, { initialProps: { taskId: 'c1' } });
+    act(() => result.current.open(A));
+    rerender({ taskId: 'c2' });
+    expect(result.current.item).toMatchObject({ taskId: 'c2', artifact: B });
+  });
+
+  it('update does not add a stableId the shown artifact did not have', () => {
+    const { result } = setup();
+    act(() => result.current.open(A));
+    act(() => result.current.update({ id: '01234567', stableId: '01234567-89ab-cdef-0123-456789abcdef', mtime: 7 }));
+    expect(result.current.item.artifact).toMatchObject({ id: A.id, mtime: 7 });
+    expect(result.current.item.artifact).not.toHaveProperty('stableId');
+  });
+
+  it('opens nothing when disabled', () => {
+    const { result } = renderHook(() => useArtifactBesideChat({ taskId: 'c1', enabled: false }));
+    act(() => result.current.open(A));
     expect(result.current.item).toBeNull();
   });
 });

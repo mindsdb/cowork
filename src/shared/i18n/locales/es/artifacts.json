@@ -989,5 +989,8 @@
     "linkSettingsHint": "Contraseña y otros ajustes del enlace",
     "moreSettings": "Más ajustes",
     "advancedSettings": "Ajustes avanzados"
+  },
+  "column": {
+    "resize": "Cambiar el tamaño del artefacto"
   }
 }

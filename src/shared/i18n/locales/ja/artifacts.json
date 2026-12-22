@@ -989,5 +989,8 @@
     "linkSettingsHint": "パスワードとその他のリンク設定",
     "moreSettings": "その他の設定",
     "advancedSettings": "詳細設定"
+  },
+  "column": {
+    "resize": "アーティファクトのサイズを変更"
   }
 }
