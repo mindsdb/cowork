@@ -15,7 +15,30 @@
 
 import i18n from '../../lib/i18n';
 
-export function isCloudDatasourceSpec(spec) {
+type Field = { name: string; secret?: boolean; type?: string; default?: unknown };
+type Method = {
+  id?: string;
+  label?: string;
+  fields?: Field[];
+  oauth?: object;
+  cloud?: { fields?: Field[]; available?: boolean; description?: string; how_to?: string };
+};
+type Spec = { methods: Method[]; title?: string; engine?: string };
+type Connection = {
+  datasourceId: string;
+  revision: number;
+  name: string;
+  hostMasked?: string;
+  port?: number;
+  database?: string;
+  dbSchema?: string;
+  username?: string;
+  tlsMode?: string;
+  maxConcurrent?: number;
+  maxPerMinute?: number;
+};
+
+export function isCloudDatasourceSpec(spec?: Spec | null) {
   const methods = Array.isArray(spec?.methods) ? spec.methods : [];
   return methods.some((m) => m && m.cloud);
 }
@@ -29,9 +52,9 @@ export function isCloudDatasourceSpec(spec) {
    connection's queries may run at once, and how many may start a minute,
    across everyone who uses it. Optional: left empty, a new connection gets
    the server's defaults and a saved one keeps its current limits. */
-function budgetFields(connection) {
-  const tr = (key) => i18n.t(`messages.cloudConnector.${key}`, { ns: 'projects' });
-  const prior = { max_concurrent: connection?.maxConcurrent, max_per_minute: connection?.maxPerMinute };
+function budgetFields(connection: Connection | null) {
+  const tr = (key: string) => i18n.t(`messages.cloudConnector.${key}`, { ns: 'projects' });
+  const prior: Record<string, number | undefined> = { max_concurrent: connection?.maxConcurrent, max_per_minute: connection?.maxPerMinute };
   return [
     { name: 'max_concurrent', label: tr('maxConcurrent'), description: tr('maxConcurrentHelp') },
     { name: 'max_per_minute', label: tr('maxPerMinute'), description: tr('maxPerMinuteHelp') },
@@ -50,10 +73,10 @@ function budgetFields(connection) {
  * @param {{ budget?: boolean }} options `budget` adds the two limit fields: the
  *   caller manages the connection and sharing is on
  */
-export function toCloudSpec(spec, connection = null, { budget = false } = {}) {
+export function toCloudSpec(spec: Spec, connection: Connection | null = null, { budget = false } = {}) {
   if (!isCloudDatasourceSpec(spec)) return spec;
 
-  const methods = spec.methods
+  const methods: Method[] = spec.methods
     // An edit form edits a saved database connection, so it offers no OAuth.
     .filter((m) => m?.cloud?.available || (m?.oauth && !connection))
     .map((m) => {
@@ -81,7 +104,7 @@ export function toCloudSpec(spec, connection = null, { budget = false } = {}) {
           ...m,
           fields: (m.fields || []).map((f) => {
             if (f.secret || f.type === 'password') return f;
-            const prior = {
+            const defaults: Record<string, string | number | boolean | undefined> = {
               host: connection.hostMasked?.includes('*') ? '' : connection.hostMasked,
               port: connection.port,
               database: connection.database,
@@ -92,7 +115,8 @@ export function toCloudSpec(spec, connection = null, { budget = false } = {}) {
               // below skips an empty one, so an unverified connection simply
               // leaves the box as it starts: unchecked.
               tls_verify: connection.tlsMode === 'system' ? true : '',
-            }[f.name];
+            };
+            const prior = defaults[f.name];
             if (prior == null || prior === '') return f;
             // A boolean keeps its type: stringifying it renders the box
             // checked while the submitted value no longer reads as true.

@@ -1,5 +1,5 @@
 import Ico from '../Icons';
-import { TASK_MODES } from './taskModes';
+import { TASK_MODES, type TaskMode } from './taskModes';
 import { useTranslation } from '../../../lib/i18n';
 
 // Task-mode pill row under the home composer (ENG-1594). Always visible for
@@ -14,7 +14,13 @@ import { useTranslation } from '../../../lib/i18n';
 // motion (tokens zeroed) makes the entrance instant.
 // `modes` defaults to Home's task modes; the Compare screen passes its own
 // examples so both surfaces share one pill.
-export default function TaskModePills({ onPick, modes = TASK_MODES, label: labelProp }) {
+type TaskModePillsProps = {
+  onPick: (mode: TaskMode) => void;
+  modes?: readonly (TaskMode & { hint?: string })[];
+  label?: string;
+};
+
+export default function TaskModePills({ onPick, modes = TASK_MODES, label: labelProp }: TaskModePillsProps) {
   const { t } = useTranslation('chat');
   const label = labelProp ?? t('taskModes.pillsAriaLabel');
   return (
@@ -29,7 +35,7 @@ export default function TaskModePills({ onPick, modes = TASK_MODES, label: label
           type="button"
           // Stagger in behind the composer's own fade — same curve the
           // rest of the home surface uses.
-          style={{ '--stagger': `calc(${3.5 + i} * var(--dur-stagger))` }}
+          style={{ '--stagger': `calc(${3.5 + i} * var(--dur-stagger))` } as React.CSSProperties}
           className="group inline-flex cursor-pointer items-center gap-2 rounded-full border border-solid border-line-2 bg-[var(--surface)] px-3.5 py-2 [font-family:inherit] text-base font-medium text-[var(--ink-2)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease,transform_var(--dur-hover)_var(--ease-out)] active:scale-[0.96] motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_5%,var(--surface))] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)]"
           onClick={() => onPick(mode)}
           title={mode.hint}

@@ -1,3 +1,5 @@
+type Entry = { start?: string } | null | undefined;
+
 // When the Use Case Gallery column is offered, and how an example starts.
 
 // How an example starts is the list's `start`, never its `needs` copy, so
@@ -5,14 +7,14 @@
 // on its sample; 'fill' places it in the box and offers the person's own file.
 // An example without a known `start` only fills the box, so it never spends
 // the person's allowance unasked.
-export const sendsAtOnce = (entry) => entry?.start === 'send';
-export const takesOwnFile = (entry) => entry?.start === 'fill';
+export const sendsAtOnce = (entry: Entry) => entry?.start === 'send';
+export const takesOwnFile = (entry: Entry) => entry?.start === 'fill';
 
 // What a click does, decided when it is made and shown on the button: it
 // sends only an example the list says to send, and only with no files waiting
 // on Home (they would ride along unseen) and a provider set up (otherwise the
 // send would wait, and fire on a later return to Home with no new click).
-export const startsNow = (entry, { filesAttached = false, setupNeeded = false } = {}) =>
+export const startsNow = (entry: Entry, { filesAttached = false, setupNeeded = false } = {}) =>
   sendsAtOnce(entry) && !filesAttached && !setupNeeded;
 
 /**
@@ -20,7 +22,7 @@ export const startsNow = (entry, { filesAttached = false, setupNeeded = false } 
  * mobile app (no room beside Home), and not a self-hosted web build, which has
  * no MindsHub console to read the examples from.
  */
-export function galleryOffered({ isWeb, platformUi, isMobileShell }) {
+export function galleryOffered({ isWeb, platformUi, isMobileShell }: { isWeb: boolean; platformUi: boolean; isMobileShell?: boolean }) {
   if (isMobileShell) return false;
   if (isWeb && !platformUi) return false;
   return true;
@@ -55,7 +57,7 @@ export function readGalleryOpen(storage = globalThis.localStorage) {
   }
 }
 
-export function writeGalleryOpen(open, storage = globalThis.localStorage) {
+export function writeGalleryOpen(open: boolean, storage = globalThis.localStorage) {
   try {
     storage?.setItem(GALLERY_OPEN_KEY, open ? '1' : '0');
   } catch {
@@ -68,10 +70,10 @@ export function writeGalleryOpen(open, storage = globalThis.localStorage) {
  * and before any choice of theirs, open on a first visit (no task yet) and
  * closed otherwise (ENG-5106's default).
  */
-export const opensByItself = ({ saved = null, firstRun = false } = {}) => (saved ?? firstRun);
+export const opensByItself = ({ saved = null, firstRun = false }: { saved?: boolean | null; firstRun?: boolean } = {}) => (saved ?? firstRun);
 
 /** "About 3 minutes" style run time, or null when unknown. */
-export function runMinutes(seconds) {
+export function runMinutes(seconds?: number | null) {
   if (seconds == null) return null;
   return Math.max(1, Math.round(seconds / 60));
 }

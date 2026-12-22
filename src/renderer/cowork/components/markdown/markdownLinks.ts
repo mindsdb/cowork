@@ -10,7 +10,7 @@ import { host } from '../../../platform/host';
 // allowed because `host.openExternal` routes it through the OS handler.
 const _SAFE_HREF_SCHEMES = new Set(['http:', 'https:', 'mailto:']);
 
-export function isSafeExternalHref(href) {
+export function isSafeExternalHref(href: unknown): href is string {
   if (!href || typeof href !== 'string') return false;
   let url;
   try {
@@ -46,7 +46,7 @@ export function isSafeExternalHref(href) {
 // in MarkdownContent passes the live surface. `page` is the page this renders
 // in (its `location`), for the one loopback link that does open: see
 // servedByThisPagesEdge.
-export function isArtifactLocalPath(href, { web = false, page = globalThis.location } = {}) {
+export function isArtifactLocalPath(href: unknown, { web = false, page = globalThis.location } = {}) {
   if (!href || typeof href !== 'string') return false;
   const h = href.trim();
   if (/^[a-zA-Z]:[\\/]/.test(h)) return true; // C:\… or C:/… (Windows drive)
@@ -96,13 +96,13 @@ export function isArtifactLocalPath(href, { web = false, page = globalThis.locat
 // to another one on the same scheme and port goes to the same stack, so it
 // opens. Any other loopback address in the agent's reply is still the
 // runtime's own.
-function servedByThisPagesEdge(url, hostname, page) {
+function servedByThisPagesEdge(url: URL, hostname: string, page: Location) {
   const pageHost = String(page?.hostname || '').toLowerCase().replace(/\.$/, '');
   return pageHost.endsWith('.localhost') && hostname.endsWith('.localhost')
     && url.protocol === page.protocol && url.port === page.port;
 }
 
-export function openMarkdownHref(href) {
+export function openMarkdownHref(href: unknown) {
   if (!isSafeExternalHref(href)) return;
   // Prefer the host bridge (Electron routes through shell.openExternal;
   // web falls back to window.open with noopener,noreferrer).

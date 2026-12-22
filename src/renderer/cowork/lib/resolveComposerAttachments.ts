@@ -9,7 +9,9 @@
 import i18n from '../../lib/i18n';
 import { uploadAttachments } from '../api';
 
-export function isPendingFileAttachment(a) {
+type Attachment = { id?: string; pendingFile?: File; source?: string };
+
+export function isPendingFileAttachment(a: Attachment): a is Attachment & { pendingFile: File } {
   return !!(a && a.pendingFile instanceof File);
 }
 
@@ -19,13 +21,15 @@ export function isPendingFileAttachment(a) {
 // message. The chip is a visual confirmation only, so it must never be
 // resolved to an upload or sent as a real attachment id. Notion pages work the
 // same way: the agent reads them with its notion-fetch tool.
-export function isReferenceOnlyAttachment(a) {
+export function isReferenceOnlyAttachment(a: Attachment) {
   return !!(a && (a.source === 'gdrive' || a.source === 'notion'));
 }
 
-const tApp = (key, vars) => i18n.t(key, { ns: 'app', ...vars });
+const tApp = (key: string, vars?: Record<string, unknown>) => i18n.t(key, { ns: 'app', ...vars });
 
-export async function resolveComposerAttachmentsForSend(projectName, sessionId, attachments) {
+export async function resolveComposerAttachmentsForSend(
+  projectName: string | null, sessionId: string | null, attachments: Attachment[],
+) {
   const list = Array.isArray(attachments) ? attachments : [];
   const pending = list.filter(isPendingFileAttachment);
   if (pending.length) {
@@ -36,14 +40,14 @@ export async function resolveComposerAttachmentsForSend(projectName, sessionId, 
       throw new Error(tApp('attachments.waitForStart'));
     }
   }
-  let uploadedFor = new Map();
-  let extra = [];
+  let uploadedFor = new Map<Attachment, Attachment>();
+  let extra: Attachment[] = [];
   if (pending.length) {
     const files = pending.map((p) => p.pendingFile);
     const uploaded = await uploadAttachments(files, { projectName, sessionId });
     // One request: the server saves its files in order and answers in that
     // order, so the answer's position is the file's.
-    const answers = Array.isArray(uploaded) ? uploaded : [];
+    const answers: Attachment[] = Array.isArray(uploaded) ? uploaded : [];
     uploadedFor = new Map(pending.map((p, i) => [p, answers[i]]));
     extra = answers.slice(pending.length);
   }
@@ -53,7 +57,7 @@ export async function resolveComposerAttachmentsForSend(projectName, sessionId, 
   const reference = list.filter(isReferenceOnlyAttachment);
   const resolved = list
     .filter((a) => !isReferenceOnlyAttachment(a))
-    .map((a) => (uploadedFor.has(a) ? uploadedFor.get(a) : a))
+    .map((a) => (uploadedFor.has(a) ? uploadedFor.get(a)! : a))
     .filter(Boolean)
     .concat(extra);
   const merged = [...resolved, ...reference];

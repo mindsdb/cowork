@@ -145,7 +145,7 @@ export default defineConfig({
         // missing (or rides on the wrong message) looks like an agent that
         // didn't read the page.
         'src/renderer/cowork/components/doc/docLayout.js': { statements: 100, branches: 100 },
-        'src/renderer/cowork/lib/docViewContext.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/lib/docViewContext.ts': { statements: 100, branches: 100 },
         // Which doc sits beside which chat, and what its requests send. A doc
         // left beside the next conversation, or one that never opens when the
         // agent makes it, looks like an agent that did nothing.

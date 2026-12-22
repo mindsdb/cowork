@@ -18,12 +18,15 @@
 
 import { useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 
+type Fit = { height: number; scale: number };
+type Report = { source?: string; type?: string; height?: unknown; content?: unknown; locked?: boolean };
+
 // Below this the page would be too small to read; it is left as it is.
 export const MIN_FIT_SCALE = 0.35;
 const MAX_HEIGHT = 100000;
 
 /** A reported height, or null when it is not a sane positive number. */
-export function previewSize(value) {
+export function previewSize(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= MAX_HEIGHT ? value : null;
 }
 const size = previewSize;
@@ -34,7 +37,7 @@ const size = previewSize;
  * to trust). Shared by every listener on the preview's `anton-preview`
  * channel that reads a single frame: this hook and the inline chat preview.
  */
-export function previewReportFrom(event, frame) {
+export function previewReportFrom(event: MessageEvent<Report>, frame: HTMLIFrameElement | null) {
   const data = event?.data;
   if (!data || typeof data !== 'object' || data.source !== 'anton-preview') return null;
   const win = frame && frame.contentWindow;
@@ -45,9 +48,9 @@ export function previewReportFrom(event, frame) {
 /**
  * @returns {{ style: import('react').CSSProperties | null, scale: number }}
  */
-export function usePreviewFit(iframeRef, { enabled = true, resetKey = '' } = {}) {
-  const [fit, setFit] = useState(null);
-  const fitRef = useRef(null);
+export function usePreviewFit(iframeRef: React.RefObject<HTMLIFrameElement | null>, { enabled = true, resetKey = '' } = {}) {
+  const [fit, setFit] = useState<Fit | null>(null);
+  const fitRef = useRef<Fit | null>(null);
   useInsertionEffect(() => {
     fitRef.current = fit;
   });
@@ -66,7 +69,7 @@ export function usePreviewFit(iframeRef, { enabled = true, resetKey = '' } = {})
 
   useEffect(() => {
     if (!enabled) return undefined;
-    const onMessage = (event) => {
+    const onMessage = (event: MessageEvent<Report>) => {
       const data = previewReportFrom(event, iframeRef.current);
       if (!data) return;
       if (data.type === 'document-start') {

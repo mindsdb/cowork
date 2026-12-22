@@ -1,3 +1,13 @@
+type Artifact = {
+  ext?: string;
+  path?: string;
+  display?: unknown;
+  metadata?: { display?: unknown };
+  type?: string;
+  draftUrl?: string | null;
+  serveUrl?: string | null;
+} | null | undefined;
+
 /*
  * Shared artifact file-type predicates.
  *
@@ -14,21 +24,21 @@
  * fetch rather than the card the click came from.
  */
 
-function _ext(a) {
+function _ext(a: Artifact) {
   return (a?.ext || '').toLowerCase();
 }
-function _path(a) {
+function _path(a: Artifact) {
   return (a?.path || '').toLowerCase();
 }
 
 /** HTML artifact — gates HTML-only behaviour like live iframe preview. */
-export function isHtmlArtifact(a) {
+export function isHtmlArtifact(a: Artifact) {
   if (!a) return false;
   return _ext(a) === '.html' || _path(a).endsWith('.html');
 }
 
 /** The artifact's `display` metadata, trimmed and lower-cased ('' when absent). */
-function _display(a) {
+function _display(a: Artifact) {
   const display = a?.display ?? a?.metadata?.display;
   return typeof display === 'string' ? display.trim().toLowerCase() : '';
 }
@@ -43,7 +53,7 @@ function _display(a) {
  * usual card. Says nothing about whether the card can render it: callers
  * still ask isHtmlArtifact and the deployment's own preview gate.
  */
-export function isInlineArtifact(a) {
+export function isInlineArtifact(a: Artifact) {
   const display = _display(a);
   return display === 'inline' || display === 'widget';
 }
@@ -55,7 +65,7 @@ export function isInlineArtifact(a) {
  * deliverable: nothing offers to share or publish it, and the Artifacts list
  * leaves it out (cowork-server filters it, and the list guards it again).
  */
-export function isWidgetArtifact(a) {
+export function isWidgetArtifact(a: Artifact) {
   return _display(a) === 'widget';
 }
 
@@ -65,7 +75,7 @@ export function isWidgetArtifact(a) {
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg']);
 
 /** Image artifact — gates the inline thumbnail / <img> preview (ENG-1998). */
-export function isImageArtifact(a) {
+export function isImageArtifact(a: Artifact) {
   if (!a) return false;
   return IMAGE_EXTS.has(_ext(a)) || [...IMAGE_EXTS].some((e) => _path(a).endsWith(e));
 }
@@ -82,8 +92,8 @@ export const BACKEND_ARTIFACT_TYPES = new Set([
 ]);
 
 /** True for fullstack apps, whose displayed path should be the slug folder. */
-export function isBackendArtifact(a) {
-  return !!a && BACKEND_ARTIFACT_TYPES.has(a.type);
+export function isBackendArtifact(a: Artifact) {
+  return !!a && BACKEND_ARTIFACT_TYPES.has(a.type ?? '');
 }
 
 /**
@@ -94,7 +104,7 @@ export function isBackendArtifact(a) {
 export const PUBLISHABLE_FILE_EXTS = new Set(['.pdf', '.docx', '.xlsx', '.pptx', '.csv', '.txt']);
 
 /** A file that shares as a page of its own (PUBLISHABLE_FILE_EXTS). */
-export function isFilePageArtifact(a) {
+export function isFilePageArtifact(a: Artifact) {
   if (!a) return false;
   const path = _path(a);
   return PUBLISHABLE_FILE_EXTS.has(_ext(a)) || [...PUBLISHABLE_FILE_EXTS].some((e) => path.endsWith(e));
@@ -107,7 +117,7 @@ export function isFilePageArtifact(a) {
  * PUBLISHABLE_FILE_EXTS. Broader than isHtmlArtifact(): those are
  * publishable but NOT live-previewable as an iframe.
  */
-export function isPublishableArtifact(a) {
+export function isPublishableArtifact(a: Artifact) {
   if (!a) return false;
   const ext = _ext(a);
   const path = _path(a);
@@ -128,7 +138,7 @@ export function isPublishableArtifact(a) {
 export const TEXT_PREVIEW_EXTS = new Set(['.md', '.txt', '.csv']);
 
 /** Text artifact the viewer renders inline rather than in an iframe. */
-export function isTextPreviewArtifact(a) {
+export function isTextPreviewArtifact(a: Artifact) {
   if (!a) return false;
   return TEXT_PREVIEW_EXTS.has(_ext(a)) || [...TEXT_PREVIEW_EXTS].some((e) => _path(a).endsWith(e));
 }
@@ -139,12 +149,12 @@ export function isTextPreviewArtifact(a) {
  * Images are deliberately absent: they load from the serve URL instead, so
  * the two callers that can reach one ask for it separately.
  */
-export function isInlinePreviewable(a) {
+export function isInlinePreviewable(a: Artifact) {
   return isHtmlArtifact(a) || isTextPreviewArtifact(a);
 }
 
 /** Everything the viewer can render from local bytes, images included. */
-export function canPreviewLocally(a) {
+export function canPreviewLocally(a: Artifact) {
   return isInlinePreviewable(a) || isImageArtifact(a);
 }
 
@@ -157,7 +167,7 @@ export function canPreviewLocally(a) {
  * `/artifacts/serve`, which org-mode tenancy refuses. Offering either would
  * open a window that can only fail.
  */
-export function canPreviewOrgDraft(a) {
+export function canPreviewOrgDraft(a: Artifact) {
   return !!a?.draftUrl && !isBackendArtifact(a) && isInlinePreviewable(a);
 }
 
@@ -172,7 +182,7 @@ export function canPreviewOrgDraft(a) {
  * callers pass this in as `hasDraft` the way they pass that one as
  * `canPreviewDraft`.
  */
-export function canDownloadOrgDraft(a) {
+export function canDownloadOrgDraft(a: Artifact) {
   return !!a?.draftUrl && !isBackendArtifact(a);
 }
 
@@ -182,7 +192,7 @@ export function canDownloadOrgDraft(a) {
  * (every card with a primary file). Fullstack apps are left out for the reason
  * `canDownloadOrgDraft` gives: their primary is a shell index.html, not the app.
  */
-export function canDownloadArtifact(a) {
+export function canDownloadArtifact(a: Artifact) {
   return (!!a?.serveUrl || !!a?.draftUrl) && !isBackendArtifact(a);
 }
 
@@ -198,7 +208,7 @@ const BROWSER_TAB_EXTS = new Set(['.md', '.txt', '.pdf']);
  * text and PDF. A tab opened on any other file's URL saves the file without a
  * word, so on web a surface offers "open in a tab" only for these.
  */
-export function canShowInBrowserTab(a) {
+export function canShowInBrowserTab(a: Artifact) {
   if (!a) return false;
   return isHtmlArtifact(a) || isImageArtifact(a)
     || BROWSER_TAB_EXTS.has(_ext(a)) || [...BROWSER_TAB_EXTS].some((e) => _path(a).endsWith(e));

@@ -6,15 +6,24 @@
 // keeps the agent's write and the person's apart.
 import { useSyncExternalStore } from 'react';
 
-const NONE = new Set();
+type Lock = { blockIds: Set<string>; at: number };
+type Op =
+  | { op: 'update'; id: string }
+  | { op: 'delete'; target: string[] }
+  | { op: 'replace'; target: string }
+  | { op: 'move'; ids: string[] }
+  | { op: 'update_cell' | 'add_column' | 'delete_column' | 'add_rows' | 'delete_rows' | 'sort_rows' | 'update_column'; table: string }
+  | { op: 'insert' | 'add_tab' | 'delete_tab' | 'move_tab' | 'rename_tab' | 'rename_doc' | 'set_theme'; table?: never };
+
+const NONE = new Set<string>();
 // The longest a lock is held, whatever happens to its request: past the
 // 30 minutes the app waits on a request's turn (sendUntilTurnEnd).
 export const LOCK_MAX_MS = 31 * 60_000;
-const locks = new Map(); // artifactId -> [{ blockIds: Set, at }]
-const snapshots = new Map(); // artifactId -> Set of locked ids, one object per change
-const listeners = new Set();
+const locks = new Map<string, Lock[]>(); // artifactId -> [{ blockIds: Set, at }]
+const snapshots = new Map<string, Set<string>>(); // artifactId -> Set of locked ids, one object per change
+const listeners = new Set<() => void>();
 
-function changed(artifactId) {
+function changed(artifactId: string) {
   const held = (locks.get(artifactId) || []).filter((l) => l.blockIds.size);
   if (held.length) locks.set(artifactId, held);
   else locks.delete(artifactId);
@@ -23,7 +32,7 @@ function changed(artifactId) {
 }
 
 /** Lock `blockIds` of the doc; returns the release, safe to call more than once. */
-export function lockBlocks(artifactId, blockIds) {
+export function lockBlocks(artifactId: string, blockIds: Iterable<string>) {
   const lock = { blockIds: new Set(blockIds), at: Date.now() };
   if (!artifactId || !lock.blockIds.size) return () => {};
   locks.set(artifactId, [...(locks.get(artifactId) || []), lock]);
@@ -40,7 +49,7 @@ export function lockBlocks(artifactId, blockIds) {
 }
 
 /** Release each locked id `gone(id, lock)` names. */
-function releaseWhere(artifactId, gone) {
+function releaseWhere(artifactId: string, gone: (id: string, lock: Lock) => boolean) {
   let any = false;
   for (const lock of locks.get(artifactId) || []) {
     for (const id of lock.blockIds) {
@@ -55,22 +64,22 @@ function releaseWhere(artifactId, gone) {
  * flash). A write from before a lock was taken (the agent busy with an earlier
  * request) does not release it.
  */
-export function releaseWritten(artifactId, written) {
+export function releaseWritten(artifactId: string, written: Record<string, number>) {
   releaseWhere(artifactId, (id, lock) => written[id] >= lock.at);
 }
 
 /** Release blocks no longer in `doc` (the agent replaced or deleted them, their tab went). */
-export function releaseMissing(artifactId, doc) {
+export function releaseMissing(artifactId: string, doc: { tabs: { blocks: { id: string }[] }[] } | null) {
   if (!doc) return;
   releaseWhere(artifactId, (id) => !doc.tabs.some((t) => t.blocks.some((b) => b.id === id)));
 }
 
-export function lockedBlocks(artifactId) {
+export function lockedBlocks(artifactId: string) {
   return snapshots.get(artifactId) || NONE;
 }
 
 /** Ids of the ops' blocks: those an edit changes, moves or deletes. */
-export function opsBlockIds(ops) {
+export function opsBlockIds(ops: Op[]) {
   return (ops || []).flatMap((op) => {
     switch (op.op) {
       case 'update': return [op.id];
@@ -83,16 +92,16 @@ export function opsBlockIds(ops) {
 }
 
 /** Whether `ops` would change a block in `locked`. */
-export function touchesLocked(ops, locked) {
+export function touchesLocked(ops: Op[], locked: ReadonlySet<string>) {
   return locked.size > 0 && opsBlockIds(ops).some((id) => locked.has(id));
 }
 
-function subscribe(fn) {
+function subscribe(fn: () => void) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
 
 /** The doc's locked block ids, re-rendering as they change. */
-export function useLockedBlocks(artifactId) {
+export function useLockedBlocks(artifactId: string) {
   return useSyncExternalStore(subscribe, () => lockedBlocks(artifactId));
 }

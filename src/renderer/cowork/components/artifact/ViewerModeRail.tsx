@@ -16,37 +16,39 @@
 import { useId, useRef } from 'react';
 import { Tooltip } from '../ui';
 
-/**
- * @param {{
- *   label: string,
- *   panelId?: string,
- *   tabs: {
- *     id: string, icon: import('react').ReactNode, label: string,
- *     description: string, pressed: boolean, onSelect: () => void,
- *     badge?: number, badgeLabel?: string,
- *   }[],
- *   actions?: {
- *     id: string, icon: import('react').ReactNode, label: string,
- *     description: string, disabled?: boolean, onSelect: () => void,
- *   }[],
- *   tools?: {
- *     id: string, icon: import('react').ReactNode, label: string,
- *     description: string, disabled?: boolean, live?: boolean, onSelect?: () => void,
- *   }[],
- * }} props
- */
-export function ViewerModeRail({ label, tabs, panelId, actions = [], tools = [] }) {
+type Entry = {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  pressed?: boolean;
+  disabled?: boolean;
+  live?: boolean;
+  badge?: number;
+  badgeLabel?: string;
+  description?: string;
+  onSelect?: () => void;
+};
+
+type ViewerModeRailProps = {
+  label: string;
+  tabs: Entry[];
+  panelId?: string;
+  actions?: Entry[];
+  tools?: Entry[];
+};
+
+export function ViewerModeRail({ label, tabs, panelId, actions = [], tools = [] }: ViewerModeRailProps) {
   const descriptionId = useId();
-  const listRef = useRef(null);
+  const listRef = useRef<HTMLDivElement>(null);
   if (!tabs.length && !actions.length && !tools.length) return null;
 
-  const onKeyDown = (event) => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
     const home = event.key === 'Home';
     const end = event.key === 'End';
     if (!step && !home && !end) return;
-    const buttons = [...(listRef.current?.querySelectorAll('.artifact-mode-rail-tab') || [])];
-    const at = buttons.indexOf(document.activeElement);
+    const buttons = [...(listRef.current?.querySelectorAll<HTMLButtonElement>('.artifact-mode-rail-tab') || [])];
+    const at = buttons.findIndex((button) => button === document.activeElement);
     const next = home ? 0 : end ? buttons.length - 1 : (at + step + buttons.length) % buttons.length;
     event.preventDefault();
     buttons[next]?.focus();
@@ -54,7 +56,7 @@ export function ViewerModeRail({ label, tabs, panelId, actions = [], tools = [] 
 
   // One rail button, a tab or an action: its tooltip names it and says what
   // it is for (an action may have nothing to say yet).
-  const renderItem = (entry, isAction) => {
+  const renderItem = (entry: Entry, isAction: boolean) => {
     const describedBy = entry.description ? `${descriptionId}-${entry.id}` : undefined;
     return (
       <span key={entry.id} className="artifact-mode-rail-item">
@@ -75,7 +77,7 @@ export function ViewerModeRail({ label, tabs, panelId, actions = [], tools = [] 
             data-live={entry.live || undefined}
             aria-pressed={isAction ? undefined : entry.pressed}
             aria-disabled={entry.disabled || undefined}
-            aria-label={entry.badge > 0 && entry.badgeLabel ? entry.badgeLabel : entry.label}
+            aria-label={(entry.badge ?? 0) > 0 && entry.badgeLabel ? entry.badgeLabel : entry.label}
             aria-describedby={describedBy}
             aria-controls={entry.pressed && panelId ? panelId : undefined}
             onClick={entry.disabled || !entry.onSelect ? undefined : entry.onSelect}
@@ -84,8 +86,8 @@ export function ViewerModeRail({ label, tabs, panelId, actions = [], tools = [] 
           </button>
         </Tooltip>
         {describedBy && <span id={describedBy} className="sr-only">{entry.description}</span>}
-        {entry.badge > 0 && (
-          <span className="artifact-feedback-badge" aria-hidden="true">{Math.min(99, entry.badge)}</span>
+        {(entry.badge ?? 0) > 0 && (
+          <span className="artifact-feedback-badge" aria-hidden="true">{Math.min(99, entry.badge ?? 0)}</span>
         )}
       </span>
     );

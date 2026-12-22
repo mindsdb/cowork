@@ -1,3 +1,5 @@
+type Attachment = { id: string; pendingFile?: File; mime?: string; source?: string };
+
 // Numbered references to the images attached to a composer draft (ENG-5498).
 //
 // People paste several screenshots and then need to say which one they mean
@@ -22,22 +24,22 @@ const REFERENCE_ONLY_SOURCES = new Set(['gdrive', 'notion']);
 /** The type the server will record for this attachment: a pending file
     uploads with its File's type (the multipart part's content type), and an
     uploaded one carries the server's own `mime`. */
-function attachmentType(attachment) {
+function attachmentType(attachment: Attachment) {
   const file = attachment?.pendingFile;
   if (file && typeof file.type === 'string' && file.type) return file.type;
   return typeof attachment?.mime === 'string' ? attachment.mime : '';
 }
 
 /** Whether this attachment takes an image number. */
-export function isImageRefAttachment(attachment) {
+export function isImageRefAttachment(attachment: Attachment | null) {
   if (!attachment || typeof attachment !== 'object') return false;
-  if (REFERENCE_ONLY_SOURCES.has(attachment.source)) return false;
+  if (REFERENCE_ONLY_SOURCES.has(attachment.source ?? '')) return false;
   return attachmentType(attachment).toLowerCase().startsWith('image/');
 }
 
 /** Map of attachment id → image number (1-based), images only, in list order. */
-export function imageRefNumbers(attachments) {
-  const numbers = new Map();
+export function imageRefNumbers(attachments: Attachment[]) {
+  const numbers = new Map<string, number>();
   let n = 0;
   for (const attachment of Array.isArray(attachments) ? attachments : []) {
     if (isImageRefAttachment(attachment)) numbers.set(attachment.id, ++n);
@@ -46,14 +48,14 @@ export function imageRefNumbers(attachments) {
 }
 
 /** The numbers `added` take once appended to `existing`, in order. */
-export function imageRefNumbersForAdded(existing, added) {
+export function imageRefNumbersForAdded(existing: Attachment[], added: Attachment[]) {
   const list = Array.isArray(added) ? added : [];
   const numbers = imageRefNumbers([...(Array.isArray(existing) ? existing : []), ...list]);
   return list.map((a) => numbers.get(a?.id)).filter((n) => n != null);
 }
 
 /** The text reference for image `n`. Always English: the model reads it. */
-export function imageRefText(n) {
+export function imageRefText(n: number) {
   return `[image ${n}]`;
 }
 
@@ -63,7 +65,7 @@ export function imageRefText(n) {
  * caret follows a non-space character. Returns the new text and the caret
  * right after the inserted text.
  */
-export function insertImageRefs(text, caret, numbers) {
+export function insertImageRefs(text: string, caret: number, numbers: number[]) {
   const value = typeof text === 'string' ? text : '';
   if (!Array.isArray(numbers) || !numbers.length) return { text: value, caret };
   const at = Math.max(0, Math.min(Number.isFinite(caret) ? caret : value.length, value.length));
@@ -86,11 +88,11 @@ const REF_PATTERN = /\[(image) (\d+)\]/gi;
  * `[image 1]` and `[image 3]` → `[image 2]` never collide. `caret` is mapped
  * to the same place in the new text.
  */
-export function removeImageRef(text, removed, caret) {
+export function removeImageRef(text: string, removed: number, caret: number) {
   const value = typeof text === 'string' ? text : '';
   const at = Number.isFinite(caret) ? Math.max(0, Math.min(caret, value.length)) : value.length;
   // Edits over the original text, in order: [start, end, replacement].
-  const edits = [];
+  const edits: [number, number, string][] = [];
   let consumedUntil = 0;
   for (const match of value.matchAll(REF_PATTERN)) {
     const n = Number(match[2]);

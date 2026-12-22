@@ -20,17 +20,17 @@ export const DEFAULT_LAYOUT = Object.freeze({
 // The viewer keeps the large modal's full height when not full screen, rather
 // than shrinking to its content.
 const VIEWER_HEIGHT = 'min(820px, 88vh)';
-const NAMES = Object.keys(DEFAULT_LAYOUT);
+const NAMES = Object.keys(DEFAULT_LAYOUT) as (keyof typeof DEFAULT_LAYOUT)[];
 
 // Choices storage refused to keep, by storage key.
-const unsaved = new Map();
-const listeners = new Set();
+const unsaved = new Map<string, string>();
+const listeners = new Set<() => void>();
 
-function storageKey(userKey) {
+function storageKey(userKey?: string) {
   return userKey ? `${LAYOUT_STORAGE_KEY}:${userKey}` : LAYOUT_STORAGE_KEY;
 }
 
-function readRaw(key) {
+function readRaw(key: string) {
   if (unsaved.has(key)) return unsaved.get(key);
   try {
     return window.localStorage.getItem(key);
@@ -39,7 +39,7 @@ function readRaw(key) {
   }
 }
 
-function writeRaw(key, raw) {
+function writeRaw(key: string, raw: string) {
   try {
     window.localStorage.setItem(key, raw);
     unsaved.delete(key);
@@ -49,23 +49,23 @@ function writeRaw(key, raw) {
   listeners.forEach((listener) => listener());
 }
 
-function parseLayout(raw) {
+function parseLayout(raw?: string | null): Record<keyof typeof DEFAULT_LAYOUT, boolean> {
   try {
     const saved = raw ? JSON.parse(raw) : null;
     if (!saved || typeof saved !== 'object') return { ...DEFAULT_LAYOUT };
     return Object.fromEntries(NAMES.map((name) => [
       name, typeof saved[name] === 'boolean' ? saved[name] : DEFAULT_LAYOUT[name],
-    ]));
+    ])) as Record<keyof typeof DEFAULT_LAYOUT, boolean>;
   } catch {
     return { ...DEFAULT_LAYOUT };
   }
 }
 
-export function readLayout(userKey) {
+export function readLayout(userKey?: string) {
   return parseLayout(readRaw(storageKey(userKey)));
 }
 
-function subscribe(listener) {
+function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
@@ -81,7 +81,7 @@ export function useViewerLayout(userKey = '') {
   const getSnapshot = useCallback(() => readRaw(key), [key]);
   const raw = useSyncExternalStore(subscribe, getSnapshot);
   const layout = useMemo(() => parseLayout(raw), [raw]);
-  const toggle = useCallback((name) => {
+  const toggle = useCallback((name: keyof typeof DEFAULT_LAYOUT) => {
     if (!NAMES.includes(name)) return;
     const prev = parseLayout(readRaw(key));
     writeRaw(key, JSON.stringify({ ...prev, [name]: !prev[name] }));
@@ -100,10 +100,10 @@ export function maximizeKeyShortcuts() {
  * @param {boolean} active
  * @param {(name: string) => void} toggle  From useViewerLayout.
  */
-function useMaximizeShortcut(active, toggle) {
+function useMaximizeShortcut(active: boolean, toggle: (name: 'maximized') => void) {
   useEffect(() => {
     if (!active) return undefined;
-    const onKeyDown = (event) => {
+    const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key !== 'Enter') return;
       event.preventDefault();
       toggle('maximized');
@@ -118,7 +118,7 @@ function useMaximizeShortcut(active, toggle) {
  * and the props that size the <Modal> to match.
  * @param {boolean} open
  */
-export function useViewerModal(open) {
+export function useViewerModal(open: boolean) {
   const { layout, toggle } = useViewerLayout();
   useMaximizeShortcut(open, toggle);
   const modalProps = { size: 'lg', height: VIEWER_HEIGHT, fullBleed: layout.maximized };

@@ -15,14 +15,15 @@
 
 import { originConversationId } from './artifactIdentity';
 
-/** @typedef {{ id: string, task: object|null }} RepairTarget */
+type ProjectRef = { projectId?: string | null; projectName?: string | null };
+type Conversation = ProjectRef & { id: string };
 
 // A turn only looks for queued handoffs under its own conversation's project
 // (`index_turn_artifacts` scans that project's artifacts root), so a chat that
 // has since moved to another project can't finish this repair — the artifact
 // isn't there to edit. Compare on whichever identity both sides carry; an
 // unknown project is not evidence of a mismatch.
-function sameProject(artifact, task) {
+function sameProject(artifact: ProjectRef, task: ProjectRef) {
   const artifactId = String(artifact?.projectId || '');
   const taskId = String(task?.projectId || '');
   if (artifactId && taskId) return artifactId === taskId;
@@ -38,14 +39,12 @@ function sameProject(artifact, task) {
  * Returns an empty id when there is none — the caller then falls back to a new
  * conversation. `task` is the conversation record the send path needs (the turn
  * is appended through it), fetched when the chat isn't in the local list.
- *
- * @param {object} params
- * @param {object} params.artifact card carrying `originConversationId`
- * @param {Array<object>} params.tasks locally known conversations
- * @param {(id: string) => Promise<{status: string, task?: object}>} params.fetchConversation
- * @returns {Promise<RepairTarget>}
  */
-export async function resolveRepairConversation({ artifact, tasks = [], fetchConversation }) {
+export async function resolveRepairConversation({ artifact, tasks = [], fetchConversation }: {
+  artifact: ProjectRef & { originConversationId?: string | null };
+  tasks?: Conversation[];
+  fetchConversation?: (id: string) => Promise<{ status: string; task?: Conversation | null }>;
+}) {
   const originId = originConversationId(artifact);
   if (!originId) return { id: '', task: null };
   const local = (tasks || []).find((task) => String(task?.id || '') === originId);

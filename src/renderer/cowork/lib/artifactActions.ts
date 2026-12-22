@@ -1,6 +1,17 @@
 import i18n from '../../lib/i18n';
 
-const tr = (key, vars) => i18n.t(`messages.artifactActions.${key}`, { ns: 'projects', ...vars });
+type Availability = {
+  orgMode?: boolean;
+  hasBridge?: boolean;
+  published?: boolean;
+  hasDraft?: boolean;
+  canDownload?: boolean;
+  canPreviewInline?: boolean;
+  canPreviewDraft?: boolean;
+  canPreviewPublished?: boolean;
+};
+
+const tr = (key: string, vars?: Record<string, unknown>) => i18n.t(`messages.artifactActions.${key}`, { ns: 'projects', ...vars });
 /*
  * Which artifact card actions exist, per deployment mode.
  *
@@ -32,7 +43,7 @@ const NEEDS_BRIDGE_OR_FILE_URL = new Set(['download']);
 export const NO_PREVIEW_DOWNLOADED_NOTE = 'No preview for this file type; downloaded instead.';
 export const noPreviewDownloadedNote = () => tr('noPreviewDownloaded');
 
-export function isArtifactActionAvailable(id, { orgMode, hasBridge, published, hasDraft, canDownload } = {}) {
+export function isArtifactActionAvailable(id: string, { orgMode, hasBridge, published, hasDraft, canDownload }: Availability = {}) {
   if (orgMode) {
     if (ORG_MODE_ALWAYS.has(id)) return true;
     if (ORG_MODE_NEEDS_URL.has(id)) return Boolean(published);
@@ -86,7 +97,7 @@ export function isArtifactActionAvailable(id, { orgMode, hasBridge, published, h
  */
 export function artifactOpenTarget({
   orgMode, published, canPreviewInline, canPreviewDraft, canPreviewPublished, hasBridge, hasDraft, canDownload,
-} = {}) {
+}: Availability = {}) {
   if (orgMode) {
     // A full-stack app previews from its published address (the viewer frames
     // it), so it gets Preview like a page, not the shared page in a tab.
@@ -118,6 +129,6 @@ export function artifactOpenTarget({
  * step is guarded by `published`, so before then no artifact ever had a URL for
  * it to act on.
  */
-export function needsClientUnpublishBeforeDelete({ orgMode, published } = {}) {
+export function needsClientUnpublishBeforeDelete({ orgMode, published }: Availability = {}) {
   return !orgMode && Boolean(published);
 }

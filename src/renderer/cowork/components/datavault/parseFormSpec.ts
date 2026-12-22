@@ -15,14 +15,14 @@
 //   spec  — parsed object on success, null on failure
 //   error — null on success, error message string on failure
 
-export function parseFormSpec(rawText) {
+export function parseFormSpec(rawText: unknown) {
   if (typeof rawText !== 'string' || !rawText.trim()) {
     return { spec: null, error: 'empty spec' };
   }
 
   // Step 1 — strict.
   try {
-    const parsed = JSON.parse(rawText);
+    const parsed: unknown = JSON.parse(rawText);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return { spec: parsed, error: null };
     }
@@ -31,7 +31,7 @@ export function parseFormSpec(rawText) {
     // Step 2 — tolerant pass.
     const cleaned = _looseClean(rawText);
     try {
-      const parsed = JSON.parse(cleaned);
+      const parsed: unknown = JSON.parse(cleaned);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         return { spec: parsed, error: null };
       }
@@ -40,7 +40,7 @@ export function parseFormSpec(rawText) {
     }
     return {
       spec: null,
-      error: (strictErr && strictErr.message) || String(strictErr),
+      error: (strictErr instanceof Error && strictErr.message) || String(strictErr),
     };
   }
 }
@@ -57,7 +57,7 @@ export function parseFormSpec(rawText) {
 //
 // Returns { spec, error, found }: found=false when no full-form fence
 // is present (the common case — most turns carry no form at all).
-export function extractFormSpec(markdown) {
+export function extractFormSpec(markdown: unknown) {
   if (typeof markdown !== 'string' || !markdown) {
     return { spec: null, error: null, found: false };
   }
@@ -79,7 +79,7 @@ export function extractFormSpec(markdown) {
 // trailing commas, etc.
 // cowork-server copies every fixup here but comment stripping
 // (stream_formatter.py _loose_json); change both together.
-function _looseClean(s) {
+function _looseClean(s: string) {
   let out = String(s);
 
   // Strip a stray fenced-code preamble if the LLM included it inside
@@ -114,7 +114,7 @@ function _looseClean(s) {
 // Tiny string-aware comment stripper. Tracks string boundaries so
 // we don't accidentally strip URLs / regexes / arbitrary `//` runs
 // inside a JSON string value.
-function _stripCommentsOutsideStrings(s) {
+function _stripCommentsOutsideStrings(s: string) {
   let out = '';
   let i = 0;
   let inString = false;
