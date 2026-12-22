@@ -93,7 +93,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/artifact/ArtifactViewer.jsx": {
+  "src/renderer/cowork/components/artifact/ArtifactPane.jsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
     },
