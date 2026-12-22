@@ -788,7 +788,7 @@
       "next_agent_ended": "{agent} wurde ohne Übergabe beendet",
       "next_agent_sent_back": "{agent} überarbeitet",
       "sign_off": "{agent} bittet um deine Freigabe",
-      "skill_stop": "{agent} braucht deine Freigabe, um diesen Schritt fortzusetzen",
+      "skill_stop": "{agent} benötigt Ihre Freigabe, um diesen Schritt fortzusetzen",
       "reaches_people": "{agent} möchte: {target}",
       "draft_pr": "{agent} möchte {target} pushen und auf {repo} einen PR-Entwurf öffnen",
       "linear_ticket": "{agent} möchte das Linear-Ticket für dieses Arbeitselement erstellen",

@@ -243,16 +243,18 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
   // this very stop as the agent's reason for waiting.
   const settledWait = agent.state === 'needs_you' && !!step && approvedStops.has(step) && entry.asks.some(open =>
     ownAsk(open, agent) && open.kind === 'skill_stop' && open.skill_step_id === step && open.state === 'open');
+  // A reported custom stop enters with its ask in the same transaction.
+  // Once that ask leaves, only a later report identifies new active work.
+  const lastWasStop = agent.stage_steps?.some(def => def.id === step && def.label !== null && def.kind === 'stop');
   if (agent.group === 'working' || settledWait) {
     const custom = agent.stage_steps?.some(definition => definition.label !== null);
     if (!custom) return { mode: 'working', agent, step };
-    // A reported custom stop enters with its ask in the same transaction.
-    // After that ask leaves the stage, only a later report names active work.
-    const lastWasStop = agent.stage_steps?.some(def => def.id === step && def.label !== null && def.kind === 'stop');
     const expandedSteps = chips({ current: step, currentMark: lastWasStop ? 'todo' : 'current', signedAt, doneAt });
     return { mode: 'working', agent, step: lastWasStop ? null : step, expandedSteps };
   }
   const mode = agent.group === 'needs_you' ? 'needs_you' : agent.group === 'stopped' ? 'stopped' : 'resting';
   const endedAt = agent.state === 'done' ? agent.state_since : null;
-  return { mode, agent, step, steps: chips({ current: step, currentMark: CURRENT_MARKS[mode], signedAt, doneAt, endedAt }) };
+  const hideStop = lastWasStop && (agent.group === 'idle' || (step !== null && approvedStops.has(step)));
+  return { mode, agent, step: hideStop ? null : step,
+    steps: chips({ current: step, currentMark: hideStop ? 'todo' : CURRENT_MARKS[mode], signedAt, doneAt, endedAt }) };
 }
