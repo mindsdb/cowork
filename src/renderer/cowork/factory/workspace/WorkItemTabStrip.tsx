@@ -6,7 +6,7 @@ import { Icon } from '../../components/ui/Icon';
 import { StateDot, standingDot } from '../parts/StateDot';
 import { WORK_KIND_ICONS } from '../parts/kindIcons';
 import { FACTORY_ROW_GLYPHS, START_WORK_GLYPH } from './FactorySideBar';
-import type { FactoryWorkspaceProps } from './types';
+import type { FactoryRow, FactoryWorkspaceProps } from './types';
 import { currentView, type WorkspaceRoute, type WorkspaceTab } from './workspaceModel';
 
 interface Props extends Pick<FactoryWorkspaceProps, 'tabs' | 'getTabEntry' | 'describeRoute'> {
@@ -19,6 +19,10 @@ const PADDING = 16;
 const HOME = 40;
 const GAP = 2;
 const MIN_TAB = 120;
+
+function isRow(kind: string): kind is FactoryRow {
+  return kind in FACTORY_ROW_GLYPHS;
+}
 
 export function WorkItemTabStrip({ tabs, getTabEntry, describeRoute, title, close }: Props) {
   const { t } = useTranslation('factory');
@@ -54,8 +58,7 @@ export function WorkItemTabStrip({ tabs, getTabEntry, describeRoute, title, clos
   }, [more]);
   const homeRoute = currentView(home);
   const description = describeRoute?.(homeRoute);
-  const row = description?.row ?? (homeRoute.kind === 'agents' || homeRoute.kind === 'library' ||
-    homeRoute.kind === 'coordinator' ? homeRoute.kind : 'inbox');
+  const row = description?.row ?? (isRow(homeRoute.kind) ? homeRoute.kind : 'inbox');
   const homeGlyph = description?.icon ?? (homeRoute.kind === 'start' ? START_WORK_GLYPH : FACTORY_ROW_GLYPHS[row]);
   function itemInfo(tab: WorkspaceTab) {
     const id = tab.key.slice('workItem:'.length);

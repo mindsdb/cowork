@@ -37,7 +37,7 @@ describe('Factory Keys', () => {
     }
     /* ⌘N opens the Start box, so its row names the action, not the Plan agent. */
     const anywhere = within(sheet.getByRole('region', { name: 'Anywhere in Factory' }));
-    expect(anywhere.getByText('Start work').nextElementSibling).toHaveTextContent('⌘N');
+    expect(anywhere.getByText('New work item').nextElementSibling).toHaveTextContent('⌘N');
     expect(anywhere.queryByText('Plan')).toBeNull();
     const reader = within(sheet.getByRole('region', { name: 'On a Library page' }));
     expect(reader.getByText('Show or hide Details').nextElementSibling).toHaveTextContent(']');

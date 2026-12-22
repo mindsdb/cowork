@@ -84,7 +84,7 @@ describe('Factory names', () => {
     const factory = catalog(locale, 'factory');
     const inbox = catalog(locale, 'factoryInbox');
     // The first agent's name, apart from the action that starts a work item.
-    expect(value(inbox, 'agents.start_work')).not.toBe(value(factory, 'workspace.startWork'));
+    expect(value(inbox, 'agents.start_work')).not.toBe(value(factory, 'capture.startWork'));
     expect(value(inbox, 'agents.start_work')).not.toBe(value(factory, 'startBox.title'));
     // Build's step, apart from the first agent, and no plan step spelled with the agent's word.
     expect(value(inbox, 'steps.plan')).not.toBe(value(inbox, 'agents.start_work'));
@@ -101,9 +101,10 @@ describe('Factory names', () => {
   it.each(SUPPORTED_LOCALES)('%s: one thing reads one name wherever it shows', locale => {
     const factory = catalog(locale, 'factory');
     const inbox = catalog(locale, 'factoryInbox');
-    // The Start work action: the side bar, the keys sheet and the tray.
-    expect(value(inbox, 'keys.startWork')).toBe(value(factory, 'workspace.startWork'));
-    expect(value(catalog(locale, 'factoryLibrary'), 'trayDelivery.start')).toBe(value(factory, 'workspace.startWork'));
+    // The page for a new work item, on its tab and on the keys sheet.
+    expect(value(inbox, 'keys.newWorkItem')).toBe(value(factory, 'startBox.title'));
+    // The Start work action: the capture dialog and the tray.
+    expect(value(catalog(locale, 'factoryLibrary'), 'trayDelivery.start')).toBe(value(factory, 'capture.startWork'));
     // An ended agent, on its page and in its row.
     expect(value(factory, 'agent.ended')).toBe(value(catalog(locale, 'factoryAgents'), 'state.ended'));
     // Review's and Debug's plan step.

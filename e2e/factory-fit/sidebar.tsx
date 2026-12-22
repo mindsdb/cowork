@@ -25,7 +25,7 @@ const settingsSources = { skillScopeKey: 'fixture', workspace: 'factory' } as un
 export function SideBar() {
   return <FactoryProjectSettingsProvider {...settingsSources}>
     <aside data-testid="sidebar" className="app-sidebar" style={{ width: 240, height: 520, display: 'flex', flexDirection: 'column' }}>
-      <FactorySideBar view="inbox" views={{ inbox: true, agents: true, library: true }} counts={{ openAsks: 1, agents: 2 }}
+      <FactorySideBar view="inbox" views={{ inbox: true, agents: true, library: true, projects: true, connectors: true }} counts={{ openAsks: 1, agents: 2 }}
         onOpen={() => {}} onStartWork={() => {}} onOpenCoordinator={() => {}} />
       <div className="px-2.5 pb-2" style={{ marginTop: 'auto' }}>
         <FactoryProjectSwitcher projects={PROJECTS} projectId="p-general" needs={NEEDS} onPick={() => {}} />

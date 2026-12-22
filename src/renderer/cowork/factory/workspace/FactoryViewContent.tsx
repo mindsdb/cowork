@@ -149,8 +149,8 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
        item's mode from the Inbox's entries, so a switch on the work item's
        page shows here too. */
     case 'start':
-      return <FactoryStartColumn title={t('workspace.startWork')}><InboxEntriesProvider value={inbox.latest}>
-        <FactoryStartBox key={route.projectId} {...startProps} standalone />
+      return <FactoryStartColumn title={t('startBox.title')}><InboxEntriesProvider value={inbox.latest}>
+        <FactoryStartBox key={route.projectId} {...startProps} />
       </InboxEntriesProvider></FactoryStartColumn>;
     default:
       return null;

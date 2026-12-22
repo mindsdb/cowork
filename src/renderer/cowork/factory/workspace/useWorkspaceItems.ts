@@ -38,13 +38,12 @@ export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: Fac
   const openedAgent = shownView.kind === 'agent' ? shownView.id : undefined;
   const coordinatorVisible = shownView.kind === 'coordinator' || Boolean(openedAgent &&
     (items.receipts.get(openedAgent)?.flowAgent ?? inbox.load.snapshot?.sessions.find(row => row.session_id === openedAgent)?.flow_agent) === 'coordinator');
-  const showCoordinator = shownView.kind === 'welcome' || coordinatorVisible;
-  const live = useRef({ openAgent, remember, showCoordinator });
+  const live = useRef({ openAgent, remember, coordinatorVisible });
   function openAgent(id: string, terminalOnly: boolean, workItemId?: string | null) {
     bringToFront();
     open({ kind: 'agent', id, ...(workItemId && { workItemId }), ...(terminalOnly && { section: 'terminal' as const }) });
   }
-  useLayoutEffect(() => { live.current = { openAgent, remember, showCoordinator }; });
+  useLayoutEffect(() => { live.current = { openAgent, remember, coordinatorVisible }; });
   useEffect(() => {
     if (!enabled) return;
     const unselect = onFactoryAgentPageSelection((target, terminalOnly = false) => {
@@ -57,24 +56,24 @@ export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: Fac
       if (agent.workItemId) return;
       live.current.remember(agent);
       /* The coordinator can start in the background on entry or for a Library
-         send. Its broadcast must keep the user's destination. A fresh Welcome
-         or the coordinator's own view can present its terminal. */
-      if (agent.flowAgent === 'coordinator' && !live.current.showCoordinator) return;
+         send. Its broadcast must keep the user's destination. Only the
+         coordinator's own view presents its terminal. */
+      if (agent.flowAgent === 'coordinator' && !live.current.coordinatorVisible) return;
       live.current.openAgent(agent.sessionId, opensOnTerminal(agent));
     });
     return () => { unselect(); unsubscribe(); };
   }, [enabled, scope]);
   /* A start navigates while its source view still shows. From the
-     Start box, Welcome or the Inbox list, it opens its work item's page, on
-     Overview, where the new session shows beside the document. On the work
-     item's own page, the page stays on the tab the user is on, and its
-     session window takes the new session. From an agent's own page, the new
-     agent's page opens in its place. */
+     Start box or the Inbox list, it opens its work item's page, on Overview,
+     where the new session shows beside the document. On the work item's own
+     page, the page stays on the tab the user is on, and its session window
+     takes the new session. From an agent's own page, the new agent's page
+     opens in its place. */
   function started(sourceKey: string, id: string, agent: FactoryAgentInfo) {
     if (!active || current.current !== visit || visit.key !== sourceKey || id !== agent.workItemId) return;
     remember(agent);
     const kind = visit.route.kind;
-    if (kind === 'start' || kind === 'welcome' || kind === 'inbox') {
+    if (kind === 'start' || kind === 'inbox') {
       if (!inbox.latest.some(entry => entry.item.id === id)) inbox.load.retry();
       open({ kind: 'workItem', id });
     } else if (kind === 'agent') {
@@ -110,6 +109,8 @@ export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: Fac
       }
       case 'library':
         return { row: 'library', icon: FACTORY_ROW_GLYPHS.library };
+      case 'projects': case 'connectors':
+        return { row: route.kind, icon: FACTORY_ROW_GLYPHS[route.kind] };
       case 'agents':
         return { row: 'agents' };
       case 'coordinator':

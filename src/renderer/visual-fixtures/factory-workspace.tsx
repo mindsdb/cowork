@@ -24,7 +24,6 @@ import { WorkspaceModeSwitch, type WorkspaceMode } from '../cowork/components/Wo
 import { InboxReconnectingLine, InboxSidebarSection, InboxSnapshotProvider, useFactoryInbox, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
 import { agent, ask, fourGroups, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
 import type { InboxSnapshot } from '../cowork/factory/inbox/inboxModel';
-import { FactoryStartBox } from '../cowork/factory/start/FactoryStartBox';
 import {
   FactoryProjectSettingsProvider, useOpenFactoryProjectSettings, useOpenFactorySkill,
 } from '../cowork/factory/projectSettings/FactoryProjectSettings';
@@ -51,14 +50,14 @@ import { activeView } from '../cowork/factory/workspace/workspaceModel';
 import { FactoryWorkspace } from '../cowork/factory/workspace/FactoryWorkspace';
 import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspace/types';
 
-/* Factory on Cowork's switch: the side bar, its rail, Welcome with the Start
+/* Factory on Cowork's switch: the side bar, its rail, New work item with its
    box, and the Inbox. ?board names a canvas board, whose tabs open as the
    steps that reach it; ?board=C-Details opens the sync job's page with its
    Details open, ?board=WI-Linear-a4 the page in Linear's layout,
    ?board=WI-Linear-a-Activity the same page on its Activity view,
    ?board=WI-Linear-a-History on its History view, and ?board=RT2-History
    Build's page on its History tab. Add ?picked to a Linear board to show
-   the sync job's kind as Start work's pick, and ?change to show the
+   the sync job's kind as Plan's pick, and ?change to show the
    coordinator's change that made it high priority, with its Undo.
    Open with `npm run dev:renderer` at /factory-workspace-fixture.html;
    ?case=cowork shows Cowork with Factory on the switch, ?collapsed the rail,
@@ -132,7 +131,7 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    width in px, such as 300 for the narrowest.
    ?signedout draws Factory while desktop main names no Factory account, in
    the Normal style: the side bar's signed-out line with Sign in in place of
-   the Inbox, no Reconnecting in the footer, and Welcome's Start box with
+   the Inbox, no Reconnecting in the footer, and New work item's box with
    Start off and its Sign in line. Add ?startbox for the box at the board's
    width with the signed-in picks, and ?theme=dark for the dark pass. Add
    ?servicedown for Cowork's service not answering: the Inbox's read fails
@@ -162,7 +161,7 @@ const restoreCard = params.has('restore');
 const folderNotice = params.has('folder');
 const quitAsk = params.has('quit');
 // ?restore opens on the Inbox's list, where the card shows.
-const startView: FactoryView = viewParam === 'inbox' || viewParam === 'agents' ? viewParam : restoreCard || folderNotice ? 'inbox' : 'welcome';
+const startView: FactoryView = viewParam === 'inbox' || viewParam === 'agents' ? viewParam : restoreCard || folderNotice ? 'inbox' : 'start';
 const layersParam = params.get('layers');
 const layersCase = layersParam === 'start' || layersParam === 'project' || layersParam === 'reader' ? layersParam : null;
 
@@ -215,13 +214,12 @@ const codeProject: CodeProject = {
 
 // ?draft fills the Start box as the canvas's first-open board draws it.
 if (params.has('draft') || layersCase === 'start') {
-  sessionStorage.setItem('factory.startBox.fixture', JSON.stringify({
+  sessionStorage.setItem('factory.startTab.fixture', JSON.stringify({
     projectId: project.id, text: 'Fix the flaky login test', kind: 'feature',
     pick: { model: null, effort: null, ultracode: false }, request: null, receipt: null,
   }));
 } else if (startBoxWidth) {
-  /* The Welcome box and the Start work tab hold the same draft. A suggested
-     case starts the to-do coord-auth suggested picks for; case b after the
+  /* The draft New work item's box opens on. A suggested case starts the to-do coord-auth suggested picks for; case b after the
      user picked Opus 5.5 there. Otherwise &kind= picks the box's kind, and a
      kind whose row runs Codex · MindsHub opens on it. &mode= picks the Mode
      pill's mode in either. */
@@ -243,14 +241,13 @@ if (params.has('draft') || layersCase === 'start') {
     pick: codex ? { harness: 'codex_engine', launch_mode: null, model: 'gpt-sol-6-1', effort: 'medium', ultracode: false } : opus,
     request: null, receipt: null, ...mode,
   });
-  sessionStorage.setItem('factory.startBox.fixture', draft);
   sessionStorage.setItem('factory.startTab.fixture', draft);
   /* The column holds the box between its two 24px gutters. */
   document.head.append(Object.assign(document.createElement('style'), {
     textContent: `.factory-start-column { max-width: ${startBoxWidth + 48}px; }`,
   }));
 } else {
-  sessionStorage.removeItem('factory.startBox.fixture');
+  sessionStorage.removeItem('factory.startTab.fixture');
 }
 
 /* ?picked with a Linear board leaves the sync job's kind as Plan's
@@ -673,7 +670,7 @@ if (layersCase === 'reader') markShot('[role="dialog"]', 'reader');
 function Fixture() {
   const [workspace, setWorkspace] = useState<WorkspaceMode>(params.get('case') === 'cowork' || before ? 'cowork' : 'factory');
   const tabs = useWorkspaceTabs('fixture');
-  // Start work gives the Start view's box the caret, as the app does.
+  // New gives the page's box the caret, as the app does.
   const [startFocus, setStartFocus] = useState<object | null>(null);
   const { open, replaceLayout } = tabs;
   const restore = useWorkspaceRestore({ scopeKey: 'fixture', enabled: board === 'R14-Relaunch',
@@ -682,11 +679,11 @@ function Fixture() {
     if (board && board !== 'R14-Relaunch') replaceLayout(boardLayout(board));
     // The Codex asks show on the sync job's page alone, as C-Details opens it.
     else if (codexCase) replaceLayout(boardLayout('C-Details'));
-    else if (startView !== 'welcome') open({ kind: startView });
+    else if (startView !== 'start') open({ kind: startView });
   }, [open, replaceLayout]);
   const route = tabs.route;
   const view = route.kind === 'workItem' ? 'inbox'
-    : route.kind === 'inbox' || route.kind === 'library' || route.kind === 'agents' ? route.kind : 'welcome';
+    : route.kind === 'inbox' || route.kind === 'library' || route.kind === 'agents' ? route.kind : 'start';
   const inbox = useFactoryInbox({ enabled: !before, storeKey: 'fixture',
     onOpen: next => open(next.kind === 'item' ? { kind: 'workItem', id: next.id } : { kind: 'inbox' }) });
   const { t } = useTranslation('factory');
@@ -700,7 +697,7 @@ function Fixture() {
     : railDots ? { openAsks: 2, agents: 4, agentsWaiting: 0, coordinatorWaiting: true } : { openAsks };
   const sideBar: FactorySideBarProps = {
     view,
-    views: { inbox: true, agents: true, library: true },
+    views: { inbox: true, agents: true, library: true, projects: true, connectors: true },
     counts,
     onOpen: (next) => (next === 'inbox' ? inbox.showList() : open({ kind: next })),
     rowActive: { inbox: view === 'inbox' && inbox.view.kind === 'list' },
@@ -716,8 +713,6 @@ function Fixture() {
     initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey),
     /* The kind menu ends in Edit in Skills, as in the app. */
     ...(startBoxWidth && { models: START_BOX_MODELS, modelMeta: START_BOX_CATALOG, onOpenSkills: () => {} }) });
-  /* The Start box reads the to-do's suggestion and the coordinator's watch level from the Inbox snapshot. */
-  const startBox = <InboxSnapshotProvider value={inbox.load.snapshot}><FactoryStartBox {...startProps('welcome')} /></InboxSnapshotProvider>;
   const modeSwitch = collapsed ? (
     <WorkspaceModeSwitch iconOnly withFactory factoryDot={hasCount(counts.openAsks)} value="factory" onChange={setWorkspace} />
   ) : null;
@@ -752,7 +747,7 @@ function Fixture() {
               storeKey="fixture" serverOnline={!serviceDown && !inbox.load.stale} requests={requests} loadProjects={async () => [project]}
               startProps={startProps(context.viewKey, shown.kind === 'start' ? startFocus : null)} models={undefined} modelMeta={undefined} projectName={id => (id === 'p-auth' ? 'auth' : project.name)}
               onOpenMemories={() => {}} onOpenArtifact={() => {}} onOutcome={items.report} />}
-            modeSwitch={modeSwitch} startBox={startBox} onStartWork={sideBar.onStartWork} keysActive />
+            modeSwitch={modeSwitch} onStartWork={sideBar.onStartWork} keysActive />
         )}
       </main>
       {lifecycleBoard && <>

@@ -118,7 +118,7 @@ it("hands the answer's started rows to the window's stores and keeps them out of
 
 it('propagates the sidecar refusal and never converts an incomplete receipt to a launch', async () => {
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ detail: 'window_proof_required' }, { status: 403 }));
-  await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Reopen Start work in the Cowork window and try again.');
+  await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Open New work item again in the Cowork window and try again.');
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ id: receipt.id }));
   await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Couldn’t start this work item. Try again.');
   /* A receipt without the create's last seq can't set the new work item's read point. */
