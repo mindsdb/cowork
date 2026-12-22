@@ -18,10 +18,14 @@ const mocks = vi.hoisted(() => ({
   fetchAuthenticatedResponse: vi.fn(),
   projectFileDownloadUrl: vi.fn((project, path) => `/api/v1/projects/${project}/files-raw/${path}`),
   host: { isWeb: true, openPath: vi.fn(), showItemInFolder: vi.fn(), forgetPreviewListener: vi.fn() },
+  previewListenerPossible: vi.fn(() => false),
   previewListenerUsable: vi.fn(async () => false),
 }));
 
-vi.mock('../../../lib/previewListener', () => ({ previewListenerUsable: mocks.previewListenerUsable }));
+vi.mock('../../../lib/previewListener', () => ({
+  previewListenerPossible: mocks.previewListenerPossible,
+  previewListenerUsable: mocks.previewListenerUsable,
+}));
 
 vi.mock('../../lib/authenticatedResource', () => ({
   downloadAuthenticatedResource: mocks.downloadAuthenticatedResource,

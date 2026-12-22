@@ -370,8 +370,9 @@ async function loadHtmlPreviewSource({
  * @param {{ artifact: object, revisionId: string, signal?: AbortSignal }} options
  */
 export async function loadHtmlRevision({ artifact, revisionId, signal }) {
-  // The frame is a srcdoc: only what wasn't inlined loads from the server,
-  // against the draft's folder or the revision's files.
+  // The frame is a srcdoc: only what wasn't inlined loads from the server, from
+  // the revision's folder on the listener where it is used, else against the
+  // draft's folder or the revision's files on the API.
   const listenerAnswer = listenerBaseFor(artifact?.draftUrl || '', { revisionId });
   // A frame based on the listener needs no name: its link carries the access.
   const frameName = listenerAnswer.then(({ usable }) => (

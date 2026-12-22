@@ -494,12 +494,15 @@ describe('ArtifactComparison on the preview listener', () => {
     expect(document.querySelector('.artifact-compare-grid pre')).toBeNull();
     expect(screen.getAllByText('Loading page…')).toHaveLength(2);
     expect(screen.queryByText(/changed line/)).toBeNull();
+    expect(document.querySelector('.artifact-compare-change-count')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Step through changes' })).toBeNull();
     expect(document.querySelectorAll('iframe')).toHaveLength(0);
     expect(inlineHtmlFromApi).not.toHaveBeenCalled();
     expect(host.registerArtifactFrame).not.toHaveBeenCalled();
 
     act(() => store.set({ [DRAFT_URL]: { ready: true, usable: true, baseUrl: L } }));
     expect(await screen.findByTitle(BEFORE)).toBeInTheDocument();
+    expect(document.querySelector('.artifact-compare-change-count')).not.toBeNull();
   });
 
   it('bases both sides on the listener folder, with no frame name', async () => {

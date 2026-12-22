@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   draftFileName,
@@ -17,9 +17,12 @@ import {
   parseCsv,
   summarizeCsvPreview,
   DRAFT_FRAGMENT_GUARD_SCRIPT,
-  limitArtifactFrames, ARTIFACT_FRAME_POLICY
+  limitArtifactFrames, artifactFramePolicy
 } from './artifactPreviewUtils';
 import { TEXT_PREVIEW_EXTS as SHARED_TEXT_PREVIEW_EXTS } from '../../lib/artifactKinds';
+import { previewListenerPossible } from '../../../lib/previewListener';
+
+vi.mock('../../../lib/previewListener', () => ({ previewListenerPossible: vi.fn(() => false) }));
 
 describe('artifact preview URLs', () => {
   it('recognizes network and embedded absolute URLs', () => {
@@ -567,23 +570,30 @@ describe('CSV_PREVIEW_ROW_LIMIT', () => {
 describe('limitArtifactFrames', () => {
   const policy = (html) => new DOMParser().parseFromString(html, 'text/html')
     .querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content');
+  const sources = (html) => policy(html).split(';').map((part) => part.trim().split(/\s+/));
+
+  afterEach(() => previewListenerPossible.mockReturnValue(false));
 
   it('frames only what the shell allowed before live apps, in the head and on one line', () => {
     const html = limitArtifactFrames('<!doctype html><html><head><title>x</title></head><body><script>a()</script></body></html>');
-    expect(policy(html)).toBe(ARTIFACT_FRAME_POLICY);
-    expect(ARTIFACT_FRAME_POLICY).not.toMatch(/view\.localhost/);
+    expect(policy(html)).toBe(artifactFramePolicy());
+    for (const [, ...allowed] of sources(html)) {
+      expect(allowed).not.toContain('http://*.localhost:*');
+      expect(allowed.filter((source) => source.includes('*.localhost'))).toEqual([]);
+    }
     expect(html.split('\n')).toHaveLength(1);
     expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('<title>'));
   });
 
-  it('frames preview listener hosts, where a srcdoc base can point', () => {
-    const [frames, children] = policy(limitArtifactFrames('<p>x</p>')).split(';').map((part) => part.trim().split(/\s+/));
+  it('frames preview listener hosts where a srcdoc base can point there', () => {
+    previewListenerPossible.mockReturnValue(true);
+    const [frames, children] = sources(limitArtifactFrames('<p>x</p>'));
     expect(frames).toContain('http://*.localhost:*');
     expect(children).toContain('http://*.localhost:*');
   });
 
   it('heads a document that has no head of its own', () => {
-    expect(policy(limitArtifactFrames('<p>no head</p>'))).toBe(ARTIFACT_FRAME_POLICY);
+    expect(policy(limitArtifactFrames('<p>no head</p>'))).toBe(artifactFramePolicy());
   });
 
   it('passes an empty document through', () => {

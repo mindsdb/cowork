@@ -69,7 +69,8 @@ export function useListenerBase(draftUrl, { revisionId = '', enabled = true } = 
     });
     return () => {
       dropped = true;
-      // Links expire, so an input that comes back is asked for again.
+      // A link can stop working after a server restart, so an input that
+      // comes back is asked for again.
       setAnswer(null);
     };
   }, [draftUrl, revisionId, on]);
