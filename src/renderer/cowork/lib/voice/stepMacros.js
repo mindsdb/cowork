@@ -146,7 +146,8 @@ const press = (label, role) => ({ kind: 'element.press', target: { label, ...(ro
 const lastWord = (screen) => (String((screen?.elements || []).find((e) => e.focused)?.value ?? '').match(/(\S+)\s*$/) || [])[1] || '';
 const capitalized = (w) => (w ? w[0].toLocaleUpperCase() + w.slice(1) : '');
 const typeText = (text) => ({ kind: 'key.type', args: { text } });
-const SCROLL_AMOUNT = { bit: 3, third: 5, page: 12, more: 6, less: 2 };
+// In pages, as the catalog's pointer.scroll takes it (main makes a page 12 wheel lines); 12 here was 12 pages.
+const SCROLL_AMOUNT = { bit: 0.25, third: 0.4, page: 1, more: 0.5, less: 0.15 };
 const selectAll = (os) => ({ kind: 'key.press', args: { combo: `${M(os)}+a` } });
 
 // The app's search, per app (E19): a chat app's search box, a browser's address bar, else find in the window.
@@ -227,7 +228,8 @@ export const STEP_MACROS = {
     cat: 'E9', place: true,
     steps: (p, c) => {
       if (p.amount === 'top' || p.amount === 'bottom') return key(c.os === 'win' ? `ctrl+${p.amount === 'top' ? 'home' : 'end'}` : `cmd+${p.amount === 'top' ? 'up' : 'down'}`).map((a) => (p.area ? { ...a, target: { label: p.area } } : a));
-      return [{ kind: 'pointer.scroll', args: { direction: p.dir || 'down', amount: SCROLL_AMOUNT[p.amount] || SCROLL_AMOUNT.page, ...(p.area ? { to: { label: p.area } } : {}) } }];
+      const at = areaPoint(c.screen, p.area);
+      return [{ kind: 'pointer.scroll', ...(at ? { target: { point: at } } : {}), args: { direction: p.dir || 'down', amount: SCROLL_AMOUNT[p.amount] || SCROLL_AMOUNT.page, ...(p.area ? { to: { label: p.area } } : {}) } }];
     },
     check: (p) => ({ scrolled: p.dir || 'down', area: p.area || null }),
   },
@@ -577,7 +579,7 @@ export function screenFromGiven(read) {
     app: stage.app || '', window: stage.window || '', table_id: stage.table_id || null,
     // A checkbox, switch or radio button reads its state as "0" or "1"; it is said as on or off.
     elements: (stage.elements || []).map((e) => ({ n: e.n, role: e.role || '', name: e.label || '', ...(e.value !== undefined ? { value: e.value } : {}),
-      ...(e.focused ? { focused: true } : {}), ...(typeof e.y === 'number' ? { y: e.y } : {}), ...(/check|switch|radio/i.test(e.role || '') && (e.value === '0' || e.value === '1') ? { checked: e.value === '1' } : {}) })),
+      ...(e.focused ? { focused: true } : {}), ...(typeof e.y === 'number' ? { y: e.y } : {}), ...(typeof e.x === 'number' ? { x: e.x } : {}), ...(/check|switch|radio/i.test(e.role || '') && (e.value === '0' || e.value === '1') ? { checked: e.value === '1' } : {}) })),
     windows: read?.given?.windows || [],
     ...(read?.given?.pointer ? { pointer: read.given.pointer } : {}),
   };
@@ -1152,6 +1154,28 @@ function foundOnScreen(elements, said) {
 }
 const andList = (xs) => (xs.length <= 1 ? String(xs[0] || 'nothing') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 /** The option a control shows after a pick by position: its value, read back. */
+/**
+ * Where to scroll an area said by name, from the positions on screen: a sidebar is the leftmost column of rows,
+ * a chat's messages its newest text. null when the screen gives no positions or no such area (main then scrolls
+ * the middle of the window).
+ */
+function areaPoint(screen, area) {
+  const els = (screen?.elements || []).filter((e) => typeof e.x === 'number' && typeof e.y === 'number' && e.name);
+  if (!area || !els.length) return null;
+  if (/side|bar lateral/i.test(area)) {
+    const rows = els.filter((e) => /button|row|cell|link/i.test(e.role || '') && !/window_button/.test(e.role || ''));
+    const minX = Math.min(...rows.map((e) => e.x));
+    const col = rows.filter((e) => Math.abs(e.x - minX) < 40);
+    return col.length >= 3 ? { x: Math.round(minX), y: Math.round(col[Math.floor(col.length / 2)].y) } : null;
+  }
+  if (/message|chat|channel|conversa|canal|mensaje/i.test(area)) {
+    const text = els.filter((e) => /statictext|^text$/i.test(e.role || ''));
+    const last = text[text.length - 1];
+    return last ? { x: Math.round(last.x), y: Math.round(last.y) } : null;
+  }
+  return null;
+}
+
 /** "Tab 3": its title from the tab strip on screen (main switches tabs by title), else the number as asked. */
 function tabTitleAt(screen, index) {
   const tabs = (screen?.elements || []).filter((e) => e.role === 'tab' && e.name);

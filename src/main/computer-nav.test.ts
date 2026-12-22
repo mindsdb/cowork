@@ -1141,7 +1141,7 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await nav.fastStep('press enter')).toEqual({ handled: true, ok: true, kind: 'key.press', line: 'Done.' });
     expect(v2.act).toHaveBeenLastCalledWith({ commands: [{ op: 'press', keys: ['return'] }] });
     expect(await nav.fastStep('scroll down')).toMatchObject({ handled: true, ok: true, line: 'Scrolled down.' });
-    expect(v2.act.mock.calls.at(-1)?.[0]).toMatchObject({ commands: [{ op: 'scroll', dy: -12, x: expect.any(Number), y: expect.any(Number) }] });
+    expect(v2.act.mock.calls.at(-1)?.[0]).toMatchObject({ commands: [{ op: 'scroll', dy: 480, x: expect.any(Number), y: expect.any(Number) }] });
     expect(await nav.fastStep('minimize this')).toMatchObject({ handled: true, ok: true, line: 'Minimized it.' });
     // Teach: nothing shown yet, nothing to repeat.
     expect(await nav.fastStep('same for the next two')).toEqual({ handled: true, error: "I didn't see what to repeat. Show me once first." });

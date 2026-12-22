@@ -287,6 +287,14 @@ describe('what a step records and reads back', () => {
     expect(await sent({ macro: 'set_value', params: { label: 'Volume', value: 50 } })).toEqual([expect.objectContaining({ kind: 'element.set', label: 'Volume', args: { text: '50', background: true } })]);
     expect(await sent({ macro: 'tab', params: { op: 'index', index: 3 } })).toEqual([{ kind: 'tab.switch', label: undefined, app: 'Chrome', args: { title: 'Pricing' } }]);
   });
+  it('a scroll is a page (the catalog counts pages), at the area said: a sidebar\'s column, a chat\'s newest text', async () => {
+    const els = [{ n: 1, role: 'button', name: '#general', x: 80, y: 200 }, { n: 2, role: 'button', name: '#random', x: 80, y: 230 }, { n: 3, role: 'button', name: 'Dana', x: 80, y: 260 },
+      { n: 4, role: 'statictext', name: 'older', x: 600, y: 300 }, { n: 5, role: 'statictext', name: 'lunch at 1?', x: 600, y: 520 }];
+    const sent = async (params) => { const d = at({ app: 'Slack', elements: els }); await runStep({ macro: 'scroll', params }, { ...d, memory: createStepMemory(), os: 'mac' }); return d.act.mock.calls[0][0][0]; };
+    expect(await sent({ dir: 'down', amount: 'page' })).toMatchObject({ kind: 'pointer.scroll', args: { direction: 'down', amount: 1 } });
+    expect((await sent({ dir: 'up', amount: 'page', area: 'messages' })).target).toEqual({ point: { x: 600, y: 520 } });
+    expect((await sent({ dir: 'down', amount: 'page', area: 'sidebar' })).target).toEqual({ point: { x: 80, y: 230 } });
+  });
   it('a deletion that changed no field on screen is not claimed', async () => {
     const d = at({ app: 'Notepad Lab', window: 'Untitled Note', elements: [{ n: 1, role: 'textarea', name: 'body', value: 'Ship the release on Friday' }] });
     expect(await runStep({ macro: 'edit_text', params: { op: 'delete_word', count: 2 } }, { ...d, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: 'No text changed, so nothing was deleted.' });

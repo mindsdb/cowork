@@ -259,7 +259,9 @@ export type ComputerCommand =
   | { op: 'open'; target: string }
   | { op: 'el_press'; n: number }
   | { op: 'el_focus'; n: number }
-  | { op: 'el_type'; n: number; text: string };
+  | { op: 'el_type'; n: number; text: string }
+  // A field's value set by Accessibility alone (contract v1.11, the background lane): no focus, pointer or keys.
+  | { op: 'el_set'; n: number; text: string };
 
 const MODIFIER_ALIASES: Record<string, string> = {
   command: 'cmd', meta: 'cmd', super: 'cmd', '⌘': 'cmd',
@@ -346,6 +348,10 @@ export function parseCommand(raw: unknown): Parsed<ComputerCommand> {
     case 'el_type':
       if (!isInt(raw.n) || (raw.n as number) < 1) return refuse('el_type needs n');
       return text(MAX_TYPE_TEXT) ? ok({ op: 'el_type', n: raw.n as number, text: raw.text as string }) : refuse(`el_type needs text of at most ${MAX_TYPE_TEXT} characters`);
+    // The helper has run el_set since contract v1.11; main refused it here, so a value set by Accessibility never ran.
+    case 'el_set':
+      if (!isInt(raw.n) || (raw.n as number) < 1) return refuse('el_set needs n');
+      return text(MAX_TYPE_TEXT) ? ok({ op: 'el_set', n: raw.n as number, text: raw.text as string }) : refuse(`el_set needs text of at most ${MAX_TYPE_TEXT} characters`);
     default:
       return refuse(`unknown op ${String(raw.op)}`);
   }

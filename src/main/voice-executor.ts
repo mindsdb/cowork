@@ -80,6 +80,8 @@ const KEY_NAMES_WIN: Record<string, string[]> = { back: ['alt', 'left'], forward
 // A browser tab's own steps (the catalog's tab.*), by the browser's keys.
 /** Wheel lines in a page (about a screenful of a chat or a document), and the most one scroll sends. */
 export const PAGE_TICKS = 12;
+/** The helper's pixels per wheel line (EventPlanner.scrollPxPerLine in the helper). */
+export const SCROLL_PX_PER_LINE = 40;
 const MAX_SCROLL_TICKS = 600;
 const TAB_KEYS: Record<string, string> = { 'tab.new': 'new_tab', 'tab.close': 'close_tab', 'tab.back': 'back', 'tab.forward': 'forward', 'tab.reopen': 'reopen_tab' };
 /** The element a step means, by id or else by its label (and role) in the planned table. */
@@ -131,8 +133,11 @@ export function helperCommands(action: RuntimeAction, { n = num(action.target?.e
       const pages = num(a.amount);
       const amount = pages !== null && pages > 0 ? Math.min(MAX_SCROLL_TICKS, Math.round(pages * PAGE_TICKS)) : 3;
       const dir = String(a.direction ?? '');
-      const dy = num(a.dy) ?? (dir === 'down' ? -amount : dir === 'up' ? amount : 0);
-      const dx = num(a.dx) ?? (dir === 'right' ? -amount : dir === 'left' ? amount : 0);
+      // The helper's scroll is in pixels, positive down and right (it makes them wheel lines, 40 px each, itself):
+      // the amount in lines becomes pixels (live eval: lines sent as pixels, with the wheel's sign, scrolled one
+      // line the wrong way).
+      const dy = num(a.dy) ?? (dir === 'down' ? amount * SCROLL_PX_PER_LINE : dir === 'up' ? -amount * SCROLL_PX_PER_LINE : 0);
+      const dx = num(a.dx) ?? (dir === 'right' ? amount * SCROLL_PX_PER_LINE : dir === 'left' ? -amount * SCROLL_PX_PER_LINE : 0);
       return [{ op: 'scroll', x: x ?? 0, y: y ?? 0, dx: Math.round(dx), dy: Math.round(dy) }];
     }
     case 'key.type': return typeof a.text === 'string' && a.text ? [{ op: 'type', text: a.text }] : null;

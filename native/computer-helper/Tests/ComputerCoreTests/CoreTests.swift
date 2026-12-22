@@ -54,9 +54,17 @@ import Testing
 
     @Test func clickPlansDownUpPerCount() {
         let evs = EventPlanner.plan(.click(x: 10, y: 20, button: .right, count: 2))
-        #expect(evs.map(\.kind) == [.mouseMove, .mouseDown, .mouseUp, .mouseDown, .mouseUp])
-        #expect(evs[3].clickState == 2)
-        #expect(evs[1].button == .right)
+        // The pointer rests before the first press, and each press is held (a browser ignored them sent at once).
+        #expect(evs.map(\.kind) == [.mouseMove, .sleep, .mouseDown, .sleep, .mouseUp, .mouseDown, .sleep, .mouseUp])
+        #expect(evs[5].clickState == 2)
+        #expect(evs[2].button == .right)
+        #expect(evs[1].ms == EventPlanner.pointerSettleMs)
+    }
+
+    @Test func scrollRestsThePointerFirst() {
+        let evs = EventPlanner.plan(.scroll(x: 5, y: 6, dx: 0, dy: 400))
+        #expect(evs.map(\.kind) == [.mouseMove, .sleep, .scroll])
+        #expect(evs[2].dy == -10)
     }
 
     @Test func dragHasEightSteps() {

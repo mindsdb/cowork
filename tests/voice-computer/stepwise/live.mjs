@@ -257,7 +257,8 @@ const dist = (m) => require(join(REPO, 'dist/main/main', m));
 const { ComputerHelper } = dist('computer-helper.js');
 const { createComputerOps } = dist('computer-bridge.js');
 const { createComputerNav, registerComputerNav } = dist('computer-nav.js');
-const HELPER_BIN = join(REPO, 'native/computer-helper/.build/debug/CoworkComputerHelper');
+// The helper: --helper names a build of its own (the eval's copy, never the person's installed one).
+const HELPER_BIN = args.helper ? resolve(args.helper) : join(REPO, 'native/computer-helper/.build/debug/CoworkComputerHelper');
 let helper = null;
 let nav = null;
 let permitted = false;
@@ -454,6 +455,35 @@ function ownScreenOnly() {
   return strangers.length === 0;
 }
 
+/** --probe <bin>: pointer-event variants posted at the front fixture page's middle, each read back from the page. */
+async function probe(opened, c) {
+  const key = FIXTURES.find((f) => f.app === c.start.front_app && (f.tabs || f.title === c.start.front_window))?.key;
+  const ids = opened[key] || [];
+  const p = await page(ids[ids.length > 1 ? Math.max(0, FIXTURES.find((f) => f.key === key).tabs.map(pageTitle).indexOf(c.start.front_window)) : 0]);
+  const g = await p.evaluate('({ x: window.screenX, y: window.screenY, w: window.outerWidth, h: window.outerHeight, ih: window.innerHeight })');
+  const x = Math.round(g.x + g.w / 2); const y = Math.round(g.y + (g.h - g.ih) + g.ih / 2);
+  log(`  probe: window ${JSON.stringify(g)}, point ${x},${y}, helper item for comparison: see the dump`);
+  // A link's middle click, at its place as the page says it (and as the helper's read says it, in the log).
+  const link = await p.evaluate(`(() => { const a = [...document.querySelectorAll('a')].find((e) => /blog/i.test(e.textContent)); if (!a) return null; const r = a.getBoundingClientRect(); return { x: Math.round(window.screenX + r.x + r.width / 2), y: Math.round(window.screenY + (window.outerHeight - window.innerHeight) + r.y + r.height / 2) }; })()`);
+  if (link && args['probe-middle']) {
+    const tabs0 = await pageCount();
+    let res;
+    try { res = execFileSync(resolve(args.probe), [String(browser.pid), 'middle', String(link.x), String(link.y)], { encoding: 'utf8' }).trim(); } catch (e) { res = `failed ${e.status}`; }
+    ourInputUntil = Date.now();
+    await sleep(900);
+    log(`  probe middle at ${link.x},${link.y}: ${res}; tabs ${tabs0} -> ${await pageCount()}`);
+  }
+  for (const v of args['probe-middle'] ? [] : ['line-priv', 'line-priv-wait', 'line-hid-wait', 'pixel-priv-wait', 'line-priv-steps']) {
+    await p.evaluate('window.scrollTo(0, 0)'); await sleep(300);
+    let out;
+    try { out = execFileSync(resolve(args.probe), [String(browser.pid), v, String(x), String(y)], { encoding: 'utf8' }).trim(); } catch (e) { out = `failed ${e.status}`; }
+    ourInputUntil = Date.now();
+    await sleep(700);
+    log(`  probe ${v}: ${out}; page scrollY ${await p.evaluate('Math.round(window.scrollY)')}`);
+  }
+  p.close();
+}
+
 async function main() {
   const target = harnessSpace();
   if (!target) { console.error('no empty desktop to run on: make one, or pass --space'); process.exit(4); }
@@ -488,6 +518,7 @@ async function main() {
     try {
       const opened = await arrangeWindows(c);
       ourInputUntil = Date.now();
+      if (args.probe) { await probe(opened, c); throw new NotLiveTestable('probe run'); }
       if (!ownScreenOnly()) { aborted = 'a window that is not the harness browser is on the harness desktop'; throw new Error(aborted); }
       const queue = [...(c.start.prior || []).map((t) => ({ ...t, prior: true })), ...c.turns.map((text, i) => ({ role: 'user', text, i }))];
       for (const turn of queue) {

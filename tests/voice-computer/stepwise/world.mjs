@@ -697,7 +697,7 @@ function step(w, a) {
     if (pool[k2] !== want) { pool[k2] = want; w.pressedToggle = true; }
     return {};
   }
-  if (kind === 'pointer.scroll') { log(w, a, w.ownKey && !w.ownKey.widget ? w.ownKey : x); if (w.ownKey && !w.ownKey.widget && !(args.to?.label && /widget/.test(lower(args.to.label)))) return { error: 'our window is under the pointer' }; scrollArea(w, x, args.to?.label, args.direction, args.amount ?? 12); return {}; }
+  if (kind === 'pointer.scroll') { log(w, a, w.ownKey && !w.ownKey.widget ? w.ownKey : x); if (w.ownKey && !w.ownKey.widget && !(args.to?.label && /widget/.test(lower(args.to.label)))) return { error: 'our window is under the pointer' }; scrollArea(w, x, args.to?.label, args.direction, Math.round((args.amount ?? 1) * 12)); /* pages, as wheel lines */ return {}; }
   if (kind === 'pointer.drag') {
     log(w, a);
     const what = t.label; const to = args.to?.label;
