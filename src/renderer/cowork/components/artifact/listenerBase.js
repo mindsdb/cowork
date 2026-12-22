@@ -13,7 +13,9 @@ import { absoluteDraftUrl } from './workspace/inlineArtifactFrame';
 
 // A link is asked for only with the identity of a draft on our own API.
 function onThisApi(draftUrl) {
-  return !!draftUrl && canFetchDraftWithCredentials(absoluteDraftUrl(draftUrl), host.getApiOrigin());
+  return !!draftUrl
+    && !!draftRouteParts(draftUrl)
+    && canFetchDraftWithCredentials(absoluteDraftUrl(draftUrl), host.getApiOrigin());
 }
 
 /**

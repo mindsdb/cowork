@@ -90,6 +90,7 @@ describe('useListenerBase', () => {
     ['when disabled', DRAFT, { enabled: false }],
     ['for a draft on another origin', 'https://evil.example/api/v1/artifacts/drafts/p/a/x.html', {}],
     ['without a draft', '', {}],
+    ['for an API URL off the drafts route', '/api/v1/projects/local/files/index.html', {}],
   ])('answers off in the same render %s', (_label, url, options) => {
     const renders = [];
     renderHook(() => { renders.push(useListenerBase(url, options)); });
@@ -124,6 +125,26 @@ describe('useListenerBase', () => {
 
     expect(result.current).toEqual({ ready: true, usable: true, baseUrl: 'http://b.localhost:41000/_t/v1.b/' });
     expect(renders.filter((r) => r.url === other).map((r) => r.answer.baseUrl)).not.toContain(BASE);
+  });
+
+  it('waits again when only the draft URL changes', async () => {
+    createDraftLink.mockResolvedValueOnce({ url: LINK }).mockReturnValueOnce(new Promise(() => {}));
+    const renders = [];
+    const { result, rerender } = renderHook(
+      ({ url }) => {
+        const answer = useListenerBase(url);
+        renders.push({ url, answer });
+        return answer;
+      },
+      { initialProps: { url: DRAFT } },
+    );
+    await act(async () => {});
+    expect(result.current).toEqual({ ready: true, usable: true, baseUrl: BASE });
+
+    const other = '/api/v1/artifacts/drafts/local/efgh/index.html';
+    rerender({ url: other });
+    expect(renders.find((r) => r.url === other).answer).toEqual(WAITING);
+    expect(result.current).toEqual(WAITING);
   });
 
   it('waits again when only the revision changes', async () => {

@@ -1,13 +1,37 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inlineHtmlFromApi } from '../../../lib/inlineHtmlAssets';
+import { clearArtifactFrameNames } from '../useArtifactFrameName';
 import { ArtifactHtmlVisualEditor } from './ArtifactHtmlVisualEditor';
 import { HTML_VISUAL_EDITOR_SOURCE } from './htmlVisualEditorRuntime';
 
-vi.mock('../../../../platform/host', () => ({
-  host: { getApiOrigin: () => 'http://127.0.0.1:4000' },
+const host = vi.hoisted(() => ({
+  getApiOrigin: () => 'http://127.0.0.1:4000',
+  registersArtifactFrames: true,
+  registerArtifactFrame: null,
 }));
+vi.mock('../../../../platform/host', () => ({ host }));
+// The listener's answer per draft URL, driven by each test.
+const store = vi.hoisted(() => {
+  let value = {};
+  const subs = new Set();
+  return {
+    get: () => value,
+    set: (next) => { value = next; subs.forEach((f) => f()); },
+    sub: (f) => { subs.add(f); return () => subs.delete(f); },
+  };
+});
+vi.mock('../listenerBase', async () => {
+  const { useSyncExternalStore } = await import('react');
+  return {
+    useListenerBase: (url, { enabled = true } = {}) => {
+      const all = useSyncExternalStore(store.sub, store.get);
+      if (!enabled || !url) return { ready: true, usable: false, baseUrl: '' };
+      return all[url] ?? { ready: false, usable: false, baseUrl: '' };
+    },
+  };
+});
 // The real restoreInlinedRefs: a Live edit's save is what these tests pin.
 vi.mock('../../../lib/inlineHtmlAssets', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -60,7 +84,12 @@ function sendFromFrame(message) {
 // The Live edit panel's slot, where the editor renders its controls.
 let panel;
 
+const NO_LISTENER = { ready: true, usable: false, baseUrl: '' };
+
 beforeEach(() => {
+  host.registerArtifactFrame = vi.fn(async (url) => `name-for:${url}`);
+  clearArtifactFrameNames();
+  store.set({ [DRAFT_URL]: NO_LISTENER });
   panel = document.createElement('div');
   document.body.appendChild(panel);
   inlineHtmlFromApi.mockReset();
@@ -767,5 +796,102 @@ describe('ArtifactHtmlVisualEditor unsaved changes', () => {
     act(() => setValueRef.current('<html><head></head><body><h1>Edited in the source</h1><p>Body text</p></body></html>'));
     await screen.findByTitle('Edit artifact on canvas');
     expect(list()).toBeNull();
+  });
+});
+
+describe('ArtifactHtmlVisualEditor on the preview listener', () => {
+  const L = 'http://a1.localhost:41000/_t/c/';
+  const OTHER_DRAFT = '/api/v1/artifacts/drafts/p/b/index.html';
+  const canvas = () => screen.queryByTitle('Edit artifact on canvas');
+
+  function Editor({ draftUrl = DRAFT_URL, value = VALUE, onChange = vi.fn() }) {
+    return (
+      <ArtifactHtmlVisualEditor
+        controlsTarget={panel}
+        source={SOURCE}
+        value={value}
+        onChange={onChange}
+        onSave={vi.fn()}
+        draftUrl={draftUrl}
+      />
+    );
+  }
+
+  it('builds and inlines nothing until the listener answers', async () => {
+    store.set({});
+    render(<Editor />);
+    await act(async () => {});
+
+    expect(canvas()).not.toBeInTheDocument();
+    expect(inlineHtmlFromApi).not.toHaveBeenCalled();
+    expect(host.registerArtifactFrame).not.toHaveBeenCalled();
+  });
+
+  it('bases the canvas on the listener folder, with no frame name', async () => {
+    store.set({});
+    render(<Editor />);
+    await act(async () => {});
+
+    act(() => store.set({ [DRAFT_URL]: { ready: true, usable: true, baseUrl: L } }));
+    await screen.findByTitle('Edit artifact on canvas');
+
+    expect(frameDocument()).toContain(`<base href="${L}">`);
+    expect(frameDocument()).not.toContain('127.0.0.1:4000/api/v1/artifacts/drafts');
+    expect(canvas().hasAttribute('name')).toBe(false);
+    expect(host.registerArtifactFrame).not.toHaveBeenCalled();
+    expect(inlineHtmlFromApi).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ baseUrl: L }));
+  });
+
+  it("never shows another draft on the previous draft's listener base", async () => {
+    store.set({ [DRAFT_URL]: { ready: true, usable: true, baseUrl: L } });
+    const view = render(<Editor />);
+    await screen.findByTitle('Edit artifact on canvas');
+    expect(frameDocument()).toContain('/_t/c/');
+
+    view.rerender(<Editor draftUrl={OTHER_DRAFT} />);
+    expect(canvas()?.getAttribute('srcdoc') ?? '').not.toContain('/_t/c/');
+    await act(async () => {});
+    expect(canvas()?.getAttribute('srcdoc') ?? '').not.toContain('/_t/c/');
+
+    const other = 'http://b2.localhost:41000/_t/d/';
+    act(() => store.set({ [DRAFT_URL]: { ready: true, usable: true, baseUrl: L }, [OTHER_DRAFT]: { ready: true, usable: true, baseUrl: other } }));
+    await waitFor(() => expect(frameDocument()).toContain(`<base href="${other}">`));
+    expect(frameDocument()).not.toContain('/_t/c/');
+  });
+
+  it('puts no base in where the listener gave no link', async () => {
+    store.set({ [DRAFT_URL]: { ready: true, usable: true, baseUrl: '' } });
+    render(<Editor />);
+    await screen.findByTitle('Edit artifact on canvas');
+
+    expect(frameDocument()).not.toContain('<base');
+    expect(canvas().hasAttribute('name')).toBe(false);
+    expect(inlineHtmlFromApi).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ baseUrl: '' }));
+  });
+
+  it('without the listener, names the frame and bases it on the API, built once', async () => {
+    render(<Editor />);
+    await screen.findByTitle('Edit artifact on canvas');
+    const token = frameToken();
+
+    expect(canvas().getAttribute('name')).toBe('name-for:http://127.0.0.1:4000/api/v1/artifacts/drafts/p/a/index.html');
+    expect(frameDocument()).toContain('<base href="http://127.0.0.1:4000/api/v1/artifacts/drafts/p/a/index.html">');
+    await act(async () => {});
+    expect(frameToken()).toBe(token);
+  });
+
+  it('keeps a canvas edit when the base changes', async () => {
+    function Controlled() {
+      const [value, setValue] = useState(VALUE);
+      return <Editor value={value} onChange={setValue} />;
+    }
+    render(<Controlled />);
+    await screen.findByTitle('Edit artifact on canvas');
+    sendFromFrame({ token: frameToken(), type: 'change', elementId: 'cowork-edit-0', html: 'New title' });
+
+    act(() => store.set({ [DRAFT_URL]: { ready: true, usable: true, baseUrl: L } }));
+    await waitFor(() => expect(frameDocument()).toContain(`<base href="${L}">`));
+    expect(frameDocument()).toContain('New title');
+    expect(frameDocument()).not.toContain('>Title<');
   });
 });

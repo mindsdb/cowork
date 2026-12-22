@@ -166,8 +166,9 @@ export function restoreInlinedRefs(html, originals) {
  *   chatWorkspaces?: boolean,
  *   originals?: Map<string, string>,
  * }} [options]
- *   `baseUrl` is the file's absolute URL, to base anything left un-inlined on
- *   its folder; `signal` stops reads that haven't started;
+ *   `baseUrl` is the file's absolute URL or its folder's (ending in `/`), to
+ *   base anything left un-inlined on that folder; `signal` stops reads that
+ *   haven't started;
  *   `chatWorkspaces: false` drops a project's `conversations/<id>/` rule,
  *   which means nothing in an artifact's folder; `originals` is filled with
  *   tagged data: URL → the text that puts back the ref it replaced
