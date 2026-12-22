@@ -850,7 +850,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const LABEL_LEVELS = 4;
   const dayOfText = (text: string): number | null => {
     const match = DAY_CELL.exec(text);
-    if (!match || (match[2] && !PRICE_REST.test(match[2]))) return null;
+    // A vowel sign is a mark, not a letter: left in, it would split a word.
+    if (!match || (match[2] && !PRICE_REST.test(match[2].replace(/\p{M}/gu, '')))) return null;
     return Number(match[1]);
   };
   const lowestCommon = (els: Element[]): Element => {

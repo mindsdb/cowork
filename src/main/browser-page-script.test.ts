@@ -962,7 +962,7 @@ describe('months of day buttons without a table', () => {
     expect(page.text).not.toContain('M T W');
   });
 
-  it.each(['1 234 kr', '1234 zł', 'US$408', 'R$ 1.234'])('reads a day with a price in %s as a day', (price) => {
+  it.each(['1 234 kr', '1234 zł', 'US$408', 'R$ 1.234', '1,2 Tsd. €', '₹1.2 लाख'])('reads a day with a price in %s as a day', (price) => {
     expect(render([{ ...JANUARY, price: () => price }]).grids).toHaveLength(1);
   });
 
