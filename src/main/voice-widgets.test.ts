@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WIDGET_MIN_HEIGHT, fitHeight, registerWidgetWindow, widgetCanvasWindowOptions, widgetCommand, widgetIntent, widgetReopen, windowNumberOf } from './voice-widgets';
+import { WIDGET_MIN_HEIGHT, fitHeight, registerWidgetWindow, widgetCanvasWindowOptions, widgetCommand, widgetInputLine, widgetInputScript, widgetIntent, widgetReopen, windowNumberOf } from './voice-widgets';
 import { DISPLAY } from '../../tests/voice-computer/lib/widgets-spec';
 import { FakeWindow, fakeCanvas } from '../../tests/voice-computer/lib/widgets-spec';
 
@@ -249,5 +249,32 @@ describe('the widget page asks (W2, W3)', () => {
     expect(made[0].focusable).toBe(false);
     expect(handler!({ sender }, 'ask', { text: 'Make the bars blue', task: true })).toEqual({ ok: true });
     expect(sent.at(-1)).toMatchObject({ text: 'Make the bars blue', task: true, card: { title: 'Weekly signups' } });
+  });
+});
+
+describe('W5: scroll and press inside a widget, said from what its page reads back', () => {
+  const nv = { ...card('diagram', 'Acme referrers'), card_id: 'c-ref', goal_id: 't-ref', artifact: { path: '/w/ref.html' } };
+  it('runs in the named widget, on screen and never focused, and gives back what the page read', async () => {
+    const scripts: string[] = [];
+    const { canvas, made } = fakeCanvas(() => false, { runInPage: async (_w, script) => { scripts.push(script); return [null, { found: true, moved: true, at: null, shows: ['a.example', 'f.example'] }]; } });
+    canvas.show(nv);
+    made[0].visible = false;
+    const done = await canvas.input('referrers', { op: 'scroll', dir: 'down', amount: 'page' });
+    expect(done).toEqual({ title: 'Acme referrers', reads: [{ found: true, moved: true, at: null, shows: ['a.example', 'f.example'] }] });
+    expect(made[0].isVisible()).toBe(true);
+    expect(made[0].focused || made[0].shownActive).toBe(false);
+    expect(scripts[0]).toContain('"op":"scroll"');
+    expect(await canvas.input('budget', { op: 'click', label: 'Wed' })).toBeNull();
+  });
+  it('the label goes into the script as data, never as code', () => {
+    const script = widgetInputScript({ op: 'click', label: '"); alert(1); ("' });
+    expect(script).toContain(JSON.stringify({ op: 'click', label: '"); alert(1); ("' }));
+  });
+  it('says only what the page saw: what shows now, that it did not move, or that the target is not there', () => {
+    expect(widgetInputLine({ op: 'scroll', dir: 'down', amount: 'page' }, [{ found: true, moved: true, shows: ['a.example', 'b.example', 'f.example'] }])).toEqual({ ok: true, line: 'The widget shows a.example to f.example now.' });
+    expect(widgetInputLine({ op: 'scroll', dir: 'down', amount: 'bottom' }, [{ found: true, moved: false, at: 'bottom', shows: ['t.example', 'zz.example'] }])).toEqual({ ok: false, line: "The widget didn't move; it's already at the bottom, showing t.example to zz.example." });
+    expect(widgetInputLine({ op: 'click', label: 'Wed' }, [{ found: true, pressed: 'Wed', changed: ['Wed: 140 signups'] }])).toEqual({ ok: true, line: 'Pressed "Wed"; the widget shows "Wed: 140 signups" now.' });
+    expect(widgetInputLine({ op: 'click', label: 'Open in Cowork' }, [{ found: true, pressed: 'Open in Cowork', changed: [] }]).line).toBe('Pressed "Open in Cowork"; nothing new shows in the widget.');
+    expect(widgetInputLine({ op: 'click', label: 'Thu' }, [{ found: false }])).toEqual({ ok: false, line: 'I can\'t find "Thu" in the widget.' });
   });
 });

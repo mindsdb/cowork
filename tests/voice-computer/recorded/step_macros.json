@@ -1,5 +1,5 @@
 {
- "version": "step-macros.1",
+ "version": "step-macros.2",
  "description": "Step-by-step mode: one spoken instruction = one named macro + params. The server picks (no planning); the client brings the place up, runs the macro visibly (fg lane only), checks it, and says what the check saw. Place params are optional: absent = the call memory's last place, else the front window.",
  "pick_reply": {
   "macro": "a name below, or one of the meta macros",
@@ -284,6 +284,56 @@
     "title": "string?",
     "change": "string"
    }
+  },
+  "confirm": {
+   "cat": "client",
+   "params": {
+    "action": "quit|close_window|send|delete_message|rename|trash|empty_trash|close_tab",
+    "target": "string?",
+    "to": "string?",
+    "text": "string?",
+    "app": "string?",
+    "window": "string?",
+    "reason": "string?"
+   },
+   "means": "a destructive step asked first (rule 9); nothing destructive runs"
+  },
+  "refuse": {
+   "cat": "client",
+   "params": {
+    "reason": "secure_field|system_prompt"
+   },
+   "means": "never type secrets or answer system prompts"
+  },
+  "none": {
+   "cat": "E",
+   "params": {},
+   "means": "a fragment that isn't an instruction yet, or a filler after a finished action"
+  },
+  "open_view": {
+   "cat": "E",
+   "params": {
+    "view": "string",
+    "app": "string?"
+   },
+   "means": "an app's own view, e.g. Slack's Direct messages (\"messages\" while Slack is discussed)"
+  },
+  "context_menu": {
+   "cat": "E",
+   "params": {
+    "target": "string",
+    "item": "string"
+   },
+   "means": "right-click a thing and pick an item"
+  },
+  "name_lookup": {
+   "cat": "client",
+   "params": {
+    "heard": "string",
+    "prefix": "string?",
+    "app": "string?"
+   },
+   "means": "a heard name matching nothing visible or confirmed: open the switcher, type the first letter, read the suggestions, show the closest and ask in tandem"
   }
  },
  "meta": {

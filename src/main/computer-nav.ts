@@ -31,7 +31,7 @@
 import * as path from 'path';
 import { attentionEntry, createAttention } from './computer-attention';
 import { BACKGROUND_WORDS, connectorFirst, createScreenGate, takesScreen } from './voice-background';
-import { nameWords as nameWordsList, widgetCommand, widgetIntent, widgetReopen, type VoiceWidgetCanvas, type WidgetCard, type WidgetIntent } from './voice-widgets';
+import { nameWords as nameWordsList, widgetCommand, widgetInputLine, widgetIntent, widgetReopen, type VoiceWidgetCanvas, type WidgetCard, type WidgetInput, type WidgetIntent } from './voice-widgets';
 import type { DesktopRegistry } from './voice-desktops';
 import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type DemoStep } from './voice-teach';
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
@@ -1603,7 +1603,8 @@ export function createComputerNav(deps: NavDeps) {
       const status = 'ask' in answer ? 'asked' : answer.error ? 'failed' : 'done';
       // A read's text goes back to the plan loop (the result line, the never-repeat check), never to the store.
       results.push({ id: action.id, status, ...(answer.error ? { error: String(answer.error) } : {}), ...(typeof answer.read === 'string' && !answer.error ? { read: answer.read, ...((answer as { cut?: boolean }).cut ? { cut: true } : {}) } : {}),
-        ...(typeof (answer as { image?: unknown }).image === 'string' && !answer.error ? { image: (answer as { image: string }).image } : {}) });
+        ...(typeof (answer as { image?: unknown }).image === 'string' && !answer.error ? { image: (answer as { image: string }).image } : {}),
+        ...((answer as { clip?: unknown }).clip && !answer.error ? { clip: (answer as { clip: { chars: number; sig: string } }).clip } : {}) });
       deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status, error: answer.error ?? null } });
       if ('ask' in answer) return { results, ask: answer.ask };
       if (status !== 'done') break;
@@ -1950,6 +1951,19 @@ export function registerComputerNav(
         : tool === 'widget_move' ? { op: 'move', name, to: given.to === 'here' || given.to === 'desktop' ? given.to : 'all', ...(typeof given.desktop === 'number' ? { desktop: Math.max(1, Math.round(given.desktop)) } : {}) }
         : tool === 'widget_change' ? { op: 'show', name }
         : null;
+      // W5: a scroll or a press inside the widget, said from what its page reads back.
+      if (!text && (tool === 'widget_scroll' || tool === 'widget_click')) {
+        const canvas = nav.canvas;
+        if (!canvas) return { handled: false };
+        const input: WidgetInput = tool === 'widget_scroll'
+          ? { op: 'scroll', dir: given.dir === 'up' ? 'up' : 'down', amount: given.amount === 'bit' || given.amount === 'top' || given.amount === 'bottom' ? given.amount : 'page' }
+          : { op: 'click', label: typeof given.label === 'string' ? given.label.slice(0, 120) : '' };
+        if (input.op === 'click' && !input.label.trim()) return { handled: true, error: 'What should I press in the widget?' };
+        const done = await canvas.input(name, input);
+        if (!done) return { handled: true, error: name ? `No widget called "${title}" is open.` : 'No widget is open.' };
+        const said = widgetInputLine(input, done.reads);
+        return { handled: true, ok: said.ok, kind: `widget.${input.op}`, line: said.line, ...(said.ok ? {} : { error: said.line }) };
+      }
       if (!intent) return { handled: false };
       const change = tool === 'widget_change' && typeof given.change === 'string' ? given.change.slice(0, 2000) : '';
       if (tool === 'widget_change' && !change.trim()) return { handled: true, error: 'What should change in the widget?' };

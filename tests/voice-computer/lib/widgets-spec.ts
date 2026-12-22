@@ -64,7 +64,7 @@ export class FakeWindow {
 export const DISPLAY = { x: 0, y: 25, width: 1512, height: 932 };
 
 /** A widget canvas over FakeWindows, with the windows it made. */
-export function fakeCanvas(typing: () => boolean = () => false, timers: { setTimer?: (fn: () => void, ms: number) => unknown; clearTimer?: (h: unknown) => void } = {}): { canvas: VoiceWidgetCanvas; made: FakeWindow[] } {
+export function fakeCanvas(typing: () => boolean = () => false, timers: { setTimer?: (fn: () => void, ms: number) => unknown; clearTimer?: (h: unknown) => void; runInPage?: (win: BrowserWindow, script: string) => Promise<unknown[]> } = {}): { canvas: VoiceWidgetCanvas; made: FakeWindow[] } {
   const made: FakeWindow[] = [];
   const canvas = createWidgetCanvas({
     ...timers,

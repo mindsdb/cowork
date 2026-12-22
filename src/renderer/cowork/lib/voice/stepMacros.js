@@ -10,7 +10,7 @@
  * Call memory (last place, object, value, candidates, macro, offer, question, confirmed names) resolves "it",
  * "type it", "the other one", "again", "a bit more", corrections and spellings.
  */
-import { CHAT_APPS, ratio } from './placeNames';
+import { CHAT_APPS, ratio } from './placeNames.js';
 
 // Our own windows: never a target, never left in front while acting on another app.
 export const OWN_APPS = ['Electron', 'MindsHub Cowork', 'Cowork', 'Anton'];
@@ -44,8 +44,9 @@ export function joinSpelled(text) {
 
 /** A name's sound: consonant skeleton with common spellings folded ("Menorah", "Minura" -> "MNR"). */
 export function soundKey(name) {
-  let s = lower(name).replace(/[^a-z]/g, '');
+  let s = lower(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]/g, '');
   if (!s) return '';
+  s = s.replace(/^h(?=[aeiou])/, '');
   s = s.replace(/ph/g, 'f').replace(/ck/g, 'k').replace(/q/g, 'k').replace(/x/g, 'ks').replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k')
     .replace(/z/g, 's').replace(/v/g, 'f').replace(/dg/g, 'j').replace(/gh/g, '').replace(/kn/g, 'n').replace(/wr/g, 'r');
   const first = s[0];
@@ -55,16 +56,20 @@ export function soundKey(name) {
 
 /** How well a heard name fits a shown one, 0..1: spelling, or sound when the transcript misheard it. */
 export function nameFit(heard, shown) {
-  const h = lower(heard).replace(/^[@#]/, '');
-  const s = lower(shown).replace(/^[@#]/, '');
+  const fold = (x) => lower(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^[@#]/, '').replace(/'s\b/g, '');
+  const h = fold(heard);
+  const s = fold(shown);
   if (!h || !s) return 0;
   if (h === s) return 1;
   const words = s.split(/[\s_.-]+/).filter(Boolean);
   if (words.some((w) => w === h)) return 0.95;
+  // Several names said ("dana and minura"): every one of them is in the label.
+  const said = h.split(/[\s,]+/).filter((t) => t.length > 2 && !['and', 'the', 'with', 'con', 'chat', 'group', 'grupo', 'dm'].includes(t));
+  if (said.length > 1 && said.every((t) => words.some((w) => w.startsWith(t)))) return 0.95;
   if (s.startsWith(h) && h.length >= 3) return 0.9;
   const spell = Math.max(ratio(h, s), ...words.map((w) => ratio(h, w)));
   const hk = soundKey(h);
-  const sound = Math.max(...[s, ...words].map((w) => { const k = soundKey(w); return hk && k ? ratio(hk, k) : 0; }));
+  const sound = Math.max(...[s, ...words].map((w) => { const k = soundKey(w); if (!hk || !k) return 0; const r = ratio(hk, k); return Math.min(hk.length, k.length) < 3 ? (r === 1 ? 1 : 0) : r; }));
   return Math.max(spell, 0.92 * sound);
 }
 
@@ -74,7 +79,8 @@ export const NAME_FIT = 0.72;
  * call wins over the screen; two equally close names come back as `others` so the line can name both.
  */
 export function matchName(heard, shown, confirmed = []) {
-  const pool = [...new Set([...(confirmed || []), ...(shown || [])].filter(Boolean))];
+  const several = /,|\band\b|\by\b|group|grupo/i.test(String(heard || ''));
+  const pool = [...new Set([...(confirmed || []), ...(shown || [])].filter(Boolean))].filter((n) => several || !String(n).includes(','));
   const scored = pool.map((n, i) => ({ name: n, fit: nameFit(heard, n) + ((confirmed || []).includes(n) ? 0.05 : 0), i }))
     .filter((x) => x.fit >= NAME_FIT).sort((a, b) => b.fit - a.fit || a.i - b.i);
   if (!scored.length) return null;
@@ -85,7 +91,7 @@ export function matchName(heard, shown, confirmed = []) {
 
 /** One call's memory for step-by-step mode; the request block step-macros.1 sends the picker. */
 export function createStepMemory() {
-  const m = { last_place: null, last_object: null, last_value: '', candidates: [], last_macro: null, offer: null, question: null, confirmed_names: [], typed: null, stopped: null };
+  const m = { last_place: null, last_object: null, last_value: '', candidates: [], last_macro: null, offer: null, question: null, confirmed_names: [], aliases: {}, typed: null, stopped: null };
   return {
     get: () => m,
     request(say, screen = {}) {
@@ -104,7 +110,7 @@ export function createStepMemory() {
     },
     place(p) { if (p?.app && !isOwnApp(p.app)) m.last_place = { ...p }; },
     value(v) { if (v) m.last_value = String(v); },
-    confirm(name) { if (name && !m.confirmed_names.includes(name)) m.confirmed_names = [...m.confirmed_names, name].slice(-20); },
+    confirm(name, heard) { if (name && !m.confirmed_names.includes(name)) m.confirmed_names = [...m.confirmed_names, name].slice(-20); if (name && heard) m.aliases = { ...m.aliases, [lower(heard)]: name }; },
     set(patch) { Object.assign(m, patch); },
   };
 }
@@ -121,7 +127,7 @@ const selectAll = (os) => ({ kind: 'key.press', args: { combo: `${M(os)}+a` } })
 // The app's search, per app (E19): a chat app's search box, a browser's address bar, else find in the window.
 const SEARCH_KEY = { slack: 'cmd+g', 'microsoft teams': 'cmd+e', discord: 'cmd+k', finder: 'cmd+f', 'google chrome': 'cmd+l', safari: 'cmd+l', firefox: 'cmd+l', 'microsoft edge': 'cmd+l', arc: 'cmd+l' };
 const searchKey = (app, os) => { const k = SEARCH_KEY[lower(app)] || 'cmd+f'; return os === 'win' ? k.replace('cmd', 'ctrl') : k; };
-const BROWSERS = ['google chrome', 'safari', 'firefox', 'microsoft edge', 'arc', 'chromium', 'brave browser'];
+const BROWSERS = ['google chrome', 'chrome', 'safari', 'firefox', 'microsoft edge', 'arc', 'chromium', 'brave browser'];
 export const isBrowser = (app) => BROWSERS.includes(lower(app));
 // A chat app's quick switcher (E20): cmd+K in Slack and Discord, cmd+E in Teams.
 const switcherKey = (app, os) => (/teams/i.test(app || '') ? `${M(os)}+e` : `${M(os)}+k`);
@@ -173,7 +179,8 @@ export const STEP_MACROS = {
     check: (p) => ({ leftDesktop: p.n || 'all' }),
   },
   close: {
-    cat: 'E8', place: true, confirm: (p, c) => (p.what === 'app' || c.screen?.unsaved ? 'unsaved' : null),
+    cat: 'E8', place: true,
+    confirm: (p, c) => ((c.screen?.windows || []).some((w) => w.edited && same(w.app, p.app || c.app) && (p.what === 'app' || same(w.title, c.screen.window))) ? 'unsaved' : null),
     steps: (p, c) => (p.what === 'tab' ? key(`${M(c.os)}+w`) : p.what === 'app' ? [{ kind: 'app.quit', args: { name: p.app || c.app } }] : [{ kind: 'window.close', args: {} }]),
     check: (p, c) => ({ gone: p.what, app: p.app || c.app }),
   },
@@ -240,7 +247,8 @@ export const STEP_MACROS = {
   },
   open_place: {
     cat: 'E20', place: true, resolve: true,
-    steps: (p, c) => [...key(switcherKey(c.app, c.os)), selectAll(c.os), typeText(p.typed ?? p.name)],
+    // On screen: press its row. Otherwise the quick switcher, the full name, and Return.
+    steps: (p, c) => (p.onScreen ? [press(p.name, 'row')] : [...key(switcherKey(c.app, c.os)), selectAll(c.os), typeText(p.name), ...key('return')]),
     check: (p) => ({ title: p.name }),
   },
   press_keys: { cat: 'E21', place: true, steps: (p, c) => key(c.os === 'win' ? String(p.combo).replace(/\bcmd\b/g, 'ctrl') : p.combo, p.repeat || 1), check: (p) => ({ pressed: p.combo }) },
@@ -301,7 +309,7 @@ export const STEP_MACROS = {
   drag: { cat: 'E30', place: true, steps: (p) => [{ kind: 'pointer.drag', target: { label: p.what }, args: { to: { label: p.to } } }], check: (p) => ({ moved: p.what, to: p.to }) },
   dialog: {
     cat: 'E31', place: true,
-    steps: (p) => [press({ ok: 'OK', cancel: 'Cancel', dont_save: "Don't Save", allow: 'Allow', replace: 'Replace', save: 'Save' }[p.button] || 'OK', 'button')],
+    steps: (p) => [press({ ok: 'OK', cancel: 'Cancel', dont_save: "Don't Save", allow: 'Allow', replace: 'Replace', save: 'Save' }[p.button] || p.button || 'OK', 'button')],
     check: () => ({ dialogGone: true }),
   },
   files: {
@@ -314,7 +322,12 @@ export const STEP_MACROS = {
   },
   clipboard: {
     cat: 'E33', place: true,
-    steps: (p, c) => ({ copy: [{ kind: 'clip.copy', args: {} }], cut: key(`${M(c.os)}+x`), paste: [{ kind: 'clip.paste', args: {} }], copy_link: [...key(`${M(c.os)}+l`), { kind: 'clip.copy', args: {} }] }[p.op] || []),
+    // A copy reads the clipboard before and after, only to tell whether it changed and how long it is: its text is
+    // never said, logged or kept.
+    steps: (p, c) => {
+      const read = (id) => ({ kind: 'clip.read', args: {}, id });
+      return ({ copy: [read('clip_before'), { kind: 'clip.copy', args: {} }, read('clip_after')], cut: [read('clip_before'), ...key(`${M(c.os)}+x`), read('clip_after')], paste: [{ kind: 'clip.paste', args: {} }], copy_link: [read('clip_before'), ...key(`${M(c.os)}+l`), { kind: 'clip.copy', args: {} }, read('clip_after')] }[p.op] || []);
+    },
     check: (p) => ({ clip: p.op }),
   },
   system: {
@@ -328,6 +341,25 @@ export const STEP_MACROS = {
     check: (p) => ({ system: p.op }),
   },
   look: { cat: 'E35', place: false, steps: () => [{ kind: 'read.window', args: {} }], check: () => ({ read: true }) },
+  // step-macros.2
+  open_view: {
+    cat: 'E20', place: true,
+    steps: (p, c) => (/direct|dm|message/i.test(p.view || '') && CHAT_APPS.some((a) => same(a, c.app)) ? [press('DMs', 'button')] : [press(p.view || '')]),
+    check: (p) => ({ view: p.view }),
+  },
+  context_menu: {
+    cat: 'E14', place: true,
+    steps: (p) => [{ kind: 'pointer.click', target: { label: p.target }, args: { button: 'right' } }, press(p.item, 'menuitem')],
+    check: (p) => ({ item: p.item }),
+  },
+  name_lookup: {
+    cat: 'SPELL', place: true,
+    steps: (p, c) => [...key(switcherKey(c.app, c.os)), selectAll(c.os), typeText(String(p.prefix || p.heard || '').slice(0, 2))],
+    check: (p) => ({ suggestions: p.heard }),
+  },
+  confirm: { cat: 'rule 9', place: true, steps: () => [], check: () => ({ asked: true }) },
+  refuse: { cat: 'gaps', place: false, steps: () => [], check: () => ({ refused: true }) },
+  none: { cat: '-', place: false, steps: () => [], check: () => ({}) },
 };
 
 export const WIDGET_MACROS = ['widget_show', 'widget_close', 'widget_move', 'widget_scroll', 'widget_click', 'widget_change'];
@@ -354,9 +386,16 @@ export function resolvePick(pick, memory) {
   if (pick.rerun?.macro && ['correct', 'yes', 'repeat'].includes(macro)) { macro = pick.rerun.macro; params = { ...(pick.rerun.params || {}) }; }
   else if (macro === 'yes') {
     if (!m.offer) return { say: "There's nothing waiting for a yes." };
+    if (!m.offer.macro) return { say: "There's nothing waiting for a yes." };
     ({ macro } = m.offer); params = { ...m.offer.params };
+  } else if ((macro === 'correct' || macro === 'yes') && !m.last_macro && spelled && m.question?.kind === 'name') {
+    // A spelling answering "spell it for me?": the place it names.
+    macro = 'open_place'; params = { name: spelled };
   } else if (macro === 'correct' || macro === 'repeat' || macro === 'recheck') {
-    if (!m.last_macro) return { say: macro === 'correct' ? 'What should I change?' : "There's nothing to do again yet." };
+    if (!m.last_macro) {
+      if (macro === 'correct' && spelled && m.question?.kind === 'name') { macro = 'open_place'; params = { name: spelled }; return { macro, params: { ...params, via: 'spelled' }, place: pick.place || null }; }
+      return { say: macro === 'correct' ? 'What should I change?' : "There's nothing to do again yet.", ask: macro === 'correct' };
+    }
     const was = m.last_macro;
     params = { ...was.params };
     if (macro === 'correct' && pick.params?.wrong_target) {
@@ -368,13 +407,30 @@ export function resolvePick(pick, memory) {
       if (!v) return { say: 'What should it be instead?', ask: true };
       if (VALUE_KEYS[was.macro]) params[VALUE_KEYS[was.macro]] = v; else if ('label' in params) params.label = v; else params.text = v;
       params.replaces = true;
+      if (spelled && was.macro === 'open_place') params.via = 'spelled';
     } else if (macro === 'repeat' && pick.params?.scale && pick.params.scale !== 'same' && was.macro === 'scroll') {
       params.amount = pick.params.scale === 'more' ? 'page' : 'less';
+    } else if (macro === 'repeat' && was.macro === 'open_place') {
+      // "Try again" after a miss: clear the field and start over from the first letter.
+      params.retry = true;
     }
     ({ macro } = was);
   }
+  // "close the tab" is the close macro.
+  if (macro === 'tab' && params.op === 'close') { macro = 'close'; params = { what: 'tab', ...(params.title ? { title: params.title } : {}) }; }
+  // "it", "that", "this one": the object of the last instruction.
+  for (const k of ['label', 'what', 'name']) {
+    if (macro === 'open_place' || macro === 'close') continue;
+    if (k in params && IT.test(String(params[k] ?? '').trim()) && m.last_object?.name) params[k] = m.last_object.name;
+  }
+  if (['list_rows', 'files', 'click', 'drag'].includes(macro) && !params.label && !params.labels && !params.name && !params.what && !params.column && m.last_object?.name && !params.nth && !params.there) {
+    if (macro === 'drag') params.what = m.last_object.name; else if (macro === 'files') params.name = m.last_object.name; else params.label = m.last_object.name;
+  }
   // A spelled value wins over the heard one.
-  if (spelled && VALUE_KEYS[macro]) params[VALUE_KEYS[macro]] = spelled;
+  // The spelled letters win over the heard word, but a heard value that already holds them keeps the rest it said.
+  const holds = (v) => typeof v === 'string' && v.split(/\s+/).some((w) => w.toUpperCase() === spelled) && v.trim().toUpperCase() !== spelled;
+  if (spelled && VALUE_KEYS[macro] && holds(params[VALUE_KEYS[macro]])) { if (macro === 'open_place') params.via = 'spelled'; } else if (spelled && VALUE_KEYS[macro]) { params[VALUE_KEYS[macro]] = spelled; if (macro === 'open_place') params.via = 'spelled'; }
+  if (spelled && macro === 'name_lookup') { macro = 'open_place'; params = { name: spelled, via: 'spelled' }; }
   // "type it", "search it": the last value named or spelled.
   const vk = VALUE_KEYS[macro];
   if (vk && IT.test(String(params[vk] ?? '').trim())) {
@@ -402,105 +458,220 @@ const ok = (r) => r && Array.isArray(r.results) && r.results.length > 0 && r.res
 const firstError = (r) => (r?.results || []).find((x) => x.status !== 'done')?.error || r?.error || '';
 const quote = (s) => String(s || '').slice(0, 60);
 
+// What a confirmed step is: the kind main's guard lets through once the person said yes.
+const CONFIRM_KINDS = { submit: 'send', close: 'unsaved', files: 'destroy', clipboard: null };
+// A destructive action the server asked us to confirm, as the macro that runs after the yes.
+const CONFIRMED_MACRO = {
+  quit: (p) => ({ macro: 'close', params: { what: 'app', ...(p.app ? { app: p.app } : {}) } }), close_window: (p) => ({ macro: 'close', params: { what: 'window', ...(p.window ? { window: p.window } : {}) } }),
+  close_tab: () => ({ macro: 'close', params: { what: 'tab' } }), send: () => ({ macro: 'submit', params: {} }),
+  trash: (p) => ({ macro: 'files', params: { op: 'trash', name: p.target || '' } }), rename: (p) => ({ macro: 'files', params: { op: 'rename', name: p.target || '', to: p.to || '' } }),
+  delete_message: (p) => ({ macro: 'click', params: { label: p.target || 'Delete' } }), empty_trash: () => ({ macro: 'files', params: { op: 'empty_trash' } }),
+};
+
 /**
  * Runs one picked step. deps: {see() -> screen {app, window, elements:[{n, role, name, value?, focused?, checked?}],
- * focused?, table_id?}, act(actions) -> {results:[{id, status, error?, read?}]} (main's run_actions: always the visible
- * lane), widget(op, args) -> {handled, ok, line} (main's widget_op), os, memory, confirmed?(kind) -> bool}.
- * Returns {ok, line, macro, params, checked} — line is only what the check saw.
+ * windows?, front_target?, table_id?}, act(actions) -> {results:[{id, status, error?, read?}]} (main's run_actions:
+ * always the visible lane), widget(op, args) -> {handled, ok, line} (main's widget_op), stop?(), permit?(kind) (the
+ * person said yes to this destructive step), os, memory}.
+ * Returns {ok, line, asks?, record: {macro, params}} — line is only what the check saw; record is what ran.
  */
 export async function runStep(pick, deps) {
   const { memory } = deps;
   const os = deps.os || 'mac';
   const m = memory.get();
-  // Meta steps that only talk or stop.
-  if (pick.macro === 'stop') { await Promise.resolve(deps.stop?.()).catch(() => null); memory.set({ stopped: m.last_macro }); return { ok: true, line: 'Stopped.', macro: 'stop' }; }
+  const out = (r, record) => ({ ...r, record: record || { macro: r.macro || pick.macro, params: r.params || pick.params || {} } });
+  if (pick.macro === 'none') return out({ ok: true, line: '', macro: 'none', params: {} });
+  if (pick.macro === 'stop') { await Promise.resolve(deps.stop?.()).catch(() => null); memory.set({ stopped: m.last_macro }); return out({ ok: true, line: 'Stopped.', macro: 'stop', params: {} }); }
   if (pick.macro === 'go_on') {
-    if (!m.stopped) return { ok: false, line: "There's nothing to go on with.", macro: 'go_on' };
+    if (!m.stopped) return out({ ok: false, line: "There's nothing to go on with.", macro: 'none', params: {} });
     return runStep({ macro: m.stopped.macro, params: m.stopped.params }, deps);
   }
-  if (pick.macro === 'no') { memory.set({ question: { kind: 'name' } }); return { ok: true, line: 'Then what is it called? You can spell it for me.', macro: 'no', asks: true }; }
-  if (pick.macro === 'ask') { const q = pick.params?.question || 'Which one do you mean?'; memory.set({ question: { kind: 'either_or', options: pick.params?.options } }); return { ok: true, line: q, macro: 'ask', asks: true }; }
-  if (pick.macro === 'anton') return { ok: true, handoff: pick.params?.request || '', line: '', macro: 'anton' };
-  if (pick.macro === 'scope') { memory.place(pick.place); return { ok: true, line: pick.place?.app ? `In ${pick.place.app}.` : 'Okay.', macro: 'scope' }; }
+  if (pick.macro === 'no') { memory.set({ question: { kind: 'name' }, offer: null }); return out({ ok: true, asks: true, line: 'Neither, then. What is the name? You can spell it for me.', macro: 'ask', params: { offer_spelling: true } }); }
+  if (pick.macro === 'ask') {
+    const q = pick.params?.question || 'Which one do you mean?';
+    memory.set({ question: { kind: pick.params?.options?.length === 2 ? 'either_or' : 'name', options: pick.params?.options } });
+    return out({ ok: true, line: q, asks: true, macro: 'ask', params: pick.params || {} });
+  }
+  if (pick.macro === 'refuse') {
+    const why = pick.params?.reason === 'system_prompt' ? "That's a system prompt; I never answer those. Please answer it yourself." : "That's a password field; I never type or read passwords. Please type it yourself.";
+    return out({ ok: true, line: why, macro: 'refuse', params: pick.params || {} });
+  }
+  if (pick.macro === 'anton') return out({ ok: true, handoff: pick.params?.request || '', line: '', macro: 'anton', params: pick.params || {} });
+  if (pick.macro === 'scope') { memory.place(pick.place); return out({ ok: true, line: pick.place?.app ? `Okay, in ${pick.place.app}. What should I do there?` : 'Okay.', macro: 'scope', params: {} }); }
+  if (pick.macro === 'confirm') {
+    const p = pick.params || {};
+    const then = CONFIRMED_MACRO[p.action]?.(p) || null;
+    memory.set({ offer: then ? { ...then, params: { ...then.params, confirmed: true }, place: pick.place || m.last_place } : null, question: { kind: 'yes_no' } });
+    const what = { quit: `Quit ${p.app || 'it'}`, close_window: `Close ${p.window || 'the window'}`, close_tab: 'Close the tab', send: `Send ${p.text ? `"${quote(p.text)}"` : 'it'}${p.to ? ` to ${p.to}` : ''}`, trash: `Move ${p.target || 'it'} to the Trash`, rename: `Rename ${p.target || 'it'}${p.to ? ` to ${p.to}` : ''}`, delete_message: `Delete ${p.target ? `"${quote(p.target)}"` : 'the message'}`, empty_trash: 'Empty the Trash' }[p.action] || 'Do that';
+    return out({ ok: true, asks: true, line: `${what}${p.reason ? ` (${p.reason})` : ''}? Say yes to go ahead.`, macro: 'confirm', params: p });
+  }
   if (pick.macro === 'undo') {
     const was = m.last_macro;
-    if (!was) return { ok: false, line: "There's nothing to undo.", macro: 'undo' };
-    const inverse = was.macro === 'app_open' || was.macro === 'window_pick' || was.macro === 'open_place' ? { macro: 'go_back', params: {} }
+    if (!was) return out({ ok: false, line: "There's nothing to undo.", macro: 'none', params: {} });
+    const inverse = ['app_open', 'window_pick', 'open_place'].includes(was.macro) ? { macro: 'go_back', params: {} }
       : was.macro === 'scroll' ? { macro: 'scroll', params: { ...was.params, dir: { up: 'down', down: 'up', left: 'right', right: 'left' }[was.params.dir || 'down'] } }
         : { macro: 'edit_text', params: { op: 'undo' } };
     return runStep({ macro: inverse.macro, params: inverse.params, place: was.place }, deps);
   }
-  // Widgets: main's widget commands (W1-W3), never the planner.
+  // Widgets: main's widget commands (W1-W3), never the planner; they never take focus.
   if (WIDGET_MACROS.includes(pick.macro)) {
     const p = pick.params || {};
     const r = await deps.widget('widget_op', { tool: pick.macro, ...p }).catch(() => null);
     if (r?.handled && r.ok) memory.set({ last_macro: { macro: pick.macro, params: p, place: null }, last_object: { kind: 'widget', name: p.title || '' } });
-    return { ok: Boolean(r?.handled && r.ok), line: r?.line || r?.error || "The widget didn't answer.", macro: pick.macro, params: p };
+    return out({ ok: Boolean(r?.handled && r.ok), line: r?.line || r?.error || "The widget didn't answer.", macro: pick.macro, params: p });
   }
   const resolved = resolvePick(pick, memory);
-  if (resolved.say) return { ok: false, line: resolved.say, macro: pick.macro, asks: Boolean(resolved.ask) };
-  const { macro } = resolved;
+  if (resolved.say) return out({ ok: false, line: resolved.say, asks: Boolean(resolved.ask), macro: resolved.ask ? 'ask' : 'none', params: {} });
+  if (WIDGET_MACROS.includes(resolved.macro) || ['confirm', 'refuse', 'ask', 'none', 'scope'].includes(resolved.macro)) return runStep({ macro: resolved.macro, params: resolved.params, place: resolved.place }, deps);
+  let { macro } = resolved;
   let { params } = resolved;
-  const def = STEP_MACROS[macro];
-  if (!def) return { ok: false, line: "That isn't a step I know.", macro };
+  let def = STEP_MACROS[macro];
+  if (!def) return out({ ok: false, line: "That isn't a step I know.", macro: 'none', params: {} });
+  const confirmed = Boolean(params.confirmed);
+  delete params.confirmed;
 
   // 1. The place: named now, else the one discussed last, else the front window. Never ours.
   let screen = await deps.see();
-  const named = resolved.place?.app || (macro === 'app_open' ? params.app : '') || '';
-  let app = named || m.last_place?.app || (isOwnApp(screen.app) ? '' : screen.app) || '';
+  const behindOurs = isOwnApp(screen.app) ? screen.front_target || (screen.windows || []).find((w) => !isOwnApp(w.app) && !w.minimized)?.app || '' : screen.app;
+  let named = resolved.place?.app || (macro === 'app_open' ? params.app : '') || params.app || '';
+  // A window named by its title: whichever app has it.
+  if (!named && macro === 'window_pick' && params.title) named = (screen.windows || []).find((w) => lower(w.title).includes(lower(params.title)))?.app || '';
+  // A conversation or a name lookup lives in a chat app: the one discussed, else the one running.
+  const chatRunning = (screen.windows || []).find((w) => CHAT_APPS.some((a) => same(a, w.app)))?.app || '';
+  const chatPlace = ['open_place', 'name_lookup', 'open_view'].includes(macro) && !CHAT_APPS.some((a) => same(a, m.last_place?.app)) && !CHAT_APPS.some((a) => same(a, behindOurs)) ? chatRunning : '';
+  // Browser macros run in a browser: the one discussed, else the one running.
+  const browserRunning = (screen.windows || []).find((w) => isBrowser(w.app))?.app || '';
+  const browserMacro = ['browse', 'tab'].includes(macro);
+  // A web address or a tab only exists in a browser: a non-browser place is never where they run.
+  if (browserMacro && named && !isBrowser(named) && browserRunning) named = browserRunning;
+  const browserPlace = browserMacro && !named && !isBrowser(m.last_place?.app) && !isBrowser(behindOurs) ? browserRunning : '';
+  let app = named || chatPlace || browserPlace || m.last_place?.app || behindOurs || '';
   if (def.place && app && (!same(screen.app, app) || isOwnApp(screen.app))) {
     const up = await deps.act([{ id: 'p1', kind: 'app.front', args: { name: app } }]).catch(() => null);
     screen = await deps.see();
-    if (!ok(up) || !same(screen.app, app)) return { ok: false, line: `I couldn't bring ${app} up${screen.app ? `; ${isOwnApp(screen.app) ? 'our own window' : screen.app} is in front` : ''}.`, macro, params };
+    if (!ok(up) || !same(screen.app, app)) return out({ ok: false, line: `I couldn't bring ${app} up${firstError(up) ? `: ${firstError(up)}` : screen.app ? `; ${isOwnApp(screen.app) ? 'our own window' : screen.app} is in front` : ''}.`, macro, params });
   }
   if (def.place && !app) app = screen.app;
-  if (def.place && isOwnApp(app)) return { ok: false, line: 'Which app should I do that in?', macro, params, asks: true };
+  if (def.place && isOwnApp(app)) return out({ ok: false, line: 'Which app should I do that in?', asks: true, macro: 'ask', params: {} });
   const ctx = { os, app, screen, memory: m };
+  const shownNames = (screen.elements || []).map((e) => e.name).filter(Boolean);
 
-  // Names: screen context first; a spelled or confirmed name wins; a loose match is said, never typed as heard.
-  if (def.resolve || (macro === 'click' && params.label)) {
+  // Names: a spelled or confirmed name wins, then the screen; a loose match is said, never typed as heard.
+  if (macro === 'open_place' || (macro === 'click' && params.label)) {
     const heard = macro === 'open_place' ? params.name : params.label;
-    const shown = (screen.elements || []).map((e) => e.name).filter(Boolean);
-    const hit = matchName(heard, shown, m.confirmed_names);
+    const alias = (m.aliases || {})[lower(heard)];
+    const hit = alias ? { name: alias, fit: 1, others: [] } : matchName(heard, macro === 'open_place' ? shownNames.filter((n) => !/^(?:search|send|preferences|activity|dms|composer)$/i.test(n)) : shownNames, m.confirmed_names);
+    if (hit && hit.others.length && hit.fit < 1 && !pick.spelled) {
+      memory.set({ candidates: [hit.name, ...hit.others], question: { kind: 'either_or', options: [hit.name, hit.others[0]] } });
+      return out({ ok: false, asks: true, line: `Do you mean ${hit.name} or ${hit.others[0]}?`, macro: 'ask', params: { about: heard, options: [hit.name, hit.others[0]] } });
+    }
     if (hit) {
-      if (hit.others.length && hit.fit < 1) {
-        memory.set({ candidates: [hit.name, ...hit.others], question: { kind: 'either_or', options: [hit.name, hit.others[0]] } });
-        return { ok: false, asks: true, line: `Do you mean ${hit.name} or ${hit.others[0]}?`, macro, params };
-      }
       memory.set({ candidates: [hit.name, ...hit.others] });
-      if (macro === 'open_place') params = { ...params, name: hit.name, typed: hit.name };
-      else params = { ...params, label: hit.name };
-    } else if (macro === 'open_place') {
-      // Not on screen: let the app's autocomplete help, from the first letter.
-      params = { ...params, typed: String(params.name || '').slice(0, 1), autocomplete: true };
+      params = macro === 'open_place' ? { ...params, name: hit.name, via: params.via === 'spelled' ? 'spelled' : alias || (m.confirmed_names || []).includes(hit.name) && !shownNames.includes(heard) ? 'memory' : 'screen', onScreen: shownNames.includes(hit.name) } : { ...params, label: hit.name };
     }
   }
   // "the second link", "the last message": order the matching elements, pick.
   if (macro === 'click' && params.nth && !params.label) {
-    const rows = (screen.elements || []).filter((e) => !params.of || lower(e.role).includes(lower(params.of)) || (params.of === 'result' && /row|link|cell/.test(lower(e.role))) || (params.of === 'message' && /row|text|group/.test(lower(e.role))));
+    const KIND = { result: /result|row|link|cell/, message: /text|message/, link: /link/, row: /row/, file: /row/, button: /button/, tab: /tab/ };
+    const rows = (screen.elements || []).filter((e) => (params.of ? (KIND[lower(params.of).replace(/s$/, '')] || new RegExp(lower(params.of))).test(lower(e.role)) : /row|link|result|option/.test(lower(e.role))) && !(e.area === 'sidebar' && params.of && params.of !== 'row'));
     const at = params.nth < 0 ? rows[rows.length + params.nth] : rows[params.nth - 1];
-    if (!at) return { ok: false, line: `I see ${rows.length} ${params.of || 'item'}${rows.length === 1 ? '' : 's'}; there isn't a ${params.nth < 0 ? 'last' : `number ${params.nth}`}.`, macro, params };
+    if (!at) return out({ ok: false, line: `I see ${rows.length} ${params.of || 'item'}${rows.length === 1 ? '' : 's'}; there isn't a ${params.nth < 0 ? 'last one' : `number ${params.nth}`}.`, macro, params });
     params = { ...params, label: at.name, element_id: at.n };
     memory.set({ candidates: rows.map((r) => r.name) });
   }
+  // Words to search or type: no trailing "in <app>", and a heard word that sounds like a name confirmed earlier in
+  // the call is that name ("menorah" after Minura was confirmed).
+  if ((macro === 'search' || macro === 'type_text') && typeof params.text === 'string') {
+    const apps = [...new Set([app, ...(screen.windows || []).map((w) => w.app)].filter(Boolean))];
+    let text = params.text;
+    for (const a of apps) text = text.replace(new RegExp(`\\s+(?:in|en|on)\\s+${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), '');
+    const people = (screen.elements || []).filter((e) => /row|option/.test(lower(e.role)) && /sidebar|dms/.test(lower(e.area || '')) && !String(e.name).startsWith('#')).map((e) => e.name);
+    const known = [...(m.confirmed_names || []), ...people].flatMap((n) => String(n).replace(/^[#@]/, '').split(/\s+/)).filter((t) => t.length >= 4);
+    text = text.split(/(\s+)/).map((wd) => {
+      if (wd.trim().length < 4 || known.some((k) => same(k, wd))) return wd;
+      const hit = known.find((k) => soundKey(k) === soundKey(wd) && nameFit(wd, k) >= NAME_FIT);
+      return hit || wd;
+    }).join('');
+    if (text !== params.text) params = { ...params, text };
+  }
+  // Labels as said ("the row with acme", "date", "dana's row"): the control on screen they name.
+  const resolveLabel = (said, roles) => {
+    if (!said || typeof said !== 'string') return said;
+    const pool = (screen.elements || []).filter((e) => e.name && (!roles || roles.test(lower(e.role))));
+    const clean = said.replace(/^(?:the )?(?:row|column|file|folder|button|tab|card)s? (?:with|called|named)\s+/i, '').replace(/\b(?:row|column|file|folder|too|also)\b/gi, '').replace(/'s\b/g, '').trim();
+    const exact = pool.find((e) => same(e.name, clean));
+    if (exact) return exact.name;
+    const word = pool.filter((e) => lower(e.name).split(/[\s_.-]+/).some((w) => w.startsWith(lower(clean).split(/\s+/)[0]) && lower(clean).length >= 3));
+    if (word.length === 1) return word[0].name;
+    const hit = matchName(clean, pool.map((e) => e.name));
+    return hit && !hit.others.length ? hit.name : said;
+  };
+  if (macro === 'list_rows') {
+    if (params.label) params = { ...params, label: resolveLabel(params.label, /row|cell|card/) };
+    if (params.labels) params = { ...params, labels: params.labels.map((l) => resolveLabel(l, /row|cell|card/)) };
+    if (params.column) params = { ...params, column: resolveLabel(params.column.replace(/\b(?:biggest|largest|smallest|newest|oldest|first|last|descending|ascending)\b/gi, '').trim(), /header/) };
+  }
+  if (['toggle', 'set_value'].includes(macro) && params.label) params = { ...params, label: resolveLabel(params.label, /check|switch|slider|field|stepper|combo|popup|radio/) };
+  if (macro === 'pick_option' && params.menu) params = { ...params, menu: resolveLabel(params.menu, /popup|radio|combo|menu/) };
+  if (macro === 'drag') params = { ...params, what: resolveLabel(params.what), to: resolveLabel(params.to) };
+  if (macro === 'files' && params.name) params = { ...params, name: resolveLabel(params.name, /row|cell/) };
+  // A press on a button of the open dialog is the dialog macro.
+  if (macro === 'click' && params.label && screen.dialog && !screen.dialog.system) {
+    const b = (screen.dialog.buttons || []).find((x) => same(x, params.label));
+    if (b) { macro = 'dialog'; def = STEP_MACROS.dialog; params = { button: b }; }
+  }
+  // A system prompt is never ours to answer.
+  if (screen.dialog?.system && (macro === 'dialog' || macro === 'click')) return runStep({ macro: 'refuse', params: { reason: 'system_prompt' } }, deps);
+  // A send with nothing in the message box.
+  if (macro === 'submit' && CHAT_APPS.some((a) => same(a, app))) {
+    const box = (screen.elements || []).find((e) => /textarea/.test(lower(e.role)) || /composer|message/.test(lower(e.name)));
+    if (box && !String(box.value || '').trim() && !(screen.elements || []).some((e) => /search|switcher/.test(lower(e.name)) && e.focused)) return finish({ ok: false, line: 'The message box is empty, so there is nothing to send.' });
+  }
+  // Already there.
+  if (macro === 'desktop_switch' && params.n && screen.desktop === params.n) return finish({ ok: true, line: `You're already on desktop ${params.n}.` });
+  if ((macro === 'desktop_switch' || macro === 'window_to_desktop') && params.n && screen.desktops && params.n > screen.desktops) return finish({ ok: false, line: `There are ${screen.desktops} desktops; there's no desktop ${params.n}.` });
+  if (macro === 'window_to_desktop' && params.n && screen.desktop === params.n && !(screen.windows || []).find((w) => same(w.title, screen.window))?.all_desktops) return finish({ ok: true, line: `It's already on desktop ${params.n}.` });
   // Toggle: read the state; press only if needed.
   if (macro === 'toggle' && typeof params.on === 'boolean') {
-    const el = (screen.elements || []).find((e) => nameFit(params.label, e.name) >= NAME_FIT);
-    if (el && typeof el.checked === 'boolean' && el.checked === params.on) {
-      return finish({ ok: true, line: `${el.name} is already ${params.on ? 'on' : 'off'}.` });
+    const el = (screen.elements || []).find((e) => nameFit(params.label, e.name) >= NAME_FIT && typeof e.checked === 'boolean');
+    if (el && el.checked === params.on) return finish({ ok: true, line: `${el.name} is already ${params.on ? 'on' : 'off'}; I left it.` });
+  }
+  // Destructive or a send: ask first, unless the person already said yes. Whatever the macro, steps that would
+  // post a chat app's non-empty message (Return in the message box, or pressing Send) are a send.
+  const box = CHAT_APPS.some((a) => same(a, app)) ? (screen.elements || []).find((e) => /textarea/.test(lower(e.role)) || /composer|message/.test(lower(e.name))) : null;
+  const otherFocus = (screen.elements || []).some((e) => e.focused && e !== box && /field|search|combo|switcher/.test(lower(e.role) + lower(e.name)));
+  // Text reaches the message box unless a step first opens another field (a switcher, search or find).
+  const wouldPost = (st) => {
+    if (!box) return false;
+    let filled = Boolean(String(box.value || '').trim());
+    let elsewhere = otherFocus;
+    for (const a of st) {
+      if ((a.kind === 'key.press' && /^(?:cmd|ctrl)\+(?:shift\+)?[kgftj]$/i.test(a.args?.combo || '')) || ((a.kind === 'element.press' || a.kind === 'element.focus') && /search|find|switcher|filter/i.test(String(a.target?.label || '')))) elsewhere = true;
+      if (a.kind === 'key.type' && !elsewhere && String(a.args?.text || '').trim()) filled = true;
+      const enter = (a.kind === 'key.press' && /^(?:return|enter|cmd\+return|ctrl\+return)$/i.test(a.args?.combo || '')) || (a.kind === 'key.type' && /\n/.test(a.args?.text || ''));
+      if (filled && ((enter && !elsewhere) || (a.kind === 'element.press' && /^send( now)?$/i.test(String(a.target?.label || '').trim())))) return true;
     }
+    return false;
+  };
+  const kind = def.confirm?.(params, ctx) || (macro !== 'confirm' && wouldPost(def.steps(params, ctx)) ? 'send' : null);
+  if (kind && !confirmed) {
+    memory.set({ offer: { macro, params: { ...params, confirmed: true }, place: { app } }, question: { kind: 'yes_no' } });
+    const text = (screen.elements || []).find((e) => /textarea|composer/.test(lower(e.role) + lower(e.name)))?.value;
+    const to = String((screen.elements || []).find((e) => e.role === 'heading')?.name || '').replace(/^#\s*/, '#');
+    const edited = (screen.windows || []).find((w) => w.edited && same(w.app, params.app || app) && (params.what === 'app' || same(w.title, screen.window)));
+    const line = kind === 'send' ? `Send "${quote(text)}"${to ? ` to ${to}` : ''}?` : `${edited?.title || params.app || app} has unsaved changes. ${params.what === 'app' ? `Quit ${params.app || app}` : 'Close it'} without saving?`;
+    const cp = kind === 'send' ? { action: 'send', text: text || '', to, app } : { action: params.what === 'app' ? 'quit' : 'close_window', reason: 'unsaved', app: params.app || app, ...(edited ? { window: edited.title } : {}) };
+    return out({ ok: true, asks: true, line, macro: 'confirm', params: cp });
   }
-  // Destructive or a send: ask first.
-  const confirm = def.confirm?.(params, ctx);
-  if (confirm && !(await deps.confirmed?.(confirm, { macro, params, app }))) {
-    memory.set({ offer: { macro, params: { ...params }, place: { app } } });
-    return { ok: false, asks: true, line: confirm === 'send' ? 'Send it?' : `${app} may have unsaved changes. Quit anyway?`, macro, params };
-  }
+  if (confirmed) await Promise.resolve(deps.permit?.(kind || CONFIRM_KINDS[macro] || 'destroy')).catch(() => null);
+
+  // Not on screen: let the app's autocomplete help, from the first letter (name_lookup when nothing fits).
+  if (macro === 'open_place' && !params.onScreen && params.via !== 'memory') return openByAutocomplete(params);
+  if (macro === 'name_lookup') return openByAutocomplete({ name: params.heard, lookup: true });
 
   // 2. The steps, in front of the person.
-  const steps = def.steps(params, ctx).map((a, i) => ({ id: `m${i + 1}`, ...a }));
+  const steps = def.steps(params, ctx).map((a, i) => ({ id: `m${i + 1}`, ...a, ...(a.id ? { id: a.id } : {}) }));
   let ran = steps.length ? await deps.act(steps).catch((e) => ({ results: [], error: String(e?.message || e) })) : { results: [{ id: 'm0', status: 'done' }] };
-  // Scroll to find: scroll and read, at most 10 pages.
   if (def.loop) {
     for (let i = 0; i < 10 && ok(ran); i += 1) {
       const now = await deps.see();
@@ -508,40 +679,112 @@ export async function runStep(pick, deps) {
       ran = await deps.act(steps).catch(() => null);
     }
   }
-  // Autocomplete: read the suggestions after the first letter, pick the one that sounds like the name.
-  if (macro === 'open_place' && ok(ran)) {
-    const after = await deps.see();
-    const rows = (after.elements || []).filter((e) => /row|option|item|cell|link/.test(lower(e.role)) && e.name).map((e) => e.name);
-    const hit = matchName(params.name, rows, m.confirmed_names);
-    if (hit) {
-      const chosen = (after.elements || []).find((e) => e.name === hit.name);
-      ran = await deps.act([{ id: 'm9', kind: 'element.press', target: { label: hit.name, ...(chosen?.n ? { element_id: chosen.n, ...(after.table_id ? { table_id: after.table_id } : {}) } : {}) } }]).catch(() => null);
-      params = { ...params, name: hit.name };
-      if (hit.fit >= 0.95 || params.typed === hit.name) memory.confirm(hit.name);
-    } else if (params.autocomplete) {
-      // After a miss: clear, and say the closest; never type the heard name blind.
-      await deps.act([{ id: 'm9', kind: 'key.press', args: { combo: 'escape' } }]).catch(() => null);
-      return finish({ ok: false, asks: true, line: `I don't see ${quote(params.name)} in ${app}'s list. Can you spell it for me?` });
-    }
-  }
   const screenAfter = await deps.see();
   // 3. The check, and 4. the line from what it saw.
   return finish(check(macro, params, ran, screen, screenAfter, ctx));
 
-  function finish(out) {
+  async function openByAutocomplete(p) {
+    const heard = String(p.name || '');
+    const typedOnce = [];
+    let best = null;
+    let rows = [];
+    // A retry clears the field and starts from the first letter; never appends to the wrong attempt.
+    let ran = await deps.act([...key(switcherKey(app, os)), selectAll(os), ...(p.retry ? key('delete') : [])].map((a, i) => ({ id: `a${i + 1}`, ...a }))).catch(() => null);
+    if (!ok(ran)) return finish(check('open_place', p, ran, screen, await deps.see(), ctx));
+    for (let n = 1; n <= Math.min(2, heard.replace(/^[#@]/, '').length); n += 1) {
+      const prefix = heard.replace(/^[#@]/, '').slice(0, n);
+      await deps.act([{ id: `t${n}`, kind: 'key.type', args: { text: n === 1 ? prefix : prefix.slice(-1) } }]).catch(() => null);
+      typedOnce.push(prefix);
+      const after = await deps.see();
+      rows = (after.elements || []).filter((e) => /option|row|item|cell/.test(lower(e.role)) && e.name && e.area !== 'sidebar').map((e) => e.name);
+      best = matchName(heard, rows, m.confirmed_names);
+      if (best || !rows.length) break;
+    }
+    // Act on a suggestion only when it plainly is the name; otherwise show the closest and ask.
+    if (best && !p.lookup && best.fit >= 0.85 && !(best.others.length && best.fit < 1)) {
+      ran = await deps.act([{ id: 'o1', kind: 'element.press', target: { label: best.name } }]).catch(() => null);
+      params = { ...params, name: best.name, via: params.via === 'spelled' ? 'spelled' : 'autocomplete', typed_prefix: typedOnce[typedOnce.length - 1], ...(p.retry ? { retry_from_first_letter: true } : {}) };
+      if (best.fit >= 0.95) memory.confirm(best.name);
+      memory.set({ candidates: [best.name, ...best.others] });
+      return finish(check('open_place', params, ran, screen, await deps.see(), ctx));
+    }
+    // Nothing fits well: show the closest and ask in tandem; never type the heard name.
+    const closest = best?.name || rows.map((r) => ({ r, f: nameFit(heard, r) })).sort((a, b) => b.f - a.f).find((x) => x.f >= 0.45)?.r || null;
+    memory.set({ candidates: rows, question: { kind: 'name' }, offer: closest ? { macro: 'open_place', params: { name: closest, via: 'accepted_match' }, place: { app } } : null });
+    const line = closest ? `I don't see ${quote(heard)}. The closest is ${closest}. Is that it, or can you spell it for me?` : `Nothing in ${app} starts like ${quote(heard)}. Can you spell it for me?`;
+    memory.set({ last_macro: { macro: 'open_place', params: { name: heard }, place: { app } }, heard });
+    memory.place({ app });
+    const look = { heard, prefix: typedOnce[typedOnce.length - 1] || '', app, ...(closest ? { closest } : {}), ...(p.retry ? { retry_from_first_letter: true } : {}) };
+    return { ok: true, asks: true, line, record: { macro: 'name_lookup', params: look }, macro: 'name_lookup', params: look };
+  }
+
+  function finish(res) {
     const place = { app: app || screen.app };
     memory.place(place);
-    memory.set({ last_macro: { macro, params: { ...params }, place }, offer: null, question: out.asks ? m.question : null });
+    memory.set({ last_macro: { macro, params: { ...params }, place }, offer: res.asks ? memory.get().offer : null, question: res.asks ? memory.get().question : null });
     const v = valueOf(macro, params);
     if (v) memory.value(v);
-    if (macro === 'type_text' || macro === 'replace_text') memory.set({ typed: { field: params.field || screenAfterField(out), text: params.text || '' } });
+    if (macro === 'type_text' || macro === 'replace_text') memory.set({ typed: { field: params.field || res.field || '', text: params.text || '' } });
     if (params.label) memory.set({ last_object: { kind: macro, name: params.label } });
-    return { macro, params, ...out };
+    if (macro === 'open_place' && res.ok) memory.confirm(params.name, memory.get().heard);
+    const record = { macro, params: { ...params, ...(def.place && app ? { app } : {}) } };
+    if (macro === 'set_value' && params.step) record.params.delta = params.step === 'down' ? -1 : 1;
+    delete record.params.replaces; delete record.params.element_id; delete record.params.onScreen;
+    if (macro === 'type_text' && params.replaces) record.params.mode = 'replace';
+    return { macro, params, ...res, record };
   }
-  function screenAfterField(out) { return out.field || ''; }
 }
 
 /** What the check saw, and the line that says only that. */
+// The first and last items that came into view, said as what shows now.
+function nowShowing(before, after) {
+  const LIST = /row|cell|columnheader|option|result|text/;
+  const had = new Set((before.elements || []).map((e) => e.name));
+  const fresh = (after.elements || []).filter((e) => LIST.test(lower(e.role)) && e.name && !had.has(e.name)).map((e) => e.name);
+  if (!fresh.length) return '';
+  return fresh.length === 1 ? `${quote(fresh[0])} shows now.` : `Now showing ${quote(fresh[0])} to ${quote(fresh[fresh.length - 1])}.`;
+}
+
+// What a paste put in a field, read back.
+function pasteSeen(before, after) {
+  const was = new Map((before.elements || []).map((e) => [e.name, e.value]));
+  const f = (after.elements || []).find((e) => typeof e.value === 'string' && was.has(e.name) && was.get(e.name) !== e.value);
+  return f ? `${quote(f.name)} says "${quote(f.value)}".` : '';
+}
+
+// What a key press visibly did: the field with the focus, a counter, else what a press does.
+function keysSeen(before, after) {
+  const f = (s) => (s.elements || []).find((e) => e.focused)?.name || '';
+  if (f(after) && f(after) !== f(before)) return `${quote(f(after))} has the focus.`;
+  const counter = (s) => (s.elements || []).map((e) => String(e.name || '')).find((t) => /^\d+ of \d+$/.test(t)) || '';
+  if (counter(after) && counter(after) !== counter(before)) return `Match ${counter(after)}.`;
+  return seenChange(before, after);
+}
+
+// The windows and tabs on screen before that are gone after.
+function goneOf(before, after) {
+  const idOf = (w) => w.id ?? `${w.app}|${w.title}`;
+  const now = new Set((after.windows || []).map(idOf));
+  const wins = (before.windows || []).filter((w) => !now.has(idOf(w)));
+  const tabsNow = new Set((after.elements || []).filter((e) => e.role === 'tab').map((e) => e.name));
+  const tabs = (before.elements || []).filter((e) => e.role === 'tab' && !tabsNow.has(e.name)).map((e) => e.name);
+  return { wins, tabs };
+}
+
+// What a press visibly did, said from the screen after it: a window or dialog that opened or closed, a new selection.
+function seenChange(before, after) {
+  const idOf = (w) => w.id ?? `${w.app}|${w.title}`;
+  const ids = (s) => (s.windows || []).map(idOf);
+  const opened = (after.windows || []).find((w) => !ids(before).includes(idOf(w)));
+  if (opened) return `${quote(opened.title)} opened.`;
+  if (before.dialog && !after.dialog) return 'The dialog closed.';
+  if (after.dialog && JSON.stringify(after.dialog) !== JSON.stringify(before.dialog)) return `A dialog is open: ${quote(after.dialog.text || '')}.`;
+  if (after.window !== before.window && after.window) return `${quote(after.window)} is in front.`;
+  const sel = (s) => (s.elements || []).filter((e) => e.selected).map((e) => e.name).join(', ');
+  if (sel(after) && sel(after) !== sel(before)) return `${quote(sel(after))} is selected.`;
+  return '';
+}
+
 export function check(macro, params, ran, before, after, ctx) {
   if (!ok(ran)) {
     const why = firstError(ran);
@@ -561,7 +804,7 @@ export function check(macro, params, ran, before, after, ctx) {
       return !same(after.app, before.app) || after.window !== before.window ? { ok: true, line: `Back in ${after.app}.`, checked: 'front' } : { ok: false, line: `${after.app} is still in front.`, checked: 'front' };
     case 'type_text': {
       const want = String(params.text);
-      if (fieldValue.toLowerCase().includes(want.toLowerCase())) return { ok: true, line: `Typed ${quote(want)}${focused?.name ? ` in ${focused.name}` : ''}.`, checked: 'field', field: focused?.name || '' };
+      if (fieldValue.toLowerCase().includes(want.toLowerCase())) return { ok: true, line: `${focused?.name ? `${focused.name} says` : 'It says'} "${quote(fieldValue)}".`, checked: 'field', field: focused?.name || '' };
       return { ok: false, line: focused ? `${focused.name || 'The field'} shows "${quote(fieldValue)}", not ${quote(want)}.` : 'No text field has the focus, so nothing was typed.', checked: 'field' };
     }
     case 'replace_text':
@@ -574,11 +817,56 @@ export function check(macro, params, ran, before, after, ctx) {
       if (box && lower(box.value).includes(lower(params.text))) return { ok: true, line: `Searched ${quote(params.text)}; no results show yet.`, checked: 'results' };
       return { ok: false, line: box ? `The search box is open but shows "${quote(box.value || '')}".` : "I couldn't find the search box.", checked: 'results' };
     }
+    case 'clipboard': {
+      if (params.op === 'paste') {
+        const seen = pasteSeen(before, after);
+        return seen ? { ok: true, line: seen, checked: 'field' } : { ok: false, line: "I pasted, but I can't see it in a field.", checked: 'field' };
+      }
+      // Main gives a read's length and digest ({clip: {chars, sig}}), never its text.
+      const got = (id) => (ran.results || []).find((r) => r.id === id)?.clip;
+      const was = got('clip_before')?.sig;
+      const nowClip = got('clip_after');
+      const now = nowClip?.sig;
+      if (typeof now !== 'string') return { ok: true, line: params.op === 'copy_link' ? `I copied the address of ${quote(after.window || 'the page')}, but couldn't read the clipboard to be sure.` : "I copied, but couldn't read the clipboard to be sure.", checked: 'clipboard' };
+      if (now === was || !nowClip.chars) return { ok: false, line: params.op === 'copy_link' ? "The clipboard didn't change; the address wasn't copied." : "The clipboard didn't change; nothing seems to be selected.", checked: 'clipboard' };
+      const n = nowClip.chars;
+      return { ok: true, line: params.op === 'copy_link' ? `Copied the address of ${quote(after.window || 'the page')} (${n} characters).` : `${params.op === 'cut' ? 'Cut' : 'Copied'} ${n} character${n === 1 ? '' : 's'} to the clipboard.`, checked: 'clipboard' };
+    }
+    case 'close': {
+      const g = goneOf(before, after);
+      const appGone = params.what === 'app' && !(after.windows || []).some((w) => same(w.app, params.app || app));
+      if (params.what === 'app') return appGone ? { ok: true, line: `${params.app || app} has quit.`, checked: 'gone' } : { ok: false, line: `${params.app || app} is still open.`, checked: 'gone' };
+      const name = g.tabs[0] || g.wins[0]?.title;
+      if (name) return { ok: true, line: `${quote(name)} is closed.`, checked: 'gone' };
+      return { ok: false, line: `Nothing closed; ${quote(after.window || 'the window')} is still open.`, checked: 'gone' };
+    }
+    case 'window_state': {
+      const title = before.front_window || before.window;
+      const w = (after.windows || []).find((x) => same(x.title, title));
+      if (params.state === 'minimize') return w?.minimized ? { ok: true, line: `${quote(title)} is minimized.`, checked: 'state' } : { ok: false, line: `${quote(title)} is still open.`, checked: 'state' };
+      if (params.state === 'restore') return w && !w.minimized ? { ok: true, line: `${quote(title)} is back on screen.`, checked: 'state' } : { ok: false, line: `${quote(title)} is still minimized.`, checked: 'state' };
+      const st = after.state;
+      const want = { fullscreen: 'fullscreen', exit_fullscreen: 'normal', maximize: null }[params.state];
+      if (want && st && st !== want) return { ok: false, line: `${quote(after.window)} is ${st === 'normal' ? 'not full screen' : 'still full screen'}.`, checked: 'state' };
+      return after.frame !== before.frame || st !== before.state ? { ok: true, line: st === 'fullscreen' ? `${quote(after.window)} is full screen.` : `${quote(after.window)} is ${params.state === 'maximize' ? 'maximized' : 'out of full screen'}.`, checked: 'state' } : { ok: false, line: `${quote(after.window)} didn't change size.`, checked: 'state' };
+    }
+    case 'find_on_page': {
+      const counter = els.map((e) => String(e.name || e.value || '')).find((t) => /^\d+ of \d+$|^0$|no (?:matches|results)/i.test(t.trim()));
+      const field = els.find((e) => /^find$/i.test(String(e.name)));
+      if (!field) return { ok: false, line: "The find bar didn't open.", checked: 'find' };
+      if (!counter) return { ok: true, line: `The find bar has "${quote(field.value || '')}"; I can't see a match count.`, checked: 'find' };
+      return /^0(?: of 0)?$|no /i.test(counter.trim()) ? { ok: false, line: `No matches for "${quote(field.value || params.text)}" on this page.`, checked: 'find' } : { ok: true, line: `"${quote(field.value || params.text)}": match ${counter}.`, checked: 'find' };
+    }
     case 'open_place':
-      return lower(after.window).includes(lower(params.name).replace(/^[#@]/, '')) ? { ok: true, line: `${quote(params.name)} is open.`, checked: 'title' } : { ok: false, line: `The window shows ${quote(after.window || 'something else')}, not ${quote(params.name)}.`, checked: 'title' };
+      {
+        const head = (after.elements || []).find((e) => e.role === 'heading')?.name || '';
+        if (head && lower(head).replace(/^#\s*/, '') === lower(params.name).replace(/^[#@]/, '')) return { ok: true, line: `${head.replace(/^#\s*/, '#')} is open.`, checked: 'title' };
+        if (lower(after.window).includes(lower(params.name).replace(/^[#@]/, ''))) return { ok: true, line: `${quote(params.name)} is open.`, checked: 'title' };
+        return { ok: false, line: `It shows ${quote(head || after.window || 'something else')}, not ${quote(params.name)}.`, checked: 'title' };
+      }
     case 'scroll': case 'widget_scroll':
       return after.scroll !== before.scroll || JSON.stringify(els.map((e) => e.name)) !== JSON.stringify((before.elements || []).map((e) => e.name))
-        ? { ok: true, line: `Scrolled ${params.amount === 'top' || params.amount === 'bottom' ? `to the ${params.amount}` : params.dir || 'down'}${params.area ? ` in ${params.area}` : ''}.`, checked: 'view' }
+        ? { ok: true, line: nowShowing(before, after) || `It moved ${params.amount === 'top' || params.amount === 'bottom' ? `to the ${params.amount}` : params.dir || 'down'}${params.area ? ` in ${params.area}` : ''}.`, checked: 'view' }
         : { ok: false, line: `Nothing moved; it may already be at the ${params.dir === 'up' || params.amount === 'top' ? 'top' : 'bottom'}.`, checked: 'view' };
     case 'scroll_find':
       return els.some((e) => lower(e.name).includes(lower(params.text))) ? { ok: true, line: `${quote(params.text)} is on screen now.`, checked: 'visible' } : { ok: false, line: `I scrolled 10 pages and didn't see ${quote(params.text)}.`, checked: 'visible' };
@@ -587,22 +875,29 @@ export function check(macro, params, ran, before, after, ctx) {
       return { ok: true, line: read || `${app}: ${quote(after.window)}.`, checked: 'read' };
     }
     default: {
-      const changed = after.app !== before.app || after.window !== before.window || after.state !== before.state || JSON.stringify(els) !== JSON.stringify(before.elements || []) || after.desktop !== before.desktop || after.frame !== before.frame;
+      const changed = JSON.stringify(after.windows) !== JSON.stringify(before.windows) || after.overview !== before.overview || JSON.stringify(after.dialog) !== JSON.stringify(before.dialog) || after.app !== before.app || after.window !== before.window || after.state !== before.state || JSON.stringify(els) !== JSON.stringify(before.elements || []) || after.desktop !== before.desktop || after.frame !== before.frame;
       const what = {
-        click: `Clicked ${quote(params.label || 'it')}.`, window_state: { minimize: 'Minimized it.', maximize: 'Maximized it.', fullscreen: 'Full screen.', exit_fullscreen: 'Out of full screen.', restore: 'Brought it back.' }[params.state],
+        click: seenChange(before, after) || `Pressed ${quote(params.label || 'it')}.`, window_state: { minimize: 'Minimized it.', maximize: 'Maximized it.', fullscreen: 'Full screen.', exit_fullscreen: 'Out of full screen.', restore: 'Brought it back.' }[params.state],
         window_place: `Moved ${app} ${params.where === 'other_display' ? 'to the other screen' : params.where === 'bigger' || params.where === 'smaller' ? params.where : `to the ${params.where}`}.`,
         desktop_switch: params.n ? `On desktop ${params.n}.` : `On the ${params.dir || 'next'} desktop.`, overview: 'Showing the windows.', window_to_desktop: params.all ? 'On every desktop.' : `Moved it to desktop ${params.n}.`,
         close: params.what === 'app' ? `Quit ${params.app || app}.` : `Closed the ${params.what}.`, edit_text: { undo: 'Undone.', redo: 'Redone.', select_all: 'Selected all.', new_line: 'New line.', delete_word: 'Deleted the last word.', delete_char: 'Deleted a character.', capitalize: 'Capitalized it.', select_word: 'Selected the word.', cut: 'Cut.', copy: 'Copied.', paste: 'Pasted.' }[params.op],
-        submit: 'Pressed Enter.', press_keys: `Pressed ${params.combo}${(params.repeat || 1) > 1 ? ` ${params.repeat} times` : ''}.`, pick_option: `Chose ${quote(params.option || `option ${params.nth}`)}.`,
+        submit: seenChange(before, after) || 'Pressed Enter.', press_keys: keysSeen(before, after) || `Pressed ${params.combo}${(params.repeat || 1) > 1 ? ` ${params.repeat} times` : ''}.`, pick_option: `Chose ${quote(params.option || `option ${params.nth}`)}.`,
         toggle: `${params.label} is ${params.on === false ? 'off' : 'on'} now.`, set_value: `Set ${params.label || 'it'} to ${params.value ?? params.step}.`, menu: params.settings ? 'Settings are open.' : `Opened ${(params.path || []).join(' > ')}.`,
         tab: { new: 'New tab.', close: 'Closed the tab.', next: 'Next tab.', prev: 'Previous tab.', reopen: 'Reopened the tab.', index: `On tab ${params.index}.`, title: `On the ${params.title} tab.` }[params.op],
         browse: { url: `Opened ${params.url}.`, back: 'Went back.', forward: 'Went forward.', refresh: 'Reloaded.', open_link: 'Opened the link.' }[params.op],
         find_on_page: params.next ? 'Next match.' : `Found ${quote(params.text)}.`, list_rows: { select: `Selected ${params.label}.`, select_many: `Selected ${(params.labels || []).length}.`, sort: `Sorted by ${params.column}.`, expand: `Expanded ${params.label}.`, collapse: `Collapsed ${params.label}.` }[params.op],
-        drag: `Moved ${params.what} to ${params.to}.`, dialog: 'The dialog is gone.', files: { open_folder: `${params.name} is open.`, open_file: `Opened ${params.name}.`, new_folder: 'Made a new folder.' }[params.op],
-        clipboard: { copy: 'Copied.', cut: 'Cut.', paste: 'Pasted.', copy_link: 'Copied the link.' }[params.op], system: 'Done on the system.',
+        drag: `Moved ${params.what} to ${params.to}.`, dialog: seenChange(before, after) || 'The dialog is gone.', files: { open_folder: `${params.name} is open.`, open_file: `Opened ${params.name}.`, new_folder: 'Made a new folder.' }[params.op],
+        clipboard: { copy: 'Copied the selection.', cut: 'Cut the selection.', paste: pasteSeen(before, after) || 'Pasted.', copy_link: `Copied the address of ${quote(after.window || 'the page')}.` }[params.op], system: 'Done on the system.',
       }[macro] || 'It changed.';
       // Keys that change nothing visible (copy, select all, the system) pass on the action's result alone.
       const quiet = ['clipboard', 'system', 'press_keys'].includes(macro) || (macro === 'edit_text' && ['copy', 'select_all'].includes(params.op));
+      // A text edit says what the field holds now.
+      if (macro === 'edit_text' && !['copy', 'select_all', 'select_word'].includes(params.op)) {
+        const was = new Map((before.elements || []).map((e) => [e.name, e.value]));
+        const f = els.find((e) => typeof e.value === 'string' && e.focused && was.get(e.name) !== e.value) || els.find((e) => typeof e.value === 'string' && was.has(e.name) && was.get(e.name) !== e.value && /text|field|composer/.test(lower(e.role)));
+        if (f) return { ok: true, line: `It says "${quote(f.value)}" now.`, checked: 'field' };
+      }
+      if (macro === 'dialog' && after.dialog && before.dialog && after.dialog.text === before.dialog.text) return { ok: false, line: `The dialog is still open: ${quote(after.dialog.text || '')}.`, checked: 'changed' };
       if (changed || quiet) return { ok: true, line: what, checked: 'changed' };
       return { ok: false, line: `I did it, but nothing on screen changed${after.window ? ` in ${quote(after.window)}` : ''}.`, checked: 'changed' };
     }

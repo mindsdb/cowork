@@ -4,6 +4,7 @@
  * Each goes through computer-nav's tools as the call uses them, with their checks and confirms.
  * The executor (voice-executor.ts) sends here the kinds the helper doesn't run as commands.
  */
+import { createHash } from 'node:crypto';
 import type { RuntimeAction } from './voice-runtime';
 
 type Answer = Record<string, unknown>;
@@ -85,7 +86,12 @@ const WINDOW_OPS: Record<string, string> = {
 };
 
 /** The nav call for a kind main runs; null when main doesn't run it either. */
-export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?: boolean; error?: string; read?: string; cut?: boolean; image?: string }> | null {
+/** A clipboard text's length and a short digest: enough to tell a copy changed it, nothing of what it says. */
+export function clipSig(text: string): { chars: number; sig: string } {
+  return { chars: text.length, sig: createHash('sha256').update(text).digest('hex').slice(0, 16) };
+}
+
+export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?: boolean; error?: string; read?: string; cut?: boolean; image?: string; clip?: { chars: number; sig: string } }> | null {
   const a = action.args ?? {};
   const t = action.target ?? {};
   const app = str(t.app) || str(a.app);
@@ -106,7 +112,9 @@ export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?
     case 'desktop.list': return nav.screen().then(ok);
     case 'desktop.scan': return nav.desktop({ scan: true }).then(ok);
     case 'desktop.back': return nav.focusBack({ take: true }).then(ok);
-    case 'clip.read': return nav.clipboard({ op: 'read' }).then(ok);
+    // What a step needs from a clipboard read is whether it changed and how long it is: its length and a digest, never
+    // its text (the step path never says, logs or keeps what the clipboard holds).
+    case 'clip.read': return nav.clipboard({ op: 'read' }).then((r) => (typeof (r as { text?: unknown }).text === 'string' ? { ok: true, clip: clipSig((r as { text: string }).text) } : ok(r)));
     case 'clip.copy': return nav.clipboard({ op: 'copy', ...(n !== undefined ? { n } : {}) }).then(ok);
     case 'clip.paste': return nav.clipboard({ op: 'paste', ...(n !== undefined ? { n } : {}) }).then(ok);
     // Reads read now (fresh, with the windows' text) and give back what they found, so the planner and the

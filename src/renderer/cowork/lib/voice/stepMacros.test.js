@@ -63,10 +63,10 @@ describe('runStep', () => {
     memory.place({ app: 'Slack' });
     const out = await runStep({ macro: 'type_text', params: { text: 'hello' } }, { ...w, memory });
     expect(w.act.mock.calls[0][0]).toEqual([{ id: 'p1', kind: 'app.front', args: { name: 'Slack' } }]);
-    expect(out).toMatchObject({ ok: true, line: 'Typed hello in Search.' });
+    expect(out).toMatchObject({ ok: true, line: 'Search says "hello".' });
     // "Type it" again replaces what we typed.
     const again = await runStep({ macro: 'correct', params: {}, spelled: 'MINURA' }, { ...w, memory });
-    expect(again).toMatchObject({ ok: true, line: 'Typed MINURA in Search.' });
+    expect(again).toMatchObject({ ok: true, line: 'Search says "MINURA".' });
     expect(w.s.elements[0].value).toBe('MINURA');
   });
   it('never passes the background lane; widgets go to main\'s widget commands', async () => {
@@ -76,5 +76,49 @@ describe('runStep', () => {
     for (const [actions] of w.act.mock.calls) for (const a of actions) expect(a.lane ?? 'fg').toBe('fg');
     expect(await runStep({ macro: 'widget_close', params: { title: 'Acme' } }, { ...w, memory })).toMatchObject({ ok: true, line: 'Closed "Acme".' });
     expect(w.widget).toHaveBeenCalledWith('widget_op', { tool: 'widget_close', title: 'Acme' });
+  });
+});
+
+describe('safety and saying only what was seen', () => {
+  const chat = (composer = 'see you at 3') => {
+    const s = {
+      app: 'Slack', window: 'Slack – acme-example',
+      elements: [{ role: 'heading', name: 'Dana Example' }, { role: 'textarea', name: 'composer', value: composer, focused: true }, { role: 'button', name: 'Send' }],
+      windows: [{ id: 1, app: 'Slack', title: 'Slack – acme-example' }, { id: 2, app: 'Google Chrome', title: 'Docs' }],
+    };
+    return {
+      s,
+      see: vi.fn(async () => JSON.parse(JSON.stringify(s))),
+      act: vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done', ...(a.kind === 'clip.read' ? { clip: { chars: 12, sig: a.id === 'clip_before' ? 'aa' : 'bb' } } : {}) })) })),
+      permit: vi.fn(),
+    };
+  };
+  it('any step that would post a written message asks first, whatever macro was picked', async () => {
+    for (const pick of [{ macro: 'click', params: { label: 'Send' } }, { macro: 'press_keys', params: { combo: 'return' } }, { macro: 'submit', params: {} }]) {
+      const w = chat();
+      const out = await runStep(pick, { ...w, memory: createStepMemory() });
+      expect(out).toMatchObject({ asks: true, line: 'Send "see you at 3" to Dana Example?' });
+      expect(w.act).not.toHaveBeenCalled();
+    }
+    // Text the steps would type into the message box, then Return, is a send too.
+    const w = chat('');
+    expect(await runStep({ macro: 'type_text', params: { text: 'hi\n' } }, { ...w, memory: createStepMemory() })).toMatchObject({ asks: true });
+  });
+  it('a web address goes to a browser, never into the chat app in front', async () => {
+    const w = chat('');
+    await runStep({ macro: 'browse', params: { op: 'url', url: 'docs.example.com' }, place: { app: 'Slack' } }, { ...w, memory: createStepMemory() });
+    expect(w.act.mock.calls[0][0][0]).toMatchObject({ kind: 'app.front', args: { name: 'Google Chrome' } });
+  });
+  it('a system prompt is never answered', async () => {
+    const w = chat('');
+    w.s.dialog = { text: 'Example would like to access your Documents folder', buttons: ["Don't Allow", 'Allow'], system: true };
+    const out = await runStep({ macro: 'click', params: { label: 'Allow' } }, { ...w, memory: createStepMemory() });
+    expect(out.record.macro).toBe('refuse');
+    expect(w.act).not.toHaveBeenCalled();
+  });
+  it('a copy says how much changed on the clipboard, never what it holds', async () => {
+    const w = chat('');
+    const out = await runStep({ macro: 'clipboard', params: { op: 'copy' } }, { ...w, memory: createStepMemory() });
+    expect(out).toMatchObject({ ok: true, line: 'Copied 12 characters to the clipboard.' });
   });
 });

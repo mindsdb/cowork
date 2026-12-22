@@ -86,6 +86,63 @@ export interface WidgetCanvasDeps {
   /** Timers, for the wait until a shown window is really visible (tests give their own). */
   setTimer?(fn: () => void, ms: number): unknown;
   clearTimer?(handle: unknown): void;
+  /** Runs a script in every frame of a widget's page, the answers in frame order (tests give their own). */
+  runInPage?(win: BrowserWindow, script: string): Promise<unknown[]>;
+}
+
+/** A scroll or a press inside a widget's own page (W5), by voice. */
+export type WidgetInput = { op: 'scroll'; dir: 'up' | 'down'; amount: 'bit' | 'page' | 'top' | 'bottom' } | { op: 'click'; label: string };
+/** What a page answers for an input: whether it found its target, whether anything moved, and what shows after. */
+export interface WidgetInputRead { found: boolean; moved?: boolean; at?: 'top' | 'bottom' | null; shows?: string[]; pressed?: string; changed?: string[] }
+
+/**
+ * The script a widget page runs for an input. It looks only at the page's own elements: the biggest scrollable area
+ * (or the page) for a scroll, the element whose text or label is the one said for a press. It answers what it saw:
+ * the first and last lines in view after a scroll, the lines that newly show after a press.
+ */
+export function widgetInputScript(input: WidgetInput): string {
+  const body = `(() => {
+    const input = ${JSON.stringify(input)};
+    const text = (e) => String(e.getAttribute && e.getAttribute('aria-label') || e.innerText || e.textContent || '').trim().replace(/\\s+/g, ' ');
+    const inView = (box) => [...document.querySelectorAll('li, tr, [role=row], [role=listitem], p, h1, h2, h3, button, a, td, span')]
+      .filter((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > box.top && r.top < box.bottom && !e.querySelector('li, tr, [role=row], p'); })
+      .map(text).filter((t) => t && t.length < 120);
+    if (input.op === 'scroll') {
+      const all = [document.scrollingElement, ...document.querySelectorAll('*')].filter((e) => e && e.scrollHeight > e.clientHeight + 4 && (e === document.scrollingElement || /auto|scroll/.test(getComputedStyle(e).overflowY)));
+      if (!all.length) return { found: false };
+      const area = all.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+      const before = area.scrollTop;
+      const step = input.amount === 'bit' ? area.clientHeight * 0.3 : area.clientHeight * 0.9;
+      area.scrollTop = input.amount === 'top' ? 0 : input.amount === 'bottom' ? area.scrollHeight : before + (input.dir === 'up' ? -step : step);
+      const box = area === document.scrollingElement ? { top: 0, bottom: innerHeight } : area.getBoundingClientRect();
+      const at = area.scrollTop <= 0 ? 'top' : area.scrollTop + area.clientHeight >= area.scrollHeight - 2 ? 'bottom' : null;
+      return { found: true, moved: area.scrollTop !== before, at, shows: inView(box) };
+    }
+    const said = String(input.label || '').trim().toLowerCase();
+    const cands = [...document.querySelectorAll('button, a, [role=button], [role=tab], [aria-label], li, tr, [role=row], td, span, div')].filter((e) => e.getBoundingClientRect().height > 0);
+    const hit = cands.find((e) => text(e).toLowerCase() === said) || cands.find((e) => /^(BUTTON|A)$/.test(e.tagName) && text(e).toLowerCase().includes(said));
+    if (!hit) return { found: false };
+    const was = new Set(inView({ top: 0, bottom: innerHeight }));
+    hit.click();
+    return new Promise((done) => setTimeout(() => done({ found: true, pressed: text(hit).slice(0, 80), changed: inView({ top: 0, bottom: innerHeight }).filter((t) => !was.has(t)).slice(0, 3) }), 250));
+  })()`;
+  return body;
+}
+
+/** The line for an input, said only from what the page read back. */
+export function widgetInputLine(input: WidgetInput, reads: WidgetInputRead[]): { ok: boolean; line: string } {
+  const read = reads.find((r) => r && r.found);
+  if (!read) return { ok: false, line: input.op === 'scroll' ? "The widget has nothing to scroll." : `I can't find "${input.label}" in the widget.` };
+  if (input.op === 'scroll') {
+    const shows = (read.shows ?? []).filter(Boolean);
+    const range = shows.length > 1 ? `${shows[0]} to ${shows[shows.length - 1]}` : shows[0] ?? '';
+    if (!read.moved) return { ok: false, line: `The widget didn't move; it's already at the ${read.at ?? (input.dir === 'up' || input.amount === 'top' ? 'top' : 'bottom')}${range ? `, showing ${range}` : ''}.` };
+    return { ok: true, line: range ? `The widget shows ${range} now.` : `The widget moved ${input.amount === 'top' || input.amount === 'bottom' ? `to the ${input.amount}` : input.dir}.` };
+  }
+  const changed = (read.changed ?? []).filter(Boolean);
+  return changed.length
+    ? { ok: true, line: `Pressed "${read.pressed}"; the widget shows ${changed.map((c) => `"${c}"`).join(', ')} now.` }
+    : { ok: true, line: `Pressed "${read.pressed}"; nothing new shows in the widget.` };
 }
 
 /** How long a show waits for its window to be on screen before it says it isn't. */
@@ -174,6 +231,8 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
     progress(goalId: string, update: WidgetProgress): boolean;
     /** Whether a widget window shows for that goal (a task): Cowork is never brought forward over it. */
     showsFor(goalId: string): boolean;
+    /** A scroll or a press inside the named widget's page (W5), on screen: what it read back, or null (none open). */
+    input(name: string, input: WidgetInput): Promise<{ title: string; reads: WidgetInputRead[] } | null>;
   } = {
     show(card) {
       // The same goal's window (its generating HUD, or an earlier version of the widget): the new one swaps in place.
@@ -319,6 +378,16 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
       if (!open || !win || win.isDestroyed()) return false;
       win.webContents?.send(IPC.VOICE_WIDGET_PROGRESS, { ...update, t: update.t ?? deps.now() });
       return true;
+    },
+    async input(name, input) {
+      const found = canvas.find(name);
+      const win = found ? wins.get(found.id) : undefined;
+      if (!found || found.generating || !win || win.isDestroyed()) return null;
+      // On screen first: the person sees the widget it happens in. It never takes the focus.
+      if (!visible(win)) { win.showInactive(); await whenVisible(win); }
+      const run = deps.runInPage ?? ((w: BrowserWindow, script: string) => Promise.all((w.webContents?.mainFrame?.framesInSubtree ?? []).map((f) => f.executeJavaScript(script).catch(() => null))));
+      const reads = (await run(win, widgetInputScript(input)).catch(() => [])) as WidgetInputRead[];
+      return { title: found.title, reads: Array.isArray(reads) ? reads.filter((r): r is WidgetInputRead => Boolean(r) && typeof r === 'object') : [] };
     },
     showsFor(goalId) {
       return Boolean(goalId) && [...cards.entries()].some(([id, c]) => c.goal_id === goalId && wins.get(id) && !wins.get(id)!.isDestroyed());
