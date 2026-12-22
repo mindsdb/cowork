@@ -627,7 +627,7 @@ function step(w, a) {
     log(w, a, target, true); raise(w, target); return {};
   }
   if (kind === 'window.restore') {
-    const target = w.windows.find((y) => (!t.app || lower(y.app) === lower(t.app)) && y.minimized && !y.ours) || (x.fullscreen ? x : null);
+    const target = w.windows.find((y) => (!t.app || lower(y.app) === lower(t.app)) && (!t.window_title || fold(y.title).includes(fold(t.window_title))) && y.minimized && !y.ours) || (x.fullscreen ? x : null);
     if (!target) return { error: 'nothing is minimized' };
     if (target.fullscreen) target.fullscreen = false;
     log(w, a, target, true); raise(w, target); return {};

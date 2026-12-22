@@ -228,6 +228,11 @@ describe('what a step records and reads back', () => {
     expect(r).toMatchObject({ ok: false, asks: true, line: 'Plan has no premium option; it has Free, Team or Business. Which one?' });
     expect(d.act).not.toHaveBeenCalled();
   });
+  it('"bring back the minimized one" restores that window by its title', async () => {
+    const d = at({ app: 'Chrome', windows: [{ app: 'Chrome', title: 'Docs' }, { app: 'Chrome', title: 'Recipes', minimized: true }] });
+    await runStep({ macro: 'window_state', params: { state: 'restore' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(d.act.mock.calls[0][0][0]).toMatchObject({ kind: 'window.restore', target: { app: 'Chrome', window_title: 'Recipes' } });
+  });
   it('scroll until: "sales pipeline" is found as #sales-pipeline, and a link with the words is not the section', async () => {
     const d = at({ elements: [{ n: 1, role: 'link', name: 'Pricing' }] });
     let page = 0;

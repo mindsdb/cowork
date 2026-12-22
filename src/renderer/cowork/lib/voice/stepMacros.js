@@ -186,7 +186,8 @@ export const STEP_MACROS = {
   window_state: {
     cat: 'E5', place: true,
     // Full screen is the app's own key on a Mac (ctrl+cmd+f, a toggle); a PC's nearest is maximized.
-    steps: (p, c) => (/fullscreen$/.test(p.state || '') && c.os !== 'win' ? key('ctrl+cmd+f')
+    steps: (p, c) => (p.state === 'restore' && p.window ? [{ kind: 'window.restore', args: {}, target: { ...(p.app ? { app: p.app } : {}), window_title: p.window } }]
+      : /fullscreen$/.test(p.state || '') && c.os !== 'win' ? key('ctrl+cmd+f')
       : [{ kind: { minimize: 'window.minimize', maximize: 'window.maximize', fullscreen: 'window.maximize', exit_fullscreen: 'window.restore', restore: 'window.restore' }[p.state] || 'window.restore', args: {} }]),
     check: (p) => ({ state: p.state }),
   },
@@ -825,6 +826,12 @@ export async function runStep(pick, deps) {
   }
   if (['toggle', 'set_value'].includes(macro) && params.label) params = { ...params, label: resolveLabel(params.label, /check|switch|slider|field|stepper|combo|popup|radio/) };
   if (macro === 'pick_option' && params.menu) params = { ...params, menu: resolveLabel(params.menu, /popup|radio|combo|menu/) };
+  // "Bring back the minimized one": the minimized window, the front app's first.
+  if (macro === 'window_state' && params.state === 'restore' && !params.window) {
+    const mins = (screen.windows || []).filter((w) => w.minimized && !isOwnApp(w.app));
+    const it = mins.find((w) => same(w.app, app || screen.app)) || (mins.length === 1 ? mins[0] : null);
+    if (it) { params = { ...params, window: it.title, app: it.app }; app = it.app; }
+  }
   // An option the menu doesn't have: nothing is chosen; the menu's options are said, and which one is asked.
   if (macro === 'pick_option' && params.option) {
     const menuEl = (screen.elements || []).find((e) => Array.isArray(e.options) && e.options.length && (params.menu ? same(e.name, params.menu) : e.options.some((o) => same(o, params.option))));
@@ -1137,7 +1144,7 @@ export function check(macro, params, ran, before, after, ctx) {
       return { ok: false, line: `Nothing closed; ${quote(after.window || 'the window')} is still open.`, checked: 'gone' };
     }
     case 'window_state': {
-      const title = before.front_window || before.window;
+      const title = params.window || before.front_window || before.window;
       const w = (after.windows || []).find((x) => same(x.title, title));
       if (params.state === 'minimize') return w?.minimized ? { ok: true, line: `Minimized ${w.app || app}'s window, ${quote(title)}.`, checked: 'state' } : { ok: false, line: `${quote(title)} is still open.`, checked: 'state' };
       if (params.state === 'restore') return w && !w.minimized ? { ok: true, line: `${quote(title)} is back on screen.`, checked: 'state' } : { ok: false, line: `${quote(title)} is still minimized.`, checked: 'state' };
