@@ -178,6 +178,10 @@ export default function CodeView({
   const catalog = useCodingCatalog();
   const managementOpen = projectsOpen || tasksOpen || connectorsOpen || skillsOpen;
   const detail = useCodingSession(newTask || managementOpen ? null : selectedId, active);
+  const { refreshReview } = detail;
+  useEffect(() => {
+    if (active && reviewOpen && selectedId) void refreshReview(selectedId);
+  }, [active, reviewOpen, selectedId, refreshReview]);
   const cachedSession = sessions.find((item) => item.id === selectedId) || null;
   // The session list already contains enough information to render the task
   // shell. Keep it interactive while detailed history and review data load in
@@ -617,6 +621,10 @@ export default function CodeView({
                         () => withControlTimeout(codingApi.steerQueued(session.id, instructionId), t('codeView.steerTimeout')),
                         true,
                       )}
+                      onSend={isActiveStatus(session.status) ? undefined : (instructionId) => runAction(
+                        () => codingApi.runQueued(session.id, instructionId, { userRequested: true }),
+                        true,
+                      )}
                       onRemove={(instructionId) => runAction(
                         () => codingApi.removeQueued(session.id, instructionId),
                         true,
@@ -759,7 +767,7 @@ export default function CodeView({
               git={detail.git}
               files={detail.diff}
               busy={busy}
-              error={actionError || automationError}
+              error={actionError || automationError || detail.reviewError}
               onClose={() => setReviewOpen(false)}
               onBranch={(name) => runAction(() => codingApi.branch(session.id, name), false, true)}
               onCommit={(message) => commitTask(session.id, message)}
@@ -771,7 +779,14 @@ export default function CodeView({
                   await commitTask(gitIdentitySetup.sessionId, gitIdentitySetup.message);
                 },
               } : null}
-              onApply={() => runAction(() => codingApi.apply(session.id), false, true)}
+              onApply={async versions => {
+                try {
+                  await runAction(() => codingApi.apply(session.id, versions), false, true);
+                } catch (reason) {
+                  await refreshReview(session.id);
+                  throw reason;
+                }
+              }}
               onValidate={async () => (await runResult(
                 () => codingApi.validate(session.id),
                 false,
@@ -823,11 +838,19 @@ export default function CodeView({
               }), true, true)}
               onDeliveryPolicyChange={(policy) => runAction(() => codingApi.updateDeliveryPolicy(session.id, policy), true, true)}
               onArchive={toggleArchive}
-              onFileAction={(file, action) => runAction(() => codingApi.reviewFile(session.id, {
-                folder_id: file.folder_id,
-                path: file.path,
-                action,
-              }), false, true)}
+              onFileAction={async (file, action) => {
+                try {
+                  await runAction(() => codingApi.reviewFile(session.id, {
+                    folder_id: file.folder_id,
+                    path: file.path,
+                    action,
+                    review_version: file.review_version,
+                  }), false, true);
+                } catch {
+                  // runAction already surfaced the error. Require a fresh decision.
+                  await refreshReview(session.id);
+                }
+              }}
               suggestedUpdate={suggestedUpdate}
               onResolveConflicts={() => runAction(() => codingApi.turn(
                 session.id,

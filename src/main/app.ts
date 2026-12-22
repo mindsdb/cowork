@@ -824,7 +824,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
-    // 640 is the floor of the tablet popout band (see lib/breakpoints.js):
+    // 640 is the floor of the tablet popout band (see lib/breakpoints.ts):
     // it lets the window shrink far enough to reveal the off-canvas sidebar
     // popout, but never into the phone layout (< 640), whose MobileShell top
     // bar would collide with the embedded traffic lights. The web build has
@@ -2805,8 +2805,8 @@ let quitReady = false;
 function requestQuitDrain(): Promise<void> {
   appQuitting = true;
   endServerSupervision();
-  // A failed cleanup is reported, and the quit still goes ahead.
   quitDrain ??= drainServerForQuit()
+    // A failed cleanup is reported, and the quit still goes ahead.
     .catch((err) => diagnostic('main.app', 'ERROR', 'quit_drain_failed', 'Cleanup failed during quit', err))
     .finally(() => { quitReady = true; });
   return quitDrain;

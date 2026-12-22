@@ -200,6 +200,34 @@ test('draws Terminal and Chat in one window box, and only what the box shows cha
   expect(await box(window)).toEqual(terminal.window);
 });
 
+/* The window box's fill per view and theme: in Normal Dark the Chat box is
+   the boards' #0B1220 (WI-A6-Chat's `.chv`) and the Terminal keeps its
+   screen's #05080F; another dark style's Chat box differs from its
+   Terminal too; in light both stay --surface. The chat's sticky step heads
+   take the Chat box's fill, so a scrolled step head reads as the box. */
+test('fills the Chat box apart from the Terminal in Dark, and leaves light on --surface', async ({ page }) => {
+  await openScene(page, 'wi-asks');
+  const window = page.locator('.factory-wi-session__window');
+  const fill = () => window.evaluate(node => getComputedStyle(node).backgroundColor);
+  const stepHead = () => page.locator('.factory-chat__step-head').first().evaluate(node => getComputedStyle(node).backgroundColor);
+  for (const theme of ['dark', 'light'] as const) {
+    await page.evaluate(value => { document.body.dataset.theme = value; }, theme);
+    const surface = await tokenColor(page, '--surface');
+    await showTab(page, 'Terminal');
+    expect(await fill(), theme + ' Terminal').toBe(theme === 'dark' ? 'rgb(5, 8, 15)' : surface);
+    await showTab(page, 'Chat');
+    await expect(page.locator('.factory-chat__step-head').first()).toBeVisible();
+    expect(await fill(), theme + ' Chat').toBe(theme === 'dark' ? 'rgb(11, 18, 32)' : surface);
+    expect(await stepHead(), theme + ' step head').toBe(await fill());
+  }
+  await page.evaluate(() => { document.body.dataset.theme = 'dark'; document.body.dataset.skin = '8bit'; });
+  await showTab(page, 'Terminal');
+  const terminal = await fill();
+  await showTab(page, 'Chat');
+  expect(await fill(), '8-bit dark Chat').not.toBe(terminal);
+  expect(await stepHead(), '8-bit dark step head').toBe(await fill());
+});
+
 /* The answers open under Answer only on its click, as the board draws them,
    and may cover the terminal's top while open; nothing of Cowork's draws in
    the terminal, or over it once they close. */
@@ -445,20 +473,31 @@ for (const width of [1000, 760]) {
   });
 }
 
-/* WI-A5-HandOff-Long: Build's sign-off leads to Review. Where the line has
-   no room for Build's done steps beside the buttons, they fold into one
-   chip that opens their list, and the buttons keep the line. */
-test("folds Build's done steps beside the buttons where the line has no room for them, and opens their list", async ({ page }) => {
-  await openScene(page, 'wi-handoff-long', 1200, 900);
+/* WI-A5-HandOff-Long: Build's sign-off leads to Review. Build's done steps
+   fold into one chip with the last one's time, which opens their list with
+   each step's time. At the board's 1440 px the line holds the steps and the
+   buttons in one row; where it has no room, the buttons wrap under the
+   steps, whole and inside the row, rather than covering a step. */
+test("folds Build's done steps into one chip, and wraps the buttons under them where the line has no room", async ({ page }) => {
+  await openScene(page, 'wi-handoff-long');
   const stage = page.getByRole('region', { name: 'Stage', exact: true });
   await expect(stage.locator('.factory-stage-row__stage')).toHaveText('Build');
   for (const name of ['Revise build', 'Stop here', /’s picks: /, /^Start review/]) await expect(stage.getByRole('button', { name })).toBeVisible();
-  const line = await box(stage.locator('.factory-stage-row__line'));
-  expect(line.height).toBe(48);
+  expect((await box(stage.locator('.factory-stage-row__line'))).height).toBe(48);
   await stage.getByRole('button', { name: '2 steps done' }).click();
   const list = page.getByRole('dialog', { name: 'Build’s steps' });
   await expect(list).toBeVisible();
-  await expect(list.getByRole('listitem')).toHaveText(['Build plan', 'Code']);
+  await expect(list.getByRole('listitem')).toHaveText([/^Build plan\s*10:18\sAM$/, /^Code\s*10:55\sAM$/]);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1200, height: 900 });
+  const row = await box(stage);
+  const steps = await box(stage.getByRole('list', { name: 'Build’s steps' }));
+  for (const name of ['Revise build', 'Stop here', /^Start review/]) {
+    const part = await box(stage.getByRole('button', { name }));
+    expect.soft(part.x).toBeGreaterThanOrEqual(row.x);
+    expect.soft(part.x + part.width).toBeLessThanOrEqual(row.x + row.width);
+    expect.soft(part.y, String(name)).toBeGreaterThanOrEqual(steps.y + steps.height);
+  }
 });
 
 /* The hand-off's buttons keep the line, whole, in every language. */

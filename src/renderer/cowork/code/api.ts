@@ -810,6 +810,7 @@ export interface IntegrationStatus {
 }
 
 export interface DiffFile {
+  review_version?: string | null;
   folder_id?: string | null;
   folder_name?: string | null;
   path: string;
@@ -1111,8 +1112,11 @@ const liveCodingApi = {
     requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue/${encodeURIComponent(instructionId)}`, { method: 'DELETE' }),
   steerQueued: (id: string, instructionId: string) =>
     requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue/${encodeURIComponent(instructionId)}/steer`, { method: 'POST' }),
-  runQueued: (id: string, instructionId?: string) =>
-    requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue/run`, { method: 'POST', body: JSON.stringify({ instruction_id: instructionId || null }) }),
+  runQueued: (id: string, instructionId: string, options?: { userRequested: true }) =>
+    requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue/run`, {
+      method: 'POST',
+      body: JSON.stringify({ instruction_id: instructionId, user_requested: options?.userRequested }),
+    }),
   cancel: (id: string) => requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
   recoveryOptions: (id: string) => requestJson<RecoveryPlan>(
     `/sessions/${encodeURIComponent(id)}/recovery-options`,
@@ -1127,7 +1131,7 @@ const liveCodingApi = {
     }),
   git: (id: string) => requestJson<GitState>(`/sessions/${encodeURIComponent(id)}/git`),
   diff: (id: string) => requestJson<{ files: DiffFile[] }>(`/sessions/${encodeURIComponent(id)}/diff`),
-  reviewFile: (id: string, body: { folder_id?: string | null; path: string; action: 'stage' | 'unstage' | 'discard' }) =>
+  reviewFile: (id: string, body: { review_version?: string | null; folder_id?: string | null; path: string; action: 'stage' | 'unstage' | 'discard' }) =>
     requestJson<{ files: DiffFile[] }>(`/sessions/${encodeURIComponent(id)}/review/file`, {
       method: 'POST', body: JSON.stringify(body),
     }),
@@ -1136,7 +1140,10 @@ const liveCodingApi = {
   gitIdentity: () => requestJson<GitIdentity>('/git/identity'),
   /** Fills in whichever of name / email Git has no value for; configured values are kept. */
   setGitIdentity: (body: { name: string; email: string }) => requestJson<GitIdentity>('/git/identity', { method: 'PUT', body: JSON.stringify(body) }),
-  apply: (id: string) => requestJson<{ status: string; snapshot?: string | null }>(`/sessions/${encodeURIComponent(id)}/apply`, { method: 'POST' }),
+  apply: (id: string, versions?: Record<string, string>) =>
+    requestJson<{ status: string; snapshot?: string | null }>(`/sessions/${encodeURIComponent(id)}/apply`, {
+      method: 'POST', body: versions && JSON.stringify({ review_versions: versions }),
+    }),
   validate: (id: string) => requestJson<{ items: ProjectCommandResult[] }>(`/sessions/${encodeURIComponent(id)}/validate`, { method: 'POST' }),
   runProjectAction: (id: string, body: { resource_id: string; command_id: string; shell?: TerminalShellPreference; cols?: number; rows?: number }) =>
     requestJson<ProjectActionRunResponse>(`/sessions/${encodeURIComponent(id)}/project-actions/run`, {

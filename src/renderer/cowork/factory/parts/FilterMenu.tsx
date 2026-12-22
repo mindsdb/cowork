@@ -147,7 +147,7 @@ export function FilterMenu({ menu, disabled = false, ...filters }: FilterMenuPro
 
 /*
  * A clear layer over the window, under the popover, that closes it on a
- * press. It does what components/ui/OutsidePressLayer.jsx does, which has no
+ * press. It does what components/ui/OutsidePressLayer.tsx does, which has no
  * type declarations for a TypeScript file to import: Base UI's own outside
  * press never hears a press in an iframe or on Electron's drag region, and a
  * press on the funnel lands here, so it closes the popover rather than

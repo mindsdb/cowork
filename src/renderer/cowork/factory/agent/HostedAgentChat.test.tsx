@@ -796,7 +796,7 @@ describe("a hosted agent's Chat in runs by step", () => {
     try {
       history({ events: STEP_EVENTS });
       render(<HostedAgentChat {...props} stepState="Needs you" />);
-      expect(headers().map(header => header.textContent)).toEqual([expect.stringMatching(/^Build planDone today, \d{1,2}:18/), 'CodeNeeds you']);
+      expect(headers().map(header => header.textContent)).toEqual([expect.stringMatching(/^Build planDone \d{1,2}:18 [AP]M$/), 'CodeNeeds you']);
       /* The prompt before the first report shows with no header. */
       const log = screen.getByRole('log');
       expect(within(log).getByText('Build the plan').closest('.factory-chat__group')).toBeNull();

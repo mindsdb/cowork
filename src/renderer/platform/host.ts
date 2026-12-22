@@ -85,6 +85,7 @@ import {
   toolsFrom,
   type CustomMcpSignIn,
   type CustomMcpWebAnswer,
+  type CustomMcpWebData,
 } from '../cowork/lib/customMcpWebConnect';
 
 
@@ -1909,7 +1910,7 @@ async function customMcpRequest(
     });
     const { handleOrganizationBoundaryResponse } = await import('../cowork/lib/organizationRequestBoundary');
     if (handleOrganizationBoundaryResponse(res)) return { ok: false, code: 'organization_changed', reason: '' };
-    let data: unknown = null;
+    let data: CustomMcpWebData = null;
     if (res.status !== 204) {
       try {
         data = await res.json();
@@ -2001,14 +2002,14 @@ export async function customMcpConnect(opts: CustomMcpConnectOpts): Promise<Cust
   if (!started.ok) return started;
   const status = started.data?.status;
   if (status === 'confirm_login_hosts') {
-    const loginHosts = Array.isArray(started.data.login_hosts) ? started.data.login_hosts.map(String) : [];
+    const loginHosts = Array.isArray(started.data!.login_hosts) ? started.data!.login_hosts.map(String) : [];
     return { ok: false, code: 'confirm_login_hosts', loginHosts };
   }
   const name = typeof started.data?.name === 'string' ? started.data.name : '';
-  if (status === 'connected') return connectedFrom(started.data, name);
+  if (status === 'connected') return connectedFrom(started.data!, name);
   if (status !== 'pending' || !signIn) return { ok: false, code: 'unreadable_response', reason: '' };
-  const finished = await customMcpWebSignIn(signIn, started.data);
-  return finished.ok ? connectedFrom(finished.data, name) : finished;
+  const finished = await customMcpWebSignIn(signIn, started.data!);
+  return finished.ok ? connectedFrom(finished.data!, name) : finished;
 }
 
 export async function customMcpSummary(id: string): Promise<CustomMcpSummaryResult> {
@@ -2064,12 +2065,12 @@ export async function customMcpReconnect(id: string, confirmedLoginHosts?: strin
   if (!started.ok) return started;
   const status = started.data?.status;
   if (status === 'confirm_login_hosts') {
-    const loginHosts = Array.isArray(started.data.login_hosts) ? started.data.login_hosts.map(String) : [];
+    const loginHosts = Array.isArray(started.data!.login_hosts) ? started.data!.login_hosts.map(String) : [];
     return { ok: false, code: 'confirm_login_hosts', loginHosts };
   }
   if (status === 'connected') return { ok: true };
   if (status !== 'pending' || !signIn) return { ok: false, code: 'unreadable_response', reason: '' };
-  const finished = await customMcpWebSignIn(signIn, started.data);
+  const finished = await customMcpWebSignIn(signIn, started.data!);
   return finished.ok ? { ok: true } : finished;
 }
 

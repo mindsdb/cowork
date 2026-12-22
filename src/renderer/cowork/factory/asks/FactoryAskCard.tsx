@@ -1,5 +1,5 @@
 import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, MessageCircle } from 'lucide-react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { claudeEffortLevels, startHarnessPath, type StartCatalog } from '../start/StartPicks';
@@ -14,7 +14,7 @@ import { effortLabel } from '../../code/reasoning';
 import { ActionBar, shortcutHint, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
 import { Tooltip } from '../../components/ui/Tooltip';
-import { Textarea } from '../../components/ui/Input';
+import { Input, Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { oneLineText } from '../../../../shared/factory-one-line';
 import {
@@ -71,6 +71,7 @@ import {
 import './ask-cards.css';
 import '../start/start-box.css';
 import { AskCardsInFull } from './askCardsInFull';
+import { AskCardCompact } from './askCardCompact';
 import { StageLineContext } from './stageLine';
 
 export interface AskCardProps extends StartCatalog {
@@ -696,8 +697,12 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   /* Whether this copy's live region holds the minute warning. */
   const announcedMinute = useRef(false);
   const cardElement = useRef<HTMLElement>(null);
-  /* In the stage row's popover, Escape closes the popover. */
+  /* The stage row's asked card, in its popover or at the Chat's end, never
+     folds on Escape: in the popover, Escape closes the popover. */
   const inPopover = useContext(AskCardsInFull);
+  /* The stage row's Answer popover and the work item page's Chat tab ask for
+     the compact look of a lone one-pick question (compact, below). */
+  const compactHost = useContext(AskCardCompact);
   const open = ask.state === 'open';
   /* The sidecar refused an answer to this ask as moved_on: the agent's own
      view answered first. useFactoryAsks keeps the mark while the ask stays
@@ -934,6 +939,16 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   });
 
   const pageQuestion = isPageQuestion(ask);
+  /* In a host that asks for it, a lone question that takes one pick and
+     sends on it draws as the stage's boards draw it: "Build asks" with its
+     wait, its options as boxes two to a row, and a one-line typed answer that
+     sends on Enter, with no Send answer. A set, a several-pick question and
+     every other ask keep the full card, as does every other layout. So does
+     a question the agent's own view answered or whose time ran out, whose
+     line then says so. */
+  const compact = compactHost && layout === 'card' && open && !tabOnly && !movedOn && !elapsed && !ask.secret && !ask.sent_at && ask.kind === 'question'
+    && !pageQuestion && ask.questions.length === 1 && !ask.questions[0].multi_select
+    && (engine || anton || isAgentQuestion(ask) || hookQuestion);
   const pageId = ask.page_id;
   const openFinding = pageQuestion && pageId && onOpenPage ? () => onOpenPage({
     id: pageId, title: ask.page_title ?? '', projectId: ask.project_id, ...(ask.line != null && { line: ask.line }),
@@ -1155,7 +1170,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       actions.tertiary = openAgent;
     } else if (openAgent) actions.secondary = openAgent;
   } else if (open && !tabOnly && !ask.secret && ask.kind === 'question') {
-    actions.primary = { label: t('asks.sendAnswer'), shortcut: answerShortcut, disabled: !complete || !canAnswer,
+    /* A compact question sends on a pick or on Enter in its typed answer. */
+    if (!compact) actions.primary = { label: t('asks.sendAnswer'), shortcut: answerShortcut, disabled: !complete || !canAnswer,
       onClick: () => void send({ answers: ask.questions.map((_, index) => replyAt(index)) }) };
     /* More time sits beside the answer while Anton still waits, bordered as
        D-Expiry draws it. */
@@ -1184,10 +1200,18 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
           onClick: () => editingNote ? void send({ decision: 'send_back', opened_seq: openedSeq, note }) : setEditingNote(true) };
       }
     } else if (handoff.kind === 'ended') {
-      if (ask.proposal) actions.primary = { label: t('startBox.start'), shortcut: 'Meta+Enter', disabled: !canAnswer,
-        onClick: () => void send({ decision: 'start', opened_seq: openedSeq, memory_level: memoryLevel }) };
-      actions.secondary = { label: t('handoff.rerun'), disabled: !canAnswer,
-        onClick: () => void send({ decision: 'rerun', opened_seq: openedSeq, memory_level: memoryLevel }) };
+      const rerun = () => void send({ decision: 'rerun', opened_seq: openedSeq, memory_level: memoryLevel });
+      if (ask.proposal) {
+        actions.primary = { label: t('startBox.start'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+          onClick: () => void send({ decision: 'start', opened_seq: openedSeq, memory_level: memoryLevel }) };
+        actions.secondary = { label: t('handoff.rerun'), disabled: !canAnswer, onClick: rerun };
+      } else if (inLine) {
+        /* At the end of the stage line, as WI-Linear-a5-Rerun draws it, Run
+           again is the stage's one action, and ⌘↵ presses it. */
+        actions.primary = { label: t('handoff.rerun'), shortcut: 'Meta+Enter', disabled: !canAnswer, onClick: rerun };
+      } else {
+        actions.secondary = { label: t('handoff.rerun'), disabled: !canAnswer, onClick: rerun };
+      }
     } else if (handoff.kind === 'sign_off') {
       const draftMissing = handoff.flow_agent === 'start_work' && !ask.summary.trim();
       /* The primary names what Sign off leads to, such as Start build, and
@@ -1231,8 +1255,9 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       /* In Details, Esc closes the popup (Modal). A plan's line is the plan
          folded: Escape there has nothing to close. A draft PR card and a
          Linear card never fold: what they would publish always shows. In
-         the stage row's popover, Esc closes the popover. */
-      if (row || planLine || draftPr || linear || chatDraft || inPopover) return;
+         the stage row's popover, Esc closes the popover. A compact card
+         has no line to fold into. */
+      if (row || planLine || draftPr || linear || chatDraft || inPopover || compact) return;
       event.preventDefault();
       event.stopPropagation();
       setFolded(true);
@@ -1587,6 +1612,33 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
                  pick names the option's value where Anton gives one. */
               if ((engine || anton || ((agentQuestion || hookQuestion) && ask.questions.length === 1)) && !question.multi_select) {
                 const sendsOnPick = ask.questions.length === 1;
+                if (compact) return <fieldset key={index} className="factory-ask__question" disabled={!canAnswer}
+                  aria-labelledby={samePrompt ? radioGroupId + '-summary' : undefined}>
+                  {!samePrompt && <><legend>{shortLine(question.text)}</legend><LegendText text={question.text} /></>}
+                  {question.options.length > 0 && <div className="factory-ask__compact-options">{question.options.map((option, optionIndex) => {
+                    const optionId = `${radioGroupId}-${index}-${optionIndex}`;
+                    const suggested = question.suggested === option.label;
+                    return <button key={option.label} type="button" className="factory-ask__compact-option" disabled={!canAnswer}
+                      {...optionNaming(optionId, option, suggested)} onClick={() => {
+                        const selected = { index, values: [optionValue(option)], text: null };
+                        setReply(selected);
+                        void send({ answers: [selected] });
+                      }}><OptionText id={optionId} option={option} suggested={suggested} /></button>;
+                  })}</div>}
+                  {/* Enter sends the typed answer, as a pick sends its option.
+                      Shift+Enter and a composing input method's Enter don't. */}
+                  {takesTypedAnswer(question) && <Input className="factory-ask__compact-input text-sm" value={reply.text ?? ''}
+                    aria-label={t('asks.yourAnswer')} placeholder={t('asks.compact.typeSomething')}
+                    onChange={text => setReply({ index, values: [], text })}
+                    onKeyDown={event => {
+                      if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.repeat || event.nativeEvent.isComposing
+                        || event.nativeEvent.keyCode === 229) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const text = reply.text ?? '';
+                      if (text.trim()) void send({ answers: [{ index, values: [], text }] });
+                    }} />}
+                </fieldset>;
                 return <fieldset key={index} className="factory-ask__question" disabled={!canAnswer}
                   aria-labelledby={samePrompt ? radioGroupId + '-summary' : undefined}>
                   {!samePrompt && <><legend>{shortLine(question.text)}</legend><LegendText text={question.text} /></>}
@@ -1944,8 +1996,11 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      line, since any agent on the work item may ask and nothing else on the
      card names it. Neither card folds, and their line is plain text. */
   const cardClass = linear ? 'factory-ask factory-ask--linear' : draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
-    : planLive || planOpenText ? 'factory-ask factory-ask--plan' : 'factory-ask';
+    : planLive || planOpenText ? 'factory-ask factory-ask--plan' : compact ? 'factory-ask factory-ask--compact' : 'factory-ask';
   const textUnder = headings.handoffText ?? headings.questionText;
+  /* Who a compact card names: the agent as the line names it, else its kind
+     where the row is known. A card that knows no agent names the question. */
+  const compactAsker = compact ? agent || (agentRow && agentTitle(t, agentRow)) || ask.agent_name : null;
   return (<>
     <div role="presentation" className="contents"
       onFocus={event => { if (event.target === cardElement.current) setFolded(false); }}
@@ -1962,6 +2017,12 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
               <PlanLineWait openedAt={ask.opened_at} />
             </div> : <p className="factory-ask__line">{asker}</p>}
           </TaggedLine> : (draftPr || linear) ? (linear || status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
+            /* A compact card names who asks, with its wait at the right, in
+               place of the line that folds the card. */
+            : compact ? <TaggedLine kind={tag}><p className="factory-ask__compact-head">
+              <MessageCircle aria-hidden size={13} strokeWidth={1.8} />
+              <span>{compactAsker ? t('asks.compact.asks', { agent: compactAsker }) : kind}</span><PlanLineWait openedAt={ask.opened_at} />
+            </p></TaggedLine>
             : <TaggedLine kind={tag}><button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => {
               if (planLive && !folded) focusPlanCard.current = true;
               setFolded(!folded);
