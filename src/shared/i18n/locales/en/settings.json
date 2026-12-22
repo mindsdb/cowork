@@ -315,6 +315,7 @@
     "closePicker": "Close provider picker"
   },
   "agent": {
+    "orgAdminOnly": "Only organization admins can change this.",
     "modelRouter": "Model Router",
     "roles": {
       "planning": "Planning model",

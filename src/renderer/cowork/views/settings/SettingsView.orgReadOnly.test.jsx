@@ -1,0 +1,110 @@
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+
+// A member of an organization can't change its model router, limits or Jev
+// switches: the page shows them read-only instead of failing on Save.
+
+vi.mock('../../api', () => ({
+  fetchHealth: vi.fn(async () => ({ server_version: '0.1.0', anton_version: '0.1.0' })),
+  validateSettings: vi.fn(async () => ({ ok: true })),
+  revealSettingKey: vi.fn(async () => ''),
+  fetchRecommendedModels: vi.fn(async () => ({})),
+  testProviders: vi.fn(async () => ({ providerStatus: {}, providerStatusDetails: {} })),
+}));
+vi.mock('../../../platform/host', () => ({
+  host: { isElectron: false, isWeb: true, isMac: () => false, openExternal: vi.fn() },
+  getVersionInfo: vi.fn(async () => ({ app: '1.2.3', ui: null, source: 'bundled' })),
+  isElectron: false,
+  getAccessToken: vi.fn(async () => ''),
+}));
+vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn() }));
+vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));
+
+import SettingsView from './SettingsView';
+import { transformSettingsRows, mergeRecommendedModels } from '../../lib/settingsTransform';
+import { setOrgMode } from '../../../lib/orgMode';
+
+const row = (key, value) => ({ key, value, is_set: true, is_sensitive: false });
+const settingsWith = (extra) => ({
+  ...transformSettingsRows([row('model_mode', 'default'), row('limits_enabled', 'true'), row('max_tool_rounds', '100'), row('max_continuations', '5')]),
+  providerTypeLabels: { 'minds-cloud': 'MindsHub' },
+  recommendedPair: { 'minds-cloud': ['mindshub_air', 'mindshub_air', 'mindshub_air'] },
+  recommendedModels: { 'minds-cloud': ['mindshub_air', 'sonnet'] },
+  modelEnabled: { mindshub_air: true, sonnet: true },
+  ...extra,
+});
+
+function renderSettings(settings) {
+  return render(
+    <SettingsView
+      settings={settings}
+      setSetting={vi.fn()}
+      onSave={vi.fn()}
+      theme="dark"
+      onThemeChange={vi.fn()}
+      skin="default"
+      onSkinChange={vi.fn()}
+      customTheme={{}}
+      onCustomThemeChange={vi.fn()}
+      agentLabel="Anton"
+      serverOnline
+      serverBusy={false}
+      onStartServer={vi.fn()}
+      onStopServer={vi.fn()}
+      section="agent"
+      onSectionChange={vi.fn()}
+      isSsoConnected
+      onSsoSignIn={vi.fn()}
+      shellUpdate={null}
+      onDownloadShellUpdate={vi.fn()}
+    />,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  setOrgMode(false);
+});
+
+describe('org settings for a member', () => {
+  it('shows the model router and limits read-only with the reason', () => {
+    setOrgMode(true);
+    renderSettings(settingsWith({ canManageOrg: false }));
+    expect(screen.getAllByText('Only organization admins can change this.').length).toBeGreaterThan(0);
+    const locked = screen.getAllByTestId('org-read-only');
+    expect(locked.some((el) => el.textContent.includes('Planning model'))).toBe(true);
+    expect(locked.every((el) => el.querySelector('[inert]'))).toBe(true);
+  });
+
+  it('leaves them editable for an admin', () => {
+    setOrgMode(true);
+    renderSettings(settingsWith({ canManageOrg: true }));
+    expect(screen.queryByTestId('org-read-only')).toBeNull();
+  });
+
+  it('leaves them editable when the server does not say', () => {
+    setOrgMode(true);
+    renderSettings(settingsWith({}));
+    expect(screen.queryByTestId('org-read-only')).toBeNull();
+  });
+
+  it('does not lock anything outside org mode, whatever the flag says', () => {
+    setOrgMode(false);
+    renderSettings(settingsWith({ canManageOrg: false }));
+    expect(screen.queryByTestId('org-read-only')).toBeNull();
+  });
+
+  it('locks the controls themselves, not only a wrapper', () => {
+    setOrgMode(true);
+    renderSettings(settingsWith({ canManageOrg: false }));
+    for (const el of screen.getAllByTestId('org-read-only')) {
+      expect(el.querySelector('[inert]').children.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps the flag across a payload that omits it, and follows a change', () => {
+    const base = settingsWith({ canManageOrg: false });
+    expect(mergeRecommendedModels(base, {}).canManageOrg).toBe(false);
+    expect(mergeRecommendedModels(base, { canManageOrg: true }).canManageOrg).toBe(true);
+  });
+});

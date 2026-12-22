@@ -315,6 +315,7 @@
     "closePicker": "プロバイダの選択を閉じる"
   },
   "agent": {
+    "orgAdminOnly": "これを変更できるのは組織の管理者のみです。",
     "modelRouter": "モデルルーター",
     "roles": {
       "planning": "計画用モデル",

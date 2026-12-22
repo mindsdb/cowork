@@ -33,7 +33,7 @@ import UpdatesSection from './UpdatesSection';
 import BackendSection from './BackendSection';
 import AccountSection from './AccountSection';
 import UsageSection from './UsageSection';
-import { SettingsGroup, SettingsLayoutContext, Section, SettingsSectionPanel } from './settingsLayout';
+import { SettingsGroup, SettingsLayoutContext, Section, SettingsSectionPanel, OrgReadOnly } from './settingsLayout';
 import CodingAgentSettingsSection from './CodingAgentSettingsSection';
 import OrgBrandingFields from './OrgBrandingFields';
 import BrowserSettingsSection from './BrowserSettingsSection';
@@ -961,6 +961,8 @@ export default function SettingsView({
   };
   const orgLocks = look?.lockedByOrg ?? NO_ORG_LOCKS;
   const orgMode = useOrgMode();
+  // Org settings are read-only for a member; an older server that doesn't say stays editable.
+  const orgReadOnly = orgMode && settings?.canManageOrg === false;
   const providerTestsAvailable = providerTestsEnabled(host.isWeb);
   // The `/hub/usage/` view App polls: the probe notice reads it for the
   // allowance copy and the funds link. Null outside the provider (tests).
@@ -1777,6 +1779,7 @@ export default function SettingsView({
           </div>}
           {PLATFORM_UI && <div className={anyProviderConfigured ? 'order-1' : 'order-none'}>
             <SettingsGroup title={t('agent.modelRouter')}>
+              <OrgReadOnly locked={orgReadOnly}>
               {(() => {
                 // The default-mode provider is the implicit fallback for
                 // any role that hasn't been explicitly assigned an
@@ -2160,6 +2163,7 @@ export default function SettingsView({
                   </>
                 );
               })()}
+              </OrgReadOnly>
             </SettingsGroup>
           </div>}
           {/* Without the Model router card, the decision model is a group of its own. */}
@@ -2246,7 +2250,7 @@ export default function SettingsView({
 
         {(hasBudgetSettings || jevSwitchShown || jevClassify.shown) && (
           <SettingsGroup title={t('advanced.title')} collapsible defaultCollapsed>
-            {hasBudgetSettings && <>
+            {hasBudgetSettings && <OrgReadOnly locked={orgReadOnly}>
             {hasLimitsSwitch && (
               <Section
                 title={t('advanced.limits.title')}
@@ -2311,12 +2315,12 @@ export default function SettingsView({
                 />
               </Section>
             )}
-            </>}
+            </OrgReadOnly>}
             {/* An org-level setting, like the budgets: who may change it is
                 the server's call. Its own condition, so a server without the
                 budget rows still shows it. */}
             {jevSwitchShown && (
-              <Section
+              <OrgReadOnly locked={orgReadOnly} note={!hasBudgetSettings}><Section
                 title={t('advanced.jev.title')}
                 subtitle={zdrStateUnknown
                   ? t('zdrUnknownSubtitle')
@@ -2330,10 +2334,10 @@ export default function SettingsView({
                   onCheckedChange={(v) => setSetting('jevDecisionsEnabled', v)}
                   aria-label={t('advanced.jev.title')}
                 />
-              </Section>
+              </Section></OrgReadOnly>
             )}
             {jevClassify.shown && (
-              <Section
+              <OrgReadOnly locked={orgReadOnly} note={false}><Section
                 title={t('advanced.jevClassify.title')}
                 subtitle={jevClassify.zdr
                   ? t(zdrStateUnknown ? 'zdrUnknownSubtitle' : 'advanced.jevClassify.zdrUnavailable')
@@ -2347,7 +2351,7 @@ export default function SettingsView({
                   onCheckedChange={(v) => setSetting('jevClassifyEnabled', v)}
                   aria-label={t('advanced.jevClassify.title')}
                 />
-              </Section>
+              </Section></OrgReadOnly>
             )}
           </SettingsGroup>
         )}

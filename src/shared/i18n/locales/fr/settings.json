@@ -315,6 +315,7 @@
     "closePicker": "Fermer le sélecteur de fournisseur"
   },
   "agent": {
+    "orgAdminOnly": "Seuls les administrateurs de l'organisation peuvent modifier ceci.",
     "modelRouter": "Routeur de modèles",
     "roles": {
       "planning": "Modèle de planification",

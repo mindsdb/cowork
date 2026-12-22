@@ -315,6 +315,7 @@
     "closePicker": "Anbieterauswahl schließen"
   },
   "agent": {
+    "orgAdminOnly": "Nur Organisationsadministratoren können das ändern.",
     "modelRouter": "Modell-Router",
     "roles": {
       "planning": "Planungsmodell",

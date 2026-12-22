@@ -315,6 +315,7 @@
     "closePicker": "Chiudi la selezione del provider"
   },
   "agent": {
+    "orgAdminOnly": "Solo gli amministratori dell'organizzazione possono modificarlo.",
     "modelRouter": "Instradamento dei modelli",
     "roles": {
       "planning": "Modello di pianificazione",

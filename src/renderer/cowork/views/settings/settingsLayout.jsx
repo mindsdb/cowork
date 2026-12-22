@@ -49,6 +49,18 @@ export function SettingsGroup({ title, description = null, children, collapsible
   );
 }
 
+// Org-level controls for a caller who can't change them: greyed out and inert, with the reason.
+export function OrgReadOnly({ locked, note = true, children }) {
+  const { t } = useTranslation('settings');
+  if (!locked) return children;
+  return (
+    <div data-testid="org-read-only">
+      {note && <p className="m-0 pb-1 text-sm text-ink-3">{t('agent.orgAdminOnly')}</p>}
+      <div inert aria-disabled="true" className="opacity-50 select-none">{children}</div>
+    </div>
+  );
+}
+
 export function Section({ title, subtitle, notice, children }) {
   const { mobile } = useContext(SettingsLayoutContext);
   // A section whose sole control is a Switch or ToggleGroup is compact enough
