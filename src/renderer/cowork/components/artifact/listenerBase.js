@@ -23,14 +23,14 @@ function onThisApi(draftUrl) {
  * @param {{ revisionId?: string }} [options] base on that saved revision
  * @returns {Promise<{ usable: false } | { usable: true, baseUrl: string }>}
  *   `usable: false` where the listener does not apply; an empty `baseUrl`
- *   where it does but gave no link
+ *   where it may but gave no link, or the server could not be asked
  */
 export async function listenerBaseFor(draftUrl, { revisionId = '' } = {}) {
   if (!previewListenerPossible() || !onThisApi(draftUrl)) return { usable: false };
-  const parts = draftRouteParts(draftUrl);
-  if (!parts || !(await previewListenerUsable())) return { usable: false };
-  const { projectRef, artifactId } = parts;
+  const { projectRef, artifactId } = draftRouteParts(draftUrl);
   try {
+    // A failed check is no answer: like a failed link, it gives no base.
+    if (!(await previewListenerUsable())) return { usable: false };
     let page;
     if (revisionId) {
       // The server points a revision's link at its page by its manifest.

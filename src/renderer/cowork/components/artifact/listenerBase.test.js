@@ -70,6 +70,7 @@ describe('listenerBaseFor', () => {
   it.each([
     ['a refused link', () => createDraftLink.mockResolvedValue({ url: 'http://127.0.0.1:26866/api/v1/x' })],
     ['a failed request', () => createDraftLink.mockRejectedValue(new Error('403'))],
+    ['a failed listener check', () => previewListenerUsable.mockRejectedValue(new TypeError('Failed to fetch'))],
   ])('gives no base on %s and forgets the listener', async (_label, arrange) => {
     arrange();
     expect(await listenerBaseFor(DRAFT)).toEqual({ usable: true, baseUrl: '' });
@@ -158,6 +159,14 @@ describe('useListenerBase', () => {
 
     rerender({ revisionId: 'r1' });
     expect(result.current).toEqual(WAITING);
+  });
+
+  it('answers with no base, not off, when the listener check fails', async () => {
+    previewListenerUsable.mockRejectedValue(new TypeError('Failed to fetch'));
+    const { result } = renderHook(() => useListenerBase(DRAFT));
+    await act(async () => {});
+    expect(result.current).toEqual({ ready: true, usable: true, baseUrl: '' });
+    expect(createDraftLink).not.toHaveBeenCalled();
   });
 
   it('asks for a new link when enabled again, never reusing the old one', async () => {
