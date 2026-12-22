@@ -61,6 +61,7 @@ import { useHostedAgent } from '../agent/useHostedAgent';
 import { useRelaunch } from '../agent/useRelaunch';
 import { agentTitle, offersStop } from '../agents/agentsLabels';
 import { askAgentRow, askHeadings, keptHeading } from '../asks/askHeading';
+import type { FactoryAsk } from '../asks/types';
 import { AskRowRefusal } from '../asks/AskRefusal';
 import { isRowStartKey } from '../asks/AskRow';
 import { focusAsk } from '../asks/focusAsk';
@@ -84,6 +85,7 @@ export interface WorkItemStageRowProps {
   agent: InboxAgent | undefined;
   /* The work item's history events (useWorkItemHistory), oldest first; empty until loaded. */
   events: readonly WorkItemEvent[];
+  windowSkillStops?: readonly FactoryAsk[];
   /* The host's ask cards for this work item, under the row. The asked
      ask's card draws in the Answer popover or the Chat tab, and a line's
      sign-off or ended card at the line's end. */
@@ -106,7 +108,7 @@ export interface WorkItemStageRowProps {
 
 export type WorkItemNotification = Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
 
-export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlot, chatSlot = null, notification }: WorkItemStageRowProps) {
+export function WorkItemStageRow({ entry, agent, events, windowSkillStops, answers, live, cardsSlot, chatSlot = null, notification }: WorkItemStageRowProps) {
   const { t } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
   const row = useRef<HTMLDivElement>(null);
@@ -114,7 +116,7 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlo
   const [answering, setAnswering] = useState<string | null>(null);
   /* The popover's box, where the asked ask's card draws while it is open. */
   const [answerBox, setAnswerBox] = useState<HTMLDivElement | null>(null);
-  const view = stageRowView(entry, agent, events);
+  const view = stageRowView(entry, agent, events, windowSkillStops);
   /* The notification already acted on. */
   const [notified, setNotified] = useState<WorkItemNotification | undefined>(undefined);
   if (notification && notification !== notified && view?.mode === 'asks') {
@@ -195,14 +197,16 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlo
       <div className="factory-stage-row__actions"><StopAction key={view.agent.session_id} agent={view.agent} live={live} /></div>
     </div>;
   } else {
+    const workingSteps = view.mode === 'working' ? view.expandedSteps : undefined;
     line = <div className="factory-stage-row__line" data-ends={view.mode === 'ended' && stageLine ? 'ended' : undefined}>
       <p className="factory-stage-row__words">
         <StateDot state={stageDot(view)} />
         <b className="factory-stage-row__stage">{stage}</b>
-        {view.mode === 'working' && view.expandedSteps
-          ? <><Dot /><WorkingSteps steps={view.expandedSteps} stage={stage} current={stepName} /></>
-          : stepName && <><Dot /><span>{stepName}</span></>}
+        {stepName && <><Dot />{workingSteps
+          ? <WorkingSteps steps={workingSteps} stage={stage} current={stepName} />
+          : <span>{stepName}</span>}</>}
         <Dot /><span className="factory-stage-row__state">{stateWord}</span>
+        {workingSteps && !stepName && <WorkingSteps steps={workingSteps} stage={stage} current={null} />}
         {parts && <span className="factory-stage-row__parts">{partsCountWords(t, parts)}</span>}
         {view.mode === 'ended' && <span className="factory-stage-row__why">{factoryT('handoff.ended', { agent: stage })}</span>}
       </p>
@@ -476,7 +480,7 @@ function WorkingSteps({ steps, stage, current }: { steps: readonly StageStep[]; 
   const title = t('stageRow.stepsOf', { stage });
   return <StagePopover open={open} onOpenChange={setOpen} label={title} className="factory-stage-row__fold"
     trigger={<button className="factory-stage-row__step" type="button" aria-label={title}>
-      {current ?? title}<ChevronDown aria-hidden size={12} />
+      {current}<ChevronDown aria-hidden size={12} />
     </button>}>
     <p className="factory-stage-row__fold-heading">{title}</p>
     <ol className="factory-stage-row__fold-list">
@@ -496,7 +500,7 @@ function DoneFold({ steps, stage }: { steps: readonly StageStep[]; stage: string
   const [open, setOpen] = useState(false);
   const last = steps[steps.length - 1];
   return <StagePopover open={open} onOpenChange={setOpen} label={t('stageRow.stepsOf', { stage })} className="factory-stage-row__fold factory-stage-row__fold--done"
-    trigger={<button type="button" className="factory-stage-row__step" data-mark="done"
+    trigger={<button type="button" className="factory-stage-row__step factory-stage-row__step--fold" data-mark="done"
       aria-label={t('stageRow.doneStepsLabel', { count: steps.length })}>
       <Check aria-hidden size={12} />{t('stageRow.doneSteps', { count: steps.length })}
       {last.mark === 'done' && <DoneAt at={last.at} />}<ChevronDown aria-hidden size={12} />

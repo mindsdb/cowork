@@ -40,7 +40,7 @@ export interface AgentSignOff {
   /* The agent's open sign-off ask, whose card the page shows, or undefined. */
   waitingAsk: FactoryAsk | undefined;
   waitingStep?: FactoryAsk;
-  approvedStops?: ReadonlyMap<string, string>;
+  approvedStops?: ReadonlyMap<string, string | null>;
   /* When the user signed the agent off (signedOffAt), or null. */
   signedOffAt: string | null;
 }
@@ -64,9 +64,12 @@ export function useAgentSignOff({ sessionId, item, load, asks }: {
   const openAsks = useMemo(() => [...asks, ...(snapshotAsks ?? [])], [asks, snapshotAsks]);
   const waitingAsk = item ? asks.find(ask => ask.state === 'open' && ask.kind === 'sign_off' && ask.session_id === sessionId
     && ask.work_item_id === item.id && ask.project_id === item.project_id) : undefined;
+  const epoch = load.snapshot?.epoch;
+  const approvedStops = useMemo(() => answeredSkillStops(history.events, sessionId,
+    asks.filter(ask => ask.work_item_id === item?.id && ask.project_id === item?.project_id && ask.storeEpoch === epoch)),
+  [history.events, sessionId, asks, item?.id, item?.project_id, epoch]);
   const waitingStep = item ? asks.find(ask => ask.state === 'open' && ask.kind === 'skill_stop' && ask.session_id === sessionId
-    && ask.work_item_id === item.id && ask.project_id === item.project_id) : undefined;
-  const approvedStops = useMemo(() => answeredSkillStops(history.events, sessionId), [history.events, sessionId]);
+    && ask.work_item_id === item.id && ask.project_id === item.project_id && !approvedStops.has(ask.skill_step_id ?? '')) : undefined;
   return { events: history.events, openAsks, waitingAsk, waitingStep, approvedStops, signedOffAt: item ? signedOffAt(history.events, sessionId) : null };
 }
 

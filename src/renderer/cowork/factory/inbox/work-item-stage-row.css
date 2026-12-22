@@ -524,6 +524,22 @@ button.factory-stage-row__step:focus-visible {
 
 /* WI-A5-HandOff-Long draws completed steps with a cyan check, muted
    labels, and two pixels between rows. The working stage's order is separate. */
+.factory-stage-row__step--fold[data-mark="done"] {
+  color: var(--ink-2);
+}
+
+.factory-stage-row__step--fold svg:first-child {
+  color: var(--accent);
+}
+
+.factory-stage-row__step--fold svg:last-child {
+  color: var(--ink-3);
+}
+
+.factory-stage-row__step--fold .factory-stage-row__done-at {
+  font-size: 12px;
+}
+
 .factory-stage-row__fold--done .factory-stage-row__fold-heading {
   padding-bottom: 2px;
 }

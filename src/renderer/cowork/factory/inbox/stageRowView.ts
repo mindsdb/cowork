@@ -207,18 +207,17 @@ export function doneRun(steps: readonly StageStep[]): number {
     (currentAgent), or null with none. `events` are the work item's history
     events, oldest first, empty until they load. */
 export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, agent: InboxAgent | undefined,
-  events: readonly WorkItemEvent[]): StageRowView | null {
+  events: readonly WorkItemEvent[], windowSkillStops: readonly FactoryAsk[] = []): StageRowView | null {
   if (!agent) return null;
   const { item } = entry;
   const step = shownStep(agent.flow_agent, item.work_kind, agentStep(item, entry.agents, agent));
   const steps = stepsFor(agent.flow_agent, item.work_kind, agent.stage_steps);
-  const approvedStops = answeredSkillStops(events, agent.session_id);
+  const approvedStops = answeredSkillStops(events, agent.session_id, [...entry.asks, ...windowSkillStops]);
   function chips(facts: StepFacts): StageStep[] {
     return stageSteps(steps, facts).map(chip => {
       const label = declaredLabel(agent?.stage_steps, chip.name);
       if (!label) return chip;
-      const approvedAt = approvedStops.get(chip.name);
-      return approvedAt ? { ...chip, label, mark: 'done', at: approvedAt } : { ...chip, label };
+      return approvedStops.has(chip.name) ? { ...chip, label, mark: 'done', at: approvedStops.get(chip.name) ?? null } : { ...chip, label };
     });
   }
   const signedAt = steps.includes('sign_off') ? signedOffAt(events, agent.session_id) : null;
@@ -230,7 +229,8 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
   }
   const ended = endedAsk(entry.asks, agent);
   if (ended) return { mode: 'ended', agent, step, ask: ended, steps: chips({ current: step, currentMark: CURRENT_MARKS.ended, signedAt, doneAt }) };
-  const ask = agentAsk(entry.asks, agent);
+  const unanswered = entry.asks.filter(ask => ask.kind !== 'skill_stop' || !approvedStops.has(ask.skill_step_id ?? ''));
+  const ask = agentAsk(unanswered, agent);
   if (ask) {
     const cutOff = ask.kind === 'kept_ask' ? cutOffAsks(entry.asks, agent).length : 0;
     return { mode: 'asks', agent, step, ask, cutOff, steps: chips({ current: step, currentMark: CURRENT_MARKS.asks, signedAt, doneAt }) };
@@ -241,7 +241,12 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
   }
   if (agent.group === 'working') {
     const custom = agent.stage_steps?.some(definition => definition.label !== null);
-    return { mode: 'working', agent, step, ...(custom && { expandedSteps: chips({ current: step, currentMark: 'current', signedAt, doneAt }) }) };
+    if (!custom) return { mode: 'working', agent, step };
+    // A reported custom stop enters with its ask in the same transaction.
+    // After that ask leaves the stage, only a later report names active work.
+    const lastWasStop = agent.stage_steps?.some(def => def.id === step && def.label !== null && def.kind === 'stop');
+    const expandedSteps = chips({ current: step, currentMark: lastWasStop ? 'todo' : 'current', signedAt, doneAt });
+    return { mode: 'working', agent, step: lastWasStop ? null : step, expandedSteps };
   }
   const mode = agent.group === 'needs_you' ? 'needs_you' : agent.group === 'stopped' ? 'stopped' : 'resting';
   const endedAt = agent.state === 'done' ? agent.state_since : null;

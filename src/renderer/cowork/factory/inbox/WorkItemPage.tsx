@@ -376,6 +376,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const [filter, setFilter] = useState<ActivityFilter>('all');
   const { item } = entry;
   const snapshot = load?.snapshot;
+  const windowSkillStops = useMemo(() => inbox?.asks.filter(ask => ask.kind === 'skill_stop' && ask.work_item_id === item.id
+    && ask.project_id === item.project_id && ask.storeEpoch === snapshot?.epoch),
+  [inbox?.asks, item.id, item.project_id, snapshot?.epoch]);
   /* P and D unfold the Properties card, then ask it for its editor. The
      Terminal and Chat tabs draw no cards, so the page goes to Overview,
      which keeps the session window in view. */
@@ -529,7 +532,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         <ViewPill value="messages">{t('agent.messages', { ns: 'factory' })}</ViewPill>
       </PillsRow>
       <SavedStartFrameContext.Provider value={frame}>
-        <WorkItemStageRow entry={entry} agent={agent} events={events} answers={asks} live={live} cardsSlot={strip} notification={notification}
+        <WorkItemStageRow entry={entry} agent={agent} events={events} windowSkillStops={windowSkillStops} answers={asks} live={live} cardsSlot={strip} notification={notification}
           chatSlot={tab === 'chat' ? chatEnd : null} />
         {notice}
         <div className="factory-wi__body">

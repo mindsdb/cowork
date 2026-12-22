@@ -1,3 +1,4 @@
+import type { FactoryAsk } from './asks/types';
 import type { StageStepDefinition, WorkItemEvent, WorkKind } from '../../../shared/factory-contract';
 
 /* Mirrored in cowork-server's cowork/factory/handoffs.py as AGENT_STEPS:
@@ -31,18 +32,34 @@ export function declaredLabel(steps: readonly StageStepDefinition[] | null | und
 
 /* Answered stops remain done while the agent is still on the same step.
    History is in sequence order. A fresh ask for the same step waits again. */
-export function answeredSkillStops(events: readonly WorkItemEvent[], sessionId: string): ReadonlyMap<string, string> {
+export function answeredSkillStops(events: readonly WorkItemEvent[], sessionId: string,
+  asks: readonly FactoryAsk[] = []): ReadonlyMap<string, string | null> {
   const stepsByAsk = new Map<string, string>();
-  const answered = new Map<string, string>();
+  const openings = new Map<string, number>();
+  const answered = new Map<string, string | null>();
   for (const event of events) {
     const { ask_id, kind, skill_step_id, decision } = event.data;
     if (event.session_id !== sessionId || typeof ask_id !== 'string') continue;
     if (event.kind === 'ask.opened' && kind === 'skill_stop' && typeof skill_step_id === 'string') {
       stepsByAsk.set(ask_id, skill_step_id);
+      openings.set(skill_step_id, event.seq);
       answered.delete(skill_step_id);
     } else if (event.kind === 'ask.answered' && decision === 'continue_step') {
       const step = stepsByAsk.get(ask_id);
       if (step) answered.set(step, event.at);
+    }
+  }
+  // The window records the accepted answer before work-item history refreshes.
+  // An older opening may still be in the snapshot until that read finishes.
+  for (const ask of asks) {
+    const id = ask.skill_step_id;
+    if (ask.session_id !== sessionId || ask.kind !== 'skill_stop' || !id || ask.opened_seq == null) continue;
+    const previous = openings.get(id) ?? -1;
+    if (ask.opened_seq < previous) continue;
+    if (ask.opened_seq > previous) answered.delete(id);
+    openings.set(id, ask.opened_seq);
+    if (ask.state === 'answered' && ask.decision === 'continue_step' && !answered.has(id)) {
+      answered.set(id, ask.answered_at ?? ask.closed_at ?? null);
     }
   }
   return answered;
