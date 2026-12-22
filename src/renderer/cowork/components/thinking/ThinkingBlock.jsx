@@ -26,34 +26,15 @@ import { Tooltip } from '../ui';
 import { ThinkingStep } from './ThinkingStep';
 import { WorkingIndicator } from './WorkingIndicator';
 import { truncateLabel } from '../../lib/responseStreamAdapter';
+import { isActivatableStep, isObjectStep } from '../../lib/stepTargets';
 import { useFold } from '../../hooks/useFold';
-import i18n, { useTranslation } from '../../../lib/i18n';
-
-function formatDuration(ms) {
-  if (ms == null || ms < 0) return null;
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return i18n.t('duration.seconds', { ns: 'chat', seconds: s });
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  if (m < 60) return i18n.t('duration.minutesSeconds', { ns: 'chat', minutes: m, seconds: r });
-  const h = Math.floor(m / 60);
-  return i18n.t('duration.hoursMinutes', { ns: 'chat', hours: h, minutes: m % 60 });
-}
+import { formatDuration, useElapsed } from '../../lib/duration';
+import { useTranslation } from '../../../lib/i18n';
 
 // Live "Working for 6s" text — ticks once a second while the turn runs.
 function WorkingLabel({ startedAt }) {
   const { t } = useTranslation('chat');
-  const [elapsed, setElapsed] = useState(() =>
-    startedAt ? Math.max(0, Date.now() - startedAt) : 0
-  );
-  useEffect(() => {
-    if (!startedAt) return undefined;
-    const id = setInterval(() => {
-      setElapsed(Math.max(0, Date.now() - startedAt));
-    }, 1000);
-    return () => clearInterval(id);
-  }, [startedAt]);
-  return <span className="tabular-nums">{t('thinking.workingFor', { duration: formatDuration(elapsed) })}</span>;
+  return <span className="tabular-nums">{t('thinking.workingFor', { duration: formatDuration(useElapsed(startedAt)) })}</span>;
 }
 
 export function ThinkingBlock({
@@ -133,8 +114,10 @@ export function ThinkingBlock({
 
   const toggleExpanded = useCallback(() => setIsExpanded((p) => !p), []);
 
-  // Nothing to show: not active and no recorded steps.
-  if (!isActive && !hasSteps) return null;
+  // Nothing to show: not active and no recorded work. A finished block of
+  // object rows only (a skill-draft turn) is left out too: the card under
+  // the answer already shows the object, and the fold would hold nothing else.
+  if (!isActive && !steps.some((s) => !isObjectStep(s))) return null;
 
   return (
     <div className="w-full">
@@ -204,7 +187,7 @@ export function ThinkingBlock({
               step={step}
               isFirst={index === 0}
               isLast={!currentThought?.text && index === steps.length - 1}
-              onActivate={onActivateStep}
+              onActivate={isActivatableStep(step) ? onActivateStep : undefined}
             />
           ))}
           {/* Live train-of-thought — the model's inner dialogue, NOT a

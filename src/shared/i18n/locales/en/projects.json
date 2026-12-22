@@ -261,7 +261,17 @@
         "19": "First things first…"
       },
       "artifact": "Artifact",
-      "skill": "Skill"
+      "skill": "Skill",
+      "memory": {
+        "loadingSkill": "Loading the {label} skill",
+        "loadingASkill": "Loading a skill",
+        "searchingFor": "Searching past conversations for \"{query}\"",
+        "searching": "Searching past conversations",
+        "savingNotes": "Saving {count, plural, one {# note} other {# notes}} to memory",
+        "savingText": "Saving to memory: {text}",
+        "saving": "Saving to memory"
+      },
+      "contextCompacted": "Summarized older messages to free up context"
     },
     "compare": {
       "unjudgeable": {

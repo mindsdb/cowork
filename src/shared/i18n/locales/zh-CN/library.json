@@ -104,12 +104,14 @@
     "verifyFailed": "无法验证你是否有权替换此共享技能。请重试。",
     "sharingKept": "已覆盖保存现有技能。使用者未发生变化：请在技能页面上设置。",
     "saveFailed": "无法保存技能。",
-    "saved": "已保存",
-    "draft": "草稿 · 未保存",
-    "download": "下载技能",
+    "saved": "技能 · 已保存",
+    "draft": "技能草稿 · 未保存",
+    "download": "下载",
     "saving": "正在保存…",
     "readOnly": "只读",
-    "save": "保存技能"
+    "save": "保存技能",
+    "downloadFile": "下载 {filename}",
+    "preview": "预览技能：{name}"
   },
   "skillDetail": {
     "you": "你",

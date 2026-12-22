@@ -104,12 +104,14 @@
     "verifyFailed": "Impossible de vérifier l’autorisation de remplacer cette compétence partagée. Réessayez.",
     "sharingKept": "La compétence existante a été remplacée. Les personnes qui peuvent l’utiliser n’ont pas changé : modifiez-les sur la page de la compétence.",
     "saveFailed": "Impossible d’enregistrer la compétence.",
-    "saved": "Enregistrée",
-    "draft": "Brouillon · non enregistré",
-    "download": "Télécharger la compétence",
+    "saved": "Compétence · enregistrée",
+    "draft": "Brouillon de compétence · non enregistré",
+    "download": "Télécharger",
     "saving": "Enregistrement…",
     "readOnly": "Lecture seule",
-    "save": "Enregistrer la compétence"
+    "save": "Enregistrer la compétence",
+    "downloadFile": "Télécharger {filename}",
+    "preview": "Aperçu de la compétence : {name}"
   },
   "skillDetail": {
     "you": "Vous",
