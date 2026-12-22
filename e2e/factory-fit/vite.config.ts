@@ -4,6 +4,8 @@ import path from 'node:path';
 
 export default defineConfig({
   root: __dirname,
+  // The renderer's public folder serves Inter (/fonts), so the parts measure the app's own font on every platform.
+  publicDir: path.resolve(__dirname, '../../src/renderer/public'),
   plugins: [react()],
   // Standalone fixture: supply the renderer's compile-time switches.
   define: { __PLATFORM_UI__: 'true', __WEB_BUILD__: 'false' },

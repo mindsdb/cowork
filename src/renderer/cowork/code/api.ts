@@ -94,6 +94,8 @@ export type WorkspaceMode = 'in_place' | 'worktree';
 
 /** The modes a new task could run in, resolved by the server for its project and computer. */
 export interface WorkspaceModeOptions {
+  windows_local_setup?: boolean;
+  windows_local_ready?: boolean;
   supported: WorkspaceMode[];
   default: WorkspaceMode | null;
   /** Why working in the folder itself is not offered; older servers omit it. */
@@ -1008,6 +1010,9 @@ const liveCodingApi = {
     const suffix = query.size ? `?${query.toString()}` : '';
     return requestJson<WorkspaceModeOptions>(`/workspace-modes${suffix}`);
   },
+  setupWindowsLocal: (path: string | undefined, projectId?: string) => requestJson<WorkspaceModeOptions>('/workspace/windows-local', {
+    method: 'POST', body: JSON.stringify(projectId ? { project_id: projectId } : { path }),
+  }),
   initializeGit: (path: string | undefined, projectId?: string) => requestJson<WorkspaceModeOptions>('/workspace/initialize-git', {
     method: 'POST', body: JSON.stringify(projectId ? { project_id: projectId } : { path }),
   }),
