@@ -1190,7 +1190,8 @@
         "mail": "Un correo abrió este turno",
         "peerMessage": "El mensaje de otro agente abrió este turno",
         "taskNotification": "Una notificación de tarea abrió este turno",
-        "resume": "Reanudar la sesión abrió este turno"
+        "resume": "Reanudar la sesión abrió este turno",
+        "started": "{agent} iniciado"
       },
       "tray": "Desde la bandeja de la Biblioteca",
       "subagent": "subagente",
