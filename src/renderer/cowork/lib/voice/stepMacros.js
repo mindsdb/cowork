@@ -213,6 +213,22 @@ export function draftOpen(screen = {}) {
   return els.some((e) => /^(?:to|cc|bcc|subject|body|message body|message)$/i.test(String(e.name || '').trim()) && /text|field|area|combo/i.test(e.role || '') && String(e.value ?? '').trim());
 }
 
+/** An event editor in view (a title field and a guests field): its title and the guests it lists, the plain text
+ * after the guests field up to the next control (its suggestions are options, not guests). Null otherwise. */
+export function eventOpen(screen = {}) {
+  const els = screen.elements || [];
+  const isField = (e) => /text|field|area|combo/i.test(e.role || '');
+  const title = els.find((e) => isField(e) && /^(?:add )?title$/i.test(String(e.name || '').trim()));
+  const at = els.findIndex((e) => isField(e) && /^(?:add )?guests?$/i.test(String(e.name || '').trim()));
+  if (!title || at < 0) return null;
+  const guests = [];
+  for (const e of els.slice(at + 1)) {
+    if (!/statictext|option/i.test(e.role || '')) break;
+    if (/statictext/i.test(e.role || '') && String(e.name || '').trim()) guests.push(String(e.name).trim());
+  }
+  return { title: String(title.value ?? '').trim(), guests: [...new Set(guests)].slice(0, 20) };
+}
+
 const NAMES_MOST = 200;
 const LABEL_MOST = 120;
 /* The names a request sends: the window's, in order, each once and trimmed, then the windows' titles; past
@@ -270,6 +286,7 @@ export function createStepMemory() {
           ...(terminalRunning(screen) ? { running: true } : {}),
           ...(paletteOpen(screen) ? { palette_open: true } : {}),
           ...(draftOpen(screen) || (screen.window && m.drafts.includes(screen.window)) ? { draft: true } : {}),
+          ...(eventOpen(screen) ? { event: eventOpen(screen) } : {}),
           widgets, widgets_shown: screen.widgets_shown || widgetWins.filter((w) => !w.minimized).map((w) => String(w.title).replace(/^widget:\s*/i, '')),
           ...(isOwnApp(screen.app) && /^widget:/i.test(String(screen.window || '')) ? { ours_front: 'widget' } : {}),
           memory: {

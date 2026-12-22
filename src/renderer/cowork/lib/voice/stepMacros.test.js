@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, joinSpelled, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, widgetLabel } from './stepMacros';
+import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, eventOpen, joinSpelled, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, widgetLabel } from './stepMacros';
 
 const CONTRACT = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/voice-computer/recorded/step_macros.json'), 'utf8'));
 
@@ -125,6 +125,15 @@ describe('safety and saying only what was seen', () => {
     expect(w.permit).toHaveBeenCalledWith('send');
     expect(w.act.mock.calls[1][0].map((a) => a.args?.combo)).toEqual(['return']);
     expect(sent.record.macro).toBe('submit');
+  });
+  it("an event editor in view tells the picker its title and the guests it lists (never the suggestions)", () => {
+    const screen = { app: 'Chrome', elements: [
+      { n: 1, role: 'textfield', name: 'Add title', value: 'Planning' }, { n: 2, role: 'textfield', name: 'Add guests', value: 'mi' },
+      { n: 3, role: 'option', name: 'Miranda Sample <miranda@example.com>' }, { n: 4, role: 'statictext', name: 'Minura Testperson' },
+      { n: 5, role: 'textfield', name: 'Add location' }, { n: 6, role: 'statictext', name: 'Standup' }] };
+    expect(eventOpen(screen)).toEqual({ title: 'Planning', guests: ['Minura Testperson'] });
+    expect(createStepMemory().request('save it', screen).context.event).toEqual({ title: 'Planning', guests: ['Minura Testperson'] });
+    expect(eventOpen({ elements: [{ role: 'textfield', name: 'Search' }] })).toBeNull();
   });
   it('a delete asked about names the one item on screen the words point to, by its own name', async () => {
     const w = chat('');
