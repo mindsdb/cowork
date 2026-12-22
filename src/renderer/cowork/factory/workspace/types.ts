@@ -1,6 +1,7 @@
 import type { ComponentType, ReactElement, ReactNode } from 'react';
 import type { LucideProps } from 'lucide-react';
 import type { StatusTone } from '../../components/collection/StatusDot';
+import type { WorkItemTab } from '../../../../shared/factory-workspace';
 
 import type { WorkspacePanes } from './useWorkspacePanes';
 import type { OpenOptions, WorkspaceRoute } from './workspaceModel';
@@ -50,6 +51,8 @@ export interface FactorySideBarProps {
   onOpenCoordinator?: () => void;
   /** The Inbox's groups, from the Inbox's ticket. Absent: the slot renders nothing. */
   groups?: ReactNode;
+  /** A line under the scrolling rows and groups, such as Reconnecting, that stays in view above the foot. */
+  status?: ReactNode;
 }
 
 /** The collapsed side bar takes the side bar's props, and search, which the expanded side bar's header holds. */
@@ -70,6 +73,8 @@ export interface ViewRenderContext {
   /** Back in this pane, or the Inbox when the pane has nothing before. */
   back: () => void;
   removePage: (id: string) => void;
+  /** Keeps the tab a work item's page shows on this view's step, in place, so a relaunch opens the page on it. */
+  workItemTab: (tab: WorkItemTab) => void;
   /** Opens Factory's search, as the pane bar's search field does. Absent when the workspace has no search. */
   openSearch?: () => void;
 }

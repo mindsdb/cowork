@@ -314,6 +314,27 @@ describe("Activity's times and filters", () => {
     expect(ago?.getAttribute('title')).toMatch(/^Thursday, December 3, 2026(?:,| at) 10:00\sAM$/);
   });
 
+  /* WI-Linear-a-Activity: a started event's chip names the sign-in, as the
+     agent rows' chips do, from the Claude path its launch event records. */
+  it("names the Claude path in a launch's chip in the view", () => {
+    const launch: WorkItemEvent = { seq: 1, kind: 'session.launching', at: minutesAgo(30), session_id: 'build', work_item_id: ID,
+      harness: 'claude_code', source: 'launcher',
+      data: { name: 'Build', flow_agent: 'build', mode: 'manual', model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' } };
+    const row = view(entries({ events: [launch] })).querySelector('[data-type="launch"]')!;
+    expect(row.querySelector('.factory-wi-event__text')).toHaveTextContent(/Claude · your sign-in · Opus 5\.5 · High$/);
+  });
+
+  /* WI-Linear-a-Activity: 10 days back is Tuesday, November 24. The card's
+     day reads as other dates do, with no weekday past six days. */
+  it("names the weekday in an older day's heading in the view, however far back it is", () => {
+    const rows = entries({ events: [stopped(1, 'build', 10 * 24 * 60, 'window')] });
+    const heading = view(rows).querySelector('[data-type="stop"]')!.closest('section')?.querySelector('.factory-wi-day');
+    expect(heading).toHaveTextContent(/^Tue, Nov 24$/);
+    expect(heading?.closest('section')).toHaveAttribute('aria-label', 'Tue, Nov 24');
+    expect(heading).toHaveAttribute('title', 'Tuesday, November 24, 2026');
+    expect(card(rows).querySelector('[data-type="stop"] .factory-wi-event__ago')).toHaveTextContent(/^· Nov 24$/);
+  });
+
   it('reads an entry from earlier today as "today" and its clock time in the card, and its clock time under Today in the view', () => {
     const rows = entries({ events: [stopped(1, 'build', 3 * 60, 'window')] });
     const stop = view(rows).querySelector('[data-type="stop"]')!;

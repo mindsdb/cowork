@@ -25,7 +25,7 @@ import { Chip } from '../parts';
 import { NoteGlyph, PageGlyph, StopGlyph } from '../parts/glyphs';
 import { SendThreadCard } from '../library/SendThreads';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { clockTime, dateTitle, dayLabel, dayTitle, duration, type Translate } from './inboxLabels';
+import { clockTime, dateTitle, dayHeading, dayLabel, dayTitle, duration, type Translate } from './inboxLabels';
 import { harnessModel } from './WorkItemAgents';
 import type { OpenFinding } from './WorkItemFindings';
 import { useNow } from './useNow';
@@ -225,8 +225,8 @@ export function ActivityList({ entries, models, onOpenFinding, full = false, use
   return <div className="factory-wi-days">
     {byDay(entries).map(({ day, entries: dayEntries }) => {
       const today = day === new Date(now).toDateString();
-      /* "Today", else the day as dayLabel writes it, with the full date on its hover. */
-      const heading = today ? t('workItemPage.activity.today') : dayLabel(dayEntries[0].at, now, locale);
+      /* "Today", else the day with its weekday ("Mon, Dec 14"), with the full date on its hover. */
+      const heading = today ? t('workItemPage.activity.today') : dayHeading(dayEntries[0].at, now, locale);
       return <section key={day} aria-label={heading}>
         <h3 className="factory-wi-day" title={dayTitle(dayEntries[0].at, locale)}>{heading}</h3>
         <ul className="factory-wi-events factory-wi-events--full">{dayEntries.map(row)}</ul>

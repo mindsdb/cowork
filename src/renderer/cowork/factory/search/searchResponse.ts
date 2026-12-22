@@ -1,5 +1,5 @@
 import {
-  FACTORY_SEARCH_TYPES, FLOW_AGENTS, SESSION_STATES, WORK_KINDS, type FactorySearchHit,
+  FACTORY_SEARCH_TYPES, FLOW_AGENTS, PROPOSAL_LAUNCH_MODES, SESSION_STATES, WORK_KINDS, type FactorySearchHit,
 } from '../../../../shared/factory-contract';
 import { AGENT_GROUPS } from '../inbox/inboxModel';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
@@ -28,6 +28,7 @@ function readHit(value: unknown): FactorySearchHit {
     case 'agent':
       return { ...base, type, work_item_title: nullableText(row.work_item_title),
         harness: oneOf(['claude_code', 'codex_tab', 'codex_engine', 'anton'] as const, row.harness),
+        launch_mode: row.launch_mode == null ? null : oneOf(PROPOSAL_LAUNCH_MODES, row.launch_mode),
         model: nullableText(row.model), effort: nullableText(row.effort), state: oneOf(SESSION_STATES, row.state), group: oneOf(AGENT_GROUPS, row.group) };
     case 'page':
       if (row.writer_is_user !== undefined && typeof row.writer_is_user !== 'boolean') throw new MalformedBody();

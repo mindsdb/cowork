@@ -4,7 +4,13 @@ import { factoryLaunch } from '../../../platform/host';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { ResumeNotePopover, type Notice } from './ResumeNotePopover';
 
-interface Options { origin: 'agents' | 'page' | 'restore' | 'send'; anchor?: HTMLElement | null; expectedCoordinator?: string | null }
+interface Options {
+  origin: 'agents' | 'page' | 'restore' | 'send';
+  anchor?: HTMLElement | null;
+  expectedCoordinator?: string | null;
+  /* The agent's title as the caller names it, for the note's title before its preview loads or after a refusal. */
+  agentName?: string;
+}
 interface Request extends Options {
   sessionId: string;
   finish: (ok: boolean) => void;
@@ -17,7 +23,18 @@ interface View {
   notice?: Notice;
 }
 type Begin = (sessionId: string, options: Options, signal: AbortSignal) => Promise<boolean>;
-interface Controller { begin: Begin; pending: boolean; popover: ReactNode }
+interface Controller {
+  begin: Begin;
+  /* A note is open, loading, refused or sending. */
+  pending: boolean;
+  /* A confirmed resume is sending, so nothing can close or replace the note. */
+  busy: boolean;
+  /* The element the open note hangs from, so its button can show it open. */
+  openAnchor: HTMLElement | null;
+  /* Closes the open note, as its close button does, unless a resume is sending. */
+  dismiss: () => void;
+  popover: ReactNode;
+}
 
 function useResumeController(scope?: string | null): Controller {
   const active = useRef<Request | null>(null);
@@ -112,9 +129,13 @@ function useResumeController(scope?: string | null): Controller {
     if (request) close(request, false);
   }, [scope]);
   const popover = view && <ResumeNotePopover key={view.request.sessionId + '/' + (view.preview?.revision ?? '')}
-    anchor={view.request.anchor ?? null} preview={view.preview} notice={view.notice} busy={view.busy}
+    anchor={view.request.anchor ?? null} agentName={view.request.agentName} preview={view.preview} notice={view.notice} busy={view.busy}
     onClose={() => close(view.request, false)} onConfirm={edits => { if (view.preview) void confirm(view.request, view.preview, edits, true); }} />;
-  return { begin, pending: !!view, popover };
+  const dismiss = () => {
+    const request = active.current;
+    if (request && !sending.current) close(request, false);
+  };
+  return { begin, pending: !!view, busy: !!view?.busy, openAnchor: view?.request.anchor ?? null, dismiss, popover };
 }
 
 const ResumeContext = createContext<Controller | null>(null);
@@ -139,5 +160,8 @@ export function useAgentResume() {
     if (!lifetime.current || lifetime.current.signal.aborted) lifetime.current = new AbortController();
     return begin.current(sessionId, options, lifetime.current.signal);
   }, []);
-  return { requestResume, pending: controller.pending, popover: shared ? null : local.popover };
+  return {
+    requestResume, pending: controller.pending, busy: controller.busy, openAnchor: controller.openAnchor, dismiss: controller.dismiss,
+    popover: shared ? null : local.popover,
+  };
 }

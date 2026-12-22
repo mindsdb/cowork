@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WORKSPACE_HISTORY_LIMIT } from '../../../../shared/factory-workspace';
+import { savedWorkspace, WORKSPACE_HISTORY_LIMIT } from '../../../../shared/factory-workspace';
 import {
   activeView, backSteps, currentView, initialWorkspace, KEPT_VIEWS, restoredLayout, routeKey, stepTarget, workspaceReducer,
   type WorkspaceAction, type WorkspaceLayout, type WorkspaceRoute,
@@ -243,5 +243,36 @@ describe('Factory workspace panes', () => {
       expect(after(state, rewrite)).toBe(state);
       expect(after(state, { type: 'coordinatorSteps', projects: new Map() })).toBe(state);
     });
+  });
+});
+
+describe("a work item page's tab", () => {
+  const tab = (state: WorkspaceLayout, pane: number, workItemId: string, next: 'terminal' | 'activity' = 'terminal'): WorkspaceLayout =>
+    after(state, { type: 'workItemTab', pane, workItemId, tab: next });
+
+  it('stays on the step the pane shows, in place, with no new step', () => {
+    const state = run(open(item));
+    const next = tab(state, 0, 'w12');
+    expect(steps(next)).toEqual(steps(state));
+    expect(next.panes[0].index).toBe(state.panes[0].index);
+    expect(activeView(next)).toEqual({ kind: 'workItem', id: 'w12', tab: 'terminal' });
+    expect(tab(next, 0, 'w12')).toBe(next);
+    /* Back and an open of the same work item keep the tab on its step. */
+    expect(activeView(after(next, open(item)))).toEqual({ kind: 'workItem', id: 'w12', tab: 'terminal' });
+  });
+
+  it('changes nothing once the pane shows another view, or in a pane that does not exist', () => {
+    const state = run(open(item), open(other));
+    expect(tab(state, 0, 'w12')).toBe(state);
+    expect(tab(state, 1, 'w13')).toBe(state);
+    const onPage = run(open(page));
+    expect(tab(onPage, 0, 'p8')).toBe(onPage);
+  });
+
+  it('comes back on its Terminal tab after a relaunch, through the saved layout', () => {
+    const left = tab(run(open(item), open(page, { otherPane: true })), 0, 'w12');
+    const restored = restoredLayout(savedWorkspace(JSON.parse(JSON.stringify(savedWorkspace(left)))));
+    expect(currentView(restored.panes[0])).toEqual({ kind: 'workItem', id: 'w12', tab: 'terminal' });
+    expect(currentView(restored.panes[1])).toEqual(page);
   });
 });

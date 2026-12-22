@@ -28,7 +28,7 @@
 /* The title row: the title, then the ticket in the muted ink, then the
    state once, with its dot, and its buttons at its end, 12px inside the
    column as WI-Linear-a5 draws them. A long title wraps onto more lines
-   beside them. The title field keeps the gutter on both sides. */
+   beside them. */
 .factory-wi-title {
   display: flex;
   flex: none;
@@ -37,11 +37,18 @@
   min-width: 0;
   padding: 14px 12px 4px 22px;
 }
+/* While the title is edited, as R10-Edit-Line draws it: the field and its
+   hint in a column about 560px wide, which gives way in a narrow page, then
+   the ticket, the state and the buttons, in line with the field's words. */
 .factory-wi-title--editing {
+  align-items: baseline;
+}
+.factory-wi-title__field {
+  display: flex;
+  flex: 0 1 560px;
   flex-direction: column;
-  align-items: stretch;
   gap: 4px;
-  padding-right: 22px;
+  min-width: 0;
 }
 .factory-wi-title__heading {
   min-width: 0;

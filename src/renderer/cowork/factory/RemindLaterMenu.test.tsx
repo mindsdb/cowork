@@ -23,6 +23,16 @@ it('lists the four local times, then custom, and sets the selected time from the
   expect(onPick).toHaveBeenCalledExactlyOnceWith(new Date(2026, 10, 29, 9));
 });
 
+it('keeps both Tomorrow and Monday on a Sunday, though each names Monday 9 AM', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 20, 10));
+  render(<RemindLaterMenu anchor={null} choices={libraryRemindTimes} onClose={vi.fn()} onPick={vi.fn()} />);
+  const rows = within(await screen.findByRole('menu', { name: 'Remind me later' })).getAllByRole('menuitem');
+  expect(rows).toHaveLength(5);
+  expect(rows[1]).toHaveAccessibleName(/Tomorrow.*Mon.*9\s?AM/i);
+  expect(rows[2]).toHaveAccessibleName(/Monday.*Dec.*21.*9\s?AM/i);
+});
+
 it('keeps the caller’s choice order and omits elapsed Later today', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 10, 28, 18));

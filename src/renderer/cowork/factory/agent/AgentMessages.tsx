@@ -23,6 +23,8 @@ interface Message {
   created_at: string;
   read_at: string | null;
   announced_at: string | null;
+  /* When the agent this message woke ended the turn the wake opened. */
+  answered_at: string | null;
   wake_recipient: { session_id: string; name: string } | null;
   wake_blocked_reason: string | null;
 }
@@ -64,6 +66,7 @@ async function readPage(session: string, before: string | null, cached: HistoryP
       from_name: row.from_fallback === 'claude_session' || row.from_session === null ? null : nullableText(row.from_name),
       to_session: text(row.to_session), to_name: text(row.to_name), subject: row.subject, body: row.body,
       created_at: text(row.created_at), read_at: nullableText(row.read_at), announced_at: nullableText(row.announced_at),
+      answered_at: nullableText(row.answered_at ?? null),
       wake_blocked_reason: nullableText(row.wake_blocked_reason ?? null),
     };
   }).reverse();
@@ -188,7 +191,7 @@ export function AgentMessages({ sessionId, name, agent, active, openConversation
           <time dateTime={selected.created_at} title={dateTitle(selected.created_at, i18n.language)}>{dayLabel(selected.created_at, now, i18n.language)}</time></p>
         <h3>{selected.subject}</h3><p className="factory-mail__body">{selected.body}</p>
         <div className="factory-mail__wake">
-          {selected.announced_at && (selected.wake_recipient?.session_id ?? selected.to_session) === sessionId && <p><Info size={14} aria-hidden />{t('mail.wakeDetail', { agent: own })}</p>}
+          {selected.announced_at && (selected.wake_recipient?.session_id ?? selected.to_session) === sessionId && <p><Info size={14} aria-hidden />{t(selected.answered_at ? 'mail.wakeAnsweredDetail' : 'mail.wakeDetail', { agent: own })}</p>}
           <Button size="sm" onClick={openConversation}>{t('mail.openChat', { agent: own })}</Button>
         </div>
       </article>}

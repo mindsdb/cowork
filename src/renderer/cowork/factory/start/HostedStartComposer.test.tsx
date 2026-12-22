@@ -178,7 +178,7 @@ it('checks only the repositories in the opening, including an empty General sele
   await waitFor(() => expect(button).toBeEnabled());
   view.rerender(<HostedStartComposer {...props} repositories={[{ resource_id: 'remote' }]} onStart={start} />);
   const card = await screen.findByRole('note');
-  expect(card).toHaveTextContent(/^RefusedClone this project's repositoryStart work works in a local copy/);
+  expect(card).toHaveTextContent(/^RefusedClone this project’s repositoryStart work works in a local copy/);
   expect(button).toBeDisabled();
   fireEvent.click(within(card).getByRole('button', { name: 'Project settings' }));
   expect(openSettings).toHaveBeenCalledExactlyOnceWith('project-1');

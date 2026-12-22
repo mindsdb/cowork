@@ -78,6 +78,24 @@ describe('the rows of open asks', () => {
     expect([text.get('min-width'), text.get('overflow'), text.get('text-overflow'), text.get('white-space')])
       .toEqual(['0', 'hidden', 'ellipsis', 'nowrap']);
   });
+
+  /* WI-Pick-A-Revise: Revise plan, pressed while its note is open, fills
+     with the raised surface, #1A2640 in Normal Dark. */
+  it('fills a pressed Revise plan with the raised surface, over every other rule for the quiet button', () => {
+    const PRESSED = '.factory-ask__way-back .btn.subtle.factory-ask__revise[data-popup-open]';
+    expect(declarations(asks, PRESSED).get('background')).toBe('var(--surface-3)');
+    /* The way back's own rules for the quiet button set no fill, no other
+       rule here fills Revise, and the app's .btn.subtle:hover and :active
+       (0,3,0) lose to the pressed rule's 0,5,0. */
+    expect(declarations(asks, '.factory-ask__way-back .btn.subtle').has('background')).toBe(false);
+    expect(declarations(asks, '.factory-ask__way-back .btn.subtle:hover').has('background')).toBe(false);
+    /* The note's own parts (.factory-ask__revise-popup, -input) are other elements. */
+    expect([...asks.matchAll(/([^{}\n]*\.factory-ask__revise(?![\w-])[^{}\n]*) \{[^}]*\bbackground/g)].map(rule => rule[1].trim())).toEqual([PRESSED]);
+    const buttons = readCss('src/renderer/cowork/styles/globals.css');
+    expect(declarations(buttons, '.btn.subtle:hover').get('background')).toBe('var(--ghost-hover)');
+    expect(buttons).not.toMatch(/\.btn[^{]*\[data-popup-open\][^{]*\{[^}]*background/);
+  });
+
   it('shows four 44 px rows and scrolls a fifth', () => {
     const list = declarations(asks, '.factory-ask-rows__list');
     expect(list.get('--factory-ask-row-height')).toBe('44px');
@@ -341,7 +359,8 @@ describe("History's rows", () => {
     expect(list.get('display')).toBe('grid');
     expect(list.get('grid-template-columns'))
       .toBe('fit-content(160px) var(--factory-answer-kind) minmax(9rem, 1fr) fit-content(280px) minmax(64px, auto)');
-    expect(list.get('--factory-answer-kind')).toBe('96px');
+    /* The kind's column fits "Reaches other people", about 130px, whole. */
+    expect(list.get('--factory-answer-kind')).toBe('fit-content(150px)');
     const row = declarations(asks, '.factory-answer');
     expect([row.get('grid-column'), row.get('grid-template-columns')]).toEqual(['1 / -1', 'subgrid']);
     /* A work item's History widens the kind alone, and no rule gives a row columns of its own. */

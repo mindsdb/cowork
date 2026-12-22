@@ -18,6 +18,7 @@
     "woke": "hat {agent} geweckt",
     "asked": "{sender} fragte {receiver}",
     "wakeDetail": "Diese Nachricht hat {agent} geweckt.",
+    "wakeAnsweredDetail": "Diese Nachricht hat {agent} geweckt, und {agent} hat sie in seinem Chat beantwortet.",
     "openChat": "Chat von {agent} öffnen",
     "stopped": "{count, plural, one {# Nachricht wartet auf die Fortsetzung} other {# Nachrichten warten auf die Fortsetzung}}",
     "unchecked": "Die Nachrichten kommen ungeprüft von deinen anderen Agenten.",

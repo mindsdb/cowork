@@ -21,7 +21,7 @@ import QuitConfirmHost from '../QuitConfirmHost';
 import Sidebar from '../cowork/components/Sidebar';
 import { ToastProvider } from '../cowork/components/ui/Toast';
 import { WorkspaceModeSwitch, type WorkspaceMode } from '../cowork/components/WorkspaceModeSwitch';
-import { InboxSidebarSection, InboxSnapshotProvider, useFactoryInbox, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
+import { InboxReconnectingLine, InboxSidebarSection, InboxSnapshotProvider, useFactoryInbox, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
 import { agent, ask, fourGroups, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
 import type { InboxSnapshot } from '../cowork/factory/inbox/inboxModel';
 import { FactoryStartBox } from '../cowork/factory/start/FactoryStartBox';
@@ -706,6 +706,7 @@ function Fixture() {
     onStartWork: () => { setStartFocus({}); open({ kind: 'start' }); },
     groups: <InboxSidebarSection inbox={inbox} active={view === 'inbox'} keysActive envLines={envLines} startShortcut={START_WORK_SHORTCUT}
       selection={selection} onOpen={open} />,
+    status: <InboxReconnectingLine stale={inbox.load.stale} />,
   };
   const startProps = (sourceKey: string, focusRequest: object | null = null) => ({ embedded: true, projects: startProjects, storeKey: 'fixture',
     initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey),
