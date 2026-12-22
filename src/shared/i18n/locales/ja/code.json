@@ -1194,7 +1194,9 @@
       "tool": "{count, plural, other {#個のツールを使用}}",
       "plan": "プランを更新",
       "compact": "コンテキストを圧縮",
-      "retry": "{count, plural, other {#回再試行}}"
+      "retry": "{count, plural, other {#回再試行}}",
+      "error": "{count, plural, other {エラーが#件発生}}",
+      "web": "{count, plural, other {ウェブを#回検索}}"
     },
     "askedForApproval": "承認をリクエスト",
     "thoughtItThrough": "検討しました",
@@ -1215,7 +1217,9 @@
       "listing": "ファイルを一覧表示中",
       "running": "{command}を実行中",
       "reconnecting": "再接続中…",
-      "thinking": "考え中…"
+      "thinking": "考え中…",
+      "searchingWebFor": "ウェブで「{query}」を検索中",
+      "searchingWeb": "ウェブを検索中"
     },
     "step": {
       "edited": "編集",
@@ -1239,7 +1243,14 @@
       "filesWord": "ファイル",
       "ran": "実行",
       "created": "作成",
-      "deleted": "削除"
+      "deleted": "削除",
+      "somethingWentWrong": "問題が発生しました",
+      "searchedWebFor": "ウェブを検索",
+      "searchedWeb": "ウェブを検索",
+      "searchedPageFor": "{page}内を検索",
+      "searchedThePageFor": "ページ内を検索",
+      "opened": "開いたページ",
+      "aPage": "ページ"
     }
   },
   "presentation": {
@@ -1285,7 +1296,6 @@
     "defaultEffort": "デフォルトの推論レベル"
   },
   "timeline": {
-    "failed": "失敗",
     "exitCode": "終了コード {code}",
     "failedCount": "{count, plural, other {#件失敗}}",
     "workedFor": "{duration}作業しました",

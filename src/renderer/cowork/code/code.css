@@ -274,28 +274,12 @@
 .code-activity-group > summary { cursor: pointer; }
 .code-activity-group > summary:hover { color: var(--ink-3); }
 .code-activity-group__target { color: var(--ink-3); }
-.code-activity-group.is-failed > summary small { color: var(--danger); }
 .code-activity-group > summary::-webkit-details-marker { display: none; }
 .code-activity-group__copy { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.code-activity-group > summary small { flex: none; color: var(--ink-4); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.code-activity-group__failures { flex: none; color: var(--danger); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .code-activity-group__chevron { display: inline-flex; align-self: center; color: var(--ink-4); transition: transform var(--dur-hover) ease; }
 .code-activity-group[open] .code-activity-group__chevron { transform: rotate(180deg); }
 .code-activity-group__body { padding: var(--space-1-5) 0 var(--space-0-5); display: grid; gap: 3px; }
-.code-step { min-width: 0; }
-.code-step__head { width: 100%; min-width: 0; padding: 3px 0; display: flex; align-items: center; gap: var(--space-2); border: 0; background: transparent; color: var(--ink-4); font: 14px/1.45 var(--font-sans); text-align: left; }
-button.code-step__head { cursor: pointer; }
-button.code-step__head:hover { color: var(--ink-3); }
-button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r); }
-.code-step__icon { flex: none; display: inline-flex; color: var(--ink-4); }
-.code-step__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.code-step__target { color: var(--ink-3); }
-.code-step__status { flex: none; color: var(--danger); font-size: var(--text-sm); }
-.code-step.is-failed .code-step__icon,
-.code-step.is-failed .code-step__verb { color: var(--danger); }
-.code-step__chevron { flex: none; display: inline-flex; color: var(--ink-4); opacity: 0; transition: transform var(--dur-hover) ease; }
-.code-step__head:hover .code-step__chevron,
-.code-step.is-open .code-step__chevron { opacity: 1; }
-.code-step.is-open .code-step__chevron { transform: rotate(180deg); }
 .code-step__detail { margin: 3px 0 7px 20px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
 .code-activity-group__body > .code-step__detail { margin-left: 0; }
 .code-step__shell pre,

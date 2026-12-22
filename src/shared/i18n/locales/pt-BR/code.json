@@ -1194,7 +1194,9 @@
       "tool": "usou {count, plural, one {# ferramenta} other {# ferramentas}}",
       "plan": "atualizou o plano",
       "compact": "compactou o contexto",
-      "retry": "{count, plural, one {tentou de novo uma vez} other {tentou de novo # vezes}}"
+      "retry": "{count, plural, one {tentou de novo uma vez} other {tentou de novo # vezes}}",
+      "error": "{count, plural, one {encontrou um erro} other {encontrou # erros}}",
+      "web": "{count, plural, one {pesquisou na web} other {pesquisou na web # vezes}}"
     },
     "askedForApproval": "Pediu aprovação",
     "thoughtItThrough": "Pensou no assunto",
@@ -1215,7 +1217,9 @@
       "listing": "Listando arquivos",
       "running": "Executando {command}",
       "reconnecting": "Reconectando…",
-      "thinking": "Pensando…"
+      "thinking": "Pensando…",
+      "searchingWebFor": "Pesquisando {query} na web",
+      "searchingWeb": "Pesquisando na web"
     },
     "step": {
       "edited": "Editou",
@@ -1239,7 +1243,14 @@
       "filesWord": "arquivos",
       "ran": "Executou",
       "created": "Criou",
-      "deleted": "Excluiu"
+      "deleted": "Excluiu",
+      "somethingWentWrong": "Algo deu errado",
+      "searchedWebFor": "Pesquisou na web",
+      "searchedWeb": "Pesquisou na web",
+      "searchedPageFor": "Pesquisou em {page}",
+      "searchedThePageFor": "Pesquisou na página",
+      "opened": "Abriu",
+      "aPage": "uma página"
     }
   },
   "presentation": {
@@ -1285,7 +1296,6 @@
     "defaultEffort": "Esforço padrão"
   },
   "timeline": {
-    "failed": "Falhou",
     "exitCode": "Código de saída {code}",
     "failedCount": "{count, plural, one {# falhou} other {# falharam}}",
     "workedFor": "Trabalhou por {duration}",
