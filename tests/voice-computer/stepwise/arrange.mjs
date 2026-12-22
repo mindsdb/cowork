@@ -37,7 +37,7 @@ export function arrange(w, visible = [], start = {}) {
     if ((m = /^sorted by (.+)$/.exec(v)) && x.folder) { x.sort = m[1]; continue; }
     if ((m = /^search '([^']+)':/.exec(v)) && x.folder) { x.search = m[1]; x.results = v.split(':')[1].split(',').map((s) => s.trim()).filter(Boolean); continue; }
     if (/^system prompt:/.test(v)) { w.dialog = { win: x, system: true, text: q(v), buttons: ["Don't Allow", 'Allow'] }; continue; }
-    if (/^(?:dialog|alert|sheet):/.test(v)) { const buttons = [...v.matchAll(/\[([^\]]+)\]/g)].map((b) => b[1]); w.dialog = { win: x, text: q(v), buttons: buttons.length ? buttons : /Save changes/.test(v) ? ["Don't Save", 'Cancel', 'Save'] : ['OK'], onButton: dialogEffect(w, x, v) }; continue; }
+    if (/^(?:dialog|alert|sheet):/.test(v)) { const buttons = [...v.matchAll(/\[([^\]]+)\]/g)].map((b) => b[1]); w.dialog = { win: x, text: v.replace(/^(?:dialog|alert|sheet):\s*/, '').replace(/\s*\[[^\]]+\]/g, '').trim(), buttons: buttons.length ? buttons : /Save changes/.test(v) ? ["Don't Save", 'Cancel', 'Save'] : ['OK'], onButton: dialogEffect(w, x, v) }; continue; }
     if (/^notification banner/.test(v)) { w.notification = true; continue; }
     if ((m = /^system volume (\d+)%$/.exec(v))) { w.volume = Number(m[1]); continue; }
     // Text selections (copy/cut).

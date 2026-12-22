@@ -202,6 +202,28 @@ describe('what a step records and reads back', () => {
     expect(d.act.mock.calls.flat(2).map((a) => a.kind === 'key.press' ? a.args.combo : a.kind)).toContain('cmd+,');
     expect(r.record.params.label).toBe('Desktop notifications');
   });
+  it('a bare question key is asked as a question; "toggle it" flips the switch discussed; a shown widget is already there', async () => {
+    const r = await runStep({ macro: 'ask', params: { question: 'name', offer_spelling: true } }, { ...at({}), memory: createStepMemory(), os: 'mac' });
+    expect(r.line).toBe('Which name do you mean? You can spell it for me.');
+    const memory = createStepMemory();
+    memory.set({ last_object: { kind: 'switch', name: 'Dark mode' } });
+    const d = at({ app: 'Form Lab', elements: [{ n: 1, role: 'switch', name: 'Dark mode', checked: true }] });
+    const t = await runStep({ macro: 'toggle', params: {} }, { ...d, memory, os: 'mac' });
+    expect(t.record.params).toMatchObject({ label: 'Dark mode', on: false });
+    const w = at({ widgets_shown: ['Daily signups'] });
+    const widget = vi.fn(async () => ({ handled: true, ok: true, line: "The widget's back on screen." }));
+    expect((await runStep({ macro: 'widget_show', params: { title: 'Daily signups' } }, { ...w, widget, memory: createStepMemory(), os: 'mac' })).line).toBe('The Daily signups widget is already on screen.');
+    expect(widget).not.toHaveBeenCalled();
+  });
+  it('Return in a search box says what it found; "you didn\'t type anything" says what the field showed first', async () => {
+    const d = at({ elements: [{ n: 1, role: 'searchfield', name: 'Search', value: 'budget', focused: true }] });
+    d.act.mockImplementation(async (actions) => { if (actions.some((a) => a.kind === 'key.press' && a.args.combo === 'return')) d.s.elements = [...d.s.elements, ...[1, 2].map((n) => ({ n: n + 1, role: 'result', name: `budget ${n}`, area: 'results' }))]; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    expect((await runStep({ macro: 'submit', params: {} }, { ...d, memory: createStepMemory(), os: 'mac' })).line).toBe('Searched budget: 2 results.');
+    const memory = createStepMemory();
+    memory.set({ last_macro: { macro: 'type_text', params: { text: 'Minura' }, place: { app: 'Slack' } } });
+    const e = at({ elements: [{ n: 1, role: 'searchfield', name: 'Search', value: '', focused: true }] });
+    expect((await runStep({ macro: 'recheck', params: {} }, { ...e, memory, os: 'mac' })).line).toMatch(/^Search was empty\. /);
+  });
   it('a widget control said with where it is: the words on it, and the kind said', () => {
     expect(widgetLabel("wednesday's bar")).toEqual({ label: 'Wed', kind: 'bar' });
     expect(widgetLabel('trials in the legend')).toEqual({ label: 'Trials', kind: 'legend' });

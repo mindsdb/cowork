@@ -589,6 +589,15 @@ export async function runStep(pick, deps) {
   const m = memory.get();
   const out = (r, record) => ({ ...r, record: record || { macro: r.macro || pick.macro, params: r.params || pick.params || {} } });
   if (pick.macro === 'none') return out({ ok: true, line: '', macro: 'none', params: {} });
+  // "You didn't type anything", "you're looking right at it": what the screen shows first, then the step again.
+  if (pick.macro === 'recheck' && !pick.rechecked) {
+    const now = await Promise.resolve(deps.see()).catch(() => null);
+    const typedField = m.typed?.field;
+    const f = (now?.elements || []).find((e) => (typedField ? same(e.name, typedField) : e.focused) && typeof e.value === 'string');
+    const res = await runStep({ ...pick, rechecked: true }, deps);
+    const seen = f ? (String(f.value || '').trim() ? `${f.name} showed "${quote(f.value)}".` : `${f.name} was empty.`) : '';
+    return seen && res.line ? { ...res, line: `${seen} ${res.line}` } : res;
+  }
   // A stop keeps the macro it stopped as the last one, so "go on" resumes it.
   if (pick.macro === 'stop') { await Promise.resolve(deps.stop?.()).catch(() => null); memory.set({ stopped: m.last_macro }); return out({ ok: true, line: 'Stopped.', macro: 'stop', params: {} }); }
   if (pick.macro === 'go_on') {
@@ -597,7 +606,17 @@ export async function runStep(pick, deps) {
   }
   if (pick.macro === 'no') { memory.set({ question: { kind: 'name' }, offer: null }); return out({ ok: true, asks: true, line: 'Neither, then. What is the name? You can spell it for me.', macro: 'ask', params: { offer_spelling: true } }); }
   if (pick.macro === 'ask') {
-    const q = pick.params?.question || 'Which one do you mean?';
+    // A question named by its subject ("name", "window") is said as one.
+    const key = /^[a-z_]+$/.test(String(pick.params?.question || '')) ? pick.params.question : '';
+    let q = pick.params?.question || 'Which one do you mean?';
+    if (key === 'name') q = pick.params?.offer_spelling === false ? 'Which name do you mean?' : 'Which name do you mean? You can spell it for me.';
+    else if (key === 'window') {
+      const now = await Promise.resolve(deps.see()).catch(() => null);
+      const wins = (now?.windows || []).filter((w) => !isOwnApp(w.app) && w.app !== now?.app).map((w) => w.title);
+      const options = pick.params?.options?.length ? pick.params.options : wins.slice(0, 3);
+      q = options.length >= 2 ? `Which window: ${options.slice(0, -1).join(', ')} or ${options[options.length - 1]}?` : 'Which window do you mean?';
+      if (options.length) pick = { ...pick, params: { ...pick.params, options } };
+    } else if (key) q = `Which ${key.replace(/_/g, ' ')} do you mean?`;
     memory.set({ question: { kind: pick.params?.options?.length === 2 ? 'either_or' : 'name', options: pick.params?.options } });
     return out({ ok: true, line: q, asks: true, macro: 'ask', params: pick.params || {} });
   }
@@ -648,10 +667,14 @@ export async function runStep(pick, deps) {
     }
     // A widget shown again after it was hidden or closed: a reopen.
     const shown = pick.macro === 'widget_show' ? await Promise.resolve(deps.see()).catch(() => null) : null;
+    // Already on screen: said so, nothing moved.
+    if (shown && p.title && (shown.widgets_shown || []).some((w) => same(w, p.title))) return out({ ok: true, line: `The ${p.title} widget is already on screen.`, macro: pick.macro, params: recorded });
     const r = await deps.widget('widget_op', { tool: pick.macro, ...p }).catch(() => null);
     const reopen = Boolean(shown && p.title && !(shown.widgets_shown || []).some((w) => same(w, p.title)));
     if (r?.handled && r.ok) memory.set({ last_macro: { macro: pick.macro, params: p, place: null }, last_object: { kind: 'widget', name: p.title || '' } });
-    return out({ ok: Boolean(r?.handled && r.ok), line: r?.line || r?.error || "The widget didn't answer.", macro: pick.macro, params: reopen ? { ...recorded, reopen: true } : recorded });
+    // Main's line for a show doesn't name the widget; the line does.
+    const line = pick.macro === 'widget_show' && r?.handled && r.ok && p.title && /^The widget's back on screen\.?$/.test(String(r.line || '')) ? `The ${p.title} widget is on screen.` : r?.line || r?.error || "The widget didn't answer.";
+    return out({ ok: Boolean(r?.handled && r.ok), line, macro: pick.macro, params: reopen ? { ...recorded, reopen: true } : recorded });
   }
   const resolved = resolvePick(pick, memory);
   if (resolved.say) return out({ ok: false, line: resolved.say, asks: Boolean(resolved.ask), macro: resolved.ask ? 'ask' : 'none', params: {} });
@@ -699,6 +722,13 @@ export async function runStep(pick, deps) {
   }
   if (def.place && !app) app = screen.app;
   if (def.place && isOwnApp(app)) return out({ ok: false, line: 'Which app should I do that in?', asks: true, macro: 'ask', params: {} });
+  // "Toggle it": the switch discussed last, else the focused one; flipping it is setting it to the other state.
+  if (macro === 'toggle' && !params.label) {
+    const els = screen.elements || [];
+    const it = (m.last_object?.name && els.find((e) => same(e.name, m.last_object.name) && typeof e.checked === 'boolean')) || els.find((e) => e.focused && typeof e.checked === 'boolean');
+    if (!it) return out({ ok: false, asks: true, line: 'Which setting should I switch?', macro: 'ask', params: { about: 'setting' } });
+    params = { ...params, label: it.name, ...(typeof params.on === 'boolean' ? {} : { on: !it.checked }) };
+  }
   // A setting to turn on or off in an app showing no switches at all: its settings window first (the app's
   // settings shortcut), then the switch is looked for there.
   if (macro === 'toggle' && params.label && !(screen.elements || []).some((e) => /check|switch|toggle/.test(lower(e.role)))) {
@@ -807,6 +837,8 @@ export async function runStep(pick, deps) {
     if (b) { macro = 'dialog'; def = STEP_MACROS.dialog; params = { button: b }; }
   }
   // "Read that", "what does it say": the dialog when one is open, else what was discussed last; a count is of results.
+  // "What does it say" with a dialog open: the dialog, unless what was discussed is itself on screen.
+  if (macro === 'look' && params.target === 'last_object' && screen.dialog && !(m.last_object?.name && (screen.elements || []).some((e) => lower(e.name).includes(lower(m.last_object.name))))) params = { ...params, target: 'dialog' };
   if (macro === 'look' && !params.target) {
     if (params.question === 'read') params = { ...params, target: screen.dialog ? 'dialog' : m.last_object?.name ? 'last_object' : (screen.elements || []).some((e) => e.area === 'messages' || /message/.test(lower(e.role))) ? 'last_message' : undefined };
     if (params.question === 'count' && (screen.elements || []).some((e) => e.area === 'results' || /result/.test(lower(e.role)))) params = { ...params, target: 'results' };
@@ -1023,6 +1055,20 @@ export function check(macro, params, ran, before, after, ctx) {
   const focused = after.focused || els.find((e) => e.focused) || els.find((e) => TEXTY.test(lower(e.role)) && String(e.value ?? '') !== String(was.get(e.n ?? e.name) ?? '')) || null;
   const fieldValue = String(focused?.value ?? '');
   const app = after.app || ctx.app;
+  if (macro === 'submit') {
+    // Return in a search box: what it found. In a message box: whether the message left it.
+    const typedIn = (before.elements || []).find((e) => e.focused && typeof e.value === 'string');
+    if (typedIn && /search/.test(lower(typedIn.role) + lower(typedIn.name)) && String(typedIn.value || '').trim()) {
+      const found = els.filter((e) => e.area === 'results' || /result/.test(lower(e.role))).length;
+      if (found) return { ok: true, line: `Searched ${quote(typedIn.value)}: ${found} result${found === 1 ? '' : 's'}.`, checked: 'results' };
+    }
+    if (typedIn && /textarea|composer|message/.test(lower(typedIn.role) + lower(typedIn.name)) && String(typedIn.value || '').trim()) {
+      const now = els.find((e) => e.name === typedIn.name);
+      const posted = els.some((e) => (e.area === 'messages' || /message/.test(lower(e.role))) && lower(e.name) === lower(String(typedIn.value).trim()));
+      if (now && !String(now.value || '').trim()) return { ok: true, line: posted ? `Sent "${quote(typedIn.value)}".` : `Sent "${quote(typedIn.value)}"; the message box is empty now.`, checked: 'posted' };
+      if (now && String(now.value || '').trim()) return { ok: false, line: `It didn't send; the message box still says "${quote(now.value)}".`, checked: 'posted' };
+    }
+  }
   switch (macro) {
     case 'app_open': case 'window_pick':
       return same(after.app, params.app || ctx.app) ? { ok: true, line: `${after.app} is in front${after.window ? `: ${quote(after.window)}` : ''}.`, checked: 'front' } : { ok: false, line: `${after.app || 'Something else'} is in front, not ${params.app || ctx.app}.`, checked: 'front' };
@@ -1069,7 +1115,7 @@ export function check(macro, params, ran, before, after, ctx) {
     case 'window_state': {
       const title = before.front_window || before.window;
       const w = (after.windows || []).find((x) => same(x.title, title));
-      if (params.state === 'minimize') return w?.minimized ? { ok: true, line: `${quote(title)} is minimized.`, checked: 'state' } : { ok: false, line: `${quote(title)} is still open.`, checked: 'state' };
+      if (params.state === 'minimize') return w?.minimized ? { ok: true, line: `Minimized ${w.app || app}'s window, ${quote(title)}.`, checked: 'state' } : { ok: false, line: `${quote(title)} is still open.`, checked: 'state' };
       if (params.state === 'restore') return w && !w.minimized ? { ok: true, line: `${quote(title)} is back on screen.`, checked: 'state' } : { ok: false, line: `${quote(title)} is still minimized.`, checked: 'state' };
       const st = after.state;
       const want = { fullscreen: 'fullscreen', exit_fullscreen: 'normal', maximize: null }[params.state];
@@ -1126,14 +1172,16 @@ export function check(macro, params, ran, before, after, ctx) {
       const q = params.question || 'overview';
       const target = params.target;
       const named = (re) => els.filter((e) => re.test(lower(e.role)) && e.name);
-      if (target === 'dialog' && after.dialog) return { ok: true, line: `The dialog says "${quote(after.dialog.text)}"${after.dialog.buttons?.length ? `; its buttons are ${after.dialog.buttons.join(', ')}` : ''}.`, checked: 'read' };
+      // An open dialog is what "it" is, unless the thing discussed is itself on screen.
+      const discussed = lower(ctx.memory?.last_object?.name);
+      if (after.dialog && (target === 'dialog' || (target === 'last_object' && !(discussed && els.some((e) => lower(e.name).includes(discussed)))))) return { ok: true, line: `The dialog ${/\?\s*$/.test(String(after.dialog.text || '')) ? 'asks' : 'says'} "${quote(String(after.dialog.text || '').replace(/\?\s*$/, ''))}"${after.dialog.buttons?.length ? `; its buttons are ${after.dialog.buttons.join(', ')}` : ''}.`, checked: 'read' };
       if (target === 'last_object' || target === 'last_message') {
         const want = target === 'last_object' ? lower(ctx.memory?.last_object?.name) : '';
         const msgs = els.filter((e) => e.area === 'messages' || /message/.test(lower(e.role)));
         const pool = [...els.filter((e) => e.area === 'results' || /result/.test(lower(e.role))), ...msgs];
         const hit = (want && pool.find((e) => lower(e.name).includes(want))) || (target === 'last_message' ? msgs[msgs.length - 1] : pool[0]);
         // A message that is a question is said as one asked, so the line itself never reads as our question.
-        const said = String(hit.name).slice(0, 200);
+        const said = String(hit?.name ?? '').slice(0, 200);
         if (hit) return { ok: true, line: /\?\s*$/.test(said) ? `It asks "${said.replace(/\?\s*$/, '')}".` : `It says "${said}".`, checked: 'read' };
       }
       if (q === 'count') {
@@ -1153,7 +1201,7 @@ export function check(macro, params, ran, before, after, ctx) {
       const what = {
         click: seenChange(before, after) || `Pressed ${quote(params.label || 'it')}.`, window_state: { minimize: 'Minimized it.', maximize: 'Maximized it.', fullscreen: 'Full screen.', exit_fullscreen: 'Out of full screen.', restore: 'Brought it back.' }[params.state],
         window_place: `Moved ${app} ${params.where === 'other_display' ? 'to the other screen' : params.where === 'bigger' || params.where === 'smaller' ? params.where : `to the ${params.where}`}.`,
-        desktop_switch: params.n ? `On desktop ${params.n}.` : `On the ${params.dir || 'next'} desktop.`, overview: 'Showing the windows.', window_to_desktop: params.all ? 'On every desktop.' : `Moved it to desktop ${params.n}.`,
+        desktop_switch: after.desktop ? `On desktop ${after.desktop} now.` : params.n ? `On desktop ${params.n}.` : `On the ${params.dir || 'next'} desktop.`, overview: 'Showing the windows.', window_to_desktop: params.all ? 'On every desktop.' : `Moved it to desktop ${params.n}.`,
         close: params.what === 'app' ? `Quit ${params.app || app}.` : `Closed the ${params.what}.`, edit_text: { undo: 'Undone.', redo: 'Redone.', select_all: 'Selected all.', new_line: 'New line.', delete_word: 'Deleted the last word.', delete_char: 'Deleted a character.', capitalize: 'Capitalized it.', select_word: 'Selected the word.', cut: 'Cut.', copy: 'Copied.', paste: 'Pasted.' }[params.op],
         submit: seenChange(before, after) || 'Pressed Enter.', press_keys: keysSeen(before, after) || `Pressed ${params.combo}${(params.repeat || 1) > 1 ? ` ${params.repeat} times` : ''}.`, pick_option: `Chose ${quote(params.option || optionNow(before, after, params) || `option ${params.nth}`)}.`,
         toggle: `${params.label} is ${params.on === false ? 'off' : 'on'} now.`, set_value: `Set ${params.label || 'it'} to ${params.value ?? params.step}.`, menu: params.settings ? 'Settings are open.' : `Opened ${(params.path || []).join(' > ')}.`,
