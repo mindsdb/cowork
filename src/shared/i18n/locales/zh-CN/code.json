@@ -1390,6 +1390,8 @@
     "queued": "{count, plural, =0 {已排队} other {已排队 · # 个文件}}",
     "steerAriaLabel": "用排队的第 {position} 条指令引导",
     "steer": "引导",
+    "sendAriaLabel": "发送排队的第一条指令",
+    "send": "发送",
     "removeAriaLabel": "移除排队的第 {position} 条指令"
   },
   "mentionMenu": {

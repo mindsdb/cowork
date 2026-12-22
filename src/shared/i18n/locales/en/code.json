@@ -1390,6 +1390,8 @@
     "queued": "{count, plural, =0 {Queued} one {Queued · # file} other {Queued · # files}}",
     "steerAriaLabel": "Steer with queued instruction {position}",
     "steer": "Steer",
+    "sendAriaLabel": "Send the first queued instruction",
+    "send": "Send",
     "removeAriaLabel": "Remove queued instruction {position}"
   },
   "mentionMenu": {

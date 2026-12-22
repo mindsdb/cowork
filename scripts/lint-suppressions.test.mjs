@@ -42,8 +42,16 @@ test('compare each file and rule against the PR base', (t) => {
     assert.match(result.stderr, /suppressions increased/);
   }
 
-  save(original);
+  // A conversion to TypeScript keeps the count, only once the old file is gone.
+  writeFileSync(join(cwd, 'a.ts'), '');
+  save({ 'a.ts': { 'no-empty': { count: 2 } } });
+  assert.match(check('HEAD').stderr, /suppressions increased/);
   rmSync(join(cwd, 'a.js'));
+  assert.equal(check('HEAD').status, 0);
+  save({ 'a.ts': { 'no-empty': { count: 3 } } });
+  assert.match(check('HEAD').stderr, /increased from 2 to 3/);
+
+  save(original);
   const deleted = check('');
   assert.equal(deleted.status, 1);
   assert.match(deleted.stderr, /npm run lint:prune/);

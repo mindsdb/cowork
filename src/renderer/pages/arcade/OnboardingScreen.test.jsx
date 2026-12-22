@@ -260,7 +260,10 @@ describe('OnboardingScreen — desktop sign-up returns to the app (ENG-917)', ()
       { ok: false, reason: 'OAuth timed out — no callback received within 30 minutes.' }
     ));
     await clickCreateAccount();
-    await waitFor(() => expect(screen.getByText(/one click away/)).toBeInTheDocument());
+    const nudge = await screen.findByText(/Verified your email\?/);
+    // The nudge names the button the user can actually click.
+    expect(nudge).toHaveTextContent('Verified your email? Choose I already have an account to finish.');
+    expect(screen.getByRole('button', { name: 'I already have an account' })).toBeEnabled();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

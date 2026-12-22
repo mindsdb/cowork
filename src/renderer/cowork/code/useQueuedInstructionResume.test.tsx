@@ -84,6 +84,22 @@ describe('useQueuedInstructionResume', () => {
     expect(runQueued).not.toHaveBeenCalled();
   });
 
+  it.each(['cancelled', 'failed'] as const)('keeps the queue for the person after a %s turn', async (status) => {
+    // Stop must not start the next instruction; the server never does either.
+    renderHook(() => useQueuedInstructionResume(queuedSession(status), vi.fn(async () => {}), vi.fn()));
+    await act(async () => { await Promise.resolve(); });
+
+    expect(runQueued).not.toHaveBeenCalled();
+  });
+
+  it('resumes the queue of a turn the app closing interrupted', async () => {
+    runQueued.mockResolvedValueOnce(queuedSession('running'));
+    renderHook(() => useQueuedInstructionResume(queuedSession('interrupted'), vi.fn(async () => {}), vi.fn()));
+    await act(async () => { await Promise.resolve(); });
+
+    expect(runQueued).toHaveBeenCalledWith('task-1', 'task-1-queue-1');
+  });
+
   it('sends the same queued instruction once while the session re-renders mid-request', async () => {
     const pending = deferred<CodingSession>();
     runQueued.mockReturnValueOnce(pending.promise);
