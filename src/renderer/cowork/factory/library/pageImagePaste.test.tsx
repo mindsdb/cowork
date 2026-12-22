@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { isolateHistory, redo, undo } from '@codemirror/commands';
-import type { ChangeSet } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
+import { StateField, type ChangeSet, type Extension } from '@codemirror/state';
+import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import MarkdownEditor from '../../components/markdown/MarkdownEditor';
 import type { LineSeparator } from '../../components/markdown/markdownEditorText';
 import {
@@ -47,14 +47,15 @@ const libraryPagePhrases = (action: ImageAction) => editorImagePhrases('page', a
 
 function renderEditor({
   upload, text = '', separator = '\n', readOnly = false, pastes = new PendingPastes(), closedText = () => {},
-  phrases = pastedImagePhrases,
+  phrases = pastedImagePhrases, more = [], frontmatter = false,
 }: {
   upload: (file: File) => Promise<PageImageUploadResult>; text?: string; separator?: LineSeparator; readOnly?: boolean;
   pastes?: PendingPastes; closedText?: (text: string) => void; phrases?: (action: ImageAction) => ImagePhrases;
+  more?: readonly Extension[]; frontmatter?: boolean;
 }) {
-  const extensions = [pageImagePaste({ upload, phrases, pastes, closedText })];
+  const extensions = [pageImagePaste({ upload, phrases, pastes, closedText }), ...more];
   render(<MarkdownEditor initialText={text} separator={separator} docKey="pg_1" onChange={() => {}} onSave={() => {}}
-    ariaLabel="Markdown" readOnly={readOnly} extensions={extensions} />);
+    ariaLabel="Markdown" readOnly={readOnly} extensions={extensions} frontmatter={frontmatter} />);
   const dom = document.querySelector<HTMLElement>('.cm-editor');
   const view = dom ? EditorView.findFromDOM(dom) : null;
   if (!view) throw new Error('No editor view is mounted.');
@@ -662,6 +663,23 @@ describe('PendingPastes', () => {
   });
 });
 
+class DrawnBlock extends WidgetType {
+  toDOM(): HTMLElement {
+    return document.createElement('div');
+  }
+}
+
+/* Draws lines `first` to `last` as one block in their place, as live
+   preview draws a closed table, diagram or front matter. */
+function drawnLines(first: number, last: number): Extension {
+  return StateField.define<DecorationSet>({
+    create: state => Decoration.set(Decoration.replace({ widget: new DrawnBlock(), block: true })
+      .range(state.doc.line(first).from, state.doc.line(last).to)),
+    update: (drawn, tr) => drawn.map(tr.changes),
+    provide: field => EditorView.decorations.from(field),
+  });
+}
+
 describe('dropping an image on a page', () => {
   it('stores an image dropped on the editor where it lands, not at the caret, and names it in the drop\'s words', async () => {
     const { upload, answer } = heldUpload();
@@ -766,6 +784,45 @@ describe('dropping an image on a page', () => {
     expect(upload).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('Images can be added outside code, not inside it.');
     expect(view.state.sliceDoc()).toBe(text);
+  });
+
+  it('writes the images of a drop on a drawn block\'s upper half on lines of their own above it, with a blank line before the block', async () => {
+    const { upload, answer } = heldUpload();
+    const text = 'Intro\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nAfter';
+    const view = renderEditor({ upload, text, phrases: libraryPagePhrases, more: [drawnLines(3, 5)] });
+    /* posAtCoords reads the block's upper half as its first line's start. */
+    expect(drop(view, [image('one.png', KB), image('two.png', KB)], view.state.doc.line(3).from)).toBe(true);
+    await answer({ ok: true, link: LINK });
+    await answer({ ok: true, link: OTHER_LINK });
+    expect(view.state.sliceDoc()).toBe(`Intro\n\n![one](${LINK})\n![two](${OTHER_LINK})\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nAfter`);
+  });
+
+  it('writes the image of a drop on a drawn block\'s lower half on a line of its own under it, after a blank line, in the file\'s line breaks', async () => {
+    const { upload, answer } = heldUpload();
+    const text = 'Intro\r\n\r\n```mermaid\r\ngraph TD\r\n```\r\nAfter';
+    const view = renderEditor({ upload, text, separator: '\r\n', phrases: libraryPagePhrases, more: [drawnLines(3, 5)] });
+    /* posAtCoords reads the block's lower half as its last line's end. */
+    expect(drop(view, [image('one.png', KB)], view.state.doc.line(5).to)).toBe(true);
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`Intro\r\n\r\n\`\`\`mermaid\r\ngraph TD\r\n\`\`\`\r\n\r\n![one](${LINK})\r\nAfter`);
+  });
+
+  it('writes the image of a drop on drawn front matter\'s upper half under the front matter, which stays first', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({
+      upload, text: '---\ntitle: x\n---\nBody', phrases: libraryPagePhrases, frontmatter: true, more: [drawnLines(1, 3)],
+    });
+    expect(drop(view, [image('one.png', KB)], 0)).toBe(true);
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`---\ntitle: x\n---\n\n![one](${LINK})\nBody`);
+  });
+
+  it('writes the image of a drop at a block\'s edge inline when the block shows its source', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Intro\n\n| a | b |\n|---|---|', phrases: libraryPagePhrases });
+    expect(drop(view, [image('one.png', KB)], view.state.doc.line(3).from)).toBe(true);
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`Intro\n\n![one](${LINK})| a | b |\n|---|---|`);
   });
 
   it('stops a drop of files at the editor, so the window\'s guard and a file drop zone around it never see it', () => {

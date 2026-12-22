@@ -1,0 +1,226 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { standardKeymap } from '@codemirror/commands';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { EditorSelection, EditorState, type Extension } from '@codemirror/state';
+import { EditorView, keymap, runScopeHandlers, type DecorationSet } from '@codemirror/view';
+
+import { liveBlocks } from './blocks';
+import { caretRules, cursorIntoBlockDown } from './caretRules';
+import { userCaret } from './caretSpan';
+
+function extensions(): Extension[] {
+  return [markdown({ base: markdownLanguage, addKeymap: false }), userCaret, liveBlocks, caretRules];
+}
+
+/* The state with its whole text parsed: a transaction that changes nothing
+   takes the tree ensureSyntaxTree finished. */
+function parsed(state: EditorState): EditorState {
+  if (!ensureSyntaxTree(state, state.doc.length, 5_000)) throw new Error('The text did not parse.');
+  return state.update({}).state;
+}
+
+function stateOf(doc: string): EditorState {
+  return parsed(EditorState.create({ doc, extensions: extensions() }));
+}
+
+/* The state after code puts the caret at `pos`, as initialLine, revealLine and replaceText do. */
+function codeCaret(state: EditorState, pos: number): EditorState {
+  return state.update({ selection: { anchor: pos } }).state;
+}
+
+function click(state: EditorState, anchor: number, head = anchor): EditorState {
+  return state.update({ selection: EditorSelection.single(anchor, head), userEvent: 'select.pointer' }).state;
+}
+
+/* The text once `text` is typed at the selection, as a key types it. */
+function typed(state: EditorState, text: string): string {
+  return state.update(state.replaceSelection(text), { userEvent: 'input.type' }).state.sliceDoc();
+}
+
+/* Whether the set holds a decoration that starts at `from`. */
+function decoratedFrom(set: DecorationSet, from: number): boolean {
+  let found = false;
+  set.between(from, from, start => {
+    if (start === from) found = true;
+  });
+  return found;
+}
+
+/* A page longer than the first parse's 3,000 characters, with a table after `fillers` paragraphs. */
+function longPage(fillers: number): { doc: string; tableFrom: number; after: number } {
+  const filler = 'A line of filler text for the first parse.\n\n'.repeat(fillers);
+  const doc = `${filler}| a | b |\n| - | - |\n| 1 | 2 |\n\nAfter.\n`;
+  return { doc, tableFrom: doc.indexOf('| a |'), after: doc.indexOf('\n\nAfter.') + 1 };
+}
+
+const views: EditorView[] = [];
+
+function viewOf(state: EditorState): EditorView {
+  const view = new EditorView({ state, parent: document.body });
+  views.push(view);
+  return view;
+}
+
+afterEach(() => {
+  for (const view of views.splice(0)) view.destroy();
+  vi.restoreAllMocks();
+});
+
+describe('a caret code puts down', () => {
+  it.each<[string, string, number, string]>([
+    ['a heading', 'Intro.\n\n## What I found\n\nBody.\n', 3, '## r, What I found'],
+    ['a list item', 'Intro.\n\n- item one\n', 3, '- r, item one'],
+    ['a task', 'Intro.\n\n- [ ] task one\n', 3, '- [ ] r, task one'],
+    ['a quote', 'Intro.\n\n> quoted\n', 3, '> r, quoted'],
+    ['a nested list item', 'Intro.\n\n- one\n  - two\n', 4, '  - r, two'],
+  ])('moves past the hidden marks at the start of %s, so typing joins its words', (_name, doc, number, expected) => {
+    const state = stateOf(doc);
+    const next = codeCaret(state, state.doc.line(number).from);
+    expect(next.sliceDoc()).toBe(doc);
+    expect(next.field(userCaret)).toBeNull();
+    expect(typed(next, 'r, ').split('\n')[number - 1]).toBe(expected);
+  });
+
+  it('moves out of a hidden link address it lands strictly inside, and stays at the address\'s edge', () => {
+    const doc = 'See [link](https://example.test/a) here.\n';
+    const state = stateOf(doc);
+    const linkEnd = doc.indexOf(' here');
+    const inside = codeCaret(state, doc.indexOf('example'));
+    expect(inside.selection.main.head).toBe(linkEnd);
+    expect(typed(inside, 'q')).toBe('See [link](https://example.test/a)q here.\n');
+    const edge = doc.indexOf('](');
+    expect(codeCaret(state, edge).selection.main.head).toBe(edge);
+  });
+
+  it('parses past the caret before it reads the blocks, so a block past the first parse is known', () => {
+    const { doc, tableFrom, after } = longPage(150);
+    const state = EditorState.create({ doc, extensions: extensions() });
+    expect(syntaxTree(state).length).toBeLessThan(tableFrom);
+    const next = codeCaret(state, tableFrom);
+    expect(next.selection.main.head).toBe(after);
+    expect(next.sliceDoc()).toBe(doc);
+  });
+});
+
+describe('a click', () => {
+  const DOC = 'Intro.\n\n## What I found\n';
+
+  it('moves past the hidden marks when it lands before a heading\'s first word', () => {
+    const next = click(stateOf(DOC), DOC.indexOf('## '));
+    expect(next.selection.main.head).toBe(DOC.indexOf('What'));
+    expect(next.field(userCaret)).toEqual([{ from: DOC.indexOf('What'), to: DOC.indexOf('What') }]);
+    expect(typed(next, 'r, ')).toBe('Intro.\n\n## r, What I found\n');
+  });
+
+  it('stays at the line\'s start on a line the caret is already on, whose marks show', () => {
+    const onLine = click(stateOf(DOC), DOC.indexOf('found'));
+    expect(click(onLine, DOC.indexOf('## ')).selection.main.head).toBe(DOC.indexOf('## '));
+  });
+
+  it('leaves a drag that selects text, and a click that changes the text, as they are', () => {
+    const start = DOC.indexOf('## ');
+    const dragged = click(stateOf(DOC), start, start + 6);
+    expect([dragged.selection.main.anchor, dragged.selection.main.head]).toEqual([start, start + 6]);
+    const changed = stateOf(DOC).update({
+      changes: { from: 0, insert: 'x' }, selection: { anchor: start + 1 }, userEvent: 'select.pointer',
+    }).state;
+    expect(changed.selection.main.head).toBe(start + 1);
+  });
+
+  it('leaves a caret an arrow key moves alone', () => {
+    const start = DOC.indexOf('## ');
+    const moved = stateOf(DOC).update({ selection: { anchor: start }, userEvent: 'select' }).state;
+    expect(moved.selection.main.head).toBe(start);
+  });
+});
+
+describe('the background parse', () => {
+  /* The table sits past what the filter parses ahead of a caret at the text's start. */
+  const PAGE = longPage(600);
+
+  /* A view whose caret sits at the table's start, put there with no filter,
+     before any parse reached the table. */
+  function viewWithCaretOnTable(userEvent?: string): EditorView {
+    const view = viewOf(EditorState.create({ doc: PAGE.doc, extensions: extensions() }));
+    view.dispatch(userEvent
+      ? { selection: { anchor: PAGE.tableFrom }, userEvent }
+      : { selection: { anchor: PAGE.tableFrom }, filter: false });
+    expect(syntaxTree(view.state).length).toBeLessThan(PAGE.tableFrom);
+    expect(view.state.selection.main.head).toBe(PAGE.tableFrom);
+    return view;
+  }
+
+  function finishParse(view: EditorView) {
+    if (!ensureSyntaxTree(view.state, view.state.doc.length, 5_000)) throw new Error('The text did not parse.');
+    view.dispatch({});
+  }
+
+  it('moves a caret code put down past a block the parse finds under it', async () => {
+    const view = viewWithCaretOnTable();
+    finishParse(view);
+    await Promise.resolve();
+    expect(view.state.selection.main.head).toBe(PAGE.after);
+    expect(view.state.sliceDoc()).toBe(PAGE.doc);
+    expect(view.state.field(userCaret)).toBeNull();
+  });
+
+  it('leaves a caret the user put down', async () => {
+    const view = viewWithCaretOnTable('select.pointer');
+    finishParse(view);
+    await Promise.resolve();
+    expect(view.state.selection.main.head).toBe(PAGE.tableFrom);
+  });
+});
+
+describe('ArrowDown and ArrowUp', () => {
+  const DOC = 'line one\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nline five\n';
+  const TABLE = { from: DOC.indexOf('| a'), to: DOC.indexOf('\n\nline five') };
+
+  /* A view with the editor's own arrow keys, its caret where the user put it. */
+  function viewAt(anchor: number, head = anchor, userEvent = 'select'): EditorView {
+    const view = viewOf(parsed(EditorState.create({ doc: DOC, extensions: [extensions(), keymap.of(standardKeymap)] })));
+    view.dispatch({ selection: EditorSelection.single(anchor, head), userEvent });
+    return view;
+  }
+
+  /* CodeMirror's own vertical move, which steps over a block widget, as it does in a browser. */
+  function defaultMoveTo(view: EditorView, pos: number) {
+    vi.spyOn(view, 'moveVertically').mockReturnValue(EditorSelection.cursor(pos));
+  }
+
+  function press(view: EditorView, key: string): boolean {
+    return runScopeHandlers(view, new KeyboardEvent('keydown', { key }), 'editor');
+  }
+
+  it('stops ArrowDown at the start of a closed block below and opens it, where the default move steps over it', () => {
+    const view = viewAt(TABLE.from - 1);
+    expect(decoratedFrom(view.state.field(liveBlocks), TABLE.from)).toBe(true);
+    defaultMoveTo(view, TABLE.to + 1);
+    expect(press(view, 'ArrowDown')).toBe(true);
+    expect(view.state.selection.main.head).toBe(TABLE.from);
+    expect(decoratedFrom(view.state.field(liveBlocks), TABLE.from)).toBe(false);
+    expect(view.state.sliceDoc()).toBe(DOC);
+  });
+
+  it('stops ArrowUp at the end of a closed block above and opens it', () => {
+    const view = viewAt(TABLE.to + 1);
+    defaultMoveTo(view, TABLE.from - 1);
+    expect(press(view, 'ArrowUp')).toBe(true);
+    expect(view.state.selection.main.head).toBe(TABLE.to);
+    expect(decoratedFrom(view.state.field(liveBlocks), TABLE.from)).toBe(false);
+  });
+
+  it('leaves a move that crosses no closed block to the default', () => {
+    const view = viewAt(0);
+    defaultMoveTo(view, TABLE.from - 1);
+    expect(press(view, 'ArrowDown')).toBe(true);
+    expect(view.state.selection.main.head).toBe(TABLE.from - 1);
+  });
+
+  it('leaves a selection that holds text to the default', () => {
+    const selecting = viewAt(0, 4);
+    defaultMoveTo(selecting, TABLE.to + 1);
+    expect(cursorIntoBlockDown(selecting)).toBe(false);
+  });
+});

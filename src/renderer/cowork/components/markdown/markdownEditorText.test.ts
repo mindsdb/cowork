@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { EditorState } from '@codemirror/state';
 
 import {
-  breaksLinesWith, joinFileText, normalizeLineBreaks, splitFileText, splitLines, utf8ByteLength, wellFormed,
-  withoutLastLineBreak, type LineSeparator,
+  breaksLinesWith, frontmatterExtent, joinFileText, looksLikeYamlKey, looksLikeYamlLine, normalizeLineBreaks,
+  splitFileText, splitLines, utf8ByteLength, wellFormed, withoutLastLineBreak, yamlFrontmatterEnd, type LineSeparator,
 } from './markdownEditorText';
 
 const BOM = '\uFEFF';
@@ -158,5 +158,73 @@ describe('wellFormed', () => {
     /* The shared pattern is global, so a second call must not start where the first stopped. */
     expect(wellFormed(text)).toBe(repaired);
     expect(wellFormed('No surrogates, one 🙂.')).toBe('No surrogates, one 🙂.');
+  });
+});
+
+describe('looksLikeYamlLine and looksLikeYamlKey', () => {
+  it.each([
+    ['title: Plan', true, true],
+    ['tags:', true, true],
+    ['tags:\r', true, true],
+    ['  - a', true, false],
+    ['- a', true, false],
+    ['  folded text', true, false],
+    ['# a comment', true, false],
+    ['Intro', false, false],
+    ['| a | b |', false, false],
+    ['http://x.y', false, false],
+  ])('reads %j as YAML: %s, as a key: %s', (line, yaml, key) => {
+    expect(looksLikeYamlLine(line)).toBe(yaml);
+    expect(looksLikeYamlKey(line)).toBe(key);
+  });
+});
+
+describe('frontmatterExtent and yamlFrontmatterEnd', () => {
+  const lines = (text: string) => text.split('\n');
+
+  it('runs a closed block of YAML lines through its close, blank lines and comments included', () => {
+    expect(frontmatterExtent(lines('---\ntitle: Plan\n\n# note\ntags:\n  - a\n---\n# Body'))).toEqual({ closed: true, lines: 7 });
+    expect(yamlFrontmatterEnd(lines('---\ntitle: Plan\n...\nBody'))).toBe(3);
+    expect(yamlFrontmatterEnd(lines('--- \t\r\nkey: value\r\n...\r\nIntro'))).toBe(3);
+  });
+
+  it('reads no front matter in a text that does not open with ---', () => {
+    expect(frontmatterExtent(lines('Intro\n---\ntitle: x\n---'))).toEqual({ closed: false, lines: 0 });
+    expect(frontmatterExtent([])).toEqual({ closed: false, lines: 0 });
+  });
+
+  it('reads a block whose lines read as prose, or that holds only blank lines or comments, as no front matter', () => {
+    /* The reader shows a rule and a setext heading. */
+    expect(frontmatterExtent(lines('---\nIntro\n---\n\nBody'))).toEqual({ closed: false, lines: 0 });
+    expect(frontmatterExtent(lines('---\n\n---\n\nText'))).toEqual({ closed: false, lines: 0 });
+    expect(frontmatterExtent(lines('---\n# Title\n---'))).toEqual({ closed: false, lines: 0 });
+    expect(yamlFrontmatterEnd(lines('---\nIntro\n---'))).toBe(0);
+  });
+
+  it('ends a block that never closes after its YAML lines, before a line that is not YAML', () => {
+    expect(frontmatterExtent(lines('---\ntitle: x\n\nThe page starts here.'))).toEqual({ closed: false, lines: 2 });
+    /* A close after a line that is not YAML closes nothing. */
+    expect(frontmatterExtent(lines('---\ntitle: x\nIntro\n---'))).toEqual({ closed: false, lines: 2 });
+    expect(yamlFrontmatterEnd(lines('---\ntitle: x\nIntro\n---'))).toBe(0);
+  });
+
+  it('ends a block that never closes before a line that opens a heading, as after its closing line was deleted', () => {
+    expect(frontmatterExtent(lines('---\ntitle: Clock test\ntags: [clock]\n# Clock test\n\n| Run | Skew |')))
+      .toEqual({ closed: false, lines: 3 });
+    expect(frontmatterExtent(lines('---\nname: kickoff\n\n# Not a heading\n\nBody text.'))).toEqual({ closed: false, lines: 2 });
+    /* A comment that is no heading stays in the block's YAML. */
+    expect(frontmatterExtent(lines('---\nname: x\n#note\nkey: y\nBody'))).toEqual({ closed: false, lines: 4 });
+  });
+
+  it('reads the lines lazily, stopping at the close', () => {
+    const read: string[] = [];
+    function* reading(): Generator<string> {
+      for (const line of ['---', 'title: x', '---', 'Body', 'More']) {
+        read.push(line);
+        yield line;
+      }
+    }
+    expect(frontmatterExtent(reading())).toEqual({ closed: true, lines: 3 });
+    expect(read).toEqual(['---', 'title: x', '---']);
   });
 });

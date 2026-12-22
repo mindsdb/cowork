@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { history, historyKeymap, indentMore, isolateHistory, standardKeymap } from '@codemirror/commands';
 import { html } from '@codemirror/lang-html';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { getIndentUnit } from '@codemirror/language';
+import { getIndentUnit, Language } from '@codemirror/language';
 import {
   Compartment, EditorSelection, EditorState, Prec, Transaction, type ChangeSpec, type Extension, type StateCommand,
   type Text, type TransactionSpec,
@@ -21,7 +21,7 @@ import { htmlToMarkdown } from './htmlToMarkdown';
 import { specialCharPlaceholders } from './markdownEditorSpecialChars';
 import { headingLines, markdownEditorStyleTags, markdownEditorTheme } from './markdownEditorTheme';
 import {
-  FRONTMATTER_CLOSE, FRONTMATTER_OPEN, LONE_SURROGATES, normalizeLineBreaks, wellFormed, type LineSeparator,
+  frontmatterExtent, FRONTMATTER_OPEN, LONE_SURROGATES, normalizeLineBreaks, wellFormed, type LineSeparator,
 } from './markdownEditorText';
 import { createWidgetHost, WidgetPortals, type LivePreview } from './livePreview/widgetHost';
 
@@ -112,7 +112,9 @@ export interface MarkdownEditorProps {
   /* Reads a YAML frontmatter block that opens the text, from a first line
      of `---` to the next line of `---` or `...`, as plain text rather than
      Markdown, as in a skill's SKILL.md. Without it, the block's last line
-     makes the lines above it a heading. Read with initialText. */
+     makes the lines above it a heading. A block that doesn't close, or that
+     holds a line that isn't YAML, is plain text only up to that line
+     (frontmatterBlock). Read with initialText. */
   frontmatter?: boolean;
   /* Draws the text the way the Library's reader shows it: marks such as
      `**` and a heading's `#` hide away from the user's caret, lines take the
@@ -120,8 +122,9 @@ export interface MarkdownEditorProps {
      line, Needs your word section, or frontmatter block with `frontmatter`,
      draws as a widget until the user moves the caret into it. It changes no
      character of the text. Off by default. Read with initialText. The
-     caller passes `livePreview` from `./livePreview`, so the widgets and
-     what they draw with load only for an editor that shows them. */
+     caller passes `livePreview` from `./livePreview`, as LazyLivePreviewEditor
+     does, so the widgets and what they draw with load only for an editor
+     that shows them. */
   livePreview?: LivePreview;
   /* More CodeMirror extensions for the view, after the editor's own, such as
      a paste handler of the caller's, which takes a paste before the editor's
@@ -176,41 +179,93 @@ const markdownSupport = /*@__PURE__*/ markdown({
 /* @lezer/markdown's MarkdownConfig, which lang-markdown takes but doesn't export. */
 type MarkdownConfig = Exclude<NonNullable<NonNullable<Parameters<typeof markdown>[0]>['extensions']>, readonly unknown[]>;
 
+/* A parse wrapper and the parse and input it is handed, and the Markdown
+   parser itself, from lezer's types, which lang-markdown uses but doesn't
+   export. */
+type ParseWrapper = NonNullable<MarkdownConfig['wrap']>;
+type PartialParse = Parameters<ParseWrapper>[0];
+type ParseInput = Parameters<ParseWrapper>[1];
+type MarkdownParser = Parameters<NonNullable<NonNullable<MarkdownConfig['parseBlock']>[number]['parse']>>[0]['parser'];
+
+/* The text each parse reads. A block parser sees one line at a time, and
+   where a frontmatter block ends depends on the lines after it. The
+   frontmatter wrapper files each parse's input here, keyed by the parse it
+   is handed, which must be the block context the block parser gets
+   (withFrontmatter). */
+const parseInputs = /*@__PURE__*/ new WeakMap<PartialParse, ParseInput>();
+
+/* How much of the input one read takes while looking for a line's end. */
+const INPUT_CHUNK = 1024;
+
+/* The input's lines from its start, each read only when asked for. The
+   parse's input joins lines with a line feed. */
+function* inputLines(input: ParseInput): Generator<string> {
+  for (let start = 0; ;) {
+    let line = '';
+    let end = -1;
+    for (let from = start; end < 0 && from < input.length; from += INPUT_CHUNK) {
+      const chunk = input.read(from, Math.min(input.length, from + INPUT_CHUNK));
+      const at = chunk.indexOf('\n');
+      if (at >= 0) end = from + at;
+      line += at >= 0 ? chunk.slice(0, at) : chunk;
+    }
+    yield line;
+    if (end < 0) return;
+    start = end + 1;
+  }
+}
+
 /* The block parser of the `frontmatter` option: a line of `---` that is the
-   text's first line opens a Frontmatter node, which takes no
-   style and no inline parse, so its lines draw as plain text. It ends on
-   the next line of `---` or `...`. One that never closes runs to the end of
-   the text, as an unclosed code fence does, since a block parser can't look
-   ahead past the next line. It parses before HorizontalRule, which would
-   otherwise read the opening `---` as a rule. */
+   text's first line opens a Frontmatter node, which takes no style and no
+   inline parse, so its lines draw as plain text. frontmatterExtent decides
+   where it ends. A closed block whose lines read as YAML ends on its
+   closing `---` or `...` line. Any other block, such as one whose closing
+   line the user deleted, ends after its YAML lines, so the page's Markdown
+   below it parses as Markdown and doesn't vanish into the block. A block
+   with no YAML line is no front matter, and its `---` is a rule. It parses
+   before HorizontalRule, which would otherwise read the opening `---` as a
+   rule. */
 const frontmatterBlock: MarkdownConfig = {
   defineNodes: [{ name: 'Frontmatter', block: true }],
+  wrap: (parse, input) => {
+    parseInputs.set(parse, input);
+    return parse;
+  },
   parseBlock: [{
     name: 'Frontmatter',
     before: 'HorizontalRule',
     parse(cx, line) {
       if (cx.lineStart !== 0 || !FRONTMATTER_OPEN.test(line.text)) return false;
+      const input = parseInputs.get(cx);
+      const lines = input ? frontmatterExtent(inputLines(input)).lines : 0;
+      if (lines === 0) return false;
       let end = line.text.length;
-      while (cx.nextLine()) {
-        end = cx.lineStart + line.text.length;
-        if (FRONTMATTER_CLOSE.test(line.text)) {
-          cx.nextLine();
-          break;
-        }
-      }
+      for (let read = 1; read < lines && cx.nextLine(); read += 1) end = cx.lineStart + line.text.length;
+      cx.nextLine();
       cx.addElement(cx.elt('Frontmatter', 0, end));
       return true;
     },
   }],
 };
 
+/* `base` with frontmatterBlock configured into its own parser. lezer
+   applies a parser's own wrappers first and composes the wrappers of one
+   configure call outside in, so frontmatterBlock passed in markdown()'s
+   `extensions`, beside lang-markdown's code wrapper, would be handed the
+   code wrapper's parse. Here its wrapper is handed the block context.
+   lang-markdown's languages hold a MarkdownParser, as markdown() checks. */
+function withFrontmatter(base: Language): Language {
+  const parser = base.parser as MarkdownParser;
+  return new Language(base.data, parser.configure(frontmatterBlock), [], base.name);
+}
+
 const markdownWithFrontmatter = /*@__PURE__*/ markdown({
-  base: markdownLanguage,
+  base: /*@__PURE__*/ withFrontmatter(markdownLanguage),
   addKeymap: false,
   completeHTMLTags: false,
   pasteURLAsLink: false,
   htmlTagLanguage: /*@__PURE__*/ html({ autoCloseTags: false, matchClosingTags: false }),
-  extensions: [markdownEditorStyleTags, frontmatterBlock],
+  extensions: markdownEditorStyleTags,
 });
 
 const readOnlyMode = /*@__PURE__*/ new Compartment();

@@ -1,4 +1,5 @@
-import { caretOutOfBlocks, liveBlocks } from './blocks';
+import { liveBlocks, needsWordSection } from './blocks';
+import { caretRules } from './caretRules';
 import { userCaret } from './caretSpan';
 import { inlineMarks } from './inlineMarks';
 import { lineStyles } from './lineStyles';
@@ -9,9 +10,8 @@ import { widgetHost, type LivePreview } from './widgetHost';
    reader shows it, with decorations and widgets only. Marks hide away from
    the user's caret, lines take the reader's sizes, and closed blocks draw as
    widgets that `host` renders. Nothing here changes the text: a click on a
-   widget moves the caret into its source, and caretOutOfBlocks moves a caret
-   that a caller put inside a closed block to the block's end, and both move
-   the selection only. */
+   widget moves the caret into its source, and caretRules keeps a caret out
+   of text that doesn't show, and both move the selection only. */
 export const livePreview: LivePreview = host => [
-  widgetHost.of(host), userCaret, inlineMarks, lineStyles, liveBlocks, caretOutOfBlocks, livePreviewTheme,
+  widgetHost.of(host), userCaret, inlineMarks, lineStyles, needsWordSection, liveBlocks, caretRules, livePreviewTheme,
 ];

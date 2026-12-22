@@ -971,8 +971,27 @@ describe('the frontmatter option', () => {
     expect(topBlocks()).not.toContainEqual(expect.stringMatching(/^Frontmatter/));
   });
 
-  it('runs a block that never closes to the end of the text, as an unclosed code fence does', () => {
-    renderEditor({ initialText: '---\nname: x\n# Not a heading', frontmatter: true });
-    expect(topBlocks()).toEqual(['Frontmatter 0-27']);
+  /* A block that never closes, as after the user deletes its closing line,
+     used to run to the end of the text and swallow the page: every heading
+     lost its style and every widget its block. The reader shows a rule and
+     the page's Markdown, so only the block's YAML lines stay front matter. */
+  it('ends a block that never closes after its YAML lines, so a heading after them parses as a heading', () => {
+    renderEditor({ initialText: '---\nname: x\n# Heading', frontmatter: true });
+    expect(topBlocks()).toEqual(['Frontmatter 0-11', 'ATXHeading1 12-21']);
+  });
+
+  it('ends a block at its first line that is not YAML, even when a close comes later', () => {
+    renderEditor({ initialText: '---\nname: x\nIntro\n---\n', frontmatter: true });
+    expect(topBlocks()).toEqual(['Frontmatter 0-11', 'SetextHeading2 12-21']);
+  });
+
+  it('reads a block with no YAML line as a rule, as the reader does', () => {
+    renderEditor({ initialText: '---\nIntro\n---\n', frontmatter: true });
+    expect(topBlocks()).toEqual(['HorizontalRule 0-3', 'SetextHeading2 4-13']);
+  });
+
+  it('keeps a YAML comment inside a closed block', () => {
+    renderEditor({ initialText: '---\n# note\nname: x\n---\nBody', frontmatter: true });
+    expect(topBlocks()).toEqual(['Frontmatter 0-22', 'Paragraph 23-27']);
   });
 });

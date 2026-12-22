@@ -157,6 +157,8 @@
     "keytar": "^7.9.0",
     "marked": "^17.0.4",
     "mermaid": "11.17.2",
+    "micromark-util-decode-string": "^2.0.1",
+    "micromark-util-sanitize-uri": "^2.0.1",
     "parse5": "^7.3.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

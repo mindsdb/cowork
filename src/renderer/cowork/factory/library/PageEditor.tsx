@@ -6,11 +6,12 @@ import type { Extension } from '@codemirror/state';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { LIBRARY_MAX_BODY_BYTES } from '../../../../shared/factory-contract';
 import Button from '../../components/ui/Button';
+import LazyLivePreviewEditor from '../../components/markdown/LazyLivePreviewEditor';
 import MarkdownEditor from '../../components/markdown/LazyMarkdownEditor';
 import type { MarkdownEditorHandle, ReadingBand } from '../../components/markdown/MarkdownEditor';
 import type { SpecialCharacterName } from '../../components/markdown/markdownEditorSpecialChars';
 import {
-  breaksLinesWith, joinFileText, linesAfterFrontmatter, normalizeLineBreaks, splitFileText, splitLines, withoutLastLineBreak,
+  breaksLinesWith, joinFileText, normalizeLineBreaks, splitFileText, splitLines, withoutLastLineBreak, yamlFrontmatterEnd,
   type EditorText, type LineSeparator,
 } from '../../components/markdown/markdownEditorText';
 import { dateTitle, dayLabel } from '../inbox/inboxLabels';
@@ -36,7 +37,6 @@ import type { StatusLine } from './StatusRegion';
 import { threeWayMerge, type MergeClash } from './threeWayMerge';
 import { useNewerVersion } from './useNewerVersion';
 import { usePageImages } from './usePageImages';
-import { livePreview as libraryLivePreview } from '../../components/markdown/livePreview';
 import {
   DRAFT_IDLE_MS, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
 } from './usePageSave';
@@ -484,10 +484,12 @@ export function PageEditSession({
   const startVersion = draft !== null && !unchanged ? draft.baseVersion : opened.version;
   const file = opening.kind === 'open' ? opening.file : draftFile(opening.draft);
   /* The live preview reads front matter only when the text it opens with
-     holds a closed block at its top: a block that never closes would run to
-     the text's end and take every line under it. The outline reads the text
-     as the editor draws it, so a front matter block lists no heading. */
-  const frontmatter = livePreview && linesAfterFrontmatter(splitLines(file.text).map(withoutLastLineBreak)) > 0;
+     holds a closed block at its top whose lines read as YAML: a block that
+     never closes would run to the text's end and take every line under it,
+     and `---`, `Intro`, `---` is a rule and a heading in the reader. The
+     outline reads the text as the editor draws it, so a front matter block
+     lists no heading. */
+  const frontmatter = livePreview && yamlFrontmatterEnd(splitLines(file.text).map(withoutLastLineBreak)) > 0;
   const headingOptions = useMemo((): HeadingOptions => ({ frontmatter }), [frontmatter]);
   /* The editor's text, which the saver and a merge read. It keeps the last
      text after the editor closes. */
@@ -501,8 +503,19 @@ export function PageEditSession({
      asked for by the text each document opens with, never by the text as
      the user types: each new text asks again for every image, and an image
      typed in asks for itself as it shows. Without the preview, the editor
-     shows no image and asks for none. */
-  const pageImages = usePageImages(opened.page_id, livePreview ? opened.path : undefined, file.text, opened.version);
+     shows no image and asks for none. A new document's widgets render a
+     commit after the document opens, once the editor's widget host reports
+     them, so the images move to the new text a task later: the widgets
+     first show the images the store holds, at their sizes, and then ask
+     again, before the new text's prune drops the images it doesn't name.
+     Moved in the commit that opens the document, the prune would run first
+     and drop every image, and each would load again with no size kept. */
+  const [imagesText, setImagesText] = useState(file.text);
+  useEffect(() => {
+    const move = setTimeout(() => setImagesText(file.text), 0);
+    return () => clearTimeout(move);
+  }, [file.text]);
+  const pageImages = usePageImages(opened.page_id, livePreview ? opened.path : undefined, imagesText, opened.version);
   const editorBox = useRef<HTMLDivElement>(null);
   const showDiffButton = useRef<HTMLButtonElement>(null);
   const raceDiffButton = useRef<HTMLButtonElement>(null);
@@ -1017,14 +1030,16 @@ export function PageEditSession({
 
   const loading = <p className="m-0 font-body text-sm text-ink-3">{t('edit.loadingEditor')}</p>;
   /* Only the first document opens at the reader's line. A version or a
-     merge that opens a new one starts at its top. */
-  const markdownEditor = opening.kind === 'checking' ? null : <MarkdownEditor ref={editor}
+     merge that opens a new one starts at its top. The live preview's editor
+     loads live preview's code with it, so a page in Edit without the
+     preview never loads that code. */
+  const Editor = livePreview ? LazyLivePreviewEditor : MarkdownEditor;
+  const markdownEditor = opening.kind === 'checking' ? null : <Editor ref={editor}
     docKey={opened.page_id + ':' + opening.docKey} initialText={opening.file.text}
     initialLine={opening.docKey === 0 ? initialLine : undefined} onReadingBand={documentOutline.readBand}
     separator={opening.file.separator} onChange={changed} onSave={() => save()}
     ariaLabel={t('edit.editorLabel')} hint={t('edit.hint', { title: opened.title })} phrases={phrases}
-    focusOnOpen={focusOnOpen} livePreview={livePreview ? libraryLivePreview : undefined} frontmatter={frontmatter} extensions={pasteExtensions}
-    className="min-h-0 flex-1" />;
+    focusOnOpen={focusOnOpen} frontmatter={frontmatter} extensions={pasteExtensions} className="min-h-0 flex-1" />;
   const editorBody = opening.kind === 'checking' ? loading : <>
     <div ref={editorBox} className={body.kind === 'editor' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
       <Suspense fallback={loading}>

@@ -1,5 +1,5 @@
 import type { ReadingBand } from '../../components/markdown/MarkdownEditor';
-import { linesAfterFrontmatter, type LineSeparator } from '../../components/markdown/markdownEditorText';
+import { frontmatterExtent, type LineSeparator } from '../../components/markdown/markdownEditorText';
 
 /* A heading of a page's Markdown, as the outline lists it. */
 export interface MarkdownHeading {
@@ -192,10 +192,11 @@ function headingLabel(words: string): string {
  * line. Lines inside fenced code, from a fence of three or more backticks or
  * tildes to a fence of the same character at least as long, or to the
  * page's end, are never headings, and neither is indented code. With
- * `frontmatter`, a closed front matter block that opens the page is YAML,
- * so its lines are never headings either: its closing `---` would
- * otherwise underline the lines above it as a heading. One that never
- * closes is left to the rules above. One pass over the lines.
+ * `frontmatter`, the lines the editor's parser reads as front matter
+ * (frontmatterExtent) are never headings either: a closed YAML block's
+ * closing `---` would otherwise underline the lines above it as a heading.
+ * The lines after a block that doesn't close, or that holds a line that
+ * isn't YAML, are left to the rules above. One pass over the lines.
  */
 export function markdownHeadings(text: string, separator: LineSeparator, options: HeadingOptions = {}): MarkdownHeading[] {
   const headings: MarkdownHeading[] = [];
@@ -206,7 +207,7 @@ export function markdownHeadings(text: string, separator: LineSeparator, options
      after them starts no paragraph. */
   let inItemOrQuote = false;
   const lines = text.split(separator);
-  for (let index = options.frontmatter ? linesAfterFrontmatter(lines) : 0; index < lines.length; index += 1) {
+  for (let index = options.frontmatter ? frontmatterExtent(lines).lines : 0; index < lines.length; index += 1) {
     const line = lines[index].endsWith('\r') ? lines[index].slice(0, -1) : lines[index];
     if (fence !== null) {
       if (closesFence(line, fence)) fence = null;

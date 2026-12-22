@@ -1,8 +1,8 @@
 import { syntaxTree } from '@codemirror/language';
-import type { EditorState, Range } from '@codemirror/state';
+import { StateField, type EditorState, type Extension, type Range, type Transaction } from '@codemirror/state';
 import { Decoration, type DecorationSet, type WidgetType } from '@codemirror/view';
 
-import { caretDecorations, caretTouches, type CaretRange } from './caretSpan';
+import { caretDecorations, rangesTouch, userCaret, type CaretRange } from './caretSpan';
 import { mathRanges } from './mathSpans';
 import { BulletWidget, CheckboxWidget, InlineImageWidget } from './widgets';
 
@@ -15,7 +15,50 @@ import { BulletWidget, CheckboxWidget, InlineImageWidget } from './widgets';
    it from a ViewPlugin and the text stays the file's. Math keeps every
    character, since a backslash or a star there belongs to the formula. */
 
-type TreeNode = ReturnType<typeof syntaxTree>['topNode'];
+type Tree = ReturnType<typeof syntaxTree>;
+type TreeNode = Tree['topNode'];
+
+/* What can open, close or fence math, or make code that holds none
+   (mathSpans.ts): a dollar, a backslash, a backtick or a tilde. */
+const MATH_SIGNS = /[$\\`~]/;
+/* A line that ends a paragraph, and so any inline math in it (mathSpans.ts' PARAGRAPH_BREAK). */
+const PARAGRAPH_BREAK_LINE = /^[ \t>]*$/;
+
+/* Whether a change leaves every math span where it was, give or take the
+   change's own shift: it adds and removes no line break, no line it touches
+   holds a MATH_SIGNS character before or after the change, and no such line
+   starts or stops ending a paragraph. */
+function keepsMath(tr: Transaction): boolean {
+  let keeps = true;
+  tr.changes.iterChanges((fromA, toA, fromB, _toB, inserted) => {
+    if (!keeps) return;
+    const before = tr.startState.doc.lineAt(fromA).text;
+    const after = tr.newDoc.lineAt(fromB).text;
+    keeps = inserted.lines === 1 && toA <= tr.startState.doc.lineAt(fromA).to
+      && !MATH_SIGNS.test(before) && !MATH_SIGNS.test(after)
+      && PARAGRAPH_BREAK_LINE.test(before) === PARAGRAPH_BREAK_LINE.test(after);
+  });
+  return keeps;
+}
+
+/* The text's math spans (mathRanges), mapped through a change that leaves
+   them where they were and read again after any other, so typing in a
+   paragraph of a long page doesn't read the whole text on every key. */
+export const mathSpans = /*@__PURE__*/ StateField.define<readonly CaretRange[]>({
+  create: state => mathRanges(state, 0, state.doc.length),
+  update(spans, tr) {
+    if (!tr.docChanged) return spans;
+    if (!keepsMath(tr)) return mathRanges(tr.state, 0, tr.state.doc.length);
+    return spans.map(span => ({ from: tr.changes.mapPos(span.from, 1), to: tr.changes.mapPos(span.to, 1) }));
+  },
+});
+
+/* The math spans that meet [from, to], from the field, or read from the
+   text in a state without it. */
+function mathIn(state: EditorState, from: number, to: number): readonly CaretRange[] {
+  const spans = state.field(mathSpans, false);
+  return spans === undefined ? mathRanges(state, from, to) : spans.filter(span => span.from <= to && span.to >= from);
+}
 
 /* Blocks drawn as written: code, HTML, comments, link definitions and front
    matter, and the blocks live preview draws as a widget (blocks.ts), which
@@ -53,11 +96,15 @@ class InlineBuilder {
   private readonly seen = new Set<string>();
   private math: readonly CaretRange[] = [];
 
-  constructor(private readonly state: EditorState) {}
+  /* `caret` is where the user's caret sits, or null while code put it, and
+     `tree` the parse to read. */
+  constructor(
+    private readonly state: EditorState, private readonly caret: readonly CaretRange[] | null, private readonly tree: Tree,
+  ) {}
 
   build(from: number, to: number): void {
-    this.math = mathRanges(this.state, from, to);
-    syntaxTree(this.state).iterate({
+    this.math = mathIn(this.state, from, to);
+    this.tree.iterate({
       from,
       to,
       enter: ref => {
@@ -143,9 +190,13 @@ class InlineBuilder {
     }
   }
 
+  private touches(from: number, to: number): boolean {
+    return rangesTouch(this.caret, from, to);
+  }
+
   private caretOnLine(pos: number): boolean {
     const line = this.state.doc.lineAt(pos);
-    return caretTouches(this.state, line.from, line.to);
+    return this.touches(line.from, line.to);
   }
 
   /* `# ` and the spaces after it, and a closing `##` with the spaces before it. */
@@ -197,13 +248,13 @@ class InlineBuilder {
 
   private spanMark(mark: TreeNode): void {
     const span = mark.parent;
-    if (!span || !MARK_SPANS.get(mark.name)?.has(span.name) || caretTouches(this.state, span.from, span.to)) return;
+    if (!span || !MARK_SPANS.get(mark.name)?.has(span.name) || this.touches(span.from, span.to)) return;
     this.hide({ from: mark.from, to: mark.to });
   }
 
   /* The backslash of `\*` hides and the character it escapes stays. */
   private escape(escape: TreeNode): void {
-    if (!caretTouches(this.state, escape.from, escape.to)) this.hide({ from: escape.from, to: escape.from + 1 });
+    if (!this.touches(escape.from, escape.to)) this.hide({ from: escape.from, to: escape.from + 1 });
   }
 
   /* `[text](url "title")` shows its text: `[` hides, and so does one range
@@ -212,7 +263,7 @@ class InlineBuilder {
      reader shows them when no definition matches. */
   private link(link: TreeNode): void {
     const marks = link.getChildren('LinkMark');
-    if (marks.length < 2 || caretTouches(this.state, link.from, link.to)) return;
+    if (marks.length < 2 || this.touches(link.from, link.to)) return;
     const [open, close] = marks;
     if (marks.length > 2 && this.text(marks[2].from, marks[2].to) === '(') {
       this.hide({ from: open.from, to: open.to }, { from: close.from, to: link.to });
@@ -229,7 +280,7 @@ class InlineBuilder {
   private image(image: TreeNode): void {
     const parent = image.parent;
     if (parent?.name === 'Paragraph' && parent.from === image.from && parent.to === image.to) return;
-    if (caretTouches(this.state, image.from, image.to)) return;
+    if (this.touches(image.from, image.to)) return;
     const marks = image.getChildren('LinkMark');
     const url = image.getChild('URL');
     if (marks.length < 3 || !url || this.text(marks[2].from, marks[2].to) !== '(') return;
@@ -243,7 +294,7 @@ class InlineBuilder {
 
   /* `<https://…>` shows the address without its angle brackets. */
   private autolink(link: TreeNode): void {
-    if (caretTouches(this.state, link.from, link.to)) return;
+    if (this.touches(link.from, link.to)) return;
     this.hide(...link.getChildren('LinkMark').map(mark => ({ from: mark.from, to: mark.to })));
   }
 }
@@ -251,9 +302,28 @@ class InlineBuilder {
 /* The inline decorations over `ranges`, from the state's syntax tree. Pure:
    tests build it over the whole text. */
 export function buildInline(state: EditorState, ranges: readonly CaretRange[]): DecorationSet {
-  const builder = new InlineBuilder(state);
+  const builder = new InlineBuilder(state, state.field(userCaret, false) ?? null, syntaxTree(state));
   for (const { from, to } of ranges) builder.build(from, to);
   return Decoration.set(builder.ranges, true);
 }
 
-export const inlineMarks = /*@__PURE__*/ caretDecorations(buildInline);
+/* A range buildInline hides, or draws a widget in place of. */
+export interface ReplacedRange extends CaretRange {
+  widget: boolean;
+}
+
+/* The ranges over [from, to] that buildInline would hide or draw a widget
+   over with the user's caret at `caret`, or with none while code put the
+   caret, read from `tree`, in text order: where a typed key would land in
+   text that doesn't show. */
+export function replacedRanges(
+  state: EditorState, from: number, to: number, caret: readonly CaretRange[] | null, tree: Tree = syntaxTree(state),
+): ReplacedRange[] {
+  const builder = new InlineBuilder(state, caret, tree);
+  builder.build(from, to);
+  return builder.ranges.filter(range => range.value.point)
+    .map(range => ({ from: range.from, to: range.to, widget: Boolean(range.value.spec.widget) }))
+    .sort((a, b) => a.from - b.from);
+}
+
+export const inlineMarks: Extension = [mathSpans, caretDecorations(buildInline)];

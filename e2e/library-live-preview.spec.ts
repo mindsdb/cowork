@@ -70,6 +70,8 @@ async function textEdge(page: Page, text: string, edge: 'start' | 'end', occurre
       const at = node.textContent!.indexOf(text);
       if (at < 0) continue;
       if (seen++ < occurrence) continue;
+      /* A line below the fold scrolls in first, so the click reaches it. */
+      node.parentElement!.scrollIntoView({ block: 'nearest' });
       const range = document.createRange();
       range.setStart(node, at);
       range.setEnd(node, at + text.length);
@@ -181,14 +183,11 @@ test('typing lands where the caret shows: after a heading, after bold text, afte
   ));
 });
 
-/* Known defect: ArrowDown and ArrowUp step over a closed block's widget to
-   the line past it, so the vertical arrow keys never open a block. From
-   the blank line above the table, ArrowDown lands on the blank line below
-   it (line 25), and ArrowUp from there lands back on line 20; the Mermaid
-   and image blocks behave the same. Remove test.fail() once the arrow keys
-   open the block. */
+/* The vertical arrow keys stop at a closed block's near edge and open it,
+   as the horizontal ones do: ArrowDown from the blank line above the table
+   lands at the table's start, and ArrowUp from the blank line below it
+   lands at the end of its last row. */
 test('ArrowDown from the line above a closed table and ArrowUp from the line below it move the caret into the table and open it', async ({ page }) => {
-  test.fail();
   await edit(page);
   await clickText(page, 'Timings', 'end');
   await page.keyboard.press('ArrowDown');
@@ -209,25 +208,15 @@ test('ArrowDown from the line above a closed table and ArrowUp from the line bel
   expect(await caret(page)).toEqual({ line: TABLE_END + 2, column: 0 });
   await expect(block(page, 'table')).toBeVisible();
   await page.keyboard.press('ArrowUp');
-  expect.soft(await caret(page)).toEqual({ line: TABLE_END + 1, column: 0 });
+  expect.soft(await caret(page)).toEqual({ line: TABLE_END + 1, column: PREVIEW_LINES[TABLE_END].length });
   await expect.soft(block(page, 'table')).toHaveCount(0);
 });
 
-/* Known defect: the table's widget draws the reader's table inside a
-   `div.my-4`, whose 16 px top and bottom margins collapse through the
-   widget's root. CodeMirror measures the root at 123.5 px, without them, so
-   its height map puts every line under the table 32 px above where it
-   draws. A click on a line of text still lands on it, but a click that
-   finds no text goes by the height map and lands further down: a click on
-   the empty line between the table and the diagram (line 25) puts the
-   caret at line 26, the fence's start, and opens the diagram. A click on the
-   diagram's widget fails the same way: the editor's own mousedown maps it
-   32 px off, into the fence's lines, which opens the block and unmounts the
-   widget before its click handler runs, so the caret lands at line 29,
-   column 3, the closing fence's end, and not at the fence's start. Remove
-   test.fail() once a click under a drawn table lands where it hits. */
+/* A block's widget keeps its first and last child's margins inside its
+   root, so the height CodeMirror measures is the height it draws, and a
+   click that finds no text, on the empty line between the table and the
+   diagram, lands on that line and opens nothing. */
 test('a click on the empty line under a drawn table puts the caret there and leaves the diagram under it closed', async ({ page }) => {
-  test.fail();
   await edit(page);
   const blank = editorBox(page).locator('.cm-lp-block[data-lp-kind="table"] + .cm-line');
   await blank.scrollIntoViewIfNeeded();
@@ -327,13 +316,9 @@ test.describe('copy', () => {
   });
 });
 
-/* Known defect: the drop lands at the table's end, and the image paste
-   writes the link there with no line break, so it joins the table's last
-   row: `| 2       |  2 s  | timeout |![ci-failure](../images/<name>.png)`.
-   Remove test.fail() once a drop on a block writes its link on a line of
-   its own outside the block. */
+/* An image dropped on a drawn block goes in on a line of its own outside
+   the block, past a blank line, so the table keeps every row. */
 test('an image dropped on the table\'s widget goes in as a link line through the image paste, and the table keeps its lines', async ({ page }) => {
-  test.fail();
   await edit(page);
   const table = block(page, 'table');
   await table.evaluate(async element => {

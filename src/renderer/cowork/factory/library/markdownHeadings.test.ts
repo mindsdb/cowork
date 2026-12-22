@@ -151,6 +151,17 @@ describe('markdownHeadings', () => {
     expect(listedAsYaml('\n---\nkey: value\n---')).toEqual(['3 2 key: value']);
   });
 
+  it('skips only the lines the editor reads as front matter, so the outline lists the headings the editor styles', () => {
+    /* The closing line was deleted: the heading right under the YAML lines is a heading again. */
+    expect(listedAsYaml('---\ntitle: Clock test\ntags: [clock]\n# Clock test\n\nFound\n---')).toEqual(['4 1 Clock test', '6 2 Found']);
+    /* A block whose lines read as prose is a rule and a setext heading. */
+    expect(listedAsYaml('---\nIntro\n---\n\nBody')).toEqual(['2 2 Intro']);
+    /* A close after a line that isn't YAML closes nothing: that line and the close are a setext heading. */
+    expect(listedAsYaml('---\nname: x\nIntro\n---')).toEqual(['3 2 Intro']);
+    /* A YAML comment inside a closed block lists nothing. */
+    expect(listedAsYaml('---\n# note\nname: x\n---\n# Body')).toEqual(['5 1 Body']);
+  });
+
   it('reads a 2 MiB page in one pass, and a long heading only to its label\'s limit', () => {
     const page = '## Section *x* `y` [z](w)\n\nBody.\n\n'.repeat(60_000) + '# ' + '*a_'.repeat(200_000);
     const started = performance.now();

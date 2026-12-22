@@ -1,11 +1,9 @@
 import { syntaxTree } from '@codemirror/language';
-import {
-  EditorSelection, EditorState, StateField, Transaction, type Range, type SelectionRange, type Text,
-} from '@codemirror/state';
+import { StateField, type EditorState, type Range, type Text, type Transaction } from '@codemirror/state';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
 
-import { FRONTMATTER_CLOSE } from '../markdownEditorText';
-import { readNeedsYourWord, type NeedsYourWordSection } from '../needsYourWord';
+import { looksLikeYamlKey, yamlFrontmatterEnd } from '../markdownEditorText';
+import { readNeedsYourWord } from '../needsYourWord';
 import { caretTouches, userCaret } from './caretSpan';
 import { BlockWidget, type BlockContent } from './widgets';
 
@@ -29,16 +27,8 @@ interface FoundBlock extends LiveBlock {
   content: BlockContent;
 }
 
-type Tree = ReturnType<typeof syntaxTree>;
+export type Tree = ReturnType<typeof syntaxTree>;
 type SyntaxNode = Tree['topNode'];
-
-/* The lines of a frontmatter block that reads as YAML: a key and a colon at
-   the line's start, a list item, or an indented line under either. */
-const YAML_KEY = /^[^\s#:-][^:]*:(?:[ \t\r]|$)/;
-const YAML_ITEM = /^[ \t]*-(?:[ \t\r]|$)/;
-const YAML_INDENTED = /^[ \t]+\S/;
-/* CommonMark's backslash escapes: a backslash before ASCII punctuation. */
-const BACKSLASH_ESCAPE = /\\([!-/:-@[-`{-~])/g;
 
 /* A text's blocks, with what each draws, and the same blocks alone. */
 interface BlockScan {
@@ -47,8 +37,15 @@ interface BlockScan {
   blocks: readonly LiveBlock[];
 }
 
+/* Where the text's "Needs your word" section starts and ends, as lines
+   counted from 1, readNeedsYourWord's `heading` and `end`. */
+interface SectionLines {
+  heading: number;
+  end: number;
+}
+
 const blockScans = /*@__PURE__*/ new WeakMap<Tree, BlockScan>();
-const needsWordSections = /*@__PURE__*/ new WeakMap<Text, NeedsYourWordSection | null>();
+const sectionsByText = /*@__PURE__*/ new WeakMap<Text, SectionLines | null>();
 
 /* The range of whole lines from the line that holds `from` to the line that
    holds `to`. A node that ends at a line's start ends on the line before. */
@@ -58,30 +55,19 @@ function lineRange(doc: Text, from: number, to: number): { from: number; to: num
   return { from: first.from, to: last.to };
 }
 
-function withoutCarriageReturn(line: string): string {
-  return line.endsWith('\r') ? line.slice(0, -1) : line;
-}
-
-/* A closed frontmatter block whose lines read as YAML. One that never closes
-   runs to the text's end, and one whose lines read as prose, such as
-   `---`, `Intro`, `---`, is a rule and a heading in the reader, so both
-   stay as source. */
+/* A closed frontmatter block whose lines read as YAML (yamlFrontmatterEnd).
+   The editor's parser ends a block that never closes, or that holds a line
+   that isn't YAML, after its YAML lines, and that block stays as source:
+   the reader shows a rule and Markdown there. */
 function propertiesBlock(state: EditorState, node: SyntaxNode): FoundBlock | null {
   const { doc } = state;
   const range = lineRange(doc, node.from, node.to);
-  const first = doc.lineAt(range.from);
-  const last = doc.lineAt(range.to);
-  if (last.number === first.number || !FRONTMATTER_CLOSE.test(last.text)) return null;
-  let fields = 0;
-  let lines = 0;
-  for (let number = first.number + 1; number < last.number; number += 1) {
-    const text = withoutCarriageReturn(doc.line(number).text);
-    if (!text.trim()) continue;
-    lines += 1;
-    if (YAML_KEY.test(text)) fields += 1;
-    else if (!YAML_ITEM.test(text) && !YAML_INDENTED.test(text)) return null;
+  const lines: string[] = [];
+  for (let number = doc.lineAt(range.from).number; number <= doc.lineAt(range.to).number; number += 1) {
+    lines.push(doc.line(number).text);
   }
-  if (!lines) return null;
+  if (yamlFrontmatterEnd(lines) !== lines.length) return null;
+  const fields = lines.filter(looksLikeYamlKey).length;
   return { kind: 'properties', ...range, content: { kind: 'properties', source: state.sliceDoc(range.from, range.to), fields } };
 }
 
@@ -101,10 +87,6 @@ function tableBlock(state: EditorState, node: SyntaxNode): FoundBlock {
   return { kind: 'table', ...range, content: { kind: 'table', source: state.sliceDoc(range.from, range.to) } };
 }
 
-function unescape(text: string): string {
-  return text.replace(BACKSLASH_ESCAPE, '$1');
-}
-
 /* A paragraph whose only content is one inline image, `![alt](src "title")`,
    which the reader draws as a standalone image. A reference image,
    `![alt][ref]`, needs its definition and stays as source. */
@@ -118,13 +100,13 @@ function imageBlock(state: EditorState, node: SyntaxNode): FoundBlock | null {
   const written = state.sliceDoc(url.from, url.to);
   const src = written.startsWith('<') && written.endsWith('>') ? written.slice(1, -1) : written;
   const titleNode = image.getChild('LinkTitle');
-  const title = titleNode && titleNode.to - titleNode.from >= 2 ? unescape(state.sliceDoc(titleNode.from + 1, titleNode.to - 1)) : null;
+  const title = titleNode && titleNode.to - titleNode.from >= 2 ? state.sliceDoc(titleNode.from + 1, titleNode.to - 1) : null;
   const range = lineRange(state.doc, node.from, node.to);
   return {
     kind: 'image', ...range,
     content: {
       kind: 'image', source: state.sliceDoc(range.from, range.to),
-      src: unescape(src), alt: unescape(state.sliceDoc(marks[0].to, marks[1].from)), title,
+      src, alt: state.sliceDoc(marks[0].to, marks[1].from), title,
     },
   };
 }
@@ -152,14 +134,48 @@ function needsWordLine(line: string): string {
 }
 
 /* The text's "Needs your word" section, read once per text. */
-function needsWordSection(doc: Text): NeedsYourWordSection | null {
-  const cached = needsWordSections.get(doc);
+function readSection(doc: Text): SectionLines | null {
+  const cached = sectionsByText.get(doc);
   if (cached !== undefined) return cached;
   const lines: string[] = [];
   for (const iter = doc.iterLines(); !iter.next().done;) lines.push(needsWordLine(iter.value));
   const section = readNeedsYourWord(lines.join('\n'));
-  needsWordSections.set(doc, section);
-  return section;
+  const found = section ? { heading: section.heading, end: section.end } : null;
+  sectionsByText.set(doc, found);
+  return found;
+}
+
+/* What a line needs for readNeedsYourWord to read the section's bounds from
+   it: a heading's `#`, a fence's backtick or tilde, or an HTML comment's
+   `<!--` or `-->`. */
+const SECTION_SIGNS = /[#`~<>]/;
+
+/* Whether a change leaves the section's heading and end lines where they
+   were: it adds and removes no line break, and no line it touches holds a
+   SECTION_SIGNS character before or after the change. */
+function keepsSection(tr: Transaction): boolean {
+  let keeps = true;
+  tr.changes.iterChanges((fromA, toA, fromB, _toB, inserted) => {
+    if (!keeps) return;
+    const before = tr.startState.doc.lineAt(fromA);
+    const after = tr.newDoc.lineAt(fromB);
+    keeps = inserted.lines === 1 && toA <= before.to && !SECTION_SIGNS.test(before.text) && !SECTION_SIGNS.test(after.text);
+  });
+  return keeps;
+}
+
+/* The section's lines, read again only after a change that can move them,
+   so typing in a paragraph of a long page doesn't read the whole text on
+   every key. */
+export const needsWordSection = /*@__PURE__*/ StateField.define<SectionLines | null>({
+  create: state => readSection(state.doc),
+  update: (section, tr) => (!tr.docChanged || keepsSection(tr) ? section : readSection(tr.newDoc)),
+});
+
+/* The section from the field, or read from the text in a state without it. */
+function sectionOf(state: EditorState): SectionLines | null {
+  const kept = state.field(needsWordSection, false);
+  return kept === undefined ? readSection(state.doc) : kept;
 }
 
 /* The "Needs your word" section from its heading to its last line that
@@ -171,7 +187,7 @@ function needsWordSection(doc: Text): NeedsYourWordSection | null {
 function needsWordBlock(state: EditorState, headings: ReadonlySet<number>): FoundBlock | null {
   if (!headings.size) return null;
   const { doc } = state;
-  const section = needsWordSection(doc);
+  const section = sectionOf(state);
   if (!section || !headings.has(section.heading)) return null;
   let last = Math.min(section.end - 1, doc.lines);
   while (last > section.heading && !doc.line(last).text.trim()) last -= 1;
@@ -201,8 +217,7 @@ function readBlocks(state: EditorState, tree: Tree): readonly FoundBlock[] {
   return [...blocks.filter(block => block.to < needsWord.from), needsWord, ...blocks.filter(block => block.from > needsWord.to)];
 }
 
-function scanBlocks(state: EditorState): BlockScan {
-  const tree = syntaxTree(state);
+function scanBlocks(state: EditorState, tree: Tree): BlockScan {
   const cached = blockScans.get(tree);
   if (cached && cached.doc === state.doc) return cached;
   const found = readBlocks(state, tree);
@@ -211,24 +226,29 @@ function scanBlocks(state: EditorState): BlockScan {
   return scan;
 }
 
-/* The closed blocks live preview draws as widgets, in order. Read once per
-   text and parse. */
-export function findBlocks(state: EditorState): readonly LiveBlock[] {
-  return scanBlocks(state).blocks;
+/* The closed blocks live preview draws as widgets, in order, from the
+   state's own tree or from `tree`, such as a longer one ensureSyntaxTree
+   parsed. Read once per text and parse. */
+export function findBlocks(state: EditorState, tree: Tree = syntaxTree(state)): readonly LiveBlock[] {
+  return scanBlocks(state, tree).blocks;
 }
 
 /* A block shows its source while the user's caret or selection touches it.
-   It also shows it while any selection reaches strictly inside it. That
-   happens only when the parse finds the block after caretOutOfBlocks let
-   the caret through, and typing must never land in text that doesn't show. */
-function showsSource(state: EditorState, block: LiveBlock): boolean {
+   Typing must never land in text that doesn't show, so it also shows it
+   while any selection reaches strictly inside it, which happens when the
+   parse finds the block after code put the caret there, and while a caret
+   sits at the end of a block that ends the text, which no caret can get
+   past without a change to the text. */
+export function showsSource(state: EditorState, block: LiveBlock): boolean {
   if (caretTouches(state, block.from, block.to)) return true;
-  return state.selection.ranges.some(range => range.from < block.to && range.to > block.from);
+  const endsText = block.to === state.doc.length;
+  return state.selection.ranges.some(range => (range.from < block.to && range.to > block.from)
+    || (endsText && range.head === block.to));
 }
 
 function drawBlocks(state: EditorState): DecorationSet {
   const ranges: Range<Decoration>[] = [];
-  for (const block of scanBlocks(state).found) {
+  for (const block of scanBlocks(state, syntaxTree(state)).found) {
     if (showsSource(state, block)) continue;
     ranges.push(Decoration.replace({ widget: new BlockWidget(block.content), block: true }).range(block.from, block.to));
   }
@@ -257,34 +277,15 @@ function pastBlock(doc: Text, block: LiveBlock): number {
   return last.number < doc.lines ? doc.line(last.number + 1).from : block.to;
 }
 
-function outsideBlocks(doc: Text, blocks: readonly LiveBlock[], pos: number): number {
+/* Where a caret at `pos` goes so that it sits in no closed block: past the
+   block that holds it, and on past each block that starts where that one's
+   next line does. A block that ends the text leaves the caret at its end,
+   where showsSource opens it. `blocks` is findBlocks' list, in order. */
+export function pastBlocks(doc: Text, blocks: readonly LiveBlock[], pos: number): number {
+  let at = pos;
   for (const block of blocks) {
-    if (block.from > pos) break;
-    if (pos <= block.to) return pastBlock(doc, block);
+    if (block.from > at) break;
+    if (at <= block.to) at = pastBlock(doc, block);
   }
-  return pos;
+  return at;
 }
-
-/* A caret a caller puts at the start of a line, such as the editor's
-   initialLine or revealLine, can land on a closed block's first line, where
-   typing would go into text that doesn't show and break the block. A
-   selection that a transaction sets without a user event, and that ends in
-   a closed block, from its first line's start to its last line's end, moves
-   out to pastBlock(). It changes the selection only, never the text. */
-export const caretOutOfBlocks = /*@__PURE__*/ EditorState.transactionFilter.of((tr) => {
-  if (!tr.selection || tr.annotation(Transaction.userEvent) !== undefined) return tr;
-  const state = tr.docChanged ? tr.state : tr.startState;
-  const { blocks } = scanBlocks(state);
-  if (!blocks.length) return tr;
-  const { doc } = state;
-  let moved = false;
-  const ranges = tr.selection.ranges.map((range): SelectionRange => {
-    const anchor = outsideBlocks(doc, blocks, range.anchor);
-    const head = range.empty ? anchor : outsideBlocks(doc, blocks, range.head);
-    if (anchor === range.anchor && head === range.head) return range;
-    moved = true;
-    return EditorSelection.range(anchor, head);
-  });
-  if (!moved) return tr;
-  return [tr, { selection: EditorSelection.create(ranges, tr.selection.mainIndex), sequential: true }];
-});

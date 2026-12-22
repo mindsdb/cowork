@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react';
 import { WidgetType, type EditorView } from '@codemirror/view';
+import { decodeString } from 'micromark-util-decode-string';
+import { normalizeUri } from 'micromark-util-sanitize-uri';
 
 import { sharedTranslator, useTranslation } from '../../../../lib/i18n';
+import { droppedImageFiles } from '../../../factory/library/imageIntake';
 import { LibraryImage } from '../../../factory/library/LibraryImage';
 import { MarkdownContent } from '../MarkdownContent';
 import type { LiveBlockKind } from './blocks';
@@ -18,7 +21,8 @@ export type BlockContent =
 const t = /*@__PURE__*/ sharedTranslator('factoryLibrary');
 
 /* A widget's own controls, where a press acts on the control and the editor
-   leaves it alone. A press anywhere else in a widget moves the caret. */
+   leaves it alone. A press anywhere else in a widget moves the caret. A
+   link's click moves the caret too and opens nothing (BlockWidget.toDOM). */
 const INTERACTIVE = 'a, button, summary, input, select, textarea, [role="button"]';
 /* The class every widget root carries, which INTERACTIVE matches stop at. */
 const WIDGET_ROOT = 'cm-lp-widget';
@@ -85,13 +89,39 @@ function onControl(target: EventTarget | null): boolean {
 }
 
 /* Drops and drag-overs reach the editor, so an image dropped on a widget
-   pastes as it does on text (pageImagePaste.ts). A press outside the
-   widget's controls reaches it too, so the editor places the caret. Every
-   other event stays with the widget's content. */
+   pastes as it does on text (pageImagePaste.ts); a block widget stops every
+   other drop first (BlockWidget.toDOM). A press outside the widget's
+   controls reaches the editor too, so it places the caret. Every other
+   event stays with the widget's content. */
 function widgetIgnores(event: Event): boolean {
   if (event.type === 'dragover' || event.type === 'drop') return false;
   if (event.type === 'mousedown') return onControl(event.target);
   return true;
+}
+
+/* An image's written source as the reader reads it: micromark decodes its
+   backslash escapes and character references (decodeString), and
+   mdast-util-to-hast percent-encodes what a URL can't hold (normalizeUri),
+   which LibraryImage's pageImageSource decodes again. So `100%.png`,
+   `a&amp;b.png` and `my\_shot.png` load the files the reader loads. */
+function readerSource(written: string): string {
+  return normalizeUri(decodeString(written));
+}
+
+/* A page image as the reader draws it, from the source, alt text and title
+   as written. */
+function pageImage(src: string, alt: string, title: string | null, standalone: boolean): ReactNode {
+  return <LibraryImage src={readerSource(src)} alt={decodeString(alt)} title={title === null ? undefined : decodeString(title)}
+    standalone={standalone} />;
+}
+
+/* Puts the user's caret at the start of the block that `el` draws, which
+   opens the block as source, and gives the editor focus. Nothing happens
+   once the block left the editor. */
+function caretToBlock(view: EditorView, el: HTMLElement) {
+  if (!mounted.has(el) || !view.contentDOM.contains(el)) return;
+  view.dispatch({ selection: { anchor: view.posAtDOM(el) }, userEvent: 'select.pointer' });
+  view.focus();
 }
 
 function PropertiesRow({ fields }: { fields: number }) {
@@ -108,7 +138,7 @@ function blockNode(content: BlockContent): ReactNode {
     case 'properties':
       return <PropertiesRow fields={content.fields} />;
     case 'image':
-      return <LibraryImage src={content.src} alt={content.alt} title={content.title ?? undefined} standalone />;
+      return pageImage(content.src, content.alt, content.title, true);
     default:
       /* The reader draws the block from its own Markdown: a table through
          MarkdownTable, a Mermaid fence through LibraryMermaid once
@@ -129,8 +159,9 @@ function blockLabel(content: BlockContent): string {
 }
 
 /* A closed block drawn as the reader draws it, in place of its lines. A
-   click outside the block's own controls puts the user's caret at the
-   block's start, which opens the block as source, and changes no text. */
+   click outside the block's own controls, or on a link in it, puts the
+   user's caret at the block's start, which opens the block as source, and
+   changes no text. */
 export class BlockWidget extends WidgetType {
   constructor(readonly content: BlockContent) {
     super();
@@ -156,9 +187,29 @@ export class BlockWidget extends WidgetType {
     el.setAttribute('aria-label', blockLabel(this.content));
     mount(view, el, blockNode(this.content), this.key);
     el.addEventListener('click', (event) => {
-      if (onControl(event.target) || !mounted.has(el) || !view.contentDOM.contains(el)) return;
-      view.dispatch({ selection: { anchor: view.posAtDOM(el) }, userEvent: 'select.pointer' });
-      view.focus();
+      if (!onControl(event.target)) caretToBlock(view, el);
+    });
+    /* A link in a table or in Needs your word opens its address on click
+       (MarkdownContent's `a`), which Edit never does: the click stops here,
+       before it reaches the link, and places the caret as a click on the
+       rest of the block does. A widget's buttons, such as a diagram's Zoom
+       and Show source, keep their clicks. */
+    el.addEventListener('click', (event) => {
+      const link = event.target instanceof Element ? event.target.closest('a') : null;
+      if (!link || !el.contains(link)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      caretToBlock(view, el);
+    }, true);
+    /* A drop that holds no image, such as a drag of text or a text file,
+       would go in at the block's first line's start or last line's end,
+       inline, and break the block, so the block refuses it. An image's drop
+       goes on to the editor, whose image paste writes its link on lines of
+       its own beside the block (pageImagePaste.ts). */
+    el.addEventListener('drop', (event) => {
+      if (droppedImageFiles(event.dataTransfer).kind === 'images') return;
+      event.preventDefault();
+      event.stopPropagation();
     });
     const known = mounted.get(el);
     if (known && typeof ResizeObserver !== 'undefined') {
@@ -240,14 +291,15 @@ export class CheckboxWidget extends WidgetType {
   }
 }
 
-/* An image inside a line of text, as the reader draws it there. */
+/* An image inside a line of text, as the reader draws it there, from its
+   source, alt text and title as written. */
 export class InlineImageWidget extends WidgetType {
   constructor(readonly src: string, readonly alt: string, readonly title: string | null) {
     super();
   }
 
   private node(): ReactNode {
-    return <LibraryImage src={this.src} alt={this.alt} title={this.title ?? undefined} />;
+    return pageImage(this.src, this.alt, this.title, false);
   }
 
   private get key(): string {

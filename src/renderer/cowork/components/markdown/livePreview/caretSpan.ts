@@ -45,11 +45,15 @@ export const userCaret = StateField.define<readonly CaretRange[] | null>({
   },
 });
 
-/* Whether any of the user's caret ranges meets [from, to], ends included, so a
-   caret just after a closing mark still counts as inside its span. */
-export function caretTouches(state: EditorState, from: number, to: number): boolean {
-  const ranges = state.field(userCaret, false);
+/* Whether any of the ranges meets [from, to], ends included, so a caret
+   just after a closing mark still counts as inside its span. */
+export function rangesTouch(ranges: readonly CaretRange[] | null, from: number, to: number): boolean {
   return !!ranges && ranges.some(range => range.from <= to && range.to >= from);
+}
+
+/* Whether any of the user's caret ranges meets [from, to], as rangesTouch reads it. */
+export function caretTouches(state: EditorState, from: number, to: number): boolean {
+  return rangesTouch(state.field(userCaret, false) ?? null, from, to);
 }
 
 /* A ViewPlugin that draws `build`'s decorations over the visible ranges. It

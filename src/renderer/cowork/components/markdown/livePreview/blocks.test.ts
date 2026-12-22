@@ -1,13 +1,14 @@
 import { createElement } from 'react';
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { language, syntaxTree, type Language } from '@codemirror/language';
+import { ensureSyntaxTree, language, syntaxTree, type Language } from '@codemirror/language';
 import { EditorState, type Extension } from '@codemirror/state';
 import { Decoration, EditorView } from '@codemirror/view';
 
 import MarkdownEditor from '../MarkdownEditor';
 import { MarkdownContent } from '../MarkdownContent';
-import { caretOutOfBlocks, findBlocks, liveBlocks, type LiveBlock } from './blocks';
+import { findBlocks, liveBlocks, needsWordSection, type LiveBlock } from './blocks';
+import { caretRules } from './caretRules';
 import { userCaret } from './caretSpan';
 import { BlockWidget, type BlockContent } from './widgets';
 import { createWidgetHost, widgetHost } from './widgetHost';
@@ -33,7 +34,7 @@ function markdownWithFrontmatter(): Extension {
 }
 
 function extensions(separator = '\n'): Extension[] {
-  return [EditorState.lineSeparator.of(separator), markdownWithFrontmatter(), userCaret, liveBlocks, caretOutOfBlocks];
+  return [EditorState.lineSeparator.of(separator), markdownWithFrontmatter(), userCaret, liveBlocks, caretRules];
 }
 
 /* A state over `doc`, parsed whole: every text here is short enough for
@@ -123,16 +124,35 @@ describe('findBlocks', () => {
     expect(findBlocks(state)).toEqual([]);
   });
 
+  it('keeps drawing the blocks under a front matter whose closing line is deleted', () => {
+    const doc = ['---', 'title: Plan', '---', '# Plan', '', '| a | b |', '| - | - |', '| 1 | 2 |', ''].join('\n');
+    const state = stateOf(doc);
+    const close = state.doc.line(3);
+    const next = state.update({ changes: { from: close.from, to: close.to + 1 }, userEvent: 'delete' }).state;
+    if (!ensureSyntaxTree(next, next.doc.length, 5_000)) throw new Error('The text did not parse.');
+    const settled = next.update({}).state;
+    expect(findBlocks(settled).map(block => block.kind)).toEqual(['table']);
+    expect(nodeNames(settled)).toEqual(expect.arrayContaining(['Frontmatter', 'ATXHeading1', 'Table']));
+  });
+
   it('leaves a page that opens with a plain three-dash rule as source', () => {
     expect(findBlocks(stateOf('---\n\nThe page starts here.\n'))).toEqual([]);
     expect(findBlocks(stateOf('---\n\n---\n\nText\n'))).toEqual([]);
     expect(findBlocks(stateOf('Text\n\n---\n\nMore\n'))).toEqual([]);
   });
 
-  it('leaves a rule and a setext heading that read as prose as source', () => {
+  it('reads a rule and a setext heading that read as prose as Markdown', () => {
     const state = stateOf('---\nIntro\n---\n\nBody\n');
-    expect(nodeNames(state)).toContain('Frontmatter');
+    expect(nodeNames(state)).not.toContain('Frontmatter');
+    expect(nodeNames(state)).toEqual(expect.arrayContaining(['HorizontalRule', 'SetextHeading2']));
     expect(findBlocks(state)).toEqual([]);
+  });
+
+  it('draws a closed block with a YAML comment as Properties, and counts its keys', () => {
+    const doc = '---\n# note\ntitle: Plan\n---\n\nBody\n';
+    expect(drawn(stateOf(doc)).map(block => block.content)).toEqual([
+      { kind: 'properties', source: '---\n# note\ntitle: Plan\n---', fields: 1 },
+    ]);
   });
 
   it('draws only top-level blocks, so a table in a list and a fence in a quote stay as source', () => {
@@ -156,6 +176,31 @@ describe('findBlocks', () => {
     expect(container.querySelector('[data-needs-word="open"]')).not.toBeNull();
   });
 
+  it('leaves a Needs your word heading that is not a top-level heading as source', () => {
+    /* An HTML block holds the heading's line until the blank line under it. */
+    const state = stateOf('<div>\n## Needs your word\n\n- [q1] Is it fast?\n</div>\n\n## Other\n');
+    expect(findBlocks(state).map(block => block.kind)).not.toContain('needsWord');
+  });
+
+  it('leaves a Needs your word section with nothing under its heading as source', () => {
+    const state = stateOf('# T\n\n## Needs your word\n\n\n## Next\n');
+    expect(findBlocks(state)).toEqual([]);
+  });
+
+  /* lezer parses a table or a fence whole once it starts it, so the first
+     parse either holds a block whole or doesn't reach it. */
+  it('finds no block past the first parse, and finds it once the parse reaches it', () => {
+    const filler = 'A line of filler text for the first parse.\n\n'.repeat(120);
+    const doc = `${filler}| a | b |\n| - | - |\n| 1 | 2 |\n\nAfter.\n`;
+    const state = EditorState.create({ doc, extensions: extensions() });
+    const tableFrom = doc.indexOf('| a |');
+    expect(syntaxTree(state).length).toBeLessThan(tableFrom);
+    expect(findBlocks(state)).toEqual([]);
+    if (!ensureSyntaxTree(state, state.doc.length, 5_000)) throw new Error('The text did not parse.');
+    const settled = state.update({}).state;
+    expect(findBlocks(settled)).toEqual([{ kind: 'table', from: tableFrom, to: doc.indexOf('\n\nAfter.') }]);
+  });
+
   it('reads blocks again from a text that breaks lines with CRLF', () => {
     const doc = PAGE.replace(/\n/g, '\r\n');
     const state = stateOf(doc, '\r\n');
@@ -166,6 +211,16 @@ describe('findBlocks', () => {
 describe('liveBlocks', () => {
   it('draws every closed block while no user caret is set, even with the caret at the text start', () => {
     expect(drawn(stateOf(PAGE)).map(block => block.kind)).toEqual(['properties', 'mermaid', 'mermaid', 'table', 'image', 'needsWord']);
+  });
+
+  it('shows a block as source while a caret code put there reaches strictly inside it', () => {
+    /* No filter runs, as when the parse finds the block after the caret was placed. */
+    const state = stateOf(PAGE).update({ selection: { anchor: TABLE.from + 3 }, filter: false }).state;
+    expect(state.field(userCaret)).toBeNull();
+    expect(state.selection.main.head).toBe(TABLE.from + 3);
+    expect(drawn(state).map(block => block.kind)).not.toContain('table');
+    const atEdge = stateOf(PAGE).update({ selection: { anchor: TABLE.from }, filter: false }).state;
+    expect(drawn(atEdge).map(block => block.kind)).toContain('table');
   });
 
   it('shows a block as source while the user caret touches it', () => {
@@ -181,7 +236,7 @@ describe('liveBlocks', () => {
   });
 });
 
-describe('caretOutOfBlocks', () => {
+describe('the caret rules around blocks', () => {
   it('moves a caret code puts on a closed block to the start of the line after it', () => {
     const state = stateOf(PAGE);
     for (const at of [MERMAID.from, MERMAID.from + 5, MERMAID.to]) {
@@ -205,15 +260,91 @@ describe('caretOutOfBlocks', () => {
     expect(drawn(next).map(block => block.kind)).toContain('table');
   });
 
-  it('moves a caret in a block that ends the text to the block end', () => {
+  it('reads the blocks of the replaced text, not the old one, when a whole-text replace moves them', () => {
+    const state = stateOf(PAGE).update({ selection: { anchor: TABLE.from }, userEvent: 'select.pointer' }).state;
+    const shifted = `New.\n\n${PAGE}`;
+    const offset = shifted.length - PAGE.length;
+    /* The kept offset lands on the moved table's first line. Read against
+       the old text's blocks, it would sit inside the old table and move to
+       a line that is inside the moved table. */
+    const at = TABLE.from + offset;
+    const next = state.update({ changes: { from: 0, to: state.doc.length, insert: shifted }, selection: { anchor: at } }).state;
+    expect(next.selection.main.head).toBe(TABLE.to + offset + 1);
+    expect(next.sliceDoc()).toBe(shifted);
+  });
+
+  it('moves a caret in a block that ends the text to the block end, and shows that block as source', () => {
     const doc = 'Intro\n\n| a | b |\n| - | - |\n| 1 | 2 |';
     const next = stateOf(doc).update({ selection: { anchor: doc.indexOf('| a') } }).state;
     expect(next.selection.main.head).toBe(doc.length);
+    expect(next.field(userCaret)).toBeNull();
+    expect(findBlocks(next).map(block => block.kind)).toEqual(['table']);
+    expect(drawn(next)).toEqual([]);
+  });
+
+  it('moves a caret past two closed blocks on adjacent lines', () => {
+    const image = '---\ntitle: x\n---\n![alt](a.png)\n\nBody.\n';
+    const afterImage = stateOf(image).update({ selection: { anchor: 0 } }).state;
+    expect(findBlocks(afterImage).map(block => block.kind)).toEqual(['properties', 'image']);
+    expect(afterImage.selection.main.head).toBe(image.indexOf('\n\nBody.') + 1);
+
+    const table = `# T\n${FENCE}mermaid\ngraph TD\n${FENCE}\n| a | b |\n| - | - |\n| 1 | 2 |\n\nAfter\n`;
+    const afterTable = stateOf(table).update({ selection: { anchor: table.indexOf(FENCE) } }).state;
+    expect(findBlocks(afterTable).map(block => block.kind)).toEqual(['mermaid', 'table']);
+    expect(afterTable.selection.main.head).toBe(table.indexOf('\n\nAfter') + 1);
+    expect(afterTable.sliceDoc()).toBe(table);
   });
 
   it('leaves a caret outside every block alone', () => {
-    const at = PAGE.indexOf('# Plan');
+    const at = PAGE.indexOf('\n\n# Plan') + 1;
     expect(stateOf(PAGE).update({ selection: { anchor: at } }).state.selection.main.head).toBe(at);
+  });
+});
+
+describe('needsWordSection', () => {
+  const DOC = ['# Findings', '', 'Summary text.', '', '## Needs your word', '', '- [q1] Is it fast?', '', '## Next', ''].join('\n');
+
+  function withSection(doc: string): EditorState {
+    return EditorState.create({ doc, extensions: [extensions(), needsWordSection] });
+  }
+
+  function settledAfter(state: EditorState, changes: { from: number; to?: number; insert?: string }): EditorState {
+    const next = state.update({ changes, userEvent: 'input.type' }).state;
+    if (!ensureSyntaxTree(next, next.doc.length, 5_000)) throw new Error('The text did not parse.');
+    return next.update({}).state;
+  }
+
+  const needsWord = (state: EditorState) => findBlocks(state).find(block => block.kind === 'needsWord') ?? null;
+
+  it('keeps the section it read through an edit inside a line with no heading, fence or comment', () => {
+    const state = withSection(DOC);
+    const at = DOC.indexOf('Summary') + 3;
+    const next = settledAfter(state, { from: at, insert: 'x' });
+    expect(next.field(needsWordSection)).toBe(state.field(needsWordSection));
+    expect(needsWord(next)).toEqual({ kind: 'needsWord', ...lines(next.sliceDoc(), '## Needs your word', '- [q1]') });
+  });
+
+  it('reads the section again after a line break moves its heading', () => {
+    const state = withSection(DOC);
+    const next = settledAfter(state, { from: DOC.indexOf('Summary'), insert: 'One.\n' });
+    expect(next.field(needsWordSection)).toEqual({ heading: 6, end: 10 });
+    expect(needsWord(next)).toEqual({ kind: 'needsWord', ...lines(next.sliceDoc(), '## Needs your word', '- [q1]') });
+  });
+
+  it('reads the section again after an edit on its heading line', () => {
+    const state = withSection(DOC);
+    const heading = DOC.indexOf('## Needs your word');
+    const next = settledAfter(state, { from: heading, to: heading + 1 });
+    expect(next.field(needsWordSection)).toBeNull();
+    expect(needsWord(next)).toBeNull();
+  });
+
+  it('reads the section again after an edit that opens a fence above it', () => {
+    const state = withSection(DOC);
+    const at = DOC.indexOf('Summary');
+    const next = settledAfter(state, { from: at, to: at + 'Summary text.'.length, insert: '~~~' });
+    expect(next.field(needsWordSection)).toBeNull();
+    expect(needsWord(next)).toBeNull();
   });
 });
 

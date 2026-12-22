@@ -5,7 +5,7 @@ import { EditorSelection, EditorState } from '@codemirror/state';
 import type { Decoration, WidgetType } from '@codemirror/view';
 
 import { userCaret, type CaretRange } from './caretSpan';
-import { buildInline } from './inlineMarks';
+import { buildInline, mathSpans } from './inlineMarks';
 import { mathRanges } from './mathSpans';
 import { BulletWidget, CheckboxWidget, InlineImageWidget } from './widgets';
 
@@ -222,5 +222,56 @@ describe('ranges', () => {
     const state = stateOf(text, '\r\n');
     placed(userSelects(state, 3));
     expect(state.sliceDoc()).toBe(text);
+  });
+});
+
+describe('mathSpans', () => {
+  function mathState(doc: string): EditorState {
+    return parsed(EditorState.create({
+      doc, extensions: [markdown({ base: markdownLanguage, addKeymap: false }), userCaret, mathSpans],
+    }));
+  }
+
+  function edited(state: EditorState, changes: { from: number; to?: number; insert?: string }): EditorState {
+    return state.update({ changes, userEvent: 'input.type' }).state;
+  }
+
+  /* What a fresh read of the whole text finds. */
+  function scanned(state: EditorState): readonly CaretRange[] {
+    return mathRanges(state, 0, state.doc.length);
+  }
+
+  it('moves its spans with an edit in a line that holds no math sign', () => {
+    const state = mathState('Some text.\n\nInline $$a_1 * b_2$$ math.\n');
+    expect(state.field(mathSpans)).toHaveLength(1);
+    const next = edited(state, { from: 0, insert: 'More ' });
+    expect(next.field(mathSpans)).toEqual(scanned(next));
+    expect(next.field(mathSpans)[0].from).toBe(state.field(mathSpans)[0].from + 'More '.length);
+  });
+
+  it('reads the text again after an edit that types a math sign', () => {
+    const state = mathState('Some text.\n\nNo math here.\n');
+    expect(state.field(mathSpans)).toEqual([]);
+    const next = edited(state, { from: 'Some text.\n\nNo '.length, insert: '$$x$$' });
+    expect(scanned(next)).toHaveLength(1);
+    expect(next.field(mathSpans)).toEqual(scanned(next));
+  });
+
+  it('reads the text again after an edit that blanks a line inside inline math', () => {
+    const doc = 'A $$x\ny\nz$$ b.\n';
+    const state = mathState(doc);
+    expect(state.field(mathSpans)).toHaveLength(1);
+    const next = edited(state, { from: doc.indexOf('y'), to: doc.indexOf('y') + 1 });
+    expect(scanned(next)).toEqual([]);
+    expect(next.field(mathSpans)).toEqual([]);
+  });
+
+  it('reads the text again after an edit that adds a line break inside inline math', () => {
+    const doc = 'A $$x\nyy\nz$$ b.\n';
+    const state = mathState(doc);
+    expect(state.field(mathSpans)).toHaveLength(1);
+    const next = edited(state, { from: doc.indexOf('yy') + 1, insert: '\n\n' });
+    expect(scanned(next)).toEqual([]);
+    expect(next.field(mathSpans)).toEqual([]);
   });
 });

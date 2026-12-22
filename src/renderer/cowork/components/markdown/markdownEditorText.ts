@@ -123,3 +123,74 @@ export function linesAfterFrontmatter(lines: readonly string[]): number {
   for (let index = 1; index < lines.length; index += 1) if (FRONTMATTER_CLOSE.test(lines[index])) return index + 1;
   return 0;
 }
+
+/* The lines of a front matter block that read as YAML: a key and a colon at
+   the line's start, a list item, an indented line under either, or a `#`
+   comment. A carriage return may end each line. */
+const YAML_KEY = /^[^\s#:-][^:]*:(?:[ \t\r]|$)/;
+const YAML_ITEM = /^[ \t]*-(?:[ \t\r]|$)/;
+const YAML_INDENTED = /^[ \t]+\S/;
+const YAML_COMMENT = /^#/;
+/* A line that opens a Markdown ATX heading, which a YAML comment can look like. */
+const ATX_HEADING = /^ {0,3}#{1,6}(?:[ \t\r]|$)/;
+
+/* Whether a front matter line is a YAML key and its colon, which the
+   Properties block counts as a field. */
+export function looksLikeYamlKey(line: string): boolean {
+  return YAML_KEY.test(line);
+}
+
+/* Whether a non-blank front matter line reads as YAML. A blank line is no
+   evidence either way, so callers skip blank lines. */
+export function looksLikeYamlLine(line: string): boolean {
+  return YAML_KEY.test(line) || YAML_ITEM.test(line) || YAML_INDENTED.test(line) || YAML_COMMENT.test(line);
+}
+
+/* How much of a text's opening `---` block is front matter. */
+export interface FrontmatterExtent {
+  /* Whether the block closes on a `---` or `...` line, every non-blank line
+     before the close reads as YAML, and one of them is more than a comment. */
+  closed: boolean;
+  /* How many lines from the text's start are front matter. A closed block
+     runs through its closing line. Any other block, such as one whose
+     closing line was deleted, holds the opening line and its YAML lines up
+     to the first line that doesn't read as YAML or that opens a Markdown
+     heading, which the reader shows as Markdown. 0 when no line reads as
+     YAML there, or when the text doesn't open with `---`. */
+  lines: number;
+}
+
+/* Reads lines only up to the block's close or its first line that isn't
+   YAML, so an iterable that reads the text lazily stops early. */
+export function frontmatterExtent(lines: Iterable<string>): FrontmatterExtent {
+  let count = 0;
+  /* Lines that read as YAML and are more than a comment. */
+  let values = 0;
+  /* The lines through the last YAML line before any line that opens a heading. */
+  let prefix = 0;
+  let headingSeen = false;
+  for (const line of lines) {
+    count += 1;
+    if (count === 1) {
+      if (!FRONTMATTER_OPEN.test(line)) return { closed: false, lines: 0 };
+      continue;
+    }
+    if (FRONTMATTER_CLOSE.test(line)) {
+      if (values > 0) return { closed: true, lines: count };
+      break;
+    }
+    if (!line.trim()) continue;
+    if (!looksLikeYamlLine(line)) break;
+    if (!YAML_COMMENT.test(line)) values += 1;
+    if (ATX_HEADING.test(line)) headingSeen = true;
+    else if (!headingSeen) prefix = count;
+  }
+  return { closed: false, lines: prefix };
+}
+
+/* The index of the first line after a closed front matter block that opens
+   the text and reads as YAML (frontmatterExtent), or 0 for any other text. */
+export function yamlFrontmatterEnd(lines: readonly string[]): number {
+  const extent = frontmatterExtent(lines);
+  return extent.closed ? extent.lines : 0;
+}

@@ -2,12 +2,14 @@ import { Fragment, StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
-import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
 import { authFetch } from '../../api';
 /* The session loads the editor as its own chunk. Loading it here first keeps
    that load out of each test's wait for the editor. */
 import '../../components/markdown/MarkdownEditor';
+import '../../components/markdown/livePreviewEditor';
 import { changeLocale, currentLocale } from '../../../lib/i18n';
+import { host } from '../../../platform/host';
 import { ToastProvider } from '../../components/ui/Toast';
 import { blurButtonsAfterMouseClick } from '../../lib/clickFocus';
 import { dayLabel } from '../inbox/inboxLabels';
@@ -151,6 +153,17 @@ const describedStart: PageSummary = { ...note, page_id: 'note-8', path: 'note/20
    back, and one a letter is typed into. */
 const previewWalked = shownTwice('p46');
 const previewTyped = shownTwice('p47');
+/* Findings pages for the live preview's image drops on its blocks, a drag
+   of text onto a block, a link in a table, image sources the reader
+   decodes, an image across a merge, and the front matter gate on a page
+   that opens with a rule and on one that opens with YAML. */
+const previewDropped = shownTwice('p48');
+const previewDragged = shownTwice('p49');
+const previewLinked = shownTwice('p50');
+const previewSources = shownTwice('p51');
+const previewMerged = shownTwice('p52');
+const previewRule = shownTwice('p53');
+const previewYaml = shownTwice('p54');
 
 const NOTE_5 = '# Fix login\n\nThe cookie parser throws.\n\nRetry once.\n';
 const NOTE_6 = '# Fix login\n\nThe cookie parser throws on an empty header.\n\nRetry once.\n';
@@ -159,6 +172,35 @@ const PAGE_1 = 'Version 1 of the page.\n';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 /* Lets the answers the test released render. */
 const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
+
+/* A browser queues selectionchange as a task, but happy-dom fires it as
+   the selection changes, inside CodeMirror's update, where the editor's
+   listener refuses to update again. A focused editor that moves its caret
+   past a hidden mark, as live preview's caret rules do, hits that. The
+   document's selectionchange listeners run after the current script here,
+   as they do in a browser. */
+const queuedSelectionListeners = new WeakMap<EventListenerOrEventListenerObject, EventListener>();
+const documentAddListener = document.addEventListener;
+const documentRemoveListener = document.removeEventListener;
+beforeAll(() => {
+  document.addEventListener = function addListener(this: Document, type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions) {
+    if (type !== 'selectionchange') return documentAddListener.call(this, type, listener, options);
+    const queued: EventListener = event => queueMicrotask(() => {
+      if (typeof listener === 'function') listener.call(this, event);
+      else listener.handleEvent(event);
+    });
+    queuedSelectionListeners.set(listener, queued);
+    return documentAddListener.call(this, type, queued, options);
+  };
+  document.removeEventListener = function removeListener(this: Document, type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions) {
+    const queued = type === 'selectionchange' ? queuedSelectionListeners.get(listener) : undefined;
+    return documentRemoveListener.call(this, type, queued ?? listener, options);
+  };
+});
+afterAll(() => {
+  document.addEventListener = documentAddListener;
+  document.removeEventListener = documentRemoveListener;
+});
 
 afterEach(async () => {
   vi.useRealTimers();
@@ -173,7 +215,8 @@ afterEach(async () => {
     ordered, closedTab, backedOut, tabKept, pastedInto, otherBarClicked, pastedThenRead, pastedThenClosed,
     pastedThenDiscarded, pastedThenMerged, outlined, outlineRevealed, outlineUnderDiff, droppedThenRead, droppedThenClosed,
     droppedThenDiscarded, droppedThenMerged, describedPaste, describedDrop, describedRefusal, describedStart,
-    previewWalked, previewTyped,
+    previewWalked, previewTyped, previewDropped, previewDragged, previewLinked, previewSources, previewMerged, previewRule,
+    previewYaml,
   ]) clearPageDraft(page.page_id);
   flushPageDrafts();
   localStorage.clear();
@@ -2521,9 +2564,14 @@ function pasteImage(target: HTMLElement, ...files: File[]) {
    happy-dom lays nothing out, so the view's reading of the point is the
    test's. */
 function dropImage(view: EditorView, at: number, ...files: File[]) {
+  dropImageOn(view.contentDOM, view, at, ...files);
+}
+
+/* The same, with the drop's target `target`, such as a block the live preview draws. */
+function dropImageOn(target: Element, view: EditorView, at: number, ...files: File[]) {
   const items = files.map(file => ({ kind: 'file', type: file.type, getAsFile: () => file, getAsString: () => {} }));
   const posAtCoords = vi.spyOn(view, 'posAtCoords').mockReturnValue(at);
-  fireEvent.drop(view.contentDOM, { dataTransfer: { files, items, types: ['Files'], getData: () => '' } });
+  fireEvent.drop(target, { dataTransfer: { files, items, types: ['Files'], getData: () => '' } });
   posAtCoords.mockRestore();
 }
 
@@ -2893,13 +2941,14 @@ function changedBytes(before: Uint8Array, after: Uint8Array): { at: number; remo
 }
 
 /* The session as a Library page hosts it, in the editor's live preview: the
-   bar's save text, the outline's headings, each as its line and words, and
-   the body. */
+   bar's save text, the notices, the outline's headings, each as its line
+   and words, and the body. */
 function previewSession(page: PageDetail, headVersion: number) {
   return <PageEditSession page={page} headVersion={headVersion} agent="Build" writerSessionId={BUILD.id} connected
     takesImages="page" livePreview onFinished={() => {}}>
     {edit => <div>
       <div data-testid="bar">{edit.statusText}</div>
+      <div>{lines(edit.notices)}</div>
       {edit.outline && <ul aria-label="Outline">{edit.outline.headings.map(heading => <li key={heading.line}>
         <button type="button">{`${heading.line} ${heading.label}`}</button>
       </li>)}</ul>}
@@ -2982,4 +3031,204 @@ it('saves a letter typed into a table the live preview draws as exactly that one
   const before = '\uFEFF' + PREVIEWED_LINES.slice(0, 8).join('\r\n') + '\r\n| 1';
   expect(changedBytes(utf8(PREVIEWED), saved)).toEqual({ at: utf8(before).length, removed: 0, added: 1 });
   expect(saved[utf8(before).length]).toBe('x'.charCodeAt(0));
+});
+
+/* The drawn block of `kind` in the live preview. */
+function drawnBlock(view: EditorView, kind: string): Element {
+  const block = view.contentDOM.querySelector(`.cm-lp-block[data-lp-kind="${kind}"]`);
+  if (!block) throw new Error(`No ${kind} block is drawn.`);
+  return block;
+}
+
+/* The first line of the editor's text that reads `text`. */
+function lineReading(view: EditorView, text: string) {
+  for (let number = 1; number <= view.state.doc.lines; number += 1) {
+    const line = view.state.doc.line(number);
+    if (line.text === text) return line;
+  }
+  throw new Error(`No line reads ${text}.`);
+}
+
+it('writes an image dropped on a drawn block on a line of its own beside the block, by the half it lands on, and after front matter', async () => {
+  const state = sidecar(previewDropped, [PREVIEWED]);
+  storesImages(IMAGE_LINK);
+  const focusEditor = spyEditorFocus();
+  render(previewSession(pageDetail(previewDropped, 1, PREVIEWED), 1));
+  const view = await openEditor();
+  await waitFor(() => expect(focusEditor).toHaveBeenCalled());
+  await screen.findByTestId('mermaid-drawing');
+  /* The caret sits on the text's last line, outside every block, so each block stays drawn. */
+  clickAt(view, view.state.doc.length);
+  const link = (name: string) => `![${name}](${IMAGE_LINK})`;
+  /* posAtCoords reads a drop on a block's upper half as its first line's
+     start, and one on its lower half as its last line's end. */
+  const dropOn = async (kind: string, at: number, name: string) => {
+    dropImageOn(drawnBlock(view, kind), view, at, pngFile(name + '.png'));
+    await waitFor(() => expect(view.state.sliceDoc()).toContain(link(name)));
+  };
+  await dropOn('properties', 0, 'on-properties');
+  await dropOn('table', lineReading(view, '| Run | Skew |').from, 'above-table');
+  await dropOn('table', lineReading(view, '| 1 | 3 ms |').to, 'below-table');
+  await dropOn('mermaid', lineReading(view, '```mermaid').from, 'above-diagram');
+  await dropOn('mermaid', view.state.doc.line(lineReading(view, '  A --> B').number + 1).to, 'below-diagram');
+  pressSave();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  /* Each link has a line of its own and a blank line between it and the
+     block, every other line keeps its bytes, and the file keeps its CRLF
+     breaks and byte order mark. */
+  const expected = '\uFEFF' + [
+    ...PREVIEWED_LINES.slice(0, 4), '', link('on-properties'), ...PREVIEWED_LINES.slice(4, 6),
+    link('above-table'), '', ...PREVIEWED_LINES.slice(6, 9), '', link('below-table'),
+    PREVIEWED_LINES[9], link('above-diagram'), '', ...PREVIEWED_LINES.slice(10, 14), '', link('below-diagram'),
+    ...PREVIEWED_LINES.slice(14),
+  ].join('\r\n');
+  expect(utf8(state.saves[0].body_markdown)).toEqual(utf8(expected));
+});
+
+it('refuses a drag of text dropped on a drawn block, which would join the block\'s first line', async () => {
+  sidecar(previewDragged, [PREVIEWED]);
+  const focusEditor = spyEditorFocus();
+  render(previewSession(pageDetail(previewDragged, 1, PREVIEWED), 1));
+  const view = await openEditor();
+  await waitFor(() => expect(focusEditor).toHaveBeenCalled());
+  await waitFor(() => expect(view.contentDOM.querySelector('table')).not.toBeNull());
+  const posAtCoords = vi.spyOn(view, 'posAtCoords').mockReturnValue(lineReading(view, '| Run | Skew |').from);
+  /* The editor's own drop writes through dispatch, which happy-dom can't
+     run inside a drop, so the spy records it instead. */
+  const dispatch = vi.spyOn(view, 'dispatch').mockImplementation(() => {});
+  let taken = false;
+  act(() => {
+    taken = !fireEvent.drop(drawnBlock(view, 'table'), {
+      dataTransfer: { files: [], items: [], types: ['text/plain'], getData: (type: string) => (type === 'Text' ? ' dragged' : '') },
+    });
+  });
+  expect(taken).toBe(true);
+  expect(dispatch).not.toHaveBeenCalled();
+  dispatch.mockRestore();
+  posAtCoords.mockRestore();
+  expect(view.state.sliceDoc()).toBe(PREVIEWED.slice(1));
+});
+
+it('places the caret in a drawn table\'s source on a click on a link in it, opens nothing, and keeps Factory keys away from the link', async () => {
+  const text = '| Source | Runs |\n| --- | --- |\n| [docs](https://example.test/docs) | 3 |\n\nAfter.\n';
+  sidecar(previewLinked, [text]);
+  const open = vi.spyOn(host, 'openExternal').mockResolvedValue(undefined);
+  onTestFinished(() => open.mockRestore());
+  const focusEditor = spyEditorFocus();
+  render(previewSession(pageDetail(previewLinked, 1, text), 1));
+  const view = await openEditor();
+  await waitFor(() => expect(focusEditor).toHaveBeenCalled());
+  const link = await waitFor(() => {
+    const found = view.contentDOM.querySelector('table a[href="https://example.test/docs"]');
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  /* A Factory key pressed on a control inside a drawn block stays with the
+     editor, as one typed in the editor's text does. */
+  let taken: boolean | undefined;
+  const listen = (event: KeyboardEvent) => { taken = acceptsFactoryShortcut(event); };
+  window.addEventListener('keydown', listen);
+  try {
+    act(() => { link.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true })); });
+  } finally {
+    window.removeEventListener('keydown', listen);
+  }
+  expect(taken).toBe(false);
+
+  fireEvent.click(link);
+  expect(open).not.toHaveBeenCalled();
+  /* The caret goes to the table's start as the user's, which opens its source. */
+  await waitFor(() => expect(view.contentDOM.querySelector('table')).toBeNull());
+  expect(view.state.selection.main.head).toBe(0);
+  expect(view.state.sliceDoc()).toBe(text);
+});
+
+it('draws images whose sources hold an escape, a percent sign or a character reference from the files the reader loads', async () => {
+  const text = 'See ![shot](my\\_shot.png) and ![odd](100%.png) here.\n\n![amp](a&amp;b.png)\n';
+  sidecar(previewSources, [text]);
+  /* The page-file route answers every image with a PNG's bytes, and records
+     the decoded path each read asks for. */
+  const pageRoutes = vi.mocked(authFetch).getMockImplementation()!;
+  const files: string[] = [];
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    const file = new URL(url).pathname.match(/\/pages\/[^/]+\/files\/(.+)$/);
+    if (!file) return pageRoutes(url, options);
+    files.push(file[1].split('/').map(decodeURIComponent).join('/'));
+    return new Response(new Blob([new Uint8Array([1])], { type: 'image/png' }));
+  });
+  const focusEditor = spyEditorFocus();
+  render(previewSession(pageDetail(previewSources, 1, text), 1));
+  const view = await openEditor();
+  await waitFor(() => expect(focusEditor).toHaveBeenCalled());
+  clickAt(view, view.state.doc.length);
+  for (const name of ['shot', 'odd', 'amp']) {
+    const image = await within(view.contentDOM).findByRole('img', { name });
+    await waitFor(() => expect(image.getAttribute('src')).toMatch(/^blob:/));
+  }
+  expect(new Set(files)).toEqual(new Set(['findings/my_shot.png', 'findings/100%.png', 'findings/a&b.png']));
+});
+
+it('keeps showing an image the page holds while a merge opens a new document, until the new read answers', async () => {
+  const user = userEvent.setup();
+  const image = '![CI trace](../images/ci-trace.png)';
+  const before = 'Intro.\n\n' + image + '\n';
+  const after = 'Intro, merged.\n\n' + image + '\n';
+  const state = sidecar(previewMerged, [before]);
+  /* The page-file route answers the first read at once and holds every later one. */
+  const pageRoutes = vi.mocked(authFetch).getMockImplementation()!;
+  const later = hold();
+  let reads = 0;
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    if (!/\/pages\/[^/]+\/files\//.test(new URL(url).pathname)) return pageRoutes(url, options);
+    reads += 1;
+    if (reads > 1) await later.wait;
+    return new Response(new Blob([new Uint8Array([reads])], { type: 'image/png' }));
+  });
+  const focusEditor = spyEditorFocus();
+  const page = render(previewSession(pageDetail(previewMerged, 1, before), 1));
+  const view = await openEditor();
+  await waitFor(() => expect(focusEditor).toHaveBeenCalled());
+  const first = await within(view.contentDOM).findByRole('img', { name: 'CI trace' });
+  await waitFor(() => expect(first.getAttribute('src')).toMatch(/^blob:/));
+  const shown = first.getAttribute('src');
+
+  agentSaves(state, after);
+  page.rerender(previewSession(pageDetail(previewMerged, 1, before), 2));
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  await waitFor(() => expect(editorView().state.sliceDoc()).toBe(after));
+  /* The new document's image asks again, since a version can rewrite its
+     file in place, and shows the bytes it held while the read runs. */
+  await waitFor(() => expect(reads).toBe(2));
+  expect(within(editorView().contentDOM).getByRole('img', { name: 'CI trace' }).getAttribute('src')).toBe(shown);
+  await later.release();
+  await waitFor(() => expect(within(editorView().contentDOM).getByRole('img', { name: 'CI trace' }).getAttribute('src'))
+    .not.toBe(shown));
+});
+
+it('reads a page that opens with a rule above a setext heading as a rule and a heading, with the heading in the outline', async () => {
+  const text = '---\nIntro\n---\n\nBody.\n';
+  sidecar(previewRule, [text]);
+  const focusEditor = spyEditorFocus();
+  render(previewSession(pageDetail(previewRule, 1, text), 1));
+  const view = await openEditor();
+  await waitFor(() => expect(focusEditor).toHaveBeenCalled());
+  clickAt(view, view.state.doc.length);
+  expect(await outlineEntries()).toEqual(['2 Intro']);
+  await waitFor(() => {
+    const heading = [...view.contentDOM.querySelectorAll('.cm-line')].find(line => line.textContent === 'Intro');
+    expect(heading).toHaveClass('cm-lp-h2');
+  });
+  expect(view.contentDOM.querySelector('.cm-lp-block')).toBeNull();
+});
+
+it('reads a closed front matter block whose lines read as YAML as Properties, and lists no heading for its lines', async () => {
+  const text = '---\ntitle: Clock test\n---\n# Clock test\n\nBody.\n';
+  sidecar(previewYaml, [text]);
+  const focusEditor = spyEditorFocus();
+  render(previewSession(pageDetail(previewYaml, 1, text), 1));
+  const view = await openEditor();
+  await waitFor(() => expect(focusEditor).toHaveBeenCalled());
+  clickAt(view, view.state.doc.length);
+  expect(await outlineEntries()).toEqual(['4 Clock test']);
+  await waitFor(() => expect(view.contentDOM.querySelector('.cm-lp-block[data-lp-kind="properties"]')).not.toBeNull());
 });

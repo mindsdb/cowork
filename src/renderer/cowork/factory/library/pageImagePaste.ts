@@ -1,4 +1,5 @@
 import { invertedEffects } from '@codemirror/commands';
+import { syntaxTree } from '@codemirror/language';
 import {
   Annotation, Prec, StateEffect, StateField, Transaction, type ChangeDesc, type EditorState, type Extension,
   type Range, type TransactionSpec,
@@ -64,12 +65,13 @@ export interface PageImagePasteOptions {
 /* What the editor draws for a paste. `saving`: one mark per paste while any
    of its images is on its way, at the place its next link goes, with `linked`
    once a link is right before that place, so the next one starts on a line
-   of its own. `refused`: a red line under the line of the paste, which
+   of its own. `lead` and `trail` go before and after the paste's first link
+   only, as a drop on a drawn block's edge sets them (dropPlace). `refused`: a red line under the line of the paste, which
    `held` keeps through the user's changes for a while (see
    REFUSAL_HOLD_MS). `pasted`: the block under a stored image's link, which
    `from` and `to` hold. */
 type ImageMark =
-  | { kind: 'saving'; paste: number; at: number; linked: boolean; text: string }
+  | { kind: 'saving'; paste: number; at: number; linked: boolean; lead: string; trail: string; text: string }
   | { kind: 'refused'; id: number; at: number; text: string; held: boolean }
   | { kind: 'pasted'; from: number; to: number; text: string };
 
@@ -317,9 +319,10 @@ async function uploadImages(
     const { state } = target;
     const saving = savingMark(state.field(imageMarks), paste);
     if (!saving) continue;
-    const before = saving.linked ? state.lineBreak : '';
+    const before = saving.linked ? state.lineBreak : saving.lead;
+    const after = saving.linked ? '' : saving.trail;
     const link = imageLink(file.name, result.link);
-    const changes = state.changes({ from: saving.at, insert: before + link });
+    const changes = state.changes({ from: saving.at, insert: before + link + after });
     target.dispatch({
       changes,
       selection: state.selection.map(changes, 1),
@@ -335,11 +338,15 @@ async function uploadImages(
 }
 
 /* Where a paste or a drop puts its images: the text it replaces, which a
-   drop leaves empty, and whether that place is inside code. */
+   drop leaves empty, whether that place is inside code, and the text that
+   goes before and after its first link, which only a drop on a drawn
+   block's edge sets (dropPlace). */
 interface ImagePlace {
   from: number;
   to: number;
   inCode: boolean;
+  lead: string;
+  trail: string;
 }
 
 /* Starts a paste or a drop of image files at `place`. An image over
@@ -357,7 +364,7 @@ function pasteImages(
   const { from, to } = place;
   const sent = found.images.filter(file => !overImageLimit(file));
   const marks: ImageMark[] = sent.length > 0
-    ? [{ kind: 'saving', paste, at: from, linked: false, text: phrases.saving }]
+    ? [{ kind: 'saving', paste, at: from, linked: false, lead: place.lead, trail: place.trail, text: phrases.saving }]
     : [];
   for (const file of found.images) {
     if (overImageLimit(file)) marks.push(refusedMark(from, phrases.tooLarge(file.size), false));
@@ -366,6 +373,40 @@ function pasteImages(
   const effects = pasteStarted.of(marks);
   target.dispatch(sent.length > 0 && from < to ? { changes: { from, to }, effects, userEvent: 'input.paste' } : { effects });
   if (sent.length > 0) options.pastes.add(() => uploadImages(target, paste, sent, phrases, options));
+}
+
+/* The range of a block that a decoration draws in place of whole lines, such
+   as live preview's table, diagram or front matter, when `pos` is its first
+   line's start or its last line's end. Null when no drawn block has an edge
+   at `pos`, as when the block shows its source. */
+function drawnBlockAt(view: EditorView, pos: number): { from: number; to: number } | null {
+  const blocks: { from: number; to: number }[] = [];
+  for (const source of view.state.facet(EditorView.decorations)) {
+    const set = typeof source === 'function' ? source(view) : source;
+    set.between(pos, pos, (from, to, decoration) => {
+      if (decoration.spec.block === true && from < to && (pos === from || pos === to)) blocks.push({ from, to });
+    });
+  }
+  return blocks[0] ?? null;
+}
+
+/* Where a drop at `at` puts its images. EditorView.posAtCoords reads a drop
+   on a drawn block's upper half as the block's first line's start, and one
+   on its lower half as its last line's end, where a link would join that
+   line and break the block: a table's row would take a cell, and a fence's
+   closing line would stop closing it. There the images go on lines of their
+   own before or after the block, with a blank line between them and it,
+   since a line right under a table reads as one of its rows. Front matter
+   must stay first in the text, so a drop on its upper half goes after it. */
+function dropPlace(view: EditorView, at: number): ImagePlace {
+  const block = drawnBlockAt(view, at);
+  if (!block) return { from: at, to: at, inCode: inCodeAt(view.state, at), lead: '', trail: '' };
+  const blank = view.state.lineBreak.repeat(2);
+  const frontmatter = block.from === 0 && syntaxTree(view.state).topNode.firstChild?.name === 'Frontmatter';
+  if (at === block.from && !frontmatter) {
+    return { from: block.from, to: block.from, inCode: inCodeAt(view.state, block.from), lead: '', trail: blank };
+  }
+  return { from: block.to, to: block.to, inCode: inCodeAt(view.state, block.to), lead: blank, trail: '' };
 }
 
 /* Takes a paste's or a drop's images at `place`. Images inside code are
@@ -392,7 +433,8 @@ function takeImages(
    as a Finder copy can, goes on to the editor's paste, which writes the
    files' names. A drop with no image goes on to the editor's drop, which
    inserts a text file's text; a drop that holds an image refuses the files
-   beside it that are no image. A refused image or file writes nothing and shows its reason in a red line, which the next paste
+   beside it that are no image. A drop on a block that live preview draws
+   goes on lines of its own before or after the block (dropPlace). A refused image or file writes nothing and shows its reason in a red line, which the next paste
    or drop clears, and the next change too, once a refusal that came after
    the paste has shown for REFUSAL_HOLD_MS. An image into code uploads
    nothing and says so in a red line. A drop takes the drop's own words,
@@ -413,7 +455,7 @@ export function pageImagePaste(options: PageImagePasteOptions): Extension {
         if (!pastesOnlyImages(found) || !target) return false;
         event.preventDefault();
         const { from, to } = view.state.selection.main;
-        takeImages(target, found, { from, to, inCode: selectionInCode(view.state) }, options.phrases('paste'), options);
+        takeImages(target, found, { from, to, inCode: selectionInCode(view.state), lead: '', trail: '' }, options.phrases('paste'), options);
         return true;
       },
       dragover(event, view) {
@@ -430,7 +472,7 @@ export function pageImagePaste(options: PageImagePasteOptions): Extension {
         event.preventDefault();
         event.stopPropagation();
         const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.head;
-        takeImages(target, found, { from: at, to: at, inCode: inCodeAt(view.state, at) }, options.phrases('drop'), options);
+        takeImages(target, found, dropPlace(view, at), options.phrases('drop'), options);
         return true;
       },
     })),

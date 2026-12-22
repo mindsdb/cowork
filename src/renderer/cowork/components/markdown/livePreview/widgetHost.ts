@@ -70,7 +70,9 @@ export const widgetHost = /*@__PURE__*/ Facet.define<WidgetHostStore | null, Wid
    such as the Library page's Cmd-S. Nothing stops it at the portal: React's
    stopPropagation() stops the native event too, which would keep it from the
    window's shortcuts and from the document's handlers that close a menu on
-   a click outside it. */
+   a click outside it. Only a block widget's root stops two events, each for
+   the text's sake (BlockWidget.toDOM): a click on a link, which would open
+   it, and a drop that holds no image, which would break the block. */
 export function WidgetPortals({ host }: { host: WidgetHostStore }): JSX.Element {
   const entries = useSyncExternalStore(host.subscribe, host.snapshot);
   return createElement(Fragment, null, Array.from(entries, ([el, node]) => createPortal(node, el, portalKeys.get(el))));

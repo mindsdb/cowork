@@ -237,6 +237,7 @@ export default defineConfig({
             'src/renderer/cowork/components/markdown/livePreview/lineStyles.test.ts',
             'src/renderer/cowork/components/markdown/livePreview/inlineMarks.test.ts',
             'src/renderer/cowork/components/markdown/livePreview/blocks.test.ts',
+            'src/renderer/cowork/components/markdown/livePreview/caretRules.test.ts',
             'src/renderer/cowork/factory/library/PageEditor.test.tsx',
           ],
           setupFiles: ['tests/setup-env.ts', 'tests/setup-renderer.ts'],

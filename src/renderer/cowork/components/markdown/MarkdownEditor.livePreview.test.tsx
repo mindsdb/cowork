@@ -65,6 +65,23 @@ function openFixture(fixture: PreviewFixture, { livePreview, initialLine }: Open
   return { view, editor, file, savedFile: () => joinFileText({ ...file, text: editor.getText() }), transactions, onChange };
 }
 
+/* Mounts the editor on `text` with live preview, as a Library page opens a
+   page, and leaves the parse where the editor's first parse and its caret
+   rules left it. */
+function mountText(text: string, initialLine?: number): { view: EditorView; editor: MarkdownEditorHandle } {
+  const handle = createRef<MarkdownEditorHandle>();
+  render(
+    <MarkdownEditor
+      ref={handle} initialText={text} separator={'\n'} docKey="pg_1" initialLine={initialLine} onChange={vi.fn()}
+      onSave={vi.fn()} ariaLabel={LABEL} frontmatter livePreview={libraryLivePreview}
+    />,
+  );
+  const dom = document.querySelector<HTMLElement>('.cm-editor');
+  const view = dom ? EditorView.findFromDOM(dom) : null;
+  if (!view || !handle.current) throw new Error('No editor view is mounted.');
+  return { view, editor: handle.current };
+}
+
 /* Parses the whole text and lets the state take the finished tree, with a
    transaction that changes nothing. */
 function settle(view: EditorView) {
@@ -138,14 +155,23 @@ function endsInStrayReturn(view: EditorView, block: LiveBlock): boolean {
   return view.state.doc.lineAt(block.to).text.endsWith('\r');
 }
 
-/* The caret a caller put on the block's first line sits past the block, at
-   its end or at the next line's start, and a typed letter lands there: the
-   block's own text stays as it was. */
+/* The caret a caller put on the block's first line sits past the block, on
+   a later line and in no other closed block, or at the end of a block that
+   ends the text, which then shows its source. A typed letter lands there:
+   the block's own text stays as it was. */
 function expectTypingAfter({ view, editor }: OpenedFixture, block: LiveBlock) {
+  const { doc } = view.state;
   const { head } = view.state.selection.main;
-  expect(head).toBeGreaterThanOrEqual(block.to);
-  const after = view.state.doc.lineAt(block.to).number;
-  expect(head).toBeLessThanOrEqual(after < view.state.doc.lines ? view.state.doc.line(after + 1).from : block.to);
+  const drawnBlocks = view.state.field(liveBlocks);
+  if (head === block.to) {
+    expect(block.to).toBe(doc.length);
+    expect(decoratedFrom(drawnBlocks, block.from)).toBe(false);
+  } else {
+    expect(doc.lineAt(head).number).toBeGreaterThan(doc.lineAt(block.to).number);
+  }
+  for (const other of findBlocks(view.state)) {
+    if (decoratedFrom(drawnBlocks, other.from)) expect(head < other.from || head > other.to).toBe(true);
+  }
   const source = view.state.sliceDoc(block.from, block.to);
   const expected = withTypedAt(view, head, 'x');
   typeText(view, 'x');
@@ -303,6 +329,56 @@ describe('MarkdownEditor with livePreview', () => {
       }
       cleanup();
     }
+  });
+
+  it('moves the caret a page opens with out of the Properties block that starts it', () => {
+    const fixture = PREVIEW_FIXTURES.find(candidate => candidate.name === 'front matter closed with dashes');
+    if (!fixture) throw new Error('No front matter fixture.');
+    /* No initialLine and no click: the caret is the one the view opens with. */
+    const opened = openFixture(fixture, { livePreview: true });
+    const [block] = findBlocks(opened.view.state);
+    if (!block) throw new Error('The fixture draws no block.');
+    expect(block.kind).toBe('properties');
+    expectTypingAfter(opened, block);
+  });
+
+  it('types past a block that starts beyond the first parse, with no wait for the background parse', () => {
+    const filler = 'A line of filler text for the first parse.\n\n'.repeat(150);
+    const text = `# Long page\n\n${filler}| a | b |\n| - | - |\n| 1 | 2 |\n\nAfter.\n`;
+    expect(text.indexOf('| a |')).toBeGreaterThan(3_000);
+    const tableLine = text.slice(0, text.indexOf('| a |')).split('\n').length;
+    const { view, editor } = mountText(text, tableLine);
+    typeText(view, 'x');
+    const after = text.indexOf('\n\nAfter.') + 1;
+    expect(editor.getText()).toBe(`${text.slice(0, after)}x${text.slice(after)}`);
+  });
+
+  it.each<[string, string, number, string]>([
+    ['a heading', 'Intro.\n\n## What I found\n\nBody.\n', 3, '## r, What I found'],
+    ['a list item', 'Intro.\n\n- item one\n', 3, '- r, item one'],
+    ['a quote', 'Intro.\n\n> quoted\n', 3, '> r, quoted'],
+  ])('types into %s after its hidden marks when initialLine or revealLine put the caret on it', (_name, text, line, expected) => {
+    const opened = mountText(text, line);
+    typeText(opened.view, 'r, ');
+    expect(opened.editor.getText().split('\n')[line - 1]).toBe(expected);
+    cleanup();
+
+    const revealed = mountText(text);
+    act(() => revealed.editor.revealLine(line));
+    typeText(revealed.view, 'r, ');
+    expect(revealed.editor.getText().split('\n')[line - 1]).toBe(expected);
+  });
+
+  it('moves a caret replaceText keeps inside a hidden link address to the link\'s end', () => {
+    const text = 'See [link](https://example.test/a) here.\n';
+    const { view, editor } = mountText(text);
+    /* The user's caret in the address shows the link's marks, and the merge hides them again. */
+    selectAt(view, text.indexOf('example'));
+    act(() => editor.replaceText(text));
+    expect(view.state.field(userCaret)).toBeNull();
+    expect(view.state.selection.main.head).toBe(text.indexOf(' here'));
+    typeText(view, 'q');
+    expect(editor.getText()).toBe('See [link](https://example.test/a)q here.\n');
   });
 
   it.each<[string, string[]]>([

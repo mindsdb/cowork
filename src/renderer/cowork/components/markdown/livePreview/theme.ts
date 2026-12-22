@@ -83,6 +83,16 @@ const theme = /*@__PURE__*/ EditorView.theme({
     borderBottomRightRadius: 'var(--r-lg, 10px)',
     paddingBottom: '12px',
   },
+  /* A block widget lays its content out as the reader does. It sits inside
+     .cm-content, whose line wrapping sets white-space: break-spaces, which
+     draws each line break between the reader's blocks as an empty line,
+     and word-break: break-word with overflow-wrap: anywhere, which squeeze
+     a table's columns and break its words. */
+  /* flow-root keeps the margins of the block's first and last child, such
+     as the table's wrapper and the section's heading, inside the block, so
+     the height CodeMirror measures is the height the block takes and the
+     lines under it sit where a click finds them. */
+  '&.cm-live-preview .cm-lp-block': { display: 'flow-root', whiteSpace: 'normal', overflowWrap: 'normal', wordBreak: 'normal' },
   /* A rule keeps its characters, dim, over the reader's faint line. */
   '&.cm-live-preview .cm-lp-hr': {
     color: MARK,
