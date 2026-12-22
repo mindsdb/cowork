@@ -1535,14 +1535,14 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
 
   it('bring_to_front with the words that name the window goes to its desktop', async () => {
     const { nav, desktop } = setup();
-    expect(await nav.bringToFront('Slack', { words: 'bring up Slack general' })).toEqual({ app: { name: 'Slack', bundle: 'com.tinyspeck.slackmacgap' } });
+    expect(await nav.bringToFront('Slack', { words: 'bring up Slack general' })).toEqual({ app: { name: 'Slack', bundle: 'com.tinyspeck.slackmacgap' }, desktop: 'Desktop 2' });
     expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 103, title: 'general' });
   });
 
   it('"bring up my terminal": the window used last, raised on its desktop though one of its windows is here; it stays, and a read after it reads that one', async () => {
     const { nav, desktop, focus, at } = setup(1, {}, true);
     focus.note({ app: 'Terminal', window: 'build — zsh', space: 7 });
-    expect(await nav.bringToFront('Terminal', { words: 'bring up my terminal' })).toEqual({ app: { name: 'Terminal', bundle: 'com.apple.Terminal' } });
+    expect(await nav.bringToFront('Terminal', { words: 'bring up my terminal' })).toEqual({ app: { name: 'Terminal', bundle: 'com.apple.Terminal' }, desktop: 'Desktop 2' });
     expect(desktop.mock.calls.map(([c]) => c)).toEqual([{ op: 'window', id: 102, title: 'build — zsh' }]);
     expect(at()).toBe(2);
     // The person's next instruction acts on it: no switching away first, nothing back.
@@ -1591,6 +1591,37 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await s0.nav.bringToFront('Google Chrome', { words: 'go to Chrome' })).toMatchObject({ app: { name: 'Google Chrome' } });
     expect(s0.desktop.mock.calls.map(([c]) => c.op)).toEqual(['window', 'switch', 'window']);
     expect(s0.at()).toBe(3);
+  });
+
+  it('the helper\'s go-to: its path and check logged, and an honest line by its reason when the window isn\'t up', async () => {
+    const lines: [string, Record<string, unknown>][] = [];
+    for (const [reason, said] of [
+      ['desktop_keys_off', 'Google Chrome is on its own full-screen desktop, and the desktop shortcuts are off in System Settings, so I can\'t switch there.'],
+      ['app_not_in_front', 'I went to its own full-screen desktop, but I couldn\'t bring Google Chrome\'s window to the front.'],
+      ['not_on_its_desktop', 'Google Chrome is on its own full-screen desktop, and I couldn\'t switch there.'],
+    ] as const) {
+      const s0 = setup(1, { callLog: async (_f: string, line: string) => { const row = JSON.parse(line); lines.push([row.event, row]); } });
+      s0.desktop.mockImplementation((async () => ({ ok: false, path: ['a:activate', 'b:arrows', 'c:raise'], reason, from: 1, to: 1, via: 'none' })) as never);
+      expect(await s0.nav.bringToFront('Google Chrome', { words: 'go to Chrome' })).toEqual({ error: said, not_front: true });
+      expect(s0.desktop).toHaveBeenCalledTimes(1);
+    }
+    const row = lines.find(([e]) => e === 'go_to_window')?.[1];
+    expect(row).toMatchObject({ path: 'a:activate > b:arrows > c:raise', verified: false, reason: 'desktop_keys_off', target_desktop: 3 });
+    expect(String(row?.inventory)).toMatch(/^desktops=3 current=1 /);
+  });
+
+  it('replay of 17:18 with the helper\'s go-to: Chrome only on another desktop, activation fails, the keys switch, checked, up on its desktop', async () => {
+    const lines: Record<string, unknown>[] = [];
+    const s0 = setup(1, { callLog: async (_f: string, line: string) => { lines.push(JSON.parse(line)); } });
+    const real = s0.desktop.getMockImplementation()!;
+    s0.desktop.mockImplementation((async (input: { op: string; id?: number }) => {
+      const r = await real(input as never) as Record<string, unknown>;
+      return { ...r, ok: true, via: 'keys', path: ['a:activate', 'b:arrows', 'c:raise'], target: 3, focused_is_window: null };
+    }) as never);
+    // Its own full-screen Space is no desktop to name in the line.
+    expect(await s0.nav.bringToFront('Google Chrome', { words: 'go to Chrome' })).toEqual({ app: { name: 'Google Chrome', bundle: 'com.google.Chrome' } });
+    expect(s0.at()).toBe(3);
+    expect(lines.find((r) => r.event === 'go_to_window')).toMatchObject({ verified: true, path: 'a:activate > b:arrows > c:raise', reason: null });
   });
 
   it('never says an app is up while its window is on another desktop', async () => {

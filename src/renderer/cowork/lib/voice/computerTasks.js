@@ -231,7 +231,8 @@ export const PENDING_MS = 120_000;
 // A quick move to the app it just moved to, this soon after, is the same move (the transcript growing).
 export const MOVE_AGAIN_MS = 3_000;
 // What a bring-up says: one short line, and the call goes on.
-const upLine = (name) => `${name}'s up. Say only that, in a few words, then wait for what they say next.`;
+// Up from another desktop: which one it is on now ("Google Chrome's up on Desktop 4").
+const upLine = (name, desktop = '') => `${name}'s up${desktop ? ` on ${desktop}` : ''}. Say only that, in a few words, then wait for what they say next.`;
 // A task started this soon after the call brought its app up acts where the person is looking.
 const STAY_AFTER_MOVE_MS = 5 * 60_000;
 /* ENG-5836, the owner's 20:48 call: "Yes" to "Did you mean acme daily stats?" waited 14 s on a delegation
@@ -435,9 +436,10 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   const switchTo = (name, words = '') => {
     if (isActive(task)) return switchTask(task, name);
     const started = Date.now();
-    void Promise.resolve(nav('bring_to_front', { name, words })).catch(() => null)
-      .then((went) => log?.({ intent: 'bring_up', app: name, ok: Boolean(went?.app), error: went?.error || null, ms: Date.now() - started }));
-    return true;
+    // What came of it, for a line said later: never "up" on the strength of having asked (the owner's 17:18 call).
+    const went = Promise.resolve(nav('bring_to_front', { name, words })).catch(() => null);
+    void went.then((r) => log?.({ intent: 'bring_up', app: name, ok: Boolean(r?.app), error: r?.error || null, ms: Date.now() - started }));
+    return went;
   };
   /* "Switch to Slack", "go to the browser", "open Terminal": one app, named plainly (an installed
      app by its name or a whole word of it, or the browser), in a short line, goes up at once,
@@ -446,7 +448,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
      (partial) or when it ends (heard). */
   let quick = { said: '', moved: Promise.resolve(null) };
   // The last app a line said plainly brought up, and when: a later word wins over an older request's open_app.
-  let lastMove = { at: 0, app: '' };
+  let lastMove = { at: 0, app: '', went: null };
   const moveFor = async (said) => {
     if (said.length > MOVE_SAID_MAX) return null;
     if (isActive(task) && (task.wants?.() || task.get().status === 'waiting_confirm')) return null;
@@ -460,8 +462,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     // The same app again as the words grow ("go to Slack", "go to Slack, go to…"): moved already, not twice
     // (ENG-5836, the owner's 17:56 call: two go_to_window 0.3 s apart).
     if (plainWords(lastMove.app) === plainWords(name) && Date.now() - lastMove.at < MOVE_AGAIN_MS) return { tool: 'update_objective', p: 1, rewritten: null, app: name };
-    if (!switchTo(name, said)) return null;
-    lastMove = { at: Date.now(), app: name };
+    const going = switchTo(name, said);
+    if (!going) return null;
+    lastMove = { at: Date.now(), app: name, went: going === true ? null : going };
     log?.({ intent: 'move_app', local: true, quick: true, task: isActive(task) });
     return { tool: 'update_objective', p: 1, rewritten: null, app: name };
   };
@@ -564,14 +567,19 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     const found = await findApp(wanted);
     const name = String(found?.name || '').trim();
     if (!name || isOwnApp(name)) return null;
-    if (plainWords(lastMove.app) === plainWords(name) && Date.now() - lastMove.at < HELP_ANSWER_MS) return upLine(name);
+    if (plainWords(lastMove.app) === plainWords(name) && Date.now() - lastMove.at < HELP_ANSWER_MS) {
+      // The quick switch's own answer: up only when it came up; else what it said, honestly.
+      const came = lastMove.went ? await lastMove.went : { app: { name } };
+      if (came?.app) return upLine(name, came.desktop || '');
+      if (came?.error) return `${came.error} Say that in a few words, and claim nothing beyond this.`;
+    }
     const started = Date.now();
     const went = await Promise.resolve(nav('bring_to_front', { name, words: said })).catch((err) => ({ error: err?.message || 'no answer' }));
     log?.({ intent: 'bring_up', app: name, ok: Boolean(went?.app), error: went?.error || null, ms: Date.now() - started, local: true });
     if (went?.error && /no operation/i.test(went.error)) return null;
     if (!went?.app) return `I couldn't bring up ${name}${went?.error ? `: ${went.error}` : '.'} Say that in a few words.`;
-    lastMove = { at: Date.now(), app: name };
-    return upLine(name);
+    lastMove = { at: Date.now(), app: name, went: null };
+    return upLine(name, went.desktop || '');
   };
 
   function start({ goal, app = '', inputs = {}, announced = '', readFirst = null, escalated = null }) {
@@ -1143,8 +1151,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const went = await Promise.resolve(nav('bring_to_front', { name: asked })).catch((err) => ({ error: err?.message || 'no answer' }));
       log?.({ intent: 'bring_up', app: asked, ok: Boolean(went?.app), error: went?.error || null, ms: Date.now() - started, via: 'open_app' });
       if (went?.app?.name) {
-        lastMove = { at: Date.now(), app: String(went.app.name) };
-        return upLine(String(went.app.name));
+        lastMove = { at: Date.now(), app: String(went.app.name), went: null };
+        return upLine(String(went.app.name), went.desktop || '');
       }
       if (went?.not_front) return String(went.error);
       return openApp?.(asked);

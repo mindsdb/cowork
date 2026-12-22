@@ -323,4 +323,13 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     expect(plan).not.toHaveBeenCalled();
     expect(decide).not.toHaveBeenCalled();
   });
+  it('"go to Chrome" with its window on another desktop: up on that desktop when it came up, the honest reason when not', async () => {
+    const answers = [{ app: { name: 'Google Chrome' }, desktop: 'Desktop 4' }, { error: "Google Chrome is on Desktop 4, and I couldn't switch there.", not_front: true }];
+    const nav = vi.fn(async (op) => (op === 'bring_to_front' ? answers.shift() : { ok: true }));
+    const make = () => createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), resolveApp: async (name) => ({ app: { name: name === 'Chrome' ? 'Google Chrome' : name } }), tell: vi.fn(() => true), endCall: vi.fn() });
+    expect(personWords(await make().operate({ goal: 'Go to Chrome', app: 'Google Chrome' }))).toBe("Google Chrome's up on Desktop 4.");
+    const line = await make().operate({ goal: 'Go to Chrome', app: 'Google Chrome' });
+    expect(line).toMatch(/couldn't switch there/);
+    expect(line).not.toMatch(/'s up/);
+  });
 });

@@ -112,3 +112,42 @@ private let managed: [[String: Any]] = [
     #expect(!SpaceCarry.holds(role: "AXButton"))
     #expect(!SpaceCarry.holds(role: "AXTextField"))
 }
+
+// The go-to planner (the owner's 17:18 call: Chrome on another desktop, activation left it there).
+@Test func theGoToPlannerPrefersDesktopNThenArrowsAndSaysWhyItCant() {
+    let map = SpaceMap.parse(managed, active: 3)
+    let desk4 = map.desktop(id: 12)!
+    let full = map.desktop(id: 9)!
+    let otherDisplay = map.desktop(id: 20)!
+    let ctrl3: [String: Any] = [String(SpaceKeys.desktop(3)!): ["enabled": true]]
+    // ctrl+3 when "Switch to Desktop 3" is on.
+    #expect(SpaceRoute.plan(to: desk4, in: map, hotkeys: ctrl3, switchOnActivate: true) == SpaceRoute(activate: true, keys: [SpaceKeys.desktop(3)!], reason: nil))
+    // Off (as macOS ships): ctrl+right twice, from position 1 to 3.
+    #expect(SpaceRoute.plan(to: desk4, in: map, hotkeys: nil, switchOnActivate: false) == SpaceRoute(activate: false, keys: [SpaceKeys.right, SpaceKeys.right], reason: nil))
+    // To the left: one step.
+    #expect(SpaceRoute.plan(to: map.desktop(id: 1)!, in: map, hotkeys: nil, switchOnActivate: true).keys == [SpaceKeys.left])
+    // A full-screen app's Space has no Desktop N: arrows, even with ctrl+N on.
+    #expect(SpaceRoute.plan(to: full, in: map, hotkeys: ctrl3, switchOnActivate: true).keys == [SpaceKeys.right])
+    // The arrows turned off and no ctrl+N: no keys get there, and the reason is said.
+    let off: [String: Any] = [String(SpaceKeys.left): ["enabled": false], String(SpaceKeys.right): ["enabled": false]]
+    #expect(SpaceRoute.plan(to: desk4, in: map, hotkeys: off, switchOnActivate: true) == SpaceRoute(activate: true, keys: nil, reason: "desktop_keys_off"))
+    // Another display: activation only; with it off, no way.
+    #expect(SpaceRoute.plan(to: otherDisplay, in: map, hotkeys: nil, switchOnActivate: true) == SpaceRoute(activate: true, keys: nil, reason: nil))
+    #expect(SpaceRoute.plan(to: otherDisplay, in: map, hotkeys: nil, switchOnActivate: false).reason == "other_display")
+    // Here already: nothing to press.
+    #expect(SpaceRoute.plan(to: map.desktop(id: 3)!, in: map, hotkeys: nil, switchOnActivate: true) == SpaceRoute(activate: false, keys: [], reason: nil))
+}
+
+@Test func switchingOnActivationIsOnUnlessTurnedOff() {
+    #expect(SpaceRoute.switchesOnActivate(nil))
+    #expect(!SpaceRoute.switchesOnActivate(["AppleSpacesSwitchOnActivate": false]))
+    #expect(!SpaceRoute.switchesOnActivate(["AppleSpacesSwitchOnActivate": 0]))
+}
+
+@Test func aGoToIsUpOnlyOnItsDesktopWithTheAppAndWindowInFront() {
+    #expect(GoToCheck.failed(onSpace: false, frontIsApp: true, focusedIsWindow: true) == "not_on_its_desktop")
+    #expect(GoToCheck.failed(onSpace: true, frontIsApp: false, focusedIsWindow: true) == "app_not_in_front")
+    #expect(GoToCheck.failed(onSpace: true, frontIsApp: true, focusedIsWindow: false) == "window_not_focused")
+    // A window Accessibility can't number (an Incognito window): the app in front on its desktop is enough.
+    #expect(GoToCheck.failed(onSpace: true, frontIsApp: true, focusedIsWindow: nil) == nil)
+}

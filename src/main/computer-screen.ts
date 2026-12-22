@@ -72,6 +72,8 @@ export interface HelperAnyWindow {
   y?: number;
   width?: number;
   height?: number;
+  /** Its app is hidden (cmd+H); absent from older helpers. */
+  hidden?: boolean;
 }
 
 export interface HelperWindows {
@@ -81,7 +83,8 @@ export interface HelperWindows {
   /** v1.7: every regular app that runs, front first, then those on screen, then the rest (other Spaces, full screen). A helper before it: absent. */
   running?: HelperRunningApp[];
   /** v1.8: the desktops and the one the person is on; null without them (a PC, or no Space calls). */
-  desktops?: { current: number | null; list: HelperDesktop[] } | null;
+  // switch_on_activate, keys: how a go-to can reach another desktop (helper, ENG-5836).
+  desktops?: { current: number | null; list: HelperDesktop[]; switch_on_activate?: boolean; keys?: { arrows?: boolean; desktop_n?: number[] } } | null;
   /** v1.8: every normal window of every app, on any desktop, front to back. */
   everywhere?: HelperAnyWindow[];
 }

@@ -196,3 +196,55 @@ public enum SpaceCarry {
         ["AXWindow", "AXStaticText", "AXGroup", "AXToolbar", "AXUnknown"].contains(role)
     }
 }
+
+/// How to get to a window's desktop (the owner: "going to a window requires awareness of what desktop something is
+/// in, and programmatically change to that desktop and bring that window up"). Tried in order, each checked:
+/// the app's activation, when macOS switches Spaces on activation ("When switching to an application, switch to a
+/// Space with its open windows", AppleSpacesSwitchOnActivate); then the Mission Control keys from the current desktop:
+/// ctrl+N when "Switch to Desktop N" is on (a desktop, not a full-screen app's Space), else ctrl+arrow a Space at a
+/// time (a full-screen Space too). Nil keys: none of them gets there, and `reason` says why.
+public struct SpaceRoute: Sendable, Equatable {
+    public let activate: Bool
+    public let keys: [Int]?
+    public let reason: String?
+
+    public init(activate: Bool, keys: [Int]?, reason: String?) {
+        self.activate = activate; self.keys = keys; self.reason = reason
+    }
+
+    public static func plan(to target: Desktop, in map: SpaceMap, hotkeys: [String: Any]?, switchOnActivate: Bool) -> SpaceRoute {
+        guard let here = map.current else { return SpaceRoute(activate: switchOnActivate, keys: nil, reason: "no_spaces") }
+        if here.id == target.id { return SpaceRoute(activate: false, keys: [], reason: nil) }
+        // The keys move the display with the focus only: another display's desktop comes by activation alone.
+        if here.display != target.display {
+            return SpaceRoute(activate: switchOnActivate, keys: nil, reason: switchOnActivate ? nil : "other_display")
+        }
+        if !target.fullScreen, let id = SpaceKeys.desktop(target.index), SpaceKeys.enabled(id, in: hotkeys) {
+            return SpaceRoute(activate: switchOnActivate, keys: [id], reason: nil)
+        }
+        if let steps = map.steps(from: here.id, to: target.id), steps != 0 {
+            let id = steps > 0 ? SpaceKeys.right : SpaceKeys.left
+            if SpaceKeys.enabled(id, in: hotkeys) { return SpaceRoute(activate: switchOnActivate, keys: Array(repeating: id, count: abs(steps)), reason: nil) }
+        }
+        return SpaceRoute(activate: switchOnActivate, keys: nil, reason: "desktop_keys_off")
+    }
+
+    /// Whether macOS switches Spaces when an app is activated: the global "AppleSpacesSwitchOnActivate", on unless
+    /// turned off.
+    public static func switchesOnActivate(_ global: [String: Any]?) -> Bool {
+        if let on = global?["AppleSpacesSwitchOnActivate"] as? Bool { return on }
+        if let n = global?["AppleSpacesSwitchOnActivate"] as? Int { return n != 0 }
+        return true
+    }
+}
+
+/// What a go-to checks before it says an app is up: the person is on the window's Space, the app is the front one,
+/// and its focused window is that window. The first that doesn't hold, or nil.
+public enum GoToCheck {
+    public static func failed(onSpace: Bool, frontIsApp: Bool, focusedIsWindow: Bool?) -> String? {
+        if !onSpace { return "not_on_its_desktop" }
+        if !frontIsApp { return "app_not_in_front" }
+        if focusedIsWindow == false { return "window_not_focused" }
+        return nil
+    }
+}

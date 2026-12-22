@@ -1124,7 +1124,7 @@ export function createComputerNav(deps: NavDeps) {
      it, brought to the front (activated, else launched: `open -a` on a Mac
      also moves to its Space), then waited for until the window list has it
      in front. {app} once it is; {error, not_front} when it never came. */
-  async function bringToFront(name: string, { settleMs = FRONT_SETTLE_MS, pollMs = FRONT_POLL_MS, words = '' } = {}): Promise<{ app: { name: string; bundle: string } } | { error: string; not_front?: true }> {
+  async function bringToFront(name: string, { settleMs = FRONT_SETTLE_MS, pollMs = FRONT_POLL_MS, words = '' } = {}): Promise<{ app: { name: string; bundle: string }; desktop?: string } | { error: string; not_front?: true }> {
     if (!deps.supported()) return notHere;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
@@ -1161,11 +1161,18 @@ export function createComputerNav(deps: NavDeps) {
     if (raised.went === true) {
       const ok = await waitFront();
       traceMain('bring_to_front', { app: found.app.name, raised: true, ok, ms: deps.now() - started });
-      return ok ? found : { error: `${found.app.name} didn't come to the front.`, not_front: true };
+      // Which desktop it came from, for the line ("Chrome's up, from desktop 4").
+      return ok ? { ...found, ...(typeof raised.desktop === 'string' && !raised.desktop.toLowerCase().startsWith(found.app.name.toLowerCase()) ? { desktop: raised.desktop } : {}) } : { error: `${found.app.name} didn't come to the front.`, not_front: true };
     }
     if (await inFront()) {
       traceMain('bring_to_front', { app: found.app.name, already: true, ms: deps.now() - started });
       return found;
+    }
+    // Its window is on another desktop and the go-to said why it couldn't get there: that, never an open that
+    // activates it again and claims nothing.
+    if (typeof raised.error === 'string' && raised.error) {
+      traceMain('bring_to_front', { app: found.app.name, ok: false, ms: deps.now() - started });
+      return { error: raised.error, not_front: true };
     }
     // Where they were, for "go back".
     deps.focus?.note(await placeNow(computer));
@@ -1288,6 +1295,17 @@ export function createComputerNav(deps: NavDeps) {
      the person was last): there, raised and in front. {went: false} when
      the one meant is on this desktop (or minimised): the usual read or
      bring-up goes on as before. */
+  /* The honest line for a go-to that didn't end with the window in front, by the helper's reason. */
+  const goToFailure = (reason: string, app: string, label: string): string => {
+    // A full-screen app's Space is labelled by the app ("Google Chrome, full screen").
+    if (label.toLowerCase().startsWith(app.toLowerCase())) label = 'its own full-screen desktop';
+    if (reason === 'desktop_keys_off') return `${app} is on ${label}, and the desktop shortcuts are off in System Settings, so I can't switch there.`;
+    if (reason === 'other_display') return `${app} is on ${label}, on another display, and switching to an app's desktop is off in System Settings.`;
+    if (reason === 'not_on_its_desktop' || reason === 'desktop_did_not_change') return `${app} is on ${label}, and I couldn't switch there.`;
+    if (reason === 'app_not_in_front' || reason === 'window_not_focused') return `I went to ${label}, but I couldn't bring ${app}'s window to the front.`;
+    if (reason === 'harness_blocked') return `I can't bring up ${app} right now.`;
+    return `I couldn't bring up ${app} on ${label}.`;
+  };
   // The window a bring-up raised last: where the person is looking, for the reads that follow.
   let shown: { app: string; id: number } | null = null;
   async function goToWindow(name: string, words: string, { raise = false }: { raise?: boolean } = {}): Promise<Record<string, unknown>> {
@@ -1331,9 +1349,10 @@ export function createComputerNav(deps: NavDeps) {
     const there = (seen.raw.desktops?.list ?? []).find((d) => d.number === target.desktop) as HelperDesktop;
     deps.focus?.note(await placeNow(computer));
     let went = await moveDesktop(computer, { op: 'window', id: target.id, title: target.title });
-    /* The app's activation didn't change Spaces (the owner's 17:18 call: an Incognito Chrome window on another desktop):
-       the window's desktop by the desktop keys, then the window raised there, then checked in front. */
-    if (went.ok !== true && went.error !== 'unsupported' && there && !here) {
+    /* An older helper that only activates (no `path` in its answer) and left the window on its Space (the owner's
+       17:18 call): the window's desktop by the desktop keys, then the window raised there, then checked. The helper
+       now does it all itself: activation, the keys, the raise, and the check (SpaceRoute, GoToCheck). */
+    if (went.ok !== true && went.error !== 'unsupported' && !Array.isArray(went.path) && there && !here) {
       const switched = await moveDesktop(computer, switchTo(there));
       if (switched.ok === true) {
         const again = await moveDesktop(computer, { op: 'window', id: target.id, title: target.title });
@@ -1343,9 +1362,15 @@ export function createComputerNav(deps: NavDeps) {
       }
     }
     if (went.ok === true && raise) shown = { app: found.app.name, id: target.id };
-    traceMain('go_to_window', { app: found.app.name, window: target.title, window_id: target.id, raise, from: went.from ?? null, from_space: went.from_space ?? null, to: went.to ?? null, to_space: went.to_space ?? null, via: went.via ?? null, ok: went.ok === true, raised: went.raised ?? null, ms: went.ms ?? null, error: went.error ?? null });
+    const label = desktopLabel(there, seen.raw);
+    // What was known, what was chosen, the way taken and what the check saw (never a window's contents).
+    const all = seen.raw.everywhere ?? [];
+    traceMain('go_to_window', { app: found.app.name, window: target.title, window_id: target.id, raise, from: went.from ?? null, from_space: went.from_space ?? null, to: went.to ?? null, to_space: went.to_space ?? null, via: went.via ?? null, ok: went.ok === true, raised: went.raised ?? null, ms: went.ms ?? null, error: went.error ?? null,
+      // A call log row keeps plain values only: the inventory and the path as short text.
+      inventory: `desktops=${(seen.raw.desktops?.list ?? []).length} current=${current} windows=${all.length} app_windows=${windows.length} on=${[...new Set(windows.map((w) => w.desktop ?? 'min'))].join(',')} switch_on_activate=${seen.raw.desktops?.switch_on_activate ?? '?'} keys=${seen.raw.desktops?.keys ? `${seen.raw.desktops.keys.arrows ? 'arrows' : 'no-arrows'}${(seen.raw.desktops.keys.desktop_n ?? []).map((n) => `,ctrl+${n}`).join('')}` : '?'}`,
+      target_desktop: target.desktop, path: Array.isArray(went.path) ? went.path.map(String).join(' > ') : null, verified: went.ok === true, reason: went.reason ?? null, focused_is_window: went.focused_is_window ?? null });
     if (went.error === 'unsupported') return { went: false };
-    if (went.ok !== true) return { error: `I couldn't bring up ${found.app.name} on ${desktopLabel(there, seen.raw)}.` };
+    if (went.ok !== true) return { error: goToFailure(String(went.reason ?? went.error ?? ''), found.app.name, label) };
     return { went: true, app: found.app.name, window: target.title, desktop: desktopLabel(there, seen.raw), from: went.from, from_space: went.from_space, to: went.to, ms: went.ms, via: went.via };
   }
 

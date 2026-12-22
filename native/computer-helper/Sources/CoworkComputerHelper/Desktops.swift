@@ -69,12 +69,17 @@ enum Desktops {
             return [
                 "id": w.id, "pid": w.pid, "app": w.app, "title": w.title, "own": owners.contains(w.pid),
                 "on_screen": w.onScreen, "desktop": desktop.map { $0.number as Any } ?? NSNull(),
+                "hidden": NSRunningApplication(processIdentifier: w.pid)?.isHidden ?? false,
                 "x": Double(w.bounds.minX), "y": Double(w.bounds.minY), "width": Double(w.bounds.width), "height": Double(w.bounds.height),
             ]
         }
         guard let map, !map.desktops.isEmpty else { return (nil, everywhere) }
         let desktops: [String: Any] = [
             "current": map.current?.number ?? NSNull(),
+            // How a go-to can get to another desktop: activation that switches Spaces, and which keys are on.
+            "switch_on_activate": switchesOnActivate(),
+            "keys": ["arrows": SpaceKeys.enabled(SpaceKeys.right, in: hotkeys()) && SpaceKeys.enabled(SpaceKeys.left, in: hotkeys()),
+                     "desktop_n": (1...9).filter { SpaceKeys.enabled(SpaceKeys.desktop($0)!, in: hotkeys()) }] as [String: Any],
             "list": map.desktops.map { d in
                 ["id": d.id, "number": d.number, "display": d.display, "index": d.index, "full_screen": d.fullScreen, "shown": d.shown] as [String: Any]
             },
@@ -165,10 +170,34 @@ enum Desktops {
                 "via": via ?? NSNull(), "ms": Int(Date().timeIntervalSince(started) * 1000)]
     }
 
-    /// `desktop` {op: "window", id, title}: that window in front, on whatever
-    /// desktop it is: its app activated (macOS moves to a Space with its
-    /// windows), else the keys to its desktop; then the window raised, found
-    /// by its number (else its title) now that Accessibility sees it.
+    /// Whether macOS switches to a Space with the app's windows when it is activated.
+    static func switchesOnActivate() -> Bool {
+        SpaceRoute.switchesOnActivate(UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain))
+    }
+
+    /// Presses a planned route's keys from the current desktop, each waited for; true once on `target`.
+    private static func press(route keys: [Int], to target: Desktop, in map: SpaceMap, poster: EventPoster) -> Bool {
+        let hot = hotkeys()
+        if keys.count == 1, keys[0] != SpaceKeys.left, keys[0] != SpaceKeys.right {
+            press(keys[0], keys: hot, poster: poster)
+            return waitActive([target.id])
+        }
+        let line = map.desktops.filter { $0.display == target.display }.sorted { $0.position < $1.position }
+        var at = map.current?.position ?? 0
+        for id in keys {
+            at += id == SpaceKeys.right ? 1 : -1
+            guard let next = line.first(where: { $0.position == at }) else { return false }
+            press(id, keys: hot, poster: poster)
+            if !waitActive([next.id]) { return false }
+        }
+        return waitActive([target.id], timeout: 0.1)
+    }
+
+    /// `desktop` {op: "window", id, title}: that window in front, on whatever desktop it is, checked. In order, each
+    /// checked: (a) the app activated, when macOS switches Spaces on activation; (b) the Mission Control keys to the
+    /// window's desktop (SpaceRoute); (c) a minimized window restored, a hidden app shown, the window raised, made
+    /// main and focused, the app activated. Up only when the person is on the window's Space, the app is in front and
+    /// its focused window is that one (GoToCheck). {ok, path, verified, reason?, raised, via, from, to, ...}.
     static func goToWindow(_ id: Int, title: String, poster: EventPoster) -> [String: Any] {
         let started = Date()
         let ms = { Int(Date().timeIntervalSince(started) * 1000) }
@@ -177,22 +206,58 @@ enum Desktops {
         if !harnessGuard.allows(front: w.pid) { return ["ok": false, "error": "harness_blocked"] }
         let map = map()
         let from = map?.current
-        let ids = spaces(of: id)
+        var ids = spaces(of: id)
+        let target = map.flatMap { m in ids.isEmpty ? nil : m.desktop(of: ids) }
+        let swoosh = switchesOnActivate()
+        var path: [String] = []
         var via = "here"
-        if let map, !ids.isEmpty, let here = from, !ids.contains(here.id) {
-            via = "activate"
-            app.unhide()
-            app.activate(options: [])
-            if !waitActive(ids, timeout: 0.8) {
-                via = map.desktop(of: ids).flatMap { keys(to: $0, in: map, poster: poster) } ?? "none"
+        var reason: String? = nil
+        if app.isHidden { app.unhide(); path.append("unhide") }
+        if let map, let target, let here = from, !ids.contains(here.id) {
+            let route = SpaceRoute.plan(to: target, in: map, hotkeys: hotkeys(), switchOnActivate: swoosh)
+            var landed = false
+            if route.activate {
+                path.append("a:activate")
+                via = "activate"
+                app.activate(options: [])
+                landed = waitActive(ids, timeout: 0.8)
             }
+            if !landed, let keys = route.keys, !keys.isEmpty {
+                path.append(keys.count == 1 && keys[0] != SpaceKeys.left && keys[0] != SpaceKeys.right ? "b:desktop_key" : "b:arrows")
+                via = "keys"
+                landed = press(route: keys, to: target, in: map.current?.id == active() ? map : (Desktops.map() ?? map), poster: poster)
+            }
+            if !landed { reason = route.reason ?? "desktop_did_not_change"; via = "none" }
         }
-        let raised = raise(pid: w.pid, window: id, title: title.isEmpty ? w.title : title)
+        // (c) In front on its desktop: restored when minimized, raised, made main and focused, the app activated.
+        let node = axWindow(pid: w.pid, id: id, title: title.isEmpty ? w.title : title, bounds: w.bounds)
+        if let node, (node.attr(kAXMinimizedAttribute) as? Bool) == true { node.set(kAXMinimizedAttribute, kCFBooleanFalse); path.append("unminimize"); usleep(250_000) }
+        path.append("c:raise")
+        let raised = raise(pid: w.pid, window: id, title: title.isEmpty ? w.title : title, bounds: w.bounds)
         app.activate(options: [])
+        // (e) Checked: its Space is the one in view, the app is in front, its focused window is that one.
+        let until = Date().addingTimeInterval(0.8)
+        var check: String? = "not_checked"
+        var focusedIsWindow: Bool? = nil
+        repeat {
+            ids = spaces(of: id)
+            let now = active()
+            let onSpace = ids.isEmpty ? w.onScreen || raised : now.map { ids.contains($0) } ?? false
+            let front = NSWorkspace.shared.frontmostApplication?.processIdentifier == w.pid
+            let focused = AXNode.application(pid: w.pid).node(kAXFocusedWindowAttribute)
+            focusedIsWindow = focused.flatMap { windowNumber($0) }.map { $0 == id }
+            check = GoToCheck.failed(onSpace: onSpace, frontIsApp: front, focusedIsWindow: focusedIsWindow)
+            if check == nil { break }
+            usleep(60_000)
+        } while Date() < until
         let now = active()
         let to = now.flatMap { a in map?.desktop(id: a)?.number }
-        return ["ok": via != "none" && raised, "raised": raised, "via": via, "from": from?.number ?? NSNull(), "from_space": from?.id ?? NSNull(),
-                "to": to ?? NSNull(), "to_space": now ?? NSNull(), "ms": ms()]
+        var out: [String: Any] = ["ok": check == nil, "raised": raised, "via": via, "path": path, "switch_on_activate": swoosh,
+                                  "from": from?.number ?? NSNull(), "from_space": from?.id ?? NSNull(),
+                                  "target": target?.number ?? NSNull(), "target_space": target?.id ?? NSNull(),
+                                  "to": to ?? NSNull(), "to_space": now ?? NSNull(), "focused_is_window": focusedIsWindow ?? NSNull(), "ms": ms()]
+        if let r = reason ?? check { out["reason"] = r }
+        return out
     }
 
     /// `desktop` {op: "carry", id, title, to | space}: the window moved to another desktop the way a person
@@ -266,18 +331,21 @@ enum Desktops {
     /// AXRaise on the app's window with that number (else that title), waited
     /// for while a Space change settles and Accessibility starts to list it.
     /// The app's Accessibility window with that number (else that title), or nil.
-    static func axWindow(pid: pid_t, id: Int, title: String) -> AXNode? {
+    /// A window Accessibility can't number and that has no title (the owner's 17:18 call: an Incognito Chrome
+    /// window) is the app's window with the same frame.
+    static func axWindow(pid: pid_t, id: Int, title: String, bounds: CGRect? = nil) -> AXNode? {
         let windows = AXNode.application(pid: pid).windows
         return windows.first { node in
             var number: UInt32 = 0
             return windowOfElement?(node.element, &number) == .success && Int(number) == id
         } ?? windows.first { !title.isEmpty && $0.title == title }
+          ?? bounds.flatMap { b in windows.first { $0.frame.map { abs($0.minX - b.minX) < 2 && abs($0.minY - b.minY) < 2 && abs($0.width - b.width) < 2 && abs($0.height - b.height) < 2 } ?? false } }
     }
 
-    private static func raise(pid: pid_t, window id: Int, title: String) -> Bool {
+    private static func raise(pid: pid_t, window id: Int, title: String, bounds: CGRect? = nil) -> Bool {
         let until = Date().addingTimeInterval(1.5)
         repeat {
-            if let node = axWindow(pid: pid, id: id, title: title) {
+            if let node = axWindow(pid: pid, id: id, title: title, bounds: bounds) {
                 node.perform(kAXRaiseAction)
                 node.set(kAXMainAttribute, kCFBooleanTrue)
                 // Raised is not enough when the app is already in front: its other window keeps the keys (live eval:
