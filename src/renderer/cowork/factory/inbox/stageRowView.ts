@@ -239,7 +239,11 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
   if (redo && agent.group !== 'working') {
     return { mode: 'sent_back', agent, step, ask: redo, steps: chips({ current: step, currentMark: CURRENT_MARKS.sent_back, signedAt, doneAt }) };
   }
-  if (agent.group === 'working') {
+  // The user's receipt can arrive while the previous snapshot still lists
+  // this very stop as the agent's reason for waiting.
+  const settledWait = agent.state === 'needs_you' && !!step && approvedStops.has(step) && entry.asks.some(open =>
+    ownAsk(open, agent) && open.kind === 'skill_stop' && open.skill_step_id === step && open.state === 'open');
+  if (agent.group === 'working' || settledWait) {
     const custom = agent.stage_steps?.some(definition => definition.label !== null);
     if (!custom) return { mode: 'working', agent, step };
     // A reported custom stop enters with its ask in the same transaction.

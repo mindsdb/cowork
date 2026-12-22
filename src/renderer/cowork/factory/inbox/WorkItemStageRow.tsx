@@ -143,7 +143,8 @@ export function WorkItemStageRow({ entry, agent, events, windowSkillStops, answe
   const stepName = view.step ? declaredLabel(view.agent.stage_steps, view.step) ?? t('steps.' + view.step, { defaultValue: stepWords(view.step) }) : null;
   /* "Needs you" is the one phrase for a wait on the user, whatever prompt
      holds the agent, and a stage that ended without a hand-off reads Stopped. */
-  const stateWord = view.mode === 'needs_you' ? t('agentStates.needs_you')
+  const stateWord = view.mode === 'working' && view.agent.state === 'needs_you' ? t('agentStates.working')
+    : view.mode === 'needs_you' ? t('agentStates.needs_you')
     : view.mode === 'ended' ? t('agentStates.stopped')
       : view.mode === 'sent_back' ? factoryT('handoff.sentBackRow') : stateWords(t, view.agent);
 

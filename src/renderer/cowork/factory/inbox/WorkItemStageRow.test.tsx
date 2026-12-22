@@ -113,8 +113,9 @@ describe('steps declared by the launched skill', () => {
     ];
     const open = ask('step-1', { kind: 'skill_stop', skill_step_id: 'ux', opened_seq: 9, session_id: plan.session_id, work_item_id: ID });
     const receipt = { ...open, state: 'answered', decision: 'continue_step' } as const;
-    const entry = entryOf(running, item);
-    show({ entry: source === 'receipt' ? { ...entry, asks: [open] } : entry, agent: running,
+    const row = source === 'receipt' ? plan : running;
+    const entry = entryOf(row, item);
+    show({ entry: source === 'receipt' ? { ...entry, asks: [open] } : entry, agent: row,
       events: source === 'history' ? events : [], windowSkillStops: source === 'receipt' ? [receipt] : [] });
     expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Plan·Working$/);
     await userEvent.click(within(region()).getByRole('button', { name: 'Plan’s steps' }));
