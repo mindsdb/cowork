@@ -25,22 +25,30 @@
 
 import { useSyncExternalStore } from 'react';
 
+type Settings = {
+  browserApproveSteps?: boolean;
+  browserOnlyWhenNeeded?: boolean;
+  browserApproveStepsOffAt?: unknown;
+} | null | undefined;
+type Prefs = { askToApprove: boolean; onlyWhenNeeded: boolean; approvalsOffAtMs: number | null };
+type Saver = (patch: { browserApproveSteps: boolean }) => Promise<unknown>;
+
 // The device-local copy this replaced: dropped once, never read.
 const LEGACY_KEY = 'cowork.browserSteps';
-const listeners = new Set();
+const listeners = new Set<(prefs: Prefs) => void>();
 /** @type {{ askToApprove: boolean, onlyWhenNeeded: boolean, approvalsOffAtMs: number | null }} */
-const DEFAULTS = { askToApprove: true, onlyWhenNeeded: true, approvalsOffAtMs: null };
+const DEFAULTS: Prefs = { askToApprove: true, onlyWhenNeeded: true, approvalsOffAtMs: null };
 let current = DEFAULTS;
 // App.jsx's saveSettings, which writes a setting to the server and to App.
-let saver = null;
+let saver: Saver | null = null;
 
 /** Whether `settings` (App's, camelCase) have the person approve browser steps. */
-export function asksToApprove(settings) {
+export function asksToApprove(settings: Settings) {
   return settings?.browserApproveSteps !== false;
 }
 
 /** Whether `settings` show the browser only when the person is needed. */
-export function showsOnlyWhenNeeded(settings) {
+export function showsOnlyWhenNeeded(settings: Settings) {
   return settings?.browserOnlyWhenNeeded !== false;
 }
 
@@ -51,7 +59,7 @@ export function showsOnlyWhenNeeded(settings) {
  * @param {{ browserApproveStepsOffAt?: unknown } | null | undefined} settings
  * @returns {number | null}
  */
-export function approvalsOffAtOf(settings) {
+export function approvalsOffAtOf(settings: Settings) {
   const stored = settings?.browserApproveStepsOffAt;
   if (typeof stored !== 'number' && (typeof stored !== 'string' || !stored.trim())) return null;
   const ms = Number(stored);
@@ -67,8 +75,9 @@ export function approvalsOffAtOf(settings) {
  * @param {number | null | undefined} offAtMs
  * @returns {boolean}
  */
-export function heldAfterApprovalsOff(heldAtMs, offAtMs) {
-  return Number.isFinite(heldAtMs) && Number.isFinite(offAtMs) && heldAtMs > offAtMs;
+export function heldAfterApprovalsOff(heldAtMs: unknown, offAtMs?: number | null) {
+  return typeof heldAtMs === 'number' && typeof offAtMs === 'number'
+    && Number.isFinite(heldAtMs) && Number.isFinite(offAtMs) && heldAtMs > offAtMs;
 }
 
 export function getBrowserPrefs() {
@@ -76,7 +85,7 @@ export function getBrowserPrefs() {
 }
 
 /** Takes the person's settings as they are now (App.jsx, on every change). */
-export function syncBrowserPrefs(settings) {
+export function syncBrowserPrefs(settings: Settings) {
   const next = {
     askToApprove: asksToApprove(settings),
     onlyWhenNeeded: showsOnlyWhenNeeded(settings),
@@ -88,7 +97,7 @@ export function syncBrowserPrefs(settings) {
   listeners.forEach((fn) => fn(current));
 }
 
-export function subscribeBrowserPrefs(fn) {
+export function subscribeBrowserPrefs(fn: (prefs: Prefs) => void) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
@@ -98,7 +107,7 @@ export function useBrowserPrefs() {
 }
 
 /** App.jsx hands in how settings are saved; returns how to take it back. */
-export function setBrowserSettingSaver(save) {
+export function setBrowserSettingSaver(save: Saver) {
   saver = save;
   return () => { if (saver === save) saver = null; };
 }
@@ -112,7 +121,7 @@ export function setBrowserSettingSaver(save) {
  * @param {boolean} ask
  * @returns {Promise<boolean>}
  */
-export async function saveApproveSteps(ask) {
+export async function saveApproveSteps(ask: boolean) {
   if (!saver) return false;
   try {
     await saver({ browserApproveSteps: ask });

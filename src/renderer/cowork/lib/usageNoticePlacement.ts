@@ -1,3 +1,6 @@
+type Message = { id?: string; role?: string; _unsent?: boolean };
+type Notice = { anchorId?: string | null; kind?: string; window?: string };
+
 // Where an in-chat usage alert sits in the transcript.
 //
 // Each notice is stamped with the message it happened after and anchors
@@ -14,7 +17,7 @@
 // never see. A preflight with no provider appends the typed message locally
 // and stops; hydration later drops it, so anchoring to it would strand the
 // notice on a row that's about to disappear.
-const isAnchorTurn = (m) => m?.role === 'user' && !m?._unsent;
+const isAnchorTurn = (m: Message) => m?.role === 'user' && !m?._unsent;
 
 // The message id this turn's notice should anchor after — the last
 // anchor-turn row currently in the array (the turn being answered).
@@ -33,7 +36,7 @@ const isAnchorTurn = (m) => m?.role === 'user' && !m?._unsent;
 // bottom, which is where a just-crossed threshold belongs anyway. Falling
 // back would instead render it above the live question, attributed to a turn
 // that already finished.
-export function currentTurnAnchorId(messages) {
+export function currentTurnAnchorId(messages: Message[]) {
   const rows = Array.isArray(messages) ? messages : [];
   for (let i = rows.length - 1; i >= 0; i--) {
     if (isAnchorTurn(rows[i])) return rows[i].id ?? null;
@@ -43,9 +46,9 @@ export function currentTurnAnchorId(messages) {
 
 // Notices bucketed by the row they render before; the extra trailing bucket
 // belongs at the end.
-export function usageNoticeBuckets(messages, notices) {
+export function usageNoticeBuckets<T extends Notice>(messages: Message[], notices: T[]) {
   const rows = Array.isArray(messages) ? messages : [];
-  const buckets = Array.from({ length: rows.length + 1 }, () => []);
+  const buckets = Array.from({ length: rows.length + 1 }, (): T[] => []);
   for (const n of Array.isArray(notices) ? notices : []) {
     const row = _anchorRow(rows, n?.anchorId);
     if (row != null) buckets[row].push(n);
@@ -57,7 +60,7 @@ export function usageNoticeBuckets(messages, notices) {
 // notice goes at the end, right for a crossing that just happened. A stamped
 // anchor existed when stamped, so one missing from this array is paginated
 // out or deleted: null, rendered nowhere until a page brings it back.
-function _anchorRow(rows, anchorId) {
+function _anchorRow(rows: Message[], anchorId?: string | null) {
   if (anchorId == null) return rows.length;
   const anchorIdx = rows.findIndex((m) => m?.id === anchorId);
   if (anchorIdx === -1) return null;
@@ -80,7 +83,7 @@ function _anchorRow(rows, anchorId) {
 // Drops any notice anchored to a message id that no longer survives.
 // `removedIds` may be an array or a Set. An unstamped notice (no anchor
 // id) already renders at the bottom and is left alone, not guessed at.
-export function dropNoticesFromTurn(notices, removedIds) {
+export function dropNoticesFromTurn<T extends Notice>(notices: T[], removedIds: Iterable<string>) {
   if (!Array.isArray(notices)) return notices;
   const removed = removedIds instanceof Set ? removedIds : new Set(removedIds || []);
   if (removed.size === 0) return notices;
@@ -94,15 +97,15 @@ export function dropNoticesFromTurn(notices, removedIds) {
 // allowance is one figure, so a task keeps one notice for it: a new allowance
 // notice replaces the earlier one, and lands at the turn it happened in. Auto
 // top up failures are a separate event and are kept.
-const isAllowanceNotice = (n) => n?.kind === 'free_low' || n?.kind === 'free_used';
+const isAllowanceNotice = (n: Notice) => n?.kind === 'free_low' || n?.kind === 'free_used';
 // A Plus or Pro window (ENG-4186) is one figure per window the same way: a
 // new notice for the 5-hour window replaces the earlier 5-hour one, and leaves
 // the weekly one alone.
-const isWindowNotice = (n) => n?.kind === 'window_low' || n?.kind === 'window_exhausted';
+const isWindowNotice = (n: Notice) => n?.kind === 'window_low' || n?.kind === 'window_exhausted';
 
 // `notices` with `added` appended, each new allowance notice replacing any
 // earlier one.
-export function withUsageNotices(notices, added) {
+export function withUsageNotices<T extends Notice>(notices: T[], added: T[]) {
   let next = Array.isArray(notices) ? notices : [];
   for (const n of Array.isArray(added) ? added : []) {
     if (isAllowanceNotice(n)) next = next.filter((m) => !isAllowanceNotice(m));

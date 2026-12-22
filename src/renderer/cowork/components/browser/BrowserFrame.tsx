@@ -20,32 +20,31 @@ import { useTranslation } from '../../../lib/i18n';
 
 const NO_CLOSE = () => {};
 
-/**
- * @param {{
- *   hint: import('react').ReactNode,
- *   actions?: import('react').ReactNode,
- *   below?: import('react').ReactNode,
- *   footer?: import('react').ReactNode,
- *   stageRef?: import('react').Ref<HTMLDivElement>,
- *   onClose: () => void,
- *   floating?: boolean,
- *   extraActions?: import('react').ReactNode,
- *   dock?: { collapsed: boolean, onToggle: () => void } | null,
- *   children?: import('react').ReactNode,
- * }} props
- */
-export function BrowserFrame({ hint, actions = null, below = null, footer = null, stageRef, onClose, floating = false, extraActions = null, dock = null, children }) {
+type BrowserFrameProps = {
+  hint: React.ReactNode;
+  actions?: React.ReactNode;
+  below?: React.ReactNode;
+  footer?: React.ReactNode;
+  stageRef?: React.Ref<HTMLDivElement>;
+  onClose: () => void;
+  floating?: boolean;
+  extraActions?: React.ReactNode;
+  dock?: { collapsed: boolean; onToggle: () => void } | null;
+  children?: React.ReactNode;
+};
+
+export function BrowserFrame({ hint, actions = null, below = null, footer = null, stageRef, onClose, floating = false, extraActions = null, dock = null, children }: BrowserFrameProps) {
   const close = dock ? (dock.collapsed ? NO_CLOSE : dock.onToggle) : onClose;
   const { t } = useTranslation('chat');
   useEffect(() => {
-    const onKeyDown = (event) => {
+    const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && event.target === document.body) close();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [close]);
 
-  const collapsed = Boolean(dock?.collapsed);
+  const collapsed = dock?.collapsed === true;
   return (
     <>
       {!dock && <button type="button" className={`browser-panel-scrim${floating ? ' is-floating' : ''}`} aria-label={t('browser.close')} onClick={onClose} />}

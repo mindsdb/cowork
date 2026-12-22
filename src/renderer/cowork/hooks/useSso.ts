@@ -12,7 +12,12 @@ import { trackKeyProvisioningRefused } from '../lib/analytics';
 // The caller supplies `settingsOpen` (so the probe re-runs when Settings
 // opens) plus the setters used to surface a failure on the account card and
 // the app-wide `refreshData` to run after a successful sign-in.
-export function useSso({ settingsOpen, setSettingsSection, setSettingsOpen, refreshData }) {
+export function useSso({ settingsOpen, setSettingsSection, setSettingsOpen, refreshData }: {
+  settingsOpen: boolean;
+  setSettingsSection: (section: 'account') => void;
+  setSettingsOpen: (open: boolean) => void;
+  refreshData: () => void;
+}) {
   const [ssoConnected, setSsoConnected] = useState(false);
   const [ssoError, setSsoError] = useState('');
   // Re-entry guard: a second "Sign in" click while a browser flow is
@@ -47,7 +52,7 @@ export function useSso({ settingsOpen, setSettingsSection, setSettingsOpen, refr
       // caller is left with an unhandled rejection and a stale screen. Its
       // message carries Electron's IPC wrapper, so it goes to the log, not
       // the account card.
-      const loginResult = await host.mindshubLogin().catch((e) => {
+      const loginResult = await host.mindshubLogin().catch((e): { ok: false; reason?: string } => {
         diagnostic("renderer.cowork.hooks.useSso", "WARNING", "sso_login_threw", '[sso] sign-in threw:', e);
         return { ok: false };
       });

@@ -16,6 +16,8 @@ import { useEffect } from 'react';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { trackOrganizationChanged } from './analytics';
 
+type Org = { id: string; isPersonal?: boolean } | null;
+
 const LAST_SEEN_KEY = 'anton.lastSeenOrg:';
 const INTENT_KEY = 'anton.orgSwitchIntent:';
 
@@ -23,7 +25,7 @@ const INTENT_KEY = 'anton.orgSwitchIntent:';
 // abandoned, and must not claim a later move made elsewhere.
 const INTENT_MAX_AGE_MS = 2 * 60 * 1000;
 
-function readJson(key) {
+function readJson(key: string): Record<string, unknown> | null {
   try {
     const raw = globalThis.localStorage?.getItem(key);
     const value = raw ? JSON.parse(raw) : null;
@@ -33,15 +35,15 @@ function readJson(key) {
   }
 }
 
-function writeJson(key, value) {
+function writeJson(key: string, value: object) {
   try { globalThis.localStorage?.setItem(key, JSON.stringify(value)); } catch { /* best effort */ }
 }
 
-function remove(key) {
+function remove(key: string) {
   try { globalThis.localStorage?.removeItem(key); } catch { /* best effort */ }
 }
 
-const kindOf = (isPersonal) => (isPersonal ? 'personal' : 'company');
+const kindOf = (isPersonal: unknown) => (isPersonal ? 'personal' : 'company');
 
 /**
  * Records that this app is about to move the account to `orgId`, so the load
@@ -52,7 +54,7 @@ const kindOf = (isPersonal) => (isPersonal ? 'personal' : 'company');
  * @param {string} orgId
  * @param {'menu' | 'landing'} cause
  */
-export function noteOrgSwitchIntent(sub, orgId, cause) {
+export function noteOrgSwitchIntent(sub: string | null, orgId: string, cause: 'menu' | 'landing') {
   if (!sub || !orgId) return () => {};
   const key = INTENT_KEY + sub;
   const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
@@ -69,7 +71,7 @@ export function noteOrgSwitchIntent(sub, orgId, cause) {
  * @returns {{ fromKind: string, toKind: string, cause: string } | null} The
  *   move to report, or null when there is none or nothing to compare with.
  */
-export function observeActiveOrg(sub, activeOrg, now = Date.now()) {
+export function observeActiveOrg(sub: string | null, activeOrg: Org, now = Date.now()) {
   if (!sub || !activeOrg?.id) return null;
   const seen = readJson(LAST_SEEN_KEY + sub);
   const intent = readJson(INTENT_KEY + sub);
@@ -92,7 +94,7 @@ export function observeActiveOrg(sub, activeOrg, now = Date.now()) {
  *
  * @param {{ sub: string | null, activeOrg: { id: string, isPersonal?: boolean } | null }} args
  */
-export function useOrgChangeTracking({ sub, activeOrg }) {
+export function useOrgChangeTracking({ sub, activeOrg }: { sub: string | null; activeOrg: Org }) {
   const activeOrgId = activeOrg?.id ?? null;
   useEffect(() => {
     if (!PLATFORM_UI) return;

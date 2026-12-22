@@ -23,10 +23,20 @@
 
 import { runKind } from './noticeText';
 
+type Notice = {
+  id: string;
+  kind: string;
+  createdAt: string;
+  readAt?: string | null;
+  target?: { scheduleId?: string; outcome?: string } | null;
+};
+type Group = { key: string; variant: ReturnType<typeof noticeVariant>; notice: Notice; notices: Notice[] };
+type Summary = Group & { count: number; unread: number; recovered: boolean };
+
 export const SECTIONS = ['needs', 'problems', 'finished'];
 
 // 'waiting' | 'failed' | 'stopped' | 'refused' | 'partial' | 'succeeded' | 'other'
-export function noticeVariant(notice) {
+export function noticeVariant(notice: Notice) {
   const kind = runKind(notice);
   if (!kind) return 'other';
   const outcome = notice.target?.outcome;
@@ -46,14 +56,14 @@ const SECTION_OF = {
   other: 'finished',
 };
 
-const time = (notice) => Date.parse(notice.createdAt) || 0;
+const time = (notice: Notice) => Date.parse(notice.createdAt) || 0;
 
 // `notices` newest first, as the server sends them. Returns the non-empty
 // sections in order: [{ section, groups: [{ key, variant, notice, notices,
 // count, unread, recovered }] }].
-export function groupNotices(notices) {
-  const groups = new Map();
-  const lastSuccess = new Map();
+export function groupNotices(notices: Notice[]) {
+  const groups = new Map<string, Group>();
+  const lastSuccess = new Map<string | undefined, number>();
   for (const notice of notices || []) {
     if (!notice?.id) continue;
     const variant = noticeVariant(notice);
@@ -71,11 +81,11 @@ export function groupNotices(notices) {
     }
   }
 
-  const bySection = new Map(SECTIONS.map((s) => [s, []]));
+  const bySection = new Map<string, Summary[]>(SECTIONS.map((s) => [s, []]));
   for (const group of groups.values()) {
     const section = SECTION_OF[group.variant];
     const success = lastSuccess.get(group.notice.target?.scheduleId) || 0;
-    bySection.get(section).push({
+    bySection.get(section)!.push({
       ...group,
       count: group.notices.length,
       unread: group.notices.filter((n) => !n.readAt).length,
@@ -85,7 +95,7 @@ export function groupNotices(notices) {
   return SECTIONS
     .map((section) => ({
       section,
-      groups: bySection.get(section).sort((a, b) => (
+      groups: bySection.get(section)!.sort((a, b) => (
         Number(a.recovered) - Number(b.recovered) || time(b.notice) - time(a.notice)
       )),
     }))

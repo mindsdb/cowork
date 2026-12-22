@@ -275,7 +275,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/hooks/useHubUsage.js": {
+  "src/renderer/cowork/hooks/useHubUsage.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

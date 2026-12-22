@@ -26,7 +26,10 @@
 
 import i18n from '../../lib/i18n';
 
-const tr = (key) => i18n.t(`askUser.handOver.${key}`, { ns: 'chat' });
+type Card = { question_id?: string; prompt?: string; answer?: { status?: string; values?: string[] } | null };
+type Step = { badge?: string; data?: Card | null } | null | undefined;
+
+const tr = (key: string) => i18n.t(`askUser.handOver.${key}`, { ns: 'chat' });
 
 export const BROWSER_HANDOVER_BADGE = 'BrowserHandOver';
 export const HANDOVER_DONE_VALUE = 'done';
@@ -40,11 +43,8 @@ const HEAD = /^Your turn on ([^\s:]+): ([^\n]*)$/;
 /**
  * The site, reason and whether it comes back by itself a hand-over card
  * names, or null when its prompt isn't in the shape anton writes.
- *
- * @param {unknown} prompt
- * @returns {{ site: string, reason: string, watching: boolean } | null}
  */
-export function parseHandOverPrompt(prompt) {
+export function parseHandOverPrompt(prompt: unknown) {
   if (typeof prompt !== 'string') return null;
   const parts = prompt.split('\n\n');
   if (parts.length !== 2) return null;
@@ -62,11 +62,8 @@ export function parseHandOverPrompt(prompt) {
 
 /**
  * Whether a question is a browser hand-over's card.
- *
- * @param {{ question_id?: string, prompt?: string } | null | undefined} data
- * @returns {boolean}
  */
-export function isHandOverCard(data) {
+export function isHandOverCard(data?: Card | null): data is Card {
   const id = String(data?.question_id || '');
   return id.startsWith('browser:') && !id.startsWith('browser:approve:') && parseHandOverPrompt(data?.prompt) !== null;
 }
@@ -78,19 +75,15 @@ export function isHandOverCard(data) {
  * of the latest turn the person can reply to, where the browser may still be
  * theirs and the card's Done, continue carries the task on. Null for any
  * other step, and for a card that still shows.
- *
- * @param {{ badge?: string, data?: any } | null | undefined} step
- * @param {{ stillTheirs?: boolean }} [where]
- * @returns {object | null}
  */
-export function answeredHandOverStep(step, { stillTheirs = false } = {}) {
+export function answeredHandOverStep(step: Step, { stillTheirs = false } = {}) {
   const data = step?.data;
   if (step?.badge !== 'AskUser' || !isHandOverCard(data)) return null;
   const answer = data.answer || null;
   const value = answer?.status === 'answered' && Array.isArray(answer.values) ? answer.values[0] : null;
   const outcome = value === HANDOVER_DONE_VALUE ? 'done' : value === HANDOVER_STOP_VALUE ? 'stopped' : 'ended';
   if (outcome === 'ended' && stillTheirs) return null;
-  const parsed = parseHandOverPrompt(data.prompt);
+  const parsed = parseHandOverPrompt(data.prompt)!;
   return {
     ...step,
     label: tr(outcome === 'done' ? 'handedBack' : outcome),
@@ -104,11 +97,8 @@ export function answeredHandOverStep(step, { stillTheirs = false } = {}) {
 /**
  * A hand-over card handed back or stopped, as its step: what follows the
  * turn's Browser row (lib/browserSteps.js). Null for anything else.
- *
- * @param {{ badge?: string, data?: any } | null | undefined} step
- * @returns {object | null}
  */
-export function finishedHandOverStep(step) {
+export function finishedHandOverStep(step: Step) {
   const folded = answeredHandOverStep(step, { stillTheirs: true });
   return folded && folded.data.outcome !== 'ended' ? folded : null;
 }

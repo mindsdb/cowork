@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchHubWorkspaces, setActiveHubWorkspace } from '../api';
 import { subscribeOrganizationChanges } from '../lib/organizationChanges';
 
+type WorkspaceState = Awaited<ReturnType<typeof fetchHubWorkspaces>>;
+
 // The MindsHub workspaces this person can use, and which one they are in.
 //
 // Read when the signed-in identity resolves rather than on every menu open: the
@@ -43,7 +45,7 @@ const DARK = Object.freeze({
 const RETRY_DELAYS_MS = [2_000, 8_000, 30_000];
 
 /** One shape whatever the server said, so nothing downstream guards a field. */
-function normalize(payload) {
+function normalize(payload: WorkspaceState | null) {
   return {
     enabled: payload?.enabled === true,
     reachable: payload?.reachable === true,
@@ -52,8 +54,8 @@ function normalize(payload) {
   };
 }
 
-export function useHubWorkspaces(accountUser) {
-  const [state, setState] = useState(DARK);
+export function useHubWorkspaces(accountUser: { sub?: string } | null) {
+  const [state, setState] = useState<WorkspaceState>(DARK);
   const [switching, setSwitching] = useState(false);
   // Bumped on every identity or organization change. Late reads and switches
   // compare their own generation so the old scope cannot overwrite the new one.
@@ -75,7 +77,7 @@ export function useHubWorkspaces(accountUser) {
   // the remote one (which is the flaky half). Everything else is definite: a
   // gate-off or 404 answer carries `enabled` false and will not change by
   // asking again.
-  const settled = (next) => !(next.enabled && !next.reachable);
+  const settled = (next: WorkspaceState) => !(next.enabled && !next.reachable);
 
   const load = useCallback(async () => {
     const mine = generation.current;
@@ -95,7 +97,7 @@ export function useHubWorkspaces(accountUser) {
 
   useEffect(() => {
     if (!PLATFORM_UI) return;
-    let timer;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const resetAndLoad = () => {
       generation.current += 1;
       // Rows, switches and retries all belong to the scope that started them.
@@ -104,7 +106,7 @@ export function useHubWorkspaces(accountUser) {
       setSwitching(false);
       clearTimeout(timer);
       const mine = generation.current;
-      const attempt = async (n) => {
+      const attempt = async (n: number) => {
         if (await load()) return;
         if (generation.current !== mine) return;
         const delay = RETRY_DELAYS_MS[n];
@@ -137,7 +139,7 @@ export function useHubWorkspaces(accountUser) {
   // Generation-guarded like the read, and for the same reason: a PUT started
   // under one account and resolving after the person changed would otherwise
   // write the previous account's workspaces into the new one's menu.
-  const switchWorkspace = useCallback(async (workspaceId) => {
+  const switchWorkspace = useCallback(async (workspaceId: string) => {
     if (!PLATFORM_UI) return;
     const mine = generation.current;
     setSwitching(true);

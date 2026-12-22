@@ -11,10 +11,10 @@ import { SERVER_START_CAP_MS } from '../../../shared/server-status';
 // writes serverOnline via the returned setter, so it's defined after this
 // hook — hence a ref rather than a direct arg). A successful manual start
 // re-fetches through it, matching the pre-extraction behavior.
-export function useServerControl({ refreshDataRef }) {
+export function useServerControl({ refreshDataRef }: { refreshDataRef: React.RefObject<(() => void) | null> }) {
   const [serverOnline, setServerOnline] = useState(host.isWeb);
   const [serverBusy, setServerBusy] = useState(false);
-  const [serverBusyKind, setServerBusyKind] = useState('starting'); // 'starting' | 'stopping'
+  const [serverBusyKind, setServerBusyKind] = useState<'starting' | 'stopping'>('starting');
 
   const handleServerStart = useCallback(async () => {
     setServerBusyKind('starting');
@@ -66,7 +66,7 @@ export function useServerControl({ refreshDataRef }) {
   useEffect(() => {
     if (host.isWeb) return; // No server lifecycle to poll in the hosted web shell.
     let cancelled = false;
-    let timer = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const startedAt = Date.now();
     const POLL_CEILING_MS = SERVER_START_CAP_MS + 60_000;
 

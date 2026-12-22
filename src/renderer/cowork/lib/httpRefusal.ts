@@ -2,24 +2,13 @@
    show, the code to branch on, and when to try again. */
 import i18n from '../../lib/i18n';
 
-/**
- * The sentence and machine code in a refused request's body.
- * @typedef {object} RefusalBody
- * @property {string} message The sentence to show, or '' when the body names none.
- * @property {string|null} code The body's code, such as `server_busy`.
- */
-
-/**
- * When a refused request may be sent again.
- * @typedef {object} RetryHint
- * @property {number|null} retry_after Seconds left to wait.
- * @property {string|null} retry_at The instant the wait ends, as ISO 8601 in UTC.
- */
+type RefusalBody = { message: string; code: string | null };
+type RetryHint = { retry_after: number | null; retry_at: string | null };
 
 const NO_HINT = Object.freeze({ retry_after: null, retry_at: null });
 
-function firstText(...values) {
-  return values.find((value) => typeof value === 'string' && value.trim()) ?? '';
+function firstText(...values: unknown[]) {
+  return values.find((value): value is string => typeof value === 'string' && !!value.trim()) ?? '';
 }
 
 /**
@@ -42,9 +31,15 @@ export const NO_SERVER_ANSWER_CODE = 'no_server_answer';
  * @param {string} text
  * @returns {RefusalBody}
  */
-export function readRefusalBody(text) {
+export function readRefusalBody(text: unknown): RefusalBody {
   const raw = typeof text === 'string' ? text.trim() : '';
-  let data;
+  let data: {
+    detail?: string | { message?: unknown; code?: unknown } | { msg?: string }[];
+    title?: unknown;
+    message?: unknown;
+    code?: unknown;
+    error?: { message?: unknown };
+  };
   try {
     data = JSON.parse(raw);
   } catch {
@@ -82,7 +77,12 @@ export function readRefusalBody(text) {
  * @param {boolean} [refusal.fileUpload] Whether the user can reduce a file selection.
  * @returns {string}
  */
-export function refusalMessage({ status, message, fallback, fileUpload = false }) {
+export function refusalMessage({ status, message, fallback, fileUpload = false }: {
+  status: number;
+  message: string;
+  fallback: string;
+  fileUpload?: boolean;
+}) {
   if (message) return message;
   if (status !== 413) return fallback;
   const key = fileUpload ? 'messages.httpRefusal.uploadTooLarge' : 'messages.httpRefusal.requestTooLarge';
@@ -97,7 +97,7 @@ export function refusalMessage({ status, message, fallback, fileUpload = false }
  * @param {string} text
  * @returns {Record<string, unknown> | null}
  */
-export function readRefusalObject(text) {
+export function readRefusalObject(text: unknown): Record<string, unknown> | null {
   try {
     const data = JSON.parse(typeof text === 'string' ? text.trim() : '');
     return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
@@ -114,13 +114,13 @@ const IMF_FIXDATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2}
 const RFC850_DATE = /^[A-Z][a-z]+, \d{2}-[A-Z][a-z]{2}-\d{2} \d{2}:\d{2}:\d{2} GMT$/;
 const ASCTIME_DATE = /^[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/;
 
-function parseHttpDate(raw) {
+function parseHttpDate(raw: string) {
   if (IMF_FIXDATE.test(raw) || RFC850_DATE.test(raw)) return Date.parse(raw);
   if (ASCTIME_DATE.test(raw)) return Date.parse(`${raw} GMT`);
   return NaN;
 }
 
-function hintAt(retryAfter, atMs) {
+function hintAt(retryAfter: number, atMs: number) {
   const at = new Date(atMs);
   return Number.isNaN(at.getTime())
     ? NO_HINT
@@ -138,7 +138,7 @@ function hintAt(retryAfter, atMs) {
  * @param {number} [nowMs]
  * @returns {RetryHint}
  */
-export function readRetryAfter(value, nowMs = Date.now()) {
+export function readRetryAfter(value?: string | null, nowMs = Date.now()): RetryHint {
   const raw = typeof value === 'string' ? value.trim() : '';
   if (/^\d+$/.test(raw)) {
     const seconds = Number(raw);

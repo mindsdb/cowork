@@ -5,6 +5,8 @@ import { isAppVisible, subscribeAppVisibility } from '../code/useAppVisible';
 import { planOf } from '../lib/subscriptionPlan';
 import { setUsagePlanTier } from '../lib/usagePlanTier';
 
+type Usage = import('../lib/usageWarnings').UsageRead & { noAccount?: boolean };
+
 /* The signed-in account's usage: the free allowance, paid balance, auto top
    up.
 
@@ -30,8 +32,8 @@ const NO_ACCOUNT = Object.freeze({ reachable: false, noAccount: true });
  * must not read as "failed" (no error card during boot) nor as "healthy" (no
  * clearing of a closed bar).
  */
-export function useHubUsage(accountUser, { pollMs = HUB_USAGE_POLL_MS } = {}) {
-  const [usage, setUsage] = useState(null);
+export function useHubUsage(accountUser: { sub?: string; orgId?: string | null } | null, { pollMs = HUB_USAGE_POLL_MS } = {}) {
+  const [usage, setUsage] = useState<Usage | null>(null);
   const generation = useRef(0);
   const lastGoodAt = useRef(0);
   const sub = accountUser?.sub ?? null;
@@ -52,7 +54,7 @@ export function useHubUsage(accountUser, { pollMs = HUB_USAGE_POLL_MS } = {}) {
   // spent allowance a cached read doesn't show yet. Polls and focus don't,
   // so they stay free. Context consumers may pass an event; only a literal
   // `fresh: true` counts.
-  const refresh = useCallback(async (opts) => {
+  const refresh = useCallback(async (opts?: { fresh?: boolean }) => {
     const mine = generation.current;
     if (!PLATFORM_UI || !sub) {
       setUsage(PLATFORM_UI ? NO_ACCOUNT : DARK);
@@ -60,7 +62,7 @@ export function useHubUsage(accountUser, { pollMs = HUB_USAGE_POLL_MS } = {}) {
     }
     // Age counts from when a read was asked for, so latency can't stretch the hold.
     const startedAt = Date.now();
-    const payload = await fetchHubUsage({ refresh: opts?.fresh === true });
+    const payload: Usage | null = await fetchHubUsage({ refresh: opts?.fresh === true });
     if (generation.current !== mine || committedAccount.current !== account) return;
     if (payload?.reachable) lastGoodAt.current = Math.max(lastGoodAt.current, startedAt);
     const heldIsFresh = Date.now() - lastGoodAt.current < maxAgeMs;

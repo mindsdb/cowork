@@ -11,7 +11,7 @@ import { getDraft, setDraft } from '../lib/draftStore';
  *
  * `setText` takes a string or an updater function, like `useState`'s setter.
  */
-export function useDraft(key) {
+export function useDraft(key?: string | null) {
   const [state, setState] = useState(() => ({ key, text: getDraft(key) }));
 
   // Same hook instance, different surface: ChatView is rendered without a
@@ -21,7 +21,7 @@ export function useDraft(key) {
   if (state.key !== key) setState({ key, text: getDraft(key) });
   const text = state.key === key ? state.text : getDraft(key);
 
-  const setText = useCallback((next) => {
+  const setText = useCallback((next: React.SetStateAction<string>) => {
     // An updater reads the store, not React state: the store is written
     // through on every call, so it's current even on the render where the key
     // changed and across two updater calls batched into one render.
@@ -34,5 +34,5 @@ export function useDraft(key) {
     setState({ key, text: value });
   }, [key]);
 
-  return [text, setText];
+  return [text, setText] as const;
 }

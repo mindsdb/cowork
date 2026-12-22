@@ -10,7 +10,7 @@ import { useTranslation } from '../../../lib/i18n';
 // JS hover handler). font-body resolves to this same Inter stack.
 const FONT_BODY = "'Inter', system-ui, sans-serif";
 
-function ScheduledList({ items, onSelect }) {
+function ScheduledList({ items, onSelect }: { items: Schedule[]; onSelect?: (item: Schedule) => void }) {
   const { t } = useTranslation('shell');
   if (!items.length) {
     return (
@@ -72,11 +72,19 @@ function ScheduledList({ items, onSelect }) {
   );
 }
 
+type Schedule = { id: string; title?: string; prompt?: string; cadence?: string };
+
+type ScheduledBoxProps = {
+  items?: Schedule[];
+  defaultOpen?: boolean;
+  onSelect?: (item: Schedule) => void;
+};
+
 export function ScheduledBox({
   items = [],
   defaultOpen = true,
   onSelect,
-}) {
+}: ScheduledBoxProps) {
   const { t } = useTranslation('shell');
   return (
     <RailCard title={t('rail.scheduled.title')} defaultOpen={defaultOpen}>

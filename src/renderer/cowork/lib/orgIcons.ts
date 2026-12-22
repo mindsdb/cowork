@@ -11,16 +11,18 @@
 import { useSyncExternalStore } from 'react';
 import { trustedBrandImageUrl } from '../../lib/orgBranding';
 
-const NONE = Object.freeze({});
+type Icons = Record<string, string>;
+
+const NONE: Readonly<Icons> = Object.freeze({});
 let icons = NONE;
-const listeners = new Set();
+const listeners = new Set<() => void>();
 
 const BRAND_DATA_URI = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 
 /** org id → trusted icon URL, from the endpoint's answer; {} for anything unusable. */
-export function parseOrgIcons(raw) {
+export function parseOrgIcons(raw: { orgs?: { id?: string; iconUrl?: string }[] } | null) {
   const rows = raw && typeof raw === 'object' && Array.isArray(raw.orgs) ? raw.orgs : [];
-  const out = {};
+  const out: Icons = {};
   for (const row of rows) {
     const id = typeof row?.id === 'string' ? row.id.trim() : '';
     const url = trustedBrandImageUrl(row?.iconUrl);
@@ -30,15 +32,15 @@ export function parseOrgIcons(raw) {
 }
 
 /** Keep only PNG, JPEG or WebP data URIs (desktop, after main converted them). */
-export function dataUriIcons(map) {
-  const out = {};
+export function dataUriIcons(map: unknown) {
+  const out: Icons = {};
   for (const [id, uri] of Object.entries(map && typeof map === 'object' ? map : {})) {
     if (typeof uri === 'string' && BRAND_DATA_URI.test(uri)) out[id] = uri;
   }
   return out;
 }
 
-export function setOrgIcons(next) {
+export function setOrgIcons(next: Icons | null) {
   icons = next && Object.keys(next).length ? Object.freeze({ ...next }) : NONE;
   for (const listener of listeners) listener();
 }
@@ -47,7 +49,7 @@ export function getOrgIcons() {
   return icons;
 }
 
-function subscribe(listener) {
+function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
