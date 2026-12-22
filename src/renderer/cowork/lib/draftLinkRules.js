@@ -36,7 +36,8 @@ export function previewListenerUrl(raw) {
       || !isPreviewListenerHost(parsed.hostname) || !parsed.pathname.startsWith('/_t/')) {
     throw new RefusedDraftLink();
   }
-  return `http://${parsed.host}${parsed.pathname}${parsed.search}`;
+  // Without a trailing dot, which would name another origin than the plain host.
+  return `http://${parsed.hostname.replace(/\.$/, '')}:${parsed.port}${parsed.pathname}${parsed.search}`;
 }
 
 const DRAFT_PAGE = /\/artifacts\/drafts\/[^/]+\/[^/]+\/(.+)$/;

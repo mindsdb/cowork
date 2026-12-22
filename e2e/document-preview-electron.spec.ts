@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, test, type Frame } from '@playwright/test';
 import type { WebPreferences } from 'electron';
 
-import { PREVIEW_FRAME_NAME } from '../src/shared/document-preview';
+import { PREVIEW_FRAME_NAME, PROJECT_HTML_PREVIEW_FRAME_NAME } from '../src/shared/document-preview';
 import { buildPreviewSrcdoc, PREVIEW_SANDBOX, previewFramePolicy } from '../src/renderer/cowork/preview/frameDocument';
 import {
   launchPreviewHost,
@@ -515,6 +515,21 @@ test.describe('preview listener frames', () => {
     expect(listener.requests.filter((request) => request.path === '/_t/a1/pic.png')).toEqual([
       expect.objectContaining({ authorization: false, proof: false, secFetchSite: expect.any(String) }),
     ]);
+  });
+
+  test('gives a project-preview name on a frame nested in a listener frame no token', async () => {
+    const asset = '/api/v1/projects/preview-asset/e2e/nested-name.html';
+    const frame = await mountListenerFrame('listener-named', 'a1', 'named.html');
+
+    await frame.evaluate(({ name, src }) => {
+      const nested = document.createElement('iframe');
+      nested.name = name;
+      nested.src = src;
+      document.body.append(nested);
+    }, { name: PROJECT_HTML_PREVIEW_FRAME_NAME, src: `${server.origin}${asset}` });
+
+    await expect.poll(() => listenedUnder(asset)).toEqual([asset]);
+    expect(requestsUnder(asset)).toEqual([]);
   });
 
   test('does not send a preview listener request through a proxy', async () => {

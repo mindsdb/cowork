@@ -276,6 +276,16 @@ describe('loadHtmlPreview on a desktop with the preview listener', () => {
     expect(out.frameName).toBeUndefined();
   });
 
+  it('words a refused static mount link as a page, not a draft, failure', async () => {
+    mountArtifactPreview.mockResolvedValue({
+      kind: 'static', url: 'http://127.0.0.1:26866/m/tok/index.html', previewUrl: 'https://evil.example/_t/x/',
+    });
+    previewListenerUsable.mockResolvedValue(true);
+    const err = await loadHtmlPreview({ ...base, artifact: { path: base.actionPath } }).catch((e) => e);
+    expect(err.stage).toBe('preview-link');
+    expect(err.message).not.toMatch(/draft/i);
+  });
+
   it('keeps the serve URL for a static mount without a preview URL', async () => {
     mountArtifactPreview.mockResolvedValue({ kind: 'static', url: 'http://127.0.0.1:26866/m/tok/index.html', previewUrl: '' });
     const out = await loadHtmlPreview({ ...base, artifact: { path: base.actionPath } });

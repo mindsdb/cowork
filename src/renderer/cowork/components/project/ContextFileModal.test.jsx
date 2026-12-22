@@ -248,15 +248,39 @@ describe('ContextFileModal previewing a project HTML file', () => {
       ['the server sent no preview URL', true, ''],
     ])('keeps the mount url and the frame name when %s', async (_, usable, previewUrl) => {
       mocks.previewListenerUsable.mockResolvedValue(usable);
-      const frame = await frameFor({ url: apiUrl, previewUrl });
-      mocks.previewListenerUsable.mockResolvedValue(false);
+      let frame;
+      try {
+        frame = await frameFor({ url: apiUrl, previewUrl });
+      } finally {
+        mocks.previewListenerUsable.mockResolvedValue(false);
+      }
       expect(frame.getAttribute('src')).toBe(apiUrl);
       expect(frame.getAttribute('name')).toBe(PROJECT_HTML_PREVIEW_FRAME_NAME);
     });
 
-    it('shows no frame for a preview URL that is not a listener link', async () => {
-      mocks.previewListenerUsable.mockResolvedValueOnce(true);
-      expect(await frameFor({ url: apiUrl, previewUrl: 'https://evil.example/_t/x/' })).toBeNull();
+    it('shows no frame for a preview URL that is not a listener link, and forgets the listener', async () => {
+      mocks.host.forgetPreviewListener = vi.fn();
+      try {
+        mocks.previewListenerUsable.mockResolvedValueOnce(true);
+        expect(await frameFor({ url: apiUrl, previewUrl: 'https://evil.example/_t/x/' })).toBeNull();
+        expect(mocks.host.forgetPreviewListener).toHaveBeenCalled();
+      } finally {
+        delete mocks.host.forgetPreviewListener;
+      }
+    });
+
+    it('forgets the listener when the mount fails', async () => {
+      mocks.host.forgetPreviewListener = vi.fn();
+      try {
+        mountProjectFilePreview.mockRejectedValueOnce(new Error('mount failed'));
+        await act(async () => {
+          root.render(<ContextFileModal open projectName="acme" filePath="report.html" onClose={() => {}} />);
+        });
+        expect(document.querySelector('iframe')).toBeNull();
+        expect(mocks.host.forgetPreviewListener).toHaveBeenCalled();
+      } finally {
+        delete mocks.host.forgetPreviewListener;
+      }
     });
 
     it('names the frame so the main process gives it the token for preview assets only', async () => {

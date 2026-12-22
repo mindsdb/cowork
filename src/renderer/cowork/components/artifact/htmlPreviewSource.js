@@ -147,9 +147,9 @@ function withFlags(url, cacheVersion, withCommentLayer) {
 
 // A failure here fails the preview rather than falling back to the API port.
 // The listener's cached answer is dropped, so a reload asks the server again.
-function previewLinkError(error) {
+function previewLinkError(error, message) {
   host.forgetPreviewListener();
-  return new HtmlPreviewError(draftPreviewErrorMessage(error, tr('viewer.loadDraftFailed')), { cause: error, stage: 'preview-link' });
+  return new HtmlPreviewError(message, { cause: error, stage: 'preview-link' });
 }
 
 /**
@@ -270,7 +270,7 @@ async function loadHtmlPreviewSource({
             return result({ url: withFlags(previewListenerUrl(page), cacheVersion, withCommentLayer) });
           }
         } catch (e) {
-          throw previewLinkError(e);
+          throw previewLinkError(e, draftPreviewErrorMessage(e, tr('viewer.loadDraftFailed')));
         }
       }
       return result({ url: fetchUrl });
@@ -339,7 +339,8 @@ async function loadHtmlPreviewSource({
         return result({ url: withFlags(previewListenerUrl(previewUrl), cacheVersion, withCommentLayer) });
       }
     } catch (e) {
-      throw previewLinkError(e);
+      // Not the error's own message: a refused link's speaks of a draft.
+      throw previewLinkError(e, tr('viewer.loadFailed'));
     }
   }
   // The inert comment bridge goes into the first URL whenever asked for, so

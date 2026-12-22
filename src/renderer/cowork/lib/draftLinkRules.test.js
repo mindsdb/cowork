@@ -132,6 +132,7 @@ describe('previewListenerUrl', () => {
     ['http://a1b2.localhost:41000/_t/v1.x.y/index.html', 'http://a1b2.localhost:41000/_t/v1.x.y/index.html'],
     ['http://a1b2.localhost:41000/_t/v1.x.y/p.html?anton-comments=1', 'http://a1b2.localhost:41000/_t/v1.x.y/p.html?anton-comments=1'],
     ['http://a1b2.localhost:41000/_t/v1.x.y/i.html#frag', 'http://a1b2.localhost:41000/_t/v1.x.y/i.html'],
+    ['http://a1b2.localhost.:41000/_t/v1.x.y/index.html', 'http://a1b2.localhost:41000/_t/v1.x.y/index.html'],
   ])('accepts %s', (raw, expected) => {
     expect(previewListenerUrl(raw)).toBe(expected);
   });
