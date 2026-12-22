@@ -1,6 +1,7 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { FactoryAsk } from '../asks/types';
+import { launchSavedStart } from '../start/savedStartLaunch';
 import { ask, snapshot, workItemUuid } from './inboxFixtures';
 import type { InboxSnapshot } from './inboxModel';
 import { useStartingAgent } from './useStartingAgent';
@@ -32,5 +33,19 @@ describe('useStartingAgent', () => {
     for (const other of [{ ...launching, state: 'open' as const }, { ...launching, work_item_id: workItemUuid(13) }, { ...launching, submitting: undefined }]) {
       expect(follow([other], snapshot({})).result.current).toBeNull();
     }
+  });
+
+  it('names a saved Start’s agent, on its own work item alone, until the read after its launch', async () => {
+    const before = snapshot({});
+    const view = follow([], before);
+    const other = renderHook(() => useStartingAgent(workItemUuid(13), [], before));
+    let end: () => void = () => {};
+    let launch: Promise<void> = Promise.resolve();
+    act(() => { launch = launchSavedStart(ID, 'review', () => new Promise<void>(resolve => { end = resolve; })); });
+    expect([view.result.current, other.result.current]).toEqual(['review', null]);
+    await act(async () => { end(); await launch; });
+    expect(view.result.current).toBe('review');
+    view.rerender({ asks: [], state: snapshot({}) });
+    expect(view.result.current).toBeNull();
   });
 });

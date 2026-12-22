@@ -257,7 +257,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   const permissionShown = settingsStop || workItemMode !== undefined;
   const autoClick = pick !== null && needsAutoClick(pick, ask ?? undefined);
   const goPick = pick && permissionPick(pick, ask?.permission);
-  const repositories = useStartCardRepositories({ item, ask, agent, onAwaitReopen });
+  const repositories = useStartCardRepositories({ item, ask, agent, fixed, onAwaitReopen });
   /* The to-do's Start, which this card or an earlier one of the to-do began. */
   const starting = useTodoStartPhase(item.id) !== null;
   /* Fix my PR's Review takes the PR's branch. No other first agent makes one. */
@@ -267,7 +267,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
      Start stays off. */
   const start = useHostedStart({
     projectId: item.project_id, flowAgent, workKind: kind,
-    repositories: ask ? ask.proposal?.repositories : repositories.chosen.length > 0 ? repositories.chosen : undefined,
+    repositories: ask ? repositories.asked : repositories.chosen.length > 0 ? repositories.chosen : undefined,
     agentFolder: ask?.agent_folder ?? null, pick: goPick ?? DEFAULT_START_PICK, modelMeta, ready: live && goPick !== null,
     startOff: settingsStop || switching || starting || branch.startOff || repositories.unread || repositories.blocksStart,
     failureMessage: t('workItemPage.startCard.failed', { agent }), onStart: go,

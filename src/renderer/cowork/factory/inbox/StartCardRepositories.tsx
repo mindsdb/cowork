@@ -104,6 +104,9 @@ function pendingChange(before: FactoryAsk, ids: readonly string[]): PendingChang
 export interface StartCardRepositoryEdits {
   readonly project: ProjectRepositoriesRead;
   readonly chosen: readonly ChosenRepository[];
+  /* The ask's repositories that the Project still holds, which the launch
+     checks read. Undefined with no ask, or for one that names none. */
+  readonly asked: NonNullable<FactoryAsk['proposal']>['repositories'] | undefined;
   /* No chip is left of a Project that offers repositories, so Start stays
      off. Never on a to-do. */
   readonly blocksStart: boolean;
@@ -131,11 +134,13 @@ const selection = (repositories: readonly ChosenRepository[]): NonNullable<WorkI
 
 const awaitedFor = (before: FactoryAsk): AwaitedReopen => ({ ask: before, kind: before.proposal?.work_kind ?? null });
 
-export function useStartCardRepositories({ item, ask, agent, onAwaitReopen }: {
+export function useStartCardRepositories({ item, ask, agent, fixed = false, onAwaitReopen }: {
   item: Pick<InboxWorkItem, 'id' | 'project_id' | 'repositories'>;
   /* Null on a to-do, which has none before its Start. */
   ask: FactoryAsk | null;
   agent: string;
+  /* Fix my PR works in its PR's repository, whatever the Project holds. */
+  fixed?: boolean;
   onAwaitReopen: (awaited: AwaitedReopen | null) => void;
 }): StartCardRepositoryEdits {
   const { t } = useTranslation('factoryInbox');
@@ -152,10 +157,13 @@ export function useStartCardRepositories({ item, ask, agent, onAwaitReopen }: {
   const queue = useRef<Promise<void>>(Promise.resolve());
   const unread = edited === null && item.repositories === null;
   const takeable = takeableRepositories(project);
-  /* cowork-server's start_todo_in_transaction leaves out a to-do's
-     repositories the Project no longer offers. */
-  const kept = (repositories: readonly ChosenRepository[]) => (ask === null && project.status === 'ready'
-    ? repositories.filter(({ resource_id }) => takeable.some(resource => resource.id === resource_id)) : repositories);
+  /* Leaves out the repositories the Project no longer holds, which no launch
+     can take: the holding step saves a work item's list without them at its
+     Start. A to-do's Create also leaves out one with no remote
+     (start_todo_in_transaction in cowork-server). */
+  const offered = ask === null ? takeable : project.status === 'ready' ? project.repositories : [];
+  const kept = <Repository extends { readonly resource_id: string }>(repositories: readonly Repository[]) => (project.status === 'ready' && !fixed
+    ? repositories.filter(({ resource_id }) => offered.some(resource => resource.id === resource_id)) : repositories);
   const own = kept((item.repositories ?? []).map(({ resource_id, base_branch, repo }) => ({ resource_id, base_branch, repo })));
   const chosen = edited ? kept(edited) : own;
   const chosenIds = chosen.map(repository => repository.resource_id);
@@ -243,7 +251,7 @@ export function useStartCardRepositories({ item, ask, agent, onAwaitReopen }: {
   useEffect(() => () => stopWaiting(), []);
 
   return {
-    project, chosen, error, change, settled, holding, unread, shown: selection(chosen),
+    project, chosen, asked: ask?.proposal?.repositories && kept(ask.proposal.repositories), error, change, settled, holding, unread, shown: selection(chosen),
     unsaved: ask === null && !unread && !sameRepositories(chosenIds, own.map(repository => repository.resource_id))
       ? selection(chosen) : null,
     blocksStart: ask !== null && !unread && chosen.length === 0 && takeable.length > 0,

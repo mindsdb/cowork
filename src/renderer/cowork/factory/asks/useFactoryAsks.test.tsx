@@ -1246,6 +1246,34 @@ it("keeps a Start's closed ask marked as sending until its launch ends", async (
   expect(view.result.current.asks.some(ask => ask.submitting)).toBe(false);
 });
 
+/* A failed launch opens the same ask again, and the opening it failed stays
+   in the store as answered. */
+it('marks only the opening a second Start answers, never the one whose launch failed', async () => {
+  const row = { ...open, kind: 'next_agent' as const, opened_seq: 12 };
+  let current = snapshot([row]);
+  vi.mocked(authFetch).mockImplementation(async (_url, options) => {
+    if (options?.method !== 'POST') return json(current);
+    current = snapshot([]);
+    return json({ ask_id: row.ask_id, state: 'answered' });
+  });
+  const start = (opened_seq: number) => ({ decision: 'start' as const, opened_seq, pick: { model: null, effort: null, ultracode: false }, memory_level: null });
+  const view = renderHook(() => useFactoryAsks('store'));
+  await openStream();
+  const reopened = { ...row, opened_seq: 20 };
+  hostedLaunch.mockImplementationOnce(async () => { current = snapshot([reopened]); return { ok: false, refusal: { code: 'launch_failed', reason: 'spawn_failed' } }; });
+  await act(async () => { await view.result.current.answer(row.ask_id, start(12)); });
+  await vi.waitFor(() => expect(view.result.current.asks.some(ask => ask.opened_seq === 20 && ask.state === 'open')).toBe(true));
+  let launched: (result: unknown) => void = () => {};
+  hostedLaunch.mockReturnValueOnce(new Promise(resolve => { launched = resolve; }));
+  let sent: Promise<unknown> = Promise.resolve();
+  await act(async () => {
+    sent = view.result.current.answer(row.ask_id, start(20));
+    await vi.waitFor(() => expect(hostedLaunch).toHaveBeenCalledTimes(2));
+  });
+  expect(view.result.current.asks.filter(ask => ask.submitting).map(ask => ask.opened_seq)).toEqual([20]);
+  await act(async () => { launched({ ok: true, agent: { sessionId: 'start-20' } }); await sent; });
+});
+
 it('recovers a committed proposal answer when its response is lost, for the submitted opening and picks only', async () => {
   const row = { ...open, kind: 'next_agent' as const, opened_seq: 12 };
   const body = { decision: 'start' as const, opened_seq: 12, pick: { model: 'opus', effort: 'low' as const, ultracode: false }, memory_level: null };

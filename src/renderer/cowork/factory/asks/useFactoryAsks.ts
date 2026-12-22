@@ -509,7 +509,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   const [workItemChanges] = useState(() => new WorkItemFrameCounter());
   const refresh = useRef<() => void>(() => {});
   const receivedAnswer = useRef<(result: AnswerReceipt, body: AskAnswer) => void>(() => {});
-  const sending = useRef(new Set<string>());
+  /* The answers on their way, by ask id: the opening each one answers, which an ask that a failed launch
+     opened again doesn't share with its earlier openings. */
+  const sending = useRef(new Map<string, FactoryAsk['opened_seq']>());
   /* The open asks whose answer the sidecar refused as moved_on, by
      askProjectionKey. The store keeps the mark rather than the card, so a card
      mounted again, as after the user leaves its page and comes back, keeps its
@@ -634,7 +636,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
        `published` text. No receipt or event carries it back either, so it
        closes the card the same way. */
     const sentTickets = new Map<string, LinearTicketDraft>();
-    sending.current = new Set();
+    sending.current = new Map();
     movedOn.current = new Set();
     antonSent.current = new Map();
     synchronized.current = false;
@@ -708,7 +710,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           && ask.state === 'answered' && ask.decision === 'plan_accepted' && ask.answered_in !== 'auto';
         const untypedNote = restartTypes ? undefined : kept;
         /* A Start's ask closes with its answer, before its launch ends. */
-        return { ...ask, storeEpoch: epoch, disconnected: !synchronized.current, ...(sending.current.has(ask.ask_id) && { submitting: true }),
+        return { ...ask, storeEpoch: epoch, disconnected: !synchronized.current, ...(sending.current.has(ask.ask_id) && sending.current.get(ask.ask_id) === ask.opened_seq && { submitting: true }),
           ...(untypedNote && { untypedNote }) };
       })));
     }
@@ -899,7 +901,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             answerController = new AbortController();
             activeAnswerSignal.current = answerController.signal;
             answerEpoch.current = snapshot.epoch;
-            sending.current = new Set();
+            sending.current = new Map();
             movedOn.current = new Set();
             antonSent.current = new Map();
             /* At the epoch this view already read, the restore only took
@@ -1135,9 +1137,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if ('decision' in body && body.decision === 'start') throw new AnswerNotSent('Launch already in progress');
       return;
     }
-    sending.current.add(askId);
-    showPending.current();
     const opening = openById.current(askId);
+    sending.current.set(askId, 'opened_seq' in body ? body.opened_seq : opening?.opened_seq);
+    showPending.current();
     /* A Claude Code agent's own plan, whose note keeps the input added to
        Approve plan when Cowork doesn't type it, and that input. */
     const plan = opening && isHookPlan(opening) ? planNoteTarget(store.key, epoch, askProjectionKey(opening)) : null;

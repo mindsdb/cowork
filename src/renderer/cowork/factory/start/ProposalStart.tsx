@@ -14,6 +14,7 @@ import type { StartCatalog } from './StartPicks';
 import { copyText } from '../../lib/clipboard';
 import Button from '../../components/ui/Button';
 import { launchHarness, menuPick, proposalPick, readFirstStart, readLaunchOpening, samePick, type LaunchOpening } from './firstStart';
+import { launchSavedStart } from './savedStartLaunch';
 import { StartRequestError } from './startRequest';
 import { startWorktreeTarget, writesCode, type WorktreeTarget } from '../../../../shared/factory-worktree';
 import { WorktreeCheck, useWorktreePreview } from './WorktreeCheck';
@@ -253,8 +254,10 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           if (actual.state === 'approved' && actual.session_id && !action) throw new StartRequestError(t('startBox.preparing'));
         }
         signal.throwIfAborted();
-        result = await factoryLaunch.launch(id, action, { expectedOpenedSeq: seq, ...shownChecks, ...launchHarness(finalPick, codexCheckouts, workItemId),
-          ...(worktree && { worktree }), ...(branch.target && { branch: branch.target, ...(handoffGo && { branchApproval: 'approved' as const }) }) });
+        result = await launchSavedStart(workItemId, proposal.flow_agent, () => factoryLaunch.launch(id, action, {
+          expectedOpenedSeq: seq, ...shownChecks, ...launchHarness(finalPick, codexCheckouts, workItemId),
+          ...(worktree && { worktree }), ...(branch.target && { branch: branch.target, ...(handoffGo && { branchApproval: 'approved' as const }) }),
+        }));
       } else {
         if (!ready || !ask || (ask.expires_at && Date.parse(ask.expires_at) <= Date.now())
           || (routed && !hasOpeningSequence(ask.opened_seq))) throw new StartRequestError(t('startBox.answerFailed'));

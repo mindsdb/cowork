@@ -453,6 +453,15 @@ describe('Start work’s card on a prepared work item', () => {
       expect.objectContaining({ acknowledgedWarnings: [warning] }));
   });
 
+  /* Create needs no CLI, so the card is the first to say that one is missing. */
+  it('keeps Start off and says so while Claude Code is missing', async () => {
+    host.preflight.mockResolvedValue([{ code: 'cli_missing', level: 'refusal' }]);
+    show('small_fix', null);
+    await waitFor(() => expect(within(card()).getByText("Claude Code isn't installed on this computer")).toBeVisible());
+    expect(startButton()).toBeDisabled();
+    expect(answer).not.toHaveBeenCalled();
+  });
+
   it('lets the user change a pick before Start: the tag goes, and Start sends the change', async () => {
     const user = userEvent.setup();
     show(null, suggestion());
@@ -985,6 +994,21 @@ describe('the Repositories row on Start work’s card', () => {
     await userEvent.click(within(card()).getByRole('button', { name: 'Remove auth' }));
     await waitFor(() => expect(startButton()).toBeDisabled());
     expect(within(card()).getByRole('note')).toHaveTextContent('Select a repository for this work item first.');
+  });
+
+  /* A launch refuses a repository the Project no longer holds. */
+  it('leaves out a repository the project no longer holds, saves the rest at Start, and starts the reopened ask', async () => {
+    const GONE: WorkItemRepository = { ...COWORK, resource_id: 'r9', repo: 'mindsdb/gone' };
+    const view = render(page([opening(['r1', 'r9'])], [...REPOSITORIES, GONE]));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    expect(within(card()).getAllByRole('button', { name: /^Remove / }).map(button => button.getAttribute('aria-label'))).toEqual(['Remove auth']);
+    expect(patchWorkItem).not.toHaveBeenCalled();
+    await startAndWait();
+    await waitFor(() => expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM, { repositories: [{ resource_id: 'r1', base_branch: 'main' }] }));
+    expect(answer).not.toHaveBeenCalled();
+    view.rerender(page([reopenedWith(['r1'])], REPOSITORIES));
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0].slice(0, 2)).toEqual(['start-1', expect.objectContaining({ decision: 'start', opened_seq: 13 })]);
   });
 
   it('leaves Start on with no repository in a Project that offers none', async () => {

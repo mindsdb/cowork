@@ -38,7 +38,7 @@ const PICKED = [held('mindsdb/cowork-server', 'res-1', 'staging'), held('mindsdb
 const START: FactoryAsk = ask('start-1', { kind: 'next_agent', work_item_id: WORK_ITEM, opened_seq: 12, handoff: null });
 
 function Row({ repositories, suggested = [], fixed }: { repositories: WorkItemRepository[]; suggested?: readonly string[]; fixed?: boolean }) {
-  const edits = useStartCardRepositories({ item: { id: WORK_ITEM, project_id: 'p1', repositories }, ask: START, agent: 'Plan', onAwaitReopen: () => {} });
+  const edits = useStartCardRepositories({ item: { id: WORK_ITEM, project_id: 'p1', repositories }, ask: START, agent: 'Plan', fixed, onAwaitReopen: () => {} });
   return <StartCardRepositories projectId="p1" edits={edits} suggested={suggested} fixed={fixed} disabled={false} />;
 }
 
@@ -60,10 +60,10 @@ beforeEach(() => {
 });
 
 describe('the Start card’s Repositories row', () => {
-  it('shows a chip per repository in the work item’s order, by its short name, with a Remove button', async () => {
+  it('shows a chip per repository the project still holds, in the work item’s order, by its short name, with a Remove button', async () => {
     render(<Row repositories={[...PICKED, held('mindsdb/gone', 'res-gone')]} />);
     await waitFor(() => expect(countLine()).not.toBeNull());
-    expect(chips()).toEqual(['cowork-server', 'cowork', 'gone']);
+    expect(chips()).toEqual(['cowork-server', 'cowork']);
     expect(within(row()).getByRole('button', { name: 'Remove cowork-server' })).toBeVisible();
     /* The whole name shows on hover, past the chip's 180px. */
     expect(within(row()).getByText('cowork-server')).toHaveAttribute('title', 'cowork-server');
@@ -182,7 +182,7 @@ describe('the Start card’s Repositories row', () => {
     ] });
     render(<Row repositories={[held('mindsdb/anton', 'res-3'), held('mindsdb/gone', 'res-gone')]} />);
     await waitFor(() => expect(countLine()).not.toBeNull());
-    expect(chips()).toEqual(['anton', 'gone']);
+    expect(chips()).toEqual(['anton']);
     expect(within(row()).getByText('anton')).toHaveAttribute('title', 'mindsdb/anton');
     expect(within(row()).getByRole('button', { name: 'Remove anton' })).toBeVisible();
     await openList();
