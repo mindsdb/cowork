@@ -107,6 +107,17 @@ describe('FactorySideBar', () => {
     }
   });
 
+  it('keeps the counts in the expanded side bar, with no dot beside them, and Coordinator\'s dot', () => {
+    render(<FactorySideBar view="welcome" views={{}} onOpen={vi.fn()} counts={{ openAsks: 2, agents: 3, agentsWaiting: 1, coordinatorWaiting: true }} />);
+    const inbox = screen.getByRole('button', { name: 'Inbox, 2 open asks' });
+    const agents = screen.getByRole('button', { name: 'Agents, 3 running' });
+    expect(within(inbox).getByText('2')).toBeInTheDocument();
+    expect(within(agents).getByText('3')).toBeInTheDocument();
+    expect(inbox.querySelector('.factory-dot')).toBeNull();
+    expect(agents.querySelector('.factory-dot')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Coordinator, waits on you' }).querySelector('.factory-dot--warning')).not.toBeNull();
+  });
+
   it('draws Start work, then the rows, then the groups slot', () => {
     renderSideBar({ onStartWork: vi.fn(), groups: <div>Waiting on you</div> });
     const nav = screen.getByRole('navigation', { name: 'Factory' });
