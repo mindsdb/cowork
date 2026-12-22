@@ -2160,6 +2160,7 @@ function setupIPC() {
     // A browser's tabs: its own scripting on a Mac (osascript, never a shell), its tab strip through the helper on Windows.
     tabs: computerOs?.browserTabs() ?? null,
     askBefore: () => computerAskBefore.get(),
+    voiceStepMode: () => /^(?:1|true)$/i.test(process.env.COWORK_VOICE_STEP_MODE ?? ''),
     saveAskBefore: (ask) => computerAskBefore.set(ask),
     dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',
     // switch_app: the same matching and launch as open_app.

@@ -195,6 +195,74 @@ enum Desktops {
                 "to": to ?? NSNull(), "to_space": now ?? NSNull(), "ms": ms()]
     }
 
+    /// `desktop` {op: "carry", id, title, to | space}: the window moved to another desktop the way a person
+    /// does it (macOS has no public call for that): held by its title bar, the desktop changed under it with the
+    /// Mission Control keys (ctrl+N when "Switch to Desktop N" is on, else ctrl+arrow a desktop at a time), then
+    /// let go, and checked on the desktops the window is on after. Cowork's own windows are never carried.
+    /// {ok, via, from, to, on: [numbers]} or {ok: false, error}.
+    static func carry(_ id: Int, title: String, space: UInt64?, number: Int, owners: Set<pid_t>, poster: EventPoster) -> [String: Any] {
+        let started = Date()
+        let ms = { Int(Date().timeIntervalSince(started) * 1000) }
+        guard let w = everyWindow(most: 400).first(where: { $0.id == id }),
+              let app = NSRunningApplication(processIdentifier: w.pid), !app.isTerminated else { return ["ok": false, "error": "no_such_window"] }
+        if owners.contains(w.pid) { return ["ok": false, "error": "own_window"] }
+        if !harnessGuard.allows(front: w.pid) { return ["ok": false, "error": "harness_blocked"] }
+        guard let map = map(), let here = map.current else { return ["ok": false, "error": "no_spaces"] }
+        guard let target = space.flatMap({ map.desktop(id: $0) }) ?? map.desktop(number: number) else { return ["ok": false, "error": "no_such_desktop"] }
+        let before = spaces(of: id)
+        if before.contains(target.id) && before.count == 1 { return ["ok": true, "via": "here", "from": here.number, "to": target.number, "on": [target.number], "ms": 0] }
+        // Held where the person can see it: the window has to be on this desktop.
+        guard before.contains(here.id) else { return ["ok": false, "error": "not_on_this_desktop", "from": here.number] }
+        guard let presses = SpaceCarry.shortcuts(to: target, in: map, hotkeys: hotkeys()) else { return ["ok": false, "error": "no_shortcut", "from": here.number] }
+        guard let node = axWindow(pid: w.pid, id: id, title: title.isEmpty ? w.title : title), let frame = node.frame else { return ["ok": false, "error": "no_such_window"] }
+        node.perform(kAXRaiseAction)
+        app.activate(options: [])
+        usleep(250_000)
+        // The bar itself under the pointer: the window's own, never a tab, a button or a field on it.
+        let grab = SpaceCarry.grabPoints(frame).first { p in
+            var hit: AXUIElement?
+            guard AXUIElementCopyElementAtPosition(AXNode.systemWide.element, Float(p.x), Float(p.y), &hit) == .success, let hit else { return false }
+            let el = AXNode(hit)
+            return el.pid == w.pid && SpaceCarry.holds(role: el.role)
+        }
+        guard let at = grab else { return ["ok": false, "error": "no_title_bar", "from": here.number] }
+        if !harnessGuard.allows(front: w.pid) { return ["ok": false, "error": "harness_blocked"] }
+        func mouse(_ type: CGEventType, _ p: CGPoint) {
+            guard let ev = CGEvent(mouseEventSource: poster.source, mouseType: type, mouseCursorPosition: p, mouseButton: .left) else { return }
+            ev.setIntegerValueField(.eventSourceUserData, value: coworkEventTag)
+            ev.post(tap: .cghidEventTap)
+        }
+        var held = at
+        mouse(.mouseMoved, at)
+        usleep(80_000)
+        mouse(.leftMouseDown, at)
+        usleep(150_000)
+        // A small move first: macOS starts carrying a window only once it is dragged.
+        for dx in [2.0, 4.0, 6.0] { held = CGPoint(x: at.x + dx, y: at.y); mouse(.leftMouseDragged, held); usleep(40_000) }
+        let keys = hotkeys()
+        var via = presses.first == SpaceKeys.left || presses.first == SpaceKeys.right ? "ctrl_arrow" : presses.isEmpty ? "here" : "ctrl_n"
+        let line = map.desktops.filter { $0.display == target.display }.sorted { $0.position < $1.position }
+        var position = here.position
+        for p in presses {
+            press(p, keys: keys, poster: poster)
+            let next: Desktop? = p == SpaceKeys.left || p == SpaceKeys.right ? { position += p == SpaceKeys.right ? 1 : -1; return line.first { $0.position == position } }() : target
+            if let next, !waitActive([next.id]) { via = "stuck"; break }
+            mouse(.leftMouseDragged, held)
+        }
+        usleep(200_000)
+        mouse(.leftMouseDragged, held)
+        usleep(80_000)
+        mouse(.leftMouseUp, held)
+        usleep(350_000)
+        let after = spaces(of: id)
+        let on = after.compactMap { map.desktop(id: $0)?.number }.sorted()
+        let ok = after.contains(target.id) && !after.contains(here.id)
+        var out: [String: Any] = ["ok": ok, "via": via, "from": here.number, "to": target.number, "on": on, "ms": ms(),
+                                  "at": active().flatMap { map.desktop(id: $0)?.number } ?? NSNull()]
+        if !ok { out["error"] = via == "stuck" ? "desktop_did_not_change" : "window_did_not_move" }
+        return out
+    }
+
     /// AXRaise on the app's window with that number (else that title), waited
     /// for while a Space change settles and Accessibility starts to list it.
     /// The app's Accessibility window with that number (else that title), or nil.

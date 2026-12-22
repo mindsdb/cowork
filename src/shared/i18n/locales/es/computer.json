@@ -76,7 +76,7 @@
     "disclosureScreen": "El texto de la pantalla y de accesibilidad va a tu proveedor de modelos ({provider}).",
     "disclosureMasked": "Solo mientras se ejecuta una solicitud: imágenes de tu pantalla, con los campos de contraseña tapados, y el texto de la app en primer plano.",
     "disclosureVoice": "Tu voz se envía a MindsHub solo durante una llamada, para convertirla en texto.",
-    "disclosureSafety": "Las comprobaciones de seguridad usan {decider, select, own {el modelo de decisión de tu organización} mindshub {Jev de MindsHub} other {ningún modelo}}. De forma predeterminada solo eliminar algo te pregunta antes; elige más en «Preguntar antes de».",
+    "disclosureSafety": "Las comprobaciones de seguridad usan {decider, select, own {el modelo de decisión de tu organización} mindshub {Jev de MindsHub} other {ningún modelo}}. De forma predeterminada, eliminar algo y enviar, publicar o llamar te preguntan antes; puedes cambiarlo en «Preguntar antes de».",
     "yourProvider": "tu proveedor",
     "askBeforeTitle": "Preguntar antes de",
     "askBeforeHelp": "{agent} hace clic y escribe sin preguntar, salvo en lo que actives aquí. Entonces pregunta una vez, en pantalla y en voz alta.",

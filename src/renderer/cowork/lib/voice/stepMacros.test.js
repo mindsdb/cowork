@@ -104,6 +104,60 @@ describe('safety and saying only what was seen', () => {
     const w = chat('');
     expect(await runStep({ macro: 'type_text', params: { text: 'hi\n' } }, { ...w, memory: createStepMemory() })).toMatchObject({ asks: true });
   });
+  it('a send puts the draft in the message box first, in view, then asks once; only the yes posts it', async () => {
+    const w = chat('');
+    w.s.elements = [{ n: 1, role: 'heading', name: 'Dana Example' }, { n: 2, role: 'textarea', name: 'composer', value: '', focused: true }, { n: 3, role: 'button', name: 'Send' }];
+    w.act.mockImplementation(async (actions) => {
+      for (const a of actions) if (a.kind === 'key.type') w.s.elements[1].value += a.args.text;
+      return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
+    });
+    w.voiceAsk = vi.fn();
+    const memory = createStepMemory();
+    const asked = await runStep({ macro: 'type_text', params: { text: 'see you at 3\n' } }, { ...w, memory });
+    // Typed without the Return: the draft is on screen, under the conversation's name, and nothing was posted.
+    expect(w.act.mock.calls.flat(2).map((a) => a.kind)).toEqual(['key.type']);
+    expect(w.act.mock.calls[0][0][0].args.text).toBe('see you at 3');
+    expect(asked).toMatchObject({ asks: true, line: 'Send "see you at 3" to Dana Example?', record: { macro: 'confirm', params: { action: 'send', to: 'Dana Example', text: 'see you at 3' } } });
+    // Main holds the question for the Send control: the spoken yes is the only confirmation.
+    expect(w.voiceAsk).toHaveBeenCalledWith('c3');
+    // Yes: Return in the box, with the person's yes passed to main.
+    const sent = await runStep({ macro: 'yes', params: {} }, { ...w, memory });
+    expect(w.permit).toHaveBeenCalledWith('send');
+    expect(w.act.mock.calls[1][0].map((a) => a.args?.combo)).toEqual(['return']);
+    expect(sent.record.macro).toBe('submit');
+  });
+  it('a press main holds for a yes (a call button, with sending asking) is asked out loud once; the yes presses it', async () => {
+    const w = chat('');
+    w.s.elements = [{ n: 1, role: 'heading', name: 'Dana Example' }, { n: 5, role: 'button', name: 'Start a call' }];
+    let held = false;
+    w.act.mockImplementation(async (actions) => (held ? { results: actions.map((a) => ({ id: a.id, status: 'done' })) } : { results: [{ id: actions[0].id, status: 'asked' }], ask: 'Start a call' }));
+    w.voiceAsk = vi.fn(async () => { held = true; return { ok: true }; });
+    const memory = createStepMemory();
+    const asked = await runStep({ macro: 'click', params: { label: 'Start a call' } }, { ...w, memory });
+    expect(w.voiceAsk).toHaveBeenCalledWith('c5');
+    expect(asked).toMatchObject({ asks: true, line: 'Start a call in Slack? Say yes to go ahead.' });
+    await runStep({ macro: 'yes', params: {} }, { ...w, memory });
+    expect(w.permit).toHaveBeenCalled();
+    expect(w.act).toHaveBeenCalledTimes(2);
+  });
+  it('no to a send leaves the draft in the box and posts nothing; a long message is read back short', async () => {
+    const w = chat('');
+    w.s.elements[1].value = '';
+    w.act.mockImplementation(async (actions) => {
+      for (const a of actions) if (a.kind === 'key.type') w.s.elements[1].value += a.args.text;
+      return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
+    });
+    const memory = createStepMemory();
+    const long = 'the quarterly numbers are in the sheet and the review moved to thursday afternoon at four';
+    const asked = await runStep({ macro: 'type_text', params: { text: `${long}\n` } }, { ...w, memory });
+    expect(asked.line).toBe('Send "the quarterly numbers are in the sheet and the review moved…" to Dana Example?');
+    const calls = w.act.mock.calls.length;
+    const no = await runStep({ macro: 'no', params: {} }, { ...w, memory });
+    expect(no).toMatchObject({ ok: true, line: "Okay, I didn't send it. The message is still in the box." });
+    expect(w.act.mock.calls.length).toBe(calls);
+    expect(w.s.elements[1].value).toBe(long);
+    expect(memory.get().offer).toBeNull();
+  });
   it('a web address goes to a browser, never into the chat app in front', async () => {
     const w = chat('');
     await runStep({ macro: 'browse', params: { op: 'url', url: 'docs.example.com' }, place: { app: 'Slack' } }, { ...w, memory: createStepMemory() });
@@ -140,7 +194,7 @@ describe('steps the desktop runs, and honest lines for what it can\'t (E34, E7, 
     for (const [macro, params, line] of [
       ['system', { op: 'dnd_on' }, "I can't turn on Do Not Disturb myself; it's in Control Center, under Focus."],
       ['system', { op: 'dismiss_notification' }, "I can't close another app's notification; its close button or a swipe dismisses it."],
-      ['window_to_desktop', { n: 3 }, "I can't move a window to another desktop; Mission Control lets you drag it there."],
+      ['window_to_desktop', { all: true }, "I can't put a window on every desktop; its Dock menu has Options, All Desktops."],
       ['window_to_desktop', { n: 2 }, "It's already on desktop 2."],
       ['window_to_desktop', { n: 4 }, "There's no desktop 4; there are 3."],
     ]) {
@@ -149,6 +203,21 @@ describe('steps the desktop runs, and honest lines for what it can\'t (E34, E7, 
       expect(r).toMatchObject({ ok: false, line });
       expect(d.act.mock.calls.flat(2).filter((a) => a.kind !== 'app.front')).toEqual([]);
     }
+  });
+  it('a window goes to desktop N by main\'s carry step, and is said moved only when the desktops show it there', async () => {
+    const d = desk({});
+    const title = d.s.front_window || d.s.window;
+    const r = await runStep({ macro: 'window_to_desktop', params: { n: 3 } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    const sent = d.act.mock.calls.flat(2).find((a) => a.kind === 'window.to_desktop');
+    expect(sent).toMatchObject({ args: { n: 3 }, target: { app: d.s.app } });
+    // The fake screen didn't change: the window is still where it was, so it isn't claimed.
+    expect(r.ok).toBe(false);
+    expect(r.line).toMatch(/still on desktop 2\.$/);
+    d.act.mockImplementation(async (actions) => { d.s.windows = d.s.windows.map((w) => (w.title === title ? { ...w, desktop: 3 } : w)); return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    const moved = await runStep({ macro: 'window_to_desktop', params: { n: 3 } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(moved).toMatchObject({ ok: true, line: `Moved ${title} to desktop 3.` });
+    const pc = await runStep({ macro: 'window_to_desktop', params: { n: 3 } }, { ...desk({}), memory: createStepMemory(), os: 'win' });
+    expect(pc.line).toBe("I can't move a window to another desktop; Task View (Win+Tab) lets you drag it there.");
   });
   it('a control set by its kind ("the slider") is the only one on screen, and said from its value after', async () => {
     const d = desk({ elements: [{ n: 1, role: 'slider', name: 'Volume', value: 40 }] });

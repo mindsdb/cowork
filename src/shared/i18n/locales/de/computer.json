@@ -76,7 +76,7 @@
     "disclosureScreen": "Bildschirm- und Bedienungshilfentext gehen an Ihren Modellanbieter ({provider}).",
     "disclosureMasked": "Nur während eine Anfrage läuft: Bilder Ihres Bildschirms mit geschwärzten Passwortfeldern und der Text der App im Vordergrund.",
     "disclosureVoice": "Deine Stimme geht nur während eines Gesprächs an MindsHub, um sie in Text umzuwandeln.",
-    "disclosureSafety": "Sicherheitsprüfungen nutzen {decider, select, own {das Entscheidungsmodell Ihrer Organisation} mindshub {Jev von MindsHub} other {kein Modell}}. Standardmäßig fragt nur das Löschen vorher nach; mehr legen Sie unter „Vorher fragen“ fest.",
+    "disclosureSafety": "Sicherheitsprüfungen nutzen {decider, select, own {das Entscheidungsmodell Ihrer Organisation} mindshub {Jev von MindsHub} other {kein Modell}}. Standardmäßig fragen Löschen sowie Senden, Posten oder Anrufen vorher nach; das lässt sich unter „Vorher fragen“ ändern.",
     "yourProvider": "Ihr Anbieter",
     "askBeforeTitle": "Vorher fragen",
     "askBeforeHelp": "{agent} klickt und tippt, ohne zu fragen, außer bei dem, was du hier einschaltest. Dann fragt {agent} einmal, auf dem Bildschirm und laut.",

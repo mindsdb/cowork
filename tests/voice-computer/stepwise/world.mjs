@@ -450,7 +450,7 @@ function pressElement(w, target, { count = 1, button = 'left', modifiers = [] } 
 }
 
 /** The kinds the desktop's executor runs on a Mac (executorCapabilities(MAIN_KINDS)); a test keeps them equal. */
-export const EXECUTOR_KINDS = new Set(['app.front', 'app.hide', 'app.open', 'app.quit', 'clip.copy', 'clip.paste', 'clip.read', 'desktop.back', 'desktop.create', 'desktop.list', 'desktop.remove', 'desktop.scan', 'desktop.switch', 'element.clear', 'element.focus', 'element.press', 'element.select', 'element.set', 'element.toggle', 'element.type', 'key.press', 'key.shortcut', 'key.type', 'menu.click', 'menu.dismiss', 'pointer.click', 'pointer.drag', 'pointer.drag_select', 'pointer.hover', 'pointer.move', 'pointer.scroll', 'read.element', 'read.elements', 'read.window', 'see.screenshot', 'system.screenshot', 'system.volume', 'system.wait', 'tab.back', 'tab.close', 'tab.forward', 'tab.list', 'tab.new', 'tab.reopen', 'tab.switch', 'window.close', 'window.cycle', 'window.focus', 'window.maximize', 'window.minimize', 'window.move', 'window.resize', 'window.restore', 'window.tile']);
+export const EXECUTOR_KINDS = new Set(['app.front', 'app.hide', 'app.open', 'app.quit', 'clip.copy', 'clip.paste', 'clip.read', 'desktop.back', 'desktop.create', 'desktop.list', 'desktop.remove', 'desktop.scan', 'desktop.switch', 'element.clear', 'element.focus', 'element.press', 'element.select', 'element.set', 'element.toggle', 'element.type', 'key.press', 'key.shortcut', 'key.type', 'menu.click', 'menu.dismiss', 'pointer.click', 'pointer.drag', 'pointer.drag_select', 'pointer.hover', 'pointer.move', 'pointer.scroll', 'read.element', 'read.elements', 'read.window', 'see.screenshot', 'system.screenshot', 'system.volume', 'system.wait', 'tab.back', 'tab.close', 'tab.forward', 'tab.list', 'tab.new', 'tab.reopen', 'tab.switch', 'window.close', 'window.cycle', 'window.focus', 'window.maximize', 'window.minimize', 'window.move', 'window.resize', 'window.restore', 'window.tile', 'window.to_desktop']);
 const MOD_ORDER = ['cmd', 'ctrl', 'alt', 'shift'];
 // Modifiers in one order ("shift+cmd+g" is "cmd+shift+g"), as the OS reads a chord.
 const COMBO = (c) => {
@@ -622,6 +622,18 @@ function step(w, a) {
     if (!target) return { error: `no window with ${t.window_title}` };
     log(w, a, target, true); raise(w, target);
     if (want && target.tabs) { const i = target.tabs.findIndex((tt) => fold(tt).includes(want)); if (i >= 0) { target.sel = i; target.title = target.tabs[i]; } }
+    return {};
+  }
+  // Main's carry (a Mac): the window held by its title bar while the desktop changes, so the view goes along with it.
+  if (kind === 'window.to_desktop') {
+    const want = fold(t.window_title || '');
+    const target = w.windows.find((y) => (!t.app || lower(y.app) === lower(t.app)) && !y.ours && onDesktop(w, y) && (!want || fold(y.title).includes(want)))
+      || w.windows.find((y) => (!t.app || lower(y.app) === lower(t.app)) && !y.ours && onDesktop(w, y));
+    const n = Number(args.n);
+    if (!target) return { error: `${t.app || 'that app'} has no window on this desktop` };
+    if (!n || n > 3) return { error: `there's no desktop ${args.n}` };
+    log(w, a, target, true);
+    w.leftDesktop = target.desktop; target.desktop = n; w.desktop = n; raise(w, target);
     return {};
   }
   if (kind === 'window.cycle') {

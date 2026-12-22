@@ -13,7 +13,7 @@ vi.mock('../../../platform/host', () => ({
     computerOs: vi.fn(() => 'darwin'),
     computerCapabilities: () => ['open_app', 'show_cowork'],
     // Main keeps the Ask before switches: it answers its own (the defaults here) and takes each change.
-    computerNav: vi.fn(async (op, args) => (op === 'ask_before' ? { ask: { delete: true, buy: false, send: false } } : { ask: args?.ask })),
+    computerNav: vi.fn(async (op, args) => (op === 'ask_before' ? { ask: { delete: true, buy: false, send: true } } : { ask: args?.ask })),
     computerControl: {
       getStatus: vi.fn(async () => desktop),
       onStatus: vi.fn(() => () => {}),
@@ -51,20 +51,20 @@ describe('Settings > Computer control', () => {
     expect(setSetting).toHaveBeenCalledWith('computerControlEnabled', true);
   });
 
-  it('asks before deleting by default only, and each switch saves at once, to main and on this device', async () => {
+  it('asks before deleting and sending by default, and each switch saves at once, to main and on this device', async () => {
     render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" agentLabel="Anton" />);
     expect(screen.getByText('Ask before')).toBeInTheDocument();
     expect(screen.getByText(/Anton clicks and types without asking/)).toBeInTheDocument();
     const del = screen.getByRole('switch', { name: 'Deleting something' });
     const buy = screen.getByRole('switch', { name: 'Buying or paying' });
     const send = screen.getByRole('switch', { name: 'Sending, posting or calling' });
-    expect([del, buy, send].map((s) => s.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+    expect([del, buy, send].map((s) => s.getAttribute('aria-checked'))).toEqual(['true', 'false', 'true']);
     await userEvent.click(buy);
     await userEvent.click(send);
     await userEvent.click(del);
-    expect(getAskBefore()).toEqual({ delete: false, buy: true, send: true });
-    expect(JSON.parse(window.localStorage.getItem('cowork.computerAskBefore'))).toEqual({ delete: false, buy: true, send: true });
-    expect(host.computerNav).toHaveBeenLastCalledWith('set_ask_before', { ask: { delete: false, buy: true, send: true } });
+    expect(getAskBefore()).toEqual({ delete: false, buy: true, send: false });
+    expect(JSON.parse(window.localStorage.getItem('cowork.computerAskBefore'))).toEqual({ delete: false, buy: true, send: false });
+    expect(host.computerNav).toHaveBeenLastCalledWith('set_ask_before', { ask: { delete: false, buy: true, send: false } });
     expect(del).toHaveAttribute('aria-checked', 'false');
     expect(buy).toHaveAttribute('aria-checked', 'true');
   });
@@ -225,14 +225,14 @@ describe('Settings > Computer control', () => {
     render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="Anthropic" />);
     expect(screen.getByText('What is sent and to whom')).toBeInTheDocument();
     expect(screen.getByText('Screen and accessibility text go to your model provider (Anthropic).')).toBeInTheDocument();
-    expect(await screen.findByText("Safety checks use MindsHub's Jev. By default only deleting something asks you first; choose more under Ask before.")).toBeInTheDocument();
+    expect(await screen.findByText("Safety checks use MindsHub's Jev. By default deleting something and sending, posting or calling ask you first; change this under Ask before.")).toBeInTheDocument();
     expect(screen.getByText(/password fields blacked out/)).toBeInTheDocument();
   });
 
   it('says no model checks, and that deleting alone asks by default, when there is no decision model', async () => {
     vi.mocked(fetchComputerStatus).mockResolvedValue({ decisions_model: null, voice_available: false, voice_reason: 'provider_unsupported' });
     render(<ComputerSettingsSection settings={{ ...onSettings, planningProvider: 'anthropic' }} setSetting={vi.fn()} providerName="Anthropic" />);
-    expect(await screen.findByText('Safety checks use no model. By default only deleting something asks you first; choose more under Ask before.')).toBeInTheDocument();
+    expect(await screen.findByText('Safety checks use no model. By default deleting something and sending, posting or calling ask you first; change this under Ask before.')).toBeInTheDocument();
     expect(screen.getByText('Voice needs MindsHub as your model provider; you can still type.')).toBeInTheDocument();
   });
 

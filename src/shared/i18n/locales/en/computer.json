@@ -76,7 +76,7 @@
     "disclosureScreen": "Screen and accessibility text go to your model provider ({provider}).",
     "disclosureMasked": "Only while a request runs: pictures of your screen, with password fields blacked out, and the text of the app in front.",
     "disclosureVoice": "Your voice goes to MindsHub only during a call, to turn it into text.",
-    "disclosureSafety": "Safety checks use {decider, select, own {your organization's decision model} mindshub {MindsHub's Jev} other {no model}}. By default only deleting something asks you first; choose more under Ask before.",
+    "disclosureSafety": "Safety checks use {decider, select, own {your organization's decision model} mindshub {MindsHub's Jev} other {no model}}. By default deleting something and sending, posting or calling ask you first; change this under Ask before.",
     "yourProvider": "your provider",
     "askBeforeTitle": "Ask before",
     "askBeforeHelp": "{agent} clicks and types without asking, except for what you turn on here. Then it asks once, on screen and out loud.",

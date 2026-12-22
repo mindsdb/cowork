@@ -35,6 +35,10 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
       act: (actions) => Promise.resolve(nav('run_actions', { actions, goal_id: goalId })).catch(() => ({ results: [], error: "The step didn't run." })),
       widget: (_op, args) => Promise.resolve(nav('widget_op', args)).catch(() => ({ handled: false })),
       stop: () => Promise.resolve(nav('stop_actions', {})).catch(() => null),
+      // A send is asked once, out loud: main holds that question for the Send control, and the spoken yes is its
+      // approval (no second pill). Typed and other paths keep main's pill.
+      voiceAsk: (target) => Promise.resolve(nav('voice_ask', { target })).catch(() => null),
+      permit: () => Promise.resolve(nav('confirm_spoken', {})).catch(() => null),
     }).catch(() => null);
     if (!res) return null;
     observe?.(res);

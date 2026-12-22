@@ -36,7 +36,7 @@ import type { DesktopRegistry } from './voice-desktops';
 import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type DemoStep } from './voice-teach';
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
-import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
+import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, riskCategory, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
 import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
 import { isBrowserApp, tabsSummary, type BrowserTabs } from './browser-tabs';
@@ -142,6 +142,8 @@ export interface NavDeps {
   now: () => number;
   /** The "Ask before" switches, from main's own store (never from an act's arguments), and their save. */
   askBefore?: () => AskBefore;
+  /** Step-by-step voice is on (COWORK_VOICE_STEP_MODE): its spoken question about a send is the one confirmation. */
+  voiceStepMode?: () => boolean;
   saveAskBefore?: (ask: AskBefore) => void;
   /** The installed apps (computer-actions.ts createAppCatalog), where the OS lists them. */
   apps?: { list: () => Promise<InstalledApp[]> } | null;
@@ -602,13 +604,33 @@ export function createComputerNav(deps: NavDeps) {
      main's own confirm asked about. It is made only by main's pill answering
      yes, or by a spoken yes reported while that very question is pending
      (confirm_spoken), and the click it allows uses it up. */
-  type Approval = { table_id: string; n: number; label: string };
+  type Approval = { table_id: string; n: number; label: string; spoken?: { app: string; until: number } };
   let pendingAsk: (Approval & { until: number }) | null = null;
   let approval: Approval | null = null;
   function takeApproval(item: HelperItem, label: string): boolean {
-    const ok = !!approval && !!last && approval.table_id === last.table_id && approval.n === item.n && approval.label === label;
+    // A spoken step's yes holds across the reads between the question and the press (each step reads the window
+    // again): the same Send control by its label, in the same app, while it lasts.
+    const ok = !!approval && !!last && approval.label === label && (approval.spoken
+      ? deps.now() <= approval.spoken.until && last.source === 'app' && last.app === approval.spoken.app
+      : approval.table_id === last.table_id && approval.n === item.n);
     if (ok) approval = null;
     return ok;
+  }
+
+  /* Step-by-step voice asks about a send out loud, once ("Send 'see you at 3' to Dana?"), and the person's
+     spoken yes is the only confirmation (the owner: "yes should be enough"): the question is main's, for the one
+     Send control of the table it names, with no pill; confirm_spoken turns the yes into the approval its press
+     uses up. Only with step mode on, only for a send control, and only for a minute. Typed and other paths keep
+     the pill (confirm). */
+  const VOICE_ASK_MS = 60_000;
+  function askSpoken(target: string): { ok: boolean } {
+    if (!deps.voiceStepMode?.()) return { ok: false };
+    const n = /^c(\d+)$/.exec(target)?.[1];
+    const item = last?.source === 'app' && n ? last.items.get(Number(n)) : undefined;
+    if (!item || !last || last.source !== 'app' || riskCategory(item.role, clip(item.name, MAX_LABEL_CHARS)) !== 'send') return { ok: false };
+    pendingAsk = { table_id: last.table_id, n: item.n, label: clip(item.name, MAX_LABEL_CHARS), until: deps.now() + VOICE_ASK_MS, spoken: { app: last.app, until: deps.now() + VOICE_ASK_MS * 2 } };
+    approval = null;
+    return { ok: true };
   }
 
   /** A spoken yes to the question main's confirm asked (the pill closed as the person answered out loud). */
@@ -1319,6 +1341,46 @@ export function createComputerNav(deps: NavDeps) {
     return { error: `I couldn't change ${found.app.name}'s window.` };
   }
 
+  /* A window moved to desktop N the way a person does it on a Mac (the owner: "can you make drag work"): the
+     helper holds it by its title bar, changes the desktop with the Mission Control keys, lets go, and checks
+     which desktop it ended on. Only a window on this desktop, never Cowork's own; a PC has no such step. */
+  async function carryWindow(name: string, words: string, to: number): Promise<Record<string, unknown>> {
+    if (!deps.supported()) return notHere;
+    if (onPc()) return { error: "I can't move a window to another desktop on a PC; Task View (Win+Tab) lets you drag it there." };
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    if (!name.trim()) {
+      const now = (await layoutOf(computer))?.layout.front;
+      if (!now?.app || now.own) return { error: `${deps.appName} is in front: say which app.` };
+      name = now.app;
+    }
+    const found = await resolve(name);
+    if ('error' in found) return found;
+    if (!('app' in found)) return { error: `${name} has no window open.` };
+    const seen = await layoutOf(computer);
+    const list = seen?.raw.desktops?.list ?? [];
+    const target = list.find((d) => d.number === to);
+    if (!target) return { error: list.length ? `There's no desktop ${to}.` : NO_DESKTOPS };
+    const here = seen?.raw.desktops?.current ?? null;
+    const windows = (seen?.raw.everywhere ?? []).filter((w) => namesSameApp(found.app.name, w.app, found.app.bundle) && !w.own && (here === null || w.desktop === here));
+    const front = seen?.layout.front;
+    const inFront = !words.trim() && front?.title && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle) ? front.title : '';
+    const win = pickWindow(windows, { words, current: here, ...(inFront ? { recent: inFront } : {}) });
+    if (!win) return { error: `${found.app.name} has no window on this desktop.` };
+    const went = await moveDesktop(computer, { op: 'carry', id: win.id, title: win.title, to, ...(typeof target.id === 'number' ? { space: target.id } : {}) });
+    traceMain('window_carry', { app: found.app.name, window_id: win.id, to, ok: went.ok === true, via: went.via ?? null, error: went.error ?? null, ms: went.ms ?? null });
+    if (went.ok === true) return { ok: true, app: found.app.name, window: win.title, desktop: to, via: went.via, on: went.on };
+    if (went.error === 'unsupported') return { error: 'This version of the helper cannot carry a window to another desktop yet.' };
+    const why: Record<string, string> = {
+      no_shortcut: 'the desktop keys are off in System Settings › Keyboard › Shortcuts › Mission Control',
+      no_title_bar: "I couldn't find a free spot on its title bar to hold it by",
+      desktop_did_not_change: "the desktop didn't change while I held it",
+      window_did_not_move: 'it stayed where it was when I let go',
+      not_on_this_desktop: "it isn't on this desktop",
+    };
+    return { error: `I couldn't move ${found.app.name}'s window to desktop ${to}${why[String(went.error)] ? `: ${why[String(went.error)]}` : ''}.` };
+  }
+
   /* ENG-5836 (contract v1.10): a menu item of the app (brought to the front first) pressed by its path. */
   async function menuPath(name: string, path: string[]): Promise<Record<string, unknown>> {
     if (!deps.supported()) return notHere;
@@ -1562,7 +1624,7 @@ export function createComputerNav(deps: NavDeps) {
       }
       if (!consented) return { results, ask: 'That needs your screen for a moment. Shall I take it now?' };
     }
-    const tools = { bringToFront, goToWindow, windowStep, menuPath, tabTo, tabs, selectOption, desktop, focusBack, clipboard, observe, screen, look, ...(deps.system ? { system: deps.system } : {}) } as unknown as MainKindNav;
+    const tools = { bringToFront, goToWindow, windowStep, carryWindow, menuPath, tabTo, tabs, selectOption, desktop, focusBack, clipboard, observe, screen, look, ...(deps.system ? { system: deps.system } : {}) } as unknown as MainKindNav;
     for (const action of actions.slice(0, 12)) {
       // The person said stop since this began: nothing more of it runs.
       if (stops !== began) return { results, stopped: true };
@@ -1821,7 +1883,7 @@ export function createComputerNav(deps: NavDeps) {
   // Windows key names (ctrl for cmd) for v2's keys on a PC.
   const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
-  return { store, canvas: deps.canvas ?? null, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { store, canvas: deps.canvas ?? null, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** What the call says after a fast step: what happened, in a few words. */
@@ -1873,6 +1935,7 @@ export function registerComputerNav(
     // `confirmed` and `ask` from the window are not read: main keeps both.
     if (op === 'act_body') return nav.actBody(given.body);
     if (op === 'confirm_spoken') return nav.confirmSpoken();
+    if (op === 'voice_ask') return nav.askSpoken(typeof given.target === 'string' ? given.target.slice(0, 20) : '');
     // Settings › Computer control › Ask before: kept by main.
     if (op === 'ask_before') return { ask: nav.askBefore() };
     if (op === 'set_ask_before') return { ask: nav.setAskBefore(askBeforeOf(given.ask)) };

@@ -264,10 +264,34 @@ describe('createComputerNav: act_body', () => {
     expect(nav.confirmSpoken()).toEqual({ ok: false });
   });
 
+  it('step-by-step voice: its spoken question about a send is the one confirmation, no pill (step mode only, a send control only)', async () => {
+    let t = 0;
+    let stepMode = true;
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }), now: () => t, voiceStepMode: () => stepMode });
+    const nav = createComputerNav(deps);
+    await nav.observe('zoom.us');
+    // Asked out loud about "Meet" (c2): the spoken yes lets that press through once, and no pill came up.
+    expect(nav.askSpoken('c2')).toEqual({ ok: true });
+    expect(nav.confirmSpoken()).toEqual({ ok: true });
+    // The step reads the window again before it presses: the yes still holds for that Send control.
+    await nav.observe('zoom.us');
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true, label: 'Meet' });
+    expect(ops.confirm).not.toHaveBeenCalled();
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toEqual({ ask: 'Meet', label: 'Meet' });
+    // Not a send control, a question that ran out, or step mode off: nothing to approve.
+    expect(nav.askSpoken('c3')).toEqual({ ok: false });
+    expect(nav.askSpoken('c2')).toEqual({ ok: true });
+    t += 61_000;
+    expect(nav.confirmSpoken()).toEqual({ ok: false });
+    stepMode = false;
+    expect(nav.askSpoken('c2')).toEqual({ ok: false });
+    expect(nav.confirmSpoken()).toEqual({ ok: false });
+  });
+
   // ENG-5836: with v2 on, the step goes to v2's runtime (each command checked first) and the stop kills it.
   it('with v2 on, runs the step through v2, hands it each read table, and stops it on the person\'s stop', async () => {
     const v2 = { act: vi.fn(async () => ({ results: [{ ok: true }] })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
-    const { deps, ops } = navDeps({ v2 });
+    const { deps, ops } = navDeps({ v2, askBefore: () => ({ delete: true, buy: false, send: false }) });
     const nav = createComputerNav(deps);
     await nav.observe('zoom.us');
     expect(v2.noteElements).toHaveBeenCalledWith(expect.objectContaining({ table_id: 't9' }));
@@ -279,7 +303,8 @@ describe('createComputerNav: act_body', () => {
     expect(createComputerNav(navDeps().deps).stopActions()).toEqual({ ok: true });
   });
 
-  it('by default presses "Meet" with no question, asks before "Move to Trash", and with deleting off presses it too', async () => {
+  it('by default asks before "Meet" (a call: sending asks) and "Move to Trash"; with sending off presses "Meet", with deleting off the other', async () => {
+    expect(createComputerNav(navDeps().deps).askBefore()).toEqual({ delete: true, buy: false, send: true });
     let ask = { delete: true, buy: false, send: false };
     const { deps, ops } = navDeps({ askBefore: () => ask });
     ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, items: [...TABLE, { ...TABLE[2], n: 4, name: 'Move to Trash', x: 500 }] } });
@@ -1125,6 +1150,16 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     const view = await nav.planGiven('Terminal') as { given: { windows: { id: number; minimized?: boolean; desktop: number | null }[] } };
     expect(view.given.windows.find((w) => w.id === hidden.id)).toMatchObject({ minimized: true });
     expect(view.given.windows.filter((w) => w.id !== hidden.id && w.desktop !== null).every((w) => !w.minimized)).toBe(true);
+  });
+
+  it('carries the app\'s window on this desktop to desktop N by the helper\'s carry, and says why when it can\'t', async () => {
+    const { nav, desktop } = setup(2);
+    desktop.mockImplementationOnce(async () => ({ ok: true, via: 'ctrl_arrow', from: 2, to: 3, on: [3], ms: 900 }) as never);
+    expect(await nav.carryWindow('Terminal', '', 3)).toMatchObject({ ok: true, app: 'Terminal', window: 'build — zsh', desktop: 3, via: 'ctrl_arrow' });
+    expect(desktop).toHaveBeenLastCalledWith(expect.objectContaining({ op: 'carry', id: 102, to: 3, space: 11 }));
+    desktop.mockImplementationOnce(async () => ({ ok: false, error: 'no_shortcut', from: 2 }) as never);
+    expect(await nav.carryWindow('Terminal', '', 3)).toEqual({ error: "I couldn't move Terminal's window to desktop 3: the desktop keys are off in System Settings › Keyboard › Shortcuts › Mission Control." });
+    expect(await nav.carryWindow('Terminal', '', 9)).toEqual({ error: "There's no desktop 9." });
   });
 
   // ENG-5836, contract v1.10.

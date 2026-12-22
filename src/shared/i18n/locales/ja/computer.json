@@ -76,7 +76,7 @@
     "disclosureScreen": "画面とアクセシビリティのテキストは、お使いのモデルプロバイダー ({provider}) に送られます。",
     "disclosureMasked": "リクエストの実行中のみ：パスワード欄を黒く塗りつぶした画面の画像と、前面のアプリのテキスト。",
     "disclosureVoice": "音声は通話中のみ、テキストに変換するために MindsHub に送られます。",
-    "disclosureSafety": "安全チェックに使うもの：{decider, select, own {組織の判定モデル} mindshub {MindsHub の Jev} other {モデルなし}}。既定では削除の前だけ確認します。ほかの操作は「実行前に確認」で選べます。",
+    "disclosureSafety": "安全チェックに使うもの：{decider, select, own {組織の判定モデル} mindshub {MindsHub の Jev} other {モデルなし}}。既定では、削除と、送信・投稿・通話の前に確認します。「実行前に確認」で変更できます。",
     "yourProvider": "お使いのプロバイダー",
     "askBeforeTitle": "実行前に確認",
     "askBeforeHelp": "{agent} は確認せずにクリックや入力を行います。ここでオンにした操作だけは、画面と音声で一度確認します。",

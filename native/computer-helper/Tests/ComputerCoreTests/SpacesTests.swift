@@ -83,3 +83,32 @@ private let managed: [[String: Any]] = [
     #expect(SpaceKeys.binding(81, in: ["81": ["enabled": true, "value": ["parameters": [65535, 2, 1_179_648]]]])! == (2, 1_179_648))
     #expect(SpaceKeys.binding(5, in: nil) == nil)
 }
+
+@Test func aWindowIsCarriedWithCtrlNWhenItIsOnElseCtrlArrowSteps() {
+    let map = SpaceMap.parse(managed, active: 3)
+    let fourth = map.desktop(id: 12)!
+    // macOS as it ships: "Switch to Desktop N" off, ctrl+arrow on: two steps right.
+    #expect(SpaceCarry.shortcuts(to: fourth, in: map, hotkeys: nil) == [SpaceKeys.right, SpaceKeys.right])
+    #expect(SpaceCarry.shortcuts(to: map.desktop(id: 1)!, in: map, hotkeys: nil) == [SpaceKeys.left])
+    // Desktop 3 (index) switched on: one press.
+    let on: [String: Any] = [String(SpaceKeys.desktop(3)!): ["enabled": true]]
+    #expect(SpaceCarry.shortcuts(to: fourth, in: map, hotkeys: on) == [SpaceKeys.desktop(3)!])
+    // No shortcut on, another display, a full-screen app's Space: no way there; here already: nothing to press.
+    let off: [String: Any] = ["79": ["enabled": false], "81": ["enabled": false]]
+    #expect(SpaceCarry.shortcuts(to: fourth, in: map, hotkeys: off) == nil)
+    #expect(SpaceCarry.shortcuts(to: map.desktop(id: 20)!, in: map, hotkeys: nil) == nil)
+    #expect(SpaceCarry.shortcuts(to: map.desktop(id: 9)!, in: map, hotkeys: nil) == nil)
+    #expect(SpaceCarry.shortcuts(to: map.desktop(id: 3)!, in: map, hotkeys: nil) == [])
+}
+
+@Test func aWindowIsHeldByItsTitleBarClearOfTheButtons() {
+    let points = SpaceCarry.grabPoints(CGRect(x: 100, y: 50, width: 800, height: 600))
+    #expect(points.count == 5)
+    #expect(points.allSatisfy { $0.y == 62 && $0.x >= 190 && $0.x <= 860 })
+    #expect(points.first?.x == 525)
+    #expect(SpaceCarry.grabPoints(CGRect(x: 0, y: 0, width: 100, height: 30)).isEmpty)
+    #expect(SpaceCarry.holds(role: "AXWindow"))
+    #expect(!SpaceCarry.holds(role: "AXRadioButton"))
+    #expect(!SpaceCarry.holds(role: "AXButton"))
+    #expect(!SpaceCarry.holds(role: "AXTextField"))
+}

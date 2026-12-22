@@ -13,6 +13,8 @@ export interface MainKindNav {
   bringToFront: (name: string, opts?: { words?: string }) => Promise<Answer>;
   goToWindow: (name: string, words: string, opts?: { raise?: boolean }) => Promise<Answer>;
   windowStep: (name: string, words: string, step: { op: string; x?: number; y?: number; width?: number; height?: number; side?: string }) => Promise<Answer>;
+  /** A window carried to desktop N by its title bar (Mac). */
+  carryWindow: (name: string, words: string, to: number) => Promise<Answer>;
   menuPath: (name: string, path: string[]) => Promise<Answer>;
   tabTo: (app: string, title: string) => Promise<Answer>;
   tabs: (app: string, op: string, window?: number, tab?: number) => Promise<Answer>;
@@ -80,7 +82,7 @@ function readOf(a: Answer, pick: { n?: number; label?: string } | null, list = f
 
 /** The kinds main runs (mainKind below), for the executor's capabilities. Kept in step by a test. */
 export const MAIN_KINDS = [
-  'window.move', 'window.resize', 'window.tile', 'window.maximize', 'window.minimize', 'window.restore', 'window.close', 'app.front', 'window.focus',
+  'window.move', 'window.resize', 'window.tile', 'window.maximize', 'window.minimize', 'window.restore', 'window.close', 'window.to_desktop', 'app.front', 'window.focus',
   'menu.click', 'tab.switch', 'tab.list', 'element.select', 'desktop.switch', 'desktop.list', 'desktop.scan', 'desktop.back', 'clip.read', 'clip.copy',
   'clip.paste', 'read.window', 'read.element', 'read.elements', 'see.screenshot', 'system.volume', 'system.screenshot',
 ] as const;
@@ -109,6 +111,7 @@ export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?
   switch (action.kind) {
     case 'app.front': return nav.bringToFront(app, { words }).then(ok);
     case 'window.focus': return nav.goToWindow(app, words || app, { raise: true }).then(ok);
+    case 'window.to_desktop': return num(a.n) !== undefined ? nav.carryWindow(app, words, num(a.n) as number).then(ok) : null;
     case 'menu.click': return nav.menuPath(app, Array.isArray(a.path) ? a.path.map(String) : []).then(ok);
     case 'tab.switch': return nav.tabTo(app, str(a.title)).then(ok);
     case 'tab.list': return nav.tabs(app, 'list').then(ok);

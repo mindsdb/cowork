@@ -35,10 +35,11 @@ describe('the "Ask before" categories', () => {
     expect(riskCategory('button', label)).toBeNull();
   });
 
-  it('by default only deleting asks: sending, posting, calling, buying and paying go ahead', () => {
-    expect(ASK_BEFORE_DEFAULTS).toEqual({ delete: true, buy: false, send: false });
+  it('by default deleting and sending (posting, replying, calling) ask; buying and paying go ahead', () => {
+    expect(ASK_BEFORE_DEFAULTS).toEqual({ delete: true, buy: false, send: true });
     expect(asksBefore('button', 'Delete Note')).toBe('delete');
-    for (const label of ['Send', 'Post', 'Call', 'Buy now', 'Pay']) expect(asksBefore('button', label)).toBeNull();
+    for (const label of ['Send', 'Post', 'Reply', 'Call']) expect(asksBefore('button', label)).toBe('send');
+    for (const label of ['Buy now', 'Pay']) expect(asksBefore('button', label)).toBeNull();
   });
 
   it('each switch makes its own category ask, and only it', () => {

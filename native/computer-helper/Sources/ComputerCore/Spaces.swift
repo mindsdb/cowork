@@ -157,3 +157,42 @@ public enum SpaceKeys {
         return id == left || id == right
     }
 }
+
+/// Carrying a window to another desktop the way a person does on a Mac: the
+/// window held by its title bar while the desktop changes under it (ctrl+N
+/// when "Switch to Desktop N" is on, else ctrl+arrow a desktop at a time),
+/// then let go. macOS has no public call that moves a window between Spaces.
+public enum SpaceCarry {
+    /// The Mission Control shortcuts to press while the window is held, from the
+    /// current desktop to `target` (same display only): ctrl+N when it is on,
+    /// else ctrl+arrow steps when those are on; nil when no shortcut gets there.
+    public static func shortcuts(to target: Desktop, in map: SpaceMap, hotkeys: [String: Any]?) -> [Int]? {
+        guard let here = map.current, here.display == target.display, !target.fullScreen else { return nil }
+        if here.id == target.id { return [] }
+        if let id = SpaceKeys.desktop(target.index), SpaceKeys.enabled(id, in: hotkeys) { return [id] }
+        guard let steps = map.steps(from: here.id, to: target.id) else { return nil }
+        let id = steps > 0 ? SpaceKeys.right : SpaceKeys.left
+        return SpaceKeys.enabled(id, in: hotkeys) ? Array(repeating: id, count: abs(steps)) : nil
+    }
+
+    /// Where to hold a window: points along its title bar (top-left origin, the
+    /// band below the top edge), clear of the traffic lights at the left, the
+    /// middle first, then outwards. Each is tried until one hits the window's own
+    /// bar rather than a tab, a button or a field.
+    public static func grabPoints(_ frame: CGRect) -> [CGPoint] {
+        guard frame.width >= 160, frame.height >= 40 else { return [] }
+        let y = frame.minY + 12
+        let left = frame.minX + 90, right = frame.maxX - 40
+        let mid = (left + right) / 2
+        var xs = [mid]
+        for f in [0.25, 0.75, 0.1, 0.9] { xs.append(left + (right - left) * f) }
+        return xs.map { CGPoint(x: $0.rounded(), y: y) }
+    }
+
+    /// Whether the element at a grab point is the window's own bar: the window,
+    /// its title text, or a plain group. Not a tab (dragging one takes the tab
+    /// out), a button, a field or anything else that acts.
+    public static func holds(role: String) -> Bool {
+        ["AXWindow", "AXStaticText", "AXGroup", "AXToolbar", "AXUnknown"].contains(role)
+    }
+}

@@ -138,9 +138,10 @@ export function createStepMemory() {
 
 const M = (os) => (os === 'win' ? 'ctrl' : 'cmd');
 const key = (combo, n = 1) => Array.from({ length: Math.max(1, Math.min(20, n)) }, () => ({ kind: 'key.press', args: { combo } }));
-// No app may move another's window to a desktop on either OS: said, never pretended.
+// What can't move a window between desktops: a PC (no app may), and "every desktop" on a Mac (the Dock's own menu).
+// A Mac moves one to desktop N as a person does: held by its title bar while the desktop changes (window.to_desktop).
 const cantMoveToDesktop = (p, c) => (c.os === 'win' ? "I can't move a window to another desktop; Task View (Win+Tab) lets you drag it there."
-  : `I can't move a window to ${p.all ? 'every desktop' : 'another desktop'}; ${p.all ? 'its Dock menu has Options, All Desktops' : 'Mission Control lets you drag it there'}.`);
+  : p.all ? "I can't put a window on every desktop; its Dock menu has Options, All Desktops." : !p.n ? 'Which desktop should it go to?' : null);
 const press = (label, role) => ({ kind: 'element.press', target: { label, ...(role ? { role } : {}) } });
 // The word just before the caret (the end of the focused field's value), and it with a capital.
 const lastWord = (screen) => (String((screen?.elements || []).find((e) => e.focused)?.value ?? '').match(/(\S+)\s*$/) || [])[1] || '';
@@ -212,7 +213,7 @@ export const STEP_MACROS = {
       if (p.all && front?.all_desktops) return "It's already on every desktop.";
       return cantMoveToDesktop(p, c);
     },
-    steps: () => [],
+    steps: (p, c) => [{ kind: 'window.to_desktop', target: { app: c.app, ...(c.screen?.front_window || c.screen?.window ? { window_title: c.screen.front_window || c.screen.window } : {}) }, args: { n: p.n } }],
     check: (p) => ({ leftDesktop: p.n || 'all' }),
   },
   close: {
@@ -627,6 +628,14 @@ function frameOf(windows, app, title) {
 const ok = (r) => r && Array.isArray(r.results) && r.results.length > 0 && r.results.every((x) => x.status === 'done');
 const firstError = (r) => (r?.results || []).find((x) => x.status !== 'done')?.error || r?.error || '';
 const quote = (s) => String(s || '').slice(0, 60);
+// A message read back short: its first words, at most 60 characters.
+const shortText = (s) => {
+  const t = String(s || '').replace(/\s+/g, ' ').trim();
+  if (t.length <= 60) return t;
+  const cut = t.slice(0, 60);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 40)).trim()}…`;
+};
+const SEND_LABEL = /^send(?: now)?$/i;
 
 // What a confirmed step is: the kind main's guard lets through once the person said yes.
 const CONFIRM_KINDS = { submit: 'send', close: 'unsaved', files: 'destroy', clipboard: null };
@@ -641,7 +650,7 @@ const CONFIRMED_MACRO = {
 /**
  * Runs one picked step. deps: {see() -> screen {app, window, elements:[{n, role, name, value?, focused?, checked?}],
  * windows?, front_target?, table_id?}, act(actions) -> {results:[{id, status, error?, read?}]} (main's run_actions:
- * always the visible lane), widget(op, args) -> {handled, ok, line} (main's widget_op), stop?(), permit?(kind) (the
+ * always the visible lane), widget(op, args) -> {handled, ok, line} (main's widget_op), stop?(), voiceAsk?(target) (main's own question about the Send control 'c<n>', asked out loud), permit?(kind) (the
  * person said yes to this destructive step), os, memory}.
  * Returns {ok, line, asks?, record: {macro, params}} — line is only what the check saw; record is what ran.
  */
@@ -665,6 +674,11 @@ export async function runStep(pick, deps) {
   if (pick.macro === 'go_on') {
     if (!m.stopped) return out({ ok: false, line: "There's nothing to go on with.", macro: 'none', params: {} });
     return runStep({ macro: m.stopped.macro, params: m.stopped.params }, deps);
+  }
+  // No to a send: nothing posts, and the draft stays where it is (the person can change it or send it themselves).
+  if (pick.macro === 'no' && m.question?.kind === 'yes_no' && ['submit', 'click'].includes(m.offer?.macro) && m.offer?.params?.confirmed) {
+    memory.set({ question: null, offer: null });
+    return out({ ok: true, line: "Okay, I didn't send it. The message is still in the box.", macro: 'no', params: {} });
   }
   if (pick.macro === 'no') { memory.set({ question: { kind: 'name' }, offer: null }); return out({ ok: true, asks: true, line: 'Neither, then. What is the name? You can spell it for me.', macro: 'ask', params: { offer_spelling: true } }); }
   if (pick.macro === 'ask') {
@@ -969,25 +983,52 @@ export async function runStep(pick, deps) {
   const box = CHAT_APPS.some((a) => same(a, app)) ? (screen.elements || []).find((e) => /textarea/.test(lower(e.role)) || /composer|message/.test(lower(e.name))) : null;
   const otherFocus = (screen.elements || []).some((e) => e.focused && e !== box && /field|search|combo|switcher/.test(lower(e.role) + lower(e.name)));
   // Text reaches the message box unless a step first opens another field (a switcher, search or find).
-  const wouldPost = (st) => {
-    if (!box) return false;
+  // The step that would post: its index, and whether it is the Send control or Return (in a typed text's newline
+  // too), or -1.
+  const postAt = (st) => {
+    if (!box) return -1;
     let filled = Boolean(String(box.value || '').trim());
     let elsewhere = otherFocus;
-    for (const a of st) {
+    for (const [i, a] of st.entries()) {
       if ((a.kind === 'key.press' && /^(?:cmd|ctrl)\+(?:shift\+)?[kgftj]$/i.test(a.args?.combo || '')) || ((a.kind === 'element.press' || a.kind === 'element.focus') && /search|find|switcher|filter/i.test(String(a.target?.label || '')))) elsewhere = true;
       if (a.kind === 'key.type' && !elsewhere && String(a.args?.text || '').trim()) filled = true;
       const enter = (a.kind === 'key.press' && /^(?:return|enter|cmd\+return|ctrl\+return)$/i.test(a.args?.combo || '')) || (a.kind === 'key.type' && /\n/.test(a.args?.text || ''));
-      if (filled && ((enter && !elsewhere) || (a.kind === 'element.press' && /^send( now)?$/i.test(String(a.target?.label || '').trim())))) return true;
+      if (filled && ((enter && !elsewhere) || (a.kind === 'element.press' && SEND_LABEL.test(String(a.target?.label || '').trim())))) return i;
     }
-    return false;
+    return -1;
   };
-  const kind = def.confirm?.(params, ctx) || (macro !== 'confirm' && wouldPost(def.steps(params, ctx)) ? 'send' : null);
+  const planned = def.steps(params, ctx);
+  const posts = macro !== 'confirm' ? postAt(planned) : -1;
+  const kind = def.confirm?.(params, ctx) || (posts >= 0 ? 'send' : null);
   if (kind && !confirmed) {
-    memory.set({ offer: { macro, params: { ...params, confirmed: true }, place: { app } }, question: { kind: 'yes_no' } });
-    const text = (screen.elements || []).find((e) => /textarea|composer/.test(lower(e.role) + lower(e.name)))?.value;
-    const to = String((screen.elements || []).find((e) => e.role === 'heading')?.name || '').replace(/^#\s*/, '#');
+    let shown = screen;
+    let then = { macro, params: { ...params, confirmed: true }, place: { app } };
+    // Anything that goes to another person: the draft first goes where it will be sent, in view (the message box,
+    // under the conversation's name), and the question is asked about what the screen then shows. Only the post
+    // waits for the yes; a no, or no answer, leaves the draft there (the owner: "just show what you are about to
+    // send and ask for confirmation").
+    if (kind === 'send' && posts >= 0 && !isOwnApp(screen.app)) {
+      const at = planned[posts];
+      const typedPost = at.kind === 'key.type' && /\n/.test(at.args?.text || '');
+      const draft = [...planned.slice(0, posts), ...(typedPost && String(at.args.text).replace(/\n+$/, '').trim() ? [{ ...at, args: { ...at.args, text: String(at.args.text).replace(/\n+$/, '') } }] : [])];
+      if (draft.some((a) => /^(?:key\.type|element\.(?:type|set))$/.test(a.kind))) {
+        const wrote = await deps.act(draft.map((a, i) => ({ id: `d${i + 1}`, ...a }))).catch(() => null);
+        if (!ok(wrote)) return finish({ ok: false, line: "I couldn't put the message in the box, so nothing was sent." });
+        shown = (await deps.see()) || screen;
+        memory.set({ typed: { field: 'composer' } });
+      }
+      then = at.kind === 'element.press' ? { macro: 'click', params: { label: at.target?.label || 'Send', confirmed: true }, place: { app } } : { macro: 'submit', params: { confirmed: true }, place: { app } };
+    }
+    memory.set({ offer: then, question: { kind: 'yes_no' } });
+    const text = (shown.elements || []).find((e) => /textarea|composer/.test(lower(e.role) + lower(e.name)))?.value;
+    const to = String((shown.elements || []).find((e) => e.role === 'heading')?.name || '').replace(/^#\s*/, '#');
     const edited = (screen.windows || []).find((w) => w.edited && same(w.app, params.app || app) && (params.what === 'app' || same(w.title, screen.window)));
-    const line = kind === 'send' ? `Send "${quote(text)}"${to ? ` to ${to}` : ''}?` : `${edited?.title || params.app || app} has unsaved changes. ${params.what === 'app' ? `Quit ${params.app || app}` : 'Close it'} without saving?`;
+    if (kind === 'send') {
+      // Main's question too, for the Send control on screen: the spoken yes is the only confirmation it needs.
+      const sendButton = (shown.elements || []).find((e) => typeof e.n === 'number' && /button/i.test(e.role || '') && SEND_LABEL.test(String(e.name || '').trim()));
+      if (sendButton) await Promise.resolve(deps.voiceAsk?.(`c${sendButton.n}`)).catch(() => null);
+    }
+    const line = kind === 'send' ? `Send "${shortText(text)}"${to ? ` to ${to}` : ''}?` : `${edited?.title || params.app || app} has unsaved changes. ${params.what === 'app' ? `Quit ${params.app || app}` : 'Close it'} without saving?`;
     const cp = kind === 'send' ? { action: 'send', text: text || '', to, app } : { action: params.what === 'app' ? 'quit' : 'close_window', reason: 'unsaved', app: params.app || app, ...(edited ? { window: edited.title } : {}) };
     return out({ ok: true, asks: true, line, macro: 'confirm', params: cp });
   }
@@ -1046,6 +1087,16 @@ export async function runStep(pick, deps) {
     }
   }
   let ran = steps.length ? await deps.act(steps).catch((e) => ({ results: [], error: String(e?.message || e) })) : { results: [{ id: 'm0', status: 'done' }] };
+  // Main stopped before a control that sends, posts or calls (Ask before is on for sending): asked here, out loud,
+  // once; main holds the question for that control, and the spoken yes is the only confirmation it needs.
+  if (ran?.ask && !confirmed) {
+    const asked = byName(String(ran.ask));
+    const held = asked ? await Promise.resolve(deps.voiceAsk?.(`c${asked.n}`)).catch(() => null) : null;
+    if (held?.ok) {
+      memory.set({ offer: { macro, params: { ...params, confirmed: true }, place: { app } }, question: { kind: 'yes_no' } });
+      return out({ ok: true, asks: true, line: `${quote(ran.ask)}${app ? ` in ${app}` : ''}? Say yes to go ahead.`, macro: 'confirm', params: { action: 'press', target: String(ran.ask), app } });
+    }
+  }
   if (def.loop) {
     for (let i = 0; i < 10 && ok(ran); i += 1) {
       const now = await deps.see();
@@ -1485,6 +1536,16 @@ export function check(macro, params, ran, before, after, ctx) {
           ? { ok: true, line: `Chose ${quote(String(ctl.value))}.`, checked: 'value' }
           : { ok: false, line: `${ctl.name} still shows ${quote(String(ctl.value))}.`, checked: 'value' };
       }
+    }
+    // falls through: the rest is said as what changed
+    case 'window_to_desktop':
+    // Where the window is after, as the desktops list it: moved only when it is on that desktop now.
+    if (macro === 'window_to_desktop') {
+      const title = before.front_window || before.window;
+      const w = (after.windows || []).find((x) => same(x.app, app) && same(x.title, title));
+      if (!ok(ran)) return { ok: false, line: firstError(ran) || `I couldn't move it to desktop ${params.n}.`, checked: 'desktop' };
+      if (w && typeof w.desktop === 'number') return w.desktop === params.n ? { ok: true, line: `Moved ${quote(title || app)} to desktop ${params.n}.`, checked: 'desktop' } : { ok: false, line: `${quote(title || app)} is still on desktop ${w.desktop}.`, checked: 'desktop' };
+      return { ok: true, line: `Moved it to desktop ${params.n}.`, checked: 'action' };
     }
     // falls through: the rest is said as what changed
     case 'window_place':

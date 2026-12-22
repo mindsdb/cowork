@@ -3,8 +3,10 @@
 // is one category with its label words, in this one table, which the
 // Settings › Agent › Computer control "Ask before" switches and the guard
 // (main's computer-nav.ts, the renderer's computerNav.js) both read. By
-// default only deleting asks; everything else is clicked and typed with no
-// question. A dry run (COWORK_COMPUTER_DRY_RUN=1) stops before a click of
+// default deleting and sending (posting, replying, calling) ask: what goes
+// to another person is shown first and asked about once (the owner: "just
+// show what you are about to send and ask for confirmation, should be the
+// default behavior"). Buying and paying ask when switched on. A dry run (COWORK_COMPUTER_DRY_RUN=1) stops before a click of
 // any category, whatever the switches say.
 
 // Roles whose click acts: a button, a link, a menu item, as AX names them,
@@ -41,11 +43,11 @@ export const ASK_CATEGORIES: { id: AskCategory; first: string; anywhere?: RegExp
     first: 'call(?!\\s+(?:history|log)\\b)|dial|facetime|meet|join|send|submit|reply|forward|post|publish|tweet|share|'
       + 'start\\s+(?:a\\s+|the\\s+)?(?:call|meeting|video)|new\\s+meeting',
     anywhere: /\b(?:audio|video|voice|phone)\s+call\b|\bjoin\s+(?:a\s+|the\s+)?(?:meeting|call)\b/i,
-    ask: false,
+    ask: true,
   },
 ];
 
-/** What asks before it when the person changed nothing: deleting only. */
+/** What asks before it when the person changed nothing: deleting and sending. */
 export const ASK_BEFORE_DEFAULTS: AskBefore = Object.fromEntries(ASK_CATEGORIES.map((c) => [c.id, c.ask])) as AskBefore;
 
 const FIRST = ASK_CATEGORIES.map((c) => ({ id: c.id, re: new RegExp(`^(?:(?:yes|ok),?\\s+)?(?:${c.first})\\b`, 'i'), anywhere: c.anywhere }));
