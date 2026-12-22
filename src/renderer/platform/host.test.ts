@@ -2126,7 +2126,7 @@ describe("the voice call's computer actions (ENG-5766)", () => {
 });
 
 describe('previewListenerAvailable()', () => {
-  const answer = (body: unknown, ok = true) => vi.fn(async (_url: string) => ({ ok, status: ok ? 200 : 500, json: async () => body }));
+  const answer = (body: unknown, ok = true) => vi.fn<(url: string) => Promise<unknown>>(async () => ({ ok, status: ok ? 200 : 500, json: async () => body }));
 
   async function listenerHost(fetchMock: ReturnType<typeof answer>) {
     (window as unknown as Record<string, unknown>).antontron = { supportsPreviewListener: true };

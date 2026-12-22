@@ -30,7 +30,7 @@ export function draftLinkUrl(link) {
 // parts. The port is not compared with /health's: a restarted server may
 // listen elsewhere, and its fresh links must still load.
 export function previewListenerUrl(raw) {
-  let parsed = null;
+  let parsed;
   try { parsed = typeof raw === 'string' ? new URL(raw) : null; } catch { parsed = null; }
   if (!parsed || parsed.protocol !== 'http:' || !parsed.port
       || !isPreviewListenerHost(parsed.hostname) || !parsed.pathname.startsWith('/_t/')) {
@@ -44,6 +44,7 @@ const DRAFT_PAGE = /\/artifacts\/drafts\/([^/]+)\/([^/]+)\/(.+)$/;
 const CAPABILITY_PREFIX = /^\/_t\/[^/]+\//;
 // Characters and escapes a URL parser or the server could read as a path
 // step: the server's draft URLs never contain them.
+// eslint-disable-next-line no-control-regex
 const PATH_STEP_TRICKS = /[\u0000-\u0020\u007f\\]|%(2e|2f|5c)/i;
 
 function staysUnderCapability(page) {
