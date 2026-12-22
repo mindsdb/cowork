@@ -528,6 +528,10 @@ export const ENGINE_WITHDRAWALS = [
 ] as const;
 export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
 
+/* A Library question withdrawn because its answer was saved on the finding.
+   The history route carries the reason the sidecar writes in findings_asks.py. */
+export const ANSWERED_ON_PAGE_REASON = 'answered on the page';
+
 /* Mirrored as FINAL_HANDOFF_WITHDRAWAL in cowork-server's cowork/factory/contract.py.
    The reason the sidecar closes a flow's last agent's hand-off with, in the
    same write that records it, so the closing note asks nothing and stays in

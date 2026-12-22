@@ -2063,6 +2063,7 @@
   "history": {
     "tab": "历史",
     "title": "你对 {agent} 的回答",
+    "workItemTitle": "你在此工作项中的回答",
     "order": "· 最新的在前",
     "empty": "还没有回答。你回答的每个请求都会移到这里。",
     "loading": "正在加载你的回答…",
