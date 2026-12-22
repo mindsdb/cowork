@@ -237,7 +237,8 @@ export const ANALYZE_MAX_MS = 20_000;
 // Said to the call's model once, at its start: what it may say about the screen.
 export const SCREEN_CLAIM_RULE = 'Never say you did, are doing, or are showing anything on the screen (opened, clicked, showing, '
   + 'switched, found) unless a result from Anton in this call says so. Hand every request about the screen over, even when it '
-  + 'comes in pieces or while you are saying something else; join the pieces into one request.';
+  + 'comes in pieces or while you are saying something else; join the pieces into one request. When you say a result from '
+  + 'Anton, say only what it says: add nothing about the screen to it.';
 
 // What the call's model is told when the person ended the call by voice.
 const GOODBYE_LINE = 'The user is ending the call. Say only one brief, warm goodbye, and nothing else.';
