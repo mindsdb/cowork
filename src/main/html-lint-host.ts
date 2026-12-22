@@ -18,6 +18,9 @@ const RUNNER_ENV = 'ANTON_HTML_LINT_RUNNER';
 const HTTP_ONLY_ENV = 'ANTON_HTML_LINT_HTTP_ONLY';
 const SCOPE_ENV = 'ANTON_HTML_LINT_SCOPE';
 const STATIC_ENV = 'ANTON_HTML_LINT_STATIC';
+const HOSTS_ENV = 'ANTON_HTML_LINT_HOSTS';
+/* A lower-case DNS name of two or more labels, as anton's preview policy parser accepts. */
+const HOST_NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
 const PROFILE_PREFIX = 'cowork-html-lint-';
 const STALE_PROFILE_MS = 60 * 60 * 1000;
 
@@ -95,6 +98,13 @@ export function runHtmlLint({ packaged }: HtmlLintHostOptions): void {
     return;
   }
   const staticPage = process.env[STATIC_ENV] === '1';
+  /* Unset: an older anton, which names no hosts and keeps jsDelivr alone. Empty: no host. */
+  const hostList = process.env[HOSTS_ENV];
+  const allowedHosts = hostList === undefined ? undefined : hostList.split(',').filter(Boolean);
+  if (allowedHosts?.some((host) => !HOST_NAME.test(host))) {
+    refuse(`${HOSTS_ENV} must be comma-separated lower-case host names`);
+    return;
+  }
   const runner = pickRunner(packaged);
   if (!runner) {
     refuse(`${RUNNER_ENV} must be an absolute path to an existing script`);
@@ -113,7 +123,7 @@ export function runHtmlLint({ packaged }: HtmlLintHostOptions): void {
   startCrashReporter();
 
   if (runner.kind === 'bundled') {
-    startHtmlLintRunner(target, { httpOnly, scope, staticPage }).catch((error: unknown) => {
+    startHtmlLintRunner(target, { httpOnly, scope, staticPage, allowedHosts }).catch((error: unknown) => {
       process.stderr.write(`html-lint: runner failed: ${String(error)}\n`);
       app.exit(1);
     });

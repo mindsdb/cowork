@@ -145,6 +145,21 @@ describe('runHtmlLint: which runner runs', () => {
     );
   });
 
+  it.each([
+    { name: 'the hosts html_lint.py names', hosts: 'cdn.example.test,data.example.test', expected: ['cdn.example.test', 'data.example.test'] },
+    { name: 'no host for an empty list', hosts: '', expected: [] },
+  ])('passes on $name', ({ hosts, expected }) => {
+    const page = writePage();
+    vi.stubEnv('ANTON_HTML_LINT_TARGET', page);
+    vi.stubEnv('ANTON_HTML_LINT_HOSTS', hosts);
+
+    runHtmlLint({ packaged: true });
+
+    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith(
+      page, { httpOnly: false, scope: undefined, staticPage: false, allowedHosts: expected },
+    );
+  });
+
   it('requires the script ANTON_HTML_LINT_RUNNER names in an unpackaged run', () => {
     vi.stubEnv('ANTON_HTML_LINT_TARGET', writePage());
     vi.stubEnv('ANTON_HTML_LINT_RUNNER', writeEnvRunner());
@@ -176,6 +191,8 @@ describe('runHtmlLint: refused targets', () => {
     { name: 'a scheme other than http(s)', target: () => 'javascript:alert(1)' },
     { name: 'a file when only HTTP is allowed', target: writePage, env: { ANTON_HTML_LINT_HTTP_ONLY: '1' }, says: 'ANTON_HTML_LINT_HTTP_ONLY' },
     { name: 'a scope that is not an http(s) URL', target: () => 'http://127.0.0.1:8123/page.html', env: { ANTON_HTML_LINT_SCOPE: 'file:///tmp/' }, says: 'ANTON_HTML_LINT_SCOPE' },
+    { name: 'a host list with a URL in it', target: writePage, env: { ANTON_HTML_LINT_HOSTS: 'cdn.jsdelivr.net,https://evil.test' }, says: 'ANTON_HTML_LINT_HOSTS' },
+    { name: 'a host list with an upper-case host', target: writePage, env: { ANTON_HTML_LINT_HOSTS: 'CDN.example.test' }, says: 'ANTON_HTML_LINT_HOSTS' },
   ])('refuses $name before a profile or a runner, packaged or not', ({ target, env = {}, says = 'ANTON_HTML_LINT_TARGET' }) => {
     vi.stubEnv('ANTON_HTML_LINT_TARGET', target());
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
