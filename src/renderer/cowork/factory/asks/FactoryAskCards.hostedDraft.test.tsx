@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import { PLAN_NOTE_MAX_CHARS } from '../../../../shared/factory-contract';
 import { ask } from '../inbox/inboxFixtures';
 import { FactoryAskCards } from './FactoryAskCards';
 
@@ -53,4 +54,37 @@ it('keeps one Plan sign-off mounted through Chat, Terminal, and a return to Chat
   await userEvent.click(chat.getByRole('button', { name: 'Start build' }));
   const expected = ['plan', { decision: 'sign_off', opened_seq: 7 }];
   expect(answer.mock.calls).toEqual([expected, expected]);
+});
+
+it.each([
+  ['empty', ''],
+  ['over-limit', 'x'.repeat(PLAN_NOTE_MAX_CHARS + 1)],
+])('lets Terminal edit an %s Plan revision from Chat and keeps the correction on return', async (_state, draftNote) => {
+  const answer = vi.fn().mockResolvedValue(undefined);
+  render(<HostedTabs answer={answer} />);
+  const chat = within(screen.getByRole('region', { name: 'Transcript' }));
+  const strip = within(screen.getByRole('region', { name: 'Ask strip' }));
+  await userEvent.click(await chat.findByRole('button', { name: 'Revise plan' }));
+  const field = chat.getByRole('textbox', { name: 'Note for Plan' });
+  fireEvent.change(field, { target: { value: draftNote } });
+  expect(chat.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Terminal' }));
+  const trigger = await strip.findByRole('button', { name: 'Revise plan' });
+  expect(trigger).toBeEnabled();
+  await userEvent.click(trigger);
+  const editor = within(await screen.findByRole('dialog', { name: 'Note for Plan' }));
+  const input = editor.getByRole('textbox', { name: 'Note for Plan' });
+  expect(input).toHaveValue(draftNote);
+  expect(editor.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+
+  const correction = 'Cover offline retries.';
+  fireEvent.change(input, { target: { value: correction } });
+  expect(editor.getByRole('button', { name: 'Revise plan' })).toBeEnabled();
+  await userEvent.keyboard('{Escape}');
+  await userEvent.click(screen.getByRole('button', { name: 'Chat' }));
+  expect(await chat.findByRole('textbox', { name: 'Note for Plan' })).toHaveValue(correction);
+  expect(answer).not.toHaveBeenCalled();
+  await userEvent.click(chat.getByRole('button', { name: 'Revise plan' }));
+  expect(answer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'send_back', opened_seq: 7, note: correction });
 });
