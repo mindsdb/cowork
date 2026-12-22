@@ -9,11 +9,21 @@
  * name when the row can't hold both, and on every row under 660px of list,
  * so the name shows whole. A row opens the agent's page, on its Terminal for
  * a Claude Code agent; with ⌘ or Ctrl it opens in the other pane.
+ *
+ * The agents that build a split's parts nest under the agent that split the
+ * work, on a connector line: "Build a", then its part's sub-issue, its
+ * behavior and its effort, with no harness or Ultracode chip of its own. A
+ * stopped part says why it stopped, in red, with Run again, which starts its
+ * agent again on its part. The reason takes a line of its own when a
+ * sub-issue leads the part's line.
  */
-import type { KeyboardEvent, MouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { useId } from 'react';
 import { SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
+import Button from '../../components/ui/Button';
+import { startAgainFailedLine } from '../agent/resumeFailedLine';
+import { useRelaunch } from '../agent/useRelaunch';
 import type { StatusTone } from '../../components/collection/StatusDot';
 import { effortLabel } from '../../code/reasoning';
 import { isPermissionMode, PERMISSION_LABELS } from '../../code/permissions';
@@ -23,9 +33,9 @@ import { catalogModelName, modelName } from '../agent/agentPage';
 import { harnessName } from '../harness/harnessName';
 import { AccessChip, AttentionChip, DenseRow, EffortChip, GroupBar, PartTime, PropertyChip, UltracodeChip, useGroupFolds, type PartTimeKind } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { ANTON_NAME, dateTitle, dayLabel, duration, type Translate } from './inboxLabels';
-import type { AgentGroup, InboxAgent } from './inboxModel';
-import { otherPane, type AgentGroupView, type AgentRowState, type AgentRowView } from './workItemView';
+import { ANTON_NAME, clockTime, dateTitle, dayLabel, duration, type Translate } from './inboxLabels';
+import { stoppedStartAgain, type AgentGroup, type InboxAgent } from './inboxModel';
+import { otherPane, type AgentGroupView, type AgentRowState, type AgentRowView, type PartRowView } from './workItemView';
 import { useNow } from './useNow';
 
 /* Done is green and Failed red; every other state takes its group's tone,
@@ -64,7 +74,7 @@ function opens(open: (other: boolean) => void) {
   };
 }
 
-function rowTime(t: Translate, row: AgentRowView, now: number, locale: string): string {
+function rowTime(t: Translate, row: Pick<AgentRowView, 'agent' | 'time'>, now: number, locale: string): string {
   const since = row.agent.state_since;
   return row.time === 'waiting' || row.time === 'running' || row.time === 'idle' ? duration(t, since, now) : dayLabel(since, now, locale);
 }
@@ -96,7 +106,7 @@ function groupName(t: Translate, group: AgentGroup): string {
 }
 
 /* An agent's time names its end Ended, as its state does; Done names a
-   work item's or a part's. */
+   work item's or a part's, so a part's row keeps it. */
 function agentTimeKind(time: AgentRowView['time']): PartTimeKind {
   return time === 'done' ? 'ended' : time;
 }
@@ -104,7 +114,7 @@ function agentTimeKind(time: AgentRowView['time']): PartTimeKind {
 /* A row's name for a screen reader: the agent, the words its chips show,
    its state and its time, in the row's order, such as "Build · Claude Code ·
    Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting on you · Waiting 2 min". */
-function rowLabel(t: Translate, factoryT: Translate, row: AgentRowView, words: { title: string; state: string; picks: string | null; time: string }): string {
+function rowLabel(t: Translate, factoryT: Translate, row: Omit<AgentRowView, 'parts'>, words: { title: string; state: string; picks: string | null; time: string }): string {
   const { agent } = row;
   const effort = agent.harness !== 'anton' && agent.pick?.effort ? effortLabel(agent.pick.effort) : null;
   const ultracode = agent.harness === 'claude_code' && agent.pick?.ultracode === true ? t('fields.ultracode') : null;
@@ -113,6 +123,72 @@ function rowLabel(t: Translate, factoryT: Translate, row: AgentRowView, words: {
   const asks = row.asks > 0 ? factoryT('parts.asks', { count: row.asks }) : null;
   return [words.title, words.picks, effort, ultracode, access, asks, words.state, factoryT('parts.time.' + agentTimeKind(row.time), { value: words.time })]
     .filter(Boolean).join(' · ');
+}
+
+/* A part's time, as its row's time, but a part that ended or stopped
+   today reads the clock alone ("10:24 AM"), as the parts under Build are a
+   day's work. */
+function partTime(t: Translate, row: PartRowView, now: number, locale: string): string {
+  const since = row.agent.state_since;
+  const today = new Date(since).toDateString() === new Date(now).toDateString();
+  return row.time !== 'waiting' && row.time !== 'running' && row.time !== 'idle' && today ? clockTime(since, locale) : rowTime(t, row, now, locale);
+}
+
+/* A part's row's name for a screen reader, in the row's order, such as
+   "Build c · NW-142 · Log each retry with its wait · Medium · Stopped · 2
+   tests fail on a 503 · Stopped 10:24 AM". */
+function partRowLabel(factoryT: Translate, row: PartRowView, words: { title: string; state: string; time: string }): string {
+  const { agent } = row;
+  const effort = agent.pick?.effort ? effortLabel(agent.pick.effort) : null;
+  const asks = row.asks > 0 ? factoryT('parts.asks', { count: row.asks }) : null;
+  return [words.title, row.part?.ticket_ref, row.part?.behavior, effort, asks, words.state, row.failure,
+    factoryT('parts.time.' + row.time, { value: words.time })].filter(Boolean).join(' · ');
+}
+
+/* Run again on a stopped part's row: Start again on the part's agent, as its
+   page's Start again does, so the agent starts its part afresh. A click
+   keeps the button off until the new launch reaches the row, and a refusal
+   says why beside it. The row's own click and keys never take it. */
+function RunAgain({ agent }: { agent: InboxAgent }) {
+  const { t } = useTranslation('factoryInbox');
+  const { t: factoryT } = useTranslation('factory');
+  const startAgain = useRelaunch(agent.session_id, agent.launch_seq ?? undefined, 'startAgain', stoppedStartAgain(agent));
+  return <>
+    {startAgain.failed && <span className="factory-wi-part__refusal" role="alert">{startAgainFailedLine(startAgain, factoryT)}</span>}
+    <Button size="xs" className="factory-wi-part__run-again" disabled={startAgain.pending}
+      onClick={event => { event.stopPropagation(); void startAgain.relaunch(); }}>{t('partRow.runAgain')}</Button>
+  </>;
+}
+
+/* A part's row under the agent that split the work: its dot, "Build a", its
+   state and time, then a line with its sub-issue, its behavior and its
+   effort, and while it is stopped, why, and Run again. */
+function PartRow({ row, onOpenAgent }: { row: PartRowView; onOpenAgent: OpenAgent }) {
+  const { t, i18n } = useTranslation('factoryInbox');
+  const { t: agentsT } = useTranslation('factoryAgents');
+  const { t: factoryT } = useTranslation('factory');
+  const now = useNow();
+  const locale = i18n.language;
+  const { agent, part } = row;
+  const title = t('partRow.name', { agent: agentTitle(t, agent), label: row.label });
+  const state = stateWords(t, agentsT, factoryT, row.state, now, locale);
+  const time = partTime(t, row, now, locale);
+  const ticket = part?.ticket_ref ?? null;
+  const line: ReactNode = (ticket || part?.behavior) && <span className="factory-wi-part__line">
+    {ticket && <span className="factory-wi-part__ticket">{ticket}</span>}{part?.behavior}
+  </span>;
+  /* With a sub-issue leading the line, the reason and Run again break onto
+     a line of their own. */
+  const stopped: ReactNode = (row.failure || row.runAgain) && <>
+    {ticket && <span className="factory-wi-part__break" aria-hidden="true" />}
+    {row.failure && <span className="factory-wi-part__failure">{row.failure}</span>}
+    {row.runAgain && <RunAgain key={agent.launch_seq ?? 0} agent={agent} />}
+  </>;
+  const chips = [line, <EffortChip harness={agent.harness} level={agent.pick?.effort} />, stopped] as const;
+  return <DenseRow className="factory-wi-agent factory-wi-part" state={row.dot} name={title} chips={chips}
+    action={<span className="factory-wi-agent__state" data-state={row.state.kind} title={state || undefined}>{state}</span>}
+    time={<PartTime kind={row.time} value={time} title={dateTitle(agent.state_since, locale)} />}
+    aria-label={partRowLabel(factoryT, row, { title, state, time })} {...opens(other => onOpenAgent(agent, other))} />;
 }
 
 function AgentRow({ row, models, onOpenAgent }: {
@@ -169,7 +245,10 @@ export function WorkItemAgents({ groups, models, onOpenAgent }: WorkItemAgentsPr
         <GroupBar state={dot} name={groupName(t, group)} shown={rows.length} total={rows.length}
           folded={folded} onToggle={() => folds.toggle(group)} controls={controls} />
         <div id={controls} hidden={folded}>
-          {rows.map(row => <AgentRow key={row.agent.session_id} row={row} models={models} onOpenAgent={onOpenAgent} />)}
+          {rows.map(row => [
+            <AgentRow key={row.agent.session_id} row={row} models={models} onOpenAgent={onOpenAgent} />,
+            ...row.parts.map(part => <PartRow key={part.agent.session_id} row={part} onOpenAgent={onOpenAgent} />),
+          ])}
         </div>
       </div>;
     })}

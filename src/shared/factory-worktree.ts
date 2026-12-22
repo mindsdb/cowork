@@ -54,13 +54,40 @@ export function writesCode(role: string): role is WriterRole {
 export interface StepItem {
   readonly flow_step?: string | null;
   readonly agent_step?: string | null;
-  readonly parts?: readonly { readonly session_id?: string | null; readonly agent_step?: string | null }[];
+  readonly parts?: readonly StepPart[];
 }
 
-/* What agentStep reads of an agent: its session and its kind. */
+/* What agentPart reads of a part of a split work item: its label, its agent and that agent's step. */
+export interface StepPart {
+  readonly label?: string;
+  readonly session_id?: string | null;
+  readonly agent_step?: string | null;
+}
+
+/* What agentStep reads of an agent: its session, its kind, and the part of
+   a split it builds, from the go that launched it
+   (SnapshotSessionRow.part_label in cowork-server's
+   cowork/factory/schemas.py). */
 export interface StepAgent {
   readonly session_id: string;
   readonly flow_agent?: string;
+  readonly part_label?: string | null;
+}
+
+/* The part of `item` that `agent` builds: the part that names its session,
+   else the part its go named. Undefined for an agent that builds no part,
+   Build's own included, and for a part's agent while the work item lists
+   none of its parts. */
+export function agentPart<Part extends StepPart>(item: { readonly parts?: readonly Part[] }, agent: StepAgent): Part | undefined {
+  const parts = item.parts ?? [];
+  return parts.find(part => part.session_id === agent.session_id)
+    ?? (agent.part_label ? parts.find(part => part.label === agent.part_label) : undefined);
+}
+
+/* Whether `agent` builds one part of a split: its go named a part, or one
+   of the work item's parts names its session. */
+export function buildsAPart(item: StepItem, agent: StepAgent): boolean {
+  return Boolean(agent.part_label) || (item.parts ?? []).some(part => part.session_id === agent.session_id);
 }
 
 /* A work item's agents in its order: the sessions it lists, oldest first,
@@ -74,27 +101,28 @@ export function workItemAgents<Agent extends StepAgent>(item: { readonly session
   ];
 }
 
-/* The newest of `agents` that runs `flowStep`: with the work item's agents
-   in its order (workItemAgents) and its `flow_step`, the work item's current
-   agent, which runs the step now or ran it last. Undefined with no step, or
-   when no agent has run it. agentStep and the work item page's controls
-   both read it here. */
-export function newestAgentOfStep<Agent extends Pick<StepAgent, 'flow_agent'>>(agents: readonly Agent[],
-  flowStep: string | null | undefined): Agent | undefined {
-  return flowStep ? agents.filter(agent => agent.flow_agent === flowStep).at(-1) : undefined;
+/* The newest of `agents` that runs the work item's `flow_step` and builds
+   no part: with the work item's agents in its order (workItemAgents), the
+   work item's current agent, which runs the step now or ran it last. A part's
+   agent never stands in for its step, so a split's Build reads Build's own
+   agent. Undefined with no step, or when no such agent has run it. agentStep
+   and the work item page's controls both read it here. */
+export function newestAgentOfStep<Agent extends StepAgent>(item: StepItem, agents: readonly Agent[]): Agent | undefined {
+  const flowStep = item.flow_step;
+  return flowStep ? agents.filter(agent => agent.flow_agent === flowStep && !buildsAPart(item, agent)).at(-1) : undefined;
 }
 
-/* The step `agent` is at on `item`: its part's step, else the work item's
-   own step while the agent is the newest one of the work item's current
-   flow agent. `agents` is the work item's agents in its order
+/* The step `agent` is at on `item`: its part's step (agentPart), else the
+   work item's own step while the agent is the work item's current agent
+   (newestAgentOfStep). `agents` is the work item's agents in its order
    (workItemAgents). Null when neither names one. The agent's row on the work
    item's page, its own page, its plan's row and card, and its plan's banner
    all read it here. */
 export function agentStep(item: StepItem, agents: readonly StepAgent[], agent: StepAgent): string | null {
-  const part = item.parts?.find(candidate => candidate.session_id === agent.session_id);
+  const part = agentPart(item, agent);
   if (part?.agent_step) return part.agent_step;
   if (!agent.flow_agent || agent.flow_agent !== item.flow_step) return null;
-  return newestAgentOfStep(agents, item.flow_step)?.session_id === agent.session_id ? item.agent_step ?? null : null;
+  return newestAgentOfStep(item, agents)?.session_id === agent.session_id ? item.agent_step ?? null : null;
 }
 
 /* Whether an agent's own plan is a fix plan: Review's or Debug's at its Fix

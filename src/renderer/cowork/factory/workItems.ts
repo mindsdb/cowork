@@ -36,6 +36,9 @@ export interface WorkItemPart {
   ticket_ref: string | null;
   state: 'proposed' | 'running' | 'done' | 'failed' | 'merged' | 'dropped';
   agent_step: string | null;
+  /* Why a failed part stopped, in one line, such as "2 tests fail on a 503";
+     null on every other part. */
+  failure: string | null;
 }
 
 export interface WorkItem {
