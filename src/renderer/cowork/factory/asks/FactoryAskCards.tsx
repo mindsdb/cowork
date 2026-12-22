@@ -257,11 +257,14 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     return repeatedGroup(ask);
   };
   /* The ask the work item page's stage row names, which draws in the
-     popover or the Chat tab, and with it its repeated agent's group. */
+     popover or the Chat tab, and with it its repeated agent's group. A
+     proposed Linear write or draft PR in that group stays a full card under
+     the row, so its whole proposal shows wherever it can be approved. */
   const stageAnswer = useContext(StageAnswerContext);
   const asked = rows ? asks.find(ask => isStageAnswer(stageAnswer, ask)) : undefined;
   const askedGroup = asked ? groupOf(asked) : null;
-  const inStage = (ask: FactoryAsk) => ask === asked || (askedGroup !== null && groupOf(ask) === askedGroup);
+  const inStage = (ask: FactoryAsk) => ask === asked
+    || (askedGroup !== null && groupOf(ask) === askedGroup && !isExternalWriteAsk(ask));
   /* A Stop here whose work item didn't close shows its error row here,
      since its answer closes the sign-off's card. */
   const stopHereRows = useStopHereFailureRows(stopHereFailures, asks);
@@ -314,10 +317,13 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   }
 
   /* A repeated agent's group shows one ask of the agent's, and any that a
-     notification reveals. */
+     notification reveals. The stage row's asked ask also shows when its
+     group's shown ask is a write, which stays a card under the row. */
+  const askedBesideWrite = (ask: FactoryAsk) => ask === asked && askedGroup !== null
+    && isExternalWriteAsk(representatives.get(askedGroup) ?? ask);
   const folded = (ask: FactoryAsk) => {
     const group = groupOf(ask);
-    return Boolean(group && representatives.get(group) !== ask && ask !== revealedAsk);
+    return Boolean(group && representatives.get(group) !== ask && ask !== revealedAsk && !askedBesideWrite(ask));
   };
 
   /* How many open asks of this ask's agent the list holds, the folded ones
@@ -489,8 +495,9 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   /* The asked ask's card, or its repeated group's row, where the stage row
      puts it. */
   const stageItem = asked && sorted.find(ask => inStage(ask) && !folded(ask));
+  const groupRow = Boolean(stageItem && askedGroup !== null && representatives.get(askedGroup) === stageItem);
   const stage = stageAnswer && stageItem
-    ? <StageCard ask={stageAnswer.ask} slot={stageAnswer.slot}>{render(stageItem, askedGroup !== null)}</StageCard> : null;
+    ? <StageCard ask={stageAnswer.ask} slot={stageAnswer.slot}>{render(stageItem, groupRow)}</StageCard> : null;
   /* One wrapper whether or not a card shows, so the rows keep their parent,
      and with it their typed text and open Details, as a card comes or goes.
      It hides once AskRows draws nothing and no card shows. */

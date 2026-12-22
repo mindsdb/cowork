@@ -202,9 +202,10 @@ test('draws Terminal and Chat in one window box, and only what the box shows cha
 
 /* The window box's fill per view and theme: in Normal Dark the Chat box is
    the boards' #0B1220 (WI-A6-Chat's `.chv`) and the Terminal keeps its
-   screen's #05080F; in light both stay --surface. The chat's sticky step
-   heads take the Chat box's fill, so a scrolled step head reads as the box. */
-test('fills the Chat box apart from the Terminal in Normal Dark, and leaves light on --surface', async ({ page }) => {
+   screen's #05080F; another dark style's Chat box differs from its
+   Terminal too; in light both stay --surface. The chat's sticky step heads
+   take the Chat box's fill, so a scrolled step head reads as the box. */
+test('fills the Chat box apart from the Terminal in Dark, and leaves light on --surface', async ({ page }) => {
   await openScene(page, 'wi-asks');
   const window = page.locator('.factory-wi-session__window');
   const fill = () => window.evaluate(node => getComputedStyle(node).backgroundColor);
@@ -219,6 +220,12 @@ test('fills the Chat box apart from the Terminal in Normal Dark, and leaves ligh
     expect(await fill(), theme + ' Chat').toBe(theme === 'dark' ? 'rgb(11, 18, 32)' : surface);
     expect(await stepHead(), theme + ' step head').toBe(await fill());
   }
+  await page.evaluate(() => { document.body.dataset.theme = 'dark'; document.body.dataset.skin = '8bit'; });
+  await showTab(page, 'Terminal');
+  const terminal = await fill();
+  await showTab(page, 'Chat');
+  expect(await fill(), '8-bit dark Chat').not.toBe(terminal);
+  expect(await stepHead(), '8-bit dark step head').toBe(await fill());
 });
 
 /* The answers open under Answer only on its click, as the board draws them,

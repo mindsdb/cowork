@@ -335,6 +335,31 @@ describe('the stage row', () => {
       expect(openTerminal).toHaveBeenCalledWith('build', 'p1');
       expect(answer).not.toHaveBeenCalled();
     });
+    /* A proposed Linear write or draft PR that represents the asked
+       agent's repeated group stays a full card under the row, its proposal
+       in view: the stage takes only the group's other asks, so neither the
+       Chat's end nor the popover shows the write as a row. */
+    it("keeps a repeated agent's proposed write a full card under the row, out of the Chat's end and the popover", async () => {
+      const chat = document.createElement('div');
+      document.body.appendChild(chat);
+      const repeated = { session_id: 'build', work_item_id: ID, repeatedly_asking: true } as const;
+      const asked = ask('q1', { ...repeated, kind: 'question', summary: QUESTION, opened_seq: 2 });
+      const write = ask('parts', { ...repeated, kind: 'reaches_people', source: 'sidecar', grant: null, answerable_in: ['inbox'],
+        summary: 'Create the sub-issues', opened_seq: 1, linear_write: { kind: 'sub_issues', team: 'ENG', priority: 2, parent: 'ENG-12',
+          parts: [{ label: 'a', title: 'Retry the fetch', description: 'At most three times.' }] } });
+      render(<WorkItemStageRow entry={{ ...entryOf(waiting), asks: [asked, write] }} agent={waiting} live events={[]} chatSlot={chat}
+        answers={<FactoryAskCards layout="rows" asks={[asked, write]} onAnswer={answer} onOpenTerminal={openTerminal} />} />);
+      const under = within(region().querySelector<HTMLElement>('.factory-stage-row__cards')!);
+      expect(under.getByText(/Retry the fetch/)).toBeVisible();
+      expect(within(chat).queryByText('Create the sub-issues')).toBeNull();
+      await userEvent.click(answerButton());
+      const popup = within(await screen.findByRole('dialog', { name: 'What Build asks' }));
+      await waitFor(() => expect(popup.getByText(QUESTION)).toBeInTheDocument());
+      expect(popup.queryByText('Create the sub-issues')).toBeNull();
+      expect(under.getByText(/Retry the fetch/)).toBeVisible();
+      expect(answer).not.toHaveBeenCalled();
+      chat.remove();
+    });
   });
 
   it('offers Resume on a stopped stage, over its steps', () => {
