@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { trustedBrandImageUrl } from '../../lib/orgBranding';
 
-export function orgInitial(label) {
+export function orgInitial(label: string | null | undefined): string {
   const first = Array.from((label || '').trim())[0];
   return first ? first.toLocaleUpperCase() : '?';
 }
@@ -19,15 +19,23 @@ const BRAND_DATA_URI = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
  * after main downloaded it) a PNG, JPEG or WebP data URI. A root-relative or
  * any other URL is never rendered.
  */
-export function trustedOrgIcon(iconUrl) {
+export function trustedOrgIcon(iconUrl: unknown): string | null {
   if (typeof iconUrl === 'string' && BRAND_DATA_URI.test(iconUrl)) return iconUrl;
   return trustedBrandImageUrl(iconUrl);
 }
 
+type OrgIconProps = {
+  iconUrl?: string | null;
+  label?: string | null;
+  size?: number;
+  fallback?: boolean;
+  muted?: boolean;
+};
+
 // `muted`: the organization being left, beside the one being entered.
-export function OrgIcon({ iconUrl, label, size = 16, fallback = true, muted = false }) {
+export function OrgIcon({ iconUrl, label, size = 16, fallback = true, muted = false }: OrgIconProps) {
   const src = trustedOrgIcon(iconUrl);
-  const [failedSrc, setFailedSrc] = useState(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const box = { width: size, height: size, borderRadius: Math.max(4, Math.round(size / 5)) };
   if (src && failedSrc !== src) {
     return (

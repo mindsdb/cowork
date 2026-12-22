@@ -1,4 +1,4 @@
-import { useContext, createContext, Children, useState } from 'react';
+import { useContext, createContext, Children, isValidElement, useState, type ReactNode } from 'react';
 import Ico from '../../components/Icons';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import { Switch } from '../../components/ui/Switch';
@@ -14,7 +14,16 @@ export const SettingsLayoutContext = createContext({ mobile: false });
 // A titled card shared by settings pages. Keeping it in the canonical layout
 // module lets focused settings sections live outside the already-large parent
 // view without copying desktop/mobile chrome.
-export function SettingsGroup({ title, description = null, children, collapsible = false, defaultCollapsed = false }) {
+type SettingsGroupProps = {
+  title?: ReactNode;
+  /** A short line under the heading saying what the group is for. */
+  description?: ReactNode;
+  children?: ReactNode;
+  collapsible?: boolean;
+  defaultCollapsed?: boolean;
+};
+
+export function SettingsGroup({ title, description = null, children, collapsible = false, defaultCollapsed = false }: SettingsGroupProps) {
   const { mobile } = useContext(SettingsLayoutContext);
   const [collapsed, setCollapsed] = useState(collapsible && defaultCollapsed);
   const headingClass = 'section-label m-0';
@@ -49,7 +58,14 @@ export function SettingsGroup({ title, description = null, children, collapsible
   );
 }
 
-export function Section({ title, subtitle, notice, children }) {
+type SectionProps = {
+  title?: ReactNode;
+  subtitle?: ReactNode;
+  notice?: ReactNode;
+  children?: ReactNode;
+};
+
+export function Section({ title, subtitle, notice, children }: SectionProps) {
   const { mobile } = useContext(SettingsLayoutContext);
   // A section whose sole control is a Switch or ToggleGroup is compact enough
   // to keep the desktop "title left / control right" row on wider mobile
@@ -58,7 +74,8 @@ export function Section({ title, subtitle, notice, children }) {
   // row only re-forms above ~440px (see the media query); the narrowest
   // phones still stack everything.
   const kids = Children.toArray(children);
-  const compact = kids.length === 1 && (kids[0]?.type === Switch || kids[0]?.type === ToggleGroup);
+  const compact = kids.length === 1 && isValidElement(kids[0])
+    && (kids[0].type === Switch || kids[0].type === ToggleGroup);
   return (
     <div className={`settings-section${compact ? ' settings-section--inline' : ''} grid grid-cols-[1fr_320px] gap-0 py-4 items-start`}>
       {/* On mobile the grid collapses to one column (see the settings media
@@ -77,7 +94,13 @@ export function Section({ title, subtitle, notice, children }) {
 // Shared layout shell for every settings section: scrollable content area
 // on top, optional sticky footer with action buttons on the bottom.
 // Pass `footer` as JSX — buttons, status text, whatever the section needs.
-export function SettingsSectionPanel({ children, footer, autoSaved = false }) {
+type SettingsSectionPanelProps = {
+  children?: ReactNode;
+  footer?: ReactNode;
+  autoSaved?: boolean;
+};
+
+export function SettingsSectionPanel({ children, footer, autoSaved = false }: SettingsSectionPanelProps) {
   const { mobile } = useContext(SettingsLayoutContext);
   const { t } = useTranslation('settings');
   if (mobile) {
