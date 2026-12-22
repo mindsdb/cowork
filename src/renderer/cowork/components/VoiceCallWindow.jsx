@@ -68,7 +68,7 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
   if (phase === 'starting') {
     return (
       <div
-        role="dialog"
+        role="dialog" /* ds-ignore: non-modal call card that floats over the page while you keep working */
         aria-label={t('voiceCall.dialogLabel', { agent: agentLabel })}
         className={`voice-call voice-call--connecting${docked ? ' voice-call--docked' : ''}`}
       >
@@ -113,7 +113,7 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
   return (
     <div className={`voice-call-slot${docked ? ' voice-call-slot--docked' : ''}`}>
       <div
-        role="dialog"
+        role="dialog" /* ds-ignore: non-modal call card that floats over the page while you keep working */
         aria-label={t('voiceCall.dialogLabel', { agent: agentLabel })}
         className={`voice-call${docked ? ' voice-call--docked' : ''}${working ? ' is-working' : ''}${ended ? ' is-ended' : ''}${closing ? ' is-closing' : ''}${lingering ? ' is-lingering' : ''}`}
         // Faded out: hidden from sight, from screen readers and from focus.

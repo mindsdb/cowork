@@ -770,7 +770,7 @@ export default function ContextFileModal({
             />
           )}
           {!loading && !loadError && mode === 'text' && (editing ? (
-            <textarea
+            <textarea /* ds-ignore: editor panel that must match the viewer's footprint; .field-textarea chrome would override it */
               ref={textareaRef}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}

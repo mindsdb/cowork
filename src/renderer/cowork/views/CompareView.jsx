@@ -184,7 +184,7 @@ function CreditNotice({ notice, isBillingOwner, trigger }) {
     <Alert variant={NOTICE_VARIANT[notice.tone] || 'info'} title={notice.title} className="relative w-full pr-10">
       {closable && (
         <Tooltip content={t('publish.dismiss')}>
-          <button
+          <button /* ds-ignore: close-× chrome */
             type="button"
             onClick={() => dismiss(key)}
             aria-label={t('publish.dismiss')}
@@ -1218,7 +1218,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
             </div>
           ) : (
             <>
-              <textarea
+              <textarea /* ds-ignore: borderless composer textarea inside ComposerFrame */
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 rows={2}

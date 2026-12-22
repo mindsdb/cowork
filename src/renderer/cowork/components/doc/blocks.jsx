@@ -168,7 +168,7 @@ export function CodeBlock({ block, editable, onOps }) {
         </div>
       )}
       <div className="doc-code__bar" hidden={drawn}>
-        <input
+        <input /* ds-ignore: doc field; .field-input would restyle it */
           className="doc-code__lang"
           list={listId}
           value={lang ?? block.language ?? ''}
@@ -203,7 +203,7 @@ export function CodeBlock({ block, editable, onOps }) {
             <code dangerouslySetInnerHTML={{ __html: markup }} />
           </pre>
         )}
-        <textarea
+        <textarea /* ds-ignore: code editor under a highlight layer */
           ref={ref}
           className={markup != null ? 'doc-code__text doc-code__text--hl' : 'doc-code__text'}
           value={draft}

@@ -449,7 +449,7 @@ export default function ComputerWidget() {
               <div className={`cw-pill${model.connecting ? ' is-opening' : ''}${inCall ? ' has-controls' : ''}`}>
                 {model.typing ? (
                   <form className="cw-type" onSubmit={sendTyped}>
-                    <input
+                    <input /* ds-ignore: borderless field inside the pill; field styling would break it */
                       ref={inputRef}
                       value={draft}
                       onChange={(e) => setDraft(e.target.value)}
