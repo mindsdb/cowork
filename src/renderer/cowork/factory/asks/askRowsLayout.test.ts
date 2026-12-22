@@ -585,6 +585,13 @@ describe("a row with its agent's reason", () => {
 });
 
 describe("a permission's lasting choices", () => {
+  it("sit in the board's box, with its gaps and its command text", () => {
+    expect(declarations(asks, '.factory-ask--permission > .code-decision-tray').get('padding')).toBe('10px 12px');
+    expect(declarations(asks, '.factory-ask--permission :is(.factory-ask__body, .factory-ask__rest)').get('gap')).toBe('8px');
+    expect(declarations(asks, '.factory-ask--permission .code-decision-tray__question code').get('font-size')).toBe('12.5px');
+    expect(declarations(asks, '.factory-ask--permission .factory-ask__permission-choices legend').get('margin-bottom')).toBe('8px');
+  });
+
   it("are as tall as the card's small buttons, and grow with 3px above and below a choice that wraps", () => {
     const buttons = readCss('src/renderer/cowork/styles/globals.css');
     const choice = declarations(asks, '.factory-ask__permission-choice .btn');

@@ -381,6 +381,12 @@ body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { co
 .factory-ask--expired h3 { margin-bottom: 2px; color: var(--ink); font-size: 13.5px; font-weight: 500; }
 .factory-ask--expired h3 code { font-family: var(--font-mono); font-size: 12px; }
 .factory-ask--expired .btn { flex-shrink: 0; }
+/* A permission card, with the box, gaps and command text that
+   R7-Permission-Choices draws, so its lines break where the board's do. */
+.factory-ask--permission > .code-decision-tray { padding: 10px 12px; }
+.factory-ask--permission :is(.factory-ask__body, .factory-ask__rest) { gap: 8px; }
+.factory-ask--permission .code-decision-tray__question code { font-size: 12.5px; }
+.factory-ask--permission .factory-ask__permission-choices legend { margin-bottom: 8px; }
 /* When it expired, then a longer question's Details, which wraps under it. */
 .factory-ask__expired-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 /* An answered page question, folded into one line beside Open the finding. */
