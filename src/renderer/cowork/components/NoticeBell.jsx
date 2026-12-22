@@ -76,7 +76,7 @@ function NoticeRow({ group, section, onOpen, t }) {
     <li className={`flex items-start gap-[10px] px-4 py-[10px] ${group.recovered ? 'opacity-60' : ''}`}>
       <span className="shrink-0 flex mt-[11px]">{group.unread > 0 ? UNREAD_DOT : NO_DOT}</span>
       <span className={`shrink-0 inline-flex items-center justify-center w-[28px] h-[28px] rounded-[8px] ${look.tile}`} aria-hidden="true">
-        <Icon of={look.icon} size={15} />
+        <Icon of={look.icon} size={16} />
       </span>
       <span id={textId} className="flex-1 min-w-0 flex flex-col gap-[2px]">
         <span className={`text-[13px] leading-snug [overflow-wrap:anywhere] ${group.unread > 0 ? 'text-ink' : 'text-ink-2'}`}>
