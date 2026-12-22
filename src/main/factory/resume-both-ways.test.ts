@@ -65,6 +65,7 @@ const FREE: Readonly<Record<string, Case>> = {
   'a history recall stepped back to empty': { steps: [{ stop: ESC }, INTERRUPTED, { user: UP }, { user: DOWN }, LONG_AGO] },
   'an Enter no hook confirmed, then a recall': { steps: [{ user: 'Write the plan' }, { user: '\r' }, { user: UP }, LONG_AGO] },
   'Stop now before the agent answered the last Resume': { steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO], box: INPUT, presses: [CTRL_U] },
+  'the same, when the last Resume typed its other text': { steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO], box: 'continue', presses: [CTRL_U] },
   'no key at all, as after a plain Stop': { steps: [LONG_AGO] },
 };
 

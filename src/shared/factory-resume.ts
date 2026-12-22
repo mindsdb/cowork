@@ -9,6 +9,10 @@ export const SESSION_RESUME_MISSING_TRANSCRIPT_PATH = SESSION_RESUME_PATH + '/mi
 export const SESSION_RESUME_SIGNAL_PATH = SESSION_RESUME_PATH + '/signal';
 export const SESSION_RESUME_RECEIPT_PATH = SESSION_RESUME_PATH + '/receipt';
 
+/* The prompts Resume types into a stopped agent's Terminal: the first when its note is newer than its stop. */
+export const RESUME_INPUTS = ['Continue from your resume card.', 'continue'] as const;
+export type ResumeInput = typeof RESUME_INPUTS[number];
+
 /* The note and its journal position are supplied by the sidecar's session resume route. */
 export interface ResumeNote {
   readonly page_id: string;
@@ -46,7 +50,7 @@ export interface ResumeTarget extends ResumeSignal {
      row's own Codex tab, and null otherwise. */
   readonly codex_home?: string | null;
   readonly note: ResumeNote | null;
-  readonly input: 'Continue from your resume card.' | 'continue';
+  readonly input: ResumeInput;
   /* Desktop main sets this only after checking the conversation's file on disk. */
   readonly replacement?: boolean;
 }
@@ -110,7 +114,7 @@ function isTarget(v: unknown): v is ResumeTarget {
     && (v.claude_config_dir === undefined || nullableString(v.claude_config_dir))
     && (v.codex_home === undefined || nullableString(v.codex_home))
     && typeof v.conversation_empty === 'boolean' && (v.note === null || isResumeNote(v.note))
-    && v.replacement === undefined && (v.input === 'Continue from your resume card.' || v.input === 'continue');
+    && v.replacement === undefined && isOneOf(RESUME_INPUTS, v.input);
 }
 export function isResumePreview(v: unknown, sessionId: string): v is ResumePreview {
   return object(v) && typeof v.revision === 'string' && v.revision.length > 0 && isTarget(v.agent)

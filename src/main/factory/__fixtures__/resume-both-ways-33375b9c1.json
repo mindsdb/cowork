@@ -31,6 +31,10 @@
     "answer": "open_terminal",
     "typed": []
   },
+  "the same, when the last Resume typed its other text": {
+    "answer": "open_terminal",
+    "typed": []
+  },
   "no key at all, as after a plain Stop": {
     "answer": "resumed",
     "typed": [

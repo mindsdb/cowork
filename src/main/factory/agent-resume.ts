@@ -1,7 +1,7 @@
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { HostedHarness } from '../../shared/factory-contract';
 import { KEY_ECHO_MS } from '../../shared/factory-send-queue';
-import { SESSION_RESUME_PATH, SESSION_RESUME_SIGNAL_PATH, SESSION_RESUME_CONFIRM_PATH, SESSION_RESUME_RECEIPT_PATH, type ContinueResult, type CoordinatorReplacement, isResumePreview, isResumeSignal, type ResumeEdit, type ResumeHold, type ResumePreview, type ResumeSignal, type ResumeTarget } from '../../shared/factory-resume';
+import { RESUME_INPUTS, SESSION_RESUME_PATH, SESSION_RESUME_SIGNAL_PATH, SESSION_RESUME_CONFIRM_PATH, SESSION_RESUME_RECEIPT_PATH, type ContinueResult, type CoordinatorReplacement, isResumePreview, isResumeSignal, type ResumeEdit, type ResumeHold, type ResumePreview, type ResumeSignal, type ResumeTarget } from '../../shared/factory-resume';
 import { textRefusal } from './send-queue';
 import { typedKeys } from './terminal-typing';
 import { type StopConnection, type StopPromptContext, type StopPromptResult, typeStopPrompt, validStopSessionId } from './agent-stop';
@@ -368,7 +368,7 @@ export function createAgentResume(deps: ResumeDependencies) {
           typedSince: (m: number) => !connection.current() || terminal.typedSince(m) || terminal.typedSince(mark),
           write: (data: string) => connection.current() ? terminal.write(data) : Promise.resolve(false as const),
         };
-        const result = await typeStopPrompt(guarded, harness, coordinatorPrompt ?? target.input, TYPING_CLOCK, { ...seen.prompt, screenOverKeys: true });
+        const result = await typeStopPrompt(guarded, harness, coordinatorPrompt ?? target.input, TYPING_CLOCK, { ...seen.prompt, screenOverKeys: true, ownTexts: RESUME_INPUTS });
         slot.entered = result.kind === 'entered';
         return result;
       });
