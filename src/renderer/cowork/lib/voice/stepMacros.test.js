@@ -252,6 +252,21 @@ describe('what a step records and reads back', () => {
     expect(d.act.mock.calls[1][0][0]).toMatchObject({ kind: 'element.press', target: { label: 'Mute channel' } });
     expect(r.line).toBe('Chose Mute channel for #general.');
   });
+  it('no key or pointer input goes to our own window: "go back" from our widget brings the app before up by name', async () => {
+    const d = at({ app: 'Cowork', window: 'widget: Daily signups', windows: [{ app: 'Cowork', title: 'widget: Daily signups' }, { app: 'Finder', title: 'Documents' }] });
+    d.act.mockImplementation(async (actions) => { if (actions[0].kind === 'app.front') { d.s.app = actions[0].args.name; d.s.window = 'Documents'; } return { results: actions.map((x) => ({ id: x.id, status: 'done' })) }; });
+    const memory = createStepMemory();
+    await runStep({ macro: 'go_back', params: {} }, { ...d, memory, os: 'mac' });
+    const kinds = d.act.mock.calls.flatMap(([acts]) => acts.map((x) => x.kind));
+    expect(kinds).toEqual(['app.front']);
+    expect(d.act.mock.calls[0][0][0].args.name).toBe('Finder');
+  });
+  it('input with our window in front and nothing to bring up does not run', async () => {
+    const d = at({ app: 'Cowork', window: 'widget: Daily signups', windows: [{ app: 'Cowork', title: 'widget: Daily signups' }] });
+    const r = await runStep({ macro: 'press_keys', params: { combo: 'escape' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(r.ok).toBe(false);
+    expect(d.act.mock.calls.flatMap(([acts]) => acts).some((x) => /^key\./.test(x.kind))).toBe(false);
+  });
   it('scroll until: "sales pipeline" is found as #sales-pipeline, and a link with the words is not the section', async () => {
     const d = at({ elements: [{ n: 1, role: 'link', name: 'Pricing' }] });
     let page = 0;

@@ -8,17 +8,18 @@
 import { createStepMemory, runStep, screenFromGiven } from './stepMacros';
 
 /**
- * deps: {nav(op, args), step(body) -> pick | {unavailable}, os: 'mac' | 'win', callSince() -> number, log?}.
+ * deps: {nav(op, args), step(body) -> pick | {unavailable}, os: 'mac' | 'win', callSince() -> number, log?}; the live
+ * eval also passes newMemory() (a call's memory, primed with its start) and observe(result) (the step's record).
  * Returns stepTurn(text, app) -> Promise<string | null>: the line for the voice to say, or null for today's path.
  */
-export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, log = null }) {
-  let memory = createStepMemory();
+export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, log = null, newMemory = createStepMemory, observe = null }) {
+  let memory = newMemory();
   let since = null;
   const see = async (app = '') => screenFromGiven(await Promise.resolve(nav('plan_given', { app })).catch(() => null));
   return async function stepTurn(text, app = '') {
     // One memory per call.
     const call = callSince();
-    if (call !== since) { memory = createStepMemory(); since = call; }
+    if (call !== since) { memory = newMemory(); since = call; }
     const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
     if (!view?.given) return null;
     const pick = await Promise.resolve(step(memory.request(String(text || '').slice(0, 1000), screenFromGiven(view)))).catch(() => null);
@@ -36,6 +37,7 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
       stop: () => Promise.resolve(nav('stop_actions', {})).catch(() => null),
     }).catch(() => null);
     if (!res) return null;
+    observe?.(res);
     log?.({ intent: 'step_mode', macro: res.record?.macro ?? pick.macro, ok: Boolean(res.ok), asks: Boolean(res.asks) });
     if (!res.line) return 'Nothing to do yet. Say nothing, or a few words at most.';
     return res.asks ? `Ask exactly this: ${res.line}` : `${res.line} Say that in a few words.`;

@@ -172,7 +172,9 @@ export const STEP_MACROS = {
           : c.os === 'win' ? [{ kind: 'window.focus', target: { app: p.app || c.app } }] : [{ kind: 'window.cycle', target: { app: p.app || c.app } }]),
     check: (p, c) => ({ front: p.app || c.app, title: p.title || null }),
   },
-  go_back: { cat: 'E3', place: false, steps: (p, c) => key(c.os === 'win' ? 'alt+tab' : 'cmd+tab'), check: () => ({ frontChanged: true }) },
+  // Back to the app before: brought up by name when it is known (the call's history, else the front window that
+  // isn't ours); the switcher keys only when nothing of ours is in front and no app is known.
+  go_back: { cat: 'E3', place: false, steps: (p, c) => (p.to ? [{ kind: 'app.front', args: { name: p.to } }] : key(c.os === 'win' ? 'alt+tab' : 'cmd+tab')), check: () => ({ frontChanged: true }) },
   desktop_switch: {
     cat: 'E4', place: false,
     steps: (p, c) => (p.n ? [{ kind: 'desktop.switch', args: { n: p.n } }] : key(c.os === 'win' ? `win+ctrl+${p.dir || 'right'}` : `ctrl+${p.dir || 'right'}`)),
@@ -944,8 +946,28 @@ export async function runStep(pick, deps) {
       return finish(check(macro, params, pressed, mid, await deps.see(), ctx));
     }
   }
+  // "Go back" with our own window in front: the app before, by name (cmd+tab from ours could land anywhere).
+  if (macro === 'go_back' && !params.to && isOwnApp(screen.app)) {
+    const hist = (m.app_history || []).filter((a) => !isOwnApp(a) && !same(a, behindOurs));
+    const to = hist[hist.length - 1] || behindOurs;
+    if (to) params = { ...params, to };
+    else return finish({ ok: false, line: "I don't know which app you were in before. Which one?", asks: true });
+  }
   // 2. The steps, in front of the person.
   const steps = def.steps(params, ctx).map((a, i) => ({ id: `m${i + 1}`, ...a, ...(a.id ? { id: a.id } : {}) }));
+  // No key or pointer input ever goes to one of our windows: with ours in front, the place comes up first, or the
+  // step doesn't run.
+  const INPUT = /^(?:key\.|pointer\.|element\.|clip\.(?:copy|paste))/;
+  if (steps.some((a) => INPUT.test(a.kind)) && steps[0]?.kind !== 'app.front' && steps[0]?.kind !== 'window.focus') {
+    const now = isOwnApp(screen.app) ? screen : null;
+    if (now) {
+      const target = app && !isOwnApp(app) ? app : behindOurs;
+      const up = target ? await deps.act([{ id: 'g1', kind: 'app.front', args: { name: target } }]).catch(() => null) : null;
+      const again = up && ok(up) ? await deps.see() : null;
+      if (!again || isOwnApp(again.app)) return finish({ ok: false, line: `Our own window is in front${target ? ` and I couldn't bring ${target} up` : ''}, so I didn't press anything.` });
+      screen = again;
+    }
+  }
   let ran = steps.length ? await deps.act(steps).catch((e) => ({ results: [], error: String(e?.message || e) })) : { results: [{ id: 'm0', status: 'done' }] };
   if (def.loop) {
     for (let i = 0; i < 10 && ok(ran); i += 1) {
