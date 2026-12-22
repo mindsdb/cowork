@@ -522,6 +522,33 @@ button.factory-stage-row__step:focus-visible {
   color: var(--ink-3);
 }
 
+/* WI-A5-HandOff-Long draws completed steps with a cyan check, muted
+   labels, and two pixels between rows. The working stage's order is separate. */
+.factory-stage-row__fold--done .factory-stage-row__fold-heading {
+  padding-bottom: 2px;
+}
+
+.factory-stage-row__fold--done .factory-stage-row__fold-list {
+  display: grid;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.factory-stage-row__fold--done .factory-stage-row__fold-list li {
+  height: auto;
+  gap: 10px;
+  padding: 7px 10px;
+  color: var(--ink-2);
+}
+
+.factory-stage-row__fold--done .factory-stage-row__fold-list svg {
+  color: var(--accent);
+}
+
+.factory-stage-row__fold--done .factory-stage-row__done-at {
+  font-size: 12px;
+}
+
 /* The host's cards under the row, in a state with no Answer: hidden while
    no card draws anything. Each host part keeps its wrapper while it draws
    nothing, so the box hides while every child it holds is empty. */

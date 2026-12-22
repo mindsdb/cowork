@@ -498,6 +498,11 @@ test("folds Build's done steps into one chip, and wraps the buttons under them w
   await stage.getByRole('button', { name: '7 steps done' }).click();
   const list = page.getByRole('dialog', { name: 'Build’s steps' });
   await expect(list).toBeVisible();
+  const first = list.getByRole('listitem').first();
+  await expect(first).toHaveCSS('color', 'rgb(199, 210, 229)');
+  await expect(first.locator('svg')).toHaveCSS('color', 'rgb(34, 211, 238)');
+  await expect(first.locator('.factory-stage-row__done-at')).toHaveCSS('font-size', '12px');
+  await expect(list.getByRole('list')).toHaveCSS('row-gap', '2px');
   await expect(list.getByRole('listitem')).toHaveText([
     /^Build plan\s*10:18\sAM$/, /^Write tests\s*10:24\sAM$/, /^Code\s*10:38\sAM$/, /^Lint\s*10:40\sAM$/,
     /^Run tests\s*10:46\sAM$/, /^Self-review\s*10:52\sAM$/, /^Docs\s*10:55\sAM$/,
