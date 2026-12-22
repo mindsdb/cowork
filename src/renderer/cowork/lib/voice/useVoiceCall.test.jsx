@@ -246,6 +246,25 @@ describe('a voice call', () => {
     expect(again.content).not.toMatch(/Ask the person that, in their words/);
   });
 
+  // ENG-5836, the owner's 15:12 call: the operator's tool result came back whole, and the voice got its instruction.
+  it('an answer carrying the operator\'s tell: the voice gets only the words, in said and in text', async () => {
+    const onAsk = vi.fn(async () => "Slack's up. Say only that, in a few words, then wait for what they say next.");
+    const logged = [];
+    await started({ onAsk, context: () => '', onSpeechLog: (e) => logged.push(e) });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi.' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Can you open Slack for me?' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_up', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    await waitFor(() => expect(peer.channel.sent.some((e) => e.delegation_id === 'item_up')).toBe(true));
+    const sent = peer.channel.sent.find((e) => e.delegation_id === 'item_up' && e.type === 'session.commentary.append');
+    expect(sent.content).toBe("Slack's up.");
+    const submit = logged.find((e) => e.event === 'speech_submit' && e.source === 'delegation-result');
+    expect(submit).toMatchObject({ said: "Slack's up.", text: "Slack's up." });
+  });
+
   it('every thinking.append it sends names its delegation (null for none): a recall without one failed (03:34)', () => {
     const source = readFileSync(join(__dirname, 'useVoiceCall.js'), 'utf8');
     const sends = source.match(/send\(\{ type: 'session\.thinking\.append'[^\n]*/g) || [];

@@ -637,8 +637,10 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     // Still old news if the person asks something else while it waits its turn to be said (ENG-5836 smoke:
     // "Terminal's up." waited 9 s and was said after the next request).
     // A question must be heard: not started, or something else played, it is asked again, plainly (rules 9 and 11).
-    else if (asks) reply('result', content, { said: words, asks: true, retry: true, resendContent: `Ask the person this now, in their words, and wait for their answer: "${words}"` });
-    else reply('result', content, { said: words, again: asksAgain(request), stale: () => delegations.current !== mine });
+    // Only the words go to the voice, never what a line tells the operator (ENG-5836, the owner's 15:12 call: "Slack's up.
+    // Say only that, in a few words, then wait for what they say next." was handed to the voice whole).
+    else if (asks) reply('result', words, { said: words, asks: true, retry: true, resendContent: `Ask the person this now, in their words, and wait for their answer: "${words}"` });
+    else reply('result', words, { said: words, again: asksAgain(request), stale: () => delegations.current !== mine });
     // The person asked to hang up (hangUpAfterAnswer): the goodbye, then the card's X.
     if (asking.hangUpAfter && !asking.goodbye) {
       await afterLineRef.current?.(asking);

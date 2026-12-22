@@ -49,6 +49,15 @@ const SHOWS_ANOTHER_APP = /^(?:(?:ok(?:ay)?|now|and|please|can\s+you|could\s+you
    the operator's open_app for an app raises it the same way (openApp below). */
 const BRING_UP_ONLY = /^(?:(?:ok(?:ay)?|now|and|please|can\s+you|could\s+you)[,\s]+)*(?:bring\s+up|pull\s+up|go\s+(?:over\s+)?to|show\s+me|switch\s+(?:over\s+)?to|take\s+me\s+to)\s+(?!.*\b(?:and|then|to\s+(?:read|type|write|send|search|find|check))\b)[^,;?]+$/i;
 
+/* A place inside the app (ENG-5836, the owner's 15:12 call: "go to the channel <X>" was handed over as {goal: "Go to
+   the Slack channel", inputs: [the name]}, matched the bring-up, and only raised Slack, three times): a channel, a DM,
+   a conversation, a file, a tab, a page, and the like; or the goal carries inputs (a name to go to). Never only a
+   bring-up. */
+const PLACE_INSIDE = /\b(?:channels?|dms?|direct\s+messages?|conversations?|threads?|chat\s+with|files?|tabs?|pages?|folders?|docs?|documents?|sheets?|spreadsheets?|slides?|repos?|repositories|projects?|inbox|emails?|mails?\s+from|messages?|meetings?|events?|cells?|rows?|views?)\b/i;
+/** Whether a goal (and its inputs) names somewhere inside the app, not just the app. */
+export const namesPlaceInside = (goal, inputs) => PLACE_INSIDE.test(String(goal || ''))
+  || Object.values(inputs && typeof inputs === 'object' ? inputs : {}).some((v) => String(v ?? '').trim());
+
 // Desktops (Mission Control Spaces; ENG-5822 owner retest): "go to my other desktop", "desktop 2", "scan my desktops".
 const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, first: 1, second: 2, third: 3, fourth: 4, fifth: 5 };
 const LEAD = String.raw`^(?:(?:ok(?:ay)?|now|and|please|can\s+you|could\s+you|hey)[,\s]+)*`;
@@ -528,9 +537,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   /* "Bring up my terminal", "go to my browser": no task (nothing to read, nothing to come back from).
      Main brings the app's window up, the one the person used last, on whatever desktop, and it stays;
      a short line says so. One the quick switch brought up already is only said. Null: not that. */
-  const bringUp = async (goal, app = '') => {
+  const bringUp = async (goal, app = '', inputs = {}) => {
     const said = String(goal || '').trim();
-    if (said.length > MOVE_SAID_MAX || !BRING_UP_ONLY.test(said) || desktopAsk(said)) return null;
+    if (said.length > MOVE_SAID_MAX || !BRING_UP_ONLY.test(said) || desktopAsk(said) || namesPlaceInside(said, inputs)) return null;
     const asked = appsAsked(said);
     const wanted = asked.length === 1 ? asked[0] : (asked.length === 0 && String(app || '').trim() ? { name: String(app).trim() } : null);
     if (!wanted) return null;
@@ -840,8 +849,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       if (ask && !isActive(task)) return toDesktop(ask).then(desktopLine);
       if (showApp && (isOwnApp(app) || ABOUT_THIS_APP.test(String(goal || '').trim()))) return Promise.resolve(showApp()).then((said) => String(said || 'Cowork is in front.'));
       // "Bring up my terminal": up, and it stays; the call goes on for what they say next.
-      if (!isActive(task) && !readFirst && BRING_UP_ONLY.test(String(goal || '').trim())) {
-        return bringUp(goal, app).then((line) => line ?? start({ goal, app, inputs, announced }));
+      // A place inside it ("go to the channel X", inputs given) is no bring-up: step mode, or a task, goes there.
+      if (!isActive(task) && !readFirst && BRING_UP_ONLY.test(String(goal || '').trim()) && !namesPlaceInside(goal, inputs)) {
+        return bringUp(goal, app, inputs).then((line) => line ?? start({ goal, app, inputs, announced }));
       }
       // Step-by-step mode (COWORK_VOICE_STEP_MODE): one instruction is one macro the server picks, run in front;
       // more than one step (the server's `anton`), or no pick, goes on the way below.

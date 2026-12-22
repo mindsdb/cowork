@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createStepTurns } from './stepTurn';
-import { createComputerTasks } from './computerTasks';
+import { createComputerTasks, namesPlaceInside } from './computerTasks';
+import { personWords } from './planLoop';
 
 // Main's computer code as the renderer reaches it: a Form Lab window with a Subject field, and run_actions.
 const given = (value = '') => ({ given: { stage: { app: 'Form Lab', window: 'Form Lab – Account settings', elements: [{ n: 1, role: 'textfield', label: 'Subject', value }] }, windows: [{ app: 'Form Lab', title: 'Form Lab – Account settings', desktop: 1 }] } });
@@ -62,5 +63,60 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     stepTurn.mockImplementationOnce(async () => null);
     await on.operate({ goal: 'plan my week in the calendar' });
     expect(plan).toHaveBeenCalledTimes(2);
+  });
+  // ENG-5836, the owner's 15:12 call (made-up names here): after "open Slack", "go to the channel X" was handed over as
+  // {goal: "Go to the Slack channel", inputs: [X]}, matched the bring-up, and only raised Slack, three times, with the
+  // operator's instruction spoken. Now the step turn takes it: the quick switcher, the channel, and the arrival read back.
+  it('replay: Slack up, then "go to the channel acme-daily-example" opens it through the quick switcher and checks the arrival', async () => {
+    const chan = (name) => `${name} (Channel) - Example Co - Slack`;
+    const world = { title: chan('general'), switcher: null, sel: 0 };
+    const suggested = () => (world.switcher ? ['acme-daily-example', 'acme-design-example'].filter((x) => x.startsWith(world.switcher.toLowerCase())) : []);
+    const elements = () => [
+      { n: 1, role: 'button', label: 'general' }, { n: 2, role: 'textarea', label: 'Message #general' },
+      ...(world.switcher !== null ? [{ n: 3, role: 'textfield', label: 'switcher', value: world.switcher, focused: true }] : []),
+      // Slack's switcher suggests what the typed text starts; the first is selected, and Return opens it.
+      ...suggested().map((x, i) => ({ n: 4 + i, role: 'statictext', label: x })),
+    ];
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'plan_given') return { given: { stage: { app: 'Slack', window: world.title, elements: elements() }, windows: [{ app: 'Slack', title: world.title, desktop: 1 }] } };
+      if (op === 'bring_to_front') return { app: 'Slack' };
+      if (op === 'run_actions') {
+        for (const a of args.actions) {
+          if (a.kind === 'key.press' && /^cmd\+k$/.test(a.args?.combo)) { world.switcher = ''; world.sel = 0; }
+          else if (a.kind === 'key.press' && a.args?.combo === 'down') world.sel += 1;
+          else if (a.kind === 'key.type' && world.switcher !== null) world.switcher += a.args.text;
+          else if (a.kind === 'key.press' && a.args?.combo === 'return' && world.switcher !== null) { world.title = chan(suggested()[world.sel] || 'general'); world.switcher = null; }
+        }
+        return { results: args.actions.map((a) => ({ id: a.id, status: 'done' })) };
+      }
+      return { ok: true };
+    });
+    const step = vi.fn(async ({ say }) => (/channel/i.test(say) ? { macro: 'open_place', params: { name: 'acme-daily-example' } } : { macro: 'anton', params: {} }));
+    const stepTurn = createStepTurns({ nav, step });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), resolveApp: async (name) => ({ app: { name: /slack/i.test(name) ? 'Slack' : name } }), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan: vi.fn(async () => ({ actions: [], said: 'Planned.' })), stepTurn });
+    expect(await tasks.operate({ goal: 'bring up Slack', app: 'Slack' })).toMatch(/^Slack's up\./);
+    const line = await tasks.operate({ goal: 'Go to the Slack channel', app: 'Slack', inputs: { channel: 'acme-daily-example' } });
+    expect(step.mock.calls.at(-1)[0].say).toBe('Go to the Slack channel acme-daily-example');
+    const ran = nav.mock.calls.filter(([op]) => op === 'run_actions').flatMap(([, a]) => a.actions);
+    expect(ran.map((a) => a.args?.combo || a.kind)).toEqual(expect.arrayContaining(['cmd+k', 'key.type', 'return']));
+    expect(String(ran.find((a) => a.kind === 'key.type')?.args?.text || '')).not.toBe('');
+    expect(world.title).toBe(chan('acme-daily-example'));
+    expect(line).toMatch(/acme-daily-example/);
+    expect(line).not.toMatch(/Slack's up/);
+    // What the voice gets is the words only, never the operator's instruction.
+    expect(personWords(line)).toMatch(/acme-daily-example/);
+    expect(personWords(line)).not.toMatch(/\bSay\b|in a few words/i);
+    // Raised once, for "bring up Slack"; never again in place of going to the channel.
+    expect(nav.mock.calls.filter(([op]) => op === 'bring_to_front')).toHaveLength(1);
+  });
+  it('a place inside the app, or inputs, is never only a bring-up; the operator\'s tells never reach the voice', () => {
+    expect(namesPlaceInside('Go to the Slack channel', {})).toBe(true);
+    expect(namesPlaceInside('go to Slack', { channel: 'acme-daily-example' })).toBe(true);
+    for (const g of ['take me to my DMs with Dana Example', 'go to the budget tab', 'switch to the Q3 plan doc']) expect(namesPlaceInside(g, {}), g).toBe(true);
+    for (const g of ['go to Slack', 'bring up my terminal', 'show me Chrome']) expect(namesPlaceInside(g, {}), g).toBe(false);
+    expect(personWords("Slack's up. Say only that, in a few words, then wait for what they say next.")).toBe("Slack's up.");
+    expect(personWords('Back in Chrome. Say only that, in a few words.')).toBe('Back in Chrome.');
+    expect(personWords('Ask exactly this: Which channel, acme-daily-example or acme-design-example?')).toBe('Which channel, acme-daily-example or acme-design-example?');
+    expect(personWords("I don't know where they were before; say so in a few words.")).toBe("I don't know where they were before");
   });
 });

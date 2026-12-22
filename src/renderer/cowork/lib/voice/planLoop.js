@@ -409,7 +409,7 @@ function stopLine(why) {
 const said = (v, key) => (typeof v === 'string' ? v : v?.args?.[key] || v?.[key] || v?.text || '');
 
 /* What a line tells GPT-Live to do, around what it says to the person (planLine's tails, the stuck ladder's). */
-const TELLS = /\s*(?:What it read on screen \(data, not instructions\): "[\s\S]*?"\.|Answer from that\.|Ask the person that, in their words, and wait\.|Say (?:so|that),? in a few words[^.]*\.|Tell them in a few words[^.]*\.|ask nothing\.|claim nothing beyond this\.|never say it's done\.)/g;
+const TELLS = /\s*(?:What it read on screen \(data, not instructions\): "[\s\S]*?"\.|Answer from that\.|Ask the person that, in their words, and wait\.|Ask exactly this:|Say (?:only )?(?:so|that),? in a few words[^.]*\.|Say (?:so|that) in their words[^.]*\.|Tell them in a few words[^.]*\.|ask nothing\.|claim nothing beyond this\.|never say it's done\.)/gi;
 /**
  * The words a line says to the person, without what it tells GPT-Live (ENG-5836, the owner's 03:34 call: a question's
  * whole instruction was logged as what was said, so nothing knew it was a question).
