@@ -1,6 +1,8 @@
-import { asksAdminForFunds, offersBilling } from '../lib/billingLinks';
+import { asksAdminForFunds, asksOwnerForPlan, offersBilling } from '../lib/billingLinks';
 import { useHubUsageContext } from '../lib/hubUsageContext';
-import { isPaidPlan, planOf } from '../lib/subscriptionPlan';
+import { isPaidPlan, planOf, windowState } from '../lib/subscriptionPlan';
+import { USAGE_ACTIONS, balanceKnownEmpty, formatResetTime, usageActionUrl } from '../lib/usageWarnings';
+import { MINDS_BALANCE_USE_URL } from '../../lib/mindsUrls';
 import { noteCodeDraft, takeCarriedToCode } from '../lib/modeSwitchDraft';
 import { useCallback, useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 
@@ -107,17 +109,41 @@ function folderName(path: string): string {
 }
 
 
+/** A billing page the readiness line links to. */
+export type ReadinessAction = 'addFunds' | 'turnOnBalanceUse';
+
+/** The console page and analytics trigger for a readiness link. */
+export function readinessBillingTarget(action: ReadinessAction, isBillingOwner: boolean): { url: string; trigger: string } {
+  return action === 'addFunds'
+    ? { url: usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner }), trigger: 'locked_model_hint' }
+    : { url: MINDS_BALANCE_USE_URL, trigger: 'balance_use_off' };
+}
+
 /** Readiness when the catalog lists coding models but none can run (ENG-5872). */
 export function allModelsLockedReadiness(
   options: Pick<ModelPickerOption, 'locked' | 'budgetReached' | 'windowLocked' | 'tierLocked'>[],
-  { asksAdmin, balanceOff }: { asksAdmin: boolean; balanceOff: boolean },
-  readiness: (key: string) => string,
-): string {
+  { asksAdmin, asksOwner, balanceOff, walletEmpty, pausedUntil }: {
+    asksAdmin: boolean; asksOwner: boolean; balanceOff: boolean; walletEmpty: boolean; pausedUntil: string | null;
+  },
+  readiness: (key: string, values?: Record<string, string>) => string,
+): { message: string; action: ReadinessAction | null } {
   // With balance use off, credits don't lift a plan window or tier lock.
   const creditsUnlock = options.some((option) => option.locked && !(balanceOff && (option.windowLocked || option.tierLocked)));
-  if (offersBilling() && creditsUnlock) return readiness(asksAdmin ? 'allLockedMember' : 'allLocked');
-  if (options.some((option) => option.budgetReached)) return readiness('allBudgetReached');
-  return readiness('noModels');
+  if (offersBilling() && creditsUnlock) {
+    return { message: readiness(asksAdmin ? 'allLockedMember' : 'allLocked'), action: asksAdmin ? null : 'addFunds' };
+  }
+  const windowLocked = options.some((option) => option.windowLocked);
+  if (offersBilling() && balanceOff && (windowLocked || options.some((option) => option.locked && option.tierLocked))) {
+    // Only the plan's owner can turn balance use on; a member asks them.
+    const reason = !windowLocked ? readiness('balanceOff.tier')
+      : pausedUntil ? readiness('balanceOff.windowUntil', { time: pausedUntil }) : readiness('balanceOff.window');
+    // Funds are asked for only from someone who can't add them; mirrors the model menu.
+    const needsFunds = walletEmpty && (!asksOwner || asksAdmin);
+    const fix = readiness(`balanceOff.${asksOwner ? 'askOwner' : 'turnOn'}${needsFunds ? 'Funds' : ''}`);
+    return { message: readiness('balanceOff.message', { reason, fix }), action: asksOwner ? null : 'turnOnBalanceUse' };
+  }
+  if (options.some((option) => option.budgetReached)) return { message: readiness('allBudgetReached'), action: null };
+  return { message: readiness('noModels'), action: null };
 }
 
 function sourcePrompt(contexts: SourceContext[]): string {
@@ -568,12 +594,21 @@ export function useNewTaskDraft({
     || !selectedModelValid
     || enabledModelOptions.length === 0;
 
-  const readiness = (key: string) => i18n.t(`newTaskDraft.readiness.${key}`, { ns: 'code' });
+  const readiness = (key: string, values?: Record<string, string>) => i18n.t(`newTaskDraft.readiness.${key}`, { ns: 'code', ...values });
   // A member can't add credits, so a locked model asks them to get an admin to.
   const hubUsage = useHubUsageContext()?.usage;
   const asksAdmin = asksAdminForFunds(hubUsage);
   const plan = planOf(hubUsage);
   const balanceOff = isPaidPlan(plan) && plan.useBalanceBeyondPlan === false;
+  const lockedContext = {
+    asksAdmin,
+    asksOwner: asksOwnerForPlan(hubUsage),
+    balanceOff,
+    walletEmpty: balanceKnownEmpty(hubUsage),
+    pausedUntil: balanceOff ? formatResetTime(windowState(plan).exhausted?.resetsAt) : null,
+  };
+  // The billing page the readiness line links to, set only by the all-locked branch.
+  let readinessAction: ReadinessAction | null = null;
   // Checked by identity below: an empty model list is how a missing MindsHub
   // connection first shows up.
   let noModelsMessage = '';
@@ -593,7 +628,9 @@ export function useNewTaskDraft({
     // Models listed but all locked is a credits problem, not a missing connection;
     // checked before the selection, as a locked project default can't be swapped.
     if (enabledModelOptions.length === 0 && modelOptions.length > 0 && !catalogError) {
-      return allModelsLockedReadiness(modelOptions, { asksAdmin, balanceOff }, readiness);
+      const locked = allModelsLockedReadiness(modelOptions, lockedContext, readiness);
+      readinessAction = locked.action;
+      return locked.message;
     }
     /* An admin's model rule or ZDR is not something credits unlock, so neither
        mentions them. */
@@ -775,6 +812,7 @@ export function useNewTaskDraft({
     taskReady,
     startUnavailable,
     readinessMessage,
+    readinessAction,
     readinessKind,
     handleStart,
     recheckProjectFolders,

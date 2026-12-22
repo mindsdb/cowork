@@ -1037,6 +1037,16 @@
       "allLocked": "Code necesita créditos. Agrega créditos para iniciar una tarea.",
       "allLockedMember": "Code necesita créditos. Pide a un administrador de tu organización que agregue fondos para iniciar una tarea.",
       "allBudgetReached": "Se agotó un presupuesto que cubre los modelos de Code. Pide a un administrador que lo aumente.",
+      "balanceOff": {
+        "message": "{reason} {fix}",
+        "window": "Alcanzaste el límite del plan.",
+        "windowUntil": "Alcanzaste el límite del plan. En pausa hasta las {time}.",
+        "tier": "Tu plan no incluye los modelos de Code.",
+        "turnOn": "Activa el uso del saldo para iniciar una tarea.",
+        "turnOnFunds": "Activa el uso del saldo y agrega fondos para iniciar una tarea.",
+        "askOwner": "Pide a un propietario de tu organización que active el uso del saldo.",
+        "askOwnerFunds": "Pide a un propietario de tu organización que active el uso del saldo y agregue fondos."
+      },
       "chooseModel": "Elige un modelo para continuar.",
       "chooseFolder": "Elige una carpeta para continuar.",
       "budgetReached": "Se agotó un presupuesto que cubre este modelo. Elige un modelo disponible o pide a un administrador que lo aumente."

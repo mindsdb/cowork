@@ -1037,6 +1037,16 @@
       "allLocked": "代码模式需要积分。请充值以开始任务。",
       "allLockedMember": "代码模式需要积分。请让你所在组织的管理员充值以开始任务。",
       "allBudgetReached": "覆盖代码模式模型的预算已用完。请让管理员提高预算。",
+      "balanceOff": {
+        "message": "{reason}{fix}",
+        "window": "已达套餐上限。",
+        "windowUntil": "已达套餐上限，已暂停至 {time}。",
+        "tier": "你的套餐不包含代码模式的模型。",
+        "turnOn": "开启余额使用即可开始任务。",
+        "turnOnFunds": "开启余额使用并充值即可开始任务。",
+        "askOwner": "请让你组织的所有者开启余额使用。",
+        "askOwnerFunds": "请让你组织的所有者开启余额使用并充值。"
+      },
       "chooseModel": "选择模型以继续。",
       "chooseFolder": "选择文件夹以继续。",
       "budgetReached": "适用于此模型的预算已用完。请选择可用的模型，或请管理员提高预算。"

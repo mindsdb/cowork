@@ -1037,6 +1037,16 @@
       "allLocked": "Code needs credits. Add credits to start a task.",
       "allLockedMember": "Code needs credits. Ask an admin of your organization to add funds to start a task.",
       "allBudgetReached": "A budget covering Code's models is used up. Ask an administrator to raise it.",
+      "balanceOff": {
+        "message": "{reason} {fix}",
+        "window": "You've reached your plan limit.",
+        "windowUntil": "You've reached your plan limit. Paused until {time}.",
+        "tier": "Your plan doesn't include Code's models.",
+        "turnOn": "Turn on balance use to start a task.",
+        "turnOnFunds": "Turn on balance use and add funds to start a task.",
+        "askOwner": "Ask an owner of your organization to turn on balance use.",
+        "askOwnerFunds": "Ask an owner of your organization to turn on balance use and add funds."
+      },
       "chooseModel": "Choose a model to continue.",
       "chooseFolder": "Choose a folder to continue.",
       "budgetReached": "A budget covering this model is used up. Choose an available model or ask an administrator to raise it."

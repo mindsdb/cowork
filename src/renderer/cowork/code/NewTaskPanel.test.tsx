@@ -549,11 +549,14 @@ describe('NewTaskPanel', () => {
   // ENG-5872: a $0 free-allowance org lists every coding model as "Needs credits".
   it('asks for credits, not a MindsHub connection, when every coding model is locked', async () => {
     codingModels.mockResolvedValue({ items: ['fable', 'sonnet'] });
-    render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={modelMeta} {...projectProps} onCreate={vi.fn(async () => {})} onConnectMindsHub={vi.fn(async () => {})} />);
+    const onOpenBilling = vi.fn();
+    render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={modelMeta} {...projectProps} onCreate={vi.fn(async () => {})} onConnectMindsHub={vi.fn(async () => {})} onOpenBilling={onOpenBilling} />);
     expect(await screen.findByText('Code needs credits. Add credits to start a task.')).toBeInTheDocument();
     expect(screen.queryByText('Code runs on MindsHub. Connect your MindsHub account to start a task.')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Connect MindsHub' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /start task/i })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Add credits' }));
+    expect(onOpenBilling).toHaveBeenCalledWith('addFunds');
   });
 
   it('asks for credits, not to choose a model, when the project default is locked and so is every other', async () => {
@@ -567,19 +570,75 @@ describe('NewTaskPanel', () => {
   });
 
   it.each([
-    { balanceUse: false, text: 'No coding models are available.' },
-    { balanceUse: null, text: 'Code needs credits. Add credits to start a task.' },
-  ])('reads balance use $balanceUse from the plan when every coding model is past its window', async ({ balanceUse, text }) => {
+    { balanceUse: false, text: "You've reached your plan limit. Turn on balance use to start a task.", link: 'Turn on balance use', action: 'turnOnBalanceUse' },
+    { balanceUse: null, text: 'Code needs credits. Add credits to start a task.', link: 'Add credits', action: 'addFunds' },
+  ])('reads balance use $balanceUse from the plan when every coding model is past its window', async ({ balanceUse, text, link, action }) => {
     codingModels.mockResolvedValue({ items: ['fable', 'sonnet'] });
     const windowMeta = { ...modelMeta, modelDisabledReasons: { fable: 'window_allowance_exhausted' as const, sonnet: 'window_allowance_exhausted' as const } };
     const usage = { reachable: true, isBillingOwner: true, plan: { tier: 'plus', status: 'active', useBalanceBeyondPlan: balanceUse, windows: [] } };
+    const onOpenBilling = vi.fn();
     render(
       <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} } as never}>
-        <NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={windowMeta} {...projectProps} onCreate={vi.fn(async () => {})} onConnectMindsHub={vi.fn(async () => {})} />
+        <NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={windowMeta} {...projectProps} onCreate={vi.fn(async () => {})} onConnectMindsHub={vi.fn(async () => {})} onOpenBilling={onOpenBilling} />
       </HubUsageContext.Provider>,
     );
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Connect MindsHub' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: link }));
+    expect(onOpenBilling).toHaveBeenCalledWith(action);
+  });
+
+  it.each([
+    {
+      name: 'a spent window with its pause time',
+      reasons: { fable: 'window_allowance_exhausted' as const, sonnet: 'window_allowance_exhausted' as const },
+      text: /^You've reached your plan limit\. Paused until .+\. Turn on balance use to start a task\.$/,
+    },
+    {
+      name: 'models outside the plan',
+      reasons: { fable: 'model_not_in_tier' as const, sonnet: 'model_not_in_tier' as const },
+      text: /^Your plan doesn't include Code's models\. Turn on balance use to start a task\.$/,
+    },
+  ])('tells a plan owner with balance use off why: $name', async ({ reasons, text }) => {
+    codingModels.mockResolvedValue({ items: ['fable', 'sonnet'] });
+    const resetsAt = new Date(Date.now() + 26 * 3600_000).toISOString();
+    const usage = {
+      reachable: true, isBillingOwner: true, walletCanConsume: true,
+      plan: { tier: 'plus', status: 'active', useBalanceBeyondPlan: false, windows: [{ window: '5h', percentUsed: 100, resetsAt }] },
+    };
+    const onOpenBilling = vi.fn();
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} } as never}>
+        <NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={{ ...modelMeta, modelDisabledReasons: reasons }} {...projectProps} onCreate={vi.fn(async () => {})} onOpenBilling={onOpenBilling} />
+      </HubUsageContext.Provider>,
+    );
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on balance use' }));
+    expect(onOpenBilling).toHaveBeenCalledWith('turnOnBalanceUse');
+  });
+
+  it('shows the credits message without a link where the host offers no billing handler', async () => {
+    codingModels.mockResolvedValue({ items: ['fable', 'sonnet'] });
+    render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={modelMeta} {...projectProps} onCreate={vi.fn(async () => {})} />);
+    expect(await screen.findByText('Code needs credits. Add credits to start a task.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add credits' })).not.toBeInTheDocument();
+  });
+
+  it('asks a plan member to get an owner to turn on balance use, with no link', async () => {
+    codingModels.mockResolvedValue({ items: ['fable', 'sonnet'] });
+    const windowMeta = { ...modelMeta, modelDisabledReasons: { fable: 'window_allowance_exhausted' as const, sonnet: 'window_allowance_exhausted' as const } };
+    const resetsAt = new Date(Date.now() + 2 * 3600_000).toISOString();
+    const usage = {
+      reachable: true, isBillingOwner: false, walletCanConsume: true,
+      plan: { tier: 'plus', status: 'active', useBalanceBeyondPlan: false, windows: [{ window: '5h', percentUsed: 100, resetsAt }] },
+    };
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} } as never}>
+        <NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={windowMeta} {...projectProps} onCreate={vi.fn(async () => {})} onOpenBilling={vi.fn()} />
+      </HubUsageContext.Provider>,
+    );
+    expect(await screen.findByText(/^You've reached your plan limit\. Paused until .+\. Ask an owner of your organization to turn on balance use\.$/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Turn on balance use' })).not.toBeInTheDocument();
   });
 
   it('asks a member to get an admin to add funds when every coding model is locked', async () => {
@@ -587,11 +646,13 @@ describe('NewTaskPanel', () => {
     const usage = { reachable: true, isBillingOwner: false, walletCanConsume: false };
     render(
       <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} } as never}>
-        <NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={modelMeta} {...projectProps} onCreate={vi.fn(async () => {})} onConnectMindsHub={vi.fn(async () => {})} />
+        <NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={modelMeta} {...projectProps} onCreate={vi.fn(async () => {})} onConnectMindsHub={vi.fn(async () => {})} onOpenBilling={vi.fn()} />
       </HubUsageContext.Provider>,
     );
     expect(await screen.findByText('Code needs credits. Ask an admin of your organization to add funds to start a task.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Connect MindsHub' })).not.toBeInTheDocument();
+    // A member can't add funds, so the line offers no link.
+    expect(screen.queryByRole('button', { name: 'Add credits' })).not.toBeInTheDocument();
   });
 
   it('shows a catalogue failure as it is, not as a missing MindsHub connection', async () => {

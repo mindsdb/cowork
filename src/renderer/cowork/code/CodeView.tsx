@@ -23,6 +23,7 @@ import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNoti
 import { ExtensionsModal, type ExtensionTab } from './ExtensionsModal';
 import { FilesPanel } from './FilesPanel';
 import { NewTaskPanel } from './NewTaskPanel';
+import { readinessBillingTarget } from './useNewTaskDraft';
 import { PreviewPanel } from './PreviewPanel';
 import { ReviewPanel } from './ReviewPanel';
 import { RuntimeControlsModal } from './RuntimeControlsModal';
@@ -541,6 +542,11 @@ export default function CodeView({
               await onConnectMindsHub();
               setActionError('');
             } : undefined}
+            onOpenBilling={(action) => {
+              const { url, trigger } = readinessBillingTarget(action, isBillingOwner);
+              trackBillingOpened(trigger, 'code');
+              void openCodeExternalUrl(consoleUrlFor(url, { organizationId: account?.orgId ?? null, subject: account?.sub ?? null }));
+            }}
             projects={projects.projects}
             selectedProjectId={projects.selectedId}
             connections={connections}
