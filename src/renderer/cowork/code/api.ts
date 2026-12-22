@@ -1018,8 +1018,11 @@ const liveCodingApi = {
     requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue/${encodeURIComponent(instructionId)}`, { method: 'DELETE' }),
   steerQueued: (id: string, instructionId: string) =>
     requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue/${encodeURIComponent(instructionId)}/steer`, { method: 'POST' }),
-  runQueued: (id: string, instructionId?: string) =>
-    requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue/run`, { method: 'POST', body: JSON.stringify({ instruction_id: instructionId || null }) }),
+  runQueued: (id: string, instructionId: string, options?: { userRequested: true }) =>
+    requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/queue/run`, {
+      method: 'POST',
+      body: JSON.stringify({ instruction_id: instructionId, user_requested: options?.userRequested }),
+    }),
   cancel: (id: string) => requestJson<CodingSession>(`/sessions/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
   recoveryOptions: (id: string) => requestJson<RecoveryPlan>(
     `/sessions/${encodeURIComponent(id)}/recovery-options`,

@@ -578,6 +578,10 @@ export default function CodeView({
                         () => withControlTimeout(codingApi.steerQueued(session.id, instructionId), t('codeView.steerTimeout')),
                         true,
                       )}
+                      onSend={isActiveStatus(session.status) ? undefined : (instructionId) => runAction(
+                        () => codingApi.runQueued(session.id, instructionId, { userRequested: true }),
+                        true,
+                      )}
                       onRemove={(instructionId) => runAction(
                         () => codingApi.removeQueued(session.id, instructionId),
                         true,

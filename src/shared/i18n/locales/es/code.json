@@ -1390,6 +1390,8 @@
     "queued": "{count, plural, =0 {En cola} one {En cola · # archivo} other {En cola · # archivos}}",
     "steerAriaLabel": "Redirigir con la instrucción en cola {position}",
     "steer": "Redirigir",
+    "sendAriaLabel": "Enviar la primera instrucción en cola",
+    "send": "Enviar",
     "removeAriaLabel": "Quitar la instrucción en cola {position}"
   },
   "mentionMenu": {
