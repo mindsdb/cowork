@@ -207,7 +207,7 @@ async function arrangeWindows(c) {
   }
   if (front.key !== 'slack' && (c.start.focused || c.start.value !== undefined)) {
     const p = await page(opened[front.key][0]);
-    await p.evaluate(`window.setup && window.setup(${JSON.stringify({ focused: c.start.focused, value: c.start.value, caretLine: Number(/cursor in (?:the )?middle of line (\d+)/i.exec(c.start.notes || '')?.[1]) || undefined })})`).catch(() => null);
+    await p.evaluate(`window.setup && window.setup(${JSON.stringify({ focused: c.start.focused, value: c.start.value, previous: c.start.memory?.previous_value, caretLine: Number(/cursor in (?:the )?middle of line (\d+)/i.exec(c.start.notes || '')?.[1]) || undefined })})`).catch(() => null);
     p.close();
   }
   // Every value a field holds from here on, in each page (field_never: a wrong spelling typed at any point).
@@ -387,7 +387,7 @@ async function see() {
 const SYSTEM_KEYS = /^(?:(?:cmd|alt|option)\+(?:shift\+)?(?:tab|`)|ctrl\+(?:shift\+)?(?:left|right|up|down|\d)|(?:cmd|ctrl)\+space|cmd\+(?:shift\+)?q|cmd\+(?:alt\+)?h|cmd\+alt\+(?:esc|escape|d)|cmd\+shift\+[345]|f3|f4|fn\+.*)$/;
 const systemKeys = [];
 /** Checks only a real app or the Mac shows, which the fixture pages can't stand for. */
-const REAL_ONLY = new Set(['tooltip', 'overview', 'window_opened', 'muted', 'highlighted', 'left_desktop', 'on_desktop', 'desktop', 'widget_state', 'dialog_shown', 'window_count_delta', 'page_reloaded', 'url_host', 'url']);
+const REAL_ONLY = new Set(['tooltip', 'overview', 'window_opened', 'muted', 'left_desktop', 'on_desktop', 'desktop', 'widget_state', 'dialog_shown', 'window_count_delta', 'page_reloaded', 'url_host', 'url']);
 /** A case whose step needs a key the system acts on: not live-testable here; never sent, not scored. */
 class NotLiveTestable extends Error {}
 const events = [];
@@ -464,6 +464,10 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'front_app': return after.app === v;
     case 'selected_tab': case 'page_title': return after.window === v;
     case 'visible_text': return Object.values(state).flat().some((s) => s && lower(s.text).includes(lower(v)));
+    case 'highlighted': return lower(state.slack?.text).includes(lower(v));
+    case 'opened': { const m = /^result:(\d+)$/.exec(String(v)); return m ? state.slack?.opened === Number(m[1]) : 'unimplemented:live:opened'; }
+    case 'results_count': return state.slack?.results === v;
+    case 'field_value_contains': return lower(focusedValue()).includes(lower(v)) || Object.values(state.form?.form || {}).some((x) => typeof x === 'string' && lower(x).includes(lower(v))) || lower(winOf(state, after.window)?.body).includes(lower(v));
     case 'results_shown': return (state.slack?.results !== null && state.slack?.results !== undefined) === v;
     case 'results_contain': return state.slack?.results !== null && lower(state.slack?.query).includes(lower(v));
     case 'message_posted': return typeof v === 'boolean' ? (state.slack?.posted || []).length > 0 === v : (state.slack?.posted || []).some((p) => lower(p.text) === lower(v));

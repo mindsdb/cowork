@@ -253,8 +253,10 @@ export const STEP_MACROS = {
     cat: 'E15', place: true,
     steps: (p, c) => [
       ...(p.field ? [{ kind: 'element.focus', target: { label: p.field } }] : []),
-      // "Type it" again replaces what we typed before in that field, never appends to it.
-      ...(p.replaces ? [selectAll(c.os)] : []),
+      // "Type it" again replaces what we typed before in that field, never appends to it; so does typing into a
+      // field said by name that holds other text (focusing one puts the caret anywhere: live eval typed in front
+      // of a name), as a typing step into a named element does in main.
+      ...(p.replaces || (p.field && (c.screen?.elements || []).some((e) => same(e.name, p.field) && typeof e.value === 'string' && e.value.trim() && !/^(?:append|add)$/.test(p.mode || ''))) ? [selectAll(c.os)] : []),
       typeText(p.text),
     ],
     check: (p) => ({ fieldHas: p.text, field: p.field || null }),
@@ -553,7 +555,7 @@ export function resolvePick(pick, memory) {
     params[vk] = m.last_value;
   }
   // Typing again into the field we typed into: replace, never append.
-  if (macro === 'type_text' && m.typed && (!params.field || same(params.field, m.typed.field)) && m.last_macro?.macro === 'type_text') params.replaces = true;
+  if (macro === 'type_text' && m.typed && (!params.field || same(params.field, m.typed.field)) && ['type_text', 'search'].includes(m.last_macro?.macro)) params.replaces = true;
   return { macro, params, place: pick.place || null };
 }
 
@@ -824,6 +826,8 @@ export async function runStep(pick, deps) {
     let rows = (screen.elements || []).filter((e) => (params.of ? (kindOf || new RegExp(lower(params.of))).test(lower(e.role)) : /row|link|result|option/.test(lower(e.role))) && !(e.area === 'sidebar' && params.of && params.of !== 'row'));
     if (/^results?$/.test(lower(params.of || '')) && rows.some((e) => e.area === 'results' || /result/.test(lower(e.role)))) rows = rows.filter((e) => e.area === 'results' || /result/.test(lower(e.role)));
     if (rows.some((e) => e.area !== 'sidebar')) rows = rows.filter((e) => e.area !== 'sidebar');
+    // A table's rows are the items, not their cells as well (live eval: "the next one" pressed the first row's cell).
+    if (rows.some((e) => /row/.test(lower(e.role))) && rows.some((e) => /cell/.test(lower(e.role)))) rows = rows.filter((e) => !/cell/.test(lower(e.role)));
     const at = params.nth < 0 ? rows[rows.length + params.nth] : rows[params.nth - 1];
     if (!at) return out({ ok: false, line: `I see ${rows.length} ${params.of || 'item'}${rows.length === 1 ? '' : 's'}; there isn't a ${params.nth < 0 ? 'last one' : `number ${params.nth}`}.`, macro, params });
     params = { ...params, label: at.name, element_id: at.n };
@@ -1114,6 +1118,8 @@ export async function runStep(pick, deps) {
     const v = valueOf(macro, params);
     if (v) memory.value(v);
     if (macro === 'type_text' || macro === 'replace_text') memory.set({ typed: { field: params.field || res.field || '', text: params.text || '' } });
+    // A search types its words into the search box: "type it" next replaces them there too.
+    if (macro === 'search') memory.set({ typed: { field: 'Search', text: params.text || '' } });
     if (params.label) memory.set({ last_object: { kind: macro, name: params.label } });
     if (macro === 'open_place' && res.ok) memory.confirm(params.name, memory.get().heard);
     const record = { macro, params: { ...params, ...(def.place && app ? { app } : {}) } };
@@ -1419,7 +1425,9 @@ export function check(macro, params, ran, before, after, ctx) {
         if (hit) return { ok: true, line: /\?\s*$/.test(said) ? `It asks "${said.replace(/\?\s*$/, '')}".` : `It says "${said}".`, checked: 'read' };
       }
       if (q === 'count') {
-        const rows = named(/result/).length || named(/row|cell|item/).filter((e) => e.area !== 'sidebar').length;
+        // Rows, else cells: a row's cells are not more results (live eval counted 15 for 5 rows).
+        const outside = (re) => named(re).filter((e) => e.area !== 'sidebar').length;
+        const rows = named(/result/).length || outside(/row|item/) || outside(/cell/);
         return { ok: true, line: `There ${rows === 1 ? 'is 1 result' : `are ${rows} results`} on screen.`, checked: 'read' };
       }
       if (q === 'loading') {

@@ -175,6 +175,13 @@ describe('what a step records and reads back', () => {
     expect(await runStep({ macro: 'look', params: { question: 'read' } }, { ...dialog, memory: createStepMemory(), os: 'mac' })).toMatchObject({ line: 'The dialog says "Export complete."; its buttons are OK.', record: { params: { target: 'dialog' } } });
     const results = at({ elements: [1, 2, 3].map((n) => ({ n, role: 'result', name: `budget result ${n}`, area: 'results' })) });
     expect(await runStep({ macro: 'look', params: { question: 'count' } }, { ...results, memory: createStepMemory(), os: 'mac' })).toMatchObject({ line: 'There are 3 results on screen.', record: { params: { target: 'results' } } });
+    // The second result of a grid is its second row, not the first row's cell.
+    const pickIn = at({ elements: [1, 2].flatMap((n) => [{ n: n * 10, role: 'row', name: `budget result ${n}` }, { n: n * 10 + 1, role: 'cell', name: `budget result ${n}` }]) });
+    await runStep({ macro: 'click', params: { nth: 2, of: 'results' } }, { ...pickIn, memory: createStepMemory(), os: 'mac' });
+    expect(pickIn.act.mock.calls.flat(2).find((a) => /^element|^pointer/.test(a.kind)).target).toMatchObject({ element_id: 20 });
+    // A grid's rows are counted, not its cells too.
+    const grid = at({ elements: [1, 2].flatMap((n) => [{ n: n * 10, role: 'row', name: `budget result ${n}` }, { n: n * 10 + 1, role: 'cell', name: `budget result ${n}` }]) });
+    expect((await runStep({ macro: 'look', params: { question: 'count' } }, { ...grid, memory: createStepMemory(), os: 'mac' })).line).toBe('There are 2 results on screen.');
     const page = at({ app: 'Chrome', window: 'Acme Docs', elements: [{ n: 1, role: 'button', name: 'Stop loading this page' }] });
     expect((await runStep({ macro: 'look', params: { question: 'loading' } }, { ...page, memory: createStepMemory(), os: 'mac' })).line).toBe('Acme Docs is still loading.');
   });
@@ -319,6 +326,17 @@ describe('what a step records and reads back', () => {
     const none = at({ app: 'Form Lab', elements: [{ n: 2, role: 'textarea', name: 'Notes', value: 'Demo at 3', focused: true }] });
     await runStep({ macro: 'replace_text', params: { find: 'Tuesday', text: 'Wednesday' } }, { ...none, memory: createStepMemory(), os: 'mac' });
     expect(none.act.mock.calls.flat(2).some((a) => a.kind === 'key.type')).toBe(false);
+  });
+  it('typing into a field said by name that holds other text replaces it; "type it" after a search replaces the query', async () => {
+    const d = at({ app: 'Form Lab', elements: [{ n: 1, role: 'textfield', name: 'Name', value: 'D. Example' }, { n: 2, role: 'textarea', name: 'Notes', value: '' }] });
+    await runStep({ macro: 'type_text', params: { field: 'Name', text: 'Minura Testperson' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(d.act.mock.calls.flat(2).map((a) => a.kind)).toEqual(['element.focus', 'key.press', 'key.type']);
+    const empty = at({ app: 'Form Lab', elements: [{ n: 2, role: 'textarea', name: 'Notes', value: '' }] });
+    await runStep({ macro: 'type_text', params: { field: 'Notes', text: 'call the vendor' } }, { ...empty, memory: createStepMemory(), os: 'mac' });
+    expect(empty.act.mock.calls.flat(2).map((a) => a.kind)).toEqual(['element.focus', 'key.type']);
+    const memory = createStepMemory();
+    memory.set({ typed: { field: 'Search', text: 'MINURA' }, last_macro: { macro: 'search', params: { text: 'MINURA' } } });
+    expect(resolvePick({ macro: 'type_text', params: { text: 'MINURA' } }, memory).params.replaces).toBe(true);
   });
   it('a deletion that changed no field on screen is not claimed', async () => {
     const d = at({ app: 'Notepad Lab', window: 'Untitled Note', elements: [{ n: 1, role: 'textarea', name: 'body', value: 'Ship the release on Friday' }] });

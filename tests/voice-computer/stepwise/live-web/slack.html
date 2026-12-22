@@ -30,7 +30,8 @@ function draw() {
   for (const r of D.SIDEBAR) { const b = document.createElement('button'); b.textContent = r; if (r === S.place) b.setAttribute('aria-current', 'page'); b.onclick = () => go(r); $('side').append(b); }
   $('head').textContent = S.place.startsWith('#') ? `# ${S.place.slice(1)}` : S.place;
   $('msgs').innerHTML = '';
-  if (S.results !== null) { const h = document.createElement('p'); h.textContent = `${S.results} results`; $('msgs').append(h); for (let i = 0; i < Math.min(5, S.results); i++) { const b = document.createElement('button'); b.textContent = i === 0 && /budget/.test(S.query.toLowerCase()) ? 'Q3 budget approved, see sheet' : `${S.query} result ${i + 1}`; $('msgs').append(b); } }
+  // Search results as a list of rows, as Slack's are (made-up text); a result opens its channel at the message.
+  if (S.results !== null) { const h = document.createElement('p'); h.textContent = `${S.results} results`; $('msgs').append(h); const t = document.createElement('table'); t.setAttribute('aria-label', 'Search results'); t.setAttribute('role', 'grid'); for (let i = 0; i < Math.min(5, S.results); i++) { const r = t.insertRow(); r.setAttribute('role', 'row'); const text = i === 0 && /budget/.test(S.query.toLowerCase()) ? 'Q3 budget approved, see sheet' : `${S.query} result ${i + 1}`; const cell = r.insertCell(); cell.setAttribute('role', 'gridcell'); cell.textContent = text; r.onclick = () => { S.opened = i + 1; if (/^Q3 budget/.test(text)) go('#acme_daily_stats'); else draw(); }; } $('msgs').append(t); }
   else {
     // Older history above (made up), so the channel has somewhere to scroll; the newest at the bottom, in view.
     for (let i = 1; i <= 30; i++) { const p = document.createElement('p'); p.className = 'older'; p.textContent = `older note ${i}`; $('msgs').append(p); }
