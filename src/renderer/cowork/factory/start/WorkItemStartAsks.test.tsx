@@ -1863,7 +1863,7 @@ const ASK_FIRST_BASE_COLUMN = 'askFirstMatrix.base-d15788c56.json';
 /* The head column, captured the same way in an export of the pushed commit
    after the last one that changes the rule, and kept beside the base's.
    Null until that capture lands, which skips its check. */
-const ASK_FIRST_HEAD_COLUMN: string | null = null;
+const ASK_FIRST_HEAD_COLUMN: string | null = 'askFirstMatrix.head-b9257de7f.json';
 
 function isAskFirstView(value: unknown): value is AskFirstView {
   if (typeof value !== 'object' || value === null) return false;
