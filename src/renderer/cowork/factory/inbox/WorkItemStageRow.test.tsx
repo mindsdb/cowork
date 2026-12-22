@@ -623,7 +623,7 @@ describe('the stage row', () => {
         answers: <FactoryAskCards layout="rows" asks={asks} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()} /> };
       const view = show({ ...props, cardsSlot: null });
       expect(screen.queryByRole('region', { name: '1 needs you' })).toBeNull();
-      view.rerender(<WorkItemStageRow events={[]} live stepsFit {...props} cardsSlot={slot} />);
+      view.rerender(<WorkItemStageRow events={[]} live {...props} cardsSlot={slot} />);
       const rows = within(slot).getByRole('region', { name: '1 needs you' });
       expect(region().contains(rows)).toBe(false);
       expect(rows.closest('.factory-stage-row__handoff')).not.toBeNull();

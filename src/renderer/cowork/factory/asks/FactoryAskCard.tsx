@@ -53,7 +53,7 @@ import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { closedAt } from './useAnswerHistory';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
-import { answerTimeLabel, clockTime, dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
+import { answerTimeLabel, dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import type { AnsweredPick, FlowAgent, WorkKind } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
