@@ -3140,6 +3140,9 @@ export default function ChatView({
     return () => dropHandBack(shownBrowserRef.current);
   }, [task.id]);
   const liveBrowserId = browserSessionIdIn(streamingMsg?.steps);
+  const latestBrowserId = latestBrowserSessionIdIn(visibleMessages, streamingMsg);
+  // The browser a hand-over card, or a Done waiting for its viewer, is about.
+  const handOverBrowserId = liveBrowserId || latestBrowserId;
   /* With Only show the browser when I'm needed on (Settings, the default),
      the pane doesn't open while the agent browses: only when it's the
      person's turn, a card the browser asks them (a held step to approve, a
@@ -3147,9 +3150,7 @@ export default function ChatView({
      new one opens it again. The browser button opens it at any time. */
   const { onlyWhenNeeded } = useBrowserPrefs();
   const personsTurnId = (streamingMsg?.steps || []).find(isPersonsBrowserTurn)?.data?.question_id || null;
-  const personsTurnBrowserId = personsTurnId
-    ? (liveBrowserId || latestBrowserSessionIdIn(visibleMessages, streamingMsg))
-    : null;
+  const personsTurnBrowserId = personsTurnId ? handOverBrowserId : null;
   useEffect(() => {
     if (browserOn && liveBrowserId && !onlyWhenNeeded) setShownBrowserId(liveBrowserId);
   }, [browserOn, liveBrowserId, task.id, onlyWhenNeeded]);
@@ -3159,7 +3160,35 @@ export default function ChatView({
     setShownBrowserId(personsTurnBrowserId);
     setBrowserMinimized(false);
   }, [browserOn, onlyWhenNeeded, personsTurnId, personsTurnBrowserId, task.id]);
-  const viewable = (sessionId) => !!sessionId && (browserOn || sessionId === liveBrowserId);
+  const viewable = (sessionId) => (host.isWeb || host.supportsInAppBrowser)
+    && !!sessionId && (browserOn || sessionId === liveBrowserId);
+  /* An explicit request to see the browser takes the column, through the shown
+     artifact's unsaved-text guard. `leave` never says that the person kept
+     the text, so a hand-back waiting for a viewer ends as soon as the prompt
+     is up: nothing else would end it if they stay. If they discard the text
+     instead, the browser shows and its Done can be clicked again. */
+  const takeColumnForBrowser = (show, sessionId = handOverBrowserId) => {
+    let left = false;
+    artifactSide.leave(() => {
+      left = true;
+      if (docSide.doc) docSide.close({ dismiss: false });
+      show();
+    });
+    if (!left) dropHandBack(sessionId);
+  };
+  const showRequestedBrowser = (sessionId) => {
+    const show = () => {
+      setShownBrowserId(sessionId);
+      setBrowserRetry((n) => n + 1);
+    };
+    if (viewable(sessionId)) takeColumnForBrowser(show, sessionId);
+    else show();
+  };
+  // The latest render's functions, for the effect below and the memoized hand-over context.
+  const takeColumnRef = useRef({ takeColumnForBrowser, showRequestedBrowser });
+  useInsertionEffect(() => {
+    takeColumnRef.current = { takeColumnForBrowser, showRequestedBrowser };
+  });
   // A request (a voice call's show_browser or browser_done) applies once:
   // coming back to the task later doesn't open the pane again. Like the
   // hand-over card's, it asks a pane that gave up on its viewer to try again.
@@ -3168,8 +3197,7 @@ export default function ChatView({
     if (browserRequest?.taskId !== task.id || !browserRequest.sessionId) return;
     if (appliedBrowserRequestRef.current === browserRequest.at) return;
     appliedBrowserRequestRef.current = browserRequest.at;
-    setShownBrowserId(browserRequest.sessionId);
-    setBrowserRetry((n) => n + 1);
+    takeColumnRef.current.showRequestedBrowser(browserRequest.sessionId);
   }, [browserRequest, task.id]);
   /* Show browser on the web shows the pane at once: the start page while the
      task's browser opens (`openingBrowser`), then that browser, on the blank
@@ -3177,9 +3205,10 @@ export default function ChatView({
   const [openingBrowser, setOpeningBrowser] = useState(false);
   const [blankOpenedId, setBlankOpenedId] = useState(null);
   // A doc or an artifact beside the chat holds the right-hand column (also
-  // under the narrow sheet, where the native browser view must turn off); the
-  // browser pane comes back when it closes.
-  const browserOpen = !pane && !sideOpen && (host.isWeb || host.supportsInAppBrowser) && viewable(shownBrowserId);
+  // under the narrow sheet, where the native browser view must turn off). The
+  // browser pane comes back when it closes, or when the person asks for the
+  // browser (takeColumnForBrowser); it never takes the column by itself.
+  const browserOpen = !pane && !sideOpen && viewable(shownBrowserId);
   const openingBrowserOpen = !pane && !sideOpen && openingBrowser && !browserOpen && host.isWeb;
   /* The top-right Show browser icon, in a task whose browser is off or could
      not open: a blank page that asks where to go. The real pane takes its
@@ -3332,11 +3361,11 @@ export default function ChatView({
       window.visualViewport?.removeEventListener('resize', keepTop);
     };
   }, [phoneBrowserExpanded]);
-  /* The inline pane holds the right-hand column, where a docked rail would
-     go, so the rail and its Expand button step aside. A rail that floats
-     opens over the pane instead. */
-  const railHidden = browserPaneOpen && !paneFloats && !railFloats;
-  const latestBrowserId = latestBrowserSessionIdIn(visibleMessages, streamingMsg);
+  /* The inline browser pane, a doc or an artifact holds the right-hand
+     column, where a docked rail would go, so the rail and its Expand button
+     step aside. A rail that floats opens over them instead. */
+  const railHidden = !railFloats && (sideOpen || (browserPaneOpen && !paneFloats));
+  const railShown = !railHidden && (effectiveRailOpen || railOverlayOpen);
   // Always there where a browser can show: the browser Anton last used here,
   // or the blank page.
   // Only while the shared browser is on for this task (Settings, beta, and the task's own switch).
@@ -3375,7 +3404,7 @@ export default function ChatView({
       onOpenTaskBrowser={onOpenTaskBrowser}
     />
   ) : null;
-  const openBrowserFromShortcut = () => {
+  const showTaskBrowser = () => {
     setBrowserMinimized(false);
     if (viewable(latestBrowserId)) {
       setShownBrowserId(latestBrowserId);
@@ -3398,6 +3427,7 @@ export default function ChatView({
     };
     openUrlInTask(null).then((id) => { if (!id) fallBack(); }, fallBack);
   };
+  const openBrowserFromShortcut = () => takeColumnForBrowser(showTaskBrowser);
   const closeBrowserPanel = () => {
     // A closed pane shows this browser no more: a hand-back waiting for its viewer ends.
     dropHandBack(shownBrowserId);
@@ -3489,7 +3519,7 @@ export default function ChatView({
     </div>
   ) : null;
   // The floating Expand button's spot, when it shows; the icons sit beside it.
-  const expandShown = !pane && !railHidden && !(effectiveRailOpen || railOverlayOpen);
+  const expandShown = !pane && !railHidden && !railShown;
   // The header takes a grid row only when it renders inside the chat.
   const headerTarget = useContext(MobileChatHeaderTarget);
   const headerRows = !pane && !headerTarget
@@ -3515,8 +3545,10 @@ export default function ChatView({
     if (step?.badge === BROWSER_BADGE || step?.badge === BROWSER_ACTION_BADGE || step?.badge === BROWSER_APPROVAL_BADGE || step?.badge === BROWSER_HANDOVER_BADGE) {
       const sessionId = step.data?.sessionId || latestBrowserId;
       if (viewable(sessionId)) {
-        setShownBrowserId(sessionId);
-        setBrowserMinimized(false);
+        takeColumnForBrowser(() => {
+          setShownBrowserId(sessionId);
+          setBrowserMinimized(false);
+        });
       }
       return;
     }
@@ -3715,11 +3747,6 @@ export default function ChatView({
   }, [streamingMsg]);
 
   const deleteInFlight = deletingTurnMessageId != null;
-  /* The hand-over card's browser, pane and carry-on (components/HandOverCard).
-     A turn that ended while the person held the browser carries on from the
-     card's Done, continue as from the browser's Done (onBrowserControl), and
-     only once: the flag that would send it again is cleared first. */
-  const handOverBrowserId = liveBrowserId || latestBrowserId;
   /* A Done that waits for the pane's viewer is for the hand-over open when
      it was asked for, and a voice call's browser_done has no card to end its
      wait. So the wait ends when that hand-over is answered mid-turn (the
@@ -3744,15 +3771,21 @@ export default function ChatView({
     if (before.taskId === task.id && !before.streaming && isStreaming) dropHandBack(handOverBrowserId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task.id, isStreaming]);
+  /* The hand-over card's browser, pane and carry-on (components/HandOverCard).
+     A turn that ended while the person held the browser carries on from the
+     card's Done, continue as from the browser's Done (onBrowserControl), and
+     only once: the flag that would send it again is cleared first. */
   const handOverValue = useMemo(() => ({
     sessionId: handOverBrowserId,
     paneShown: browserOpen && !browserMinimized,
     openBrowser: () => {
-      setBrowserMinimized(false);
       if (viewable(handOverBrowserId)) {
-        setShownBrowserId(handOverBrowserId);
-        // A pane that already gave up on its viewer asks again, so the hand-back gets one or ends.
-        setBrowserRetry((n) => n + 1);
+        takeColumnRef.current.takeColumnForBrowser(() => {
+          setBrowserMinimized(false);
+          setShownBrowserId(handOverBrowserId);
+          // A pane that already gave up on its viewer asks again, so the hand-back gets one or ends.
+          setBrowserRetry((n) => n + 1);
+        });
       } else {
         // No pane shows this browser here: a hand-back waiting for its viewer ends.
         dropHandBack(handOverBrowserId);
@@ -3849,9 +3882,9 @@ export default function ChatView({
           </button>
         </Tooltip>)}
 
-        {/* Beside it: the browser icon. With the rail open it sits beside
+        {/* Beside it: the browser icon. With the rail in sight it sits beside
             its Collapse button instead. */}
-        {!pane && !(effectiveRailOpen || railOverlayOpen) && (
+        {!pane && !railShown && (
           <TopShortcuts
             className="chat-top-shortcuts absolute top-3.5 z-10"
             style={{ right: expandShown ? 44 : 14 }}

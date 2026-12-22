@@ -174,7 +174,7 @@ export function ArtifactPane({
   onToggleMaximized,
   expanded = false,
   onToggleExpand,
-  // Over the whole window: the phone sheet in the column, full screen in the modal.
+  // Over the whole window: the column's sheet on a narrow window. The modal never sets it.
   fillsWindow = false,
   // In the column: what shows the chat (close the sheet, collapse an expanded
   // column), or nothing when the chat is already in sight.
@@ -450,8 +450,8 @@ export function ArtifactPane({
   // resolver or can't reach the chat that created the artifact.
   const repairConversationId = useMemo(
     () => conversationId || (workspace.supported ? allocateConversationId() : ''),
-    // `artifact?.id` stays in the deps because switching artifacts has to mint a
-    // fresh repair conversation instead of reusing the previous artifact's.
+    // Hosts key the pane per artifact, so another artifact gets its own here by
+    // mounting anew; `artifact?.id` only covers a host that swaps it in place.
     [artifact?.id, workspace.supported, conversationId],
   );
   // Both are per repair.
@@ -1035,7 +1035,8 @@ export function ArtifactPane({
     setIframeReady(false);
   }
 
-  // Esc-to-close + portal + body-scroll lock all live in <Modal>.
+  // Esc, the portal and the body-scroll lock of the modal live in <Modal>; the
+  // column (SideColumn) has no Esc and no lock.
 
   // Mount the artifact when opened.
   //   - Text (.md/.txt/.csv): skip the iframe entirely and fetch the

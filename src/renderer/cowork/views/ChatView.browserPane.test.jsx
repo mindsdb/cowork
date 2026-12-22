@@ -42,13 +42,34 @@ vi.mock('../api', async (importOriginal) => ({
   openBrowserAt: (...args) => openBrowserAt(...args),
 }));
 const openBrowserAt = vi.fn();
-// What the pane shows is covered by its own tests; here it only takes the browser's place.
-vi.mock('../components/artifact/ArtifactPane', () => ({
-  ArtifactPane: ({ artifact, onClose }) => (
-    <section data-testid="artifact-pane" data-title={artifact.title}>
-      <button type="button" onClick={onClose}>Close artifact</button>
-    </section>
-  ),
+// What the panes show is covered by their own tests; here they only take the
+// browser's place. The artifact's registers its unsaved-text guard as the real
+// one does: with `panes.dirty` the guard waits, as the "unsaved changes"
+// prompt would, for `panes.discard()`.
+const panes = vi.hoisted(() => ({ dirty: false, discard: null }));
+vi.mock('../components/artifact/ArtifactPane', async () => {
+  const { useEffect } = await import('react');
+  return {
+    ArtifactPane: ({ artifact, onClose, registerLeave }) => {
+      useEffect(() => {
+        registerLeave?.((then) => {
+          const go = () => { onClose(); then?.(); };
+          if (panes.dirty) panes.discard = go;
+          else go();
+        });
+        return () => registerLeave?.(null);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+      return (
+        <section data-testid="artifact-pane" data-title={artifact.title}>
+          <button type="button" onClick={onClose}>Close artifact</button>
+        </section>
+      );
+    },
+  };
+});
+vi.mock('../components/doc/DocPane', () => ({
+  default: ({ artifactId }) => <div data-testid="doc-pane" data-artifact={artifactId} />,
 }));
 
 import ChatView, { BROWSER_DONE_MESSAGE } from './ChatView';
@@ -72,6 +93,21 @@ const liveTurn = (sessionId = 't-abc') => ({
   currentThought: null,
   streamStatus: 'in_progress',
 });
+const artifactStep = (slug, data) => ({
+  id: `artifact-${slug}`,
+  label: data.title,
+  badge: 'Artifact',
+  status: 'completed',
+  data: {
+    slug,
+    file_path: `/proj/.anton/artifacts/${slug}/${data.primary}`,
+    path: `/proj/.anton/artifacts/${slug}/${data.primary}`,
+    projectId: 'proj-1',
+    ...data,
+  },
+});
+const pageStep = artifactStep('report', { id: '5b0c7f1e2d3a4b5c8d9e0f1a2b3c4d5e', title: 'Report', primary: 'index.html', ext: '.html', action: 'html-app' });
+const docStep = artifactStep('vendor', { id: '33e65fe7f08743aba742e888db31ae1a', title: 'Vendor shortlist', primary: 'doc.cdoc.json', ext: '.json', action: 'document', kind: 'Doc', format: 'doc' });
 const task = (id, messages) => ({ id, title: `Task ${id}`, status: 'active', messages });
 
 function pane() {
@@ -157,23 +193,7 @@ describe('ChatView shared browser pane', () => {
 
   it('steps aside for an artifact opened on a narrow window, and comes back when it closes', async () => {
     setWidth(800);
-    const page = {
-      id: 'artifact-report',
-      label: 'Report',
-      badge: 'Artifact',
-      status: 'completed',
-      data: {
-        id: '5b0c7f1e2d3a4b5c8d9e0f1a2b3c4d5e',
-        slug: 'report',
-        title: 'Report',
-        ext: '.html',
-        action: 'html-app',
-        file_path: '/proj/.anton/artifacts/report/index.html',
-        path: '/proj/.anton/artifacts/report/index.html',
-        projectId: 'proj-1',
-      },
-    };
-    const turn = [pastTurn[0], { ...pastTurn[1], steps: [step(), page] }];
+    const turn = [pastTurn[0], { ...pastTurn[1], steps: [step(), pageStep] }];
     render(<ChatView task={task('p-artifact', turn)} onSend={vi.fn()} browserOn />);
     await act(async () => {});
     await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Show browser' })[0]); });
@@ -932,5 +952,212 @@ describe("ChatView shared browser pane, shown only when the person is needed (th
     expect(pane()).not.toBeNull();
     rerender(<ChatView task={task('bl-2', [asked])} onSend={vi.fn()} openBrowserSignal={1} />);
     expect(pane()).toBeNull();
+  });
+});
+
+/* An artifact or a doc beside the chat holds the column the browser would
+   take. Only an explicit request takes it back. */
+describe('ChatView shared browser pane while the column is taken', () => {
+  let iframeLoading;
+  beforeEach(() => {
+    shell.isWeb = true;
+    shell.inApp = false;
+    panes.dirty = false;
+    panes.discard = null;
+    resetHandBack();
+    embedBrowser.mockReset();
+    openBrowserAt.mockReset();
+    embedBrowser.mockResolvedValue({ session_id: 't-abc', view_url: VIEW, ticket_expires_at: 1_900_000_000, lease_expires_at: 1_900_000_780 });
+    iframeLoading = window.happyDOM.settings.disableIframePageLoading;
+    window.happyDOM.settings.disableIframePageLoading = true;
+    setWidth(1400);
+    resetBrowserPrefsForTests();
+  });
+  afterEach(() => {
+    window.happyDOM.settings.disableIframePageLoading = iframeLoading;
+    setWidth(1024);
+    vi.restoreAllMocks();
+    resetBrowserPrefsForTests();
+    resetHandBack();
+  });
+
+  const handOverStep = (answer = null) => ({
+    id: 'question-browser:h9',
+    badge: 'AskUser',
+    status: answer ? 'completed' : 'in_progress',
+    data: {
+      question_id: 'browser:99887766554433aa',
+      prompt: "Your turn on www.united.com: Sign in to United\n\nUse the browser beside the chat, and click Done in the browser when you're finished.",
+      options: [{ value: 'later', label: 'Finish later' }, { value: 'stop', label: 'Stop' }],
+      answer,
+    },
+  });
+  const leftForLater = handOverStep({ status: 'answered', values: ['later'], text: '' });
+  const turnWith = (...steps) => [pastTurn[0], { ...pastTurn[1], steps }];
+  const chat = (id, messages, props = {}) => <ChatView task={task(id, messages)} onSend={vi.fn()} browserOn {...props} />;
+  const artifactPane = () => screen.queryByTestId('artifact-pane');
+  const docPane = () => screen.queryByTestId('doc-pane');
+  const click = (name) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
+  /* The viewer in the pane's frame says the person holds the browser; answers what it is posted. */
+  const viewerReady = async () => {
+    const posted = vi.fn();
+    const win = { postMessage: posted };
+    Object.defineProperty(pane().querySelector('iframe'), 'contentWindow', { configurable: true, get: () => win });
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', { data: { type: 'browser-viewer-control', holder: 'human', reason: 'sign in' }, source: win }));
+    });
+    return posted;
+  };
+
+  // The two items the column can hold, and how each opens from its card.
+  const ITEMS = [
+    ['an artifact', pageStep, 'Preview', artifactPane],
+    ['a doc', docStep, 'Open', docPane],
+  ];
+
+  it.each(ITEMS)('Show browser takes the column from %s', async (_name, item, action, shown) => {
+    render(chat('c-show', turnWith(step(), item)));
+    await click(action);
+    expect(shown()).not.toBeNull();
+    await click('Show browser');
+    expect(pane()).not.toBeNull();
+    expect(shown()).toBeNull();
+  });
+
+  it.each(ITEMS)('a click on a Browser step takes the column from %s', async (_name, item, action, shown) => {
+    render(chat('c-step', turnWith(step(), item)));
+    await click(action);
+    await clickBrowserStep();
+    expect(pane()).not.toBeNull();
+    expect(shown()).toBeNull();
+  });
+
+  it.each(ITEMS)("the hand-over card's Open browser takes the column from %s", async (_name, item, action, shown) => {
+    render(chat('c-open', turnWith(step(), item, leftForLater)));
+    await click(action);
+    await click('Open browser');
+    expect(pane()).not.toBeNull();
+    expect(shown()).toBeNull();
+  });
+
+  it.each(ITEMS)("the hand-over card's Done, continue goes through with %s in the column", async (_name, item, action, shown) => {
+    const onSend = vi.fn();
+    render(chat('c-done', turnWith(step(), item, leftForLater), { onSend }));
+    await click(action);
+    await click('Done, continue');
+    expect(shown()).toBeNull();
+    const posted = await viewerReady();
+    expect(posted).toHaveBeenCalledWith({ type: 'browser-hand-back' }, expect.anything());
+    expect(onSend).toHaveBeenCalledWith(BROWSER_DONE_MESSAGE);
+    expect(screen.getByRole('button', { name: 'Done, continue' })).not.toBeDisabled();
+  });
+
+  it.each(ITEMS)("a voice call's request takes the sheet from %s on a narrow window", async (_name, item, action, shown) => {
+    setWidth(800);
+    const messages = turnWith(step(), item);
+    const { rerender } = render(chat('c-voice', messages));
+    await click(action);
+    rerender(chat('c-voice', messages, { browserRequest: { taskId: 'c-voice', sessionId: 't-abc', at: 1 } }));
+    await act(async () => {});
+    expect(pane()).not.toBeNull();
+    expect(shown()).toBeNull();
+  });
+
+  it('Show browser waits for unsaved text: nothing changes until the person discards it', async () => {
+    const { container } = render(chat('c-dirty', turnWith(step(), pageStep)));
+    await click('Preview');
+    const columns = container.firstChild.style.gridTemplateColumns;
+    panes.dirty = true;
+    await click('Show browser');
+    expect(panes.discard).not.toBeNull();
+    expect(artifactPane()).not.toBeNull();
+    expect(pane()).toBeNull();
+    expect(container.firstChild.style.gridTemplateColumns).toBe(columns);
+    // Kept, then closed later: the held request doesn't come back by itself.
+    await click('Close artifact');
+    expect(pane()).toBeNull();
+
+    await click('Preview');
+    await click('Show browser');
+    await act(async () => { panes.discard(); });
+    expect(artifactPane()).toBeNull();
+    expect(pane()).not.toBeNull();
+  });
+
+  it('releases Done, continue when unsaved text keeps the column', async () => {
+    const onSend = vi.fn();
+    render(chat('c-dirty-done', turnWith(step(), pageStep, leftForLater), { onSend }));
+    await click('Preview');
+    panes.dirty = true;
+    await click('Done, continue');
+    expect(artifactPane()).not.toBeNull();
+    expect(pane()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Done, continue' })).not.toBeDisabled();
+    expect(onSend).not.toHaveBeenCalled();
+
+    // Discarding opens the browser, with no old Done left for its viewer.
+    await act(async () => { panes.discard(); });
+    const posted = await viewerReady();
+    expect(posted).not.toHaveBeenCalledWith({ type: 'browser-hand-back' }, expect.anything());
+    await click('Done, continue');
+    expect(posted).toHaveBeenCalledWith({ type: 'browser-hand-back' }, expect.anything());
+    expect(onSend).toHaveBeenCalledWith(BROWSER_DONE_MESSAGE);
+  });
+
+  it("ends a voice call's waiting Done when unsaved text keeps the column", async () => {
+    const messages = turnWith(step(), pageStep);
+    const { rerender } = render(chat('c-dirty-voice', messages));
+    await click('Preview');
+    panes.dirty = true;
+    expect(await handBackBrowser('t-abc', { desktop: false })).toBe('waiting');
+    let end = null;
+    void handedBack('t-abc').then((value) => { end = value; });
+    rerender(chat('c-dirty-voice', messages, { browserRequest: { taskId: 'c-dirty-voice', sessionId: 't-abc', at: 1 } }));
+    await act(async () => {});
+    expect(artifactPane()).not.toBeNull();
+    expect(pane()).toBeNull();
+    expect(end).toBe('unreachable');
+  });
+
+  it("leaves the artifact alone when the person's turn would open the pane by itself", async () => {
+    const past = turnWith(step(), pageStep);
+    const asked = { id: 'u2', role: 'user', content: 'Book it' };
+    const { rerender } = render(chat('c-auto', [...past, asked, liveTurn()]));
+    await click('Preview');
+    rerender(chat('c-auto', [...past, asked, { ...liveTurn(), steps: [step(), handOverStep()] }]));
+    await act(async () => {});
+    expect(artifactPane()).not.toBeNull();
+    expect(pane()).toBeNull();
+    // It opens once the column is free.
+    await click('Close artifact');
+    expect(pane()).not.toBeNull();
+  });
+
+  it('leaves the artifact alone for a browser that no pane can show', async () => {
+    render(chat('c-off', turnWith(step(), pageStep), { browserOn: false }));
+    await click('Preview');
+    await clickBrowserStep();
+    expect(artifactPane()).not.toBeNull();
+    expect(pane()).toBeNull();
+  });
+
+  it('leaves the artifact alone on a desktop shell without the in-app browser', async () => {
+    shell.isWeb = false;
+    render(chat('c-old-shell', turnWith(step(), pageStep)));
+    await click('Preview');
+    await clickBrowserStep();
+    expect(artifactPane()).not.toBeNull();
+  });
+
+  it('offers no Expand panel for the docked rail while the column hides it', async () => {
+    const { container } = render(chat('c-rail', turnWith(step(), pageStep)));
+    await act(async () => {});
+    await act(async () => { fireEvent.click(within(container.querySelector('.chat-rail-aside')).getByRole('button', { name: 'Collapse panel' })); });
+    expect(screen.getByRole('button', { name: 'Expand panel' })).toBeInTheDocument();
+    await click('Preview');
+    expect(screen.queryByRole('button', { name: 'Expand panel' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show browser' })).toBeInTheDocument();
+    await click('Close artifact');
+    expect(screen.getByRole('button', { name: 'Expand panel' })).toBeInTheDocument();
   });
 });

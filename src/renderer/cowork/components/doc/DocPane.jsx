@@ -85,8 +85,6 @@ const NARROW = 620;
 // The side panel's width (.artifact-side-panel).
 const SIDE_PANEL = 342;
 
-export { headerCorner };
-
 const tr = sharedTranslator('docs');
 
 /** The banner over the page; `undo` offers the doc's undo, `sticky` stays until replaced. */

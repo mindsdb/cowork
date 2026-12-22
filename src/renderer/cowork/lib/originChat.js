@@ -3,9 +3,9 @@
 //
 // The app hands the previews two things through OriginChatContext: `open(id)`
 // shows a chat (with `dock`, the doc or artifact opened beside it, as from
-// inside the chat), and `check(id)` says whether one can be opened ('ok', 'not_found',
-// 'forbidden' or 'unavailable'). A preview with no provider
-// above it has no way to open a chat, so it shows no button.
+// inside the chat), and `check(id)` says whether one can be opened ('ok',
+// 'not_found', 'forbidden' or 'unavailable'). A preview with no provider above
+// it has no way to open a chat, so it shows no button.
 //
 // Whether the chat can be opened is settled when the preview opens, so a
 // disabled button says why before anyone clicks it. Most cases need no

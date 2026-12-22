@@ -322,6 +322,22 @@ describe('the column shared by docs and artifacts', () => {
   });
 });
 
+describe('a doc created and an artifact clicked at once', () => {
+  it('leaves only the artifact, and no doc comes up after it closes', () => {
+    render(<ChatView task={task()} />);
+    act(() => {
+      conv.handlers.onCreated({ type: 'doc.created', artifactId: DOC_ID, title: 'Live doc', card: { projectId: 'proj-1' } });
+      clickIn('Report', 'Preview');
+    });
+    expect(artifactPane().dataset.title).toBe('Report');
+    expect(docPane()).toBeNull();
+
+    click('Close artifact');
+    expect(artifactPane()).toBeNull();
+    expect(docPane()).toBeNull();
+  });
+});
+
 describe('an item the app brings the chat up for', () => {
   it('opens a doc in the doc column, once', () => {
     const onItemDocked = vi.fn();

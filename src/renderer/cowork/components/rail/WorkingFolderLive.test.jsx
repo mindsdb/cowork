@@ -1191,6 +1191,18 @@ describe('artifacts rail in a chat with a column', () => {
     expect(screen.getByText('Weekly Report')).toBeInTheDocument();
   });
 
+  it('leaves its rows alone when another artifact changes or is deleted', async () => {
+    const other = { id: '2'.repeat(32), path: '/proj/.anton/artifacts/budget/report.md' };
+    const row = await renderRail(draft());
+    const shown = row.closest('[role="button"]');
+    const before = shown.outerHTML;
+    act(() => noteArtifactChanged({ ...other, publishedUrl: SHARED_URL }));
+    act(() => storeEvents.deleted(other));
+    expect(shown).toBeInTheDocument();
+    expect(shown.outerHTML).toBe(before);
+    expect(document.querySelectorAll('[data-artifact-path]')).toHaveLength(1);
+  });
+
   it('drops a row deleted from another surface', async () => {
     await renderRail(draft());
     act(() => storeEvents.deleted({ id: FULL, path: draft().path }));

@@ -3601,8 +3601,9 @@ function AppCore() {
   const selectTask = (id, from) => {
     if (from && id && !(route === 'task' && activeTaskId === id)) trackTaskOpened(from);
     if (sidebarPopout) setNavPopoutOpen(false);
-    // A doc or an artifact waiting to dock beside another chat (one that never showed) is
-    // not brought up later, when that chat is opened for something else.
+    // A doc or an artifact waiting to dock beside another chat (one that never
+    // showed) is not brought up later, when that chat is opened for something
+    // else.
     setToDock((d) => (d && ![d.taskId, d.placeholderId].includes(id) ? null : d));
     setWorkspaceMode('cowork');
     setActiveTaskId(id);

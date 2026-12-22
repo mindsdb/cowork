@@ -210,11 +210,6 @@ export function WorkingFolderLive({
       .catch(() => { if (ticket === loadVersion.current) setArtifacts([]); });
   }, [projectName, projectId, projectPath]);
 
-  /*
-   * A copy duplicated from "Shared with you" into this project shows at once,
-   * and its row scrolls into view: the rail scrolls, and the copy may land
-   * out of sight, or past the collapsed list's end, where it would be hidden.
-   */
   // An artifact renamed from any surface, or a store load: the rail does not refetch.
   useEffect(() => onArtifactRenamed(({ id, title }) => {
     setArtifacts((prev) => withArtifactTitle(prev, id, title));
@@ -240,6 +235,11 @@ export function WorkingFolderLive({
 
   const listRef = useRef(null);
   const [revealPath, setRevealPath] = useState(null);
+  /*
+   * A copy duplicated from "Shared with you" into this project shows at once,
+   * and its row scrolls into view: the rail scrolls, and the copy may land
+   * out of sight, or past the collapsed list's end, where it would be hidden.
+   */
   useEffect(() => {
     if (!receivedCopy?.path) return;
     onReceivedCopyShown?.();
@@ -478,11 +478,11 @@ export function WorkingFolderLive({
       setBusyPath(null);
     }
   };
-  // Inline-previewable artifacts open the ArtifactViewer modal; the
-  // viewer handles HTML via sandboxed iframe and .md/.txt/.csv via
-  // the inline text path. Anything else falls through to the OS
-  // handler so the user's default app picks it up, or on web to a
-  // download.
+  // Inline-previewable artifacts open in the chat's column, or outside a
+  // chat in the ArtifactViewer modal: HTML via a sandboxed iframe,
+  // .md/.txt/.csv via the inline text path. Anything else falls through
+  // to the OS handler so the user's default app picks it up, or on web
+  // to a download.
   const onOpenArtifact = async (artifact) => {
     // A doc opens in the doc editor. Handed to the OS, its doc.cdoc.json
     // opened in whatever edits .json (Xcode, on the QA Mac, which crashed).
