@@ -1034,6 +1034,9 @@
       "addCredits": "Agrega créditos o elige un modelo disponible.",
       "addCreditsMember": "Pide a un administrador de tu organización que agregue fondos, o elige un modelo disponible.",
       "noModels": "No hay modelos de código disponibles.",
+      "allLocked": "Code necesita créditos. Agrega créditos para iniciar una tarea.",
+      "allLockedMember": "Code necesita créditos. Pide a un administrador de tu organización que agregue fondos para iniciar una tarea.",
+      "allBudgetReached": "Se agotó un presupuesto que cubre los modelos de Code. Pide a un administrador que lo aumente.",
       "chooseModel": "Elige un modelo para continuar.",
       "chooseFolder": "Elige una carpeta para continuar.",
       "budgetReached": "Se agotó un presupuesto que cubre este modelo. Elige un modelo disponible o pide a un administrador que lo aumente."

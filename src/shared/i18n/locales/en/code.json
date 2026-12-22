@@ -1034,6 +1034,9 @@
       "addCredits": "Add credits or choose an available model.",
       "addCreditsMember": "Ask an admin of your organization to add funds, or choose an available model.",
       "noModels": "No coding models are available.",
+      "allLocked": "Code needs credits. Add credits to start a task.",
+      "allLockedMember": "Code needs credits. Ask an admin of your organization to add funds to start a task.",
+      "allBudgetReached": "A budget covering Code's models is used up. Ask an administrator to raise it.",
       "chooseModel": "Choose a model to continue.",
       "chooseFolder": "Choose a folder to continue.",
       "budgetReached": "A budget covering this model is used up. Choose an available model or ask an administrator to raise it."

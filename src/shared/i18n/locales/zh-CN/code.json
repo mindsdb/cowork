@@ -1034,6 +1034,9 @@
       "addCredits": "请充值，或选择可用的模型。",
       "addCreditsMember": "请让你所在组织的管理员充值，或选择可用的模型。",
       "noModels": "没有可用的编程模型。",
+      "allLocked": "代码模式需要积分。请充值以开始任务。",
+      "allLockedMember": "代码模式需要积分。请让你所在组织的管理员充值以开始任务。",
+      "allBudgetReached": "覆盖代码模式模型的预算已用完。请让管理员提高预算。",
       "chooseModel": "选择模型以继续。",
       "chooseFolder": "选择文件夹以继续。",
       "budgetReached": "适用于此模型的预算已用完。请选择可用的模型，或请管理员提高预算。"

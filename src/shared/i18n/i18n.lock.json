@@ -79593,6 +79593,108 @@
       "text": "097df4a2c57b"
     }
   },
+  "code:newTaskDraft.readiness.allBudgetReached": {
+    "de": {
+      "from": "cdbb9b9d8d88",
+      "text": "9efb9c75e3e5"
+    },
+    "es": {
+      "from": "cdbb9b9d8d88",
+      "text": "bdd0a66fac03"
+    },
+    "fr": {
+      "from": "cdbb9b9d8d88",
+      "text": "c3cfe9f8d33a"
+    },
+    "it": {
+      "from": "cdbb9b9d8d88",
+      "text": "743d4503b21b"
+    },
+    "ja": {
+      "from": "cdbb9b9d8d88",
+      "text": "15dd2887c8e6"
+    },
+    "ko": {
+      "from": "cdbb9b9d8d88",
+      "text": "5c0490fe996e"
+    },
+    "pt-BR": {
+      "from": "cdbb9b9d8d88",
+      "text": "72550a5b1942"
+    },
+    "zh-CN": {
+      "from": "cdbb9b9d8d88",
+      "text": "c4cc004b60dd"
+    }
+  },
+  "code:newTaskDraft.readiness.allLocked": {
+    "de": {
+      "from": "5aeaf474e7f9",
+      "text": "580ce89034d1"
+    },
+    "es": {
+      "from": "5aeaf474e7f9",
+      "text": "293a2b775cc7"
+    },
+    "fr": {
+      "from": "5aeaf474e7f9",
+      "text": "0ed5226b9fed"
+    },
+    "it": {
+      "from": "5aeaf474e7f9",
+      "text": "c92e73092134"
+    },
+    "ja": {
+      "from": "5aeaf474e7f9",
+      "text": "faf3779f7460"
+    },
+    "ko": {
+      "from": "5aeaf474e7f9",
+      "text": "14e886093ded"
+    },
+    "pt-BR": {
+      "from": "5aeaf474e7f9",
+      "text": "eabf1ee37d36"
+    },
+    "zh-CN": {
+      "from": "5aeaf474e7f9",
+      "text": "58cd57218c43"
+    }
+  },
+  "code:newTaskDraft.readiness.allLockedMember": {
+    "de": {
+      "from": "3c877eb48a69",
+      "text": "e23bf0af8306"
+    },
+    "es": {
+      "from": "3c877eb48a69",
+      "text": "83c77862bcd1"
+    },
+    "fr": {
+      "from": "3c877eb48a69",
+      "text": "8727a14f3956"
+    },
+    "it": {
+      "from": "3c877eb48a69",
+      "text": "8c7988d69fe3"
+    },
+    "ja": {
+      "from": "3c877eb48a69",
+      "text": "395db4362e3e"
+    },
+    "ko": {
+      "from": "3c877eb48a69",
+      "text": "22109065823b"
+    },
+    "pt-BR": {
+      "from": "3c877eb48a69",
+      "text": "2c39f9b80dd6"
+    },
+    "zh-CN": {
+      "from": "3c877eb48a69",
+      "text": "004ca03c6e9f"
+    }
+  },
   "code:newTaskDraft.readiness.budgetReached": {
     "de": {
       "from": "1c344fc4b7fa",

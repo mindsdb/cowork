@@ -1034,6 +1034,9 @@
       "addCredits": "Aggiungi crediti o scegli un modello disponibile.",
       "addCreditsMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi o scegli un modello disponibile.",
       "noModels": "Nessun modello di codice disponibile.",
+      "allLocked": "La modalità codice richiede crediti. Aggiungi crediti per avviare un’attività.",
+      "allLockedMember": "La modalità codice richiede crediti. Chiedi a un amministratore della tua organizzazione di aggiungere fondi per avviare un’attività.",
+      "allBudgetReached": "Un budget che copre i modelli della modalità codice è esaurito. Chiedi a un amministratore di aumentarlo.",
       "chooseModel": "Scegli un modello per continuare.",
       "chooseFolder": "Scegli una cartella per continuare.",
       "budgetReached": "Un budget che copre questo modello è esaurito. Scegli un modello disponibile o chiedi a un amministratore di aumentarlo."

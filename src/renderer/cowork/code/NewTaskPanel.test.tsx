@@ -546,6 +546,54 @@ describe('NewTaskPanel', () => {
     expect(screen.queryByRole('button', { name: 'Connect MindsHub' })).not.toBeInTheDocument();
   });
 
+  // ENG-5872: a $0 free-allowance org lists every coding model as "Needs credits".
+  it('asks for credits, not a MindsHub connection, when every coding model is locked', async () => {
+    codingModels.mockResolvedValue({ items: ['fable', 'sonnet'] });
+    render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={modelMeta} {...projectProps} onCreate={vi.fn(async () => {})} onConnectMindsHub={vi.fn(async () => {})} />);
+    expect(await screen.findByText('Code needs credits. Add credits to start a task.')).toBeInTheDocument();
+    expect(screen.queryByText('Code runs on MindsHub. Connect your MindsHub account to start a task.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect MindsHub' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /start task/i })).toBeDisabled();
+  });
+
+  it('asks for credits, not to choose a model, when the project default is locked and so is every other', async () => {
+    codingModels.mockResolvedValue({ items: ['fable', 'sonnet'] });
+    const lockedProject = { ...project, default_model: 'fable' };
+    render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={modelMeta}
+      projects={[lockedProject]} selectedProjectId={lockedProject.id} onProjectChange={vi.fn()} onOpenProjectSettings={vi.fn()}
+      onCreate={vi.fn(async () => {})} onConnectMindsHub={vi.fn(async () => {})} />);
+    expect(await screen.findByText('Code needs credits. Add credits to start a task.')).toBeInTheDocument();
+    expect(screen.queryByText('Add credits or choose an available model.')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { balanceUse: false, text: 'No coding models are available.' },
+    { balanceUse: null, text: 'Code needs credits. Add credits to start a task.' },
+  ])('reads balance use $balanceUse from the plan when every coding model is past its window', async ({ balanceUse, text }) => {
+    codingModels.mockResolvedValue({ items: ['fable', 'sonnet'] });
+    const windowMeta = { ...modelMeta, modelDisabledReasons: { fable: 'window_allowance_exhausted' as const, sonnet: 'window_allowance_exhausted' as const } };
+    const usage = { reachable: true, isBillingOwner: true, plan: { tier: 'plus', status: 'active', useBalanceBeyondPlan: balanceUse, windows: [] } };
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} } as never}>
+        <NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={windowMeta} {...projectProps} onCreate={vi.fn(async () => {})} onConnectMindsHub={vi.fn(async () => {})} />
+      </HubUsageContext.Provider>,
+    );
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect MindsHub' })).not.toBeInTheDocument();
+  });
+
+  it('asks a member to get an admin to add funds when every coding model is locked', async () => {
+    codingModels.mockResolvedValue({ items: ['fable', 'sonnet'] });
+    const usage = { reachable: true, isBillingOwner: false, walletCanConsume: false };
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} } as never}>
+        <NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={modelMeta} {...projectProps} onCreate={vi.fn(async () => {})} onConnectMindsHub={vi.fn(async () => {})} />
+      </HubUsageContext.Provider>,
+    );
+    expect(await screen.findByText('Code needs credits. Ask an admin of your organization to add funds to start a task.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect MindsHub' })).not.toBeInTheDocument();
+  });
+
   it('shows a catalogue failure as it is, not as a missing MindsHub connection', async () => {
     codingModels.mockRejectedValue(new Error('The model catalogue could not be read.'));
     render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={modelMeta} {...projectProps} onCreate={vi.fn(async () => {})} onConnectMindsHub={vi.fn(async () => {})} />);

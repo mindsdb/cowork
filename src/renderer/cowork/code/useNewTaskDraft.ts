@@ -1,11 +1,13 @@
 import { asksAdminForFunds, offersBilling } from '../lib/billingLinks';
 import { useHubUsageContext } from '../lib/hubUsageContext';
+import { isPaidPlan, planOf } from '../lib/subscriptionPlan';
 import { noteCodeDraft, takeCarriedToCode } from '../lib/modeSwitchDraft';
 import { useCallback, useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 
 import {
   buildModelPickerOptions,
   type ModelPickerMeta,
+  type ModelPickerOption,
   type ModelPickerSource,
 } from '../lib/modelPickerOptions';
 import { MODEL_REFRESH_TTL_MS } from '../lib/modelRefresh';
@@ -104,6 +106,19 @@ function folderName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).at(-1) || path;
 }
 
+
+/** Readiness when the catalog lists coding models but none can run (ENG-5872). */
+export function allModelsLockedReadiness(
+  options: Pick<ModelPickerOption, 'locked' | 'budgetReached' | 'windowLocked' | 'tierLocked'>[],
+  { asksAdmin, balanceOff }: { asksAdmin: boolean; balanceOff: boolean },
+  readiness: (key: string) => string,
+): string {
+  // With balance use off, credits don't lift a plan window or tier lock.
+  const creditsUnlock = options.some((option) => option.locked && !(balanceOff && (option.windowLocked || option.tierLocked)));
+  if (offersBilling() && creditsUnlock) return readiness(asksAdmin ? 'allLockedMember' : 'allLocked');
+  if (options.some((option) => option.budgetReached)) return readiness('allBudgetReached');
+  return readiness('noModels');
+}
 
 function sourcePrompt(contexts: SourceContext[]): string {
   if (contexts.length === 0) return '';
@@ -555,7 +570,10 @@ export function useNewTaskDraft({
 
   const readiness = (key: string) => i18n.t(`newTaskDraft.readiness.${key}`, { ns: 'code' });
   // A member can't add credits, so a locked model asks them to get an admin to.
-  const asksAdmin = asksAdminForFunds(useHubUsageContext()?.usage);
+  const hubUsage = useHubUsageContext()?.usage;
+  const asksAdmin = asksAdminForFunds(hubUsage);
+  const plan = planOf(hubUsage);
+  const balanceOff = isPaidPlan(plan) && plan.useBalanceBeyondPlan === false;
   // Checked by identity below: an empty model list is how a missing MindsHub
   // connection first shows up.
   let noModelsMessage = '';
@@ -572,6 +590,11 @@ export function useNewTaskDraft({
     /* A catalog error already shows in the alert below, so these stay quiet
        rather than repeat it. */
     if (!selectedEngineAvailable) return selectedEngine?.reason || (catalogError ? '' : readiness('noAgent'));
+    // Models listed but all locked is a credits problem, not a missing connection;
+    // checked before the selection, as a locked project default can't be swapped.
+    if (enabledModelOptions.length === 0 && modelOptions.length > 0 && !catalogError) {
+      return allModelsLockedReadiness(modelOptions, { asksAdmin, balanceOff }, readiness);
+    }
     /* An admin's model rule or ZDR is not something credits unlock, so neither
        mentions them. */
     if (selectedModelOption?.zdr) return readiness('zdrRestricted');
@@ -586,7 +609,7 @@ export function useNewTaskDraft({
   })();
 
   // cowork-server answers an empty model list, not an error, when MindsHub is
-  // not connected, so this is how a user without MindsHub first shows up.
+  // not connected; a list of only locked models is never this.
   const noCodingModels = !!noModelsMessage;
 
   const readinessKind = loading || busy
