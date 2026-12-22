@@ -180,3 +180,61 @@ describe('shell CSP', () => {
     expect(directive(desktopPage, 'child-src')).toEqual(directive(desktopPage, 'frame-src'));
   });
 });
+
+/*
+ * A copy of cowork-server's preview policy (cowork/preview_policy.py), which cowork's CI cannot check out.
+ * Static pages and fullstack drafts awaiting publish render through srcdoc and inherit the web shell's CSP.
+ */
+const PREVIEW_POLICY = JSON.parse(readFileSync(join(__dirname, '../shared/preview-policy.json'), 'utf8'));
+
+// Whether a CSP source list admits https://host.
+function allowsHost(sources: string[], host: string): boolean {
+  return sources.some(
+    (source) =>
+      source === '*' ||
+      source === 'https:' ||
+      source === `https://${host}` ||
+      (source.startsWith('https://*.') && host.endsWith(source.slice('https://*'.length))),
+  );
+}
+
+const POLICY_DIRECTIVES: [string, string][] = [
+  ['script_hosts', 'script-src'],
+  ['style_hosts', 'style-src'],
+  ['img_hosts', 'img-src'],
+  ['connect_hosts', 'connect-src'],
+];
+
+describe('shell CSP and the preview policy', () => {
+  it('reads version 1 of the policy, with a script host for static pages', () => {
+    expect(PREVIEW_POLICY.version).toBe(1);
+    expect(PREVIEW_POLICY.static.script_hosts.length).toBeGreaterThan(0);
+  });
+
+  // One case per page, page kind and list the policy fills, so no case checks nothing.
+  const cases = WEB_PAGES.flatMap(([name, html]) =>
+    ['static', 'live_app'].flatMap((kind) =>
+      POLICY_DIRECTIVES.filter(([list]) => (PREVIEW_POLICY[kind][list] ?? []).length > 0).map(
+        ([list, csp]) => [name, kind, list, csp, html],
+      ),
+    ),
+  );
+
+  it('checks every list the policy fills', () => {
+    expect(cases.length).toBeGreaterThan(0);
+  });
+
+  it.each(cases)('lets a srcdoc preview in %s load every %s %s through %s', (_name, kind, list, csp, html) => {
+    for (const host of PREVIEW_POLICY[kind][list]) {
+      expect(allowsHost(directive(html, csp), host), host).toBe(true);
+    }
+  });
+
+  it('admits a host only through its own source, a wildcard for its domain, or a scheme', () => {
+    expect(allowsHost(['https://cdn.jsdelivr.net'], 'cdn.jsdelivr.net')).toBe(true);
+    expect(allowsHost(['https://*.example.test'], 'tiles.example.test')).toBe(true);
+    expect(allowsHost(['https:'], 'tiles.example.test')).toBe(true);
+    expect(allowsHost(['https://cdn.jsdelivr.net'], 'tiles.example.test')).toBe(false);
+    expect(allowsHost(['https://*.example.test'], 'example.test.evil')).toBe(false);
+  });
+});
