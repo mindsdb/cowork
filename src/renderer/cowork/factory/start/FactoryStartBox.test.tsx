@@ -139,7 +139,8 @@ const start = () => screen.getByRole('button', { name: /^Start$/ });
 /* The kind pill: "Kind of work" with a kind picked, "Kind: Plan decides"
    with none, which it also shows. */
 const kindPill = () => screen.getByRole('combobox', { name: /^Kind/ });
-/* The kind menu's second line under Plan decides. */
+/* The tooltip on the kind menu's Plan decides row, whose line reads only noKindShort. */
+const noKindShort = 'Plan proposes one';
 const noKindLead = 'With no kind picked, Plan proposes one as it hands off, and you can change it on the work item\u2019s page.';
 /* The lead line anywhere but in the kind menu, which stays mounted while closed. */
 const leadOverBox = () => screen.queryByText(noKindLead, { ignore: '[role="listbox"] *, script, style' });
@@ -489,6 +490,11 @@ describe('Factory Start', () => {
     const edit = options[options.length - 1];
     expect(edit).toHaveAccessibleName(/Edit in Skills/);
     expect(within(edit).getByText('for this project')).toBeVisible();
+    /* Edit in Skills and the line over it stay at the list's foot while the kinds scroll. */
+    const foot = screen.getByRole('listbox').lastElementChild!;
+    expect(foot.className).toContain('flex-none');
+    expect(foot.children).toHaveLength(2);
+    expect(options.filter(option => foot.contains(option))).toEqual([edit]);
     await userEvent.click(edit);
     expect(openSkills).toHaveBeenCalledExactlyOnceWith();
     view.unmount();
@@ -996,7 +1002,7 @@ describe('Factory Start', () => {
     expect(host.launch).not.toHaveBeenCalled();
   });
 
-  it('names the picked kind after "Kind:", in a menu of kind names, each over its agents', async () => {
+  it('names the picked kind after "Kind:", in a menu of kind names, each with its agents on the same line', async () => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
     const kind = kindPill();
@@ -1004,6 +1010,12 @@ describe('Factory Start', () => {
     await user.click(kind);
     expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.querySelector('.truncate')?.textContent)).toEqual([
       'Plan decides', 'Feature', 'Small fix', 'Debug', 'PR review', 'Fix my PR', 'Refactor', 'Tests', 'Docs', 'Dependency update', 'Security', 'Ops', 'Architecture', 'General',
+    ]);
+    const build = 'Plan \u2192 Build \u2192 Review';
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent)).toEqual([
+      'Plan decides' + noKindShort, 'Feature' + build, 'Small fix' + build, 'Debug' + 'Plan \u2192 Debug \u2192 Review',
+      'PR review' + 'PR review', 'Fix my PR' + 'Review', 'Refactor' + build, 'Tests' + build, 'Docs' + build,
+      'Dependency update' + build, 'Security' + build, 'Ops' + build, 'Architecture' + build, 'General' + 'Plan \u2192 Answer',
     ]);
     await user.click(kindRow('Feature'));
     expect(kind).toHaveTextContent(/^Kind: Feature$/);
@@ -1686,12 +1698,14 @@ describe('A Start with no kind', () => {
     expect(screen.queryByText('Build')).toBeNull();
   });
 
-  it("puts the lead line under the kind menu's first row, as its second line, and none over the box", async () => {
+  it("gives the kind menu's first row a short note, with the lead line as its tooltip, and draws none over the box", async () => {
     render(<FactoryStartBox {...props} embedded />);
     expect(screen.queryByRole('heading')).toBeNull();
     expect(leadOverBox()).toBeNull();
     await userEvent.click(kindPill());
-    expect(within(screen.getByRole('listbox')).getAllByRole('option')[0]).toHaveTextContent('Plan decides' + noKindLead);
+    const first = within(screen.getByRole('listbox')).getAllByRole('option')[0];
+    expect(first).toHaveTextContent(new RegExp('^Plan decides' + noKindShort + '$'));
+    expect(first).toHaveAttribute('title', noKindLead);
   });
 
   it('starts with a project and a sentence, sends no kind, and opens on no kind again', async () => {

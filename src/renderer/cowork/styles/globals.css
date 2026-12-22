@@ -631,6 +631,11 @@ a[href],
 }
 .scroll-clean::-webkit-scrollbar-track { background: transparent; }
 .scroll-clean::-webkit-scrollbar-corner { background: transparent; }
+/* A thinner thumb for short popup lists: 4px wide, 2px in from the edge. */
+.scroll-clean.scroll-thin::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  background: color-mix(in srgb, var(--ink) 18%, transparent) padding-box;
+}
 
 /* Home "connect a provider" card (ENG-991): one row on desktop; stacks to a
    column under the mobile breakpoint so the text + buttons aren't crushed

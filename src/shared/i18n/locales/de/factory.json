@@ -225,6 +225,7 @@
     "noKind": "„Planung“ entscheidet",
     "noKindName": "Art: „Planung“ entscheidet",
     "noKindLead": "Ohne gewählte Art schlägt „Planung“ bei der Übergabe eine vor, und Sie können sie auf der Seite des Arbeitselements ändern.",
+    "noKindShort": "„Planung“ schlägt eine vor",
     "offReasons": {
       "project": "Wählen Sie ein Projekt, um zu starten.",
       "text": "Beschreiben Sie die Arbeit, um zu starten."

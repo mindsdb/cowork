@@ -225,6 +225,7 @@
     "noKind": "Lo decide Pianificazione",
     "noKindName": "Tipo: lo decide Pianificazione",
     "noKindLead": "Se non scegli un tipo, Pianificazione ne propone uno al passaggio di consegne, e puoi cambiarlo nella pagina dell’elemento di lavoro.",
+    "noKindShort": "Pianificazione ne propone uno",
     "offReasons": {
       "project": "Scegli un progetto per avviare.",
       "text": "Descrivi il lavoro per avviare."

@@ -223,6 +223,7 @@
     "noKind": "Plan decides",
     "noKindName": "Kind: Plan decides",
     "noKindLead": "With no kind picked, Plan proposes one as it hands off, and you can change it on the work item’s page.",
+    "noKindShort": "Plan proposes one",
     "offReasons": {
       "project": "Pick a project to start.",
       "text": "Describe the work to start."
