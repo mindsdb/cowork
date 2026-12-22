@@ -115,6 +115,23 @@
     "sentBackWork": "Le travail de {agent} est renvoyé",
     "sentBackRow": "Renvoyé",
     "startAgain": "Relancer {agent}",
+    "sentBack": {
+      "group": "Votre note et la raison pour laquelle {agent} n’a pas démarré",
+      "noteTitle": "Votre note pour la prochaine exécution",
+      "revised": {
+        "start_work": "Vous avez révisé le plan lors du transfert · {time}",
+        "build": "Vous avez révisé le build lors du transfert · {time}",
+        "review": "Vous avez révisé la revue lors du transfert · {time}",
+        "debug": "Vous avez révisé le débogage lors du transfert · {time}",
+        "answer": "Vous avez révisé la réponse lors du transfert · {time}",
+        "pr_review": "Vous avez révisé la revue de PR lors du transfert · {time}"
+      },
+      "refusedTitle": "La nouvelle exécution de {agent} n’a pas démarré",
+      "extraFolder": "L’un des dossiers supplémentaires du projet est manquant, a été déplacé ou est illisible : {folder}. Redémarrez {agent} une fois le dossier revenu.",
+      "extraFolderUnnamed": "L’un des dossiers supplémentaires du projet est manquant, a été déplacé ou est illisible. Redémarrez {agent} une fois le dossier revenu.",
+      "openSettings": "Ouvrir les réglages du projet",
+      "editNote": "Modifier la note"
+    },
     "startNext": "Démarrer {agent} ?",
     "suggests": "{agent} suggère ces choix",
     "startedOn": "{agent} a démarré sur {harness}.",

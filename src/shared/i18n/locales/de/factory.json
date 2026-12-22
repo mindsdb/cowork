@@ -115,6 +115,23 @@
     "sentBackWork": "Die Arbeit von {agent} wurde zurückgeschickt",
     "sentBackRow": "Zurückgeschickt",
     "startAgain": "{agent} erneut starten",
+    "sentBack": {
+      "group": "Ihre Notiz und warum {agent} nicht gestartet ist",
+      "noteTitle": "Ihre Notiz für den nächsten Lauf",
+      "revised": {
+        "start_work": "Sie haben den Plan bei der Übergabe überarbeitet · {time}",
+        "build": "Sie haben den Build bei der Übergabe überarbeitet · {time}",
+        "review": "Sie haben das Review bei der Übergabe überarbeitet · {time}",
+        "debug": "Sie haben die Fehlersuche bei der Übergabe überarbeitet · {time}",
+        "answer": "Sie haben die Antwort bei der Übergabe überarbeitet · {time}",
+        "pr_review": "Sie haben das PR-Review bei der Übergabe überarbeitet · {time}"
+      },
+      "refusedTitle": "Der neue Lauf von {agent} ist nicht gestartet",
+      "extraFolder": "Einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder kann nicht gelesen werden: {folder}. Starten Sie {agent} erneut, sobald der Ordner wieder da ist.",
+      "extraFolderUnnamed": "Einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder kann nicht gelesen werden. Starten Sie {agent} erneut, sobald der Ordner wieder da ist.",
+      "openSettings": "Projekteinstellungen öffnen",
+      "editNote": "Notiz bearbeiten"
+    },
     "startNext": "{agent} starten?",
     "suggests": "{agent} schlägt diese Auswahl vor",
     "startedOn": "{agent} wurde auf {harness} gestartet.",

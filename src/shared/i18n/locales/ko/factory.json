@@ -179,6 +179,23 @@
     "sentBackWork": "{agent}의 작업이 반려되었습니다",
     "sentBackRow": "반려됨",
     "startAgain": "{agent} 다시 시작",
+    "sentBack": {
+      "group": "메모와 {agent}이(가) 시작되지 않은 이유",
+      "noteTitle": "다음 실행을 위한 메모",
+      "revised": {
+        "start_work": "인수인계에서 계획을 수정했습니다 · {time}",
+        "build": "인수인계에서 빌드를 수정했습니다 · {time}",
+        "review": "인수인계에서 리뷰를 수정했습니다 · {time}",
+        "debug": "인수인계에서 디버그를 수정했습니다 · {time}",
+        "answer": "인수인계에서 답변을 수정했습니다 · {time}",
+        "pr_review": "인수인계에서 PR 리뷰를 수정했습니다 · {time}"
+      },
+      "refusedTitle": "{agent}의 새 실행이 시작되지 않았습니다",
+      "extraFolder": "프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없습니다: {folder}. 폴더가 돌아오면 {agent}을(를) 다시 시작하세요.",
+      "extraFolderUnnamed": "프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없습니다. 폴더가 돌아오면 {agent}을(를) 다시 시작하세요.",
+      "openSettings": "프로젝트 설정 열기",
+      "editNote": "메모 편집"
+    },
     "startNext": "{agent} 시작할까요?",
     "suggests": "{agent}이(가) 이 선택을 제안합니다",
     "startedOn": "{agent}을(를) {harness}에서 시작했습니다.",

@@ -179,6 +179,23 @@
     "sentBackWork": "{agent} の作業が差し戻されました",
     "sentBackRow": "差し戻し",
     "startAgain": "{agent} をもう一度開始",
+    "sentBack": {
+      "group": "メモと {agent} が開始しなかった理由",
+      "noteTitle": "次回の実行へのメモ",
+      "revised": {
+        "start_work": "引き継ぎで計画を修正しました · {time}",
+        "build": "引き継ぎでビルドを修正しました · {time}",
+        "review": "引き継ぎでレビューを修正しました · {time}",
+        "debug": "引き継ぎでデバッグを修正しました · {time}",
+        "answer": "引き継ぎで回答を修正しました · {time}",
+        "pr_review": "引き継ぎで PR レビューを修正しました · {time}"
+      },
+      "refusedTitle": "{agent} の新しい実行は開始しませんでした",
+      "extraFolder": "プロジェクトの追加フォルダーの 1 つが見つからないか、移動されたか、読み取れません: {folder}。フォルダーが戻ったら、{agent} をもう一度開始してください。",
+      "extraFolderUnnamed": "プロジェクトの追加フォルダーの 1 つが見つからないか、移動されたか、読み取れません。フォルダーが戻ったら、{agent} をもう一度開始してください。",
+      "openSettings": "プロジェクト設定を開く",
+      "editNote": "メモを編集"
+    },
     "startNext": "{agent}を開始しますか？",
     "suggests": "{agent} がこの設定を提案しています",
     "startedOn": "{agent}を{harness}で開始しました。",

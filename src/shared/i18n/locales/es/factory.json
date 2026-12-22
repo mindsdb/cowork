@@ -115,6 +115,23 @@
     "sentBackWork": "El trabajo de {agent} se devolvió",
     "sentBackRow": "Devuelto",
     "startAgain": "Iniciar {agent} de nuevo",
+    "sentBack": {
+      "group": "Tu nota y por qué {agent} no se inició",
+      "noteTitle": "Tu nota para la próxima ejecución",
+      "revised": {
+        "start_work": "Revisaste el plan en el traspaso · {time}",
+        "build": "Revisaste la compilación en el traspaso · {time}",
+        "review": "Revisaste la revisión en el traspaso · {time}",
+        "debug": "Revisaste la depuración en el traspaso · {time}",
+        "answer": "Revisaste la respuesta en el traspaso · {time}",
+        "pr_review": "Revisaste la revisión del PR en el traspaso · {time}"
+      },
+      "refusedTitle": "La nueva ejecución de {agent} no se inició",
+      "extraFolder": "Falta una de las carpetas adicionales del proyecto, se movió o no se puede leer: {folder}. Vuelve a iniciar {agent} cuando la carpeta esté de nuevo disponible.",
+      "extraFolderUnnamed": "Falta una de las carpetas adicionales del proyecto, se movió o no se puede leer. Vuelve a iniciar {agent} cuando la carpeta esté de nuevo disponible.",
+      "openSettings": "Abrir la configuración del proyecto",
+      "editNote": "Editar la nota"
+    },
     "startNext": "¿Iniciar {agent}?",
     "suggests": "{agent} sugiere esta selección",
     "startedOn": "{agent} se inició en {harness}.",

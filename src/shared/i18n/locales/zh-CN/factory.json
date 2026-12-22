@@ -115,6 +115,23 @@
     "sentBackWork": "{agent} 的工作已退回",
     "sentBackRow": "已退回",
     "startAgain": "重新启动 {agent}",
+    "sentBack": {
+      "group": "你的备注以及 {agent} 未启动的原因",
+      "noteTitle": "给下一次运行的备注",
+      "revised": {
+        "start_work": "你在交接时修改了计划 · {time}",
+        "build": "你在交接时修改了构建 · {time}",
+        "review": "你在交接时修改了审查 · {time}",
+        "debug": "你在交接时修改了调试 · {time}",
+        "answer": "你在交接时修改了回答 · {time}",
+        "pr_review": "你在交接时修改了 PR 审查 · {time}"
+      },
+      "refusedTitle": "{agent} 的新一次运行未能启动",
+      "extraFolder": "项目的某个额外文件夹缺失、已移动或无法读取：{folder}。文件夹恢复后，请再次启动 {agent}。",
+      "extraFolderUnnamed": "项目的某个额外文件夹缺失、已移动或无法读取。文件夹恢复后，请再次启动 {agent}。",
+      "openSettings": "打开项目设置",
+      "editNote": "编辑备注"
+    },
     "startNext": "启动{agent}？",
     "suggests": "{agent} 建议使用这些选项",
     "startedOn": "{agent}已在{harness}上启动。",

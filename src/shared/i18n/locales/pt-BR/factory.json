@@ -115,6 +115,23 @@
     "sentBackWork": "O trabalho de {agent} foi devolvido",
     "sentBackRow": "Devolvido",
     "startAgain": "Iniciar {agent} de novo",
+    "sentBack": {
+      "group": "Sua nota e por que {agent} não iniciou",
+      "noteTitle": "Sua nota para a próxima execução",
+      "revised": {
+        "start_work": "Você revisou o plano na passagem · {time}",
+        "build": "Você revisou o build na passagem · {time}",
+        "review": "Você revisou a revisão na passagem · {time}",
+        "debug": "Você revisou a depuração na passagem · {time}",
+        "answer": "Você revisou a resposta na passagem · {time}",
+        "pr_review": "Você revisou a revisão do PR na passagem · {time}"
+      },
+      "refusedTitle": "A nova execução de {agent} não iniciou",
+      "extraFolder": "Uma das pastas extras do projeto está ausente, foi movida ou não pode ser lida: {folder}. Inicie {agent} de novo quando a pasta voltar.",
+      "extraFolderUnnamed": "Uma das pastas extras do projeto está ausente, foi movida ou não pode ser lida. Inicie {agent} de novo quando a pasta voltar.",
+      "openSettings": "Abrir as configurações do projeto",
+      "editNote": "Editar a nota"
+    },
     "startNext": "Iniciar {agent}?",
     "suggests": "{agent} sugere estas escolhas",
     "startedOn": "{agent} foi iniciado em {harness}.",

@@ -115,6 +115,23 @@
     "sentBackWork": "{agent}’s work is sent back",
     "sentBackRow": "Sent back",
     "startAgain": "Start {agent} again",
+    "sentBack": {
+      "group": "Your note and why {agent} didn’t start",
+      "noteTitle": "Your note for the next run",
+      "revised": {
+        "start_work": "You revised the plan at the hand-off · {time}",
+        "build": "You revised the build at the hand-off · {time}",
+        "review": "You revised the review at the hand-off · {time}",
+        "debug": "You revised the debug run at the hand-off · {time}",
+        "answer": "You revised the answer at the hand-off · {time}",
+        "pr_review": "You revised the PR review at the hand-off · {time}"
+      },
+      "refusedTitle": "{agent}’s new run didn’t start",
+      "extraFolder": "One of the project’s extra folders is missing, moved or can’t be read: {folder}. Start {agent} again once the folder is back.",
+      "extraFolderUnnamed": "One of the project’s extra folders is missing, moved or can’t be read. Start {agent} again once the folder is back.",
+      "openSettings": "Open project settings",
+      "editNote": "Edit the note"
+    },
     "startNext": "Start {agent}?",
     "suggests": "{agent} suggests these picks",
     "startedOn": "{agent} started on {harness}.",

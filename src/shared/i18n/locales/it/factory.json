@@ -115,6 +115,23 @@
     "sentBackWork": "Il lavoro di {agent} è stato rimandato indietro",
     "sentBackRow": "Rimandato",
     "startAgain": "Riavvia {agent}",
+    "sentBack": {
+      "group": "La tua nota e perché {agent} non si è avviato",
+      "noteTitle": "La tua nota per la prossima esecuzione",
+      "revised": {
+        "start_work": "Hai rivisto il piano al passaggio · {time}",
+        "build": "Hai rivisto la build al passaggio · {time}",
+        "review": "Hai rivisto la revisione al passaggio · {time}",
+        "debug": "Hai rivisto il debug al passaggio · {time}",
+        "answer": "Hai rivisto la risposta al passaggio · {time}",
+        "pr_review": "Hai rivisto la revisione della PR al passaggio · {time}"
+      },
+      "refusedTitle": "La nuova esecuzione di {agent} non è partita",
+      "extraFolder": "Una delle cartelle aggiuntive del progetto manca, è stata spostata o non è leggibile: {folder}. Riavvia {agent} quando la cartella sarà di nuovo disponibile.",
+      "extraFolderUnnamed": "Una delle cartelle aggiuntive del progetto manca, è stata spostata o non è leggibile. Riavvia {agent} quando la cartella sarà di nuovo disponibile.",
+      "openSettings": "Apri le impostazioni del progetto",
+      "editNote": "Modifica la nota"
+    },
     "startNext": "Avviare {agent}?",
     "suggests": "{agent} suggerisce queste scelte",
     "startedOn": "{agent} è stato avviato su {harness}.",
