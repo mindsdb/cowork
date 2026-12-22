@@ -1447,6 +1447,8 @@ it("asks to start the next agent, leads its picks with who runs on them and offe
   expect(foot).toContainElement(screen.getByText('Build runs on'));
   const notNow = within(foot).getByRole('button', { name: 'Not now' });
   expect([...foot.querySelectorAll('button')].slice(-2)).toEqual([notNow, start]);
+  expect(start.parentElement).toBe(notNow.parentElement);
+  expect(start.parentElement).toHaveClass('factory-ask-details__buttons');
   await user.click(effort);
   await user.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
   expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Medium$/);

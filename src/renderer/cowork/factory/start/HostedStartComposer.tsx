@@ -636,11 +636,13 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
           {handoff && <span className="factory-start__runs-on">{t('handoff.runsOn', { agent })}</span>}
           {startPicks}
         </div>
-        <span className="factory-start__spacer" aria-hidden="true" />
-        {refusalFixes(refusals).map(fix => <Button key={fix.label} type="button" size="sm" className="factory-ask-details__fix" onClick={fix.onClick}>{fix.label}</Button>)}
-        {handoff?.onNotNow && <Button type="button" size="sm" variant="subtle" className="factory-start__not-now" disabled={busy || !handoff.canDefer}
-          onClick={handoff.onNotNow}>{t('handoff.notNow')}</Button>}
-        {startButton}
+        {/* The buttons wrap as one group, at the right, so Start ends the foot's last line. */}
+        <div className="factory-ask-details__buttons">
+          {refusalFixes(refusals).map(fix => <Button key={fix.label} type="button" size="sm" className="factory-ask-details__fix" onClick={fix.onClick}>{fix.label}</Button>)}
+          {handoff?.onNotNow && <Button type="button" size="sm" variant="subtle" className="factory-start__not-now" disabled={busy || !handoff.canDefer}
+            onClick={handoff.onNotNow}>{t('handoff.notNow')}</Button>}
+          {startButton}
+        </div>
       </div>
     </div>
   </RefusalRegistryContext>;
