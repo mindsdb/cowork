@@ -261,6 +261,26 @@ describe('what a step records and reads back', () => {
     expect(kinds).toEqual(['app.front']);
     expect(d.act.mock.calls[0][0][0].args.name).toBe('Finder');
   });
+  it('a form on the real screen: radios pressed by name or position, a pop-up typed on, a slider set, "tab 3" by its title', async () => {
+    const form = (extra = []) => at({ app: 'Chrome', window: 'Form', elements: [
+      { n: 1, role: 'tab', name: 'Docs' }, { n: 2, role: 'tab', name: 'Form' }, { n: 3, role: 'tab', name: 'Pricing' },
+      { n: 4, role: 'statictext', name: 'Seats' }, { n: 5, role: 'incrementor', name: 'Seats', value: '10' },
+      { n: 6, role: 'popupbutton', name: 'Plan', value: 'Free' },
+      { n: 7, role: 'radiobutton', name: 'Small', value: '1' }, { n: 8, role: 'radiobutton', name: 'Medium', value: '0' }, { n: 9, role: 'radiobutton', name: 'Large', value: '0' },
+      { n: 10, role: 'slider', name: 'Volume', value: '30' }, ...extra] });
+    const sent = async (pick, d = form()) => { await runStep(pick, { ...d, memory: createStepMemory(), os: 'mac' }); return d.act.mock.calls.flat(2).map(({ kind, target, args }) => ({ kind, label: target?.label, app: target?.app, args })); };
+    expect(await sent({ macro: 'pick_option', params: { option: 'large', menu: 'Size' } })).toEqual([expect.objectContaining({ kind: 'element.press', label: 'Large' })]);
+    expect(await sent({ macro: 'pick_option', params: { nth: 2, menu: 'Size' } })).toEqual([expect.objectContaining({ kind: 'element.press', label: 'Medium' })]);
+    expect(await sent({ macro: 'pick_option', params: { option: 'team', menu: 'Plan' } })).toEqual([expect.objectContaining({ kind: 'element.set', label: 'Plan', args: { text: 'team' } })]);
+    expect(await sent({ macro: 'set_value', params: { label: 'Volume', value: 50 } })).toEqual([expect.objectContaining({ kind: 'element.set', label: 'Volume', args: { text: '50', background: true } })]);
+    expect(await sent({ macro: 'tab', params: { op: 'index', index: 3 } })).toEqual([{ kind: 'tab.switch', label: undefined, app: 'Chrome', args: { title: 'Pricing' } }]);
+  });
+  it('a pick the control does not show after is not claimed; a stepper is read, not its label', async () => {
+    const d = at({ app: 'Chrome', window: 'Form', elements: [{ n: 6, role: 'popupbutton', name: 'Plan', value: 'Free' }, { n: 4, role: 'statictext', name: 'Seats' }, { n: 5, role: 'incrementor', name: 'Seats', value: '10' }] });
+    expect(await runStep({ macro: 'pick_option', params: { option: 'team', menu: 'Plan' } }, { ...d, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: 'Plan still shows Free.' });
+    d.act.mockImplementation(async (actions) => { d.s.elements[2].value = '3'; return { results: actions.map((x) => ({ id: x.id, status: 'done' })) }; });
+    expect((await runStep({ macro: 'set_value', params: { label: 'Seats', value: 3 } }, { ...d, memory: createStepMemory(), os: 'mac' })).ok).toBe(true);
+  });
   it('"go back" brings up the call\'s previous app by name, never the switcher keys when it knows one', async () => {
     const d = at({ app: 'Chrome', window: 'Docs', windows: [{ app: 'Chrome', title: 'Docs' }, { app: 'Slack', title: 'Slack' }] });
     const memory = createStepMemory();
@@ -281,7 +301,7 @@ describe('what a step records and reads back', () => {
     const d = at({ app: 'Form Lab', table_id: 't1', elements: [{ n: 3, role: 'statictext', name: 'City' }, { n: 4, role: 'combobox', name: 'City', value: '' }, { n: 5, role: 'popupbutton', name: 'Plan', value: 'Free' }] });
     await runStep({ macro: 'pick_option', params: { menu: 'City', option: 'Riverton' } }, { ...d, memory: createStepMemory(), os: 'mac' });
     expect(d.act.mock.calls[0][0][0]).toMatchObject({ kind: 'element.set', target: { label: 'City', element_id: 4, table_id: 't1' }, args: { text: 'Riverton' } });
-    await runStep({ macro: 'pick_option', params: { menu: 'Plan', option: 'Team' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    await runStep({ macro: 'pick_option', params: { menu: 'Plan', nth: 2 } }, { ...d, memory: createStepMemory(), os: 'mac' });
     expect(d.act.mock.calls[1][0][0]).toMatchObject({ kind: 'element.select', target: { element_id: 5 } });
   });
   it('a web page that scrolled keeps its elements; it moved when they moved on screen', async () => {

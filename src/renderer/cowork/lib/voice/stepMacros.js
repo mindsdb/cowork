@@ -305,10 +305,16 @@ export const STEP_MACROS = {
   press_keys: { cat: 'E21', place: true, steps: (p, c) => key(c.os === 'win' ? String(p.combo).replace(/\bcmd\b/g, 'ctrl') : p.combo, p.repeat || 1), check: (p) => ({ pressed: p.combo }) },
   pick_option: {
     cat: 'E22', place: true,
-    // A box you can type in (a combo box) takes the option as its text; a pop-up menu chooses it.
-    steps: (p, c) => ((c.screen?.elements || []).some((e) => same(e.name, p.menu) && /combo|textfield/i.test(e.role || '')) && p.option
-      ? [{ kind: 'element.set', target: { label: p.menu }, args: { text: p.option } }]
-      : [{ kind: 'element.select', target: { label: p.menu || '' }, args: { option: p.option || String(p.nth || 1) } }]),
+    // Radio buttons: the one named (or the nth of the group) pressed. A box you can type in (a combo box) takes the
+    // option as its text, and so does a closed pop-up menu with the focus (it picks the option its name starts like,
+    // with no menu opened). By position on a pop-up: the menu, opened and chosen from.
+    steps: (p, c) => {
+      const els = c.screen?.elements || [];
+      const radio = radioFor(els, p);
+      if (radio) return [press(radio.name, radio.role)];
+      if (p.option && els.some((e) => same(e.name, p.menu) && /combo|textfield|popup/i.test(e.role || ''))) return [{ kind: 'element.set', target: { label: p.menu }, args: { text: p.option } }];
+      return [{ kind: 'element.select', target: { label: p.menu || '' }, args: { option: p.option || String(p.nth || 1) } }];
+    },
     check: (p) => ({ shows: p.option }),
   },
   toggle: {
@@ -329,6 +335,11 @@ export const STEP_MACROS = {
         const k = /slider/.test(role) ? (p.step === 'down' ? 'left' : 'right') : (p.step === 'down' ? 'down' : 'up');
         return [{ kind: 'element.focus', target: { label: p.label || '' } }, ...key(k)];
       }
+      // A slider to a number: its value set by Accessibility (typing doesn't move a slider, and its arrow keys step by
+      // amounts the window doesn't say).
+      if (typeof p.value === 'number' && (c.screen?.elements || []).some((e) => same(e.name, p.label) && /slider/i.test(e.role || ''))) {
+        return [{ kind: 'element.set', target: { label: p.label }, args: { text: String(p.value), background: true } }];
+      }
       return [{ kind: 'element.set', target: { label: p.label || '' }, args: { text: String(p.value ?? '') } }];
     },
     check: (p) => ({ value: p.value ?? p.step, label: p.label }),
@@ -342,7 +353,7 @@ export const STEP_MACROS = {
     cat: 'E26', place: true,
     steps: (p, c) => ({
       new: key(`${M(c.os)}+t`), close: key(`${M(c.os)}+w`), next: key('ctrl+tab'), prev: key('ctrl+shift+tab'), reopen: key(`${M(c.os)}+shift+t`),
-      index: [{ kind: 'tab.switch', args: { index: p.index || 1 } }], title: [{ kind: 'tab.switch', args: { title: p.title || '' } }],
+      index: [{ kind: 'tab.switch', ...(c.app ? { target: { app: c.app } } : {}), args: { ...tabTitleAt(c.screen, p.index || 1) } }], title: [{ kind: 'tab.switch', ...(c.app ? { target: { app: c.app } } : {}), args: { title: p.title || '' } }],
     }[p.op] || []),
     check: (p) => ({ tab: p.op, index: p.index, title: p.title }),
   },
@@ -1124,6 +1135,24 @@ function foundOnScreen(elements, said) {
 }
 const andList = (xs) => (xs.length <= 1 ? String(xs[0] || 'nothing') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 /** The option a control shows after a pick by position: its value, read back. */
+/** "Tab 3": its title from the tab strip on screen (main switches tabs by title), else the number as asked. */
+function tabTitleAt(screen, index) {
+  const tabs = (screen?.elements || []).filter((e) => e.role === 'tab' && e.name);
+  const t = index === -1 ? tabs[tabs.length - 1] : tabs[index - 1];
+  return t ? { title: t.name } : { index };
+}
+
+/** The radio button a pick means: the one named, else the nth of the only group on screen (a run of radios). */
+function radioFor(els, p) {
+  const radios = els.filter((e) => /radio/i.test(e.role || '') && e.name);
+  if (!radios.length) return null;
+  if (p.option) return radios.find((e) => same(e.name, p.option)) || null;
+  const runs = [];
+  els.forEach((e, i) => { if (/radio/i.test(e.role || '') && e.name) { if (i && /radio/i.test(els[i - 1].role || '') && runs.length) runs[runs.length - 1].push(e); else runs.push([e]); } });
+  const menuIsRadio = !p.menu || !els.some((e) => same(e.name, p.menu) && !/radio|statictext|text$/i.test(e.role || ''));
+  return runs.length === 1 && menuIsRadio && p.nth ? runs[0][p.nth === -1 ? runs[0].length - 1 : p.nth - 1] || null : null;
+}
+
 function optionNow(before, after, params) {
   const was = new Map((before.elements || []).map((e) => [e.name, e.value]));
   const c = (after.elements || []).find((e) => (params.menu ? same(e.name, params.menu) : true) && e.value !== undefined && was.get(e.name) !== e.value);
@@ -1253,8 +1282,10 @@ export function check(macro, params, ran, before, after, ctx) {
       if (/^(?:volume|sound)$/i.test(params.label || '') && (ran.results || []).some((r) => r.system)) return check('system', { op: 'volume_set', level: params.value }, ran, before, after, ctx);
       // A page's zoom shows nowhere to read: said as the keys pressed.
       if (/^zoom/i.test(params.label || '')) return { ok: true, line: `Pressed ${params.value === 100 ? 'actual size' : `zoom ${params.step === 'down' ? 'out' : 'in'}`}; the page doesn't show its zoom level.`, checked: 'keys' };
-      const was = (before.elements || []).find((e) => same(e.name, params.label));
-      const now = els.find((e) => same(e.name, params.label));
+      // The control itself, not the text that labels it (a form shows both under the one name).
+      const ctl = (list) => list.find((e) => same(e.name, params.label) && !/statictext|^text$|heading/i.test(e.role || '')) || list.find((e) => same(e.name, params.label));
+      const was = ctl(before.elements || []);
+      const now = ctl(els);
       if (!now) return { ok: false, line: `I can't see ${quote(params.label || 'that control')} any more.`, checked: 'value' };
       if (String(now.value ?? '') === String(was?.value ?? '')) return { ok: false, line: `${now.name} is still ${now.value}.`, checked: 'value' };
       if (typeof params.value === 'number' && Number(now.value) !== params.value) return { ok: false, line: `${now.name} is at ${now.value}, not ${params.value}.`, checked: 'value' };
@@ -1302,6 +1333,21 @@ export function check(macro, params, ran, before, after, ctx) {
       const read = (ran.results || []).map((r) => r.read).filter(Boolean).join(' ').slice(0, 400);
       return { ok: true, line: read || `${app}: ${quote(after.window)}.`, checked: 'read' };
     }
+    case 'pick_option': {
+      // The control shows the option after (a radio button: it is the one on), else nothing is claimed.
+      const radio = radioFor(before.elements || [], params);
+      if (radio) {
+        const now = els.find((e) => same(e.name, radio.name) && /radio/i.test(e.role || ''));
+        return now?.checked ? { ok: true, line: `Chose ${quote(radio.name)}.`, checked: 'value' } : { ok: false, line: `${quote(radio.name)} isn't selected.`, checked: 'value' };
+      }
+      const ctl = els.find((e) => same(e.name, params.menu) && e.value !== undefined && !/statictext|^text$/i.test(e.role || ''));
+      if (ctl && params.option) {
+        return same(String(ctl.value), params.option) || lower(String(ctl.value)).startsWith(lower(params.option))
+          ? { ok: true, line: `Chose ${quote(String(ctl.value))}.`, checked: 'value' }
+          : { ok: false, line: `${ctl.name} still shows ${quote(String(ctl.value))}.`, checked: 'value' };
+      }
+    }
+    // falls through: the rest is said as what changed
     default: {
       const changed = JSON.stringify(after.windows) !== JSON.stringify(before.windows) || after.overview !== before.overview || JSON.stringify(after.dialog) !== JSON.stringify(before.dialog) || after.app !== before.app || after.window !== before.window || after.state !== before.state || JSON.stringify(els) !== JSON.stringify(before.elements || []) || after.desktop !== before.desktop || after.frame !== before.frame;
       const what = {

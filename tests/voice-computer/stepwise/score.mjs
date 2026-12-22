@@ -125,7 +125,7 @@ function semantic(want, got) {
 }
 
 function retriedFromFirst(world, canon) {
-  const h = world.history.switcher || [];
+  const h = world.history?.switcher || []; // the live eval has no typing history: no restarts seen
   const restarts = h.filter((v, i) => i > 0 && v.length === 1 && h[i - 1].length > 1);
   return restarts.length > 0 || (h.length > 0 && h[0].length === 1 && canon.params?.retry_from_first_letter !== false);
 }

@@ -671,6 +671,13 @@ function step(w, a) {
     if (x.app === 'Notepad Lab') { x.focused = 'body'; return {}; }
     return {};
   }
+  // Typing on a closed pop-up menu with the focus picks the option its name starts like (as a Mac's and a browser's do).
+  if (kind === 'element.set' && lower(t.label) === 'plan' && (x.form || x.tabs)) {
+    log(w, a);
+    const o = ['Free', 'Team', 'Business', 'Enterprise'].find((y) => lower(y).startsWith(lower(args.text || '')));
+    if (o) { if (x.form) { x.form.Plan = o; x.focused = 'Plan'; } else x.page.Plan = o; }
+    return {};
+  }
   if (kind === 'element.set') { log(w, a); const f = pressElement(w, t); if (f?.error) return f; x.selAll = true; if (x.chat) x.chat.selAll = true; return typeInto(w, args.text ?? '', { replace: true }); }
   if (kind === 'element.clear') { log(w, a); x.selAll = true; if (x.chat) x.chat.selAll = true; return typeInto(w, '', { replace: true }); }
   if (kind === 'element.select') {

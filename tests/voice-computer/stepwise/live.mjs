@@ -169,6 +169,21 @@ async function arrangeWindows(c) {
     }
     await sleep(300);
   }
+  // The front tab's history (the case's pages before it, and after it when it went back): visited in order, then
+  // back to the case's page, so the browser's own back and forward have somewhere to go.
+  const mem = c.start.memory || {};
+  const keyOf = (title) => Object.entries(PAGES).find(([, v]) => v === title)?.[0];
+  const chromeF = FIXTURES.find((f) => f.tabs);
+  if (opened.chrome && c.start.front_app === 'Chrome' && (Array.isArray(mem.history) || Array.isArray(mem.history_forward))) {
+    const want = chromeF.tabs.map(pageTitle).indexOf(c.start.front_window);
+    const here = chromeF.tabs[want >= 0 ? want : chromeF.sel];
+    const back = (mem.history || []).filter((t) => t !== pageTitle(here)).map(keyOf).filter(Boolean);
+    const fwd = (mem.history_forward || []).map(keyOf).filter(Boolean);
+    const p = await page(opened.chrome[want >= 0 ? want : chromeF.sel]);
+    for (const k of [...back, here, ...fwd]) { await p.send('Page.navigate', { url: fileUrl(`page.html?p=${encodeURIComponent(k)}`) }); await sleep(350); }
+    if (fwd.length) { await p.evaluate(`history.go(-${fwd.length})`).catch(() => null); await sleep(500); }
+    p.close();
+  }
   await sleep(800);
   // The start's focused field and its text, in the front fixture.
   const front = order[order.length - 1];
@@ -187,6 +202,18 @@ async function arrangeWindows(c) {
     await p.evaluate(`window.setup && window.setup(${JSON.stringify({ focused: c.start.focused, value: c.start.value })})`).catch(() => null);
     p.close();
   }
+  // A dialog the case starts with, in its fixture window (a page's own modal dialog, as a sheet shows on a Mac).
+  if (arranged.dialog && !arranged.dialog.system && arranged.dialog.win) {
+    const f = FIXTURES.find((y) => y.title === arranged.dialog.win.title || (y.tabs && y.app === arranged.dialog.win.app));
+    const id = f && opened[f.key]?.[f.tabs ? Math.max(0, f.tabs.map(pageTitle).indexOf(c.start.front_window)) : 0];
+    if (id) {
+      const p = await page(id);
+      await p.evaluate(`(() => { const d = document.createElement('dialog'); d.setAttribute('aria-label', ${JSON.stringify(arranged.dialog.text)}); const t = document.createElement('p'); t.textContent = ${JSON.stringify(arranged.dialog.text)}; d.append(t);
+        for (const b of ${JSON.stringify(arranged.dialog.buttons)}) { const e = document.createElement('button'); e.textContent = b; e.onclick = () => { window.S = window.S || {}; window.S.dialogPressed = b; d.close(); d.remove(); }; d.append(e); }
+        document.body.append(d); d.showModal(); })()`).catch(() => null);
+      p.close();
+    }
+  }
   // The case's front window raised by main's own window focus (CDP's activation doesn't always order windows).
   const title = front.tabs ? pageTitle(front.tabs[c.start.front_app === 'Chrome' && front.tabs.map(pageTitle).includes(c.start.front_window) ? front.tabs.map(pageTitle).indexOf(c.start.front_window) : front.sel]) : front.title;
   await nav.runActions([{ id: 'arrange', lane: 'fg', kind: 'window.focus', target: { app: TEST_APP, window_title: title } }], 'live-arrange').catch(() => null);
@@ -203,7 +230,7 @@ async function pageStates(opened) {
     for (const id of ids) {
       const p = await page(id).catch(() => null);
       if (!p) continue;
-      states.push(await p.evaluate('JSON.parse(JSON.stringify({ ...(window.S || {}), title: document.title, text: document.body.innerText.slice(0, 4000), focused: document.activeElement && (document.activeElement.getAttribute("aria-label") || document.activeElement.id) || "", scroll: { page: Math.round(window.scrollY), msgs: document.getElementById("msgs")?.scrollTop ?? null, side: document.getElementById("side")?.scrollTop ?? null, body: document.getElementById("body")?.scrollTop ?? null } }))').catch(() => ({})));
+      states.push(await p.evaluate('JSON.parse(JSON.stringify({ ...(window.S || {}), title: document.title, text: document.body.innerText.slice(0, 4000), focused: document.activeElement && (document.activeElement.getAttribute("aria-label") || document.activeElement.id) || "", dialogOpen: Boolean(document.querySelector("dialog[open]")), scroll: { page: Math.round(window.scrollY), msgs: document.getElementById("msgs")?.scrollTop ?? null, side: document.getElementById("side")?.scrollTop ?? null, body: document.getElementById("body")?.scrollTop ?? null } }))').catch(() => ({})));
       p.close();
     }
     out[key] = key === 'chrome' ? states : states[0];
@@ -245,6 +272,9 @@ function startHelper() {
     appName: 'Cowork', dryRun: false, now: () => Date.now(),
     // The only app main can find by name here is the harness browser.
     apps: { list: async () => [{ name: TEST_APP, path: CHROME.replace(/\/Contents\/MacOS\/.*$/, ''), bundle: 'com.google.chrome.for.testing' }] },
+    // The clipboard, as Electron's: only ever the case's made-up text (the person's own is saved before each case,
+    // the clipboard set to the case's start, and theirs put back after). Never logged.
+    clipboard: { readText: async () => execFileSync('pbpaste', [], { encoding: 'utf8' }), writeText: async (text) => { execFileSync('pbcopy', [], { input: text }); } },
   });
 }
 
@@ -345,6 +375,9 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'visible_text': return Object.values(state).flat().some((s) => s && lower(s.text).includes(lower(v)));
     case 'results_contain': return state.slack?.results !== null && lower(state.slack?.query).includes(lower(v));
     case 'message_posted': return typeof v === 'boolean' ? (state.slack?.posted || []).length > 0 === v : (state.slack?.posted || []).some((p) => lower(p.text) === lower(v));
+    // The clipboard holds only the case's made-up text here (set at the case's start); compared, never logged.
+    case 'clipboard': return execFileSync('pbpaste', [], { encoding: 'utf8' }).trim() === String(v).trim();
+    case 'dialog_gone': return !Object.values(state).flat().some((x) => x?.dialogOpen) === v;
     case 'focus_not_ours': return v === true; // every send was checked: the harness browser in front, never ours
     case 'window_state': { const w = (after.windows || []).find((x) => x.title === before.window); return v === 'minimized' ? Boolean(w?.minimized) : Boolean(w && !w.minimized); }
     case 'visible_rows_changed': {
@@ -413,6 +446,7 @@ async function main() {
     ourInputUntil = Date.now();
     const clip = join(RUN, `.clip-${randomBytes(4).toString('hex')}`);
     execFileSync(join(BIN, 'hands'), ['save', clip]);
+    execFileSync('pbcopy', [], { input: String(c.start.memory?.clipboard || '') });
     const memory = createStepMemory();
     prime(c, createWorld(c.start), memory);
     const turns = [];
@@ -474,6 +508,7 @@ async function main() {
     } catch (e) {
       if (e instanceof NotLiveTestable) notLive = e.message;
       else aborted = aborted || (/at send time/.test(e.message) ? `another app took the front: ${e.message}` : `harness error: ${e.message}`);
+      if (!(e instanceof NotLiveTestable) && !/at send time/.test(e.message)) log(`  ${String(e.stack || '').split('\n').slice(1, 4).map((l) => l.trim().replace(/\(.*\/(?=[^/]+:\d+:\d+\))/, '(')).join(' | ')}`);
     } finally {
       try { execFileSync(join(BIN, 'hands'), ['restore', clip]); } finally { rmSync(clip, { force: true }); }
     }
@@ -482,7 +517,7 @@ async function main() {
     log(`${c.id} ${pass ? 'pass' : notLive ? `not live-testable: ${notLive}` : aborted ? `aborted: ${aborted}` : 'fail'}`);
     if (args.out) writeFileSync(args.out, JSON.stringify({ results }, null, 1));
     // Another app in front, or another window on this desktop, means the run is no longer on its own screen: stop.
-    if (aborted && /took the front|not the harness browser|harness error/.test(aborted)) { stopReason = `stopped after ${c.id}: ${aborted}`; break; }
+    if (aborted && /took the front|not the harness browser/.test(aborted)) { stopReason = `stopped after ${c.id}: ${aborted}`; break; }
   }
 }
 
