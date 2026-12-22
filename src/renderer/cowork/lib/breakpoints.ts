@@ -1,5 +1,5 @@
 // Canonical responsive breakpoints — the single source of truth for the
-// app's layout-mode switches. `useBreakpoint` (hooks/useBreakpoint.js)
+// app's layout-mode switches. `useBreakpoint` (hooks/useBreakpoint.ts)
 // reads these in JS, and the CSS side documents the same values (see the
 // "Responsive scale" comment in styles/globals.css) so a resize crosses
 // one boundary in both systems at the same width. Before this module the

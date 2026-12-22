@@ -18,15 +18,25 @@ const PARAMS = ['settings', 'section'];
 // doesn't open Settings on a much later visit.
 const MAX_AGE_MS = 10 * 60 * 1000;
 
-export const SETTINGS_DEEP_LINKS = Object.freeze({
+/** The Settings pages a link may open, each with the parts it may scroll to. */
+export const SETTINGS_DEEP_LINKS: Readonly<Record<'appearance' | 'branding', readonly string[]>> = Object.freeze({
   appearance: Object.freeze(['style', 'display']),
   branding: Object.freeze([]),
 });
+type SettingsPage = keyof typeof SETTINGS_DEEP_LINKS;
+
+export interface SettingsDeepLink {
+  page: string;
+  section: string | null;
+}
+
+const isPage = (page: unknown): page is SettingsPage =>
+  typeof page === 'string' && Object.hasOwn(SETTINGS_DEEP_LINKS, page);
 
 /** `appearance&section=branding` is the console's older name for Branding. */
-function normalize(page, part) {
+function normalize(page: SettingsPage, part: unknown): SettingsDeepLink {
   if (page === 'appearance' && part === 'branding') return { page: 'branding', section: null };
-  return { page, section: SETTINGS_DEEP_LINKS[page].includes(part) ? part : null };
+  return { page, section: typeof part === 'string' && SETTINGS_DEEP_LINKS[page].includes(part) ? part : null };
 }
 
 const sessionStore = () => {
@@ -34,17 +44,20 @@ const sessionStore = () => {
 };
 
 /** The page and part a query asks for, or null. A page alone is fine. */
-export function parseSettingsDeepLink(search) {
-  let params;
+export function parseSettingsDeepLink(search: string): SettingsDeepLink | null {
+  let params: URLSearchParams;
   try { params = new URLSearchParams(search); } catch { return null; }
   const page = params.get('settings');
-  if (!page || !Object.hasOwn(SETTINGS_DEEP_LINKS, page)) return null;
+  if (!isPage(page)) return null;
   return normalize(page, params.get('section'));
 }
 
 /** Stash a Settings link and strip it from the address bar. */
-export function captureSettingsDeepLink(loc = window.location, storage = sessionStore()) {
-  let params;
+export function captureSettingsDeepLink(
+  loc: Pick<Location, 'search' | 'pathname' | 'hash'> = window.location,
+  storage: Storage | null = sessionStore(),
+): void {
+  let params: URLSearchParams;
   try { params = new URLSearchParams(loc.search); } catch { return; }
   if (!params.has('settings')) return;
   const link = parseSettingsDeepLink(loc.search);
@@ -59,17 +72,16 @@ export function captureSettingsDeepLink(loc = window.location, storage = session
 }
 
 /** Return the pending link and forget it, so it applies exactly once. */
-export function takeSettingsDeepLink(storage = sessionStore(), now = Date.now()) {
-  let raw;
+export function takeSettingsDeepLink(storage: Storage | null = sessionStore(), now = Date.now()): SettingsDeepLink | null {
+  let raw: string | null;
   try {
     raw = storage?.getItem(STORAGE_KEY) ?? null;
     storage?.removeItem(STORAGE_KEY);
   } catch { return null; }
   if (!raw) return null;
-  let link;
+  let link: { page?: unknown; section?: unknown; at?: unknown } | null;
   try { link = JSON.parse(raw); } catch { return null; }
   if (!link || typeof link.at !== 'number' || now - link.at > MAX_AGE_MS) return null;
-  const page = typeof link.page === 'string' && Object.hasOwn(SETTINGS_DEEP_LINKS, link.page) ? link.page : null;
-  if (!page) return null;
-  return normalize(page, link.section);
+  if (!isPage(link.page)) return null;
+  return normalize(link.page, link.section);
 }

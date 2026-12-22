@@ -1,4 +1,4 @@
-// The page a built-in connector's web sign-in lands on; see signInFinish.js.
+// The page a built-in connector's web sign-in lands on; see signInFinish.ts.
 import { signInFinishPage } from './signInFinish';
 
 export const OAUTH_FINISH_PATH = '/oauth/finish';

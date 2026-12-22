@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getAccessToken } from '../../platform/host';
-import { accountUserFromToken } from '../lib/accountUser';
+import { accountUserFromToken, type AccountUser } from '../lib/accountUser';
 import { subscribeOrganizationChanges } from '../lib/organizationChanges';
 
 // The signed-in account identity, decoded from the access token — null while
@@ -18,8 +18,8 @@ import { subscribeOrganizationChanges } from '../lib/organizationChanges';
 //
 // Also re-reads after an in-place organization switch (a newer UI on an older
 // desktop shell), so console links never name the org just left (ENG-4333).
-export function useAccountUser(isSsoConnected = false, { active = true } = {}) {
-  const [accountUser, setAccountUser] = useState(null);
+export function useAccountUser(isSsoConnected = false, { active = true } = {}): AccountUser | null {
+  const [accountUser, setAccountUser] = useState<AccountUser | null>(null);
   const [orgVersion, setOrgVersion] = useState(0);
 
   useEffect(() => {
