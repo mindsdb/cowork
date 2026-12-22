@@ -495,7 +495,7 @@ function DoneFold({ steps, stage }: { steps: readonly StageStep[]; stage: string
   const label = useStepLabel();
   const [open, setOpen] = useState(false);
   const last = steps[steps.length - 1];
-  return <StagePopover open={open} onOpenChange={setOpen} label={t('stageRow.stepsOf', { stage })} className="factory-stage-row__fold"
+  return <StagePopover open={open} onOpenChange={setOpen} label={t('stageRow.stepsOf', { stage })} className="factory-stage-row__fold factory-stage-row__fold--done"
     trigger={<button type="button" className="factory-stage-row__step" data-mark="done"
       aria-label={t('stageRow.doneStepsLabel', { count: steps.length })}>
       <Check aria-hidden size={12} />{t('stageRow.doneSteps', { count: steps.length })}
