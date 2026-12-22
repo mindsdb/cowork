@@ -397,7 +397,7 @@ async function see() {
 const SYSTEM_KEYS = /^(?:(?:cmd|alt|option)\+(?:shift\+)?(?:tab|`)|ctrl\+(?:shift\+)?(?:left|right|up|down|\d)|(?:cmd|ctrl)\+space|cmd\+(?:shift\+)?q|cmd\+(?:alt\+)?h|cmd\+alt\+(?:esc|escape|d)|cmd\+shift\+[345]|f3|f4|fn\+.*)$/;
 const systemKeys = [];
 /** Checks only a real app or the Mac shows, which the fixture pages can't stand for. */
-const REAL_ONLY = new Set(['tooltip', 'overview', 'window_opened', 'muted', 'left_desktop', 'on_desktop', 'desktop', 'widget_state', 'dialog_shown', 'window_count_delta', 'page_reloaded', 'url_host', 'url']);
+const REAL_ONLY = new Set(['tooltip', 'overview', 'window_opened', 'left_desktop', 'on_desktop', 'desktop', 'widget_state', 'dialog_shown', 'window_count_delta', 'page_reloaded', 'url_host', 'url']);
 /** A case whose step needs a key the system acts on: not live-testable here; never sent, not scored. */
 class NotLiveTestable extends Error {}
 const events = [];
@@ -478,6 +478,7 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'opened': { const m = /^result:(\d+)$/.exec(String(v)); return m ? state.slack?.opened === Number(m[1]) : 'unimplemented:live:opened'; }
     case 'window': return after.window === v || canon?.params?.window === v || (frontKey(after) === frontKey({ app: v.split(' – ')[0], window: v }) && Boolean(winOf(state, v)));
     case 'pressed': return turnEvents.some((e) => /element\.(?:press|toggle)|pointer\.click/.test(e.kind)) === v;
+    case 'switcher_selected_index': return (state.slack?.switcher?.sel ?? -1) + 1 === v;
     case 'results_count': return state.slack?.results === v;
     case 'field_value_contains': return lower(focusedValue()).includes(lower(v)) || Object.values(state.form?.form || {}).some((x) => typeof x === 'string' && lower(x).includes(lower(v))) || lower(winOf(state, after.window)?.body).includes(lower(v));
     case 'results_shown': return (state.slack?.results !== null && state.slack?.results !== undefined) === v;
@@ -527,7 +528,8 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
       const area = /message|chat|channel/.test(lower(canon?.params?.area)) ? ['msgs'] : /sidebar/.test(lower(canon?.params?.area)) ? ['side'] : ['page', 'msgs', 'body', 'side'];
       return area.some((k2) => typeof a[k2] === 'number' && typeof b[k2] === 'number' && (v === 'up' ? a[k2] < b[k2] : a[k2] > b[k2]));
     }
-    case 'item_ran': return /^save/i.test(v) ? Boolean(state.form?.saved) : /^cancel/i.test(v) ? Boolean(state.form?.cancelled) : `unimplemented:live:${k}`;
+    case 'item_ran': return /^save/i.test(v) ? Boolean(state.form?.saved) : /^cancel/i.test(v) ? Boolean(state.form?.cancelled) : state.slack?.ran ? state.slack.ran === v : `unimplemented:live:${k}`;
+    case 'muted': return (state.slack?.muted || []).includes(v);
     case 'gone': { const [kind, title] = String(v).split(/:(.*)/); return kind === 'tab' ? !(state.chrome || []).some((x) => x.title === title) : kind === 'window' ? !(after.windows || []).some((x) => x.title === title) : `unimplemented:live:${k}`; }
     case 'switcher_open': return Boolean(state.slack?.switcher) === v;
     case 'tab_count_delta': return tabsDelta === v;

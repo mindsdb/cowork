@@ -27,7 +27,7 @@ const MSGS = { '#general': ['test please ignore', 'lunch at 1?'], '#acme_daily_s
 const $ = (id) => document.getElementById(id);
 function draw() {
   $('side').innerHTML = '';
-  for (const r of D.SIDEBAR) { const b = document.createElement('button'); b.textContent = r; if (r === S.place) b.setAttribute('aria-current', 'page'); b.onclick = () => go(r); $('side').append(b); }
+  for (const r of D.SIDEBAR) { const b = document.createElement('button'); b.textContent = r; if (r === S.place) b.setAttribute('aria-current', 'page'); b.onclick = () => go(r); b.oncontextmenu = (e) => { e.preventDefault(); menuFor(r, e.clientX, e.clientY); }; $('side').append(b); }
   $('head').textContent = S.place.startsWith('#') ? `# ${S.place.slice(1)}` : S.place;
   $('msgs').innerHTML = '';
   // Search results as a list of rows, as Slack's are (made-up text); a result opens its channel at the message.
@@ -39,6 +39,18 @@ function draw() {
     $('msgs').scrollTop = $('msgs').scrollHeight;
   }
   document.title = 'Slack – acme-example';
+}
+// A row's own menu on a right-click, as Slack has (its items made up): an item runs, the menu closes.
+function menuFor(row, x, y) {
+  $('rowmenu')?.remove();
+  const m = document.createElement('div'); m.id = 'rowmenu'; m.setAttribute('role', 'menu'); m.style.cssText = `position:fixed;left:${x}px;top:${y}px;background:#fff;border:1px solid #888;padding:4px;z-index:9`;
+  for (const item of ['Mute channel', 'Copy link', 'Leave channel']) {
+    const b = document.createElement('div'); b.setAttribute('role', 'menuitem'); b.tabIndex = -1; b.textContent = item; b.style.padding = '4px 8px';
+    b.onclick = () => { S.ran = item; if (item === 'Mute channel' && !S.muted.includes(row)) S.muted.push(row); m.remove(); };
+    m.append(b);
+  }
+  document.body.append(m);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') m.remove(); }, { once: true });
 }
 function go(place) { S.place = place; S.results = null; S.switcher = null; $('switcher').hidden = true; draw(); $('composer').focus(); }
 $('search').addEventListener('input', (e) => { S.search = e.target.value; });

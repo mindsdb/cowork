@@ -1043,7 +1043,7 @@ export async function runStep(pick, deps) {
   let screenAfter = await deps.see();
   // A scroll shows on screen a beat later in some apps (a web view's tree catches up): read again before saying
   // nothing moved, so this turn's line, and the next turn's start, are what the screen settled on.
-  if (macro === 'scroll' && ok(ran)) {
+  if (['scroll', 'pick_option', 'toggle', 'set_value'].includes(macro) && ok(ran)) {
     const wait = deps.wait || ((ms) => new Promise((r) => { setTimeout(r, ms); }));
     for (let i = 0; i < 3 && !check(macro, params, ran, screen, screenAfter, ctx).ok; i += 1) { await wait(150); screenAfter = await deps.see(); }
   }
@@ -1288,8 +1288,10 @@ export function check(macro, params, ran, before, after, ctx) {
     // Return in a search box: what it found. In a message box: whether the message left it.
     const typedIn = (before.elements || []).find((e) => e.focused && typeof e.value === 'string');
     if (typedIn && /search/.test(lower(typedIn.role) + lower(typedIn.name)) && String(typedIn.value || '').trim()) {
-      const found = els.filter((e) => e.area === 'results' || /result/.test(lower(e.role))).length;
-      if (found) return { ok: true, line: `Searched ${quote(typedIn.value)}: ${found} result${found === 1 ? '' : 's'}.`, checked: 'results' };
+      // The count the app shows ("3 results"), else its result rows.
+      const shown = els.map((e) => /^(\d+)\s+results?$/i.exec(String(e.name || '').trim())?.[1]).find((n) => n !== undefined);
+      const found = shown !== undefined ? Number(shown) : els.filter((e) => e.area === 'results' || /result/.test(lower(e.role))).length;
+      if (shown !== undefined || found) return { ok: true, line: `Searched ${quote(typedIn.value)}: ${found ? `${found} result${found === 1 ? '' : 's'}` : 'no results'}.`, checked: 'results' };
     }
     if (typedIn && /textarea|composer|message/.test(lower(typedIn.role) + lower(typedIn.name)) && String(typedIn.value || '').trim()) {
       const now = els.find((e) => e.name === typedIn.name);
@@ -1315,7 +1317,11 @@ export function check(macro, params, ran, before, after, ctx) {
       // The count the app shows ("3 results"), else the result rows that hold the words.
       const shownCount = els.map((e) => /^(\d+)\s+results?$/i.exec(String(e.name || '').trim())?.[1]).find((n) => n !== undefined);
       const results = shownCount !== undefined ? Number(shownCount) : els.filter((e) => /row|result|link|cell/.test(lower(e.role)) && lower(e.name).includes(lower(params.text))).length;
-      const box = els.find((e) => /search|address/.test(lower(e.role) + lower(e.name)));
+      // The box typed in: a search field (the focused one first), not a list that is labelled with the word.
+      const fields = els.filter((e) => /search|address/.test(lower(e.role) + lower(e.name)) && /field|text|search|combo/.test(lower(e.role)));
+      const box = fields.find((e) => e.focused) || fields[0] || els.find((e) => /search|address/.test(lower(e.role) + lower(e.name)));
+      // The app says it found none: said so (never "the box is empty").
+      if (shownCount !== undefined && results === 0) return { ok: true, line: `Searched ${quote(params.text)}: no results.`, checked: 'results' };
       if (results) return { ok: true, line: `Searched ${quote(params.text)}: ${results} result${results === 1 ? '' : 's'}.`, checked: 'results' };
       if (box && lower(box.value).includes(lower(params.text))) return { ok: true, line: `Searched ${quote(params.text)}; no results show yet.`, checked: 'results' };
       return { ok: false, line: box ? `The search box is open but shows "${quote(box.value || '')}".` : "I couldn't find the search box.", checked: 'results' };

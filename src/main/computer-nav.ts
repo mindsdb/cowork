@@ -1367,10 +1367,11 @@ export function createComputerNav(deps: NavDeps) {
     const now = last as ({ source: 'app'; table_id: string; frame_seq: number; items: Map<number, HelperItem> }) | null;
     const want = option.trim().toLowerCase();
     const item = now ? [...now.items.values()].find((i) => /menuitem|option|cell|row/i.test(i.role) && String(i.name ?? '').trim().toLowerCase() === want) : null;
-    // No such option: the menu closed again, nothing chosen.
+    // No such option: the menu closed again, nothing chosen, and the options it has said.
     if (!now || !item) {
+      const offered = now ? [...now.items.values()].filter((i) => /menuitem|option/i.test(i.role) && String(i.name ?? '').trim()).map((i) => clip(String(i.name), 40)).slice(0, 8) : [];
       if (now) await actBody({ table_id: now.table_id, frame_seq: now.frame_seq, commands: [{ op: 'press', keys: ['escape'] }] }).catch(() => null);
-      return { error: `There's no ${option} option.` };
+      return { error: `There's no ${option} option${offered.length ? `; it has ${offered.join(', ')}` : ''}.` };
     }
     return actBody({ table_id: now.table_id, frame_seq: now.frame_seq, commands: [{ op: 'el_press', n: item.n }] });
   }

@@ -344,6 +344,15 @@ describe('what a step records and reads back', () => {
     const r = await runStep({ macro: 'look', params: { question: 'overview' } }, { ...d, memory: createStepMemory(), os: 'mac' });
     expect(r.line).toBe('Slack, Slack – acme, # general. The newest: older note 19; test please ignore; lunch at 1?');
   });
+  it('a search the app answers with "0 results" is said as no results, read from the search field (not a list named Search results)', async () => {
+    const d = at({ app: 'Slack', elements: [{ n: 1, role: 'grid', name: 'Search results' }, { n: 2, role: 'searchfield', name: 'Search', value: '' }] });
+    d.act.mockImplementation(async (actions) => { d.s.elements = [{ n: 1, role: 'grid', name: 'Search results' }, { n: 2, role: 'searchfield', name: 'Search', value: 'zebra crossing', focused: true }, { n: 3, role: 'statictext', name: '0 results' }]; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    expect((await runStep({ macro: 'search', params: { text: 'zebra crossing' } }, { ...d, memory: createStepMemory(), os: 'mac' })).line).toBe('Searched zebra crossing: no results.');
+    // Return pressed in the search box: the count the app shows.
+    const typed = at({ app: 'Slack', elements: [{ n: 2, role: 'searchfield', name: 'Search', value: 'budget', focused: true }] });
+    typed.act.mockImplementation(async (actions) => { typed.s.elements = [{ n: 2, role: 'searchfield', name: 'Search', value: 'budget', focused: true }, { n: 3, role: 'statictext', name: '5 results' }]; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    expect((await runStep({ macro: 'submit', params: {} }, { ...typed, memory: createStepMemory(), os: 'mac' })).line).toBe('Searched budget: 5 results.');
+  });
   it('a deletion that changed no field on screen is not claimed', async () => {
     const d = at({ app: 'Notepad Lab', window: 'Untitled Note', elements: [{ n: 1, role: 'textarea', name: 'body', value: 'Ship the release on Friday' }] });
     expect(await runStep({ macro: 'edit_text', params: { op: 'delete_word', count: 2 } }, { ...d, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: 'No text changed, so nothing was deleted.' });
