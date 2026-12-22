@@ -292,6 +292,68 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
    margins, so its answer keeps the lone question's 10px gap above. */
 .factory-ask .factory-ask__answer-label { display: grid; gap: 4px; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
 .factory-ask .code-question .factory-ask__answer-label { margin-top: 10px; }
+/* A lone one-pick question in the stage row's Answer popover and the work
+   item page's Chat tab, as the stage boards draw it in Normal Dark: "Build
+   asks" in the amber of --warning-text (#FDE68A in the dark theme) at 11.5px
+   and weight 600, with the wait at the right of that line; the question at
+   13px; the options as boxes two to a row, each 48px tall at least, with a
+   1px --line-2 border (#2A3957 in Normal Dark) and 6px corners, the label
+   over its description; and a one-line typed answer under them. */
+.factory-ask__compact-head {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  color: var(--warning-text);
+  font: 600 11.5px/1.5 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.factory-ask__compact-head .factory-ask__wait { margin-left: auto; color: var(--ink-3); font-weight: 400; }
+/* The speech mark before "Build asks" and the hourglass take the amber dot's
+   ink (`.qx .qh svg`, #FBBF24 in Normal Dark). */
+.factory-ask__compact-head svg { flex: none; color: var(--warning); }
+/* --ink-3 falls below WCAG AA on the card's tint in the light theme, as the
+   plan line's wait does, so the wait takes --ink-2 there. */
+body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { color: var(--ink-2); }
+.factory-ask--compact .code-decision-tray__question { font-size: 13px; }
+.factory-ask__compact-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+/* The options and the typed answer sit 6px apart, as in the board's one
+   grid (`.qab.full`). */
+.factory-ask--compact .factory-ask__question { gap: 6px; }
+/* An option, as the board's `.qab .opd`: 5px by 10px, its label in 12px at
+   500 over its description in 11.5px, both in the body ink. */
+.factory-ask__compact-option {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-2);
+  font: 500 12px/1.5 var(--font-sans);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.factory-ask__compact-option:hover:not(:disabled) { background: var(--surface-2); }
+.factory-ask__compact-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.factory-ask__compact-option:disabled { cursor: default; opacity: 0.5; }
+.factory-ask .factory-ask__compact-option small { font-size: 11.5px; font-weight: 400; line-height: 1.35; color: var(--ink-2); }
+/* The typed answer, as the board's `.qt`: 30px, 6px corners, the field's
+   fill and 12.5px text. */
+.factory-ask .factory-ask__compact-input {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-color: var(--line-2);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 12.5px;
+}
 /* D-Expiry's closed row: a fainter frame sets it apart from an open card,
    and its text and button keep full strength. Dimming the whole row would
    drop its 12px --ink-3 line below WCAG AA contrast in both themes. */

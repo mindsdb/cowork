@@ -362,6 +362,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   useEffect(() => {
     if (visible && tab !== routeTab) reportTab(tab);
   }, [visible, tab, routeTab]);
+  /* The Chat tab's transcript end, where the stage row's asked card sits. */
+  const [chatEnd, setChatEnd] = useState<HTMLDivElement | null>(null);
   /* The More menu's Versions of the page, for the Details tab's Description:
      it counts up on each ask and drops to 0 once Details hides, so the next
      visit to Details opens no panel by itself. */
@@ -525,7 +527,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         <ViewPill value="messages">{t('agent.messages', { ns: 'factory' })}</ViewPill>
       </PillsRow>
       <SavedStartFrameContext.Provider value={frame}>
-        <WorkItemStageRow entry={entry} agent={agent} events={events} answers={asks} live={live} notification={notification} />
+        <WorkItemStageRow entry={entry} agent={agent} events={events} answers={asks} live={live} notification={notification}
+          chatSlot={tab === 'chat' ? chatEnd : null} />
         {notice}
         <div className="factory-wi__body">
           {/* The session window, on every tab: the layout shows it on
@@ -537,7 +540,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
             {!agent && timeline.loaded && !start && !draftFrame && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
             <WorkItemSession item={item} agent={agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
               focused={navigationActive !== false}
-              load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} />
+              load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} chatEnd={setChatEnd} />
           </div>
           <div className="factory-wi__main">
             <BaseTabs.Panel value="details" className="factory-wi__panel select-text">

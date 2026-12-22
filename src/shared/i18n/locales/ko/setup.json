@@ -107,7 +107,6 @@
       },
       "oneMoment": "잠시만 기다려 주세요…",
       "createAccount": "무료 계정 만들기",
-      "signIn": "로그인",
       "haveAccount": "이미 계정이 있습니다",
       "apiKeyLabel": "MindsHub API 키",
       "connecting": "연결하는 중…",
@@ -115,7 +114,7 @@
       "noAccount": "계정이 없으신가요?",
       "createOne": "무료로 만들기 →",
       "verifyBefore": "이메일 인증을 마치셨나요? 이제",
-      "verifyAfter": "버튼만 누르면 완료됩니다. 다시 가입할 필요는 없습니다.",
+      "verifyAfter": "를 선택하면 완료됩니다. 다시 가입할 필요는 없습니다.",
       "useOwnKey": "내 API 키 사용",
       "or": "또는"
     }

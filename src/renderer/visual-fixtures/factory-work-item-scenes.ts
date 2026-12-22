@@ -257,6 +257,10 @@ function event(seq: number, kind: string, when: string, sessionId: string | null
 }
 const launching = (seq: number, when: string, sessionId: string, name: string, flowAgent: string, model: string, effort: string | null,
   harness = 'claude_code') => event(seq, 'session.launching', when, sessionId, { name, flow_agent: flowAgent, model, effort }, 'launcher', harness);
+/* An agent's step report: the work item's step moves on from `old`, which
+   the stage row reads as the time `old` was done. */
+const stepMoved = (seq: number, when: string, old: string, next: string) =>
+  event(seq, 'work_item.changed', when, null, { agent_step: { old, new: next } }, 'mcp');
 
 /* Plan's launch and end, Build's launch, and Ask about retry limits'
    launch: the base's history. */
@@ -1084,13 +1088,15 @@ function flakyScene(name: FlakySceneName): Scene {
     sessions: [build, ...rest.sessions.filter(row => row.work_item_id !== login.id && row.session_id !== 'running-2')],
     open_asks: [planAsk],
   };
-  /* Plan's run and sign-off, then Build's launch. */
+  /* Plan's run and sign-off, then Build's launch and its plan, done at
+     10:18 AM as the boards print it. */
   let events = [
     launching(10, tue(9, 46), flakyPlan.session_id, 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
     event(11, 'ask.opened', tue(10, 8), flakyPlan.session_id, { ask_id: 'plan-sign-off', kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'start_work' } }),
     event(12, 'ask.answered', tue(10, 10), flakyPlan.session_id, { ask_id: 'plan-sign-off', decision: 'sign_off' }, 'window'),
     event(13, 'session.ended', tue(10, 10), flakyPlan.session_id, { reason: 'exit' }),
     launching(14, tue(10, 10), flakyBuild.session_id, 'Build', 'build', 'claude-opus-5-5', 'xhigh'),
+    stepMoved(15, tue(10, 18), 'plan', 'code'),
   ].map(row => ({ ...row, work_item_id: flaky.id }));
   const needsYou = { ...flakyBuild, group: 'needs_you' as const, state: 'needs_you' as const, line_code: 'needs_you' as const, state_since: tue(11, 0) };
   const question = ask('build-retries', {
@@ -1134,18 +1140,22 @@ function flakyScene(name: FlakySceneName): Scene {
           suggested: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false } },
         answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 11, summary: PLAN_DRAFT,
       })];
-      /* Plan's launch and its sign-off's opening, before any answer. */
-      events = events.slice(0, 2);
+      /* Plan's launch, its Draft and Ticket draft, the last done at
+         10:08 AM as the board's last done step, and its sign-off's opening,
+         before any answer. The board's Plan runs no Ticket draft. */
+      events = [events[0], ...[stepMoved(11, tue(10, 5), 'draft', 'ticket_draft'), stepMoved(12, tue(10, 8), 'ticket_draft', 'sign_off')]
+        .map(row => ({ ...row, work_item_id: flaky.id })), { ...events[1], seq: 13 }];
       terminal = flakyTerminal('plan', planWaits);
       break;
     }
     /* Build at its sign-off, which leads to Review, as WI-A5-HandOff-Long
        draws it. The board folds seven done steps, but Build's steps are
        Plan, Code and Sign-off (agentSteps.ts), and no stage runs seven until
-       skill steps (ENG-5796) come, so Build's two done steps fold only where
-       the line has no room for them. */
+       skill steps (ENG-5796) come, so the fold holds Build's two, the last
+       done at 10:55 AM. */
     case 'wi-handoff-long':
       item = { ...flaky, agent_step: 'sign_off' };
+      events = [...events, { ...stepMoved(16, tue(10, 55), 'code', 'sign_off'), work_item_id: flaky.id }];
       agents = [needsYou, flakyPlan];
       asks = [{ ...signOff, handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true,
         then: { next_agent: 'review', goes_on: null, send_back_to: 'build', next_pick: nextPick } } }];

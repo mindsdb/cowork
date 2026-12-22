@@ -23,6 +23,12 @@ import { oneLine } from './canvasOps';
 
 export const COMMIT_MS = 450;
 
+/** What a parent holds of a field through its ref.
+ * @typedef {{
+ *   el: () => HTMLElement | null, flush: (leaving?: boolean) => void, read: () => string,
+ *   set: (v: string) => void, discard: () => void, focus: (where?: string | number) => void,
+ * }} EditableHandle */
+
 const EditableText = forwardRef(function EditableText(
   {
     value,
@@ -47,7 +53,7 @@ const EditableText = forwardRef(function EditableText(
   },
   ref,
 ) {
-  const el = useRef(null);
+  const el = useRef(/** @type {HTMLElement | null} */ (null));
   const editRoot = useEditRoot();
   const inRoot = !!(editRoot && leaf && editable);
   /** Whether the person is in this field: in a root, the caret is; else the focus. */
@@ -55,7 +61,7 @@ const EditableText = forwardRef(function EditableText(
     () => !!el.current && (inRoot ? editRoot.hasCaret(el.current) : document.activeElement === el.current),
     [inRoot, editRoot],
   );
-  const timer = useRef(null);
+  const timer = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null));
   const lastValue = useRef(value);
   const refused = useRef(false);
   const { dirty, setDirty } = usePendingEdit();
