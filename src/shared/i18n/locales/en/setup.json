@@ -122,8 +122,14 @@
   },
   "startFailure": {
     "title": "Backend didn't start",
-    "intro": "Your settings couldn't be saved because the backend on this computer didn't start.",
-    "log": "Recent log",
+    "intro": "Your settings couldn't be saved because the local backend stopped.",
+    "exited": "Exited during startup",
+    "notStarted": "Didn't start",
+    "code": "Code {code}",
+    "after": "after {seconds}s",
+    "sendLog": "If it keeps failing, send this log to support.",
+    "copyLog": "Copy log",
+    "copied": "Copied",
     "start": "Start backend",
     "starting": "Starting…",
     "back": "Back to sign in"

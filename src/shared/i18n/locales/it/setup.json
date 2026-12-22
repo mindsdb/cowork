@@ -122,8 +122,14 @@
   },
   "startFailure": {
     "title": "Il backend non si è avviato",
-    "intro": "Non è stato possibile salvare le tue impostazioni perché il backend su questo computer non si è avviato.",
-    "log": "Log recente",
+    "intro": "Non è stato possibile salvare le impostazioni perché il backend locale si è fermato.",
+    "exited": "Chiuso durante l'avvio",
+    "notStarted": "Non avviato",
+    "code": "Codice {code}",
+    "after": "dopo {seconds} s",
+    "sendLog": "Se continua a non riuscire, invia questo log al supporto.",
+    "copyLog": "Copia log",
+    "copied": "Copiato",
     "start": "Avvia backend",
     "starting": "Avvio…",
     "back": "Torna all’accesso"

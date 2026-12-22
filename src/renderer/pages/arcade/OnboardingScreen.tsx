@@ -877,7 +877,7 @@ export default function OnboardingScreen({
             value={byokProvider}
             onValueChange={(v) => handleSwitchByokProvider(v as ByokProvider)}
             disabled={testing}
-            className="w-full"
+            block
             options={[
               { value: 'anthropic', label: 'Anthropic' },
               { value: 'openai', label: 'OpenAI' },

@@ -204373,6 +204373,40 @@
       "text": "960d96a6920e"
     }
   },
+  "setup:startFailure.after": {
+    "de": {
+      "from": "e95abc2f7bed",
+      "text": "50999902c2e6"
+    },
+    "es": {
+      "from": "e95abc2f7bed",
+      "text": "ca5cdfb82b7c"
+    },
+    "fr": {
+      "from": "e95abc2f7bed",
+      "text": "a3672c320820"
+    },
+    "it": {
+      "from": "e95abc2f7bed",
+      "text": "6e427821660c"
+    },
+    "ja": {
+      "from": "e95abc2f7bed",
+      "text": "5d226dbd3478"
+    },
+    "ko": {
+      "from": "e95abc2f7bed",
+      "text": "cfd894b5a60d"
+    },
+    "pt-BR": {
+      "from": "e95abc2f7bed",
+      "text": "44354b810491"
+    },
+    "zh-CN": {
+      "from": "e95abc2f7bed",
+      "text": "46d5d0df0f02"
+    }
+  },
   "setup:startFailure.back": {
     "de": {
       "from": "71fe31ccd37c",
@@ -204407,72 +204441,242 @@
       "text": "747b0f9082e6"
     }
   },
-  "setup:startFailure.intro": {
+  "setup:startFailure.code": {
     "de": {
-      "from": "d2b7ec32d428",
-      "text": "5b7ba45fca7c"
+      "from": "09430bf04a25",
+      "text": "09430bf04a25"
     },
     "es": {
-      "from": "d2b7ec32d428",
-      "text": "eaac0559bd2e"
+      "from": "09430bf04a25",
+      "text": "ba347e0f09a5"
     },
     "fr": {
-      "from": "d2b7ec32d428",
-      "text": "70fdfaf1c5dd"
+      "from": "09430bf04a25",
+      "text": "09430bf04a25"
     },
     "it": {
-      "from": "d2b7ec32d428",
-      "text": "881c87e5c9aa"
+      "from": "09430bf04a25",
+      "text": "a45807866520"
     },
     "ja": {
-      "from": "d2b7ec32d428",
-      "text": "07fa1e2dfbe8"
+      "from": "09430bf04a25",
+      "text": "0068f5c835c6"
     },
     "ko": {
-      "from": "d2b7ec32d428",
-      "text": "86790fbef4f9"
+      "from": "09430bf04a25",
+      "text": "59dbcc310781"
     },
     "pt-BR": {
-      "from": "d2b7ec32d428",
-      "text": "0b4f4c72802a"
+      "from": "09430bf04a25",
+      "text": "ba347e0f09a5"
     },
     "zh-CN": {
-      "from": "d2b7ec32d428",
-      "text": "af68a04b28f5"
+      "from": "09430bf04a25",
+      "text": "feae45be71f6"
     }
   },
-  "setup:startFailure.log": {
+  "setup:startFailure.copied": {
     "de": {
-      "from": "bd924fb04f9c",
-      "text": "3ba61496ec46"
+      "from": "8d525e5f158b",
+      "text": "c2756e0294f8"
     },
     "es": {
-      "from": "bd924fb04f9c",
-      "text": "8828633751aa"
+      "from": "8d525e5f158b",
+      "text": "d8dd878fb143"
     },
     "fr": {
-      "from": "bd924fb04f9c",
-      "text": "7bce72ac92ba"
+      "from": "8d525e5f158b",
+      "text": "00181a49f63e"
     },
     "it": {
-      "from": "bd924fb04f9c",
-      "text": "fcac089737d5"
+      "from": "8d525e5f158b",
+      "text": "284895bd60e0"
     },
     "ja": {
-      "from": "bd924fb04f9c",
-      "text": "f4b0b072c587"
+      "from": "8d525e5f158b",
+      "text": "1ec775aad70e"
     },
     "ko": {
-      "from": "bd924fb04f9c",
-      "text": "1eb429370f01"
+      "from": "8d525e5f158b",
+      "text": "9693e1eb3edb"
     },
     "pt-BR": {
-      "from": "bd924fb04f9c",
-      "text": "fcac089737d5"
+      "from": "8d525e5f158b",
+      "text": "d8dd878fb143"
     },
     "zh-CN": {
-      "from": "bd924fb04f9c",
-      "text": "0dff362ab056"
+      "from": "8d525e5f158b",
+      "text": "8f6f8d979c98"
+    }
+  },
+  "setup:startFailure.copyLog": {
+    "de": {
+      "from": "99d7297aa0b8",
+      "text": "26a6fca7710f"
+    },
+    "es": {
+      "from": "99d7297aa0b8",
+      "text": "2b1a7b2a90b0"
+    },
+    "fr": {
+      "from": "99d7297aa0b8",
+      "text": "2db5e1b0b270"
+    },
+    "it": {
+      "from": "99d7297aa0b8",
+      "text": "6a45f7e76882"
+    },
+    "ja": {
+      "from": "99d7297aa0b8",
+      "text": "7d7a4d1d616d"
+    },
+    "ko": {
+      "from": "99d7297aa0b8",
+      "text": "bae44c9252bf"
+    },
+    "pt-BR": {
+      "from": "99d7297aa0b8",
+      "text": "2ffde553f898"
+    },
+    "zh-CN": {
+      "from": "99d7297aa0b8",
+      "text": "01eeb5549c2b"
+    }
+  },
+  "setup:startFailure.exited": {
+    "de": {
+      "from": "047348d95daf",
+      "text": "d0ed93ac025c"
+    },
+    "es": {
+      "from": "047348d95daf",
+      "text": "cfc7080b7d43"
+    },
+    "fr": {
+      "from": "047348d95daf",
+      "text": "f1e49ff23f4e"
+    },
+    "it": {
+      "from": "047348d95daf",
+      "text": "e01aa85f0398"
+    },
+    "ja": {
+      "from": "047348d95daf",
+      "text": "bdc81f3cd24d"
+    },
+    "ko": {
+      "from": "047348d95daf",
+      "text": "2461ea78a948"
+    },
+    "pt-BR": {
+      "from": "047348d95daf",
+      "text": "44b22a2bb0a8"
+    },
+    "zh-CN": {
+      "from": "047348d95daf",
+      "text": "222ab4ef4604"
+    }
+  },
+  "setup:startFailure.intro": {
+    "de": {
+      "from": "8b850eeec19d",
+      "text": "020da53f65a5"
+    },
+    "es": {
+      "from": "8b850eeec19d",
+      "text": "c01a7e09d4f3"
+    },
+    "fr": {
+      "from": "8b850eeec19d",
+      "text": "cb87420a717c"
+    },
+    "it": {
+      "from": "8b850eeec19d",
+      "text": "758d18b356e4"
+    },
+    "ja": {
+      "from": "8b850eeec19d",
+      "text": "f3a8ee645281"
+    },
+    "ko": {
+      "from": "8b850eeec19d",
+      "text": "05d44227d1c5"
+    },
+    "pt-BR": {
+      "from": "8b850eeec19d",
+      "text": "7ab2f3199322"
+    },
+    "zh-CN": {
+      "from": "8b850eeec19d",
+      "text": "c3c3588424ec"
+    }
+  },
+  "setup:startFailure.notStarted": {
+    "de": {
+      "from": "fb77e40bcdd3",
+      "text": "d6fe8e97c305"
+    },
+    "es": {
+      "from": "fb77e40bcdd3",
+      "text": "4a0d3fc7d236"
+    },
+    "fr": {
+      "from": "fb77e40bcdd3",
+      "text": "198fbe1592bd"
+    },
+    "it": {
+      "from": "fb77e40bcdd3",
+      "text": "b6856011038b"
+    },
+    "ja": {
+      "from": "fb77e40bcdd3",
+      "text": "5daf7b513fad"
+    },
+    "ko": {
+      "from": "fb77e40bcdd3",
+      "text": "328919da8d13"
+    },
+    "pt-BR": {
+      "from": "fb77e40bcdd3",
+      "text": "ff01aa6a023d"
+    },
+    "zh-CN": {
+      "from": "fb77e40bcdd3",
+      "text": "e6fc5eb8c3b8"
+    }
+  },
+  "setup:startFailure.sendLog": {
+    "de": {
+      "from": "6c041965f6d6",
+      "text": "f153446ee3ce"
+    },
+    "es": {
+      "from": "6c041965f6d6",
+      "text": "d251d490f275"
+    },
+    "fr": {
+      "from": "6c041965f6d6",
+      "text": "d89e5f672f15"
+    },
+    "it": {
+      "from": "6c041965f6d6",
+      "text": "e63c61a48d68"
+    },
+    "ja": {
+      "from": "6c041965f6d6",
+      "text": "77842f2b9ddd"
+    },
+    "ko": {
+      "from": "6c041965f6d6",
+      "text": "83f8eccdd7cf"
+    },
+    "pt-BR": {
+      "from": "6c041965f6d6",
+      "text": "bf120ceaba47"
+    },
+    "zh-CN": {
+      "from": "6c041965f6d6",
+      "text": "f330acb53335"
     }
   },
   "setup:startFailure.start": {

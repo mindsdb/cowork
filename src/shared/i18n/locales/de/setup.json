@@ -122,8 +122,14 @@
   },
   "startFailure": {
     "title": "Backend nicht gestartet",
-    "intro": "Ihre Einstellungen konnten nicht gespeichert werden, weil das Backend auf diesem Computer nicht gestartet ist.",
-    "log": "Aktuelles Protokoll",
+    "intro": "Deine Einstellungen konnten nicht gespeichert werden, weil das lokale Backend angehalten wurde.",
+    "exited": "Beim Start beendet",
+    "notStarted": "Nicht gestartet",
+    "code": "Code {code}",
+    "after": "nach {seconds} s",
+    "sendLog": "Wenn es weiter fehlschlägt, sende dieses Protokoll an den Support.",
+    "copyLog": "Protokoll kopieren",
+    "copied": "Kopiert",
     "start": "Backend starten",
     "starting": "Wird gestartet…",
     "back": "Zurück zur Anmeldung"

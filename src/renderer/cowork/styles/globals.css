@@ -2663,6 +2663,7 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px); mask-image: linear-gradient(to bottom, transparent, #000 28px);
 }
 .takeover__log-empty { color: var(--ink-4); }
+.takeover__panel-foot > .takeover__link { flex: none; font-size: inherit; }
 /* The footer sits a step below the rest; its buttons read as text links too. */
 .takeover__footer { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 12px; }
 .takeover__footer button { padding: 0; border: 0; background: none; font: inherit; color: var(--ink-3); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; -webkit-app-region: no-drag; }

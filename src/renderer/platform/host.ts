@@ -348,6 +348,8 @@ export interface ServerDiagnostics {
   portHolderPid: number | null;
   lastExitCode: number | null;
   lastStartAt: number | null;
+  /** When the process last exited. Absent from shells older than the field. */
+  lastExitAt?: number | null;
   recentLog: string;
   /** True when the backend went down because the user asked it to. */
   lastStopIntentional: boolean | null;

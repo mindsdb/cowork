@@ -433,7 +433,7 @@ describe('OnboardingScreen: the settings save after a server start that failed',
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('The backend started and then exited before it finished booting.');
     expect(alert).toHaveTextContent('The backend exited while starting up (code 1) after 2.0s.');
-    expect(screen.getByText('If it keeps failing, copy the log below and send it to support.')).toBeInTheDocument();
+    expect(screen.getByText('If it keeps failing, send this log to support.')).toBeInTheDocument();
     expect(screen.getByText('Traceback (most recent call last):')).toBeInTheDocument();
     expect(screen.queryByText(SAVE_ERROR)).toBeNull();
     expect(onComplete).not.toHaveBeenCalled();

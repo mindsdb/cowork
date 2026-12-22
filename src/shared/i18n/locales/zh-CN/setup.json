@@ -122,8 +122,14 @@
   },
   "startFailure": {
     "title": "后端未启动",
-    "intro": "这台电脑上的后端未启动，因此无法保存设置。",
-    "log": "最近日志",
+    "intro": "由于本地后端已停止，无法保存你的设置。",
+    "exited": "启动期间退出",
+    "notStarted": "未启动",
+    "code": "代码 {code}",
+    "after": "{seconds} 秒后",
+    "sendLog": "如果仍然失败，请将此日志发送给支持团队。",
+    "copyLog": "复制日志",
+    "copied": "已复制",
     "start": "启动后端",
     "starting": "正在启动…",
     "back": "返回登录"

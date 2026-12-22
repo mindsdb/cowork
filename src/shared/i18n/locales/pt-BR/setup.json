@@ -122,8 +122,14 @@
   },
   "startFailure": {
     "title": "O backend não iniciou",
-    "intro": "Não foi possível salvar suas configurações porque o backend neste computador não iniciou.",
-    "log": "Log recente",
+    "intro": "Não foi possível salvar suas configurações porque o backend local parou.",
+    "exited": "Encerrado durante a inicialização",
+    "notStarted": "Não iniciou",
+    "code": "Código {code}",
+    "after": "após {seconds} s",
+    "sendLog": "Se continuar falhando, envie este log para o suporte.",
+    "copyLog": "Copiar log",
+    "copied": "Copiado",
     "start": "Iniciar backend",
     "starting": "Iniciando…",
     "back": "Voltar para o login"
