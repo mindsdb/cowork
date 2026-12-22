@@ -157,6 +157,27 @@ export interface PageElement {
   y?: number;
   section?: number;
   card?: { group: number; item: number };
+  /** Inside an open dialog. */
+  in_dialog?: true;
+  /** On the screen only: its box, in CSS pixels relative to the viewport. */
+  box?: PageBox;
+}
+
+/** A box in CSS pixels relative to the viewport. */
+export interface PageBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** The open dialog a page is about: the innermost one holding the focus,
+    else the last one open in document order. */
+export interface PageDialog {
+  title: string;
+  box: PageBox;
+  /** aria-modal="true" or an open modal <dialog>. */
+  modal: boolean;
 }
 
 /** A part of the page under one heading, or a landmark with none before it. */
@@ -211,6 +232,8 @@ export interface PageSnapshot {
   cards?: PageCardGroup[];
   /** Sent only when the browser stopped the page's loading so a read could run: parts may be missing. */
   stopped?: boolean;
+  /** Sent only while a dialog is open. */
+  dialog?: PageDialog;
 }
 
 /** POST /sessions/{id}/action. */

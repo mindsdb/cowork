@@ -1207,6 +1207,74 @@ describe('zones', () => {
   });
 });
 
+describe('an open dialog', () => {
+  const byId = (id: string) => document.getElementById(id)!;
+  /* A compose window labelled by an id that is missing, and a date popover the page portals after it. */
+  const COMPOSE = `
+    <button id="compose-button">Compose</button>
+    <div id="compose" role="dialog" aria-modal="true" aria-labelledby="compose-email-dialog">
+      <h2 id="compose-email-dialog-title">New Message</h2>
+      <input id="to" aria-label="To">
+      <button id="trash"></button>
+    </div>`;
+  const POPOVER = '<div id="popover" role="dialog"><button id="day">28</button></div>';
+  const lay = () => {
+    place(document.body, 0, 0, 1280, 800);
+    place(byId('compose-button'), 16, 80, 120, 40);
+    place(byId('compose'), 800, 280, 460, 480);
+    place(byId('compose-email-dialog-title'), 820, 290, 200, 30);
+    place(byId('to'), 820, 330, 420, 32);
+    place(byId('trash'), 1216, 706, 24, 24);
+    const popover = document.getElementById('popover');
+    if (popover) {
+      place(popover, 820, 560, 300, 200);
+      place(byId('day'), 900, 600, 40, 40);
+    }
+  };
+  const entry = (page: RawSnapshot, name: string) => page.elements.find((e) => e.name === name)!;
+
+  it('titles a dialog labelled by a missing id with its heading, and marks the elements inside it', () => {
+    document.body.innerHTML = COMPOSE;
+    lay();
+    const page = snapshot(freshWorld());
+    expect(page.dialog).toEqual({ title: 'New Message', box: { x: 800, y: 280, width: 460, height: 480 }, modal: true });
+    expect(entry(page, 'To').in_dialog).toBe(true);
+    expect(page.elements.find((e) => e.role === 'button' && e.name === '')?.in_dialog).toBe(true);
+    expect(entry(page, 'Compose').in_dialog).toBeUndefined();
+  });
+
+  it('gives the popover over the compose window, unless the focus is in the compose window, and modal follows aria-modal', () => {
+    document.body.innerHTML = COMPOSE + POPOVER;
+    lay();
+    expect(snapshot(freshWorld()).dialog).toMatchObject({ title: '', modal: false, box: { x: 820, y: 560 } });
+    (byId('to') as HTMLInputElement).focus();
+    expect(snapshot(freshWorld()).dialog).toMatchObject({ title: 'New Message', modal: true });
+    byId('compose').appendChild(byId('popover'));
+    (byId('day') as HTMLButtonElement).focus();
+    expect(snapshot(freshWorld()).dialog).toMatchObject({ modal: false, box: { x: 820, y: 560 } });
+  });
+
+  it('sends no dialog when none is open', () => {
+    document.body.innerHTML = '<button id="compose-button">Compose</button><div id="compose" role="dialog" style="display: none"><input aria-label="To"></div>';
+    place(byId('compose-button'), 16, 80, 120, 40);
+    expect(snapshot(freshWorld()).dialog).toBeNull();
+    expect(pageAnswer(snapshot(freshWorld()), [])).not.toHaveProperty('dialog');
+  });
+
+  it('answers with a box on each element on screen and none on those off it', () => {
+    document.body.innerHTML = `${COMPOSE}<a id="archive" href="/archive">Archive</a>`;
+    lay();
+    place(byId('archive'), 16, 2400, 120, 32);
+    const answer = pageAnswer(snapshot(freshWorld()), []);
+    expect(problems(pageShape, answer)).toEqual([]);
+    const byName = (name: string) => answer.elements.find((e) => e.name === name)!;
+    expect(byName('To').box).toEqual({ x: 820, y: 330, width: 420, height: 32 });
+    expect(byName('Archive')).toMatchObject({ offscreen: true });
+    expect(byName('Archive').box).toBeUndefined();
+    expect(answer.dialog).toMatchObject({ title: 'New Message', modal: true });
+  });
+});
+
 describe('a node the page redraws in place', () => {
   /* A dialog's footer and two result cards, each laid out on screen. */
   const draw = (html: string) => {

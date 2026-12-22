@@ -37,7 +37,7 @@
  * a check frame with no element in the DOM by its presence.
  */
 
-import type { Challenge, PageCardGroup, PageElement, PageGrid, PageScroll, PageSection, PageSnapshot } from '../shared/browser-contract';
+import type { Challenge, PageCardGroup, PageDialog, PageElement, PageGrid, PageScroll, PageSection, PageSnapshot } from '../shared/browser-contract';
 
 /** The isolated world every read runs in: not 0 (the page's) and not 999 (Electron's preload world). */
 export const PAGE_WORLD_ID = 1031;
@@ -140,6 +140,7 @@ export interface RawSnapshot {
   grids: PageGrid[];
   sections: PageSection[];
   cards: PageCardGroup[];
+  dialog: PageDialog | null;
   viewport: { width: number; height: number };
 }
 
@@ -1201,6 +1202,36 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return { sections, cards };
   };
 
+  /* An open dialog, and the headings that title one, as the web pod finds them. */
+  const MODAL = 'dialog[open],[role=dialog],[role=alertdialog],[aria-modal="true"]';
+  const HEADING = ':scope > h1,:scope > h2,:scope > h3,:scope > h4,:scope > h5,:scope > h6,:scope > [role=heading],'
+    + ':scope > legend,:scope > caption,:scope > * > h2,:scope > * > h3,:scope > * > [role=heading]';
+  /* Its aria-label, the text its aria-labelledby points to, or its first
+     heading: a dialog labelled by a missing id is titled by its heading. */
+  const dialogTitle = (dialog: Element): string => {
+    let label = dialog.getAttribute('aria-label') || '';
+    const labelledBy = dialog.getAttribute('aria-labelledby');
+    if (!label && labelledBy) {
+      label = labelledBy.split(/\s+/).map((ref) => doc.getElementById(ref)?.textContent || '').join(' ');
+    }
+    if (!label.trim()) label = dialog.querySelector(HEADING)?.textContent || '';
+    return clean(label, 50);
+  };
+  /* The innermost open dialog holding the focus, else the last open one in document order. */
+  const openDialog = (): PageDialog | null => {
+    const open = Array.from(doc.querySelectorAll(MODAL)).filter((el) => shown(el, boxOf(el)));
+    const holding = open.filter((el) => focusIn(el));
+    const chosen = holding.length ? holding[holding.length - 1] : open[open.length - 1];
+    if (!chosen) return null;
+    const box = boxOf(chosen);
+    const modal = chosen.getAttribute('aria-modal') === 'true' || (tagOf(chosen) === 'dialog' && chosen.matches(':modal'));
+    return {
+      title: dialogTitle(chosen),
+      box: { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) },
+      modal,
+    };
+  };
+
   const snapshot = (maxText: number, maxElements: number) => {
     /* An on-screen element the page dropped since the last read keeps its
        number for a new node drawn in its place, as a person sees the same
@@ -1286,6 +1317,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const id = (seen[index] ? adopt(el, role, box) : undefined) ?? idOf(el);
       elements.push(describe(el, id, role, !seen[index]));
       if (!seen[index]) elements[index].y = Math.round(box.y);
+      if (el.closest(MODAL)) elements[index].in_dialog = true;
       listedEls.push(el);
       if (seen[index]) {
         boxes.push({
@@ -1336,6 +1368,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       grids,
       sections,
       cards,
+      dialog: openDialog(),
       viewport,
     };
   };
@@ -1655,17 +1688,22 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
 
 /** The page answer anton reads: the read without main's own fields, with the checks the person can see. */
 export function pageAnswer(raw: RawSnapshot, challenges: Challenge[]): PageSnapshot {
+  const boxes = new Map(raw.boxes.map(({ id, ...box }) => [id, box]));
   return {
     url: raw.url,
     title: raw.title,
     scroll: raw.scroll,
-    elements: raw.elements,
+    elements: raw.elements.map((element) => {
+      const box = boxes.get(element.id);
+      return box ? { ...element, box } : element;
+    }),
     text: raw.text,
     truncated: raw.truncated,
     challenges,
     ...(raw.grids.length ? { grids: raw.grids } : {}),
     ...(raw.sections.length ? { sections: raw.sections } : {}),
     ...(raw.cards.length ? { cards: raw.cards } : {}),
+    ...(raw.dialog ? { dialog: raw.dialog } : {}),
   };
 }
 
