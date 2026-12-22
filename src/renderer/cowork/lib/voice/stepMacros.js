@@ -310,7 +310,7 @@ export const STEP_MACROS = {
   },
   // Back to the app before: brought up by name when it is known (the call's history, else the front window that
   // isn't ours); the switcher keys only when nothing of ours is in front and no app is known.
-  go_back: { cat: 'E3', place: false, steps: (p, c) => (p.to ? [{ kind: 'app.front', args: { name: p.to } }] : key(c.os === 'win' ? 'alt+tab' : 'cmd+tab')), check: () => ({ frontChanged: true }) },
+  go_back: { cat: 'E3', place: false, steps: (p, c) => (p.to ? [{ kind: 'app.front', target: { app: p.to }, args: { name: p.to } }] : key(c.os === 'win' ? 'alt+tab' : 'cmd+tab')), check: () => ({ frontChanged: true }) },
   desktop_switch: {
     cat: 'E4', place: false,
     steps: (p, c) => (p.n ? [{ kind: 'desktop.switch', args: { n: p.n } }] : key(c.os === 'win' ? `win+ctrl+${p.dir || 'right'}` : `ctrl+${p.dir || 'right'}`)),
@@ -953,13 +953,13 @@ export async function runStep(pick, deps) {
   const browserPlace = browserMacro && !named && !isBrowser(m.last_place?.app) && !isBrowser(behindOurs) ? browserRunning : '';
   let app = named || chatPlace || browserPlace || m.last_place?.app || behindOurs || '';
   if (def.place && app && (!same(screen.app, app) || isOwnApp(screen.app))) {
-    const up = await deps.act([{ id: 'p1', kind: 'app.front', args: { name: app } }]).catch(() => null);
+    const up = await deps.act([{ id: 'p1', kind: 'app.front', target: { app: app }, args: { name: app } }]).catch(() => null);
     screen = await deps.see();
     if (!ok(up) || !same(screen.app, app)) return out({ ok: false, line: `I couldn't bring ${app} up${firstError(up) ? `: ${firstError(up)}` : screen.app ? `; ${isOwnApp(screen.app) ? 'our own window' : screen.app} is in front` : ''}.`, macro, params });
   }
   // A question about a named app while our widget is in front: that app's window is read, brought up first.
   if (macro === 'look' && resolved.place?.app && !isOwnApp(resolved.place.app) && !same(screen.app, resolved.place.app) && isOwnApp(screen.app)) {
-    const up = await deps.act([{ id: 'p1', kind: 'app.front', args: { name: resolved.place.app } }]).catch(() => null);
+    const up = await deps.act([{ id: 'p1', kind: 'app.front', target: { app: resolved.place.app }, args: { name: resolved.place.app } }]).catch(() => null);
     if (ok(up)) { screen = await deps.see(); app = resolved.place.app; }
   }
   if (def.place && !app) app = screen.app;
@@ -1248,7 +1248,7 @@ export async function runStep(pick, deps) {
     const now = isOwnApp(screen.app) ? screen : null;
     if (now) {
       const target = app && !isOwnApp(app) ? app : behindOurs;
-      const up = target ? await deps.act([{ id: 'g1', kind: 'app.front', args: { name: target } }]).catch(() => null) : null;
+      const up = target ? await deps.act([{ id: 'g1', kind: 'app.front', target: { app: target }, args: { name: target } }]).catch(() => null) : null;
       const again = up && ok(up) ? await deps.see() : null;
       if (!again || isOwnApp(again.app)) return finish({ ok: false, line: `Our own window is in front${target ? ` and I couldn't bring ${target} up` : ''}, so I didn't press anything.` });
       screen = again;

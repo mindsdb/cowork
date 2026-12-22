@@ -101,7 +101,8 @@ export function clipSig(text: string): { chars: number; sig: string } {
 export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?: boolean; error?: string; read?: string; cut?: boolean; image?: string; clip?: { chars: number; sig: string }; system?: Record<string, unknown> }> | null {
   const a = action.args ?? {};
   const t = action.target ?? {};
-  const app = str(t.app) || str(a.app);
+  // An app brought up may come named in args.name (step mode's place: the owner's 17:18 call brought up "").
+  const app = str(t.app) || str(a.app) || (action.kind === 'app.front' ? str(a.name) : '');
   const words = str(t.window_title) || str(a.words);
   const n = num(t.element_id);
   if (WINDOW_OPS[action.kind]) {

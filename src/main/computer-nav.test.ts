@@ -1568,6 +1568,39 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await nav.goToWindow('Terminal', 'go to the build window')).toMatchObject({ went: true, to: 2 });
   });
 
+  // The owner's 17:18 call: activating the app showed its menu bar here and left its window on another Space.
+  function activatesOnly(d: ReturnType<typeof desktops>, ops: { windows: { mockImplementation: (f: () => Promise<unknown>) => void } }, { switchFails = false } = {}) {
+    let active = '';
+    ops.windows.mockImplementation(async () => {
+      const r = await d.windows() as Record<string, unknown>;
+      // The desktop in view shows no window of its own: only the activated app's menu bar.
+      return active ? { ...r, windows: [], frontmost: { app: active, pid: 710, own: false } } : r;
+    });
+    const real = d.desktop.getMockImplementation()!;
+    d.desktop.mockImplementation((async (input: { op: string; id?: number; to?: number; space?: number }) => {
+      if (input.op === 'window' && d.at() !== 3) { active = 'Google Chrome'; return { ok: false, from: d.at(), to: 3, via: 'activate', ms: 400 }; }
+      if (input.op === 'switch' && switchFails) return { ok: false, error: 'failed' };
+      active = '';
+      return real(input);
+    }) as never);
+  }
+
+  it('Chrome on another desktop that activation leaves there: its desktop by the keys, raised, and checked in front', async () => {
+    const s0 = setup(1);
+    activatesOnly(s0, s0.ops as never);
+    expect(await s0.nav.bringToFront('Google Chrome', { words: 'go to Chrome' })).toMatchObject({ app: { name: 'Google Chrome' } });
+    expect(s0.desktop.mock.calls.map(([c]) => c.op)).toEqual(['window', 'switch', 'window']);
+    expect(s0.at()).toBe(3);
+  });
+
+  it('never says an app is up while its window is on another desktop', async () => {
+    const s0 = setup(1, { openApp: vi.fn(async () => 'Opened.') });
+    activatesOnly(s0, s0.ops as never, { switchFails: true });
+    const went = await s0.nav.bringToFront('Google Chrome', { words: 'go to Chrome', settleMs: 0 } as never);
+    expect(went).toMatchObject({ not_front: true });
+    expect(s0.at()).toBe(1);
+  });
+
   it('"go to my browser": the browser used last on any desktop, raised there, and it stays', async () => {
     const { nav, desktop, at } = setup(1, { defaultBrowser: () => 'Safari' }, true);
     expect(await nav.browser()).toMatchObject({ app: { name: 'Google Chrome' } });

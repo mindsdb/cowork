@@ -239,7 +239,9 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     if (at !== undefined && (item.event.endsWith(':end') || now() - at < REPEAT_MS)) return 'said already';
     const said = String(item.said || '').trim();
     if (!said) return '';
-    if ((item.ack || isAck(said)) && lately(ACK_MS).some((h) => isAck(h.text) || h.text.split(/\s+/).length <= 8)) return 'acknowledged';
+    // `ackWithin`: a hold line ("One moment." while a consult runs, seconds after "On it.") is said unless the voice
+    // spoke just now (the owner's 17:18 call: dropped as acknowledged every time).
+    if ((item.ack || isAck(said)) && lately(typeof item.ackWithin === 'number' ? item.ackWithin : ACK_MS).some((h) => isAck(h.text) || h.text.split(/\s+/).length <= 8)) return 'acknowledged';
     // A task's event or question is decided by its key alone: "…the Company field?" is no repeat of "…the Title field?".
     // A question the person hasn't answered is asked again, never dropped as a repeat (the owner's 16:34 call: the
     // step's second "What should I do?" was dropped as similar, and the person heard nothing back).

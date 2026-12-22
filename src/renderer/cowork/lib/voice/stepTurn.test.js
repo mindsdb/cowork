@@ -289,4 +289,38 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     await runStep({ macro: 'click', params: { label: 'Example Review', of: 'event', when: 'now' } }, { memory: createStepMemory(), see, act, os: 'mac', said: 'Click Example Review', now: () => at });
     expect(act.mock.calls.flatMap(([a]) => a).find((a) => a.kind === 'element.press')?.target?.element_id).toBe(8);
   });
+  it('replay: a tab step with Chrome on another app brings Chrome up by its name, never an empty one', async () => {
+    const world = { app: 'Terminal', title: 'harness-a' };
+    const sent = [];
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'plan_given') return { given: { stage: { app: world.app, window: world.title, elements: [{ n: 1, role: 'textfield', label: 'Address and search bar', value: '' }] }, windows: [{ app: 'Terminal', title: 'harness-a', desktop: 1 }, { app: 'Google Chrome', title: '', desktop: 3 }] } };
+      if (op === 'run_actions') {
+        for (const a of args.actions) {
+          sent.push(a);
+          // main's app.front: the app named in target.app (or args.name), never "".
+          if (a.kind === 'app.front') { const name = a.target?.app || a.args?.app || a.args?.name || ''; if (name === 'Google Chrome') { world.app = 'Google Chrome'; world.title = 'New Tab'; } }
+        }
+        return { results: args.actions.map((a) => ({ id: a.id, status: 'done' })) };
+      }
+      return { ok: true };
+    });
+    const step = vi.fn(async () => ({ macro: 'tab', params: { op: 'new' }, place: { app: 'Google Chrome' } }));
+    const line = await createStepTurns({ nav, step })('Open a new tab in Chrome', 'Google Chrome');
+    const front = sent.find((a) => a.kind === 'app.front');
+    expect(front.target.app).toBe('Google Chrome');
+    expect(personWords(line)).not.toMatch(/couldn't find an app/);
+  });
+  it('step mode: the same request re-sent right after its step failed gets the honest line again, never a task', async () => {
+    const stepTurn = vi.fn(async () => "I couldn't bring Example Browser up. Say that in a few words, and claim nothing beyond this.");
+    const plan = vi.fn(async () => ({ actions: [], said: 'Planned.' }));
+    const decide = vi.fn();
+    const tasks = createComputerTasks({ nav: vi.fn(async () => ({ ok: true })), decide, openApp: vi.fn(), resolveApp: async (name) => ({ app: { name } }), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan, stepTurn });
+    const first = await tasks.operate({ goal: 'Open a new tab and go to example.com', app: 'Google Chrome' });
+    expect(personWords(first)).toBe("I couldn't bring Example Browser up.");
+    const again = await tasks.operate({ goal: 'Open a new tab and go to example.com', app: 'Chrome' });
+    expect(personWords(again)).toBe("I couldn't bring Example Browser up.");
+    expect(stepTurn).toHaveBeenCalledTimes(1);
+    expect(plan).not.toHaveBeenCalled();
+    expect(decide).not.toHaveBeenCalled();
+  });
 });

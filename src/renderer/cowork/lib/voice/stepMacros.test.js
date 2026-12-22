@@ -62,7 +62,7 @@ describe('runStep', () => {
     const memory = createStepMemory();
     memory.place({ app: 'Slack' });
     const out = await runStep({ macro: 'type_text', params: { text: 'hello' } }, { ...w, memory });
-    expect(w.act.mock.calls[0][0]).toEqual([{ id: 'p1', kind: 'app.front', args: { name: 'Slack' } }]);
+    expect(w.act.mock.calls[0][0]).toEqual([{ id: 'p1', kind: 'app.front', target: { app: 'Slack' }, args: { name: 'Slack' } }]);
     expect(out).toMatchObject({ ok: true, line: 'Search says "hello".' });
     // "Type it" again replaces what we typed.
     const again = await runStep({ macro: 'correct', params: {}, spelled: 'MINURA' }, { ...w, memory });

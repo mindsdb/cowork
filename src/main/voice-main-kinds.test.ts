@@ -10,6 +10,11 @@ const nav = (): Mocked & MainKindNav => {
 const act = (kind: string, over: Partial<RuntimeAction> = {}): RuntimeAction => ({ id: 'a', lane: 'fg', kind, ...over });
 
 describe('mainKind', () => {
+  it("brings up the app a step names in args.name (step mode's place: the owner's 17:18 call asked for \"\")", async () => {
+    const n = nav();
+    await mainKind(n, act('app.front', { args: { name: 'Google Chrome' } }));
+    expect(n.bringToFront).toHaveBeenCalledWith('Google Chrome', { words: '' });
+  });
   it("sends each kind to main's tool with its arguments", async () => {
     const n = nav();
     expect(await mainKind(n, act('window.tile', { target: { app: 'TextEdit', window_title: 'notes' }, args: { side: 'left', x: 'no' } }))).toEqual({ ok: true });

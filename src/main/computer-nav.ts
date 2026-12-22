@@ -1133,8 +1133,12 @@ export function createComputerNav(deps: NavDeps) {
     if ('none' in found) return { error: `I couldn't find an app called ${name} on this computer.` };
     if ('ambiguous' in found) return { error: `More than one app matches ${name}: ${found.ambiguous.join(', ')}.` };
     // In front: the helper's front app, or the topmost window on screen being the app's.
+    /* In front means one of its windows is on the desktop in view too: an app activated while its window stays on
+       another Space shows its menu bar here and nothing else (the owner's 17:18 call: "Chrome's up", still elsewhere). */
     const inFront = async () => {
       const seen = await layoutOf(computer);
+      const everywhere = seen?.raw.everywhere;
+      if (everywhere?.length && !everywhere.some((w) => w.on_screen && namesSameApp(found.app.name, w.app, found.app.bundle))) return false;
       const front = seen?.layout.front;
       if (front && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle)) return true;
       const top = seen?.read.windows.find((w) => !w.own);
@@ -1326,7 +1330,18 @@ export function createComputerNav(deps: NavDeps) {
     if (!target || target.desktop === null || (here && (!raise || top?.id === target.id))) return { went: false };
     const there = (seen.raw.desktops?.list ?? []).find((d) => d.number === target.desktop) as HelperDesktop;
     deps.focus?.note(await placeNow(computer));
-    const went = await moveDesktop(computer, { op: 'window', id: target.id, title: target.title });
+    let went = await moveDesktop(computer, { op: 'window', id: target.id, title: target.title });
+    /* The app's activation didn't change Spaces (the owner's 17:18 call: an Incognito Chrome window on another desktop):
+       the window's desktop by the desktop keys, then the window raised there, then checked in front. */
+    if (went.ok !== true && went.error !== 'unsupported' && there && !here) {
+      const switched = await moveDesktop(computer, switchTo(there));
+      if (switched.ok === true) {
+        const again = await moveDesktop(computer, { op: 'window', id: target.id, title: target.title });
+        const after = await layoutOf(computer);
+        const shows = (after?.raw.everywhere ?? []).some((w) => w.id === target.id && w.on_screen);
+        went = { ...again, from: went.from ?? switched.from, from_space: went.from_space ?? switched.from_space, to: there.number, to_space: there.id, via: `keys+${String(again.via ?? 'raise')}`, ok: shows };
+      }
+    }
     if (went.ok === true && raise) shown = { app: found.app.name, id: target.id };
     traceMain('go_to_window', { app: found.app.name, window: target.title, window_id: target.id, raise, from: went.from ?? null, from_space: went.from_space ?? null, to: went.to ?? null, to_space: went.to_space ?? null, via: went.via ?? null, ok: went.ok === true, raised: went.raised ?? null, ms: went.ms ?? null, error: went.error ?? null });
     if (went.error === 'unsupported') return { went: false };

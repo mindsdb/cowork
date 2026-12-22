@@ -12,7 +12,7 @@
 // to the front with the result, unless the task's point was to show the
 // person another app (open, show, start or join something there).
 
-import { planLine, runPlan } from './planLoop';
+import { personWords, planLine, runPlan } from './planLoop';
 import { nextItem, speechItem } from './presenters';
 import { createRequestGroups, shortAnswer } from './requestGroups';
 import { createHeadsUp } from './headsUp';
@@ -291,6 +291,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   // hand-back of the same words must not start a new task over it.
   let helpedAt = -Infinity;
   const HELP_ANSWER_MS = 15_000;
+  const STEP_FAILED_MS = 30_000;
   // What the intent router made of each thing the person said while a task ran
   // (heard), newest last: the operator's hand-back of the same words waits for
   // that routing and no other, so one path decides each request and a running
@@ -478,6 +479,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
      own judgment): one consult, then one question to the person; their answer (within BLOCKED_MS) replans the same
      goal with draft.11 `given.help`, never a new request. A request that failed takes a correction the same way. */
   let blocked = null; // { text, goal, app, question, at, group, asked: bool }
+  // Step mode: the request whose step just failed, and its honest line (STEP_FAILED_MS).
+  let stepFailed = null;
   let answerHeard = null; // { at, said, goal, going, claimed, told }
   /* Another app named ("go to Chrome"), never "that one" or the place itself. */
   const namesOtherApp = (b, text) => appsAsked(text).some((a) => {
@@ -872,8 +875,18 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // more than one step (the server's `anton`), or no pick, goes on the way below.
       if (stepTurn && !stepped && !isActive(task) && !readFirst && !planning) {
         const text = withInputs(goal, inputs);
+        /* The same request again right after its step failed (the owner's 17:18 call: the operator re-sent it and a
+           task started behind the honest line, looping "unsure"): the honest line again, never a task behind it. */
+        const again = stepFailed && Date.now() - stepFailed.at < STEP_FAILED_MS && overlap(text, stepFailed.text) >= 0.8 ? stepFailed : null;
+        if (again) {
+          log?.({ intent: 'step_mode', repeat_after_failure: true });
+          return Promise.resolve(`${again.line} Say that in a few words, and claim nothing beyond this.`);
+        }
         return Promise.resolve(stepTurn(text, app || '')).catch(() => null)
-          .then((line) => line ?? this.operateNow({ goal, app, inputs, announced, read_first: readFirst, stepped: true }));
+          .then((line) => {
+            stepFailed = line && /claim nothing beyond this\.$/.test(line) ? { text, line: personWords(line), at: Date.now() } : null;
+            return line ?? this.operateNow({ goal, app, inputs, announced, read_first: readFirst, stepped: true });
+          });
       }
       // ENG-5836 P3, v2 on: the server's planner first; anything it can't serve starts the v1 task below.
       if (plan && fastPath?.() && !isActive(task) && !readFirst) {
