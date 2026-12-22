@@ -1,5 +1,5 @@
 /*
- * Voice computer control v2 in the call, behind a flag (ENG-5836; `COWORK_VOICE_V2=1`, off by default).
+ * Voice computer control v2 in the call, on by default (ENG-5836; `COWORK_VOICE_V2=0` turns it off).
  *
  * With it on, the steps the call already decides (`act_body`) run through the v2 runtime and executor
  * instead of going to the helper in one go:
@@ -148,5 +148,6 @@ export function createVoiceV2(deps: VoiceV2Deps) {
 
 export type VoiceV2 = ReturnType<typeof createVoiceV2>;
 
-/** Whether v2 is on for this run: `COWORK_VOICE_V2=1` (off by default). */
-export const voiceV2Enabled = (env: Record<string, string | undefined>): boolean => env.COWORK_VOICE_V2 === '1';
+/** Whether v2 is on for this run: on by default (ENG-5836, the hybrid path); `COWORK_VOICE_V2=0` (or false/off) turns it off. */
+export const voiceV2Enabled = (env: Record<string, string | undefined>): boolean =>
+  !['0', 'false', 'off', 'no'].includes(String(env.COWORK_VOICE_V2 ?? '').trim().toLowerCase());

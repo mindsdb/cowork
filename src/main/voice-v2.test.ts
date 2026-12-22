@@ -22,9 +22,11 @@ describe('voice v2 in the call', () => {
     return out as T;
   }
 
-  it('is off unless COWORK_VOICE_V2=1', () => {
-    expect(voiceV2Enabled({})).toBe(false);
+  it('is on by default, and off only when COWORK_VOICE_V2 says so', () => {
+    expect(voiceV2Enabled({})).toBe(true);
     expect(voiceV2Enabled({ COWORK_VOICE_V2: '1' })).toBe(true);
+    expect(voiceV2Enabled({ COWORK_VOICE_V2: '' })).toBe(true);
+    for (const off of ['0', 'false', 'OFF', ' no ']) expect(voiceV2Enabled({ COWORK_VOICE_V2: off })).toBe(false);
   });
 
   it("runs an /act body's commands one at a time on the call's table, and answers as the helper does", async () => {
