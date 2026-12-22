@@ -125,7 +125,8 @@ export function createStepMemory() {
     },
     /** The app that was in front before another came up, newest last: where "go back" goes. */
     left(app) { if (app && !isOwnApp(app)) m.app_history = [...m.app_history.filter((a) => a !== app), app].slice(-10); },
-    place(p) { if (p?.app && !isOwnApp(p.app)) m.last_place = { ...p }; },
+    // Our own app is never a place, except our widget window ("widget: …"), which widget steps go to.
+    place(p) { if (p?.app && (!isOwnApp(p.app) || /^widget:/i.test(String(p.window || '')))) m.last_place = { ...p }; },
     value(v) { if (v) m.last_value = String(v); },
     confirm(name, heard) { if (name && !m.confirmed_names.includes(name)) m.confirmed_names = [...m.confirmed_names, name].slice(-20); if (name && heard) m.aliases = { ...m.aliases, [lower(heard)]: name }; },
     set(patch) { Object.assign(m, patch); },
@@ -453,11 +454,17 @@ export function resolvePick(pick, memory) {
   const spelled = pick.spelled || null;
   let macro = pick.macro;
   let params = { ...(pick.params || {}) };
-  if (pick.rerun?.macro && ['correct', 'yes', 'repeat'].includes(macro)) { macro = pick.rerun.macro; params = { ...(pick.rerun.params || {}) }; }
+  if (pick.rerun?.macro && ['correct', 'yes', 'repeat'].includes(macro)) {
+    const was = macro;
+    macro = pick.rerun.macro; params = { ...(pick.rerun.params || {}) };
+    if (was === 'yes' && macro === 'open_place' && !params.via) params.via = 'accepted_match';
+  }
   else if (macro === 'yes') {
     if (!m.offer) return { say: "There's nothing waiting for a yes." };
     if (!m.offer.macro) return { say: "There's nothing waiting for a yes." };
     ({ macro } = m.offer); params = { ...m.offer.params };
+    // A name the person just said yes to is the accepted match.
+    if (macro === 'open_place' && !params.via) params.via = 'accepted_match';
   } else if ((macro === 'correct' || macro === 'yes') && !m.last_macro && spelled && m.question?.kind === 'name') {
     // A spelling answering "spell it for me?": the place it names.
     macro = 'open_place'; params = { name: spelled };
@@ -513,6 +520,21 @@ export function resolvePick(pick, memory) {
 }
 
 /* ---------------------------------------------------------------- running a step */
+
+const DAYS = { monday: 'Mon', tuesday: 'Tue', wednesday: 'Wed', thursday: 'Thu', friday: 'Fri', saturday: 'Sat', sunday: 'Sun', lunes: 'Mon', martes: 'Tue', miercoles: 'Wed', miércoles: 'Wed', jueves: 'Thu', viernes: 'Fri', sabado: 'Sat', sábado: 'Sat', domingo: 'Sun' };
+/** A widget control as said, as the words on it and the kind said ("bar", "legend", "row"). */
+export function widgetLabel(said) {
+  const asSaid = String(said || '').trim();
+  let t = lower(asSaid);
+  const kind = /\bbar\b/.test(t) ? 'bar' : /\blegend\b/.test(t) ? 'legend' : /\b(?:list|row)\b/.test(t) ? 'row' : '';
+  t = t.replace(/\b(?:in|on|from|of) (?:the )?(?:widget(?:'s)? )?(?:list|legend|chart|widget|header)\b/g, '')
+    .replace(/'s\b/g, '').replace(/\b(?:the|button|bar|row|on the widget)\b/g, '').replace(/\s+dot\s+/g, '.').replace(/\s+/g, ' ').trim();
+  const day = DAYS[t];
+  if (day) t = day;
+  else if (t === lower(asSaid)) t = asSaid;
+  else if (t) t = t.replace(/^./, (c) => c.toUpperCase());
+  return { label: t || asSaid, kind };
+}
 
 // Icons people name by their look, and the names their controls carry.
 const ICON_WORDS = {
@@ -583,7 +605,11 @@ export async function runStep(pick, deps) {
     return out({ ok: true, line: why, macro: 'refuse', params: pick.params || {} });
   }
   if (pick.macro === 'anton') return out({ ok: true, handoff: pick.params?.request || '', line: '', macro: 'anton', params: pick.params || {} });
-  if (pick.macro === 'scope') { memory.place(pick.place); return out({ ok: true, line: pick.place?.app ? `Okay, in ${pick.place.app}. What should I do there?` : 'Okay.', macro: 'scope', params: {} }); }
+  if (pick.macro === 'scope') {
+    memory.place(pick.place);
+    const where = /^widget:/i.test(String(pick.place?.window || '')) ? `the ${String(pick.place.window).replace(/^widget:\s*/i, '')} widget` : pick.place?.app;
+    return out({ ok: true, line: where ? `Okay, in ${where}.` : 'Okay.', macro: 'scope', params: pick.place?.window ? { window: pick.place.window } : {} });
+  }
   if (pick.macro === 'confirm') {
     let p = pick.params || {};
     // A send asked about: what the message box holds and where it goes, from the screen.
@@ -608,13 +634,23 @@ export async function runStep(pick, deps) {
   }
   // Widgets: main's widget commands (W1-W3), never the planner; they never take focus.
   if (WIDGET_MACROS.includes(pick.macro)) {
-    const p = pick.params || {};
+    let p = pick.params || {};
+    // A press said with where it is ("wednesday's bar", "trials in the legend", "example dot net in the list"):
+    // the page is asked for the words that name it; the record keeps the kind said.
+    let recorded = p;
+    if (pick.macro === 'widget_click' && p.label) {
+      const { label, kind: said } = widgetLabel(p.label);
+      const kind = p.of || said;
+      p = { ...p, label };
+      delete p.of;
+      recorded = { ...p, label: kind ? `${kind}:${label}` : label };
+    }
     // A widget shown again after it was hidden or closed: a reopen.
     const shown = pick.macro === 'widget_show' ? await Promise.resolve(deps.see()).catch(() => null) : null;
     const r = await deps.widget('widget_op', { tool: pick.macro, ...p }).catch(() => null);
     const reopen = Boolean(shown && p.title && !(shown.widgets_shown || []).some((w) => same(w, p.title)));
     if (r?.handled && r.ok) memory.set({ last_macro: { macro: pick.macro, params: p, place: null }, last_object: { kind: 'widget', name: p.title || '' } });
-    return out({ ok: Boolean(r?.handled && r.ok), line: r?.line || r?.error || "The widget didn't answer.", macro: pick.macro, params: reopen ? { ...p, reopen: true } : p });
+    return out({ ok: Boolean(r?.handled && r.ok), line: r?.line || r?.error || "The widget didn't answer.", macro: pick.macro, params: reopen ? { ...recorded, reopen: true } : recorded });
   }
   const resolved = resolvePick(pick, memory);
   if (resolved.say) return out({ ok: false, line: resolved.say, asks: Boolean(resolved.ask), macro: resolved.ask ? 'ask' : 'none', params: {} });
@@ -626,6 +662,13 @@ export async function runStep(pick, deps) {
   const confirmed = Boolean(params.confirmed);
   delete params.confirmed;
 
+  // "Now send it" after words were typed in a widget's ask box (not sent): that ask is sent, in the widget.
+  const lastAsk = m.last_macro?.macro === 'widget_change' && m.last_macro.params?.send === false ? m.last_macro.params : null;
+  if (macro === 'submit' && lastAsk && (!resolved.place?.app || isOwnApp(resolved.place.app) || /cowork/i.test(resolved.place.app))) {
+    const r = await deps.widget('widget_op', { tool: 'widget_change', ...lastAsk, send: true }).catch(() => null);
+    if (r?.handled && r.ok) memory.set({ last_macro: { macro: 'widget_change', params: { ...lastAsk, send: true }, place: null } });
+    return out({ ok: Boolean(r?.handled && r.ok), line: r?.line || r?.error || "The widget didn't answer.", macro: 'submit', params: { field: 'widget:ask' } });
+  }
   // 1. The place: named now, else the one discussed last, else the front window. Never ours.
   let screen = await deps.see();
   const behindOurs = isOwnApp(screen.app) ? screen.front_target || (screen.windows || []).find((w) => !isOwnApp(w.app) && !w.minimized)?.app || '' : screen.app;
@@ -647,6 +690,11 @@ export async function runStep(pick, deps) {
     const up = await deps.act([{ id: 'p1', kind: 'app.front', args: { name: app } }]).catch(() => null);
     screen = await deps.see();
     if (!ok(up) || !same(screen.app, app)) return out({ ok: false, line: `I couldn't bring ${app} up${firstError(up) ? `: ${firstError(up)}` : screen.app ? `; ${isOwnApp(screen.app) ? 'our own window' : screen.app} is in front` : ''}.`, macro, params });
+  }
+  // A question about a named app while our widget is in front: that app's window is read, brought up first.
+  if (macro === 'look' && resolved.place?.app && !isOwnApp(resolved.place.app) && !same(screen.app, resolved.place.app) && isOwnApp(screen.app)) {
+    const up = await deps.act([{ id: 'p1', kind: 'app.front', args: { name: resolved.place.app } }]).catch(() => null);
+    if (ok(up)) { screen = await deps.see(); app = resolved.place.app; }
   }
   if (def.place && !app) app = screen.app;
   if (def.place && isOwnApp(app)) return out({ ok: false, line: 'Which app should I do that in?', asks: true, macro: 'ask', params: {} });
@@ -670,7 +718,7 @@ export async function runStep(pick, deps) {
     }
     if (hit) {
       memory.set({ candidates: [hit.name, ...hit.others] });
-      params = macro === 'open_place' ? { ...params, name: hit.name, via: params.via === 'spelled' ? 'spelled' : alias || (m.confirmed_names || []).includes(hit.name) && !shownNames.includes(heard) ? 'memory' : 'screen', onScreen: shownNames.includes(hit.name) } : { ...params, label: hit.name };
+      params = macro === 'open_place' ? { ...params, name: hit.name, via: ['spelled', 'accepted_match'].includes(params.via) ? params.via : alias || Object.entries(m.aliases || {}).some(([h, n]) => n === hit.name && !same(h, n)) || ((m.confirmed_names || []).includes(hit.name) && !shownNames.includes(heard)) ? 'memory' : 'screen', onScreen: shownNames.includes(hit.name) } : { ...params, label: hit.name };
     }
   }
   // "the second link", "the last message": order the matching elements, pick.
@@ -939,6 +987,14 @@ function goneOf(before, after) {
 }
 
 // What a press visibly did, said from the screen after it: a window or dialog that opened or closed, a new selection.
+const andList = (xs) => (xs.length <= 1 ? String(xs[0] || 'nothing') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+/** The option a control shows after a pick by position: its value, read back. */
+function optionNow(before, after, params) {
+  const was = new Map((before.elements || []).map((e) => [e.name, e.value]));
+  const c = (after.elements || []).find((e) => (params.menu ? same(e.name, params.menu) : true) && e.value !== undefined && was.get(e.name) !== e.value);
+  return c ? String(c.value) : '';
+}
+
 function seenChange(before, after) {
   const idOf = (w) => w.id ?? `${w.app}|${w.title}`;
   const ids = (s) => (s.windows || []).map(idOf);
@@ -1096,11 +1152,11 @@ export function check(macro, params, ran, before, after, ctx) {
         window_place: `Moved ${app} ${params.where === 'other_display' ? 'to the other screen' : params.where === 'bigger' || params.where === 'smaller' ? params.where : `to the ${params.where}`}.`,
         desktop_switch: params.n ? `On desktop ${params.n}.` : `On the ${params.dir || 'next'} desktop.`, overview: 'Showing the windows.', window_to_desktop: params.all ? 'On every desktop.' : `Moved it to desktop ${params.n}.`,
         close: params.what === 'app' ? `Quit ${params.app || app}.` : `Closed the ${params.what}.`, edit_text: { undo: 'Undone.', redo: 'Redone.', select_all: 'Selected all.', new_line: 'New line.', delete_word: 'Deleted the last word.', delete_char: 'Deleted a character.', capitalize: 'Capitalized it.', select_word: 'Selected the word.', cut: 'Cut.', copy: 'Copied.', paste: 'Pasted.' }[params.op],
-        submit: seenChange(before, after) || 'Pressed Enter.', press_keys: keysSeen(before, after) || `Pressed ${params.combo}${(params.repeat || 1) > 1 ? ` ${params.repeat} times` : ''}.`, pick_option: `Chose ${quote(params.option || `option ${params.nth}`)}.`,
+        submit: seenChange(before, after) || 'Pressed Enter.', press_keys: keysSeen(before, after) || `Pressed ${params.combo}${(params.repeat || 1) > 1 ? ` ${params.repeat} times` : ''}.`, pick_option: `Chose ${quote(params.option || optionNow(before, after, params) || `option ${params.nth}`)}.`,
         toggle: `${params.label} is ${params.on === false ? 'off' : 'on'} now.`, set_value: `Set ${params.label || 'it'} to ${params.value ?? params.step}.`, menu: params.settings ? 'Settings are open.' : `Opened ${(params.path || []).join(' > ')}.`,
         tab: { new: 'New tab.', close: 'Closed the tab.', next: 'Next tab.', prev: 'Previous tab.', reopen: 'Reopened the tab.', index: `On tab ${params.index}.`, title: `On the ${params.title} tab.` }[params.op],
         browse: { url: `Opened ${params.url}.`, back: 'Went back.', forward: 'Went forward.', refresh: 'Reloaded.', open_link: 'Opened the link.' }[params.op],
-        find_on_page: params.next ? 'Next match.' : `Found ${quote(params.text)}.`, list_rows: { select: `Selected ${params.label}.`, select_many: `Selected ${(params.labels || []).length}.`, sort: `Sorted by ${params.column}.`, expand: `Expanded ${params.label}.`, collapse: `Collapsed ${params.label}.` }[params.op],
+        find_on_page: params.next ? 'Next match.' : `Found ${quote(params.text)}.`, list_rows: { select: `Selected ${params.label}.`, select_many: `Selected ${andList(params.labels || [])}.`, sort: `Sorted by ${params.column}.`, expand: `Expanded ${params.label}.`, collapse: `Collapsed ${params.label}.` }[params.op],
         drag: `Moved ${params.what} to ${params.to}.`, dialog: seenChange(before, after) || 'The dialog is gone.', files: { open_folder: `${params.name} is open.`, open_file: `Opened ${params.name}.`, new_folder: 'Made a new folder.' }[params.op],
         clipboard: { copy: 'Copied the selection.', cut: 'Cut the selection.', paste: pasteSeen(before, after) || 'Pasted.', copy_link: `Copied the address of ${quote(after.window || 'the page')}.` }[params.op], system: 'Done on the system.',
       }[macro] || 'It changed.';

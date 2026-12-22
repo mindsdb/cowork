@@ -36,6 +36,7 @@ function stateTrue(line, after) {
   if ((m = /^(.+?) is selected$/.exec(t))) return els.some((e) => e.selected && eq(e.name, m[1]));
   if ((m = /^(.+?) is in front$/.exec(t))) return eq(after.window, m[1]) || eq(after.front_window, m[1]);
   if ((m = /^(.+?) says "(.*)"$/.exec(t))) return els.some((e) => eq(e.name, m[1]) && String(e.value ?? '') === m[2]);
+  if ((m = /^Searched (.+?): \d+ results?$/.exec(t))) return els.some((e) => /search/i.test(`${e.role} ${e.name}`) && eq(String(e.value ?? ''), m[1]));
   return false;
 }
 const NEGATED = /\b(?:didn'?t|did not|doesn'?t|does not|couldn'?t|could not|can'?t|cannot|isn'?t|wasn'?t|nothing|not|no|never|still|no pude|no se|no hay|sigue)\b/i;

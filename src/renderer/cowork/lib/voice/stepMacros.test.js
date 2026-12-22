@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { STEP_MACROS, WIDGET_MACROS, META_MACROS, createStepMemory, joinSpelled, matchName, resolvePick, runStep, soundKey } from './stepMacros';
+import { STEP_MACROS, WIDGET_MACROS, META_MACROS, createStepMemory, joinSpelled, matchName, resolvePick, runStep, soundKey, widgetLabel } from './stepMacros';
 
 const CONTRACT = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/voice-computer/recorded/step_macros.json'), 'utf8'));
 
@@ -201,6 +201,20 @@ describe('what a step records and reads back', () => {
     const r = await runStep({ macro: 'toggle', params: { label: 'notificaciones', on: false } }, { ...d, memory: createStepMemory(), os: 'mac' });
     expect(d.act.mock.calls.flat(2).map((a) => a.kind === 'key.press' ? a.args.combo : a.kind)).toContain('cmd+,');
     expect(r.record.params.label).toBe('Desktop notifications');
+  });
+  it('a widget control said with where it is: the words on it, and the kind said', () => {
+    expect(widgetLabel("wednesday's bar")).toEqual({ label: 'Wed', kind: 'bar' });
+    expect(widgetLabel('trials in the legend')).toEqual({ label: 'Trials', kind: 'legend' });
+    expect(widgetLabel('example dot net in the widget list')).toEqual({ label: 'Example.net', kind: 'row' });
+    expect(widgetLabel('Open in Cowork')).toEqual({ label: 'Open in Cowork', kind: '' });
+  });
+  it('"in the widget" keeps the widget as the place; a yes to a name is the accepted match', async () => {
+    const memory = createStepMemory();
+    const r = await runStep({ macro: 'scope', params: {}, place: { app: 'Cowork', window: 'widget: Daily signups' } }, { ...at({}), memory, os: 'mac' });
+    expect(r.line).toBe('Okay, in the Daily signups widget.');
+    expect(r.asks).toBeFalsy();
+    expect(memory.get().last_place).toEqual({ app: 'Cowork', window: 'widget: Daily signups' });
+    expect(resolvePick({ macro: 'yes', params: {}, rerun: { macro: 'open_place', params: { name: 'Dana Example' } } }, createStepMemory())).toMatchObject({ params: { via: 'accepted_match' } });
   });
   it('a drag with no item named moves the selection; with nothing selected it asks', async () => {
     const d = at({ app: 'Finder', elements: [{ n: 1, role: 'row', name: 'notes.txt', selected: true }, { n: 2, role: 'row', name: 'Desktop', area: 'sidebar' }] });
