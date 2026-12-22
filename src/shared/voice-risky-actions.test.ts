@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isActingRole, isRiskyControl, riskCategory,
+  ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isActingRole, isMessageBox, isRiskyControl, postsMessage, riskCategory,
 } from './voice-risky-actions';
 
 describe('isRiskyControl', () => {
@@ -59,5 +59,18 @@ describe('the "Ask before" categories', () => {
   it('reads saved switches, each a boolean, else its default', () => {
     expect(askBeforeOf(undefined)).toEqual(ASK_BEFORE_DEFAULTS);
     expect(askBeforeOf({ delete: false, buy: 'yes', send: true, extra: true })).toEqual({ delete: false, buy: false, send: true });
+  });
+
+  it('a key that posts a message: Return in a chat app\'s box, cmd+Return in a mail app\'s; never shift+Return or another app', () => {
+    expect(isMessageBox('Slack', 'textarea', 'Message #general')).toBe(true);
+    expect(isMessageBox('Slack', 'searchfield', 'Search')).toBe(false);
+    expect(isMessageBox('Mail', 'textarea', 'Message Body')).toBe(true);
+    expect(isMessageBox('TextEdit', 'textarea', 'Message')).toBe(false);
+    expect(postsMessage('Slack', 'return')).toBe(true);
+    expect(postsMessage('Slack', ['cmd', 'return'])).toBe(true);
+    expect(postsMessage('Slack', 'shift+return')).toBe(false);
+    expect(postsMessage('Mail', 'return')).toBe(false);
+    expect(postsMessage('Mail', 'cmd+return')).toBe(true);
+    expect(postsMessage('Notes', 'return')).toBe(false);
   });
 });

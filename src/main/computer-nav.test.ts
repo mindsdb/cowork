@@ -288,6 +288,47 @@ describe('createComputerNav: act_body', () => {
     expect(nav.confirmSpoken()).toEqual({ ok: false });
   });
 
+  it('Return in a chat app\'s message box is a send: with sending asking, it stops and asks about what the box shows', async () => {
+    const t = 0;
+    let send = true;
+    let stepMode = true;
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send }), now: () => t, voiceStepMode: () => stepMode });
+    const box = { n: 7, role: 'textarea', name: 'Message #general', value: 'see you at 3', enabled: true, layer: null, dialog: null, x: 600, y: 700, w: 400, h: 40, path: 'Slack', focused: true };
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Slack', items: [...TABLE, box] } } as never);
+    const nav = createComputerNav(deps);
+    await nav.observe('Slack');
+    const enter = body([{ op: 'press', keys: ['return'] }]);
+    expect(await nav.actBody(enter)).toEqual({ ask: 'Send "see you at 3"', label: 'Message #general', target: 'c7' });
+    expect(await nav.actBody(body([{ op: 'press', keys: ['cmd', 'return'] }]))).toMatchObject({ ask: 'Send "see you at 3"' });
+    // A new line (shift+Return) isn't a send; nor is Return with sending not asking.
+    expect(await nav.actBody(body([{ op: 'press', keys: ['shift', 'return'] }]))).toMatchObject({ ok: true });
+    send = false;
+    expect(await nav.actBody(enter)).toMatchObject({ ok: true });
+    send = true;
+    // The pill's yes (or step mode's spoken one) for that box lets one Return through.
+    expect(await nav.confirm('Send it?', 'c7')).toMatchObject({ approved: true });
+    expect(await nav.actBody(enter)).toMatchObject({ ok: true });
+    expect(await nav.actBody(enter)).toMatchObject({ ask: 'Send "see you at 3"' });
+    expect(nav.askSpoken('c7')).toEqual({ ok: true });
+    expect(nav.confirmSpoken()).toEqual({ ok: true });
+    expect(await nav.actBody(enter)).toMatchObject({ ok: true });
+    stepMode = false;
+    expect(nav.askSpoken('c7')).toEqual({ ok: false });
+  });
+
+  it('a mail app sends on cmd+Return, not Return; another app\'s Return is never a send', async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
+    const body2 = { n: 7, role: 'textarea', name: 'Message Body', value: 'Hi Dana', enabled: true, layer: null, dialog: null, x: 600, y: 700, w: 400, h: 200, path: 'Mail', focused: true };
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Mail', items: [...TABLE, body2] } } as never);
+    const nav = createComputerNav(deps);
+    await nav.observe('Mail');
+    expect(await nav.actBody(body([{ op: 'press', keys: ['return'] }]))).toMatchObject({ ok: true });
+    expect(await nav.actBody(body([{ op: 'press', keys: ['cmd', 'return'] }]))).toMatchObject({ ask: 'Send "Hi Dana"' });
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'TextEdit', items: [...TABLE, { ...body2, path: 'TextEdit' }] } } as never);
+    await nav.observe('TextEdit');
+    expect(await nav.actBody(body([{ op: 'press', keys: ['cmd', 'return'] }]))).toMatchObject({ ok: true });
+  });
+
   // ENG-5836: with v2 on, the step goes to v2's runtime (each command checked first) and the stop kills it.
   it('with v2 on, runs the step through v2, hands it each read table, and stops it on the person\'s stop', async () => {
     const v2 = { act: vi.fn(async () => ({ results: [{ ok: true }] })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };

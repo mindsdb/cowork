@@ -36,7 +36,7 @@ import type { DesktopRegistry } from './voice-desktops';
 import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type DemoStep } from './voice-teach';
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
-import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, riskCategory, type AskBefore } from '../shared/voice-risky-actions';
+import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isMessageBox, isRiskyControl, postsMessage, riskCategory, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
 import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
 import { isBrowserApp, tabsSummary, type BrowserTabs } from './browser-tabs';
@@ -276,7 +276,7 @@ const PANE_ROLES: Record<string, string> = {
 // The page beside the chat has no tabs nor address bar of its own: the browser's chords (cmd+1, cmd+l) aren't its.
 const PANE_KEYS: Record<string, string> = { return: 'Enter', escape: 'Escape', tab: 'Tab', down: 'ArrowDown', up: 'ArrowUp', space: ' ', pagedown: 'PageDown', pageup: 'PageUp' };
 
-type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string; results?: unknown[]; notFront?: boolean; code?: string };
+type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string; target?: string; results?: unknown[]; notFront?: boolean; code?: string };
 /** What `observe` answers: the observe answer as /decide takes it, its window's title, and how long the read took. */
 export type ObserveAnswer = { observation?: Record<string, unknown>; window_title?: string; read_ms?: number; error?: string; stopped?: string };
 
@@ -600,6 +600,22 @@ export function createComputerNav(deps: NavDeps) {
     return null;
   }
 
+  /* A key that posts the message box's text (Return in a chat app's box, cmd+Return in a mail app's): a send,
+     like the Send button, whatever path sent the key. With "Sending, posting or calling" on it stops and asks
+     about what the box shows; the yes is for that box, once. Never in a dry run. */
+  function guardKey(command: Record<string, unknown>, ask: AskBefore): ActAnswer | null {
+    if (command.op !== 'press' || !last || last.source !== 'app' || !ask.send) return null;
+    const keys = Array.isArray(command.keys) ? command.keys.map(String) : [];
+    if (!postsMessage(last.app, keys)) return null;
+    const app = last.app;
+    const box = [...last.items.values()].find((i) => i.focused && isMessageBox(app, i.role, String(i.name ?? '')));
+    if (!box || !String(box.value ?? '').trim()) return null;
+    const label = clip(box.name, MAX_LABEL_CHARS) || box.role;
+    if (deps.dryRun) return { dryRun: true, label };
+    if (takeApproval(box, label)) return null;
+    return { ask: `Send "${clip(String(box.value), 60)}"`, label, target: `c${box.n}` };
+  }
+
   /* The person's yes, for one action only: the table, the item and its label
      main's own confirm asked about. It is made only by main's pill answering
      yes, or by a spoken yes reported while that very question is pending
@@ -627,7 +643,7 @@ export function createComputerNav(deps: NavDeps) {
     if (!deps.voiceStepMode?.()) return { ok: false };
     const n = /^c(\d+)$/.exec(target)?.[1];
     const item = last?.source === 'app' && n ? last.items.get(Number(n)) : undefined;
-    if (!item || !last || last.source !== 'app' || riskCategory(item.role, clip(item.name, MAX_LABEL_CHARS)) !== 'send') return { ok: false };
+    if (!item || !last || last.source !== 'app' || (riskCategory(item.role, clip(item.name, MAX_LABEL_CHARS)) !== 'send' && !isMessageBox(last.app, item.role, String(item.name ?? '')))) return { ok: false };
     pendingAsk = { table_id: last.table_id, n: item.n, label: clip(item.name, MAX_LABEL_CHARS), until: deps.now() + VOICE_ASK_MS, spoken: { app: last.app, until: deps.now() + VOICE_ASK_MS * 2 } };
     approval = null;
     return { ok: true };
@@ -705,6 +721,8 @@ export function createComputerNav(deps: NavDeps) {
       const presses = command.op === 'el_press' || command.op === 'click';
       // A press on nothing in the table could be anything: never run it unchecked.
       if (!item && presses) return { error: 'The window changed before I could act.' };
+      const keyStop = guardKey(command, ask);
+      if (keyStop) return keyStop;
       if (!item) continue;
       label ||= clip(item.name, MAX_LABEL_CHARS) || item.role;
       if (presses) {

@@ -20,12 +20,13 @@ import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { createStepMemory, runStep, screenFromGiven } from '../../../src/renderer/cowork/lib/voice/stepMacros.js';
-import { createStepTurns } from '../../../src/renderer/cowork/lib/voice/stepTurn.js';
+import './register.mjs';
 import { createWorld, PAGES, SEARCH_RESULTS, SIDEBAR, SWITCHER_ORDER } from './world.mjs';
 import { arrange } from './arrange.mjs';
 import { scoreTurn } from './score.mjs';
 import { canonical, heardOurs, loadCases, parseArgs, pickAll, prime, reportOf } from './common.mjs';
+const { createStepMemory, runStep, screenFromGiven } = await import('../../../src/renderer/cowork/lib/voice/stepMacros.js');
+const { createStepTurns } = await import('../../../src/renderer/cowork/lib/voice/stepTurn.js');
 
 const run = promisify(execFile);
 const require = createRequire(import.meta.url);

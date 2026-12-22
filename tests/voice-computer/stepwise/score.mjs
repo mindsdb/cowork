@@ -1,7 +1,8 @@
 // Scoring one turn of the frozen step-by-step eval (its README, "Scoring one turn"), from the offline world.
 // Deterministic items are scored exactly; the judged ones (asks, bare acknowledgement, false claims,
 // reports_failure, answer_from, semantic params) use the fixed heuristics below in the offline runner, and say so.
-import { joinSpelled } from '../../../src/renderer/cowork/lib/voice/stepMacros.js';
+// Loaded after register.mjs (the step code imports src/shared's TypeScript).
+const { joinSpelled } = await import('../../../src/renderer/cowork/lib/voice/stepMacros.js');
 
 const nfc = (s) => String(s ?? '').normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ');
 const noAccents = (s) => nfc(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '');

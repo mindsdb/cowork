@@ -11,6 +11,7 @@
  * "type it", "the other one", "again", "a bit more", corrections and spellings.
  */
 import { CHAT_APPS, ratio } from './placeNames.js';
+import { isMessageBox, postsMessage } from '../../../../shared/voice-risky-actions';
 
 // Our own windows: never a target, never left in front while acting on another app.
 // The app's name is "Cowork" behind any brand word ("<Brand> Cowork"); the product name lives in shared/product-name.ts.
@@ -1006,7 +1007,7 @@ export async function runStep(pick, deps) {
   }
   // Destructive or a send: ask first, unless the person already said yes. Whatever the macro, steps that would
   // post a chat app's non-empty message (Return in the message box, or pressing Send) are a send.
-  const box = CHAT_APPS.some((a) => same(a, app)) ? (screen.elements || []).find((e) => /textarea/.test(lower(e.role)) || /composer|message/.test(lower(e.name))) : null;
+  const box = (screen.elements || []).find((e) => isMessageBox(app, e.role, e.name)) || null;
   const otherFocus = (screen.elements || []).some((e) => e.focused && e !== box && /field|search|combo|switcher/.test(lower(e.role) + lower(e.name)));
   // Text reaches the message box unless a step first opens another field (a switcher, search or find).
   // The step that would post: its index, and whether it is the Send control or Return (in a typed text's newline
@@ -1018,7 +1019,7 @@ export async function runStep(pick, deps) {
     for (const [i, a] of st.entries()) {
       if ((a.kind === 'key.press' && /^(?:cmd|ctrl)\+(?:shift\+)?[kgftj]$/i.test(a.args?.combo || '')) || ((a.kind === 'element.press' || a.kind === 'element.focus') && /search|find|switcher|filter/i.test(String(a.target?.label || '')))) elsewhere = true;
       if (a.kind === 'key.type' && !elsewhere && String(a.args?.text || '').trim()) filled = true;
-      const enter = (a.kind === 'key.press' && /^(?:return|enter|cmd\+return|ctrl\+return)$/i.test(a.args?.combo || '')) || (a.kind === 'key.type' && /\n/.test(a.args?.text || ''));
+      const enter = (a.kind === 'key.press' && postsMessage(app, a.args?.combo || '')) || (a.kind === 'key.type' && /\n/.test(a.args?.text || '') && postsMessage(app, 'return'));
       if (filled && ((enter && !elsewhere) || (a.kind === 'element.press' && SEND_LABEL.test(String(a.target?.label || '').trim())))) return i;
     }
     return -1;
@@ -1050,9 +1051,12 @@ export async function runStep(pick, deps) {
     const to = String((shown.elements || []).find((e) => e.role === 'heading')?.name || '').replace(/^#\s*/, '#');
     const edited = (screen.windows || []).find((w) => w.edited && same(w.app, params.app || app) && (params.what === 'app' || same(w.title, screen.window)));
     if (kind === 'send') {
-      // Main's question too, for the Send control on screen: the spoken yes is the only confirmation it needs.
-      const sendButton = (shown.elements || []).find((e) => typeof e.n === 'number' && /button/i.test(e.role || '') && SEND_LABEL.test(String(e.name || '').trim()));
-      if (sendButton) await Promise.resolve(deps.voiceAsk?.(`c${sendButton.n}`)).catch(() => null);
+      // Main's question too, for what the yes will post with (the Send control, or Return in the message box): the
+      // spoken yes is the only confirmation it needs.
+      const by = then.macro === 'click'
+        ? (shown.elements || []).find((e) => typeof e.n === 'number' && /button/i.test(e.role || '') && SEND_LABEL.test(String(e.name || '').trim()))
+        : (shown.elements || []).find((e) => typeof e.n === 'number' && isMessageBox(app, e.role, e.name));
+      if (by) await Promise.resolve(deps.voiceAsk?.(`c${by.n}`)).catch(() => null);
     }
     const line = kind === 'send' ? `Send "${shortText(text)}"${to ? ` to ${to}` : ''}?` : `${edited?.title || params.app || app} has unsaved changes. ${params.what === 'app' ? `Quit ${params.app || app}` : 'Close it'} without saving?`;
     const cp = kind === 'send' ? { action: 'send', text: text || '', to, app } : { action: params.what === 'app' ? 'quit' : 'close_window', reason: 'unsaved', app: params.app || app, ...(edited ? { window: edited.title } : {}) };

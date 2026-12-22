@@ -500,6 +500,23 @@ describe('runComputerTask', () => {
       expect(ops.slice(0, 4)).toEqual(['observe', 'act_body', 'confirm_spoken', 'act_body']);
     });
 
+    it('a Return main holds as a send (a chat\'s message box) asks about that box, so its yes lets the key through', async () => {
+      const t = task();
+      let refused = false;
+      const nav = vi.fn(async (op) => {
+        if (op === 'observe') return read();
+        if (op === 'act_body' && !refused) { refused = true; return { ask: 'Send "see you at 3"', label: 'Message #general', target: 'c7' }; }
+        if (op === 'confirm') return new Promise(() => {});
+        return { ok: true, label: 'Message #general' };
+      });
+      const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c1' })).mockResolvedValueOnce(call('done'));
+      const running = runComputerTask(t, { nav, decide });
+      await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
+      expect(nav).toHaveBeenCalledWith('confirm', expect.objectContaining({ target: 'c7' }));
+      t.confirm(true);
+      expect((await running).status).toBe('done');
+    });
+
     it('a dry run stops before the click and says so', async () => {
       const t = task({ text: 'start a Zoom call with Ana' });
       const nav = fakeNav({ acts: { click: { dryRun: true, label: 'Meet' } } });

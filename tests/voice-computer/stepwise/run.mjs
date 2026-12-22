@@ -7,12 +7,13 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createStepMemory, runStep } from '../../../src/renderer/cowork/lib/voice/stepMacros.js';
+import './register.mjs';
 import { act, createWorld, see, widgetOp } from './world.mjs';
 import { arrange } from './arrange.mjs';
 import { readCheck, snap } from './checks.mjs';
 import { scoreTurn } from './score.mjs';
 import { canonical, heardOurs, loadCases, parseArgs, pickAll, prime, reportOf } from './common.mjs';
+const { createStepMemory, runStep } = await import('../../../src/renderer/cowork/lib/voice/stepMacros.js');
 
 const args = parseArgs(process.argv.slice(2));
 const SET = args.set;

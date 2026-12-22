@@ -2,6 +2,7 @@
 // acme_daily_stats). The same rules as the server's resolver (cowork-server voice_v2.resolve_place,
 // draft.12), checked against the same fixtures (tests/voice-computer/recorded/place_names.json).
 
+import { CHAT_APPS } from '../../../../shared/voice-risky-actions';
 export const PLACE_MIN_SCORE = 0.5;
 export const PLACE_MARGIN = 0.25;
 export const PLACE_FUZZY = 0.8;
@@ -107,7 +108,8 @@ export function placeName(label) {
 }
 
 // ENG-5836, the owner's 19:42 call: a place named in a chat app, checked on arrival, and asked about by its closest rows.
-export const CHAT_APPS = ['Slack', 'Microsoft Teams', 'Discord'];
+// The chat apps: one list with main's send guard (src/shared/voice-risky-actions.ts).
+export { CHAT_APPS };
 export const isChatApp = (app) => CHAT_APPS.some((a) => a.toLowerCase() === String(app || '').trim().toLowerCase() || (a === 'Microsoft Teams' && /^teams$/i.test(String(app || '').trim())));
 // The roles a place is never (the server's _NOT_PLACE_ROLES, #1471 0aaa33da7): fields, the menu bar, window buttons.
 export const NOT_PLACE_ROLES = new Set(['textfield', 'textarea', 'searchfield', 'securetextfield', 'menubar', 'menubaritem', 'window_button', 'scrollbar', 'slider', 'image', 'valueindicator']);

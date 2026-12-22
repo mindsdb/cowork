@@ -118,8 +118,8 @@ describe('safety and saying only what was seen', () => {
     expect(w.act.mock.calls.flat(2).map((a) => a.kind)).toEqual(['key.type']);
     expect(w.act.mock.calls[0][0][0].args.text).toBe('see you at 3');
     expect(asked).toMatchObject({ asks: true, line: 'Send "see you at 3" to Dana Example?', record: { macro: 'confirm', params: { action: 'send', to: 'Dana Example', text: 'see you at 3' } } });
-    // Main holds the question for the Send control: the spoken yes is the only confirmation.
-    expect(w.voiceAsk).toHaveBeenCalledWith('c3');
+    // Main holds the question for the message box the yes posts from (Return): the spoken yes is the only confirmation.
+    expect(w.voiceAsk).toHaveBeenCalledWith('c2');
     // Yes: Return in the box, with the person's yes passed to main.
     const sent = await runStep({ macro: 'yes', params: {} }, { ...w, memory });
     expect(w.permit).toHaveBeenCalledWith('send');

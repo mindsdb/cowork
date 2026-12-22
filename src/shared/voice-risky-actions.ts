@@ -81,3 +81,34 @@ export function asksBefore(role: string, label: string, ask: AskBefore = ASK_BEF
   const category = riskCategory(role, label);
   return category && ask[category] ? category : null;
 }
+
+/* A message that goes to another person by a key, not a button: Return in a
+   chat app's message box (Slack, Teams, Discord post on Return; shift+Return
+   is a new line), and cmd/ctrl+Return in a mail app's message (Return there is
+   a new line). One detection for every path: step mode asks about such a key
+   before it runs it, and main's guard stops it like a Send button when
+   "Sending, posting or calling" asks. */
+export const CHAT_APPS = ['Slack', 'Microsoft Teams', 'Discord'];
+export const MAIL_APPS = ['Mail', 'Microsoft Outlook', 'Outlook'];
+const sameApp = (list: string[], app: string) => list.some((a) => a.toLowerCase() === String(app || '').trim().toLowerCase());
+
+/** Whether an element is the message box of a chat or mail app: a text area, or a field named composer, message or body. */
+export function isMessageBox(app: string, role: string, name: string): boolean {
+  const r = String(role || '').toLowerCase();
+  const n = String(name || '').toLowerCase();
+  if (sameApp(CHAT_APPS, app)) return /textarea/.test(r) || /composer|message/.test(n);
+  if (sameApp(MAIL_APPS, app)) return /textarea|webarea/.test(r) || /message body|^body$|compose/.test(n);
+  return false;
+}
+
+/** Whether a key combo ("return", "cmd+return", or its parts) posts what the message box of this app holds. */
+export function postsMessage(app: string, combo: string | string[]): boolean {
+  const keys = (Array.isArray(combo) ? combo : String(combo || '').split('+')).map((k) => String(k).trim().toLowerCase());
+  const key = keys[keys.length - 1];
+  if (key !== 'return' && key !== 'enter') return false;
+  const mods = keys.slice(0, -1);
+  if (mods.includes('shift') || mods.includes('alt') || mods.includes('option')) return false;
+  if (sameApp(CHAT_APPS, app)) return mods.every((m) => m === 'cmd' || m === 'ctrl' || m === 'command' || m === 'control');
+  if (sameApp(MAIL_APPS, app)) return mods.length === 1 && ['cmd', 'ctrl', 'command', 'control'].includes(mods[0]);
+  return false;
+}
