@@ -106,7 +106,8 @@
       "ariaLabel": "댓글 추가",
       "send": "보내기",
       "anchoredTo": "대상: {label}",
-      "clearAnchor": "아티팩트 전체에 댓글 달기"
+      "clearAnchor": "아티팩트 전체에 댓글 달기",
+      "pickIgnored": "먼저 댓글을 보내거나 지운 다음 요소를 선택하세요."
     },
     "panel": {
       "title": "댓글",

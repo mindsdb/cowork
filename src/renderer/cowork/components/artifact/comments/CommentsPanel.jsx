@@ -69,6 +69,9 @@ export function CommentsPanel({
   onEditReply = null,
   onDeleteReply = null,
   anchor = null,
+  // An element was picked while the composer held a draft, so the draft kept
+  // its place; the hint says how to pick again.
+  pickIgnored = false,
   onClearAnchor = null,
   onDraftChange = null,
   expandedId: expandedIdProp,
@@ -158,9 +161,9 @@ export function CommentsPanel({
   // Re-observed when the card wrapper mounts or unmounts.
   }, [armGuard, hasCards]);
 
-  // The commit that opens a card or attaches the composer arms the guard
-  // itself, before the browser paints the moved layout. Not on mount.
-  const shiftKey = `${controlled ? expandedIdProp || '' : ''}\n${anchor?.selector || ''}`;
+  // The commit that opens a card, attaches the composer or shows its hint
+  // arms the guard itself, before the browser paints the moved layout. Not on mount.
+  const shiftKey = `${controlled ? expandedIdProp || '' : ''}\n${anchor?.selector || ''}\n${pickIgnored}`;
   const shiftKeyRef = useRef(shiftKey);
   useLayoutEffect(() => {
     if (shiftKeyRef.current === shiftKey) return;
@@ -354,6 +357,11 @@ export function CommentsPanel({
                   <XIcon />
                 </button>
               </Tooltip>
+            </div>
+          )}
+          {pickIgnored && (
+            <div role="status" className="px-2 text-[12px] leading-[16px] text-ink-3">
+              {tr('comments.composer.pickIgnored')}
             </div>
           )}
           <UnanchoredComposer

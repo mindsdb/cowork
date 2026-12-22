@@ -220,6 +220,31 @@ describe('useArtifactCommentLayer: comment mode reaches the layer', () => {
     expect(types(post)).toContain('enter-mode');
   });
 
+  it('takes the pins off the page when comments close, and puts them back', () => {
+    const { rerender } = render(<Harness threads={[OPEN]} />);
+    const frame = screen.getByTitle('Draft preview');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    const post = vi.spyOn(frame.contentWindow, 'postMessage');
+    const lists = () => post.mock.calls.map(([m]) => m).filter((m) => m.type === 'list').map((m) => m.comments);
+    rerender(<Harness threads={[OPEN]} enabled={false} />);
+    expect(lists()).toEqual([[]]);
+    rerender(<Harness threads={[OPEN]} />);
+    expect(lists()).toEqual([[], [pinForLayer(OPEN)]]);
+  });
+
+  it('forgets which anchors were hidden when comments close', () => {
+    let layer;
+    const onLayer = (next) => { layer = next; };
+    const { rerender } = render(<Harness threads={[OPEN]} onLayer={onLayer} />);
+    const frame = screen.getByTitle('Draft preview');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    fromFrame(frame, { type: 'anchor-states', states: { t1: 'hidden' } });
+    expect(layer.anchorStates).toEqual({ t1: 'hidden' });
+    rerender(<Harness threads={[OPEN]} onLayer={onLayer} enabled={false} />);
+    rerender(<Harness threads={[OPEN]} onLayer={onLayer} />);
+    expect(layer.anchorStates).toEqual({});
+  });
+
   it('sends the draft anchor, and again after a new ready', () => {
     let layer;
     render(<Harness onLayer={(v) => { layer = v; }} />);

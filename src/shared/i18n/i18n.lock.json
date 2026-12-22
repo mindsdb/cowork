@@ -12783,6 +12783,40 @@
       "text": "ee304a5697ba"
     }
   },
+  "artifacts:comments.composer.pickIgnored": {
+    "de": {
+      "from": "00042f8b011d",
+      "text": "d6c16af4fae5"
+    },
+    "es": {
+      "from": "00042f8b011d",
+      "text": "f67428163f7d"
+    },
+    "fr": {
+      "from": "00042f8b011d",
+      "text": "0656d000f062"
+    },
+    "it": {
+      "from": "00042f8b011d",
+      "text": "b29477637dde"
+    },
+    "ja": {
+      "from": "00042f8b011d",
+      "text": "521951b70e4d"
+    },
+    "ko": {
+      "from": "00042f8b011d",
+      "text": "d9078b6433d2"
+    },
+    "pt-BR": {
+      "from": "00042f8b011d",
+      "text": "6d0563960b4f"
+    },
+    "zh-CN": {
+      "from": "00042f8b011d",
+      "text": "939c210a6deb"
+    }
+  },
   "artifacts:comments.composer.placeholder": {
     "de": {
       "from": "aa160b938714",

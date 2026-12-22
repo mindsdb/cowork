@@ -205,7 +205,7 @@ function ThreadReplies({
                 {reply?.edited_at && <span className="text-xs text-ink-4"> {t('comments.card.edited')}</span>}
               </AuthorLine>
               {mine && (
-                <span className="ml-auto flex items-center shrink-0">
+                <span className="ml-auto flex items-center gap-[6px] shrink-0">
                   {onEditReply && !editing && (
                     <Tooltip content={t('comments.card.edit')}>
                       <button
