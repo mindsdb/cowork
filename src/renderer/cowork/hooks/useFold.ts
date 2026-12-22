@@ -22,7 +22,7 @@ export function prefersReducedMotion() {
   }
 }
 
-export function useFold(open, { animateOpen = true, durationMs = FOLD_MS } = {}) {
+export function useFold(open: boolean, { animateOpen = true, durationMs = FOLD_MS } = {}) {
   const [mounted, setMounted] = useState(open);
   const [folded, setFolded] = useState(!open);
 

@@ -6,7 +6,7 @@ import { createContext, useContext } from 'react';
  * organization claim carries only Keycloak's name, which for someone else's
  * personal organization or a staff-created one is an id (claimOrgName).
  */
-export const OrgBrandingNameContext = createContext(null);
+export const OrgBrandingNameContext = createContext<string | null>(null);
 
 /** The org's name from the branding read, or null before it lands. */
 export function useOrgBrandingName() {

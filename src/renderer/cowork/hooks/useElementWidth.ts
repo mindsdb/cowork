@@ -1,6 +1,6 @@
-import { useLayoutEffect, useState } from 'react';
+import { type RefObject, useLayoutEffect, useState } from 'react';
 
-function contentWidth(el) {
+function contentWidth(el: Element) {
   const style = getComputedStyle(el);
   const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
   return Math.max(0, el.clientWidth - padding);
@@ -11,7 +11,7 @@ function contentWidth(el) {
  * 0 until the first measurement, and wherever there is no layout to measure,
  * so callers should treat 0 as "unknown", not "narrow".
  */
-export function useElementWidth(ref) {
+export function useElementWidth(ref: RefObject<Element | null>) {
   const [width, setWidth] = useState(0);
   // Measured in a layout effect so the first width re-renders before the
   // browser paints: an observer's first report comes a frame too late, and a

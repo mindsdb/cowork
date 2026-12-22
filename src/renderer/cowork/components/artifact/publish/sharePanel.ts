@@ -16,18 +16,24 @@ export const SHARE_PANEL = Object.freeze({
   FIRST: 'first_share',
 });
 
+type PublishState = {
+  orgMode?: boolean;
+  publishedUrl?: string | null;
+  accessLoaded?: boolean;
+  accessMode?: string | null;
+  ownerOnly?: boolean | null;
+};
+
 /** Whether the link opens only for its owner right now, as far as is known. */
-function ownerOnlyNow({ accessLoaded, accessMode, ownerOnly }) {
+function ownerOnlyNow({ accessLoaded, accessMode, ownerOnly }: PublishState) {
   return accessLoaded === true && accessMode === 'restricted' && ownerOnly === true;
 }
 
 /**
  * The panel an open Share shows, from the publish controller's state; null
  * while Web still reads who can open the artifact, since either could apply.
- *
- * @param {{ orgMode: boolean, publishedUrl?: string, accessLoaded?: boolean, accessMode?: string, ownerOnly?: boolean | null }} pub
  */
-export function sharePanelFor(pub) {
+export function sharePanelFor(pub?: PublishState | null) {
   if (!pub?.publishedUrl) return SHARE_PANEL.FIRST;
   if (pub.orgMode !== true) return SHARE_PANEL.CURRENT;
   if (pub.accessLoaded !== true) return null;
@@ -38,6 +44,6 @@ export function sharePanelFor(pub) {
  * Whether copying the link should warn first: Web, published, and known to
  * open for its owner alone. Unknown access never warns.
  */
-export function copyNeedsWarning(pub) {
+export function copyNeedsWarning(pub?: PublishState | null) {
   return pub?.orgMode === true && !!pub.publishedUrl && ownerOnlyNow(pub);
 }

@@ -1,14 +1,15 @@
 // Put the caret in a block once the render that creates or changes it has
 // committed: a split, merge or conversion asks for the caret before the block
 // it names exists in the DOM.
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { type RefObject, useCallback, useLayoutEffect, useRef } from 'react';
 
-/** @typedef {import('./EditableText').EditableHandle} EditableHandle */
-/** @typedef {((h: EditableHandle) => void) | null} AfterFocus */
+type Position = string | number;
+type Focusable = { focus: (where: Position) => void };
 
 /** `focusBlock(id, where, after?)`; `after(handle)` runs once the caret is in. */
-export function useFocusAfterCommit(handles) {
-  const pending = useRef(/** @type {{ id: string, where: string, after: AfterFocus } | null} */ (null));
+export function useFocusAfterCommit<T extends Focusable>(handles: RefObject<ReadonlyMap<string, T>>) {
+  type AfterFocus = ((handle: T) => void) | null;
+  const pending = useRef<{ id: string; where: Position; after: AfterFocus } | null>(null);
   useLayoutEffect(() => {
     const want = pending.current;
     const h = want && handles.current.get(want.id);
@@ -17,7 +18,7 @@ export function useFocusAfterCommit(handles) {
     h.focus(want.where);
     want.after?.(h);
   });
-  return useCallback((id, where = 'end', after = /** @type {AfterFocus} */ (null)) => {
+  return useCallback((id: string, where: Position = 'end', after: AfterFocus = null) => {
     pending.current = { id, where, after };
   }, []);
 }

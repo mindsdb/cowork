@@ -5,7 +5,8 @@
 
 import i18n, { currentLocale } from '../../lib/i18n';
 
-const tr = (key, vars) => i18n.t(`messages.time.${key}`, { ns: 'projects', ...vars });
+type Timestamp = string | number | null | undefined;
+const tr = (key: string, vars?: { value: number }) => i18n.t(`messages.time.${key}`, { ns: 'projects', ...vars });
 
 /* English keeps the system's date format, as it always has. */
 function dateLocale() {
@@ -13,7 +14,7 @@ function dateLocale() {
   return locale === 'en' || locale === 'en-XA' ? undefined : locale;
 }
 
-export function relativeAge(input) {
+export function relativeAge(input: Timestamp) {
   if (!input) return null;
   const ts = typeof input === 'number' ? input : Date.parse(input);
   if (!Number.isFinite(ts)) return null;
@@ -25,7 +26,7 @@ export function relativeAge(input) {
   return new Date(ts).toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' });
 }
 
-export function relativeTime(input) {
+export function relativeTime(input: Timestamp) {
   if (!input) return null;
   const t = typeof input === 'number' ? input : Date.parse(input);
   if (!Number.isFinite(t)) return null;

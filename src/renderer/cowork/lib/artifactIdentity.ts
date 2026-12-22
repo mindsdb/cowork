@@ -13,14 +13,14 @@
 const UUID_SHAPE = /^([0-9a-f]{8})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{12})$/i;
 
 // The bare-hex spelling of one value, or '' when it is not a full identity.
-export function fullArtifactId(value) {
+export function fullArtifactId(value: unknown) {
   const match = UUID_SHAPE.exec(String(value || ''));
   return match ? match.slice(1).join('').toLowerCase() : '';
 }
 
 // The artifact's identity, or '' when the card carries none the server can
 // resolve (a pre-widening card with no `stableId` to fall back on).
-export function artifactIdentity(artifact) {
+export function artifactIdentity(artifact?: { id?: string | null; stableId?: string | null } | null) {
   return fullArtifactId(artifact?.id) || fullArtifactId(artifact?.stableId);
 }
 
@@ -28,7 +28,7 @@ export function artifactIdentity(artifact) {
 // draft and every published version. Canonical DASHED spelling — the same key
 // the server's card builder, the publish response and the upload lambda emit,
 // so a locally derived key can never fork the threads.
-export function artifactCommentsKey(value) {
+export function artifactCommentsKey(value: unknown) {
   const hex = fullArtifactId(value);
   if (!hex) return '';
   const groups = [
@@ -39,6 +39,6 @@ export function artifactCommentsKey(value) {
 
 // The conversation that created the artifact (the server reads it from the
 // first provenance entry), or '' for artifacts older than provenance.
-export function originConversationId(artifact) {
+export function originConversationId(artifact?: { originConversationId?: string | null } | null) {
   return String(artifact?.originConversationId || '');
 }

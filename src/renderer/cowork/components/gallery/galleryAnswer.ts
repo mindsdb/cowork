@@ -6,7 +6,7 @@
 // strikethrough, math, a link or a table cell break.
 const SYNTAX = /[\\`*_~|<>[\]#$!]/g;
 
-export function escapeMarkdown(text) {
+export function escapeMarkdown(text: unknown) {
   return String(text ?? '')
     .replace(/\s*\n\s*/g, ' ')
     .replace(SYNTAX, (ch) => `\\${ch}`)
@@ -15,8 +15,14 @@ export function escapeMarkdown(text) {
     .replace(/^(\d+)([.)])(\s)/, '$1\\$2$3');
 }
 
-const tableMarkdown = (block) => {
-  const row = (cells) => `| ${cells.map(escapeMarkdown).join(' | ')} |`;
+type TableBlock = { type: 'table'; columns: string[]; rows: unknown[][] };
+type AnswerBlock =
+  | { type: 'heading' | 'paragraph'; text: string }
+  | { type: 'list'; ordered?: boolean; items: string[] }
+  | TableBlock;
+
+const tableMarkdown = (block: TableBlock) => {
+  const row = (cells: unknown[]) => `| ${cells.map(escapeMarkdown).join(' | ')} |`;
   return [
     row(block.columns),
     `| ${block.columns.map(() => '---').join(' | ')} |`,
@@ -24,7 +30,7 @@ const tableMarkdown = (block) => {
   ].join('\n');
 };
 
-export function answerMarkdown(answer) {
+export function answerMarkdown(answer?: { blocks?: AnswerBlock[] } | null) {
   return (answer?.blocks || []).map((block) => {
     if (block.type === 'heading') return `### ${escapeMarkdown(block.text)}`;
     if (block.type === 'paragraph') return escapeMarkdown(block.text);

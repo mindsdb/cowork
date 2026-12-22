@@ -10,14 +10,16 @@ import { useCallback, useEffect, useRef } from 'react';
 // the frame gets at most one pick or pin click per this interval.
 export const FRAME_SHIFT_GUARD_MS = 400;
 
-export function useFrameEventGate({ panelSelector, minIntervalMs = FRAME_SHIFT_GUARD_MS }) {
-  const pointerRef = useRef(null);
+type GateOptions = { panelSelector: string; minIntervalMs?: number };
+
+export function useFrameEventGate({ panelSelector, minIntervalMs = FRAME_SHIFT_GUARD_MS }: GateOptions) {
+  const pointerRef = useRef<{ x: number; y: number } | null>(null);
   const lastRef = useRef(-Infinity);
 
   useEffect(() => {
     // pointerover as well: entering the preview iframe ends this document's
     // pointermoves, and only the iframe element's pointerover tells.
-    const onMove = (event) => { pointerRef.current = { x: event.clientX, y: event.clientY }; };
+    const onMove = (event: PointerEvent) => { pointerRef.current = { x: event.clientX, y: event.clientY }; };
     document.addEventListener('pointermove', onMove, true);
     document.addEventListener('pointerover', onMove, true);
     return () => {

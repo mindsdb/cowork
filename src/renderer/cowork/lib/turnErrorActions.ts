@@ -4,7 +4,21 @@ import { PLATFORM_UI } from '../../lib/deployment';
 import i18n from '../../lib/i18n';
 
 /* User-facing copy, translated when it is read (never at import). */
-const tr = (key, vars) => i18n.t(`messages.turnError.${key}`, { ns: 'projects', ...vars });
+const tr = (key: 'tryAgain' | 'setUpMindsHub', vars?: Record<string, string>) =>
+  i18n.t(`messages.turnError.${key}`, { ns: 'projects', ...vars });
+
+type ProviderActions = {
+  reconnectable?: boolean | null;
+  onRetry?: () => void;
+  onOpenSettings?: (section: 'agent') => void;
+};
+
+type ActionButton = {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  primary?: boolean;
+};
 
 // ProviderOverloadedCard (ENG-673): a transient provider incident that outlasted
 // anton's retry budget. The MindsHub failover nudge is the ENG-514 guardrail's crux:
@@ -21,7 +35,7 @@ const tr = (key, vars) => i18n.t(`messages.turnError.${key}`, { ns: 'projects', 
 // value (e.g. an older persisted failure with no flag) is treated as NOT managed
 // so the failover CTA still appears — never the reverse (which would wrongly
 // suppress it for a BYOK user).
-export function providerOverloadedButtons({ reconnectable, onRetry, onOpenSettings }) {
+export function providerOverloadedButtons({ reconnectable, onRetry, onOpenSettings }: ProviderActions): ActionButton[] {
   const retry = { label: tr('tryAgain'), onClick: () => onRetry?.(), disabled: !onRetry };
   if (!PLATFORM_UI || reconnectable) {
     // Managed: Retry is the only action, so it's primary.
