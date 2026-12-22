@@ -6,8 +6,8 @@ import { trackKeyProvisioningRefused } from '../lib/analytics';
 // MindsHub SSO: the signed-in flag, the last sign-in error (painted on the
 // Settings account card), and the sign-in flow (login → key provisioning).
 // Authoritative connected-state comes from the main process via
-// onMindsHubAuthChanged; the settings-open probe seeds it when the card is
-// first shown.
+// onMindsHubAuthChanged; a token probe seeds it at mount on desktop and
+// whenever Settings opens.
 //
 // The caller supplies `settingsOpen` (so the probe re-runs when Settings
 // opens) plus the setters used to surface a failure on the account card and
@@ -18,10 +18,19 @@ export function useSso({ settingsOpen, setSettingsSection, setSettingsOpen, refr
   // Re-entry guard: a second "Sign in" click while a browser flow is
   // already open would spawn a second loopback attempt.
   const ssoBusyRef = useRef(false);
+  // Bumped by each pushed auth state, so a probe that started earlier can't overwrite it.
+  const authEventsRef = useRef(0);
 
+  // Desktop also probes at mount: main broadcasts only on transitions, so a
+  // stored session never announces itself and Code would offer "Connect" (ENG-5872).
   useEffect(() => {
-    if (!settingsOpen) return;
-    getAccessToken().then((token) => setSsoConnected(!!token)).catch(() => {});
+    if (!settingsOpen && !host.isElectron) return undefined;
+    let cancelled = false;
+    const seen = authEventsRef.current;
+    getAccessToken().then((token) => {
+      if (!cancelled && authEventsRef.current === seen) setSsoConnected(!!token);
+    }).catch(() => {});
+    return () => { cancelled = true; };
   }, [settingsOpen]);
 
   // Authoritative signed-in state, pushed from the main process on every
@@ -32,6 +41,7 @@ export function useSso({ settingsOpen, setSettingsSection, setSettingsOpen, refr
   useEffect(() => {
     if (!host.isElectron) return undefined;
     return host.onMindsHubAuthChanged(({ authenticated }) => {
+      authEventsRef.current += 1;
       setSsoConnected(!!authenticated);
       if (authenticated) setSsoError('');
     });
