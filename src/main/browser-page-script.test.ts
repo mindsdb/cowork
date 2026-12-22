@@ -173,6 +173,20 @@ describe('the isolated-world page read', () => {
     expect(names).toEqual(['Custom time (min)', 'Custom time (max)', 'Maximale Umsteigedauer zwischen allen Fl', '']);
   });
 
+  it('names a control from its label by picture alt text, without style sheets or parts hidden inside it', () => {
+    // Amazon's colour swatch: the label holds the picture, then a style sheet and a hidden price.
+    document.body.innerHTML = `
+      <span><input data-box name="19" role="radio" aria-checked="true" type="submit" aria-labelledby="swatch-19">
+        <span id="swatch-19" aria-hidden="true"><div><img alt="Dark Blue/Navy" src="x.jpg"></div>
+          <div><style>/* Temporary CSS overrides for savings */ .x { color: red; }</style>
+            <span style="display:none">$24.30 with 10 percent savings</span><span>$24.30</span></div></span></span>
+      <input data-box type="checkbox" aria-labelledby="prime"><span id="prime" hidden>Prime</span>
+      <label><input data-box type="checkbox"><style>.tick { color: green; }</style>Free shipping<span hidden> (filter)</span></label>`;
+    layout();
+    const names = snapshot(freshWorld()).elements.map((e) => e.name);
+    expect(names).toEqual(['Dark Blue/Navy $24.30', 'Prime', 'Free shipping']);
+  });
+
   it('finds a Radix track two parents up, past the wrapper each thumb sits in', () => {
     document.body.innerHTML = `
       <span class="root"><span class="track"></span>

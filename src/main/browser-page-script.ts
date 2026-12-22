@@ -438,16 +438,28 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
 
   const textOf = (el: Element): string => (el as HTMLElement).innerText ?? el.textContent ?? '';
 
-  /* A label's own words: a label that wraps its control would otherwise name a
-     list box after every option in it. */
-  const labelText = (label: Element, control: Element): string => {
+  const NO_TEXT_TAGS = new Set(['script', 'style', 'noscript', 'template']);
+  const hiddenPart = (el: Element): boolean =>
+    el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true' || win.getComputedStyle(el).display === 'none';
+
+  /* A label's own words (not its control's), a picture by its alt, without
+     style sheets or parts hidden inside it. The label itself is read even when
+     hidden, as an aria-labelledby target often is. */
+  const labelText = (label: Element, control: Element | null): string => {
     let text = '';
-    const walk = (node: Node) => {
+    const walk = (node: Node, top: boolean) => {
       if (node === control) return;
-      if (node.nodeType === 3) text += node.textContent || '';
-      else node.childNodes.forEach(walk);
+      if (node.nodeType === 3) {
+        text += node.textContent || '';
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const el = node as Element;
+      if (NO_TEXT_TAGS.has(tagOf(el)) || (!top && hiddenPart(el))) return;
+      if (tagOf(el) === 'img') text += ` ${el.getAttribute('alt') || ''} `;
+      el.childNodes.forEach((child) => walk(child, false));
     };
-    walk(label);
+    walk(label, true);
     return text;
   };
 
@@ -456,7 +468,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     if (aria) return aria;
     const labelledBy = el.getAttribute('aria-labelledby');
     if (labelledBy) {
-      const text = clean(labelledBy.split(/\s+/).map((id) => doc.getElementById(id)?.textContent || '').join(' '), 120);
+      const text = clean(labelledBy.split(/\s+/).map((id) => {
+        const target = doc.getElementById(id);
+        return target ? labelText(target, null) : '';
+      }).join(' '), 120);
       if (text) return text;
     }
     const labels = (el as HTMLInputElement).labels;
@@ -703,7 +718,6 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
      order; a new line where the next text sits on another line. Text inside
      `listed` is left out: the model reads it in the element list or a grid.
      A document with no layout (no box for its body) gives its whole text. */
-  const NO_TEXT_TAGS = new Set(['script', 'style', 'noscript', 'template']);
   const screenText = (body: HTMLElement, listed: Set<Element>): string => {
     const bodyBox = boxOf(body);
     if (bodyBox.width <= 0 && bodyBox.height <= 0) return textOf(body);
