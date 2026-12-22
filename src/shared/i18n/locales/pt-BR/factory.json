@@ -711,7 +711,12 @@
       "cut": {
         "restart": "O agente reiniciou antes de você responder, então parou de esperar.",
         "quit": "O agente foi parado pelo Cowork antes de você responder, então parou de esperar.",
-        "timeout": "O agente parou de esperar depois de dez minutos."
+        "timeout": "O agente parou de esperar antes de você responder."
+      },
+      "refusals": {
+        "agent_stopped": "Este agente está parado. Envie uma mensagem no Chat dele para retomá-lo e tente de novo.",
+        "folder_moved": "Outro agente está com a pasta deste agente. Abra o Chat deste agente para recuperar a pasta e tente de novo.",
+        "queue_full": "A fila de mensagens deste agente está cheia. Tente de novo quando houver espaço."
       },
       "heading": {
         "plan": "A aprovação do plano foi interrompida",

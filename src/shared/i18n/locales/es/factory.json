@@ -711,7 +711,12 @@
       "cut": {
         "restart": "El agente se reinició antes de que respondieras, así que dejó de esperar.",
         "quit": "El agente fue detenido por Cowork antes de que respondieras, así que dejó de esperar.",
-        "timeout": "El agente dejó de esperar después de diez minutos."
+        "timeout": "El agente dejó de esperar antes de que respondieras."
+      },
+      "refusals": {
+        "agent_stopped": "Este agente está detenido. Envíale un mensaje en su Chat para reanudarlo y vuelve a intentarlo.",
+        "folder_moved": "Otro agente tiene la carpeta de este agente. Abre el Chat de este agente para recuperar la carpeta y vuelve a intentarlo.",
+        "queue_full": "La cola de mensajes de este agente está llena. Vuelve a intentarlo cuando haya espacio."
       },
       "heading": {
         "plan": "Se interrumpió la aprobación del plan",

@@ -40,6 +40,14 @@ function withoutAddDirs(args: readonly string[] | null): string[] {
   return (args ?? []).filter((arg, at, all) => arg !== '--add-dir' && all[at - 1] !== '--add-dir');
 }
 
+/* The base's Codex launch with the head's wait on Cowork's own tools, and the
+   entry that tells the bridge how long that is. */
+function withQuestionWait(launch: TrustLaunch): TrustLaunch {
+  const args = launch.args && launch.args.flatMap((arg) => (arg === 'mcp_servers.cowork.tool_timeout_sec=600'
+    ? ['mcp_servers.cowork.tool_timeout_sec=86400', '-c', 'mcp_servers.cowork.env.COWORK_MCP_TOOL_TIMEOUT="86400"'] : [arg]));
+  return { ...launch, args };
+}
+
 /* The folders a Claude Code tab goes without, at a go and at a relaunch:
    each declined repository's worktree but the one it works in, and each
    declined extra folder. */
@@ -111,9 +119,9 @@ describe.skipIf(!sidecar)('Claude Code folder trust, both ways', () => {
     }
   });
 
-  it('starts every Codex launch exactly as the base does', () => {
+  it('starts every Codex launch as the base does, with the longer wait on Cowork’s tools', () => {
     for (const { before, after } of pairs().filter((pair) => isCodex(pair.before))) {
-      expect(after, before.cell).toEqual(before);
+      expect(after, before.cell).toEqual(withQuestionWait(before));
     }
   });
 
@@ -124,7 +132,7 @@ describe.skipIf(!sidecar)('Claude Code folder trust, both ways', () => {
       expect([after.cell, after.result], where).toEqual([before.cell, 'launched']);
       expect(after.cwd, where).toBe(before.cwd);
       expect(addDirs(after.args), where).toEqual(addDirs(before.args).filter((folder) => !dropped.includes(folder)));
-      expect(withoutAddDirs(after.args), where).toEqual(withoutAddDirs(before.args));
+      expect(withoutAddDirs(after.args), where).toEqual(withoutAddDirs(isCodex(before) ? withQuestionWait(before).args : before.args));
       expect(after.row?.extra_dirs, where).toEqual(before.row?.extra_dirs.filter((folder) => !dropped.includes(folder)));
       expect(after.rulesExtraDirs, where).toEqual(before.rulesExtraDirs);
     }

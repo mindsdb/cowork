@@ -18,7 +18,7 @@
  *   gets them back with the folder.
  * - One local-scope MCP entry named `cowork` per repository or private
  *   folder, whose command is `<cowork home>/bin/cowork-mcp` with no argument,
- *   added with `claude mcp add --scope local` in the tab's environment.
+ *   added with `claude mcp add-json --scope local` in the tab's environment.
  *   Claude Code files a local-scope entry under the repository's main
  *   checkout, so every worktree of that repository shares it, and the user's
  *   own sessions in the checkout load it too. A private folder is no
@@ -51,6 +51,7 @@ import {
 } from '../../shared/factory-contract';
 import { diagnostic } from '../../shared/diagnostics';
 import { claudeConfigLocations, ConfigReader, diskConfigFiles, isObject } from './permission-keys';
+import { coworkMcpServer } from './session-files';
 
 /* Where Claude Code reads a project's skills. */
 export const CLAUDE_SKILLS_FOLDER = '.claude/skills';
@@ -412,7 +413,7 @@ export function createSideloadDelivery(deps: SideloadDeps): SideloadDelivery {
         return false;
       }
       const before = new Set(await ourProjects(configFile(env), coworkMcp));
-      if (!await deps.runClaude(claudePath, ['mcp', 'add', '--scope', 'local', COWORK_MCP_SERVER, '--', coworkMcp], worktree, env)) return false;
+      if (!await deps.runClaude(claudePath, ['mcp', 'add-json', '--scope', 'local', COWORK_MCP_SERVER, JSON.stringify(coworkMcpServer(coworkMcp, []))], worktree, env)) return false;
       if (await readLocalEntry(configFile(env), project, coworkMcp) === 'ours') return true;
       /* Claude Code filed the entry under another folder than `project`, as
          it may for a bare repository or a submodule. The folders that gained

@@ -711,7 +711,12 @@
       "cut": {
         "restart": "L’agente si è riavviato prima della tua risposta, quindi ha smesso di aspettare.",
         "quit": "L’agente è stato fermato da Cowork prima della tua risposta, quindi ha smesso di aspettare.",
-        "timeout": "L’agente ha smesso di aspettare dopo dieci minuti."
+        "timeout": "L’agente ha smesso di aspettare prima della tua risposta."
+      },
+      "refusals": {
+        "agent_stopped": "Questo agente è fermo. Inviagli un messaggio nella sua Chat per riprenderlo, poi riprova.",
+        "folder_moved": "Un altro agente ha la cartella di questo agente. Apri la Chat di questo agente per riprendere la cartella, poi riprova.",
+        "queue_full": "La coda dei messaggi di questo agente è piena. Riprova quando ci sarà spazio."
       },
       "heading": {
         "plan": "L’approvazione del piano è stata interrotta",

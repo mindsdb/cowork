@@ -36,6 +36,8 @@ import { chmod, lstat, mkdir, open, rename, rm } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import {
   COWORK_MCP_SERVER,
+  COWORK_TOOL_TIMEOUT_ENV,
+  COWORK_TOOL_TIMEOUT_SECONDS,
   MCP_TOKEN_KEY,
   SESSION_ID_PATTERN,
   SESSION_TOKENS_FILE,
@@ -155,6 +157,20 @@ interface McpStdioServer {
   readonly type: 'stdio';
   readonly command: string;
   readonly args: readonly string[];
+  /* Claude Code's limit on one tool call, in milliseconds. It also turns off
+     its limit on a call that reports no progress. */
+  readonly timeout: number;
+  readonly env: Readonly<Record<typeof COWORK_TOOL_TIMEOUT_ENV, string>>;
+}
+
+/* The `cowork` server of a Claude Code tab, in the session's mcp.json or in
+   the shared local-scope entry (worktree-sideload.ts). */
+export function coworkMcpServer(command: string, args: readonly string[]): McpStdioServer {
+  return {
+    type: 'stdio', command, args,
+    timeout: COWORK_TOOL_TIMEOUT_SECONDS * 1000,
+    env: { [COWORK_TOOL_TIMEOUT_ENV]: String(COWORK_TOOL_TIMEOUT_SECONDS) },
+  };
 }
 
 export interface McpConfigFile {
@@ -164,7 +180,7 @@ export interface McpConfigFile {
 export function buildMcpConfig(accountHome: string, folder: string): McpConfigFile {
   return {
     mcpServers: {
-      [COWORK_MCP_SERVER]: { type: 'stdio', command: coworkMcpPath(accountHome), args: [folder] },
+      [COWORK_MCP_SERVER]: coworkMcpServer(coworkMcpPath(accountHome), [folder]),
     },
   };
 }

@@ -86,7 +86,7 @@ export function agentAsk(asks: readonly FactoryAsk[], agent: Pick<InboxAgent, 's
 }
 
 /* The agent's open cut-off requests: the kept cards of the asks a restart,
-   a quit or the ten-minute limit cut off (KeptAskCard). */
+   a quit or the time limit cut off (KeptAskCard). */
 function cutOffAsks(asks: readonly FactoryAsk[], agent: Pick<InboxAgent, 'session_id' | 'project_id'>): FactoryAsk[] {
   return asks.filter(ask => ask.state === 'open' && ask.kind === 'kept_ask' && ownAsk(ask, agent));
 }

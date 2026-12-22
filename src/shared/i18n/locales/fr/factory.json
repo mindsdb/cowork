@@ -711,7 +711,12 @@
       "cut": {
         "restart": "L’agent a redémarré avant votre réponse, donc il n’attend plus.",
         "quit": "L’agent a été arrêté par Cowork avant votre réponse, donc il n’attend plus.",
-        "timeout": "L’agent a cessé d’attendre après dix minutes."
+        "timeout": "L’agent a cessé d’attendre avant votre réponse."
+      },
+      "refusals": {
+        "agent_stopped": "Cet agent est arrêté. Envoyez-lui un message dans sa Discussion pour le reprendre, puis réessayez.",
+        "folder_moved": "Un autre agent a le dossier de cet agent. Ouvrez la Discussion de cet agent pour récupérer le dossier, puis réessayez.",
+        "queue_full": "La file de messages de cet agent est pleine. Réessayez quand il y aura de la place."
       },
       "heading": {
         "plan": "L’approbation du plan a été interrompue",
