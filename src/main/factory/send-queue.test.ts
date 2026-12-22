@@ -1053,6 +1053,19 @@ describe.each(['tray', 'text'] as const)('the release check of a queued %s send'
     expect(items(h)).toEqual([expect.objectContaining({ reason: 'needs_you' })]);
   });
 
+  /* The agent's own permission dialog covers its box, so the sidecar
+     answers needs_you, and the item's line names the dialog the screen
+     shows. A screen with nothing over the box names nothing. */
+  it.each<[string, TabScreen['blocker']]>([['a dialog', 'dialog'], ['no blocker', null]])(
+    'holds a needs_you item with what the screen shows over the box: %s', async (_name, blocker) => {
+      const { h } = await queued('needs_you');
+      h.typing.screenWith = () => ({ turn: null, dialog: blocker === 'dialog', clear: false, boxText: false, blocker, unread: null });
+      answerWith(h, 'queued', { reason: 'needs_you' });
+      await h.clock.advance(SEND_QUEUE_POLL_MS);
+      expect(items(h)).toEqual([expect.objectContaining({ reason: 'needs_you' })]);
+      expect((items(h)[0] as { screen?: unknown }).screen).toBe(blocker ?? undefined);
+    });
+
   it("types the item within 2 s of the user's answer, at the 1 s checks", async () => {
     const { h } = await queued('needs_you');
     answerWith(h, 'queued', { reason: 'needs_you' });

@@ -26,6 +26,7 @@ function declarations(css: string, selector: string): Map<string, string> {
 const queue = readCss('src/renderer/cowork/factory/queue/send-queue.css');
 const code = readCss('src/renderer/cowork/code/code.css');
 const globals = readCss('src/renderer/cowork/styles/globals.css');
+const workItem = readCss('src/renderer/cowork/factory/inbox/work-item-session.css');
 
 describe('a queued item’s row in a narrow bar', () => {
   it('keeps the items’ one column inside the bar', () => {
@@ -171,5 +172,23 @@ describe('the Terminal’s least height in an agent’s tab', () => {
     expect(bar.get('min-height')).toBe('calc-size(max-content, min(size, var(--factory-agent-queue-min)))');
     expect(bar.get('max-height')).toBe('40%');
     expect(bar.get('overflow-y')).toBe('auto');
+  });
+
+  /* On a work item's page the bar sits in the session's foot, which caps
+     itself at 40% and scrolls. The bar's own 40% then resolved against the
+     foot, so a held item's reason line sat below a scroll, and the floor's
+     variable was unset there. */
+  it('keeps the first item’s reason line in view at the foot of a work item’s Terminal', () => {
+    const session = declarations(workItem, '.factory-wi-session');
+    expect(session.get('--factory-agent-queue-min')).toBe(tab().get('--factory-agent-queue-min'));
+    expect(session.get('--factory-agent-terminal-min')).toBe(tab().get('--factory-agent-terminal-min'));
+    const foot = declarations(workItem, '.factory-wi-session__foot');
+    expect(foot.get('max-height')).toBe('40%');
+    expect(foot.get('overflow-y')).toBe('auto');
+    expect(declarations(workItem, '.factory-wi-session__foot:has(> .factory-send-queue--terminal)').get('min-height'))
+      .toBe('calc-size(max-content, min(size, var(--factory-agent-queue-min)))');
+    const bar = declarations(workItem, '.factory-wi-session__foot > .factory-send-queue--terminal');
+    expect(bar.get('max-height')).toBe('none');
+    expect(bar.get('overflow-y')).toBe('visible');
   });
 });

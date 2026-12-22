@@ -260,6 +260,13 @@ const LOCAL_HOLD_REASONS: readonly SendHoldReason[] = ['unsent_text', 'input_not
 function heldByInput(reason: SendHoldReason, screen: ScreenBlocker | null): boolean {
   return reason === 'unsent_text' || (reason === 'input_not_clear' && screen === null);
 }
+/* What the screen shows over a `needs_you` hold, so the item's line names
+   it, such as the dialog in the agent's tab. The sidecar answers
+   `needs_you` only while the screen reads no clear box, or for a trust,
+   approval or setup wait. */
+function heldOnScreen(reason: SendHoldReason, screen: TabScreen): ScreenBlocker | null {
+  return reason === 'needs_you' ? screen.blocker : null;
+}
 /* How long a check trusts an unchanged input before it asks the sidecar
    again, so a key the mark missed still clears the hold. A prompt log that
    reads clear on the check's screen ends the trust sooner (localHold). */
@@ -1215,7 +1222,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     const startedAt = deps.clock.now();
     let released: Released;
     try {
-      released = entry.kind === 'tray' ? await releaseTray(entry, mode, screen.turn) : await releaseText(entry, mode, screen.turn);
+      released = entry.kind === 'tray' ? await releaseTray(entry, mode, screen) : await releaseText(entry, mode, screen);
     } finally {
       /* The release settled its typing, or threw: an item it kept no longer
          shows as typing. */
@@ -1273,7 +1280,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     return LEFT;
   }
 
-  async function releaseTray(entry: TrayEntry, mode: ReleaseMode, screenRead: TrayScreenRead | null): Promise<Released> {
+  async function releaseTray(entry: TrayEntry, mode: ReleaseMode, screen: TabScreen): Promise<Released> {
+    const screenRead = screen.turn;
     const sendNow = mode === 'send_now';
     const postedAt = deps.clock.now();
     entry.attemptId ??= deps.newAttemptId();
@@ -1314,11 +1322,12 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     }
     if (answer.delivered === 'queued') {
       const reason = holdReasonOf(answer.reason) ?? entry.reason;
-      update(entry, reason, null, null, null);
+      const blocker = heldOnScreen(reason, screen);
+      update(entry, reason, blocker, null, null);
       /* A `needs_you` answer keeps the item held with its reason, for Send
          now too, which already refused on a dialog the screen showed
          (release). */
-      return { kind: 'held', reason, screen: null, cause: null, sendNowOff: null };
+      return { kind: 'held', reason, screen: blocker, cause: null, sendNowOff: null };
     }
     const { result: outcome, typing } = await typeAs(entry, (cancelled, writing) => deps.typing.typeTray({
       answer, target: answered.target, pageId: entry.pageId, sendAnyway: mode === 'send_anyway', sendNow,
@@ -1363,7 +1372,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     }
   }
 
-  async function releaseText(entry: TextEntry, mode: ReleaseMode, screenRead: TrayScreenRead | null): Promise<Released> {
+  async function releaseText(entry: TextEntry, mode: ReleaseMode, screen: TabScreen): Promise<Released> {
+    const screenRead = screen.turn;
     if (entry.scope !== deps.scope()) return UNAVAILABLE;
     const sendNow = mode === 'send_now';
     const postedAt = deps.clock.now();
@@ -1400,11 +1410,12 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     }
     if (answer.delivered === 'queued') {
       const reason = recordHoldOf(answer.reason) ?? entry.reason;
-      update(entry, reason, null, null, null);
+      const blocker = heldOnScreen(reason, screen);
+      update(entry, reason, blocker, null, null);
       /* A `needs_you` answer keeps the item held with its reason, for Send
          now too, which already refused on a dialog the screen showed
          (release). */
-      return { kind: 'held', reason, screen: null, cause: null, sendNowOff: null };
+      return { kind: 'held', reason, screen: blocker, cause: null, sendNowOff: null };
     }
     /* A kept card's record answered with no line to type: nothing types,
        and the record closes, so the card takes another click. */
