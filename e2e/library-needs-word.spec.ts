@@ -29,15 +29,41 @@ for (const theme of ['light', 'dark']) {
     }
   });
 
+  test(`${theme}: a finding question’s Details shows its source in full`, async ({ page }) => {
+    await page.goto(`/?scenario=question-card&layout=rows&theme=${theme}`);
+    await page.getByRole('button', { name: /^Details/ }).first().click();
+    const dialog = page.getByRole('dialog');
+    const source = dialog.getByText('From the finding Sync retries: two things to fix before review · Needs your word · Build asks', { exact: true });
+    await expect(source).toBeVisible();
+    await expect(source).toHaveCSS('font-size', '12px');
+  });
+
   test(`${theme}: the Inbox card asks the question, and the answered card reads it back on one line`, async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 600 });
     await page.goto(`/?scenario=question-card&theme=${theme}`);
     const cards = page.getByTestId('question-cards');
     await expect(cards.getByRole('heading', { name: 'Should the third try wait longer than the second?' })).toBeVisible();
-    await expect(cards.getByText('From the finding Sync retries: two things to fix before… · Needs your word · Build asks')).toBeVisible();
+    const source = 'From the finding Sync retries: two things to fix before review · Needs your word · Build asks';
+    const openSource = cards.locator('[data-factory-ask-state="open"]').getByText(source, { exact: true });
+    const answeredSource = cards.locator('[data-factory-ask-state="answered"]').getByText(source, { exact: true });
+    await expect(openSource).toBeVisible();
+    await expect(answeredSource).toBeVisible();
     await expect(cards.getByRole('textbox', { name: 'Your answer' })).toBeVisible();
     await expect(cards.getByText('Should each try log its wait?')).toBeVisible();
     await expect(cards).toContainText('You: yes, one line per try. Written back to the finding.');
     if (shots) await cards.screenshot({ path: `${shots}/h-question-${theme}.png` });
+
+    // Give the fixture the width of a narrow pane and measure the visible text on each card.
+    await cards.evaluate(element => { element.style.width = '350px'; });
+    for (const line of [openSource, answeredSource]) {
+      const fits = await line.evaluate(element => {
+        const bounds = element.closest('article')!.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const lines = Array.from(range.getClientRects());
+        return lines.length > 1 && lines.every(rect => rect.left >= bounds.left && rect.right <= bounds.right);
+      });
+      expect(fits).toBe(true);
+    }
   });
 }

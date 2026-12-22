@@ -2063,6 +2063,7 @@
   "history": {
     "tab": "History",
     "title": "Your answers to {agent}",
+    "workItemTitle": "Your answers on this work item",
     "order": "· newest first",
     "empty": "No answers yet. Each ask you answer moves here.",
     "loading": "Loading your answers…",

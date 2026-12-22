@@ -208,6 +208,29 @@
   padding: 18px 22px;
   outline: none;
 }
+/* The Activity panel scrolls the history with its timeline, including older
+   answers the user reveals. Questions wrap in their column. */
+.factory-wi__panel > .factory-answers { flex: none; }
+.factory-wi__panel .factory-answers__head { color: var(--ink); }
+.factory-wi__panel .factory-answer__question { white-space: normal; overflow-wrap: anywhere; }
+
+/* In the work item’s split pane the time, agent and kind, question, and state
+   share one row. A row with Details puts its button below the state. At phone
+   widths the shared history list gives the question its own line. */
+@container factory-answers (min-width: 480px) {
+  /* Each row gives the question the space its own state chip leaves. A
+     clock takes 58px and an older date can take more to name the day. */
+  .factory-wi__panel .factory-answers__list { display: block; }
+  .factory-wi__panel .factory-answer {
+    grid-template-columns: minmax(58px, max-content) 56px minmax(0, 1fr) fit-content(142px);
+    column-gap: 12px;
+  }
+  .factory-wi__panel .factory-answer__time { max-width: 120px; }
+  .factory-wi__panel .factory-answer__asked,
+  .factory-wi__panel .factory-answer__chip { grid-area: auto; }
+  .factory-wi__panel .factory-answer > :last-child:empty { display: none; }
+  .factory-wi__panel .factory-answer > .factory-answer__details { grid-column: 4; grid-row: 2; }
+}
 /* The side scrolls Overview's document and the rest under it as one. */
 .factory-wi__side {
   display: flex;

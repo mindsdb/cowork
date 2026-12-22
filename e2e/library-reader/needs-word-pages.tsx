@@ -43,9 +43,9 @@ const ANSWERED: FactoryAsk = {
   answer_text: 'yes, one line per try',
 };
 
-export function QuestionCards() {
+export function QuestionCards({ layout }: { layout: 'cards' | 'rows' }) {
   return <div style={{ width: 1012, padding: 16 }} data-testid="question-cards">
-    <FactoryAskCards asks={[QUESTION, ANSWERED]} workItemTitle={() => 'Add retry to the sync job'}
+    <FactoryAskCards layout={layout} asks={[QUESTION, ANSWERED]} workItemTitle={() => 'Add retry to the sync job'}
       onAnswer={async () => {}} onOpenTerminal={() => {}} onOpenPage={() => {}}
       agentRow={() => ({ name: 'build-12', flow_agent: 'build' })} />
   </div>;
