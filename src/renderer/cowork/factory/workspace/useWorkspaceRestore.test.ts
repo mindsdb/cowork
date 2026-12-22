@@ -87,7 +87,7 @@ it('holds the restore toast while the saved layout loads, then counts its tabs a
   expect(result.current.restoredTabs).toBeNull();
   expect(toasts.add).not.toHaveBeenCalled();
   await act(async () => reply.resolve({ scope: 'account', layout: saved }));
-  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ title: 'workspace.restoredWithTerminals:1+3' });
+  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ type: 'factory-workspace-restored', title: 'workspace.restoredWithTerminals:1+3' });
 });
 
 it.each([true, false])('retains the requested ask when the disk layout matches the early open = %s', async matches => {
