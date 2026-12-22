@@ -2812,9 +2812,10 @@ export default function ChatView({
   onAddQueuedToTask,
   onMoveAddonToQueue,
   onResendQueued,
-  // `{ artifact, tabId? }`: a doc to open beside this chat as it shows, then `onDocDocked`.
-  dockDoc = null,
-  onDocDocked,
+  // `{ artifact, tabId?, view? }`: a doc or an artifact to open beside this
+  // chat as it shows, then `onItemDocked`.
+  dockItem = null,
+  onItemDocked,
   agentLabel,
   // Conversation ids the server currently has an active producer for
   // (App.jsx's cross-client sync feed). Used to decide whether an
@@ -2931,10 +2932,10 @@ export default function ChatView({
   // a doc from the library) opens beside it, once.
   const openDocBeside = docSide.open;
   useEffect(() => {
-    if (!dockDoc) return;
-    if (isDocArtifact(dockDoc.artifact)) openDocBeside(dockDoc.artifact, { tabId: dockDoc.tabId });
-    onDocDocked?.();
-  }, [dockDoc, openDocBeside, onDocDocked]);
+    if (!dockItem) return;
+    if (isDocArtifact(dockItem.artifact)) openDocBeside(dockItem.artifact, { tabId: dockItem.tabId });
+    onItemDocked?.();
+  }, [dockItem, openDocBeside, onItemDocked]);
   // A new object per Share click, so the viewer opens its panel once per click.
   const [previewShare, setPreviewShare] = useState(null);
   // Where a live inline page was when its Preview was clicked (a new object
