@@ -8,6 +8,13 @@
 .factory-work-select { border-bottom: 1px solid var(--surface-2); padding: 8px 22px; }
 .factory-work-select > div { display: flex; gap: 10px; }
 
+.factory-work-row[data-work-item-id] {
+  cursor: pointer;
+  user-select: text;
+}
+.factory-work-row[data-work-item-id] .factory-work-title {
+  user-select: text;
+}
 .factory-work-row[data-selected] {
   background: color-mix(in srgb, var(--accent) 6%, transparent);
 }

@@ -57,15 +57,16 @@ describe('Factory work item list shortcuts', () => {
     data.work_items[3].item_type = 'todo';
     const model = inbox(data);
     const view = render(list(model));
-    await userEvent.click(screen.getByRole('button', { name: 'D to-do' }));
-    expect(model.showItem).toHaveBeenLastCalledWith(workItemUuid(4), 'todo');
+    await userEvent.click(row('D to-do'));
+    expect(model.showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(4), 'todo');
     row('D to-do').focus();
     press('Enter');
     expect(model.showItem).toHaveBeenLastCalledWith(workItemUuid(4), 'todo');
+    expect(model.showItem).toHaveBeenCalledTimes(2);
     view.unmount();
     render(<InboxSidebarSection inbox={model} active envLines={[]} />);
     await userEvent.click(screen.getByRole('button', { name: /D to-do/ }));
-    expect(model.showItem).toHaveBeenLastCalledWith(workItemUuid(4), 'todo');
+    expect(model.showItem).toHaveBeenNthCalledWith(3, workItemUuid(4), 'todo');
   });
 
   it('sends the focused ID to Drop when the list order changes, and the selected IDs in the new order', () => {
@@ -73,7 +74,7 @@ describe('Factory work item list shortcuts', () => {
     const drop = vi.fn();
     const { rerender } = render(list(model, { drop }));
     const second = row('B runs');
-    fireEvent.click(second);
+    second.focus();
     expect(second).toHaveFocus();
     // B gets an ask and Urgent, so it moves into Needs you above A.
     const data = fourGroups();
@@ -90,7 +91,7 @@ describe('Factory work item list shortcuts', () => {
   it('disables Close for the whole mixed selection, toolbar and keys, while a Draft work item is in it', () => {
     const close = vi.fn(), drop = vi.fn();
     render(list(inbox(fourGroups()), { close, drop }));
-    fireEvent.click(row('B runs'));
+    row('B runs').focus();
     press('a', { metaKey: true });
     const bar = within(screen.getByRole('group', { name: '4 selected' }));
     expect(bar.getByRole('button', { name: /^Close/ })).toBeDisabled();
@@ -108,7 +109,7 @@ describe('Factory work item list shortcuts', () => {
     data.work_items[3].item_type = 'todo';
     const close = vi.fn(), drop = vi.fn();
     render(list(inbox(data), { close, drop }));
-    fireEvent.click(row('B runs'));
+    row('B runs').focus();
     press('a', { metaKey: true });
     const bar = within(screen.getByRole('group', { name: '4 selected' }));
     expect(bar.getByRole('button', { name: /^Close/ })).toBeEnabled();
@@ -125,7 +126,7 @@ describe('Factory work item list shortcuts', () => {
     data.work_items.push(workItem(5, { title: 'E to-do', item_type: 'todo', state: 'draft', flow_step: 'start_work', agent_step: null, work_kind: null }));
     const close = vi.fn();
     render(list(inbox(data), { close, drop: vi.fn() }));
-    fireEvent.click(row('D to-do'));
+    row('D to-do').focus();
     press('J', { shiftKey: true });
     const bar = within(screen.getByRole('group', { name: '2 selected' }));
     expect(bar.getByRole('button', { name: 'Mark done' })).toHaveTextContent('Mark done (E)');
@@ -145,7 +146,7 @@ describe('Factory work item list shortcuts', () => {
     model.view = { kind: 'list', tab: 'all' };
     const remind = vi.fn();
     render(list(model, { remind }));
-    fireEvent.click(row('E done'));
+    row('E done').focus();
     press('z');
     expect(remind).not.toHaveBeenCalled();
     press('a', { metaKey: true });
@@ -155,7 +156,7 @@ describe('Factory work item list shortcuts', () => {
     press('z');
     expect(remind).not.toHaveBeenCalled();
     press('Escape');
-    fireEvent.click(row('B runs'));
+    row('B runs').focus();
     press('z');
     expect(remind).toHaveBeenCalledExactlyOnceWith([workItemUuid(2)]);
   });
@@ -183,7 +184,7 @@ describe('Factory work item list shortcuts', () => {
     const model = inbox();
     const drop = vi.fn();
     render(list(model, { drop }));
-    fireEvent.click(row('B runs'));
+    row('B runs').focus();
     press('a', { metaKey: true });
     const selectAll = screen.getByRole('checkbox', { name: '4 of 4 selected' });
     selectAll.focus();
@@ -246,7 +247,7 @@ describe('Factory work item list shortcuts', () => {
     const model = inbox();
     const drop = vi.fn();
     render(list(model, { drop }));
-    fireEvent.click(row('A asks'));
+    row('A asks').focus();
     press('J', { shiftKey: true });
     press('J', { shiftKey: true });
     expect(screen.getByRole('group', { name: '3 selected' })).toBeVisible();
@@ -269,7 +270,7 @@ describe('Factory work item list shortcuts', () => {
     const initial = inbox();
     const drop = vi.fn();
     const { rerender } = render(list(initial, { drop }));
-    fireEvent.click(row('B runs'));
+    row('B runs').focus();
     press('a', { metaKey: true });
     const data = fourGroups();
     data.work_items = data.work_items.filter(item => item.id !== workItemUuid(2));
@@ -304,10 +305,10 @@ describe('Factory work item list shortcuts', () => {
     const model = inbox(data);
     const actions = { close: vi.fn(), markDone: vi.fn(), remind: vi.fn(), search: vi.fn() };
     render(list(model, actions));
-    fireEvent.click(row('D to-do'));
+    row('D to-do').focus();
     press('e');
     expect(actions.markDone).toHaveBeenCalledExactlyOnceWith(workItemUuid(4));
-    fireEvent.click(row('B runs'));
+    row('B runs').focus();
     press('e');
     press('z');
     press('/');
@@ -326,7 +327,7 @@ describe('Factory work item list shortcuts', () => {
       <input aria-label="Search work items" />
       {list(model, { search: () => screen.getByRole('textbox').focus() })}
     </>);
-    fireEvent.click(row('A asks'));
+    row('A asks').focus();
     press('/');
     const field = screen.getByRole('textbox');
     expect(field).toHaveFocus();
@@ -337,7 +338,7 @@ describe('Factory work item list shortcuts', () => {
 
   it('keeps unwired owner shortcuts inert and leaves their entries off the selection bar', () => {
     render(list(inbox()));
-    fireEvent.click(row('B runs'));
+    row('B runs').focus();
     for (const key of ['e', 'x', 'z', '/', 's', 'F2', 'p', 'd']) {
       expect(fireEvent.keyDown(document.activeElement!, { key })).toBe(true);
       expect(row('B runs')).toHaveFocus();
@@ -403,7 +404,7 @@ describe('Factory work item list shortcuts', () => {
     const search = vi.fn();
     const model = inbox();
     const view = render(list(model));
-    fireEvent.click(row('A asks'));
+    row('A asks').focus();
     expect(fireEvent.keyDown(document.activeElement!, { key: '/', shiftKey: true })).toBe(true);
     view.rerender(list(model, { search }));
     press('/', { shiftKey: true });
@@ -426,7 +427,7 @@ describe('Factory work item list shortcuts', () => {
 
   it('gives the focus back to a row that left the list and came back, once the focus returns from outside the list', () => {
     const view = render(list(inbox()));
-    fireEvent.click(row('B runs'));
+    row('B runs').focus();
     const without = fourGroups();
     without.work_items = without.work_items.filter(item => item.id !== workItemUuid(2));
     /* A Close's move takes the row out at the click, and the confirm takes the focus. */
@@ -444,7 +445,7 @@ describe('Factory work item list shortcuts', () => {
   it('lets the user pick the next row when the focused one disappears', () => {
     const drop = vi.fn();
     const view = render(list(inbox(), { drop }));
-    fireEvent.click(row('B runs'));
+    row('B runs').focus();
     const next = fourGroups();
     next.work_items = next.work_items.filter(item => item.id !== workItemUuid(2));
     view.rerender(list(inbox(next), { drop }));
@@ -470,7 +471,7 @@ describe('Factory work item list shortcuts', () => {
   it('repeats plain navigation while selecting and dropping require a new press', () => {
     const drop = vi.fn();
     render(list(inbox(), { drop }));
-    fireEvent.click(row('A asks'));
+    row('A asks').focus();
     press('j');
     press('j', { repeat: true });
     expect(row('C stopped')).toHaveFocus();
@@ -495,15 +496,17 @@ describe('Factory work item list shortcuts', () => {
   it.each([
     ['⌘-click', () => fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { metaKey: true }), 1],
     ['Shift-click', () => {
-      fireEvent.click(row('A asks'));
-      fireEvent.click(screen.getByRole('button', { name: 'C stopped' }), { shiftKey: true });
+      row('A asks').focus();
+      const end = screen.getByRole('button', { name: 'C stopped' });
+      fireEvent.mouseDown(end, { shiftKey: true });
+      fireEvent.click(end, { shiftKey: true });
     }, 3],
     ['Shift+J', () => {
-      fireEvent.click(row('A asks'));
+      row('A asks').focus();
       press('J', { shiftKey: true });
     }, 2],
     ['⌘A', () => {
-      fireEvent.click(row('A asks'));
+      row('A asks').focus();
       press('a', { metaKey: true });
     }, 4],
   ])('shows the checkboxes and the selection line after %s, and hides them on Escape', (_name, select, count) => {
@@ -526,7 +529,7 @@ describe('Factory work item list shortcuts', () => {
 
   it('keeps focus on the row when the checkboxes arrive, and returns it there when a focused checkbox leaves', async () => {
     render(list(inbox()));
-    fireEvent.click(row('B runs'));
+    row('B runs').focus();
     press('J', { shiftKey: true });
     expect(row('C stopped')).toHaveFocus();
     expect(within(row('C stopped')).getByRole('checkbox')).toBeChecked();
