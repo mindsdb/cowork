@@ -1712,7 +1712,8 @@
       "inPlaceUnsupportedPlatform": "Le travail dans le dossier d’origine n’est pas encore disponible sur cette plateforme. Choisissez Worktree.",
       "inPlaceOtherComputer": "Les tâches sur un autre ordinateur s’exécutent dans un worktree isolé. Choisissez Worktree.",
       "sharedRepository": "Deux dossiers du projet sont dans le même dépôt, ils ne peuvent donc pas tous les deux travailler directement dans le dossier. Choisissez Worktree.",
-      "gitUnavailable": "Les tâches de code sous Windows nécessitent Git. Installez Git pour Windows, puis vérifiez à nouveau. Si vous avez choisi un emplacement d’installation personnalisé, ajoutez Git au PATH et redémarrez l’app."
+      "gitUnavailable": "Les tâches de code sous Windows nécessitent Git. Installez Git pour Windows, puis vérifiez à nouveau. Si vous avez choisi un emplacement d’installation personnalisé, ajoutez Git au PATH et redémarrez l’app.",
+      "windowsSandboxSetup": "Code a besoin de l’approbation d’un administrateur, une seule fois, pour configurer son bac à sable sous Windows."
     },
     "setupLocal": "Configurer Local",
     "setupNotice": "Travaillez dans ce dossier sans Git. Windows peut demander une autorisation administrateur.",
@@ -1723,6 +1724,7 @@
     "sandboxOnly": "Choisissez un niveau d’autorisation avec bac à sable pour Local.",
     "installGitWindows": "Installer Git pour Windows",
     "checkAgain": "Vérifier à nouveau",
-    "checkFailed": "Impossible de vérifier la disponibilité de Git. Réessayez."
+    "checkFailed": "Impossible de vérifier la disponibilité de Git. Réessayez.",
+    "setupSandbox": "Configurer le bac à sable"
   }
 }

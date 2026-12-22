@@ -1712,7 +1712,8 @@
       "inPlaceUnsupportedPlatform": "此平台暂不支持在原始文件夹中工作。请选择工作树。",
       "inPlaceOtherComputer": "其他计算机上的任务在隔离的工作树中运行。请选择工作树。",
       "sharedRepository": "两个项目文件夹位于同一个仓库中，因此不能都直接在文件夹中工作。请选择工作树。",
-      "gitUnavailable": "在 Windows 上运行代码任务需要 Git。请安装 Git for Windows，然后重新检查。如果选择了自定义安装位置，请将 Git 添加到 PATH 并重启应用。"
+      "gitUnavailable": "在 Windows 上运行代码任务需要 Git。请安装 Git for Windows，然后重新检查。如果选择了自定义安装位置，请将 Git 添加到 PATH 并重启应用。",
+      "windowsSandboxSetup": "Code 需要管理员批准一次，才能在 Windows 上设置沙盒。"
     },
     "setupLocal": "设置本地模式",
     "setupNotice": "无需 Git 即可在此文件夹中工作。Windows 可能会请求管理员批准。",
@@ -1723,6 +1724,7 @@
     "sandboxOnly": "请为本地模式选择使用沙盒的权限级别。",
     "installGitWindows": "安装 Git for Windows",
     "checkAgain": "重新检查",
-    "checkFailed": "无法检查 Git 是否可用。请重试。"
+    "checkFailed": "无法检查 Git 是否可用。请重试。",
+    "setupSandbox": "设置沙盒"
   }
 }
