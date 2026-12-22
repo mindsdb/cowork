@@ -223,7 +223,7 @@ describe("a hosted agent's Chat", () => {
     expect(within(line).getAllByRole('button').map(button => button.textContent)).toEqual(['Open Terminal']);
   });
 
-  it('sets the notice’s Answer and Open Terminal as 13.5px links, each 6px past the space before it', () => {
+  it('sets the notice at 13.5px and its Answer and Open Terminal as 13.5px links, each 6px past the space before it', () => {
     history({ events: [] });
     const folder = {
       kind: 'repository', target: 'res_1', name: 'mindsdb/cowork-server', folder: '/Users/me/wt/cowork-server', library: false, working: true,
@@ -240,9 +240,13 @@ describe("a hosted agent's Chat", () => {
     const notice = rule('.factory-hosted-chat__degraded .factory-chat__open-terminal');
     expect(notice).toMatch(/padding-left: 6px;/);
     expect(notice).toMatch(/font-size: 13\.5px;/);
-    /* The rules it beats on the same links hold one class: the links' `padding: 0` and `font: inherit`, and the notice's 12px. */
+    /* The rule it beats on the same links holds one class: the links' `padding: 0` and `font: inherit`. */
     expect(rule('.factory-chat__open-terminal')).toMatch(/padding: 0;[\s\S]*font: inherit;/);
-    expect(rule('.factory-hosted-chat__degraded')).toMatch(/font-size: 12px;/);
+    /* The notice's words match its links, on the board's 20px line in the body ink. */
+    const words = rule('.factory-hosted-chat__degraded');
+    expect(words).toMatch(/font-size: 13\.5px;/);
+    expect(words).toMatch(/line-height: 20px;/);
+    expect(words).toMatch(/color: var\(--ink-2\);/);
   });
 
   it('draws prompts as bubbles keyed by seq, Cowork lines, steps, replies and marks, in seq order', async () => {

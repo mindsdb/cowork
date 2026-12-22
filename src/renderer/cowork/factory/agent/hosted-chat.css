@@ -250,11 +250,12 @@
   }
 }
 
+/* The chat's notice line, as R12-ClaudeTrust-Wait draws it: 13.5px on a 20px line in the body ink. */
 .factory-hosted-chat__degraded {
   margin: 0;
-  color: var(--ink-3);
-  font-size: 12px;
-  line-height: 1.5;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 20px;
 }
 
 /* With a step's 4px, 7px plus the row's 3px padding below the time. */
