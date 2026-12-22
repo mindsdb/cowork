@@ -12,22 +12,10 @@ import { fetchSavedConnection, importSharePointFiles, listSharePointLibraries } 
 import { SHAREPOINT_ENGINE } from './SharePointSetupModal';
 import { ROOT, useSharePointTree } from './useSharePointTree';
 import i18n, { useTranslation } from '../../../lib/i18n';
+import { formatBytes } from '../../lib/formatBytes';
 
 export const MAX_PICKS = 100;
 export const PROJECT_FILES_CHANGED = 'anton:project-files-changed';
-
-/** A file size for the tree, such as "2.0 KB"; empty for an unknown or zero size. */
-function formatSize(bytes) {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${value < 10 && unit > 0 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
-}
 
 /** The name a person sees for a connection: its label, else its saved name. */
 function connectionLabel(connection) {
@@ -300,7 +288,7 @@ function TreeLevel({ tree, folderId, depth, covered, selected, atCap, busy, onTo
               />
               <span className="inline-flex text-ink-3">{isFolder ? Ico.folder(14) : Ico.doc(14)}</span>
               <span className="min-w-0 flex-1 truncate">{item.name}</span>
-              {!isFolder && <span className="shrink-0 text-sm text-ink-4">{formatSize(item.size)}</span>}
+              {!isFolder && item.size > 0 && <span className="shrink-0 text-sm text-ink-4">{formatBytes(item.size)}</span>}
             </div>
             {isFolder && child.expanded && (
               <TreeLevel

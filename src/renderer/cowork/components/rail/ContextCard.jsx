@@ -42,6 +42,7 @@ import { ChatFoldersOffer } from './ChatFoldersOffer';
 import { desktopOfferAvailable } from '../../lib/desktopOffer';
 import { PROJECT_FILES_CHANGED } from '../sharepoint/SharePointImportModal';
 import i18n, { useTranslation } from '../../../lib/i18n';
+import { compactAge } from '../../lib/formatTime';
 
 /*
   Ticket guard for the async loads that paint shared state. Every start claims
@@ -56,17 +57,6 @@ function useLoadTicket() {
     isCurrent: (ticket) => ticket === latest.current,
     invalidate: () => { latest.current += 1; },
   }), []);
-}
-
-function relativeAge(ts) {
-  if (!ts) return '';
-  const d = typeof ts === 'string' ? new Date(ts) : new Date(ts);
-  if (Number.isNaN(d.getTime())) return '';
-  const secs = Math.max(0, (Date.now() - d.getTime()) / 1000);
-  if (secs < 60) return i18n.t('common.time.justNow', { ns: 'shell' });
-  if (secs < 3600) return i18n.t('common.time.minutesShort', { ns: 'shell', count: Math.floor(secs / 60) });
-  if (secs < 86400) return i18n.t('common.time.hoursShort', { ns: 'shell', count: Math.floor(secs / 3600) });
-  return i18n.t('common.time.daysShort', { ns: 'shell', count: Math.floor(secs / 86400) });
 }
 
 function mergeFileResource(current, fresh) {
@@ -132,7 +122,7 @@ function MemoryRow({ entry, onOpen }) {
           {labelCategory(entry.category) || entry.name}
         </span>
         {entry.modifiedAt && (
-          <span className="text-xs text-ink-4">{relativeAge(entry.modifiedAt)}</span>
+          <span className="text-xs text-ink-4">{compactAge(entry.modifiedAt)}</span>
         )}
       </button>
     </Tooltip>
@@ -193,7 +183,7 @@ function SessionAttachmentRow({
             hasMenuActions && 'group-hover:opacity-0',
             menuOpen && 'opacity-0',
           )}>
-            {relativeAge(when)}
+            {compactAge(when)}
           </span>
         ) : null}
         {hasMenuActions && (
@@ -250,7 +240,7 @@ function ContextFileRow({ file, onOpen, onRequestDelete, deletable = true }) {
             'text-xs text-ink-4 transition-opacity',
             canDelete && 'group-hover:opacity-0 group-focus-within:opacity-0',
           )}>
-            {relativeAge(file.modified * 1000)}
+            {compactAge(file.modified * 1000)}
           </span>
         ) : null}
         {canDelete && (
@@ -344,6 +334,10 @@ function ReferenceRow({ file, icon, openNamedLabel, openLabel, onRequestDelete }
     </div>
   );
 }
+
+// A section header's + button. The -5px (measured) pulls the glyph's ink out to where
+// the open section chevron's ink ends, so the right edges line up.
+const RAIL_HEADER_ACTION = 'h-5 w-5 -mr-[5px] justify-center rounded hover:bg-surface-2';
 
 export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoogleDriveFiles, onAddSharePointFiles, onFetchGoogleDriveFiles, onRemoveGoogleDriveFile,
   onAddNotionPages, onFetchNotionPages, onRemoveNotionPage,
@@ -742,7 +736,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               title={uploadBusy ? t('rail.context.uploading') : t('rail.context.addToProject')}
               disabled={uploadBusy}
               width={220}
-              triggerClassName="h-5 w-5 justify-center rounded hover:bg-surface-2"
+              triggerClassName={RAIL_HEADER_ACTION}
               items={[
                 {
                   id: 'attach-computer',
@@ -908,7 +902,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                 onClick={() => taskUploadInputRef.current?.click()}
                 className={clsx(
                   'inline-flex items-center justify-center',
-                  'h-5 w-5 rounded',
+                  RAIL_HEADER_ACTION,
                   'text-ink-4 hover:text-ink hover:bg-surface-2',
                   'transition-colors bg-transparent border-0 cursor-pointer',
                   'disabled:opacity-50 disabled:cursor-wait',

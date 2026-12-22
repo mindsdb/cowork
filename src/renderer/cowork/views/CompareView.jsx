@@ -22,6 +22,7 @@ import { ComposerFrame } from '../components/chat/ComposerFrame';
 import { modelPickerMode } from '../../lib/modelPicker';
 import { modelMaker } from '../lib/modelCatalog';
 import { initialStreamState, reduceStream } from '../lib/responseStreamAdapter';
+import { formatDuration } from '../lib/duration';
 import { relativeAge } from '../lib/formatTime';
 import { projectLabel } from '../lib/projectLabel';
 import { useHubUsageContext } from '../lib/hubUsageContext';
@@ -69,7 +70,6 @@ import {
   noticeStopsSide,
   silentFor,
   unjudgeableReason,
-  formatDuration,
   judgeableTurn,
   firstUserText,
   messagesUpToTurn,

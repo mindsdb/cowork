@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import Ico from '../Icons';
 import Button from '../ui/Button';
+import { SidePanel } from '../SidePanel';
 import './browser-panel.css';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -46,12 +47,18 @@ export function BrowserFrame({ hint, actions = null, below = null, footer = null
 
   const collapsed = dock?.collapsed === true;
   return (
-    <>
-      {!dock && <button type="button" className={`browser-panel-scrim${floating ? ' is-floating' : ''}`} aria-label={t('browser.close')} onClick={onClose} />}
-      <aside
-        className={`browser-panel${floating && !dock ? ' is-floating' : ''}${dock ? ' is-docked' : ''}${collapsed ? ' is-collapsed' : ''}`}
-        aria-label={t('browser.shared')}
-      >
+    // A phone's dock lays the pane out itself; elsewhere it floats where the
+    // caller says (away from a task), or below the width that fits it.
+    <SidePanel
+      floating={dock ? false : floating || undefined}
+      floatWidth={900}
+      // Docked it takes a 440px-minimum track (ChatView's grid).
+      dockWidth={440}
+      onDismiss={dock ? undefined : onClose}
+      dismissLabel={t('browser.close')}
+      className={`browser-panel${dock ? ' is-docked' : ''}${collapsed ? ' is-collapsed' : ''}`}
+      aria-label={t('browser.shared')}
+    >
         {dock && !collapsed && (
           <button type="button" className="browser-panel__dock-min" aria-label={t('browser.minimize')} onClick={dock.onToggle}>
             <span className="browser-panel__minus" aria-hidden="true" />
@@ -59,7 +66,7 @@ export function BrowserFrame({ hint, actions = null, below = null, footer = null
         )}
         {(!dock || collapsed) && (
         <header
-          className="browser-panel__header"
+          className="side-panel__header browser-panel__header"
           onClick={collapsed ? dock.onToggle : undefined}
           role={collapsed ? 'button' : undefined}
           tabIndex={collapsed ? 0 : undefined}
@@ -101,7 +108,6 @@ export function BrowserFrame({ hint, actions = null, below = null, footer = null
           </div>
           {footer}
         </div>
-      </aside>
-    </>
+    </SidePanel>
   );
 }
