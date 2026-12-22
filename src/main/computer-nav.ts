@@ -1287,7 +1287,10 @@ export function createComputerNav(deps: NavDeps) {
     const pool: HelperAnyWindow[] = seen?.raw.everywhere ?? (seen?.raw.windows ?? []).filter((w) => typeof w.id === 'number')
       .map((w) => ({ id: w.id as number, pid: w.pid, app: w.app, title: w.title, own: w.own, on_screen: true, desktop: 1 }));
     const windows = pool.filter((w) => namesSameApp(found.app.name, w.app, found.app.bundle));
-    const target = pickWindow(windows, { words, current: seen?.raw.desktops?.current ?? null });
+    // No window named ("minimize it"): the app's window in front, not merely its first in the list.
+    const front = seen?.layout.front;
+    const inFront = !words.trim() && front?.title && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle) ? front.title : '';
+    const target = pickWindow(windows, { words, current: seen?.raw.desktops?.current ?? null, ...(inFront ? { recent: inFront } : {}) });
     if (!target) return { error: `${found.app.name} has no window open.` };
     const answer = await computer.ops.windowStep({ ...step, id: target.id, title: target.title }).catch((e: unknown) => ({ ok: false, error: e instanceof ComputerError ? e.code : 'failed' }));
     traceMain('window_step', { app: found.app.name, window_id: target.id, op: step.op, ok: answer.ok === true, error: answer.error ?? null });
@@ -1494,9 +1497,11 @@ export function createComputerNav(deps: NavDeps) {
       given: {
         stage: {
           app: table?.app ?? front?.app ?? app, window: front?.title ?? '', window_id: (seen?.raw.everywhere ?? []).find((w) => w.on_screen && !w.own)?.id ?? null, table_id: table?.table_id ?? null,
-          elements: table ? [...table.items.values()].slice(0, 400).map((i) => ({ n: i.n, role: i.role, label: clip(i.name, MAX_LABEL_CHARS), ...(i.secure ? {} : i.value ? { value: clip(i.value, 200) } : {}), ...(i.enabled === false ? { enabled: false } : {}), ...(i.path ? { path: i.path } : {}) })) : [],
+          elements: table ? [...table.items.values()].slice(0, 400).map((i) => ({ n: i.n, role: i.role, label: clip(i.name, MAX_LABEL_CHARS), ...(i.secure ? {} : i.value ? { value: clip(i.value, 200) } : {}), ...(i.enabled === false ? { enabled: false } : {}), ...(i.focused ? { focused: true } : {}), ...(i.path ? { path: i.path } : {}) })) : [],
         },
-        windows: (seen?.raw.everywhere ?? []).filter((w) => !w.own).slice(0, 80).map((w) => ({ id: w.id, app: w.app, title: clip(w.title, 120), desktop: w.desktop, ...(w.desktop === null ? { minimized: true } : {}) })),
+        // Minimized: no desktop, or (macOS 15 keeps a minimized window's Space) off screen on the desktop in view.
+        windows: (seen?.raw.everywhere ?? []).filter((w) => !w.own).slice(0, 80).map((w) => ({ id: w.id, app: w.app, title: clip(w.title, 120), desktop: w.desktop,
+          ...(w.desktop === null || (!w.on_screen && w.desktop !== null && w.desktop === (seen?.raw.desktops?.current ?? -1)) ? { minimized: true } : {}) })),
         ...pointerNow(),
         focus_history: deps.focus?.all() ?? [],
         // Teach: what the person showed (named anchors, the last demonstration), from the store.

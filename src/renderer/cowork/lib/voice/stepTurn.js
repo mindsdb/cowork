@@ -5,7 +5,7 @@
  * run_actions to act in front of the person, widget_op for our widgets. A pick of `anton` (more than one step), or
  * no answer from the server, hands the turn back to today's path (null).
  */
-import { createStepMemory, runStep, screenFromGiven } from './stepMacros';
+import { createStepMemory, runStep, screenFromGiven } from './stepMacros.js';
 
 /**
  * deps: {nav(op, args), step(body) -> pick | {unavailable}, os: 'mac' | 'win', callSince() -> number, log?}; the live

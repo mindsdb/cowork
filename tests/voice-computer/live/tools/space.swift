@@ -2,6 +2,9 @@
 // `space go <id>`: goes to that Space on the main display by the person's own Mission Control keys
 // (ctrl+left/right), one press at a time, checking the active Space after each; prints the id it
 // ended on. It never moves or touches a window.
+// `space front <pid>`: makes that process (the harness's own browser, which has no window yet) the active app,
+// so arriving on an empty Space doesn't bring up another app and with it the Space its windows are on.
+import AppKit
 import Foundation
 import CoreGraphics
 typealias ConnFn = @convention(c) () -> Int32
@@ -12,6 +15,10 @@ guard let c = dlsym(h, "CGSMainConnectionID"), let a = dlsym(h, "CGSGetActiveSpa
 let conn = unsafeBitCast(c, to: ConnFn.self)()
 let active = { unsafeBitCast(a, to: ActiveFn.self)(conn) }
 let args = CommandLine.arguments
+if args.count > 2, args[1] == "front", let pid = Int32(args[2]) {
+  print(NSRunningApplication(processIdentifier: pid)?.activate(options: []) == true ? "ok" : "no")
+  exit(0)
+}
 typealias WinSpacesFn = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
 if args.count > 1, args[1] == "world", let s = dlsym(h, "CGSCopyManagedDisplaySpaces"), let ws = dlsym(h, "CGSCopySpacesForWindows") {
   let displays = (unsafeBitCast(s, to: SpacesFn.self)(conn)?.takeRetainedValue() as? [[String: Any]]) ?? []

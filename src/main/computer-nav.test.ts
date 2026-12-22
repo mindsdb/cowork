@@ -1097,6 +1097,26 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     return { nav: createComputerNav(deps), focus, ...d, ops };
   }
 
+  it('"minimize it" changes the app\'s window in front, not its first window in the list', async () => {
+    const { nav, ops } = setup(2);
+    const windowStep = vi.fn(async (input: { op: string }) => ({ ok: true, op: input.op }));
+    Object.assign(ops, { windowStep });
+    expect(await nav.windowStep('', '', { op: 'minimize' })).toMatchObject({ ok: true, app: 'Terminal', window: 'build — zsh' });
+    expect(windowStep).toHaveBeenCalledWith(expect.objectContaining({ op: 'minimize', id: 102 }));
+  });
+
+  it('a window off screen on the desktop in view is minimized in the plan\'s view (macOS 15 keeps its Space)', async () => {
+    const { nav, ops, windows } = setup(2);
+    const base = await windows() as unknown as { everywhere: { id: number; app: string; desktop: number | null; on_screen: boolean }[] };
+    // Slack's window on desktop 2, off screen there (minimized); Terminal's stays in front.
+    const hidden = base.everywhere.find((w) => w.desktop === 2 && w.app !== 'Terminal')!;
+    ops.windows.mockImplementation(async () => ({ ...base, everywhere: base.everywhere.map((w) => (w.id === hidden.id ? { ...w, on_screen: false } : w)) }) as never);
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal' } } as never);
+    const view = await nav.planGiven('Terminal') as { given: { windows: { id: number; minimized?: boolean; desktop: number | null }[] } };
+    expect(view.given.windows.find((w) => w.id === hidden.id)).toMatchObject({ minimized: true });
+    expect(view.given.windows.filter((w) => w.id !== hidden.id && w.desktop !== null).every((w) => !w.minimized)).toBe(true);
+  });
+
   // ENG-5836, contract v1.10.
   it("changes the window the words name, by its number, and says when the helper can't", async () => {
     const { nav, ops } = setup();

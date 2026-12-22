@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- The live step-by-step eval's form fixture (ENG-5770). State is read from the controls over CDP. -->
+<html lang="en"><head><meta charset="utf-8"><title>Form Lab – Account settings</title>
+<style>body { font: 14px -apple-system, sans-serif; margin: 16px; } label { display: block; margin: 6px 0; } fieldset { margin: 6px 0; }</style></head>
+<body>
+<h1>Account settings</h1>
+<label>Name <input id="Name" aria-label="Name" value="D. Example"></label>
+<label>Subject <input id="Subject" aria-label="Subject"></label>
+<label>Seats <input id="Seats" aria-label="Seats" type="number" value="10" min="1" max="500"></label>
+<label>Notes <textarea id="Notes" aria-label="Notes"></textarea></label>
+<label>City <input id="City" aria-label="City" list="cities"></label>
+<datalist id="cities"><option>Rivertown</option><option>Riverton</option><option>Rockport</option></datalist>
+<label>Plan <select id="Plan" aria-label="Plan"><option>Free</option><option>Team</option><option>Business</option><option>Enterprise</option></select></label>
+<fieldset id="Size" role="radiogroup" aria-label="Size"><legend>Size</legend>
+  <label><input type="radio" name="size" value="Small" checked> Small</label><label><input type="radio" name="size" value="Medium"> Medium</label><label><input type="radio" name="size" value="Large"> Large</label></fieldset>
+<label><input id="Subscribe to updates" type="checkbox"> Subscribe to updates</label>
+<label><input id="Dark mode" type="checkbox" role="switch"> Dark mode</label>
+<label>Volume <input id="Volume" aria-label="Volume" type="range" min="0" max="100" value="30"></label>
+<button id="cancel">Cancel</button> <button id="save" autofocus>Save changes</button>
+<p id="toast" role="status"></p>
+<script>
+const val = (id) => { const e = document.getElementById(id); return e.type === 'checkbox' ? e.checked : e.value; };
+window.S = { get form() { return Object.fromEntries(['Name', 'Subject', 'Seats', 'Notes', 'City', 'Plan', 'Subscribe to updates', 'Dark mode', 'Volume'].map((k) => [k, val(k)]).concat([['Size', document.querySelector('[name=size]:checked')?.value]])); }, saved: false };
+document.getElementById('save').onclick = () => { window.S.saved = true; document.getElementById('toast').textContent = 'Saved'; };
+window.setup = ({ focused, value } = {}) => { const f = focused && document.getElementById(String(focused).replace(/ slider$/i, '')); if (f) { if (value !== undefined) f.value = value; f.focus(); } };
+</script></body></html>

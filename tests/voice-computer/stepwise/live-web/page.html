@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- The live step-by-step eval's web pages (ENG-5770): ?p= names one of world.mjs's PAGES; links go to the others. -->
+<html lang="en"><head><meta charset="utf-8"><title>Example Domain</title><script src="data.js"></script>
+<style>body { font: 15px -apple-system, sans-serif; margin: 24px; max-width: 720px; } .tall { height: 1800px; }</style></head>
+<body><h1 id="h"></h1><div id="c"></div>
+<script>
+const key = new URLSearchParams(location.search).get('p') || 'example.com';
+const title = D.PAGES[key] || 'Example Domain';
+document.title = title;
+document.getElementById('h').textContent = title.split(' – ')[0];
+const c = document.getElementById('c');
+const link = (k) => { const a = document.createElement('a'); a.href = `page.html?p=${encodeURIComponent(k)}`; a.textContent = D.PAGES[k].split(' – ')[0]; a.style.marginRight = '12px'; return a; };
+if (key === 'acme.example.com/start') {
+  for (const k of ['acme.example.com/pricing', 'acme.example.com/docs', 'acme.example.com/contact', 'acme.example.com/blog', 'acme.example.com/careers']) c.append(link(k));
+  c.insertAdjacentHTML('beforeend', '<p>Welcome to the Acme docs.</p><div class="tall"></div><h2>Pricing plans</h2><p>Free, Team, Business.</p>');
+}
+if (key === 'billing.example.com/invoices') c.innerHTML = `<h2>Invoice INV-0042</h2>${Array.from({ length: 7 }, (_, i) => `<p>invoice line ${i + 1}${i < 3 ? ', total' : ''}${i < 6 ? ', due date' : ''}</p>`).join('')}`;
+if (key === 'acme.example.com/signup') c.innerHTML = '<label>Name <input aria-label="Name"></label><label>Email <input aria-label="Email"></label><label>Password <input type="password" aria-label="Password"></label><label>Plan <select aria-label="Plan"><option>Free</option><option>Team</option><option>Business</option></select></label><fieldset aria-label="Size"><label><input type="radio" name="s" value="Small" checked>Small</label><label><input type="radio" name="s" value="Medium">Medium</label><label><input type="radio" name="s" value="Large">Large</label></fieldset>';
+if (key === 'mail.example.com') c.innerHTML = '<p>Inbox (example data)</p><p>Welcome to Example Mail</p>';
+window.S = { get title() { return document.title; }, get text() { return document.body.innerText; }, get scroll() { return scrollY; } };
+</script></body></html>

@@ -305,7 +305,10 @@ export const STEP_MACROS = {
   press_keys: { cat: 'E21', place: true, steps: (p, c) => key(c.os === 'win' ? String(p.combo).replace(/\bcmd\b/g, 'ctrl') : p.combo, p.repeat || 1), check: (p) => ({ pressed: p.combo }) },
   pick_option: {
     cat: 'E22', place: true,
-    steps: (p) => [{ kind: 'element.select', target: { label: p.menu || '' }, args: { option: p.option || String(p.nth || 1) } }],
+    // A box you can type in (a combo box) takes the option as its text; a pop-up menu chooses it.
+    steps: (p, c) => ((c.screen?.elements || []).some((e) => same(e.name, p.menu) && /combo|textfield/i.test(e.role || '')) && p.option
+      ? [{ kind: 'element.set', target: { label: p.menu }, args: { text: p.option } }]
+      : [{ kind: 'element.select', target: { label: p.menu || '' }, args: { option: p.option || String(p.nth || 1) } }]),
     check: (p) => ({ shows: p.option }),
   },
   toggle: {
@@ -559,7 +562,9 @@ export function screenFromGiven(read) {
   const stage = read?.given?.stage || {};
   return {
     app: stage.app || '', window: stage.window || '', table_id: stage.table_id || null,
-    elements: (stage.elements || []).map((e) => ({ n: e.n, role: e.role || '', name: e.label || '', ...(e.value !== undefined ? { value: e.value } : {}) })),
+    // A checkbox, switch or radio button reads its state as "0" or "1"; it is said as on or off.
+    elements: (stage.elements || []).map((e) => ({ n: e.n, role: e.role || '', name: e.label || '', ...(e.value !== undefined ? { value: e.value } : {}),
+      ...(e.focused ? { focused: true } : {}), ...(/check|switch|radio/i.test(e.role || '') && (e.value === '0' || e.value === '1') ? { checked: e.value === '1' } : {}) })),
     windows: read?.given?.windows || [],
     ...(read?.given?.pointer ? { pointer: read.given.pointer } : {}),
   };
@@ -954,7 +959,17 @@ export async function runStep(pick, deps) {
     else return finish({ ok: false, line: "I don't know which app you were in before. Which one?", asks: true });
   }
   // 2. The steps, in front of the person.
-  const steps = def.steps(params, ctx).map((a, i) => ({ id: `m${i + 1}`, ...a, ...(a.id ? { id: a.id } : {}) }));
+  // A step aimed at a label: the control on screen with that name, by its number (a label alone is ambiguous
+  // when the window also shows it as text, as a form's field label is).
+  const byName = (label) => {
+    const named = (screen.elements || []).filter((e) => typeof e.n === 'number' && same(e.name, label));
+    const controls = named.filter((e) => !/statictext|^text$|heading/i.test(e.role || ''));
+    return (controls.length === 1 ? controls[0] : named.length === 1 ? named[0] : null);
+  };
+  const steps = def.steps(params, ctx).map((a, i) => {
+    const el = a.target?.label && a.target.element_id === undefined && /^element\./.test(a.kind) ? byName(a.target.label) : null;
+    return { id: `m${i + 1}`, ...a, ...(a.id ? { id: a.id } : {}), ...(el ? { target: { ...a.target, element_id: el.n, ...(screen.table_id ? { table_id: screen.table_id } : {}) } } : {}) };
+  });
   // No key or pointer input ever goes to one of our windows: with ours in front, the place comes up first, or the
   // step doesn't run.
   const INPUT = /^(?:key\.|pointer\.|element\.|clip\.(?:copy|paste))/;
@@ -1164,7 +1179,9 @@ export function check(macro, params, ran, before, after, ctx) {
       if (fieldValue === String(params.text || '')) return { ok: true, line: params.text ? `It says ${quote(params.text)} now.` : `Cleared${focused?.name ? ` ${focused.name}` : ''}.`, checked: 'field', field: focused?.name || '' };
       return { ok: false, line: `The field shows "${quote(fieldValue)}".`, checked: 'field' };
     case 'search': {
-      const results = els.filter((e) => /row|result|link|cell/.test(lower(e.role)) && lower(e.name).includes(lower(params.text))).length;
+      // The count the app shows ("3 results"), else the result rows that hold the words.
+      const shownCount = els.map((e) => /^(\d+)\s+results?$/i.exec(String(e.name || '').trim())?.[1]).find((n) => n !== undefined);
+      const results = shownCount !== undefined ? Number(shownCount) : els.filter((e) => /row|result|link|cell/.test(lower(e.role)) && lower(e.name).includes(lower(params.text))).length;
       const box = els.find((e) => /search|address/.test(lower(e.role) + lower(e.name)));
       if (results) return { ok: true, line: `Searched ${quote(params.text)}: ${results} result${results === 1 ? '' : 's'}.`, checked: 'results' };
       if (box && lower(box.value).includes(lower(params.text))) return { ok: true, line: `Searched ${quote(params.text)}; no results show yet.`, checked: 'results' };

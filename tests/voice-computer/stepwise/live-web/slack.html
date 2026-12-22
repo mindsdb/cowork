@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- The live step-by-step eval's chat fixture (ENG-5770): a stand-in for a chat app, made-up names only. Its state
+     is window.S, read back over CDP by live.mjs. Data (window.D) comes from data.js, written from world.mjs. -->
+<html lang="en"><head><meta charset="utf-8"><title>Slack – acme-example</title><script src="data.js"></script>
+<style>
+  body { font: 14px -apple-system, sans-serif; margin: 0; display: grid; grid-template-columns: 240px 1fr; height: 100vh; }
+  nav { background: #3f0e40; color: #fff; overflow-y: auto; padding: 8px; }
+  nav button { display: block; width: 100%; text-align: left; background: none; color: #fff; border: 0; padding: 4px 6px; font: inherit; }
+  nav button[aria-current] { background: #1164a3; }
+  main { display: grid; grid-template-rows: auto auto 1fr auto; padding: 8px; gap: 6px; }
+  #top { display: flex; gap: 6px; } #msgs p { margin: 4px 0; } textarea { width: 100%; height: 48px; }
+  #switcher { position: fixed; top: 60px; left: 30%; width: 40%; background: #fff; border: 1px solid #888; padding: 8px; }
+</style></head>
+<body>
+<nav id="side" aria-label="Sidebar"></nav>
+<main>
+  <div id="top"><input id="search" type="search" aria-label="Search" placeholder="Search">
+    <button aria-label="DMs">DMs</button><button aria-label="Activity">🔔</button><button aria-label="Preferences">⚙</button></div>
+  <h1 id="head"></h1>
+  <section id="msgs" aria-label="Messages"></section>
+  <div><textarea id="composer" aria-label="composer"></textarea><button id="send">Send</button></div>
+</main>
+<div id="switcher" hidden><input id="sw" aria-label="switcher"><div id="opts" role="listbox"></div></div>
+<script>
+const S = window.S = { place: '#general', search: '', results: null, query: '', composer: '', posted: [], switcher: null, prefs: false, muted: [], dmView: false };
+const MSGS = { '#general': ['test please ignore', 'lunch at 1?'], '#acme_daily_stats': ['Signups yesterday: 132', 'Q3 budget approved, see sheet'] };
+const $ = (id) => document.getElementById(id);
+function draw() {
+  $('side').innerHTML = '';
+  for (const r of D.SIDEBAR) { const b = document.createElement('button'); b.textContent = r; if (r === S.place) b.setAttribute('aria-current', 'page'); b.onclick = () => go(r); $('side').append(b); }
+  $('head').textContent = S.place.startsWith('#') ? `# ${S.place.slice(1)}` : S.place;
+  $('msgs').innerHTML = '';
+  if (S.results !== null) { const h = document.createElement('p'); h.textContent = `${S.results} results`; $('msgs').append(h); for (let i = 0; i < Math.min(5, S.results); i++) { const b = document.createElement('button'); b.textContent = i === 0 && /budget/.test(S.query.toLowerCase()) ? 'Q3 budget approved, see sheet' : `${S.query} result ${i + 1}`; $('msgs').append(b); } }
+  else for (const m of [...(MSGS[S.place] || ['hi']), ...S.posted.filter((p) => p.to === S.place).map((p) => p.text)]) { const p = document.createElement('p'); p.textContent = m; $('msgs').append(p); }
+  document.title = 'Slack – acme-example';
+}
+function go(place) { S.place = place; S.results = null; S.switcher = null; $('switcher').hidden = true; draw(); $('composer').focus(); }
+$('search').addEventListener('input', (e) => { S.search = e.target.value; });
+$('search').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const q = S.search.trim().toLowerCase(); S.query = S.search; S.results = D.SEARCH_RESULTS[q] ?? (/menorah|zebra/.test(q) ? 0 : 1); draw(); } });
+$('composer').addEventListener('input', (e) => { S.composer = e.target.value; });
+const post = () => { if (!S.composer.trim()) return; S.posted.push({ to: S.place, text: S.composer.trim() }); S.composer = ''; $('composer').value = ''; draw(); };
+$('composer').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); post(); } });
+$('send').onclick = post;
+document.querySelector('[aria-label="Preferences"]').onclick = () => { S.prefs = true; };
+document.querySelector('[aria-label="DMs"]').onclick = () => { S.dmView = true; };
+function suggest(q) { q = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^[#@]/, ''); if (!q) return []; return D.SWITCHER_ORDER.filter((n) => { const f = n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^#/, ''); return f.split(/[\s_,-]+/).some((w) => w.startsWith(q)) || f.startsWith(q); }).slice(0, 8); }
+function drawSw() { $('opts').innerHTML = ''; suggest(S.switcher.value).forEach((n, i) => { const o = document.createElement('div'); o.setAttribute('role', 'option'); o.setAttribute('aria-selected', String(i === S.switcher.sel)); o.textContent = n; o.onclick = () => go(n); $('opts').append(o); }); }
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); S.switcher = { value: '', sel: 0 }; $('switcher').hidden = false; $('sw').value = ''; drawSw(); $('sw').focus(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'g') { e.preventDefault(); $('search').focus(); $('search').select(); }
+  if (e.key === 'Escape' && S.switcher) { S.switcher = null; $('switcher').hidden = true; }
+});
+$('sw').addEventListener('input', (e) => { S.switcher.value = e.target.value; S.switcher.sel = 0; drawSw(); });
+$('sw').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const o = suggest(S.switcher.value)[S.switcher.sel]; if (o) go(o); } if (e.key === 'ArrowDown') S.switcher.sel++; if (e.key === 'ArrowUp') S.switcher.sel = Math.max(0, S.switcher.sel - 1); });
+// The case's start (live.mjs calls it): {place, focused, value}.
+window.setup = ({ place, focused, value, search, results, composer, switcher } = {}) => {
+  if (place) S.place = place;
+  if (typeof search === 'string') { S.search = search; $('search').value = search; }
+  if (typeof results === 'number') { S.query = search || ''; S.results = results; }
+  if (typeof composer === 'string') { S.composer = composer; $('composer').value = composer; }
+  draw();
+  if (switcher) { S.switcher = { value: switcher.value || '', sel: switcher.sel || 0 }; $('switcher').hidden = false; $('sw').value = S.switcher.value; drawSw(); $('sw').focus(); return; }
+  const f = { search: $('search'), composer: $('composer') }[String(focused || '').toLowerCase()];
+  if (f) { if (value !== undefined) { f.value = value; f.dispatchEvent(new Event('input')); } f.focus(); }
+};
+draw();
+</script></body></html>

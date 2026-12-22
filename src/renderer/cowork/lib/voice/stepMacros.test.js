@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { STEP_MACROS, WIDGET_MACROS, META_MACROS, createStepMemory, joinSpelled, matchName, resolvePick, runStep, soundKey, widgetLabel } from './stepMacros';
+import { STEP_MACROS, WIDGET_MACROS, META_MACROS, createStepMemory, joinSpelled, matchName, resolvePick, runStep, screenFromGiven, soundKey, widgetLabel } from './stepMacros';
 
 const CONTRACT = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/voice-computer/recorded/step_macros.json'), 'utf8'));
 
@@ -266,6 +266,16 @@ describe('what a step records and reads back', () => {
     const r = await runStep({ macro: 'press_keys', params: { combo: 'escape' } }, { ...d, memory: createStepMemory(), os: 'mac' });
     expect(r.ok).toBe(false);
     expect(d.act.mock.calls.flatMap(([acts]) => acts).some((x) => /^key\./.test(x.kind))).toBe(false);
+  });
+  it('the real screen: a checkbox reads "0"/"1", a label also shown as text is acted on by the control\'s number, a combo box takes the option as text', async () => {
+    const screen = screenFromGiven({ given: { stage: { app: 'Form Lab', table_id: 't1', elements: [{ n: 1, role: 'checkbox', label: 'Subscribe', value: '1' }, { n: 2, role: 'textarea', label: 'Notes', focused: true }] } } });
+    expect(screen.elements[0]).toMatchObject({ checked: true });
+    expect(screen.elements[1]).toMatchObject({ focused: true });
+    const d = at({ app: 'Form Lab', table_id: 't1', elements: [{ n: 3, role: 'statictext', name: 'City' }, { n: 4, role: 'combobox', name: 'City', value: '' }, { n: 5, role: 'popupbutton', name: 'Plan', value: 'Free' }] });
+    await runStep({ macro: 'pick_option', params: { menu: 'City', option: 'Riverton' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(d.act.mock.calls[0][0][0]).toMatchObject({ kind: 'element.set', target: { label: 'City', element_id: 4, table_id: 't1' }, args: { text: 'Riverton' } });
+    await runStep({ macro: 'pick_option', params: { menu: 'Plan', option: 'Team' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(d.act.mock.calls[1][0][0]).toMatchObject({ kind: 'element.select', target: { element_id: 5 } });
   });
   it('scroll until: "sales pipeline" is found as #sales-pipeline, and a link with the words is not the section', async () => {
     const d = at({ elements: [{ n: 1, role: 'link', name: 'Pricing' }] });

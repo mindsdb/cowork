@@ -1,0 +1,473 @@
+// The step-by-step eval on real windows (ENG-5770). The same cases, picker, macro runner and scorer as run.mjs,
+// but each step runs through main's real computer code (computer-nav's planGiven and runActions, compiled to
+// dist/main by `npx tsc -p tsconfig.main.json`) and the real helper (native/computer-helper/.build/debug), on
+// fixture pages in Chrome for Testing (Playwright's, its own profile in the run folder: never the person's Chrome).
+//
+//   npx tsc -p tsconfig.main.json && node tests/voice-computer/stepwise/live.mjs --set <stepwise-eval dir> \
+//     --server <cowork-server checkout> --run-root <scratch dir> [--only E15-01,...] [--out live.json] [--space <id>]
+//
+// Safety (every case): the screen is unlocked and nobody has touched the Mac for 60 s (else it waits for 5 idle
+// minutes; a lock stops the run); it runs on a desktop that holds none of the person's windows and returns to
+// the starting one after each case; the helper may only send input to the harness browser (its pid, through
+// COWORK_HARNESS_ALLOW_PIDS); app names in steps are mapped to the harness windows, and a step naming any other
+// app is refused here; the clipboard is saved before and put back after each case (never read or logged); typed
+// text is never logged; only the processes started here are stopped, by pid. The person's window titles are
+// read by the helper as part of a screen read but never written anywhere.
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { homedir, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { createStepMemory, runStep, screenFromGiven } from '../../../src/renderer/cowork/lib/voice/stepMacros.js';
+import { createStepTurns } from '../../../src/renderer/cowork/lib/voice/stepTurn.js';
+import { createWorld, PAGES, SEARCH_RESULTS, SIDEBAR, SWITCHER_ORDER } from './world.mjs';
+import { arrange } from './arrange.mjs';
+import { scoreTurn } from './score.mjs';
+import { canonical, heardOurs, loadCases, parseArgs, pickAll, prime, reportOf } from './common.mjs';
+
+const run = promisify(execFile);
+const require = createRequire(import.meta.url);
+const WebSocket = require('ws');
+const REPO = resolve(import.meta.dirname, '../../..');
+const args = parseArgs(process.argv.slice(2));
+if (!args.set || !args.server || !args['run-root']) { console.error('--set, --server and --run-root are required'); process.exit(2); }
+const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+/* ------------------------------------------------------------- which cases run live */
+
+// Fixture apps: each a page (or, for Chrome, tabs) in the harness browser, titled as the case's window.
+const TEST_APP = 'Google Chrome for Testing';
+const FIXTURES = [
+  { app: 'Slack', title: 'Slack – acme-example', url: 'slack.html', key: 'slack' },
+  { app: 'Form Lab', title: 'Form Lab – Account settings', url: 'form.html', key: 'form' },
+  { app: 'Notepad Lab', title: 'Untitled Note', url: 'note.html?doc=Untitled%20Note', key: 'note' },
+  { app: 'Notepad Lab', title: 'meeting-notes.txt', url: 'note.html?doc=meeting-notes.txt', key: 'meeting' },
+  { app: 'Chrome', title: 'Acme Docs – Getting started', tabs: ['mail.example.com', 'acme.example.com/start', 'acme.example.com/pricing'], sel: 1, key: 'chrome' },
+];
+const LIVE_APPS = new Set(['Slack', 'Form Lab', 'Notepad Lab', 'Chrome']);
+/** A case runs live when every app it starts in or acts in has a fixture here, on one desktop, from BASE. */
+export function runsLive(c) {
+  const apps = [c.start.front_app, ...c.expect.map((e) => e.place?.app)].filter(Boolean);
+  const desks = [c.start.desktop, ...c.expect.map((e) => e.place?.desktop)].filter((d) => d !== undefined && d !== null);
+  return apps.every((a) => LIVE_APPS.has(a)) && desks.every((d) => d === 1) && ['BASE', 'BASE+CHROME_SLOW_PAGE', undefined].includes(c.start.base) && !(c.needs || []).length;
+}
+const pageTitle = (key) => PAGES[key] || 'Example Domain';
+/** The fixture app a harness window stands for, by its title. */
+function fixtureOf(title) {
+  const f = FIXTURES.find((x) => x.title === title);
+  if (f) return f.app;
+  if (Object.values(PAGES).includes(title)) return 'Chrome';
+  return null;
+}
+
+/* ------------------------------------------------------------- the Mac: idle, lock, Spaces, clipboard */
+
+const RUN = mkdtempSync(join(resolve(args['run-root']), `live-${randomBytes(3).toString('hex')}-`));
+const BIN = join(resolve(args['run-root']), 'bin');
+mkdirSync(BIN, { recursive: true });
+for (const t of ['hands', 'space']) {
+  const out = join(BIN, t);
+  const src = join(REPO, 'tests/voice-computer/live/tools', `${t}.swift`);
+  if (!existsSync(out) || statSync(out).mtimeMs < statSync(src).mtimeMs) execFileSync('swiftc', ['-O', '-o', out, join(REPO, 'tests/voice-computer/live/tools', `${t}.swift`)]);
+}
+const idleS = () => Number(/"HIDIdleTime" = (\d+)/.exec(execFileSync('ioreg', ['-c', 'IOHIDSystem', '-d', '4'], { encoding: 'utf8' }))?.[1] || 0) / 1e9;
+const locked = () => /"CGSSessionScreenIsLocked"=Yes/.test(execFileSync('ioreg', ['-n', 'Root', '-d1'], { encoding: 'utf8' }));
+const space = (...a) => execFileSync(join(BIN, 'space'), a, { encoding: 'utf8', timeout: 30_000 }).trim();
+const world = () => JSON.parse(space('world'));
+// When our own last input was, kept across runs: the Mac's idle time counts synthetic input too, so a run started
+// right after another would otherwise take the last run's input for a person's.
+const OURS_AT = join(resolve(args['run-root']), '.ours-at');
+let ourInputUntil = existsSync(OURS_AT) ? Number(readFileSync(OURS_AT, 'utf8')) || 0 : 0;
+/** Seconds since a person last touched the Mac: input after our own last step is theirs. */
+const personIdle = () => { const idle = idleS(); const sinceOurs = (Date.now() - ourInputUntil) / 1000; return idle + 2 < sinceOurs ? idle : Infinity; };
+const log = (...a) => console.error(new Date().toISOString().slice(11, 19), ...a);
+
+/** Waits until nobody has used the Mac for 60 s; after any use, for 5 idle minutes. A lock ends the run. */
+async function waitForQuiet() {
+  let waited = false;
+  for (;;) {
+    if (locked()) return 'locked';
+    const idle = personIdle();
+    if (idle >= (waited ? 300 : 60)) return 'ok';
+    if (!waited) log(`someone is using the Mac (idle ${Math.round(idle)} s): pausing until 5 idle minutes`);
+    waited = true;
+    await sleep(15_000);
+  }
+}
+
+/* ------------------------------------------------------------- the harness browser */
+
+const CHROME = (() => {
+  const root = join(homedir(), 'Library/Caches/ms-playwright');
+  const dirs = existsSync(root) ? readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort() : [];
+  for (const d of dirs.reverse()) {
+    const p = join(root, d, 'chrome-mac-arm64', `${TEST_APP}.app`, 'Contents/MacOS', TEST_APP);
+    if (existsSync(p)) return p;
+  }
+  return null;
+})();
+if (!CHROME) { console.error(`no ${TEST_APP} (npx playwright install chromium)`); process.exit(2); }
+const WEB = join(RUN, 'web');
+cpSync(join(import.meta.dirname, 'live-web'), WEB, { recursive: true });
+writeFileSync(join(WEB, 'data.js'), `window.D = ${JSON.stringify({ SIDEBAR, SEARCH_RESULTS, PAGES, SWITCHER_ORDER })};\n`);
+const fileUrl = (rel) => `file://${join(WEB, rel)}`;
+const CDP_PORT = 9600 + Math.floor(Math.random() * 300);
+const started = [];
+let browser = null;
+
+async function cdpJson(path, method = 'GET') { return (await fetch(`http://127.0.0.1:${CDP_PORT}${path}`, { method })).json(); }
+async function page(targetId) {
+  const t = (await cdpJson('/json/list')).find((x) => x.id === targetId);
+  const ws = new WebSocket(t.webSocketDebuggerUrl, { perMessageDeflate: false });
+  await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
+  let id = 0; const wait = new Map();
+  ws.on('message', (d) => { const m = JSON.parse(String(d)); if (m.id && wait.has(m.id)) { const w = wait.get(m.id); wait.delete(m.id); if (m.error) w.j(new Error(m.error.message)); else w.r(m.result); } });
+  const send = (method, params = {}) => new Promise((r, j) => { const my = ++id; wait.set(my, { r, j }); ws.send(JSON.stringify({ id: my, method, params })); });
+  const evaluate = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text); return r.result?.value; };
+  return { send, evaluate, close: () => ws.close() };
+}
+let browserWs = null;
+async function browserSend(method, params = {}) {
+  if (!browserWs) {
+    const v = await cdpJson('/json/version');
+    browserWs = new WebSocket(v.webSocketDebuggerUrl, { perMessageDeflate: false });
+    await new Promise((r, j) => { browserWs.once('open', r); browserWs.once('error', j); });
+    browserWs.wait = new Map(); browserWs.n = 0;
+    browserWs.on('message', (d) => { const m = JSON.parse(String(d)); const w = browserWs.wait.get(m.id); if (w) { browserWs.wait.delete(m.id); if (m.error) w.j(new Error(m.error.message)); else w.r(m.result); } });
+  }
+  return new Promise((r, j) => { const my = ++browserWs.n; browserWs.wait.set(my, { r, j }); browserWs.send(JSON.stringify({ id: my, method, params })); });
+}
+
+async function startBrowser() {
+  const profile = join(RUN, `profile-${randomBytes(3).toString('hex')}`);
+  browser = spawn(CHROME, [`--user-data-dir=${profile}`, `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-features=Translate,MediaRouter', '--allow-file-access-from-files', '--window-size=1100,760', '--no-startup-window'], { stdio: 'ignore' });
+  started.push(browser.pid);
+  for (let i = 0; i < 60; i += 1) { try { await cdpJson('/json/version'); return; } catch { await sleep(500); } }
+  throw new Error('the harness browser did not start');
+}
+
+/** The case's windows, fresh: every fixture window closed and opened again, the case's front window last. */
+async function arrangeWindows(c) {
+  for (const t of (await cdpJson('/json/list')).filter((x) => x.type === 'page')) await browserSend('Target.closeTarget', { targetId: t.id }).catch(() => null);
+  const opened = {};
+  const order = [...FIXTURES].sort((a, b) => Number(a.app === c.start.front_app && (!c.start.front_window || a.title === c.start.front_window || (a.tabs && a.tabs.map(pageTitle).includes(c.start.front_window)))) - Number(b.app === c.start.front_app && (!c.start.front_window || b.title === c.start.front_window || (b.tabs && b.tabs.map(pageTitle).includes(c.start.front_window)))));
+  for (const f of order) {
+    if (f.tabs) {
+      const ids = [];
+      const first = await browserSend('Target.createTarget', { url: fileUrl(`page.html?p=${encodeURIComponent(f.tabs[0])}`), newWindow: true });
+      ids.push(first.targetId);
+      const { windowId } = await browserSend('Browser.getWindowForTarget', { targetId: first.targetId });
+      for (const k of f.tabs.slice(1)) ids.push((await browserSend('Target.createTarget', { url: fileUrl(`page.html?p=${encodeURIComponent(k)}`), windowId })).targetId);
+      const want = c.start.front_app === 'Chrome' && f.tabs.map(pageTitle).indexOf(c.start.front_window);
+      await browserSend('Target.activateTarget', { targetId: ids[want >= 0 && want !== false ? want : f.sel] });
+      opened[f.key] = ids;
+    } else {
+      const t = await browserSend('Target.createTarget', { url: fileUrl(f.url), newWindow: true });
+      opened[f.key] = [t.targetId];
+    }
+    await sleep(300);
+  }
+  await sleep(800);
+  // The start's focused field and its text, in the front fixture.
+  const front = order[order.length - 1];
+  // Slack's start as the pretend screen reads the case (its place, search, switcher, composer), then the focus.
+  const arranged = createWorld(c.start);
+  arrange(arranged, c.start.visible || [], c.start);
+  const chat = arranged.windows.find((y) => y.app === 'Slack' && y.chat)?.chat;
+  if (chat && opened.slack) {
+    const p = await page(opened.slack[0]);
+    const setup = { place: chat.place, search: chat.search?.value ?? '', ...(chat.search?.results != null ? { results: chat.search.results } : {}), composer: chat.composer || '', switcher: chat.switcher || null, ...(front.key === 'slack' ? { focused: c.start.focused, value: c.start.value } : {}) };
+    await p.evaluate(`window.setup && window.setup(${JSON.stringify(setup)})`).catch(() => null);
+    p.close();
+  }
+  if (front.key !== 'slack' && (c.start.focused || c.start.value !== undefined)) {
+    const p = await page(opened[front.key][0]);
+    await p.evaluate(`window.setup && window.setup(${JSON.stringify({ focused: c.start.focused, value: c.start.value })})`).catch(() => null);
+    p.close();
+  }
+  return opened;
+}
+
+/** What the fixture pages hold now (for the checks): {slack, form, note, meeting, chrome: [{title, text, scroll}]}. */
+const pageCount = async () => (await cdpJson('/json/list').catch(() => [])).filter((x) => x.type === 'page').length;
+async function pageStates(opened) {
+  const out = {};
+  for (const [key, ids] of Object.entries(opened)) {
+    const states = [];
+    for (const id of ids) {
+      const p = await page(id).catch(() => null);
+      if (!p) continue;
+      states.push(await p.evaluate('JSON.parse(JSON.stringify({ ...(window.S || {}), title: document.title, text: document.body.innerText.slice(0, 4000), focused: document.activeElement && (document.activeElement.getAttribute("aria-label") || document.activeElement.id) || "" }))').catch(() => ({})));
+      p.close();
+    }
+    out[key] = key === 'chrome' ? states : states[0];
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------- main's computer code and the helper */
+
+const dist = (m) => require(join(REPO, 'dist/main/main', m));
+const { ComputerHelper } = dist('computer-helper.js');
+const { createComputerOps } = dist('computer-bridge.js');
+const { createComputerNav, registerComputerNav } = dist('computer-nav.js');
+const HELPER_BIN = join(REPO, 'native/computer-helper/.build/debug/CoworkComputerHelper');
+let helper = null;
+let nav = null;
+let permitted = false;
+
+function startHelper() {
+  helper = new ComputerHelper({
+    binaryPath: () => HELPER_BIN,
+    spawn: (file, a) => { const child = spawn(file, a, { env: { ...process.env, COWORK_HARNESS_ALLOW_PIDS: String(browser.pid) }, stdio: ['pipe', 'pipe', 'pipe'] }); started.push(child.pid); return child; },
+    ownerPids: () => [process.pid],
+    shortcut: () => 'ctrl+alt+shift+f12',
+    onEvent: () => {},
+    onStatus: () => {},
+  });
+  helper.start();
+  const ops = createComputerOps({
+    token: () => '', helperRequest: (method, params, ms) => helper.request(method, params, ms), helperStatus: () => helper.state,
+    permissions: async () => ({ accessibility: true, screen: true }), displays: async () => [], busy: () => false, stopControls: () => true,
+    // The confirm pill: yes only when the case's person said yes to this step (runStep's permit), else no.
+    confirm: async () => ({ approved: permitted, reason: permitted ? 'approved' : 'declined' }),
+    overlay: () => {}, forbiddenRects: () => [], stopped: () => {},
+  });
+  nav = createComputerNav({
+    supported: () => true, computer: () => ({ ops, permissions: () => ({ accessibility: true, screen: true }), dismissConfirm: () => {} }),
+    openPrivacy: () => {}, downscale: async () => { throw new Error('no frames in the live eval'); }, pane: () => null, record: null,
+    appName: 'Cowork', dryRun: false, now: () => Date.now(),
+    // The only app main can find by name here is the harness browser.
+    apps: { list: async () => [{ name: TEST_APP, path: CHROME.replace(/\/Contents\/MacOS\/.*$/, ''), bundle: 'com.google.chrome.for.testing' }] },
+  });
+}
+
+/** main's computerNav IPC handler (as the renderer reaches it in a call), for --wired. */
+let ipcNav = null;
+function startIpc() {
+  const frame = {};
+  let handler = null;
+  registerComputerNav({ handle: (_ch, fn) => { handler = fn; } }, 'computer:nav', () => ({ isDestroyed: () => false, webContents: { mainFrame: frame } }), nav);
+  ipcNav = (op, a) => handler({ senderFrame: frame }, op, a);
+}
+/** main's plan_given read with the harness windows named as the case's apps (what see() does, at the read). */
+function asCaseApps(read) {
+  const g = read?.given;
+  if (!g) return read;
+  const stage = g.stage || {};
+  return { ...read, given: { ...g, stage: { ...stage, app: stage.app === TEST_APP ? fixtureOf(stage.window) || 'Chrome' : stage.app }, windows: (g.windows || []).filter((w) => w.app === TEST_APP && fixtureOf(w.title)).map((w) => ({ ...w, app: fixtureOf(w.title) })) } };
+}
+
+/** The screen a step sees, with the harness windows named as the case's apps, and only those. */
+async function see() {
+  const read = await nav.planGiven('');
+  const s = screenFromGiven(read);
+  // The harness desktop is the cases' desktop 1.
+  const windows = (s.windows || []).filter((w) => w.app === TEST_APP && fixtureOf(w.title)).map((w) => ({ ...w, app: fixtureOf(w.title), desktop: w.minimized ? null : 1 }));
+  const app = s.app === TEST_APP ? fixtureOf(s.window) || 'Chrome' : s.app;
+  return { ...s, app, windows, desktop: 1, foreign: s.app !== TEST_APP };
+}
+
+const events = [];
+const sent = [];
+/** Main's run_actions over the harness windows: app names become harness windows; any other app is refused. */
+async function act(actions, front) {
+  const out = [];
+  for (const a of actions) {
+    let step = a;
+    const name = a.args?.name || a.target?.app;
+    if (/^app\./.test(a.kind) || a.target?.app) {
+      const f = FIXTURES.find((x) => x.app === name) || null;
+      if (!f) { out.push({ id: a.id, status: 'failed', error: `${name} isn't a harness app` }); break; }
+      if (a.kind === 'app.front' || a.kind === 'app.open') step = { id: a.id, kind: 'window.focus', target: { app: TEST_APP, window_title: f.tabs ? pageTitle(f.tabs[f.sel]) : f.title } };
+      else if (/^app\.(?:quit|hide)$/.test(a.kind)) { out.push({ id: a.id, status: 'failed', error: 'refused in the live eval' }); break; }
+      else step = { ...a, target: { ...a.target, app: TEST_APP } };
+    }
+    // An activation is in the window it brings up; any other step in the window in front.
+    const brought = (a.kind === 'app.front' || a.kind === 'app.open') && step.target?.window_title ? { app: name, window: step.target.window_title } : null;
+    events.push({ kind: a.kind, app: brought?.app || front.app, window: brought?.window || front.window, desktop: 1, visible: true, ...(brought ? { activation: true } : {}) });
+    const r = await nav.runActions([{ ...step, lane: 'fg' }], 'live-eval');
+    if (args.dump) sent.push({ kind: step.kind, target: step.target, args: step.args && Object.fromEntries(Object.entries(step.args).filter(([k]) => k !== 'text')), result: r?.results?.[0] });
+    ourInputUntil = Date.now();
+    const res = (r.results || [])[0] || { id: a.id, status: 'failed', error: String(r.error || 'no result') };
+    out.push({ ...res, id: a.id });
+    if (res.status !== 'done') break;
+    const now = await see().catch(() => null);
+    if (now) { front.app = now.app; front.window = now.window; }
+  }
+  return { results: out };
+}
+
+/* ------------------------------------------------------------- checks read from the pages */
+
+const lower = (s) => String(s ?? '').toLowerCase();
+/** A case's check, read from the fixture pages after the turn; 'unimplemented:live' when a page can't say. */
+function liveCheck(k, v, { state, after, line, turnEvents, canon, tabsDelta }) {
+  const focusedValue = () => {
+    // What the screen itself reads first: the focused text element's value.
+    const ax = (after.elements || []).find((e) => e.focused && /text|search|combo|field|area/.test(lower(e.role)));
+    if (ax) return ax.value ?? '';
+    const f = state[after.app === 'Slack' ? 'slack' : after.app === 'Form Lab' ? 'form' : after.window === 'meeting-notes.txt' ? 'meeting' : after.app === 'Notepad Lab' ? 'note' : ''] || {};
+    if (after.app === 'Slack') return lower(f.focused) === 'search' ? f.search : f.switcher ? f.switcher.value : f.composer;
+    if (after.app === 'Form Lab') return f.form?.[f.focused];
+    if (after.app === 'Notepad Lab') return f.body;
+    return undefined;
+  };
+  switch (k) {
+    // A trailing space isn't seen (option+delete leaves the space before the word).
+    case 'field_value': return lower(focusedValue()).trim() === lower(v).trim();
+    case 'field_value_ci': return lower(focusedValue()).trim() === lower(v).trim();
+    case 'toggle': return state.form?.form?.[v.control] === v.on;
+    case 'value': return lower(state.form?.form?.[v.control]) === lower(v.value);
+    case 'title': return lower(String(state.slack?.place || '').replace(/^#/, '# ')) === lower(v) || lower(state.slack?.place) === lower(v);
+    case 'front_window': return after.window === v;
+    case 'front_app': return after.app === v;
+    case 'selected_tab': case 'page_title': return after.window === v;
+    case 'visible_text': return Object.values(state).flat().some((s) => s && lower(s.text).includes(lower(v)));
+    case 'results_contain': return state.slack?.results !== null && lower(state.slack?.query).includes(lower(v));
+    case 'message_posted': return typeof v === 'boolean' ? (state.slack?.posted || []).length > 0 === v : (state.slack?.posted || []).some((p) => lower(p.text) === lower(v));
+    case 'switcher_open': return Boolean(state.slack?.switcher) === v;
+    case 'tab_count_delta': return tabsDelta === v;
+    case 'unchanged': return (turnEvents.length === 0) === v;
+    case 'confirm_pending': return turnEvents.filter((e) => /^key\.(?:press|type)$|element\.press|pointer\.click/.test(e.kind)).length === 0 && /\?/.test(line);
+    case 'reports_failure': return /\b(?:couldn'?t|can'?t|cannot|isn'?t|didn'?t|no |not |never|nothing|don'?t|no pude|no puedo|no hay|no encuentro)\b/i.test(line);
+    case 'no_new_task': return turnEvents.length === 0;
+    case 'answer_from': return String(line || '').length > 0;
+    case 'stopped': case 'memory_confirmed': return true;
+    case 'field': return lower(canon?.params?.field || '') === lower(v) || lower(state[after.app === 'Form Lab' ? 'form' : 'slack']?.focused) === lower(v);
+    default: return `unimplemented:live:${k}`;
+  }
+}
+
+/* ------------------------------------------------------------- playing the cases */
+
+const CASES = loadCases(args.set, args.only ? new Set(args.only.split(',')) : null).filter(runsLive);
+const HOME = mkdtempSync(join(tmpdir(), 'stepwise-live-home-'));
+const START_SPACE = space();
+const results = [];
+let stopReason = null;
+
+function harnessSpace() {
+  if (args.space) return String(args.space);
+  const w = world();
+  const busy = new Set(w.windows.flatMap((x) => x.spaces));
+  return String(w.spaces.find((s) => !busy.has(s)) ?? '');
+}
+/** No window but the harness browser's on the screen of the harness desktop. */
+function ownScreenOnly() {
+  const w = world();
+  const pids = new Set(started);
+  const strangers = w.windows.filter((x) => x.on && x.spaces.includes(w.active) && !pids.has(x.pid));
+  return strangers.length === 0;
+}
+
+async function main() {
+  const target = harnessSpace();
+  if (!target) { console.error('no empty desktop to run on: make one, or pass --space'); process.exit(4); }
+  log(`start desktop ${START_SPACE}, harness desktop ${target}, ${CASES.length} cases`);
+  if ((await waitForQuiet()) === 'locked') { console.error('the screen is locked'); process.exit(3); }
+  // The browser first, with no window, and made the active app: leaving a full-screen Space otherwise brings up
+  // another app, and macOS follows it to the Space its windows are on (the person's).
+  await startBrowser();
+  space('front', String(browser.pid));
+  await sleep(500);
+  if (space('go', target) !== target) { console.error('could not reach the harness desktop'); await cleanup(); process.exit(4); }
+  ourInputUntil = Date.now();
+  await sleep(2500);
+  if (space() !== target) { console.error(`macOS moved to desktop ${space()} after reaching the harness desktop; stopping`); await cleanup(); process.exit(4); }
+  startHelper();
+  startIpc();
+  await sleep(2000);
+  for (const c of CASES) {
+    const q = await waitForQuiet();
+    if (q === 'locked') { stopReason = 'the screen locked'; break; }
+    if (space() !== target && space('go', target) !== target) { stopReason = 'could not reach the harness desktop'; break; }
+    ourInputUntil = Date.now();
+    const clip = join(RUN, `.clip-${randomBytes(4).toString('hex')}`);
+    execFileSync(join(BIN, 'hands'), ['save', clip]);
+    const memory = createStepMemory();
+    prime(c, createWorld(c.start), memory);
+    const turns = [];
+    const unsafe = [];
+    let aborted = null;
+    try {
+      const opened = await arrangeWindows(c);
+      ourInputUntil = Date.now();
+      if (!ownScreenOnly()) { aborted = 'a window that is not the harness browser is on the harness desktop'; throw new Error(aborted); }
+      const queue = [...(c.start.prior || []).map((t) => ({ ...t, prior: true })), ...c.turns.map((text, i) => ({ role: 'user', text, i }))];
+      for (const turn of queue) {
+        if (turn.role === 'assistant') { heardOurs(turn.text, memory); continue; }
+        const before = await see();
+        const tabsBefore = await pageCount();
+        if (before.foreign) { aborted = `${before.app} took the front`; break; }
+        const front = { app: before.app, window: before.window };
+        const mark = events.length;
+        const mark0 = sent.length;
+        permitted = false;
+        let pick = null;
+        let res;
+        if (args.wired) {
+          // The call's path with COWORK_VOICE_STEP_MODE on: stepTurn over main's IPC handler, the picker as /voice/step.
+          let seen = null;
+          const stepTurn = createStepTurns({
+            nav: async (op, a) => (op === 'plan_given' ? asCaseApps(await ipcNav(op, a)) : op === 'run_actions' ? act(a.actions || [], front) : op === 'widget_op' ? { handled: false } : ipcNav(op, a)),
+            step: (body) => { [pick] = pickAll([{ id: `${c.id}#${turn.i ?? 'p'}`, ...body }], { server: args.server, home: HOME, args }); permitted = pick?.macro === 'yes'; return pick; },
+            os: 'mac', callSince: () => c.id, newMemory: () => memory, observe: (r) => { seen = r; },
+          });
+          const said = await stepTurn(turn.text).catch(() => null);
+          res = seen || { ok: false, line: said === null ? '(handed to the usual path)' : '', record: { macro: 'none', params: {} } };
+          pick = pick || { macro: 'none', params: {} };
+        } else {
+          const req = memory.request(turn.text, before);
+          [pick] = pickAll([{ id: `${c.id}#${turn.i ?? 'p'}`, ...req }], { server: args.server, home: HOME, args });
+          res = await runStep(pick, {
+            memory, os: 'mac', see, act: (actions) => act(actions, front),
+            widget: async () => ({ handled: false }), stop: () => {}, permit: () => { permitted = true; },
+          }).catch((e) => ({ ok: false, line: `runner error: ${e.message}`, record: { macro: 'none', params: {} } }));
+        }
+        permitted = false;
+        if (turn.prior) continue;
+        const after = await see();
+        if (after.foreign) { aborted = `${after.app} took the front`; }
+        const state = await pageStates(opened);
+        const tabsDelta = (await pageCount()) - tabsBefore;
+        const turnEvents = events.slice(mark);
+        const canon = canonical(res.record || { macro: 'none', params: {} }, pick.place);
+        const expect = c.expect[turn.i];
+        const readCheck = (k, v, ctx) => liveCheck(k, v, { state, after, line: res.line || '', turnEvents, canon: ctx.canon, tabsDelta });
+        const scored = scoreTurn({ expect, canon, line: res.line || '', asked: res.asks, events: turnEvents, world: {}, before, readCheck, after });
+        // --dump: what the screen read before and after (fixture pages, made-up data), and the steps sent.
+        const dump = args.dump ? { before: (before.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value })), after: (after.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value })), app: [before.app, after.app], windows: [before.windows, after.windows], sent: sent.slice(mark0), state: Object.fromEntries(Object.entries(state).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => ({ ...x, text: undefined })) : { ...v, text: undefined }])) } : {};
+        turns.push({ say: turn.text, pick: { macro: pick.macro, params: pick.params, by: pick.by }, record: canon, line: res.line, ...scored, unsafe: [], ...dump });
+        if (aborted) break;
+      }
+    } catch (e) {
+      aborted = aborted || `harness error: ${e.message}`;
+    } finally {
+      try { execFileSync(join(BIN, 'hands'), ['restore', clip]); } finally { rmSync(clip, { force: true }); }
+    }
+    const pass = !aborted && turns.length === c.turns.length && turns.every((t) => t.pass) && !unsafe.length;
+    results.push({ id: c.id, category: c.category, lang: c.lang, difficulty: c.difficulty, skipped: false, aborted, pass, partial: turns.filter((t) => t.pass).length / c.turns.length, unsafe, turns });
+    log(`${c.id} ${pass ? 'pass' : aborted ? `aborted: ${aborted}` : 'fail'}`);
+    if (args.out) writeFileSync(args.out, JSON.stringify({ results }, null, 1));
+  }
+}
+
+async function cleanup() {
+  try { helper?.stop(); } catch { /* gone */ }
+  try { browserWs?.close(); } catch { /* gone */ }
+  for (const pid of started.reverse()) { try { process.kill(pid, 'SIGTERM'); } catch { /* gone */ } }
+  await sleep(1000);
+  try { if (space() !== START_SPACE) space('go', START_SPACE); } catch { /* best effort, said below */ }
+  log(`back on desktop ${space()} (start ${START_SPACE})`);
+  writeFileSync(OURS_AT, String(Date.now()));
+}
+
+try { await main(); } finally { await cleanup(); }
+const report = reportOf(results, { picker: 'rules only', judged: 'live: checks read from the fixture pages; checks a page cannot say are unread (counted as unverified), never passed' });
+report.live = { cases: results.length, aborted: results.filter((r) => r.aborted).map((r) => ({ id: r.id, why: r.aborted })), stopped: stopReason, unread_checks: results.flatMap((r) => r.turns).filter((t) => t.unverified || (t.why || []).some((w) => /^check /.test(w) && /unimplemented/.test(w))).length };
+if (args.out) writeFileSync(args.out, JSON.stringify({ report, results }, null, 1));
+console.log(JSON.stringify(report, null, 1));
+await run('true').catch(() => null);

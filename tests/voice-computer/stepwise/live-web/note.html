@@ -1,0 +1,13 @@
+<!doctype html>
+<!-- The live step-by-step eval's text editor fixture (ENG-5770): one document per window (?doc=). -->
+<html lang="en"><head><meta charset="utf-8"><title>Untitled Note</title>
+<style>body { margin: 0; } textarea { width: 100vw; height: 100vh; border: 0; font: 15px Menlo, monospace; padding: 12px; box-sizing: border-box; }</style></head>
+<body><textarea id="body" aria-label="body"></textarea>
+<script>
+const doc = new URLSearchParams(location.search).get('doc') || 'Untitled Note';
+document.title = doc;
+const body = document.getElementById('body');
+body.value = doc === 'meeting-notes.txt' ? Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join('\n') : 'draft text';
+window.S = { get body() { return body.value; }, get caret() { return body.selectionStart; } };
+window.setup = ({ focused, value } = {}) => { if (value !== undefined) body.value = value; if (focused) { body.focus(); body.setSelectionRange(body.value.length, body.value.length); } };
+</script></body></html>
