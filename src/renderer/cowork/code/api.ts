@@ -282,6 +282,7 @@ export interface CodingSession {
   workspace_kind: 'git_worktree' | 'local_copy' | 'direct_folder';
   /** Absent on tasks created before modes were recorded; those are all isolated. */
   workspace_mode?: WorkspaceMode | null;
+  windows_local_identity?: [number, number] | null;
   workspaces?: TaskWorkspace[];
   repository_root?: string | null;
   base_revision?: string | null;

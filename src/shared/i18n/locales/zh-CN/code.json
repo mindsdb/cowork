@@ -1156,9 +1156,6 @@
     "apply": "应用到任务"
   },
   "workItemPicker": {
-    "justNow": "刚刚",
-    "hours": "{count} 小时",
-    "days": "{count} 天",
     "ariaLabel": "从现有工作开始",
     "title": "从工作项开始",
     "searchSubtitle": "搜索议题和拉取请求",
@@ -1200,7 +1197,9 @@
       "tool": "{count, plural, other {使用了 # 个工具}}",
       "plan": "更新了计划",
       "compact": "压缩了上下文",
-      "retry": "{count, plural, other {重试了 # 次}}"
+      "retry": "{count, plural, other {重试了 # 次}}",
+      "error": "{count, plural, other {遇到 # 个错误}}",
+      "web": "{count, plural, other {搜索了 # 次网页}}"
     },
     "askedForApproval": "请求了批准",
     "thoughtItThrough": "已思考",
@@ -1221,7 +1220,9 @@
       "listing": "正在列出文件",
       "running": "正在运行 {command}",
       "reconnecting": "正在重新连接…",
-      "thinking": "正在思考…"
+      "thinking": "正在思考…",
+      "searchingWebFor": "正在网上搜索“{query}”",
+      "searchingWeb": "正在搜索网页"
     },
     "step": {
       "edited": "编辑了",
@@ -1245,7 +1246,14 @@
       "filesWord": "文件",
       "ran": "运行了",
       "created": "创建了",
-      "deleted": "删除了"
+      "deleted": "删除了",
+      "somethingWentWrong": "出了点问题",
+      "searchedWebFor": "在网上搜索了",
+      "searchedWeb": "已搜索网页",
+      "searchedPageFor": "在 {page} 中搜索了",
+      "searchedThePageFor": "在页面中搜索了",
+      "opened": "打开了",
+      "aPage": "一个页面"
     }
   },
   "presentation": {
@@ -1266,12 +1274,6 @@
       "reviewPlan": "审阅计划",
       "planning": "规划中"
     },
-    "relative": {
-      "now": "刚刚",
-      "minutes": "{count} 分钟",
-      "hours": "{count} 小时",
-      "days": "{count} 天"
-    },
     "replaces": "替代 {skills}"
   },
   "reasoning": {
@@ -1291,7 +1293,6 @@
     "defaultEffort": "默认推理强度"
   },
   "timeline": {
-    "failed": "失败",
     "exitCode": "退出代码 {code}",
     "failedCount": "{count, plural, other {# 项失败}}",
     "workedFor": "工作了 {duration}",
@@ -1309,7 +1310,6 @@
       "preparing": "智能体正在制定计划…"
     },
     "childWork": {
-      "ariaLabel": "Codex 并行工作",
       "label": "并行工作",
       "worker": "Codex 工作单元",
       "working": "工作中",

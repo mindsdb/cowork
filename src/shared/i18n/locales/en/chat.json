@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "Notice",
-    "question": "Question"
+    "question": "Question",
+    "answered": "Answered",
+    "declined": "Declined",
+    "noLongerActive": "No longer active",
+    "connection": "Connection"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Click to re-open the form",
-      "fillOutForm": "Fill out the form on the side panel",
+      "fillOutForm": "Fill out the form to connect",
       "cancel": "Cancel",
       "disconnect": "Disconnect"
     },
@@ -97,7 +101,8 @@
       "attachment": "Attachment",
       "conversation": "Conversation",
       "agent": "Agent",
-      "server": "Server"
+      "server": "Server",
+      "error": "Error"
     },
     "cards": {
       "taskStopped": "Task stopped",
@@ -257,7 +262,8 @@
       "stalledTitle": "The response stalled",
       "stalledBody": "{product} stopped hearing from the agent. The answer may still be running. Wait for it to finish before sending again.",
       "serverBusyTitle": "The server is busy",
-      "coworkUnavailableTitle": "The server isn't answering"
+      "coworkUnavailableTitle": "The server isn't answering",
+      "genericTitle": "Something went wrong"
     },
     "addon": {
       "sending": "Sending…",
@@ -457,9 +463,12 @@
     "timedOutTitle": "{count, plural, one {# cell timed out — the agent retried with smaller steps. Expand to see which.} other {# cells timed out — the agent retried with smaller steps. Expand to see which.}}",
     "timedOutBadge": "{count} timed out",
     "cellTimedOutTitle": "This cell was stopped — it timed out or went silent. The next cell should be smaller, or split the work across cells.",
-    "cellTimedOut": "timed out",
+    "cellTimedOut": "Timed out",
     "cellErrorTitle": "This cell ended with an error.",
-    "artifactBadge": "artifact"
+    "artifactBadge": "artifact",
+    "skillBadge": "skill",
+    "stepFailed": "Failed",
+    "stepRecovered": "Ended with an error"
   },
   "phaseProgress": {
     "thinking": {
@@ -550,11 +559,9 @@
       "askRetry": "Ask the agent to retry",
       "dismiss": "Dismiss",
       "preparing": "Preparing form…",
-      "specDidNotParse": "Form spec did not parse.",
-      "useSidePanel": "Use the side panel to ask the agent to retry.",
-      "openInSidePanel": "Open in the side panel",
-      "form": "Form",
-      "fillItOut": " — fill it out in the side panel →"
+      "askToResend": "Ask the agent to send the form again.",
+      "open": "Open form",
+      "enterDetails": "Enter the connection details in the form."
     },
     "chart": {
       "invalidSpec": "Invalid chart specification",

@@ -1156,9 +1156,6 @@
     "apply": "Aplicar a la tarea"
   },
   "workItemPicker": {
-    "justNow": "Justo ahora",
-    "hours": "{count} h",
-    "days": "{count} d",
     "ariaLabel": "Iniciar desde trabajo existente",
     "title": "Iniciar desde trabajo",
     "searchSubtitle": "Busca issues y pull requests",
@@ -1200,7 +1197,9 @@
       "tool": "usó {count, plural, one {# herramienta} other {# herramientas}}",
       "plan": "actualizó el plan",
       "compact": "compactó el contexto",
-      "retry": "{count, plural, one {reintentó una vez} other {reintentó # veces}}"
+      "retry": "{count, plural, one {reintentó una vez} other {reintentó # veces}}",
+      "error": "{count, plural, one {encontró un error} other {encontró # errores}}",
+      "web": "{count, plural, one {buscó en la web} other {buscó en la web # veces}}"
     },
     "askedForApproval": "Pidió aprobación",
     "thoughtItThrough": "Lo pensó a fondo",
@@ -1221,7 +1220,9 @@
       "listing": "Listando archivos",
       "running": "Ejecutando {command}",
       "reconnecting": "Reconectando…",
-      "thinking": "Pensando…"
+      "thinking": "Pensando…",
+      "searchingWebFor": "Buscando {query} en la web",
+      "searchingWeb": "Buscando en la web"
     },
     "step": {
       "edited": "Editó",
@@ -1245,7 +1246,14 @@
       "filesWord": "archivos",
       "ran": "Ejecutó",
       "created": "Creó",
-      "deleted": "Eliminó"
+      "deleted": "Eliminó",
+      "somethingWentWrong": "Algo salió mal",
+      "searchedWebFor": "Buscó en la web",
+      "searchedWeb": "Buscó en la web",
+      "searchedPageFor": "Buscó en {page}",
+      "searchedThePageFor": "Buscó en la página",
+      "opened": "Abrió",
+      "aPage": "una página"
     }
   },
   "presentation": {
@@ -1266,12 +1274,6 @@
       "reviewPlan": "Revisar plan",
       "planning": "Planificando"
     },
-    "relative": {
-      "now": "ahora",
-      "minutes": "{count} min",
-      "hours": "{count} h",
-      "days": "{count} d"
-    },
     "replaces": "reemplaza {skills}"
   },
   "reasoning": {
@@ -1291,7 +1293,6 @@
     "defaultEffort": "Esfuerzo predeterminado"
   },
   "timeline": {
-    "failed": "Falló",
     "exitCode": "Código de salida {code}",
     "failedCount": "{count, plural, one {# falló} other {# fallaron}}",
     "workedFor": "Trabajó durante {duration}",
@@ -1309,7 +1310,6 @@
       "preparing": "El agente está preparando un plan…"
     },
     "childWork": {
-      "ariaLabel": "Trabajo paralelo de Codex",
       "label": "Trabajo paralelo",
       "worker": "Proceso de Codex",
       "working": "Trabajando",

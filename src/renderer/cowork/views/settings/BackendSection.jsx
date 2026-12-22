@@ -7,6 +7,7 @@ import { backendFailureCopy, exitCodeLabel } from '../../../../shared/server-sta
 import { scrubLog } from '../../lib/diagnostics';
 import { SettingsSectionPanel } from './settingsLayout';
 import { sharedTranslator, useTranslation } from '../../../lib/i18n';
+import { localDate } from '../../lib/formatTime';
 
 // Port / Exit / Started chips in the status card.
 const CHIP_CLASS = 'py-1.5 px-2.5 rounded-md bg-surface-2 border border-solid border-line';
@@ -108,9 +109,7 @@ export default function BackendSection({
   const error = diag?.lastError;
   const port = diag?.port;
   const errorKind = diag?.lastErrorKind ?? null;
-  const startedAt = diag?.lastStartAt
-    ? new Date(diag.lastStartAt).toLocaleTimeString()
-    : null;
+  const startedAt = localDate(diag?.lastStartAt, { timeStyle: 'medium' });
   // "never started" is wrong for a backend that was still importing when we
   // stopped waiting for it (the most common failure on a slow machine's first
   // launch), and equally wrong for one the user deliberately stopped — a

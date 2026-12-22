@@ -59,6 +59,7 @@ import CustomMcpDetailSection from '../components/connector/CustomMcpDetailSecti
 import { disconnectCustomMcp, isCustomMcp } from '../lib/customMcp';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
 import { useTranslation } from '../../lib/i18n';
+import { localDate } from '../lib/formatTime';
 import { productName } from '../../lib/deploymentBrand';
 
 // ─── Header ──────────────────────────────────────────────────────────────
@@ -99,14 +100,7 @@ function ConnectionsCounts({ search, total, filtered }) {
    pick up, that each turn reads it live from its creator's vault
    (skillModal.ownSharedChangeNote). */
 
-function fmtDate(iso) {
-  if (!iso) return '';
-  try {
-    return new Date(iso).toLocaleDateString(undefined, {
-      year: 'numeric', month: 'short', day: 'numeric',
-    });
-  } catch { return iso; }
-}
+const fmtDate = (iso) => localDate(iso, { year: 'numeric', month: 'short', day: 'numeric' });
 
 function MetaRow({ label, value }) {
   return (

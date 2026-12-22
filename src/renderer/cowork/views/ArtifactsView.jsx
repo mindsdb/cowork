@@ -130,7 +130,7 @@ const SORT_IDS = ['published', 'recent', 'oldest', 'title', 'type'];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
 
-// projectNameOf moved to lib/artifactProject.js — in org mode the list spans every
+// projectNameOf moved to lib/artifactProject.ts — in org mode the list spans every
 // project of the organization, so the label has to come from the card's projectId /
 // projectName rather than from its filesystem path.
 

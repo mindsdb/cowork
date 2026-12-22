@@ -1156,9 +1156,6 @@
     "apply": "Auf Aufgabe anwenden"
   },
   "workItemPicker": {
-    "justNow": "Gerade eben",
-    "hours": "{count} Std.",
-    "days": "{count} T.",
     "ariaLabel": "Mit vorhandener Arbeit starten",
     "title": "Mit Arbeit starten",
     "searchSubtitle": "Issues und Pull-Requests durchsuchen",
@@ -1200,7 +1197,9 @@
       "tool": "{count, plural, one {# Tool verwendet} other {# Tools verwendet}}",
       "plan": "den Plan aktualisiert",
       "compact": "den Kontext komprimiert",
-      "retry": "{count, plural, one {einmal wiederholt} other {# Mal wiederholt}}"
+      "retry": "{count, plural, one {einmal wiederholt} other {# Mal wiederholt}}",
+      "error": "{count, plural, one {auf einen Fehler gestoßen} other {auf # Fehler gestoßen}}",
+      "web": "{count, plural, one {im Web gesucht} other {# Mal im Web gesucht}}"
     },
     "askedForApproval": "Um Genehmigung gebeten",
     "thoughtItThrough": "Nachgedacht",
@@ -1221,7 +1220,9 @@
       "listing": "Dateien werden aufgelistet",
       "running": "{command} wird ausgeführt",
       "reconnecting": "Verbindung wird wiederhergestellt…",
-      "thinking": "Denkt nach…"
+      "thinking": "Denkt nach…",
+      "searchingWebFor": "Websuche nach {query}",
+      "searchingWeb": "Websuche läuft"
     },
     "step": {
       "edited": "Bearbeitete",
@@ -1245,7 +1246,14 @@
       "filesWord": "Dateien",
       "ran": "Startete",
       "created": "Erstellte",
-      "deleted": "Löschte"
+      "deleted": "Löschte",
+      "somethingWentWrong": "Etwas ist schiefgelaufen",
+      "searchedWebFor": "Suchte im Web nach",
+      "searchedWeb": "Suchte im Web",
+      "searchedPageFor": "Durchsuchte {page} nach",
+      "searchedThePageFor": "Durchsuchte die Seite nach",
+      "opened": "Öffnete",
+      "aPage": "eine Seite"
     }
   },
   "presentation": {
@@ -1266,12 +1274,6 @@
       "reviewPlan": "Plan prüfen",
       "planning": "Plant"
     },
-    "relative": {
-      "now": "jetzt",
-      "minutes": "{count} Min.",
-      "hours": "{count} Std.",
-      "days": "{count} T."
-    },
     "replaces": "ersetzt {skills}"
   },
   "reasoning": {
@@ -1291,7 +1293,6 @@
     "defaultEffort": "Standardaufwand"
   },
   "timeline": {
-    "failed": "Fehlgeschlagen",
     "exitCode": "Exit-Code {code}",
     "failedCount": "{count, plural, one {# fehlgeschlagen} other {# fehlgeschlagen}}",
     "workedFor": "Gearbeitet: {duration}",
@@ -1309,7 +1310,6 @@
       "preparing": "Der Agent erstellt einen Plan…"
     },
     "childWork": {
-      "ariaLabel": "Parallele Codex-Arbeit",
       "label": "Parallele Arbeit",
       "worker": "Codex-Worker",
       "working": "In Arbeit",

@@ -5,7 +5,8 @@ import Ico from '../components/Icons';
 import Button from '../components/ui/Button';
 import Menu from '../components/ui/Menu';
 import type { CodingSession } from './api';
-import { codingSessionStatus, relativeTime, repositoryLabel } from './presentation';
+import { compactAge } from '../lib/formatTime';
+import { codingSessionStatus, repositoryLabel } from './presentation';
 import { useTaskSeen } from './taskSeen';
 import { useCodeTaskMenu } from './useCodeTaskMenu';
 
@@ -157,7 +158,7 @@ export function CodeSidebarSessions({
   const sessionRow = (session: CodingSession) => {
     const status = codingSessionStatus(session);
     const repository = repositoryLabel(session);
-    const updated = relativeTime(session.updated_at);
+    const updated = compactAge(session.updated_at);
     const isPinned = Boolean(session.pinned);
     const unread = isUnread(session);
     // Colour and a label are kept for work in motion and for what needs the

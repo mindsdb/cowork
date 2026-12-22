@@ -9,12 +9,15 @@
 //   <Collapsible title="Advanced">…</Collapsible>
 //   <Collapsible open={open} onOpenChange={setOpen} title="Controlled">…</Collapsible>
 //
-// Two header styles, chosen by `variant`, so call sites don't restyle the
+// Three header styles, chosen by `variant`, so call sites don't restyle the
 // trigger themselves:
 //   section (default) — a form or panel section a person opens deliberately:
 //                       12.5px ink-2 title, 36px min height.
 //   compact           — a small toggle inside a card, row or list: 11px ink-3
 //                       title, 26px min height.
+//   inline            — a line of a conversation ("Worked for 2m") that opens
+//                       onto what it stands for: message-sized, and only as
+//                       wide as its text, so empty space beside it is inert.
 // `meta` puts a count or short status beside the chevron in the variant's
 // muted style (tabular, mono in compact).
 //
@@ -43,6 +46,7 @@
 import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Icon } from './Icon';
+import { Tooltip } from './Tooltip';
 import { cva, type VariantProps } from 'class-variance-authority';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
@@ -61,6 +65,7 @@ const triggerVariants = cva(
       variant: {
         section: 'min-h-[36px] py-2 text-sm text-ink-2 hover:text-ink',
         compact: 'min-h-[26px] py-1 text-xs text-ink-3 hover:text-ink-2',
+        inline: 'w-fit max-w-full justify-start gap-1.5 text-base text-ink-3 hover:text-ink',
       },
     },
     defaultVariants: { variant: 'section' },
@@ -72,6 +77,7 @@ const metaVariants = cva('flex-none tabular-nums text-ink-4', {
     variant: {
       section: 'text-xs',
       compact: 'text-2xs',
+      inline: 'text-sm',
     },
   },
   defaultVariants: { variant: 'section' },
@@ -114,6 +120,8 @@ export interface CollapsibleProps extends VariantProps<typeof triggerVariants> {
   hideChevron?: boolean;
   // Open, fill the rest of the parent flex column (no height animation).
   fill?: boolean;
+  // Hover and focus hint for the toggle.
+  tooltip?: ReactNode;
   // Beside the title, outside the toggle (a link next to a section heading).
   aside?: ReactNode;
   // Which way the closed chevron points: down (flips up when open) or right
@@ -142,10 +150,20 @@ export function Collapsible({
   aside = null,
   chevron = 'down',
   keepMounted = false,
+  tooltip,
   className,
   triggerClassName,
   panelClassName,
 }: CollapsibleProps) {
+  const toggle = (
+    <BaseCollapsible.Trigger
+      className={cn(triggerVariants({ variant }), triggerClassName)}
+    >
+      <span className={cn('min-w-0', variant !== 'inline' && 'flex-1')}>{title}</span>
+      {meta != null && meta !== '' && <span className={metaVariants({ variant })}>{meta}</span>}
+      {!hideChevron && <Chevron direction={chevron} />}
+    </BaseCollapsible.Trigger>
+  );
   return (
     <BaseCollapsible.Root
       open={open}
@@ -166,15 +184,7 @@ export function Collapsible({
           {meta != null && meta !== '' && <span className={cn('pointer-events-none relative', metaVariants({ variant }))}>{meta}</span>}
           {!hideChevron && <span className="pointer-events-none relative inline-flex"><Chevron direction={chevron} besideAside /></span>}
         </div>
-      ) : (
-        <BaseCollapsible.Trigger
-          className={cn(triggerVariants({ variant }), triggerClassName)}
-        >
-          <span className="min-w-0 flex-1">{title}</span>
-          {meta != null && meta !== '' && <span className={metaVariants({ variant })}>{meta}</span>}
-          {!hideChevron && <Chevron direction={chevron} />}
-        </BaseCollapsible.Trigger>
-      )}
+      ) : tooltip ? <Tooltip content={tooltip}>{toggle}</Tooltip> : toggle}
       {/* Base UI publishes the measured height as `--collapsible-panel-height`
           and flags enter/exit with data-starting/ending-style, so height
           animates both ways; it also defers unmount until the animation ends.

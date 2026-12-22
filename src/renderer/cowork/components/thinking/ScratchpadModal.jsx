@@ -15,16 +15,9 @@ import { Badge } from '../ui';
 import { Modal, ModalBody, ModalHeader, ModalToolbar } from '../ui/Modal';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { CodeBlock } from './CodeBlock';
-import i18n, { useTranslation } from '../../../lib/i18n';
+import { useTranslation } from '../../../lib/i18n';
+import { formatExactDuration } from '../../lib/duration';
 
-function fmtMs(ms) {
-  if (!Number.isFinite(ms) || ms < 0) return null;
-  if (ms < 1000) return i18n.t('duration.milliseconds', { ns: 'chat', ms: Math.round(ms) });
-  if (ms < 60_000) return i18n.t('duration.seconds', { ns: 'chat', seconds: (ms / 1000).toFixed(1) });
-  const m = Math.floor(ms / 60000);
-  const s = Math.floor((ms % 60000) / 1000);
-  return i18n.t('duration.minutesSeconds', { ns: 'chat', minutes: m, seconds: s });
-}
 
 function detectLanguage(data, isToolCall) {
   if (isToolCall) return 'json';
@@ -306,13 +299,13 @@ function CellView({ cell, index, total, focused = false }) {
               the meta strip going missing entirely. */}
           {!isToolCall && (
             <div className="flex items-center gap-3 text-xs tabular-nums text-ink-4">
-              <span>{t('scratchpad.reason')} <span className="text-ink-3">{fmtMs(reasoningMs) ?? '—'}</span></span>
-              <span>{t('scratchpad.exec')} <span className="text-ink-3">{fmtMs(executionMs) ?? '—'}</span></span>
+              <span>{t('scratchpad.reason')} <span className="text-ink-3">{formatExactDuration(reasoningMs) ?? '—'}</span></span>
+              <span>{t('scratchpad.exec')} <span className="text-ink-3">{formatExactDuration(executionMs) ?? '—'}</span></span>
             </div>
           )}
           {isToolCall && executionMs != null && (
             <div className="flex items-center gap-3 text-xs tabular-nums text-ink-4">
-              <span>{t('scratchpad.duration')} <span className="text-ink-3">{fmtMs(executionMs) ?? '—'}</span></span>
+              <span>{t('scratchpad.duration')} <span className="text-ink-3">{formatExactDuration(executionMs) ?? '—'}</span></span>
             </div>
           )}
 

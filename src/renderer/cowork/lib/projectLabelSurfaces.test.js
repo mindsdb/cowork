@@ -21,7 +21,7 @@ const SURFACES = [
   ['projects list + detail', 'cowork/views/ProjectsView.jsx'],
   ['project card', 'cowork/components/project/ProjectCard.jsx'],
   ['chat breadcrumb', 'cowork/views/ChatView.jsx'],
-  ['artifact card label', 'cowork/lib/artifactProject.js'],
+  ['artifact card label', 'cowork/lib/artifactProject.ts'],
   // The next three were each found by sweeping rather than by a report, and
   // the first two were already fixed in this PR while this list still omitted
   // them -- so reverting the Composer picker to `{p.name}` passed the whole

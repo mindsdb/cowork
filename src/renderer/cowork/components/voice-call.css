@@ -188,7 +188,7 @@ body[data-skin="8bit"] .voice-orb { border: 2px solid var(--ink); box-shadow: no
 @keyframes fade-out-message { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .fades-out { animation: none; } }
 
-/* The voice feed (VoiceFeed.jsx): the call's goals and how each went, under the card's status. */
+/* The voice feed (VoiceFeed.tsx): the call's goals and how each went, under the card's status. */
 .voice-feed { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
 .voice-feed--standalone {
   margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;

@@ -261,7 +261,17 @@
         "19": "Lo primero es lo primero…"
       },
       "artifact": "Artefacto",
-      "skill": "Habilidad"
+      "skill": "Habilidad",
+      "memory": {
+        "loadingSkill": "Cargando la habilidad {label}",
+        "loadingASkill": "Cargando una habilidad",
+        "searchingFor": "Buscando «{query}» en conversaciones anteriores",
+        "searching": "Buscando en conversaciones anteriores",
+        "savingNotes": "Guardando {count, plural, one {# nota} other {# notas}} en la memoria",
+        "savingText": "Guardando en la memoria: {text}",
+        "saving": "Guardando en la memoria"
+      },
+      "contextCompacted": "Se resumieron los mensajes anteriores para liberar contexto"
     },
     "compare": {
       "unjudgeable": {

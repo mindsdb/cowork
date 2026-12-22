@@ -1156,9 +1156,6 @@
     "apply": "Apply to task"
   },
   "workItemPicker": {
-    "justNow": "Just now",
-    "hours": "{count}h",
-    "days": "{count}d",
     "ariaLabel": "Start from existing work",
     "title": "Start from work",
     "searchSubtitle": "Search issues and pull requests",
@@ -1200,7 +1197,9 @@
       "tool": "used {count, plural, one {# tool} other {# tools}}",
       "plan": "updated the plan",
       "compact": "compacted context",
-      "retry": "{count, plural, one {retried once} other {retried # times}}"
+      "retry": "{count, plural, one {retried once} other {retried # times}}",
+      "error": "{count, plural, one {hit an error} other {hit # errors}}",
+      "web": "{count, plural, one {searched the web} other {searched the web # times}}"
     },
     "askedForApproval": "Asked for approval",
     "thoughtItThrough": "Thought it through",
@@ -1221,7 +1220,9 @@
       "listing": "Listing files",
       "running": "Running {command}",
       "reconnecting": "Reconnecting…",
-      "thinking": "Thinking…"
+      "thinking": "Thinking…",
+      "searchingWebFor": "Searching the web for {query}",
+      "searchingWeb": "Searching the web"
     },
     "step": {
       "edited": "Edited",
@@ -1245,7 +1246,14 @@
       "filesWord": "files",
       "ran": "Ran",
       "created": "Created",
-      "deleted": "Deleted"
+      "deleted": "Deleted",
+      "somethingWentWrong": "Something went wrong",
+      "searchedWebFor": "Searched the web for",
+      "searchedWeb": "Searched the web",
+      "searchedPageFor": "Searched {page} for",
+      "searchedThePageFor": "Searched the page for",
+      "opened": "Opened",
+      "aPage": "a page"
     }
   },
   "presentation": {
@@ -1266,12 +1274,6 @@
       "reviewPlan": "Review plan",
       "planning": "Planning"
     },
-    "relative": {
-      "now": "now",
-      "minutes": "{count}m",
-      "hours": "{count}h",
-      "days": "{count}d"
-    },
     "replaces": "replaces {skills}"
   },
   "reasoning": {
@@ -1291,7 +1293,6 @@
     "defaultEffort": "Default effort"
   },
   "timeline": {
-    "failed": "Failed",
     "exitCode": "Exit code {code}",
     "failedCount": "{count, plural, one {# failed} other {# failed}}",
     "workedFor": "Worked for {duration}",
@@ -1309,7 +1310,6 @@
       "preparing": "The agent is preparing a plan…"
     },
     "childWork": {
-      "ariaLabel": "Parallel Codex work",
       "label": "Parallel work",
       "worker": "Codex worker",
       "working": "Working",
