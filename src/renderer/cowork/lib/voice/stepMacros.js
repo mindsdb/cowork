@@ -218,7 +218,7 @@ export const STEP_MACROS = {
     cat: 'E8', place: true,
     confirm: (p, c) => ((c.screen?.windows || []).some((w) => w.edited && same(w.app, p.app || c.app) && (p.what === 'app' || same(w.title, c.screen.window))) ? 'unsaved' : null),
     // A named tab or window first comes to the front, so the one closed is the one said.
-    steps: (p, c) => (p.what === 'tab' ? [...(p.title ? [{ kind: 'tab.switch', args: { title: p.title } }] : []), ...key(`${M(c.os)}+w`)]
+    steps: (p, c) => (p.what === 'tab' ? [...(p.title ? [{ kind: 'tab.switch', ...(c.app ? { target: { app: c.app } } : {}), args: { title: p.title } }] : []), ...key(`${M(c.os)}+w`)]
       : p.what === 'app' ? (c.os === 'win' ? key('alt+f4') : [{ kind: 'app.quit', args: { name: p.app || c.app } }])
       : [...(p.title ? [{ kind: 'window.focus', target: { app: p.app || c.app, window_title: p.title } }] : []), { kind: 'window.close', args: {} }]),
     check: (p, c) => ({ gone: p.what, app: p.app || c.app }),
@@ -340,7 +340,9 @@ export const STEP_MACROS = {
       if (typeof p.value === 'number' && (c.screen?.elements || []).some((e) => same(e.name, p.label) && /slider/i.test(e.role || ''))) {
         return [{ kind: 'element.set', target: { label: p.label }, args: { text: String(p.value), background: true } }];
       }
-      return [{ kind: 'element.set', target: { label: p.label || '' }, args: { text: String(p.value ?? '') } }];
+      // A number field (a stepper) is emptied first: typing into one adds to what it holds.
+      const stepper = (c.screen?.elements || []).some((e) => same(e.name, p.label) && /incrementor|stepper|spin/i.test(e.role || ''));
+      return [...(stepper ? [{ kind: 'element.clear', target: { label: p.label || '' } }] : []), { kind: 'element.set', target: { label: p.label || '' }, args: { text: String(p.value ?? '') } }];
     },
     check: (p) => ({ value: p.value ?? p.step, label: p.label }),
   },

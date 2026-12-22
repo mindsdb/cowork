@@ -446,6 +446,25 @@ export function ownWindowMayShowSecret(said: unknown): boolean {
 }
 
 /** One navigation session: the table last read, so an /act body runs on what /decide saw. */
+/**
+ * A pointer step with no point of its own: the element it names (the read's items are at their centers), and a
+ * scroll that names none goes in the middle of the window read, never wherever the pointer happens to rest
+ * (live eval: a scroll at the screen's corner moved nothing). A plain left click stays a press of the element.
+ */
+export function pointedAt(action: RuntimeAction, table: { items: Map<number, HelperItem> } | null, n: number | null): RuntimeAction {
+  const t = action.target ?? {};
+  if (!/^pointer\.(?:click|hover|move|scroll)$/.test(action.kind) || (t.point && typeof t.point === 'object')) return action;
+  const a = action.args ?? {};
+  if (action.kind === 'pointer.click' && (a.button ?? 'left') === 'left' && (a.count ?? 1) === 1) return action;
+  const item = table && n !== null ? table.items.get(n) : undefined;
+  if (item && Number.isFinite(item.x) && Number.isFinite(item.y)) return { ...action, target: { ...t, point: { x: Math.round(item.x), y: Math.round(item.y) } } };
+  if (action.kind !== 'pointer.scroll' || !table?.items.size) return action;
+  const all = [...table.items.values()].filter((i) => Number.isFinite(i.x) && Number.isFinite(i.y));
+  if (!all.length) return action;
+  const xs = all.map((i) => i.x); const ys = all.map((i) => i.y);
+  return { ...action, target: { ...t, point: { x: Math.round((Math.min(...xs) + Math.max(...xs)) / 2), y: Math.round((Math.min(...ys) + Math.max(...ys)) / 2) } } };
+}
+
 export function createComputerNav(deps: NavDeps) {
   type AppTable = { source: 'app'; app: string; frame_seq: number; table_id: string; items: Map<number, HelperItem> };
   type PaneTable = { source: 'pane'; table_id: string; items: Map<number, HelperItem>; ids: Map<number, PageElement> };
@@ -1563,7 +1582,7 @@ export function createComputerNav(deps: NavDeps) {
         deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status: 'skipped' } });
         continue;
       }
-      const commands = helperCommands(action, { n, win: onPc() });
+      const commands = helperCommands(pointedAt(action, table, n), { n, win: onPc() });
       let answer: Record<string, unknown>;
       // A window action on one of Cowork's widgets: main moves its own windows, no helper.
       const widgetId = typeof action.target?.window_id === 'number' && deps.canvas?.ids().has(action.target.window_id) ? action.target.window_id : null;

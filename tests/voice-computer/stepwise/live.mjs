@@ -216,7 +216,9 @@ async function arrangeWindows(c) {
   }
   // The case's front window raised by main's own window focus (CDP's activation doesn't always order windows).
   const title = front.tabs ? pageTitle(front.tabs[c.start.front_app === 'Chrome' && front.tabs.map(pageTitle).includes(c.start.front_window) ? front.tabs.map(pageTitle).indexOf(c.start.front_window) : front.sel]) : front.title;
-  await nav.runActions([{ id: 'arrange', lane: 'fg', kind: 'window.focus', target: { app: TEST_APP, window_title: title } }], 'live-arrange').catch(() => null);
+  const raised = await nav.runActions([{ id: 'arrange', lane: 'fg', kind: 'window.focus', target: { app: TEST_APP, window_title: title } }], 'live-arrange').catch((e) => ({ error: e.message }));
+  const r0 = raised?.results?.[0];
+  if (!r0 || r0.status !== 'done') log(`  arrange: raising ${title}: ${r0?.status || ''} ${r0?.error || raised?.error || ''}`);
   await sleep(300);
   return opened;
 }

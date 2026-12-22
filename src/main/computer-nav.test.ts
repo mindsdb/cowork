@@ -10,6 +10,7 @@ import {
   needsAccessibility,
   needsScreen,
   ownWindowMayShowSecret,
+  pointedAt,
   paneTable,
   registerComputerNav,
   screenContext,
@@ -1629,5 +1630,21 @@ describe('attention while the person speaks (contract v1.9)', () => {
     const nav = createComputerNav(deps);
     await nav.attention({ op: 'start' });
     expect(await nav.attention({ op: 'take', words: 'what is this' })).toMatchObject({ app: 'Notepad', deictic: true, restored: false });
+  });
+});
+
+describe('pointedAt', () => {
+  const items = new Map([[1, { n: 1, role: 'link', name: 'Blog', x: 300, y: 200 }], [2, { n: 2, role: 'statictext', name: 'Intro', x: 700, y: 900 }]]);
+  it('aims a pointer step at the element it names, and an unaimed scroll at the middle of the window read', () => {
+    expect(pointedAt({ id: 'a', lane: 'fg' as const, kind: 'pointer.click', target: { label: 'Blog' }, args: { button: 'middle' } }, { items }, 1).target).toMatchObject({ point: { x: 300, y: 200 } });
+    expect(pointedAt({ id: 'a', lane: 'fg' as const, kind: 'pointer.scroll', args: { direction: 'down' } }, { items }, null).target).toEqual({ point: { x: 500, y: 550 } });
+  });
+  it('leaves a plain click a press, a step with its own point as it is, and a scroll with nothing read unaimed', () => {
+    const click = { id: 'a', lane: 'fg' as const, kind: 'pointer.click', target: { element_id: 1 } };
+    expect(pointedAt(click, { items }, 1)).toBe(click);
+    const own = { id: 'a', lane: 'fg' as const, kind: 'pointer.scroll', target: { point: { x: 1, y: 2 } } };
+    expect(pointedAt(own, { items }, 1)).toBe(own);
+    const bare = { id: 'a', lane: 'fg' as const, kind: 'pointer.scroll', args: {} };
+    expect(pointedAt(bare, null, null)).toBe(bare);
   });
 });
