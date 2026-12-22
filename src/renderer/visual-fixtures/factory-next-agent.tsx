@@ -64,7 +64,10 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    ?case=sent-back draws Plan's new attempt after a Send back whose start a
    launch check held, as the work item page's row: "Plan's draft is sent
    back", with Start Plan again, and under it the note card and the red card
-   of an extra folder that stopped the redo (D-NextMore-SentBack-eng5651). */
+   of an extra folder that stopped the redo (D-NextMore-SentBack-eng5651).
+   ?case=auto-held draws the hand-off on an Auto work item, a small fix whose
+   harness used the user's own sign-in when it opened, so Auto waits to start
+   Build and the row says why, with Harness settings (D-NextMore-HandOff-owed). */
 
 const params = new URLSearchParams(window.location.search);
 const layers = params.has('layers');
@@ -191,6 +194,9 @@ const sentBackAsk: FactoryAsk = {
   proposal: { ...ask.proposal!, flow_agent: 'start_work', effort: 'high', suggestion: undefined,
     start_line: `Start work on work item ${shortWorkItemId(LOGIN_TEST_ID)}.\n${SENT_BACK_NOTE}` },
 };
+
+/* Build's hand-off on the Auto small fix, held for its own sign-in. */
+const heldAsk: FactoryAsk = { ...ask, auto_start_hold: 'kind_own_login', proposal: { ...ask.proposal!, work_kind: 'small_fix' } };
 
 const rowsCase = params.get('case');
 /* Start work's first start, open with no go, as the Start box leaves it
@@ -329,14 +335,15 @@ function Fixture() {
     rowsCase === 'card' ? <FactoryAskCards asks={[ask]} onAnswer={async () => {}} onOpenTerminal={() => {}} models={MODELS} modelMeta={MODEL_META} /> :
     rowsCase === 'draft-pr' || draftReview ? <WorkItemStartAsks asks={[draftPr]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1"
       answer={async () => {}} models={MODELS} modelMeta={MODEL_META} /> :
-    <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : rowsCase === 'sent-back' ? sentBackAsk : ask]} workItemId={workItemId} storeKey="fixture" projectId={projectId}
-      answer={async () => {}} models={MODELS} modelMeta={MODEL_META} workItemMode={handoffMode} />}
+    <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : rowsCase === 'sent-back' ? sentBackAsk : rowsCase === 'auto-held' ? heldAsk : ask]}
+      workItemId={workItemId} storeKey="fixture" projectId={projectId}
+      answer={async () => {}} models={MODELS} modelMeta={MODEL_META} workItemMode={rowsCase === 'auto-held' ? 'auto' : handoffMode} />}
   </main>;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode>
   <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={MODELS} modelMeta={MODEL_META}
-    skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
+    skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}} onOpenProjectKinds={() => {}}>
     <Fixture />
   </FactoryProjectSettingsProvider>
 </StrictMode>);

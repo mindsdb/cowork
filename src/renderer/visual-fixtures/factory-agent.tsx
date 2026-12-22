@@ -1,4 +1,5 @@
-import { fixtureAgent, handoffPicks, planAgent, signOffCase } from './factory-agent-bridge';
+import { fixtureAgent, handoffBefore, handoffPicks, planAgent, signOffCase } from './factory-agent-bridge';
+import { AUTH, skillLayerRoute } from './skill-layers-scenario';
 import { StrictMode, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -439,6 +440,13 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     return init?.method === 'POST' ? Response.json({ delivery: 'window', ask_id: SIGN_OFF_ASK.ask_id, line: 'sign_off' })
       : Response.json(signOffCase === 'signed' ? { due: true, ask_id: SIGN_OFF_ASK.ask_id, line: 'sign_off' } : { due: false, ask_id: null, line: null });
   }
+  /* &before: a sidecar that serves the sign-off's Before Build starts. */
+  if (handoffBefore && url.pathname.endsWith('/factory/version')) {
+    return Response.json({ factory_api_version: '0123456789ab',
+      factory_api_markers: ['sign-off-next-start', ...(handoffBefore === 'layers' ? ['skill-layers'] : [])] });
+  }
+  const scenario = handoffBefore === 'layers' ? skillLayerRoute(url) : undefined;
+  if (scenario !== undefined) return Response.json(scenario);
   const shared = sharedContextRoute.exec(url.pathname);
   if (shared) return Response.json({ project_id: shared[1], enabled: false });
   const plan = libraryFolderPlanRoute.exec(url.pathname);
@@ -537,18 +545,26 @@ const answerNothing = async () => {};
    board's order (3c): Revise plan · Stop here, a rule, then Build's picks
    joined to Start build ⌘↵. Build's sign-off before its draft PR opens no
    next agent, so Open draft PR stands alone after the rule. */
+/* Build's effort: Xhigh in D-NextMore-Line-eng5314-r2's state (&before=layers), else High. */
+const buildEffort = handoffBefore === 'layers' ? 'xhigh' : 'high';
 const handoffAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('handoff-12', {
   kind: 'sign_off', source: 'sidecar', session_id: fixtureAgent.sessionId, agent_name: 'Plan', work_item_id: ITEM.id,
   summary: '# Add retry to the sync job\n\nRetry the fetch, and make the write safe to repeat.', opened_at: opened(4), opened_seq: 10, storeEpoch: 1,
+  /* The folder Build starts in, whose settings &before reads. */
+  ...(handoffBefore && { agent_folder: { path: '/Users/alex/.cowork-factory/worktrees/fix-flaky-login-test', base_ref: 'main' } }),
+  ...(handoffBefore === 'layers' && { project_id: AUTH.id }),
   handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false, then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work',
-    next_pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false } },
+    next_pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: buildEffort, ultracode: false },
+    /* &before: the line Build starts with, the boards' words. */
+    ...(handoffBefore && { next_start_line_heads: {
+      claude_code: 'Build on work item 3f9a1c2e (small fix). Read it with work_item_get for 3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f.' } }) },
     /* Plan suggested Build's effort, which the picks panel tags (WI-A5-HandOff). */
-    suggested: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false } },
+    suggested: { harness: 'claude_code', model: 'claude-opus-5-5', effort: buildEffort, ultracode: false } },
   ...fields,
 });
 const draftPrHandoffAsk = (): FactoryAsk => handoffAsk({ agent_name: 'Build', summary: 'Retry the fetch, with the write made safe to repeat.',
   handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true, then: { next_agent: null, goes_on: 'draft_pr', send_back_to: 'build', next_pick: null } } });
-const handoffSnapshot = snapshot({ work_items: [ITEM] });
+const handoffSnapshot = snapshot({ work_items: [handoffBefore === 'layers' ? { ...ITEM, project_id: AUTH.id, work_kind: 'feature' as const } : ITEM] });
 
 /* How a frame shows its asks: as the agent page's rows, the work item
    page's rows, or the coordinator panel's cards. */
@@ -610,7 +626,7 @@ function HandOffPicksOpen() {
         <section data-state={HANDOFF_PICKS_FRAME} style={{ display: 'grid', gap: 6, width: 1120, alignContent: 'start' }}>
           <p className="font-body text-xs text-ink-3 m-0">{HANDOFF_PICKS_FRAME} · 1120px</p>
           <FactoryAskCards layout="rows" asks={[handoffAsk()]} inAgentView={false} agentRow={() => buildRow} workItemTitle={() => ITEM.title}
-            onAnswer={answerNothing} onOpenTerminal={noop} onOpenAgent={noop} />
+            workItemMode={handoffBefore ? () => 'manual' : undefined} onAnswer={answerNothing} onOpenTerminal={noop} onOpenAgent={noop} />
         </section>
       </WorkItemActionsProvider>
     </InboxSnapshotProvider>

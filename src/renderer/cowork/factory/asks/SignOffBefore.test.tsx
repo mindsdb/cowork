@@ -181,6 +181,9 @@ describe('Start build, by the next agent\'s settings', () => {
       const menu = await openMenu();
       const line = menu.getByText(/^Permissions: unknown, since/).closest('li');
       expect(line).toHaveAttribute('data-level', 'warning');
+      /* It leads, above the mode line it makes unsure (D-NextMore-SettingsUnknown-eng5324). */
+      const mode = menu.getByText('Build starts in Claude Code’s default mode, so its permission asks come to the Inbox.').closest('li')!;
+      expect(line!.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
   });
 });

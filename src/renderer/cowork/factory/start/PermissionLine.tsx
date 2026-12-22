@@ -420,14 +420,18 @@ export function PermissionLine({ view, flowAgent, agent, workItemMode, model, as
     disabled={disabled} onClick={() => onAskFirst(!askFirst)}>{t('permission.askInInbox')}</button>;
   /* What the pick does shows under a Codex tab's or the engine's warning. */
   const detailShown = Boolean(lines.warning) && warns;
+  /* A row that keeps Start off leads, above the line it makes unsure
+     (D-NextMore-SettingsUnknown-eng5324); the other rows explain the line, under it. */
+  const sourceRow = (row: LineRow) => <CheckRow key={row.key} {...stopRow(row.stopsStart === true)}>{row.text}</CheckRow>;
   return <>
     <ul className="factory-launch-checks" data-factory-permission="">
+      {lines.sources.filter(row => row.stopsStart === true).map(sourceRow)}
       {lines.line && <CheckRow {...stopRow(lines.lineStopsStart)} action={copies.length > 0 && <button type="button" className="factory-launch-checks__action factory-permission__action"
         aria-describedby={open ? pasteId(0) : undefined} onClick={async () => { setOpen(true); await copy(copies[0].text); }}>
         {t('permission.copySetting')}</button>}>
         {lines.line}
       </CheckRow>}
-      {lines.sources.map(row => <CheckRow key={row.key} {...stopRow(row.stopsStart === true)}>{row.text}</CheckRow>)}
+      {lines.sources.filter(row => row.stopsStart !== true).map(sourceRow)}
       {recommended && <CheckRow icon="info">{withCode(t, recommended.after ? 'permission.recommendedUntilGo' : 'permission.recommended', { agent },
         recommended.after ? { setting: recommended.start, after: recommended.after } : { setting: recommended.start })}</CheckRow>}
       {codexReading && open && copies.map((entry, index) => <li key={`${entry.kind}:${entry.file}`} className="factory-permission__copy">
