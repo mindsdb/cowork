@@ -83,6 +83,8 @@ export interface HtmlLintOptions {
   scope?: string;
   /** ANTON_HTML_LINT_STATIC: a URL target is a static page served over HTTP, not a running app. */
   staticPage?: boolean;
+  /** ANTON_HTML_LINT_HOSTS: the only hosts a static page may reach, from the preview policy. */
+  allowedHosts?: readonly string[];
 }
 
 /** The JSON blob between the markers, as html_lint.py parses it. */
@@ -173,6 +175,8 @@ export async function serveLintFile(root: string, request: Request): Promise<Res
 const WEB_PROTOCOLS = ['http:', 'https:', 'ws:', 'wss:'];
 /* Not the web, but in-page data a page served over HTTP only may still use. */
 const IN_PAGE_PROTOCOLS = ['data:', 'blob:', 'about:'];
+/* What a static page reaches when html_lint.py names no hosts: an older anton's rule. */
+export const DEFAULT_ALLOWED_HOSTS: readonly string[] = ['cdn.jsdelivr.net'];
 
 export function isHttpUrl(value: string): boolean {
   return /^https?:\/\//i.test(value);
@@ -195,7 +199,11 @@ const REQUEST_RESPONSES: Record<RequestDecision, { cancel?: boolean; redirectURL
  * unlike a human opening the artifact, so it's tighter than normal runtime.
  * Not fully closed: an external GET can still leak a little via query params;
  * same order of risk the product already accepts on preview. */
-export function decideRequest(rawUrl: string, method: string, { staticPage, httpOnly }: { staticPage: boolean; httpOnly: boolean }): RequestDecision {
+export function decideRequest(
+  rawUrl: string,
+  method: string,
+  { staticPage, httpOnly, allowedHosts = DEFAULT_ALLOWED_HOSTS }: { staticPage: boolean; httpOnly: boolean; allowedHosts?: readonly string[] },
+): RequestDecision {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -206,9 +214,9 @@ export function decideRequest(rawUrl: string, method: string, { staticPage, http
   const isLocal = url.protocol === 'file:' || url.protocol === `${LINT_SCHEME}:`;
   /* A WHATWG URL keeps the brackets on an IPv6 host. */
   const isLoopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
-  /* A static page reaches only what the app preview and a published
-   * page reach: no host but jsDelivr. Else a page that fetched a market API passed here and showed nothing there. */
-  if (staticPage && WEB_PROTOCOLS.includes(url.protocol) && !isLoopback && url.hostname !== 'cdn.jsdelivr.net') return 'block';
+  /* A static page reaches only what the app preview and a published page
+   * reach: the preview policy's hosts. Else a page that fetched a market API passed here and showed nothing there. */
+  if (staticPage && WEB_PROTOCOLS.includes(url.protocol) && !isLoopback && !allowedHosts.includes(url.hostname)) return 'block';
   if (isLocal || isLoopback || method === 'GET') return 'allow';
   /* An external, state-changing request from a page its backend serves. */
   return 'answer-empty';
@@ -322,7 +330,10 @@ const OVERLAP_CHECK = `(() => {
  * process registers; the app itself (app.ts) registers none. The promise
  * settles once the window and its listeners are in place; the run ends with
  * `app.exit`. */
-export function startHtmlLintRunner(targetPath: string, { httpOnly = false, scope, staticPage = false }: HtmlLintOptions = {}): Promise<void> {
+export function startHtmlLintRunner(
+  targetPath: string,
+  { httpOnly = false, scope, staticPage = false, allowedHosts = DEFAULT_ALLOWED_HOSTS }: HtmlLintOptions = {},
+): Promise<void> {
   app.disableHardwareAcceleration();
   protocol.registerSchemesAsPrivileged([
     { scheme: LINT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
@@ -413,7 +424,7 @@ export function startHtmlLintRunner(targetPath: string, { httpOnly = false, scop
     });
 
     win.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-      const decision = decideRequest(details.url, details.method, { staticPage: isStaticPage, httpOnly });
+      const decision = decideRequest(details.url, details.method, { staticPage: isStaticPage, httpOnly, allowedHosts });
       if (decision === 'block') result.blockedRequests.push({ url: details.url });
       callback(REQUEST_RESPONSES[decision]);
     });
