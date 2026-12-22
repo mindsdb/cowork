@@ -32,6 +32,7 @@ export function withControlTimeout<Result>(request: Promise<Result>, message: st
 
 export function useCodeTaskActions({
   selectedId,
+  newTask = false,
   session,
   sessions,
   refresh,
@@ -40,6 +41,8 @@ export function useCodeTaskActions({
   onSelectionChange,
 }: {
   selectedId: string | null;
+  /** The new-task panel is showing. The last task stays selected behind it. */
+  newTask?: boolean;
   session: CodingSession | null;
   sessions: CodingSession[];
   refresh: () => Promise<void>;
@@ -48,12 +51,12 @@ export function useCodeTaskActions({
   onSelectionChange: (sessionId: string | null, newTask?: boolean) => void;
 }) {
   const [error, setError] = useState('');
-  // Count pending actions per task, keyed by the task selected when each
-  // began ('' is the new-task panel), so a slow action on one task leaves
-  // another task's controls usable. Counting also lets actions overlap: an
-  // approval is allowed while a steer is still in flight.
+  // Count pending actions per task ('' is the new-task panel), so a slow
+  // action on one task leaves the other tasks and the panel usable. Counting
+  // also lets actions overlap: an approval is allowed while a steer is still
+  // in flight.
   const [pendingByTask, setPendingByTask] = useState<Record<string, number>>({});
-  const busy = (pendingByTask[selectedId ?? ''] ?? 0) > 0;
+  const busy = (pendingByTask[(newTask ? null : selectedId) ?? ''] ?? 0) > 0;
   const beginAction = (taskId: string | null) => {
     const key = taskId ?? '';
     setPendingByTask(current => ({ ...current, [key]: (current[key] ?? 0) + 1 }));
@@ -136,7 +139,7 @@ export function useCodeTaskActions({
   };
 
   const create = async (input: CreateCodeTaskInput) => {
-    const endAction = beginAction(selectedId);
+    const endAction = beginAction(null);
     setError('');
     try {
       const workspace = input.projectId
