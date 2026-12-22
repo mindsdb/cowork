@@ -69,7 +69,6 @@
     "list": "In einer Liste",
     "item": "In einem Arbeitselement",
     "ask": "Bei einer Anfrage",
-    "panes": "Verlauf, Bereiche und Terminal",
     "destinations": "Posteingang, Agenten, Bibliothek",
     "searchAll": "Alles durchsuchen",
     "startWork": "Arbeit starten",
@@ -97,12 +96,16 @@
     "dismissAsk": "Ohne Antwort schließen",
     "back": "Zurück",
     "forward": "Vorwärts",
-    "closePane": "Geteilte Ansicht schließen",
-    "otherPane": "Link im anderen Bereich öffnen",
     "toggleTerminal": "Terminal ein- oder ausblenden",
     "newTerminal": "Neuer Terminal-Tab",
     "leaveTerminal": "Terminal verlassen",
-    "click": "Klick"
+    "click": "Klick",
+    "tabs": "Tabs",
+    "closeTab": "Tab schließen",
+    "reopenTab": "Zuletzt geschlossenen Tab wieder öffnen",
+    "nextTab": "Nächster Tab",
+    "previousTab": "Vorheriger Tab",
+    "historyTerminal": "Verlauf und Terminal"
   },
   "selection": {
     "cannotClose": "„Schließen“ ist für {titles} nicht verfügbar.",
@@ -133,7 +136,7 @@
   },
   "inbox": "Posteingang",
   "sidebar": {
-    "openInSplit": "In geteilter Ansicht öffnen"
+    "openTab": "In einem Tab geöffnet"
   },
   "workItems": "Arbeitselemente",
   "groups": {

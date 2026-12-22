@@ -2805,8 +2805,8 @@ let quitReady = false;
 function requestQuitDrain(): Promise<void> {
   appQuitting = true;
   endServerSupervision();
-  // A failed cleanup is reported, and the quit still goes ahead.
   quitDrain ??= drainServerForQuit()
+    // A failed cleanup is reported, and the quit still goes ahead.
     .catch((err) => diagnostic('main.app', 'ERROR', 'quit_drain_failed', 'Cleanup failed during quit', err))
     .finally(() => { quitReady = true; });
   return quitDrain;

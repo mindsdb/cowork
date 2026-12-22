@@ -49,6 +49,14 @@ const columns: readonly (readonly KeyGroup[])[] = [
       ['keys.remind', 'Z'],
       ['selection.clear', 'esc'],
     ],
+  }, {
+    title: 'keys.tabs',
+    rows: [
+      ['keys.closeTab', '⌘', 'W'],
+      ['keys.reopenTab', '⌘', '⇧', 'T'],
+      ['keys.nextTab', '⌃', 'Tab'],
+      ['keys.previousTab', '⌃', '⇧', 'Tab'],
+    ],
   }],
   [
     {
@@ -72,12 +80,10 @@ const columns: readonly (readonly KeyGroup[])[] = [
       ],
     },
     {
-      title: 'keys.panes',
+      title: 'keys.historyTerminal',
       rows: [
         ['keys.back', '⌘', '['],
         ['keys.forward', '⌘', ']'],
-        ['keys.closePane', '⌘', 'W'],
-        ['keys.otherPane', '⌘', 'click'],
         ['keys.toggleTerminal', '⌘', 'J'],
         ['keys.newTerminal', '⌘', 'T'],
         ['keys.leaveTerminal', '⌘', 'esc'],

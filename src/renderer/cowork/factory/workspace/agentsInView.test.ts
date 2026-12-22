@@ -17,10 +17,10 @@ const sessions = [
 ];
 
 function single(...history: WorkspaceRoute[]) {
-  return restoredLayout({ panes: [{ history, index: history.length - 1 }], activePane: 0, splitFraction: .5 });
+  return restoredLayout({ tabs: [{ key: 'home', history, index: history.length - 1 }], activeTab: 'home' });
 }
-function split(first: WorkspaceRoute, second: WorkspaceRoute) {
-  return restoredLayout({ panes: [{ history: [first], index: 0 }, { history: [second], index: 0 }], activePane: 0, splitFraction: .5 });
+function withBackgroundTab(first: WorkspaceRoute, second: WorkspaceRoute) {
+  return restoredLayout({ tabs: [{ key: 'home', history: [second], index: 0 }, { key: 'workItem:1', history: [first], index: 0 }], activeTab: 'home' });
 }
 
 describe('agentsInView', () => {
@@ -29,13 +29,20 @@ describe('agentsInView', () => {
     expect(agentsInView(single(build, item), true, sessions)).toEqual([]);
   });
 
-  it("names an agent shown in the second pane of a split, and the project's coordinator for its page", () => {
-    expect(agentsInView(split(item, build), true, sessions)).toEqual(['build-1']);
-    expect(agentsInView(split(review, coordinator), true, sessions)).toEqual(['coord-1', 'review-1']);
+  it("reports only the active agent or coordinator while another tab has an agent open", () => {
+    expect(agentsInView(withBackgroundTab(item, build), true, sessions)).toEqual(['build-1']);
+    expect(agentsInView(withBackgroundTab(review, coordinator), true, sessions)).toEqual(['coord-1']);
+    const tabs = [
+      { key: 'home', history: [{ kind: 'inbox' as const }], index: 0 },
+      { key: 'workItem:1', history: [{ ...build, workItemId: '1' }], index: 0 },
+      { key: 'workItem:2', history: [{ ...review, workItemId: '2' }], index: 0 },
+    ];
+    expect(agentsInView(restoredLayout({ tabs, activeTab: 'workItem:1' }), true, sessions)).toEqual(['build-1']);
+    expect(agentsInView(restoredLayout({ tabs, activeTab: 'workItem:2' }), true, sessions)).toEqual(['review-1']);
   });
 
   it('names nothing while Factory is off screen', () => {
-    expect(agentsInView(split(build, review), false, sessions)).toEqual([]);
+    expect(agentsInView(withBackgroundTab(build, review), false, sessions)).toEqual([]);
   });
 });
 

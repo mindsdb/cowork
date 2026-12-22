@@ -412,7 +412,7 @@ function InPlaceFrame({ children }: { children: ReactNode }) {
   const height = useTerminalHeight();
   return (
     <div className="user-terminal-dock" style={{ '--user-terminal-height': `${height}px` } as CSSProperties}>
-      <ResizeHandle label={t('workspace.resizeTerminal')} vertical={false} min={TERMINAL_HEIGHT.min} max={TERMINAL_HEIGHT.max}
+      <ResizeHandle label={t('workspace.resizeTerminal')} min={TERMINAL_HEIGHT.min} max={TERMINAL_HEIGHT.max}
         value={height} step={TERMINAL_HEIGHT.step} onChange={terminalHeight.set} />
       {children}
     </div>

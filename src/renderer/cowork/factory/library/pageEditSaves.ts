@@ -2,7 +2,7 @@
  * The save of each workspace view's page edit. The workspace runs the active
  * view's save on Cmd-S, or Ctrl-S off macOS, while focus sits outside every
  * view: on the document's body, where the shell's blur after a mouse click
- * leaves it, or on the pane's bar. Inside the page, the editor and the page's
+ * leaves it, or on the active tab's bar. Inside the page, the editor and the page's
  * own handler take the key. The save belongs to the view that holds the
  * edit, as its mark in pageEditMarks does.
  */

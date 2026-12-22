@@ -12,7 +12,7 @@ import { fakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount'
 import { FactorySignInProvider } from '../account/FactorySignIn';
 import { setFactoryServiceAnswering } from '../account/useFactoryAccount';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
-import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
+import { useWorkspaceTabs } from '../workspace/useWorkspaceTabs';
 import { useWorkspaceItems } from '../workspace/useWorkspaceItems';
 import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
 import { LibraryPage, type OpenLibraryTab } from '../library/LibraryPage';
@@ -111,12 +111,12 @@ function Window({ onOpen = () => {}, storeKey = 'account-1', projectName = id =>
 /* This window runs the same pane controller and agent routing as the app while
    keeping the Inbox stream alive as the selected work item changes. */
 function InboxWithAgentTabs() {
-  const panes = useWorkspacePanes('account-1');
+  const panes = useWorkspaceTabs('account-1');
   const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: next => {
     if (next.kind === 'item') panes.open({ kind: 'workItem', id: next.id });
   } });
   const lines = useIgnoredEnvLines(true, true);
-  const items = useWorkspaceItems('account-1', panes, inbox, 0, true, true, () => {});
+  const items = useWorkspaceItems('account-1', panes, inbox, null, true, true, () => {});
   const route = panes.route;
   return <>
     <nav aria-label="Test sidebar"><InboxSidebarSection inbox={inbox} active visible envLines={lines} /></nav>
@@ -2666,14 +2666,14 @@ describe("the side bar's work item in view", () => {
   });
 
   function SideBar({ selection, onOpen }: { selection: SideBarSelection; onOpen: () => void }) {
-    const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+    const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen });
     return <nav aria-label="Test sidebar">
-      <InboxSidebarSection inbox={inbox} active visible envLines={[]} selection={selection} onOpen={onOpen} />
+      <InboxSidebarSection inbox={inbox} active visible envLines={[]} selection={selection} openWorkItemIds={new Set([workItemUuid(1), workItemUuid(2)])} />
     </nav>;
   }
   const sideBar = () => within(screen.getByRole('navigation', { name: 'Test sidebar' }));
   const row = (name: RegExp) => sideBar().getByRole('button', { name });
-  const otherPaneClick = usesMacShortcuts() ? { metaKey: true } : { ctrlKey: true };
+  const modifiedClick = usesMacShortcuts() ? { metaKey: true } : { ctrlKey: true };
 
   /* B runs has a working Build agent and four findings. The side bar draws no row for any of them, no group
      for either kind and no "Show all", and never reads the Library's pages. */
@@ -2692,6 +2692,9 @@ describe("the side bar's work item in view", () => {
     await openStream();
     expect(row(/^B runs/)).toHaveAttribute('aria-current', 'page');
     expect(row(/A asks/)).not.toHaveAttribute('aria-current');
+    expect(within(row(/^B runs/)).getByRole('img', { name: 'Open in a tab' })).toBeVisible();
+    expect(within(row(/A asks/)).getByRole('img', { name: 'Open in a tab' })).toBeVisible();
+    expect(within(row(/C stopped/)).queryByRole('img', { name: 'Open in a tab' })).toBeNull();
     expectNoChildRows();
   });
 
@@ -2721,15 +2724,14 @@ describe("the side bar's work item in view", () => {
     expect(sideBar().getByRole('button', { name: /^Idle\s*1$/ })).toHaveFocus();
   });
 
-  it('opens a row in the other pane on a modifier click, and from the right-click menu', async () => {
+  it('opens a row normally on a modifier click and offers no split command', async () => {
     const onOpen = vi.fn();
     render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={onOpen} />);
     await openStream();
-    fireEvent.click(row(/A asks/), otherPaneClick);
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'workItem', id: workItemUuid(1) }, { otherPane: true });
+    fireEvent.click(row(/A asks/), modifiedClick);
+    expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'item', id: workItemUuid(1) }));
     fireEvent.contextMenu(row(/^B runs/));
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Open in split view' }));
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'workItem', id: workItemUuid(2) }, { otherPane: true });
+    expect(screen.queryByRole('menuitem', { name: 'Open in split view' })).toBeNull();
   });
 });
 
@@ -3112,7 +3114,7 @@ describe("the coordinators' requests", () => {
     expect(row.getByText(/^Written by /)).toHaveTextContent(dayLabel(NOTE.written_at, Date.now(), 'en'));
     expect(preview).not.toHaveBeenCalled();
     await userEvent.click(row.getByRole('button', { name: 'Open its note' }));
-    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'note-1', projectId: 'p1', title: 'Note' }, false);
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'note-1', projectId: 'p1', title: 'Note' });
     await userEvent.click(row.getByRole('button', { name: 'Restart' }));
     await waitFor(() => expect(restart).toHaveBeenCalledExactlyOnceWith('coord-1', 'reviewed', []));
     expect(preview).toHaveBeenCalledExactlyOnceWith('coord-1');

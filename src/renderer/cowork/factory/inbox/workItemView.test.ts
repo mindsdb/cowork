@@ -7,7 +7,7 @@ import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inbo
 import type { WorkItemPart } from '../workItems';
 import { buildEntries, type InboxAgent, type InboxEntry, type SessionCost } from './inboxModel';
 import {
-  ACTIVITY_FILTERS, activityEntries, addedBlocks, agentGroups, blockLabelLines, costSummary, creatorAgent, inFilter, labelBlocks, otherPane, partParents,
+  ACTIVITY_FILTERS, activityEntries, addedBlocks, agentGroups, blockLabelLines, costSummary, creatorAgent, inFilter, labelBlocks, partParents,
   pageAgent, plainLine, stepRows, ticketSource, versionAgent, wholeCents, wholeShares, workItemFindings, type ActivityEntry, type AddedBlock,
   type LabelPlace,
 } from './workItemView';
@@ -219,14 +219,6 @@ describe("a page's writer", () => {
     const gone = page('b', 'gone', 1, { writer_name: 'review-12', writer_flow_agent: 'review' });
     const entries = activityEntries(entryOf(), [gone], []);
     expect(entries.find(row => row.type === 'finding')?.agent).toEqual({ name: 'review-12', flow_agent: 'review' });
-  });
-});
-
-describe('the other pane', () => {
-  it('takes an open with ⌘ or Ctrl, and keeps a plain one in this pane', () => {
-    expect(otherPane({ metaKey: true, ctrlKey: false })).toBe(true);
-    expect(otherPane({ metaKey: false, ctrlKey: true })).toBe(true);
-    expect(otherPane({ metaKey: false, ctrlKey: false })).toBe(false);
   });
 });
 

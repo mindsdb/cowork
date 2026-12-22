@@ -512,7 +512,7 @@ describe('the hosted agent stops before an account or organization change', () =
    process inside quitAndInstall before the drain clears the marker. */
 describe('the run marker on a shell update install', () => {
   const source = readFileSync(resolve(__dirname, '../shell-auto-update-runtime.ts'), 'utf-8');
-  const start = source.indexOf('export async function installShellAutoUpdate(');
+  const start = source.indexOf('async function queueShellInstall(');
   const end = start < 0 ? -1 : source.indexOf('\n}\n', start);
   const install = end > start ? source.slice(start, end) : '';
 
@@ -554,7 +554,7 @@ describe('the hosted agent page in the renderer', () => {
   const content = readFileSync(resolve(__dirname, '../../renderer/cowork/factory/workspace/FactoryViewContent.tsx'), 'utf-8');
 
   it('opens Factory agents in the view content mounted by the workspace', () => {
-    expect(app).toContain('<FactoryWorkspace panes={workspacePanes}');
+    expect(app).toContain('<FactoryWorkspace tabs={workspaceTabs}');
     expect(app).toContain('<FactoryViewContent route={location}');
     expect(content).toContain('<FactoryAgentTab sessionId={route.id}');
   });
@@ -565,7 +565,7 @@ describe('the hosted agent page in the renderer', () => {
     expect(app).toContain(`
   const openStartTab = (projectId, opening) => {
     setStartUpdate({ store: codeSkillScopeKey, opening });
-    workspacePanes.open({ kind: 'start', projectId });
+    workspaceTabs.open({ kind: 'start', projectId });
   };
   usePageUpdateStart(codeSkillScopeKey, openStartTab);
   useTodoStart(codeSkillScopeKey, openStartTab);
@@ -578,7 +578,7 @@ describe('the hosted agent page in the renderer', () => {
       + "                <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} />\n"
       + '              </InboxEntriesProvider></InboxSnapshotProvider> : null}');
     // Start work and ⌘N give the Start view's box a new focus request; the Welcome box gets none.
-    expect(app).toContain("    setStartFocus({});\n    workspacePanes.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });");
+    expect(app).toContain("    setStartFocus({});\n    workspaceTabs.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });");
     // The seed goes to the Start view's draft, which only a standalone box reads.
     expect(content).toContain("case 'start':\n      return <FactoryStartColumn title={t('workspace.startWork')}><InboxEntriesProvider value={inbox.latest}>\n"
       + "        <FactoryStartBox key={route.projectId} {...startProps} standalone />\n      </InboxEntriesProvider></FactoryStartColumn>;");

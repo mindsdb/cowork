@@ -267,9 +267,9 @@ function TodoSource({ item, agents, onOpenPage, onOpenAgent }: {
   if (origin?.page_id) {
     const line = origin.line;
     const name = page && onOpenPage
-      ? <button type="button" className="factory-todo__link" onClick={event => onOpenPage({
+      ? <button type="button" className="factory-todo__link" onClick={() => onOpenPage({
         id: page.page_id, title: page.title, projectId: page.project_id, line: line ?? undefined,
-      }, event.metaKey || event.ctrlKey, page)}>{page.title}</button>
+      }, page)}>{page.title}</button>
       : page?.title ?? t('todoPage.source.aPage');
     return slotted(line === null
       ? t('todoPage.source.from', { source: SOURCE_SLOT, day })
@@ -278,10 +278,10 @@ function TodoSource({ item, agents, onOpenPage, onOpenAgent }: {
   if (origin?.session_id) {
     const sessionId = origin.session_id;
     const agent = agents.find(row => row.session_id === sessionId);
-    const open = (otherPane: boolean) => onOpenAgent
-      ? onOpenAgent(sessionId, { terminal: false, otherPane }) : openFactoryAgentPage(sessionId);
+    const open = () => onOpenAgent
+      ? onOpenAgent(sessionId, { terminal: false }) : openFactoryAgentPage(sessionId);
     const name = agent
-      ? <button type="button" className="factory-todo__link" onClick={event => open(event.metaKey || event.ctrlKey)}>{agentTitle(t, agent)}</button>
+      ? <button type="button" className="factory-todo__link" onClick={open}>{agentTitle(t, agent)}</button>
       : t('todoPage.source.anAgent');
     return slotted(t('todoPage.source.chat', { source: SOURCE_SLOT, day }), name);
   }

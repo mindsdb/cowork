@@ -69,7 +69,6 @@
     "list": "列表中",
     "item": "工作项页面",
     "ask": "请求卡片上",
-    "panes": "历史记录、窗格和终端",
     "destinations": "收件箱、智能体、资料库",
     "searchAll": "搜索全部内容",
     "startWork": "开始工作",
@@ -97,12 +96,16 @@
     "dismissAsk": "关闭但不答复",
     "back": "后退",
     "forward": "前进",
-    "closePane": "关闭拆分视图",
-    "otherPane": "在另一窗格中打开链接",
     "toggleTerminal": "显示或隐藏终端",
     "newTerminal": "新建终端标签页",
     "leaveTerminal": "将焦点移出终端",
-    "click": "点按"
+    "click": "点按",
+    "tabs": "标签页",
+    "closeTab": "关闭标签页",
+    "reopenTab": "重新打开上次关闭的标签页",
+    "nextTab": "下一个标签页",
+    "previousTab": "上一个标签页",
+    "historyTerminal": "历史记录和终端"
   },
   "selection": {
     "cannotClose": "无法关闭 {titles}。",
@@ -133,7 +136,7 @@
   },
   "inbox": "收件箱",
   "sidebar": {
-    "openInSplit": "在拆分视图中打开"
+    "openTab": "已在标签页中打开"
   },
   "workItems": "工作项",
   "groups": {
