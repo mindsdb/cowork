@@ -48,6 +48,18 @@ describe('ApprovalCard', () => {
     );
   });
 
+  it('says a command gets its network access for that command only', () => {
+    render(<ApprovalCard
+      approval={{ ...approval, allow_session: false, session_rule: null,
+        grant: { network: true, write_root: null, other: null, files: [], paths: [] } }}
+      busy={false}
+      onDecision={vi.fn()}
+    />);
+    expect(screen.getByText('Allow gives this command this access:')).toBeInTheDocument();
+    expect(screen.getByText('Network access')).toBeInTheDocument();
+    expect(screen.queryByText('Allow gives the agent this access for this turn:')).not.toBeInTheDocument();
+  });
+
   it('lists the network and each path an access request grants, and shows the rest as Codex sent it', () => {
     render(<ApprovalCard
       approval={{ ...approval, kind: 'network_or_permission', detail: 'Run the suite', allow_session: false, session_rule: null,

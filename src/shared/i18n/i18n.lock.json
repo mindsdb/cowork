@@ -65313,6 +65313,40 @@
       "text": "051836569928"
     }
   },
+  "code:approval.grant.command": {
+    "de": {
+      "from": "91996066a76b",
+      "text": "741e3d65fcc6"
+    },
+    "es": {
+      "from": "91996066a76b",
+      "text": "03c3757f5aff"
+    },
+    "fr": {
+      "from": "91996066a76b",
+      "text": "c9e209d58fd9"
+    },
+    "it": {
+      "from": "91996066a76b",
+      "text": "90aa991aba67"
+    },
+    "ja": {
+      "from": "91996066a76b",
+      "text": "697610afd172"
+    },
+    "ko": {
+      "from": "91996066a76b",
+      "text": "189a270afbb3"
+    },
+    "pt-BR": {
+      "from": "91996066a76b",
+      "text": "f67b5dabe8a2"
+    },
+    "zh-CN": {
+      "from": "91996066a76b",
+      "text": "724fd9248f6a"
+    }
+  },
   "code:approval.grant.files": {
     "de": {
       "from": "08d8082b3868",
