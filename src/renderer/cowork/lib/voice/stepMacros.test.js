@@ -287,6 +287,10 @@ describe('what a step records and reads back', () => {
     expect(await sent({ macro: 'set_value', params: { label: 'Volume', value: 50 } })).toEqual([expect.objectContaining({ kind: 'element.set', label: 'Volume', args: { text: '50', background: true } })]);
     expect(await sent({ macro: 'tab', params: { op: 'index', index: 3 } })).toEqual([{ kind: 'tab.switch', label: undefined, app: 'Chrome', args: { title: 'Pricing' } }]);
   });
+  it('a deletion that changed no field on screen is not claimed', async () => {
+    const d = at({ app: 'Notepad Lab', window: 'Untitled Note', elements: [{ n: 1, role: 'textarea', name: 'body', value: 'Ship the release on Friday' }] });
+    expect(await runStep({ macro: 'edit_text', params: { op: 'delete_word', count: 2 } }, { ...d, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: 'No text changed, so nothing was deleted.' });
+  });
   it('a pick the control does not show after is not claimed; a stepper is read, not its label', async () => {
     const d = at({ app: 'Chrome', window: 'Form', elements: [{ n: 6, role: 'popupbutton', name: 'Plan', value: 'Free' }, { n: 4, role: 'statictext', name: 'Seats' }, { n: 5, role: 'incrementor', name: 'Seats', value: '10' }] });
     expect(await runStep({ macro: 'pick_option', params: { option: 'team', menu: 'Plan' } }, { ...d, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: 'Plan still shows Free.' });

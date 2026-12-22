@@ -1392,6 +1392,11 @@ export function check(macro, params, ran, before, after, ctx) {
         const was = new Map((before.elements || []).map((e) => [e.name, e.value]));
         const f = els.find((e) => typeof e.value === 'string' && e.focused && was.get(e.name) !== e.value) || els.find((e) => typeof e.value === 'string' && was.has(e.name) && was.get(e.name) !== e.value && /text|field|composer/.test(lower(e.role)));
         if (f) return { ok: true, line: `It says "${quote(f.value)}" now.`, checked: 'field' };
+        // A field the screen shows, and none changed: the edit is not claimed (live: a deletion said done in a
+        // window that wasn't the one in front).
+        if (['delete_word', 'delete_char', 'delete_line'].includes(params.op) && els.some((e) => typeof e.value === 'string' && /text|area|field/.test(lower(e.role)))) {
+          return { ok: false, line: 'No text changed, so nothing was deleted.', checked: 'field' };
+        }
       }
       if (macro === 'dialog' && after.dialog && before.dialog && after.dialog.text === before.dialog.text) return { ok: false, line: `The dialog is still open: ${quote(after.dialog.text || '')}.`, checked: 'changed' };
       if (changed || quiet) return { ok: true, line: what, checked: 'changed' };
