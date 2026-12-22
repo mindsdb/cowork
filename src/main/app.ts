@@ -31,7 +31,7 @@ import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
-import { awaitBootSettled } from './boot-gate';
+import { awaitBootSettled, startUpdatesAfterBoot } from './boot-gate';
 import { runBootAuth } from './boot-auth';
 import { decideConfigured, probeServerReadiness, type ConfiguredAnswer, type ServerAnswer, type ServerReadiness } from './boot-configured';
 import { createQuitDrain } from './quit-drain';
@@ -2495,20 +2495,7 @@ app.whenReady().then(async () => {
   let resolveBootUpdate: () => void = () => {};
   bootUpdateSettled = new Promise<void>((resolve) => { resolveBootUpdate = resolve; });
   const bootUpdateDone = () => resolveBootUpdate();
-  // Wire the update checker regardless of whether the server booted. A
-  // server that can't start is the case that MOST needs an update (a newer
-  // build may be exactly what fixes the crash), so this runs on the failure
-  // path too. Skipping it there left the shell updater unstarted for the whole
-  // session, and a manual check then reported "up to date" without checking.
-  // When the server is down, the poll applies an available server update even
-  // in manual mode (recovery, not a routine update); a healthy server still
-  // honors the auto/manual env hatch. maybeUpdateServer rolls back
-  // automatically if the new version also fails its health probe, so this
-  // can't strand a previously-working install.
-  let updatesStarted = false;
   const startUpdates = () => {
-    if (updatesStarted) return;
-    updatesStarted = true;
     setUpdateNotifier((payload) => {
       feedServerUpdateStatus(payload);
       mainWindow?.webContents.send(IPC.SERVER_UPDATE_STATUS, payload);
@@ -2528,7 +2515,8 @@ app.whenReady().then(async () => {
       bootUpdateDone();
     }
   };
-  checkInstallStatus().then(async ({ antonInstalled }) => {
+  const bootServer = async () => {
+    const { antonInstalled } = await checkInstallStatus();
     const next = await runBootAuth({
       antonInstalled,
       getRefreshToken,
@@ -2537,7 +2525,7 @@ app.whenReady().then(async () => {
       resolveBootServer,
       bootUpdateDone,
     });
-    if (next === 'not-installed') return;
+    if (next === 'not-installed') return next;
 
     let result = await startServer();
     if (!result.ok) {
@@ -2651,12 +2639,9 @@ app.whenReady().then(async () => {
     // and, if compatible, swapped in by the updater's boot check after the
     // server-update pass — see settleConstrainedCache in updater.ts.
 
-    startUpdates();
-  }).catch((err) => {
-    diagnostic("main.app", "ERROR", "server_check_and_start_failed", '[server] check-and-start failed:', err);
-    resolveBootServer();  // never leave checkConfigured() awaiting a stuck boot
-    startUpdates();
-  });
+    return 'installed' as const;
+  };
+  void startUpdatesAfterBoot({ bootServer, resolveBootServer, startUpdates, bootUpdateDone });
 
   // Clicking the Dock icon brings back the window that closing hid, or
   // creates one if it is gone.
