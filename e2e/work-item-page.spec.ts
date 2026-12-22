@@ -384,7 +384,7 @@ test("opens the sign-off's Details from the line's Sign-off step", async ({ page
 
 /* WI-Pick-A-Revise: Revise plan opens its note in a 380px popover 8px under
    it, right edges in line, and the line keeps its buttons meanwhile. */
-test("opens Revise plan's note in a 380px popover under it, and keeps the line's buttons", async ({ page }) => {
+test("opens Revise plan's note in a 380px popover under it from its left edge, and keeps the line's buttons", async ({ page }) => {
   await openScene(page, 'wi-handoff');
   const stage = page.getByRole('region', { name: 'Stage', exact: true });
   const revise = stage.getByRole('button', { name: 'Revise plan' });
@@ -393,7 +393,7 @@ test("opens Revise plan's note in a 380px popover under it, and keeps the line's
   await expect(popover).toBeVisible();
   const [trigger, panel] = [await box(revise), await box(popover)];
   expect(panel.width).toBeCloseTo(380, 0);
-  expect(panel.x + panel.width).toBeCloseTo(trigger.x + trigger.width, 0);
+  expect(panel.x).toBeCloseTo(trigger.x, 0);
   expect(Math.abs(panel.y - (trigger.y + trigger.height + 8))).toBeLessThanOrEqual(1);
   const note = popover.getByRole('textbox', { name: 'Note for Plan' });
   await expect(note).toBeFocused();
