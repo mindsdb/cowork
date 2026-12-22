@@ -150,6 +150,9 @@ async function startBrowser() {
 
 /** The case's windows, fresh: every fixture window closed and opened again, the case's front window last. */
 async function arrangeWindows(c) {
+  // A menu an earlier case left open (a right click's) holds the keyboard: closed first, with Escape to the harness
+  // browser, checked in front at the moment of sending.
+  if (Number(space('frontpid')) === browser.pid) await nav.runActions([{ id: 'esc', lane: 'fg', kind: 'key.press', target: { app: TEST_APP }, args: { combo: 'escape' } }], 'live-arrange').catch(() => null);
   for (const t of (await cdpJson('/json/list')).filter((x) => x.type === 'page')) await browserSend('Target.closeTarget', { targetId: t.id }).catch(() => null);
   const opened = {};
   const order = [...FIXTURES].sort((a, b) => Number(a.app === c.start.front_app && (!c.start.front_window || a.title === c.start.front_window || (a.tabs && a.tabs.map(pageTitle).includes(c.start.front_window)))) - Number(b.app === c.start.front_app && (!c.start.front_window || b.title === c.start.front_window || (b.tabs && b.tabs.map(pageTitle).includes(c.start.front_window)))));
@@ -395,7 +398,7 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'clipboard': {
       const clip = execFileSync('pbpaste', [], { encoding: 'utf8' }).trim();
       // A page's address: the fixture's own (a local file standing for the case's web address).
-      if (/^https?:\/\//.test(String(v))) { const front = (state.chrome || []).find((x) => x.title === after.window); return Boolean(front?.href) && clip === front.href; }
+      if (/^https?:\/\//.test(String(v))) { const front = (state.chrome || []).find((x) => x.title === pageTitle(String(v).replace(/^https?:\/\//, '').replace(/\/$/, ''))); const plain = (u) => { try { return decodeURI(String(u)).replace(/^file:\/\//, ''); } catch { return String(u); } }; return Boolean(front?.href) && plain(clip) === plain(front.href); }
       return clip === String(v).trim();
     }
     // The page's zoom, from its width in the window (the browser's zoom steps: the nearest one).
