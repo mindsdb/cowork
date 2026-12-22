@@ -887,6 +887,8 @@ export default function DocPane({
                 onEditThread={comments.editThread}
                 onCreate={createComment}
                 onReply={comments.reply}
+                onEditReply={comments.editReply}
+                onDeleteReply={comments.deleteReply}
                 loadImage={loadCommentImage}
                 onHoverThread={setHoveredId}
                 onLeaveThread={() => setHoveredId(null)}

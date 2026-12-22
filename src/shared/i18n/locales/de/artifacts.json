@@ -104,7 +104,9 @@
     "composer": {
       "placeholder": "Kommentar hinzufügen…",
       "ariaLabel": "Kommentar hinzufügen",
-      "send": "Senden"
+      "send": "Senden",
+      "anchoredTo": "Zu: {label}",
+      "clearAnchor": "Zum ganzen Artefakt kommentieren"
     },
     "panel": {
       "title": "Kommentare",
@@ -124,6 +126,8 @@
       "reportIssue": "Problem melden…",
       "deleteTitle": "Diesen Kommentar-Thread löschen?",
       "deleteMessage": "Der gesamte Kommentar-Thread wird endgültig gelöscht.",
+      "deleteReplyTitle": "Diese Antwort löschen?",
+      "deleteReplyMessage": "Die Antwort wird dauerhaft gelöscht.",
       "viewOnly": "Sie können diese Kommentare lesen, aber keine hinzufügen."
     },
     "card": {

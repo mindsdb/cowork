@@ -363,7 +363,7 @@ export function ArtifactViewerBody({
           {commentsOpen && commentsEnabled && previewKind !== 'published' && canComment && (
             <CommentsToolbar
               mode={layer.mode}
-              onChangeMode={(on) => (layer.setPlacing ? layer.setPlacing(on) : layer.toggleMode())}
+              onChangeMode={(on) => layer.setPlacing?.(on)}
             />
           )}
           {/* Stats replaces the comments chrome, so no composer opens beside it. */}
@@ -401,7 +401,15 @@ export function ArtifactViewerBody({
                 : undefined}
               onDeleteThread={comments.deleteThread}
               onEditThread={comments.editThread}
-              onCreate={createArtifactComment}
+              onCreate={review.onCreateFromPanel || createArtifactComment}
+              onReply={review.onReply}
+              onEditReply={comments.editReply}
+              onDeleteReply={comments.deleteReply}
+              anchor={review.draftAnchor}
+              onClearAnchor={review.clearDraftAnchor}
+              onDraftChange={review.onDraftChange}
+              expandedId={review.setExpandedCommentId ? review.expandedCommentId ?? null : undefined}
+              onExpandedChange={review.setExpandedCommentId}
               loadImage={review.loadCommentImage}
               onHoverThread={layer.hlOn}
               onLeaveThread={layer.hlOff}

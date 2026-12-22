@@ -109,11 +109,6 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/components/artifact/comments/useArtifactCommentLayer.postMessage.test.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/artifact/comments/useArtifactComments.js": {
     "react-hooks/set-state-in-effect": {
       "count": 1
