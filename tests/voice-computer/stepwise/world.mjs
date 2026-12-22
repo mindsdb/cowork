@@ -249,7 +249,9 @@ function raise(w, x) {
 }
 function appWindow(w, app) {
   const all = w.windows.filter((x) => lower(x.app) === lower(app) && !x.ours);
-  return all.find((x) => x.desktop === w.desktop && !x.minimized) || all.find((x) => !x.minimized) || all[0] || null;
+  // As macOS activates an app: in the window of it used last (the call's history), else one on this desktop.
+  const used = [...w.appHistory].reverse().find((x) => all.includes(x) && !x.minimized);
+  return used || all.find((x) => x.desktop === w.desktop && !x.minimized) || all.find((x) => !x.minimized) || all[0] || null;
 }
 const byLabel = (els, label) => {
   const l = fold(label).replace(/^#\s*/, '#');

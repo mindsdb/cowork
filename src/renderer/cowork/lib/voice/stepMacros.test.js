@@ -261,6 +261,13 @@ describe('what a step records and reads back', () => {
     expect(kinds).toEqual(['app.front']);
     expect(d.act.mock.calls[0][0][0].args.name).toBe('Finder');
   });
+  it('"go back" brings up the call\'s previous app by name, never the switcher keys when it knows one', async () => {
+    const d = at({ app: 'Chrome', window: 'Docs', windows: [{ app: 'Chrome', title: 'Docs' }, { app: 'Slack', title: 'Slack' }] });
+    const memory = createStepMemory();
+    memory.left('Slack');
+    await runStep({ macro: 'go_back', params: {} }, { ...d, memory, os: 'mac' });
+    expect(d.act.mock.calls[0][0]).toEqual([expect.objectContaining({ kind: 'app.front', args: { name: 'Slack' } })]);
+  });
   it('input with our window in front and nothing to bring up does not run', async () => {
     const d = at({ app: 'Cowork', window: 'widget: Daily signups', windows: [{ app: 'Cowork', title: 'widget: Daily signups' }] });
     const r = await runStep({ macro: 'press_keys', params: { combo: 'escape' } }, { ...d, memory: createStepMemory(), os: 'mac' });

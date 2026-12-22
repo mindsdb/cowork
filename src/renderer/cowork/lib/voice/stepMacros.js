@@ -951,12 +951,13 @@ export async function runStep(pick, deps) {
       return finish(check(macro, params, pressed, mid, await deps.see(), ctx));
     }
   }
-  // "Go back" with our own window in front: the app before, by name (cmd+tab from ours could land anywhere).
-  if (macro === 'go_back' && !params.to && isOwnApp(screen.app)) {
+  // "Go back": the call's previous app, brought up by name. The switcher keys go to whatever the Mac used last, which
+  // may be an app the call never touched; they are only for when the call knows of no other app.
+  if (macro === 'go_back' && !params.to) {
     const hist = (m.app_history || []).filter((a) => !isOwnApp(a) && !same(a, behindOurs));
-    const to = hist[hist.length - 1] || behindOurs;
+    const to = hist[hist.length - 1] || (isOwnApp(screen.app) ? behindOurs : '');
     if (to) params = { ...params, to };
-    else return finish({ ok: false, line: "I don't know which app you were in before. Which one?", asks: true });
+    else if (isOwnApp(screen.app)) return finish({ ok: false, line: "I don't know which app you were in before. Which one?", asks: true });
   }
   // 2. The steps, in front of the person.
   // A step aimed at a label: the control on screen with that name, by its number (a label alone is ambiguous

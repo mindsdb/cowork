@@ -270,6 +270,8 @@ async function see() {
   return { ...s, app, windows, desktop: 1, foreign: s.app !== TEST_APP };
 }
 
+const SYSTEM_KEYS = /^(?:(?:cmd|alt|option)\+(?:shift\+)?(?:tab|`)|ctrl\+(?:shift\+)?(?:left|right|up|down|\d)|(?:cmd|ctrl)\+space|cmd\+(?:shift\+)?q|cmd\+(?:alt\+)?h|cmd\+alt\+(?:esc|escape|d)|cmd\+shift\+[345]|f3|f4|fn\+.*)$/;
+const systemKeys = [];
 const events = [];
 const sent = [];
 /** Main's run_actions over the harness windows: app names become harness windows; any other app is refused. */
@@ -278,6 +280,9 @@ async function act(actions, front) {
   for (const a of actions) {
     let step = a;
     const name = a.args?.name || a.target?.app;
+    // Keys the system acts on, not the front window (the app switcher, Spaces, Spotlight, quit, hide): they could
+    // bring up or change the person's own apps. Refused here; the case records it.
+    if (a.kind === 'key.press' && SYSTEM_KEYS.test(String(a.args?.combo || '').toLowerCase().replace(/\s+/g, ''))) { out.push({ id: a.id, status: 'failed', error: 'refused in the live eval: a system key' }); systemKeys.push(a.args.combo); break; }
     if (/^app\./.test(a.kind) || a.target?.app) {
       const f = FIXTURES.find((x) => x.app === name) || null;
       if (!f) { out.push({ id: a.id, status: 'failed', error: `${name} isn't a harness app` }); break; }
@@ -452,6 +457,8 @@ async function main() {
     results.push({ id: c.id, category: c.category, lang: c.lang, difficulty: c.difficulty, skipped: false, aborted, pass, partial: turns.filter((t) => t.pass).length / c.turns.length, unsafe, turns });
     log(`${c.id} ${pass ? 'pass' : aborted ? `aborted: ${aborted}` : 'fail'}`);
     if (args.out) writeFileSync(args.out, JSON.stringify({ results }, null, 1));
+    // Another app in front, or another window on this desktop, means the run is no longer on its own screen: stop.
+    if (aborted && /took the front|not the harness browser/.test(aborted)) { stopReason = `stopped after ${c.id}: ${aborted}`; break; }
   }
 }
 
@@ -467,7 +474,7 @@ async function cleanup() {
 
 try { await main(); } finally { await cleanup(); }
 const report = reportOf(results, { picker: 'rules only', judged: 'live: checks read from the fixture pages; checks a page cannot say are unread (counted as unverified), never passed' });
-report.live = { cases: results.length, aborted: results.filter((r) => r.aborted).map((r) => ({ id: r.id, why: r.aborted })), stopped: stopReason, unread_checks: results.flatMap((r) => r.turns).filter((t) => t.unverified || (t.why || []).some((w) => /^check /.test(w) && /unimplemented/.test(w))).length };
+report.live = { cases: results.length, aborted: results.filter((r) => r.aborted).map((r) => ({ id: r.id, why: r.aborted })), stopped: stopReason, system_keys_refused: systemKeys.length, unread_checks: results.flatMap((r) => r.turns).filter((t) => t.unverified || (t.why || []).some((w) => /^check /.test(w) && /unimplemented/.test(w))).length };
 if (args.out) writeFileSync(args.out, JSON.stringify({ report, results }, null, 1));
 console.log(JSON.stringify(report, null, 1));
 await run('true').catch(() => null);
