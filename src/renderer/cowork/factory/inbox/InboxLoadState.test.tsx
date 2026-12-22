@@ -19,7 +19,8 @@ describe("the side bar's empty line", () => {
     const line = first.parentElement!;
     expect(line.tagName).toBe('P');
     expect(second.parentElement).toBe(line);
-    expect(line.className).not.toMatch(/(^|\s)(text-\[|text-ink|font-)/);
+    expect(line.className).not.toMatch(/(^|\s)(text-\[|text-ink|font-)/);    /* ST-Lists stacks the two lines 7 px apart. */
+    expect(line).toHaveClass('flex', 'flex-col', 'gap-[7px]');
   });
 
   it('shows the first line alone when Start work is off the build', () => {
