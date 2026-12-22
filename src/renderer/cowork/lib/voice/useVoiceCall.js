@@ -56,6 +56,7 @@ const isGoodbye = (text, running) => isGoodbyeSaid(text) && !taskStop(text, runn
 const isStopListening = (text, running) => isStopListeningSaid(text) && !taskStop(text, running);
 import { offersBilling } from '../billingLinks';
 import { forTheAvatar, withoutPhoneNumbers } from './forTheAvatar';
+import { personWords } from './planLoop';
 import { host } from '../../../platform/host';
 
 const CHANNEL = 'oai-events';
@@ -555,6 +556,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     // A silent state update is context, not instructions: instructions start a response, and it would talk.
     const as = item.priority === P4 ? 'session.thinking.append' : type;
     const deliver = (text) => call.current === owner && send({ type: as, event_id: eventId(kind), delegation_id: delegationId, content: text });
+    // A second try with its own words (speechArbiter rule 11) goes as plain instructions: its delegation is closed.
+    if (item.resendContent) item.resend = (text) => call.current === owner && send({ type: 'session.instructions.append', event_id: eventId(kind), delegation_id: null, content: text });
     // A bridge ("Quick update:") when it cuts in on something playing.
     const words = typeof content === 'function' ? content : (bridge) => (bridge ? `${content}\nStart with "${bridge}"` : content);
     if (!owner.arbiter) return deliver(words(''));
@@ -625,12 +628,17 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     // Nothing to say (a computer task started: its narrator says how it goes): GPT-Live says nothing more either.
     // Overtaken (ENG-5770 overnight: "Slack… no, Chrome… back to Terminal" said all three results): the
     // person asked something since, so this one's answer is old news, unless it asks them something.
-    const overtaken = delegations.current !== mine && !/\?\s*$/.test(String(content || '').trim());
+    // What the person hears of it, without what it tells GPT-Live (the owner's 03:34 call): a question is one by those words.
+    const words = personWords(content);
+    const asks = /\?\s*$/.test(words);
+    const overtaken = delegations.current !== mine && !asks;
     if (!String(content || '').trim() || overtaken) reply('result', SAY_NOTHING, { silent: true });
     // "Say that again": the same words, on purpose.
     // Still old news if the person asks something else while it waits its turn to be said (ENG-5836 smoke:
     // "Terminal's up." waited 9 s and was said after the next request).
-    else reply('result', content, { said: content, again: asksAgain(request), stale: () => delegations.current !== mine && !/\?\s*$/.test(content) });
+    // A question must be heard: not started, or something else played, it is asked again, plainly (rules 9 and 11).
+    else if (asks) reply('result', content, { said: words, asks: true, retry: true, resendContent: `Ask the person this now, in their words, and wait for their answer: "${words}"` });
+    else reply('result', content, { said: words, again: asksAgain(request), stale: () => delegations.current !== mine });
     // The person asked to hang up (hangUpAfterAnswer): the goodbye, then the card's X.
     if (asking.hangUpAfter && !asking.goodbye) {
       await afterLineRef.current?.(asking);
@@ -865,7 +873,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         log: (e) => { onSpeechLogRef.current?.(e); if (e?.event === 'response_done') mine.transcript?.end(e.id); },
         onSaid: (line) => onSaidRef.current?.(line),
         // A line sent that no longer holds, before it played: a silent note, so it isn't said (rule 10).
-        recall: (line) => call.current === mine && send({ type: 'session.thinking.append', event_id: eventId('recall'), content: `Don't say "${line}": it no longer applies.` }),
+        // delegation_id is required (the owner's 03:34 call: without it, missing_required_parameter, and the line played).
+        recall: (line) => call.current === mine && send({ type: 'session.thinking.append', event_id: eventId('recall'), delegation_id: null, content: `Don't say "${line}": it no longer applies.` }),
       });
       // Dev only: a new call, so its log starts a new file (main's memory/voice_calls).
       onSpeechLogRef.current?.({ event: 'call_start', kind, voice: mine.voice || null });

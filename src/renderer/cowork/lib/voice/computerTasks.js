@@ -22,7 +22,7 @@ import { BROWSER_WORDS, MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isAct
 import { likeness } from './speechArbiter';
 import { createNarrator } from './narrator';
 import { goalPlace, stuckQuestion } from './stuck';
-import { closestPlaces, placeLabels, sayLabel, spokenPlace } from './placeNames';
+import { arrivedAt, closestPlaces, placeLabels, resolvePlace, sayLabel, spokenPlace } from './placeNames';
 
 // What a person calls this app (main's computer-actions.ts isOwnApp knows the running app's own names too).
 const OWN_APP = /^(?:the\s+|this\s+)?(?:mindshub\s+)?(?:cowork|mindshub|minds\s+hub|anton|app)(?:\s+app)?$/i;
@@ -176,7 +176,7 @@ export const STOP_HOLD_MS = 5000;
 // What the call says when the person's words answered the task's question (it goes on with them).
 export const HELP_TAKEN_LINE = 'Got it, going on with that.';
 // A goal that asks for information (summarize, what happened, find): its answer may need a follow-up.
-export const INFO_GOAL = /\b(summari[sz]e|summary|what(?:'s| is| was| were| are)? (?:happened|new|going on|the)|tell me (?:what|how|about)|find (?:out|me)?|how (?:many|much|did|are|is)|look up|catch me up)\b/i;
+export const INFO_GOAL = /\b(summari[sz]e|summary|what(?:'s| is| was| were| are)? (?:happened|new|going on|the)|tell me (?:what|how|about|the)|(?:the )?highlights|key points|find (?:out|me)?|how (?:many|much|did|are|is)|look up|catch me up)\b/i;
 // A follow-up that moves the view to where the answer is (the server's list too): only these carry the question.
 export const MOVES_VIEW = /\b(scroll|page (?:up|down)|it(?:'ll| will) (?:say|show)|show (?:me )?more|expand|open the thread|look (?:up|again)|further (?:up|down|back)|go (?:up|back) (?:a bit|more|further))\b/i;
 // An answer that didn't answer.
@@ -212,10 +212,26 @@ const STAY_AFTER_MOVE_MS = 5 * 60_000;
    GPT-Live never made. An answer heard to the request's question goes to it at once; GPT-Live's hand-back of the
    same answer, within this long, is that answer (never a second run). */
 export const ANSWER_HEARD_MS = 20_000;
-/** Words that answer a question put to the person: a yes or no, a place, or a few words that aren't a question. */
-export function answersQuestion(said) {
+/* ENG-5836, the owner's 03:34 call: "Okay" to "Do you mean A or B?" was taken as the answer, replanned with, and
+   failed. A bare acknowledgement picks neither: the question is asked again, once, briefly. */
+const BARE_ACK = /^(?:ok(?:ay)?|okey|yes|yeah|yep|yup|sure|mm+[- ]?hm+|uh[- ]?huh|right|alright|all right|got it|cool|fine)[\s.,!]*$/i;
+/** Whether the words only acknowledge ("Okay", "Sure", "Mm-hm"): no choice made. */
+export const isBareAck = (said) => BARE_ACK.test(String(said || '').trim());
+/** Whether a question offers a choice ("Do you mean A or B?"): a yes picks none of them. */
+export const offersChoice = (question) => /\bor\b[^.?!]*\?\s*$/i.test(String(question || '').trim());
+/** The question's own asking, without the why before it: "Do you mean A or B?". */
+export const brieflyAsked = (question) => (String(question || '').trim().match(/[^.?!]*\?\s*$/)?.[0] || String(question || '')).trim();
+/* The same call: "You're looking right at it", "so what do you think" after a failure or a question. They mean: look
+   again (read the window, check the arrival), never a new goal and never the failure said again. */
+const CHECK_AGAIN = /\b(?:you'?re (?:looking (?:right )?at|on|in) it|you are (?:looking (?:right )?at|on|in) it|it'?s right (?:there|in front of you|on (?:the|your) screen)|(?:so )?what do you think|look again|check again|take another look|look (?:at it )?(?:now|closer)|it'?s (?:open|there) (?:now|already)|you'?re (?:already )?there)\b/i;
+/** Whether the person says to look again at what is on screen (not a new goal). */
+export const asksCheckAgain = (said) => CHECK_AGAIN.test(String(said || ''));
+/** Words that answer a question put to the person: a yes or no, a place, or a few words that aren't a question.
+ * A bare acknowledgement doesn't answer an either/or `question`. */
+export function answersQuestion(said, question = '') {
   const text = String(said || '').trim();
   if (!text || /\?\s*$/.test(text)) return false;
+  if (offersChoice(question) && isBareAck(text)) return false;
   if (shortAnswer(text)) return true;
   if (spokenPlace(text)) return true;
   return text.split(/\s+/).length <= 6;
@@ -642,6 +658,35 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     void Promise.resolve(nav('store_write', { kind: 'utterance', by: 'conversation', text: answer })).catch(() => null);
     return runGroup(null, was.text, { goal: was.goal, app: was.app, help: { question: was.question || `That didn't work: ${was.why || ''}`.slice(0, 200), answer: String(answer).slice(0, 300) }, asks: was.asks || 0 });
   };
+  /* "Okay" to "A or B?": the question again, once and briefly (its line for GPT-Live); asked already, nothing more
+     (null from `heard`, a quiet note from a delegation) and the question keeps waiting. */
+  const reAsk = (was, by) => {
+    log?.({ intent: 'v2_reask', local: by === 'heard', again: Boolean(was.reasked) });
+    if (was.reasked) return by === 'heard' ? null : narrated('Asked them again already; waiting for which one.');
+    was.reasked = true;
+    was.at = Date.now();
+    return `${brieflyAsked(was.question)} Ask the person that again, briefly, in their words, and wait.`;
+  };
+  /* "You're looking right at it": the window read again and the arrival checked, for the request that asked or
+     failed. There: the request goes on from there (with that as its help). Not there: what the window shows. */
+  const checkAgain = async (was) => {
+    blocked = null;
+    lastFailed = null;
+    const place = spokenPlace(was.text) || spokenPlace(was.goal) || '';
+    const view = place ? await Promise.resolve(nav('plan_given', { app: was.app })).catch(() => null) : null;
+    const given = view?.given;
+    const { label } = given ? resolvePlace(place, placeLabels(given)) : {};
+    const there = Boolean(given) && arrivedAt(given, label || '', place);
+    log?.({ intent: 'v2_check_again', place: Boolean(place), arrived: there });
+    if (place && given && !there) {
+      const window = String(given.stage?.window || '').slice(0, 120);
+      const question = `I looked again: the window shows "${window || 'something else'}", not ${label || place}. Where should I look?`;
+      blocked = { text: was.text, goal: was.goal, app: was.app, question, at: Date.now(), asked: true, asks: was.asks || 1 };
+      return planLine({ ask: question }, was.goal);
+    }
+    const seen = place && there ? `${label || place} is open on screen now.` : 'The person says it is on screen now.';
+    return resumeWith(was, `${seen} Read the window again and go on from there.`);
+  };
   /** The group finished: a part that waited on it runs; else "Next: X, or something else?", once, never a start. */
   const afterGroup = (group) => {
     const out = groups.finish(group.id);
@@ -729,13 +774,18 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         // another app; a correction goes to the request running, or to the one that just failed.
         // The answer heard already went to the request (20:48): this hand-back is that answer, not a new run.
         const heardIt = answerHeard && !answerHeard.claimed && Date.now() - answerHeard.at < ANSWER_HEARD_MS ? answerHeard : null;
-        if (heardIt && (answersQuestion(text) || overlap(text, heardIt.said) >= 0.5 || overlap(text, heardIt.goal) >= 0.5)) {
+        if (heardIt && (answersQuestion(text) || isBareAck(text) || asksCheckAgain(text) || overlap(text, heardIt.said) >= 0.5 || overlap(text, heardIt.goal) >= 0.5)) {
           heardIt.claimed = true;
           log?.({ intent: 'v2_answer_claimed', told: Boolean(heardIt.told) });
           return heardIt.told ? narrated('Already going on with what they said.') : heardIt.going;
         }
         const was = fresh(blocked);
         const otherApp = (b) => namesOtherApp(b, text);
+        const failedYet = fresh(lastFailed);
+        // "You're looking right at it": look again, for the question or the failure (not a new goal, not a repeat).
+        if ((was || failedYet) && asksCheckAgain(text) && !otherApp(was || failedYet)) return checkAgain(was || failedYet);
+        // "Okay" to "A or B?": no choice made; asked again once, briefly.
+        if (was && offersChoice(was.question) && isBareAck(text)) return reAsk(was, 'delegation');
         if (was && !otherApp(was)) return resumeWith(was, text);
         if (planning && CORRECTION.test(text)) {
           planning.help = { question: 'The person corrected this while it ran.', answer: text.slice(0, 300) };
@@ -955,11 +1005,20 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // The answer to the request's question goes to it now (20:48), with the result said when it comes, unless
       // GPT-Live's hand-back claims it first (then the result is that delegation's answer).
       const asked = fastPath?.() && plan && !isActive(task) && !planning ? fresh(blocked) : null;
-      if (asked && answersQuestion(said) && !namesOtherApp(asked, said)) {
+      const failedYet = fastPath?.() && plan && !isActive(task) && !planning ? fresh(lastFailed) : null;
+      // "Okay" to "A or B?" (03:34): no choice made, so no answer: the question again, once, briefly; then it waits.
+      if (asked && offersChoice(asked.question) && isBareAck(said)) {
+        const line = reAsk(asked, 'heard');
+        if (line) tell(line, { source: 'v2-reask', priority: 1, question: true, said: brieflyAsked(asked.question), event: `v2-reask:${asked.at}`, stale: () => fresh(blocked) !== asked });
+        answerHeard = { at: Date.now(), said, goal: asked.goal, going: Promise.resolve(narrated('Asked them again which one; waiting for their answer.')), claimed: false, told: false };
+        return Promise.resolve({ tool: null });
+      }
+      const lookAgain = (asked || failedYet) && asksCheckAgain(said) && !namesOtherApp(asked || failedYet, said) ? asked || failedYet : null;
+      if (lookAgain || (asked && answersQuestion(said, asked.question) && !namesOtherApp(asked, said))) {
         const at = Date.now();
-        log?.({ intent: 'v2_answer_heard', local: true });
-        const going = Promise.resolve(resumeWith(asked, said));
-        const mine = { at, said, goal: asked.goal, going, claimed: false, told: false };
+        log?.({ intent: lookAgain ? 'v2_check_again_heard' : 'v2_answer_heard', local: true });
+        const going = Promise.resolve(lookAgain ? checkAgain(lookAgain) : resumeWith(asked, said));
+        const mine = { at, said, goal: (lookAgain || asked).goal, going, claimed: false, told: false };
         answerHeard = mine;
         void going.then((line) => {
           if (answerHeard !== mine || mine.claimed) return;

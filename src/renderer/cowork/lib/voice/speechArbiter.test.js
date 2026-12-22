@@ -698,3 +698,66 @@ describe('a pause mid-word is not the end of the reply (the owner\'s 20:48 call:
     expect(log.filter((e) => e.event === 'response_done')).toHaveLength(1);
   });
 });
+
+// ENG-5836, the owner's 03:34 call: "Rethinking that." was recalled, played anyway in the question's place, and the
+// question ("Do you mean acmehub daily stats or acmehub payments?") was never said.
+describe('a question is heard, or asked again (rule 11)', () => {
+  const QUESTION = 'I couldn\'t get to Acme Hub daily stats in Slack. Do you mean acmehub daily stats or acmehub payments?';
+  it('a recalled line that plays in its place is not the question: sent once more, through its resend', () => {
+    const { arbiter, sent, recalled, log, advance, item } = timeline();
+    let stale = false;
+    arbiter.submit(item('v2-heads-up', P3, { said: 'Rethinking that.', stale: () => stale }));
+    expect(sent).toHaveLength(1);
+    advance(5000);
+    stale = true;
+    const resent = [];
+    arbiter.submit(item('delegation-result', P2, { said: QUESTION, asks: true, retry: true, resend: (c) => { resent.push(c); return true; }, resendContent: `Ask the person this now: "${QUESTION}"` }));
+    expect(recalled).toEqual(['Rethinking that.']);
+    expect(sent.at(-1).content).toBe('delegation-result');
+    // GPT-Live plays the recalled line anyway, as the response to the question.
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('Rethinking that.');
+    advance(500);
+    arbiter.agentAudio(false);
+    advance(AUDIO_END_MS + 10);
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_retry', why: 'not_said', source: 'delegation-result' }));
+    advance(GAP_MS + 200);
+    expect(resent).toEqual([`Ask the person this now: "${QUESTION}"`]);
+  });
+
+  it('a response that asks it (in other words) is the question: nothing sent again', () => {
+    const { arbiter, log, advance, item } = timeline();
+    const resent = [];
+    arbiter.submit(item('delegation-result', P2, { said: QUESTION, asks: true, retry: true, resend: (c) => { resent.push(c); return true; }, resendContent: 'again' }));
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('I couldn\'t find it. Did you mean acmehub daily stats, or acmehub payments?');
+    advance(1500);
+    arbiter.agentAudio(false);
+    advance(AUDIO_END_MS + GAP_MS + 300);
+    expect(log.some((e) => e.event === 'speech_retry')).toBe(false);
+    expect(resent).toEqual([]);
+  });
+
+  it('a question that never starts goes again through its resend, once', () => {
+    const { arbiter, advance, item, log } = timeline();
+    const resent = [];
+    arbiter.submit(item('delegation-result', P2, { said: QUESTION, asks: true, retry: true, resend: (c) => { resent.push(c); return true; }, resendContent: 'Ask it now.' }));
+    advance(START_WAIT_MS + 10);
+    expect(resent).toEqual(['Ask it now.']);
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_retry', source: 'delegation-result' }));
+  });
+
+  it('a result that played as something else is asked again only once (no loop)', () => {
+    const { arbiter, advance, item } = timeline();
+    const resent = [];
+    arbiter.submit(item('delegation-result', P2, { said: QUESTION, asks: true, retry: true, resend: (c) => { resent.push(c); return true; }, resendContent: 'again' }));
+    for (let i = 0; i < 3; i += 1) {
+      arbiter.agentAudio(true);
+      arbiter.agentDelta('Checking.');
+      advance(400);
+      arbiter.agentAudio(false);
+      advance(AUDIO_END_MS + GAP_MS + 200);
+    }
+    expect(resent).toEqual(['again']);
+  });
+});

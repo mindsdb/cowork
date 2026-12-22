@@ -4,6 +4,8 @@
 // to Anton and returns the answer to be said.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 vi.mock('../../api', () => ({ startVoiceSession: vi.fn(), voiceSessionHeaders: vi.fn(async () => ({ 'X-Hub': 'Bearer t' })) }));
 const allowSleep = vi.hoisted(() => vi.fn());
@@ -215,6 +217,40 @@ describe('a voice call', () => {
     const [long, failed] = peer.channel.sent.filter((e) => e.type === 'session.commentary.append');
     expect(long.content.length).toBeLessThan(MAX_SPOKEN_CHARS + 60);
     expect(failed.content).toBe("Anton couldn't finish it: The task was stopped.");
+  });
+
+  // ENG-5836, the owner's 03:34 call (made-up names): the question's whole instruction was logged as said, its recall
+  // failed (missing_required_parameter: no delegation_id), the recalled line played, and the question was never said.
+  it('a question in an answer: said is only its words; asked again plainly when something else played in its place', async () => {
+    const QUESTION = "I couldn't get to Acme Hub daily stats in Slack. Do you mean acmehub daily stats or acmehub payments?";
+    const onAsk = vi.fn(async () => `${QUESTION} Ask the person that, in their words, and wait.`);
+    const logged = [];
+    await started({ onAsk, context: () => '', onSpeechLog: (e) => logged.push(e) });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi.' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Go to the Acme Hub daily stats channel.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_q', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    await waitFor(() => expect(peer.channel.sent.some((e) => e.delegation_id === 'item_q')).toBe(true));
+    const submit = logged.find((e) => e.event === 'speech_submit' && e.source === 'delegation-result');
+    expect(submit.said).toBe(QUESTION);
+    // GPT-Live plays something else (the recalled heads-up) as its response.
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Rethinking that.' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(logged).toContainEqual(expect.objectContaining({ event: 'speech_retry', why: 'not_said' }));
+    const again = peer.channel.sent.filter((e) => e.type === 'session.instructions.append').at(-1);
+    expect(again).toMatchObject({ delegation_id: null });
+    expect(again.content).toContain(`"${QUESTION}"`);
+    expect(again.content).not.toMatch(/Ask the person that, in their words/);
+  });
+
+  it('every thinking.append it sends names its delegation (null for none): a recall without one failed (03:34)', () => {
+    const source = readFileSync(join(__dirname, 'useVoiceCall.js'), 'utf8');
+    const sends = source.match(/send\(\{ type: 'session\.thinking\.append'[^\n]*/g) || [];
+    expect(sends.length).toBeGreaterThan(3);
+    for (const line of sends) expect(line).toMatch(/delegation_id:/);
   });
 
   it("says nothing of an answer the person overtook (\"Slack… no, Chrome\"): only the latest is said (ENG-5770 overnight)", async () => {

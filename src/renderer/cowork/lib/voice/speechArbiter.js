@@ -53,6 +53,12 @@
 //    Each response gets an id, logged at its start and end (`response_start`/`response_done`): the transcript
 //    groups by it, not by a quiet gap. A sent line gone stale before it started is recalled (`recall(content)`:
 //    a silent note that it no longer applies), where the caller gives one.
+// 11. A question is heard, or asked again (ENG-5836, the owner's 03:34 call: a recalled "Rethinking that." played
+//    in the question's place, and the question was never said). A response that plays for a question but asks
+//    nothing like it (no "?", little in common), or plays a line that was recalled, is not the question (`question`, or
+//    `asks`: a delegation's answer that asks, kept when the person speaks first): it is sent
+//    once more (`speech_retry`, why `not_said`), through `resend(content)` with `resendContent` where the item gives
+//    them (a delegation's question, its delegation already closed, goes again as plain instructions).
 // 8. A delegation is always answered: an item that `closes` one (its result)
 //    and drops goes out instead as the silent SAY_NOTHING, so GPT-Live's
 //    delegation never stays open.
@@ -88,6 +94,8 @@ export const SIMILAR = 0.6;
 export const ACK_MS = 8_000;
 // The recently heard lines kept, at most.
 export const SAID_RING = 12;
+// Rule 11: a question's response whose words have less than this in common with it asked something else.
+export const NOT_SAID = 0.2;
 const PUMP_MS = 100;
 // What a delegation's answer says when there is nothing to say (cowork-server #1449's VOICE_PROMPT keys on these words).
 export const SAY_NOTHING = 'Say nothing.';
@@ -141,7 +149,8 @@ export const BRIDGES = { change: 'Change of plan:', update: 'Quick update:', cor
  * (dev). Returns the arbiter: `submit(item)`, and the signals it decides on.
  *
  * An item: `{ source, priority, content, send(content) => bool, key?, stale?() => bool,
- * question?, said?, bridge?, silent?, event?, ack?, again?, closes? }` (`silent`: it makes nothing play; `event`: said once,
+ * question?, said?, bridge?, silent?, event?, ack?, again?, closes?, resend?, resendContent? }` (`resend`/`resendContent`: how its
+ * second try goes, rule 11; `silent`: it makes nothing play; `event`: said once,
  * by that key alone; `ack`: a line that only says it is under way, dropped after a short line was just heard; `again`:
  * it answers "say that again", never a repeat; `closes`: it answers a delegation, so dropped it still goes, silent).
  * `content(bridge)` may be a function; `bridge` is a BRIDGES name for a P1; `said` is the words to check for a repeat.
@@ -177,6 +186,8 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
   let startCheck = null;
   // A result given up on, said after the person next speaks (rule 9).
   let owed = null;
+  // Rule 11: lines recalled lately ({ text, at }): one of them playing is not what was sent.
+  let recalled = [];
 
   const note = (event) => { try { log?.(event); } catch { /* a log never breaks the call */ } };
 
@@ -274,13 +285,13 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
       // The person spoke since: it waits for them, and goes out after (as its retry).
       if (sent.tries < 2 && personAt > sent.sentAt) {
         if (item.event) events.delete(item.event);
-        queue.push({ ...item, tries: 2, content: plainly(sent.content), bridge: null, at: now() });
+        queue.push({ ...again2(item, sent), at: now() });
         schedule();
         return;
       }
       if (sent.tries < 2) {
         note({ event: 'speech_retry', source: item.source, priority: item.priority, waited_ms: now() - item.at, ...about(item, sent.content) });
-        const again = { ...item, tries: 2, content: plainly(sent.content), bridge: null };
+        const again = again2(item, sent);
         // Its event must not make the retry a repeat of itself.
         if (item.event) events.delete(item.event);
         start(again);
@@ -294,10 +305,28 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     }, START_WAIT_MS);
   }
 
+  /* Rules 9 and 11: an item's second try: plainly, or through its own resend (a closed delegation's question). */
+  function again2(item, sent) {
+    const content = item.resendContent ?? plainly(sent.content);
+    return { ...item, tries: 2, content, send: item.resend || item.send, bridge: null, ...(item.resend ? { closes: false } : {}) };
+  }
+
   /* Rule 10: a line sent that hasn't started and no longer holds: a silent note that it no longer applies. */
   function recallItem(item, content) {
     if (!recall || item.silent || item.priority === P4) return;
-    try { if (recall(String(item.said || content || '').slice(0, 300))) note({ event: 'speech_recall', source: item.source, priority: item.priority, ...about(item, content) }); } catch { /* never breaks the call */ }
+    const line = String(item.said || content || '').slice(0, 300);
+    recalled = [...recalled.filter((r) => now() - r.at < REPEAT_MS), { text: line, at: now() }];
+    try { if (recall(line)) note({ event: 'speech_recall', source: item.source, priority: item.priority, ...about(item, content) }); } catch { /* never breaks the call */ }
+  }
+
+  /* Rule 11: a response ended that played for a question or a result: what it said was not that item. */
+  function notSaid(playing) {
+    const { item } = playing || {};
+    if (!item || (playing.tries || 1) >= 2 || item.priority > P2 || !playing.said || !playing.words) return false;
+    const words = String(playing.words).trim();
+    const wasRecalled = recalled.some((r) => now() - r.at < REPEAT_MS && likeness(r.text, words) >= SIMILAR && likeness(playing.said, words) < SIMILAR);
+    const askedElse = Boolean(item.question || item.asks) && !/\?/.test(words) && likeness(playing.said, words) < NOT_SAID;
+    return wasRecalled || askedElse;
   }
 
   function prune() {
@@ -384,7 +413,14 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     if (current?.started) lastEndAt = now();
     doneNote(current);
     if (current?.words) hear(current.words);
+    const missed = notSaid(current) ? current : null;
     current = null;
+    if (missed) {
+      const { item } = missed;
+      note({ event: 'speech_retry', source: item.source, priority: item.priority, why: 'not_said', waited_ms: now() - item.at, ...about(item, missed.content) });
+      if (item.event) events.delete(item.event);
+      queue.push({ ...again2(item, missed), at: now() });
+    }
   }
 
   return {
@@ -512,6 +548,7 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
       startCheck = null;
       owed = null;
       queue = [];
+      recalled = [];
       current = null;
       muted = false;
     },

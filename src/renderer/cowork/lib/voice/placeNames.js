@@ -74,18 +74,20 @@ export function resolvePlace(spoken, labels) {
   return { ask: [scored[0].label, scored[1].label] };
 }
 
-/* Which spoken words a label has, and which of its words were said. Two spoken words run together count as one of
-   the label's ("minds hub" is "mindshub"). */
+const joinedMatch = (pair, t) => pair.length >= PLACE_MIN_TOKEN && (pair === t || (t.length >= PLACE_MIN_TOKEN && ratio(pair, t) >= PLACE_FUZZY));
+/* Which spoken words a label has, and which of its words were said. Words run together count either way (#1485
+   2c36d1b80, the owner's 03:33 call): two spoken words as one of the label's ("acme hub" is "acmehub"), and two of
+   the label's as one spoken word ("acmehub" is "acme_hub"). */
 function placeHits(words, toks) {
   const hit = words.map(() => false);
   const used = new Set();
   words.forEach((w, i) => {
     toks.forEach((t, j) => { if (tokenMatch(w, t)) { hit[i] = true; used.add(j); } });
-    const pair = i + 1 < words.length ? w + words[i + 1] : '';
-    if (pair.length >= PLACE_MIN_TOKEN) {
-      toks.forEach((t, j) => {
-        if (pair === t || (t.length >= PLACE_MIN_TOKEN && ratio(pair, t) >= PLACE_FUZZY)) { hit[i] = true; hit[i + 1] = true; used.add(j); }
-      });
+    if (i + 1 < words.length) {
+      toks.forEach((t, j) => { if (joinedMatch(w + words[i + 1], t)) { hit[i] = true; hit[i + 1] = true; used.add(j); } });
+    }
+    for (let j = 0; j + 1 < toks.length; j += 1) {
+      if (joinedMatch(toks[j] + toks[j + 1], w)) { hit[i] = true; used.add(j); used.add(j + 1); }
     }
   });
   return { hit, used };
@@ -129,6 +131,8 @@ const NAME = "#?[\"“]?([\\p{L}\\p{N}][\\p{L}\\p{N}_.-]*(?:[ -][\\p{L}\\p{N}][\
 const END = "(?= and | then | to | in (?:slack|teams|microsoft teams|discord)\\b|[,.!?]|$)";
 const PLACE_PATTERNS = [
   new RegExp(`\\b(?:channel|chat|dm|conversation|room)\\s+(?:that(?:'s| is)? (?:says|called|named)|which says|that says|named|called)\\s+${NAME}${END}`, 'iu'),
+  // The owner's 03:33 call: "a channel there call daily stats or something like that", "the channel about payments".
+  new RegExp(`\\b(?:channel|chat|dm|conversation|room)\\s+(?:there\\s+)?(?:called|named|call|about)\\s+${NAME}(?= or something| or so\\b| and | then | to | in (?:slack|teams|microsoft teams|discord)\\b|[,.!?]|$)`, 'iu'),
   new RegExp(`\\b(?:the|my)\\s+${NAME}\\s+(?:channel|chat|dm|conversation|room)\\b`, 'iu'),
   new RegExp(`\\b(?:channel|chat|dm)\\s+${NAME}${END}`, 'iu'),
   new RegExp(`\\b(?:go(?:ing)? (?:in)?to|open|jump to|switch to|head to|take me to|navigate to)\\s+(?:the |my )?${NAME}(?: channel| chat| dm)?${END}`, 'iu'),
@@ -162,9 +166,10 @@ export function arrivedAt(given, label, spoken) {
   if (!want.length) return false;
   const stage = given?.stage || {};
   const shown = [stage.window, ...((stage.elements || []).filter((e) => ['heading', 'header'].includes(role(e))).map((e) => e.label))];
+  // The resolver's matching: "acme hub" is "acmehub", either way. The app's own name never counts (a stop word).
   return shown.some((text) => {
     const toks = placeTokens(text);
-    return toks.length > 0 && want.every((w) => toks.some((t) => tokenMatch(w, t)));
+    return toks.length > 0 && placeHits(want, toks).hit.every(Boolean);
   });
 }
 

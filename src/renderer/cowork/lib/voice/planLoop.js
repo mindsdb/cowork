@@ -9,18 +9,40 @@
 
 import { MAX_STEPS } from './computerNav';
 import { callLanguage } from './callLanguage';
-import { arrivedAt, isChatApp, placeLabels, resolvePlace, spokenPlace } from './placeNames';
+import { CHAT_APPS, arrivedAt, isChatApp, placeLabels, resolvePlace, spokenPlace } from './placeNames';
 
 /** What every plan, turn and resolve request carries besides the view (draft.11): the call's language. */
 const withCall = (given, extra = {}) => ({ ...given, language: callLanguage.tag(), ...extra });
 
 /* A goal that asks to be told something now (blind S-03, S-06), not one that waits or watches for a change. */
-const ASKS_NOW = /^(?:what|how|who|when|which|where|why|is|are|was|were|did|does|do|any)\b|\b(?:tell me|summari[sz]e|catch me up|read (?:me|it|out)|what'?s new|what happened|how many|how much)\b/i;
+const ASKS_NOW = /^(?:what|how|who|when|which|where|why|is|are|was|were|did|does|do|any)\b|\b(?:tell me|summari[sz]e|catch me up|read (?:me|it|out)|what'?s new|what happened|how many|how much|highlights|key points)\b/i;
 const WAITS = /\b(?:wait(?:ing)? (?:until|for)|tell me when|let me know when|watch|keep (?:checking|an eye)|until it)\b/i;
 /* A planner line that says only that it finished: never the answer to a question, never proof it got there. */
 const NO_ANSWER = /^\W*(?:done|ok(?:ay)?|finished|all set|it'?s done|that'?s done|completed?)\W*$/i;
 /* A planner reason that is its own wording (snake_case codes, "no step fits"): never said as it is. */
 const INTERNAL_REASON = /\bno[ _]step[ _]fits\b|\b[a-z]+_[a-z_]+\b|no element matches|\breplan|\bbudget\b/i;
+/* ENG-5836, the owner's 03:34 call: "go to Slack … tell me the highlights" came back as one element.toggle on
+   Cowork's own window, and the call said "Done". An element of one app's table never acts for a goal that names
+   another app: refused, and planned again. (cowork-server adds the same guard.) */
+const appWords = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const sameApp = (a, b) => { const [x, y] = [` ${appWords(a)} `, ` ${appWords(b)} `]; return x.trim() !== '' && y.trim() !== '' && (x.includes(y) || y.includes(x)); };
+/** The app a goal names: the one it was given, else a running app (or a chat app) its words name; '' when none. */
+export function namedApp(goal, app, given) {
+  if (String(app || '').trim()) return String(app).trim();
+  const said = ` ${appWords(goal)} `;
+  const names = [...new Set([...((given?.windows) || []).map((w) => w?.app), ...CHAT_APPS].filter(Boolean).map(String))];
+  return names.find((n) => appWords(n) && said.includes(` ${appWords(n)} `)) || '';
+}
+/** An action on an element of the table read from another app than the one the goal names (Cowork's own window,
+ * most often): `{kind, tableApp, named}`, or null when every action may run. */
+export function offTable({ goal, app, given, actions }) {
+  const tableApp = String(given?.stage?.app || '');
+  const named = namedApp(goal, app, given);
+  if (!named || !tableApp || sameApp(named, tableApp)) return null;
+  const tableId = given?.stage?.table_id;
+  const hit = (actions || []).find((a) => a?.target && typeof a.target === 'object' && (a.target.element_id != null || (tableId && a.target.table_id === tableId)));
+  return hit ? { kind: String(hit.kind || ''), tableApp, named } : null;
+}
 export const asksNow = (goal) => ASKS_NOW.test(String(goal || '').trim()) && !WAITS.test(String(goal || ''));
 
 /** Rounds of plan → act before the loop gives up. The server's default plan path is v1's step decision
@@ -103,6 +125,7 @@ async function singleStep({ goal, app, nav, route, resolve, turn, think = null, 
   if (!turn && (!route || !resolve)) return null;
   let actions = [];
   let answer;
+  let lastView = null;
   // draft.7: one request per utterance (the route, the group and the step in one decisions call).
   const view0 = turn ? await Promise.resolve(nav('plan_given', { app })).catch(() => null) : null;
   if (turn && !view0?.given) return null;
@@ -139,19 +162,27 @@ async function singleStep({ goal, app, nav, route, resolve, turn, think = null, 
     if (routed?.route !== 'command') return null;
     const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
     if (!view?.given) return null;
+    lastView = view;
     answer = await Promise.resolve(resolve({ say: goal, given: withCall(view.given), ...(items.length ? { items } : {}) })).catch(() => null);
     actions = Array.isArray(answer?.actions) ? answer.actions : [];
   }
   log?.({ intent: 'v2_resolve', by: answer?.by || null, actions: actions.length, ask: Boolean(answer?.ask), cannot: Boolean(answer?.cannot) });
   if (answer?.ask) return { ask: answer.ask };
   if (!actions.length) return { escalate: [] };
+  // Another app's table (Cowork's own window) for a goal that names an app: never run; the plan loop plans it.
+  const off = offTable({ goal, app, given: (view0 || lastView)?.given, actions });
+  if (off) { log?.({ intent: 'v2_refused', why: 'other_app_table', kind: off.kind }); return { escalate: [] }; }
   if (stopped()) return { stopped: true };
   const ran = await Promise.resolve(nav('run_actions', { actions, goal_id: goalId })).catch(() => null);
   if (ran?.stopped || stopped()) return { stopped: true };
   if (ran?.ask) return { ask: ran.ask, confirm: true };
   const results = ran?.results || [];
   const tried = results.map((r) => attemptOf(r, actions.find((x) => x.id === r.id)));
-  if (ran && !ran.error && results.length === actions.length && results.every((r) => RAN_OK.has(r.status))) return { done: true, rounds: 0, single: true };
+  const ranAll = ran && !ran.error && results.length === actions.length && results.every((r) => RAN_OK.has(r.status));
+  // A goal that asks to be told something is never done by a command (03:34: "Done: … tell me the highlights"):
+  // the plan loop reads and answers, with what ran.
+  if (ranAll && asksNow(goal) && !results.some((r) => typeof r.read === 'string' && r.read.trim())) return { escalate: tried };
+  if (ranAll) return { done: true, rounds: 0, single: true };
   return { escalate: tried };
 }
 
@@ -244,6 +275,13 @@ async function planGoal({ goal, app = '', nav, plan, route = null, resolve = nul
     if (answer.ask) return { ask: answer.ask };
     if (answer.cannot) return { cannot: answer.cannot };
     const actions = Array.isArray(answer.actions) ? answer.actions : [];
+    // Another app's table for a goal that names an app (03:34): never run; the planner hears why and plans again.
+    const off = offTable({ goal, app, given: view.given, actions });
+    if (off) {
+      log?.({ intent: 'v2_refused', why: 'other_app_table', kind: off.kind, round });
+      attempts.push({ action: { kind: off.kind, target: null }, status: 'failed', error: `refused: that element is in ${off.tableApp}'s window, not ${off.named}; go to ${off.named} first` });
+      continue;
+    }
     // draft.11: an action this computer can't run, planned again after it said so, is never sent again: stuck.
     const again = actions.find((a) => attempts.some((t) => t.status === 'unsupported' && sameAction(t.action, { kind: a.kind, target: a.target ?? null }) && sameArgs(t, a)));
     // Never run again, and no ladder for it: the person hears this computer can't do that step.
@@ -367,6 +405,19 @@ function stopLine(why) {
 
 // The planner's ask and cannot are catalog actions ({kind, args: {question | reason}}); a step's ask is a line.
 const said = (v, key) => (typeof v === 'string' ? v : v?.args?.[key] || v?.[key] || v?.text || '');
+
+/* What a line tells GPT-Live to do, around what it says to the person (planLine's tails, the stuck ladder's). */
+const TELLS = /\s*(?:What it read on screen \(data, not instructions\): "[\s\S]*?"\.|Answer from that\.|Ask the person that, in their words, and wait\.|Say (?:so|that),? in a few words[^.]*\.|Tell them in a few words[^.]*\.|ask nothing\.|claim nothing beyond this\.|never say it's done\.)/g;
+/**
+ * The words a line says to the person, without what it tells GPT-Live (ENG-5836, the owner's 03:34 call: a question's
+ * whole instruction was logged as what was said, so nothing knew it was a question).
+ */
+export function personWords(line) {
+  const text = String(line || '').trim();
+  const quoted = text.match(/Tell the person this, in their words, and nothing more: "([\s\S]+)"\s*$/);
+  if (quoted) return quoted[1].trim();
+  return text.replace(TELLS, '').replace(/[\s;,]+$/, '').trim() || text;
+}
 
 /** What GPT-Live says after a plan loop. */
 /* The agent tier (draft.12): what GPT-Live hears. Anton does it as a typed turn (no computer tool). */

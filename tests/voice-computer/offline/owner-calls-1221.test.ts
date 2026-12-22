@@ -199,7 +199,8 @@ describe("the owner's calls, 2026-12-21", () => {
   });
   it('20:48: "Yes" to "Did you mean acme daily stats?" goes to the request at once; no stale words prepend; no "Task running."; one reply across a mid-word pause', async () => {
     const goal = 'Go to Slack, the Acme Daily Stats channel, and tell me what is concerning this week';
-    const rows = SIDEBAR.map((label, n) => ({ n, role: 'row', label }));
+    // One row near the name, as in that call: "Did you mean acme daily stats?" (a yes answers it; "A or B?" it doesn't).
+    const rows = SIDEBAR.filter((label) => label !== 'acme_weekly').map((label, n) => ({ n, role: 'row', label }));
     const nav = vi.fn(async (op: string) => (op === 'plan_given' ? { given: { stage: { app: 'Slack', window: 'general - Acme - Slack', elements: rows } } } : op === 'run_actions' ? { results: [{ id: 'a1', status: 'done' }] } : { ok: true }));
     const tell = vi.fn<(content: string, item?: { silent?: boolean }) => boolean>(() => true);
     const plan = vi.fn();
