@@ -27,6 +27,10 @@
     "answer": "open_terminal",
     "typed": []
   },
+  "Stop now before the agent answered the last Resume": {
+    "answer": "open_terminal",
+    "typed": []
+  },
   "no key at all, as after a plain Stop": {
     "answer": "resumed",
     "typed": [
@@ -43,6 +47,10 @@
     "typed": []
   },
   "the prompt Stop now put back": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "the words Resume types, with more after them": {
     "answer": "open_terminal",
     "typed": []
   },

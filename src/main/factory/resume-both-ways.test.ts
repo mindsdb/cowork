@@ -23,6 +23,7 @@ const SESSION = 'worker';
 const INPUT = 'Continue from your resume card.';
 const ESC = '\x1b';
 const CTRL_C = '\x03';
+const CTRL_U = '\x15';
 const UP = '\x1b[A';
 const DOWN = '\x1b[B';
 const BACKSPACE = '\x7f';
@@ -46,13 +47,15 @@ interface Case {
   readonly duringWait?: string;
   readonly footer?: string;
   readonly editorMode?: EditorMode;
+  /* What Resume presses before it types. */
+  readonly presses?: readonly string[];
 }
 
 const LONG_AGO = { wait: 60_000 } as const;
 const QUESTION = { hook: { event: 'PermissionRequest', toolName: 'AskUserQuestion' } } as const;
 const INTERRUPTED = { hook: { event: 'Interrupt', source: 'user', reason: 'stop' } } as const;
 
-/* The box is empty and nothing covers it, so Resume brings the agent back. */
+/* The box is empty, or holds only the text Resume types, and nothing covers it, so Resume brings the agent back. */
 const FREE: Readonly<Record<string, Case>> = {
   'Stop now on a working agent': { steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO] },
   'Stop now two seconds ago': { steps: [{ stop: ESC }, INTERRUPTED, { wait: 2_000 }] },
@@ -61,6 +64,7 @@ const FREE: Readonly<Record<string, Case>> = {
   'words typed after Stop now, then deleted': { steps: [{ stop: ESC }, INTERRUPTED, { user: 'ok' }, { user: BACKSPACE }, { user: BACKSPACE }, LONG_AGO] },
   'a history recall stepped back to empty': { steps: [{ stop: ESC }, INTERRUPTED, { user: UP }, { user: DOWN }, LONG_AGO] },
   'an Enter no hook confirmed, then a recall': { steps: [{ user: 'Write the plan' }, { user: '\r' }, { user: UP }, LONG_AGO] },
+  'Stop now before the agent answered the last Resume': { steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO], box: INPUT, presses: [CTRL_U] },
   'no key at all, as after a plain Stop': { steps: [LONG_AGO] },
 };
 
@@ -74,6 +78,7 @@ const HOLDS: Readonly<Record<string, HeldCase>> = {
   'words typed after Stop now': { reason: 'unsent_text', steps: [{ stop: ESC }, INTERRUPTED, { user: 'also check the tests' }, LONG_AGO], box: 'also check the tests' },
   'words typed before Stop now': { reason: 'unsent_text', steps: [{ user: 'also check the tests' }, { stop: ESC }, INTERRUPTED, LONG_AGO], box: 'also check the tests' },
   'the prompt Stop now put back': { reason: 'unsent_text', steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO], box: 'Write the plan' },
+  'the words Resume types, with more after them': { reason: 'unsent_text', steps: [{ stop: ESC }, INTERRUPTED, { user: ' and check the tests' }, LONG_AGO], box: `${INPUT} and check the tests` },
   'a word the box draws late': { reason: 'unsent_text', steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO, { user: UP }, { wait: 500 }], later: { afterMs: 1_700, box: 'Write the plan' } },
   'a key while Resume waits': { reason: 'terminal_busy', steps: [{ stop: ESC }, INTERRUPTED, { wait: 2_000 }], duringWait: 'w' },
   'a dialog on screen': { reason: 'terminal_busy', steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO], footer: DIALOG_FOOTER },
@@ -149,7 +154,8 @@ async function playResume({ steps, box = '', later, duringWait, footer = NORMAL_
         sent = true;
         input = '';
         turn += 1;
-      } else input += data;
+      } else if (data === CTRL_U) input = '';
+      else input += data;
       return { writtenAt: '2026-12-13T11:02:00Z' };
     },
   } satisfies Partial<TypingTerminal>;
@@ -194,7 +200,7 @@ describe('Resume into a Claude Code tab, both ways', () => {
   });
 
   it.each(Object.keys(FREE))('brings the agent back after %s', async name => {
-    expect(await resumeIn(FREE[name])).toEqual({ answer: 'resumed', typed: TYPED });
+    expect(await resumeIn(FREE[name])).toEqual({ answer: 'resumed', typed: [...FREE[name].presses ?? [], ...TYPED] });
   });
 
   it.each(Object.keys(HOLDS))('types nothing over %s', async name => {
@@ -206,7 +212,7 @@ describe('Resume into a Claude Code tab, both ways', () => {
     expect(waitedMs).toBeLessThanOrEqual(3_000);
   });
 
-  it('loses no hold the base had, and frees only cases whose box is empty', async () => {
+  it('loses no hold the base had, and frees only cases whose box holds nothing of the user\'s', async () => {
     const base = JSON.parse(readFileSync(join(__dirname, '__fixtures__', 'resume-both-ways-33375b9c1.json'), 'utf8')) as Record<string, Outcome>;
     const head = await column();
     expect(Object.keys(head)).toEqual(Object.keys(base));
