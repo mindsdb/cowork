@@ -42,6 +42,7 @@ import { setDraftLinks } from '../../../lib/draftLinks';
 import { previewListenerUsable } from '../../../lib/previewListener';
 import { inlineHtmlFromApi } from '../../lib/inlineHtmlAssets';
 import { artifactFrameName } from './useArtifactFrameName';
+import { listenerBaseFor } from './listenerBase';
 import { withOnlineImages } from './onlineImageProxy';
 import { BACKEND_ARTIFACT_TYPES } from '../../lib/artifactKinds';
 import { getAccessToken, host } from '../../../platform/host';
@@ -363,17 +364,23 @@ async function loadHtmlPreviewSource({
  * version shows the images it had; a server without the revision files
  * route, or a revision saved before revisions kept their files, falls back
  * to the current draft's, as before. Resolves to `{ doc, frameName }`; it
- * never navigates.
+ * never navigates. With the desktop's preview listener, the document's
+ * `<base>` is the revision's folder there and the frame gets no name.
  *
  * @param {{ artifact: object, revisionId: string, signal?: AbortSignal }} options
  */
 export async function loadHtmlRevision({ artifact, revisionId, signal }) {
   // The frame is a srcdoc: only what wasn't inlined loads from the server,
   // against the draft's folder or the revision's files.
-  const frameName = artifactFrameName(absoluteDraftUrl(artifact?.draftUrl || ''));
+  const listenerAnswer = listenerBaseFor(artifact?.draftUrl || '', { revisionId });
+  // A frame based on the listener needs no name: its link carries the access.
+  const frameName = listenerAnswer.then(({ usable }) => (
+    usable ? undefined : artifactFrameName(absoluteDraftUrl(artifact?.draftUrl || ''))
+  ));
+  let listener;
   let revision;
   try {
-    revision = await loadArtifactRevision(artifact, revisionId);
+    [listener, revision] = await Promise.all([listenerAnswer, loadArtifactRevision(artifact, revisionId)]);
   } catch (e) {
     throw new HtmlPreviewError(draftPreviewErrorMessage(e, tr('viewer.loadFailed')), { cause: e, stage: 'revision' });
   }
@@ -382,6 +389,7 @@ export async function loadHtmlRevision({ artifact, revisionId, signal }) {
   const html = await inlineArtifactFrameDocument(content, absoluteDraftUrl(artifact?.draftUrl || ''), {
     signal,
     revisionId: revision?.id || revisionId,
+    ...(listener.usable ? { base: listener.baseUrl } : {}),
   });
   return { doc: limitArtifactFrames(html), frameName: await frameName };
 }

@@ -576,6 +576,12 @@ describe('limitArtifactFrames', () => {
     expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('<title>'));
   });
 
+  it('frames preview listener hosts, where a srcdoc base can point', () => {
+    const [frames, children] = policy(limitArtifactFrames('<p>x</p>')).split(';').map((part) => part.trim().split(/\s+/));
+    expect(frames).toContain('http://*.localhost:*');
+    expect(children).toContain('http://*.localhost:*');
+  });
+
   it('heads a document that has no head of its own', () => {
     expect(policy(limitArtifactFrames('<p>no head</p>'))).toBe(ARTIFACT_FRAME_POLICY);
   });

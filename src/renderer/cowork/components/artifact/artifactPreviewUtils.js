@@ -230,8 +230,10 @@ export function injectDraftBaseHref(html, fetchUrl, { hasBase } = {}) {
 // The shell's frame sources before live apps. The shell also lists the
 // live-app origins so Cowork can frame a running app, and a srcdoc document
 // inherits that; this tag takes them back out, so an artifact page frames only
-// what it could before, whatever a browser makes of its opaque origin.
-const ARTIFACT_FRAME_SOURCES = "'self' http://127.0.0.1:* http://localhost:* https://docs.google.com https://drive.google.com";
+// what it could before, whatever a browser makes of its opaque origin. The
+// preview listener's hosts are where a srcdoc `<base>` can point, so a page's
+// own nested frames load from there.
+const ARTIFACT_FRAME_SOURCES = "'self' http://127.0.0.1:* http://localhost:* http://*.localhost:* https://docs.google.com https://drive.google.com";
 export const ARTIFACT_FRAME_POLICY = `frame-src ${ARTIFACT_FRAME_SOURCES}; child-src ${ARTIFACT_FRAME_SOURCES}`;
 
 // One line, like the base tag above: it adds no newline before inline scripts.
