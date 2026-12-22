@@ -60,8 +60,8 @@
     "agreeAnd": "和",
     "pickOrg": {
       "title": "选择组织",
-      "subtitle": "由谁支付你的用量",
-      "body": "你属于多个组织。请选择这台电脑要使用的组织：你的用量将由该组织的积分支付，其管理员可以查看和撤销这台电脑的访问权限。之后可以在账户菜单中更改。"
+      "subtitle": "请选择这台电脑要使用的组织。",
+      "note": "你的用量将由该组织的积分支付，其管理员可以查看和撤销这台电脑的访问权限。之后可以在账户菜单中更改。"
     },
     "success": {
       "title": "一切就绪",
@@ -75,9 +75,9 @@
       "label": "正在测试连接…"
     },
     "signupWait": {
-      "spriteTitle": "正在等待注册",
       "heading": "请在浏览器中完成注册",
-      "body": "创建账户后，打开我们发送给你的验证邮件，点击其中的链接即可在这里自动登录。",
+      "body": "创建账户后，打开验证邮件。",
+      "openAgain": "重新打开",
       "cancel": "取消"
     },
     "byok": {
@@ -104,9 +104,8 @@
       "connect": "连接"
     },
     "minds": {
-      "title": "开始使用",
-      "subtitle": "创建免费账户或登录以继续",
-      "managedBy": "由 MINDSDB 托管",
+      "title": "创建免费账户",
+      "managedBy": "由 MindsDB 管理的 MindsHub 账户。",
       "benefits": {
         "routing": "智能模型路由",
         "connectors": "安全的数据连接器",
@@ -115,6 +114,7 @@
       "oneMoment": "请稍候…",
       "createAccount": "创建免费账户",
       "signIn": "登录",
+      "haveAccount": "我已有账户",
       "apiKeyLabel": "MindsHub API 密钥",
       "connecting": "正在连接…",
       "connect": "连接",
@@ -122,7 +122,8 @@
       "createOne": "免费创建一个 →",
       "verifyBefore": "已验证邮箱？只差一步：点击",
       "verifyAfter": "即可完成，无需重新注册。",
-      "continueWithout": "不使用账户继续 →"
+      "useOwnKey": "使用你自己的 API 密钥",
+      "or": "或"
     }
   },
   "startFailure": {
