@@ -43,7 +43,9 @@
  * agent the button named, on the pick the person chose in the stage's picks
  * pill, or the ask's own pick when they chose none. The person's click is
  * the go, as on a card's Start, so that Start carries neither `by_auto` nor
- * `by_send_back`, and its pick carries no ask_first, as a Send back's does.
+ * `by_send_back`. Its pick carries ask_first only where the person turned on
+ * "Ask in the Inbox for this agent" in the pill's menu on a harness other
+ * than Claude Code, as a card's click does (SignOffBefore).
  * It gets one try: an Auto answer on the same ask goes instead, and a check
  * or hold that needs the person, or a refusal, leaves the card open for the
  * person's own Start.
@@ -204,7 +206,8 @@ async function memoryLevel(): Promise<MemoryLevel | null> {
    item Mode sets its permission mode at the go, and a Codex card asks first
    only on a click. A sign-off's click that chose a pick in the stage's picks
    pill starts on that pick, and every read and hold below reads it in place
-   of the proposal's. */
+   of the proposal's, with the menu's "Ask in the Inbox" click on a harness
+   other than Claude Code. */
 async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall | NoCall> {
   const proposal = ask.proposal;
   if (!proposal || !hasOpeningSequence(ask.opened_seq)) return 'unsendable';
@@ -213,7 +216,9 @@ async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall |
   const chosen = go.by === 'sign_off' && go.pick ? menuPick(go.pick) : proposalPick(proposal);
   const engine = chosen.harness === 'codex_engine';
   if (engine && !ask.permission) return 'unsendable';
-  const pick = { ...chosen, ...(engine && ask.permission && { engine_permission_mode: ask.permission.engine_mode }) };
+  const askFirst = go.by === 'sign_off' && go.pick?.ask_first === true && (chosen.harness ?? 'claude_code') !== 'claude_code';
+  const pick = { ...chosen, ...(askFirst && { ask_first: true }),
+    ...(engine && ask.permission && { engine_permission_mode: ask.permission.engine_mode }) };
   /* The card's Start reads the opening's repositories first, for every
      harness (HostedStartComposer's useRepositoryCheck). */
   const repositories = await readRepositoryCheck(ask.project_id, proposal.repositories);

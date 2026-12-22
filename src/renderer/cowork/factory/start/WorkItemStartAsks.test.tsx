@@ -963,7 +963,7 @@ it('shows the permission line and the folder check on one Build card, and sends 
   checksTab();
   const line = await screen.findByText(permissionRow(claudeLine('Build')));
   const holder = await screen.findByText('Start stops build-7 and opens this branch’s folder.');
-  expect(screen.getByText('Ports: PORT 41020, free for this worktree.')).toBeVisible();
+  expect(screen.getByText('PORT 41020', { selector: 'code' }).closest('p')).toHaveTextContent(/^Ports: PORT 41020, free for this worktree\.$/);
   expect(line.compareDocumentPosition(holder) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const askFirst = () => screen.getByRole('button', { name: 'Ask in the Inbox for this agent' });
   noAskInInbox();

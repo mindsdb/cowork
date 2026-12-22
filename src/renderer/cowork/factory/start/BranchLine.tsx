@@ -41,7 +41,15 @@ function RepositoryNote({ repository, name }: { repository: BranchRepository; na
  * which the user can edit until Start and not while it runs, and what the
  * last check or Start found. A Project with no repository shows its own notice instead.
  */
-export function BranchLine({ line, agent, projectId, launching }: { line: BranchLineState; agent: string; projectId: string; launching: boolean }) {
+export function BranchLine({ line, agent, projectId, launching, readOnly = false }: {
+  line: BranchLineState;
+  agent: string;
+  projectId: string;
+  launching: boolean;
+  /* The name shows without an edit, as a sign-off's picks menu shows the
+     name its next agent's start makes (SignOffBefore). */
+  readOnly?: boolean;
+}) {
   const { t } = useTranslation('factory');
   const { check, refusal } = line;
   const missing = check?.ok && check.check.refusal ? check.check.refusal : refusal && isNoRepositoryReason(refusal.error) ? refusal.error : null;
@@ -60,7 +68,7 @@ export function BranchLine({ line, agent, projectId, launching }: { line: Branch
     </p>}
     <Field label={t('branch.nameLabel')} error={error} className="my-0.5">
       <Input variant="mono" size="sm" className="min-w-0" spellCheck={false} autoCapitalize="off" autoCorrect="off"
-        value={line.name} readOnly={!line.editable || launching} onChange={next => line.edit(next)} />
+        value={line.name} readOnly={readOnly || !line.editable || launching} onChange={next => line.edit(next)} />
     </Field>
     {check?.ok && check.check.own && <p className="factory-launch-checks__check" role="status">{t('branch.own', { agent })}</p>}
     {check?.ok === false && check.error === 'unavailable' && <p className="factory-launch-checks__check" role="status">{t('branch.uncheckable')}</p>}

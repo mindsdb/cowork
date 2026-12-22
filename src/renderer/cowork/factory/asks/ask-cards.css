@@ -810,6 +810,58 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   box-shadow: var(--sh-popup);
   outline: none;
 }
+/* "Before Build starts" under the picks (SignOffBefore), as
+   D-NextMore-SettingsUnknown draws it: the menu widens to 440px, the heading
+   is the menu's 11.5px 600 label, and the rows sit 7px apart at 12.5px,
+   each icon 14px. A passed check is --ink-2 with a --success mark, an info
+   row --ink-3, and a warning --warning-text with a --warning icon. The
+   branch name is a 28px field beside a 72px label, and the start line a
+   --surface box with Copy at the right of its label. */
+.factory-ask__next-picks-popup[data-before] { width: 440px; }
+.factory-ask__next-start-heading { margin: 0; padding: 0 4px; color: var(--ink-3); font-size: 11.5px; font-weight: 600; line-height: 1.5; }
+.factory-ask__next-start { display: flex; flex-direction: column; gap: 7px; padding: 0 4px 4px; }
+.factory-ask__next-start .factory-launch-checks { gap: 7px; }
+.factory-ask__next-start .factory-launch-checks__check { color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
+.factory-ask__next-start .factory-launch-checks__check[data-level='warning'] { color: var(--warning-text, var(--warning)); }
+.factory-ask__next-start .factory-launch-checks__check[data-level='refusal'] { color: var(--danger-text, var(--danger)); }
+.factory-ask__next-start .factory-launch-checks__passed { align-items: flex-start; }
+.factory-ask__next-start :is(.factory-launch-checks__mark, .factory-permission__icon) { align-self: flex-start; margin-top: 2px; }
+.factory-ask__next-start .factory-permission__text code { color: var(--ink); font: 400 11.5px/1.5 var(--font-mono, ui-monospace, monospace); }
+.factory-ask__next-start [data-factory-branch] > .flex-col {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  margin: 0;
+}
+.factory-ask__next-start [data-factory-branch] > .flex-col > label { margin: 0; color: var(--ink-3); font-size: 12.5px; font-weight: 400; }
+.factory-ask__next-start [data-factory-branch] > .flex-col > input { height: 28px; padding: 0 9px; border-color: var(--line-2); border-radius: 6px; background: var(--surface); font-size: 11.5px; }
+.factory-ask__next-start [data-factory-branch] > .flex-col > p { grid-column: 2; }
+.factory-ask__next-start-line { display: flex; flex-direction: column; gap: 4px; }
+.factory-ask__next-start-line-head { display: flex; align-items: center; gap: 8px; color: var(--ink-3); font-size: 12.5px; line-height: 1.5; }
+.factory-ask__next-start-line-head > button {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 500 12.5px/1.5 var(--font-sans);
+  cursor: pointer;
+}
+.factory-ask__next-start-line-head > [role='status'] { order: 1; color: var(--ink-3); font-size: 12px; }
+.factory-ask__next-start-line-text {
+  margin: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.factory-ask__next-start-skill { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.5; }
 /* Revise's note popover (RevisePopover), as WI-Pick-A-Revise draws it: 380px
    wide under Revise, right edges in line, 12px in, the label "Note for
    Plan" in 11.5px 600 --ink-3, a four-line note 110px tall with no grip,

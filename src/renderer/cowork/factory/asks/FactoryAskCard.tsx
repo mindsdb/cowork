@@ -60,7 +60,8 @@ import { writesCode } from '../../../../shared/factory-worktree';
 import { isOneOf } from '../../../../shared/factory-contract';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useWorkItemActions } from '../keys/workItemActions';
-import { chooseNextPick, dropSignOffStart, requestSignOffStart, useChosenNextPick, type SignOffStartRequest } from './signOffStarts';
+import { askFirstPick, chooseNextPick, dropSignOffStart, requestSignOffStart, useChosenNextPick, type SignOffStartRequest } from './signOffStarts';
+import { SignOffBefore, useSignOffChecks } from './SignOffBefore';
 import { dropStopHereFailure, recordStopHereFailure, type StopHereFailureCause } from './stopHereFailures';
 import {
   HandOffActions, NextPicksPill, reviseLabel, reviseNote, signOffLabel, signOffTooltip, stopHereConfirmed, StopHereDialog, stopHereSkips,
@@ -657,6 +658,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      the sidecar then decides the pick. */
   const chosenNextPick = useChosenNextPick(ask);
   const shownNextPick = nextAgent ? chosenNextPick ?? signOffThen?.next_pick ?? null : null;
+  /* The checks before the next agent starts, which the picks menu shows, and
+     a settings file that reads as unknown, which keeps the primary off
+     (SignOffBefore). */
+  const nextChecks = useSignOffChecks({ ask, nextAgent: askTabOnly(ask) || ask.secret ? null : nextAgent, pick: shownNextPick });
   const { close: closeWorkItem } = useWorkItemActions();
   const [stopping, setStopping] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1008,7 +1013,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     ? { by: handoff.flow_agent, pick: { harness: nextPick.harness, model: nextPick.model, effort: nextPick.effort, ultracode: nextPick.ultracode } }
     : null;
   const nextPicks = nextAgent && !tabOnly && !ask.secret ? <NextPicksPill agent={nextAgent} pick={shownNextPick} suggestion={signedOffSuggestion}
-    onPick={pick => chooseNextPick(ask, pick)} disabled={!canAnswer} models={models} modelMeta={modelMeta} /> : null;
+    onPick={pick => chooseNextPick(ask, pick)} disabled={!canAnswer} models={models} modelMeta={modelMeta}
+    before={nextChecks && shownNextPick && <SignOffBefore ask={ask} nextAgent={nextAgent} agent={t('writers.' + nextAgent, { ns: 'factoryLibrary' })}
+      pick={shownNextPick} checks={nextChecks} workKind={workKind} workItemMode={workItemMode}
+      onAskFirst={on => chooseNextPick(ask, askFirstPick(shownNextPick, on))} />} /> : null;
   const actions: ActionBarProps = {};
   /* A sign-off's buttons where `then` names what they lead to, which the
      card, its row and its Details draw in the hand-off's order
@@ -1158,7 +1166,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       /* The primary names what Sign off leads to, such as Start build, and
          one click signs off and starts it (signOff). */
       const primary: ActionSpec = { label: signOffLabel(t, handoff.flow_agent, signOffThen), tooltip: signOffTooltip(t, handoff.flow_agent, signOffThen),
-        shortcut: 'Meta+Enter', disabled: !canAnswer || draftMissing, onClick: () => void signOff({ decision: 'sign_off', opened_seq: openedSeq }) };
+        shortcut: 'Meta+Enter', disabled: !canAnswer || draftMissing || nextChecks?.hold === true,
+        onClick: () => void signOff({ decision: 'sign_off', opened_seq: openedSeq }) };
       actions.primary = primary;
       /* Send back shows where `then` names the stage it runs again, and is
          named for that stage, such as Revise plan. Without `then`, Plan and

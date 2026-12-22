@@ -544,7 +544,7 @@ describe('the folder check on a writer’s next-agent ask', () => {
     const answer = renderAsk(reviewAsk());
     expect(await screen.findByText(/build-12 is working in this branch/)).toBeVisible();
     expect(start()).toBeDisabled();
-    expect(screen.getByText('Ports: PORT 41020 and API_PORT 41021, free for this worktree.')).toBeVisible();
+    expect(screen.getByText('API_PORT 41021', { selector: 'code' }).closest('p')).toHaveTextContent(/^Ports: PORT 41020 and API_PORT 41021, free for this worktree\.$/);
     expect(screen.getByText('Uncommitted changes in alpha-api: src/login.ts, src/app.ts, and 3 more files')).toBeVisible();
     expect(screen.getByText('Uncommitted changes in alpha-web: index.html')).toBeVisible();
     await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
