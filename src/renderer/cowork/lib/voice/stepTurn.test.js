@@ -277,4 +277,16 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     expect(personWords(line)).toBe("I couldn't find Acme Standup on the screen.");
     expect(consult.mock.calls[0][0].context.elements).toEqual(expect.arrayContaining([{ role: 'button', label: '9am to 10am, Example Review, December 22, 2026' }]));
   });
+  it('step-macros.8: click of event with when "now" presses the showing on now, though the words say no time', async () => {
+    const at = new Date(2026, 11, 22, 9, 15).getTime();
+    const elements = [
+      { n: 7, role: 'button', name: '9am to 10am, Example Review, Dana Example, December 21, 2026' },
+      { n: 8, role: 'button', name: '9am to 10am, Example Review, Dana Example, December 22, 2026' },
+      { n: 9, role: 'button', name: '4pm to 5pm, Example Review, Dana Example, December 22, 2026' },
+    ];
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
+    const see = async () => ({ app: 'Google Chrome', window: 'Google Calendar', elements, windows: [] });
+    await runStep({ macro: 'click', params: { label: 'Example Review', of: 'event', when: 'now' } }, { memory: createStepMemory(), see, act, os: 'mac', said: 'Click Example Review', now: () => at });
+    expect(act.mock.calls.flatMap(([a]) => a).find((a) => a.kind === 'element.press')?.target?.element_id).toBe(8);
+  });
 });

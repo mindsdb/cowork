@@ -981,7 +981,9 @@ export async function runStep(pick, deps) {
   const shownNames = (screen.elements || []).map((e) => e.name).filter(Boolean);
   // A name said that only a longer label holds (a calendar's event chip): that control, by its number.
   if (macro === 'click' && params.label && params.element_id === undefined && !shownNames.some((n) => same(n, params.label))) {
-    const hits = phraseHits(params.label, screen.elements, { words: `${deps.said || ''} ${params.label}`, at: deps.now?.() ?? Date.now() });
+    // step-macros.8: an event's `when` (now | today) says which showing, as the person's words would.
+    const when = params.when === 'now' ? 'right now' : params.when === 'today' ? 'today' : '';
+    const hits = phraseHits(params.label, screen.elements, { words: `${deps.said || ''} ${params.label} ${when}`, at: deps.now?.() ?? Date.now() });
     if (hits.length > 1 && hits[0].score === hits[1].score && !pick.spelled) {
       const short = (x) => quote(String(x).slice(0, 60));
       memory.set({ candidates: hits.map((x) => x.name), question: { kind: 'either_or', options: [hits[0].name, hits[1].name] } });
@@ -1011,7 +1013,7 @@ export async function runStep(pick, deps) {
   }
   // "the second link", "the last message": order the matching elements, pick.
   if (macro === 'click' && params.nth && !params.label) {
-    const KIND = { suggestion: /option|suggestion/, result: /result|row|link|cell/, message: /text|message/, link: /link/, row: /row/, file: /row/, button: /button/, tab: /tab/ };
+    const KIND = { event: /button|link|cell/, suggestion: /option|suggestion/, result: /result|row|link|cell/, message: /text|message/, link: /link/, row: /row/, file: /row/, button: /button/, tab: /tab/ };
     const kindOf = KIND[lower(params.of || '').replace(/s$/, '')];
     // Results first when there are results; the main list before the sidebar.
     let rows = (screen.elements || []).filter((e) => (params.of ? (kindOf || new RegExp(lower(params.of))).test(lower(e.role)) : /row|link|result|option/.test(lower(e.role))) && !(e.area === 'sidebar' && params.of && params.of !== 'row'));
