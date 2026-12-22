@@ -7,7 +7,6 @@ import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { calendarDate } from '../inbox/inboxLabels';
 import { answeredWorkItem, workItemUuid } from '../inbox/inboxFixtures';
 import { readPage, type PageDetail } from '../library/pages';
-import { forgetTodoStart, requestTodoStart } from '../start/todoStart';
 import { captureTodo, deleteTodo, WorkItemRequestError, type WorkItem } from '../workItems';
 import { CaptureDialog } from './CaptureDialog';
 import { host as platformHost } from '../../../platform/host';
@@ -27,7 +26,6 @@ vi.mock('../workItems', async importActual => ({
 vi.mock('../library/pages', async importActual => ({
   ...await importActual<typeof import('../library/pages')>(), readPage: vi.fn(),
 }));
-vi.mock('../start/todoStart', () => ({ requestTodoStart: vi.fn(), forgetTodoStart: vi.fn() }));
 const host = vi.hoisted(() => ({ supportsHostedClaude: vi.fn(() => true) }));
 vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: host,
@@ -61,8 +59,6 @@ beforeEach(() => {
   vi.mocked(captureTodo).mockReset();
   vi.mocked(deleteTodo).mockReset();
   vi.mocked(readPage).mockReset();
-  vi.mocked(requestTodoStart).mockReset();
-  vi.mocked(forgetTodoStart).mockReset();
   onOpenItem.mockReset();
   sessionStorage.clear();
   vi.mocked(captureTodo).mockImplementation(async capture => todo({ title: capture.title, project_id: capture.project_id }));
@@ -96,7 +92,7 @@ describe('Capture', () => {
     expect(dialog()).toHaveTextContent('Esc keeps what you typed for next time');
     await waitFor(() => expect(title()).toHaveFocus());
     expect(title()).toHaveValue('');
-    expect(within(dialog()).getByRole('button', { name: /^Add/ })).toBeDisabled();
+    expect(within(dialog()).getByRole('button', { name: /^Add(?! and open)/ })).toBeDisabled();
     expect(within(dialog()).getByRole('button', { name: 'Project: general' })).toBeInTheDocument();
     await user.type(title(), 'Rotate the staging deploy key NW-128 tomorrow #web-app');
     expect(within(dialog()).getByRole('button', { name: 'Project: Web App' })).toBeInTheDocument();
@@ -108,7 +104,7 @@ describe('Capture', () => {
     });
     await waitFor(() => expect(captureBox()).toBeNull());
     expect(await screen.findByText('To-do added: Rotate the staging deploy key NW-128')).toBeInTheDocument();
-    expect(requestTodoStart).not.toHaveBeenCalled();
+    expect(onOpenItem).not.toHaveBeenCalled();
     expect(readCaptureDraft(STORE)).toBeNull();
   });
 
@@ -125,7 +121,7 @@ describe('Capture', () => {
     expect(await within(dialog()).findByText('From the finding Login flake: the cookie parser throws · on Fix the flaky login test'))
       .toBeInTheDocument();
     expect(readPage).toHaveBeenCalledWith('pg_1', expect.any(AbortSignal));
-    await userEvent.setup().click(within(dialog()).getByRole('button', { name: /^Add/ }));
+    await userEvent.setup().click(within(dialog()).getByRole('button', { name: /^Add(?! and open)/ }));
     expect(captureTodo).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       title: 'run the login test 50 times before review', quote: '\n  run the login test 50 times before review  \nthen ship',
       note: null, origin,
@@ -153,7 +149,7 @@ describe('Capture', () => {
     await user.click(within(dialog()).getByRole('button', { name: /^Due: / }));
     fireEvent.change(within(dialog()).getByLabelText('Due'), { target: { value: '2026-12-20' } });
     await user.click(within(dialog()).getByRole('button', { name: 'Apply' }));
-    await user.click(within(dialog()).getByRole('button', { name: /^Add/ }));
+    await user.click(within(dialog()).getByRole('button', { name: /^Add(?! and open)/ }));
     expect(captureTodo).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       title: 'Ship the fix', project_id: general.id, priority: 2, due: '2026-12-20',
     }));
@@ -192,15 +188,14 @@ describe('Capture', () => {
     expect(within(dialog()).getByText('Every failure follows')).toBeInTheDocument();
   });
 
-  it('adds the to-do and opens the Start box on it with ⌘↵', async () => {
+  it('adds the to-do and opens its page with ⌘↵, and starts nothing', async () => {
     const user = userEvent.setup();
     show();
     act(() => openCapture());
     await user.type(title(), 'Fix the flaky login test');
     await user.keyboard(command());
-    await waitFor(() => expect(requestTodoStart).toHaveBeenCalledOnce());
+    await waitFor(() => expect(onOpenItem).toHaveBeenCalledExactlyOnceWith(TODO_ID));
     expect(captureTodo).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Fix the flaky login test', project_id: general.id }));
-    expect(requestTodoStart).toHaveBeenCalledWith(expect.objectContaining({ id: TODO_ID, title: 'Fix the flaky login test' }));
     expect(captureBox()).toBeNull();
     expect(await screen.findByText('To-do added: Fix the flaky login test')).toBeInTheDocument();
   });
@@ -213,8 +208,8 @@ describe('Capture', () => {
     act(() => openCapture());
     await user.type(title(), 'Fix the export');
     await user.keyboard('{Enter}');
-    expect(within(dialog()).getByRole('button', { name: /^Add/ })).toBeDisabled();
-    expect(within(dialog()).getByRole('button', { name: /^Start work/ })).toBeDisabled();
+    expect(within(dialog()).getByRole('button', { name: /^Add(?! and open)/ })).toBeDisabled();
+    expect(within(dialog()).getByRole('button', { name: /^Add and open/ })).toBeDisabled();
     await user.keyboard('{Enter}');
     await user.keyboard('{Escape}');
     expect(dialog()).toBeInTheDocument();
@@ -238,8 +233,8 @@ describe('Capture', () => {
       'The page this text came from is gone, so the to-do keeps the text without its link. Add again to save it.');
     expect(title()).toHaveValue('Every failure follows');
     expect(within(dialog()).queryByText('From the finding Login flake')).toBeNull();
-    expect(within(dialog()).getByRole('button', { name: /^Add/ })).toBeEnabled();
-    await user.click(within(dialog()).getByRole('button', { name: /^Add/ }));
+    expect(within(dialog()).getByRole('button', { name: /^Add(?! and open)/ })).toBeEnabled();
+    await user.click(within(dialog()).getByRole('button', { name: /^Add(?! and open)/ }));
     expect(captureTodo).toHaveBeenLastCalledWith(expect.objectContaining({ quote: 'Every failure follows', origin: null }));
     await waitFor(() => expect(captureBox()).toBeNull());
   });
@@ -256,7 +251,7 @@ describe('Capture', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(captureBox()).toBeNull());
     act(() => openCapture({ quote: 'Run the login test 50 times' }));
-    await user.click(within(dialog()).getByRole('button', { name: /^Add/ }));
+    await user.click(within(dialog()).getByRole('button', { name: /^Add(?! and open)/ }));
     await waitFor(() => expect(captureBox()).toBeNull());
     act(() => openCapture());
     expect(title()).toHaveValue('Rotate the deploy key tomorrow');
@@ -269,7 +264,7 @@ describe('Capture', () => {
     expect(title()).toHaveValue('The nightly job fails again tomorrow #web-app NW-128');
     expect(within(dialog()).getByRole('button', { name: 'Project: general' })).toBeInTheDocument();
     expect(within(dialog()).getByRole('button', { name: 'Due: Set due date' })).toBeInTheDocument();
-    await user.click(within(dialog()).getByRole('button', { name: /^Add/ }));
+    await user.click(within(dialog()).getByRole('button', { name: /^Add(?! and open)/ }));
     expect(captureTodo).toHaveBeenLastCalledWith(expect.objectContaining({
       title: 'The nightly job fails again tomorrow #web-app NW-128', project_id: general.id, due: null, ticket_refs: null,
     }));
@@ -284,7 +279,7 @@ describe('Capture', () => {
     act(() => openCapture({ quote: 'a'.repeat(TODO_TEXT_MAX - 1) + '😀 and more' }));
     expect(title()).toHaveValue('a'.repeat(TODO_TITLE_MAX));
     expect(title()).toHaveAttribute('maxLength', String(TODO_TITLE_MAX));
-    await user.click(within(dialog()).getByRole('button', { name: /^Add/ }));
+    await user.click(within(dialog()).getByRole('button', { name: /^Add(?! and open)/ }));
     expect(captureTodo).toHaveBeenLastCalledWith(expect.objectContaining({ quote: 'a'.repeat(TODO_TEXT_MAX - 1) + '😀' }));
   });
 
@@ -292,7 +287,7 @@ describe('Capture', () => {
     const user = userEvent.setup();
     show();
     act(() => openCapture({ quote: 'Every failure follows', origin: { page_id: null, session_id: null, url: null, line: 4 } }));
-    await user.click(within(dialog()).getByRole('button', { name: /^Add/ }));
+    await user.click(within(dialog()).getByRole('button', { name: /^Add(?! and open)/ }));
     expect(captureTodo).toHaveBeenLastCalledWith(expect.objectContaining({ quote: 'Every failure follows', origin: null }));
   });
 
@@ -408,12 +403,11 @@ describe('the To-do added toast', () => {
     await waitFor(() => expect(screen.queryByText('To-do added: Run the login test 50 times before review')).toBeNull());
   });
 
-  it('removes the to-do with Undo, and clears a Start tab draft that would start it', async () => {
+  it('removes the to-do with Undo', async () => {
     vi.mocked(deleteTodo).mockResolvedValue(undefined);
     const user = await add();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(deleteTodo).toHaveBeenCalledExactlyOnceWith(TODO_ID);
-    await waitFor(() => expect(forgetTodoStart).toHaveBeenCalledExactlyOnceWith(STORE, TODO_ID));
     expect(onOpenItem).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByText('To-do added: Run the login test 50 times before review')).toBeNull());
   });
@@ -423,7 +417,6 @@ describe('the To-do added toast', () => {
     const user = await add();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('This to-do changed since you added it, so it stays.')).toBeInTheDocument();
-    expect(forgetTodoStart).not.toHaveBeenCalled();
   });
 
   it('says Undo failed when the delete fails for another reason', async () => {
@@ -463,10 +456,10 @@ describe('Capture and the project’s coordinator', () => {
     await user.type(title(), 'Fix the flaky signup test');
     await user.keyboard('{Enter}');
     await waitFor(() => expect(askCoordinator).toHaveBeenCalledExactlyOnceWith(suggestAsk));
-    expect(requestTodoStart).not.toHaveBeenCalled();
+    expect(onOpenItem).not.toHaveBeenCalled();
   });
 
-  it('types the same line once for Start work’s to-do', async () => {
+  it('types the same line once for Add and open’s to-do', async () => {
     coordinatorIs(running);
     const user = userEvent.setup();
     show();
@@ -475,7 +468,7 @@ describe('Capture and the project’s coordinator', () => {
     await user.type(title(), 'Bump the lint config');
     await user.keyboard(command());
     await waitFor(() => expect(askCoordinator).toHaveBeenCalledExactlyOnceWith(suggestAsk));
-    expect(requestTodoStart).toHaveBeenCalledOnce();
+    expect(onOpenItem).toHaveBeenCalledOnce();
   });
 
   /* A Codex tab Cowork watches at telemetry takes no typed text: the line
@@ -529,7 +522,7 @@ describe('Capture and the project’s coordinator', () => {
     show();
     act(() => openCapture(seed));
     expect(await within(dialog()).findByText(asks)).toBeVisible();
-    await userEvent.setup().click(within(dialog()).getByRole('button', { name: /^Add/ }));
+    await userEvent.setup().click(within(dialog()).getByRole('button', { name: /^Add(?! and open)/ }));
     await waitFor(() => expect(askCoordinator).toHaveBeenCalledExactlyOnceWith(suggestAsk));
   });
 

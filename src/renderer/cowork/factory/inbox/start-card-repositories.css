@@ -1,23 +1,12 @@
-/* The Start card's Repositories row (StartCardRepositories), as the round's
-   boards draw it in Normal Dark: the label beside the first line of chips,
-   chips in the card's pill box, a quiet "+ Add" last, and the count line
-   under the chips. */
+/* The Start card's Repositories row (StartCardRepositories), as the board
+   draws it in Normal Dark: chips in the card's pill box, a quiet "+ Add"
+   last, and the count line under the chips. */
 .factory-wi-repos {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
   min-width: 0;
-}
-/* The label keeps Kind's style and sits on the first line of chips. */
-.factory-wi-repos__label {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  height: 30px;
+  container-type: inline-size;
 }
 .factory-wi-repos__field {
   display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
@@ -58,6 +47,27 @@
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The Suggested tag sits 8px after the name, the chip's own gap included. */
+.factory-wi-repos__chip .factory-start__suggested {
+  margin-left: 6px;
+}
+/* In a narrow card the name takes the tag's room, and the tag keeps its words for a screen reader. */
+@container (max-width: 260px) {
+  .factory-wi-repos__chip {
+    position: relative;
+  }
+  .factory-wi-repos__chip .factory-start__suggested {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+/* Fix my PR's chips end on their name, with no Remove button. */
+.factory-wi-repos__chip:not(:has(.factory-wi-repos__remove)) {
+  padding-right: 10px;
 }
 .factory-wi-repos__remove {
   display: inline-flex;
@@ -160,6 +170,27 @@
 .factory-wi-repos__more {
   color: var(--ink-3);
   font-size: 12px;
+}
+
+/* "Add repository…", 6px under a rule, with its plus icon in the muted ink. */
+.factory-wi-repos__new {
+  position: relative;
+  gap: 8px;
+  margin-top: 13px;
+  color: var(--ink-2);
+}
+.factory-wi-repos__new::before {
+  position: absolute;
+  inset: -7px 2px auto;
+  height: 1px;
+  background: var(--line-2);
+  content: "";
+}
+.factory-wi-repos__new svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--ink-3);
 }
 
 /* The tick on a checked repository takes the change card's dark ink on the accent, as the board draws it. */

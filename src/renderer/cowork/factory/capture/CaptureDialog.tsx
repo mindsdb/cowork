@@ -4,15 +4,15 @@
  * "tomorrow", "#<project>" and ticket numbers as they type
  * (parseCaptureTitle), and picks a priority, a due date and a project. A
  * title a quote filled in is sent as it is until the user changes it. A pick
- * in a pill wins over the title's words. Add (↵) adds a Draft to-do; Start
- * work (⌘↵) adds it and opens the Start box on it. Esc closes the box and
- * keeps what the user typed for the next plain C.
+ * in a pill wins over the title's words. Add (↵) adds a Draft to-do; Add and
+ * open (⌘↵) adds it and opens its page, whose card starts it. Esc closes the
+ * box and keeps what the user typed for the next plain C.
  *
  * While the project's coordinator runs, isn't Stopped and "Suggest each
  * agent's picks" is on, a line under the buttons says that Add also asks it
- * to suggest the to-do's picks, and Add and Start work each type that ask
- * once for the new to-do (askCoordinator). A Codex tab coordinator that
- * takes no typed text gets the ask in its send queue, and the line says so.
+ * to suggest the to-do's picks, and both buttons type that ask once for the
+ * new to-do (askCoordinator). A Codex tab coordinator that takes no typed
+ * text gets the ask in its send queue, and the line says so.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronDown } from 'lucide-react';
@@ -31,7 +31,6 @@ import { useNow } from '../inbox/useNow';
 import { PRIORITIES } from '../keys/workItemActions';
 import { pageGroup, pageWorkItemLabel, readPage, type PageSummary } from '../library/pages';
 import { CalendarGlyph } from '../parts/glyphs';
-import { requestTodoStart } from '../start/todoStart';
 import { askCoordinator, useCaptureCoordinatorLine } from '../coordinator/askCoordinator';
 import { captureTodo, WorkItemRequestError } from '../workItems';
 import { useFactorySignedOut } from '../account/useFactoryAccount';
@@ -186,7 +185,7 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
   const [dueOpen, setDueOpen] = useState(false);
   const [dueDate, setDueDate] = useState('');
   const titleField = useRef<HTMLInputElement>(null);
-  const showAdded = useTodoAddedToast(storeKey, onOpenItem);
+  const showAdded = useTodoAddedToast(onOpenItem);
   /* A refused add asks the user to sign in only while desktop main says
      Factory is signed out. A 401 otherwise is a failed add, which Add tries
      again. */
@@ -246,7 +245,7 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
     if (!running.current) closeCapture(opening);
   }
 
-  async function submit(start: boolean) {
+  async function submit(open: boolean) {
     if (running.current || !ready) return;
     /* "tomorrow" reads the clock as the user adds, so a box open across
        midnight still means the day after the add. */
@@ -272,7 +271,7 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
           if (still) void askCoordinator({ sessionId: shownLine.sessionId, box: 'coordinator_suggest', workItemId: item.id });
         });
       }
-      if (start) requestTodoStart(item);
+      if (open) onOpenItem(item.id);
     } catch (failure) {
       running.current = false;
       setBusy(false);
@@ -299,7 +298,7 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
     }
   }
 
-  /* ⌘↵ (Ctrl+↵ off a Mac) starts work from anywhere in the box. */
+  /* ⌘↵ (Ctrl+↵ off a Mac) adds and opens from anywhere in the box. */
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.altKey || event.shiftKey) return;
     const command = usesMacShortcuts() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
@@ -391,7 +390,7 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
       {error && <p role="alert" className="factory-capture__error">{error}</p>}
       <div className="factory-capture__foot">
         <Button size="sm" disabled={!ready} onClick={() => { void submit(true); }}>
-          {t('capture.startWork')}<Kbd>{shortcut('↵')}</Kbd>
+          {t('capture.addAndOpen')}<Kbd>{shortcut('↵')}</Kbd>
         </Button>
         <Button size="sm" variant="primary" disabled={!ready} onClick={() => { void submit(false); }}>
           {t('capture.add')}<Kbd>↵</Kbd>

@@ -1,30 +1,38 @@
 /*
- * The Start card's Repositories row (PreparedStartCard), as the round's
- * boards draw it: the label, inline as Kind's is, then a chip per work item
- * repository in the work item's order, each with its Remove button, then a
- * quiet "+ Add". Chips wrap under the first chip, never under the label.
- * Under the chips, a count line says how many of the Project's repositories
- * the work item takes, and who picked them: "2 of 17 · picked by the
- * coordinator from the ticket", or "3 of 17 · 2 picked by the coordinator
- * from the ticket, 1 by you".
+ * The first agent's Start card's Repositories row (PreparedStartCard), as the
+ * board draws it: the label in the card's first column, then a chip per work
+ * item repository in the work item's order, each with a "Suggested" tag where
+ * the coordinator picked it and its Remove button, then a quiet "+ Add".
+ * Chips wrap under the first chip. Under them, a count line says how many of
+ * the Project's repositories the work item takes, as "1 of 17". Fix my PR
+ * works in its PR's repository, so its chips show with no button (`fixed`).
  *
  * "+ Add" opens a 300px list in the Inbox filter menu's box, 6px under the
  * count line at the chips' left edge: a search field, then the Project's
  * other repositories in name order, five of them and "+ N more repositories"
  * until the user clicks it or types. A check adds the chip at once and keeps
- * the list open, and an uncheck removes it. Escape or a press outside closes
- * the list.
+ * the list open, and an uncheck removes it. Under a rule, "Add repository…"
+ * opens Project settings, and once that closes, each repository added there
+ * joins the work item. Escape or a press outside closes the list.
  *
  * Each change saves the work item's repositories, which reopens the card's
  * ask with the new ones (`repositories_changed`). The card stays through that
  * reopen, and a Start clicked meanwhile waits for it (`settled`). A refused
  * save, as once a launch prepares the work item's folders, shows why and
- * puts the work item's own repositories back.
+ * puts the work item's own repositories back. The coordinator's pick reopens
+ * the ask too, so a Start puts the repositories it showed back first
+ * (`holding`).
+ *
+ * A to-do has no ask before its Start, so a change on it stays on the card,
+ * and Start saves the chips only where they differ from the to-do's own
+ * (`unsaved`). Its Start leaves out a repository the Project no longer
+ * offers, so the row does too. A to-do with no chip can still start: the
+ * sidecar gives it the Project's repositories.
  */
-import { useEffect, useEffectEvent, useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { Check, Plus, Search, X } from 'lucide-react';
-import { isEditReopenReason, type RepositoriesFrom, type WorkItemSuggestion } from '../../../../shared/factory-contract';
+import { isEditReopenReason } from '../../../../shared/factory-contract';
 import { hasRemoteIdentity } from '../../../../shared/factory-worktree';
 import { useTranslation } from '../../../lib/i18n';
 import type { RepositoryResource } from '../../code/api';
@@ -32,11 +40,12 @@ import { Icon } from '../../components/ui/Icon';
 import { repositoryName } from '../asks/repositoryName';
 import type { FactoryAsk } from '../asks/types';
 import { moveFocus, PressOutside } from '../parts/FilterMenu';
+import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { StartRequestError } from '../start/startRequest';
 import { patchWorkItem, WorkItemRequestError, type WorkItemPatch } from '../workItems';
 import type { InboxWorkItem } from './inboxModel';
-import { REOPEN_WAIT_MS, reopenedSince, type AwaitedReopen } from './startCardReopen';
-import { useProjectRepositories, type ProjectRepositoriesRead } from './useProjectRepositories';
+import { holdsRepositories, REOPEN_WAIT_MS, reopenedSince, sameRepositories, type AwaitedReopen } from './startCardReopen';
+import { readProjectRepositoriesAgain, useProjectRepositories, type ProjectRepositoriesRead } from './useProjectRepositories';
 import './start-card-repositories.css';
 
 /* cowork-server's 409 to a change of a work item's repositories once a
@@ -55,27 +64,6 @@ export interface ChosenRepository {
   readonly repo: string | null;
 }
 
-/* What the count line says after "<n> of <total>": nothing, the
-   coordinator's pick and its source, or how many of the chips are the
-   coordinator's and how many the user's. */
-export type RepositoryCountLine =
-  | { readonly kind: 'count' }
-  | { readonly kind: 'picked'; readonly from: RepositoriesFrom }
-  | { readonly kind: 'mixed'; readonly from: RepositoriesFrom; readonly picked: number; readonly yours: number };
-
-/* The count line for the chips `chosen` (resource ids) under the
-   coordinator's `suggestion`. With no coordinator pick, or none of its
-   picks left among the chips, it says only the count. */
-export function repositoryCountLine(chosen: readonly string[], suggestion: Pick<WorkItemSuggestion, 'repositories' | 'repositories_from'> | null): RepositoryCountLine {
-  const picks = suggestion?.repositories ?? [];
-  const from = suggestion?.repositories_from ?? null;
-  if (picks.length === 0 || from === null) return { kind: 'count' };
-  const picked = chosen.filter(id => picks.includes(id)).length;
-  const yours = chosen.length - picked;
-  if (picked === 0) return { kind: 'count' };
-  return yours === 0 ? { kind: 'picked', from } : { kind: 'mixed', from, picked, yours };
-}
-
 /* The Project's repositories a work item can take: those with a remote
    identity, as cowork-server's has_remote_identity requires. */
 export function takeableRepositories(project: ProjectRepositoriesRead): readonly RepositoryResource[] {
@@ -87,10 +75,6 @@ export function takeableRepositories(project: ProjectRepositoriesRead): readonly
    shows each by the shortest tail that tells it apart (repositoryName). */
 function fullRepositoryName(repository: ChosenRepository, resource: RepositoryResource | undefined): string {
   return resource?.name || repository.repo || repository.resource_id;
-}
-
-function sameRepositories(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every(id => b.includes(id));
 }
 
 /* A burst of changes the card waits to see reopen its ask: `before` is the
@@ -120,9 +104,8 @@ function pendingChange(before: FactoryAsk, ids: readonly string[]): PendingChang
 export interface StartCardRepositoryEdits {
   readonly project: ProjectRepositoriesRead;
   readonly chosen: readonly ChosenRepository[];
-  /* The row draws, unless the Project offers no repository and the work item has none. */
-  readonly shown: boolean;
-  /* No chip is left of a Project that offers repositories, so Start stays off. */
+  /* No chip is left of a Project that offers repositories, so Start stays
+     off. Never on a to-do. */
   readonly blocksStart: boolean;
   /* The store's read left the work item's repositories out. They come with
      its next read, since the page follows them. Until then the row draws
@@ -131,15 +114,27 @@ export interface StartCardRepositoryEdits {
   /* Why the last change didn't save, with no Start waiting on it. */
   readonly error: string | null;
   readonly change: (next: readonly ChosenRepository[]) => void;
-  /* The ask once the pending change reopened it, or the card's ask with none pending. */
-  readonly settled: (signal: AbortSignal) => Promise<FactoryAsk>;
+  /* A to-do's chips where they aren't its own repositories, for its Start to save; else null. */
+  readonly unsaved: NonNullable<WorkItemPatch['repositories']> | null;
+  /* The chips, as a save names them. */
+  readonly shown: NonNullable<WorkItemPatch['repositories']>;
+  /* The ask once the pending change reopened it, or the ask the card last drew, `ask` at the least, with none pending. */
+  readonly settled: (ask: FactoryAsk, signal: AbortSignal) => Promise<FactoryAsk>;
+  /* `ask` while it holds the chips this render shows, else the ask once it
+     reopened with them: the coordinator's pick can reopen it between the
+     user's Start and the go. */
+  readonly holding: (ask: FactoryAsk, signal: AbortSignal) => Promise<FactoryAsk>;
 }
+
+const selection = (repositories: readonly ChosenRepository[]): NonNullable<WorkItemPatch['repositories']> =>
+  repositories.map(({ resource_id, base_branch }) => ({ resource_id, base_branch }));
 
 const awaitedFor = (before: FactoryAsk): AwaitedReopen => ({ ask: before, kind: before.proposal?.work_kind ?? null });
 
 export function useStartCardRepositories({ item, ask, agent, onAwaitReopen }: {
   item: Pick<InboxWorkItem, 'id' | 'project_id' | 'repositories'>;
-  ask: FactoryAsk;
+  /* Null on a to-do, which has none before its Start. */
+  ask: FactoryAsk | null;
   agent: string;
   onAwaitReopen: (awaited: AwaitedReopen | null) => void;
 }): StartCardRepositoryEdits {
@@ -152,12 +147,18 @@ export function useStartCardRepositories({ item, ask, agent, onAwaitReopen }: {
   const pending = useRef<PendingChange | null>(null);
   /* The ask as the card last drew it, which a Start that waits on no change
      goes to, even when the ask reopened since the Start's click. */
-  const latest = useRef(ask);
+  const latest = useRef<FactoryAsk | null>(ask);
   /* Saves go one at a time, so the sidecar keeps the last change. */
   const queue = useRef<Promise<void>>(Promise.resolve());
   const unread = edited === null && item.repositories === null;
-  const chosen = edited ?? (item.repositories ?? []).map(({ resource_id, base_branch, repo }) => ({ resource_id, base_branch, repo }));
-  const takeable = takeableRepositories(project).length;
+  const takeable = takeableRepositories(project);
+  /* cowork-server's start_todo_in_transaction leaves out a to-do's
+     repositories the Project no longer offers. */
+  const kept = (repositories: readonly ChosenRepository[]) => (ask === null && project.status === 'ready'
+    ? repositories.filter(({ resource_id }) => takeable.some(resource => resource.id === resource_id)) : repositories);
+  const own = kept((item.repositories ?? []).map(({ resource_id, base_branch, repo }) => ({ resource_id, base_branch, repo })));
+  const chosen = edited ? kept(edited) : own;
+  const chosenIds = chosen.map(repository => repository.resource_id);
 
   function end(waiting: PendingChange, next: AwaitedReopen | null) {
     clearTimeout(waiting.timer);
@@ -190,25 +191,26 @@ export function useStartCardRepositories({ item, ask, agent, onAwaitReopen }: {
   function change(next: readonly ChosenRepository[]) {
     setEdited(next);
     setError(null);
+    if (latest.current === null) return;
     const ids = next.map(repository => repository.resource_id);
     let waiting = pending.current;
     if (waiting) {
       clearTimeout(waiting.timer);
       waiting.ids = ids;
     } else {
-      waiting = pendingChange(ask, ids);
+      waiting = pendingChange(latest.current, ids);
       pending.current = waiting;
-      onAwaitReopen(awaitedFor(ask));
+      onAwaitReopen(awaitedFor(waiting.before));
     }
     const burst = waiting;
     burst.saving += 1;
-    const patch: WorkItemPatch = { repositories: next.map(({ resource_id, base_branch }) => ({ resource_id, base_branch })) };
+    const patch: WorkItemPatch = { repositories: selection(next) };
     queue.current = queue.current.then(() => patchWorkItem(item.id, patch)).then(() => saved(burst), cause => refused(burst, ids, cause));
   }
 
-  function settled(signal: AbortSignal): Promise<FactoryAsk> {
+  function settled(drawn: FactoryAsk, signal: AbortSignal): Promise<FactoryAsk> {
     const waiting = pending.current;
-    if (!waiting) return Promise.resolve(latest.current);
+    if (!waiting) return Promise.resolve(latest.current ?? drawn);
     waiting.waited = true;
     return new Promise((resolve, reject) => {
       const abort = () => reject(signal.reason);
@@ -217,9 +219,18 @@ export function useStartCardRepositories({ item, ask, agent, onAwaitReopen }: {
     });
   }
 
+  function holding(current: FactoryAsk, signal: AbortSignal): Promise<FactoryAsk> {
+    if (unread || holdsRepositories(current, chosenIds)) return Promise.resolve(current);
+    change(chosen);
+    return settled(current, signal);
+  }
+
   /* The ask reopened with the last change's repositories: the burst ends,
      and a Start that waits on it goes to the reopened ask. */
-  const settle = useEffectEvent((current: FactoryAsk) => {
+  const settle = useEffectEvent((current: FactoryAsk | null) => {
+    if (current === null) return;
+    /* A to-do started with no chip takes the Project's repositories, so the row shows those once its ask opens. */
+    if (latest.current === null && edited?.length === 0) setEdited(null);
     latest.current = current;
     const waiting = pending.current;
     if (!waiting || !reopenedSince(current, waiting.before) || !isEditReopenReason(current.launch_failure_reason)
@@ -232,9 +243,10 @@ export function useStartCardRepositories({ item, ask, agent, onAwaitReopen }: {
   useEffect(() => () => stopWaiting(), []);
 
   return {
-    project, chosen, error, change, settled, unread,
-    shown: !unread && !(project.status === 'ready' && takeable === 0 && chosen.length === 0),
-    blocksStart: !unread && chosen.length === 0 && takeable > 0,
+    project, chosen, error, change, settled, holding, unread, shown: selection(chosen),
+    unsaved: ask === null && !unread && !sameRepositories(chosenIds, own.map(repository => repository.resource_id))
+      ? selection(chosen) : null,
+    blocksStart: ask !== null && !unread && chosen.length === 0 && takeable.length > 0,
   };
 }
 
@@ -247,13 +259,19 @@ interface RepositoryOption {
   readonly repo: string | null;
 }
 
-export function StartCardRepositories({ edits, suggestion, disabled }: {
+export function StartCardRepositories({ projectId, edits, suggested, fixed = false, disabled }: {
+  projectId: string;
   edits: StartCardRepositoryEdits;
-  suggestion: WorkItemSuggestion | null;
+  /* The repositories the coordinator picked, by resource id, whose chips take the tag. */
+  suggested: readonly string[];
+  /* The work item's repositories can't change, as on Fix my PR. */
+  fixed?: boolean;
   /* While Start's go is under way. */
   disabled: boolean;
 }) {
   const { t } = useTranslation('factoryInbox');
+  const { t: factory } = useTranslation('factory');
+  const openProjectSettings = useOpenFactoryProjectSettings();
   const { project, chosen, change } = edits;
   /* The repositories the open list offers, fixed at its open, so a check
      keeps its row; null while the list is closed. */
@@ -269,16 +287,45 @@ export function StartCardRepositories({ edits, suggestion, disabled }: {
      a last part each keep enough of their path to tell them apart. */
   const allNames = [...new Set([...takeable.map(resource => resource.name), ...chosen.map(fullName)])];
   const shortName = (name: string) => repositoryName(name, allNames);
-  const line = repositoryCountLine(ids, suggestion);
-  const count = { count: chosen.length, total: takeable.length };
-  const countText = line.kind === 'count' ? t('workItemPage.startCard.repositories.count', count)
-    : line.kind === 'picked' ? t('workItemPage.startCard.repositories.picked', { ...count, from: line.from })
-      : t('workItemPage.startCard.repositories.mixed', { ...count, from: line.from, picked: line.picked, yours: line.yours });
+
+  /* Project settings closes after the card drew again, so the repositories
+     added there join the chips the card shows by then, while it still shows. */
+  const join = useRef<((added: readonly RepositoryResource[]) => void) | null>(null);
+  useLayoutEffect(() => {
+    join.current = added => {
+      const joining = added.filter(resource => !ids.includes(resource.id));
+      if (joining.length > 0) change([...chosen, ...joining.map(resource => ({ resource_id: resource.id, base_branch: null, repo: resource.repository ?? null }))]);
+    };
+    return () => { join.current = null; };
+  });
+  function addRepository() {
+    setListed(null);
+    const before = new Set(resources.keys());
+    openProjectSettings(projectId, {
+      onClose: () => {
+        readProjectRepositoriesAgain(projectId).then(
+          repositories => join.current?.(repositories.filter(resource => !before.has(resource.id) && hasRemoteIdentity(resource))),
+          /* The row's own read shows what the Project holds by then. */
+          () => undefined,
+        );
+      },
+    });
+  }
 
   function open() {
     setListed(takeable.filter(resource => !ids.includes(resource.id))
       .map(resource => ({ id: resource.id, name: resource.name, label: shortName(resource.name), repo: resource.repository ?? null }))
       .sort((a, b) => a.label.localeCompare(b.label)));
+  }
+
+  /* The focus moves off the chip before it goes, so it stays inside the card,
+     where the card's key works: to the chip after it, else the one before it,
+     else + Add. */
+  function remove(id: string) {
+    const at = ids.indexOf(id);
+    const buttons = field.current?.querySelectorAll<HTMLButtonElement>('.factory-wi-repos__remove');
+    (buttons?.[at + 1] ?? buttons?.[at - 1] ?? addButton.current)?.focus();
+    change(chosen.filter(repository => repository.resource_id !== id));
   }
 
   function toggle(option: RepositoryOption) {
@@ -287,7 +334,6 @@ export function StartCardRepositories({ edits, suggestion, disabled }: {
   }
 
   return <div className="factory-wi-repos" role="group" aria-label={t('workItemPage.startCard.repositories.label')}>
-    <span className="factory-wi-prepared__label factory-wi-repos__label" aria-hidden>{t('workItemPage.startCard.repositories.label')}</span>
     <div ref={field} className="factory-wi-repos__field">
       <div className="factory-wi-repos__chips">
         <ul className="factory-wi-repos__list" aria-label={t('workItemPage.startCard.repositories.chips')}>
@@ -296,20 +342,22 @@ export function StartCardRepositories({ edits, suggestion, disabled }: {
             const name = shortName(whole);
             return <li key={repository.resource_id} className="factory-wi-repos__chip">
               <span className="factory-wi-repos__name" title={whole}>{name}</span>
-              <button type="button" className="factory-wi-repos__remove" disabled={disabled}
+              {suggested.includes(repository.resource_id) && <span className="factory-start__suggested">{factory('startBox.suggested')}</span>}
+              {!fixed && <button type="button" className="factory-wi-repos__remove" disabled={disabled}
                 aria-label={t('workItemPage.startCard.repositories.remove', { name })}
-                onClick={() => change(chosen.filter(kept => kept.resource_id !== repository.resource_id))}>
+                onClick={() => remove(repository.resource_id)}>
                 <Icon of={X} size={12} />
-              </button>
+              </button>}
             </li>;
           })}
         </ul>
-        <button ref={addButton} type="button" className="factory-wi-repos__add" aria-haspopup="dialog" aria-expanded={listed !== null}
+        {!fixed && <button ref={addButton} type="button" className="factory-wi-repos__add" aria-haspopup="dialog" aria-expanded={listed !== null}
           disabled={disabled || project.status !== 'ready'} onClick={open}>
           <Icon of={Plus} size={12} />{t('workItemPage.startCard.repositories.add')}
-        </button>
+        </button>}
       </div>
-      {project.status === 'ready' && <p className="factory-wi-repos__count">{countText}</p>}
+      {!fixed && takeable.length > 0 && <p className="factory-wi-repos__count">
+        {t('workItemPage.startCard.repositories.count', { count: chosen.length, total: takeable.length })}</p>}
     </div>
     {listed !== null && <PressOutside onPress={() => setListed(null)} />}
     <Popover.Root open={listed !== null} onOpenChange={next => { if (!next) setListed(null); }}>
@@ -317,7 +365,8 @@ export function StartCardRepositories({ edits, suggestion, disabled }: {
         <Popover.Positioner anchor={field} side="bottom" align="start" sideOffset={6} style={{ zIndex: 90 }}>
           <Popover.Popup className="factory-popup factory-filter-popup factory-wi-repos__menu" aria-label={t('workItemPage.startCard.repositories.others')}
             onKeyDown={moveFocus} initialFocus={search} finalFocus={addButton}>
-            {listed !== null && <RepositoryList options={listed} checked={ids} search={search} disabled={disabled} onToggle={toggle} />}
+            {listed !== null && <RepositoryList options={listed} checked={ids} search={search} disabled={disabled}
+              onToggle={toggle} onAddRepository={addRepository} />}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -325,12 +374,13 @@ export function StartCardRepositories({ edits, suggestion, disabled }: {
   </div>;
 }
 
-function RepositoryList({ options, checked, search, disabled, onToggle }: {
+function RepositoryList({ options, checked, search, disabled, onToggle, onAddRepository }: {
   options: readonly RepositoryOption[];
   checked: readonly string[];
   search: RefObject<HTMLInputElement | null>;
   disabled: boolean;
   onToggle: (option: RepositoryOption) => void;
+  onAddRepository: () => void;
 }) {
   const { t } = useTranslation('factoryInbox');
   const { t: factory } = useTranslation('factory');
@@ -343,11 +393,11 @@ function RepositoryList({ options, checked, search, disabled, onToggle }: {
   const more = matches.length - shown.length;
   const placeholder = t('workItemPage.startCard.repositories.search');
   return <div className="factory-filter-menu">
-    <label className="factory-wi-repos__search">
+    {options.length > 0 && <label className="factory-wi-repos__search">
       <Icon of={Search} size={12} />
       <input ref={search} type="text" data-filter-row value={query} placeholder={placeholder} aria-label={placeholder} aria-controls={id}
         autoComplete="off" spellCheck={false} onChange={event => setQuery(event.target.value)} />
-    </label>
+    </label>}
     <div id={id} role="group" aria-label={t('workItemPage.startCard.repositories.others')} className="factory-filter-menu__options">
       {shown.map(option => {
         const on = checked.includes(option.id);
@@ -360,7 +410,10 @@ function RepositoryList({ options, checked, search, disabled, onToggle }: {
       {more > 0 && <button type="button" className="factory-filter-menu__row factory-wi-repos__more" data-filter-row onClick={() => setAll(true)}>
         {t('workItemPage.startCard.repositories.more', { count: more })}
       </button>}
-      {matches.length === 0 && <p className="factory-filter-menu__empty">{factory('parts.filter.noValues')}</p>}
+      {options.length > 0 && matches.length === 0 && <p className="factory-filter-menu__empty">{factory('parts.filter.noValues')}</p>}
     </div>
+    <button type="button" className="factory-filter-menu__row factory-wi-repos__new" data-filter-row disabled={disabled} onClick={onAddRepository}>
+      <Icon of={Plus} size={12} />{t('workItemPage.startCard.repositories.addToProject')}
+    </button>
   </div>;
 }

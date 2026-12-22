@@ -32,7 +32,6 @@ import { dialogOwnsFactoryKeys, factoryTerminalOwnsControl } from './factory/key
 import { FactoryViewContent } from './factory/workspace/FactoryViewContent';
 import { useFactoryWindow } from './factory/workspace/useFactoryWindow';
 import { usePageUpdateStart } from './factory/start/pageUpdateStart';
-import { useTodoStart } from './factory/start/todoStart';
 import { CaptureDialog } from './factory/capture/CaptureDialog';
 import { useModelMenuSync } from './factory/start/modelMenuSync';
 import { useCoordinatorOnEntry } from './factory/coordinator/useCoordinatorOnEntry';
@@ -4898,14 +4897,13 @@ function AppCore() {
     startBeforeScope.current = { scope: codeSkillScopeKey, pickedStart };
     if (before.scope === 'signed-out' && codeSkillScopeKey !== 'signed-out' && before.pickedStart) reopenStart();
   }, [codeSkillScopeKey, pickedStart]);
-  // "Update it with an agent" and a to-do's Start open the Start view on
+  // "Update it with an agent" and a tray's start line open the Start view on
   // their project, and only that view's box gets the opening.
   const openStartTab = (projectId, opening) => {
     setStartUpdate({ store: codeSkillScopeKey, opening });
     workspaceTabs.open({ kind: 'start', projectId });
   };
   usePageUpdateStart(codeSkillScopeKey, openStartTab);
-  useTodoStart(codeSkillScopeKey, openStartTab);
   // Cmd/Ctrl+N follows the workspace on screen while preserving the latest
   // Cowork new-task closure (which captures fresh setRoute/setTasks).
   useEffect(() => {
@@ -4933,12 +4931,6 @@ function AppCore() {
     if (sidebarPopout) setNavPopoutOpen(false);
     if (waitingCoordinatorProjectId) workspaceTabs.open({ kind: 'coordinator', projectId: waitingCoordinatorProjectId, section: 'chat' });
     else if (coordinatorProjectId) workspaceTabs.open({ kind: 'coordinator', projectId: coordinatorProjectId });
-  };
-  /* The Start box's line that says a coordinator didn't start opens that
-     project's coordinator page. */
-  const openFactoryCoordinatorFor = (projectId) => {
-    if (sidebarPopout) setNavPopoutOpen(false);
-    if (canRunProjectId(projectId)) workspaceTabs.open({ kind: 'coordinator', projectId });
   };
   /* Factory's Project settings and Start box open Factory's own Connectors
      page while Factory is on screen, and Cowork's from Settings over another
@@ -8734,13 +8726,13 @@ function AppCore() {
       openWorkItemIds={openWorkItemIds} />,
     status: <InboxReconnectingLine stale={factoryListInbox.load.stale} />,
   };
-  const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
+  const startProps = (projectId, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, projectsLoaded, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
     onOpenConnectors: openFactoryConnectors, onOpenProjectConnections: openFactoryProject,
     connectors: connectorsLoaded ? connectors : null,
-    onOpenCoordinator: openFactoryCoordinatorFor, onOpenItem: (id) => factoryInbox.showItem(id),
+    onOpenItem: (id) => factoryInbox.showItem(id),
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
-    models: factoryModels, modelMeta: factoryModelMeta, onStarted: (id, agent) => workspaceItems.started(sourceView, id, agent), pageUpdate,
+    models: factoryModels, modelMeta: factoryModelMeta, pageUpdate,
   });
   const connectorsPage = (onConnectNew) => (
     <CustomizeView
@@ -9556,7 +9548,7 @@ function AppCore() {
         {factoryKeysActive && <InboxSnapshotProvider value={factoryInbox.load.snapshot}>
           <CaptureDialog key={'capture:' + codeSkillScopeKey} storeKey={codeSkillScopeKey} projects={runnableProjects}
             defaultProjectId={factorySourceProjectId() ?? findDefaultProject(runnableProjects)?.id ?? null}
-            onOpenItem={id => factoryInbox.showItem(id, 'todo')} />
+            onOpenItem={factoryInbox.showAdded} />
         </InboxSnapshotProvider>}
 
         {codeModeEnabled && codeWorkspaceMounted && (
@@ -9621,8 +9613,9 @@ function AppCore() {
               renderRoute={(location, context) => factoryCoworkPage(location.kind, context.visible) ?? <FactoryViewContent route={location} context={context} keysActive={factoryKeysActive}
                 inbox={factoryListInbox} projectScope={factoryScope} storeKey={codeSkillScopeKey} serverOnline={serverOnline}
                 requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={factoryModelMeta}
-                projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId ?? (location.kind === 'start' ? factorySourceProjectId() : undefined), context.viewKey, location.kind === 'start' ? startViewUpdate : null,
+                projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId ?? (location.kind === 'start' ? factorySourceProjectId() : undefined), location.kind === 'start' ? startViewUpdate : null,
                   location.kind === 'start' ? startFocus : null)}
+                onStarted={(id, agent) => workspaceItems.started(context.viewKey, id, agent)}
                 canOpenCoordinator={canRunProjectId} onOpenArtifact={openFactoryArtifact}
                 receipt={workspaceItems.receipts.get(location.id)} onOutcome={workspaceItems.report}
                 onOpenMemories={() => navigate('memory')} />}

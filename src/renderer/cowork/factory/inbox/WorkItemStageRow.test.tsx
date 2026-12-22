@@ -80,6 +80,18 @@ function splitOf(build: InboxAgent, parts: [InboxAgent, WorkItemPart['state']][]
   }))[0];
 }
 
+describe('the stage row before the first agent’s Start', () => {
+  it.each([
+    ['its own kind', { work_kind: 'debug' as const }, 'Plan'],
+    ['the kind the coordinator suggests', { work_kind: null, suggestion: { work_kind: 'pr_review' as const, model: null, depth: null, reason: 'It reviews a pull request.',
+      coordinator_name: 'coord-general', stored_at: minutesAgo(5) } }, 'PR review'],
+  ])('names the agent of %s on a to-do', (_label, item, name) => {
+    const [entry] = buildEntries(snapshot({ work_items: [workItem(12, { item_type: 'todo', state: 'draft', ...item })] }));
+    show({ entry, agent: undefined });
+    expect(region()).toHaveTextContent(name + '·Needs you');
+  });
+});
+
 describe("a split Build's stage row", () => {
   const partAgent = (label: string, fields: Partial<InboxAgent>) => agent('build-' + label, ID, { part_label: label, line_code: null, ...fields });
 

@@ -82,9 +82,8 @@ export interface StartImageOptions {
   /* The box as it is now, read at the paste and again as each upload returns. */
   target: () => ImageTarget;
   /* A paste over a selection takes the selected text away once an image of
-     it uploads, as any paste does. `replacesText`: the selection was the
-     whole text. */
-  onReplace: (text: string, replacesText: boolean) => void;
+     it uploads, as any paste does. */
+  onReplace: (text: string) => void;
   /* A stored image's link went into the text, which is now `text`. */
   onLink: (text: string, link: string) => void;
 }
@@ -207,7 +206,7 @@ export function useStartImages(options: StartImageOptions): StartImages {
     if (found.others.length > 0) refused.push(words.unsupported);
     if (sent.length > 0 && from < to) {
       const { text } = latest.current.target();
-      latest.current.onReplace(text.slice(0, from) + text.slice(to), from === 0 && to === text.length);
+      latest.current.onReplace(text.slice(0, from) + text.slice(to));
     }
     refuse(refused, false);
     if (sent.length === 0) return;

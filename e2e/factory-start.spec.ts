@@ -46,7 +46,7 @@ async function expectWholePicks(frame: Locator, project: string) {
     expect(own.x, `${label} starts inside the box`).toBeGreaterThanOrEqual(outer.x);
     expect(own.x + own.width, `${label} ends inside the box`).toBeLessThanOrEqual(outer.x + outer.width);
   }
-  const start = await box(frame.getByRole('button', { name: /^Start/ }));
+  const start = await box(frame.getByRole('button', { name: /^Create/ }));
   expect(start.x + start.width).toBeLessThanOrEqual(outer.x + outer.width);
   expect(start.y + start.height).toBeLessThanOrEqual(outer.y + outer.height);
 }
@@ -76,12 +76,12 @@ test('a 680px Start box shows every pick whole: the project and the kind under t
   const [project, kind, harness, model, effort] = await Promise.all(picks(frame, 'cowork-server').map(({ pick }) => box(pick)));
   const foot = await box(frame.locator('.factory-start__foot'));
   const runsOn = await box(frame.getByText('Runs on', { exact: true }));
-  const start = await box(frame.getByRole('button', { name: /^Start/ }));
+  const start = await box(frame.getByRole('button', { name: /^Create/ }));
   /* The body: the project and the kind on one line under the text, over the foot. */
   expect(project.y).toBeGreaterThanOrEqual(text.y + text.height);
   expect(kind.y).toBe(project.y);
   expect(project.y + project.height).toBeLessThanOrEqual(foot.y);
-  /* The foot: one line from edge to edge of the box, Runs on, the three picks, then Start at its right end. */
+  /* The foot: one line from edge to edge of the box, Runs on, the three picks, then Create at its right end. */
   const outer = await box(frame);
   expect(Math.round(foot.width)).toBe(678);
   expect(Math.round(foot.y + foot.height)).toBe(Math.round(outer.y + outer.height) - 1);
@@ -197,9 +197,9 @@ test('a 480px Start box keeps its body and its foot, and the foot wraps with not
   const foot = await box(frame.locator('.factory-start__foot'));
   const [project, , harness] = await Promise.all(picks(frame, 'cowork-server').map(({ pick }) => box(pick)));
   const runsOn = await box(frame.getByText('Runs on', { exact: true }));
-  const start = await box(frame.getByRole('button', { name: /^Start/ }));
+  const start = await box(frame.getByRole('button', { name: /^Create/ }));
   expect(project.y + project.height).toBeLessThanOrEqual(foot.y);
-  /* As a hand-off's card wraps: the label, the picks under it, and Start at the right of the last line. */
+  /* As a hand-off's card wraps: the label, the picks under it, and Create at the right of the last line. */
   expect(runsOn.y + runsOn.height).toBeLessThanOrEqual(harness.y);
   expect(start.y).toBeGreaterThanOrEqual(harness.y + harness.height);
   expect(Math.round(foot.x + foot.width - (start.x + start.width))).toBe(14);

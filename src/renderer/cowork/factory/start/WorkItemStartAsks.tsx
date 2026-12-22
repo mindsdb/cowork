@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { AskDetails, AskRow, AskRowIcon, clickKeptStart, isRowStartKey, RowStartButton, StartOffNote, useKeptContent } from '../asks/AskRow';
 import { oneLine } from '../asks/askHeading';
 import Button from '../../components/ui/Button';
@@ -16,10 +16,11 @@ import { ProposalStart, type AnswerAsk, type ProposalRecovery } from './Proposal
 import type { StartCatalog } from './StartPicks';
 import { readLaunchOpening } from './firstStart';
 import { useSavedStartFrame, type SavedStartFrame } from '../inbox/savedStartFrame';
+import { useTodoStartPhase } from './todoStart';
 import { useOpening, useFirstStart } from './useFirstStart';
-import { isEditReopen, isPreparedStart, openingBetween, PreparedStartCard } from '../inbox/PreparedStartCard';
+import { closedForEdit, isPreparedStart, openingBetween, PreparedStartCard, type StartCardItem } from '../inbox/PreparedStartCard';
 import type { AwaitedReopen } from '../inbox/startCardReopen';
-import type { InboxAgent, InboxWorkItem } from '../inbox/inboxModel';
+import { isDraftTodo, type InboxAgent, type InboxWorkItem } from '../inbox/inboxModel';
 
 interface WorkItemStartProps extends StartCatalog {
   asks: FactoryAsk[];
@@ -46,9 +47,11 @@ interface WorkItemStartProps extends StartCatalog {
   notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
   onStarted?: (id: string, agent: FactoryAgentInfo) => void;
   /* The work item as the Inbox snapshot carries it, whose kind,
-     repositories and coordinator's suggestion Start work's card opens on
-     while the coordinator prepares it (PreparedStartCard). */
-  workItem?: Pick<InboxWorkItem, 'id' | 'project_id' | 'work_kind' | 'suggestion' | 'repositories'>;
+     repositories and coordinator's suggestion its first agent's card opens
+     on (PreparedStartCard). */
+  workItem?: StartCardItem & Pick<InboxWorkItem, 'item_type' | 'state'>;
+  /* Where a to-do came from, for its card's foot. */
+  todoSource?: ReactNode;
   /* The Inbox's stream runs, so the card's Start can go. */
   live?: boolean;
   /* The work item's agents, each with its state. A launch changes them once
@@ -61,7 +64,7 @@ export function WorkItemStartAsks(props: WorkItemStartProps) {
   return <WorkItemStartPanel key={JSON.stringify([props.storeKey, props.workItemId])} {...props} />;
 }
 
-function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeRequests = [], agentRow, onOpenPage, workItemId, workItemTitle, workItemMode, repositories, projectId, notification, onStarted, models, modelMeta, workItem, live = true, agents = [] }: WorkItemStartProps) {
+function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeRequests = [], agentRow, onOpenPage, workItemId, workItemTitle, workItemMode, repositories, projectId, notification, onStarted, models, modelMeta, workItem, todoSource, live = true, agents = [] }: WorkItemStartProps) {
   const { t } = useTranslation('factory');
   const [revision, setRevision] = useState(0);
   const notifiedAsk = notification?.askId ? asks.find(ask => ask.state === 'open' && matchesNotificationOpening(ask, notification)
@@ -78,7 +81,7 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
        the one an edit of a first start's card made, as a new kind or new
        repositories. */
     if (notification && ask.ask_id === notification.askId && !matchesNotificationOpening(ask, notification)
-      && !(isPreparedStart(ask) && isEditReopenReason(ask.launch_failure_reason)) && !(awaited && isEditReopen(ask, awaited))) return false;
+      && !(isPreparedStart(ask) && isEditReopenReason(ask.launch_failure_reason))) return false;
     return ask === notifiedAsk || nativePrompts.has(ask) || closing.has(ask) || (ask.work_item_id === workItemId
       && (projectId === undefined || ask.project_id === projectId) && isWorkItemCard(ask));
   });
@@ -152,16 +155,24 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
     </AskRow> }] : []),
     ...(frame ? [] : saved.map((row, index) => ({ error: savedErrors.has(missing[index].record.opened_seq), row }))),
   ];
-  /* Start work's first start, open with no go while the coordinator
-     prepares the work item, shows as its own card, not a row, and so does
-     its ask that reopens for an edit of that card while the card waits, on
-     any kind. The card stays on its own opening between that one's close
-     and the new one. */
-  const prepared = workItem?.id === workItemId
-    ? cards.find(ask => isPreparedStart(ask) || (awaited !== null && isEditReopen(ask, awaited))) ?? openingBetween(asks, awaited) : undefined;
+  /* The first agent's own first start, open with no go, shows as its own
+     card, not a row. An edit of the work item closes its ask and opens it
+     again, which the window can draw one at a time, and the card stays on its
+     last opening between the two: for an edit of the card's own (`awaited`),
+     and for one it doesn't wait for, as the coordinator's pick of
+     repositories. A Draft to-do shows the card with no ask, until its Start
+     opens one. A work item has one first start, so the card is one card
+     through all of them. */
+  const [drawn, setDrawn] = useState<FactoryAsk | null>(null);
+  const opened = workItem?.id === workItemId ? cards.find(isPreparedStart) : undefined;
+  if (opened && opened !== drawn) setDrawn(opened);
+  const prepared = opened ?? openingBetween(asks, awaited) ?? closedForEdit(asks, drawn);
+  const todoStart = useTodoStartPhase(workItemId);
+  const todo = drawn === null && workItem?.id === workItemId
+    && (isDraftTodo(workItem) || todoStart === 'creating');
   return <>
-    {prepared && workItem && <PreparedStartCard key={prepared.ask_id} ask={prepared} item={workItem} workItemMode={workItemMode} live={live}
-      revealed={prepared === notifiedAsk}
+    {(prepared || todo) && workItem && <PreparedStartCard key={workItem.id} ask={prepared ?? null} item={workItem} source={todoSource} workItemMode={workItemMode} live={live}
+      revealed={prepared !== undefined && prepared === notifiedAsk}
       onAwaitReopen={setAwaited} onAnswer={answerAndRefresh}
       onOutcome={outcome} models={models} modelMeta={modelMeta} />}
     <FactoryAskCards layout="rows" asks={prepared ? cards.filter(ask => ask !== prepared) : cards} revealedAsk={notifiedAsk}

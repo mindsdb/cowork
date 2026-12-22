@@ -1507,7 +1507,7 @@ describe('the page’s writer', () => {
     fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
     expect(panel.getByRole('radio', { name: /The agent on Fix the flaky login test/ })).toBeChecked();
     fireEvent.click(panel.getByRole('radio', { name: /^Coordinator/ }));
-    fireEvent.click(panel.getByRole('radio', { name: 'Start new work from these notes' }));
+    fireEvent.click(panel.getByRole('radio', { name: 'New work item from these notes' }));
     fireEvent.change(panel.getByRole('textbox', { name: 'Add a summary (optional)' }), { target: { value: 'Check the race' } });
     await sendFromReader(view.container);
     expect(traySend).toHaveBeenCalledWith(expect.objectContaining({ to: 'coordinator', intent: 'start_line', summary: 'Check the race' }));
@@ -1528,7 +1528,7 @@ describe('the page’s writer', () => {
     const intents = within(panel.getByRole('radiogroup', { name: 'What to ask' }));
     act(() => intents.getByRole('radio', { name: 'Discuss' }).focus());
     await user.keyboard('{ArrowRight}');
-    expect(intents.getByRole('radio', { name: 'Start new work from these notes' })).toBeChecked();
+    expect(intents.getByRole('radio', { name: 'New work item from these notes' })).toBeChecked();
     await sendFromReader(view.container);
     expect(traySend).toHaveBeenCalledWith(expect.objectContaining({ to: 'coordinator', intent: 'start_line' }));
   });
@@ -1694,7 +1694,7 @@ describe('the page’s writer', () => {
     expect(choices).toHaveLength(4);
     for (const choice of choices) expect(choice).toHaveAttribute('aria-disabled', 'true');
     await user.click(panel.getByRole('radio', { name: /^Coordinator/ }));
-    await user.click(panel.getByRole('radio', { name: 'Start new work from these notes' }));
+    await user.click(panel.getByRole('radio', { name: 'New work item from these notes' }));
     expect(panel.getByRole('radio', { name: /^Build/ })).toBeChecked();
     expect(panel.getByRole('radio', { name: 'Discuss' })).toBeChecked();
     await act(async () => finish({ kind: 'failed', failure: 'page_check_failed' }));
@@ -1724,7 +1724,7 @@ describe('the page’s writer', () => {
     const panel = await openTray();
     fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
     fireEvent.click(panel.getByRole('radio', { name: /^Coordinator/ }));
-    fireEvent.click(panel.getByRole('radio', { name: 'Start new work from these notes' }));
+    fireEvent.click(panel.getByRole('radio', { name: 'New work item from these notes' }));
     fireEvent.change(panel.getByRole('textbox', { name: 'Add a summary (optional)' }), { target: { value: 'First batch' } });
     await sendFromReader(view.container);
     await waitFor(() => expect(panel.queryByRole('textbox', { name: 'Add a summary (optional)' })).toBeNull());

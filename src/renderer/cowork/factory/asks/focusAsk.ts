@@ -33,6 +33,16 @@ export function focusAsk(scope: HTMLElement, ask: FactoryAsk, epoch: number, req
   return document.activeElement === card;
 }
 
+/** Focuses the open, visible card of the ask `askId`, wherever it draws, and
+ * says whether focus landed on it. A Create knows its ask only by its id,
+ * before the window reads its opening. */
+export function focusOpenAsk(askId: string): boolean {
+  const card = Array.from(document.querySelectorAll<HTMLElement>('[data-factory-ask]')).find(element =>
+    element.dataset.factoryAsk === askId && element.dataset.factoryAskState === 'open' && isVisibleKeyTarget(element));
+  card?.focus();
+  return card !== undefined && document.activeElement === card;
+}
+
 /* The card attributes whose change can mount the card a wait looks for. */
 const CARD_ATTRIBUTES = ['data-factory-ask', 'data-factory-opening', 'data-factory-epoch', 'data-factory-ask-state'];
 
@@ -43,7 +53,8 @@ const CARD_ATTRIBUTES = ['data-factory-ask', 'data-factory-opening', 'data-facto
  * through focusAsk, and says whether focus landed. It runs now, then each
  * time a card appears or changes anywhere in the document, until focus
  * lands or the user moves on first: a key, a pointer press, focus moving
- * elsewhere, or a dialog or a field that holds focus. Either ending calls
+ * elsewhere, or a dialog or a field that holds focus. A key still held from
+ * the press that opened the ask is no move. Either ending calls
  * `onEnd`. The returned function stops the wait without calling `onEnd`, as
  * an effect's cleanup does before the effect waits again.
  */
@@ -52,7 +63,7 @@ export function focusAskOnceMounted(attempt: () => boolean, onEnd?: () => void):
   const observer = new MutationObserver(tryFocus);
   function stop() {
     observer.disconnect();
-    document.removeEventListener('keydown', end, true);
+    document.removeEventListener('keydown', pressed, true);
     document.removeEventListener('pointerdown', end, true);
     document.removeEventListener('focusin', end, true);
   }
@@ -62,6 +73,9 @@ export function focusAskOnceMounted(attempt: () => boolean, onEnd?: () => void):
     stop();
     onEnd?.();
   }
+  function pressed(event: KeyboardEvent) {
+    if (!event.repeat) end();
+  }
   function tryFocus() {
     if (!waiting) return;
     if (dialogOwnsFactoryKeys(document.activeElement) || isFactoryField(document.activeElement)) { end(); return; }
@@ -70,7 +84,7 @@ export function focusAskOnceMounted(attempt: () => boolean, onEnd?: () => void):
   tryFocus();
   if (!waiting) return stop;
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: CARD_ATTRIBUTES });
-  document.addEventListener('keydown', end, true);
+  document.addEventListener('keydown', pressed, true);
   document.addEventListener('pointerdown', end, true);
   document.addEventListener('focusin', end, true);
   return () => {

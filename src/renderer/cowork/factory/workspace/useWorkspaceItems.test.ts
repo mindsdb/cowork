@@ -100,18 +100,12 @@ it('asks main for the restored terminal count only while Factory is on', () => {
   expect(terminals.restoredCount).toHaveBeenCalledOnce();
 });
 
-it('opens the work item on its own after a start from New work item', () => {
-  const { result } = mount();
-  act(() => result.current.items.started('start', '12', next));
-  expect(steps(result.current.tabs.layout)).toEqual(['workItem:12']);
-  expect(result.current.tabs.route).toEqual({ kind: 'workItem', id: '12' });
-});
-
 it('names an agent after its receipt and its work item, and a coordinator under the Agents row', () => {
   const opened = vi.spyOn(factoryLaunch, 'onOpened');
   try {
     const { result } = mount();
-    act(() => result.current.items.started('start', '12', next));
+    act(() => result.current.tabs.open({ kind: 'inbox' }));
+    act(() => result.current.items.started('inbox', '12', next));
     expect(result.current.items.describe({ kind: 'agent', id: 'review' })).toMatchObject({ agentId: 'review', workItem: { id: '12' } });
     const coordinator: HostedAgentInfo = { ...next, sessionId: 'coord-1', workItemId: null, flowAgent: 'coordinator' };
     act(() => opened.mock.lastCall![0](coordinator));

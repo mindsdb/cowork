@@ -92,21 +92,16 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    ?board=C-Done-Todo the Done list with a to-do that Mark done ended, under
    the "To-do added" toast.
    The project's coordinator's boards: &suggested on R10-Todo
-   gives the deploy key's to-do coord-auth's suggestion of Ops and Lean;
+   gives the deploy key's to-do coord-auth's suggestion of Ops, Lean and
+   cowork-server (add &hosted for the picks as they read signed in);
    &added=coordinator on R10-All makes "Add retry to the sync job" a work item
    the coordinator added with work_item_create, so its rows carry the
    coordinator's mark;
    &coordinator=asks on R11-Capture has coord-auth running, so Capture says
    Add also asks it, &coordinator=queues has it a Codex tab Cowork watches
-   at telemetry, and &coordinator=none has none running (add ?hosted to each); ?startbox&suggested=a opens the Start box on a
-   to-do coord-auth suggested Small fix and Lean for, ?startbox&suggested=b
-   on the same to-do after the user picked Opus 5.5, and
-   ?startbox&coordinator=running on a new work item while the coordinator
-   runs, so Start's tooltip says it prepares new work.
+   at telemetry, and &coordinator=none has none running (add ?hosted to each).
    ?layers draws the ENG-5314 boards in their scenario (skill-layers-scenario.ts),
-   with the project auth: ?layers=start the Start box draft with Feature
-   picked and its skill line under it (C-StartBox-coord-eng5314; add
-   ?hosted for its picks), ?layers=project auth's Project settings scrolled
+   with the project auth: ?layers=project auth's Project settings scrolled
    to the Skills group's Team sources with factory-skills' Show changes open
    (R12-Project-TeamSources-eng5314), and ?layers=reader the team's
    kickoff-ticket in Factory's reader, opened from those settings
@@ -163,7 +158,7 @@ const quitAsk = params.has('quit');
 // ?restore opens on the Inbox's list, where the card shows.
 const startView: FactoryView = viewParam === 'inbox' || viewParam === 'agents' ? viewParam : restoreCard || folderNotice ? 'inbox' : 'start';
 const layersParam = params.get('layers');
-const layersCase = layersParam === 'start' || layersParam === 'project' || layersParam === 'reader' ? layersParam : null;
+const layersCase = layersParam === 'project' || layersParam === 'reader' ? layersParam : null;
 
 // The Start box's width in px with ?startbox: the board's 680 unless the value names another.
 const startBoxWidth = params.has('startbox') ? Number(params.get('startbox')) || 680 : null;
@@ -176,7 +171,7 @@ const START_BOX_CATALOG = {
   modelEfforts: { 'opus-5-5': START_BOX_EFFORTS, 'sonnet-5-5': START_BOX_EFFORTS, 'gpt-sol-6-1': START_BOX_EFFORTS },
   engineCatalog: { defaultModel: 'gpt-sol-6-1', models: START_BOX_MODELS, source: 'live' as const },
 };
-/* The project's coordinator's cases: its read, the to-do the Start box opens on, and its suggestion. */
+/* The project's coordinator's cases: its read. */
 const coordinatorCase = params.get('coordinator');
 /* &tray=note on R8-Reader: one note on the finding's passage waits in the
    tray, for a page whose writer the notes list no longer names, so Send
@@ -187,9 +182,7 @@ const TRAY_NOTE = {
   note_id: 'tray-note', page_id: 'flake', project_id: 'p1', note: 'Add this to the review checklist.', created_at: new Date().toISOString(),
   anchor: { page_id: 'flake', version: 1, block_line: 11, quote: CAPTURE_QUOTE, end_quote: null, prefix: 'Keep both parts, and ', suffix: '.' },
 };
-const suggestedCase = params.get('suggested');
 const COORDINATOR_SESSION = '5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
-const SUGGESTED_TODO = '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58';
 const suggestionOf = (fields: Partial<WorkItemSuggestion>): WorkItemSuggestion => ({
   work_kind: null, model: null, depth: null, reason: '', coordinator_name: 'coord-auth', stored_at: new Date().toISOString(), ...fields,
 });
@@ -197,11 +190,15 @@ const board = params.get('board');
 const linear = board !== null && LINEAR_BOARDS.includes(board);
 const todoBoard = board !== null && TODO_BOARDS.includes(board);
 const loadCase = todoBoard ? params.get('load') : null;
+/* The to-do boards' repositories, which the to-do's card offers. */
+const TODO_REPOSITORIES = ['cowork-server', 'cowork', 'anton', 'factory-sample', 'factory-skills', 'mindsdb'].map(name => (
+  { kind: 'repository', id: name, name, commands: [], source_url: 'https://github.com/mindsdb/' + name, repository: 'mindsdb/' + name, local_path: '/Users/alex/code/' + name, default_branch: 'main' }));
 // The preview Project has three configured kind rows and uses the harness
 // default for the rest. The Linear and to-do boards name it "general", as
 // they draw it, and ?layers names it auth.
 const project = layersCase ? { ...AUTH, resources: [] }
-  : { id: 'p1', name: startBoxWidth ? params.get('project') ?? 'cowork-server' : linear || todoBoard ? 'general' : 'engineering', resources: [] };
+  : { id: 'p1', name: startBoxWidth ? params.get('project') ?? 'cowork-server' : linear || todoBoard ? 'general' : 'engineering',
+    resources: todoBoard ? TODO_REPOSITORIES : [] };
 const AUTH_SKILL_NAMES = ['feature', 'kickoff-ticket', 'review-own-pr', 'start-work', 'sweep', 'tests', 'triage', 'tune',
   'update-deps', 'upgrade', 'verify', 'watch-ci', 'write-docs', 'write-notes'];
 /* auth as Code's project list holds it, with factory-skills' kickoff-ticket switched on. */
@@ -213,33 +210,26 @@ const codeProject: CodeProject = {
 };
 
 // ?draft fills the Start box as the canvas's first-open board draws it.
-if (params.has('draft') || layersCase === 'start') {
+if (params.has('draft')) {
   sessionStorage.setItem('factory.startTab.fixture', JSON.stringify({
     projectId: project.id, text: 'Fix the flaky login test', kind: 'feature',
-    pick: { model: null, effort: null, ultracode: false }, request: null, receipt: null,
+    pick: { model: null, effort: null, ultracode: false }, request: null,
   }));
 } else if (startBoxWidth) {
-  /* The draft New work item's box opens on. A suggested case starts the to-do coord-auth suggested picks for; case b after the
-     user picked Opus 5.5 there. Otherwise &kind= picks the box's kind, and a
-     kind whose row runs Codex · MindsHub opens on it. &mode= picks the Mode
-     pill's mode in either. */
+  /* The draft New work item's box opens on. &kind= picks the box's kind, and
+     a kind whose row runs Codex · MindsHub opens on it. &mode= picks the Mode
+     pill's mode. */
   const kindParam = params.get('kind');
   const modeParam = params.get('mode');
   const codex = CODEX_KINDS.has(kindParam ?? '');
   const text = 'Fix the flaky login test in the auth service';
   const opus = { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'medium', ultracode: false };
   const mode = isOneOf(WORK_ITEM_MODES, modeParam) ? { mode: modeParam } : {};
-  const draft = JSON.stringify(suggestedCase === 'a' || suggestedCase === 'b' ? {
-    projectId: project.id, text, kind: null, request: null, receipt: null, workItemId: SUGGESTED_TODO, todoTitle: text, seedText: text,
-    ...(suggestedCase === 'b' ? { pick: opus, ownPicks: { model: true },
-      manualOpening: { prefill_source: 'harness_default', prefill: { ...opus, model: null, effort: null, mode: 'manual' } } }
-      : { pick: { model: null, effort: null, ultracode: false } }),
-    ...mode,
-  } : {
+  const draft = JSON.stringify({
     projectId: project.id, text: codex ? 'Add tests for the retry in the sync job' : text,
     kind: isOneOf(WORK_KINDS, kindParam) ? kindParam : null,
     pick: codex ? { harness: 'codex_engine', launch_mode: null, model: 'gpt-sol-6-1', effort: 'medium', ultracode: false } : opus,
-    request: null, receipt: null, ...mode,
+    request: null, ...mode,
   });
   sessionStorage.setItem('factory.startTab.fixture', draft);
   /* The column holds the box between its two 24px gutters. */
@@ -265,7 +255,7 @@ const picks = new Map([
 /* The kinds whose shipped rows start a work item in Auto (SHIPPED_PICKS in
    cowork-server's cowork/factory/kind_of_work.py). */
 const AUTO_KINDS = new Set(['tests', 'docs', 'dependency_update']);
-// A to-do's Mark done, Start work, Drop and Reopen run the lifecycle host's actions.
+// A to-do's Mark done, Drop and Reopen run the lifecycle host's actions.
 const lifecycleBoard = board && (CLOSE_BOARDS.includes(board) || todoBoard);
 const populated = board && board !== 'Main' && board !== 'Terminal';
 const askCase = params.get('ask');
@@ -292,16 +282,13 @@ if (lifecycleBoard) {
 if (board === 'R10-All') plain.work_items.push(dropSample);
 if (params.has('suggested') && todoBoard) {
   plain.work_items = plain.work_items.map(item => (item.id === deployKeyTodo.id
-    ? { ...item, suggestion: suggestionOf({ work_kind: 'ops', depth: 'lean', reason: 'One key to rotate and one CI secret to update.' }) } : item));
+    ? { ...item, repositories: [{ resource_id: 'cowork-server', repo: 'mindsdb/cowork-server', base_branch: 'main', branch_created_at: null, tier_key: null }],
+      suggestion: suggestionOf({ work_kind: 'ops', depth: 'lean', reason: 'One key to rotate and one CI secret to update.',
+        repositories: ['cowork-server'], repositories_from: 'start_text' }) } : item));
 }
 if (params.get('added') === 'coordinator' && board === 'R10-All') {
   plain.work_items = plain.work_items.map(item => (item.title === 'Add retry to the sync job' ? { ...item,
     origin: { page_id: null, session_id: COORDINATOR_SESSION, url: null, line: null, added_by: 'coordinator' as const } } : item));
-}
-if (suggestedCase === 'a' || suggestedCase === 'b') {
-  plain.work_items.push(workItem(90, { id: SUGGESTED_TODO, item_type: 'todo', state: 'draft', title: 'Fix the flaky login test in the auth service',
-    project_id: project.id, flow_step: null, agent_step: null, work_kind: null, work_kind_fixed: false,
-    suggestion: suggestionOf({ work_kind: 'small_fix', depth: 'lean', reason: 'One flaky test in one fixture.' }) }));
 }
 /* A Codex tab coordinator Cowork watches at telemetry, which takes no typed text. */
 if (coordinatorCase === 'queues') {
@@ -585,12 +572,12 @@ if (board === 'R8-Reader') {
    Add shows. ST-Pages-Todo's load error opens the to-do once the read fails. */
 function OpenTodoBoard({ inbox }: { inbox: ReturnType<typeof useFactoryInbox> }) {
   const shown = useRef(false);
-  const showAdded = useTodoAddedToast('fixture', id => inbox.showItem(id, 'todo'));
+  const showAdded = useTodoAddedToast(id => inbox.showAdded(id));
   const ready = Boolean(inbox.load.snapshot) || inbox.load.failed;
   useEffect(() => {
     if (!ready || shown.current) return;
     shown.current = true;
-    if (board === 'R10-Todo' || board === 'ST-Pages-Todo') inbox.showItem(deployKeyTodo.id, 'todo');
+    if (board === 'R10-Todo' || board === 'ST-Pages-Todo') inbox.showItem(deployKeyTodo.id);
     if (board === 'R11-Capture') {
       openCapture({ quote: CAPTURE_QUOTE, sourceLabel: CAPTURE_SOURCE, origin: { page_id: 'flake', session_id: null, url: null, line: 11 } });
     }
@@ -709,8 +696,8 @@ function Fixture() {
       selection={selection} openWorkItemIds={new Set(tabs.layout.tabs.slice(1).map(tab => tab.key.slice('workItem:'.length)))} />,
     status: <InboxReconnectingLine stale={inbox.load.stale} />,
   };
-  const startProps = (sourceKey: string, focusRequest: object | null = null) => ({ embedded: true, projects: startProjects, storeKey: 'fixture',
-    initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey),
+  const startProps = (focusRequest: object | null = null) => ({ embedded: true, projects: startProjects, storeKey: 'fixture',
+    initialProjectId: project.id, focusRequest,
     /* The kind menu ends in Edit in Skills, as in the app. */
     ...(startBoxWidth && { models: START_BOX_MODELS, modelMeta: START_BOX_CATALOG, onOpenSkills: () => {} }) });
   const modeSwitch = collapsed ? (
@@ -745,7 +732,7 @@ function Fixture() {
           <FactoryWorkspace tabs={tabs} getTabEntry={id => inbox.latest.find(entry => entry.item.id === id)} describeRoute={items.describe}
             renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive
               storeKey="fixture" serverOnline={!serviceDown && !inbox.load.stale} requests={requests} loadProjects={async () => [project]}
-              startProps={startProps(context.viewKey, shown.kind === 'start' ? startFocus : null)} models={undefined} modelMeta={undefined} projectName={id => (id === 'p-auth' ? 'auth' : project.name)}
+              startProps={startProps(shown.kind === 'start' ? startFocus : null)} onStarted={items.started.bind(null, context.viewKey)} models={undefined} modelMeta={undefined} projectName={id => (id === 'p-auth' ? 'auth' : project.name)}
               onOpenMemories={() => {}} onOpenArtifact={() => {}} onOutcome={items.report} />}
             modeSwitch={modeSwitch} onStartWork={sideBar.onStartWork} keysActive />
         )}
@@ -756,7 +743,7 @@ function Fixture() {
       </>}
       {todoBoard && <>
         <InboxSnapshotProvider value={inbox.load.snapshot}>
-          <CaptureDialog storeKey="fixture" projects={[project]} defaultProjectId={project.id} onOpenItem={id => inbox.showItem(id, 'todo')} />
+          <CaptureDialog storeKey="fixture" projects={[project]} defaultProjectId={project.id} onOpenItem={id => inbox.showAdded(id)} />
         </InboxSnapshotProvider>
         <OpenTodoBoard inbox={inbox} />
       </>}
@@ -778,17 +765,18 @@ const locale = params.get('lng');
 void (locale ? changeLocale(locale as AppLocale) : Promise.resolve()).then(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ToastProvider>
-      {codexCard ? <CodexCard shown={codexCard} /> : folderNotice || layersCase ? (
+      {codexCard ? <CodexCard shown={codexCard} /> : (
         <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
           skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}
           /* As App passes it wherever Factory is available, so the Factory group follows Skills. */
           onOpenProjectKinds={layersCase ? () => {} : undefined}>
-          <Fixture />
+          {folderNotice || layersCase ? <Fixture />
+            : lifecycleBoard ? <FactoryWorkItemActions><Fixture /></FactoryWorkItemActions>
+            /* Sign in shows as the desktop app offers it, and does nothing here. */
+              : <FactorySignInProvider signIn={() => {}}><Fixture /></FactorySignInProvider>}
           {(layersCase === 'project' || layersCase === 'reader') && <OpenLayersBoard />}
         </FactoryProjectSettingsProvider>
-      ) : lifecycleBoard ? <FactoryWorkItemActions><Fixture /></FactoryWorkItemActions>
-        /* Sign in shows as the desktop app offers it, and does nothing here. */
-        : <FactorySignInProvider signIn={() => {}}><Fixture /></FactorySignInProvider>}
+      )}
     </ToastProvider>
   </StrictMode>,
 ));

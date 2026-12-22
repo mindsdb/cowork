@@ -3,20 +3,20 @@ import { join } from 'node:path';
 import { render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RepositoriesFrom, WorkItemSuggestion } from '../../../../shared/factory-contract';
 
 /* The Project's repositories, which the row names and offers. */
 const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../code/api', () => ({
   codingApi: { project: fetchProject }, projectResources: (project: { resources: unknown[] }) => project.resources,
 }));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
 vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), patchWorkItem: vi.fn() }));
 
 import type { RepositoryResource } from '../../code/api';
 import type { FactoryAsk } from '../asks/types';
 import { patchWorkItem, type WorkItemRepository } from '../workItems';
 import { ask } from './inboxFixtures';
-import { repositoryCountLine, StartCardRepositories, useStartCardRepositories } from './StartCardRepositories';
+import { StartCardRepositories, useStartCardRepositories } from './StartCardRepositories';
 import { forgetProjectRepositoriesForTests } from './useProjectRepositories';
 
 const WORK_ITEM = '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c';
@@ -35,15 +35,11 @@ const held = (repo: string, resourceId: string, baseBranch = 'main'): WorkItemRe
   resource_id: resourceId, repo, base_branch: baseBranch, branch_created_at: null, tier_key: null,
 });
 const PICKED = [held('mindsdb/cowork-server', 'res-1', 'staging'), held('mindsdb/cowork', 'res-2')];
-const suggestion = (repositories: readonly string[] | null, from: RepositoriesFrom | null): WorkItemSuggestion => ({
-  work_kind: null, model: null, depth: null, reason: 'One flaky test.', coordinator_name: 'coord-auth', stored_at: '2026-12-15T14:00:00Z',
-  repositories, repositories_from: from,
-});
 const START: FactoryAsk = ask('start-1', { kind: 'next_agent', work_item_id: WORK_ITEM, opened_seq: 12, handoff: null });
 
-function Row({ repositories, suggested = null }: { repositories: WorkItemRepository[]; suggested?: WorkItemSuggestion | null }) {
+function Row({ repositories, suggested = [], fixed }: { repositories: WorkItemRepository[]; suggested?: readonly string[]; fixed?: boolean }) {
   const edits = useStartCardRepositories({ item: { id: WORK_ITEM, project_id: 'p1', repositories }, ask: START, agent: 'Plan', onAwaitReopen: () => {} });
-  return edits.shown ? <StartCardRepositories edits={edits} suggestion={suggested} disabled={false} /> : null;
+  return <StartCardRepositories projectId="p1" edits={edits} suggested={suggested} fixed={fixed} disabled={false} />;
 }
 
 const row = () => screen.getByRole('group', { name: 'Repositories' });
@@ -63,21 +59,6 @@ beforeEach(() => {
   vi.mocked(patchWorkItem).mockReset().mockResolvedValue({} as never);
 });
 
-describe('repositoryCountLine', () => {
-  it.each([
-    ['no suggestion', ['res-1'], null, { kind: 'count' }],
-    ['a suggestion with no pick', ['res-1'], suggestion(null, null), { kind: 'count' }],
-    ['a pick with no source', ['res-1'], suggestion(['res-1'], null), { kind: 'count' }],
-    ['the coordinator’s picks alone', ['res-1', 'res-2'], suggestion(['res-1', 'res-2'], 'ticket'), { kind: 'picked', from: 'ticket' }],
-    ['one of the coordinator’s picks left', ['res-2'], suggestion(['res-1', 'res-2'], 'context'), { kind: 'picked', from: 'context' }],
-    ['picks and the user’s', ['res-1', 'res-2', 'res-3'], suggestion(['res-1', 'res-2'], 'start_text'), { kind: 'mixed', from: 'start_text', picked: 2, yours: 1 }],
-    ['only the user’s chips after a pick', ['res-3'], suggestion(['res-1', 'res-2'], 'ticket'), { kind: 'count' }],
-    ['no chip', [], suggestion(['res-1'], 'ticket'), { kind: 'count' }],
-  ] as const)('%s', (_label, chosen, given, line) => {
-    expect(repositoryCountLine(chosen, given)).toEqual(line);
-  });
-});
-
 describe('the Start card’s Repositories row', () => {
   it('shows a chip per repository in the work item’s order, by its short name, with a Remove button', async () => {
     render(<Row repositories={[...PICKED, held('mindsdb/gone', 'res-gone')]} />);
@@ -88,23 +69,18 @@ describe('the Start card’s Repositories row', () => {
     expect(within(row()).getByText('cowork-server')).toHaveAttribute('title', 'cowork-server');
   });
 
-  it.each([
-    ['ticket', '2 of 17 · picked by the coordinator from the ticket'],
-    ['start_text', '2 of 17 · picked by the coordinator from your Start text'],
-    ['context', '2 of 17 · picked by the coordinator from the project’s Context'],
-  ] as const)('counts the Project’s repositories with a remote and names the coordinator’s source, %s', async (from, text) => {
-    render(<Row repositories={PICKED} suggested={suggestion(['res-1', 'res-2'], from)} />);
-    await waitFor(() => expect(countLine()).toHaveTextContent(text));
+  it('counts the Project’s repositories with a remote, and tags the ones the coordinator picked', async () => {
+    render(<Row repositories={PICKED} suggested={['res-1']} />);
+    await waitFor(() => expect(countLine()).toHaveTextContent(/^2 of 17$/));
+    expect(chips()).toEqual(['cowork-serverSuggested', 'cowork']);
   });
 
-  it('says how many the coordinator picked and how many the user added', async () => {
-    render(<Row repositories={[...PICKED, held('mindsdb/mindshub_frontend', 'res-3')]} suggested={suggestion(['res-1', 'res-2'], 'ticket')} />);
-    await waitFor(() => expect(countLine()).toHaveTextContent('3 of 17 · 2 picked by the coordinator from the ticket, 1 by you'));
-  });
-
-  it('says only the count with no coordinator pick among the chips', async () => {
-    render(<Row repositories={[held('mindsdb/anton', 'res-7')]} suggested={suggestion(['res-1'], 'ticket')} />);
-    await waitFor(() => expect(countLine()).toHaveTextContent(/^1 of 17$/));
+  it('shows fixed repositories with no Remove, no Add and no count', async () => {
+    render(<Row repositories={PICKED} fixed />);
+    await waitFor(() => expect(fetchProject).toHaveBeenCalled());
+    expect(chips()).toEqual(['cowork-server', 'cowork']);
+    expect(within(row()).queryAllByRole('button')).toHaveLength(0);
+    expect(countLine()).toBeNull();
   });
 
   it('sends the work item’s repositories without the one Remove drops, each with its base branch', async () => {
@@ -112,6 +88,19 @@ describe('the Start card’s Repositories row', () => {
     await userEvent.click(within(row()).getByRole('button', { name: 'Remove cowork-server' }));
     await waitFor(() => expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM, { repositories: [{ resource_id: 'res-2', base_branch: 'main' }] }));
     expect(chips()).toEqual(['cowork']);
+  });
+
+  it('moves the focus to the next chip’s Remove, else the one before it, else + Add', async () => {
+    render(<Row repositories={[...PICKED, held('mindsdb/anton', 'res-7')]} />);
+    await waitFor(() => expect(within(row()).getByRole('button', { name: 'Add' })).toBeEnabled());
+    const remove = (name: string) => within(row()).getByRole('button', { name: 'Remove ' + name });
+    remove('cowork').focus();
+    await userEvent.keyboard('{Enter}');
+    expect(remove('anton')).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(remove('cowork-server')).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(within(row()).getByRole('button', { name: 'Add' })).toHaveFocus();
   });
 
   it('lists the Project’s other repositories with a remote in name order, five and then the rest on request', async () => {
@@ -226,21 +215,23 @@ describe('the Start card’s Repositories row', () => {
     expect(fetchProject).toHaveBeenCalledOnce();
   });
 
-  it('waits for the store to read the work item’s repositories, with no row and Start off, then shows them', async () => {
+  it('waits for the store to read the work item’s repositories, with Start off, then lists them', async () => {
     const { result, rerender } = renderHook(({ repositories }) => useStartCardRepositories({
       item: { id: WORK_ITEM, project_id: 'p1', repositories }, ask: START, agent: 'Plan', onAwaitReopen: () => {},
     }), { initialProps: { repositories: null as WorkItemRepository[] | null } });
     await waitFor(() => expect(result.current.project.status).toBe('ready'));
-    expect(result.current).toMatchObject({ unread: true, shown: false, blocksStart: false, chosen: [] });
+    expect(result.current).toMatchObject({ unread: true, blocksStart: false, chosen: [] });
     rerender({ repositories: PICKED });
-    expect(result.current).toMatchObject({ unread: false, shown: true, blocksStart: false });
+    expect(result.current).toMatchObject({ unread: false, blocksStart: false });
     expect(result.current.chosen.map(chosen => chosen.resource_id)).toEqual(['res-1', 'res-2']);
   });
 
-  it('draws no row when the Project offers no repository and the work item has none', async () => {
+  it('offers only Add repository… when the Project has no repository to add', async () => {
     fetchProject.mockResolvedValue({ resources: [resource('res-local', 'scratch', { repository: null })] });
     render(<Row repositories={[]} />);
-    await waitFor(() => expect(fetchProject).toHaveBeenCalled());
-    await waitFor(() => expect(screen.queryByRole('group', { name: 'Repositories' })).toBeNull());
+    await openList();
+    expect(countLine()).toBeNull();
+    expect(within(list()).queryByRole('textbox')).toBeNull();
+    expect(within(list()).getAllByRole('button').map(button => button.textContent)).toEqual(['Add repository…']);
   });
 });

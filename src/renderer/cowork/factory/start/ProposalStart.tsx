@@ -9,7 +9,7 @@ import {
 } from '../../../../shared/factory-launch';
 import { antonApprovalGap, hasOpeningSequence, type AskAgentFolder, type AskAnswer, type FactoryAsk, type SelectedRepository } from '../asks/types';
 import { useHeldNextPick } from '../asks/signOffStarts';
-import { AskAnswerRefused } from '../asks/useFactoryAsks';
+import { AskAnswerRefused, type AnswerOptions } from '../asks/useFactoryAsks';
 import type { StartCatalog } from './StartPicks';
 import { copyText } from '../../lib/clipboard';
 import Button from '../../components/ui/Button';
@@ -41,9 +41,11 @@ export interface ProposalRecovery {
  * and the folder its agent starts in on Claude Code. */
 type RouteTarget = CoordinatorProposalLink & { part_label?: string; agent_folder?: AskAgentFolder | null };
 
-/* `shownChecks`: the checks a Start click showed, which its launch options carry. */
+/* `shownChecks`: the checks a Start click showed, which its launch options
+   carry. `opened` names the work item of an ask the Start itself had opened
+   (AnswerOptions.workItemId). */
 export type AnswerAsk = (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
-  codexCheckouts?: readonly CodexCheckout[]) => Promise<void | LaunchResult>;
+  codexCheckouts?: readonly CodexCheckout[], opened?: Pick<AnswerOptions, 'workItemId'>) => Promise<void | LaunchResult>;
 
 export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, workItemMode, ready, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
   recovery, refusalNote, startOff, underStart, models, modelMeta, details }: StartCatalog & {
@@ -346,7 +348,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       startLine={routed ? line : undefined}
       startOff={startOff || branch.startOff || claimed || gated}
       settingsFixed={settingsFixed}
-      pick={pick} onPick={choosePick} freezePick={held || Boolean(approved)} savedPick={held || approved ? 'approval' : undefined} onStart={start}
+      pick={pick} onPick={choosePick} freezePick={held || Boolean(approved)} approvedPick={held || Boolean(approved)} onStart={start}
       handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready, suggested } : undefined}
       underStart={underStart} details={details}
       summary={!startable ? <>{details && lead}<p role="note">{t('asks.laterAgentWaits', { agent })}</p></> : <>

@@ -90,7 +90,6 @@
     "drop": "Descartar",
     "remind": "Recordármelo más tarde",
     "rename": "Cambiar el nombre",
-    "startTodo": "Empezar a trabajar en un pendiente",
     "approve": "Aprobar o continuar",
     "nextButton": "Ir al siguiente botón",
     "dismissAsk": "Cerrar sin responder",
@@ -200,7 +199,7 @@
     "retry": "Reintentar",
     "empty": "Aún no hay elementos de trabajo.",
     "emptyStart": "Empieza uno con {shortcut}.",
-    "emptyDescription": "Un elemento de trabajo aparece aquí cuando empiezas a trabajar en el cuadro de inicio.",
+    "emptyDescription": "Un elemento de trabajo aparece aquí cuando creas uno en Nuevo elemento de trabajo.",
     "noneInTab": "No hay elementos de trabajo en «{tab}».",
     "stale": "Reconectando… Se muestra la bandeja de entrada tal como se cargó por última vez",
     "staleAsOf": "Reconectando… Se muestra la bandeja de entrada tal como estaba a las {time}",
@@ -613,10 +612,9 @@
     },
     "startCard": {
       "kind": "Tipo",
-      "start": "Iniciar trabajo",
-      "failed": "No se pudo iniciar Planificación. Inténtalo de nuevo.",
-      "kindChanged": "El tipo de trabajo cambió a {kind}, así que no se inició nada. Revisa las opciones y haz clic en Iniciar trabajo.",
-      "kindCleared": "Se quitó el tipo de trabajo, así que no se inició nada. Revisa las opciones y haz clic en Iniciar trabajo.",
+      "failed": "No se pudo iniciar {agent}. Inténtalo de nuevo.",
+      "kindChanged": "El tipo de trabajo cambió a {kind}, así que no se inició nada. Revisa las opciones y haz clic en Iniciar.",
+      "kindCleared": "Se quitó el tipo de trabajo, así que no se inició nada. Revisa las opciones y haz clic en Iniciar.",
       "noReopen": "La tarjeta no se volvió a abrir con el nuevo tipo de trabajo, así que no se inició nada. Inténtalo de nuevo.",
       "repositories": {
         "label": "Repositorios",
@@ -627,11 +625,15 @@
         "search": "Buscar repositorios…",
         "more": "{count, plural, one {+ # repositorio más} other {+ # repositorios más}}",
         "count": "{count} de {total}",
-        "picked": "{count} de {total} · elegidos por la coordinación {from, select, ticket {a partir del ticket} start_text {a partir de tu texto de inicio} other {a partir del contexto del proyecto}}",
-        "mixed": "{count} de {total} · {picked} elegidos por la coordinación {from, select, ticket {a partir del ticket} start_text {a partir de tu texto de inicio} other {a partir del contexto del proyecto}}, {yours} por ti",
         "fixed": "{agent} ya está preparando las carpetas de estos repositorios, así que ahora no pueden cambiar.",
         "failed": "Cowork no pudo guardar los repositorios. Vuelve a intentarlo.",
-        "noReopen": "La tarjeta no se volvió a abrir con los nuevos repositorios, así que no se inició nada. Vuelve a intentarlo."
+        "noReopen": "La tarjeta no se volvió a abrir con los nuevos repositorios, así que no se inició nada. Vuelve a intentarlo.",
+        "addToProject": "Añadir repositorio…"
+      },
+      "does": {
+        "start_work": "Planificación lee el elemento de trabajo y redacta un plan para tu visto bueno.",
+        "pr_review": "Revisión de PR lee la pull request y redacta una revisión para tu visto bueno.",
+        "review": "Revisión lee tu pull request y redacta un plan de correcciones para tu visto bueno."
       }
     },
     "planLine": {
@@ -645,23 +647,12 @@
       "none": "Aún no hay sesión, así que no hay mensajes."
     }
   },
-  "todoPage": {
+  "todo": {
     "markDone": "Marcar como hecho",
     "markDoneWaits": "Podrás marcar como hecho cuando Cowork vuelva a conectarse.",
-    "meta": "Pendiente · {project} · añadido {day}",
-    "startWork": "Iniciar trabajo",
-    "more": "Más acciones",
-    "note": "Nota",
-    "comments": "Comentarios",
-    "commentsCount": "Comentarios {count}",
     "addComment": "Añadir un comentario",
     "commentFailed": "No se pudo añadir el comentario. Tu texto sigue aquí.",
     "commentsFailed": "No se pudieron cargar los comentarios.",
-    "hint": "Un pendiente no ejecuta agentes. Iniciar trabajo abre el cuadro de inicio con esta nota ya escrita, y ahí eliges el tipo de trabajo.",
-    "loadError": "No se pudo cargar este pendiente.",
-    "missing": "Este pendiente no está en la bandeja de entrada.",
-    "stale": "Reconectando… Se muestra el pendiente tal como se cargó por última vez",
-    "staleAsOf": "Reconectando… a las {time}",
     "source": {
       "key": "Capturado con C, {day}",
       "from": "Capturado de {source}, {day}",
@@ -669,15 +660,7 @@
       "chat": "Capturado del chat de {source}, {day}",
       "aPage": "una página de la biblioteca",
       "anAgent": "un agente"
-    },
-    "suggestion": {
-      "by": "Sugerido por {coordinator}:",
-      "depths": {
-        "lean": "Ligero",
-        "thorough": "Exhaustivo"
-      }
-    },
-    "hintSuggested": "Un pendiente no ejecuta agentes. Iniciar trabajo abre el cuadro de inicio con esta nota ya escrita y la selección que sugiere {coordinator}."
+    }
   },
   "filters": {
     "kind": {

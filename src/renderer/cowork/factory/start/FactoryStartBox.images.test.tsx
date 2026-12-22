@@ -1,23 +1,17 @@
 import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FactoryFirstStart } from '../../../../shared/factory-contract';
 import { expectTurnedOff, expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
 import { uploadProjectImage, type ProjectImageUpload } from '../library/pages';
 import { FactoryStartBox } from './FactoryStartBox';
-import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
+import type { ResolvedStartPrefill } from './firstStart';
 import { createStartWorkItem, readStartPrefill } from './startRequest';
-import { readCoordinator } from '../coordinator/coordinatorApi';
 
 /* The Start box takes images pasted or dropped into its text
    (startBoxImages.ts): each goes to the box's project, and its link goes on
    a line of its own at the caret. */
 
-const host = vi.hoisted(() => ({
-  supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(),
-  heldSetup: vi.fn(), onOpened: vi.fn(() => () => {}), agents: vi.fn(async () => []), readPermission: vi.fn(), mindshubNotices: vi.fn(async () => []),
-  resumeStopped: vi.fn(), checkBranch: vi.fn(),
-}));
+const host = vi.hoisted(() => ({ supportsHostedClaude: vi.fn(), supportsEngine: vi.fn() }));
 const cliVersions = vi.hoisted(() => vi.fn());
 const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importOriginal => {
@@ -28,11 +22,9 @@ vi.mock('../../code/api', () => ({
   codingApi: { project: fetchProject, models: vi.fn(async () => ({ items: [] })) }, projectResources: (project: { resources: unknown[] }) => project.resources,
 }));
 vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./startRequest')>(), createStartWorkItem: vi.fn(), readStartPrefill: vi.fn() }));
-vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn() }));
-vi.mock('../asks/useFactoryAsks', () => ({ postFirstStartAnswer: vi.fn() }));
 vi.mock('../library/pages', async actual => ({ ...await actual<typeof import('../library/pages')>(), uploadProjectImage: vi.fn() }));
 vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), markWorkItemRead: vi.fn(async () => {}) }));
-vi.mock('../coordinator/coordinatorApi', () => ({ readCoordinator: vi.fn(), startCoordinator: vi.fn() }));
+vi.mock('../coordinator/askCoordinator', () => ({ prepareWithCoordinator: vi.fn() }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn(), useOpenBackendSettings: () => vi.fn() }));
 vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
   project: { id: string } | null; projects: { id: string; name: string }[]; onChange: (project: { id: string; name: string }) => void;
@@ -84,8 +76,8 @@ function heldUpload() {
 }
 
 const description = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: /describe the work/i });
-const start = () => screen.getByRole('button', { name: /^Start/ });
-/* The line under the box that says an image is on its way. Start's tooltip says the same words. */
+const create = () => screen.getByRole('button', { name: /^Create/ });
+/* The line under the box that says an image is on its way. Create's tooltip says the same words. */
 const savingLine = () => screen.queryByText(SAVING, { selector: 'p' });
 const projectPick = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Project' });
 
@@ -99,28 +91,15 @@ function paste(data: DataTransfer): boolean {
   return fireEvent.paste(description(), { clipboardData: data });
 }
 
-let status: FactoryFirstStart;
-
 beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
   localStorage.clear();
   host.supportsEngine.mockReturnValue(true);
   host.supportsHostedClaude.mockReturnValue(true);
-  host.preflight.mockResolvedValue([]);
-  host.projectChecks.mockResolvedValue([]);
-  host.readMemory.mockResolvedValue({ level: 'warning', swap: 'total = 1024M' });
-  host.heldSetup.mockResolvedValue(null);
-  host.agents.mockResolvedValue([]);
-  host.onOpened.mockReturnValue(() => {});
-  host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's12', workItemId: 'w1' } });
   cliVersions.mockResolvedValue({ claude: { kind: 'version', version: '2.1.322' }, codex: { kind: 'not_installed' } });
   fetchProject.mockResolvedValue({ resources: [{ kind: 'repository', local_path: '/work/project' }] });
-  vi.mocked(readCoordinator).mockRejectedValue(new Error('no coordinator read'));
   vi.mocked(readStartPrefill).mockResolvedValue(harnessDefault);
-  status = { work_item_id: 'w1', ask_id: 'ask12', opened_seq: 3, original_opening: true, state: 'approved', work_kind: 'small_fix',
-    flow_agent: 'start_work', pick: { model: null, effort: null, ultracode: false }, session_id: null };
-  vi.mocked(readFirstStart).mockImplementation(async () => status);
   vi.mocked(createStartWorkItem).mockResolvedValue({ id: 'w1', proposal_ask_id: 'ask12', last_seq: 1 });
   vi.mocked(uploadProjectImage).mockResolvedValue(stored());
 });
@@ -173,21 +152,21 @@ describe('images pasted into the Start box', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
-  it('holds Start, ⌘↵ included, while an upload is on its way, and lets it go once the link is in', async () => {
+  it('holds Create, ⌘↵ included, while an upload is on its way, and lets it go once the link is in', async () => {
     render(<FactoryStartBox {...props} />);
     type('Fix the header');
-    await waitFor(() => expectTurnedOn(start()));
+    await waitFor(() => expectTurnedOn(create()));
     const answer = heldUpload();
     paste(transfer([image('shot.png')]));
-    await waitFor(() => expectTurnedOff(start()));
+    await waitFor(() => expectTurnedOff(create()));
     expect(savingLine()).toBeVisible();
-    expect(start()).toHaveAccessibleDescription(SAVING);
+    expect(create()).toHaveAccessibleDescription(SAVING);
     expect(description()).toHaveAccessibleDescription(SAVING);
     fireEvent.keyDown(description(), { key: 'Enter', metaKey: true });
-    fireEvent.click(start());
+    fireEvent.click(create());
     answer();
     await waitFor(() => expect(description()).toHaveValue(`Fix the header\n![shot](${LINK})`));
-    await waitFor(() => expectTurnedOn(start()));
+    await waitFor(() => expectTurnedOn(create()));
     expect(savingLine()).toBeNull();
     expect(createStartWorkItem).not.toHaveBeenCalled();
   });

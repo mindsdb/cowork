@@ -16,6 +16,7 @@ import { sharedTranslator } from '../../../lib/i18n';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { agent, draftPrAsk, KEPT_QUESTION, snapshot as inboxSnapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { showStartedRows } from '../start/startedRows';
+import { RepositoryNotCloned } from '../start/startRequest';
 import { createSendQueueStore, returnedTo, SendQueueStoreProvider, type SendQueueStore } from '../queue/sendQueueStore';
 import type {
   FactorySendQueueBridge, ReturnedText, SendQueueSnapshot, SendTypeOutcome,
@@ -1375,6 +1376,22 @@ it("refuses Auto's Start with the sidecar's reason when its read finds the openi
   await act(async () => { await view.result.current.answer(row.ask_id, body).catch((cause: unknown) => { refused = cause; }); });
   expect(refused).toBeInstanceOf(StartAnswerRefused);
   expect(refused).toMatchObject({ status: 409, bodyReason: 'ask_closed' });
+  expect(hostedLaunch).not.toHaveBeenCalled();
+});
+
+it('names the repositories with no checkout on this computer when the sidecar refuses a Start for them, and launches nothing', async () => {
+  const row = { ...open, kind: 'next_agent' as const, opened_seq: 12, handoff: { kind: 'next' as const, flow_agent: 'start_work' as const, report_written: true } };
+  vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST'
+    ? json({ reason: 'repository_not_cloned', repositories: ['billing', 'web'] }, 422) : json(snapshot([row])));
+  const view = renderHook(() => useFactoryAsks('store'));
+  await openStream();
+  let refused: unknown;
+  await act(async () => {
+    await view.result.current.answer(row.ask_id, { decision: 'start', opened_seq: 12, pick: { model: null, effort: null, ultracode: false }, memory_level: null })
+      .catch((cause: unknown) => { refused = cause; });
+  });
+  expect(refused).toBeInstanceOf(RepositoryNotCloned);
+  expect(refused).toMatchObject({ repositories: ['billing', 'web'] });
   expect(hostedLaunch).not.toHaveBeenCalled();
 });
 

@@ -90,7 +90,6 @@
     "drop": "Drop",
     "remind": "Remind me later",
     "rename": "Rename",
-    "startTodo": "Start work on a to-do",
     "approve": "Approve, or go on",
     "nextButton": "Move to the next button",
     "dismissAsk": "Close it without answering",
@@ -200,7 +199,7 @@
     "retry": "Retry",
     "empty": "No work items yet.",
     "emptyStart": "Start one with {shortcut}.",
-    "emptyDescription": "A work item shows here when you start work in the Start box.",
+    "emptyDescription": "A work item shows here once you create one in New work item.",
     "noneInTab": "No work items in {tab}.",
     "stale": "Reconnecting… showing the Inbox as last loaded",
     "staleAsOf": "Reconnecting… showing the Inbox as of {time}",
@@ -613,10 +612,9 @@
     },
     "startCard": {
       "kind": "Kind",
-      "start": "Start work",
-      "failed": "Couldn’t start Plan. Try again.",
-      "kindChanged": "The kind of work changed to {kind}, so nothing started. Check the picks, then click Start work.",
-      "kindCleared": "The kind of work was cleared, so nothing started. Check the picks, then click Start work.",
+      "failed": "Couldn’t start {agent}. Try again.",
+      "kindChanged": "The kind of work changed to {kind}, so nothing started. Check the picks, then click Start.",
+      "kindCleared": "The kind of work was cleared, so nothing started. Check the picks, then click Start.",
       "noReopen": "The card didn’t reopen on the new kind of work, so nothing started. Try again.",
       "repositories": {
         "label": "Repositories",
@@ -627,11 +625,15 @@
         "search": "Search repositories…",
         "more": "{count, plural, one {+ # more repository} other {+ # more repositories}}",
         "count": "{count} of {total}",
-        "picked": "{count} of {total} · picked by the coordinator {from, select, ticket {from the ticket} start_text {from your Start text} other {from the project’s Context}}",
-        "mixed": "{count} of {total} · {picked} picked by the coordinator {from, select, ticket {from the ticket} start_text {from your Start text} other {from the project’s Context}}, {yours} by you",
         "fixed": "{agent} is already preparing the folders of these repositories, so they can’t change now.",
         "failed": "Cowork couldn’t save the repositories. Try again.",
-        "noReopen": "The card didn’t reopen with the new repositories, so nothing started. Try again."
+        "noReopen": "The card didn’t reopen with the new repositories, so nothing started. Try again.",
+        "addToProject": "Add repository…"
+      },
+      "does": {
+        "start_work": "Plan reads the work item and drafts a plan for your sign-off.",
+        "pr_review": "PR review reads the pull request and drafts a review for your sign-off.",
+        "review": "Review reads your pull request and drafts a fix plan for your sign-off."
       }
     },
     "planLine": {
@@ -645,23 +647,12 @@
       "none": "No session yet, so no messages."
     }
   },
-  "todoPage": {
+  "todo": {
     "markDone": "Mark done",
     "markDoneWaits": "Mark done waits until Cowork reconnects.",
-    "meta": "To-do · {project} · added {day}",
-    "startWork": "Start work",
-    "more": "More actions",
-    "note": "Note",
-    "comments": "Comments",
-    "commentsCount": "Comments {count}",
     "addComment": "Add a comment",
     "commentFailed": "Couldn’t add the comment. Your text is still here.",
     "commentsFailed": "Couldn’t load the comments.",
-    "hint": "A to-do runs no agents. Start work opens the Start box with this note filled in, and you pick its kind of work there.",
-    "loadError": "Couldn’t load this to-do.",
-    "missing": "This to-do isn’t in the Inbox.",
-    "stale": "Reconnecting… showing the to-do as last loaded",
-    "staleAsOf": "Reconnecting… as of {time}",
     "source": {
       "key": "Captured with C, {day}",
       "from": "Captured from {source}, {day}",
@@ -669,15 +660,7 @@
       "chat": "Captured from {source}’s chat, {day}",
       "aPage": "a Library page",
       "anAgent": "an agent"
-    },
-    "suggestion": {
-      "by": "Suggested by {coordinator}:",
-      "depths": {
-        "lean": "Lean",
-        "thorough": "Thorough"
-      }
-    },
-    "hintSuggested": "A to-do runs no agents. Start work opens the Start box with this note filled in and {coordinator}’s suggested picks in place."
+    }
   },
   "filters": {
     "kind": {
