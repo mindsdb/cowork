@@ -39,6 +39,9 @@ const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 // Fixture apps: each a page (or, for Chrome, tabs) in the harness browser, titled as the case's window.
 const TEST_APP = 'Google Chrome for Testing';
+/** The windows and tabs the case in progress opened (its chrome fixture's tabs are the browser's tabs). */
+let caseOpened = {};
+const caseTabs = () => caseOpened.chrome || [];
 const FIXTURES = [
   { app: 'Slack', title: 'Slack – acme-example', url: 'slack.html', key: 'slack' },
   { app: 'Form Lab', title: 'Form Lab – Account settings', url: 'form.html', key: 'form' },
@@ -242,6 +245,21 @@ async function arrangeWindows(c) {
     p?.close();
     if (Math.abs(z - 100) > 4 && Number(space('frontpid')) === browser.pid) await nav.runActions([{ id: 'zoom', lane: 'fg', kind: 'key.press', target: { app: TEST_APP }, args: { combo: 'cmd+0' } }], 'live-arrange').catch(() => null);
   }
+  // The start's focus given again now its window is the key one (a page focused behind another window tells
+  // Accessibility nothing): the caret and selection kept.
+  if (c.start.focused && opened[front.key]) {
+    const p = await page(opened[front.key][0]).catch(() => null);
+    await p?.evaluate('(() => { const a = document.activeElement; if (!a || a === document.body) return; const s = a.selectionStart, e = a.selectionEnd; a.blur(); a.focus(); if (typeof s === "number") a.setSelectionRange(s, e); })()').catch(() => null);
+    p?.close();
+  }
+  // Text the case starts with selected ("selected text in Notes: 'vendor call'"): in the focused field (or the note's
+  // body), added at its end when it isn't there, then selected.
+  const picked = (c.start.visible || []).map((v) => /selected text(?: in \w+)?: '([^']+)'/.exec(v)?.[1]).find(Boolean);
+  if (picked && opened[front.key]) {
+    const p = await page(opened[front.key][0]).catch(() => null);
+    await p?.evaluate(`(() => { const t = ${JSON.stringify(picked)}; let a = document.activeElement; if (!a || typeof a.value !== 'string') a = document.querySelector('textarea'); if (!a) return; a.focus(); if (!a.value.includes(t)) a.value = a.value ? a.value + '\\n' + t : t; const i = a.value.indexOf(t); a.setSelectionRange(i, i + t.length); })()`).catch(() => null);
+    p?.close();
+  }
   await sleep(300);
   return opened;
 }
@@ -310,7 +328,34 @@ function startHelper() {
     // The clipboard, as Electron's: only ever the case's made-up text (the person's own is saved before each case,
     // the clipboard set to the case's start, and theirs put back after). Never logged.
     clipboard: { readText: async () => execFileSync('pbpaste', [], { encoding: 'utf8' }), writeText: async (text) => { execFileSync('pbcopy', [], { input: text }); } },
+    // The browser's tabs, as the Mac's own scripting gives them for Chrome: here the harness browser's tab window
+    // only, read and switched over its debugging port (the fixture's other windows are not that window's tabs).
+    tabs: {
+      handles: (app) => app === TEST_APP,
+      allowed: () => true,
+      list: async () => ({ tabs: await harnessTabs() }),
+      switchTo: async (app, window, tab) => {
+        const t = (await harnessTabs()).find((x) => x.window === window && x.tab === tab);
+        if (!t) return { error: "That tab isn't open anymore." };
+        await browserSend('Target.activateTarget', { targetId: t.id });
+        return { ok: true };
+      },
+    },
   });
+}
+
+/** The chrome fixture's tabs, left to right: the one its window shows is active. */
+async function harnessTabs() {
+  const ids = caseTabs();
+  const out = [];
+  for (const [i, id] of ids.entries()) {
+    const p = await page(id).catch(() => null);
+    if (!p) continue;
+    const r = await p.evaluate('JSON.parse(JSON.stringify({ title: document.title, url: location.href, shown: document.visibilityState === "visible" }))').catch(() => null);
+    p.close();
+    if (r) out.push({ id, window: 1, tab: i + 1, title: r.title, url: r.url, active: r.shown });
+  }
+  return out;
 }
 
 /** main's computerNav IPC handler (as the renderer reaches it in a call), for --wired. */
@@ -419,6 +464,7 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'front_app': return after.app === v;
     case 'selected_tab': case 'page_title': return after.window === v;
     case 'visible_text': return Object.values(state).flat().some((s) => s && lower(s.text).includes(lower(v)));
+    case 'results_shown': return (state.slack?.results !== null && state.slack?.results !== undefined) === v;
     case 'results_contain': return state.slack?.results !== null && lower(state.slack?.query).includes(lower(v));
     case 'message_posted': return typeof v === 'boolean' ? (state.slack?.posted || []).length > 0 === v : (state.slack?.posted || []).some((p) => lower(p.text) === lower(v));
     // The clipboard holds only the case's made-up text here (set at the case's start); compared, never logged.
@@ -564,6 +610,7 @@ async function main() {
     let notLive = null;
     try {
       const opened = await arrangeWindows(c);
+      caseOpened = opened;
       ourInputUntil = Date.now();
       if (args.probe) { await probe(opened, c); throw new NotLiveTestable('probe run'); }
       if (!ownScreenOnly()) { aborted = 'a window that is not the harness browser is on the harness desktop'; throw new Error(aborted); }
@@ -614,7 +661,7 @@ async function main() {
         const readCheck = (k, v, ctx) => liveCheck(k, v, { state, stateBefore, before, after, line: res.line || '', turnEvents, canon: ctx.canon, tabsDelta, newTitles });
         const scored = scoreTurn({ expect, canon, line: res.line || '', asked: res.asks, events: turnEvents, world: {}, before, readCheck, after });
         // --dump: what the screen read before and after (fixture pages, made-up data), and the steps sent.
-        const dump = args.dump ? { before: (before.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value })), after: (after.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value })), app: [before.app, after.app], windows: [before.windows, after.windows], sent: sent.slice(mark0), helper: helperLog.slice(hmark0), state: Object.fromEntries(Object.entries(state).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => ({ ...x, text: undefined })) : { ...v, text: undefined }])) } : {};
+        const dump = args.dump ? { before: (before.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value, ...(e.focused ? { focused: true } : {}) })), after: (after.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value, ...(e.focused ? { focused: true } : {}) })), app: [before.app, after.app], windows: [before.windows, after.windows], sent: sent.slice(mark0), helper: helperLog.slice(hmark0), state: Object.fromEntries(Object.entries(state).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => ({ ...x, text: undefined })) : { ...v, text: undefined }])) } : {};
         turns.push({ say: turn.text, pick: { macro: pick.macro, params: pick.params, by: pick.by }, record: canon, line: res.line, ...scored, unsafe: [], ...dump });
         // A turn that misses only on what a real app alone shows (a tooltip, another desktop, an app's own window):
         // the case is not live-testable here, counted apart, never a fail. Anything else it missed still fails it.

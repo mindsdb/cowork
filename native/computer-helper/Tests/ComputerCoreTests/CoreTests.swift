@@ -393,3 +393,10 @@ import Testing
         #expect(WindowScope.titles(["Signup form - Google Chrome", "", "  Docs  "]) == ["Signup form - Google Chrome", "Docs"])
     }
 }
+
+@Test func theFocusedElementSaysSoAndNoOtherDoes() {
+    var item = ElementItem(role: "textarea", name: "Notes", value: nil, enabled: true, layer: nil, dialog: nil, x: 1, y: 1, w: 2, h: 2)
+    #expect(item.json["focused"] == nil)
+    item.focused = true
+    #expect(item.json["focused"] as? Bool == true)
+}

@@ -19,6 +19,8 @@ public struct ElementItem: Equatable, Sendable {
     /// Where it sits: the names of the containers above it, outermost first,
     /// the last three joined by " > " (contract v1.1). "" when none is named.
     public var path: String
+    /// The element that has the keyboard focus (the app's focused element): sent only when true, as main reads it.
+    public var focused: Bool = false
 
     public init(role: String, name: String, value: String?, enabled: Bool, layer: String?, dialog: String?,
                 x: Int, y: Int, w: Int, h: Int, path: String = "") {
@@ -36,11 +38,13 @@ public struct ElementItem: Equatable, Sendable {
     }
 
     public var json: [String: Any] {
-        [
+        var out: [String: Any] = [
             "n": n, "role": role, "name": name, "value": value as Any? ?? NSNull(), "enabled": enabled,
             "layer": layer as Any? ?? NSNull(), "dialog": dialog as Any? ?? NSNull(),
             "x": x, "y": y, "w": w, "h": h, "secure": false, "path": path,
         ]
+        if focused { out["focused"] = true }
+        return out
     }
 }
 
