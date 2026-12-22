@@ -14,7 +14,10 @@ import { useEffect, useState } from 'react';
 
 export const FIRST_TASK_KEY = 'cowork.firstTaskStarted';
 
-function readStarted(storage) {
+type TaskList = { tasks?: readonly unknown[]; tasksStatus?: string };
+type FirstRunStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+function readStarted(storage: FirstRunStorage) {
   try {
     return storage?.getItem(FIRST_TASK_KEY) === '1';
   } catch {
@@ -22,7 +25,7 @@ function readStarted(storage) {
   }
 }
 
-function writeStarted(storage) {
+function writeStarted(storage: FirstRunStorage) {
   try {
     storage?.setItem(FIRST_TASK_KEY, '1');
   } catch {
@@ -31,12 +34,12 @@ function writeStarted(storage) {
 }
 
 /** Whether this is a first visit: the list has loaded, empty, and no first task was seen here. */
-export function isFirstRun({ tasks = [], tasksStatus = 'loading', started = false } = {}) {
+export function isFirstRun({ tasks = [], tasksStatus = 'loading', started = false }: TaskList & { started?: boolean } = {}) {
   return !started && tasksStatus === 'ready' && tasks.length === 0;
 }
 
 /** Whether the person is on their first visit, before their first task. */
-export function useFirstRun({ tasks, tasksStatus }, storage = globalThis.localStorage) {
+export function useFirstRun({ tasks, tasksStatus }: TaskList, storage: FirstRunStorage = globalThis.localStorage) {
   const [started, setStarted] = useState(() => readStarted(storage));
   const hasTask = tasksStatus === 'ready' && (tasks?.length || 0) > 0;
   // Seen a task: from now on this visit and every later one is past the first.

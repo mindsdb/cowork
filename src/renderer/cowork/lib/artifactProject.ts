@@ -1,4 +1,7 @@
-import { projectLabel } from './projectLabel';
+import { projectLabel, type ProjectName } from './projectLabel';
+
+type Project = ProjectName & { id?: string | number; path?: string | null };
+type Artifact = { projectId?: string | number | null; projectName?: string | null; path?: string | null };
 
 // Tying an artifact card to its project.
 //
@@ -8,7 +11,7 @@ import { projectLabel } from './projectLabel';
 // stops working. The path fallback stays for desktop cards, which the server still
 // addresses by path.
 
-export function projectNameOf(artifact, projects = []) {
+export function projectNameOf(artifact: Artifact | null | undefined, projects: readonly Project[] = []) {
   // The projects list is consulted BEFORE the server's `projectName`, because
   // only the list reliably carries `display_name`. Every *filesystem-derived*
   // producer of `projectName` reads the directory (`os.path.basename`), so it is
@@ -32,7 +35,7 @@ export function projectNameOf(artifact, projects = []) {
   return '—';
 }
 
-export function belongsToProject(artifact, project) {
+export function belongsToProject(artifact: Artifact | null | undefined, project?: Project | null) {
   if (!project) return false;
   if (artifact?.projectId) return String(artifact.projectId) === String(project.id);
   const path = artifact?.path || '';

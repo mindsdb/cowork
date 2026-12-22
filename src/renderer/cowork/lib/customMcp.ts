@@ -9,11 +9,8 @@ export const CUSTOM_MCP_ENGINE = 'custom_mcp';
 
 /**
  * Whether a connection is a custom MCP server added by URL.
- *
- * @param {string | undefined} engine
- * @returns {boolean}
  */
-export function isCustomMcp(engine) {
+export function isCustomMcp(engine?: string | null) {
   return engine === CUSTOM_MCP_ENGINE;
 }
 
@@ -26,12 +23,9 @@ export function isCustomMcp(engine) {
  * server that holds the app secret, the server refuses a generic delete of
  * a real connection id.
  *
- * @param {string} name the connection's name
- * @param {() => Promise<unknown>} genericDelete the generic record delete
- * @returns {Promise<void>}
  * @throws {Error} with main's reason when it refused or could not finish
  */
-export async function disconnectCustomMcp(name, genericDelete) {
+export async function disconnectCustomMcp(name: string, genericDelete: () => Promise<unknown>) {
   if (!CUSTOM_MCP_CONNECTION_ID.test(name)) {
     await genericDelete();
     return;

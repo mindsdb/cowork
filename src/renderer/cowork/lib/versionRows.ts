@@ -3,6 +3,18 @@
 // the two have to agree, and a second hand-rolled copy drifts the moment
 // either side changes.
 
+import type { VersionInfo } from '../../platform/host';
+
+type Versions = {
+  versionInfo?: Partial<VersionInfo> | null;
+  bakedVersion?: string | null;
+  serverVersion?: string | null;
+  antonVersion?: string | null;
+  shellTooOld?: boolean;
+  osCappedMacosMajor?: number | null;
+  backendPlaceholder?: string;
+};
+
 // Naming the ring makes an rc Server version self-explanatory in bug reports:
 // staging-ring builds (preview/stable) follow the pre-release server stream.
 export const BUILD_KIND_LABELS = {
@@ -17,26 +29,13 @@ const DASH = '—';
 /**
  * Build the version table as ordered [label, value] pairs.
  *
- * @param {object} args
- * @param {{app?: string, ui?: string|null, source?: string, buildKind?: string|null}} args.versionInfo
- *   The main-process snapshot from getVersionInfo().
- * @param {string} args.bakedVersion  The renderer's own compiled-in version.
- * @param {string} args.serverVersion From /health.
- * @param {string} args.antonVersion  From /health.
- * @param {boolean} [args.shellTooOld] The shell is outside the supported
- *   window; its row says so.
- * @param {number|null} [args.osCappedMacosMajor] The macOS major the shell is
- *   stuck on because the newest app needs a later macOS; its row says so.
- * @param {string} [args.backendPlaceholder] What the Server and Agent rows
- *   show while no version has answered. Defaults to an em dash.
- * @returns {[string, string][]} Rows in display order. `Build` appears only
- *   when the build kind is known; every other row falls back to a placeholder
- *   so the shape stays fixed.
+ * Only show Build when the shell reports its kind. The Server and Agent
+ * rows use the placeholder until the health check returns their versions.
  */
 export function versionRows({
   versionInfo, bakedVersion, serverVersion, antonVersion,
   shellTooOld = false, osCappedMacosMajor = null, backendPlaceholder = DASH,
-}) {
+}: Versions): [string, string][] {
   const info = versionInfo || {};
   const baked = bakedVersion || '';
   // App shell = installed Electron shell (changes only when the shell
@@ -50,13 +49,13 @@ export function versionRows({
   const uiVer = baked || info.ui || '';
   const uiSource = info.source === 'ota' ? 'OTA'
     : info.source === 'web' ? 'web' : 'bundled';
-  const buildLabel = BUILD_KIND_LABELS[info.buildKind];
+  const buildLabel = info.buildKind && BUILD_KIND_LABELS[info.buildKind];
 
   return [
     ['App shell', shellTooOld
       ? `${shellVer} (too old)`
       : osCappedMacosMajor ? `${shellVer} (no updates on macOS ${osCappedMacosMajor})` : (shellVer || DASH)],
-    ...(buildLabel ? [['Build', buildLabel]] : []),
+    ...(buildLabel ? [['Build', buildLabel] satisfies [string, string]] : []),
     ['UI', uiVer ? `${uiVer} (${uiSource})` : DASH],
     ['Server', serverVersion || backendPlaceholder],
     ['Agent', antonVersion || backendPlaceholder],

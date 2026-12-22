@@ -3,7 +3,7 @@
 // Only services with one address for everyone: a service on each customer's
 // own host (Jira, Zendesk, Shopify), a database or an API-only service has
 // none, and its connect form offers no browser.
-const WEBSITES = {
+const WEBSITES: Record<string, string> = {
   airtable: 'https://airtable.com',
   asana: 'https://app.asana.com',
   attio: 'https://app.attio.com',
@@ -47,11 +47,11 @@ const WEBSITES = {
 };
 
 /** The service's website for a connector id, or null when it has none everyone shares. */
-export function connectorWebsite(connectorId) {
+export function connectorWebsite(connectorId?: string | null) {
   return (connectorId && Object.hasOwn(WEBSITES, connectorId) && WEBSITES[connectorId]) || null;
 }
 
 /** What the agent is asked when the person picks the browser over connecting. */
-export function browserInsteadRequest(name, url) {
+export function browserInsteadRequest(name: string, url: string) {
   return `Don't connect ${name}. Use ${name}'s website in the browser instead (${url}). If it asks me to sign in, hand the browser to me.`;
 }

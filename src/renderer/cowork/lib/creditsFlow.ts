@@ -1,8 +1,14 @@
 /* Whether the user has just gone to pay (any billing link). Arms the availability follow-up
    polling in useModelAvailabilityTriggers; module-level so every billing button shares it. */
 
-const flow = { armedAt: null, pollStart: null, awaySinceArm: false, returned: false };
-const listeners = new Set();
+type CreditsFlow = {
+  armedAt: number | null;
+  pollStart: number | null;
+  awaySinceArm: boolean;
+  returned: boolean;
+};
+const flow: CreditsFlow = { armedAt: null, pollStart: null, awaySinceArm: false, returned: false };
+const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
 export const FOLLOW_UP_FOR_MS = 10 * 60_000;
@@ -25,7 +31,7 @@ export function creditsFlowState() {
   return { ...flow };
 }
 
-export function setCreditsFlowPollStart(at) {
+export function setCreditsFlowPollStart(at: number | null) {
   flow.pollStart = at;
 }
 
@@ -53,13 +59,13 @@ export function isCreditsFlowArmed(now = Date.now()) {
 }
 
 /** Calls `listener` whenever the flow is armed or ended; returns the unsubscribe. */
-export function subscribeCreditsFlow(listener) {
+export function subscribeCreditsFlow(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
 /** Delay before the next follow-up re-check, `elapsed` ms into polling; null once it is over. */
-export function followUpDelay(elapsed) {
+export function followUpDelay(elapsed: number) {
   if (elapsed >= FOLLOW_UP_FOR_MS) return null;
   if (elapsed < 2 * 60_000) return 15_000;
   if (elapsed < 5 * 60_000) return 30_000;
