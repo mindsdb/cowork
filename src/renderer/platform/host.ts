@@ -118,6 +118,38 @@ export function registerArtifactFrame(url: string): Promise<string | null> {
   return bridge.registerArtifactFrame(url);
 }
 
+/* Whether this shell keeps preview listener requests off proxies and out of
+   the OS browser; an older shell does not, so its renderer stays off the
+   listener. */
+export const supportsPreviewListener: boolean =
+  isElectron && bridge.supportsPreviewListener === true;
+
+const PREVIEW_LISTENER_TTL_MS = 30_000;
+let previewListenerAnswer: { promise: Promise<boolean>; at: number } | null = null;
+
+/* Whether the server runs its preview listener (/health `preview_port`). One
+   request answers every preview that asks within the TTL; a failed one is
+   forgotten at once. */
+export function previewListenerAvailable(): Promise<boolean> {
+  if (!supportsPreviewListener) return Promise.resolve(false);
+  if (previewListenerAnswer && Date.now() - previewListenerAnswer.at < PREVIEW_LISTENER_TTL_MS) {
+    return previewListenerAnswer.promise;
+  }
+  const entry = { at: Date.now(), promise: Promise.resolve(false) };
+  entry.promise = fetchJson<{ preview_port?: unknown }>('/api/v1/health/')
+    .then(({ preview_port: port }) => typeof port === 'number' && Number.isInteger(port) && port > 0)
+    .catch(() => {
+      if (previewListenerAnswer === entry) previewListenerAnswer = null;
+      return false;
+    });
+  previewListenerAnswer = entry;
+  return entry.promise;
+}
+
+export function forgetPreviewListener(): void {
+  previewListenerAnswer = null;
+}
+
 /* Whether this shell hosts the in-app browser: Electron's own Chromium, shown
    natively in the browser pane. Only a desktop shell whose preload reports
    exactly true and exposes the browser bridge does, so an older shell shows no
@@ -2651,6 +2683,9 @@ export const host = {
   supportsDocumentPreview,
   registersArtifactFrames,
   registerArtifactFrame,
+  supportsPreviewListener,
+  previewListenerAvailable,
+  forgetPreviewListener,
   supportsInAppBrowser,
   supportsComputerControl,
   computerHelperMissing,
