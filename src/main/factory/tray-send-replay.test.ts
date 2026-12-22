@@ -8,7 +8,7 @@ import {
   fixtureScreen, fixtureScreens, takeBackKeyScreens, type TakeBackKeyName, type TakeBackKeyScreens,
 } from '../../../tests/helpers/claudeScreens';
 import { codexComposerShowing, codexFixtureScreen, codexPastedText } from '../../../tests/helpers/codexScreens';
-import { readCodexTurn } from './codex-screen';
+import { readCodexTurn, readCodexVerdict } from './codex-screen';
 import { promptDigest } from '../../shared/claude-submit-text';
 import {
   FACTORY_TRAY_NOTES_PATH,
@@ -30,7 +30,7 @@ import {
 } from '../../shared/factory-contract';
 import type { TraySendOutcome } from '../../shared/factory-tray';
 import {
-  findInputBox, readInputArea, readScreenTurn, rowText, snapshotBoxFrame, snapshotHistoryKeyRecalls, snapshotHistoryKeyTakesQueued, type ScreenRead, type ScreenRow,
+  findInputBox, readInputArea, readScreenTurn, readScreenVerdict, rowText, snapshotBoxFrame, snapshotHistoryKeyRecalls, snapshotHistoryKeyTakesQueued, type ScreenRead, type ScreenRow,
   type ScreenSnapshot,
 } from './claude-screen';
 import type { ClaudeHookSeen } from './cowork-hook';
@@ -40,7 +40,7 @@ import {
   createRedirectCounter, mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey,
 } from './redirects';
 import { PASTE_END, PASTE_START, type TerminalWriteReceipt, type TypingClock, type TypingHarness } from './terminal-typing';
-import { createTrayTyping, createTypingTurns } from './tray-send';
+import { createTrayTyping, createTypingTurns, screenReadOf } from './tray-send';
 
 /*
  * The both-ways replay of a tray send. Each case scripts what the user sent the
@@ -1834,7 +1834,9 @@ for (const { name, cases, ruleFalseHolds, ruleHoldReasons } of TABLES) {
         }
         expect(outcome).toMatchObject({ kind: 'typed', state: sidecar.writerState === 'working' ? 'next_step' : 'typed' });
         const turn = replay.harness === 'claude_code' ? readScreenTurn(screen, mode) : readCodexTurn(screen);
-        expect(request?.screen).toEqual(turn && { session_id: SESSION, turn });
+        /* The read names a box the screen reads clear. */
+        const verdict = replay.harness === 'claude_code' ? readScreenVerdict(screen, mode) : readCodexVerdict(screen);
+        expect(request?.screen).toEqual(screenReadOf(SESSION, turn, verdict));
         expect(terminal.written.at(-1)).toBe(KEYS.Enter);
         for (const write of terminal.written.filter((data) => data.startsWith(PASTE_START))) {
           expect(write.split('\x1b')).toHaveLength(3);

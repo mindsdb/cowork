@@ -169,8 +169,9 @@ export const SCREEN_LINES: Readonly<Record<ScreenBlocker, string | null>> = {
    line that names Send now where the screen may answer for the hold,
    whatever keeps Send now off for now (sendNowOffLine says what); and
    otherwise the reason's own line, as for no cause, a Codex tab's hold or
-   a blocker with no line of its own. Every other item takes its reason's
-   own line. */
+   a blocker with no line of its own. A needs_you item takes the line of
+   what the screen check saw over the box, such as a dialog, when it has
+   one. Every other item takes its reason's own line. */
 export function reasonLine(
   reason: SendHoldReason, watchCause: WatchCause | null, screen: ScreenBlocker | null = null, cause: InputHoldCause | null = null,
 ): string {
@@ -180,6 +181,7 @@ export function reasonLine(
     if (isOneOf(SEND_NOW_HELD_CAUSES, cause)) return INPUT_NOT_CLEAR_HELD_LINE;
     return screenMayAnswer(reason, screen, cause) ? INPUT_NOT_CLEAR_SEND_NOW_LINE : REASON_LINES.input_not_clear;
   }
+  if (reason === 'needs_you') return (screen && SCREEN_LINES[screen]) || REASON_LINES.needs_you;
   if (reason !== 'no_input_state' || watchCause === null) return REASON_LINES[reason];
   return watchCause === 'sidecar_restarted' ? 'sendQueue.watch.restarted' : 'sendQueue.watch.hooks';
 }
