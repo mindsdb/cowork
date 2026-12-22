@@ -7,7 +7,13 @@ import { useTranslation } from '../../lib/i18n';
    in the header elsewhere; on a phone, in the top bar instead.
    `onShowBrowser` opens the browser pane. (A voice call starts from its own
    round button in the composer's Send slot.) */
-export default function TopShortcuts({ onShowBrowser = null, className = '', style }) {
+type TopShortcutsProps = {
+  onShowBrowser?: (() => void) | null;
+  className?: string;
+  style?: React.CSSProperties;
+};
+
+export default function TopShortcuts({ onShowBrowser = null, className = '', style }: TopShortcutsProps) {
   // On a phone it lives in the top bar (MobileShell), beside the theme toggle.
   const { isMobile } = useBreakpoint();
   const { t } = useTranslation('shell');

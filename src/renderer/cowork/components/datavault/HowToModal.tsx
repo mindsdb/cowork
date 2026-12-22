@@ -13,7 +13,9 @@ import { Modal, ModalHeader, ModalBody } from '../ui/Modal';
 import { MarkdownContent } from '../markdown/MarkdownContent';
 import { useTranslation } from '../../../lib/i18n';
 
-export default function HowToModal({ open, title, content, onClose }) {
+type HowToModalProps = { open: boolean; title?: string; content?: string; onClose: () => void };
+
+export default function HowToModal({ open, title, content, onClose }: HowToModalProps) {
   const { t } = useTranslation('library');
   return (
     <Modal

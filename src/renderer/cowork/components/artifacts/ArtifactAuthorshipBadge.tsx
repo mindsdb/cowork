@@ -6,7 +6,12 @@
 import Ico from '../Icons';
 import { Badge, Tooltip } from '../ui';
 
-export function ArtifactAuthorshipBadge({ authorship, className }) {
+type ArtifactAuthorshipBadgeProps = {
+  authorship?: { label: string; description: string } | null;
+  className?: string;
+};
+
+export function ArtifactAuthorshipBadge({ authorship, className }: ArtifactAuthorshipBadgeProps) {
   if (!authorship) return null;
   return (
     <Tooltip content={authorship.description}>

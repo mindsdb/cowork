@@ -3,10 +3,9 @@
 
 import { useTranslation } from '../../../lib/i18n';
 
-/**
- * @param {{ agentLabel?: string, children: import('react').ReactNode }} props
- */
-export function BrowserNote({ agentLabel = 'Anton', children }) {
+type BrowserNoteProps = { agentLabel?: string; children: React.ReactNode };
+
+export function BrowserNote({ agentLabel = 'Anton', children }: BrowserNoteProps) {
   const { t } = useTranslation('chat');
   return (
     <details className="browser-panel__note">

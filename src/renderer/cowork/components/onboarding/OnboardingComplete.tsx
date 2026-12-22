@@ -4,7 +4,9 @@ import { useTranslation } from '../../../lib/i18n';
 
 // The reward state — shown once every step is done, until the user
 // dismisses the checklist for good.
-export default function OnboardingComplete({ onDismiss }) {
+type OnboardingCompleteProps = { onDismiss: () => void };
+
+export default function OnboardingComplete({ onDismiss }: OnboardingCompleteProps) {
   const { t } = useTranslation('setup');
   return (
     <div className="flex flex-col items-center text-center gap-3.5 pt-2.5 px-1 pb-0.5">

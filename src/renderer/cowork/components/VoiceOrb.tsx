@@ -7,7 +7,8 @@ import './voice-call.css';
    person's). Tapping it shows the call's card again. `call` is
    useVoiceCall's. */
 
-const level = (analyser, buf) => {
+type Meters = { agent?: AnalyserNode | null; user?: AnalyserNode | null };
+const level = (analyser: AnalyserNode | null | undefined, buf: Uint8Array<ArrayBuffer>) => {
   if (!analyser) return 0;
   analyser.getByteFrequencyData(buf);
   let sum = 0;
@@ -15,9 +16,14 @@ const level = (analyser, buf) => {
   return Math.min(1, (sum / buf.length / 255) * 2.6);
 };
 
-export default function VoiceOrb({ call, onClick }) {
+type VoiceOrbProps = {
+  call: { phase: string; working?: boolean; meters?: React.RefObject<Meters | null> };
+  onClick: () => void;
+};
+
+export default function VoiceOrb({ call, onClick }: VoiceOrbProps) {
   const { t } = useTranslation('chat');
-  const ref = useRef(null);
+  const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let frame = 0;

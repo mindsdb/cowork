@@ -1,7 +1,9 @@
 import { useTranslation } from '../../../lib/i18n';
 
+type SharedProjectReferenceProps = { project?: { shared?: boolean; id?: string } | null };
+
 /** Distinguish received projects without revealing their owners' identities. */
-export default function SharedProjectReference({ project }) {
+export default function SharedProjectReference({ project }: SharedProjectReferenceProps) {
   const { t } = useTranslation('projects');
   if (!project?.shared || !project.id) return null;
   return (

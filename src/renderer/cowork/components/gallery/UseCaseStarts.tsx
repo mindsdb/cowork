@@ -1,14 +1,22 @@
+import type { TaskMode } from '../taskmodes/taskModes';
 import { useId } from 'react';
 import Ico from '../Icons';
 import { RadioGroup, Radio } from '../ui';
 import { useTranslation } from '../../../lib/i18n';
+
+type UseCaseStartsProps = {
+  mode?: Pick<TaskMode, 'starts'> | null;
+  picked?: string | null;
+  onPick?: (id: string) => void;
+  className?: string;
+};
 
 /**
  * "How do you want to start?": the ways to begin with a use case (its mode's
  * `starts`), one of them picked. Picking one sets up Home's box for it and
  * sends nothing. Shown in the gallery, and on Home on a phone.
  */
-export default function UseCaseStarts({ mode, picked = null, onPick, className = 'px-2 pt-1 pb-2' }) {
+export default function UseCaseStarts({ mode, picked = null, onPick, className = 'px-2 pt-1 pb-2' }: UseCaseStartsProps) {
   const { t } = useTranslation('shell');
   const titleId = useId();
   if (!mode?.starts?.length) return null;
