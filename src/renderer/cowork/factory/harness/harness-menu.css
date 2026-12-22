@@ -114,6 +114,11 @@ button.meta-pill.harness-menu-trigger[data-popup-open] {
   text-align: start;
 }
 
+/* The payer's 11.5px words sit on the name's baseline. At the row's 16px line
+   they reach half a pixel below it, so the row would be 32.5px; a 12px line
+   keeps them inside it. */
+.harness-panel__rows > .harness-menu__row .harness-menu__payer { line-height: 12px; }
+
 /* The picked harness keeps the menu's checked fill, over the reset above. */
 .harness-panel__rows > .harness-menu__row[data-checked] { background: var(--ghost-hover); }
 

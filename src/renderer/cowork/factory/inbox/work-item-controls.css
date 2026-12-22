@@ -30,17 +30,12 @@
   color: var(--ink-3);
   font-size: 12px;
 }
-/* The Close card, as WI-Linear-a5-Rerun's close draws it: Close under the
-   two lines, at their start, in the row's 7px 12px padding, so the row is
-   7 + 19.5 + 18 + 28 + 7 = 79.5px and the box, with its two 1px borders,
-   81.5px. The lines keep the row's width, so a long one still ends in …. */
-.factory-wi-start--close > .factory-ask-row {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
-}
-.factory-wi-start--close > .factory-ask-row > .btn {
-  align-self: flex-start;
+/* The Close card, as WI-Linear-a5-Rerun's close draws it: its two lines keep
+   the 13px margin above and below that the board's paragraph has, with Close
+   at the row's end, so the box is 1 + 7 + 13 + 19.5 + 18 + 13 + 7 + 1 = 79.5px.
+   The Start card shares the box and keeps its lines tight. */
+.factory-wi-start--close .factory-wi-start__text {
+  margin-block: 13px;
 }
 
 /* The account line, as WI-Linear-a5-Account draws it: the next-agent ask's
