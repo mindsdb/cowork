@@ -4,11 +4,6 @@
       "count": 3
     }
   },
-  "src/renderer/MobileShellRoot.test.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/App.jsx": {
     "react-hooks/exhaustive-deps": {
       "count": 3
@@ -60,11 +55,6 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/components/AskUserCard.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/AttachmentThumbnail.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -79,11 +69,6 @@
     }
   },
   "src/renderer/cowork/components/RecipientField.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/UsageBar.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -219,11 +204,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/project/ProjectCard.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/rail/ContextCard.jsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -251,11 +231,6 @@
     }
   },
   "src/renderer/cowork/components/thinking/FirstTake.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/ui/Modal.test.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -306,11 +281,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/preview/DocumentPreview.test.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/preview/DocumentPreview.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -332,7 +302,7 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 8
+      "count": 6
     }
   },
   "src/renderer/cowork/views/CompareView.jsx": {
@@ -343,11 +313,6 @@
   "src/renderer/cowork/views/HomeView.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 7
-    }
-  },
-  "src/renderer/cowork/views/HomeView.ownWork.test.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
     }
   },
   "src/renderer/cowork/views/SkillsView.jsx": {

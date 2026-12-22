@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLiveAnnouncement } from '../hooks/useLiveAnnouncement';
 import { X } from 'lucide-react';
 import { Icon } from './ui/Icon';
 import { host } from '../../platform/host';
@@ -64,8 +64,7 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
   // the allowance is worth saying at the next pause, never worth cutting into
   // a sentence.
   const announce = shown ? `${shown.title}. ${shown.body}` : '';
-  const [announcement, setAnnouncement] = useState('');
-  useEffect(() => { setAnnouncement(announce); }, [announce]);
+  const announcement = useLiveAnnouncement(announce);
   const live = <div className="sr-only" role="status" aria-live="polite">{announcement}</div>;
 
   if (!shown) return live;
