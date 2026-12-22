@@ -87,15 +87,25 @@ describe("the filter menu's popover", () => {
 });
 
 describe("the work item page's title row", () => {
-  it('wraps a long title, a word with no break included, and cuts none of it', () => {
+  it('wraps a long title, a word with no break included, onto two lines at most and ends it in an ellipsis', () => {
     const heading = declarations(page, '.factory-wi-title__heading');
     expect([heading.get('min-width'), heading.get('overflow-wrap')]).toEqual(['0', 'anywhere']);
-    for (const property of ['white-space', 'text-overflow', 'overflow', 'max-height', '-webkit-line-clamp']) expect(heading.has(property)).toBe(false);
+    for (const property of ['white-space', 'text-overflow', 'max-height', '-webkit-line-clamp']) expect(heading.has(property)).toBe(false);
     const name = declarations(page, '.factory-wi-title__name');
-    expect([name.get('white-space'), name.get('max-width')]).toEqual(['normal', '100%']);
-    expect(name.has('text-overflow')).toBe(false);
-    /* The to-do's page sizes the same heading, and holds it to no line either. */
+    expect([name.get('white-space'), name.get('max-width'), name.get('overflow')]).toEqual(['normal', '100%', 'hidden']);
+    expect([name.get('display'), name.get('-webkit-box-orient'), name.get('-webkit-line-clamp')]).toEqual(['-webkit-box', 'vertical', '2']);
+    /* The to-do's page sizes the same heading, and holds it to no single line either. */
     expect(declarations(todo, '.factory-todo .factory-wi-title__heading').has('white-space')).toBe(false);
+  });
+
+  /* With a title on two lines, the ticket, the state and the buttons stay on
+     its first line: the row tops its parts, and each part after the title
+     sits 5px under the row's top, as WI-A4-Working sets them. */
+  it("keeps the ticket, the state and the buttons on the title's first line", () => {
+    const row = declarations(page.slice(0, page.indexOf('@container factory-wi (')), '.factory-wi-title');
+    expect(row.get('align-items')).toBe('flex-start');
+    const parts = declarations(page, '.factory-wi-title > :is(.factory-wi-title__meta, .factory-wi-title__state, .factory-wi-title__actions)');
+    expect(parts.get('margin-top')).toBe('5px');
   });
 
   it('keeps one row on a wide page, and drops the buttons to their own line, at its end, on one under 900px', () => {
@@ -106,6 +116,20 @@ describe("the work item page's title row", () => {
     expect(declarations(page, '.factory-wi').get('container')).toBe('factory-wi / inline-size');
     const actions = declarations(controls, '.factory-wi-title__actions');
     expect([actions.get('flex'), actions.get('margin-inline-start')]).toEqual(['none', 'auto']);
+  });
+});
+
+describe("the work item page's branch chip", () => {
+  /* A long branch keeps one line in its chip, at most 360px and never wider
+     than the row, and ends in an ellipsis. The rule names the chip's own
+     class too, so it outranks .factory-chip's flex: none. */
+  it('cuts a long branch name on one line with an ellipsis', () => {
+    expect(declarations(parts, '.factory-chip').get('flex')).toBe('none');
+    const chip = declarations(page, '.factory-chip.factory-wi-chips__branch');
+    expect([chip.get('flex'), chip.get('min-width'), chip.get('max-width')]).toEqual(['0 1 auto', '0', 'min(100%, 360px)']);
+    const code = declarations(page, '.factory-wi-chips__branch code');
+    expect([code.get('min-width'), code.get('overflow'), code.get('text-overflow'), code.get('white-space')])
+      .toEqual(['0', 'hidden', 'ellipsis', 'nowrap']);
   });
 });
 

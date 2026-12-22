@@ -26,15 +26,19 @@
 
 /* The title row: the title, then the ticket in the muted ink, then the
    state once, with its dot, and its buttons at its end, 12px inside the
-   column as WI-Linear-a5 draws them. A long title wraps onto more lines
-   beside them. */
+   column as WI-Linear-a5 draws them. A long title takes two lines and ends
+   in an ellipsis, as WI-A4-Working draws it, and the parts after it stay
+   on its first line, 5px under the row's top as the board sets them. */
 .factory-wi-title {
   display: flex;
   flex: none;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   min-width: 0;
   padding: 14px 12px 4px 22px;
+}
+.factory-wi-title > :is(.factory-wi-title__meta, .factory-wi-title__state, .factory-wi-title__actions) {
+  margin-top: 5px;
 }
 /* While the title is edited, as R10-Edit-Line draws it: the field and its
    hint in a column about 560px wide, which gives way in a narrow page, then
@@ -60,8 +64,12 @@
   overflow-wrap: anywhere;
 }
 .factory-wi-title__name {
+  display: -webkit-box;
   max-width: 100%;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   padding: 0;
   border: 0;
   border-radius: 4px;
@@ -138,9 +146,21 @@
 .factory-wi-chips:empty {
   display: none;
 }
+/* The branch keeps one line, at most 360px and never wider than the row,
+   and ends in an ellipsis; its tooltip reads the whole name. The chip's own
+   class holds every chip to its content's width, so this rule names both. */
+.factory-chip.factory-wi-chips__branch {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(100%, 360px);
+}
 .factory-wi-chips__branch code {
+  min-width: 0;
+  overflow: hidden;
   color: var(--ink-2);
   font: 11.5px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The page's body under the tabs and the stage row, with a rule on its top

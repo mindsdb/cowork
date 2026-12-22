@@ -219,7 +219,7 @@ function WorkItemChips({ item }: { item: InboxWorkItem }) {
       <span className="sr-only">{t('fields.priority')}: </span>{priority}
     </Chip>}
     {item.work_kind && <WorkKindChip kind={item.work_kind} />}
-    {item.branch && <Chip className="factory-wi-chips__branch">
+    {item.branch && <Chip className="factory-wi-chips__branch" title={item.branch}>
       <span className="sr-only">{t('fields.branch')}: </span><code>{item.branch}</code>
     </Chip>}
   </div>;
