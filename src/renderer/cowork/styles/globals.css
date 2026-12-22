@@ -604,7 +604,7 @@ input, textarea { font-family: inherit; }
 /* The sidebar's share of the window's top band: window controls, its toggle,
    then the workspace switch at its end. It is the switch's container, so the
    labels hide when the sidebar is too narrow. */
-/* In the docked card the row loses the card's offset top and bottom, so its
+/* In the card the row loses the card's offset top and bottom, so its
    centre stays on the titlebar's; half the offset back underneath sets the
    brand row level with page titles (PageHeader). */
 .app-sidebar__head {
@@ -622,8 +622,8 @@ input, textarea { font-family: inherit; }
 .app-sidebar__head .workspace-mode-switcher { margin-left: auto; padding: 0; }
 .app-sidebar__head .workspace-mode-switch { width: auto; }
 .app-sidebar__head .workspace-mode-switch > button { flex: none; min-height: 24px; height: 24px; }
-/* The card's content starts on the traffic lights' left edge, the drawer's
-   line, not the card's border plus padding; the list reaches out as far on
+/* The card's content starts on the traffic lights' left edge, not the
+   card's border plus padding; the list reaches out as far on
    the right, so its shortcuts end under the brand row's search. */
 .app-sidebar > .app-brand { margin-left: calc(-1 * var(--sidebar-offset, 0px)); }
 .app-sidebar > .app-sidebar__body { margin-inline: calc(-1 * var(--sidebar-offset, 0px)); }

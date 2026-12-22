@@ -791,13 +791,11 @@ export default function Sidebar({
 
   return (
     <aside
-      // Docked, a card inset from the window's top, left and bottom edges. The
-      // drawer slides over the window edge, so it stays flush.
+      // A card inset from the window's top, left and bottom edges, docked or
+      // as the web's drawer.
       className={cn(
-        'app-sidebar shrink-0 bg-[var(--sidebar-bg,var(--surface))] border-solid border-line flex flex-col overflow-hidden',
-        popout
-          ? 'h-full border-0 border-r'
-          : 'my-[var(--sidebar-inset)] ml-[var(--sidebar-inset)] h-[calc(100%-2*var(--sidebar-inset))] border rounded-[14px] shadow-sh-2',
+        'app-sidebar shrink-0 bg-[var(--sidebar-bg,var(--surface))] border border-solid border-line rounded-[14px] shadow-sh-2 flex flex-col overflow-hidden',
+        'my-[var(--sidebar-inset)] ml-[var(--sidebar-inset)] h-[calc(100%-2*var(--sidebar-inset))]',
         collapsed && 'collapsed',
         widthAnimating && 'will-change-[width] [transition:width_var(--dur-layout)_var(--ease-out)]',
       )}
@@ -808,9 +806,9 @@ export default function Sidebar({
         // The card's inset, and its offset with the 1px border. The top row and
         // the rail's spacer shrink by the offset, so their contents keep the
         // titlebar's line, and the content pulls in by it, so it starts on the
-        // traffic lights' left edge (x 26, src/main/app.ts) as in the drawer.
-        '--sidebar-inset': popout ? '0px' : '9px',
-        '--sidebar-offset': popout ? '0px' : '10px',
+        // traffic lights' left edge (x 26, src/main/app.ts).
+        '--sidebar-inset': '9px',
+        '--sidebar-offset': '10px',
         // Collapsed, the sidebar narrows to its icon rail. In the macOS app
         // the traffic lights (52px wide at x 26) sit centred over its icons:
         // a 104px column, less the card's 9px inset each side.
