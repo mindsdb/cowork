@@ -31,9 +31,9 @@ export const RETRY_DELAYS_MS = [5_000, 15_000, 60_000];
  * @param {unknown} askAgain
  * @returns {boolean}
  */
-export function useBrowseAvailable(askAgain) {
+export function useBrowseAvailable(askAgain?: unknown) {
   // The last answer, or null while no read has answered.
-  const [answer, setAnswer] = useState(/** @type {boolean | null} */ (null));
+  const [answer, setAnswer] = useState<boolean | null>(null);
   // Whether the newest settled read failed.
   const [readFailed, setReadFailed] = useState(false);
 
@@ -42,8 +42,8 @@ export function useBrowseAvailable(askAgain) {
     let asks = 0;
     let asking = false;
     let failures = 0;
-    let retry;
-    const settle = (available) => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const settle = (available: boolean) => {
       asking = false;
       failures = 0;
       setAnswer(available);

@@ -20,7 +20,7 @@ export const MODEL_LIST_SETTLE_AFTER_MS = MODEL_LIST_RETRY_DELAYS_MS.reduce((sum
    and spends one step of the backoff. */
 export const MODEL_LIST_RETRY_MIN_GAP_MS = 2_000;
 
-export function modelListRetryDelay(attempt) {
+export function modelListRetryDelay(attempt: number) {
   return MODEL_LIST_RETRY_DELAYS_MS[attempt] ?? MODEL_LIST_RETRY_EVERY_MS;
 }
 
@@ -33,7 +33,11 @@ export function modelListRetryDelay(attempt) {
  * credential and models for it. A build without the platform UI (the
  * operator's picker) never counts.
  */
-export function mindsHubConfigured({ platformUi, hostedMindsHub, health }) {
+export function mindsHubConfigured({ platformUi, hostedMindsHub, health }: {
+  platformUi: boolean;
+  hostedMindsHub: boolean;
+  health?: { config_ready?: boolean; provider?: string } | null;
+}) {
   if (!platformUi) return false;
   if (hostedMindsHub) return true;
   return health?.config_ready === true && providerValueToType(health?.provider) === 'minds-cloud';
@@ -55,7 +59,7 @@ export function mindsHubConfigured({ platformUi, hostedMindsHub, health }) {
  * catches a failed run, and a failed fetch changes nothing. So a timer calls it
  * without waiting, and a request that hangs never stops the next attempt.
  */
-export function useModelListRetry({ waiting, refresh }) {
+export function useModelListRetry({ waiting, refresh }: { waiting: boolean; refresh: () => unknown }) {
   const refreshRef = useRef(refresh);
   useInsertionEffect(() => {
     refreshRef.current = refresh;
@@ -64,7 +68,7 @@ export function useModelListRetry({ waiting, refresh }) {
 
   useEffect(() => {
     if (!waiting) return undefined;
-    let timer = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
     let lastRetryAt = -Infinity;
     const retry = () => {

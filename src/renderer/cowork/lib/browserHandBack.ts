@@ -30,17 +30,17 @@ export const HAND_BACK_MESSAGE = 'browser-hand-back';
 
 /** sessionId -> the pane's viewer, as it last said who holds the browser:
     `send` posts it the hand-back, null while the agent holds it. */
-const viewers = new Map();
+const viewers = new Map<string, { send: (() => void) | null }>();
 /** Browsers whose hand-back waits for their viewer -> who waits on it. */
-const pending = new Map();
+const pending = new Map<string, Set<(end: HandBackEnd) => void>>();
 
-/** @typedef {'sent' | 'unreachable'} HandBackEnd */
+type HandBackEnd = 'sent' | 'unreachable';
 
 /**
  * @param {string} sessionId
  * @param {HandBackEnd} end
  */
-function settle(sessionId, end) {
+function settle(sessionId: string, end: HandBackEnd) {
   const waiters = pending.get(sessionId);
   if (!waiters) return;
   pending.delete(sessionId);
@@ -58,7 +58,7 @@ function settle(sessionId, end) {
  * @param {(() => void) | null} send
  * @returns {() => void}
  */
-export function registerHandBackViewer(sessionId, send) {
+export function registerHandBackViewer(sessionId: string, send: (() => void) | null) {
   if (!sessionId) return () => {};
   const viewer = { send };
   viewers.set(sessionId, viewer);
@@ -81,10 +81,10 @@ export function registerHandBackViewer(sessionId, send) {
  *   viewer isn't there yet, so the hand-back goes when it is (open the pane,
  *   and wait on `handedBack`).
  */
-export async function handBackBrowser(sessionId, {
+export async function handBackBrowser(sessionId: string | null | undefined, {
   desktop = host.supportsInAppBrowser,
   desktopHandBack = (id) => host.inAppBrowser.handBack(id),
-} = {}) {
+}: { desktop?: boolean; desktopHandBack?: (id: string) => Promise<unknown> } = {}) {
   if (!sessionId) return 'none';
   if (desktop) {
     await desktopHandBack(sessionId);
@@ -116,7 +116,7 @@ export async function handBackBrowser(sessionId, {
  *
  * @param {string | null | undefined} sessionId
  */
-export function dropHandBack(sessionId) {
+export function dropHandBack(sessionId?: string | null) {
   if (sessionId) settle(sessionId, 'unreachable');
 }
 
@@ -130,7 +130,7 @@ export function dropHandBack(sessionId) {
  * @param {string | null | undefined} sessionId
  * @returns {Promise<HandBackEnd>}
  */
-export function handedBack(sessionId) {
+export function handedBack(sessionId?: string | null): Promise<HandBackEnd> {
   const waiters = sessionId ? pending.get(sessionId) : null;
   if (!waiters) return Promise.resolve('sent');
   return new Promise((resolve) => { waiters.add(resolve); });

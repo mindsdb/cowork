@@ -13,9 +13,13 @@ const CHECK = <Icon of={Check} size={14} />;
 // Unchecked items keep the check's width so labels line up.
 const NO_CHECK = <span className="inline-block w-[14px]" aria-hidden="true" />;
 
-export default function ScheduleNotifyMenu({ prefs, onChange }) {
+type Preferences = { failed: boolean; succeeded: boolean };
+
+type ScheduleNotifyMenuProps = { prefs: Preferences; onChange: (patch: Partial<Preferences>) => void };
+
+export default function ScheduleNotifyMenu({ prefs, onChange }: ScheduleNotifyMenuProps) {
   const { t } = useTranslation('projects');
-  const item = (key) => ({
+  const item = (key: keyof Preferences) => ({
     id: key,
     label: t(`scheduleNotifyMenu.${key}`),
     icon: prefs[key] ? CHECK : NO_CHECK,

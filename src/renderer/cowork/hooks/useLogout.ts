@@ -14,7 +14,7 @@ import i18n from '../../lib/i18n';
 // not at once. Web only ends the Keycloak browser session, so it says no more.
 // A web build without the platform UI signs in through its own deployment,
 // not MindsHub.
-const tr = (key, vars) => i18n.t(`logout.${key}`, { ns: 'shell', ...vars });
+const tr = (key: string, vars?: Record<string, string>) => i18n.t(`logout.${key}`, { ns: 'shell', ...vars });
 /* Getters, so every read follows the current language. */
 export const LOGOUT_CONFIRM_COPY = {
   get title() { return tr('title', { product: productName(STOCK_SHORT_NAME) }); },
@@ -63,11 +63,11 @@ export const LOGOUT_WAIT_NOTE = 'Still signing you out. You can close this — i
  * Splitting them is what lets the work continue while the person walks away.
  */
 let state = { settling: false, locked: false, error: '' };
-const listeners = new Set();
-let inFlight = null;
-let lockTimer = null;
+const listeners = new Set<() => void>();
+let inFlight: Promise<void> | null = null;
+let lockTimer: ReturnType<typeof setTimeout> | null = null;
 
-function publish(next) {
+function publish(next: Partial<typeof state>) {
   state = { ...state, ...next };
   listeners.forEach((fn) => fn());
 }
@@ -76,7 +76,7 @@ function getSnapshot() {
   return state;
 }
 
-function subscribe(fn) {
+function subscribe(fn: () => void) {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
 }

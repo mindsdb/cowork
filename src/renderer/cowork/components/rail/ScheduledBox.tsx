@@ -6,7 +6,7 @@ import Ico from '../Icons';
 import { RailCard } from './RailCard';
 import { useTranslation } from '../../../lib/i18n';
 
-function ScheduledList({ items, onSelect }) {
+function ScheduledList({ items, onSelect }: { items: Schedule[]; onSelect?: (item: Schedule) => void }) {
   const { t } = useTranslation('shell');
   if (!items.length) {
     return <p className="text-sm text-ink-4 px-1 m-0">{t('rail.scheduled.empty')}</p>;
@@ -43,11 +43,19 @@ function ScheduledList({ items, onSelect }) {
   );
 }
 
+type Schedule = { id: string; title?: string; prompt?: string; cadence?: string };
+
+type ScheduledBoxProps = {
+  items?: Schedule[];
+  defaultOpen?: boolean;
+  onSelect?: (item: Schedule) => void;
+};
+
 export function ScheduledBox({
   items = [],
   defaultOpen = true,
   onSelect,
-}) {
+}: ScheduledBoxProps) {
   const { t } = useTranslation('shell');
   return (
     <RailCard title={t('rail.scheduled.title')} defaultOpen={defaultOpen}>

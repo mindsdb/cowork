@@ -15,6 +15,10 @@ import { useEffect } from 'react';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { hasWorkStarted } from './documentWork';
 
+type Org = { id: string; isPersonal?: boolean };
+type Options = { activeOrgId?: string | null; lastOrgId?: string | null; personalOrgId?: string | null };
+type Store = 'localStorage' | 'sessionStorage';
+
 /**
  * The organization to land in: the one used last while it is still listed,
  * else the first company organization, else null.
@@ -22,7 +26,7 @@ import { hasWorkStarted } from './documentWork';
  * @param {Array<{ id: string, isPersonal?: boolean }>} orgs In listing order.
  * @param {{ lastOrgId?: string | null, personalOrgId?: string | null }} options
  */
-export function pickLandingOrg(orgs, { lastOrgId = null, personalOrgId = null } = {}) {
+export function pickLandingOrg(orgs: Org[], { lastOrgId = null, personalOrgId = null }: Options = {}) {
   const listed = (orgs || []).filter(Boolean);
   return listed.find((org) => org.id === lastOrgId)
     ?? listed.find((org) => !org.isPersonal && org.id !== personalOrgId)
@@ -34,11 +38,11 @@ export function pickLandingOrg(orgs, { lastOrgId = null, personalOrgId = null } 
  * unknown) active organization is moved, and never away from the one the
  * person used last.
  */
-export function landingSwitchTarget(orgs, {
+export function landingSwitchTarget(orgs: Org[], {
   activeOrgId = null,
   lastOrgId = null,
   personalOrgId = null,
-} = {}) {
+}: Options = {}) {
   if (!Array.isArray(orgs) || orgs.length === 0) return null;
   const active = orgs.find((org) => org.id === activeOrgId);
   const activeIsPersonal = !active || active.isPersonal || active.id === personalOrgId;
@@ -55,15 +59,15 @@ export function landingSwitchTarget(orgs, {
 const LAST_ORG_KEY = 'anton.lastOrg:';
 const ATTEMPTED_KEY = 'anton.orgLandingTried:';
 
-function read(store, key) {
+function read(store: Store, key: string) {
   try { return globalThis[store]?.getItem(key) ?? null; } catch { return null; }
 }
 
-function write(store, key, value) {
+function write(store: Store, key: string, value: string) {
   try { globalThis[store]?.setItem(key, value); } catch { /* best effort */ }
 }
 
-export function readLastOrgId(sub) {
+export function readLastOrgId(sub: string | null) {
   return sub ? read('localStorage', LAST_ORG_KEY + sub) : null;
 }
 
@@ -73,11 +77,11 @@ export function readLastOrgId(sub) {
  * a personal organization records nothing by itself, since that is where a
  * new session starts.
  */
-export function rememberLastOrg(sub, orgId) {
+export function rememberLastOrg(sub: string | null, orgId: string) {
   if (sub && orgId) write('localStorage', LAST_ORG_KEY + sub, orgId);
 }
 
-function claimLandingAttempt(sub) {
+function claimLandingAttempt(sub: string) {
   if (!sub || read('sessionStorage', ATTEMPTED_KEY + sub) === '1') return false;
   write('sessionStorage', ATTEMPTED_KEY + sub, '1');
   return true;
@@ -89,7 +93,12 @@ function claimLandingAttempt(sub) {
  *
  * @param {{ sub: string | null, orgs: object[], activeOrg: object | null, switchOrg: (id: string) => Promise<unknown> }} args
  */
-export function useOrgLanding({ sub, orgs, activeOrg, switchOrg }) {
+export function useOrgLanding({ sub, orgs, activeOrg, switchOrg }: {
+  sub: string | null;
+  orgs: Org[];
+  activeOrg: Org | null;
+  switchOrg: (id: string) => Promise<unknown>;
+}) {
   const activeOrgId = activeOrg?.id ?? null;
   useEffect(() => {
     if (!PLATFORM_UI || !sub || !orgs?.length) return;

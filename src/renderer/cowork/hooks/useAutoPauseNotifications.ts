@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useInsertionEffect } from 'react';
 
+type Store = { notified: string[]; reviewed: string[] };
+type Schedule = { id: string; title?: string; state: string; autoPausedAt?: string | null };
+
 // What this device knows about each auto-pause, keyed by schedule id + the
 // time it was paused, so a later pause of the same task counts as new:
 //
@@ -15,7 +18,7 @@ import { useCallback, useEffect, useRef, useInsertionEffect } from 'react';
 const STORE_KEY = 'scheduledAutoPauses.v2';
 const LIMIT = 200;
 
-function readStore() {
+function readStore(): Store {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
     return {
@@ -27,7 +30,7 @@ function readStore() {
   }
 }
 
-function writeStore(store) {
+function writeStore(store: Store) {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       notified: store.notified.slice(-LIMIT),
@@ -53,16 +56,16 @@ export function askToNotify() {
   } catch { /* older browsers without a promise API */ }
 }
 
-export function pauseKey(schedule) {
+export function pauseKey(schedule: Schedule) {
   return `${schedule.id}:${schedule.autoPausedAt}`;
 }
 
-export function autoPaused(schedules) {
+export function autoPaused(schedules: Schedule[]) {
   return (schedules || []).filter((s) => s.autoPausedAt && s.state === 'auto_paused');
 }
 
-// Notifies once per auto-pause where the OS allows it. `markReviewed(schedule)` records a review.
-export function useAutoPauseNotifications(schedules, onOpen) {
+// Notify once per auto-pause where the OS allows it.
+export function useAutoPauseNotifications(schedules: Schedule[], onOpen?: (id: string) => void) {
   const openRef = useRef(onOpen);
   useInsertionEffect(() => {
     openRef.current = onOpen;
@@ -95,7 +98,7 @@ export function useAutoPauseNotifications(schedules, onOpen) {
     }
   }, [schedules]);
 
-  const markReviewed = useCallback((schedule) => {
+  const markReviewed = useCallback((schedule: Schedule) => {
     if (!schedule?.autoPausedAt) return;
     const key = pauseKey(schedule);
     const store = readStore();

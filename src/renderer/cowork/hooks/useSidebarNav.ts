@@ -13,7 +13,7 @@ function readCollapsed() {
   }
 }
 
-function writeCollapsed(collapsed) {
+function writeCollapsed(collapsed: boolean) {
   try {
     window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0');
   } catch {
@@ -39,7 +39,7 @@ function writeCollapsed(collapsed) {
 // Case Gallery get the room. That start is saved as their choice, so the
 // sidebar does not spring open by itself once their first task exists; their
 // own click opens it.
-export function useSidebarNav({ isNarrow, firstRun = false, alwaysDocked = false }) {
+export function useSidebarNav({ isNarrow, firstRun = false, alwaysDocked = false }: { isNarrow: boolean; firstRun?: boolean; alwaysDocked?: boolean }) {
   const [choice, setChoice] = useState(readCollapsed);
   const [navPopoutOpen, setNavPopoutOpen] = useState(false);
   const sidebarCollapsed = choice ?? firstRun;
@@ -47,7 +47,7 @@ export function useSidebarNav({ isNarrow, firstRun = false, alwaysDocked = false
   // A first visit's rail becomes the person's choice, kept until they change it.
   if (choice === null && firstRun) setChoice(true);
   useEffect(() => { if (choice !== null) writeCollapsed(choice); }, [choice]);
-  const setSidebarCollapsed = useCallback((next) => {
+  const setSidebarCollapsed = useCallback((next: React.SetStateAction<boolean>) => {
     setChoice((current) => (typeof next === 'function' ? next(current ?? false) : next));
   }, []);
 
@@ -55,7 +55,7 @@ export function useSidebarNav({ isNarrow, firstRun = false, alwaysDocked = false
   // closed). Backdrop-click and navigation close it too.
   useEffect(() => {
     if (!navPopoutOpen) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setNavPopoutOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setNavPopoutOpen(false); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [navPopoutOpen]);

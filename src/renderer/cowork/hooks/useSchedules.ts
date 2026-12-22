@@ -10,6 +10,9 @@ import {
 import { trackScheduleCreated } from '../lib/analytics';
 import { forgetSchedule } from '../lib/scheduledAnswers';
 
+type Schedule = { id: string; state: string; cadence: string; title?: string; prompt?: string; autoPausedAt?: string | null; running?: boolean; nextRunAt?: string };
+type Payload = Record<string, unknown> & { cadence?: string };
+
 // Scheduled-task data and its CRUD lifecycle: the schedule list, a refresh
 // that writes it, and the create/update/delete/pause/resume handlers (each refreshes so the list
 // reflects the server immediately).
@@ -25,14 +28,14 @@ export function useSchedules() {
   // Which conversations are a schedule's runs comes with each conversation
   // (`scheduledId`), not with this list, so the list stays the same size
   // however long a schedule's history.
-  const [scheduled, setScheduled] = useState([]);
+  const [scheduled, setScheduled] = useState<Schedule[]>([]);
 
-  const lastListRef = useRef([]);
+  const lastListRef = useRef<Schedule[]>([]);
   const latestRead = useRef(0);
 
   const refreshSchedules = useCallback(async () => {
     const request = ++latestRead.current;
-    const data = await fetchSchedules();
+    const data: { schedules?: Schedule[] } | null = await fetchSchedules();
     // A mutation starts its own refresh. Older polls must not overwrite
     // its result or feed stale runs back to the polling loop.
     if (request !== latestRead.current) return null;
@@ -52,30 +55,30 @@ export function useSchedules() {
 
   // Returns the created schedule, so a caller can run it once at once.
   // `from` names the place it was created from, for schedule_created.
-  const handleCreateSchedule = async (payload, from) => {
+  const handleCreateSchedule = async (payload: Payload, from?: 'answer' | 'scheduled_page') => {
     const created = await createSchedule(payload);
     trackScheduleCreated({ from, cadence: payload?.cadence });
     await refreshSchedules();
     return created;
   };
 
-  const handleUpdateSchedule = async (id, payload) => {
+  const handleUpdateSchedule = async (id: string, payload: Payload) => {
     await updateSchedule(id, payload);
     await refreshSchedules();
   };
 
-  const handleDeleteSchedule = async (id) => {
+  const handleDeleteSchedule = async (id: string) => {
     await deleteSchedule(id);
     forgetSchedule(id);
     await refreshSchedules();
   };
 
-  const handlePauseSchedule = async (id) => {
+  const handlePauseSchedule = async (id: string) => {
     await pauseSchedule(id);
     await refreshSchedules();
   };
 
-  const handleResumeSchedule = async (id) => {
+  const handleResumeSchedule = async (id: string) => {
     await resumeSchedule(id);
     await refreshSchedules();
   };

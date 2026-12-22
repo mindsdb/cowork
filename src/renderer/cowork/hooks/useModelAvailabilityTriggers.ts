@@ -5,6 +5,12 @@ import {
   noteCreditsFlowReturn, setCreditsFlowPollStart, subscribeCreditsFlow,
 } from '../lib/creditsFlow';
 
+type Models = {
+  modelEnabled?: Record<string, boolean>;
+  modelDisabledReasons?: Record<string, string | null>;
+  mindsIds?: string[] | null;
+};
+
 // Reasons a top-up can lift; a missing reason is read as one (older sidecars send none).
 // A plan upgrade lifts the two plan locks (ENG-4186) as funds do, so they
 // re-check availability the same way.
@@ -16,7 +22,10 @@ const CREDIT_REASONS = new Set([
 export const UNARMED_FOCUS_EVERY_MS = 5 * 60_000;
 
 /** Whether a MindsHub model (`mindsIds`, when known) is locked for lack of credits, not by a rule or budget. */
-export function hasCreditLock(modelEnabled, modelDisabledReasons, mindsIds = null) {
+export function hasCreditLock(
+  modelEnabled: Models['modelEnabled'], modelDisabledReasons: Models['modelDisabledReasons'],
+  mindsIds: Models['mindsIds'] = null,
+) {
   const minds = mindsIds?.length ? new Set(mindsIds) : null;
   return Object.entries(modelEnabled || {}).some(
     ([id, enabled]) => enabled === false && (!minds || minds.has(id)) && CREDIT_REASONS.has(modelDisabledReasons?.[id]),
@@ -27,6 +36,10 @@ export function hasCreditLock(modelEnabled, modelDisabledReasons, mindsIds = nul
 // to 10 min while focused. Unarmed checks need a server that honors the narrow 'minds' scope.
 export function useModelAvailabilityTriggers({
   refresh, modelEnabled, modelDisabledReasons, mindsIds, usage, canNarrowRefresh = () => true,
+}: Models & {
+  refresh: () => unknown;
+  usage?: Parameters<typeof modelAccessSignature>[0];
+  canNarrowRefresh?: () => boolean;
 }) {
   const creditLocked = hasCreditLock(modelEnabled, modelDisabledReasons, mindsIds);
   const lastUnarmedFocus = useRef(-Infinity);
@@ -41,7 +54,7 @@ export function useModelAvailabilityTriggers({
       return undefined;
     }
     const check = () => { Promise.resolve(refresh()).catch(() => {}); };
-    let timer = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const stop = () => {
       if (timer) clearTimeout(timer);
       timer = null;
@@ -96,7 +109,7 @@ export function useModelAvailabilityTriggers({
   }, [creditLocked, refresh]);
 
   // Only a transition between two known reads triggers; the first read and blips don't.
-  const prevAccess = useRef(null);
+  const prevAccess = useRef<string | null>(null);
   useEffect(() => {
     const next = modelAccessSignature(usage);
     if (next === null) return;
