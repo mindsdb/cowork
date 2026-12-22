@@ -42,11 +42,28 @@ export function stuckReason({ seen = [], unsure = 0, missing = false }) {
  * `where` is Anton's description from the help rung, when there is one;
  * `plan` his plan (its first step is what it couldn't do).
  */
-export function stuckQuestion({ app = '', window = '', where = '', plan = [], target = '', objective = '' }) {
-  const place = where || [app, window && window !== app ? `on ${window}` : ''].filter(Boolean).join(' ');
-  let problem = `I'm not getting anywhere with "${objective}"`;
-  if (target) problem = `I can't find "${target}"`;
-  else if (plan[0]) problem = `I can't get "${plan[0]}" to work`;
-  const lead = place ? `I'm in ${place}, but ${problem}` : problem;
-  return `${lead}. Where should I click, or should I try something else?`;
+const clip = (text, most) => { const t = String(text || '').replace(/\s+/g, ' ').trim(); return t.length > most ? `${t.slice(0, most - 1)}…` : t; };
+
+// Steps that name a key or typed text, never something on screen: no question is built from them.
+export const KEY_STEPS = new Set(['press_key', 'type', 'key', 'hotkey']);
+
+/** The goal's place in plain words, from the objective's place input: "the daily stats channel"; '' if none. */
+export function goalPlace(objective) {
+  const inputs = objective?.inputs || {};
+  for (const kind of ['channel', 'conversation', 'chat', 'room', 'server', 'file', 'dm']) {
+    const value = String(inputs[kind] || '').trim();
+    if (value) return `the ${value.replace(/^#/, '')} ${kind === 'dm' ? 'conversation' : kind}`;
+  }
+  return '';
+}
+
+export function stuckQuestion({ app = '', target = '', tried = '', place = '' } = {}) {
+  // One short sentence, said once: never the objective, the window, a plan or how it got here.
+  const where = clip(app, 30);
+  // The goal's place in plain words ("the daily stats channel"), first: never a key's name (ENG-5836).
+  const goal = clip(place, 60);
+  if (goal) return `I can't get to ${goal}${where ? ` in ${where}` : ''}. Can you point me to it?`;
+  const what = clip(target || tried, 40);
+  if (what) return `I can't get to "${what}"${where ? ` in ${where}` : ''}. Can you point me to it?`;
+  return `I'm stuck${where ? ` in ${where}` : ''}. Where should I go?`;
 }

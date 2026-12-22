@@ -2087,26 +2087,39 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
   });
 
+  it('are offered the same by a Windows shell that names its helper (ENG-5822): a capability, not the OS', async () => {
+    const computerAction = vi.fn(async () => 'Opened Notepad.');
+    const computerNav = vi.fn(async () => ({ ok: true }));
+    const { bridge: computer } = computerBridge(true);
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'win32', computerOs: 'win32', computerAction, computerNav, supportsComputerControl: true, computer };
+    const host = await importHost();
+    expect(host.computerOs()).toBe('win32');
+    await vi.waitFor(() => expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen']));
+    await expect(host.runComputerAction('open_app', { name: 'notepad' })).resolves.toBe('Opened Notepad.');
+    await expect(host.computerNav('observe', { app: 'Notepad' })).resolves.toEqual({ ok: true });
+  });
+
   it('a Mac shell without the navigation bridge or the helper offers only open_app (ENG-5770)', async () => {
     (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction: vi.fn() };
     const host = await importHost();
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
-    await expect(host.computerNav('observe', {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac.' });
+    await expect(host.computerNav('observe', {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
   });
 
   const shells: Array<[string, Record<string, unknown> | undefined]> = [
     ['web', undefined],
-    ['a desktop shell on Windows', { getPlatform: (): string => 'win32', computerAction: vi.fn(), computerNav: vi.fn() }],
+    ['a Windows shell from before "Talk to your PC" (it names no helper OS)', { getPlatform: (): string => 'win32', computerAction: vi.fn(), computerNav: vi.fn() }],
+    ['a Linux shell', { getPlatform: (): string => 'linux', computerAction: vi.fn(), computerNav: vi.fn() }],
     ['an older Mac shell without the bridge call', { getPlatform: (): string => 'darwin' }],
   ];
   it.each(shells)('are not offered on %s', async (_label, bridge) => {
     if (bridge) (window as unknown as Record<string, unknown>).antontron = bridge;
     const host = await importHost();
     expect(host.computerCapabilities()).toEqual([]);
-    await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('That only works in the desktop app on a Mac.');
+    await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('That only works in the desktop app on a Mac or a PC.');
     // No accessibility read, act or frame is reached: the bridge isn't called.
     for (const op of ['observe', 'act_body'] as const) {
-      await expect(host.computerNav(op, {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac.' });
+      await expect(host.computerNav(op, {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
     }
     expect((bridge?.computerNav as ReturnType<typeof vi.fn> | undefined)?.mock?.calls ?? []).toEqual([]);
   });

@@ -31,6 +31,31 @@
 //    they answer or QUESTION_HOLD_MS pass.
 // 6. Speaking is what the person hears: the agent's audio (`audible`), and,
 //    where it can't be measured, its transcript.
+// 7. One thing said once (ENG-5770 overnight), by one mechanism with two keys:
+//    an item's `event` (a task's result, its question, a milestone: task id
+//    and kind) is said once, and only that key decides it; a free-form line
+//    (no event) drops when its words are as good as one heard in the last
+//    REPEAT_MS or the one playing (token likeness SIMILAR or more, Unicode and
+//    negation aware). An acknowledgement ("On it.", "Okay.") drops when a
+//    short line was just heard (ACK_MS). An item answering "say that again"
+//    (`again`) is never a repeat. Heard is what played: GPT-Live's words per
+//    response, cut where the person spoke over it or the barge-in muted it.
+//    `said()` is the ring; `onSaid(line)` gets each line heard.
+// 9. A result or a question is never lost to silence (ENG-5836, the owner's 17:03 call: a task's result
+//    went out and GPT-Live never voiced it). A P1 or P2 that doesn't start within START_WAIT_MS is sent
+//    once more, plainly ("say this now", no "if the person isn't talking"), logged `speech_retry`; still
+//    nothing, it is `speech_unsaid`, owed: sent once more after the person next speaks; `onUnsaid(item)` hears of it. The person spoke since
+//    it was sent: it waits for them, as its retry. A delegation's commentary (`retry: false`) is not resent.
+// 10. Turn-taking (ENG-5836, the owner's 18:33 call: a line sent while GPT-Live was still writing its reply cut it
+//    mid-word). After the person speaks, GPT-Live owes them a reply: P1-P3 wait until that reply has started and
+//    ended, or REPLY_WAIT_MS pass with none (it chose silence, or handed over). GPT-Live sends no response events,
+//    so the reply's start is its first audio or transcript after the person's turn. `urgent` (a stop) never waits.
+//    Each response gets an id, logged at its start and end (`response_start`/`response_done`): the transcript
+//    groups by it, not by a quiet gap. A sent line gone stale before it started is recalled (`recall(content)`:
+//    a silent note that it no longer applies), where the caller gives one.
+// 8. A delegation is always answered: an item that `closes` one (its result)
+//    and drops goes out instead as the silent SAY_NOTHING, so GPT-Live's
+//    delegation never stays open.
 
 export const P1 = 1;
 export const P2 = 2;
@@ -49,81 +74,252 @@ export const START_WAIT_MS = 4_000;
 export const TRANSCRIPT_SPEAKING_MS = 700;
 // The person's speech this recent holds a start.
 export const PERSON_HOLD_MS = 700;
+// After the person's turn, how long GPT-Live's own reply may take to start before a line can go (rule 10).
+export const REPLY_WAIT_MS = 2_500;
+/** The owner's 19:42 call: GPT-Live's audio dips between words and sentences. Silence this long ends a response;
+ * shorter, the same response goes on (no splitting one reply in several, no empty ones). The log's AUDIO_OFF_MS kin. */
+export const AUDIO_END_MS = 350;
+/* The owner's 20:48 call ("partly unme" / "asured"): GPT-Live's audio paused ~0.4 s mid-word. A reply whose words
+   stop mid-sentence, with words this recent, is still going: it ends at a sentence's end, or after this much quiet. */
+export const MID_SENTENCE_MS = 1_500;
+// Words this alike (token Jaccard over the words that carry meaning) are the same thing said again.
+export const SIMILAR = 0.6;
+// An acknowledgement heard this recently is enough: another one drops.
+export const ACK_MS = 8_000;
+// The recently heard lines kept, at most.
+export const SAID_RING = 12;
 const PUMP_MS = 100;
+// What a delegation's answer says when there is nothing to say (cowork-server #1449's VOICE_PROMPT keys on these words).
+export const SAY_NOTHING = 'Say nothing.';
 
 const SENTENCE_END = /[.?!…]["'”’)\]]*\s*$/;
-const norm = (text) => String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// Letters and digits in any script; apostrophes kept inside words ("don't").
+const norm = (text) => String(text || '').toLowerCase().replace(/[\u2019]/g, "'").replace(/[^\p{L}\p{N}']+/gu, ' ').replace(/(^|\s)'+|'+(?=\s|$)/g, '$1').trim();
+// Scripts written without spaces (Chinese, Japanese): their words are character pairs.
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{2,}/u;
+const pairs = (word) => Array.from({ length: [...word].length - 1 }, (_, i) => [...word].slice(i, i + 2).join(''));
+// Words that carry no meaning of their own, left out of the likeness.
+const FILLER_WORDS = new Set('a an the i im i\'m it its it\'s is are was were be been to of in on for and or so that this with you your me my we us our now just okay ok sure alright yes yeah right all let lets let\'s will ll ve s t do did'.split(' '));
+// A line that says no: "Chrome is not open" is no repeat of "Chrome is open".
+const NEGATION = /(?:^|\s)(?:not|no|never|none|nothing|nobody|cannot|without|isn't|aren't|wasn't|weren't|don't|doesn't|didn't|can't|couldn't|won't|wouldn't|haven't|hasn't|hadn't|shouldn't|nicht|kein\w*|pas|jamais|nunca|nada|non|não|nao|nessun\w*|не|нет)(?=\s|$)|[不没沒別别]|ない|않|안 /u;
+// A line about what is about to happen ("Let me open Clock.") is no repeat of what happened ("Clock is open.").
+const UNDER_WAY = /^(?:(?:ok(?:ay)?|sure|alright)\s+)?(?:let\s+me|let's|lets|i'll|i\s+will|i'm\s+going\s+to|im\s+going\s+to|going\s+to|i'm\s+about\s+to|about\s+to)\s/;
+const meaning = (text) => new Set(norm(text).split(' ').flatMap((w) => (UNSPACED.test(w) ? pairs(w) : [w])).filter((w) => w && !FILLER_WORDS.has(w)));
+// A line that only says it is under way: "On it.", "Okay.", "Sure, one moment.", "Let me look into that." Never an
+// answer: "Yes." and "Done." answer something.
+const ACK = /^(?:(?:ok(?:ay)?|sure|alright|all right|got it|on it|one (?:moment|sec(?:ond)?)|just a (?:moment|sec(?:ond)?)|let me (?:look into|check|see|do) (?:that|it|this)|i'?ll (?:do|check|look into) (?:that|it)|working on it|will do)[\s,.!-]*)+$/i;
+// The person asks to hear the last thing again: its answer is the same words, on purpose.
+const ASKS_AGAIN = /\b(?:say\s+(?:that|it|this)\s+again|repeat\s+(?:that|it|this|yourself|what\s+you\s+said)|what\s+did\s+you\s+(?:just\s+)?say|what\s+was\s+that|come\s+again|(?:didn'?t|did\s+not)\s+(?:catch|hear)\s+(?:that|you|it|what\s+you\s+said)|one\s+more\s+time)\b/i;
+
+/** Whether the person asks to hear the last thing again ("say that again", "what did you just say?"). */
+export const asksAgain = (text) => ASKS_AGAIN.test(String(text || ''));
+
+/**
+ * Token Jaccard of two lines over their meaningful words; 1 when both are only
+ * filler words and equal; 0 when one says no and the other doesn't, or one is
+ * about to do what the other says is done.
+ */
+export function likeness(a, b) {
+  const [x0, y0] = [norm(a), norm(b)];
+  if (NEGATION.test(x0) !== NEGATION.test(y0) || UNDER_WAY.test(`${x0} `) !== UNDER_WAY.test(`${y0} `)) return 0;
+  const x = meaning(a);
+  const y = meaning(b);
+  if (!x.size || !y.size) return norm(a) === norm(b) && norm(a) ? 1 : 0;
+  let both = 0;
+  x.forEach((w) => { if (y.has(w)) both += 1; });
+  return both / (x.size + y.size - both);
+}
+
+/** Whether a line only acknowledges ("On it.", "Okay.", "Let me look into that."). */
+export const isAck = (text) => ACK.test(String(text || '').trim());
 
 /** The bridge a P1 starts with when it cuts what was playing. */
 export const BRIDGES = { change: 'Change of plan:', update: 'Quick update:', correction: 'Actually,' };
 
 /**
- * `log(event)` gets `{event: 'speech_start' | 'speech_cut' | 'speech_drop', source, priority, by?, why?, waited_ms?}`
+ * `log(event)` gets `{event: 'speech_submit' | 'speech_start' | 'speech_cut' | 'speech_drop', source, priority, by?, why?, waited_ms?, key?, said?, text?}`
  * (dev). Returns the arbiter: `submit(item)`, and the signals it decides on.
  *
  * An item: `{ source, priority, content, send(content) => bool, key?, stale?() => bool,
- * question?, said?, bridge?, silent? }` (`silent`: it makes nothing play). `content(bridge)` may be a function; `bridge` is a
- * BRIDGES name for a P1; `said` is the words to check for a repeat.
+ * question?, said?, bridge?, silent?, event?, ack?, again?, closes? }` (`silent`: it makes nothing play; `event`: said once,
+ * by that key alone; `ack`: a line that only says it is under way, dropped after a short line was just heard; `again`:
+ * it answers "say that again", never a repeat; `closes`: it answers a delegation, so dropped it still goes, silent).
+ * `content(bridge)` may be a function; `bridge` is a BRIDGES name for a P1; `said` is the words to check for a repeat.
  */
-export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = null } = {}) {
+/* The same instructions, without the condition GPT-Live can take as a reason to stay quiet. */
+export function plainly(content) {
+  return String(content || '').replace(/^If the person isn't talking, say (exactly )?this now/, (m, exactly) => `Say ${exactly || ''}this now`);
+}
+
+export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = null, onSaid = null, onUnsaid = null, recall = null } = {}) {
   let queue = [];
+  // Rule 10: responses by id, and when the last one after the person's turn started.
+  let responses = 0;
+  let replyAt = -Infinity;
   // What is speaking: { source, priority, text, sentAt, started }.
   let current = null;
   let audible = false;
   let measured = false; // audio levels come in
+  let audioEnd = null; // the audio went quiet: it ends the response unless it comes back within AUDIO_END_MS
   let lastDeltaAt = -Infinity;
   let lastEndAt = -Infinity;
   let personAt = -Infinity;
   let questionAt = -Infinity;
   let lastProgressAt = -Infinity;
-  let recent = []; // { said, at }
+  // The barge-in muted the agent: what it says meanwhile is not heard.
+  let muted = false;
+  // What was heard: GPT-Live's words per response, whoever prompted them. { text, at }
+  let heard = [];
+  // Events said, and when: a task's end once ever (`…:end`), anything else once in REPEAT_MS.
+  const events = new Map();
   let timer = null;
+  // A result or question sent and not yet started: checked once START_WAIT_MS has passed (rule 9).
+  let startCheck = null;
+  // A result given up on, said after the person next speaks (rule 9).
+  let owed = null;
 
   const note = (event) => { try { log?.(event); } catch { /* a log never breaks the call */ } };
 
   // The transcript can run ahead of the audio: either one means it speaks.
   // The audio, when measured, says when it has finished.
-  const speaking = () => audible || now() - lastDeltaAt < TRANSCRIPT_SPEAKING_MS;
+  const speaking = () => audible || audioEnd !== null || now() - lastDeltaAt < TRANSCRIPT_SPEAKING_MS;
   // Busy: something is playing, or was just sent and hasn't started yet.
   const busy = () => speaking() || Boolean(current && !current.started && now() - current.sentAt < START_WAIT_MS);
+  // Rule 10: the person spoke and GPT-Live's reply to them hasn't started yet (and may still).
+  const replyOwed = () => personAt > replyAt && now() - personAt < REPLY_WAIT_MS;
+  /* A response starts playing: its id, logged. */
+  const began = (playing) => {
+    if (playing.id) return;
+    responses += 1;
+    playing.id = `r${responses}`;
+    // GPT-Live's own reply to the person's turn: never cut by a line of ours (rule 10).
+    if (personAt > replyAt) { replyAt = now(); playing.reply = playing.source === 'gpt-live'; }
+    // GPT-Live's own audio with no words yet: logged once it says something (a blip of sound is no response).
+    if (playing.source === 'gpt-live' && !playing.words && !playing.text) { playing.unlogged = true; return; }
+    note({ event: 'response_start', id: playing.id, source: playing.source, priority: playing.priority });
+  };
+  /* A response's end, logged only if its start was. */
+  const doneNote = (playing) => {
+    if (!playing?.id || playing.unlogged) return;
+    note({ event: 'response_done', id: playing.id, source: playing.source, chars: String(playing.words || '').length });
+  };
 
   const schedule = () => {
     if (timer || !queue.length) return;
     timer = setTimer(() => { timer = null; pump(); }, PUMP_MS);
   };
 
+  // Dev: what an item is, for the voice test harness's text log (its key, its words, what it sends).
+  const about = (item, content = item.content) => ({ key: item.key || null, said: item.said || null, text: typeof content === 'string' ? content : null });
+
+  /* Drops an item. One that answers a delegation still answers it: silent, so the delegation
+     never stays open (GPT-Live waits on it); returned to take its place in the queue. */
   const drop = (item, why) => {
-    note({ event: 'speech_drop', source: item.source, priority: item.priority, why, waited_ms: now() - item.at });
+    note({ event: 'speech_drop', source: item.source, priority: item.priority, why, waited_ms: now() - item.at, ...about(item) });
+    if (!item.closes || item.silent) return null;
+    return { ...item, content: SAY_NOTHING, silent: true, said: null, event: null, ack: false, question: false, again: false, stale: null };
   };
 
-  const repeated = (item) => {
-    const said = norm(item.said);
-    if (!said) return false;
-    return recent.some((r) => r.said === said && now() - r.at < REPEAT_MS);
+  const lately = (ms) => heard.filter((h) => now() - h.at < ms);
+  // Why an item is the same thing said again, or '' when it isn't.
+  const sameAgain = (item) => {
+    if (item.again) return '';
+    const at = item.event ? events.get(item.event) : undefined;
+    if (at !== undefined && (item.event.endsWith(':end') || now() - at < REPEAT_MS)) return 'said already';
+    const said = String(item.said || '').trim();
+    if (!said) return '';
+    if ((item.ack || isAck(said)) && lately(ACK_MS).some((h) => isAck(h.text) || h.text.split(/\s+/).length <= 8)) return 'acknowledged';
+    // A task's event or question is decided by its key alone: "…the Company field?" is no repeat of "…the Title field?".
+    if (item.event || item.question) return '';
+    const playing = current?.said ? [current.said] : [];
+    if ([...lately(REPEAT_MS).map((h) => h.text), ...playing].some((text) => likeness(text, said) >= SIMILAR)) return 'similar';
+    return '';
+  };
+  // A line heard: it is what was said.
+  const hear = (text) => {
+    // A sound the transcript names ("[mouth noise]", ENG-5836) is no line: never history, never a repeat key.
+    const line = String(text || '').replace(/\[[^\]\n]{1,40}\]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!line) return;
+    heard = [...heard.filter((h) => now() - h.at < REPEAT_MS), { text: line.slice(0, 600), at: now() }].slice(-SAID_RING);
+    try { onSaid?.(line.slice(0, 600)); } catch { /* the history is no reason to stop speaking */ }
   };
 
   function start(item, { bridge = false } = {}) {
     const words = bridge && item.bridge ? BRIDGES[item.bridge] || '' : '';
     const content = typeof item.content === 'function' ? item.content(words) : item.content;
     if (!item.send(content)) { drop(item, 'not sent'); return; }
+    // What played before this is over: its response ends here, if nothing said so yet.
+    if (current?.started && current.id && item.priority !== P4 && !item.silent) doneNote(current);
     // Silent: nothing will play (a state update, or a reply that tells it to say nothing).
     if (item.priority === P4 || item.silent) return;
-    current = { source: item.source, priority: item.priority, text: '', sentAt: now(), started: false };
+    current = { source: item.source, priority: item.priority, text: '', sentAt: now(), started: false, said: String(item.said || '').trim(), item, content, tries: item.tries || 1 };
+    watchStart(current);
     if (item.question) questionAt = now();
     if (item.priority === P3) lastProgressAt = now();
-    if (item.said) recent = [...recent.filter((r) => now() - r.at < REPEAT_MS), { said: norm(item.said), at: now() }];
-    note({ event: 'speech_start', source: item.source, priority: item.priority, waited_ms: now() - item.at, ...(words ? { why: 'bridge' } : {}) });
+    if (item.event) events.set(item.event, now());
+    note({ event: 'speech_start', source: item.source, priority: item.priority, waited_ms: now() - item.at, ...(words ? { why: 'bridge' } : {}), ...about(item, content) });
+  }
+
+  /* Rule 9: a result or a question that never started. Sent once more, plainly; then given up on, out loud in the log. */
+  function watchStart(sent) {
+    if (startCheck) clearTimer(startCheck);
+    startCheck = null;
+    if (sent.priority > P2 || sent.item.retry === false) return;
+    startCheck = setTimer(() => {
+      startCheck = null;
+      if (current !== sent || sent.started) return;
+      const { item } = sent;
+      current = null;
+      if (item.stale?.()) { recallItem(item, sent.content); drop(item, 'stale'); pump(); return; }
+      // The person spoke since: it waits for them, and goes out after (as its retry).
+      if (sent.tries < 2 && personAt > sent.sentAt) {
+        if (item.event) events.delete(item.event);
+        queue.push({ ...item, tries: 2, content: plainly(sent.content), bridge: null, at: now() });
+        schedule();
+        return;
+      }
+      if (sent.tries < 2) {
+        note({ event: 'speech_retry', source: item.source, priority: item.priority, waited_ms: now() - item.at, ...about(item, sent.content) });
+        const again = { ...item, tries: 2, content: plainly(sent.content), bridge: null };
+        // Its event must not make the retry a repeat of itself.
+        if (item.event) events.delete(item.event);
+        start(again);
+        return;
+      }
+      note({ event: 'speech_unsaid', source: item.source, priority: item.priority, waited_ms: now() - item.at, ...about(item, sent.content) });
+      // Owed: it goes out once more after the person next speaks (GPT-Live answers them, then this).
+      if (!item.owed) owed = { ...item, owed: true, content: sent.content };
+      try { onUnsaid?.(item); } catch { /* shown another way, or not at all: never breaks the call */ }
+      pump();
+    }, START_WAIT_MS);
+  }
+
+  /* Rule 10: a line sent that hasn't started and no longer holds: a silent note that it no longer applies. */
+  function recallItem(item, content) {
+    if (!recall || item.silent || item.priority === P4) return;
+    try { if (recall(String(item.said || content || '').slice(0, 300))) note({ event: 'speech_recall', source: item.source, priority: item.priority, ...about(item, content) }); } catch { /* never breaks the call */ }
   }
 
   function prune() {
+    // Rule 10: a sent line that went stale before it started is recalled, and what it held is free.
+    if (current && !current.started && current.item?.stale?.()) {
+      recallItem(current.item, current.content);
+      drop(current.item, 'stale');
+      current = null;
+    }
     const t = now();
     const p1Waiting = queue.some((i) => i.priority === P1);
-    queue = queue.filter((item) => {
-      if (item.stale?.()) { drop(item, 'stale'); return false; }
-      if (item.priority === P3 && t - item.at > EXPIRE_MS) { drop(item, 'expired'); return false; }
-      if (item.priority === P3 && p1Waiting) { drop(item, 'superseded'); return false; }
-      if (item.priority !== P4 && repeated(item)) { drop(item, 'repeat'); return false; }
-      return true;
+    const why = (item) => {
+      if (item.stale?.()) return 'stale';
+      if (item.priority === P3 && t - item.at > EXPIRE_MS) return 'expired';
+      if (item.priority === P3 && p1Waiting) return 'superseded';
+      return item.priority !== P4 && !item.silent ? sameAgain(item) : '';
+    };
+    queue = queue.flatMap((item) => {
+      const reason = why(item);
+      if (!reason) return [item];
+      const instead = drop(item, reason);
+      return instead ? [instead] : [];
     });
   }
 
@@ -146,11 +342,14 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     const t = now();
     const item = next();
     if (!item) return;
-    // The person is speaking (or just was): they come first.
-    if (t - personAt < PERSON_HOLD_MS) { schedule(); return; }
+    // The person is speaking (or just was): they come first. A stop goes at once.
+    if (t - personAt < PERSON_HOLD_MS && !item.urgent) { schedule(); return; }
+    // Rule 10: GPT-Live's reply to them comes first; a line now would cut it before it plays.
+    // A delegation's answer is that reply (`closes`): it never waits for itself.
+    if (replyOwed() && !item.urgent && !item.closes && item.priority !== P4 && !item.silent) { schedule(); return; }
     if (busy()) {
       // A change of track cuts what plays, at a sentence's end or after a short wait.
-      const cuttable = item.priority === P1 && Boolean(current) && (current.priority > P1 || !current.started);
+      const cuttable = item.priority === P1 && Boolean(current) && !current.reply && (current.priority > P1 || !current.started);
       if (cuttable) {
         const atBoundary = SENTENCE_END.test(current.text) && heardTo(current, t);
         if (!current.started || atBoundary) {
@@ -183,6 +382,8 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
 
   function ended() {
     if (current?.started) lastEndAt = now();
+    doneNote(current);
+    if (current?.words) hear(current.words);
     current = null;
   }
 
@@ -200,6 +401,7 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
           return false;
         });
       }
+      if (log) note({ event: 'speech_submit', source: entry.source, priority: entry.priority, question: Boolean(entry.question), silent: Boolean(entry.silent), ...about(entry, typeof entry.content === 'function' ? entry.content('') : entry.content) });
       queue.push(entry);
       pump();
       return true;
@@ -209,7 +411,14 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
       lastDeltaAt = now();
       if (!current) current = { source: 'gpt-live', priority: P2, text: '', sentAt: now(), started: true };
       current.started = true;
+      began(current);
+      if (current.unlogged && String(delta || '').trim()) {
+        current.unlogged = false;
+        note({ event: 'response_start', id: current.id, source: current.source, priority: current.priority });
+      }
       current.text = `${current.text}${delta}`.slice(-200);
+      // Muted, it isn't heard.
+      if (!muted) current.words = `${current.words || ''}${delta}`.slice(-600);
       // Where this delta ends in the audio (output_transcript's end_ms), when it says.
       current.endMs = SENTENCE_END.test(current.text) && typeof timing.end_ms === 'number' ? timing.end_ms : null;
     },
@@ -220,10 +429,25 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
       audible = Boolean(isAudible);
       if (audible && !current) current = { source: 'gpt-live', priority: P2, text: '', sentAt: now(), started: true };
       if (audible) {
+        if (audioEnd) { clearTimer(audioEnd); audioEnd = null; }
         current.started = true;
+        began(current);
         if (current.audioAt == null) current.audioAt = now();
       }
-      if (was && !audible) { ended(); pump(); }
+      if (was && !audible && !audioEnd) {
+        const offAt = now();
+        // It ended when it went quiet (the gap before the next line counts from there).
+        const settle = () => {
+          audioEnd = null;
+          if (audible) return;
+          // The transcript often runs seconds ahead of a long line's audio (the 20:51 call-back), so only how long it has
+          // been quiet counts: never held past MID_SENTENCE_MS.
+          const midSentence = current?.text && !SENTENCE_END.test(current.text) && now() - offAt < MID_SENTENCE_MS;
+          if (midSentence) { audioEnd = setTimer(settle, AUDIO_END_MS); return; }
+          ended(); lastEndAt = offAt; pump();
+        };
+        audioEnd = setTimer(settle, AUDIO_END_MS);
+      }
     },
     /** Without audio levels: the transcript went quiet. */
     agentQuiet() {
@@ -234,11 +458,35 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
       const t = now();
       if (current?.started && speaking() && t - personAt > PERSON_HOLD_MS) {
         note({ event: 'speech_cut', source: current.source, priority: current.priority, by: 'person', why: 'barge-in' });
+        // What they heard of it, before they spoke over it.
+        if (current.words) { hear(current.words); current.words = ''; }
       }
       personAt = t;
+      // Blind T-05 (the 18:33 call: "point me to it?" after the answer): a question still waiting to be asked when the
+      // person takes their turn is not asked over it. Its owner hears (item.unasked) and asks again if still unanswered.
+      const kept = [];
+      for (const i of queue) {
+        if (!i.question || i.urgent || i.at >= t) { kept.push(i); continue; }
+        const left = drop(i, 'answered_first');
+        if (left) kept.push(left);
+        try { i.unasked?.(); } catch { /* the owner may be gone: never breaks the call */ }
+      }
+      queue = kept;
+      if (owed) {
+        if (!owed.stale?.()) {
+          if (owed.event) events.delete(owed.event);
+          queue.push({ ...owed, at: t });
+        }
+        owed = null;
+      }
       // They answered: the question no longer holds progress.
       questionAt = -Infinity;
       schedule();
+    },
+    /** The barge-in muted the agent's voice (true) or gave it back: what played before the mute is what was heard of it. */
+    agentMuted(on) {
+      muted = Boolean(on);
+      if (muted && current?.words) { hear(current.words); current.words = ''; }
     },
     /** The person's microphone picked up sound: it holds a start, and is not an answer. */
     personSound() {
@@ -246,13 +494,26 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     },
     /** Whether something is speaking, or about to. */
     busy,
+    /** GPT-Live handed the person's turn over (a delegation): its reply is the delegation's answer (rule 10). */
+    delegated() {
+      replyAt = now();
+      schedule();
+    },
+    /** The id of the response playing now (rule 10), or null. */
+    responseId: () => (current?.started ? current.id || null : null),
+    /** What was heard lately, oldest first: { text, at }. */
+    said: () => heard.filter((h) => now() - h.at < REPEAT_MS).map((h) => ({ ...h })),
     /** What waits, for tests and the dev log. */
     pending: () => queue.map((i) => ({ source: i.source, priority: i.priority })),
     stop() {
       if (timer) clearTimer(timer);
+      if (startCheck) clearTimer(startCheck);
       timer = null;
+      startCheck = null;
+      owed = null;
       queue = [];
       current = null;
+      muted = false;
     },
     pump,
   };

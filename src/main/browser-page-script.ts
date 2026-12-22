@@ -29,13 +29,15 @@
  * password the person shows before then, with no read in between, reads as
  * an ordinary field. It watches the document and the open shadow roots it
  * finds, and a toggle in a closed shadow root counts only once a read has
- * seen the field as secret. Challenge frames are reported when the person can
+ * seen the field as secret. An element under another one (a cookie banner, a
+ * modal's backdrop) reads as offscreen, as one outside the viewport does, and
+ * gets no screenshot label. Challenge frames are reported when the person can
  * see them: the page lists its frame elements and whether each one shows, and
  * main joins them with the frame tree's URLs (`challengesFrom`), which counts
  * a check frame with no element in the DOM by its presence.
  */
 
-import type { Challenge, PageElement, PageScroll, PageSnapshot } from '../shared/browser-contract';
+import type { Challenge, PageCardGroup, PageElement, PageGrid, PageScroll, PageSection, PageSnapshot } from '../shared/browser-contract';
 
 /** The isolated world every read runs in: not 0 (the page's) and not 999 (Electron's preload world). */
 export const PAGE_WORLD_ID = 1031;
@@ -52,6 +54,9 @@ export interface PageWorldState {
   observer: MutationObserver | null;
   /** The document and the open shadow roots the watch observes. */
   watched: WeakSet<Node>;
+  /** Node and text changes since the first `changes` request on this document. */
+  changes: number;
+  changeObserver: MutationObserver | null;
 }
 
 export interface Box {
@@ -76,6 +81,8 @@ export type PageWorldRequest =
   | { kind: 'focusedSecret' }
   /* Where the focus is while a type step types into element `id`. */
   | { kind: 'typingFocus'; id: number }
+  /* The suggestions field `id` offers (Suggestions). */
+  | { kind: 'suggestions'; id: number }
   | { kind: 'viewport' }
   /* Focuses a text field for typing; with `select`, selects its text so typing replaces it. */
   | { kind: 'focusField'; id: number; select: boolean }
@@ -84,7 +91,15 @@ export type PageWorldRequest =
   | { kind: 'select'; id: number; values: string[] }
   /* The control a click at this point of the viewport lands on. */
   | { kind: 'atPoint'; x: number; y: number }
-  | { kind: 'watch' };
+  | { kind: 'watch' }
+  /* Resolves once the page's nodes and text stop changing (QuietResult).
+     `again`: the page went quiet once already in this wait, so the minimum
+     for a debounced fetch has passed. `maxMs`: a shorter limit, for a wait
+     inside a step. */
+  | { kind: 'quiet'; again: boolean; maxMs?: number }
+  /* How many node or text changes the document made since its first
+     `changes` request (ChangeCount). Changes inside shadow roots don't count. */
+  | { kind: 'changes' };
 
 export interface RawSnapshot {
   url: string;
@@ -96,9 +111,22 @@ export interface RawSnapshot {
   /** Every frame element in the page's DOM (open shadow roots included), and
       whether the person can see it: a non-empty box in the viewport, not hidden. */
   frames: DomFrame[];
-  /** Boxes of the numbered elements in the viewport, in CSS pixels, for screenshot labels. */
+  /** Boxes of the numbered elements a person sees (in the viewport, not
+      covered), in CSS pixels, for screenshot labels. */
   boxes: ElementBox[];
+  grids: PageGrid[];
+  sections: PageSection[];
+  cards: PageCardGroup[];
   viewport: { width: number; height: number };
+}
+
+export interface ChangeCount {
+  count: number;
+}
+
+/** How a `quiet` request ended: `capped` when the page still changed at its time limit. */
+export interface QuietResult {
+  capped: boolean;
 }
 
 export type LocateResult =
@@ -108,6 +136,11 @@ export type LocateResult =
     box: Box;
     shown: boolean;
     inViewport: boolean;
+    /** Something else is on top of its visible part (B), as `covered` finds. */
+    covered: boolean;
+    /** The part in view where the hit test finds it, when not covered: one
+        line of a link that wraps. A click aims there. */
+    part?: Box;
     secret: boolean;
     disabled: boolean;
     tag: string;
@@ -143,6 +176,14 @@ export interface TypingFocus {
   inField: boolean;
 }
 
+/** Whether a field offers suggestions (aria-autocomplete list or both,
+    aria-controls or aria-owns naming a list, or options shown now), and the
+    names of the options shown: its list's, else the page's. */
+export interface Suggestions {
+  offered: boolean;
+  names: string[];
+}
+
 /**
  * One read or one small DOM step, run in the isolated world. `world` is the
  * isolated world's own state object; `request` says what to do.
@@ -158,6 +199,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   /* An ordinary field's value is read up to this many characters. */
   const MAX_VALUE_CHARS = 200;
   const NOT_TEXT_INPUTS = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit']);
+  /* `quiet`: this long without a node or text change, never sooner than the
+     minimum (a debounced fetch, such as suggestions, gets time to land) unless
+     asked again in the same wait, never later than the maximum. */
+  const QUIET_SILENCE_MS = 300;
+  const QUIET_MIN_MS = 500;
+  const QUIET_MAX_MS = 3_000;
   const viewport = { width: Math.round(win.innerWidth), height: Math.round(win.innerHeight) };
   const clean = (value: string | null | undefined, max: number): string =>
     (value || '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -324,6 +371,409 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return found;
   };
 
+  /* The deepest element at a point of the viewport, inside open shadow roots too. */
+  const deepAt = (x: number, y: number): Element | null => {
+    let el: Element | null = typeof doc.elementFromPoint === 'function' ? doc.elementFromPoint(x, y) : null;
+    while (el?.shadowRoot) {
+      const inner = el.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === el) break;
+      el = inner;
+    }
+    return el;
+  };
+
+  /* The parts of `el` in the viewport: one box per line of an element that
+     wraps (a link can start and end mid-line), else its box. */
+  const MAX_HIT_PARTS = 4;
+  const partsInView = (el: Element, box: Box): Box[] => {
+    const rects = typeof el.getClientRects === 'function' ? Array.from(el.getClientRects()) : [];
+    const boxes = rects.length > 1 ? rects.map((r) => ({ x: r.left, y: r.top, width: r.width, height: r.height })) : [box];
+    const parts: Box[] = [];
+    for (const part of boxes) {
+      const x = Math.max(part.x, 0);
+      const y = Math.max(part.y, 0);
+      const width = Math.min(part.x + part.width, viewport.width) - x;
+      const height = Math.min(part.y + part.height, viewport.height) - y;
+      if (width > 0 && height > 0) parts.push({ x, y, width, height });
+    }
+    return parts.slice(0, MAX_HIT_PARTS);
+  };
+
+  /* The part of `el` in the viewport that the hit test finds it in, at the
+     centre of the part or at two more points along it; null when another
+     element covers every part. A hit in one of its labels is a hit, since
+     custom check boxes hide the real input under a styled label. No element
+     at a point means the document has no layout, so nothing counts as
+     covered. */
+  const hitPart = (el: Element, box: Box): Box | null => {
+    const parts = partsInView(el, box);
+    if (typeof doc.elementFromPoint !== 'function' || win.getComputedStyle(el).pointerEvents === 'none') return parts[0] ?? box;
+    const enclosing = el.parentElement?.closest('label') ?? null;
+    const isOwn = (at: Node): boolean => at === el || at === enclosing
+      || (at.nodeType === 1 && tagOf(at as Element) === 'label' && (at as HTMLLabelElement).control === el);
+    for (const part of parts) {
+      const x = part.x + part.width / 2;
+      const y = part.y + part.height / 2;
+      const points = part.width >= part.height
+        ? [[x, y], [part.x + part.width / 4, y], [part.x + (part.width * 3) / 4, y]]
+        : [[x, y], [x, part.y + part.height / 4], [x, part.y + (part.height * 3) / 4]];
+      for (const [px, py] of points) {
+        const hit = deepAt(px, py);
+        if (!hit) return part;
+        // Through the slot a node is drawn in: a web component's icon sits in its button there.
+        for (let at: Node | null = hit; at; at = (at as Element).assignedSlot ?? parentAcross(at)) {
+          if (isOwn(at)) return part;
+        }
+      }
+    }
+    return null;
+  };
+  const covered = (el: Element, box: Box): boolean => hitPart(el, box) === null;
+
+  /* A check box or radio a page hides and draws in its label (a styled box
+     there): what a person sees and clicks is the label, so its box stands in
+     for the input's. The input keeps its number, role and state. */
+  const MIN_DRAWN_PX = 4;
+  const labelOf = (el: Element): Element | null => {
+    const wrapping = el.parentElement?.closest('label');
+    if (wrapping) return wrapping;
+    const id = el.getAttribute('id');
+    if (!id) return null;
+    const root = el.getRootNode() as Document | ShadowRoot;
+    return Array.from(root.querySelectorAll('label')).find((label) => label.htmlFor === id) ?? null;
+  };
+  const drawnBy = (el: Element): Element => {
+    if (tagOf(el) !== 'input' || (inputType(el) !== 'checkbox' && inputType(el) !== 'radio')) return el;
+    const box = boxOf(el);
+    const drawn = shown(el, box) && box.width >= MIN_DRAWN_PX && box.height >= MIN_DRAWN_PX;
+    if (drawn && !(inView(box) && covered(el, box))) return el;
+    const label = labelOf(el);
+    return label && shown(label, boxOf(label)) ? label : el;
+  };
+
+  /* The text a person sees: text whose element meets the viewport, in page
+     order; a new line where the next text sits on another line. Text inside
+     `listed` is left out: the model reads it in the element list or a grid.
+     A document with no layout (no box for its body) gives its whole text. */
+  const NO_TEXT_TAGS = new Set(['script', 'style', 'noscript', 'template']);
+  const screenText = (body: HTMLElement, listed: Set<Element>): string => {
+    const bodyBox = boxOf(body);
+    if (bodyBox.width <= 0 && bodyBox.height <= 0) return textOf(body);
+    const inListed = new Map<Element, boolean>();
+    const isListed = (el: Element | null): boolean => {
+      if (!el) return false;
+      if (!inListed.has(el)) inListed.set(el, listed.has(el) || isListed(el.parentElement));
+      return inListed.get(el) as boolean;
+    };
+    const seenBoxes = new Map<Element, Box | null>();
+    const seenBox = (el: Element): Box | null => {
+      if (!seenBoxes.has(el)) {
+        const box = boxOf(el);
+        seenBoxes.set(el, inView(box) && shown(el, box) ? box : null);
+      }
+      return seenBoxes.get(el) ?? null;
+    };
+    let text = '';
+    let lastTop: number | null = null;
+    const walker = doc.createTreeWalker(body, 4);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const words = (node.textContent || '').replace(/\s+/g, ' ').trim();
+      const parent = node.parentElement;
+      if (!words || !parent || NO_TEXT_TAGS.has(tagOf(parent)) || isListed(parent)) continue;
+      const box = seenBox(parent);
+      if (!box) continue;
+      text += (lastTop === null ? '' : Math.abs(box.y - lastTop) < 4 ? ' ' : '\n') + words;
+      lastTop = box.y;
+    }
+    return text;
+  };
+
+  /* Grids the model reads drawn as grids (a date picker's month): a table
+     with role grid, or a data table (not role presentation or none), of at
+     least 2 rows and 2 columns. A listed control is a cell of it when its
+     cell holds no other listed element and shows a short text; a grid of
+     fewer than MIN_GRID_CELLS such cells is left as a list. So is a table
+     with a body cell that shows text and holds no such control, since the
+     grid would drop that text. Grids built of divs are not read. */
+  const GRID_CELL_ROLES = new Set([
+    'button', 'link', 'checkbox', 'radio', 'switch', 'option', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio',
+    'treeitem', 'clickable',
+  ]);
+  const MAX_CELL_TEXT = 20;
+  const MIN_GRID_CELLS = 4;
+  /* Colspans can push a column index to about a million, and the agent draws
+     every column up to it. A month needs 7. */
+  const MAX_GRID_COLUMNS = 31;
+  const headerRows = (table: HTMLTableElement): HTMLTableRowElement[] => {
+    const rows = Array.from(table.rows);
+    const head = rows.filter((row) => row.parentElement !== null && tagOf(row.parentElement) === 'thead');
+    if (head.length) return head;
+    const first = rows[0];
+    return first && first.cells.length && Array.from(first.cells).every((cell) => tagOf(cell) === 'th') ? [first] : [];
+  };
+  /* The grid's label and the elements it was read from. */
+  const gridLabel = (table: HTMLTableElement): { label: string; from: Element[] } => {
+    const aria = clean(table.getAttribute('aria-label'), 120);
+    if (aria) return { label: aria, from: [] };
+    const labelledBy = table.getAttribute('aria-labelledby');
+    const byEls = labelledBy ? labelledBy.split(/\s+/).flatMap((id) => doc.getElementById(id) ?? []) : [];
+    const byIds = clean(byEls.map((el) => el.textContent || '').join(' '), 120);
+    if (byIds) return { label: byIds, from: byEls };
+    const caption = clean(table.caption?.textContent, 120);
+    if (caption) return { label: caption, from: [] };
+    const before = table.previousElementSibling;
+    return before && /^h[1-6]$/.test(tagOf(before)) ? { label: clean(before.textContent, 120), from: [before] } : { label: '', from: [] };
+  };
+  /* Marks the cells in `entries` and returns the grids, with the tables
+     (and their labels' elements) that have a cell on screen (`seen`). */
+  const markGrids = (listed: Element[], entries: Record<string, unknown>[], seen: boolean[]): { grids: PageGrid[]; drawn: Element[] } => {
+    const cellOf = new Map<Element, HTMLTableCellElement>();
+    const inCell = new Map<HTMLTableCellElement, number>();
+    for (const el of listed) {
+      const cell = el.closest('td, th') as HTMLTableCellElement | null;
+      if (!cell) continue;
+      cellOf.set(el, cell);
+      inCell.set(cell, (inCell.get(cell) ?? 0) + 1);
+    }
+    const byTable = new Map<HTMLTableElement, number[]>();
+    listed.forEach((el, index) => {
+      const cell = cellOf.get(el);
+      if (!cell || inCell.get(cell) !== 1 || !GRID_CELL_ROLES.has(String(entries[index].role))) return;
+      const table = cell.closest('table');
+      const tableRole = (table?.getAttribute('role') || '').toLowerCase();
+      if (!table || tableRole === 'presentation' || tableRole === 'none') return;
+      if (clean(textOf(cell), MAX_CELL_TEXT + 1).length > MAX_CELL_TEXT) return;
+      byTable.set(table, [...(byTable.get(table) ?? []), index]);
+    });
+    const grids: PageGrid[] = [];
+    const drawn: Element[] = [];
+    for (const [table, found] of byTable) {
+      const header = headerRows(table);
+      // A control in a header row (a month's arrows) stays a plain element.
+      const indexes = found.filter((index) => !header.includes(cellOf.get(listed[index])?.parentElement as HTMLTableRowElement));
+      const rows = Array.from(table.rows).filter((row) => !header.includes(row));
+      const width = Math.max(0, ...rows.map((row) => row.cells.length));
+      if (indexes.length < MIN_GRID_CELLS || rows.length < 2 || width < 2) continue;
+      const gridCells = new Set(indexes.map((index) => cellOf.get(listed[index])));
+      if (rows.some((row) => Array.from(row.cells).some((cell) => !gridCells.has(cell) && clean(textOf(cell), 1)))) continue;
+      const cols = indexes.map((index) => {
+        const cell = cellOf.get(listed[index]) as HTMLTableCellElement;
+        let col = 0;
+        for (const other of Array.from((cell.parentElement as HTMLTableRowElement).cells)) {
+          if (other === cell) break;
+          col += other.colSpan || 1;
+        }
+        return col;
+      });
+      if (cols.some((col) => col >= MAX_GRID_COLUMNS)) continue;
+      const id = grids.length + 1;
+      const headCells = header.length ? Array.from(header[header.length - 1].cells).slice(0, MAX_GRID_COLUMNS) : [];
+      const columns = headCells.map((cell) => clean(textOf(cell), MAX_CELL_TEXT));
+      const { label, from } = gridLabel(table);
+      grids.push({ id, label, columns });
+      if (indexes.some((index) => seen[index])) drawn.push(table, ...from);
+      for (const [at, index] of indexes.entries()) {
+        const cell = cellOf.get(listed[index]) as HTMLTableCellElement;
+        const row = cell.parentElement as HTMLTableRowElement;
+        entries[index].cell = { grid: id, row: rows.indexOf(row), col: cols[at] };
+        const shows = clean(textOf(cell), MAX_CELL_TEXT);
+        if (shows && shows !== entries[index].name) entries[index].text = shows;
+      }
+    }
+    return { grids, drawn };
+  };
+
+  /* What of an on-screen element the page text leaves out: the element, the
+     label that draws a hidden check box, its label and aria-labelledby
+     elements, each only when every word of its text is in the element's
+     line ("Breakfast 57" next to "Breakfast: 57 stays"). A card wrapped in a
+     link keeps its price and description. */
+  const shownInLine = (el: Element, entry: Record<string, unknown>): Element[] => {
+    const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+    const line = new Set(wordsOf([entry.name, entry.text, entry.value].filter((part) => typeof part === 'string').join(' ')));
+    const labelledBy = el.getAttribute('aria-labelledby');
+    const sources = [el, drawnBy(el), labelOf(el), ...(labelledBy ? labelledBy.split(/\s+/).map((id) => doc.getElementById(id)) : [])];
+    return sources.filter((source): source is Element => {
+      if (!source) return false;
+      const text = clean(textOf(source), MAX_VALUE_CHARS + 1);
+      return text.length <= MAX_VALUE_CHARS && wordsOf(text).every((word) => line.has(word));
+    });
+  };
+
+  /* Zones: the agent reads the screen in full and sums up what lies around
+     it, so an element off the screen carries where it is (`y`), its section
+     and its card. Past maxElements of any role come up to MAX_EXTRA_CONTROLS
+     more controls, the nearest first: a filter panel stays reachable when
+     cards fill the list. */
+  const MAX_EXTRA_CONTROLS = 150;
+  const CONTROL_ROLES = new Set(['checkbox', 'radio', 'switch', 'combobox', 'listbox', 'textbox', 'searchbox', 'slider', 'spinbutton']);
+  const MAX_SECTIONS = 100;
+  const MAX_SUGGESTIONS = 50;
+  const MAX_SECTION_TITLE = 60;
+  const MAX_CARD_TITLE = 40;
+  const MAX_CARD_TITLES = 50;
+  const MIN_CARDS = 3;
+  const CARD_DEPTH = 10;
+  /* A heading this close to the one before, with the same text, is the same
+     (a legend and its h2). */
+  const SAME_HEADING_PX = 50;
+  const LANDMARK_SELECTOR = 'aside, nav, main, header, footer, [role=complementary], [role=navigation], [role=main], [role=banner], [role=contentinfo]';
+  const LANDMARK_TITLES: Record<string, string> = {
+    aside: 'Sidebar', complementary: 'Sidebar', nav: 'Navigation', navigation: 'Navigation', main: 'Main',
+    header: 'Header', banner: 'Header', footer: 'Footer', contentinfo: 'Footer',
+  };
+  /* How far a box is from the viewport, in pixels; 0 when it meets it. */
+  const distance = (box: Box): number => {
+    if (box.y >= viewport.height) return box.y - viewport.height;
+    if (box.y + box.height <= 0) return -(box.y + box.height);
+    return 0;
+  };
+  const isHeading = (el: Element): boolean => {
+    const tag = tagOf(el);
+    if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'legend') return true;
+    return (el.getAttribute('role') || '').toLowerCase() === 'heading' && Number(el.getAttribute('aria-level') || '2') <= 3;
+  };
+  const signature = (el: Element): string => `${tagOf(el)}.${Array.from(el.classList).sort().join('.')}`;
+
+  /* Repeated blocks, such as a results list's hotels: siblings of one tag and
+     class set, at least MIN_CARDS of them holding 2 listed elements each,
+     at least half of those with a link (a card's title). A filter panel's
+     groups (a heading and check boxes) have none, so their controls keep
+     their numbers. A group found takes every such sibling, a far one whose
+     only listed element is a "Compare" too. An element's card is the
+     largest group around it at any depth (a card's badge may sit deeper
+     than CARD_DEPTH), the outer one on a tie. Grid cells are never in
+     cards: a month's rows would look like them. */
+  const findCards = (listed: Element[], entries: Record<string, unknown>[]) => {
+    const holds = new Map<Element, number>();
+    listed.forEach((el, index) => {
+      if (entries[index].cell) return;
+      let up = el.parentElement;
+      for (let depth = 0; up && depth < CARD_DEPTH; depth += 1, up = up.parentElement) holds.set(up, (holds.get(up) ?? 0) + 1);
+    });
+    const groupsByParent = new Map<Element, Map<string, Element[] | null>>();
+    const groupOf = (block: Element): Element[] | null => {
+      const parent = block.parentElement as Element;
+      let bySignature = groupsByParent.get(parent);
+      if (!bySignature) {
+        const all = new Map<string, Element[]>();
+        for (const child of Array.from(parent.children)) {
+          const key = signature(child);
+          all.set(key, [...(all.get(key) ?? []), child]);
+        }
+        bySignature = new Map();
+        for (const [key, items] of all) {
+          const full = items.filter((item) => (holds.get(item) ?? 0) >= 2);
+          const linked = full.filter((item) => item.querySelector('a[href]')).length;
+          bySignature.set(key, full.length >= MIN_CARDS && 2 * linked >= full.length ? items : null);
+        }
+        groupsByParent.set(parent, bySignature);
+      }
+      return bySignature.get(signature(block)) ?? null;
+    };
+    const cardOf = new Map<Element, Element[]>();
+    listed.forEach((el, index) => {
+      if (entries[index].cell) return;
+      let best: Element[] | null = null;
+      for (let up = el.parentElement; up; up = up.parentElement) {
+        if (!up.parentElement || !holds.has(up)) continue;
+        const items = groupOf(up);
+        if (items && (!best || items.length >= best.length)) best = items;
+      }
+      if (best) cardOf.set(el, best);
+    });
+    return cardOf;
+  };
+  const cardTitle = (item: Element): string => {
+    const heading = item.querySelector('h2, h3, h4');
+    const link = heading ? null : item.querySelector('a[href]');
+    const from = heading ?? link;
+    return from ? clean(from.getAttribute('aria-label') || textOf(from), MAX_CARD_TITLE) : '';
+  };
+
+  /* Gives each listed element off the screen (not `seen`) its section and card, and
+     returns the page's sections (the MAX_SECTIONS nearest the screen, ids in
+     page order) and card groups. A section is the last heading before an
+     element under the same landmark, else that landmark; a heading inside a
+     card opens none. */
+  const placeOffScreen = (
+    picked: Array<{ el: Element; order: number }>,
+    entries: Record<string, unknown>[],
+    headings: Array<{ el: Element; order: number }>,
+    seen: boolean[],
+  ): { sections: PageSection[]; cards: PageCardGroup[] } => {
+    const cardOf = findCards(picked.map((found) => found.el), entries);
+    const cardItems = new Set<Element>();
+    for (const items of cardOf.values()) items.forEach((item) => cardItems.add(item));
+    const inCard = (el: Element): boolean => {
+      for (let up = el.parentElement; up; up = up.parentElement) if (cardItems.has(up)) return true;
+      return false;
+    };
+    type Draft = { title: string; y: number; order: number };
+    const landmarkOf = (el: Element): Element | null => el.parentElement?.closest(LANDMARK_SELECTOR) ?? null;
+    const landmarkSections = new Map<Element, Draft>();
+    const drafts: Draft[] = [];
+    const landmarkSection = (landmark: Element): Draft => {
+      let draft = landmarkSections.get(landmark);
+      if (!draft) {
+        const kind = (landmark.getAttribute('role') || tagOf(landmark)).toLowerCase();
+        const title = clean(landmark.getAttribute('aria-label'), MAX_SECTION_TITLE) || LANDMARK_TITLES[kind] || kind;
+        draft = { title, y: Math.round(boxOf(landmark).y), order: -1 };
+        landmarkSections.set(landmark, draft);
+        drafts.push(draft);
+      }
+      return draft;
+    };
+    const events = [
+      ...headings.filter(({ el }) => !inCard(el)).map((heading) => ({ ...heading, heading: true, index: -1 })),
+      ...picked.map((found, index) => ({ el: found.el, order: found.order, heading: false, index })),
+    ].sort((a, b) => a.order - b.order);
+    const current = new Map<Element | null, Draft>();
+    const sectionAt: Array<Draft | undefined> = [];
+    for (const event of events) {
+      const landmark = landmarkOf(event.el);
+      if (event.heading) {
+        const box = boxOf(event.el);
+        const title = clean(textOf(event.el), MAX_SECTION_TITLE);
+        if (!title || !shown(event.el, box)) continue;
+        const last = current.get(landmark);
+        if (last && last.title === title && Math.abs(last.y - box.y) <= SAME_HEADING_PX) continue;
+        const draft = { title, y: Math.round(box.y), order: event.order };
+        drafts.push(draft);
+        current.set(landmark, draft);
+      } else {
+        sectionAt[event.index] = current.get(landmark) ?? (landmark ? landmarkSection(landmark) : undefined);
+      }
+    }
+    const kept = new Set(drafts.slice().sort((a, b) => Math.abs(a.y) - Math.abs(b.y)).slice(0, MAX_SECTIONS));
+    const ids = new Map<Draft, number>();
+    const sections: PageSection[] = [];
+    for (const draft of drafts.slice().sort((a, b) => a.y - b.y)) {
+      if (!kept.has(draft)) continue;
+      ids.set(draft, sections.length + 1);
+      sections.push({ id: sections.length + 1, title: draft.title, y: draft.y });
+    }
+    const groups = new Map<Element[], PageCardGroup>();
+    const cards: PageCardGroup[] = [];
+    picked.forEach(({ el }, index) => {
+      const items = cardOf.get(el);
+      if (!items) return;
+      let group = groups.get(items);
+      if (!group) {
+        const section = sectionAt[index] && ids.get(sectionAt[index] as Draft);
+        group = { group: cards.length + 1, titles: items.slice(0, MAX_CARD_TITLES).map(cardTitle), ...(section ? { section } : {}) };
+        groups.set(items, group);
+        cards.push(group);
+      }
+      if (!seen[index]) entries[index].card = { group: group.group, item: items.findIndex((item) => item.contains(el)) };
+    });
+    picked.forEach((_found, index) => {
+      const section = sectionAt[index] && ids.get(sectionAt[index] as Draft);
+      if (!seen[index] && section) entries[index].section = section;
+    });
+    return { sections, cards };
+  };
+
   const snapshot = (maxText: number, maxElements: number) => {
     for (const [id, el] of world.ids) {
       if (!el.isConnected) {
@@ -331,25 +781,48 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         world.byElement.delete(el);
       }
     }
-    const elements: Record<string, unknown>[] = [];
-    const boxes: ElementBox[] = [];
+    /* What a person sees comes first, each part in page order, so the
+       element limit is spent on the screen before the rest of the page. */
+    type Found = { el: Element; role: string; box: Box; order: number; seen: boolean };
+    const onScreen: Found[] = [];
+    const offScreen: Found[] = [];
+    const headings: Array<{ el: Element; order: number }> = [];
     const frames: DomFrame[] = [];
     const root = doc.body || doc.documentElement;
+    let order = 0;
     for (const el of root ? elementsIn(root) : []) {
+      order += 1;
+      if (isHeading(el)) headings.push({ el, order });
       const role = roleOf(el);
       if (!role) continue;
-      const box = boxOf(el);
-      const isShown = shown(el, box);
+      const drawn = drawnBy(el);
+      const box = boxOf(drawn);
+      const isShown = shown(drawn, box);
       const visible = isShown && inView(box);
       if (tagOf(el) === 'iframe') {
         const src = (el as HTMLIFrameElement).src;
         if (src) frames.push({ url: src, visible });
       }
       if (!isShown) continue;
-      if (elements.length >= maxElements) continue;
+      const seen = visible && !covered(drawn, box);
+      (seen ? onScreen : offScreen).push({ el, role, box, order, seen });
+    }
+    /* Off the screen, the nearest first; below before above at a tie. */
+    offScreen.sort((a, b) => distance(a.box) - distance(b.box) || Number(a.box.y < 0) - Number(b.box.y < 0) || a.order - b.order);
+    const byDistance = onScreen.concat(offScreen);
+    const picked = byDistance.slice(0, maxElements);
+    picked.push(...byDistance.slice(maxElements).filter((found) => CONTROL_ROLES.has(found.role)).slice(0, MAX_EXTRA_CONTROLS));
+    const elements: Record<string, unknown>[] = [];
+    const boxes: ElementBox[] = [];
+    const listedEls: Element[] = [];
+    // The controls past the limit can include more of the screen, so each entry says where it is.
+    const seen = picked.map((found) => found.seen);
+    for (const [index, { el, role, box }] of picked.entries()) {
       const id = idOf(el);
-      elements.push(describe(el, id, role, !visible));
-      if (visible) {
+      elements.push(describe(el, id, role, !seen[index]));
+      if (!seen[index]) elements[index].y = Math.round(box.y);
+      listedEls.push(el);
+      if (seen[index]) {
         boxes.push({
           id,
           x: Math.round(box.x),
@@ -359,7 +832,13 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         });
       }
     }
-    const fullText = (doc.body ? textOf(doc.body) : '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+    const { grids, drawn } = markGrids(listedEls, elements, seen);
+    const { sections, cards } = placeOffScreen(picked, elements, headings, seen);
+    const inLines = new Set<Element>(drawn);
+    listedEls.forEach((el, index) => {
+      if (seen[index]) for (const source of shownInLine(el, elements[index])) inLines.add(source);
+    });
+    const fullText = (doc.body ? screenText(doc.body, inLines) : '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
     const scroller = doc.scrollingElement || doc.documentElement;
     return {
       url: String(doc.location?.href || ''),
@@ -371,9 +850,13 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       },
       elements,
       text: fullText.slice(0, maxText),
-      truncated: fullText.length > maxText,
+      // The element list was cut; the text is cut at maxText without a flag.
+      truncated: picked.length < byDistance.length,
       frames,
       boxes,
+      grids,
+      sections,
+      cards,
       viewport,
     };
   };
@@ -455,19 +938,71 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
   };
 
+  /* Attribute changes don't count: CSS and style-only animations would hold
+     every step. Open shadow roots count, those added on the way too: a
+     component renders its results there. */
+  const quiet = (again: boolean, limitMs: number): Promise<QuietResult> => new Promise((resolve) => {
+    const started = Date.now();
+    const minMs = again ? 0 : QUIET_MIN_MS;
+    const maxMs = Math.min(limitMs, QUIET_MAX_MS);
+    let last = started;
+    const observed = new WeakSet<Node>();
+    /* Whether `root` is new to the wait. */
+    const observe = (root: Node): boolean => {
+      if (observed.has(root)) return false;
+      observed.add(root);
+      observer.observe(root, { childList: true, characterData: true, subtree: true });
+      return true;
+    };
+    /* Whether it found a shadow root new to the wait in `node`. */
+    const observeShadows = (node: Node): boolean => {
+      let found = false;
+      for (const el of node.nodeType === 1 ? [node as Element, ...elementsIn(node)] : elementsIn(node)) {
+        if (el.shadowRoot && observe(el.shadowRoot)) found = true;
+      }
+      return found;
+    };
+    const observer = new MutationObserver((records) => {
+      last = Date.now();
+      for (const record of records) record.addedNodes.forEach(observeShadows);
+    });
+    observe(doc);
+    observeShadows(doc);
+    const check = (): void => {
+      const now = Date.now();
+      /* A shadow root attached to an element already in the page leaves no
+         mutation record: one found now is a change. */
+      if (observeShadows(doc)) last = now;
+      const capped = now - started >= maxMs;
+      if (capped || (now - started >= minMs && now - last >= QUIET_SILENCE_MS)) {
+        observer.disconnect();
+        resolve({ capped });
+        return;
+      }
+      const next = Math.min(Math.max(started + minMs, last + QUIET_SILENCE_MS), started + maxMs);
+      setTimeout(check, next - now);
+    };
+    setTimeout(check, Math.min(Math.max(minMs, QUIET_SILENCE_MS), maxMs));
+  });
+
   switch (request.kind) {
     case 'snapshot':
       return snapshot(request.maxText, request.maxElements);
     case 'locate': {
       const el = world.ids.get(request.id);
       if (!el || !el.isConnected) return { found: false };
-      if (request.reveal) el.scrollIntoView({ block: 'center', inline: 'center' });
-      const box = boxOf(el);
+      const drawn = drawnBy(el);
+      if (request.reveal) drawn.scrollIntoView({ block: 'center', inline: 'center' });
+      const box = boxOf(drawn);
+      const isShown = shown(drawn, box);
+      const part = isShown && inView(box) ? hitPart(drawn, box) : undefined;
       return {
         found: true,
         box,
-        shown: shown(el, box),
+        shown: isShown,
         inViewport: box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height,
+        covered: part === null,
+        ...(part ? { part } : {}),
         secret: isSecret(el),
         disabled: isDisabled(el),
         tag: tagOf(el),
@@ -481,6 +1016,20 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     case 'typingFocus': {
       const el = world.ids.get(request.id);
       return { secret: focusOnSecret(), inField: !!el && el.isConnected && focusIn(el) };
+    }
+    case 'suggestions': {
+      const el = world.ids.get(request.id);
+      if (!el || !el.isConnected) return { offered: false, names: [] };
+      const refs = `${el.getAttribute('aria-controls') || ''} ${el.getAttribute('aria-owns') || ''}`.split(/\s+/).filter(Boolean);
+      const lists = refs.flatMap((id) => doc.getElementById(id) ?? []);
+      const shownOptions = (root: Node) => elementsIn(root).filter((option) => roleOf(option) === 'option' && shown(option, boxOf(option)));
+      const options = lists.flatMap(shownOptions);
+      const named = options.length ? options : shownOptions(doc);
+      const autocomplete = (el.getAttribute('aria-autocomplete') || '').toLowerCase();
+      return {
+        offered: autocomplete === 'list' || autocomplete === 'both' || lists.length > 0 || named.length > 0,
+        names: named.slice(0, MAX_SUGGESTIONS).map((option) => nameOf(option, 'option')),
+      };
     }
     case 'focusField': {
       const el = world.ids.get(request.id);
@@ -518,13 +1067,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       return { ok: true, chosen: matches.map((m) => clean((m as HTMLOptionElement).label || (m as HTMLOptionElement).text, 120)) };
     }
     case 'atPoint': {
-      // The deepest element there, inside open shadow roots too.
-      let el: Element | null = typeof doc.elementFromPoint === 'function' ? doc.elementFromPoint(request.x, request.y) : null;
-      while (el?.shadowRoot) {
-        const inner = el.shadowRoot.elementFromPoint(request.x, request.y);
-        if (!inner || inner === el) break;
-        el = inner;
-      }
+      const el = deepAt(request.x, request.y);
       // The nearest element a person would click: a label inside a button is the button.
       for (let at: Node | null = el; at; at = parentAcross(at)) {
         if (at.nodeType !== 1) continue;
@@ -540,6 +1083,17 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       watchRoot(doc);
       markSecrets(doc);
       return { ok: true };
+    case 'quiet':
+      return quiet(request.again, request.maxMs ?? QUIET_MAX_MS);
+    case 'changes': {
+      if (!world.changeObserver) {
+        world.changeObserver = new MutationObserver((records) => { world.changes += records.length; });
+        world.changeObserver.observe(doc, { childList: true, characterData: true, subtree: true });
+      }
+      // Records not yet delivered to the callback count too.
+      world.changes += world.changeObserver.takeRecords().length;
+      return { count: world.changes };
+    }
   }
 }
 
@@ -553,6 +1107,9 @@ export function pageAnswer(raw: RawSnapshot, challenges: Challenge[]): PageSnaps
     text: raw.text,
     truncated: raw.truncated,
     challenges,
+    ...(raw.grids.length ? { grids: raw.grids } : {}),
+    ...(raw.sections.length ? { sections: raw.sections } : {}),
+    ...(raw.cards.length ? { cards: raw.cards } : {}),
   };
 }
 
@@ -562,7 +1119,7 @@ const WORLD_STATE_KEY = '__coworkBrowserWorld';
 
 /** The source text that runs `request` in the isolated world. */
 export function pageWorldSource(request: PageWorldRequest): string {
-  const state = `globalThis[${JSON.stringify(WORLD_STATE_KEY)}] ??= { ids: new Map(), byElement: new WeakMap(), next: 1, secret: new WeakSet(), observer: null, watched: new WeakSet() }`;
+  const state = `globalThis[${JSON.stringify(WORLD_STATE_KEY)}] ??= { ids: new Map(), byElement: new WeakMap(), next: 1, secret: new WeakSet(), observer: null, watched: new WeakSet(), changes: 0, changeObserver: null }`;
   return `(${pageWorld.toString()})(document, ${state}, ${JSON.stringify(request)})`;
 }
 

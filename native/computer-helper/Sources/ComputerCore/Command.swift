@@ -18,6 +18,8 @@ public enum Command: Equatable, Sendable {
     case elPress(n: Int)
     case elFocus(n: Int)
     case elType(n: Int, text: String)
+    /// v1.11 (ENG-5836, the background lane): the element's value set by Accessibility only: no focus, no click, no keys.
+    case elSet(n: Int, text: String)
 
     public static let maxText = 2000
     public static let maxWaitMs = 10_000
@@ -74,6 +76,7 @@ public enum Command: Equatable, Sendable {
         case "el_press": return .elPress(n: try int("n"))
         case "el_focus": return .elFocus(n: try int("n"))
         case "el_type": return .elType(n: try int("n"), text: try str("text", max: maxText))
+        case "el_set": return .elSet(n: try int("n"), text: try str("text", max: maxText))
         default: throw DecodeError.bad("unknown op \(op)")
         }
     }

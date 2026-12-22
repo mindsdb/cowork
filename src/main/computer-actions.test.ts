@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  namesSameApp,
   APP_CATALOG_MS,
   NOT_ON_THIS_COMPUTER,
   appNames,
   createAppCatalog,
-  parseBundleIds,
   resolveApp,
   isOwnApp,
   matchApp,
@@ -16,6 +16,8 @@ import {
   type InstalledApp,
 } from './computer-actions';
 import { IPC } from '../shared/ipc-channels';
+import { darwinPlatform, parseBundleIds } from './computer-platform-darwin';
+import type { ExecFile } from './computer-platform';
 
 const FOLDERS: Record<string, string[]> = {
   '/Applications': ['zoom.us.app', 'Slack.app', 'Microsoft Teams.app', 'Visual Studio Code.app', 'Google Chrome.app', 'Notes.txt'],
@@ -25,14 +27,17 @@ const FOLDERS: Record<string, string[]> = {
   '/System/Applications/Utilities': ['Terminal.app'],
 };
 
-function deps(overrides: Partial<ComputerDeps> = {}): ComputerDeps & { execFile: ReturnType<typeof vi.fn> } {
+type DepsOverrides = Partial<ComputerDeps> & { execFile?: ReturnType<typeof vi.fn>; listDir?: (dir: string) => Promise<string[]> };
+
+/* A Mac's pieces (computer-platform-darwin.ts) over fake folders and a fake execFile. */
+function deps(overrides: DepsOverrides = {}): ComputerDeps & { execFile: ReturnType<typeof vi.fn>; listDir: (dir: string) => Promise<string[]> } {
+  const { execFile = vi.fn(async () => ({ stdout: '', stderr: '' })), listDir = async (dir: string) => FOLDERS[dir] ?? [], ...rest } = overrides;
   return {
-    platform: 'darwin',
-    home: '/Users/me',
-    listDir: async (dir) => FOLDERS[dir] ?? [],
-    execFile: vi.fn(async () => ({ stdout: '', stderr: '' })),
-    ...overrides,
-  } as ComputerDeps & { execFile: ReturnType<typeof vi.fn> };
+    platform: darwinPlatform({ home: '/Users/me', listDir, execFile: execFile as unknown as ExecFile }),
+    execFile,
+    listDir,
+    ...rest,
+  };
 }
 
 const apps = (names: string[]): InstalledApp[] => names.map((name) => ({ name, path: `/Applications/${name}.app` }));
@@ -82,6 +87,16 @@ describe('openApp', () => {
     expect(d.execFile).toHaveBeenCalledWith('open', ['-a', '/Applications/zoom.us.app'], expect.any(Object));
   });
 
+  it('notes where the person is before an app opens over it, and still opens when that fails (go back, ENG-5770 overnight)', async () => {
+    const order: string[] = [];
+    const d = deps({ beforeOpen: async () => { order.push('noted'); }, execFile: vi.fn(async () => { order.push('opened'); return { stdout: '', stderr: '' }; }) });
+    await expect(openApp('Zoom', d)).resolves.toBe('Opened Zoom.');
+    // The last execFile is the open (the ones before it read the installed apps).
+    expect(order.slice(-2)).toEqual(['noted', 'opened']);
+    const failing = deps({ beforeOpen: () => { throw new Error('no helper'); } });
+    await expect(openApp('Zoom', failing)).resolves.toBe('Opened Zoom.');
+  });
+
   it('finds apps in ~/Applications and /System/Applications', async () => {
     const d = deps();
     await expect(openApp('linear', d)).resolves.toBe('Opened Linear.');
@@ -92,7 +107,7 @@ describe('openApp', () => {
   it('never passes what was said to open when no app matches', async () => {
     const d = deps();
     await expect(openApp('rm -rf ~; Photoshop', d)).resolves.toBe("I couldn't find an app called rm -rf ~; Photoshop on this Mac.");
-    expect(d.execFile).not.toHaveBeenCalled();
+    expect(d.execFile).not.toHaveBeenCalledWith('open', expect.anything(), expect.anything());
   });
 
   it('says when it did not open', async () => {
@@ -100,8 +115,8 @@ describe('openApp', () => {
     await expect(openApp('slack', d)).resolves.toBe("Slack didn't open.");
   });
 
-  it('only works on a Mac', async () => {
-    const d = deps({ platform: 'win32' });
+  it('only works where the OS has its pieces (a Mac, a PC)', async () => {
+    const d = deps({ platform: null });
     await expect(openApp('slack', d)).resolves.toBe(NOT_ON_THIS_COMPUTER);
     expect(d.execFile).not.toHaveBeenCalled();
   });
@@ -189,7 +204,7 @@ describe('the installed apps (a cached catalog)', () => {
     let t = 0;
     const listDir = vi.fn(async (dir: string) => FOLDERS[dir] ?? []);
     const d = deps({ listDir, execFile: vi.fn(async () => ({ stdout: MDFIND, stderr: '' })) });
-    const catalog = createAppCatalog(d, () => t);
+    const catalog = createAppCatalog(d.platform, () => t);
     const list = await catalog.list();
     expect(d.execFile).toHaveBeenCalledWith('mdfind', ['-attr', 'kMDItemCFBundleIdentifier', expect.any(String)], { timeout: 3_000 });
     expect(list.find((a) => a.name === 'zoom.us')).toMatchObject({ bundle: 'us.zoom.xos' });
@@ -203,10 +218,10 @@ describe('the installed apps (a cached catalog)', () => {
     expect(listDir.mock.calls.length).toBeGreaterThan(reads);
   });
 
-  it('still lists names when Spotlight fails, and nothing off a Mac', async () => {
-    const list = await createAppCatalog(deps({ execFile: vi.fn(async () => { throw new Error('timeout'); }) })).list();
+  it('still lists names when Spotlight fails, and nothing without an OS platform', async () => {
+    const list = await createAppCatalog(deps({ execFile: vi.fn(async () => { throw new Error('timeout'); }) }).platform).list();
     expect(list.find((a) => a.name === 'Slack')).toEqual({ name: 'Slack', path: '/Applications/Slack.app' });
-    expect(await createAppCatalog(deps({ platform: 'linux' })).list()).toEqual([]);
+    expect(await createAppCatalog(null).list()).toEqual([]);
   });
 
   it('names apps as people say them, for the operator', () => {
@@ -235,5 +250,29 @@ describe('the installed apps (a cached catalog)', () => {
     expect(d.execFile).toHaveBeenCalledWith('open', ['-a', '/System/Applications/Clock.app'], { timeout: 15_000 });
     expect(listDir).not.toHaveBeenCalled();
     await expect(openApp('alarm clock radio', d)).resolves.toBe("I couldn't find an app called alarm clock radio on this Mac.");
+  });
+});
+
+describe('namesSameApp: is the app the helper read the one asked for?', () => {
+  it.each([
+    ['Word', 'Microsoft Word', 'winword.exe', true],
+    ['winword.exe', 'Microsoft Word', 'winword.exe', true],
+    ['zoom.us', 'zoom.us', 'us.zoom.xos', true],
+    ['us.zoom.xos', 'zoom.us', 'us.zoom.xos', true],
+    ['Teams', 'Microsoft Teams', '', true],
+    ['', 'Notepad', 'notepad.exe', true],
+    ['Word', 'Notepad', 'notepad.exe', false],
+    // Never by a prefix or a slip in hearing: an app that isn't running reads as the front one.
+    ['Note', 'Notepad', 'notepad.exe', false],
+    ['Maps', 'Mail', 'com.apple.mail', false],
+  ])('%s against %s (%s): %s', (asked, app, bundle, same) => {
+    expect(namesSameApp(asked, app, bundle)).toBe(same);
+  });
+
+  it("tries without a vendor word only when the OS asks for it (Windows), so a Mac's matching is as it was", () => {
+    const apps = [{ name: 'Word', path: 'w' }];
+    expect(matchApp('Microsoft Word', apps)).toEqual({ none: true });
+    expect(matchApp('Microsoft Word', apps, { dropVendor: true })).toEqual({ app: apps[0] });
+    expect(matchApp('Microsoft', [{ name: 'Edge', path: 'e' }], { dropVendor: true })).toEqual({ none: true });
   });
 });

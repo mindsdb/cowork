@@ -12,7 +12,7 @@ vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 
 import { startVoiceSession } from '../../api';
 import {
-  ABANDONED_CONNECT_MS, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor,
+  ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor, freshPending,
 } from './useVoiceCall';
 
 class FakeChannel {
@@ -99,7 +99,7 @@ describe('a voice call', () => {
     expect(result.current.phase).toBe('live');
     // In a task it opens silent: the task's context only, no greeting.
     expect(peer.channel.sent).toEqual([
-      expect.objectContaining({ type: 'session.thinking.append', delegation_id: null, content: 'The user is in a task called "Q3 sales".' }),
+      expect.objectContaining({ type: 'session.thinking.append', delegation_id: null, content: expect.stringMatching(/^The user is in a task called "Q3 sales"\.\n\nSpeak English in this call/) }),
     ]);
   });
 
@@ -109,6 +109,16 @@ describe('a voice call', () => {
     const [greet] = peer.channel.sent;
     expect(greet).toMatchObject({ type: 'session.instructions.append', delegation_id: null });
     expect(greet.content).toMatch(/short hi/);
+    // ENG-5836: the call's language is named, never "the person's language".
+    expect(greet.content).toMatch(/Speak English in this call/);
+  });
+
+  it("starts knowing what the computer did on earlier calls, and still says hi (ENG-5770 owner retest)", async () => {
+    await started({ onAsk: vi.fn(), context: () => '', recap: () => 'What you did on this computer for the user on a past call: "fill the form" in Google Chrome (done).' });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    expect(peer.channel.sent[0]).toMatchObject({ type: 'session.thinking.append', content: expect.stringContaining('What you did on this computer') });
+    expect(peer.channel.sent[1]).toMatchObject({ type: 'session.instructions.append' });
+    expect(peer.channel.sent[1].content).toMatch(/short hi/);
   });
 
   it('starts in the voice asked for, and a switch hangs up at once and starts again in the new one', async () => {
@@ -205,6 +215,88 @@ describe('a voice call', () => {
     const [long, failed] = peer.channel.sent.filter((e) => e.type === 'session.commentary.append');
     expect(long.content.length).toBeLessThan(MAX_SPOKEN_CHARS + 60);
     expect(failed.content).toBe("Anton couldn't finish it: The task was stopped.");
+  });
+
+  it("says nothing of an answer the person overtook (\"Slack… no, Chrome\"): only the latest is said (ENG-5770 overnight)", async () => {
+    let first;
+    const onAsk = vi.fn()
+      .mockImplementationOnce(() => new Promise((r) => { first = r; }))
+      .mockResolvedValueOnce('Chrome is in front.');
+    await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Go to Slack.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_s', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'No, Chrome.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_c', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    await act(async () => { first('Slack is open.'); await vi.advanceTimersByTimeAsync(5000); });
+    await waitFor(() => expect(peer.channel.sent.filter((e) => e.type === 'session.commentary.append')).toHaveLength(2));
+    const slack = peer.channel.sent.find((e) => e.delegation_id === 'item_s');
+    const chrome = peer.channel.sent.find((e) => e.delegation_id === 'item_c');
+    expect(slack.content).toBe('Say nothing.');
+    expect(chrome.content).toBe('Chrome is in front.');
+  });
+
+  it('drops an answer still waiting its turn once the person asks something else (ENG-5836 smoke: "Terminal\'s up." said 9 s late)', async () => {
+    let second;
+    const onAsk = vi.fn()
+      .mockResolvedValueOnce("Terminal's up.")
+      .mockImplementationOnce(() => new Promise((r) => { second = r; }));
+    await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Open Terminal.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_t', target: 'client' } });
+    });
+    // The answer is ready while the person is already saying the next thing, so it waits.
+    await act(async () => { await vi.advanceTimersByTimeAsync(650); });
+    for (let i = 0; i < 10; i += 1) {
+      act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'And summarize ' }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    }
+    expect(peer.channel.sent.find((e) => e.delegation_id === 'item_t')).toBeUndefined();
+    // The next request comes before it was said.
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'this tab.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_w', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    const up = peer.channel.sent.find((e) => e.delegation_id === 'item_t');
+    expect(up?.content ?? 'Say nothing.').toBe('Say nothing.');
+    await act(async () => { second('Here is the summary.'); await vi.advanceTimersByTimeAsync(5000); });
+  });
+
+  it('an empty answer (a computer task started) is silent, never "Anton finished without a written answer" (live harness)', async () => {
+    const onAsk = vi.fn().mockResolvedValueOnce('');
+    await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Fill the form.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_e', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    await waitFor(() => expect(peer.channel.sent.find((e) => e.delegation_id === 'item_e')).toBeTruthy());
+    expect(peer.channel.sent.find((e) => e.delegation_id === 'item_e').content).toBe('Say nothing.');
+  });
+
+  it('a repeated delegation of the same words overtakes nothing: the real answer is still said (review)', async () => {
+    let first;
+    const onAsk = vi.fn().mockImplementationOnce(() => new Promise((r) => { first = r; }));
+    await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Is Slack open?' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_a', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    // GPT-Live hands the same words over again: a repeat, answered silently.
+    act(() => peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_b', target: 'client' } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    await act(async () => { first('Yes, Slack is open.'); await vi.advanceTimersByTimeAsync(5000); });
+    await waitFor(() => expect(peer.channel.sent.filter((e) => e.type === 'session.commentary.append')).toHaveLength(2));
+    expect(peer.channel.sent.find((e) => e.delegation_id === 'item_b').content).toBe('Say nothing.');
+    expect(peer.channel.sent.find((e) => e.delegation_id === 'item_a').content).toBe('Yes, Slack is open.');
   });
 
   it('hangs up with session.close and closes quietly once the session confirms', async () => {
@@ -405,6 +497,26 @@ describe('a voice call', () => {
     expect(onAsk).not.toHaveBeenCalled();
   });
 
+  it('"Stop." while a computer task runs stops the task, never the call; "stop listening" still hangs up (ENG-5770 overnight S5)', async () => {
+    track.stop.mockClear();
+    const onUtterance = vi.fn();
+    await started({ onAsk: vi.fn(async () => ''), context: () => '', keepListening: () => true, onUtterance });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Stop.' });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS + 10); });
+    expect(track.stop).not.toHaveBeenCalled();
+    // The words go to the computer task, which stops on them (computerTasks.heard).
+    expect(onUtterance).toHaveBeenCalledWith('Stop.');
+    act(() => {
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Stopped.' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Stop listening.' });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS + 10); });
+    expect(track.stop).toHaveBeenCalled();
+  });
+
   it('"don\'t stop the task" is a request, and the call goes on', async () => {
     track.stop.mockClear();
     const onAsk = vi.fn(async () => 'Okay, it keeps going.');
@@ -455,7 +567,8 @@ describe('a voice call', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS + 10); });
     expect(onUtterance).toHaveBeenLastCalledWith('With video.');
     expect(onUtterance).toHaveBeenCalledTimes(2);
-    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    // GPT-Live's reply to them may still come (the arbiter's rule 10): nothing is said over it before REPLY_WAIT_MS.
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
     expect(hook.result.current.personSpeaking()).toBe(false);
     let told;
     act(() => { told = hook.result.current.tell('Computer task state: ...'); });
@@ -497,6 +610,21 @@ describe('a voice call', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(IDLE_MS + LINGER_MS + 2_000); });
     expect(next.channel.sent.at(-1)).toEqual({ type: 'session.close' });
     answer('Done.');
+  });
+
+  it('keeps listening through a long, quiet computer task: no fade, no hang-up, the microphone stays on (owner retest)', async () => {
+    let running = true;
+    const { result } = await started({ onAsk: vi.fn(), context: () => '', keepListening: () => running });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(IDLE_MS * 3); });
+    expect(result.current.lingering).toBe(false);
+    expect(result.current.micOn).toBe(true);
+    expect(track.enabled).toBe(true);
+    expect(peer.channel.sent).not.toContainEqual({ type: 'session.close' });
+    // The task ends: the usual quiet rule is back, counted from then.
+    running = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(IDLE_MS + LINGER_MS + 2_000); });
+    expect(peer.channel.sent.at(-1)).toEqual({ type: 'session.close' });
   });
 
   it('mutes by turning the microphone track off', async () => {
@@ -967,6 +1095,18 @@ describe('one speaker: everything said goes through the speech arbiter', () => {
   }
   const spoken = () => peer.channel.sent.filter((e) => e.type === 'session.instructions.append' || e.type === 'session.commentary.append');
 
+  // ENG-5836, the owner's 17:56 call: it ended with nothing in its log, then a new call spoke in another voice.
+  it("every call's start says its voice, its end says why, and a second start while one is up starts nothing", async () => {
+    const { result, onSpeechLog } = await live();
+    const rows = () => onSpeechLog.mock.calls.map(([r]) => r).filter((r) => r.event === 'call_start' || r.event === 'call_end');
+    expect(rows()).toEqual([expect.objectContaining({ event: 'call_start', kind: 'call', voice: null })]);
+    const sessions = startVoiceSession.mock.calls.length;
+    await act(() => result.current.start({ voice: 'cedar' }));
+    expect(startVoiceSession.mock.calls.length).toBe(sessions);
+    act(() => peer.channel.emit({ type: 'session.closed', reason: 'idle_timeout' }));
+    expect(rows().at(-1)).toEqual(expect.objectContaining({ event: 'call_end', reason: 'server:idle_timeout' }));
+  });
+
   it("the operator's line and its answer are said one after the other, never on top", async () => {
     let say;
     let finish;
@@ -1011,11 +1151,20 @@ describe('one speaker: everything said goes through the speech arbiter', () => {
     act(() => { result.current.announce('Flights from $212.'); });
     await act(async () => { await vi.advanceTimersByTimeAsync(300); });
     expect(spoken().some((e) => /Flights/.test(e.content))).toBe(false);
-    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_600); });
     expect(spoken().at(-1).content).toMatch(/Flights from \$212/);
     act(() => peer.channel.emit({ type: 'session.response.done' }));
     act(() => peer.channel.emit({ type: 'session.response.done' }));
     expect(onSpeechLog.mock.calls.filter(([e]) => e.event === 'event_type')).toEqual([[{ event: 'event_type', source: 'session.response.done' }]]);
+  });
+
+  it('the dev speech log gets each response the agent said, with its words, and whether the person spoke over it', async () => {
+    const { onSpeechLog } = await live();
+    expect(onSpeechLog).toHaveBeenCalledWith(expect.objectContaining({ event: 'said', source: 'gpt-live', text: 'Hi, what can I do?', interrupted: false }));
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Opening it' }));
+    act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Stop' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    expect(onSpeechLog).toHaveBeenCalledWith(expect.objectContaining({ event: 'said', text: 'Opening it', interrupted: true }));
   });
 
   it('skips the greeting when the person already spoke while it connected', async () => {
@@ -1047,5 +1196,69 @@ describe('levelOf', () => {
     expect(levelOf(null)).toBeNull();
     expect(levelOf({ fftSize: 4, getByteTimeDomainData: (d) => d.fill(128) })).toBe(0);
     expect(levelOf({ fftSize: 4, getByteTimeDomainData: (d) => d.fill(192) })).toBeCloseTo(0.5);
+  });
+});
+
+describe('the barge-in mute (ENG-5770 overnight)', () => {
+  it('mutes the agent once the person speaks over it for a moment, and gives the voice back when the agent stops', () => {
+    let t = 0;
+    const barge = createBargeIn({ now: () => t });
+    expect(barge.sample(true, 0.2)).toBeNull();
+    t = BARGE_HOLD_MS - 1;
+    expect(barge.sample(true, 0.2)).toBeNull();
+    t = BARGE_HOLD_MS;
+    expect(barge.sample(true, 0.2)).toBe('mute');
+    t += 300;
+    barge.heard();
+    t += 500;
+    expect(barge.sample(true, 0.2)).toBeNull();
+    expect(barge.muted()).toBe(true);
+    expect(barge.sample(false, 0)).toBe('unmute');
+  });
+
+  it('"mm-hm" over a reply that plays on: the voice comes back once they stop talking', () => {
+    let t = 0;
+    const barge = createBargeIn({ now: () => t });
+    barge.sample(true, 0.3);
+    t = BARGE_HOLD_MS;
+    expect(barge.sample(true, 0.3)).toBe('mute');
+    t += 400;
+    barge.heard();
+    t += BARGE_CONFIRM_MS - 1;
+    expect(barge.sample(true, 0)).toBeNull();
+    t += 1;
+    expect(barge.sample(true, 0)).toBe('unmute');
+  });
+
+  it('a sound with no speech (the speaker\'s echo) gives the voice back once, and that response is not muted again', () => {
+    let t = 0;
+    const barge = createBargeIn({ now: () => t });
+    expect(barge.sample(true, BARGE_LEVEL / 2)).toBeNull();
+    t = 1000;
+    expect(barge.sample(true, BARGE_LEVEL / 2)).toBeNull();
+    expect(barge.sample(false, 0.5)).toBeNull();
+    barge.sample(true, 0.3);
+    t += BARGE_HOLD_MS;
+    expect(barge.sample(true, 0.3)).toBe('mute');
+    t += BARGE_CONFIRM_MS;
+    expect(barge.sample(true, 0.3)).toBe('unmute');
+    t += BARGE_HOLD_MS * 3;
+    expect(barge.sample(true, 0.3)).toBeNull();
+    // The next response can be muted again.
+    expect(barge.sample(false, 0)).toBeNull();
+    barge.sample(true, 0.3);
+    t += BARGE_HOLD_MS;
+    expect(barge.sample(true, 0.3)).toBe('mute');
+  });
+});
+
+describe('freshPending: a delegation carries only what was said for it (the owner\'s 20:48 call)', () => {
+  it('drops words GPT-Live already replied to; keeps the turn it hands over, with what the person added during its "Okay."', () => {
+    // ". Or a few things that hap" at 39 s, GPT-Live replies at 42 s and 50 s, "Yes" at 51 s, the hand-over reply at 66 s.
+    const parts = [{ text: '. Or a few things that hap', at: 39_000 }, { text: 'Yes', at: 51_000 }, { text: ' Yes, Acme Daily Stats', at: 65_500 }];
+    expect(freshPending(parts, [42_000, 50_200, 66_100], 66_300).trim()).toBe('Yes Yes, Acme Daily Stats');
+    // The first request: no reply before the hand-over's own "Okay." (37.1 s); the rest said during it is kept.
+    const first = [{ text: 'Hey, can you go to Slack', at: 28_000 }, { text: ' and look at today', at: 37_500 }];
+    expect(freshPending(first, [37_100], 37_350)).toBe('Hey, can you go to Slack and look at today');
   });
 });

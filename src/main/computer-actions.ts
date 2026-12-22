@@ -1,18 +1,21 @@
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
+import type { ComputerPlatform } from './computer-platform';
+import { harnessAllowsApp } from './harness-guard';
 
 // The voice call's actions on the person's own computer (ENG-5766): open an
 // installed app, and bring this app's own window to the front (show_cowork:
 // "open Cowork", "show me what you did", "go back to the app"). The voice operator offers it only to a desktop app on a Mac
-// (the renderer lists it in `capabilities`, host.ts), and the renderer reaches
+// or a PC (the renderer lists it in `capabilities`, host.ts), and the renderer reaches
 // it only through IPC.COMPUTER_ACTION, which answers the app's own main frame
 // alone. Anything more (starting a Zoom call, ENG-5770) goes through the
 // accessibility-tree loop in computer-nav.ts.
 //
-// - Nothing here runs a shell: `open` runs through execFile.
+// - The installed apps and how one opens are the OS's (ComputerPlatform,
+//   computer-platform.ts): a Mac's app folders and `open -a`, Windows' Start
+//   menu. The matching here is shared. Nothing runs a shell.
 // - open_app opens only an app that is installed: the name is matched against
-//   the .app bundles in /Applications, ~/Applications and /System/Applications
-//   (and their Utilities folders), and the bundle's path is what `open -a` gets.
+//   the catalog, and the matched app is what the OS opens.
 // - This app itself is never opened that way, nor acted on through the
 //   helper: open_app with one of its names ("Cowork", "MindsHub Cowork", the
 //   running app's own name, "Electron" in a dev run) shows and focuses its
@@ -21,30 +24,29 @@ import { IPC } from '../shared/ipc-channels';
 export const COMPUTER_ACTIONS = ['open_app', 'show_cowork'] as const;
 export type ComputerAction = (typeof COMPUTER_ACTIONS)[number];
 
-export const NOT_ON_THIS_COMPUTER = 'That only works in the desktop app on a Mac.';
+export const NOT_ON_THIS_COMPUTER = 'That only works in the desktop app on a Mac or a PC.';
 
 export interface InstalledApp {
   name: string;
   path: string;
-  /** Its bundle id, where Spotlight knows it ("us.zoom.xos"). */
+  /** What the helper knows the running app by: a Mac's bundle id, where Spotlight knows it
+      ("us.zoom.xos"); on Windows the lowercased exe name, where the Start menu entry is one
+      ("notepad++.exe"). Missing: the app is read by its name. */
   bundle?: string;
 }
 
-type ExecFile = (file: string, args: string[], options?: { timeout?: number }) => Promise<{ stdout: string; stderr: string }>;
-
 export interface ComputerDeps {
-  platform: NodeJS.Platform;
-  home: string;
-  // The .app bundle names in a folder ([] when it can't be read).
-  listDir: (dir: string) => Promise<string[]>;
-  execFile: ExecFile;
+  /** This OS's computer pieces (computer-platform.ts): its apps and how one opens. Null where there are none. */
+  platform: ComputerPlatform | null;
   // Shows and focuses this app's main window (show, focus, app.focus({steal})); the name it goes by.
   showApp?: () => void;
   appName?: string;
   // The names this app answers to: its product name, the running process's name.
   ownNames?: string[];
-  // The cached installed apps (createAppCatalog); without it, the folders are read each time.
+  // The cached installed apps (createAppCatalog); without it, the OS lists them each time.
   catalog?: { list: () => Promise<InstalledApp[]> };
+  // Notes where the person is before an app opens over it, for "go back" (computer-nav's focus history).
+  beforeOpen?: () => unknown;
 }
 
 // What a person calls this app, besides its own names.
@@ -69,72 +71,20 @@ export function showCowork(deps: Pick<ComputerDeps, 'showApp' | 'appName'>): str
   return `${name} is in front.`;
 }
 
-export function appFolders(home: string): string[] {
-  return [
-    '/Applications',
-    '/Applications/Utilities',
-    `${home}/Applications`,
-    '/System/Applications',
-    '/System/Applications/Utilities',
-  ];
-}
-
-export async function installedApps(deps: Pick<ComputerDeps, 'home' | 'listDir'>): Promise<InstalledApp[]> {
-  const found: InstalledApp[] = [];
-  const seen = new Set<string>();
-  for (const dir of appFolders(deps.home)) {
-    let entries: string[];
-    try { entries = await deps.listDir(dir); } catch { entries = []; }
-    for (const entry of entries) {
-      if (!entry.toLowerCase().endsWith('.app')) continue;
-      const name = entry.slice(0, -4);
-      if (seen.has(name.toLowerCase())) continue;
-      seen.add(name.toLowerCase());
-      found.push({ name, path: `${dir}/${entry}` });
-    }
-  }
-  return found;
-}
-
-// Finder lives outside the app folders.
-const FINDER: InstalledApp = { name: 'Finder', path: '/System/Library/CoreServices/Finder.app', bundle: 'com.apple.finder' };
-const MDFIND_QUERY = "kMDItemContentType == 'com.apple.application-bundle'";
-
-/** `mdfind -attr kMDItemCFBundleIdentifier` lines as path -> bundle id. */
-export function parseBundleIds(stdout: string): Map<string, string> {
-  const ids = new Map<string, string>();
-  for (const line of String(stdout || '').split('\n')) {
-    const m = /^(\/.+?\.app)\s+kMDItemCFBundleIdentifier = "?([\w.-]+)"?\s*$/.exec(line);
-    if (m && m[2] !== '(null)') ids.set(m[1], m[2]);
-  }
-  return ids;
-}
-
 // How often the installed apps are read again.
 export const APP_CATALOG_MS = 10 * 60_000;
 
 /**
- * The installed apps, read at start and every APP_CATALOG_MS: the .app
- * bundles in the app folders and Finder, names and bundle ids only (the
- * ids from one Spotlight query, when it answers within 3 s).
+ * The installed apps, read at start and every APP_CATALOG_MS through the OS's
+ * own listing (ComputerPlatform.readApps). Without a platform, none.
  */
-export function createAppCatalog(deps: Pick<ComputerDeps, 'platform' | 'home' | 'listDir' | 'execFile'>, now: () => number = Date.now) {
+export function createAppCatalog(platform: Pick<ComputerPlatform, 'readApps'> | null, now: () => number = Date.now) {
   let apps: InstalledApp[] = [];
   let at = -Infinity;
   let reading: Promise<InstalledApp[]> | null = null;
-  async function read(): Promise<InstalledApp[]> {
-    const found = await installedApps(deps);
-    if (!found.some((a) => a.name.toLowerCase() === 'finder')) found.push({ ...FINDER });
-    let ids = new Map<string, string>();
-    try {
-      const { stdout } = await deps.execFile('mdfind', ['-attr', 'kMDItemCFBundleIdentifier', MDFIND_QUERY], { timeout: 3_000 });
-      ids = parseBundleIds(stdout);
-    } catch { /* names alone, then */ }
-    return found.map((a) => (ids.has(a.path) ? { ...a, bundle: ids.get(a.path) } : a));
-  }
   async function refresh(): Promise<InstalledApp[]> {
-    if (deps.platform !== 'darwin') return [];
-    reading ??= read().then((list) => { apps = list; at = now(); return list; }).finally(() => { reading = null; });
+    if (!platform) return [];
+    reading ??= platform.readApps().then((list) => { apps = list; at = now(); return list; }).finally(() => { reading = null; });
     return reading;
   }
   return {
@@ -161,8 +111,8 @@ export function appNames(apps: InstalledApp[], most = 300): string[] {
 }
 
 /** An app name the server or the person gave, resolved to one installed app (for the step loop). */
-export function resolveApp(asked: string, apps: InstalledApp[]): { app: { name: string; bundle: string } } | { ambiguous: string[] } | { none: true } {
-  const match = matchApp(asked, apps);
+export function resolveApp(asked: string, apps: InstalledApp[], options: AppMatchOptions = {}): { app: { name: string; bundle: string } } | { ambiguous: string[] } | { none: true } {
+  const match = matchApp(asked, apps, options);
   if ('app' in match) return { app: { name: spokenName(match.app), bundle: match.app.bundle || '' } };
   if ('ambiguous' in match) return { ambiguous: match.ambiguous.slice(0, 5).map(spokenName) };
   return match;
@@ -194,6 +144,8 @@ function editDistance(a: string, b: string): number {
   return row[b.length];
 }
 
+const WHOLE_WORD = 3;
+
 // How well an app's name answers what was asked: lower is closer, null is no match.
 function matchRank(asked: string, app: string): number | null {
   if (app === asked) return 0;
@@ -202,7 +154,7 @@ function matchRank(asked: string, app: string): number | null {
   const words = app.split(' ');
   // "zoom" for "zoom us", "teams" for "microsoft teams", "visual studio" for "visual studio code".
   if (app.startsWith(`${asked} `)) return 2;
-  if (words.includes(asked) || app.endsWith(` ${asked}`) || app.includes(` ${asked} `)) return 3;
+  if (words.includes(asked) || app.endsWith(` ${asked}`) || app.includes(` ${asked} `)) return WHOLE_WORD;
   if (asked.length >= 4 && app.startsWith(asked)) return 4;
   // A slip in how it was heard ("slak"): short names allow one edit, longer ones two.
   const allowed = asked.length >= 8 ? 2 : asked.length >= 4 ? 1 : 0;
@@ -212,22 +164,73 @@ function matchRank(asked: string, app: string): number | null {
 
 export type AppMatch = { app: InstalledApp } | { ambiguous: InstalledApp[] } | { none: true };
 
+/** Whether the app the helper read (its name or bundle) is the one asked for: the same id, or a
+    name that matches closely (exactly, ignoring spaces, by its first words or a whole word:
+    "Word" is the running "Microsoft Word"). Never by a prefix or a slip in hearing. */
+export function namesSameApp(asked: string, app: string, bundle = ''): boolean {
+  const wanted = asked.trim().toLowerCase();
+  if (!wanted) return true;
+  if (wanted === app.trim().toLowerCase() || wanted === bundle.trim().toLowerCase()) return true;
+  const rank = matchRank(normalizeAppName(asked), normalizeAppName(app));
+  return rank !== null && rank <= WHOLE_WORD;
+}
+
+/** How an OS's app list is matched beyond the shared ranking (ComputerPlatform.appMatch). */
+export interface AppMatchOptions {
+  /** An uninstaller, help or docs entry ranks below every app, unless it is what was asked for. */
+  preferApps?: boolean;
+  /** Of names that tie, the shortest wins when it starts each of the others
+      ("Microsoft Edge" over "Microsoft Edge Dev"); other ties stay ambiguous. */
+  shorterWins?: boolean;
+  /** A name that matches nothing is tried once more without a leading vendor word
+      ("Microsoft Word" for the Start menu's "Word"). */
+  dropVendor?: boolean;
+}
+
+const VENDOR = /^(?:microsoft|google|adobe|apple)\s+(?=\S)/u;
+
+// Start menu entries that aren't the app itself.
+const NOT_AN_APP = /\b(?:uninstall|help|documentation|docs|readme|manuals?|release notes)\b/u;
+const BELOW_EVERY_APP = 100;
+
 /** The one installed app `asked` names, the closest ones when several tie, or none. */
-export function matchApp(asked: string, apps: InstalledApp[]): AppMatch {
+export function matchApp(asked: string, apps: InstalledApp[], options: AppMatchOptions = {}): AppMatch {
+  const match = matchOnce(asked, apps, options);
+  if (!('none' in match) || !options.dropVendor) return match;
+  const unbranded = normalizeAppName(asked).replace(VENDOR, '');
+  return unbranded === normalizeAppName(asked) ? match : matchOnce(unbranded, apps, options);
+}
+
+function matchOnce(asked: string, apps: InstalledApp[], options: AppMatchOptions): AppMatch {
   const wanted = normalizeAppName(asked);
   if (!wanted) return { none: true };
+  const askedForDocs = NOT_AN_APP.test(wanted);
   let best = Infinity;
   let picks: InstalledApp[] = [];
   for (const app of apps) {
     const ranks = [matchRank(wanted, normalizeAppName(app.name)), matchRank(wanted, normalizeAppName(spokenName(app)))]
       .filter((r): r is number => r !== null);
-    const rank = ranks.length ? Math.min(...ranks) : null;
+    let rank = ranks.length ? Math.min(...ranks) : null;
+    if (rank !== null && options.preferApps && !askedForDocs && NOT_AN_APP.test(normalizeAppName(app.name))) rank += BELOW_EVERY_APP;
     if (rank === null || rank > best) continue;
     if (rank < best) { best = rank; picks = []; }
     picks.push(app);
   }
   if (!picks.length) return { none: true };
   if (picks.length === 1) return { app: picks[0] };
+  if (options.shorterWins) {
+    // "Notepad++" and "Notepad" read alike once punctuation is off: the one spelled as asked wins.
+    const spelled = picks.filter((app) => app.name.toLowerCase() === asked.trim().toLowerCase());
+    if (spelled.length === 1) return { app: spelled[0] };
+    const shortest = [...picks].sort((a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name));
+    const first = normalizeAppName(shortest[0].name);
+    const startsEach = shortest.slice(1).every((app) => {
+      const other = normalizeAppName(app.name);
+      return app.name.length > shortest[0].name.length && (other === first || other.startsWith(`${first} `));
+    });
+    if (startsEach) return { app: shortest[0] };
+    return { ambiguous: shortest };
+  }
   return { ambiguous: picks };
 }
 
@@ -238,17 +241,23 @@ const spokenName = (app: InstalledApp) => SPOKEN_NAMES[app.name.toLowerCase()] |
 const said = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
 
 export async function openApp(name: unknown, deps: ComputerDeps): Promise<string> {
-  if (deps.platform !== 'darwin') return NOT_ON_THIS_COMPUTER;
+  const platform = deps.platform;
+  if (!platform) return NOT_ON_THIS_COMPUTER;
   const asked = said(name);
   if (!asked) return 'Which app? Ask the person for its name.';
   if (isOwnApp(asked, deps.ownNames)) return showCowork(deps);
-  const match = matchApp(asked, await (deps.catalog ? deps.catalog.list() : installedApps(deps)));
-  if ('none' in match) return `I couldn't find an app called ${asked} on this Mac.`;
+  const match = matchApp(asked, await (deps.catalog ? deps.catalog.list() : platform.readApps()), platform.appMatch);
+  if ('none' in match) return `I couldn't find an app called ${asked} on this ${platform.noun}.`;
   if ('ambiguous' in match) {
     return `More than one app matches ${asked}: ${match.ambiguous.slice(0, 5).map((a) => a.name).join(', ')}. Ask the person which one.`;
   }
+  // Live-eval harness only (COWORK_HARNESS_ALLOW_PIDS; unset in every install): never a copy of the person's apps.
+  if (!(await harnessAllowsApp(match.app.name))) return `${spokenName(match.app)} isn't an app the test harness started.`;
   try {
-    await deps.execFile('open', ['-a', match.app.path], { timeout: 15_000 });
+    await deps.beforeOpen?.();
+  } catch { /* "go back" only loses this place */ }
+  try {
+    await platform.launchApp(match.app);
   } catch {
     return `${spokenName(match.app)} didn't open.`;
   }

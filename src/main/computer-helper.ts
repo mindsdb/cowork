@@ -1,6 +1,8 @@
 /*
- * The Swift helper behind "Talk to your Mac" (native/computer-helper): spawn,
- * supervise and talk to it.
+ * The computer-control helper: spawn, supervise and talk to it. The Swift
+ * helper on a Mac (native/computer-helper, "Talk to your Mac") and the UI
+ * Automation helper on Windows (native/computer-helper-windows, "Talk to your
+ * PC") speak the same protocol; this file is the same for both.
  *
  * The helper speaks newline-delimited JSON over stdin/stdout: requests
  * `{id, method, params}`, responses `{id, ok, result | error, message}`, and
@@ -10,16 +12,15 @@
  * A helper that exits on its own is started again after a backoff (1 s,
  * doubling to 30 s). Five crashes within two minutes leave it `crashed` until
  * the feature is turned off and on again. A missing binary (a build without
- * it, or a platform other than macOS) reads as `missing`.
+ * it, or an OS without a helper) reads as `missing`.
  */
 
-import * as fs from 'fs';
-import * as path from 'path';
 import type { ChildProcess } from 'child_process';
+import { platformHelperBinaryPath, type HelperLocation } from './computer-platform';
 import { diagnostic } from '../shared/diagnostics';
 import { ComputerError, type ComputerErrorCode, type HelperStatus } from '../shared/computer-contract';
 
-export const HELPER_BINARY_NAME = 'CoworkComputerHelper';
+export { HELPER_BINARY_NAME } from './computer-platform-darwin';
 export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 const MAX_BACKOFF_MS = 30_000;
 const CRASH_WINDOW_MS = 120_000;
@@ -27,45 +28,11 @@ const MAX_CRASHES = 5;
 /* A line longer than this is not a message the helper sends; it is dropped. */
 const MAX_LINE_BYTES = 32 * 1024 * 1024;
 
-/** Where the helper binary is: Contents/Resources/computer-helper in a
-    packaged app, the SwiftPM build folder in a run from the repository. Null
-    when there is none. */
-export function helperBinaryPath(opts: {
-  platform: NodeJS.Platform;
-  packaged: boolean;
-  resourcesPath: string;
-  appPath: string;
-  exists?: (file: string) => boolean;
-}): string | null {
-  if (opts.platform !== 'darwin') return null;
-  const exists = opts.exists ?? ((file: string) => fs.existsSync(file));
-  if (opts.packaged) {
-    const file = path.join(opts.resourcesPath, 'computer-helper', HELPER_BINARY_NAME);
-    return exists(file) ? file : null;
-  }
-  /* A run from the repository: `electron dist/main/main/index.js` makes
-     app.getAppPath() that script's folder, not the repository, so look up
-     from it for the folder holding package.json. The SwiftPM outputs come
-     first: `build/computer-helper` is the packaging step's copy and goes
-     stale as soon as the helper is rebuilt. */
-  const root = repositoryRoot(opts.appPath, exists);
-  const candidates = [
-    path.join(root, 'native', 'computer-helper', '.build', 'release', HELPER_BINARY_NAME),
-    path.join(root, 'native', 'computer-helper', '.build', 'debug', HELPER_BINARY_NAME),
-    path.join(root, 'build', 'computer-helper', HELPER_BINARY_NAME),
-  ];
-  return candidates.find((file) => exists(file)) ?? null;
-}
-
-/** The nearest folder at or above `from` that holds a package.json, or `from`. */
-function repositoryRoot(from: string, exists: (file: string) => boolean): string {
-  let dir = path.resolve(from);
-  for (;;) {
-    if (exists(path.join(dir, 'package.json'))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return path.resolve(from);
-    dir = parent;
-  }
+/** Where this OS's helper binary is (ComputerPlatform.helperBinaryPath):
+    the Swift helper on a Mac, the UI Automation helper on Windows. Null when
+    there is none: a build without it, or an OS without a helper. */
+export function helperBinaryPath(opts: HelperLocation & { platform: NodeJS.Platform }): string | null {
+  return platformHelperBinaryPath(opts.platform, opts);
 }
 
 /** The backoff before the `n`th restart (n from 1). */

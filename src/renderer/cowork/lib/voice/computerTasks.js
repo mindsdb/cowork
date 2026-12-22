@@ -12,10 +12,17 @@
 // to the front with the result, unless the task's point was to show the
 // person another app (open, show, start or join something there).
 
-import { compactState, createTaskState } from './taskState';
-import { runComputerTask } from './computerNav';
-import { isActive, routeIntent } from './intent';
+import { planLine, runPlan } from './planLoop';
+import { nextItem, speechItem } from './presenters';
+import { createRequestGroups, shortAnswer } from './requestGroups';
+import { createHeadsUp } from './headsUp';
+import { compactState, createTaskState, taskInputs } from './taskState';
+import { runComputerTask, stuckContext } from './computerNav';
+import { BROWSER_WORDS, MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isActive, routeIntent, saysNo, saysStop, spokenValue, switchTask } from './intent';
+import { likeness } from './speechArbiter';
 import { createNarrator } from './narrator';
+import { goalPlace, stuckQuestion } from './stuck';
+import { closestPlaces, placeLabels, sayLabel, spokenPlace } from './placeNames';
 
 // What a person calls this app (main's computer-actions.ts isOwnApp knows the running app's own names too).
 const OWN_APP = /^(?:the\s+|this\s+)?(?:mindshub\s+)?(?:cowork|mindshub|minds\s+hub|anton|app)(?:\s+app)?$/i;
@@ -23,21 +30,108 @@ const OWN_APP = /^(?:the\s+|this\s+)?(?:mindshub\s+)?(?:cowork|mindshub|minds\s+
 export const isOwnApp = (app) => OWN_APP.test(String(app || '').trim().replace(/\.app$/i, ''));
 // A goal that is only to see this app: "open Cowork", "go back to the app", "show me what you did".
 const ABOUT_THIS_APP = /^(?:(?:open|show|switch\s+to|go\s+(?:back\s+)?to|bring\s+(?:up|back)|focus)\s+(?:me\s+)?(?:the\s+|this\s+)?(?:mindshub\s+)?(?:cowork|mindshub|anton|app)(?:\s+app)?|show\s+me(?:\s+what\s+you\s+(?:did|found|made))?|go\s+back(?:\s+to\s+the\s+app)?)[.!]?$/i;
+// Back to where the person was before: "go back to what I had before", "the previous app", "where I was".
+const GO_BACK_LINE = /^(?:(?:ok(?:ay)?|now|and|please)[,\s]+)*(?:go|take\s+me|switch|get\s+me)\s+back\s+(?:to\s+)?(?:what\s+I\s+(?:had|was\s+(?:on|in|looking\s+at))(?:\s+(?:open\s+)?before)?|where\s+I\s+was|the\s+(?:previous|last|other)\s+(?:app|window|tab|one)|(?:the\s+)?(?:app|window)\s+(?:I\s+had\s+)?before)[.!]?$/i;
+// Or as the operator words it: "Go back to the previous page or view you had open before."
+const GO_BACK_START = /^(?:(?:ok(?:ay)?|now|and|please)[,\s]+)*(?:go|take\s+me|switch|get\s+me|return)\s+back\b/i;
+const GO_BACK_WHERE = /\b(?:previous|last|other)\s+(?:app|application|window|one)\b|\b(?:had|was|were)\b.*\b(?:before|earlier)\b|\bwhere\s+(?:I|you)\s+(?:was|were)\b/i;
+/** Whether a goal is to go back to where the person was before (main's focus history), never this app. */
+export const isGoBack = (goal) => {
+  const said = String(goal || '').trim();
+  return GO_BACK_LINE.test(said) || (GO_BACK_START.test(said) && GO_BACK_WHERE.test(said));
+};
 // A goal whose point is another app on screen: when it is done, that app stays in front.
-const SHOWS_ANOTHER_APP = /^(?:open|show|start|join|call|go\s+to|switch\s+to|bring\s+up)\b/i;
+const SHOWS_ANOTHER_APP = /^(?:(?:ok(?:ay)?|now|and|please|can\s+you|could\s+you)[,\s]+)*(?:open|show|start|join|call|go\s+to|switch\s+(?:over\s+)?to|bring\s+up|pull\s+up|take\s+me\s+to)\b/i;
+/* "Bring up my terminal", "go to my browser", "show me Slack": the whole request is to see one app
+   (owner retest: "it should bring it up, and then stay there so I can continue giving instructions").
+   No more to it ("and", "then", a comma, a question): those are tasks. "Open my X" handed over as a
+   task stays one (a folder, a calendar, a channel), though it ends where it is (SHOWS_ANOTHER_APP);
+   the operator's open_app for an app raises it the same way (openApp below). */
+const BRING_UP_ONLY = /^(?:(?:ok(?:ay)?|now|and|please|can\s+you|could\s+you)[,\s]+)*(?:bring\s+up|pull\s+up|go\s+(?:over\s+)?to|show\s+me|switch\s+(?:over\s+)?to|take\s+me\s+to)\s+(?!.*\b(?:and|then|to\s+(?:read|type|write|send|search|find|check))\b)[^,;?]+$/i;
 
-/** What a finished task did: its objective, app, how it ended and what it says about it. */
+// Desktops (Mission Control Spaces; ENG-5822 owner retest): "go to my other desktop", "desktop 2", "scan my desktops".
+const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, first: 1, second: 2, third: 3, fourth: 4, fifth: 5 };
+const LEAD = String.raw`^(?:(?:ok(?:ay)?|now|and|please|can\s+you|could\s+you|hey)[,\s]+)*`;
+const SCAN_DESKTOPS = new RegExp(`${LEAD}(?:scan|check|look\\s+(?:at|through|across|over)|go\\s+through|search|show\\s+me|tell\\s+me\\s+what'?s\\s+on|what'?s\\s+on)\\s+(?:(?:all|every|each)\\s+(?:of\\s+)?)?(?:my|the)?\\s*(?:other\\s+)?(?:desktops|spaces)\\b[.!?]?$`, 'i');
+const TO_DESKTOP = new RegExp(`${LEAD}(?:go|switch|move|take\\s+me|jump|change|get\\s+me)\\s+(?:back\\s+)?(?:over\\s+)?to\\s+(?:my\\s+|the\\s+)?(?:(other|next|previous|left|right|first|second|third|fourth|fifth)\\s+)?(?:desktop|space)(?:\\s+(\\d|one|two|three|four|five|six|seven|eight|nine))?(?:\\s+please)?[.!]?$`, 'i');
+/**
+ * A request only about the person's desktops, as main's `desktop` takes it:
+ * {scan: true}, {index: N} ("Desktop N"), {step: 1 | -1}, {other: true}; null otherwise.
+ */
+export function desktopAsk(goal) {
+  const said = String(goal || '').trim();
+  if (SCAN_DESKTOPS.test(said)) return { scan: true };
+  const m = TO_DESKTOP.exec(said);
+  if (!m) return null;
+  const [, which = '', n = ''] = m;
+  const word = which.toLowerCase();
+  const index = Number(n) || NUMBER_WORDS[n.toLowerCase()] || NUMBER_WORDS[word] || 0;
+  if (index) return { index };
+  if (word === 'next' || word === 'right') return { step: 1 };
+  if (word === 'previous' || word === 'left') return { step: -1 };
+  return { other: true };
+}
+/** What GPT-Live says after main's `desktop` answer (a switch, or a scan of every desktop). */
+export function desktopLine(went) {
+  if (!went || went.error) return `${went?.error || "I couldn't switch desktops."} Say so in a few words.`;
+  if (Array.isArray(went.desktops)) {
+    const parts = went.desktops.map((d) => (d.reached === false
+      ? `${d.desktop}: couldn't get there`
+      : `${d.desktop}${d.current ? ' (where they are)' : ''}: ${(d.windows || []).join('; ') || 'nothing open'}${d.front ? `. In front: ${d.front}` : ''}${d.lines?.length ? `, showing "${d.lines.join(' / ')}"` : ''}`));
+    return `Their desktops, checked one by one${went.back ? ', and back where they were' : ''}: ${parts.join('. ')}. Tell them in a sentence or two what is on each.`;
+  }
+  return `On ${went.desktop} now${went.front ? `, ${went.front} in front` : ''}. Say only that, in a few words.`;
+}
+export const SCAN_LINE = 'Checking your other desktops.';
+
+/**
+ * What a finished task did and saw, in a few sentences: its note, its last
+ * step and where, and the window's title, from what it was to what it is
+ * (ENG-5770 owner retest: the next call knows what happened, not just "Done.").
+ */
+export function outcomeOf(state) {
+  const note = String(state.note || '').trim() || (state.status === 'done' ? 'Done.' : '');
+  const did = state.steps.filter((s) => s.action !== 'none').at(-1);
+  const seen = state.observation || {};
+  const parts = [note];
+  if (did) parts.push(`Last step: ${did.action}${did.target_label ? ` "${did.target_label}"` : ''} (${did.result})${seen.app ? ` in ${seen.app}` : ''}.`);
+  if (seen.from && seen.window && seen.from !== seen.window) parts.push(`The window went from "${seen.from}" to "${seen.window}".`);
+  else if (seen.window) parts.push(`The window showed "${seen.window}".`);
+  return parts.filter(Boolean).join(' ').slice(0, 500);
+}
+
+/** What a finished task did: its objective, app, how it ended and what it says about it, and what a read first found. */
 export function taskResult(state) {
-  const outcome = state.note || (state.status === 'done' ? 'Done.' : '');
   return {
     objective: state.objective.text,
     app: state.observation?.app || state.objective.app || '',
     status: state.status,
-    outcome: outcome.slice(0, 500),
+    outcome: outcomeOf(state),
     steps: state.steps.filter((s) => s.action !== 'none').length,
+    ...(state.found && Object.keys(state.found).length ? { found: state.found } : {}),
     ...(state.items?.length ? { items: state.items } : {}),
   };
 }
+
+/**
+ * operate_computer's `read_first` as the task takes it, {app, what} or null,
+ * the same whichever path chose the call: the LLM's object, or the decision
+ * model's arguments, where it may come as that object in JSON, or as the
+ * app's name alone.
+ */
+export function readFirstOf(value) {
+  let given = value;
+  if (typeof given === 'string') {
+    const text = given.trim();
+    if (!text) return null;
+    try { given = JSON.parse(text); } catch { given = { app: text }; }
+  }
+  if (!given || typeof given !== 'object' || Array.isArray(given)) return null;
+  const app = String(given.app ?? '').trim();
+  return app ? { app: app.slice(0, 120), what: String(given.what ?? '').trim().slice(0, 300) } : null;
+}
+
+const plainName = (name) => String(name || '').toLowerCase().replace(/\.(?:app|exe)$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** A read's items for the answer card: one line each, who it is from and the gist. */
 export function itemLines(items) {
@@ -54,8 +148,99 @@ export function itemLines(items) {
  * for the stuck ladder ({unavailable: true} where the server has none);
  * `record`: dev only.
  */
-export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, record = null, log = null }) {
+/* What the operator's hand-back says when the intent router already took the
+   person's words for the running task: the task changed (moved, stopped) and
+   goes on, and nothing more is said. A question, chit-chat or nothing clear
+   is the operator's own to answer, or to start a task for. */
+// Phase 6 (v2): what GPT-Live hears for background work Anton does with a connector.
+export const BACKGROUND_TO_ANTON = "This is background work Anton does with the person's connected apps, not on the screen: hand it to ask_anton now, and don't operate the computer for it.";
+const TAKEN_LINES = {
+  append_to_objective: 'The running computer task already took that and goes on with it.',
+  update_objective: 'The running computer task already took that change and goes on with it.',
+  new_objective: 'The running computer task already switched to that.',
+  switch_to: 'The running computer task already moved there and goes on.',
+  stop_task: 'The computer task is stopped.',
+  confirm: 'That answered the waiting question.',
+  end_call: 'The call is ending.',
+};
+/* A result the computer task speaks for: the operator asks no more rounds,
+   and the call says nothing more (runOperator, operator.js). */
+const narrated = (text) => ({ text, narrated: true });
+// How long a new task waits for the one it replaces to finish its step: never two on the screen at once.
+export const HANDOVER_MS = 8_000;
+// A switch said plainly is taken this long after the transcript stops moving, not at the end of the utterance.
+export const QUICK_SETTLE_MS = 250;
+// v2: how long a stop holds the line it was heard in, and GPT-Live's hand-off of the same words.
+export const STOP_HOLD_MS = 5000;
+// What the call says when the person's words answered the task's question (it goes on with them).
+export const HELP_TAKEN_LINE = 'Got it, going on with that.';
+// A goal that asks for information (summarize, what happened, find): its answer may need a follow-up.
+export const INFO_GOAL = /\b(summari[sz]e|summary|what(?:'s| is| was| were| are)? (?:happened|new|going on|the)|tell me (?:what|how|about)|find (?:out|me)?|how (?:many|much|did|are|is)|look up|catch me up)\b/i;
+// A follow-up that moves the view to where the answer is (the server's list too): only these carry the question.
+export const MOVES_VIEW = /\b(scroll|page (?:up|down)|it(?:'ll| will) (?:say|show)|show (?:me )?more|expand|open the thread|look (?:up|again)|further (?:up|down|back)|go (?:up|back) (?:a bit|more|further))\b/i;
+// An answer that didn't answer.
+const CANT_TELL = /\b(can(?:no|')t|could(?:n't| not)|unable to|don't see|doesn't show|not (?:able|visible|shown))\b/i;
+// v2 (ENG-5836, the owner's 18:33 call): how long the person's answer to the request's question, or their
+// correction of a request that just failed, goes to that request (never a new one).
+export const BLOCKED_MS = 60_000;
+// A correction: "it's not X, it's Y", "no, the other one", "I meant …", "wrong channel".
+export const CORRECTION = /\b(?:it'?s not\b|it is not\b|not that\b|no,? (?:the|it'?s|it is|i meant|you didn'?t|you did not|that'?s not)\b|i meant\b|wrong (?:one|channel|place|app|window)\b|the other one\b|instead\b|actually,? (?:it'?s|the|go)\b|you didn'?t (?:go|get|open|do)\b|that'?s not (?:it|the|right)\b|not there\b)/i;
+// The most questions one request asks the person when stuck: one, and one more only for a new answer to try.
+export const MOST_QUESTIONS = 2;
+/* Why it is stuck, said to the person: plain words of our own, never the planner's (the owner's 19:42 call
+   heard "That didn't work: no step fits."). */
+export function plainWhy(reason, { place = '', app = '' } = {}) {
+  const r = String(reason || '').toLowerCase();
+  const where = place ? `${place}${app ? ` in ${app}` : ''}` : '';
+  if (/didn'?t come to the front|bring .* front/.test(r)) return `I couldn't bring ${app || 'the app'} to the front`;
+  if (/answer on (?:the )?screen/.test(r)) return "I couldn't find the answer on the screen";
+  if (where && /confirm|got to|get to/.test(r)) return `I couldn't get to ${where}`;
+  if (where || /can'?t find|not on screen|no such/.test(r)) return where ? `I couldn't find ${where}` : "I couldn't find it on the screen";
+  if (/shortcut|can'?t do that step|unsupported|can'?t do/.test(r)) return "this computer can't do that step";
+  return "I couldn't find a way to do that from what's on the screen";
+}
+// How long a follow-up may still be about the unanswered question.
+export const PENDING_MS = 120_000;
+// A quick move to the app it just moved to, this soon after, is the same move (the transcript growing).
+export const MOVE_AGAIN_MS = 3_000;
+// What a bring-up says: one short line, and the call goes on.
+const upLine = (name) => `${name}'s up. Say only that, in a few words, then wait for what they say next.`;
+// A task started this soon after the call brought its app up acts where the person is looking.
+const STAY_AFTER_MOVE_MS = 5 * 60_000;
+/* ENG-5836, the owner's 20:48 call: "Yes" to "Did you mean acme daily stats?" waited 14 s on a delegation
+   GPT-Live never made. An answer heard to the request's question goes to it at once; GPT-Live's hand-back of the
+   same answer, within this long, is that answer (never a second run). */
+export const ANSWER_HEARD_MS = 20_000;
+/** Words that answer a question put to the person: a yes or no, a place, or a few words that aren't a question. */
+export function answersQuestion(said) {
+  const text = String(said || '').trim();
+  if (!text || /\?\s*$/.test(text)) return false;
+  if (shortAnswer(text)) return true;
+  if (spokenPlace(text)) return true;
+  return text.split(/\s+/).length <= 6;
+}
+// How long what was said stays paired with what was pointed at (main keeps its timeline as long).
+const SPOKEN_KEEP_MS = 30_000;
+const plainWords = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** How long the hand-back waits for the router, and how recent its words must be to be these. */
+export const ROUTED_WAIT_MS = 2_500;
+export const ROUTED_RECENT_MS = 8_000;
+// How long a hand-back that came before its words were routed waits for them.
+export const ROUTED_EARLY_MS = 800;
+// How much of a request the routed words must cover to be the words it came from.
+export const ROUTED_MATCH = 0.34;
+// Words that say nothing of which request it was.
+const COMMON = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'please', 'can', 'you', 'actually', 'instead', 'just', 'now', 'then', 'open', 'want', 'like', 'what', 'how']);
+
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null, thinkV2 = null, callSince = null, onStop = null }) {
   let task = null;
+  // A stop also stops what main is running now (v2 kills it within a tick; v1 has nothing between steps).
+  const stopTask = (t, note, opts) => {
+    t?.stop(note, opts);
+    void Promise.resolve(nav('stop_actions', {})).catch(() => null);
+  };
+  // The running task's run, settled when it has finished (its last step too).
+  let running = null;
   let narrator = null;
   let unsubscribe = null;
   const recent = [];
@@ -63,6 +248,248 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   // hand-back of the same words must not start a new task over it.
   let helpedAt = -Infinity;
   const HELP_ANSWER_MS = 15_000;
+  // What the intent router made of each thing the person said while a task ran
+  // (heard), newest last: the operator's hand-back of the same words waits for
+  // that routing and no other, so one path decides each request and a running
+  // task is changed, never restarted under it. A hand-back that came before its
+  // words were routed waits a moment for them.
+  const routings = [];
+  let onRouted = null;
+
+  const words = (text) => new Set(String(text || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !COMMON.has(w)));
+  /** How much of a request the routed words cover, 0 to 1. */
+  const overlap = (request, said) => {
+    const a = words(request);
+    const b = words(said);
+    if (!a.size || !b.size) return 0;
+    let shared = 0;
+    a.forEach((w) => { if (b.has(w)) shared += 1; });
+    return Math.max(shared / a.size, shared / b.size);
+  };
+  const recentRoutings = () => routings.filter((r) => !r.used && Date.now() - r.at <= ROUTED_RECENT_MS);
+  const matching = (request) => {
+    let best = null;
+    for (const r of recentRoutings()) {
+      const score = overlap(request, r.said);
+      if (score >= ROUTED_MATCH && (!best || score >= best.score)) best = { r, score };
+    }
+    return best?.r || null;
+  };
+
+  /** The router's call on the words this request came from; null when none (or not in time). */
+  const routedFor = async (request) => {
+    const deadline = Date.now() + ROUTED_WAIT_MS;
+    let found = matching(request);
+    // Not routed yet: the hand-back came first; the words' routing may be a moment behind.
+    while (!found && Date.now() < Math.min(deadline, Date.now() + ROUTED_EARLY_MS)) {
+      const arrived = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(false), ROUTED_EARLY_MS);
+        onRouted = () => { clearTimeout(timer); resolve(true); };
+      });
+      onRouted = null;
+      if (!arrived) break;
+      found = matching(request);
+    }
+    if (!found) return null;
+    found.used = true;
+    const timeout = new Promise((resolve) => { setTimeout(() => resolve({ tool: null }), Math.max(0, deadline - Date.now())); });
+    const { tool } = await Promise.race([found.result, timeout]);
+    return tool || null;
+  };
+
+  /* The app the person moved a task to ("go to the web browser", "switch to
+     Chrome"): the browser in front or the default one; or an installed app
+     they named by its name or a whole word of it. Null for none. */
+  const findApp = async (asked) => {
+    if (asked?.browser) {
+      const found = await Promise.resolve(nav('resolve_browser', {})).catch(() => null);
+      return found?.app?.name ? { name: found.app.name } : null;
+    }
+    if (!asked?.name || !resolveApp) return null;
+    const found = await Promise.resolve(resolveApp(asked.name)).catch(() => null);
+    const name = String(found?.app?.name || '');
+    const want = plainName(asked.name);
+    const got = plainName(name);
+    const same = got === want || got.replace(/ /g, '') === want.replace(/ /g, '') || got.split(' ').includes(want);
+    return name && same ? { name } : null;
+  };
+
+  /* The running apps, front first (main's apps op, as voice_step has them):
+     voice_intent offers switch_to only with them. Read for each utterance (an app opened since counts). */
+  const runningApps = async () => {
+    const answer = await Promise.resolve(nav('apps', { running: true })).catch(() => null);
+    return Array.isArray(answer?.apps) ? answer.apps.map(String).filter(Boolean).slice(0, 40) : [];
+  };
+  /* "Go back to what I had before": the last place in main's focus history.
+     With no task, main brings it back now (app, then a browser's tab); with
+     one running (`take`), it only comes off the history, and the task goes
+     there at its next step, never in the middle of one. The app's name, or null. */
+  const goBack = async ({ take = false } = {}) => {
+    const went = await Promise.resolve(nav('focus_back', take ? { take: true } : {})).catch(() => null);
+    return went?.app ? { name: String(went.app), tab: went.tab || '' } : null;
+  };
+  const backLine = (went) => (went ? `Back in ${went.name}${went.tab ? `, on ${went.tab}` : ''}. Say only that, in a few words.` : "I don't know where they were before; say so in a few words.");
+  /* "Go back to what I had before" heard with no task: main goes back now, from the person's words
+     (ENG-5770 overnight: the operator reworded it, "Return to the previous app", and it became a task
+     stuck in the app it should have left). The operator's hand-back that follows only says where. */
+  let back = { at: 0, went: Promise.resolve(null) };
+  /* A request only about desktops, heard with no task: main moves now (or scans, after one short line);
+     the operator's hand-back that follows only says where, or what is on each. */
+  let desk = { at: 0, went: Promise.resolve(null) };
+  /* ENG-5836 P2, v2 only: a short command said on its own ("minimize this", "scroll down", "tile Terminal
+     left") runs in main now (fast_step), no task; the operator's hand-back that follows only says it. */
+  let fast = { at: 0, said: '', went: Promise.resolve(null) };
+  // A v2 plan loop going (P3): a stop ends it before its next round, and main kills its step.
+  let planning = null;
+  // ENG-5836 request groups, v2 on: one group runs in front; related asks join it, independent ones wait.
+  // The owner's ask: one short line when a request goes the slow way and nothing was said for it yet.
+  const headsUp = plan ? createHeadsUp({ say: (item) => tell(item.content, item) }) : null;
+  const groups = routeV2 ? createRequestGroups({ store: (e) => { void Promise.resolve(nav('store_write', e)).catch(() => null); } }) : null;
+  // ENG-5836 v2: a stop heard on the partial transcript, until the line it was in is heard whole. That
+  // line is the stop, whatever the rest of it says or the server makes of it: nothing routes it.
+  let stoppedEarly = null;
+  // v2: the last stop heard, so GPT-Live's hand-off of the same words can't start them as a goal.
+  let lastStop = { at: 0, said: '' };
+  /** v2: a heard stop ends the planner loop and kills every lane in main (fg, bg, present) at once. */
+  /** Whether a goal handed over is the line just heard as a stop (the server's route can't undo a stop). */
+  const heardAsStop = (goal) => {
+    if (!lastStop.said || Date.now() - lastStop.at > STOP_HOLD_MS) return false;
+    const plain = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const g = plain(goal);
+    const was = plain(lastStop.said);
+    // The same words, or a part of them: never a longer line that only starts with them.
+    return !!g && was.includes(g);
+  };
+  // ENG-5836: Anton's requests running on the desktop (its desktop tool's `do`), by request id.
+  const antonRuns = new Map();
+  const stopAnton = (why, ids = null) => {
+    let n = 0;
+    for (const [id, run] of antonRuns) if (!ids || ids.includes(id)) { if (!run.stopped) { run.stopped = why; n += 1; } }
+    return n;
+  };
+  const stopEveryLane = () => {
+    if (!fastPath?.()) return false;
+    // Why it stopped, for the result line: a spoken stop. Anton's requests stop with it (and the server hears).
+    if (planning) { planning.stopped = 'heard'; headsUp?.epoch(planning.heads, -1); }
+    stopAnton('heard');
+    onStop?.();
+    void Promise.resolve(nav('stop_actions', {})).catch(() => null);
+    return true;
+  };
+  const fastLine = (r) => (r?.ok ? `${r.line} Say only that, in a few words.` : `That didn't work: ${String(r?.error || 'no answer').replace(/[.!]+$/, '')}. Say so in a few words.`);
+  const toDesktop = (ask) => {
+    if (ask.scan) tell(`If the person isn't talking, say exactly this now, once, and nothing more: "${SCAN_LINE}"`, { source: 'desktop-scan', priority: 3, said: SCAN_LINE, event: `desktop-scan:${Date.now()}`, ack: true, stale: () => false });
+    desk = { at: Date.now(), went: Promise.resolve(nav('desktop', ask)).catch(() => null) };
+    log?.({ intent: 'desktop', local: true, scan: Boolean(ask.scan) });
+    return desk.went;
+  };
+
+  /* The one way the call brings an app up for what the person said: a task going moves there
+     (switchTask: its executor brings it up at its next step, dropping a decision for the app it
+     left); with none, main brings it to the front now (bring_to_front: nothing when it is in
+     front already, so the operator's own open_app after it changes nothing). */
+  const switchTo = (name, words = '') => {
+    if (isActive(task)) return switchTask(task, name);
+    const started = Date.now();
+    void Promise.resolve(nav('bring_to_front', { name, words })).catch(() => null)
+      .then((went) => log?.({ intent: 'bring_up', app: name, ok: Boolean(went?.app), error: went?.error || null, ms: Date.now() - started }));
+    return true;
+  };
+  /* "Switch to Slack", "go to the browser", "open Terminal": one app, named plainly (an installed
+     app by its name or a whole word of it, or the browser), in a short line, goes up at once,
+     before GPT-Live's delegation and the operator, or the router (ENG-5770 overnight: a switch
+     took a median 3.8 s). The routing, or null. Each line once: from the transcript as it comes
+     (partial) or when it ends (heard). */
+  let quick = { said: '', moved: Promise.resolve(null) };
+  // The last app a line said plainly brought up, and when: a later word wins over an older request's open_app.
+  let lastMove = { at: 0, app: '' };
+  const moveFor = async (said) => {
+    if (said.length > MOVE_SAID_MAX) return null;
+    if (isActive(task) && (task.wants?.() || task.get().status === 'waiting_confirm')) return null;
+    // v2: words said for a running or waiting request never move the screen on their own.
+    if (fastPath?.() && plan && (planning || fresh(blocked))) return null;
+    const asked = appsAsked(said);
+    if (asked.length !== 1) return null;
+    const found = await findApp(asked[0]);
+    const name = String(found?.name || '').trim();
+    if (!name || isOwnApp(name) || plainWords(name) === plainWords(isActive(task) ? task.get().objective.app : '')) return null;
+    // The same app again as the words grow ("go to Slack", "go to Slack, go to…"): moved already, not twice
+    // (ENG-5836, the owner's 17:56 call: two go_to_window 0.3 s apart).
+    if (plainWords(lastMove.app) === plainWords(name) && Date.now() - lastMove.at < MOVE_AGAIN_MS) return { tool: 'update_objective', p: 1, rewritten: null, app: name };
+    if (!switchTo(name, said)) return null;
+    lastMove = { at: Date.now(), app: name };
+    log?.({ intent: 'move_app', local: true, quick: true, task: isActive(task) });
+    return { tool: 'update_objective', p: 1, rewritten: null, app: name };
+  };
+  const quickSwitch = (utterance) => {
+    const said = String(utterance || '').trim();
+    const key = plainWords(said);
+    if (!key) return Promise.resolve(null);
+    if (key !== quick.said) quick = { said: key, moved: moveFor(said).catch(() => null) };
+    return quick.moved;
+  };
+  /* The last information goal ("summarize…", "what happened…") not yet answered, and what was said (draft.10
+     `given.pending`): a follow-up ("scroll up a bit, it'll say exactly that") carries it, so the plan reads
+     again and answers it rather than saying "Done" (ENG-5836, the owner's 17:56 call). */
+  /* v2, one owner per request: the plan loop owns the goal end to end. Stuck (the planner's escalate or the loop's
+     own judgment): one consult, then one question to the person; their answer (within BLOCKED_MS) replans the same
+     goal with draft.11 `given.help`, never a new request. A request that failed takes a correction the same way. */
+  let blocked = null; // { text, goal, app, question, at, group, asked: bool }
+  let answerHeard = null; // { at, said, goal, going, claimed, told }
+  /* Another app named ("go to Chrome"), never "that one" or the place itself. */
+  const namesOtherApp = (b, text) => appsAsked(text).some((a) => {
+    if (a.browser) return !BROWSER_WORDS.test(b.app || '');
+    const n = String(a.name || '');
+    if (!n || /^(?:that|this|it|one|there|here)\b/i.test(n) || /\b(?:one|channel|chat|dm|conversation)$/i.test(n)) return false;
+    return plainWords(n) !== plainWords(b.app || '') && !plainWords(spokenPlace(text)).includes(plainWords(n));
+  });
+  let lastFailed = null; // { text, goal, app, why, at }
+  const fresh = (b) => (b && Date.now() - b.at < BLOCKED_MS ? b : null);
+  let pending = null;
+  const pendingFor = (text) => {
+    if (!pending || Date.now() - pending.at > PENDING_MS) { pending = null; return null; }
+    if (INFO_GOAL.test(String(text || '')) || !MOVES_VIEW.test(String(text || ''))) return null;
+    return { goal: pending.goal, said: pending.said };
+  };
+  const notePending = (text, line, answered = false) => {
+    const said = String(line ?? '');
+    if (INFO_GOAL.test(String(text || ''))) {
+      pending = answered && !CANT_TELL.test(said) ? null : { goal: String(text).slice(0, 300), said: said.slice(0, 600), at: Date.now() };
+    } else if (pending && answered && !CANT_TELL.test(said)) {
+      pending = null;
+    }
+    return line;
+  };
+  let partialTimer = null;
+  /* What the person said as it grew, with times (the transcript across their pauses): main pairs it
+     with what they pointed at or selected meanwhile (computer-attention.ts). Kept 30 s. */
+  let spoken = { done: '', words: [] };
+  const noteSpoken = (text, final = false) => {
+    const t = Date.now();
+    if (spoken.words.length && t - spoken.words.at(-1).t > SPOKEN_KEEP_MS) spoken = { done: '', words: [] };
+    const all = `${spoken.done} ${text}`.trim();
+    spoken.words = [...spoken.words, { t, text: all.slice(-2000) }].slice(-60);
+    if (final) spoken.done = all.slice(-2000);
+  };
+  /* Where the person was looking as they said it (main's attention take): the task's lead line,
+     what they selected as the input "selection", their app when the words point and name none,
+     and the window brought back first when another came up meanwhile. Never in the way: no answer, nothing. */
+  const attend = async (current, text, app) => {
+    const said = spoken.words;
+    spoken = { done: '', words: [] };
+    const took = await Promise.resolve(nav('attention', { op: 'take', words: text, said })).catch(() => null);
+    if (!took || took.none || took.error || !isActive(current)) return null;
+    current.update((s) => ({
+      ...(took.line ? { attention: String(took.line).slice(0, 1200) } : {}),
+      objective: {
+        ...s.objective,
+        ...(took.deictic && !app && took.app && !isOwnApp(took.app) ? { app: String(took.app) } : {}),
+        ...(took.deictic && took.selection ? { inputs: taskInputs({ ...s.objective.inputs, selection: String(took.selection) }) } : {}),
+      },
+    }));
+    log?.({ attention: true, pointed: Array.isArray(took.pointed) ? took.pointed.length : 0, deictic: Boolean(took.deictic), frame: Boolean(took.image), restored: Boolean(took.restored) });
+    return took.image ? `data:image/jpeg;base64,${took.image}` : null;
+  };
 
   const release = () => {
     unsubscribe?.();
@@ -71,16 +498,45 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     narrator = null;
   };
 
-  function start({ goal, app = '', inputs = {}, announced = '' }) {
+  /* A task ends where the person is looking, never with Cowork brought in front, nor a way back: when
+     it was to bring an app up (done or not), or ran in the app the call brought up for them since it
+     started or just before (their next instruction acts on what they see). */
+  const stays = (end, which) => {
+    if (SHOWS_ANOTHER_APP.test(String(end.objective.text || '').trim())) return true;
+    const app = plainWords(end.objective.app || end.app || '');
+    return Boolean(app) && plainWords(lastMove.app) === app && lastMove.at >= (which.startedAt ?? 0) - STAY_AFTER_MOVE_MS;
+  };
+  /* "Bring up my terminal", "go to my browser": no task (nothing to read, nothing to come back from).
+     Main brings the app's window up, the one the person used last, on whatever desktop, and it stays;
+     a short line says so. One the quick switch brought up already is only said. Null: not that. */
+  const bringUp = async (goal, app = '') => {
+    const said = String(goal || '').trim();
+    if (said.length > MOVE_SAID_MAX || !BRING_UP_ONLY.test(said) || desktopAsk(said)) return null;
+    const asked = appsAsked(said);
+    const wanted = asked.length === 1 ? asked[0] : (asked.length === 0 && String(app || '').trim() ? { name: String(app).trim() } : null);
+    if (!wanted) return null;
+    const found = await findApp(wanted);
+    const name = String(found?.name || '').trim();
+    if (!name || isOwnApp(name)) return null;
+    if (plainWords(lastMove.app) === plainWords(name) && Date.now() - lastMove.at < HELP_ANSWER_MS) return upLine(name);
+    const started = Date.now();
+    const went = await Promise.resolve(nav('bring_to_front', { name, words: said })).catch((err) => ({ error: err?.message || 'no answer' }));
+    log?.({ intent: 'bring_up', app: name, ok: Boolean(went?.app), error: went?.error || null, ms: Date.now() - started, local: true });
+    if (went?.error && /no operation/i.test(went.error)) return null;
+    if (!went?.app) return `I couldn't bring up ${name}${went?.error ? `: ${went.error}` : '.'} Say that in a few words.`;
+    lastMove = { at: Date.now(), app: name };
+    return upLine(name);
+  };
+
+  function start({ goal, app = '', inputs = {}, announced = '', readFirst = null, escalated = null }) {
     const text = String(goal || '').trim();
     if (!text) return 'Say what to do on the computer.';
-    if (task && isActive(task)) task.stop('Replaced by a new request.');
+    // The task it replaces stops, and finishes its step before this one starts.
+    const prior = task && isActive(task) ? running : null;
+    if (task && isActive(task)) stopTask(task, 'Replaced by a new request.');
     release();
-    const values = {};
-    Object.entries(inputs && typeof inputs === 'object' ? inputs : {}).forEach(([k, v]) => {
-      if (typeof v === 'string' || typeof v === 'number') values[k] = String(v);
-    });
-    const current = createTaskState({ text, inputs: values, app });
+    const current = createTaskState({ text, inputs, app, readFirst });
+    current.startedAt = Date.now();
     task = current;
     narrator = createNarrator({ send: (content, item) => tell(content, item) });
     const seen = narrator;
@@ -90,35 +546,305 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     });
     seen.observe(current.get(), null);
     const say = (line) => seen.say(line, current.get());
-    void runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, say, announced, ...(askBefore ? { askBefore } : {}) })
+    const attending = attend(current, text, app).catch(() => null);
+    const run = () => attending.then((lookFirst) => runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, extract, recent: () => recent.slice(), say, announced, lookFirst, ...(escalated ? { escalated } : {}), ...(askBefore ? { askBefore } : {}) }));
+    const handedOver = prior ? new Promise((resolve) => {
+      const gaveUp = setTimeout(resolve, HANDOVER_MS);
+      prior.then(() => { clearTimeout(gaveUp); resolve(); });
+    }) : null;
+    running = (handedOver ? handedOver.then(() => (isActive(current) ? run() : null)) : run())
       .catch((err) => current.finish('failed', `It stopped on an error (${err?.message || err}).`))
       .then(() => {
         const end = current.get();
         onFinished?.(taskResult(end), end.id);
-        // The result is in this app's window: in front, unless the task was to show another app.
-        if (task === current && !(end.status === 'done' && SHOWS_ANOTHER_APP.test(end.objective.text))) void showApp?.();
+        // v2 (blind C-04): a task that ended blocked or failed takes a correction for BLOCKED_MS, through the plan
+        // loop (one owner). v2 off: as before.
+        if (plan && fastPath?.() && (end.status === 'blocked' || end.status === 'failed')) {
+          lastFailed = { text: end.objective?.text || text, goal: end.objective?.text || text, app: end.objective?.app || app, why: String(end.outcome || end.note || 'it did not finish').slice(0, 200), at: Date.now() };
+        }
+        // It went to another desktop to read: back where the person was, unless the point was to bring it
+        // up, or the person moved it there themselves ("go to my browser"): it stays where they look.
+        if (end.came_from_desktop && !stays(end, current)) {
+          return Promise.resolve(nav('desktop', end.came_from_desktop)).catch(() => null).then(() => end);
+        }
+        return end;
+      })
+      .then((end) => {
+        // The result is in this app's window: in front, unless the person is to stay on the app (stays).
+        if (task === current && !stays(end, current)) void showApp?.();
       });
-    // Said in a few words: what it found or did comes when it ends, and nothing in between unless it is slow or needs them.
-    return `Started on the computer${app ? ` in ${app}` : ''}: ${text}. Say only "On it." or as few words, nothing about the steps or what you will look at; the result comes when it is done.`;
+    // Nothing more is said now (GPT-Live acknowledged it as it handed it over): the narrator says the result when it ends.
+    return narrated(`Started on the computer${readFirst ? ` (reading ${readFirst.app} first)` : ''}${app ? ` in ${app}` : ''}. The result comes when it is done.`);
   }
 
-  return {
+  let self = null;
+  const runGroup = (group, text, opts) => self.runGroupNow(group, text, opts);
+  /* How a v2 request ended: a failure takes a correction for BLOCKED_MS; anything else clears it. */
+  const noteOutcome = (text, goal, app, out) => {
+    if (out?.stopped) { lastFailed = null; return; }
+    // Done: a correction within BLOCKED_MS ("no, you didn't go to that channel") still goes to it.
+    if (out?.done) { lastFailed = { text, goal, app, why: 'The person says it is not done.', at: Date.now() }; return; }
+    if (out?.ask) { blocked = { text, goal, app, question: String(out.ask?.args?.question || out.ask?.question || out.ask || '').slice(0, 200), at: Date.now(), asked: true }; return; }
+    lastFailed = { text, goal, app, why: String(out?.cannot?.args?.reason || out?.cannot?.reason || out?.cannot || out?.error || 'it did not finish').slice(0, 200), at: Date.now() };
+  };
+  /* The rows nearest a place the words name, for a question that names real ones ("Do you mean acme daily stats?"). */
+  const nearest = async (app, ...said) => {
+    const place = said.map((t) => spokenPlace(t) || '').find(Boolean) || '';
+    if (!place) return { place: '', near: [] };
+    const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
+    return { place, near: closestPlaces(place, placeLabels(view?.given)).map(sayLabel) };
+  };
+  /* Stuck under v2: one consult (the reasoning model's look), its advice replanned once; then one question. A second
+     question only when the person's answer brought something new to try (MOST_QUESTIONS); never the planner's words. */
+  const stuckV2 = async ({ text, goal, app, escalated, mine, group, asks = 0, answer = '' }) => {
+    const target = String(escalated?.target || '').replace(new RegExp(`\\s+(?:in|on)\\s+${String(app || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), '');
+    log?.({ intent: 'v2_stuck', reason: String(escalated?.reason || '').slice(0, 120), asked: asks > 0 });
+    if (!asks && consult) {
+      const shot = await Promise.resolve(nav('observe', { app, window: true, quiet: true })).catch(() => null);
+      if (mine.stopped) return planLine({ stopped: true, why: mine.stopped }, goal);
+      const picture = shot?.observation?.frame?.jpeg_b64 ? `data:image/jpeg;base64,${shot.observation.frame.jpeg_b64}` : null;
+      const steps = (escalated?.attempts || []).slice(-8).map((a) => ({ action: a.action?.kind || 'step', target_label: String(a.action?.target?.label || a.action?.target?.app || ''), result: a.status === 'done' ? 'ok' : `failed: ${a.error || a.status}` }));
+      const observe = shot?.observation ? { ...shot.observation, frame: undefined } : null;
+      const advice = await Promise.resolve(consult({ mode: 'help', objective: text, app, last_steps: steps, inputs: {}, observe, images: picture ? [picture] : [], stuck: stuckContext('escalated', observe, [], escalated) })).catch(() => null);
+      log?.({ intent: 'v2_consult', confident: advice?.confident ?? null, plan: Array.isArray(advice?.plan) ? advice.plan.length : 0 });
+      if (mine.stopped) return planLine({ stopped: true, why: mine.stopped }, goal);
+      const said = Array.isArray(advice?.plan) ? advice.plan.map(String).filter(Boolean).join('. ') : String(advice?.next?.name || '');
+      if (advice && !advice.unavailable && advice.confident !== false && said) {
+        const again = await runPlan({ goal: text, app: app || '', nav, plan, group: group ? { id: group.id, epoch: groups?.epoch() ?? 0 } : null, stopped: () => mine.stopped, log, since: callSince?.() || 0, help: { question: 'What would get this done from here?', answer: said.slice(0, 300) } });
+        if (mine.stopped) return planLine({ stopped: true, why: mine.stopped }, goal);
+        if (!again?.fallback) { noteOutcome(text, goal, app, again); return planLine(again, goal); }
+      }
+    }
+    const { place, near } = await nearest(app, answer, target ? `go to ${target}` : '', text);
+    const shown = place || target;
+    const why = plainWhy(escalated?.reason, { place: shown, app });
+    // Something new to try (a place the answer named, and real rows near it), and a question left: ask with them.
+    const newToTry = !asks || Boolean(answer && spokenPlace(answer));
+    if (asks < MOST_QUESTIONS && newToTry) {
+      const question = near.length
+        ? `${why}. Do you mean ${near.length > 1 ? `${near[0]} or ${near[1]}` : near[0]}?`
+        : asks ? `${why}. Where should I look?` : stuckQuestion({ app, place: shown || goalPlace({ inputs: {} }) || '', tried: '' });
+      blocked = { text, goal, app, question, at: Date.now(), asked: true, asks: asks + 1 };
+      return planLine({ ask: question }, goal);
+    }
+    // Nothing new to try: said plainly, and a correction may still come.
+    lastFailed = { text, goal, app, why, at: Date.now() };
+    return `That didn't work: ${why}. Say that, in a few words; ask nothing.`;
+  };
+  /* The person's answer to the request's question, or their correction: the same goal, replanned with it (draft.11
+     given.help), a new instruction in it and all. A "?" in it is no new question. */
+  const resumeWith = (was, answer) => {
+    blocked = null;
+    lastFailed = null;
+    log?.({ intent: 'v2_help', local: true });
+    void Promise.resolve(nav('store_write', { kind: 'utterance', by: 'conversation', text: answer })).catch(() => null);
+    return runGroup(null, was.text, { goal: was.goal, app: was.app, help: { question: was.question || `That didn't work: ${was.why || ''}`.slice(0, 200), answer: String(answer).slice(0, 300) }, asks: was.asks || 0 });
+  };
+  /** The group finished: a part that waited on it runs; else "Next: X, or something else?", once, never a start. */
+  const afterGroup = (group) => {
+    const out = groups.finish(group.id);
+    if (out.run === 'start') { void runGroup(out.group, out.group.goal); return; }
+    if (!out.ask) return;
+    const epoch = groups.epoch();
+    const body = { groups: groups.snapshot(), answer: { finished: group.goal }, items: [] };
+    void Promise.resolve(nextV2 ? nextV2(body) : null).catch(() => null).then((r) => {
+      const line = groups.nextToSay(typeof r?.said === 'string' ? r.said : undefined);
+      const item = nextItem(line, { live: () => groups.epoch() === epoch && !planning });
+      if (item) tell(item.content, item);
+    });
+  };
+  /** A request while a group runs (or an answer to "Next:"): which group it joins, then that done. Never lost. */
+  const routeGroup = (text, opts) => {
+    const prompted = groups.prompted();
+    // A plain no to "Next:": nothing starts (no server round trip for it).
+    if (prompted && !planning && shortAnswer(text) === 'no') { groups.decline(); return Promise.resolve('Nothing starts. Say: OK, what else?'); }
+    const body = { say: text, groups: groups.snapshot(), items: groups.overflowItems() };
+    // draft.7: a final utterance goes to the turn job with the groups (the same group op, plus the route,
+    // the step and the slow cue); /route only for an older server, or when the turn job gives no group.
+    const viaTurn = turnV2
+      ? Promise.resolve(nav('plan_given', { app: opts?.app || '' })).catch(() => null)
+        .then((view) => Promise.resolve(turnV2({ ...body, given: view?.given || {} })).catch(() => null))
+        .then((r) => (r?.group ? r : null))
+      : Promise.resolve(null);
+    return viaTurn.then((r) => r || Promise.resolve(routeV2(body)).catch(() => null)).then((r) => {
+      const decision = r?.group || (prompted && !planning && shortAnswer(text) === 'yes' ? { decision: 'new', target: prompted.target } : { decision: planning ? 'independent' : 'new' });
+      log?.({ intent: 'group', decision: decision.decision, by: r?.by ?? 'local', ms: r?.ms ?? null });
+      const out = groups.apply(decision, text);
+      if (out.stale || out.run === 'stop') stopEveryLane();
+      if (out.run === 'start' || out.run === 'amend') {
+        // The work in front stops first (its epoch is over); the group in front now runs.
+        return Promise.resolve(planning ? new Promise((res) => setTimeout(res, QUICK_SETTLE_MS)) : null)
+          .then(() => runGroup(out.group, out.group.goal, opts));
+      }
+      return out.said ? `${out.said} Say that in a few words.` : 'Noted. Say so in a few words.';
+    });
+  };
+
+  self = {
     /**
      * operate_computer: a new task, or the person's help when it is stuck.
      * It never answers a question that waits for the person's yes: only the
      * pill or their own spoken yes, through the intent router, can.
      * `confirmed` confirms nothing.
      */
-    operate({ goal, app, inputs, announced = '' }) {
-      if (task?.get().status === 'waiting_confirm') return "That waits for the person's own yes or no, said out loud or on the pill; say nothing more.";
+    operate(asked) {
+      // One reconciliation of what the person said: words said while a task is going (running,
+      // or waiting on them) went to the intent router first. What it made of them stands, and
+      // only what it left alone reaches operateNow (a new task, or help for a stuck one).
+      if (!isActive(task)) return this.operateNow(asked);
+      const request = [asked?.goal, ...Object.values(asked?.inputs || {})].join(' ');
+      return routedFor(request).then((taken) => (TAKEN_LINES[taken] ? narrated(TAKEN_LINES[taken]) : this.operateNow(asked)));
+    },
+    /** operate, with nothing the router is deciding. */
+    operateNow({ goal, app, inputs, announced = '', read_first: readFirst = null }) {
+      // "Stop" handed over as a goal is never a task to start: the running one stops (heard stopped it already, mostly).
+      if (saysStop(goal) || (fastPath?.() && heardAsStop(goal))) {
+        if (isActive(task)) stopTask(task, 'Stopped: you said stop.', { heard: true });
+        return narrated(TAKEN_LINES.stop_task);
+      }
+      if (task?.get().status === 'waiting_confirm') return narrated("That waits for the person's own yes or no, said out loud or on the pill.");
+      if (plan && fastPath?.() && !isActive(task)) {
+        const text = [goal, ...Object.values(inputs || {})].filter(Boolean).join(' ');
+        // One owner per request (ENG-5836, the owner's 18:33 call: the answer to "point me to it?" started a new
+        // task). The answer to the request's question, within BLOCKED_MS, goes to it, "?" or not, unless it names
+        // another app; a correction goes to the request running, or to the one that just failed.
+        // The answer heard already went to the request (20:48): this hand-back is that answer, not a new run.
+        const heardIt = answerHeard && !answerHeard.claimed && Date.now() - answerHeard.at < ANSWER_HEARD_MS ? answerHeard : null;
+        if (heardIt && (answersQuestion(text) || overlap(text, heardIt.said) >= 0.5 || overlap(text, heardIt.goal) >= 0.5)) {
+          heardIt.claimed = true;
+          log?.({ intent: 'v2_answer_claimed', told: Boolean(heardIt.told) });
+          return heardIt.told ? narrated('Already going on with what they said.') : heardIt.going;
+        }
+        const was = fresh(blocked);
+        const otherApp = (b) => namesOtherApp(b, text);
+        if (was && !otherApp(was)) return resumeWith(was, text);
+        if (planning && CORRECTION.test(text)) {
+          planning.help = { question: 'The person corrected this while it ran.', answer: text.slice(0, 300) };
+          log?.({ intent: 'v2_correction', local: true, running: true });
+          return narrated('Going on with that.');
+        }
+        const failed = fresh(lastFailed);
+        if (failed && CORRECTION.test(text) && !otherApp(failed)) return resumeWith(failed, text);
+        blocked = null;
+      }
       // Stuck and asking where to go: this is the answer, and the task goes on.
       if (task?.get().status === 'waiting_help' && String(goal || '').trim()) {
-        task.setObjective({ text: `(The person's help: ${String(goal).trim()})`, append: true });
-        return 'Going on with that.';
+        // Noise handed back as words is no answer: the question keeps waiting.
+        // A question back or "I don't know" handed over as words: no answer; the operator answers it.
+        if (forOperator(goal)) return 'That is no answer to the question: answer what they asked, and the question keeps waiting.';
+        if (saysNo(goal)) {
+          stopTask(task, 'Stopped: you said no.', { heard: true });
+          return narrated('Stopped, as they said no.');
+        }
+        const help = task.wants?.() ? spokenValue(goal) : helpAnswer(goal, { names: task.seen?.() || [] });
+        // The objective handed back again is no answer: never joined to itself.
+        if (!help || !task.answerHelp(help)) return narrated('That was no answer to the question.');
+        return narrated('Going on with that.');
       }
-      if (task && isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return 'Already going on with what they said; say nothing more.';
+      // Just helped on a stuck question: the hand-back of the same answer is no new request.
+      if (task && isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return narrated('Already going on with what they said.');
+      // "Go back to what I had before": the last place they were, by main's focus history; never this app.
+      if (!isActive(task) && Date.now() - back.at < HELP_ANSWER_MS) return back.went.then(backLine);
+      if (isGoBack(goal)) return goBack().then(backLine);
+      if (!isActive(task) && Date.now() - desk.at < HELP_ANSWER_MS) return desk.went.then(desktopLine);
+      // A fast step heard just now: the hand-back only says it (a command it didn't take goes on below).
+      if (!isActive(task) && fast.at && Date.now() - fast.at < HELP_ANSWER_MS) {
+        const pending = fast.went;
+        fast = { at: 0, said: '', went: Promise.resolve(null) };
+        return pending.then((r) => (r?.handled ? fastLine(r) : this.operateNow({ goal, app, inputs, announced, read_first: readFirst })));
+      }
+      const ask = desktopAsk(goal);
+      if (ask && !isActive(task)) return toDesktop(ask).then(desktopLine);
       if (showApp && (isOwnApp(app) || ABOUT_THIS_APP.test(String(goal || '').trim()))) return Promise.resolve(showApp()).then((said) => String(said || 'Cowork is in front.'));
-      return start({ goal, app, inputs, announced });
+      // "Bring up my terminal": up, and it stays; the call goes on for what they say next.
+      if (!isActive(task) && !readFirst && BRING_UP_ONLY.test(String(goal || '').trim())) {
+        return bringUp(goal, app).then((line) => line ?? start({ goal, app, inputs, announced }));
+      }
+      // ENG-5836 P3, v2 on: the server's planner first; anything it can't serve starts the v1 task below.
+      if (plan && fastPath?.() && !isActive(task) && !readFirst) {
+        const text = [goal, ...Object.values(inputs || {})].filter(Boolean).join(' ');
+        // A request while a group runs, or an answer to "Next:": the server's route says which group it joins.
+        if (groups && (planning || groups.prompted())) return routeGroup(text, { app, inputs, announced });
+        return runGroup(groups ? groups.begin(text) : null, text, { goal, app, inputs, announced, readFirst });
+      }
+      // Look, then act: `read_first` {app, what}, an app to read for what it then types.
+      return start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) });
+    },
+    /** v2: one group's plan, in front. */
+    runGroupNow(group, text, { goal = text, app = '', inputs = {}, announced = '', readFirst = null, help = null, asks = 0 } = {}) {
+        const heads = group?.id ?? `req-${Date.now().toString(36)}`;
+        planning = { stopped: false, group: group?.id ?? null, heads };
+        const mine = planning;
+        headsUp?.begin(heads, { epoch: groups?.epoch() ?? 0, goal: text });
+        // GPT-Live acknowledged it as it handed it over: the person has heard something for this request.
+        if (String(announced || '').trim()) headsUp?.fed(heads);
+        // P4: the speech presenter hands the loop's progress to the arbiter, never GPT-Live directly.
+        const onEvent = (e) => {
+          if (e?.type === 'slow') { headsUp?.slow(heads, e); return; }
+          const item = speechItem(e, { goal, live: () => planning === mine && !mine.stopped });
+          // No silent state update while the request runs (the owner's 20:48 call: each one made GPT-Live say "Task
+          // running."): its result comes back as the delegation's answer; the heads-up covers the wait.
+          if (item && !item.silent) { headsUp?.fed(heads); tell(item.content, item); }
+        };
+        // Phase 6: background work a connector can do goes to Anton's task path, never to the screen.
+        return Promise.resolve(nav('background_route', { goal: text })).catch(() => null)
+          .then((route) => (route?.connector ? BACKGROUND_TO_ANTON
+            : runPlan({ goal: text, app: app || '', nav, plan, route: routeV2, resolve: resolveV2, turn: turnV2, think: thinkV2, group: group ? { id: group.id, epoch: groups.epoch() } : null, stopped: () => mine.stopped, log, onEvent, background: route?.background ? route : null, since: callSince?.() || 0, pending: pendingFor(text), help: help || null, incoming: () => { const h = mine.help; mine.help = null; return h; } })
+              .then((out) => {
+                if (mine.stopped) return planLine({ stopped: true, why: mine.stopped }, goal);
+                // Stuck: the plan loop keeps the goal (one consult, then one question): never v1's own ladder.
+                if (out?.fallback && out.escalated && !route?.background) return stuckV2({ text, goal, app, escalated: out.escalated, mine, group, asks: help ? Math.max(1, asks) : 0, answer: help?.answer || '' });
+                if (out?.fallback) mine.handedToV1 = true;
+                // The planner can't serve this at all (none, or unavailable): v1's task, as with v2 off.
+                // What the person added (their answer, or their correction) goes with it: never lost on the way.
+                const asked = help?.answer ? `${goal} (The person added: ${String(help.answer).slice(0, 300)})` : goal;
+                if (out?.fallback) return Promise.resolve(start({ goal: asked, app, inputs, announced, readFirst: readFirstOf(readFirst), escalated: out.escalated || null })).then((line) => notePending(text, line));
+                noteOutcome(text, goal, app, out);
+                // Stopped by main with no stop of this loop's own (another task's stop): never "as they asked".
+                const line = planLine(out?.stopped ? { ...out, why: 'other' } : out, goal);
+                return notePending(text, out?.done && out.said ? out.said : line, Boolean(out?.done && out.said));
+              })))
+          .finally(() => {
+            // The result reaches the person now: no heads-up after it.
+            headsUp?.fed(heads);
+            headsUp?.end(heads);
+            if (planning === mine) planning = null;
+            // The group is over (a v1 task it handed to ends it there): what waited on it, or "Next:".
+            if (group && !mine.stopped) { if (mine.handedToV1) groups.finish(group.id); else afterGroup(group); }
+          });
+    },
+    /**
+     * ENG-5836: Anton's desktop tool asks for something done on the screen. It runs as background work
+     * (lane bg: main waits while the person types, and asks before taking the screen), never v1's task,
+     * and a spoken stop or a cancel ends it. Answers the contract's reply: {ok, result: {result, changed,
+     * lane}} or {ok: false, error: {code, message}}.
+     */
+    async antonDo({ id, request, text = '', groupId = '' }) {
+      if (!fastPath?.() || !plan) return { ok: false, error: { code: 'computer_off', message: "Voice v2 is off on this desktop." } };
+      const run = { stopped: null };
+      antonRuns.set(id, run);
+      try {
+        // Anton wrote the words to type; the planner only places them.
+        const goal = text ? `${request}. Type exactly this text, as given: ${text}` : request;
+        const out = await runPlan({ goal, app: '', nav, plan, group: groupId ? { id: groupId, epoch: groups?.epoch() ?? 0 } : null, stopped: () => Boolean(run.stopped), log, background: { background: true, consented: false }, since: callSince?.() || 0 });
+        log?.({ intent: 'anton_do', done: Boolean(out?.done), stopped: Boolean(run.stopped || out?.stopped) });
+        if (run.stopped || out?.stopped) return { ok: false, error: { code: 'stopped', message: 'Stopped by the person.' } };
+        if (out?.waiting) return { ok: false, error: { code: 'busy_typing', message: 'The person is using the screen.' } };
+        if (out?.ask) return { ok: false, error: { code: 'timeout', message: 'It needs the person to say something first.' } };
+        const ran = typeof out?.ran === 'number' ? out.ran : 0;
+        if (out?.done) {
+          const read = out.read ? ` It read: ${String(out.read).slice(0, 600)}` : '';
+          return { ok: true, result: { result: out.said ? `Done: ${request}. ${out.said}` : `Done: ${request}.${read}`, changed: ran ? [`${ran} step${ran === 1 ? '' : 's'} ran on the screen`] : [], lane: 'background' } };
+        }
+        const why = out?.cannot ? String(out.cannot?.reason || out.cannot) : out?.fallback ? (out.escalated?.reason || 'it needs the screen in a way the background lane can\'t do') : (out?.error || 'it did not finish');
+        return { ok: true, result: { result: `Not done: ${String(why).slice(0, 300)}.`, changed: [], lane: 'background' } };
+      } finally {
+        antonRuns.delete(id);
+      }
+    },
+    /** Anton's cancel (its stop or a new epoch): the requests named stop. How many did. */
+    antonCancel(ids) {
+      return stopAnton('cancelled', Array.isArray(ids) ? ids.map(String) : []);
     },
     /** call_contact, kept for the operator's tool: the executor starts the call. */
     callContact({ app = 'zoom', name, announced = '' }) {
@@ -127,27 +853,174 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const appName = String(app || 'zoom').toLowerCase() === 'zoom' ? 'zoom.us' : String(app);
       return this.operate({ goal: `start a Zoom video call with ${who}`, app: appName, inputs: { contact: who }, announced });
     },
-    /** One final segment of what the person said: routed only while a task runs. */
+    /** What the person is saying, as the transcript comes: a switch said plainly goes up once it stops moving. */
+    partial(soFar) {
+      clearTimeout(partialTimer);
+      const said = String(soFar || '').trim();
+      if (said) noteSpoken(said);
+      if (!said || said.length > MOVE_SAID_MAX) return;
+      // v2: a stop on the partial transcript acts now, before the line ends and before any server routing.
+      if (fastPath?.() && saysStop(said)) {
+        stoppedEarly = { at: Date.now(), said };
+        lastStop = { at: Date.now(), said };
+        stopEveryLane();
+        if (isActive(task)) stopTask(task, 'Stopped: you said stop.', { heard: true });
+        log?.({ intent: 'stop_task', local: true, quick: true, v2: true });
+        return;
+      }
+      partialTimer = setTimeout(() => {
+        // "Stop", as soon as it stops moving: the task ends before its next step, not after the pause that ends the line.
+        if (isActive(task) && saysStop(said)) {
+          stopTask(task, 'Stopped: you said stop.', { heard: true });
+          log?.({ intent: 'stop_task', local: true, quick: true });
+          return;
+        }
+        void quickSwitch(said);
+      }, QUICK_SETTLE_MS);
+    },
+    /** One final segment of what the person said: a switch said plainly goes up; the rest is routed only while a task runs. */
     heard(utterance) {
       const said = String(utterance || '').trim();
       if (!said) return Promise.resolve({ tool: null });
+      noteSpoken(said, true);
+      // P4: the conversation on the store (v2 on): what the person said, for the planner and the feed.
+      if (fastPath?.()) void Promise.resolve(nav('store_write', { kind: 'utterance', by: 'conversation', text: said })).catch(() => null);
+      clearTimeout(partialTimer);
       const before = recent.slice();
       recent.push(said);
       if (recent.length > 8) recent.shift();
-      if (!isActive(task)) return Promise.resolve({ tool: null });
-      return routeIntent({ utterance: said, recent: before, task }, { decide, endCall, log });
+      // v2: the line a partial stop was in is that stop, whole ("para, para ya, no sigas"): nothing routes it.
+      const early = stoppedEarly;
+      stoppedEarly = null;
+      if (fastPath?.() && (saysStop(said) || (early && Date.now() - early.at < STOP_HOLD_MS))) {
+        stopEveryLane();
+        if (isActive(task)) stopTask(task, 'Stopped: you said stop.', { heard: true });
+        log?.({ intent: 'stop_task', local: true, v2: true });
+        lastStop = { at: Date.now(), said };
+        return Promise.resolve({ tool: 'stop_task', p: 1, rewritten: null });
+      }
+      // "Stop" ends a running task here and now, whatever it is doing and whatever GPT-Live or the router make
+      // of it: its decision in flight is dropped with it (computerNav). The delegation that follows finds it routed.
+      if (isActive(task) && saysStop(said)) {
+        stopTask(task, 'Stopped: you said stop.', { heard: true });
+        log?.({ intent: 'stop_task', local: true });
+        const stopped = Promise.resolve({ tool: 'stop_task', p: 1, rewritten: null });
+        routings.push({ at: Date.now(), said, used: false, result: stopped });
+        while (routings.length > 8) routings.shift();
+        onRouted?.();
+        return stopped;
+      }
+      if (!isActive(task) && isGoBack(said)) {
+        back = { at: Date.now(), went: goBack().catch(() => null) };
+        log?.({ intent: 'go_back', local: true, task: false });
+        return back.went.then(() => ({ tool: null }));
+      }
+      // v2: while a request runs or waits on the person's answer, what they say is for it, by GPT-Live's one
+      // routing of their whole turn (the delegation): no fragment of it moves, switches or runs anything here.
+      // The answer to the request's question goes to it now (20:48), with the result said when it comes, unless
+      // GPT-Live's hand-back claims it first (then the result is that delegation's answer).
+      const asked = fastPath?.() && plan && !isActive(task) && !planning ? fresh(blocked) : null;
+      if (asked && answersQuestion(said) && !namesOtherApp(asked, said)) {
+        const at = Date.now();
+        log?.({ intent: 'v2_answer_heard', local: true });
+        const going = Promise.resolve(resumeWith(asked, said));
+        const mine = { at, said, goal: asked.goal, going, claimed: false, told: false };
+        answerHeard = mine;
+        void going.then((line) => {
+          if (answerHeard !== mine || mine.claimed) return;
+          const content = typeof line === 'string' ? line : line?.narrated ? '' : String(line?.text || '');
+          if (!content.trim()) return;
+          mine.told = true;
+          tell(content, { source: 'v2-answer', priority: 2, event: `v2-answer:${at}`, stale: () => false });
+        }).catch(() => {});
+        return Promise.resolve({ tool: null });
+      }
+      if (fastPath?.() && plan && !isActive(task) && (planning || fresh(blocked))) {
+        log?.({ intent: 'held_for_request', local: true, running: Boolean(planning) });
+        return Promise.resolve({ tool: null });
+      }
+      const ask = !isActive(task) ? desktopAsk(said) : null;
+      if (ask) return toDesktop(ask).then(() => ({ tool: null }));
+      if (fastPath?.() && !isActive(task)) {
+        fast = { at: Date.now(), said, went: Promise.resolve(nav('fast_step', { text: said })).catch(() => null) };
+        return fast.went.then((r) => {
+          if (r?.handled) { log?.({ intent: 'fast_step', local: true, kind: r.kind || null, ok: Boolean(r.ok) }); return { tool: null }; }
+          fast = { at: 0, said: '', went: Promise.resolve(null) };
+          return quickSwitch(said).finally(() => { quick = { said: '', moved: Promise.resolve(null) }; }).then(() => ({ tool: null }));
+        });
+      }
+      // Once this line is heard, the same words said again later are a new request.
+      const quickly = quickSwitch(said).finally(() => { quick = { said: '', moved: Promise.resolve(null) }; });
+      if (!isActive(task)) return quickly.then(() => ({ tool: null }));
+      const working = task;
+      // The router's verdict still lands after a quick switch: the same app is a no-op (switchTask), another verdict overrides it.
+      const routed = quickly.then((moved) => routeIntent({ utterance: said, recent: before, task: working }, { decide, endCall, log, findApp, apps: runningApps, back: () => goBack({ take: true }) })
+        .then((verdict) => {
+          // The router moved the task ("go to my terminal"): the person is to stay there.
+          if (verdict?.tool === 'switch_to' && working.get().objective.app) lastMove = { at: Date.now(), app: String(working.get().objective.app) };
+          // ENG-5836 (the owner's 17:03 call): an answer to the task's question is answered out loud, even when
+          // GPT-Live hands nothing over; an acknowledgement, so it drops if the call just said one.
+          if (verdict?.tool === 'append_to_objective') tell?.(`If the person isn't talking, say exactly this now, once, and nothing more: "${HELP_TAKEN_LINE}"`, { source: 'task-help', priority: 2, said: HELP_TAKEN_LINE, ack: true, event: `${working.get().id}:help:${Date.now()}`, stale: () => !isActive(working) });
+          return verdict?.tool ? verdict : moved || verdict;
+        }));
+      routings.push({ at: Date.now(), said, used: false, result: routed.catch(() => ({ tool: null })) });
+      while (routings.length > 8) routings.shift();
+      onRouted?.();
+      return routed;
+    },
+    /** The operator's open_app: with no task going, main brings the app's window up (the one used
+        last, on whatever desktop) and it stays; open_app only where main can't (control off, an
+        older main). With a task going, open_app as before. The tool's answer. */
+    async openApp(name) {
+      let asked = String(name || '').trim();
+      if (!asked || isActive(task)) return openApp?.(asked);
+      // "My browser": the one they use (main's resolve_browser), not an app called "browser".
+      if (BROWSER_WORDS.test(asked.replace(/^(?:my|the)\s+/i, ''))) asked = String((await findApp({ browser: true }))?.name || asked);
+      const started = Date.now();
+      const went = await Promise.resolve(nav('bring_to_front', { name: asked })).catch((err) => ({ error: err?.message || 'no answer' }));
+      log?.({ intent: 'bring_up', app: asked, ok: Boolean(went?.app), error: went?.error || null, ms: Date.now() - started, via: 'open_app' });
+      if (went?.app?.name) {
+        lastMove = { at: Date.now(), app: String(went.app.name) };
+        return upLine(String(went.app.name));
+      }
+      if (went?.not_front) return String(went.error);
+      return openApp?.(asked);
     },
     /** The running task, compact, for the operator's request (task_state), or null. */
     state: () => (isActive(task) ? compactState(task.get()) : null),
+    /** The app a line said plainly brought up at or after `since` (ms), when it is not `name`; '' otherwise.
+        "Slack… no, Chrome… back to Terminal": the operator's open_app for the older words must not undo the last. */
+    movedSince(since, name) {
+      if (!lastMove.app || lastMove.at < since) return '';
+      return plainWords(lastMove.app) === plainWords(name) ? '' : lastMove.app;
+    },
     current: () => task,
+    /** A short command main ran from these words just now (fast_step): a promise of its line, which the
+        operator's answer is; null when there is none (and its promise's null: main didn't take it). */
+    fastAnswer(request) {
+      if (isActive(task) || !fast.at || Date.now() - fast.at >= HELP_ANSWER_MS) return null;
+      if (likeness(fast.said, String(request || '')) < 0.5) return null;
+      const pending = fast.went;
+      fast = { at: 0, said: '', went: Promise.resolve(null) };
+      return pending.then((r) => (r?.handled ? fastLine(r) : null));
+    },
+    /** The request epoch (requestGroups: it moves on with a stop or a new request); 0 without v2. */
+    epoch: () => groups?.epoch() ?? 0,
     /** The person's stop (the menu bar, a takeover, the widget's Stop): the task ends, the call goes on. */
     stop(note = 'Stopped by the person.') {
-      if (task && isActive(task)) task.stop(note);
+      // The Stop control or a takeover (main's stop_task), never words: logged, and said as such.
+      if (planning) { planning.stopped = 'control'; void Promise.resolve(nav('stop_actions', {})).catch(() => null); }
+      stopAnton('control');
+      onStop?.();
+      log?.({ intent: 'stop_task', by: 'control', task: Boolean(task && isActive(task)), plan: Boolean(planning) });
+      if (task && isActive(task)) stopTask(task, note);
     },
     /** The call ended: the task stops with it. */
     end() {
-      if (task && isActive(task)) task.stop('The call ended.');
+      clearTimeout(partialTimer);
+      if (task && isActive(task)) stopTask(task, 'The call ended.');
       release();
     },
   };
+  return self;
 }
