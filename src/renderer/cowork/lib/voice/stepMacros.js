@@ -929,6 +929,21 @@ export async function runStep(pick, deps) {
   if (macro === 'open_place' && !params.onScreen && params.via !== 'memory') return openByAutocomplete(params);
   if (macro === 'name_lookup') return openByAutocomplete({ name: params.heard, lookup: true });
 
+  // A context menu: opened first, and the item said ("mute") is the one the menu shows ("Mute channel").
+  if (macro === 'context_menu' && params.item) {
+    const opened = await deps.act([{ id: 'm1', ...def.steps(params, ctx)[0] }]).catch(() => null);
+    if (ok(opened)) {
+      const mid = (await deps.see()) || screen;
+      const menu = (mid.elements || []).filter((e) => /menuitem/.test(lower(e.role)));
+      const said = lower(params.item);
+      const hit = menu.find((e) => same(e.name, params.item)) || menu.find((e) => lower(e.name).startsWith(said)) || menu.find((e) => lower(e.name).split(/\s+/).includes(said.split(/\s+/)[0]));
+      if (!hit && menu.length) return finish({ ok: false, line: `The menu has ${andList(menu.map((e) => e.name))}; no ${quote(params.item)}.` });
+      if (hit) params = { ...params, item: hit.name };
+      const pressed = await deps.act([{ id: 'm2', ...press(params.item, 'menuitem') }]).catch((e) => ({ results: [], error: String(e?.message || e) }));
+      // Checked against the open menu: the menu closing on the item is what changed.
+      return finish(check(macro, params, pressed, mid, await deps.see(), ctx));
+    }
+  }
   // 2. The steps, in front of the person.
   const steps = def.steps(params, ctx).map((a, i) => ({ id: `m${i + 1}`, ...a, ...(a.id ? { id: a.id } : {}) }));
   let ran = steps.length ? await deps.act(steps).catch((e) => ({ results: [], error: String(e?.message || e) })) : { results: [{ id: 'm0', status: 'done' }] };
@@ -1254,7 +1269,7 @@ export function check(macro, params, ran, before, after, ctx) {
         tab: { new: 'New tab.', close: 'Closed the tab.', next: 'Next tab.', prev: 'Previous tab.', reopen: 'Reopened the tab.', index: `On tab ${params.index}.`, title: `On the ${params.title} tab.` }[params.op],
         browse: { url: `Opened ${params.url}.`, back: 'Went back.', forward: 'Went forward.', refresh: 'Reloaded.', open_link: 'Opened the link.' }[params.op],
         find_on_page: params.next ? 'Next match.' : `Found ${quote(params.text)}.`, list_rows: { select: `Selected ${params.label}.`, select_many: `Selected ${andList(params.labels || [])}.`, sort: `Sorted by ${params.column}.`, expand: `Expanded ${params.label}.`, collapse: `Collapsed ${params.label}.` }[params.op],
-        drag: `Moved ${params.what} to ${params.to}.`, dialog: seenChange(before, after) || 'The dialog is gone.', files: { open_folder: `${params.name} is open.`, open_file: `Opened ${params.name}.`, new_folder: 'Made a new folder.' }[params.op],
+        drag: `Moved ${params.what} to ${params.to}.`, context_menu: `Chose ${params.item} for ${params.target}.`, dialog: seenChange(before, after) || 'The dialog is gone.', files: { open_folder: `${params.name} is open.`, open_file: `Opened ${params.name}.`, new_folder: 'Made a new folder.' }[params.op],
         clipboard: { copy: 'Copied the selection.', cut: 'Cut the selection.', paste: pasteSeen(before, after) || 'Pasted.', copy_link: `Copied the address of ${quote(after.window || 'the page')}.` }[params.op], system: 'Done on the system.',
       }[macro] || 'It changed.';
       // Keys that change nothing visible (copy, select all, the system) pass on the action's result alone.

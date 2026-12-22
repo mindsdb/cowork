@@ -241,6 +241,17 @@ describe('what a step records and reads back', () => {
     widget.mockImplementation(async () => { d.s.widgets_shown = []; return { handled: true, ok: true, line: 'Closed "Daily signups".' }; });
     expect((await runStep({ macro: 'widget_close', params: { title: 'Daily signups' } }, { ...d, widget, memory: createStepMemory(), os: 'mac' })).line).toBe('The Daily signups widget is closed.');
   });
+  it('a context menu item said short ("mute") is the one the open menu shows', async () => {
+    const d = at({ app: 'Slack', elements: [{ n: 1, role: 'row', name: '#general' }] });
+    d.act.mockImplementation(async (actions) => {
+      if (actions[0].args?.button === 'right') d.s.elements = [...d.s.elements, ...['Mute channel', 'Copy link'].map((name, i) => ({ n: i + 2, role: 'menuitem', name }))];
+      else d.s.elements = d.s.elements.filter((e) => e.role !== 'menuitem');
+      return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
+    });
+    const r = await runStep({ macro: 'context_menu', params: { target: '#general', item: 'Mute' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(d.act.mock.calls[1][0][0]).toMatchObject({ kind: 'element.press', target: { label: 'Mute channel' } });
+    expect(r.line).toBe('Chose Mute channel for #general.');
+  });
   it('scroll until: "sales pipeline" is found as #sales-pipeline, and a link with the words is not the section', async () => {
     const d = at({ elements: [{ n: 1, role: 'link', name: 'Pricing' }] });
     let page = 0;
