@@ -170,6 +170,25 @@ describe("the steps' times", () => {
   });
 });
 
+describe("a Send back's redo", () => {
+  const redo = (session: string, sentBack: 'starts' | 'waits') => ask('r1', { kind: 'next_agent', session_id: session, work_item_id: ID,
+    handoff: { kind: 'next', flow_agent: 'build', report_written: true, sent_back: sentBack } });
+
+  it("reads a redo that waits on the user's Start as sent back, its current step stopped", () => {
+    const stopped = agent('build', ID, { group: 'stopped', state: 'stopped', action_code: 'resume' });
+    const view = stageRowView({ ...entryOf(stopped), asks: [redo('build', 'waits')] }, stopped, []);
+    expect(view).toMatchObject({ mode: 'sent_back', step: 'code', ask: { ask_id: 'r1' } });
+    expect(marks(view)).toEqual(['plan:done', 'code:stopped', 'sign_off:todo']);
+  });
+
+  it('leaves a redo that starts at once, a running agent and another agent\'s redo to their own modes', () => {
+    const stopped = agent('build', ID, { group: 'stopped', state: 'stopped', action_code: 'resume' });
+    expect(stageRowView({ ...entryOf(stopped), asks: [redo('build', 'starts')] }, stopped, [])?.mode).toBe('stopped');
+    expect(stageRowView({ ...entryOf(stopped), asks: [redo('plan', 'waits')] }, stopped, [])?.mode).toBe('stopped');
+    expect(stageRowView({ ...entryOf(working), asks: [redo('build', 'waits')] }, working, [])?.mode).toBe('working');
+  });
+});
+
 describe('an agent that ended without a hand-off', () => {
   it('reads its ended card as the ended mode, its current step stopped', () => {
     const ended = agent('review', ID, { flow_agent: 'review', group: 'ended', state: 'done' });

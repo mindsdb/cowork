@@ -79,19 +79,21 @@ function rowTime(t: Translate, row: Pick<AgentRowView, 'agent' | 'time'>, now: n
 }
 
 /* The states a row reads in the Agents list's words (stateWord). */
-const AGENT_LIST_WORDS: Readonly<Record<Exclude<AgentRowState['kind'], 'signed_off' | 'done' | 'unknown'>, string>> = {
+const AGENT_LIST_WORDS: Readonly<Record<Exclude<AgentRowState['kind'], 'signed_off' | 'sent_back' | 'done' | 'unknown'>, string>> = {
   waiting: 'state.needs_you', waiting_elsewhere: 'state.waiting', working: 'state.working', failed: 'state.failed',
   stopped: 'state.stopped', idle: 'state.idle',
 };
 
 /* The row's state in words: "Waiting on you", "Waiting", "Working",
-   "Failed", "Stopped" and "Idle" as the Agents list words them, "Signed off
+   "Failed", "Stopped" and "Idle" as the Agents list words them, "Sent back"
+   as the stage row words it, "Signed off
    2:16 PM" as the agent page's Sign-off step words it (the day, not the
    time, once the sign-off is older than today), and "Ended", as the row's
    group bar reads. A row whose state waits on the history reads nothing. */
 function stateWords(t: Translate, agentsT: Translate, factoryT: Translate, state: AgentRowState, now: number, locale: string): string {
   switch (state.kind) {
     case 'signed_off': return factoryT('agent.signOffStep.signedOff', { time: dayLabel(state.at, now, locale) });
+    case 'sent_back': return factoryT('handoff.sentBackRow');
     case 'done': return agentsT('state.ended');
     case 'unknown': return '';
     default: return agentsT(AGENT_LIST_WORDS[state.kind]);

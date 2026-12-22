@@ -500,7 +500,8 @@ describe("the work item page in Linear's layout", () => {
     expect(today).toHaveAttribute('title', expect.stringMatching(fullDate));
     expect(today).toHaveAccessibleName(fullDate);
     const yesterday = rows()[1].querySelector('time');
-    expect(yesterday).toHaveTextContent(/^Thu, Dec 3$/);
+    /* The 64px time column reads the weekday alone within the week. */
+    expect(yesterday).toHaveTextContent(/^Thu$/);
     expect(yesterday).toHaveAttribute('datetime', plan.closed_at);
     expect(yesterday).toHaveAccessibleName(/^Thursday, December 3, 2026(?:,| at) 12:00\sPM$/);
     expect(card.compareDocumentPosition(within(panel).getByRole('group', { name: 'Show' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

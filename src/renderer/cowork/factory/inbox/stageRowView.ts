@@ -1,7 +1,7 @@
 /*
  * What a work item page's stage row shows, with no drawing. The row names
  * the current agent's stage (Plan, Build, Review) and the step it is at, and
- * it takes one of seven modes, read in this order:
+ * it takes one of eight modes, read in this order:
  *
  * - `handoff`: a sign-off ask of the agent waits. The steps row becomes the
  *   hand-off line: the done steps, then the waiting Sign-off step, with the
@@ -14,6 +14,11 @@
  *   its cut-off requests (kept cards). The row reads "Build asks: <question>",
  *   or "Build asks: 3 requests were cut off", with Answer and Stop, over the
  *   steps.
+ * - `sent_back`: the user sent the agent's work back, and its redo waits
+ *   on the user's Start (`handoff.sent_back` `waits`), as when a launch
+ *   check held it. The row reads "Build · Code · Sent back" over the steps,
+ *   its current step marked stopped, with no action: the redo's row in the
+ *   page's strip holds Start.
  * - `working`: the agent runs (its group is working). The row reads
  *   "Build · Code · Working" with Stop, and nothing else.
  * - `needs_you`: the agent waits on a prompt in its terminal with no ask
@@ -64,7 +69,7 @@ export type StageRowView =
        them; else 0. */
     readonly cutOff: number;
   }
-  | StageBase & { readonly mode: 'handoff' | 'ended'; readonly ask: FactoryAsk; readonly steps: readonly StageStep[] }
+  | StageBase & { readonly mode: 'handoff' | 'ended' | 'sent_back'; readonly ask: FactoryAsk; readonly steps: readonly StageStep[] }
   | StageBase & { readonly mode: 'needs_you' | 'stopped' | 'resting'; readonly steps: readonly StageStep[] };
 
 /* The asks the row's "asks" line reads, after a question: each waits on the
@@ -99,6 +104,11 @@ export function endedAsk(asks: readonly FactoryAsk[], agent: Pick<InboxAgent, 's
   return asks.find(ask => ask.state === 'open' && isEndedCard(ask) && ownAsk(ask, agent));
 }
 
+/* The agent's open redo from a Send back that waits on the user's Start. */
+export function sentBackAsk(asks: readonly FactoryAsk[], agent: Pick<InboxAgent, 'session_id' | 'project_id'>): FactoryAsk | undefined {
+  return asks.find(ask => ask.state === 'open' && ask.kind === 'next_agent' && ask.handoff?.sent_back === 'waits' && ownAsk(ask, agent));
+}
+
 /* An ask of the agent's own, in the agent's own project, as the cards the
    row holds filter theirs: a session id alone can name an agent of another
    project. */
@@ -107,8 +117,8 @@ function ownAsk(ask: FactoryAsk, agent: Pick<InboxAgent, 'session_id' | 'project
 }
 
 /* What the step the agent stands at reads in each mode with a steps row. */
-const CURRENT_MARKS: Readonly<Record<'asks' | 'ended' | 'needs_you' | 'stopped' | 'resting', StepMark>> = {
-  asks: 'needs_you', ended: 'stopped', needs_you: 'needs_you', stopped: 'stopped', resting: 'current',
+const CURRENT_MARKS: Readonly<Record<'asks' | 'ended' | 'sent_back' | 'needs_you' | 'stopped' | 'resting', StepMark>> = {
+  asks: 'needs_you', ended: 'stopped', sent_back: 'stopped', needs_you: 'needs_you', stopped: 'stopped', resting: 'current',
 };
 
 /* What stageSteps reads besides the step list. */
@@ -214,6 +224,10 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
   if (ask) {
     const cutOff = ask.kind === 'kept_ask' ? cutOffAsks(entry.asks, agent).length : 0;
     return { mode: 'asks', agent, step, ask, cutOff, steps: stageSteps(steps, { current: step, currentMark: CURRENT_MARKS.asks, signedAt, doneAt }) };
+  }
+  const redo = sentBackAsk(entry.asks, agent);
+  if (redo && agent.group !== 'working') {
+    return { mode: 'sent_back', agent, step, ask: redo, steps: stageSteps(steps, { current: step, currentMark: CURRENT_MARKS.sent_back, signedAt, doneAt }) };
   }
   if (agent.group === 'working') return { mode: 'working', agent, step };
   const mode = agent.group === 'needs_you' ? 'needs_you' : agent.group === 'stopped' ? 'stopped' : 'resting';

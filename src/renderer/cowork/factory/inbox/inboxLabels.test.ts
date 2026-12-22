@@ -7,7 +7,7 @@ vi.mock('../../../platform/host', async (importOriginal) => {
 
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import {
-  calendarDate, closedLabel, dateTitle, dayHeading, dayLabel, dayTitle, dueDayLabel, newLineText, progressLabel, remindedWhen, stateLabel, stepLabel, type Translate,
+  answerTimeLabel, calendarDate, closedLabel, dateTitle, dayHeading, dayLabel, dayTitle, dueDayLabel, newLineText, progressLabel, remindedWhen, stateLabel, stepLabel, type Translate,
 } from './inboxLabels';
 import { agent, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxWorkItem } from './inboxModel';
@@ -54,6 +54,16 @@ const TUESDAY_EVENING = new Date(2026, 11, 15, 21, 30).getTime();
 function localTime(year: number, month: number, day: number, hour = 12, minute = 0): string {
   return new Date(year, month, day, hour, minute).toISOString();
 }
+
+describe('answerTimeLabel', () => {
+  it('reads the clock alone today, the weekday alone within the week, then the date, each short enough for 64px', () => {
+    expect(answerTimeLabel(localTime(2026, 11, 15, 10, 52), TUESDAY_EVENING, 'en')).toMatch(/^10:52\sAM$/);
+    expect(answerTimeLabel(localTime(2026, 11, 14, 9, 2), TUESDAY_EVENING, 'en')).toBe('Mon');
+    expect(answerTimeLabel(localTime(2026, 11, 9, 9, 2), TUESDAY_EVENING, 'en')).toBe('Wed');
+    expect(answerTimeLabel(localTime(2026, 11, 8, 9, 2), TUESDAY_EVENING, 'en')).toBe('Dec 8');
+    expect(answerTimeLabel(localTime(2025, 10, 30, 9, 2), TUESDAY_EVENING, 'en')).toBe('Nov 30, ’25');
+  });
+});
 
 describe('dayLabel', () => {
   it('reads a time on the same calendar day as "today" and its clock time, morning or evening', () => {

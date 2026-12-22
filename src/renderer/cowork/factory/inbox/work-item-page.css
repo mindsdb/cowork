@@ -479,7 +479,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.factory-wi-agent__state[data-state="waiting"] {
+.factory-wi-agent__state:is([data-state="waiting"], [data-state="sent_back"]) {
   color: var(--warning-text);
 }
 /* From 660px of list, the chips sit beside the name while both fit, and move

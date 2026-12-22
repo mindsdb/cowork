@@ -436,6 +436,17 @@ describe('the stage row', () => {
     expect(stepsOf('Build')[1]).toHaveAttribute('aria-current', 'step');
   });
 
+  it("reads a Send back's waiting redo as Sent back, with no action: the redo's row holds Start", () => {
+    const stopped = agent('build', ID, { group: 'stopped', state: 'stopped', action_code: 'resume', line_code: null });
+    const redo = ask('r1', { kind: 'next_agent', session_id: 'build', work_item_id: ID,
+      handoff: { kind: 'next', flow_agent: 'build', report_written: true, sent_back: 'waits' } });
+    show({ entry: { ...entryOf(stopped), asks: [redo] }, agent: stopped });
+    expect(region()).toHaveAttribute('data-mode', 'sent_back');
+    expect(region()).toHaveTextContent('Build·Code·Sent back');
+    expect(within(region()).queryByRole('button', { name: 'Resume Build' })).toBeNull();
+    expect(stepsOf('Build')[1]).toHaveTextContent('CodeSent back');
+  });
+
   /* A tab whose process exited without Cowork asking, on a row the note
      Resume doesn't cover, relaunches from the row, as from its own page. */
   it("offers the agent page's Resume after an exit Cowork did not ask for, and names a refused relaunch", async () => {

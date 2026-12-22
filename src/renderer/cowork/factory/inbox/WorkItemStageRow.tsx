@@ -19,6 +19,9 @@
  * - Ended without a hand-off: "● Review · Fix plan · Stopped", then "Review
  *   ended without a hand-off.", with the ended card's Run again ⌘↵ at the
  *   line's end (StageLine), over the steps.
+ * - Sent back, while the redo waits on its Start: "● Build · Code · Sent
+ *   back" over the steps, with no action: the redo's row in the strip holds
+ *   Start.
  * - Idle or ended: the stage, its step and its state, over the steps.
  * - Hand-off, while a sign-off ask waits: the stage's name, then the
  *   hand-off line (the done steps, then the waiting Sign-off step). A
@@ -138,7 +141,8 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlo
   /* "Needs you" is the one phrase for a wait on the user, whatever prompt
      holds the agent, and a stage that ended without a hand-off reads Stopped. */
   const stateWord = view.mode === 'needs_you' ? t('agentStates.needs_you')
-    : view.mode === 'ended' ? t('agentStates.stopped') : stateWords(t, view.agent);
+    : view.mode === 'ended' ? t('agentStates.stopped')
+      : view.mode === 'sent_back' ? factoryT('handoff.sentBackRow') : stateWords(t, view.agent);
 
   let line: ReactNode;
   let onOpenStep: (() => void) | undefined;
@@ -199,7 +203,7 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlo
         {view.mode === 'working' || view.mode === 'needs_you'
           ? <StopAction key={view.agent.session_id} agent={view.agent} live={live} />
           : view.mode === 'ended' ? stageLine && <div ref={setLineEnd} className="factory-stage-row__end" />
-            : <ResumeAction agent={view.agent} name={stage} live={live} />}
+            : view.mode === 'sent_back' ? null : <ResumeAction agent={view.agent} name={stage} live={live} />}
       </div>
     </div>;
   }
@@ -248,10 +252,10 @@ function stateWords(t: Translate, agent: InboxAgent): string {
 }
 
 /* The stage's dot: its agent's state, else Needs you while it waits on you,
-   and Stopped for a stage that ended without a hand-off. */
+   and Stopped for a stage that ended without a hand-off or was sent back. */
 function stageDot(view: StageRowView): DotState {
   if (view.mode === 'needs_you') return 'needs_you';
-  if (view.mode === 'ended') return 'stopped';
+  if (view.mode === 'ended' || view.mode === 'sent_back') return 'stopped';
   if (view.agent.state) return dotState(view.agent.state);
   return view.mode === 'stopped' ? 'stopped' : view.mode === 'working' ? 'working' : 'idle';
 }

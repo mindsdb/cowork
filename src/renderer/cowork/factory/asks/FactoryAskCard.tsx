@@ -53,7 +53,7 @@ import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { closedAt } from './useAnswerHistory';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
-import { clockTime, dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
+import { answerTimeLabel, clockTime, dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import type { AnsweredPick, FlowAgent, WorkKind } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
@@ -461,7 +461,9 @@ function startedGo(recovery: ProposalRecovery | undefined): (LaunchOpening & { s
 }
 
 /* A past time on an ask card, as dayLabel writes it, with the full date and
-   time on hover: "today, 1:14 AM", "Tue, Dec 1" or "Dec 1, 2025". It reads
+   time on hover: "today, 1:14 AM", "Tue, Dec 1" or "Dec 1, 2025", or, in
+   the work item's answers column (`clockToday`), as answerTimeLabel writes
+   it: "10:52 AM", "Mon" or "Nov 30". It reads
    the clock each minute, so a card that stays open past midnight moves
    "today" to the weekday. `words` puts the day in a line, such as "Expired
    {time}". */
@@ -470,8 +472,7 @@ function PastTime({ at, className, words, clockToday = false }: {
 }) {
   const now = useNow(60_000);
   const locale = currentLocale();
-  const day = clockToday && new Date(at).toDateString() === new Date(now).toDateString()
-    ? clockTime(at, locale) : dayLabel(at, now, locale);
+  const day = clockToday ? answerTimeLabel(at, now, locale) : dayLabel(at, now, locale);
   const fullDate = dateTitle(at, locale);
   return <time className={className} dateTime={at} title={fullDate} aria-label={clockToday ? fullDate : undefined}>{words ? words(day) : day}</time>;
 }
