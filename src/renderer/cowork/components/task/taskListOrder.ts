@@ -5,7 +5,10 @@
 
 import { ts } from './TaskRows';
 
-export const TASK_SORTS = {
+type Meta = { title?: string; project?: string; updatedAt?: string | number | null };
+type Compare = (a: Meta, b: Meta) => number;
+
+export const TASK_SORTS: Record<string, Compare> = {
   recent: (a, b) => ts(b.updatedAt) - ts(a.updatedAt),
   name: (a, b) => (a.title || '').localeCompare(b.title || ''),
   project: (a, b) => {
@@ -18,7 +21,12 @@ export const TASK_SORTS = {
 
 /** Rows whose title or project holds `query`, in `sort` order (`recent` when
  *  the sort is unknown). `keep(row, meta)` narrows further (a project filter). */
-export function orderTaskRows(rows, { query = '', sort = 'recent', metaOf, keep } = {}) {
+export function orderTaskRows<T>(rows: readonly T[], { query = '', sort = 'recent', metaOf, keep }: {
+  query?: string;
+  sort?: string;
+  metaOf: (row: T) => Meta;
+  keep?: (row: T, meta: Meta) => boolean;
+}) {
   const q = (query || '').trim().toLowerCase();
   const withMeta = (rows || []).map((row) => ({ row, meta: metaOf(row) }));
   const matching = withMeta.filter(({ row, meta }) => {
@@ -34,6 +42,6 @@ export function orderTaskRows(rows, { query = '', sort = 'recent', metaOf, keep 
 
 /** A row's selection id: lone tasks only. A schedule's runs open the schedule
  *  and aren't selected from a list. */
-export function selectableTaskId(row) {
+export function selectableTaskId(row: { kind: string; task?: { id?: string | number } } | null) {
   return row?.kind === 'task' && row.task?.id ? String(row.task.id) : null;
 }

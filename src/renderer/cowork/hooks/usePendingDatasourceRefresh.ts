@@ -16,7 +16,7 @@ import { useEffect, useRef, useInsertionEffect } from 'react';
 export const PENDING_POLL_INTERVAL_MS = 3000;
 export const PENDING_POLL_ATTEMPTS = 10;
 
-function hasPending(rows) {
+function hasPending(rows: unknown) {
   return Array.isArray(rows) && rows.some((row) => row && row.status === 'pending');
 }
 
@@ -27,7 +27,11 @@ function hasPending(rows) {
  * @param {Function} refresh fetches the list again; called with no arguments
  * @param {boolean} enabled false switches the poll off entirely (desktop)
  */
-export function usePendingDatasourceRefresh(rows, refresh, enabled = true) {
+export function usePendingDatasourceRefresh(
+  rows: readonly { status?: string }[] | null | undefined,
+  refresh?: () => void,
+  enabled = true,
+) {
   const refreshRef = useRef(refresh);
   useInsertionEffect(() => {
     refreshRef.current = refresh;

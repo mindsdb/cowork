@@ -18,9 +18,9 @@ import { fetchMyLiveApps } from '../api';
  */
 
 const REFRESH_MS = 60_000;
-const NONE = new Map();
+const NONE: Awaited<ReturnType<typeof fetchMyLiveApps>> = new Map();
 
-export function useLiveAppStates(liveApps, refreshKey = null) {
+export function useLiveAppStates(liveApps: boolean, refreshKey: unknown = null) {
   const [states, setStates] = useState(NONE);
   if (!liveApps && states !== NONE) setStates(NONE);
   useEffect(() => {

@@ -8,17 +8,25 @@
 
 const MAX_STEP_CHARS = 90;
 
-const clip = (text, max) => {
+type Turn = {
+  role: string;
+  steps?: { label?: string; badge?: string; status?: string }[];
+  currentThought?: string;
+};
+type Task = { id: string; title?: string; messages?: Turn[] };
+type Activity = { works: { taskId?: string; request: string }[]; tasks: Task[] };
+
+const clip = (text: unknown, max: number) => {
   const said = String(text ?? '').replace(/\s+/g, ' ').trim();
   return said.length > max ? `${said.slice(0, max - 1)}…` : said;
 };
 
-function runningTurn(task) {
+function runningTurn(task: Task | null | undefined) {
   return (task?.messages || []).find((m) => m.role === '_streaming') || null;
 }
 
 // The step running now, else the latest one, by its label.
-function currentStep(turn) {
+function currentStep(turn: Turn | null) {
   const steps = (turn?.steps || []).filter((s) => s.label || s.badge);
   const running = [...steps].reverse().find((s) => s.status === 'in_progress');
   const step = running || steps.at(-1);
@@ -30,16 +38,16 @@ function currentStep(turn) {
  * latest work (or '' before it has one), what was asked, and how many pieces
  * of work are running. Null with nothing running.
  */
-export function callActivity({ works, tasks }) {
+export function callActivity({ works, tasks }: Activity) {
   const running = (works || []).filter(Boolean);
   if (!running.length) return null;
-  const work = running.at(-1);
+  const work = running.at(-1)!;
   const task = work.taskId ? (tasks || []).find((t) => t.id === work.taskId) : null;
   return { step: currentStep(runningTurn(task)), request: clip(work.request, 120), count: running.length };
 }
 
 /** What a tap's spoken update is about: each running request, its task and its steps so far. '' with none. */
-export function describeCallActivity({ works, tasks, maxSteps = 6 }) {
+export function describeCallActivity({ works, tasks, maxSteps = 6 }: Activity & { maxSteps?: number }) {
   const running = (works || []).filter(Boolean);
   if (!running.length) return '';
   return running.map((work) => {

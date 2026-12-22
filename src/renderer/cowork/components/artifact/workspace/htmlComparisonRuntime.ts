@@ -9,7 +9,7 @@ export const HTML_COMPARISON_HIGHLIGHT_MS = 1400;
 // removes itself before artifact scripts run. The parent asks it to scroll to
 // a numbered change; it reports Alt+Arrow presses back, since keys typed
 // inside the frame never reach the parent window.
-export function createHtmlComparisonRuntime(token) {
+export function createHtmlComparisonRuntime(token: string) {
   const source = JSON.stringify(HTML_COMPARISON_SOURCE);
   const parentSource = JSON.stringify(HTML_COMPARISON_PARENT_SOURCE);
   const attribute = JSON.stringify(HTML_COMPARISON_ATTRIBUTE);

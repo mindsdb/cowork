@@ -8,19 +8,16 @@
 
 import { createContext, useContext } from 'react';
 
-/**
- * @typedef {{
- *   sessionId: string | null,
- *   paneShown: boolean,
- *   openBrowser: () => void,
- *   continueTask: (() => void) | null,
- *   stopTask: (() => void) | null,
- *   agentLabel: string,
- * }} BrowserHandOverValue
- */
+type BrowserHandOverValue = {
+  sessionId: string | null;
+  paneShown: boolean;
+  openBrowser: () => void;
+  continueTask: (() => void) | null;
+  stopTask: (() => void) | null;
+  agentLabel: string;
+};
 
-/** @type {BrowserHandOverValue} */
-const NONE = { sessionId: null, paneShown: true, openBrowser: () => {}, continueTask: null, stopTask: null, agentLabel: 'Anton' };
+const NONE: BrowserHandOverValue = { sessionId: null, paneShown: true, openBrowser: () => {}, continueTask: null, stopTask: null, agentLabel: 'Anton' };
 
 export const BrowserHandOverContext = createContext(NONE);
 

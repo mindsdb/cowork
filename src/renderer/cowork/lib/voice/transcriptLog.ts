@@ -17,12 +17,17 @@ export const SAID_ID_QUIET_MS = 10_000;
 export const AUDIO_OFF_MS = 300;
 export const MIC_OFF_MS = 600;
 
-export function createTranscriptLog({ emit, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
-  let said = null; // { text, start_t, last_t, interrupted }
-  let quiet = null;
+export function createTranscriptLog({ emit, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }: {
+  emit: (row: Record<string, unknown>) => void;
+  now?: () => number;
+  setTimer?: typeof setTimeout;
+  clearTimer?: typeof clearTimeout;
+}) {
+  let said: { text: string; start_t: number; last_t: number; interrupted: boolean; id: string | null } | null = null;
+  let quiet: ReturnType<typeof setTimeout> | null = null;
   const sound = { agent: { on: false, at: -Infinity }, mic: { on: false, at: -Infinity } };
 
-  const out = (row) => { try { emit(row); } catch { /* a log never breaks the call */ } };
+  const out = (row: Record<string, unknown>) => { try { emit(row); } catch { /* a log never breaks the call */ } };
 
   function flush() {
     if (quiet) clearTimer(quiet);
@@ -34,7 +39,7 @@ export function createTranscriptLog({ emit, now = Date.now, setTimer = setTimeou
   }
 
   /* Level `on` now for `which` (agent | mic): a row when it goes on, and when it has been off its hold. */
-  function level(which, on, hold) {
+  function level(which: keyof typeof sound, on: boolean, hold: number) {
     const s = sound[which];
     const t = now();
     if (on) {
@@ -49,7 +54,7 @@ export function createTranscriptLog({ emit, now = Date.now, setTimer = setTimeou
 
   return {
     /** A delta of the agent's transcript. */
-    agent(delta, id = null) {
+    agent(delta: string, id: string | null = null) {
       const t = now();
       // Another response: the last one's row goes out, whatever the gap.
       if (said && id && said.id && said.id !== id) flush();
@@ -61,7 +66,7 @@ export function createTranscriptLog({ emit, now = Date.now, setTimer = setTimeou
       quiet = setTimer(flush, said.id ? SAID_ID_QUIET_MS : SAID_QUIET_MS);
     },
     /** A response ended (the arbiter's `response_done`): its row goes out now. */
-    end(id) {
+    end(id?: string | null) {
       if (said && (!id || !said.id || said.id === id)) flush();
     },
     /** The person's transcript moved: what the agent is saying, they spoke over. */
@@ -69,12 +74,12 @@ export function createTranscriptLog({ emit, now = Date.now, setTimer = setTimeou
       if (said) said.interrupted = true;
     },
     /** The levels sampled now: the agent's audio, the person's microphone (null: unknown). */
-    levels(agentOn, micOn) {
+    levels(agentOn: boolean | null, micOn: boolean | null) {
       if (agentOn !== null) level('agent', agentOn, AUDIO_OFF_MS);
       if (micOn !== null) level('mic', micOn, MIC_OFF_MS);
     },
     /** A moment worth a row (the barge-in mute going on or off). */
-    mark(event) {
+    mark(event: string) {
       out({ event, t: now() });
     },
     /** The call ended: what is open goes out. */

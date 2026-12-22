@@ -12,7 +12,7 @@ import { trackDataSourceConnected } from './analytics';
 const OAUTH_POLL_MS = 3000;
 const OAUTH_MAX_POLLS = 40; // 40 * 3000ms = 2 min
 
-export async function connectViaWebRedirect(connectorId, label) {
+export async function connectViaWebRedirect(connectorId: string, label: string) {
   // Opened synchronously, inside the click gesture, BEFORE any await —
   // otherwise two chained network round-trips (fetchConnector,
   // startConnectorOAuth) can lose the click's transient user-activation
@@ -30,8 +30,9 @@ export async function connectViaWebRedirect(connectorId, label) {
   // /connectors/specs/{id} endpoint. NOT spec.methods directly, which is only
   // the shape of DataVaultFormPanel's separately-flattened chat-embedded
   // form spec, a different object entirely.
-  const serviceId = spec?.form?.methods?.find((m) => m.id === 'browser_oauth_builtin' || m.id === 'mcp')?.oauth?.service_id;
-  if (!serviceId) {
+  const oauth = spec?.form?.methods?.find((m) => m.id === 'browser_oauth_builtin' || m.id === 'mcp')?.oauth;
+  const serviceId = oauth && typeof oauth === 'object' && 'service_id' in oauth ? oauth.service_id : null;
+  if (typeof serviceId !== 'string' || !serviceId) {
     if (popup) { try { popup.close(); } catch { /* best effort */ } }
     throw new Error(`No OAuth configuration for ${label}.`);
   }

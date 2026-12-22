@@ -17,9 +17,9 @@ const KEY = 'anton.usageBar.dismissed';
 /* Dismissals are kept per organization: a warning closed in one organization
    says nothing about another's allowance or balance. No organization (signed
    out, or not known yet) uses the bare key. */
-const storageKey = (scope) => (scope ? `${KEY}:${scope}` : KEY);
+const storageKey = (scope: string | null) => (scope ? `${KEY}:${scope}` : KEY);
 
-function read(scope) {
+function read(scope: string | null): string[] {
   try {
     const raw = window.localStorage.getItem(storageKey(scope));
     const arr = raw ? JSON.parse(raw) : [];
@@ -29,7 +29,7 @@ function read(scope) {
   }
 }
 
-function write(kinds, scope) {
+function write(kinds: string[], scope: string | null) {
   try {
     if (kinds.length) window.localStorage.setItem(storageKey(scope), JSON.stringify(kinds));
     else window.localStorage.removeItem(storageKey(scope));
@@ -45,7 +45,7 @@ function write(kinds, scope) {
  * @param opts.scope the organization the dismissals belong to.
  * @returns [dismissed keys, dismiss(key)]
  */
-export function useUsageBarDismiss({ resetWhenClear = false, scope = null } = {}) {
+export function useUsageBarDismiss({ resetWhenClear = false, scope = null }: { resetWhenClear?: boolean; scope?: string | null } = {}) {
   const [state, setState] = useState(() => ({ scope, keys: read(scope) }));
   // Both adjust state during render, React's pattern for state that follows a
   // prop: another organization reads its own dismissals fresh, and healthy
@@ -59,7 +59,7 @@ export function useUsageBarDismiss({ resetWhenClear = false, scope = null } = {}
     if (resetWhenClear) write([], scope);
   }, [resetWhenClear, scope]);
 
-  const dismiss = useCallback((key) => {
+  const dismiss = useCallback((key: string) => {
     if (!key) return;
     setState((prev) => {
       const keys = prev.scope === scope ? prev.keys : read(scope);
@@ -69,7 +69,7 @@ export function useUsageBarDismiss({ resetWhenClear = false, scope = null } = {}
     });
   }, [scope]);
 
-  return [dismissed, dismiss];
+  return [dismissed, dismiss] as const;
 }
 
 export function resetUsageBarDismissForTests() {

@@ -23,7 +23,7 @@ const READ_MS_PER_CHAR = 60;
 const LONGEST_MS = 15_000;
 
 /** How long a longer text shows: at least `least`, more for more to read, at most 15 s. */
-export function readingMs(text, least = FADE_MS.notice) {
+export function readingMs(text: string, least = FADE_MS.notice) {
   return Math.min(LONGEST_MS, Math.max(least, String(text || '').length * READ_MS_PER_CHAR));
 }
 
@@ -31,7 +31,7 @@ export function readingMs(text, least = FADE_MS.notice) {
  * Whether the message keyed `key` still shows: from when `key` first shows
  * until `ms` later. Another key starts over; an empty key shows nothing.
  */
-export function useFade(key, ms) {
+export function useFade(key: string | number | null | undefined, ms: number) {
   const [seen, setSeen] = useState(key);
   const [faded, setFaded] = useState(false);
   // A new message (or the same words for a new state) starts its own time.
@@ -48,6 +48,6 @@ export function useFade(key, ms) {
 }
 
 /** The style that fades a message out over its last FADE_OUT_MS (the CSS skips it with reduced motion). */
-export function fadeStyle(ms) {
+export function fadeStyle(ms: number) {
   return { '--fade-delay': `${Math.max(0, ms - FADE_OUT_MS)}ms`, '--fade-ms': `${FADE_OUT_MS}ms` };
 }

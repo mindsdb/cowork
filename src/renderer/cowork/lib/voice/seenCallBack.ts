@@ -8,37 +8,32 @@
  * One piece of news for the call back. `asks`: Anton stopped to ask the person
  * something, said as what he needs. `due`: whether it is still worth saying
  * once the tab shows (a request answered on screen meanwhile is not).
- *
- * @typedef {{ asks?: boolean, due?: () => boolean }} CallBackNews
  */
+type CallBackNews = { asks?: boolean; due?: () => boolean };
 
 /**
- * @param {{
- *   announce: (news: string, options: { asks: boolean }) => boolean,
- *   canCallBack: () => boolean,
- *   take: () => void,
- *   callBack: (news: string, options: { asks: boolean }) => void,
- *   doc?: Document | undefined,
- * }} deps `announce` says it on a call that is up (a call started meanwhile);
- *   `take` takes the call back the hung-up call left armed, right before
- *   `callBack` starts it.
+ * `announce` says it on a call that is up (a call started meanwhile).
+ * `take` takes the call back the hung-up call left armed, right before
+ * `callBack` starts it.
  */
 export function createSeenCallBack({
   announce, canCallBack, take, callBack, doc = typeof document === 'undefined' ? undefined : document,
+}: {
+  announce: (news: string, options: { asks: boolean }) => boolean;
+  canCallBack: () => boolean;
+  take: () => void;
+  callBack: (news: string, options: { asks: boolean }) => void;
+  doc?: Document;
 }) {
   /** The news a call back waits to say, oldest first; null while none waits. */
-  let waiting = null;
-  const entry = (news, { asks = false, due = () => true } = {}) => ({ news, asks, due });
+  let waiting: ReturnType<typeof entry>[] | null = null;
+  const entry = (news: string, { asks = false, due = () => true }: CallBackNews = {}) => ({ news, asks, due });
   return {
     /**
      * Takes `news` into the call back that waits for the tab. False when
      * none waits.
-     *
-     * @param {string} news
-     * @param {CallBackNews} [options]
-     * @returns {boolean}
      */
-    join(news, options) {
+    join(news: string, options?: CallBackNews) {
       if (!waiting) return false;
       waiting.push(entry(news, options));
       return true;
@@ -46,11 +41,8 @@ export function createSeenCallBack({
     /**
      * Calls back with `news` now, or once the tab is in sight, with whatever
      * joined it meanwhile and is still due.
-     *
-     * @param {string} news
-     * @param {CallBackNews} [options]
      */
-    callBack(news, options) {
+    callBack(news: string, options?: CallBackNews) {
       const first = entry(news, options);
       if (!doc || doc.visibilityState !== 'hidden') {
         take();

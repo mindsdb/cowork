@@ -7,7 +7,7 @@
 const buffer = new Uint8Array(128);
 
 /** A voice's level from its AnalyserNode, 0..1; 0 without one. */
-export function levelOf(analyser) {
+export function levelOf(analyser?: Pick<AnalyserNode, 'getByteFrequencyData'> | null) {
   if (!analyser?.getByteFrequencyData) return 0;
   analyser.getByteFrequencyData(buffer);
   let sum = 0;
@@ -18,9 +18,20 @@ export function levelOf(analyser) {
 const PHASES = new Set(['idle', 'starting', 'live', 'ending', 'ended']);
 /** The widget's legend while look_at_screen runs: the app it was asked to look at, when one was named. */
 export const LOOKING_TASK = { status: 'running', action: 'look', target: '', note: '' };
-export const lookingTask = (app) => (typeof app === 'string' && app ? { ...LOOKING_TASK, target: app.slice(0, 80) } : LOOKING_TASK);
+export const lookingTask = (app?: string) => (typeof app === 'string' && app ? { ...LOOKING_TASK, target: app.slice(0, 80) } : LOOKING_TASK);
 
-export function callSnapshot(call, handsFree = false, task = null, agentName = '', detail = '', pending = false) {
+type Meter = Parameters<typeof levelOf>[0];
+type Call = {
+  phase: string;
+  meters?: { current: { user?: Meter; agent?: Meter } | null };
+  micOn?: boolean;
+  agentSpeaking?: boolean;
+  working?: boolean;
+  captions?: { agent?: string };
+  notice?: string;
+};
+
+export function callSnapshot(call: Call, handsFree = false, task: typeof LOOKING_TASK | null = null, agentName = '', detail = '', pending = false) {
   const meters = call?.meters?.current || {};
   return {
     phase: PHASES.has(call?.phase) ? call.phase : 'idle',

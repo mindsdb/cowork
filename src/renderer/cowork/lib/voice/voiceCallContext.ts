@@ -8,7 +8,10 @@
 // the call's card, docked, while a call is up; null otherwise.
 import { createContext, useContext } from 'react';
 
-export const VoiceCallContext = createContext({ shortcut: null, card: null });
+export const VoiceCallContext = createContext<{
+  shortcut: { label: string; onClick: () => void; live: boolean; disabled: boolean } | null;
+  card: React.ReactNode;
+}>({ shortcut: null, card: null });
 
 export function useVoiceCallContext() {
   return useContext(VoiceCallContext);

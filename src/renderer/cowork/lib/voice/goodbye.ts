@@ -42,7 +42,7 @@ const ENDINGS = [
   ...STOPS,
 ];
 
-const words = (list) => list
+const words = (list: string[]) => list
   .slice()
   .sort((a, b) => b.length - a.length)
   .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'))
@@ -52,7 +52,7 @@ const STOP = new RegExp(`(?:^|\\s)(?:${words(STOPS)})(?=\\s|$)`, 'u');
 const ENDING = new RegExp(`(?:^|\\s)(?:${words(ENDINGS)})(?=\\s|$)`, 'u');
 const ONLY_GOODBYE = new RegExp(`^(?:(?:${words([...ENDINGS, ...FILLER])})(?:\\s+|$))+$`, 'u');
 
-export function normalizeUtterance(text) {
+export function normalizeUtterance(text: string) {
   return String(text ?? '')
     .toLowerCase()
     .replace(/[’`]/g, "'")
@@ -63,14 +63,14 @@ export function normalizeUtterance(text) {
 }
 
 /** True when `text`, as a whole, is the person ending the call. */
-export function isGoodbye(text) {
+export function isGoodbye(text: string) {
   const said = normalizeUtterance(text);
   if (!said || said.length > 120) return false;
   return ENDING.test(said) && ONLY_GOODBYE.test(said);
 }
 
 /** True when `text`, as a whole, ends the call and asks for it to stop now ("stop listening", "that's all"). */
-export function isStopListening(text) {
+export function isStopListening(text: string) {
   if (!isGoodbye(text)) return false;
   return STOP.test(normalizeUtterance(text));
 }
@@ -78,6 +78,6 @@ export function isStopListening(text) {
 // "Stop" or "stop now" alone: while a computer task runs, it stops the task, never the call (ENG-5770 overnight S5).
 const BARE_STOP = new RegExp(`^(?:(?:${words(FILLER)})\\s+)*stop(?:\\s+now)?(?:\\s+(?:${words(FILLER)}))*$`, 'u');
 /** True when `text` is only "stop" (or "stop now"), with nothing that says the call is meant. */
-export function isBareStop(text) {
+export function isBareStop(text: string) {
   return BARE_STOP.test(normalizeUtterance(text));
 }

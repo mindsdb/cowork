@@ -16,11 +16,18 @@ import { createScheduleForAnswer } from '../lib/scheduledAnswers';
  * @param {(payload: object, created: unknown) => void} [options.onSaved]
  * @param {(payload: object, error: unknown) => void} [options.onRunFailed]
  */
-export function useScheduleFromAnswer({ create, runNow, onSaved, onRunFailed }) {
-  const pendingRef = useRef(null);
+export function useScheduleFromAnswer<P, S extends { id?: string } | null | undefined>({
+  create, runNow, onSaved, onRunFailed
+}: {
+  create: (payload: P) => Promise<S>;
+  runNow: (id: string) => Promise<unknown>;
+  onSaved?: (payload: P, created: S) => void;
+  onRunFailed?: (payload: P, error: unknown) => void;
+}) {
+  const pendingRef = useRef<Promise<S> | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const submit = useCallback((payload, answerKey, { runOnce = false } = {}) => {
+  const submit = useCallback((payload: P, answerKey: string | null | undefined, { runOnce = false } = {}) => {
     if (pendingRef.current) return pendingRef.current;
     const run = (async () => {
       try {
