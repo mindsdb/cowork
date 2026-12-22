@@ -142,8 +142,11 @@ it('keeps the document link while disconnected from Linear and retries the same 
   render(<Reader version={1} />);
   const link = await screen.findByRole('link', { name: 'Open in Linear' });
   expect(link).toHaveAttribute('href', linked.document_url);
-  expect(screen.getByText('Linear isn’t connected.')).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  const reason = screen.getByText('Linear isn’t connected.');
+  const retry = screen.getByRole('button', { name: 'Retry' });
+  expect(reason.compareDocumentPosition(retry)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(retry.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  await user.click(retry);
   expect(retried).toHaveBeenCalledOnce();
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('In step'));
 });
@@ -190,6 +193,7 @@ it('refreshes the open reader when its next status poll sees a version imported 
     render(<LibraryPage summary={summary} opened={opened} listed connected onDisplayed={() => {}} onLinkedPage={() => {}}
       onMarkUnread={() => {}} markDisabled={false} markError={null} />);
     expect(await screen.findByText('In step')).toBeVisible();
+    expect(screen.getByRole('link', { name: issue.label })).toHaveAttribute('href', issue.url);
     expect(screen.getByText(opened.body_markdown)).toBeVisible();
     head = 2;
     await act(() => vi.advanceTimersByTimeAsync(15_000));

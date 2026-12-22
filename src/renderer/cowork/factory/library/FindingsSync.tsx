@@ -87,9 +87,9 @@ export function useFindingsSync(itemId: string | null, pageId: string, head: num
 type Sync = ReturnType<typeof useFindingsSync>;
 
 /** The location, sync state and external document link shared by both kinds of Linear document. */
-export function LinearSyncIndicators({ label, documentUrl, status, lastSync }: {
+export function LinearSyncIndicators({ label, documentUrl, status, lastSync, children }: {
   label?: string; documentUrl?: string | null; status?: 'unavailable' | 'newer' | 'pending' | 'synced' | 'stopped';
-  lastSync?: string | null;
+  lastSync?: string | null; children?: ReactNode;
 }) {
   const { t } = useTranslation('factoryLibrary');
   const labels = useVersionLabels({ agent: null, writerSessionId: null });
@@ -101,6 +101,7 @@ export function LinearSyncIndicators({ label, documentUrl, status, lastSync }: {
       {t(documentUrl ? 'findingsSync.onLinear' : 'findingsSync.localTicket', { ticket: label })}</span>}
     {status && <span className="library-findings-sync__status" role="status" data-tone={tone}><Glyph size={12} />
       {t('findingsSync.' + status)}{status === 'synced' && lastSync && <> · {labels.at(lastSync, now)}</>}</span>}
+    {children}
     {documentUrl && <SafeCodeExternalLink value={documentUrl} className="library-props__link">
       {t('findingsSync.open')}<ExternalLink size={12} aria-hidden /></SafeCodeExternalLink>}
   </>;

@@ -3,6 +3,7 @@ import {
 } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Info } from 'lucide-react';
+import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
@@ -1184,7 +1185,9 @@ export function LibraryPage({
       </div>
     </article>
     {panelOpen && <PagePanel id={panelId} summary={summary} headVersion={headVersion} writer={agent || null} agent={agent || null} versions={versionList}
-      linear={canonicalItem ? (sync.state?.destination?.ticket || (sync.state?.state === 'local' ? t('findingsSync.noTicket') : null)) : upload.state?.destination?.label}
+      linear={canonicalItem ? (sync.state?.destination?.ticket || (sync.state?.state === 'local' ? t('findingsSync.noTicket') : null))
+        : upload.state?.destination && <SafeCodeExternalLink value={upload.state.destination.url} className="library-props__link">
+          {upload.state.destination.label}</SafeCodeExternalLink>}
       writerContext={page && summary.writer_session_id && (page.writer_context !== undefined || error) ? <>
         {!connected ? t('trayDelivery.reconnecting', { time: clockTime(loadedAt) })
           : error || !page?.writer_context || page.writer_context === 'unknown'

@@ -92,9 +92,10 @@ export function PageLinearSync({ sync, connected, editBase }: {
     : state.state === 'pending' || busy ? 'pending' : 'synced';
   const { destination } = state;
   const label = destination.kind === 'issue' ? destination.label.split(' ', 1)[0] : destination.label;
-  return <div className="library-findings-sync">
-    <LinearSyncIndicators label={label} documentUrl={state.document_url} status={status} lastSync={state.last_synced_at} />
-    {failed && <><span>{t(error ?? uploadErrorKey(state.error))}</span>
-      <Button size="sm" variant="subtle" disabled={!connected || busy} onClick={() => void act('retry')}>{t('retry')}</Button></>}
+  return <div className="library-findings-sync library-linear-sync">
+    <LinearSyncIndicators label={label} documentUrl={state.document_url} status={status} lastSync={state.last_synced_at}>
+      {failed && <><span className="library-linear-sync__reason">{t(error ?? uploadErrorKey(state.error))}</span>
+        <Button size="sm" variant="subtle" disabled={!connected || busy} onClick={() => void act('retry')}>{t('retry')}</Button></>}
+    </LinearSyncIndicators>
   </div>;
 }
