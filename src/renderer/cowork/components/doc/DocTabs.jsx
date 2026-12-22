@@ -96,7 +96,7 @@ function tabMenuItems({ tabs, index, activeId, apply, onSelect, onRename, t, ver
  * non-empty name through `apply`.
  */
 function useTabRename({ tabs, idBase, editable, apply, arrows }) {
-  const [renaming, setRenaming] = useState(null);
+  const [renaming, setRenaming] = useState(/** @type {string | null} */ (null));
   const onKeyDown = (e) => {
     const tab = tabs.find((x) => tabElementId(idBase, x.id) === e.target.id);
     if (tab && e.key === 'F2' && editable) { e.preventDefault(); setRenaming(tab.id); return; }
@@ -138,11 +138,11 @@ export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen, edit
   const { t } = useTranslation('docs');
   const arrows = tabKeys({ tabs, activeId, onSelect, idBase, vertical: false });
   const { renaming, setRenaming, onKeyDown, rename } = useTabRename({ tabs, idBase, editable, apply, arrows });
-  const [menuFor, setMenuFor] = useState(null);
+  const [menuFor, setMenuFor] = useState(/** @type {string | null} */ (null));
   // A strip with more tabs than room scrolls, and a changed tab past its end
   // kept its dot out of sight (found in the packaged app). That end shows the
   // dot then, and brings the tab into view.
-  const listRef = useRef(null);
+  const listRef = useRef(/** @type {HTMLDivElement | null} */ (null));
   const [offside, setOffside] = useState({ left: null, right: null });
   const measure = useCallback(() => {
     const list = listRef.current;
@@ -217,7 +217,7 @@ export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idB
   const { t } = useTranslation('docs');
   const arrows = tabKeys({ tabs, activeId, onSelect, idBase, vertical: true });
   const { renaming, setRenaming, onKeyDown, rename } = useTabRename({ tabs, idBase, editable, apply, arrows });
-  const [menuFor, setMenuFor] = useState(null);
+  const [menuFor, setMenuFor] = useState(/** @type {string | null} */ (null));
   const add = async () => {
     const before = new Set(tabs.map((t) => t.id));
     const res = await apply([{ op: 'add_tab', title: 'Untitled' }]);
