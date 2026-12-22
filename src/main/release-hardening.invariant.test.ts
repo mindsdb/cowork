@@ -171,3 +171,39 @@ describe('asar unpacking', () => {
     expect(unpacks(file)).toBe(false);
   });
 });
+
+/* "Talk to your Mac" (ENG-5748): the Swift helper ships only in the macOS app,
+   inside Contents/Resources where electron-builder signs it with the app's
+   identity, built before every pack. Its usage strings sit in Info.plist.
+   "Talk to your PC" (ENG-5822): the .NET helper ships only in the Windows app. */
+describe('the computer helper', () => {
+  const extra = (value: unknown) => (Array.isArray(value) ? value : []) as Array<Record<string, unknown>>;
+  const helperEntry = { from: 'build/computer-helper/CoworkComputerHelper', to: 'computer-helper/CoworkComputerHelper' };
+
+  // "Talk to your PC" (ENG-5822): the .NET helper, in resources\\computer-helper, signed with the other .exe files.
+  const windowsHelperEntry = { from: 'build/computer-helper-windows/CoworkComputerHelper.exe', to: 'computer-helper/CoworkComputerHelper.exe' };
+
+  it("ships the Swift helper in the macOS app and the .NET one in the Windows app, and none elsewhere", () => {
+    expect(extra(MAC.extraResources)).toContainEqual(helperEntry);
+    expect(extra(mapping(ROOT.win, 'win').extraResources)).toContainEqual(windowsHelperEntry);
+    expect(extra(mapping(ROOT.win, 'win').extraResources).some((e) => String(e.from) === helperEntry.from)).toBe(false);
+    for (const block of [ROOT, mapping(ROOT.linux, 'linux')]) {
+      expect(extra(block.extraResources).some((e) => String(e.from).includes('computer-helper'))).toBe(false);
+    }
+  });
+
+  it('is built by the beforePack hook, which runs the build script for each OS', () => {
+    expect(ROOT.beforePack).toBe('scripts/before-pack.js');
+    const hook = readFileSync(path.join(REPO, 'scripts/before-pack.js'), 'utf8');
+    expect(hook).toContain('build-computer-helper.sh');
+    expect(hook).toContain("electronPlatformName !== 'darwin'");
+    expect(hook).toContain('build-computer-helper-windows.sh');
+    expect(hook).toContain("electronPlatformName === 'win32'");
+  });
+
+  it('names why the app asks for the microphone and Apple events', () => {
+    const info = mapping(MAC.extendInfo, 'mac.extendInfo');
+    expect(String(info.NSMicrophoneUsageDescription)).toMatch(/talk to your Mac/);
+    expect(typeof info.NSAppleEventsUsageDescription).toBe('string');
+  });
+});

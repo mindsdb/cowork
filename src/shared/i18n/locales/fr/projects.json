@@ -374,7 +374,8 @@
       "sections": {
         "mine": "Les vôtres",
         "sharedByOthers": "Partagés par d’autres",
-        "builtin": "Intégrées"
+        "builtin": "Intégrées",
+        "sharedWithYou": "Partagé avec vous"
       },
       "share": {
         "everyoneAt": "Partagé avec tout le monde chez {org}",
@@ -385,7 +386,12 @@
         "password": "Protégé par mot de passe",
         "shared": "Partagé"
       },
-      "restrictedDesc": "Partagé avec des équipes et des personnes choisies"
+      "restrictedDesc": "Partagé avec des équipes et des personnes choisies",
+      "accessTag": {
+        "sharedCount": "Partagé · {count}",
+        "defaultStaysPrivate": "Votre projet par défaut reste privé. Pour le partager, choisissez d’abord un autre projet par défaut.",
+        "builtinStaysPrivate": "Votre projet intégré est toujours privé. Pour travailler avec d’autres personnes, créez un projet et partagez-le."
+      }
     },
     "sharedResourceAccess": {
       "otherActor": "Un autre membre",
@@ -395,7 +401,7 @@
       "shareLabel": "Autoriser d’autres personnes à dupliquer…",
       "everyoneLabel": "Tout le monde sur cette stack",
       "sharedWithYouLabel": "Applications que vous pouvez dupliquer",
-      "copyGoesToGeneral": "Votre copie est placée dans votre projet « General ».",
+      "copyGoesToBuiltin": "Votre copie va dans {name}.",
       "from": "De {owner}",
       "fromForEveryone": "De {owner} · pour tout le monde",
       "duplicatedFrom": "Dupliquée depuis {owner}",
@@ -493,7 +499,9 @@
         "nameRequired": "Donnez un nom à cette connexion pour la reconnaître plus tard.",
         "tlsModeRequired": "Choisissez comment vérifier le certificat de ce serveur.",
         "caRequired": "Collez le certificat de l’autorité de certification, ou choisissez les autorités de certification publiques.",
-        "caTooLarge": "Ce certificat d’autorité dépasse la limite de 64 Kio. Collez uniquement la chaîne dont ce serveur a besoin."
+        "caTooLarge": "Ce certificat d’autorité dépasse la limite de 64 Kio. Collez uniquement la chaîne dont ce serveur a besoin.",
+        "budgetRange": "Saisissez un nombre entier de {min} à {max}.",
+        "budgetMin": "Saisissez un nombre entier d'au moins {min}."
       },
       "hints": {
         "tlsFailed": "Le certificat du serveur n’a pas pu être vérifié. Une base de données auto-hébergée présente généralement un certificat qu’elle a généré elle-même, qu’aucun client ne peut vérifier. Si c’est le cas de ce serveur, désactivez « Only connect if the certificate is signed by a public authority ».",
@@ -622,7 +630,11 @@
       "unexpectedError": "Une erreur inattendue s’est produite."
     },
     "cloudConnector": {
-      "editTitle": "Modifier {name}"
+      "editTitle": "Modifier {name}",
+      "maxConcurrent": "Requêtes simultanées",
+      "maxConcurrentHelp": "Combien de requêtes de cette connexion peuvent s'exécuter en même temps, pour toutes les personnes qui l'utilisent. Laissé vide, une nouvelle connexion en autorise 2 et une connexion enregistrée garde sa limite actuelle.",
+      "maxPerMinute": "Requêtes par minute",
+      "maxPerMinuteHelp": "Combien de requêtes peuvent démarrer chaque minute, pour toutes les personnes qui l'utilisent. Laissé vide, une nouvelle connexion en autorise 60 et une connexion enregistrée garde sa limite actuelle."
     },
     "artifactRepair": {
       "queued": "Modifications en cours",
@@ -862,7 +874,9 @@
       "delivered": "Envoyé dans Teams",
       "failed": "Non envoyé dans Teams",
       "unknown": "N'est peut-être pas arrivé dans Teams"
-    }
+    },
+    "connectionsLost": "{count, plural, one {{names} n'était pas disponible pour cette exécution.} other {{names} n'étaient pas disponibles pour cette exécution.}}",
+    "connectionsLostShort": "{count, plural, one {Une base de données était indisponible} other {# bases de données étaient indisponibles}}"
   },
   "contextFileModal": {
     "download": "Télécharger",
@@ -1002,7 +1016,10 @@
     "moveTo": "Déplacer vers {name}",
     "move": "Déplacer",
     "subtitleMany": "{count, plural, one {Déplacer # tâche et son travail} other {Déplacer # tâches et leur travail}}",
-    "alreadyInMany": "Ces tâches sont déjà dans « {name} »."
+    "alreadyInMany": "Ces tâches sont déjà dans « {name} ».",
+    "revealsOrg": "Tout le monde chez {org} pourra voir cette tâche et ses fichiers.",
+    "revealsOrgGeneric": "Tout le monde dans votre organisation pourra voir cette tâche et ses fichiers.",
+    "revealsSpecific": "Les personnes avec qui ce projet est partagé pourront voir cette tâche et ses fichiers."
   },
   "projectsView": {
     "newProject": "Nouveau projet",
@@ -1029,7 +1046,9 @@
       "delete": "Supprimer…",
       "generalUndeletable": "Le projet « General » ne peut pas être supprimé : c’est l’espace de travail de secours des tâches sans projet.",
       "noDeletePermission": "Vous n’êtes pas autorisé à supprimer ce projet.",
-      "ariaLabel": "Actions du projet"
+      "ariaLabel": "Actions du projet",
+      "makeDefault": "Utiliser par défaut pour les nouvelles tâches",
+      "personalUndeletable": "Votre projet privé intégré ne peut pas être supprimé."
     },
     "noRenamePermission": "Vous n’êtes pas autorisé à renommer ce projet.",
     "renameFailed": "Échec du renommage : {error}",
@@ -1048,7 +1067,9 @@
       "description": "Créez votre premier projet pour regrouper conversations et résultats.",
       "action": "Créer votre premier projet"
     },
-    "viewerCantRun": "Vous pouvez consulter ce projet. Seuls son propriétaire ou un éditeur peuvent y lancer des tâches."
+    "viewerCantRun": "Vous pouvez consulter ce projet. Seuls son propriétaire ou un éditeur peuvent y lancer des tâches.",
+    "defaultBadge": "Par défaut",
+    "defaultBadgeHint": "Les nouvelles tâches commencent ici quand vous ne choisissez pas de projet."
   },
   "scheduleStarters": {
     "heading": "Partir d’une idée",
@@ -1122,10 +1143,6 @@
       "label": "Leurs conversations et artefacts",
       "giveBack": "Les leur rendre, dans leur propre projet privé",
       "delete": "Les supprimer avec le projet"
-    },
-    "notShareable": {
-      "label": "Non partageable",
-      "hint": "General est votre espace privé : il ne peut pas être partagé. Pour travailler avec d'autres personnes, créez un projet et partagez-le."
     }
   }
 }

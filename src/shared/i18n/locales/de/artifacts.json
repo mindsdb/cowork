@@ -546,7 +546,7 @@
     "deleteFailed": "Löschen fehlgeschlagen: {message}",
     "title": "Artefakte",
     "subtitle": "Dokumente, Dashboards und Code, die {agent} erstellt. Um einen Weblink für eine Seite oder ein Dokument zu erhalten, öffnen Sie es und wählen Sie „Teilen“.",
-    "duplicated": "In Ihr Projekt „General“ dupliziert.",
+    "duplicated": "In „{name}“ dupliziert.",
     "search": "Artefakte suchen",
     "emptyTitle": "Noch keine Artefakte",
     "emptyBody": "Wenn {agent} Dokumente, Dashboards oder Code erstellt, erscheinen sie hier.",
@@ -973,7 +973,8 @@
       "restrictedInfo": {
         "artifact": "Nur Sie und die Personen oben können es öffnen.",
         "project": "Nur Sie und die Personen oben können dieses Projekt öffnen.",
-        "skill": "Nur Sie und die Personen oben können diesen Skill nutzen."
+        "skill": "Nur Sie und die Personen oben können diesen Skill nutzen.",
+        "datasource": "Nur Sie und die Personen oben können diese Verbindung nutzen."
       },
       "linkInfo": "Jeder im Internet mit dem Link kann es ansehen, ohne sich anzumelden.",
       "linkInfoShared": "Jeder mit dem Link kann es ansehen."

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Floating widget fixture</title>
+    <!-- A stand-in for the preload's bridge: the header's asks are logged, never sent to main. -->
+    <script>
+      window.__widgetAsks = [];
+      window.antontron = {
+        getPlatform: function () { return 'darwin'; },
+        widgetWindow: function (op, args) { window.__widgetAsks.push({ op: op, args: args || {} }); return Promise.resolve({ ok: true }); },
+      };
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./visual-fixtures/artifact-widget.jsx"></script>
+  </body>
+</html>

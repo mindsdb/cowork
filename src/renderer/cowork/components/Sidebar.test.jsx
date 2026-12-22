@@ -1093,3 +1093,17 @@ describe('Sidebar — a finished task is marked until opened', () => {
     expect(screen.queryByLabelText('Updated since you last opened it')).toBeNull();
   });
 });
+
+describe('Sidebar — docked footer divider (ENG-5766)', () => {
+  it('draws one line between the task list and the docked footer when expanded', () => {
+    const { container } = render(<Sidebar {...baseProps} />);
+    const dividers = container.querySelectorAll('.sidebar-dock-divider');
+    expect(dividers).toHaveLength(1);
+    expect(dividers[0]).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('leaves it out of the collapsed rail', () => {
+    const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={() => {}} />);
+    expect(container.querySelector('.sidebar-dock-divider')).toBeNull();
+  });
+});

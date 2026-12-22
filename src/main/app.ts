@@ -5,7 +5,7 @@ import { logIfSlow } from './slow-step';
 // then starts the crash reporter so a native crash while the rest loads leaves
 // a minidump.
 import './app-identity';
-import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell } from 'electron';
+import { app, autoUpdater, BrowserWindow, clipboard as systemClipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, systemPreferences, Tray } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { httpRequest } from './http-request';
@@ -19,10 +19,22 @@ import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credenti
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
+import { createAppCatalog, openApp as openComputerApp, registerComputerActions } from './computer-actions';
+import { createAskBeforeStore } from './computer-ask-before';
+import { callLogPath, createComputerNav, createFocusHistory, registerComputerNav } from './computer-nav';
+import { createVoiceV2, voiceV2Enabled } from './voice-v2';
+import { createVoiceStore } from './voice-store';
+import { createVoiceAnton } from './voice-anton';
+import { createWidgetCanvas, registerWidgetWindow, type WidgetCard } from './voice-widgets';
+import { createDesktopRegistry } from './voice-desktops';
+import { createResultStore } from './computer-results';
+import { execFile as execFileCb } from 'node:child_process';
+import { promisify } from 'node:util';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
 import { awaitBootSettled } from './boot-gate';
 import { runBootAuth } from './boot-auth';
 import { decideConfigured, probeServerReadiness, type ConfiguredAnswer, type ServerAnswer, type ServerReadiness } from './boot-configured';
+import { createQuitDrain } from './quit-drain';
 import { installQuitSignalHandlers } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
 import { oauthConnect, cancelCurrentOAuth, relayRedirectUri } from './oauth-service';
@@ -44,6 +56,7 @@ import { fetchAccountIdentity, buildRevokeRequest } from './oauth-identity';
 import { openDrivePickerFlow, cancelCurrentDrivePicker, isValidDriveFileIds } from './drive-picker-service';
 import { getPickedFiles, savePickedFiles, verifyPickedFiles, type PickedFile } from './picked-files';
 import { saveTokens, getAccessToken, getRefreshToken, clearTokens, initTokenStore } from './token-store';
+import { createRendererReady } from './renderer-ready';
 import { holdQuitWriters, runQuitFlushes } from './quit-flush';
 import { refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, holdKeycloakLogout, startPendingKeycloakLogoutRetries, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
 import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, hasUserSuppliedMindsCredential, resolveMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
@@ -63,6 +76,7 @@ import {
 } from './sign-out';
 import { awaitSignOutSidecarFlush, startSignOutSidecarFlush } from './sign-out-restart';
 import { SERVER_START_CAP_MS } from '../shared/server-status';
+import { devRendererUrl } from './dev-renderer-url';
 import { BUILD_PREVIEW_API_ORIGIN, MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_AUTH_SERVICE_URL } from './minds-urls';
 import { createArtifactSharePermissionReader } from './artifact-share-permission';
 import {
@@ -75,6 +89,7 @@ import { resolveRendererLoad, resolveBundledRendererLoad, getCachedVersion, roll
 import { registerUiFileProtocol } from './ui-file-protocol';
 import { loadRendererUrl, reloadFocusedPage } from './renderer-reload';
 import { isPackagedRun } from './launch-guard';
+import { fakeMicSwitches } from './voice-fake-mic';
 import { trustSystemCertificates } from './system-trust';
 import {
   accountDataHome,
@@ -119,6 +134,16 @@ import {
 import { installMainErrorDialog } from './main-error-dialog';
 import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
+import { ComputerHost, readHelperProbe, type HelperProbe } from './computer-host';
+import { helperBinaryPath } from './computer-helper';
+import { computerOsOf, computerPlatform, type ComputerPlatform, type ExecFile } from './computer-platform';
+import { ComputerTray, TRAY_PX, type TrayIcon } from './computer-tray';
+import { ComputerWidgetWindow } from './computer-widget-window';
+import { ARTIFACT_WIDGET_PAGE, COMPUTER_WIDGET_PAGE, computerControlArgument } from './main-window-preferences';
+// An unpackaged run on macOS: Settings says how to build a missing helper.
+/* An unpackaged run on an OS with a helper: Settings says how to build a missing one. */
+const DEV_HELPER_OS = computerOsOf(process.platform) !== null && !app.isPackaged;
+import { spawn as spawnProcess } from 'child_process';
 import { markDownloaded } from './download-quarantine';
 import { secondLaunchHandler, whyLockRefused } from './single-instance';
 
@@ -145,7 +170,7 @@ if (!app.requestSingleInstanceLock()) {
   }
 }
 app.on('second-instance', secondLaunchHandler({
-  quitting: () => _quitDrained,
+  quitting: () => quitDrain.started(),
   shellUpdateStaged: () => ['ready-to-install', 'installing'].includes(getShellAutoUpdateSnapshot().phase),
   relaunch: () => app.relaunch(),
   window: () => mainWindow,
@@ -175,6 +200,159 @@ const inAppBrowser = new InAppBrowserHost({
   userDataDir: () => app.getPath('userData'),
 });
 
+/* "Talk to your Mac" and "Talk to your PC" (computer-host.ts, ENG-5748,
+ * ENG-5822): the helper, the loopback bridge anton's computer tool calls, the
+ * floating widget and the menu-bar (tray) item. Everything starts only while
+ * the person's setting is on, which main reads from the server after each
+ * start and when Settings saves it. What differs by OS is computerOs's. */
+const runComputerFile: ExecFile = async (file, args, options) => {
+  // windowsHide: PowerShell and explorer.exe open no console window on Windows.
+  const { stdout, stderr } = await promisify(execFileCb)(file, args, { ...options, encoding: 'utf8', windowsHide: true });
+  return { stdout, stderr };
+};
+const computerOs: ComputerPlatform | null = computerPlatform(process.platform, {
+  execFile: runComputerFile,
+  listDir: (dir) => fs.promises.readdir(dir),
+  home: app.getPath('home'),
+  appName: app.getName(),
+  helper: () => computerControl.helperRequest(),
+  askForMediaAccess: (kind) => systemPreferences.askForMediaAccess(kind),
+  microphoneStatus: () => systemPreferences.getMediaAccessStatus('microphone'),
+  screenStatus: () => systemPreferences.getMediaAccessStatus('screen'),
+  accessibilityTrusted: () => systemPreferences.isTrustedAccessibilityClient(false),
+  // Electron's DIPs against physical pixels, where Electron has the conversion (Windows, Linux).
+  screen: {
+    dipToScreenRect: (win, rect) => (typeof screen.dipToScreenRect === 'function' ? screen.dipToScreenRect(win, rect) : rect),
+    screenToDipPoint: (point) => (typeof screen.screenToDipPoint === 'function' ? screen.screenToDipPoint(point) : point),
+  },
+});
+let computerHelperFile: string | null | undefined;
+function computerHelperBinary(): string | null {
+  if (computerHelperFile === undefined) {
+    computerHelperFile = helperBinaryPath({
+      platform: process.platform,
+      packaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath(),
+    });
+  }
+  return computerHelperFile;
+}
+const computerWidget = new ComputerWidgetWindow({
+  create: (options) => new BrowserWindow(options),
+  webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
+  load: (win) => loadComputerWidget(win),
+  displayBounds: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
+  cursor: () => screen.getCursorScreenPoint(),
+  onFocus: (focused) => computerControl.widgetWindowFocus(focused),
+  onGone: () => computerControl.widgetGone(),
+});
+/* The menu-bar item's icon at TRAY_PX: the org's, else the stock bear as a template. */
+function computerTrayIcon(brand: string | null): TrayIcon {
+  const size = { width: TRAY_PX, height: TRAY_PX };
+  if (brand) {
+    const image = nativeImage.createFromDataURL(brand);
+    if (!image.isEmpty()) return { bitmap: image.resize({ ...size, quality: 'best' }).toBitmap(), template: false };
+  }
+  const bear = nativeImage.createFromPath(path.join(path.dirname(getIconPath()), 'tray', 'bearTemplate@2x.png'));
+  return { bitmap: bear.isEmpty() ? Buffer.alloc(TRAY_PX * TRAY_PX * 4) : bear.resize(size).toBitmap(), template: true };
+}
+/* The taskbar's theme, where the OS themes it apart from apps (Windows); null follows the app theme. */
+let taskbarDark: boolean | null = null;
+const readTaskbarTheme = (): void => {
+  void computerOs?.taskbarDark().then((dark) => {
+    if (dark === taskbarDark) return;
+    taskbarDark = dark;
+    computerTray.repaint();
+  }).catch(() => {});
+};
+const computerTray = new ComputerTray({
+  createTray: (image) => new Tray(image),
+  createImage: (bitmap, size) => nativeImage.createFromBitmap(bitmap, { width: size, height: size, scaleFactor: 2 }),
+  buildMenu: (template) => Menu.buildFromTemplate(template),
+  icon: computerTrayIcon,
+  menuBarDark: () => taskbarDark ?? nativeTheme.shouldUseDarkColors,
+  templateImages: computerOs?.templateTrayIcons ?? true,
+  onToggleWidget: () => computerControl.toggleWidget(),
+  onTurnOff: () => void computerControl.turnOffFeature(),
+  onListen: () => computerControl.toggleTalk(),
+  onType: () => computerControl.trayType(),
+  onStop: () => void computerControl.trayStop(),
+  onSettings: () => computerControl.openSettings(),
+});
+const computerControl: ComputerHost = new ComputerHost({
+  platform: process.platform,
+  computerPlatform: computerOs,
+  helperBinary: computerHelperBinary,
+  // windowsHide: the Windows helper is a console program; without it a console window stays open
+  // while Computer control is on, and closing it ends the helper.
+  spawn: (file, args) => spawnProcess(file, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }),
+  ownerPids: () => [process.pid],
+  serverPort: runningServerPort,
+  authHeader,
+  fetch: (input, init) => fetch(input, init),
+  microphoneGranted: () => systemPreferences.getMediaAccessStatus('microphone') === 'granted',
+  // What the OS says of this app's own screen and accessibility access: macOS only; Windows asks for neither.
+  screenGranted: computerOs ? () => computerOs.screenGranted() : undefined,
+  accessibilityGranted: computerOs ? () => computerOs.accessibilityGranted() : undefined,
+  // The OS answers for the helper binary, which isn't always Electron's answer: Settings shows its.
+  // Both helpers answer --probe (on Windows: allowed, as Windows asks for neither).
+  probeHelper: () => new Promise<HelperProbe | null>((resolve) => {
+    const file = computerHelperBinary();
+    if (!file) { resolve(null); return; }
+    execFileCb(file, ['--probe'], { timeout: 3_000, encoding: 'utf8', windowsHide: true }, (error, stdout) => resolve(error ? null : readHelperProbe(stdout)));
+  }),
+  recordStatus: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
+    ? (line) => {
+      const dir = String(process.env.COWORK_VOICE_RECORD_DIR);
+      void fs.promises.mkdir(dir, { recursive: true }).then(() => fs.promises.appendFile(path.join(dir, 'computer-status.jsonl'), `${line}\n`, 'utf8')).catch(() => {});
+    }
+    : undefined,
+  askMicrophone: () => computerOs?.askMicrophone() ?? Promise.resolve(false),
+  openExternal: (url) => shell.openExternal(url),
+  settingsFile: () => path.join(app.getPath('userData'), 'computer-control.json'),
+  widget: computerWidget,
+  tray: computerTray,
+  mainWindow: () => mainWindow,
+  registerShortcut: (accelerator, run) => {
+    try { return globalShortcut.register(accelerator, run); } catch { return false; }
+  },
+  unregisterShortcut: (accelerator) => globalShortcut.unregister(accelerator),
+  showSettings: () => {
+    focusMainWindow();
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.COMPUTER_OPEN_SETTINGS);
+  },
+  buildMenu: (template) => Menu.buildFromTemplate(template),
+});
+
+/* The widget's page sits beside the main window's index.html. An OTA cache
+   from before the widget has none, so the app-bundled one loads then. */
+/* A floating widget's page (ENG-5836 Phase 7), with its card in the query. */
+function loadArtifactWidget(win: BrowserWindow, card: WidgetCard): void {
+  const query = `card=${encodeURIComponent(JSON.stringify({ title: card.title, artifact: card.artifact }))}`;
+  const source = mainRendererSource;
+  if (source.kind === 'dev-server') {
+    void win.loadURL(`${new URL(ARTIFACT_WIDGET_PAGE, `${source.url}/`).href}?${query}`);
+    return;
+  }
+  const renderer = source.kind === 'bundled' ? resolveBundledRendererLoad() : resolveRendererLoad();
+  let page = path.join(path.dirname(renderer.path), ARTIFACT_WIDGET_PAGE);
+  if (!fs.existsSync(page)) page = path.join(path.dirname(resolveBundledRendererLoad().path), ARTIFACT_WIDGET_PAGE);
+  void win.loadURL(`${pathToFileURL(page).href}?${query}`);
+}
+
+function loadComputerWidget(win: BrowserWindow): void {
+  const source = mainRendererSource;
+  if (source.kind === 'dev-server') {
+    void win.loadURL(new URL(COMPUTER_WIDGET_PAGE, `${source.url}/`).href);
+    return;
+  }
+  const renderer = source.kind === 'bundled' ? resolveBundledRendererLoad() : resolveRendererLoad();
+  let page = path.join(path.dirname(renderer.path), COMPUTER_WIDGET_PAGE);
+  if (!fs.existsSync(page)) page = path.join(path.dirname(resolveBundledRendererLoad().path), COMPUTER_WIDGET_PAGE);
+  void win.loadURL(pathToFileURL(page).href);
+}
+
 /* Re-hand the MindsHub credential, then the in-app browser's address, to every
  * sidecar that comes up.
  *
@@ -193,6 +371,7 @@ const inAppBrowser = new InAppBrowserHost({
 setServerStartedHook(composeStartedHook(
   handOffMindsCredentialToStartedSidecar,
   () => inAppBrowser.serverStarted(),
+  () => computerControl.serverStarted(),
   async () => { void syncAppHeldMcpConnections(); },
 ));
 
@@ -224,6 +403,9 @@ function clearStoredProviderState(accountRoot: string): void {
    counts a copy of the signed binary renamed to `electron` as packaged, which
    `app.isPackaged` alone does not. */
 const packagedRun = isPackagedRun({ isPackaged: app.isPackaged, defaultApp: process.defaultApp });
+
+/* Dev only (voice test harness): COWORK_VOICE_FAKE_MIC=<wav> is the microphone. Before `ready`. */
+for (const [name, value] of fakeMicSwitches(process.env, packagedRun)) app.commandLine.appendSwitch(name, value);
 
 /* Set once a packaged run has logged that it ignores DEV_MODE=live. */
 let devModeLiveIgnoredLogged = false;
@@ -498,7 +680,7 @@ function chooseMainRendererSource(): MainRendererSource {
       return { kind: 'dev-server', url: `http://localhost:${port}`, port };
     }
     if (process.env.VITE_DEV === '1') {
-      return { kind: 'dev-server', url: process.env.VITE_RENDERER_URL || 'http://localhost:5173', port: process.env.VITE_RENDERER_PORT || '5173' };
+      return { kind: 'dev-server', ...devRendererUrl(process.env) };
     }
   }
   if (devMode === 'full') {
@@ -563,6 +745,8 @@ function loadMainRenderer(win: BrowserWindow, ignoreCache = false): void {
   loadRendererUrl(win.webContents, pathToFileURL(renderer.path).href, ignoreCache);
 }
 
+const bootRenderer = createRendererReady();
+
 function createWindow() {
   const icon = nativeImage.createFromPath(getIconPath());
   const source = chooseMainRendererSource();
@@ -578,7 +762,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
-    // 640 is the floor of the tablet popout band (see lib/breakpoints.js):
+    // 640 is the floor of the tablet popout band (see lib/breakpoints.ts):
     // it lets the window shrink far enough to reveal the off-canvas sidebar
     // popout, but never into the phone layout (< 640), whose MobileShell top
     // bar would collide with the embedded traffic lights. The web build has
@@ -594,7 +778,7 @@ function createWindow() {
     trafficLightPosition: process.platform === 'darwin' ? { x: 20, y: 24 } : undefined,
     backgroundColor: '#0a0a0f',
     show: false,
-    webPreferences: mainWindowWebPreferences(getServerPort()),
+    webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
   });
   // The in-app browser's tabs are children of this window; they close with it.
   inAppBrowser.attachWindow(mainWindow);
@@ -691,7 +875,7 @@ function createWindow() {
     Menu.buildFromTemplate(template).popup({ window: mainWindow! });
   });
 
-  registerRendererPermissions(mainWindow.webContents);
+  registerRendererPermissions(mainWindow.webContents, () => [computerWidget.contents]);
 
   // Open external links in the OS default browser instead of navigating Electron
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -753,6 +937,7 @@ function createWindow() {
     mainWindow = null;
     killAllCodingTerminals();
   });
+  bootRenderer.watch(mainWindow.webContents);
   reopenMainWindow = installHideOnClose(mainWindow, process.platform, () => appQuitting).reopen;
 }
 
@@ -774,7 +959,14 @@ const SIGN_OUT_FLUSH_SIGN_IN_WAIT_MS = 30_000;
 // minted device key at boot. The sequence lives in `sign-out.ts`, which can
 // be tested; the ordering inside it is load-bearing and is explained there
 // step by step.
+// What the voice call's computer tasks did lately, kept across calls in memory (ENG-5770); a sign-out forgets it.
+const computerResults = createResultStore();
+// Where the person was on screen, for "go back to what I had before" (ENG-5770); a sign-out forgets it too.
+const computerFocus = createFocusHistory();
+
 async function performMindsSignOut() {
+  computerResults.clear();
+  computerFocus.clear();
   beginMindsCredentialSignOut();
   beginSignOutRouting();
   try {
@@ -1479,10 +1671,15 @@ function setupIPC() {
   // from org-branding; the renderer's CSP loads no remote images, so main
   // downloads them (auth host only, cached on disk) and returns data: URIs,
   // setting the app icon on the way. null puts the stock icon back.
-  ipcMain.handle(IPC.MINDSHUB_BRAND_IMAGES, (_e, urls: unknown) => loadDesktopBrandImages(
-    urls && typeof urls === 'object' ? urls as Record<string, unknown> : null,
-    { stockIconPath: getIconPath(), cacheRoot: path.join(coworkHome(), 'org-branding') },
-  ));
+  ipcMain.handle(IPC.MINDSHUB_BRAND_IMAGES, async (_e, urls: unknown) => {
+    const images = await loadDesktopBrandImages(
+      urls && typeof urls === 'object' ? urls as Record<string, unknown> : null,
+      { stockIconPath: getIconPath(), cacheRoot: path.join(coworkHome(), 'org-branding') },
+    );
+    // "Talk to your Mac" shows the same icon in its orb and menu-bar item; null is the stock bear.
+    if (images !== null || !urls) computerControl.setBrandIcon(images?.iconUrl ?? null);
+    return images;
+  });
 
   // Each org's switcher icon, the same way: URLs in, data: URIs out.
   ipcMain.handle(IPC.MINDSHUB_ORG_ICON_URIS, (_e, urls: unknown) => loadOrgIconDataUris(
@@ -1835,6 +2032,173 @@ function setupIPC() {
   registerUpdateHandlers(() => mainWindow);
   registerUpdateJournalHandlers();
   registerKeepAwakeHandlers();
+  // Settings › Computer control › Ask before, kept here so a risky click is never allowed by what the window says.
+  const computerAskBefore = createAskBeforeStore(path.join(app.getPath('userData'), 'computer-ask-before.json'));
+  // The installed apps, read at start and every 10 minutes: open_app and the call's computer tasks pick from them.
+  const appCatalog = computerOs ? createAppCatalog(computerOs) : null;
+  appCatalog?.start();
+  // The tray's ink follows the taskbar on Windows: read now and whenever the system theme changes.
+  readTaskbarTheme();
+  nativeTheme.on('updated', readTaskbarTheme);
+  const computerActionDeps = () => ({
+    platform: computerOs,
+    ...(appCatalog ? { catalog: appCatalog } : {}),
+    // "Open Cowork", "show me what you did": this window, never the helper or `open -a`.
+    showApp: () => focusMainWindow(),
+    appName: app.getName(),
+    // In a dev run the process is Electron: that name means this app too.
+    ownNames: [app.getName(), ...(app.isPackaged ? [] : ['Electron'])],
+    // "Go back" knows where the person was before any app opened.
+    beforeOpen: () => computerNav.notePlace(),
+  });
+  registerComputerActions(ipcMain, () => mainWindow, computerActionDeps);
+  // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
+  // ENG-5836 Phase 7: the call's floating widgets, with v2 on.
+  const widgetCanvas = voiceV2Enabled(process.env) ? createWidgetCanvas({
+    create: (options) => new BrowserWindow(options),
+    webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
+    load: (win, card) => loadArtifactWidget(win, card),
+    workArea: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
+    now: () => Date.now(),
+    // Keys or the pointer in the last second: the person is at it, so no widget takes focus.
+    typing: () => powerMonitor.getSystemIdleTime() < 1,
+  }) : null;
+  // ENG-5836 v1.12: the desktops Cowork made, with v2 on (the only ones it may remove), kept under the home.
+  const desktopsFile = path.join(coworkHome(), 'memory', 'voice_v2', 'desktops.json');
+  const coworkDesktops = voiceV2Enabled(process.env) ? createDesktopRegistry({
+    now: () => Date.now(),
+    read: () => { try { return fs.readFileSync(desktopsFile, 'utf8'); } catch { return ''; } },
+    write: (text) => { fs.mkdirSync(path.dirname(desktopsFile), { recursive: true }); fs.writeFileSync(desktopsFile, text, 'utf8'); },
+  }) : null;
+  const computerNav = createComputerNav({
+    canvas: widgetCanvas,
+    desktops: coworkDesktops,
+    supported: () => computerControl.supported(),
+    // The helper's observe and act, in process (computer-bridge.ts), while Computer control is on.
+    computer: () => computerControl.voiceAccess(),
+    openPrivacy: (pane) => computerControl.openPrivacy(pane),
+    asks: computerOs?.asks,
+    downscale: async (source, size, quality) => {
+      const image = nativeImage.createFromBuffer(source);
+      const { width, height } = image.getSize();
+      if (!width || !height) throw new Error('empty capture');
+      const target = size(width, height);
+      const resized = target.width === width && target.height === height ? image : image.resize({ ...target, quality: 'good' });
+      return { base64: resized.toJPEG(quality).toString('base64'), ...target };
+    },
+    pane: () => inAppBrowser.shownPane(),
+    // Dev only: each step the executor takes, for evals/voice_agent's step set.
+    record: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
+      ? async (line) => {
+        const dir = String(process.env.COWORK_VOICE_RECORD_DIR);
+        await fs.promises.mkdir(dir, { recursive: true });
+        await fs.promises.appendFile(path.join(dir, 'steps.jsonl'), line, 'utf8');
+      }
+      : null,
+    appName: app.getName(),
+    apps: appCatalog,
+    appMatch: computerOs?.appMatch,
+    // Dev only: each voice call start's timing, and each turn's screen (sent or why not).
+    recordDev: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
+      ? async (file, line) => {
+        const dir = String(process.env.COWORK_VOICE_RECORD_DIR);
+        await fs.promises.mkdir(dir, { recursive: true });
+        await fs.promises.appendFile(path.join(dir, file), line, 'utf8');
+      }
+      : null,
+    // A step's copy and paste: the plain-text clipboard (never logged).
+    clipboard: { readText: () => systemClipboard.readText(), writeText: (text) => systemClipboard.writeText(text) },
+    // Dev builds, always: one JSONL per call under the home (memory/voice_calls), what it heard, said and did.
+    callLog: !app.isPackaged
+      ? async (file, line) => {
+        const dir = path.join(coworkHome(), 'memory', 'voice_calls');
+        const target = callLogPath(dir, file);
+        if (!target) return;
+        await fs.promises.mkdir(dir, { recursive: true });
+        await fs.promises.appendFile(target, line, 'utf8');
+      }
+      : null,
+    // Dev only (voice test harness): the words said and heard, to voice-text.jsonl, when asked for as well.
+    recordText: !app.isPackaged && Boolean(process.env.COWORK_VOICE_RECORD_DIR) && process.env.COWORK_VOICE_RECORD_TEXT === '1',
+    // The displays as the helper's window list measures them (global points on a Mac, physical pixels on Windows).
+    displays: () => screen.getAllDisplays().map((d) => ({ id: d.id, ...(computerOs ? computerOs.toHelperRect(d.bounds) : d.bounds) })),
+    // This app's main window, when it is the one in front: its title, and a picture of it for look_at_screen.
+    ownWindow: () => {
+      const win = mainWindow;
+      if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return null;
+      return {
+        title: win.getTitle(),
+        capture: async () => {
+          const image = await win.webContents.capturePage();
+          const { width, height } = image.getSize();
+          return width && height ? { jpeg: image.toJPEG(85), width, height } : null;
+        },
+      };
+    },
+    // A browser's tabs: its own scripting on a Mac (osascript, never a shell), its tab strip through the helper on Windows.
+    tabs: computerOs?.browserTabs() ?? null,
+    askBefore: () => computerAskBefore.get(),
+    saveAskBefore: (ask) => computerAskBefore.set(ask),
+    dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',
+    // switch_app: the same matching and launch as open_app.
+    openApp: (name) => openComputerApp(name, computerActionDeps()),
+    // "The browser": the default one, when none is open.
+    defaultBrowser: () => { try { return app.getApplicationNameForProtocol('https://'); } catch { return ''; } },
+    // A task finished on one call is known on the next, for the account signed in.
+    results: computerResults,
+    focus: computerFocus,
+    // ENG-5836: v2's runtime runs the call's steps, behind COWORK_VOICE_V2=1 (off by default).
+    // ENG-5836 Phase 6: how long the person has been idle (keys and pointer), for the background lane.
+    idleMs: () => powerMonitor.getSystemIdleTime() * 1000,
+    // ENG-5836 P3: the call's context store, with v2 on; dev builds also keep it as JSONL beside the call logs.
+    store: voiceV2Enabled(process.env) ? createVoiceStore({
+      now: () => Date.now(),
+      append: !app.isPackaged
+        ? async (line) => {
+          const dir = path.join(coworkHome(), 'memory', 'voice_v2');
+          await fs.promises.mkdir(dir, { recursive: true });
+          await fs.promises.appendFile(path.join(dir, `${new Date().toISOString().slice(0, 10)}.jsonl`), line, 'utf8');
+        }
+        : null,
+    }) : null,
+    v2: voiceV2Enabled(process.env) ? createVoiceV2({
+      ops: () => { const access = computerControl.voiceAccess(); return access ? { attention: () => access.ops.attention(), windows: () => access.ops.windows(), act: (input: unknown) => access.ops.act(input) } : null; },
+      now: () => Date.now(),
+      ...(widgetCanvas ? { widgets: () => widgetCanvas.ids() } : {}),
+      ...(coworkDesktops ? { coworkDesktops: () => coworkDesktops.ids() } : {}),
+    }) : null,
+    account: () => {
+      const active = readActiveAccount(coworkHome());
+      return active.kind === 'signed-in' ? active.accountId : active.kind;
+    },
+    now: () => Date.now(),
+  });
+  registerComputerNav(ipcMain, IPC.COMPUTER_NAV, () => mainWindow, computerNav);
+  // A floating widget's header: fit, close, "Ask about this" (to the call, else its task), "Open in Cowork".
+  registerWidgetWindow(ipcMain, IPC.VOICE_WIDGET_WINDOW, () => widgetCanvas, {
+    send: (ask) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.VOICE_WIDGET_ASK, ask); },
+    focusMain: () => focusMainWindow(),
+  });
+  // ENG-5836: Anton's desktop tool (cowork-server POSTs it to the bridge's /voice/anton): the world model
+  // and the store here, tell and do through the voice call in the main window.
+  computerControl.setVoiceAnton(createVoiceAnton({
+    store: () => computerNav.store ?? null,
+    computerOn: () => computerControl.voiceAccess() !== null,
+    world: async (app) => {
+      const seen = await computerNav.planGiven(app) as { given?: { stage?: { app?: string; window?: string }; windows?: { app?: string; title?: string }[] } };
+      const stage = seen.given?.stage;
+      if (!stage) return null;
+      return {
+        app: String(stage.app ?? ''), ...(stage.window ? { window: String(stage.window) } : {}),
+        windows: (seen.given?.windows ?? []).slice(0, 40).map((w) => ({ app: String(w.app ?? ''), ...(w.title ? { title: String(w.title) } : {}) })),
+      };
+    },
+    screenshot: async (app) => {
+      const shot = await computerNav.look(app ? { app } : {});
+      return shot.image ? { media_type: 'image/jpeg' as const, data: shot.image } : null;
+    },
+    renderer: (request, timeoutMs) => computerControl.askMainWindow(request, timeoutMs),
+  }).handle);
 }
 
 // One-time purge of the on-disk HTTP cache, gated by app version. Older builds
@@ -2067,6 +2431,7 @@ app.whenReady().then(async () => {
   ensureDefaultProject();
   setupIPC();
   inAppBrowser.registerIpc(ipcMain);
+  computerControl.registerIpc(ipcMain);
   try {
     await inAppBrowser.start();
   } catch (err) {
@@ -2084,20 +2449,6 @@ app.whenReady().then(async () => {
   createWindow();
   // After the window starts loading, so reading the trust store doesn't delay it.
   setImmediate(trustSystemCertificates);
-
-  // Capture renderer readiness NOW, before the async server start —
-  // did-finish-load fires quickly (especially with Vite dev server)
-  // and would be missed if we attached the listener after server boot.
-  const rendererReady = new Promise<void>((resolve) => {
-    if (mainWindow?.webContents.isLoading() === false) {
-      // Already loaded (race: window created and loaded before we got here)
-      setTimeout(resolve, 1500);
-    } else {
-      mainWindow?.webContents.once('did-finish-load', () => {
-        setTimeout(resolve, 1500);
-      });
-    }
-  });
 
   // Boot-time server start. If cowork-server is installed, start it
   // in the background. If not, skip — the renderer's boot flow will
@@ -2257,7 +2608,7 @@ app.whenReady().then(async () => {
     // loads the release renderer and runs the updater for it.
     const devMode = getDevMode();
     if (app.isPackaged && !devMode && mainWindow) {
-      initUpdater(() => mainWindow, rendererReady, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
+      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
     } else if (!app.isPackaged) {
       diagnostic("main.app", "INFO", "updater_skipped_not_a_packaged_build", '[updater] skipped — not a packaged build');
       bootUpdateDone();  // no boot poll → nothing for the loading gate to wait on
@@ -2284,7 +2635,6 @@ app.whenReady().then(async () => {
   });
 });
 
-// Tracks whether we've already drained the python child during this
 const OAUTH_ENGINES = new Set(Object.keys(OAUTH_CREDENTIALS));
 
 async function startOrphanRefreshLoops(): Promise<void> {
@@ -2337,13 +2687,8 @@ async function startOrphanRefreshLoops(): Promise<void> {
   }
 }
 
-// quit. before-quit can fire multiple times (Cmd+Q, dock quit, force
-// quit menu) — we only want to block on the first occurrence.
-let _quitDrained = false;
-
 async function drainServerForQuit(): Promise<void> {
-  if (_quitDrained) return;
-  _quitDrained = true;
+  void computerControl.stop();
   // Stop all OAuth refresh loops before the server shuts down so no
   // in-flight tick can call PATCH /token against a dead server.
   stopAllRefreshLoops();
@@ -2400,11 +2745,10 @@ async function drainServerForQuit(): Promise<void> {
   }
 }
 
-app.on('window-all-closed', async () => {
+app.on('window-all-closed', () => {
   // On macOS the app stays in the Dock with its sidecar running; quitting
   // goes through before-quit, which drains it.
   if (!shouldQuitWhenAllWindowsClosed(process.platform)) return;
-  await drainServerForQuit();
   app.quit();
 });
 
@@ -2417,16 +2761,14 @@ app.on('window-all-closed', async () => {
 // since the orphan's cwd was inside a now-deleted bundle directory,
 // every chat completion crashed in `os.getcwd()` with [Errno 2].
 //
-// `event.preventDefault()` defers the quit; we re-call `app.quit()`
-// after the drain finishes. Guarded by `_quitDrained` so the second
-// invocation skips the deferral and the app exits cleanly.
+const quitDrain = createQuitDrain(
+  drainServerForQuit,
+  () => app.quit(),
+  (err) => diagnostic('main.app', 'ERROR', 'quit_drain_failed', 'Cleanup failed during quit', err),
+);
 app.on('before-quit', (event) => {
   appQuitting = true;
-  if (_quitDrained) return;
-  event.preventDefault();
-  drainServerForQuit().finally(() => {
-    app.quit();
-  });
+  quitDrain.beforeQuit(event);
 });
 
 // Termination signals (Ctrl-C under `npm run dev`) go through the same drain,

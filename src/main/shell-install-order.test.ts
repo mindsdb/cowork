@@ -254,6 +254,13 @@ describe('requestShellInstall', () => {
     expect(order.events).toEqual(['begin-install', 'stop:begin', 'stop:done', 'quitAndInstall']);
   });
 
+  it.each([1, null])('checks again inside maintenance when the count changes to %s', async (runningTasks) => {
+    tasks.count.mockResolvedValueOnce(0).mockResolvedValueOnce(runningTasks);
+    expect(await requestShellInstall()).toEqual({ confirm: true, runningTasks });
+    expect(controller.beginInstall).not.toHaveBeenCalled();
+    expect(server.stopServer).not.toHaveBeenCalled();
+  });
+
   it('asks instead of installing while tasks run', async () => {
     tasks.count.mockResolvedValue(2);
     expect(await requestShellInstall()).toEqual({ confirm: true, runningTasks: 2 });

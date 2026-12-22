@@ -546,7 +546,7 @@
     "deleteFailed": "Falha ao excluir: {message}",
     "title": "Artefatos",
     "subtitle": "Documentos, painéis e código que {agent} produz. Para obter um link da web de uma página ou documento, abra-o e escolha Compartilhar.",
-    "duplicated": "Duplicado no seu projeto General.",
+    "duplicated": "Duplicado em {name}.",
     "search": "Buscar artefatos",
     "emptyTitle": "Nenhum artefato ainda",
     "emptyBody": "Quando {agent} criar documentos, painéis ou resultados de código, eles aparecerão aqui.",
@@ -973,7 +973,8 @@
       "restrictedInfo": {
         "artifact": "Somente você e as pessoas acima podem abri-lo.",
         "project": "Somente você e as pessoas acima podem abrir este projeto.",
-        "skill": "Somente você e as pessoas acima podem usar esta skill."
+        "skill": "Somente você e as pessoas acima podem usar esta skill.",
+        "datasource": "Somente você e as pessoas acima podem usar esta conexão."
       },
       "linkInfo": "Qualquer pessoa na internet com o link pode vê-lo, sem fazer login.",
       "linkInfoShared": "Qualquer pessoa com o link pode vê-lo."

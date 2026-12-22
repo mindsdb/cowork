@@ -124,7 +124,6 @@
     "tryAgain": "重试"
   },
   "shell": {
-    "welcome": "欢迎使用 {product}",
     "setupErrorTitle": "无法完成设置",
     "setupErrorBody": "提供商已保存，但无法应用你的模型。请检查网络连接后重试。",
     "retrying": "正在重试…",
@@ -293,7 +292,16 @@
   "bootStatus": {
     "downloading": "正在下载最新更新…",
     "finishing": "即将完成…",
-    "installing": "正在安装更新，Cowork 将重新打开…"
+    "installing": "正在安装更新，Cowork 将重新打开…",
+    "signingIn": "正在登录…",
+    "starting": "正在启动引擎…",
+    "workspace": "正在加载工作区…"
+  },
+  "orgSwitch": {
+    "loading": "正在加载 {org} 的项目、任务和连接…",
+    "settingUp": "正在设置工作区…",
+    "signingIn": "正在登录 {org}…",
+    "title": "正在切换到 {org}"
   },
   "orgs": {
     "personal": "个人"
@@ -316,5 +324,9 @@
   "deleteTasks": {
     "title": "{count, plural, other {删除 # 个任务？}}",
     "message": "这些任务的对话记录和每个任务的草稿单元格都将被删除。此操作无法撤销。"
+  },
+  "projects": {
+    "defaultSet": "新任务现在会从 {name} 开始。",
+    "defaultFailed": "无法将此项目设为默认项目。"
   }
 }

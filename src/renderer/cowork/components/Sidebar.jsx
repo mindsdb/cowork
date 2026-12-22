@@ -1141,6 +1141,11 @@ export default function Sidebar({
         </>
         )}
 
+        {/* Where the scrolling task list ends and the docked footer (plan,
+            balance, settings) begins (ENG-5766): without it the balance read
+            as one more task. */}
+        <div className="sidebar-dock-divider" aria-hidden="true" />
+
         {/* Onboarding tracker — docked above the footer on every screen.
             Hides itself once dismissed (post-completion). */}
         {/* A running voice call, docked where the onboarding steps sit. */}

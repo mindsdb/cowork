@@ -209,6 +209,7 @@
     "jev": "Jev",
     "modelLabel": "模型：",
     "subtitle": "用于在代理中路由和决定操作。",
+    "notSaved": "无法保存决策模型（{error}）。请重试。",
     "showMore": "显示更多",
     "showLess": "收起"
   }

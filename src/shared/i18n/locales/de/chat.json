@@ -291,7 +291,15 @@
       "makePage": "Eine Seite daraus machen",
       "schedule": "Regelmäßig ausführen",
       "scheduled": "„{title}“ geplant",
-      "scheduledDone": "Geplant ✓"
+      "scheduledDone": "Geplant ✓",
+      "keepUpdated": "Jeden Montag aktualisieren",
+      "anotherTopic": "Einen zu einem anderen Thema erstellen",
+      "forWhatISell": "Mach das für das, was ich verkaufe",
+      "forMyProduct": "Schreib eine für mein Produkt",
+      "withMyEmail": "Mach das mit meinen E-Mails",
+      "saveDrafts": "Als Entwürfe in meinem E-Mail-Konto speichern",
+      "newLeads": "Jeden Werktag neue hinzufügen",
+      "followUpsWeekdays": "Das jeden Werktag morgens prüfen"
     }
   },
   "composer": {
@@ -354,7 +362,8 @@
       "noConnectors": "Noch keine Connectors. Fügen Sie unter {link} einen hinzu.",
       "connectAppsAndData": "Apps und Daten verbinden",
       "enableConnector": "{name} für diesen Chat aktivieren",
-      "disableConnector": "{name} für diesen Chat deaktivieren"
+      "disableConnector": "{name} für diesen Chat deaktivieren",
+      "sharedWithYou": "Mit dir geteilt"
     },
     "stop": "Generierung stoppen",
     "send": "Senden",
@@ -608,6 +617,54 @@
           "placeholder": "Fügen Sie Ihr Dokument hier ein oder hängen Sie es an, und sagen Sie, für wen der Vortrag ist",
           "attachTitle": "Dokument anhängen",
           "attachHint": "Word, PDF oder Text, oder fügen Sie es in das Feld ein"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "Berichte",
+      "chipLabel": "Berichte",
+      "placeholder": "Worüber möchten Sie einen Bericht?",
+      "summary": "Antworten, Berichte und Dashboards, die Sie per Link teilen und aktuell halten können.",
+      "samples": {
+        "0": "Ein Bericht, der sich selbst aktualisiert",
+        "1": "Herausfinden, warum der Umsatz gesunken ist",
+        "2": "Monatliche KPIs über Abteilungen hinweg verfolgen",
+        "3": "Umsatz dieses Monats mit dem des Vormonats vergleichen",
+        "4": "Ein Marketing-Dashboard mit Filtern erstellen"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Sehen Sie einen Bericht, der sich selbst aktualisiert"
+        },
+        "analyze": {
+          "heading": "Sehen Sie, was Ihre Daten verraten könnten"
+        },
+        "dashboard": {
+          "heading": "Sehen Sie ein Dashboard, in einer Minute erstellt"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "E-Mail",
+      "chipLabel": "E-Mail",
+      "placeholder": "An wen schreibst du, und warum?",
+      "summary": "Kampagnen, erste E-Mails und Nachfassmails, bereit zum Senden.",
+      "samples": {
+        "0": "Neue Leads finden und die erste E-Mail schreiben",
+        "1": "Eine Produkteinführung in vier E-Mails schreiben",
+        "2": "Die E-Mails finden, auf die niemand geantwortet hat",
+        "3": "Einen Interessenten recherchieren und die Erstansprache entwerfen",
+        "4": "Eine priorisierte Lead-Liste erstellen"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Sieh, wie deine nächsten Kunden gefunden werden"
+        },
+        "marketing": {
+          "heading": "Sieh eine ganze E-Mail-Kampagne, für dich geschrieben"
+        },
+        "follow-ups": {
+          "heading": "Sieh, welche E-Mails eine Nachfassmail brauchen"
         }
       }
     },
@@ -886,7 +943,12 @@
     "needsCredits": "Laden Sie Guthaben auf, um den Sprachmodus zu nutzen.",
     "needsCreditsMobile": "Der Sprachmodus braucht Guthaben auf Ihrem Konto.",
     "addCredits": "Guthaben aufladen",
-    "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
+    "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+    "stop": "Stopp",
+    "stopListening": "Zuhören beenden und Anruf beenden",
+    "tapForUpdate": "Tippen für ein gesprochenes Update",
+    "activityStep": "Jetzt: {step}",
+    "activityRequest": "In Arbeit: {request}"
   },
   "connectorDraft": {
     "notSaved": "Connector-Vorlage · nicht gespeichert",
@@ -973,5 +1035,16 @@
     "failed": "Die Meldung konnte nicht gesendet werden. Bitte versuche es erneut.",
     "rateLimited": "Tägliches Meldelimit erreicht. Bitte versuche es später erneut.",
     "retryAt": "Tägliches Meldelimit erreicht. Versuche es am {when, date, short} um {when, time, short} erneut."
+  },
+  "voiceFeed": {
+    "title": "Sprachaktivität",
+    "working": "Läuft",
+    "done": "Erledigt",
+    "failed": "Hat nicht geklappt",
+    "asked": "Wartet auf dich",
+    "fromAnton": "Von {agent}",
+    "tierAct": "Auf dem Bildschirm",
+    "tierThink": "Vom Bildschirm",
+    "tierAgent": "Bei {agent}"
   }
 }

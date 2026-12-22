@@ -163,3 +163,21 @@ export async function sendUntilTurnEnd({ onTurnEnd, send, ...args }) {
     throw err;
   }
 }
+
+/**
+ * The task a call's ask_anton goes to (ENG-5836: the owner's "voice work stops scattering into new
+ * tasks"). One call, one task: a request with no task named, or "new", goes to the call's own task
+ * when it has one, and waits its turn there when that task is busy (`queue`). A new task only for
+ * the call's first request, when a project is named (the person asked for it there), or when the
+ * call's task is gone, or when the operator marks it separate work (`separate`, sent by newer
+ * servers; older ones never send it, so "new" alone stays in the call's task). A task named by id is
+ * that task.
+ * @returns {{taskId: string|null, queue: boolean}} taskId null: a new task.
+ */
+export function callTaskFor({ taskId = null, project = null, separate = false, callTaskId = null, tasks = [], busyIn = () => false }) {
+  if (taskId && taskId !== 'new') return { taskId, queue: false };
+  if (project || separate === true) return { taskId: null, queue: false };
+  const own = callTaskId && tasks.find((t) => t.id === callTaskId);
+  if (!own) return { taskId: null, queue: false };
+  return { taskId: own.id, queue: Boolean(busyIn(own.id)) };
+}
