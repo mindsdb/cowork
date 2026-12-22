@@ -28,7 +28,7 @@ import {
   type StepRequest,
   type StepTarget,
 } from '../shared/browser-contract';
-import type { FocusFieldResult, FocusResult, LocateResult, PointControl, SelectResult, TypingFocus } from './browser-page-script';
+import type { FocusFieldResult, FocusResult, LocateResult, PointControl, SelectResult, Suggestions, TypingFocus } from './browser-page-script';
 import { screenshotScale } from './browser-screenshot';
 
 /** The only commands main ever sends through a view's debugger. */
@@ -382,9 +382,14 @@ export async function withAgentInput<T>(
 /** The isolated-world reads a step needs (browser-page-script.ts). */
 export interface PageReader {
   locate(id: number, reveal: boolean): Promise<LocateResult>;
+  /** Waits for the page to stop changing, at most `maxMs`: inside a step,
+      after scrolling to its element. */
+  quiet(maxMs: number): Promise<void>;
   focusedSecret(): Promise<boolean>;
   /** Where the focus is while a type step types into element `id`. */
   typingFocus(id: number): Promise<TypingFocus>;
+  /** The suggestions field `id` offers and the names of those shown. */
+  suggestions(id: number): Promise<Suggestions>;
   /** Focuses text field `id` for typing; with `select`, selects its text so typing replaces it. */
   focusField(id: number, select: boolean): Promise<FocusFieldResult>;
   /** Focuses element `id` for a key press, unless the focus is in it already. */
@@ -427,22 +432,62 @@ function focusRefused(id: number, reason: Extract<FocusFieldResult, { ok: false 
   }
 }
 
+/* How long a step waits for the page to settle after scrolling to its
+   element: a sticky header or lazy content can land on it. */
+const SCROLLED_QUIET_MS = 1_000;
+/* After typing into a field that offers suggestions, how often and how many
+   times the step reads them again, waiting for the list to change: 3 s. */
+const SUGGESTIONS_RECHECK_MS = 150;
+const SUGGESTIONS_READS = 20;
+/* After focusing such a field, its own list (recent or popular places)
+   gets this long to open before the step notes what it shows. */
+const SUGGESTIONS_OPEN_MS = 300;
+
+/* Reads field `id`'s suggestions until their names differ from `before`,
+   at most SUGGESTIONS_READS times: the site's answer to the typed text, not
+   the list it showed before. */
+async function untilSuggestionsChange(host: StepHost, id: number, before: string[]): Promise<void> {
+  for (let read = 0; read < SUGGESTIONS_READS; read += 1) {
+    const now = await host.page.suggestions(id);
+    if (now.names.length !== before.length || now.names.some((name, index) => name !== before[index])) return;
+    await host.pacing.sleep(SUGGESTIONS_RECHECK_MS);
+  }
+}
+
+/* After a step scrolled to element `id`: waits for the page to settle, reads
+   the element again, and refuses one now covered, when `refuseCovered`. */
+async function afterScroll(host: StepHost, id: number, refuseCovered: boolean): Promise<LocateResult> {
+  await host.page.quiet(SCROLLED_QUIET_MS);
+  const located = await host.page.locate(id, false);
+  if (refuseCovered && located.found && located.covered) throw stale(id, 'is covered after scrolling to it');
+  return located;
+}
+
 /* A point inside the element, scrolled into view first. The scroll is wheel
    ticks over the page, as a person scrolls; a box that is still out of view
    after that (a scrolled container) is brought in by the page itself. */
-async function elementPoint(host: StepHost, input: AgentInput, id: number): Promise<{ at: Point; located: Extract<LocateResult, { found: true }> }> {
+async function elementPoint(
+  host: StepHost, input: AgentInput, id: number, refuseCovered = false,
+): Promise<{ at: Point; located: Extract<LocateResult, { found: true }> }> {
   let located = await host.page.locate(id, false);
+  let scrolled = false;
   for (let round = 0; round < 3 && located.found && located.shown && !located.inViewport; round += 1) {
     const { box, viewport } = located;
     const center = { x: viewport.width / 2, y: viewport.height / 2 };
     await input.wheel(center, box.x + box.width / 2 - center.x, box.y + box.height / 2 - center.y);
+    scrolled = true;
     await host.pacing.sleep(150);
     located = await host.page.locate(id, false);
   }
-  if (located.found && located.shown && !located.inViewport) located = await host.page.locate(id, true);
+  if (located.found && located.shown && !located.inViewport) {
+    located = await host.page.locate(id, true);
+    scrolled = true;
+  }
+  if (scrolled) located = await afterScroll(host, id, refuseCovered);
   if (!located.found) throw stale(id, 'is no longer on the page');
   if (!located.shown) throw stale(id, 'is not visible');
-  const { box, viewport } = located;
+  const { viewport } = located;
+  const box = located.part ?? located.box;
   const left = Math.max(box.x, 0);
   const top = Math.max(box.y, 0);
   const right = Math.min(box.x + box.width, viewport.width);
@@ -457,8 +502,10 @@ async function elementPoint(host: StepHost, input: AgentInput, id: number): Prom
    holds nothing, so the agent's gate is the only check, and it reads the
    element a step names, not what lies under a point. Named, a Place order a
    page steered the agent's click onto waits for the person's approval. */
-async function targetPoint(host: StepHost, input: AgentInput, target: StepTarget, coords: 'page' | 'screenshot'): Promise<Point> {
-  if ('element' in target) return (await elementPoint(host, input, target.element)).at;
+async function targetPoint(
+  host: StepHost, input: AgentInput, target: StepTarget, coords: 'page' | 'screenshot', refuseCovered = false,
+): Promise<Point> {
+  if ('element' in target) return (await elementPoint(host, input, target.element, refuseCovered)).at;
   const viewport = await host.page.viewport();
   const scale = coords === 'screenshot' ? screenshotScale(viewport.width) : 1;
   const at = { x: target.x * scale, y: target.y * scale };
@@ -479,6 +526,17 @@ async function targetPoint(host: StepHost, input: AgentInput, target: StepTarget
 const SCROLL_DELTAS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const;
 
 /** Runs one checked step. */
+/* Brings a field the step types into or selects in into view, as a click's
+   element is, so the person sees it change. A field covered there is still
+   typed into or set, since neither lands a pointer event. One not found or
+   hidden is left to the step's own answer. */
+async function intoView(host: StepHost, id: number): Promise<void> {
+  const located = await host.page.locate(id, false);
+  if (!located.found || !located.shown || located.inViewport) return;
+  await host.page.locate(id, true);
+  await afterScroll(host, id, false);
+}
+
 export async function runStep(host: StepHost, request: StepRequest, platform: NodeJS.Platform = process.platform): Promise<void> {
   const { step, coords } = request;
   switch (step.action) {
@@ -493,6 +551,7 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
     case 'wait':
       return host.pacing.sleep(step.ms);
     case 'select': {
+      await intoView(host, step.element);
       const chosen = await host.page.select(step.element, step.values);
       if (chosen.ok) return;
       if (chosen.reason === 'not_found') throw stale(step.element, 'is no longer on the page');
@@ -508,7 +567,7 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
       if (step.button === 'middle' && platform !== 'darwin' && platform !== 'win32') {
         throw new BridgeError('bad_request', "the agent can't paste the person's selection, which a middle click does on Linux; click with the left or right button");
       }
-      return host.withInput(async (input) => input.click(await targetPoint(host, input, step.target, coords), step.button, step.clicks));
+      return host.withInput(async (input) => input.click(await targetPoint(host, input, step.target, coords, true), step.button, step.clicks));
     case 'hover':
       return host.withInput(async (input) => input.hover(await targetPoint(host, input, step.target, coords)));
     case 'drag':
@@ -531,6 +590,7 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
       });
     case 'type':
       return host.withInput(async (input) => {
+        await intoView(host, step.element);
         const field = await host.page.focusField(step.element, step.clear);
         if (!field.ok) throw focusRefused(step.element, field.reason);
         /* Before every key: typing stops once the focus is on a secret field
@@ -543,6 +603,11 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
             throw new BridgeError('stale_element', `the focus left element ${step.element}, so the rest was not typed; read the page again`);
           }
         };
+        let offered: Suggestions | null = null;
+        if (!step.submit && (await host.page.suggestions(step.element)).offered) {
+          await host.page.quiet(SUGGESTIONS_OPEN_MS);
+          offered = await host.page.suggestions(step.element);
+        }
         if (field.selected) {
           await keepTyping();
           await input.press({ modifiers: [], key: BACKSPACE });
@@ -552,6 +617,7 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
           await keepTyping();
           await input.press({ modifiers: [], key: ENTER });
         }
+        if (offered) await untilSuggestionsChange(host, step.element, offered.names);
       });
     case 'press': {
       const press = parseKeyCombo(step.key);
