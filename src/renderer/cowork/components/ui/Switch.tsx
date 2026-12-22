@@ -37,8 +37,8 @@ const thumbVariants = cva(
   {
     variants: {
       size: {
-        sm: 'h-3.5 w-3.5 left-0.5 data-[checked]:left-[16px]',
-        md: 'h-[18px] w-[18px] left-0.5 data-[checked]:left-[18px]',
+        sm: 'h-3.5 w-3.5 left-0.5 data-[checked]:left-4',
+        md: 'h-[18px] w-[18px] left-0.5 data-[checked]:left-5',
       },
       mixed: {
         true: '',

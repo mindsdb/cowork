@@ -6,7 +6,7 @@
   padding: 14px 16px;
   border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border-01));
   border-radius: var(--r-xl);
-  background: color-mix(in srgb, var(--accent) 3%, var(--surface-0));
+  background: color-mix(in srgb, var(--accent) 3%, var(--surface));
   box-shadow: none;
 }
 .factory-rule-card__head, .factory-rule-item__line, .factory-rule-item__meta, .factory-rule-receipt {

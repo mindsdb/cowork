@@ -461,7 +461,7 @@ describe('a draft PR card above the rows', () => {
     const actions = declarations(asks, sticky);
     expect(actions.get('position')).toBe('sticky');
     expect(actions.get('bottom')).toBe('0');
-    expect(actions.get('background')).toBe('color-mix(in srgb, var(--warning) 6%, var(--surface-0))');
+    expect(actions.get('background')).toBe('color-mix(in srgb, var(--warning) 6%, var(--surface))');
     /* Wrapped onto a line of their own, the buttons' fill spans the card; beside the text, the text takes the free space. */
     expect(actions.get('flex-grow')).toBe('1');
     expect(declarations(asks, '.factory-ask--draft-pr > .code-decision-tray > .factory-ask__body').get('flex-grow')).toBe('1000');

@@ -261,17 +261,8 @@ export function MarkdownCode(props) {
     if (isPatch) return null;
     if (!complete) {
       return (
-        <div style={{
-          margin: '8px 0',
-          padding: '10px 12px',
-          borderRadius: 8,
-          background: 'var(--surface-2)',
-          border: '1px dashed var(--line-2)',
-          color: 'var(--ink-4)',
-          fontFamily: 'var(--font-body)', fontSize: 12.5,
-          display: 'inline-flex', alignItems: 'center', gap: 8,
-        }}>
-          <span style={{ display: 'inline-flex', color: 'var(--accent)' }}>{Ico.database(14)}</span>
+        <div className="py-2.5 px-3 rounded-lg bg-surface-2 text-ink-4 font-body text-sm inline-flex items-center gap-2" style={{ margin: '8px 0', border: '1px dashed var(--line-2)' }}>
+          <span className="text-accent" style={{ display: 'inline-flex' }}>{Ico.database(14)}</span>
           {t('markdown.form.preparing')}
         </div>
       );
@@ -280,11 +271,11 @@ export function MarkdownCode(props) {
       return (
         <Alert variant="danger" title={t('markdown.form.specDidNotParse')} className="my-2">
           {parseError && (
-            <span style={{ display: 'block', fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--ink-3)', marginTop: 4 }}>
+            <span className="font-mono text-xs text-ink-3 mt-1" style={{ display: 'block' }}>
               {parseError}
             </span>
           )}
-          <span style={{ display: 'block', fontSize: 11.5, color: 'var(--ink-3)', marginTop: 4 }}>
+          <span className="text-sm text-ink-3 mt-1" style={{ display: 'block' }}>
             {t('markdown.form.useSidePanel')}
           </span>
         </Alert>
@@ -308,19 +299,9 @@ export function MarkdownCode(props) {
         onClick={reopenPanel}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); reopenPanel(); } }}
         title={t('markdown.form.openInSidePanel')}
-        style={{
-          margin: '8px 0',
-          padding: '10px 12px',
-          borderRadius: 8,
-          background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))',
-          border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
-          color: 'var(--ink-2)',
-          fontFamily: 'var(--font-body)', fontSize: 12.5,
-          display: 'inline-flex', alignItems: 'center', gap: 8,
-          cursor: 'pointer',
-        }}
+        className="py-2.5 px-3 rounded-lg text-ink-2 font-body text-sm inline-flex items-center gap-2 cursor-pointer" style={{ margin: '8px 0', background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))', border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)' }}
       >
-        <span style={{ display: 'inline-flex', color: 'var(--accent)' }}>{Ico.database(14)}</span>
+        <span className="text-accent" style={{ display: 'inline-flex' }}>{Ico.database(14)}</span>
         <span>
           <strong style={{ color: 'var(--ink)' }}>{formSpec.title || t('markdown.form.form')}</strong>
           {t('markdown.form.fillItOut')}

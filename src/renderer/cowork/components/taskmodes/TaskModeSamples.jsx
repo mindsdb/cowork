@@ -28,11 +28,11 @@ export default function TaskModeSamples({ mode, onPick, className = 'mt-[28px]',
   return (
     <div className={`${className} w-full max-w-[var(--composer-max-width,640px)]`}>
       {isCards && (
-        <div className="mx-[2px] mb-3 text-[13px] font-semibold text-[var(--text-strong)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--dur-stagger)_both]">
+        <div className="mx-0.5 mb-3 text-13 font-semibold text-[var(--ink)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--dur-stagger)_both]">
           {t('taskModes.samplePrompts')}
         </div>
       )}
-      <div className={isCards ? 'grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-[10px]' : 'flex flex-col'}>
+      <div className={isCards ? 'grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-2.5' : 'flex flex-col'}>
         {mode.samples.map((sample, i) => {
           const busy = busyPrompt !== null && sample.prompt === busyPrompt;
           return (
@@ -43,15 +43,15 @@ export default function TaskModeSamples({ mode, onPick, className = 'mt-[28px]',
             aria-busy={busy || undefined}
             style={{ '--stagger': `calc(${2 + i} * var(--dur-stagger))` }}
             className={isCards
-              ? 'group flex min-h-[104px] cursor-pointer flex-col items-stretch gap-[14px] rounded-xl border border-solid border-line-2 bg-transparent px-[14px] py-3 text-left [font-family:inherit] text-[13px] leading-[1.45] text-[var(--frost-700)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease] active:bg-[color-mix(in_srgb,var(--ink)_7%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-strong)] aria-disabled:cursor-progress [&[aria-disabled]:not([aria-busy])]:text-[var(--frost-500)] aria-busy:text-[var(--text-strong)]'
-              : 'group flex w-full cursor-pointer items-center gap-3 border-0 border-b border-solid border-line bg-transparent px-1 py-[13px] text-left [font-family:inherit] text-[13.5px] text-[var(--frost-700)] last:border-b-0 opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease] active:bg-[color-mix(in_srgb,var(--ink)_7%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-strong)] aria-disabled:cursor-progress [&[aria-disabled]:not([aria-busy])]:text-[var(--frost-500)] aria-busy:text-[var(--text-strong)]'}
+              ? 'group flex min-h-[104px] cursor-pointer flex-col items-stretch gap-3.5 rounded-xl border border-solid border-line-2 bg-transparent px-3.5 py-3 text-left [font-family:inherit] text-13 leading-[1.45] text-[var(--ink-2)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease] active:bg-[color-mix(in_srgb,var(--ink)_7%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)] aria-disabled:cursor-progress [&[aria-disabled]:not([aria-busy])]:text-[var(--ink-4)] aria-busy:text-[var(--ink)]'
+              : 'group flex w-full cursor-pointer items-center gap-3 border-0 border-b border-solid border-line bg-transparent px-1 py-[13px] text-left [font-family:inherit] text-base text-[var(--ink-2)] last:border-b-0 opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease] active:bg-[color-mix(in_srgb,var(--ink)_7%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)] aria-disabled:cursor-progress [&[aria-disabled]:not([aria-busy])]:text-[var(--ink-4)] aria-busy:text-[var(--ink)]'}
             onClick={() => { if (busyPrompt === null) onPick(sample.prompt); }}
           >
             <span className="min-w-0 flex-1">{sampleLabel(sample)}</span>
             <span
               className={isCards
-                ? 'mt-auto inline-flex shrink-0 self-end text-[var(--frost-500)] opacity-70 [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease] [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-[var(--frost-700)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 group-aria-busy:text-[var(--text-strong)] group-aria-busy:opacity-100'
-                : 'inline-flex shrink-0 text-[var(--frost-500)] opacity-70 [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease] [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-[var(--frost-700)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 group-aria-busy:text-[var(--text-strong)] group-aria-busy:opacity-100'}
+                ? 'mt-auto inline-flex shrink-0 self-end text-[var(--ink-4)] opacity-70 [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease] [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-[var(--ink-2)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 group-aria-busy:text-[var(--ink)] group-aria-busy:opacity-100'
+                : 'inline-flex shrink-0 text-[var(--ink-4)] opacity-70 [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease] [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-[var(--ink-2)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 group-aria-busy:text-[var(--ink)] group-aria-busy:opacity-100'}
               aria-hidden
             >
               {busy ? <Spinner /> : Ico.arrowUpLeft(14)}

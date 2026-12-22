@@ -18,7 +18,7 @@
   flex-wrap: wrap;
   gap: 4px 12px;
   padding: 8px 12px;
-  background: color-mix(in srgb, var(--warning) 6%, var(--surface-0));
+  background: color-mix(in srgb, var(--warning) 6%, var(--surface));
 }
 
 .factory-ask__toggle, .factory-ask__link {
@@ -397,7 +397,7 @@ body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { co
 .factory-ask__refusal {
   padding: 6px 8px;
   border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--warning) 8%, var(--surface-0));
+  background: color-mix(in srgb, var(--warning) 8%, var(--surface));
 }
 /* A refused answer under its ask's row or one-line plan, as
    C-Refusals-Line draws it. The red fill and border are the board's, as a
@@ -457,7 +457,7 @@ body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { co
   resize: vertical;
   border: 1px solid var(--border-01);
   border-radius: var(--r-md);
-  background: var(--surface-0);
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
 }
@@ -509,7 +509,7 @@ body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { co
   bottom: 0;
   z-index: 1;
   flex-grow: 1;
-  background: color-mix(in srgb, var(--warning) 6%, var(--surface-0));
+  background: color-mix(in srgb, var(--warning) 6%, var(--surface));
 }
 .factory-ask--draft-pr > .code-decision-tray > .factory-ask__body { flex-grow: 1000; }
 .factory-ask--draft-pr .factory-ask__body,
@@ -649,7 +649,7 @@ body:not([data-theme="dark"]) :is(.factory-ask__plan-pick-label, .factory-ask__p
   padding: 8px 10px;
   border-color: var(--line);
   border-radius: 8px;
-  background: var(--surface-0);
+  background: var(--surface);
   font: 400 12.5px/1.45 var(--font-sans);
   resize: none;
 }

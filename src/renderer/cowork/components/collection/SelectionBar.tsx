@@ -41,7 +41,7 @@ export function SelectionBar({ selection, actions, className }: SelectionBarProp
       aria-label={t('ui.selection.toolbar')}
       className={cn(
         'sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-card border border-solid border-line bg-surface px-3 py-2',
-        '[box-shadow:var(--shadow-sm,0_1px_2px_rgba(0,0,0,0.06))]',
+        '[box-shadow:var(--sh-1,0_1px_2px_rgba(0,0,0,0.06))]',
         className,
       )}
     >

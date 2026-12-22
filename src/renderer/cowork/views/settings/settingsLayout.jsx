@@ -41,10 +41,10 @@ export function SettingsGroup({ title, description = null, children, collapsible
     );
   }
   return (
-    <div className="border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-[14px] overflow-hidden">
-      <h2 className={`${headingClass} pt-[14px] px-[18px] ${collapsed ? 'pb-[14px]' : 'pb-0'}`}>{heading}</h2>
-      {description && !collapsed && <p className="m-0 pt-1.5 px-[18px] text-sm text-ink-3">{description}</p>}
-      {!collapsed && <div className="pt-2.5 px-[18px] pb-2">{children}</div>}
+    <div className="border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-3.5 overflow-hidden">
+      <h2 className={`${headingClass} pt-3.5 px-5 ${collapsed ? 'pb-3.5' : 'pb-0'}`}>{heading}</h2>
+      {description && !collapsed && <p className="m-0 pt-1.5 px-5 text-sm text-ink-3">{description}</p>}
+      {!collapsed && <div className="pt-2.5 px-5 pb-2">{children}</div>}
     </div>
   );
 }
@@ -65,7 +65,7 @@ export function Section({ title, subtitle, notice, children }) {
           query), so the inter-column gutters (pr-6/pl-6) would just indent
           the stacked label + control for no reason — drop them. */}
       <div className={mobile ? undefined : 'pr-6'}>
-        <h3 className="m-0 p-0 text-base font-semibold text-ink leading-[1.3]">{title}</h3>
+        <h3 className="m-0 p-0 text-base font-semibold text-ink leading-tight">{title}</h3>
         {subtitle && <div className="text-sm text-ink-3 mt-1">{subtitle}</div>}
         {notice && <div className="mt-2">{notice}</div>}
       </div>
@@ -91,7 +91,7 @@ export function SettingsSectionPanel({ children, footer, autoSaved = false }) {
     // opaque bg so scrolling content is masked behind the bar.
     const barClass =
       'sticky bottom-0 z-[1] flex items-center flex-wrap ' +
-      'mt-4 mx-[-14px] mb-0 pt-3 px-[14px] pb-[calc(12px+env(safe-area-inset-bottom,0px))] ' +
+      'mt-4 -mx-3.5 mb-0 pt-3 px-3.5 pb-[calc(12px+env(safe-area-inset-bottom,0px))] ' +
       'border-t border-x-0 border-b-0 border-solid border-line bg-bg';
     return (
       <div className="flex flex-col">

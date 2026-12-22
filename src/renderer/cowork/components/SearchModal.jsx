@@ -79,8 +79,8 @@ export default function SearchModal({ open, onClose, onSearch, onSelect, recents
                 <CommandItem key={`${result.type}-${result.id}`} value={result} onClick={() => choose(result)}>
                   <span className="inline-flex shrink-0 text-ink-3">{(TYPES[result.type]?.icon || Ico.list)(15)}</span>
                   <span className="flex flex-col min-w-0 flex-1">
-                    <span className="truncate text-[13.5px] font-medium text-ink">{result.title}</span>
-                    {result.subtitle && <span className="truncate text-[12px] text-ink-4">{result.subtitle}</span>}
+                    <span className="truncate text-base font-medium text-ink">{result.title}</span>
+                    {result.subtitle && <span className="truncate text-sm text-ink-4">{result.subtitle}</span>}
                   </span>
                 </CommandItem>
               )}

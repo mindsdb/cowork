@@ -44,7 +44,7 @@
    t3code and opencode show no focus state at all. */
 .composer-frame {
   position: relative;
-  background: var(--surface-0);
+  background: var(--surface);
   border: 1px solid var(--border-01);
   border-radius: var(--r-xl);
   box-shadow: var(--sh-1);
@@ -72,8 +72,8 @@
   place-items: center;
   padding: 0;
   border: 1px solid var(--border-01);
-  border-radius: 999px;
-  background: var(--surface-0);
+  border-radius: var(--r-pill);
+  background: var(--surface);
   box-shadow: var(--sh-2);
   color: var(--ink-3);
   cursor: pointer;
@@ -97,7 +97,7 @@
   flex-direction: column;
   align-items: flex-start;
   overflow: hidden;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
 }
 .chat-minimap__tick {
   width: calc(var(--minimap-peak, 24px) + 4px);
@@ -139,17 +139,17 @@
 .chat-minimap__card {
   width: max-content;
   max-width: 310px;
-  padding: 10px 12px;
+  padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--surface);
   box-shadow: var(--sh-popup);
   color: var(--ink);
   font-family: var(--font-body);
-  font-size: 13px;
+  font-size: var(--text-13);
   line-height: 1.45;
 }
-.chat-minimap__preview { display: flex; flex-direction: column; gap: 4px; }
+.chat-minimap__preview { display: flex; flex-direction: column; gap: var(--space-1); }
 .chat-minimap__prompt,
 .chat-minimap__answer {
   display: -webkit-box;

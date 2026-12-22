@@ -307,7 +307,7 @@ describe('CommentThreadCard replies', () => {
     openCard();
     const controls = screen.getByRole('button', { name: 'Edit' }).closest('.ml-auto');
     expect(controls).toContainElement(screen.getByRole('button', { name: 'More' }));
-    expect(controls).toHaveClass('gap-[6px]');
+    expect(controls).toHaveClass('gap-1.5');
   });
 
   it('offers nothing to a viewer who cannot comment', () => {

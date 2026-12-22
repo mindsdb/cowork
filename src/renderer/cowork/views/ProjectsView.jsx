@@ -424,7 +424,7 @@ function ProjectDetail({
             shell's --titlebar-safe-top so the crumb drops below the traffic
             lights when the sidebar isn't docked (0 → normal 14px), staying
             left-aligned with the detail below. */}
-        <div className={`flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-[14px] ${!showMobileContext && !railOpen ? 'pr-3.5' : 'pr-7'} pl-7 max-sm:px-3.5 border-b border-t-0 border-x-0 border-solid border-line bg-transparent shrink-0 min-w-0 overflow-hidden`}>
+        <div className={`flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 ${!showMobileContext && !railOpen ? 'pr-3.5' : 'pr-7'} pl-7 max-sm:px-3.5 border-b border-t-0 border-x-0 border-solid border-line bg-transparent shrink-0 min-w-0 overflow-hidden`}>
           <div className="flex items-center gap-2 min-w-0 flex-[1_1_0] overflow-hidden">
             <Crumb label={t('projectsView.title')} onClick={onShowAll} title={t('projectsView.allProjects')} />
             <CrumbSep />
@@ -453,7 +453,7 @@ function ProjectDetail({
                   spellCheck={false}
                   autoCapitalize="none"
                   autoCorrect="off"
-                  className="flex-[1_1_0] min-w-0 font-display font-semibold text-[13px] tracking-normal text-ink bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
+                  className="flex-[1_1_0] min-w-0 font-display font-semibold text-13 tracking-normal text-ink bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
                 />
               ) : (
                 <CrumbCurrent
@@ -625,7 +625,7 @@ function ProjectDetail({
       </div>
 
       {!showMobileContext && (
-        <aside className={`project-detail-rail bg-transparent pt-[14px] px-[14px] pb-[22px] flex flex-col gap-[10px] overflow-x-hidden overflow-y-auto min-w-0 [-webkit-app-region:no-drag] [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
+        <aside className={`project-detail-rail bg-transparent pt-3.5 px-3.5 pb-[22px] flex flex-col gap-2.5 overflow-x-hidden overflow-y-auto min-w-0 [-webkit-app-region:no-drag] [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
           <div className="project-detail-rail-toggle-row flex items-center justify-end gap-2 shrink-0">
             {/* Here only while the panel shows: closed, it stays mounted but
                 hidden, and Share moves to the header's end. */}
@@ -1109,8 +1109,8 @@ export default function ProjectsView({
             <div className={`${GRID_CLASS} flex flex-col gap-6`}>
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
-                  <div className="flex items-center gap-2 font-body text-[13px] font-semibold text-ink">
-                    <SharingSectionTitle section={section} className="m-0 text-[13px] font-semibold" />
+                  <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
+                    <SharingSectionTitle section={section} className="m-0 text-13 font-semibold" />
                     <span className="font-normal text-ink-4" data-testid="section-count">{section.projects.length}</span>
                   </div>
                   {renderGrid(section.projects, '')}
@@ -1123,7 +1123,7 @@ export default function ProjectsView({
                 <div key={section.id}>
                   {renderList(section.projects, '', {
                     'aria-label': section.title,
-                    title: <SharingSectionTitle section={section} className="m-0 text-[13px] font-semibold" />,
+                    title: <SharingSectionTitle section={section} className="m-0 text-13 font-semibold" />,
                     description: <span data-testid="section-count">{section.projects.length}</span>,
                   })}
                 </div>

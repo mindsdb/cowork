@@ -28,7 +28,7 @@ function TextDots() {
   // box ~5px taller than the same row once it settles (label 12.5px) — so
   // the block visibly jumps every time a step starts or finishes. Sizing
   // the dots to the label keeps the row height constant across states.
-  return <span className="inline-block w-5 text-ink-4 text-[12.5px] leading-[1.5]">{DOT_FRAMES[idx]}</span>;
+  return <span className="inline-block w-5 text-ink-4 text-sm leading-normal">{DOT_FRAMES[idx]}</span>;
 }
 
 function formatStepDuration(startedAt, completedAt) {
@@ -135,7 +135,7 @@ export function ThinkingStep({
             <span
               className={clsx(
                 isNote ? 'whitespace-pre-wrap break-words' : 'truncate',
-                'text-[12.5px]',
+                'text-sm',
                 isInProgress ? 'text-ink' : 'text-ink-3'
               )}
               title={stepDisplayLabel(step)}
@@ -160,7 +160,7 @@ export function ThinkingStep({
         <div className="ml-2 flex flex-none items-center gap-2 pr-1">
           {step.cellStatus === 'timeout' && (
             <span
-              className="rounded-md border border-line bg-surface-2 px-1.5 py-px text-[10px] uppercase tracking-wider text-danger"
+              className="rounded-md border border-line bg-surface-2 px-1.5 py-px text-2xs uppercase tracking-wider text-danger"
               title={t('thinking.cellTimedOutTitle')}
             >
               {t('thinking.cellTimedOut')}
@@ -178,7 +178,7 @@ export function ThinkingStep({
             />
           )}
           {step.badge === 'Artifact' && (
-            <span className="rounded-md border border-line bg-surface-2 px-1.5 py-px text-[10px] uppercase tracking-wider text-ink-4">
+            <span className="rounded-md border border-line bg-surface-2 px-1.5 py-px text-2xs uppercase tracking-wider text-ink-4">
               {t('thinking.artifactBadge')}
             </span>
           )}
@@ -188,7 +188,7 @@ export function ThinkingStep({
               No duration on a tool's step line: fullstack generation runs
               steps in parallel, so "time until the next line" is not how
               long the step took (ENG-2981). */}
-          <span data-testid="step-duration" className="w-10 text-right text-[11px] text-ink-4">
+          <span data-testid="step-duration" className="w-10 text-right text-xs text-ink-4">
             {!isInProgress && duration && step.badge !== 'ToolProgress' ? duration : null}
           </span>
         </div>
