@@ -189,7 +189,8 @@
     "patternPlaceholder": "匹配模式",
     "instructionsPlaceholder": "此聊天的角色 / 语气",
     "save": "保存",
-    "removeRoute": "移除路由"
+    "removeRoute": "移除路由",
+    "lockedRoute": "只有组织管理员或添加此路由的人可以更改或删除它。"
   },
   "decisionModel": {
     "title": "决策模型",
@@ -208,6 +209,7 @@
     "jev": "Jev",
     "modelLabel": "模型：",
     "subtitle": "用于在代理中路由和决定操作。",
+    "notSaved": "无法保存决策模型（{error}）。请重试。",
     "showMore": "显示更多",
     "showLess": "收起"
   }

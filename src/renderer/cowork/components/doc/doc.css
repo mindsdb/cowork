@@ -9,15 +9,6 @@
   --doc-gutter: 56px;
   --doc-body: 15px;
   --doc-line: 1.65;
-  --doc-hover: color-mix(in srgb, var(--ink) 5%, transparent);
-  --doc-select: color-mix(in srgb, var(--accent) 16%, transparent);
-  --doc-flash: color-mix(in srgb, var(--accent) 12%, transparent);
-  --doc-code-bg: var(--surface-2);
-  --doc-table-head: var(--surface-2);
-  --chart-grid: var(--line);
-  --chart-surface: var(--surface);
-  /* Accent as text (links, "Agent is writing", the agent button). */
-  --doc-accent-ink: var(--accent-2);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -31,7 +22,24 @@
 /* Holding the focus after an undo took its block away (DocPane): no ring. */
 .doc-root:focus { outline: none; }
 
-body[data-theme="dark"] .doc-root {
+/* Doc-only colour roles. The themed page (DocPane's .doc-themed) declares them
+   again, so they resolve from the doc theme's colours, not the app's. */
+.doc-root, .doc-themed {
+  --doc-hover: color-mix(in srgb, var(--ink) 5%, transparent);
+  --doc-select: color-mix(in srgb, var(--accent) 16%, transparent);
+  --doc-flash: color-mix(in srgb, var(--accent) 12%, transparent);
+  --doc-code-bg: var(--surface-2);
+  --doc-table-head: var(--surface-2);
+  --chart-grid: var(--line);
+  --chart-surface: var(--surface);
+  /* Accent as text (links, "Agent is writing", the agent button). */
+  --doc-accent-ink: var(--accent-2);
+}
+
+/* A light doc theme in the dark app keeps the light steps above. */
+body[data-theme="dark"] .doc-root,
+body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
+.doc-themed[data-scheme="dark"] {
   --doc-hover: color-mix(in srgb, var(--ink) 7%, transparent);
   --doc-select: color-mix(in srgb, var(--accent) 26%, transparent);
   --doc-flash: color-mix(in srgb, var(--accent) 18%, transparent);
@@ -41,7 +49,7 @@ body[data-theme="dark"] .doc-root {
 /* One reset for the doc's own controls and fields; each rule below adds its
    look. It comes first so those rules win at the same specificity. */
 :is(.doc-iconbtn, .doc-header__title--editable, .doc-tab, .doc-tab__title, .doc-tabs__add, .doc-tabs__hide, .doc-tabs-show__btn, .doc-tabstrip__add, .doc-tabstrip__more, .doc-byline__add, .doc-gutter__btn,
-  .doc-check, .doc-cellbtn, .doc-addbtn, .doc-float__btn, .doc-slash__item) {
+  .doc-check, .doc-cellbtn, .doc-addbtn, .doc-chart__link, .doc-float__btn, .doc-slash__item) {
   all: unset;
   box-sizing: border-box;
   cursor: pointer;
@@ -136,6 +144,15 @@ body[data-theme="dark"] .doc-root {
    button's width, so neither the text nor the block handles in the page's
    left padding pass under it. A wide pane's centred margin is already more. */
 .doc-body[data-tabs-hidden] .doc-page { margin-left: max(40px, calc((100% - var(--doc-page-max)) / 2)); }
+/* The rail after the page (a doc theme's `tabs: right`), mirrored: its edge,
+   its fold, Show tabs and the page's clearance all move to the right. */
+.doc-tabs--right { border-right: 0; border-left: 1px solid var(--line); transform-origin: right center; }
+.doc-tabs--right[data-hidden] { border-left-color: transparent; transform: translateX(12px) scale(0.985); }
+.doc-body[data-tabs-side="right"] .doc-tabs-show { left: auto; right: 8px; }
+.doc-body[data-tabs-hidden][data-tabs-side="right"] .doc-page {
+  margin-left: auto;
+  margin-right: max(40px, calc((100% - var(--doc-page-max)) / 2));
+}
 .doc-tab {
   display: flex; align-items: center; gap: 6px;
   min-height: 30px;
@@ -166,6 +183,13 @@ body[data-theme="dark"] .doc-root {
 }
 .doc-tabs__add:hover { background: var(--doc-hover); color: var(--ink); }
 .doc-tabstrip { display: flex; align-items: center; gap: 4px; padding: 10px 16px 0; }
+/* Tabs on top (a doc theme's `tabs: top`): the first starts at the text's left
+   edge, so the strip takes the page's width and gutter. */
+.doc-body[data-tabs-side="top"] .doc-tabstrip {
+  max-width: var(--doc-page-max);
+  margin: 0 auto;
+  padding-inline: var(--doc-gutter);
+}
 .doc-tabstrip__tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; }
 .doc-tabstrip .doc-tab { flex: 0 0 auto; }
 .doc-tabstrip__add {
@@ -179,6 +203,15 @@ body[data-theme="dark"] .doc-root {
   width: 20px; height: 28px; border-radius: var(--r);
 }
 .doc-tabstrip__more:hover { background: var(--doc-hover); }
+/* A strip tab with its rename box and options, as the rail's row has them. The
+   options sit in room the tab keeps for them, so no tab moves under the pointer
+   when they show, and a closed menu can give them the focus back. Unseen, they
+   leave clicks to the tab. */
+.doc-tabstrip__item { position: relative; display: flex; align-items: center; flex: 0 0 auto; }
+.doc-tabstrip__item .doc-tab__input { flex: 0 0 auto; width: 16ch; min-height: 30px; padding: 5px 8px; }
+.doc-tabstrip__item:has(.doc-tab__more) :is(.doc-tab, .doc-tab__input) { padding-right: 26px; }
+.doc-tabstrip__item .doc-tab__more { position: absolute; right: 2px; display: inline-flex; pointer-events: none; }
+.doc-tabstrip__item:is(:hover, :focus-within, [data-menu-open]) .doc-tab__more { opacity: 1; pointer-events: auto; }
 
 /* ─── Page ────────────────────────────────────────────────────────────── */
 
@@ -217,6 +250,11 @@ body[data-theme="dark"] .doc-root {
 }
 .doc-byline__add:hover, .doc-byline__add:focus-visible { background: var(--doc-hover); color: var(--ink-2); }
 
+/* The editable root over the blocks: the caret shows, not a focus ring. */
+.doc-blocks { outline: none; }
+/* A block that is not text, where the root's editing stops; no box of its own. */
+.doc-island { display: contents; }
+
 /* A block: the gutter (handle + add) floats in the page's left padding. */
 .doc-block {
   position: relative;
@@ -226,6 +264,9 @@ body[data-theme="dark"] .doc-root {
 /* A block an open comment is on, while the comments panel is open; an agent's
    write still flashes over it. */
 .doc-block--commented { background: color-mix(in srgb, var(--warning-border) 30%, transparent); }
+/* A block the agent is editing on the person's request: read-only until its write lands. */
+.doc-block--locked { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.doc-block--locked .doc-editable { cursor: default; }
 .doc-block--flash { background: var(--doc-flash); transition: none; }
 .doc-block--selected { background: var(--doc-select); }
 /* Comment mode: the block under the pointer is what a click comments on. */
@@ -257,6 +298,7 @@ body[data-theme="dark"] .doc-root {
 }
 .doc-gutter__btn:hover { background: var(--doc-hover); color: var(--ink-2); }
 .doc-block--heading > .doc-gutter { top: calc(0.4em); }
+.doc-gutter--locked { opacity: 1; align-items: center; height: 24px; padding-right: 4px; color: var(--accent); }
 
 /* Editable text */
 .doc-editable { outline: none; white-space: pre-wrap; word-break: break-word; min-height: 1.65em; }
@@ -389,6 +431,30 @@ body[data-theme="dark"] .doc-root {
   .doc-code__text.doc-code__text--hl { color: CanvasText; }
 }
 
+/* A Mermaid diagram: the picture in place of the code, and the switch between
+   them. The switch is one element in both views, so a click keeps the focus. */
+.doc-code[data-view] { position: relative; container-type: inline-size; }
+.doc-code > [hidden] { display: none; }
+.doc-code[data-view="diagram"] { margin: 12px 0; background: none; border-color: transparent; }
+.doc-code__switch { position: absolute; z-index: 1; top: 5px; right: 38px; }
+.doc-code[data-view="diagram"] .doc-code__switch { right: 6px; display: flex; border-radius: 5px; background: var(--surface); opacity: 0; transition: opacity 80ms; }
+.doc-code:hover .doc-code__switch, .doc-code .doc-code__switch:focus-within, .doc-code:has(.doc-diagram__error) .doc-code__switch { opacity: 1; }
+@media (hover: none) { .doc-code[data-view="diagram"] .doc-code__switch { opacity: 1; } }
+/* Room for the switch beside the language. */
+.doc-code[data-view="code"] .doc-code__lang { margin-right: 180px; }
+.doc-diagram { min-height: 36px; }
+.doc-diagram img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.doc-diagram__error { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--doc-code-bg); padding: 12px 14px; }
+.doc-diagram__error p { margin: 0; padding-right: 180px; color: var(--danger-text); font-size: var(--text-sm); }
+.doc-diagram__error pre { margin: 10px 0 0; overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; color: var(--ink); }
+
+/* A pane too narrow for both names shows the switch's icons only. */
+@container (max-width: 470px) {
+  .doc-code__switch .doc-code__view { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .doc-code[data-view="code"] .doc-code__lang { margin-right: 76px; }
+  .doc-diagram__error p { padding-right: 76px; }
+}
+
 /* Image */
 .doc-figure { margin: 10px 0; }
 .doc-figure img { max-width: 100%; border-radius: var(--r-lg); border: 1px solid var(--line); display: block; }
@@ -449,7 +515,7 @@ body[data-theme="dark"] .doc-root {
 }
 .doc-table tr > :last-child { border-right: 0; }
 .doc-table tbody tr:last-child td { border-bottom: 0; }
-.doc-table th { background: var(--doc-table-head); color: var(--ink-3); font-weight: 600; font-size: var(--text-sm); }
+.doc-table th { background: var(--doc-table-head); color: var(--ink-3); font-weight: 600; font-size: var(--text-sm); vertical-align: middle; }
 .doc-th { display: flex; align-items: center; gap: 4px; padding: 7px 6px 7px 12px; }
 .doc-th__kind { color: var(--ink-4); display: inline-grid; place-items: center; }
 .doc-th__name { flex: 1; min-width: 0; outline: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -477,19 +543,27 @@ body[data-theme="dark"] .doc-root {
 /* ─── Charts ──────────────────────────────────────────────────────────── */
 
 .doc-chart { margin: 12px 0; padding: 14px 16px 10px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--chart-surface); }
-.doc-chart__head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
-.doc-chart__titles { flex: 1; min-width: 0; }
+/* In a pane too narrow for both, the tools go under the title. */
+.doc-chart__head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.doc-chart__titles { flex: 1 1 120px; min-width: 0; }
 .doc-chart__title { font-size: var(--text-base); font-weight: 620; color: var(--ink); outline: none; }
 .doc-chart__sub { font-size: var(--text-xs); color: var(--ink-3); }
-.doc-chart__tools { display: flex; gap: 2px; opacity: 0; transition: opacity 80ms; }
-.doc-chart:hover .doc-chart__tools, .doc-chart__tools:focus-within { opacity: 1; }
+.doc-chart__tools { display: flex; gap: 2px; margin-left: auto; opacity: 0; transition: opacity 80ms; }
+.doc-chart:hover .doc-chart__tools, .doc-chart__tools:focus-within, .doc-chart__tools[data-shown="true"] { opacity: 1; }
+/* The rows' options handles stay inside the chart's border, and a long table
+   scrolls under its header instead of stretching the chart. */
+.doc-chart__data .doc-table-wrap { margin: 8px 0 8px -14px; max-height: 360px; overflow: auto; }
+.doc-chart__data .doc-table thead th { position: sticky; top: 0; z-index: 1; }
+.doc-chart__link { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
+.doc-chart__link:hover { color: var(--ink); }
+.doc-chart__link:focus-visible { box-shadow: 0 0 0 2px var(--accent-glow); border-radius: 4px; }
 .doc-chart__legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--text-xs); color: var(--ink-2); margin: 2px 0 6px; }
 .doc-chart__key { display: inline-flex; align-items: center; gap: 6px; }
 .doc-chart__swatch { width: 10px; height: 10px; border-radius: 3px; }
 .doc-chart__swatch--line { height: 2px; width: 14px; border-radius: 2px; }
 .doc-chart svg { display: block; overflow: visible; }
 .doc-chart text { font-family: var(--font-body); }
-.doc-chart__empty { padding: 30px 0; text-align: center; color: var(--ink-3); font-size: var(--text-sm); }
+.doc-chart__empty, .doc-diagram__loading { padding: 30px 0; text-align: center; color: var(--ink-3); font-size: var(--text-sm); }
 .doc-tooltip {
   position: absolute;
   pointer-events: none;

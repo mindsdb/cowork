@@ -1,15 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { projectLabelByName } from '../lib/projectLabel';
 import Ico from '../components/Icons';
-import { Alert, Button, Card, Field, EmptyState, Select, Input, Textarea } from '../components/ui';
+import { Alert, Button, Card, EmptyState } from '../components/ui';
 import { PageHeader as CollectionPageHeader } from '../components/collection';
 import { MarkdownContent } from '../components/markdown/MarkdownContent';
 import { copyText } from '../lib/clipboard';
 import { host } from '../../platform/host';
 import {
-  deleteDatasource,
   deleteMemory,
-  fetchDatasources,
   fetchMemory,
   fetchMemoryCapabilities,
   fetchPublishable,
@@ -17,16 +15,14 @@ import {
   labelCategory,
   publishArtifact,
   resetMemory,
-  saveDatasource,
   saveMemory,
-  validateDatasource,
 } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { trackArtifactPublished } from '../lib/analytics';
 import {
   UNKNOWN_SHARE_SNAPSHOT, publishedPageId, reportAccessChangeFailed, reportAccessChanged, reportLinkCopied, shareSnapshot,
 } from '../lib/artifactShareAnalytics';
-import { publishFailureReason } from '../components/artifact/publish/publishErrors';
+import { publishFailure } from '../components/artifact/publish/publishErrors';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
 import { canUseSharedResource } from '../lib/sharedResourceAccess';
 import { productName } from '../../lib/deploymentBrand';
@@ -42,50 +38,28 @@ const TITLES = {
   publish: ['publish.title', 'publish.subtitle'],
 };
 
-function credentialTemplate(engineDef) {
-  return Object.fromEntries(activeCredentialFields(engineDef).map((field) => [field.name, field.default || '']));
-}
-
-function activeAuthMethod(engineDef, authMethod) {
-  const methods = engineDef?.authMethods || [];
-  if (!methods.length) return null;
-  return methods.find((method) => method.name === authMethod) || methods[0];
-}
-
-function activeCredentialFields(engineDef, authMethod) {
-  const method = activeAuthMethod(engineDef, authMethod);
-  return method?.fields || engineDef?.fields || [];
-}
-
-function fieldLabel(name) {
-  return String(name || '').replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function isLongField(field) {
-  return /json|private_key|certificate|token_secret|session_configuration/i.test(field.name || '');
-}
-
-function shouldUseTextarea(field) {
-  return isLongField(field) && !field.secret;
-}
-
 export default function UtilitiesView({ kind, project, onRefreshArtifacts, projects = [] }) {
   const { t } = useTranslation('library');
   const [data, setData] = useState(null);
   const [selected, setSelected] = useState(null);
   const [status, setStatus] = useState('');
 
-  useEffect(() => {
+  const projectPath = project?.path;
+  const [seen, setSeen] = useState({ kind, projectPath });
+  if (seen.kind !== kind || seen.projectPath !== projectPath) {
+    setSeen({ kind, projectPath });
     setData(null);
     setSelected(null);
     setStatus('');
+  }
+  useEffect(() => {
     // Memory listing is universal: Global plus every project on disk,
     // grouped in the sidebar. We don't pass project?.path here so the
     // page shows the full picture regardless of which project is
     // active in the rail.
     if (kind === 'memory')  fetchMemory().then(setData).catch((err) => setStatus(err.message));
     if (kind === 'publish') fetchPublishable().then(setData).catch((err) => setStatus(err.message));
-  }, [kind, project?.path]);
+  }, [kind, projectPath]);
 
   const [titleKey, subtitleKey] = TITLES[kind] || ['utilities.title', null];
   const title = t(titleKey);
@@ -105,7 +79,7 @@ export default function UtilitiesView({ kind, project, onRefreshArtifacts, proje
       {/* MemoryView renders its own header. For the legacy kinds we
           keep the plain header here. */}
       {!isMemoryKind && <CollectionPageHeader title={title} subtitle={subtitle} />}
-      {status && <Alert variant="danger" role="status" aria-live="polite" style={{ margin: '16px 28px 0', fontSize: 12.5 }}>{status}</Alert>}
+      {status && <Alert variant="danger" role="status" aria-live="polite" className="mx-7 mt-4 max-sm:mx-3.5" style={{ fontSize: 12.5 }}>{status}</Alert>}
       {!data ? <EmptyState size="sm" title={t('recipients.loading')} /> : null}
       {data && kind === 'memory' && (
         <MemoryView
@@ -165,7 +139,7 @@ function memoryReadOnlyCopy(memory) {
 function MemoryView({ data, selected, onSelect, project, projects, setData, setStatus }) {
   const { t } = useTranslation('library');
   const [confirm, confirmModal] = useConfirm();
-  const sections = Array.isArray(data?.sections) ? data.sections : [];
+  const sections = useMemo(() => (Array.isArray(data?.sections) ? data.sections : []), [data]);
   const projectSections = sections.filter((s) => s.scope === 'Project');
   const globalSection = sections.find((s) => s.scope === 'Global');
   const deploymentSection = sections.find((s) => s.scope === 'Deployment');
@@ -487,204 +461,19 @@ function MemorySectionList({ heading, files, selected, onSelect, isActive }) {
   );
 }
 
-
-function ConnectView({ data, setData, setStatus }) {
-  const { t } = useTranslation('library');
-  const [confirm, confirmModal] = useConfirm();
-  const firstEngine = data.engines?.[0]?.engine || '';
-  const initialEngine = (data.engines || []).find((item) => item.engine === firstEngine);
-  const [engine, setEngine] = useState(firstEngine);
-  const [authMethod, setAuthMethod] = useState(activeAuthMethod(initialEngine)?.name || '');
-  const [name, setName] = useState('');
-  const [credentialValues, setCredentialValues] = useState(credentialTemplate(initialEngine));
-  const [validation, setValidation] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [busyAction, setBusyAction] = useState('');
-
-  const engineDef = (data.engines || []).find((item) => item.engine === engine);
-  const fields = activeCredentialFields(engineDef, authMethod);
-  const selectedAuth = activeAuthMethod(engineDef, authMethod);
-
-  const setEngineAndTemplate = (value) => {
-    setEngine(value);
-    const selected = (data.engines || []).find((item) => item.engine === value);
-    const nextAuth = activeAuthMethod(selected)?.name || '';
-    setAuthMethod(nextAuth);
-    setCredentialValues(credentialTemplate(selected));
-    setValidation('');
-    setStatus('');
-  };
-
-  const setAuthAndTemplate = (value) => {
-    setAuthMethod(value);
-    const method = activeAuthMethod(engineDef, value);
-    setCredentialValues(Object.fromEntries((method?.fields || []).map((field) => [field.name, field.default || ''])));
-    setValidation('');
-    setStatus('');
-  };
-
-  const credentialsForSubmit = () => {
-    const known = Object.fromEntries(fields.map((field) => [field.name, credentialValues[field.name] ?? '']));
-    return known;
-  };
-
-  const updateCredential = (field, value) => {
-    setCredentialValues((prev) => ({ ...prev, [field.name]: value }));
-    setValidation('');
-  };
-
-  const validate = async () => {
-    const credentials = credentialsForSubmit();
-    try {
-      setBusy(true);
-      setBusyAction('check');
-      const result = await validateDatasource({ engine, name, authMethod: authMethod || null, credentials });
-      setValidation(result.message || t('legacyConnect.shapeChecked'));
-      if (result.missingFields?.length) {
-        setStatus(t('legacyConnect.missingFields', { fields: result.missingFields.join(', ') }));
-      } else {
-        setStatus(t('legacyConnect.fieldsPresent'));
-      }
-    } catch (err) {
-      setValidation('');
-      setStatus(err.message || t('legacyConnect.validateFailed'));
-    } finally {
-      setBusy(false);
-      setBusyAction('');
-    }
-  };
-
-  const save = async (e) => {
-    e.preventDefault();
-    setStatus('');
-    const credentials = credentialsForSubmit();
-    try {
-      setBusy(true);
-      setBusyAction('save');
-      await validateDatasource({ engine, name, authMethod: authMethod || null, credentials });
-      const saved = await saveDatasource({ engine, name, authMethod: authMethod || null, credentials });
-      const latest = await fetchDatasources();
-      setData(latest);
-      setStatus(t('legacyConnect.saved', { name: saved.slug || `${engine}-${saved.name || name}` }));
-      if (!name.trim() && saved.name) setName(saved.name);
-    } catch (err) {
-      setStatus(err.message || t('legacyConnect.saveFailed'));
-    } finally {
-      setBusy(false);
-      setBusyAction('');
-    }
-  };
-
-  const remove = async (conn) => {
-    if (!(await confirm({
-      title: t('legacyConnect.remove.title'),
-      message: t('legacyConnect.remove.message', { name: `${conn.engine}/${conn.name}` }),
-      confirmLabel: t('recipients.removeTooltip'),
-      destructive: true,
-    }))) return;
-    try {
-      await deleteDatasource(conn.engine, conn.name);
-      const latest = await fetchDatasources();
-      setData(latest);
-      setStatus(t('legacyConnect.removed', { name: `${conn.engine}/${conn.name}` }));
-      // Project files' Context card holds its own Google Drive file list —
-      // see the matching dispatch in CustomizeView.handleDelete.
-      window.dispatchEvent(new CustomEvent('anton:connections-changed'));
-    } catch (err) {
-      setStatus(err.message || t('legacyConnect.removeFailed'));
-    }
-  };
-
-  return (
-    <div className="util-publish p-[28px] grid grid-cols-[1fr_360px] gap-6">
-      <div>
-        <div className="text-[13px] font-[650] text-strong mb-[10px]">{t('legacyConnect.savedConnections')}</div>
-        {(data.connections || []).length ? (data.connections || []).map((conn) => (
-          <div key={`${conn.engine}-${conn.name}`} className="flex items-center gap-[10px] py-[10px] border-b border-t-0 border-x-0 border-solid border-[var(--border-0)] text-[13px]">
-            <div className="flex-1">
-              <strong className="text-strong">{conn.displayName || conn.engine}</strong> / {conn.name}
-              <div className="text-[11.5px] text-[var(--frost-600)]">{conn.testAvailable ? t('legacyConnect.ready') : t('legacyConnect.savedInVault')}</div>
-            </div>
-            <Button variant="subtle" onClick={() => remove(conn)}>{t('recipients.removeTooltip')}</Button>
-          </div>
-        )) : <EmptyState size="sm" title={t('legacyConnect.empty')} />}
-      </div>
-      <form onSubmit={save} className="flex flex-col gap-[10px]">
-        <Select
-          ariaLabel={t('connections.sortEngine')}
-          value={engine}
-          onValueChange={setEngineAndTemplate}
-          style={inputStyle}
-          options={(data.engines || []).map((item) => ({ value: item.engine, label: item.displayName }))}
-        />
-        {(engineDef?.authMethods || []).length > 0 && (
-          <Select
-            ariaLabel={t('legacyConnect.authMethod')}
-            value={selectedAuth?.name || ''}
-            onValueChange={setAuthAndTemplate}
-            style={inputStyle}
-            options={(engineDef.authMethods || []).map((method) => ({ value: method.name, label: method.display }))}
-          />
-        )}
-        <Input aria-label={t('legacyConnect.nameLabel')} value={name} onChange={(v) => setName(v)} placeholder={t('legacyConnect.namePlaceholder')} style={inputStyle} />
-        {fields.length > 0 && (
-          <div className="text-[11.5px] text-[var(--frost-600)]">
-            {t('legacyConnect.required', { fields: fields.filter((field) => field.required).map((field) => field.name).join(', ') || t('legacyConnect.none') })}
-          </div>
-        )}
-        {fields.length ? fields.map((field) => (
-          <Field
-            key={field.name}
-            label={fieldLabel(field.name)}
-            required={field.required}
-            help={field.description || undefined}
-          >
-            {shouldUseTextarea(field) ? (
-              <Textarea
-                value={credentialValues[field.name] ?? ''}
-                onChange={(v) => updateCredential(field, v)}
-                rows={4}
-                placeholder={field.description || field.default || ''}
-                spellCheck={false}
-                style={{ ...inputStyle, height: 'auto', padding: 10, fontFamily: 'var(--font-mono)', userSelect: 'text' }}
-              />
-            ) : (
-              <Input
-                value={credentialValues[field.name] ?? ''}
-                onChange={(v) => updateCredential(field, v)}
-                type={field.secret ? 'password' : 'text'}
-                placeholder={field.description || field.default || ''}
-                style={inputStyle}
-              />
-            )}
-          </Field>
-        )) : (
-          <div className="p-3 border border-solid border-[var(--border-01)] rounded-card-row text-[var(--frost-600)] text-sm">
-            {t('legacyConnect.noFields')}
-          </div>
-        )}
-        {validation && <div className="text-[12px] text-[var(--frost-700)]">{validation}</div>}
-        <Button variant="subtle" disabled={!engine.trim() || busy} onClick={validate}>
-          {busyAction === 'check' ? t('legacyConnect.checking') : t('legacyConnect.checkFields')}
-        </Button>
-        <Button type="submit" variant="primary" disabled={!engine.trim() || busy}>
-          {busyAction === 'save' ? t('legacyConnect.saving') : t('legacyConnect.saveConnection')}
-        </Button>
-      </form>
-      {confirmModal}
-    </div>
-  );
-}
-
 function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
   const { t } = useTranslation('library');
   const publish = async (artifact) => {
     // This list may not say who a published artifact reaches.
     const knowsAccess = artifact.accessMode != null || artifact.accessProtected != null;
     const before = artifact.publishedUrl && !knowsAccess ? UNKNOWN_SHARE_SNAPSHOT : shareSnapshot(artifact);
+    // A throw after the save answered (the list refresh) is not a failed save
+    // request, so it must not be classified like one.
+    let answered = false;
     try {
       setStatus(t('publish.sharing'));
       const result = await publishArtifact(artifact.path);
+      answered = true;
       if (result.url) trackArtifactPublished(result.report_id || artifact.id || '', 'public');
       if (result.url) {
         reportAccessChanged(artifact, {
@@ -699,7 +488,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
       setData(latest);
       onRefreshArtifacts?.();
     } catch (err) {
-      reportAccessChangeFailed(artifact, { entry: 'utilities', reason: publishFailureReason(err) });
+      reportAccessChangeFailed(artifact, { entry: 'utilities', ...(answered ? { reason: 'error', status: null } : publishFailure(err)) });
       setStatus(err.message || t('publish.failed'));
     }
   };
@@ -748,18 +537,6 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
     </div>
   );
 }
-
-const inputStyle = {
-  width: '100%',
-  height: 34,
-  border: '1px solid var(--border-01)',
-  borderRadius: 7,
-  padding: '0 10px',
-  fontSize: 13,
-  outline: 'none',
-  background: 'var(--surface-0)',
-  color: 'var(--ink)',
-};
 
 // Editor and viewer share the same fixed min-height + typography so
 // flipping between read and edit doesn't shift the layout. `--ink`

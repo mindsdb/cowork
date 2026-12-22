@@ -83,7 +83,7 @@
     "shareFailed": "Impossible d’autoriser la duplication de cette application.",
     "stopped": "{who} ne peut plus la dupliquer.",
     "stopFailed": "Impossible d’y mettre fin.",
-    "done": "{who} peut maintenant la dupliquer et la trouvera sous « {section} » sur sa page Artefacts en direct, avec votre adresse e-mail.",
+    "done": "{who} peut maintenant la dupliquer et la trouvera sous « {section} » sur sa page Artefacts, avec votre adresse e-mail.",
     "whoCanDuplicate": "Qui peut la dupliquer",
     "oneColleague": "Un collègue",
     "colleagueEmail": "Adresse e-mail du collègue",
@@ -123,7 +123,8 @@
       },
       "reportIssue": "Signaler un problème…",
       "deleteTitle": "Supprimer ce fil de commentaires ?",
-      "deleteMessage": "Tout le fil de commentaires sera définitivement supprimé."
+      "deleteMessage": "Tout le fil de commentaires sera définitivement supprimé.",
+      "viewOnly": "Vous pouvez lire ces commentaires, mais pas en ajouter."
     },
     "card": {
       "anonymous": "Anonyme",
@@ -333,29 +334,10 @@
       "rollBackFailed": "Échec de la restauration : {message}"
     },
     "access": {
-      "publicTitle": "Public",
-      "publicDesc": "Toute personne sur Internet disposant de l’URL",
-      "publicDescShared": "Toute personne disposant de l’URL",
-      "passwordTitle": "Protégé par mot de passe",
-      "passwordDesc": "Toute personne sur Internet disposant du mot de passe",
-      "passwordDescShared": "Toute personne disposant de l’URL et du mot de passe",
-      "restrictedTitle": "Restreint",
-      "restrictedDesc": "On ne sait pas encore qui peut ouvrir le lien",
-      "specificTitle": "Personnes spécifiques",
-      "specificDesc": "Uniquement les personnes de votre liste",
-      "orgAlsoHasAccess": "L’organisation peut aussi l’ouvrir.",
-      "orgAlsoHasAccessHint": "Pour l’en empêcher, choisissez Moi uniquement, Protégé par mot de passe ou Public.",
-      "websiteTitle": "Site web public",
       "websiteDesc": "Sa propre adresse web, ouverte à tous sur Internet"
     },
-    "whoCanAccess": "Qui peut accéder à votre application",
-    "whoCanAccessDoc": "Qui peut accéder à votre document",
     "updatesAsYouEdit": "Mis à jour à chaque modification",
     "addPassword": "Ajouter un mot de passe",
-    "hide": "Masquer",
-    "show": "Afficher",
-    "hidePassword": "Masquer le mot de passe",
-    "showPassword": "Afficher le mot de passe",
     "copied": "Copié",
     "copyUrl": "Copier l’URL",
     "notify": {
@@ -371,34 +353,32 @@
     "makeLive": "Mettre en ligne",
     "shared": "Partagé",
     "share": "Partager",
-    "sharingBusy": "Partage en cours",
-    "websiteUrl": "URL du site web",
-    "change": "Modifier",
-    "changePassword": "Changer le mot de passe",
-    "versionHistoryCount": "Historique des versions ({count})",
     "versionHistory": "Historique des versions",
     "dismiss": "Ignorer",
     "newPassword": "Nouveau mot de passe",
     "versionsNote": "Mettre une version en ligne change ce que les visiteurs voient à votre URL. Les fichiers de votre espace de travail restent inchangés.",
     "stopSharing": "Arrêter le partage",
-    "loadingAccess": "Chargement de l’accès actuel…",
     "update": "Mettre à jour",
     "load": {
       "sharingSettings": "paramètres de partage",
       "currentAccess": "accès actuel"
     },
-    "editList": "Modifier la liste",
     "sharedWith": {
-      "title": "Partagé avec",
       "hint": "Voir avec qui c’est partagé",
       "triggerLabel": "Partagé : voir avec qui c’est partagé",
-      "whoCanOpen": "Qui peut l’ouvrir",
-      "ownerOnlyTitle": "Seulement son propriétaire",
-      "ownerOnlyDesc": "Personne d’autre ne peut ouvrir le lien partagé",
       "listWithheld": "Seulement les équipes et les personnes avec qui c’est partagé"
     },
-    "websiteAddress": "Adresse du site web",
-    "websiteEmailGateNotice": "Un site web public ne demande pas leur e-mail aux visiteurs. Tout le monde peut l’ouvrir."
+    "websiteEmailGateNotice": "Un site web public ne demande pas leur e-mail aux visiteurs. Tout le monde peut l’ouvrir.",
+    "tryAgain": "Réessayer",
+    "result": {
+      "sharedNotEmailed": "{more, plural, =0 {Partagé, mais l'e-mail à {names} n'est pas parti. Envoyez-lui le lien vous-même.} one {Partagé, mais l'e-mail à {names} et 1 autre personne n'est pas parti. Envoyez-leur le lien vous-même.} other {Partagé, mais l'e-mail à {names} et # autres personnes n'est pas parti. Envoyez-leur le lien vous-même.}}"
+    },
+    "copyWarning": {
+      "title": "Vous seul pouvez ouvrir ce lien",
+      "body": "Toute personne à qui vous l'envoyez devra se connecter, puis verra qu'elle n'a pas accès. Choisissez d'abord qui doit le voir.",
+      "chooseWho": "Choisir qui",
+      "copyForMyself": "Copier pour moi"
+    }
   },
   "previewErrors": {
     "reported": "{count, plural, one {L’aperçu a signalé # erreur} other {L’aperçu a signalé # erreurs}}",
@@ -433,6 +413,7 @@
   },
   "header": {
     "showInFinder": "Afficher dans le Finder",
+    "downloadPageOnly": "Télécharger la page seule",
     "showInFolder": "Afficher dans le dossier",
     "cannotEdit": "Cet artefact ne peut pas être modifié ici",
     "refreshForEditing": "Actualisez l’artefact pour charger les outils de modification",
@@ -447,10 +428,13 @@
     "moreWaysToOpen": "Autres façons d’ouvrir",
     "artifactActions": "Actions de l’artefact",
     "moreActions": "Plus d’actions",
+    "deleteOwnerOnlyHint": "Propriétaire uniquement",
     "reloadPreview": "Recharger l’aperçu",
     "close": "Fermer",
     "unsharedChangesHint": "Le lien partagé affiche une version antérieure. Utilisez Mettre à jour dans Partager pour publier les modifications.",
-    "reviewUnsharedHint": "Vérifiez et publiez les modifications que le lien partagé n'affiche pas encore"
+    "reviewUnsharedHint": "Vérifiez et publiez les modifications que le lien partagé n'affiche pas encore",
+    "renameArtifact": "Renommer l'artefact : {title}",
+    "artifactName": "Nom de l'artefact"
   },
   "body": {
     "previewWatermark": "Aperçu",
@@ -532,7 +516,11 @@
     "frontendInsteadOfLive": "Cet aperçu montre l’app avec les données avec lesquelles elle a été créée.",
     "openLiveApp": "Ouvrir l’app en direct",
     "publishedRevisionNote": "Publié. La page en ligne affiche maintenant la révision {number}.",
-    "publishedNote": "Publié. La page en ligne est à jour."
+    "publishedNote": "Publié. La page en ligne est à jour.",
+    "renameLinkFailed": "Nom enregistré, mais le titre du lien partagé n'a pas pu être mis à jour.",
+    "renameLinkUnsupported": "Nom enregistré. Ce service de publication conserve le titre propre de la page sur le lien partagé.",
+    "renameRetry": "Réessayer",
+    "renameFailed": "Impossible de renommer l'artefact : {message}"
   },
   "artifactsView": {
     "sort": {
@@ -556,9 +544,9 @@
     "ownerOnlyDelete": "Seul le propriétaire de l’artefact peut le supprimer.",
     "deleted": "Supprimé.",
     "deleteFailed": "Échec de la suppression : {message}",
-    "title": "Artefacts en direct",
+    "title": "Artefacts",
     "subtitle": "Documents, tableaux de bord et code produits par {agent}. Pour obtenir un lien web vers une page ou un document, ouvrez-le et choisissez Partager.",
-    "duplicated": "Dupliqué dans votre projet « General ».",
+    "duplicated": "Dupliqué dans {name}.",
     "search": "Rechercher des artefacts",
     "emptyTitle": "Aucun artefact pour l’instant",
     "emptyBody": "Les documents, tableaux de bord et résultats de code créés par {agent} apparaîtront ici.",
@@ -654,6 +642,7 @@
     "checking": "Vérification…",
     "checkAgain": "Vérifier à nouveau",
     "addFunds": "Ajouter des fonds",
+    "turnOnBalanceUse": "Activer l’utilisation du solde",
     "followUpBoth": "Posez une question de suivi aux deux modèles…",
     "followUpOne": "Posez une question de suivi à {name}…",
     "bothGet": "Les deux modèles reçoivent ce message.",
@@ -731,8 +720,7 @@
     "placeholderChat": "Posez une question sur cet artefact ou modifiez-le…",
     "openInChat": "Ouvrir dans le chat",
     "needsAnswer": "Attend votre réponse dans le chat",
-    "workingInChat": "En cours dans le chat…",
-    "sentToChat": "Envoyé dans le chat.",
+    "workingOnIt": "Travail en cours…",
     "chatStopped": "Le tour du chat s'est arrêté avant de répondre.",
     "resolveThread": {
       "question": "Marquer le commentaire comme résolu ?",
@@ -896,6 +884,7 @@
     "addCredits": "Ajouter des crédits",
     "errors": {
       "creditsRequired": "Ajoutez des crédits pour collecter l’analyse des visiteurs.",
+      "creditsRequiredMember": "L’analyse des visiteurs nécessite des crédits. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
       "trackingOff": "Activez d’abord l’analyse des visiteurs.",
       "saveFailed": "Impossible d’enregistrer le réglage."
     }
@@ -905,6 +894,9 @@
     "sourceHint": "Modifier le texte et la mise en page",
     "commentsHint": "Laisser et consulter des retours",
     "statsHint": "Qui l’a consulté et combien de temps",
+    "askChange": "Modifier",
+    "askChangeHint": "Demander une modification",
+    "voiceHint": "Demander des modifications à la voix",
     "commentsOpen": "Commentaires, {count} ouverts",
     "openChat": "Ouvrir le chat",
     "openChatHint": "Fermer l’aperçu et aller au chat où cela a été créé",
@@ -924,5 +916,71 @@
       "was": "Avant : {text}",
       "emptyText": "(vide)"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Google Slides",
+    "aboutAMinute": "Environ une minute",
+    "waitForTask": "Disponible à la fin de la tâche en cours",
+    "makingPptx": "Création du PowerPoint…",
+    "makingGoogleSlides": "Création du Google Slides…",
+    "started": "Création d'une copie modifiable de ces diapositives dans le chat de cette présentation. Environ une minute. Vous pouvez fermer ceci ; elle arrive dans le chat et dans Artefacts en direct.",
+    "readyPptx": "PowerPoint prêt. Les polices absentes de votre ordinateur sont remplacées à l'ouverture.",
+    "readyGoogleSlides": "Votre présentation est dans Google Drive au format Google Slides.",
+    "download": "Télécharger",
+    "notSaved": "Le PowerPoint n'a pas pu être enregistré. Il se trouve dans le chat et dans Artefacts en direct.",
+    "failed": "Impossible de créer la copie. Votre présentation n'a pas changé. Le chat indique ce qui n'a pas fonctionné.",
+    "tryAgain": "Réessayer",
+    "inChat": "Retrouvez la copie dans le chat de cette présentation.",
+    "printUnavailable": "La présentation n'est pas encore prête à imprimer. Réessayez dans un instant.",
+    "couldNotStart": "Impossible de lancer la copie. Réessayez.",
+    "connectDrive": "Connectez Google Drive pour placer cette présentation dans votre Drive en Google Slides. Cowork ne voit que les fichiers qu'il crée ou que vous choisissez.",
+    "connectDriveButton": "Connecter Google Drive",
+    "pptxInstead": "Obtenir le PowerPoint",
+    "driveConnected": "Google Drive est connecté. Choisissez à nouveau Google Slides pour créer la copie.",
+    "driveNotConnected": "Google Drive n'a pas été connecté. Réessayez, ou obtenez le PowerPoint.",
+    "openGoogleSlides": "Ouvrir dans Google Slides",
+    "slidesNotMade": "Impossible de créer la version Google Slides, voici donc le PowerPoint. Le chat explique pourquoi."
+  },
+  "shareDialog": {
+    "ariaLabel": "Partager {name}",
+    "peopleWithAccess": "Personnes ayant accès",
+    "generalAccess": "Accès général",
+    "roleFor": "Rôle de {name}",
+    "you": "{name} (vous)",
+    "invited": "Invité",
+    "copyLink": "Copier le lien",
+    "linkPeopleNote": "Toute personne disposant du lien peut l’ouvrir. Pour ajouter des personnes une par une, choisissez Restreint ou Tout le monde chez {org}.",
+    "linkSettings": "Lien",
+    "requirePassword": "Exiger un mot de passe",
+    "publishAsWebsite": "Publier comme site web",
+    "orgSkillRoleHint": "Tout le monde peut l’utiliser. Modifier une compétence partagée avec tout le monde nécessite l’autorisation de votre organisation de modifier ses compétences.",
+    "roles": {
+      "owner": "Propriétaire",
+      "viewer": "Lecteur",
+      "commenter": "Commentateur",
+      "editor": "Éditeur",
+      "canUse": "Peut utiliser",
+      "canEdit": "Peut modifier"
+    },
+    "general": {
+      "restricted": "Restreint",
+      "org": "Tout le monde chez {org}",
+      "orgGeneric": "Tout le monde dans votre organisation",
+      "link": "Toute personne disposant du lien",
+      "restrictedNeedsPeople": "Ajoutez d’abord quelqu’un : ce déploiement ne publie pas de lien que vous seul pouvez ouvrir.",
+      "restrictedInfo": {
+        "artifact": "Seuls vous et les personnes ci-dessus pouvez l’ouvrir.",
+        "project": "Seuls vous et les personnes ci-dessus pouvez ouvrir ce projet.",
+        "skill": "Seuls vous et les personnes ci-dessus pouvez utiliser cette compétence.",
+        "datasource": "Seuls vous et les personnes ci-dessus pouvez utiliser cette connexion."
+      },
+      "linkInfo": "Toute personne sur Internet disposant du lien peut le consulter, sans se connecter.",
+      "linkInfoShared": "Toute personne disposant du lien peut le consulter."
+    },
+    "linkSettingsHint": "Mot de passe et autres paramètres du lien",
+    "moreSettings": "Plus de paramètres",
+    "advancedSettings": "Paramètres avancés"
   }
 }

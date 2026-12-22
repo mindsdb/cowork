@@ -882,4 +882,13 @@ describe("ChatView shared browser pane, shown only when the person is needed (th
     fireEvent.click(within(waitStrip()).getByRole('button', { name: 'Go to the question' }));
     expect(pane()).toBeNull();
   });
+
+  // ChatView isn't keyed by task, so the blank pane has to be dropped by hand.
+  it('drops the blank pane when the task changes', async () => {
+    const { rerender } = render(<ChatView task={task('bl-1', [asked])} onSend={vi.fn()} openBrowserSignal={1} />);
+    await act(async () => {});
+    expect(pane()).not.toBeNull();
+    rerender(<ChatView task={task('bl-2', [asked])} onSend={vi.fn()} openBrowserSignal={1} />);
+    expect(pane()).toBeNull();
+  });
 });

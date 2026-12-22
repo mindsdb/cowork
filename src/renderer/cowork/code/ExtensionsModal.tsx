@@ -7,7 +7,7 @@ import Spinner from '../components/ui/Spinner';
 import { Tab, TabList, Tabs } from '../components/ui/Tabs';
 import { codingApi, type ExtensionEntry, type ExtensionInventory } from './api';
 import { openCodePath } from './shellLinks';
-import { useTranslation } from '../../lib/i18n';
+import i18n, { useTranslation } from '../../lib/i18n';
 
 
 export type ExtensionTab = 'skills' | 'mcp_servers' | 'plugins' | 'apps' | 'hooks';
@@ -54,34 +54,45 @@ export function ExtensionsModal({
   const { t } = useTranslation('code');
   const [tab, setTab] = useState<ExtensionTab>(initialTab);
   const [inventory, setInventory] = useState<ExtensionInventory>(EMPTY);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(open);
   const [error, setError] = useState('');
   const requestGeneration = useRef(0);
-  const load = useCallback(() => {
+  const request = useCallback(() => {
     const generation = ++requestGeneration.current;
-    setLoading(true);
-    setError('');
     codingApi.extensions(sessionId)
       .then((value) => {
         if (requestGeneration.current === generation) setInventory(value);
       })
       .catch((reason) => {
         if (requestGeneration.current === generation) {
-          setError(reason instanceof Error ? reason.message : t('extensions.loadFailed'));
+          setError(reason instanceof Error ? reason.message : i18n.t('extensions.loadFailed', { ns: 'code' }));
         }
       })
       .finally(() => {
         if (requestGeneration.current === generation) setLoading(false);
       });
   }, [sessionId]);
+  const load = () => {
+    setLoading(true);
+    setError('');
+    request();
+  };
+  const [seen, setSeen] = useState({ open, initialTab, sessionId });
+  if (seen.open !== open || seen.initialTab !== initialTab || seen.sessionId !== sessionId) {
+    setSeen({ open, initialTab, sessionId });
+    if (open) {
+      setTab(initialTab);
+      setLoading(true);
+      setError('');
+    }
+  }
   useEffect(() => {
     if (!open) {
       requestGeneration.current += 1;
       return;
     }
-    setTab(initialTab);
-    load();
-  }, [initialTab, load, open]);
+    request();
+  }, [initialTab, request, open]);
 
   const items = inventory[tab];
   return (

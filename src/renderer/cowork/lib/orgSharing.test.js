@@ -44,6 +44,7 @@ import {
   mindsHubFailureText,
   mindsHubRetryHelps,
   sharingOrgName,
+  claimOrgName,
   MINDSHUB_THROTTLED,
   isOrgAudienceOn,
 } from './orgSharing';
@@ -98,6 +99,27 @@ describe('skillAudienceChoice', () => {
 
   it("never tags someone else's skill Only you: it reached the caller", () => {
     expect(skillAudienceChoice(skill('s', { owner: { isOwner: false }, access: access({}) }), { teams })).toBe(AUDIENCE_CHOICE.SPECIFIC);
+  });
+});
+
+/* The account menu and Settings name the active organization from the token
+   claim until the listing lands, and keep that name when it never does. */
+describe('the organization the token claim names', () => {
+  const own = { org: 'Personal', orgId: 'o2', orgIsPersonal: true };
+
+  it("keeps the name the owner gave their personal organization", () => {
+    expect(claimOrgName(own, 'TosterORG')).toBe('TosterORG');
+  });
+
+  it('shows Personal when branding returns the generated personal slug', () => {
+    expect(claimOrgName({ ...own, sub: 'user-1' }, 'personal_user-1')).toBe('Personal');
+  });
+
+  it('reads Personal for a personal organization with a generated name, or none yet', () => {
+    expect(claimOrgName(own)).toBe('Personal');
+    expect(claimOrgName(own, '  ')).toBe('Personal');
+    expect(claimOrgName(own, 'Personal Organization')).toBe('Personal');
+    expect(claimOrgName(own, "dana@example.com's organization")).toBe('Personal');
   });
 });
 
@@ -316,12 +338,12 @@ describe('canEditSkill', () => {
 describe('artifact access fields', () => {
   it('reads the camelCase names the server answers, and no other spelling', () => {
     expect(readArtifactAudience({ allowedTeamIds: ['t2'], allowedUserIds: ['u2', 7], orgAllowed: true, accessEmails: ['a@x.io'] }))
-      .toEqual({ orgAllowed: true, teamIds: ['t2'], userIds: ['u2'], emails: ['a@x.io'], ownerOnly: null });
+      .toEqual({ orgAllowed: true, teamIds: ['t2'], userIds: ['u2'], emails: ['a@x.io'], ownerOnly: null, roles: null });
     expect(readArtifactAudience({
       allowed_team_ids: ['t1'], allowed_user_ids: ['u1'], org_allowed: true, allowed_emails: ['b@x.io'], owner_only: true,
-    })).toEqual({ orgAllowed: false, teamIds: [], userIds: [], emails: [], ownerOnly: null });
+    })).toEqual({ orgAllowed: false, teamIds: [], userIds: [], emails: [], ownerOnly: null, roles: null });
     expect(readArtifactAudience({ org_wide: true, orgWide: true }).orgAllowed).toBe(false);
-    expect(readArtifactAudience({})).toEqual({ orgAllowed: false, teamIds: [], userIds: [], emails: [], ownerOnly: null });
+    expect(readArtifactAudience({})).toEqual({ orgAllowed: false, teamIds: [], userIds: [], emails: [], ownerOnly: null, roles: null });
   });
 
   it('reads owner-only from the flag, else from an audience naming nobody', () => {
@@ -346,7 +368,7 @@ describe('artifact access fields', () => {
     expect(readArtifactAudience({ orgAllowed: false, accessEmails: null })).toBeNull();
     // A field left out still reads as empty.
     expect(readArtifactAudience({ orgAllowed: false }))
-      .toEqual({ orgAllowed: false, teamIds: [], userIds: [], emails: [], ownerOnly: null });
+      .toEqual({ orgAllowed: false, teamIds: [], userIds: [], emails: [], ownerOnly: null, roles: null });
   });
 
   it('derives no "Only me" from an audience it does not know', () => {
@@ -361,7 +383,10 @@ describe('artifact access fields', () => {
 describe('skillAccess', () => {
   it('reads the camelCase access the server sends and treats a skill without it as private', () => {
     expect(skillAccess(skill('s', { access: { orgAllowed: true, allowedTeamIds: ['t1'], allowedUserIds: ['u1'], alwaysOn: true } })))
-      .toEqual({ orgAllowed: true, allowedTeamIds: ['t1'], allowedUserIds: ['u1'], alwaysOn: true });
+      .toEqual({ orgAllowed: true, allowedTeamIds: ['t1'], allowedUserIds: ['u1'], alwaysOn: true, roles: null });
+    // Each one's role, ENG-5283, keys lowercased, anything not a role left out.
+    expect(skillAccess(skill('s', { access: { allowedUserIds: ['U1'], roles: { 'user:U1': 'editor', 'team:t9': 'boss' } } })).roles)
+      .toEqual({ 'user:u1': 'editor' });
     expect(isPrivateAccess(skillAccess(skill('s')))).toBe(true);
     expect(isPrivateAccess(skillAccess(skill('s', { access: { allowedUserIds: ['u1'] } })))).toBe(false);
   });
@@ -465,7 +490,7 @@ describe('Share or Shared', () => {
 // Artifacts are grouped as skills are, by the server's skill rule (ENG-4455).
 describe('artifactSection and groupArtifactsBySection (ENG-4647)', () => {
   const art = (id, extra = {}) => ({ id, title: id, capabilities: { role: 'owner' }, ...extra });
-  const theirs = { capabilities: { role: 'reviewer' } };
+  const theirs = { capabilities: { role: 'commenter' } };
 
   it('groups by whose an artifact is, whoever it reaches', () => {
     // The caller's own, whoever it reaches: Yours.
@@ -476,7 +501,7 @@ describe('artifactSection and groupArtifactsBySection (ENG-4647)', () => {
     expect(artifactSection(art('e', { publishedUrl: 'https://x', accessMode: 'public' }))).toBe('mine');
     // Someone else's, however it reached the caller: Shared by others.
     expect(artifactSection(art('f', { ...theirs, accessEmails: ['me@example.com'] }))).toBe('shared_with_me');
-    expect(artifactSection(art('g', { capabilities: { role: 'reviewer', ownerUnknown: true } }))).toBe('shared_with_me');
+    expect(artifactSection(art('g', { capabilities: { role: 'commenter', ownerUnknown: true } }))).toBe('shared_with_me');
     expect(artifactSection(art('h', { ...theirs, orgAllowed: true }))).toBe('shared_with_me');
   });
 
@@ -523,7 +548,7 @@ describe('artifactAudienceChoice (ENG-4647)', () => {
   const TEAMS = [{ id: 't-all', display_name: 'All members', is_default: true }, { id: 't-1', display_name: 'Platform' }];
   const live = { publishedUrl: 'https://x.test/a' };
   const mine = (extra = {}) => ({ capabilities: { role: 'owner' }, ...extra });
-  const theirs = (extra = {}) => ({ capabilities: { role: 'reviewer' }, ...extra });
+  const theirs = (extra = {}) => ({ capabilities: { role: 'commenter' }, ...extra });
   const restricted = (extra = {}) => ({
     ...live, accessMode: 'restricted', ownerOnly: false, orgAllowed: false, allowedTeamIds: [], allowedUserIds: [], accessEmails: [], ...extra,
   });

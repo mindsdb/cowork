@@ -49,9 +49,10 @@ import { useComposerNotice } from './useComposerNotice';
 import { permitsRecovery, readRecoveryPlan, recoveryDestinations, useRecreationPlan } from './useRecreationPlan';
 import type { ModelPickerMeta, ModelPickerSource } from '../lib/modelPickerOptions';
 import { trackBillingOpened } from '../lib/analytics';
-import { MINDS_BUDGETS_DENIAL_URL, consoleUrlFor } from '../../lib/mindsUrls';
-import { USAGE_ACTIONS, deriveComposerWarning, usageActionUrl } from '../lib/usageWarnings';
+import { MINDS_BALANCE_USE_URL, MINDS_BUDGETS_DENIAL_URL, consoleUrlFor } from '../../lib/mindsUrls';
+import { USAGE_ACTIONS, balanceKnownEmpty, deriveComposerWarning, usageActionUrl } from '../lib/usageWarnings';
 import { useHubUsageContext } from '../lib/hubUsageContext';
+import { asksAdminForFunds, asksOwnerForPlan } from '../lib/billingLinks';
 import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
 import { openCodeExternalUrl } from './shellLinks';
 import { useTranslation } from '../../lib/i18n';
@@ -72,6 +73,7 @@ export default function CodeView({
   skillsOpen = false,
   defaultEngineId,
   defaultModel,
+  onDraftModelChange,
   models,
   modelLabels,
   modelMeta,
@@ -104,6 +106,7 @@ export default function CodeView({
   skillsOpen?: boolean;
   defaultEngineId: string;
   defaultModel: string;
+  onDraftModelChange?: (model: string | null) => void;
   models: ModelPickerSource[];
   /** The catalog's display labels by model id, from settings. */
   modelLabels?: Record<string, string>;
@@ -134,6 +137,7 @@ export default function CodeView({
   const upgrade = useUpgradeOffer();
   const [filesOpen, setFilesOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(codeFixtureReviewOpen);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const openReview = useCallback(() => {
     setReviewOpen(true);
     setFilesOpen(false);
@@ -144,13 +148,8 @@ export default function CodeView({
   // A commit that stopped because Git has no author identity on this
   // computer; Review › Deliver shows a setup card and retries this message.
   const [gitIdentitySetup, setGitIdentitySetup] = useState<{ sessionId: string; message: string } | null>(null);
-  // The setup belongs to the task whose commit stopped; switching tasks drops it.
-  useEffect(() => {
-    setGitIdentitySetup((current) => (current && current.sessionId === selectedId ? current : null));
-  }, [selectedId]);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalFocusId, setTerminalFocusId] = useState<string | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [extensionsOpen, setExtensionsOpen] = useState(false);
   const [extensionTab, setExtensionTab] = useState<ExtensionTab>('skills');
@@ -173,6 +172,10 @@ export default function CodeView({
   const catalog = useCodingCatalog();
   const managementOpen = projectsOpen || tasksOpen || connectorsOpen || skillsOpen;
   const detail = useCodingSession(newTask || managementOpen ? null : selectedId, active);
+  const { refreshReview } = detail;
+  useEffect(() => {
+    if (active && reviewOpen && selectedId) void refreshReview(selectedId);
+  }, [active, reviewOpen, selectedId, refreshReview]);
   const cachedSession = sessions.find((item) => item.id === selectedId) || null;
   // The session list already contains enough information to render the task
   // shell. Keep it interactive while detailed history and review data load in
@@ -190,6 +193,7 @@ export default function CodeView({
   });
   const actions = useCodeTaskActions({
     selectedId,
+    newTask: newTask || draftSuspended,
     session,
     sessions,
     refresh: detail.refresh,
@@ -241,6 +245,16 @@ export default function CodeView({
   }, [catalog.engines, engineId, canSlashCommands, canFork, canControls, canTerminal, canExtensions]);
   const project = useProjectActions(session?.id, active);
 
+  const [seenView, setSeenView] = useState({ selectedId, connectorsOpen });
+  if (seenView.selectedId !== selectedId || seenView.connectorsOpen !== connectorsOpen) {
+    setSeenView({ selectedId, connectorsOpen });
+    // The setup belongs to the task whose commit stopped; switching tasks drops it.
+    if (seenView.selectedId !== selectedId) setGitIdentitySetup((current) => (current && current.sessionId === selectedId ? current : null));
+    // Leaving Connectors by any other route (the sidebar, opening a task) ends
+    // the hand-back, so a later standalone visit adds nothing to that project.
+    if (seenView.connectorsOpen !== connectorsOpen && !connectorsOpen) setConnectorReturn(null);
+  }
+
   useEffect(() => {
     setReviewOpen(codeFixtureReviewOpen());
     setFilesOpen(false);
@@ -257,29 +271,21 @@ export default function CodeView({
     setRecoveryError('');
     setReferenceRequest(null);
     return () => { recoveryRequest.current++; };
-  }, [newTask, projectsOpen, tasksOpen, connectorsOpen, skillsOpen, selectedId]);
+  }, [newTask, projectsOpen, tasksOpen, connectorsOpen, skillsOpen, selectedId, setActionError]);
 
   // Keep the editor across explicit Connectors round trips, including a new
   // project with no ID. Other navigation still closes it. This runs during
   // render, not in an effect: an effect would commit one frame with the stale
   // editor open, and a Base UI dialog opened and closed in consecutive commits
   // never unmounts, leaving its backdrop over the app.
-  const resumeProjectEditor = useRef<{ id: string | null } | null>(null);
+  const [resumeProjectEditor, setResumeProjectEditor] = useState<{ id: string | null } | null>(null);
   const editorRoute = [newTask, projectsOpen, tasksOpen, tasksProjectId, connectorsOpen, skillsOpen, selectedId].join('|');
   const [projectEditorRoute, setProjectEditorRoute] = useState(editorRoute);
   if (projectEditorRoute !== editorRoute) {
     setProjectEditorRoute(editorRoute);
-    setProjectEditor(resumeProjectEditor.current);
+    setProjectEditor(resumeProjectEditor);
+    setResumeProjectEditor(null);
   }
-  useEffect(() => {
-    resumeProjectEditor.current = null;
-  }, [editorRoute]);
-
-  // Leaving Connectors by any other route (the sidebar, opening a task) ends
-  // the hand-back, so a later standalone visit adds nothing to that project.
-  useEffect(() => {
-    if (!connectorsOpen) setConnectorReturn(null);
-  }, [connectorsOpen]);
 
   const restoring = !!selectedId && !session;
   const taskBarSession = session;
@@ -306,6 +312,8 @@ export default function CodeView({
     accountFailure(session, latestSessionEvent, latestErrorEvent, taskRecovering),
     models.find((model) => model.id === session.model)?.name || session.model,
     (id) => budgetModelName(id, modelLabels, (alias) => models.find((model) => model.id === alias)?.name),
+    balanceKnownEmpty(hubUsage?.usage),
+    { asksAdmin: asksAdminForFunds(hubUsage?.usage), asksOwner: asksOwnerForPlan(hubUsage?.usage) },
   ) : null;
   // The chat composer's usage rule, for this task's model: said before a turn
   // stops, and left out once a billing failure already says why it stopped.
@@ -460,10 +468,9 @@ export default function CodeView({
             backLabel={connectorReturn ? connectorReturnLabel(projectEditor ? 'settings' : connectorReturn.destination) : undefined}
             onBack={connectorReturn ? () => {
               const { projectId, destination } = connectorReturn;
-              resumeProjectEditor.current = projectEditor;
+              setResumeProjectEditor(destination === 'settings' ? { id: projectId } : projectEditor);
               if (destination === 'settings') {
                 projects.setSelectedId(projectId);
-                resumeProjectEditor.current = { id: projectId };
                 onOpenProjects();
               } else if (connectorReturn.destination === 'session') {
                 onSelectionChange(connectorReturn.sessionId, false);
@@ -527,6 +534,7 @@ export default function CodeView({
             busy={busy}
             error={actionError || taskList.error}
             defaultEngineId={defaultEngineId}
+            onDraftModelChange={onDraftModelChange}
             defaultModel={defaultModel}
             models={models}
             modelMeta={modelMeta}
@@ -574,6 +582,10 @@ export default function CodeView({
                         () => withControlTimeout(codingApi.steerQueued(session.id, instructionId), t('codeView.steerTimeout')),
                         true,
                       )}
+                      onSend={isActiveStatus(session.status) ? undefined : (instructionId) => runAction(
+                        () => codingApi.runQueued(session.id, instructionId, { userRequested: true }),
+                        true,
+                      )}
                       onRemove={(instructionId) => runAction(
                         () => codingApi.removeQueued(session.id, instructionId),
                         true,
@@ -604,6 +616,13 @@ export default function CodeView({
                         }));
                       }}
                       onUpgrade={(tier) => upgrade.open(tier, 'code_composer')}
+                      onTurnOnBalanceUse={() => {
+                        trackBillingOpened('balance_use_off', 'code');
+                        void openCodeExternalUrl(consoleUrlFor(MINDS_BALANCE_USE_URL, {
+                          organizationId: account?.orgId ?? null,
+                          subject: account?.sub ?? null,
+                        }));
+                      }}
                       onViewUsage={onOpenUsage}
                       onReopen={() => void recoverTask(session)}
                       onAllowWrites={() => runAction(
@@ -709,7 +728,7 @@ export default function CodeView({
               git={detail.git}
               files={detail.diff}
               busy={busy}
-              error={actionError || automationError}
+              error={actionError || automationError || detail.reviewError}
               onClose={() => setReviewOpen(false)}
               onBranch={(name) => runAction(() => codingApi.branch(session.id, name), false, true)}
               onCommit={(message) => commitTask(session.id, message)}
@@ -721,7 +740,14 @@ export default function CodeView({
                   await commitTask(gitIdentitySetup.sessionId, gitIdentitySetup.message);
                 },
               } : null}
-              onApply={() => runAction(() => codingApi.apply(session.id), false, true)}
+              onApply={async versions => {
+                try {
+                  await runAction(() => codingApi.apply(session.id, versions), false, true);
+                } catch (reason) {
+                  await refreshReview(session.id);
+                  throw reason;
+                }
+              }}
               onValidate={async () => (await runResult(
                 () => codingApi.validate(session.id),
                 false,
@@ -773,11 +799,19 @@ export default function CodeView({
               }), true, true)}
               onDeliveryPolicyChange={(policy) => runAction(() => codingApi.updateDeliveryPolicy(session.id, policy), true, true)}
               onArchive={toggleArchive}
-              onFileAction={(file, action) => runAction(() => codingApi.reviewFile(session.id, {
-                folder_id: file.folder_id,
-                path: file.path,
-                action,
-              }), false, true)}
+              onFileAction={async (file, action) => {
+                try {
+                  await runAction(() => codingApi.reviewFile(session.id, {
+                    folder_id: file.folder_id,
+                    path: file.path,
+                    action,
+                    review_version: file.review_version,
+                  }), false, true);
+                } catch {
+                  // runAction already surfaced the error. Require a fresh decision.
+                  await refreshReview(session.id);
+                }
+              }}
               suggestedUpdate={suggestedUpdate}
               onResolveConflicts={() => runAction(() => codingApi.turn(
                 session.id,
@@ -805,7 +839,7 @@ export default function CodeView({
             sessionId={session.id}
             value={{
               model: session.model,
-              permission_mode: session.permission_mode,
+              permission_mode: session.next_permission_mode || session.permission_mode,
               reasoning_effort: session.reasoning_effort ?? null,
               service_tier: session.service_tier || 'standard',
               personality: session.personality || 'pragmatic',
@@ -859,7 +893,7 @@ export default function CodeView({
             }
           }}
           onOpenConnectors={() => {
-            resumeProjectEditor.current = projectEditor;
+            setResumeProjectEditor(projectEditor);
             const projectId = projectEditor?.id ?? null;
             if (projectsOpen) {
               setConnectorReturn({ projectId, destination: 'settings' });

@@ -1,5 +1,6 @@
 // The rail's "Open chat" action for an artifact or doc preview:
-// closes the preview and shows the chat the artifact was made in. Disabled,
+// closes the preview and shows the chat the artifact was made in (a doc
+// preview passes `dockTab` to stay open beside it). Disabled,
 // with the reason on hover, when that chat cannot be opened; absent inside
 // that chat itself. See lib/originChat.js for the decision.
 
@@ -19,14 +20,16 @@ const STATUS_REASON = { not_found: 'deleted', forbidden: 'colleague' };
  *   open: boolean,
  *   conversationId?: string|null,
  *   close: (then: () => void) => void,
+ *   dockTab?: () => string|null,
  * }} params `close` closes the preview, then runs `then` (or never, when the
- *   person chooses to stay, as over unsaved edits).
+ *   person chooses to stay, as over unsaved edits). With `dockTab` the
+ *   artifact opens beside the chat, on the tab it returns (read on click).
  * @returns {null | {
  *   id: string, icon: import('react').ReactNode, label: string,
  *   description: string, disabled: boolean, onSelect: () => void,
  * }} a rail action, or null for no button
  */
-export function useOriginChatAction({ artifact, open, conversationId = null, close }) {
+export function useOriginChatAction({ artifact, open, conversationId = null, close, dockTab }) {
   const { t } = useTranslation('artifacts');
   const chats = useContext(OriginChatContext);
   const orgMode = useOrgMode();
@@ -63,7 +66,8 @@ export function useOriginChatAction({ artifact, open, conversationId = null, clo
     disabled: !ready,
     onSelect: () => {
       if (!ready) return;
-      close(() => chats.open(checkId));
+      const options = dockTab && { dock: { artifact, tabId: dockTab() } };
+      close(() => (options ? chats.open(checkId, options) : chats.open(checkId)));
     },
   };
 }

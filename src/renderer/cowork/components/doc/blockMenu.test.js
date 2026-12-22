@@ -27,6 +27,12 @@ describe('blockMenu', () => {
     expect(option(tone.submenu, 'danger').ops).toEqual([{ op: 'update', id: 'b_2', set: { tone: 'danger' } }]);
   });
 
+  it('offers "Copy as Markdown" only where the page can copy', () => {
+    const items = blockMenu(blocks, 2, { canCopy: true });
+    expect(keys(items)).toEqual(['—', 'dup', 'copy', 'up', '—', 'del']);
+    expect(option(items, 'copy')).toMatchObject({ label: 'Copy as Markdown', copy: true });
+  });
+
   it('offers a block that holds no text neither turning into nor colours', () => {
     expect(keys(blockMenu(blocks, 2))).toEqual(['—', 'dup', 'up', '—', 'del']);
   });

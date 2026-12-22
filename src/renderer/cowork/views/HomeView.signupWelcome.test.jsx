@@ -1,6 +1,6 @@
 // A new account lands on Home from a sign-up link (ENG-4288). One that started
-// in the desktop app is told it can start here or go back to the app; one that
-// started on the web just lands, composer ready.
+// in the desktop app is told it can start here in the browser or sign in to the
+// desktop app instead; one that started on the web just lands, composer ready.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { StrictMode } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -20,7 +20,7 @@ vi.mock('../api', async (importOriginal) => {
   return { ...actual, fetchSkills: vi.fn(async () => []) };
 });
 
-const NOTICE = 'Your account is ready. You can start right here, or go back to the Cowork app and sign in.';
+const NOTICE = 'Your account is ready. Start here in the browser, or open the Cowork Desktop app and sign in there.';
 
 function Home() {
   return (

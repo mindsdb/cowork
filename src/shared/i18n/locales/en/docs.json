@@ -48,6 +48,7 @@
     "deletedBlocks": "{count, plural, one {Deleted a block} other {Deleted # blocks}}",
     "cantUndo": "Can’t undo that: it has changed since.",
     "cantRedo": "Can’t redo that: the doc has changed since.",
+    "blockLocked": "Can’t change that: the agent is editing that block.",
     "editTooBig": "That edit was too large to save. The doc shows what is saved.",
     "editFailed": "That edit couldn’t be saved. The doc shows what is saved.",
     "imageFailed": "Couldn’t add that image",
@@ -92,7 +93,9 @@
     "rename": "Rename",
     "moveUp": "Move up",
     "moveDown": "Move down",
-    "delete": "Delete tab"
+    "delete": "Delete tab",
+    "moveLeft": "Move left",
+    "moveRight": "Move right"
   },
   "block": {
     "kind": {
@@ -106,6 +109,7 @@
       "chart": "Chart",
       "metrics": "Metrics",
       "code": "Code",
+      "diagram": "Diagram",
       "image": "Image",
       "divider": "Divider",
       "pending": "Section to write",
@@ -123,6 +127,7 @@
     "addBelow": "Add a block below {block}",
     "options": "Options for {block}",
     "optionsMenu": "Block options",
+    "agentEditing": "The agent is editing this block",
     "startWriting": "Start writing, or type / for blocks",
     "typeSlash": "Type / for blocks",
     "markDone": "Mark done",
@@ -158,6 +163,7 @@
       "callout": "Callout",
       "table": "Table",
       "chart": "Chart",
+      "mermaid": "Diagram",
       "metrics": "Metrics",
       "code": "Code",
       "divider": "Divider",
@@ -206,10 +212,16 @@
       "area": "Area",
       "donut": "Donut"
     },
+    "view": {
+      "label": "View",
+      "chart": "Chart",
+      "data": "Data"
+    },
+    "labelColumn": "Label",
     "inUnit": "In {unit}",
     "followsTable": "Updates with its table",
     "showTable": "Show its table",
-    "makeTable": "Turn data into a table",
+    "editsTable": "Edits here change the table in this doc.",
     "tableGone": "This chart’s table isn’t in this tab any more.",
     "noColumn": "Its table has no “{column}” column.",
     "noNumbers": "No numbers to draw yet.",
@@ -218,6 +230,17 @@
     "tableOption": "Table {number}: {columns}",
     "total": "Total",
     "totalUnit": "Total ({unit})"
+  },
+  "diagram": {
+    "label": "Diagram",
+    "loading": "Drawing diagram…",
+    "failed": "This diagram can’t be drawn.",
+    "failedReason": "This diagram can’t be drawn: {reason}",
+    "view": {
+      "label": "View",
+      "diagram": "Diagram",
+      "code": "Code"
+    }
   },
   "table": {
     "kind": {
@@ -310,5 +333,63 @@
     "justNow": "just now",
     "minutesAgo": "{count, plural, other {# min ago}}",
     "hoursAgo": "{count, plural, other {# hr ago}}"
+  },
+  "appearance": {
+    "button": "Appearance",
+    "bar": "Doc appearance",
+    "themes": "Theme",
+    "close": "Close appearance panel",
+    "builtin": {
+      "default": "Default",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "sample": "Ag",
+    "font": {
+      "label": "Font",
+      "inter": "Inter",
+      "nunito": "Nunito",
+      "sans": "Sans",
+      "mono": "Mono"
+    },
+    "textColor": "Text color",
+    "background": "Background",
+    "auto": "Auto",
+    "lowContrast": "Low contrast: the text may be hard to read.",
+    "width": {
+      "label": "Page width",
+      "narrow": "Narrow",
+      "normal": "Normal",
+      "wide": "Wide",
+      "full": "Full"
+    },
+    "tabs": {
+      "label": "Tabs",
+      "left": "Left",
+      "right": "Right",
+      "top": "Top"
+    },
+    "name": "Theme name",
+    "namePlaceholder": "Custom theme",
+    "nameReserved": "This name is reserved. Choose another.",
+    "nameTaken": "You already have a theme with this name.",
+    "replaces": "Saving replaces your theme “{name}”.",
+    "save": "Save theme",
+    "delete": "Delete",
+    "builtinNote": "Built-in themes can’t be overwritten or deleted.",
+    "deleteTitle": "Delete the theme “{name}”?",
+    "deleteLead": "Docs that use it keep their look.",
+    "cancel": "Cancel",
+    "deleteConfirm": "Delete theme",
+    "saveFailed": "Could not save the theme.",
+    "deleteFailed": "Could not delete the theme.",
+    "errors": {
+      "name_taken": "You already have a theme with this name.",
+      "name_reserved": "This name is reserved. Choose another.",
+      "limit_reached": "You can save up to {limit} themes. Delete one to save another.",
+      "no_person": "Sign in to save themes.",
+      "not_found": "This theme no longer exists.",
+      "invalid_theme": "This theme has a value that can’t be saved."
+    }
   }
 }

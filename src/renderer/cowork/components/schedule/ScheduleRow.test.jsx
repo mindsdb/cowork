@@ -125,3 +125,12 @@ describe('ScheduleRow — one run at a time', () => {
     expect(onRunNow).toHaveBeenCalled();
   });
 });
+
+describe('ScheduleRow — a task that can never run', () => {
+  it.each(['daily', 'once'])('offers no Run or Resume on a %s task', (cadence) => {
+    const task = { ...baseTask, cadence, enabled: false, state: 'disabled', actions: [] };
+    render(<ScheduleRow task={task} projects={PROJECTS} onRunNow={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /^Run$/ })).not.toBeInTheDocument();
+    expect(taskMenuItems({ task }).map((item) => item.id)).not.toContain('resume');
+  });
+});

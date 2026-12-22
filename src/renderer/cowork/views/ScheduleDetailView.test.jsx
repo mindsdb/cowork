@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event';
 
 vi.mock('../api', () => ({
   fetchScheduleRuns: vi.fn(),
+  fetchTeamsBotConnection: vi.fn().mockRejectedValue(new Error('Not found')),
 }));
 
 import { fetchScheduleRuns } from '../api';
@@ -134,12 +135,67 @@ describe('ScheduleDetailView — header and summary', () => {
     expect(screen.getByText('GPT X')).toBeInTheDocument();
   });
 
+  it('re-reads the runs until a Teams delivery settles', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const sending = { ...RUNS[1], id: 'r-s', teamsDelivery: 'sending' };
+      vi.mocked(fetchScheduleRuns)
+        .mockResolvedValueOnce({ runs: [sending] })
+        .mockResolvedValue({ runs: [{ ...sending, teamsDelivery: 'delivered' }] });
+      setup({ task: { ...TASK, deliverToTeams: true } });
+      expect(await screen.findByText('Sending to Teams…')).toBeInTheDocument();
+
+      await vi.advanceTimersByTimeAsync(3500);
+
+      expect(await screen.findByText('Sent to Teams')).toBeInTheDocument();
+      const calls = vi.mocked(fetchScheduleRuns).mock.calls.length;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(vi.mocked(fetchScheduleRuns).mock.calls.length).toBe(calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says how posting each run's result to Teams went", async () => {
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [
+      { ...RUNS[0], id: 'r-a', teamsDelivery: 'delivered' },
+      { ...RUNS[1], id: 'r-b', teamsDelivery: 'failed' },
+      { ...RUNS[2], id: 'r-c', teamsDelivery: 'unknown' },
+      { ...RUNS[2], id: 'r-d', startedAt: '2026-09-28T09:00:00Z', teamsDelivery: null },
+    ] });
+    setup();
+
+    expect(await screen.findByText('Sent to Teams')).toBeInTheDocument();
+    expect(screen.getByText('Not sent to Teams')).toBeInTheDocument();
+    expect(screen.getByText('May not have reached Teams')).toBeInTheDocument();
+    expect(screen.getAllByText(/Teams/)).toHaveLength(3);
+  });
   it('says when a run used the default because its model was unavailable', async () => {
     vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [{ ...RUNS[1], unavailableModel: 'gpt-x' }] });
     const { user } = setup({ models: [{ id: 'gpt-x', name: 'GPT X' }] });
     const note = await screen.findByText('Default model');
     await user.hover(note);
     expect(await screen.findByText("GPT X isn't available, so this run used your default model.")).toBeInTheDocument();
+  });
+
+  it('names the databases a run lost since its last run', async () => {
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [
+      { ...RUNS[1], datasourceLost: [{ id: 69, name: 'Sales warehouse' }] },
+    ] });
+    const { user } = setup();
+    const note = await screen.findByText('A database was unavailable');
+    await user.hover(note);
+    expect(await screen.findByText('Sales warehouse was not available for this run.')).toBeInTheDocument();
+  });
+
+  it('says nothing about databases for a run that lost none, or could not tell', async () => {
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [
+      { ...RUNS[1], id: 'none', datasourceLost: [] },
+      { ...RUNS[2], id: 'unknown', datasourceLost: null },
+    ] });
+    setup();
+    await screen.findAllByText(/Succeeded|Success|Completed/);
+    expect(screen.queryByTestId('connections-lost')).toBeNull();
   });
 
   it('marks a run that started well after its slot as late', async () => {
@@ -330,6 +386,31 @@ describe('ScheduleDetailView — how the last run went', () => {
     expect(props.onRunNow).toHaveBeenCalledWith('s1');
   });
 
+  it.each([
+    ['success', 'partial_refusal', 'Partly completed', 'The assistant completed part of this task and declined the rest.'],
+    ['failed', 'task_refused', 'Declined', 'The assistant declined this task.'],
+  ])('labels %s runs with their specific %s outcome', async (status, outcome, label, title) => {
+    const lastRun = { ...failed(outcome), status, error: null };
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [lastRun] });
+    setup({ task: { ...TASK, state: 'active', lastRun } });
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(await screen.findAllByText(label)).not.toHaveLength(0);
+    expect(screen.queryByText('Needs your answer')).not.toBeInTheDocument();
+    if (status === 'success') {
+      expect(await screen.findByText('0 completed · 1 partly completed · 1 total')).toBeInTheDocument();
+    }
+  });
+
+  it('opens the original conversation when a scheduled run needs an answer', async () => {
+    const lastRun = failed('waiting_for_user');
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [lastRun] });
+    const { props, user } = setup({ task: { ...TASK, lastRun } });
+    const alert = (await screen.findByText('The last run needs your answer')).closest('[role="alert"]');
+    expect(await screen.findAllByText('Needs your answer')).not.toHaveLength(0);
+    await user.click(within(alert).getByRole('button', { name: 'Review run' }));
+    expect(props.onOpenRunSession).toHaveBeenCalledWith('conv-9');
+  });
+
   it('labels a run whose changes went unapproved in the run list', async () => {
     vi.mocked(fetchScheduleRuns).mockResolvedValue({
       runs: [{ id: 'run-5', status: 'failed', outcome: 'writes_refused', startedAt: '2026-10-02T09:00:00Z', error: 'Run stopped short.' }],
@@ -373,11 +454,15 @@ describe('ScheduleDetailView — controls by state', () => {
     expect(screen.getByText(/runs once when it’s back, for the latest time it missed in the last 7 days/)).toBeInTheDocument();
   });
 
-  it('says a task that can never run can\'t run, with no switch to resume it', async () => {
-    setup({ task: { ...TASK, state: 'disabled', actions: [] } });
+  it.each([
+    ['recurring', { cadence: 'daily', enabled: false }],
+    ['one-off', { cadence: 'once', enabled: false }],
+  ])('says a %s task that can never run can\'t run, with nothing to resume or run', async (_kind, fields) => {
+    setup({ task: { ...TASK, ...fields, state: 'disabled', actions: [] } });
     const box = (await screen.findByText('This task can’t run')).closest('[role="alert"]');
     expect(within(box).getByText(/can’t be found/)).toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'Schedule enabled' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run now' })).not.toBeInTheDocument();
     expect(screen.getByText('Can’t run')).toBeInTheDocument();
   });
 

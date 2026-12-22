@@ -211,6 +211,37 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     }
   });
 
+  // ENG-5491: reaching the button refreshes the list behind it, and a task
+  // running anywhere shows the working dot.
+  it('asks for a fresh list as the pointer reaches the rail\'s all-tasks button, and marks running tasks', () => {
+    vi.useFakeTimers();
+    try {
+      hostMock.isWeb = false;
+      const onPeekTasks = vi.fn();
+      const tasks = [
+        { id: 'run', title: 'Running elsewhere', updatedAt: '2026-01-02T00:00:00Z' },
+        { id: 'idle', title: 'Done', updatedAt: '2026-01-01T00:00:00Z' },
+      ];
+      render(<Sidebar {...baseProps} tasks={tasks} inFlightIds={new Set(['run'])} onPeekTasks={onPeekTasks} collapsed onToggleCollapsed={vi.fn()} />);
+      fireEvent.mouseEnter(screen.getByRole('button', { name: 'View all tasks and conversations' }));
+      expect(onPeekTasks).toHaveBeenCalledTimes(1);
+      act(() => { vi.advanceTimersByTime(200); });
+      const [running, done] = screen.getAllByRole('listitem');
+      expect(within(running).getByLabelText('Active')).toBeInTheDocument();
+      expect(within(done).queryByLabelText('Active')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks for a fresh list on hover even before there are tasks to peek at', () => {
+    hostMock.isWeb = false;
+    const onPeekTasks = vi.fn();
+    render(<Sidebar {...baseProps} tasks={[]} onPeekTasks={onPeekTasks} collapsed onToggleCollapsed={vi.fn()} />);
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'View all tasks and conversations' }));
+    expect(onPeekTasks).toHaveBeenCalledTimes(1);
+  });
+
   it('tints the rail\'s New task like the full sidebar\'s, and only that button', () => {
     hostMock.isWeb = false;
     render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} onNavigate={vi.fn()} />);
@@ -279,21 +310,13 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(within(rail).queryByRole('button', { name: /^Notifications/ })).toBeNull();
   });
 
-  it('shows Code on the hosted web shell, where choosing it offers the desktop app and never switches', async () => {
+  // The web shows no Cowork / Code tabs in the sidebar: New task's switch is
+  // where people find Code mode there.
+  it('shows no Cowork / Code tabs on the hosted web shell', () => {
     hostMock.isWeb = true;
-    const onWorkspaceChange = vi.fn();
-    render(<Sidebar {...baseProps} showWorkspaceSwitch={false} onWorkspaceChange={onWorkspaceChange} />);
-    expect(screen.getByRole('button', { name: 'Cowork' })).toHaveAttribute('aria-pressed', 'true');
-    const code = screen.getByRole('button', { name: 'Code' });
-    // No "Desktop" pill beside Code (ENG-4923).
-    expect(code).not.toHaveTextContent('Desktop');
-    expect(code.parentElement).not.toHaveClass('workspace-mode-switch--tagged');
-    expect(screen.queryByRole('dialog')).toBeNull();
-
-    fireEvent.click(code);
-
-    expect(await screen.findByRole('dialog', { name: 'Code mode runs in the Desktop app' })).toBeInTheDocument();
-    expect(onWorkspaceChange).not.toHaveBeenCalled();
+    render(<Sidebar {...baseProps} showWorkspaceSwitch={false} />);
+    expect(screen.queryByRole('button', { name: 'Cowork' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Code/ })).toBeNull();
   });
 
   it('shows no Code entry inside the mobile app', () => {
@@ -978,3 +1001,109 @@ describe('Sidebar — Recent tasks', () => {
   });
 });
 
+
+// ENG-5349: the nav row reads "Artifacts"; hovering it says what lives there.
+describe('the Artifacts nav row', () => {
+  it('says "Documents & Artifacts" on hover in the expanded sidebar', async () => {
+    render(<Sidebar {...baseProps} />);
+    await userEvent.hover(screen.getByRole('button', { name: /^Artifacts/ }));
+    expect(await screen.findByText('Documents & Artifacts')).toBeInTheDocument();
+  });
+
+  it('says the same on hover on the collapsed rail', async () => {
+    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} />);
+    await userEvent.hover(screen.getByRole('button', { name: 'Artifacts' }));
+    expect(await screen.findByText('Documents & Artifacts')).toBeInTheDocument();
+  });
+});
+
+// ENG-5349: before the first task, the collapsed rail shows only what starting
+// one needs; the expanded sidebar shows everything. The rail's other icons
+// play in once when the first task arrives.
+describe('the sidebar on a first visit', () => {
+  const railHidden = ['Projects', 'Scheduled Tasks', 'Artifacts'];
+
+  it('keeps the expanded sidebar whole', () => {
+    render(<Sidebar {...baseProps} firstRun />);
+    for (const name of [...railHidden, 'Memory & Skills']) {
+      expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+    }
+  });
+
+  it('shows only New task and Connect Apps on the collapsed rail', () => {
+    render(<Sidebar {...baseProps} firstRun collapsed onToggleCollapsed={vi.fn()} />);
+    for (const name of railHidden) {
+      expect(screen.queryByRole('button', { name: new RegExp(`^${name}`) })).toBeNull();
+    }
+    expect(screen.queryByRole('button', { name: /View all tasks/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /More/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /New task/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Connect Apps/ })).toBeInTheDocument();
+  });
+
+  it('plays the other rail icons in once when the first task arrives', () => {
+    const props = { ...baseProps, collapsed: true, onToggleCollapsed: vi.fn() };
+    const { rerender } = render(<Sidebar {...props} firstRun />);
+    rerender(<Sidebar {...props} firstRun={false} />);
+    const projects = screen.getByRole('button', { name: /^Projects/ });
+    expect(projects.closest('.sidebar-rail__group')).toHaveClass('sidebar-rail__group--reveal');
+  });
+
+  it('does not play them in on a load that already has tasks', () => {
+    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} />);
+    const projects = screen.getByRole('button', { name: /^Projects/ });
+    expect(projects.closest('.sidebar-rail__group')).not.toHaveClass('sidebar-rail__group--reveal');
+  });
+});
+
+describe('Sidebar — a finished task is marked until opened', () => {
+  const at = new Date().toISOString();
+  const tasks = [
+    { id: 'done', title: 'Carrier rates', messages: [], updatedAt: at },
+    { id: 'bad', title: 'Supplier emails', messages: [], updatedAt: at },
+    { id: 'run', title: 'Supply plan', messages: [], updatedAt: at },
+    { id: 'seen', title: 'Vendor sheet', messages: [], updatedAt: at },
+  ];
+  const marks = new Map([['done', 'finished'], ['bad', 'failed'], ['run', 'finished']]);
+  const rowOf = (title) => screen.getByRole('button', { name: title }).parentElement;
+
+  it('marks finished and failed rows, and leaves running and seen rows alone', () => {
+    render(<Sidebar {...baseProps} tasks={tasks} tasksStatus="ready" inFlightIds={new Set(['run'])} finishedMarks={marks} />);
+    expect(within(rowOf('Carrier rates')).getByLabelText('Finished since you last opened it')).toBeInTheDocument();
+    expect(within(rowOf('Supplier emails')).getByLabelText('Failed since you last opened it')).toBeInTheDocument();
+    // Running wins over a stale mark: the row shows it is working.
+    expect(within(rowOf('Supply plan')).queryByLabelText(/since you last opened it/)).toBeNull();
+    expect(within(rowOf('Vendor sheet')).queryByLabelText(/since you last opened it/)).toBeNull();
+  });
+
+  it('shows no marks without any', () => {
+    render(<Sidebar {...baseProps} tasks={tasks} tasksStatus="ready" />);
+    expect(screen.queryByLabelText(/since you last opened it/)).toBeNull();
+  });
+
+  it('uses a neutral mark while the outcome is unknown, then shows the loaded outcome', () => {
+    const props = { ...baseProps, tasks, tasksStatus: 'ready' };
+    const { rerender } = render(<Sidebar {...props} finishedMarks={new Map([['bad', 'unseen']])} />);
+    const unknown = within(rowOf('Supplier emails')).getByLabelText('Updated since you last opened it');
+    expect(unknown).toHaveClass('bg-[var(--ink-3)]');
+    expect(unknown).not.toHaveClass('bg-accent');
+    expect(screen.queryByLabelText('Finished since you last opened it')).toBeNull();
+    rerender(<Sidebar {...props} finishedMarks={new Map([['bad', 'failed']])} />);
+    expect(within(rowOf('Supplier emails')).getByLabelText('Failed since you last opened it')).toHaveClass('bg-[var(--danger)]');
+    expect(screen.queryByLabelText('Updated since you last opened it')).toBeNull();
+  });
+});
+
+describe('Sidebar — docked footer divider (ENG-5766)', () => {
+  it('draws one line between the task list and the docked footer when expanded', () => {
+    const { container } = render(<Sidebar {...baseProps} />);
+    const dividers = container.querySelectorAll('.sidebar-dock-divider');
+    expect(dividers).toHaveLength(1);
+    expect(dividers[0]).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('leaves it out of the collapsed rail', () => {
+    const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={() => {}} />);
+    expect(container.querySelector('.sidebar-dock-divider')).toBeNull();
+  });
+});

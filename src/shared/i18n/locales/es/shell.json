@@ -331,9 +331,10 @@
   },
   "userMenu": {
     "switchOrgFailed": "No pudimos cambiar de organización. Vuelve a intentarlo.",
-    "changingOrg": "Cambiando de organización",
     "organization": "Organización",
     "account": "Cuenta",
+    "plan": "{tier, select, free {Plan gratuito} plus {Plan Plus} pro {Plan Pro} other {Tu plan}}",
+    "upgradeTo": "{tier, select, plus {Obtener Plus} pro {Mejorar a Pro} other {Mejorar}}",
     "settings": "Configuración",
     "billing": "Facturación y uso",
     "members": "Miembros",
@@ -352,6 +353,9 @@
     "runs": "{count, plural, one {# ejecución} other {# ejecuciones}}",
     "agentWorking": "{agent} está trabajando en esta tarea",
     "active": "Activa",
+    "updatedUnseen": "Actualizada desde la última vez que la abriste",
+    "finishedUnseen": "Terminó desde la última vez que la abriste",
+    "failedUnseen": "Falló desde la última vez que la abriste",
     "taskMenu": "Menú de la tarea",
     "scheduledTask": "Tarea programada",
     "expand": "Expandir barra lateral",
@@ -362,7 +366,8 @@
     "nav": {
       "projects": "Proyectos",
       "scheduled": "Tareas programadas",
-      "artifacts": "Artefactos en vivo",
+      "artifacts": "Artefactos",
+      "artifactsHint": "Documentos y artefactos",
       "connectedApps": "Apps y datos conectados",
       "connectApps": "Conectar apps y datos",
       "allTasks": "Todas las tareas",
@@ -405,6 +410,7 @@
     },
     "closeMenu": "Cerrar menú",
     "openMenu": "Abrir menú",
+    "taskMenu": "Menú de la tarea: {title}",
     "switchToLight": "Cambiar a modo claro",
     "switchToDark": "Cambiar a modo oscuro",
     "inProject": "en {project}",
@@ -418,7 +424,7 @@
     "taskCount": "{count, plural, one {# tarea} other {# tareas}}",
     "noScheduled": "No hay tareas programadas.",
     "schedule": "Programación",
-    "noArtifacts": "No hay artefactos en vivo.",
+    "noArtifacts": "No hay artefactos.",
     "viewAllArtifacts": "Ver todos los artefactos",
     "total": "{count} en total",
     "noTasks": "Aún no hay tareas.",
@@ -429,16 +435,6 @@
     "seeAllCount": "Ver todos ({count})",
     "signedIn": "Sesión iniciada",
     "logOut": "Cerrar sesión"
-  },
-  "dispatch": {
-    "qrAriaLabel": "Código de vinculación decorativo",
-    "defaultAgent": "el agente",
-    "title": "Dispatch",
-    "heading": "Vincula la app móvil de {product}",
-    "body": "Usa la app móvil para hablar con {agent} mientras trabaja desde tu computadora. Escanea el código para descargarla en tu teléfono.",
-    "signedIn": "Ya inicié sesión en mi teléfono",
-    "comingSoon": "Próximamente",
-    "later": "Configurar más tarde"
   },
   "tasks": {
     "sort": {
@@ -467,8 +463,9 @@
       "bodyMobile": "Conecta tu propio proveedor en Configuración."
     },
     "handoffHint": "Edita este prompt y envíalo cuando estés listo.",
+    "siteExampleHint": "Este ejemplo está listo para ejecutarse. Presiona Enviar: no hace falta ningún archivo ni conectar una cuenta.",
     "signupWelcome": {
-      "fromDesktop": "Tu cuenta está lista. Puedes empezar aquí mismo o volver a la app de {product} e iniciar sesión.",
+      "fromDesktop": "Tu cuenta está lista. Empieza aquí en el navegador, o abre la app de escritorio de {product} e inicia sesión allí.",
       "dismiss": "Descartar"
     },
     "ownWorkHeading": "¿En qué debería trabajar {product}?",
@@ -500,7 +497,26 @@
     "markAllRead": "Marcar todo como leído",
     "emptyTitle": "No hay notificaciones",
     "emptyDescription": "Aquí aparecen las ejecuciones programadas que requieren tu atención.",
-    "loadFailed": "No se pudieron cargar las notificaciones."
+    "loadFailed": "No se pudieron cargar las notificaciones.",
+    "sections": {
+      "needs": "Te necesita",
+      "problems": "Problemas",
+      "finished": "Terminadas"
+    },
+    "phrase": {
+      "waiting": "{count, plural, one {necesita tu respuesta} other {necesita tu respuesta (# ejecuciones)}}",
+      "failed": "{count, plural, one {falló} other {falló # veces}}",
+      "stopped": "{count, plural, one {se detuvo en su límite} other {se detuvo en su límite # veces}}",
+      "refused": "{count, plural, one {rechazó la tarea} other {rechazó la tarea # veces}}",
+      "partial": "{count, plural, one {se completó en parte} other {se completó en parte # veces}}",
+      "succeeded": "{count, plural, one {terminó una ejecución} other {terminó # ejecuciones}}"
+    },
+    "recovered": "Se ejecutó bien después",
+    "action": {
+      "answer": "Responder",
+      "viewRuns": "Ver ejecuciones",
+      "open": "Abrir"
+    }
   },
   "shortcuts": {
     "showBrowser": "Mostrar navegador"
@@ -538,11 +554,18 @@
     "tryIt": "Probar este ejemplo",
     "startNote": "Pone el mensaje en el cuadro. Nada se ejecuta hasta que presionas Enviar.",
     "tryItNote": "Lo ejecuta ahora con datos de muestra, como una tarea nueva.",
+    "tryItPublicNote": "Lo ejecuta ahora con datos públicos, como una tarea nueva.",
     "ownFile": "Usar mi propio archivo",
     "makeSomethingNew": "Crea algo nuevo",
-    "showingMode": "Caso de uso: {mode}",
-    "clearMode": "Mostrar todos los casos de uso, no solo {mode}",
-    "modeIntro": "Ideas para empezar con {mode}."
+    "howToStart": "¿Cómo quieres empezar?",
+    "seeFinished": "Mira uno terminado",
+    "seeWorking": "Míralo en acción",
+    "fromPrompt": "O empieza desde un prompt",
+    "useCases": "Casos de uso",
+    "backToUseCases": "Volver a los casos de uso",
+    "useCaseStarts": "{count, plural, one {# forma de empezar} other {# formas de empezar}}",
+    "useCaseExamples": "{count, plural, one {# ejemplo terminado} other {# ejemplos terminados}}",
+    "useCaseIdeas": "{count, plural, one {# idea para probar} other {# ideas para probar}}"
   },
   "usageGauge": {
     "window": {
@@ -564,6 +587,9 @@
     "balanceShort": "Saldo · {usd}",
     "balanceShortPaying": "Saldo · pagando",
     "balanceEmpty": "Saldo vacío",
+    "balanceUseOff": "El uso del saldo está desactivado",
+    "balanceUnknown": "No se pudo comprobar el saldo",
+    "useBalance": "Usar saldo",
     "noLimits": "Sin límites de uso",
     "loading": "Cargando el uso",
     "ariaLabel": "Uso: {summary}",
@@ -572,7 +598,14 @@
       "outsidePlan": "Este modelo no está en tu plan",
       "outsideFree": "Este modelo no está en el cupo gratuito",
       "limitSpent": "Tu cupo está agotado por ahora",
-      "limitSpentAt": "Tu cupo: más disponible a las {time}"
+      "limitSpentAt": "Tu cupo: más disponible a las {time}",
+      "planLimitSpent": "El límite de tu plan está agotado por ahora",
+      "planLimitSpentAt": "Límite de tu plan: más disponible a las {time}",
+      "outsideFreeNamed": "{count, plural, one {{models} no está} other {{models} no están}} en el cupo gratuito",
+      "outsidePlanNamed": "{count, plural, one {{models} no está} other {{models} no están}} en tu {tier, select, plus {plan Plus} pro {plan Pro} other {plan}}",
+      "mixedFree": "{model} no está en el cupo gratuito, así que lo paga el saldo",
+      "mixedPlan": "{model} no está en tu plan, así que lo paga el saldo",
+      "mixedBlocked": "{model} no puede ejecutarse: el saldo no alcanza para pagarlo"
     },
     "pausedUntil": "Las tareas se pausan hasta las {time}.",
     "paused": "Las tareas están en pausa por ahora.",
@@ -581,16 +614,23 @@
       "plan": "{tier, select, plus {Tu plan Plus} pro {Tu plan Pro} other {Tu plan}}",
       "free": "Tu cupo gratuito",
       "balance": "Tu saldo",
-      "orgBalance": "El saldo de tu organización"
+      "orgBalance": "El saldo de tu organización",
+      "freeAndBalance": "Tu cupo gratuito y tu saldo",
+      "planAndBalance": "{tier, select, plus {Tu plan Plus} pro {Tu plan Pro} other {Tu plan}} y tu saldo"
     },
     "balance": "Saldo",
-    "askOwner": "Pide a un propietario de tu organización que añada fondos.",
-    "manage": "Gestionar el uso",
-    "upgrade": "{tier, select, plus {Obtener Plus} pro {Mejorar a Pro} other {Mejorar}}",
+    "askOwner": "Pide a un administrador de tu organización que agregue fondos.",
+    "askOwnerBalanceUse": "Pide a un propietario de tu organización que active el uso del saldo.",
+    "askOwnerBalanceUseFunds": "Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
+    "manage": "Gestionar",
+    "upgrade": "{tier, select, plus {Obtener Plus} other {Mejorar}}",
     "error": {
       "title": "No se pudo cargar el uso",
       "body": "El uso volverá a mostrarse cuando se pueda leer.",
       "tryAgain": "Reintentar"
-    }
+    },
+    "mixedBlockedNote": "{model} no puede ejecutarse hasta que agregues fondos. Puedes seguir usando {other} por separado.",
+    "mixedBlockedBalanceOffNote": "{model} no puede ejecutarse mientras el uso del saldo esté desactivado. Puedes seguir usando {other} por separado.",
+    "addFunds": "Agregar fondos"
   }
 }

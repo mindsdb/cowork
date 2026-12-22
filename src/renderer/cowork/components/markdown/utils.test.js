@@ -11,6 +11,7 @@ import {
   mermaidThemeVariables,
   parseChartConfig,
   parseChartIntent,
+  plainColor,
   readChartTheme,
   stripJsonComments,
   validateMermaidSource,
@@ -206,6 +207,11 @@ describe('estimateMermaidNodes / validateMermaidSource', () => {
     expect(validateMermaidSource(`graph TD\n${lines.slice(1).join('\n')}`).source).toBeDefined();
   });
 
+  it('caps no node count for a doc', () => {
+    const lines = Array.from({ length: 150 }, (_, i) => `n${i} --> n${i + 1}`);
+    expect(validateMermaidSource(`graph TD\n${lines.join('\n')}`, { maxNodes: Infinity }).source).toBeDefined();
+  });
+
   it('caps the text size', () => {
     expect(validateMermaidSource(`graph TD\n  A["${'x'.repeat(MERMAID_LIMITS.maxBytes)}"]`).error)
       .toBe('The specification is larger than 20 KB');
@@ -246,6 +252,25 @@ describe('theme', () => {
     expect(read.dark).toBe(true);
     expect(document.body.querySelector('span[style*="display: none"]')).toBeNull();
     expect(readChartTheme(null).accent).toBe('#1F9CB0');
+  });
+
+  it.each([
+    ['color(srgb 0.96 0.5 0)', 'rgb(245, 128, 0)'],
+    ['color(srgb 1 1 1 / 0.5)', 'rgba(255, 255, 255, 0.5)'],
+    ['color(srgb 1.2e-7 0 1)', 'rgb(0, 0, 255)'],
+    ['rgb(1, 2, 3)', 'rgb(1, 2, 3)'],
+    ['', ''],
+  ])('writes the computed colour %j as %j', (computed, plain) => {
+    expect(plainColor(computed)).toBe(plain);
+  });
+
+  it('takes dark or light from the closest element with a scheme, else from the app', () => {
+    document.body.innerHTML = '<div data-scheme="light"><i></i></div><b></b>';
+    document.body.dataset.theme = 'dark';
+    expect(readChartTheme(document.querySelector('i')).dark).toBe(false);
+    expect(readChartTheme(document.querySelector('b')).dark).toBe(true);
+    expect(readChartTheme().dark).toBe(true);
+    document.body.innerHTML = '';
   });
 
   it('fills unset colours from the theme and keeps explicit ones', () => {

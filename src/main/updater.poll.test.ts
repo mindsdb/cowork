@@ -13,6 +13,7 @@ vi.mock('./ui-updater', () => ({
   applyUIUpdate: vi.fn(async () => false),
   getRendererPath: vi.fn(() => '/renderer'),
   resolveRendererLoad: vi.fn(),
+  resolveBundledRendererLoad: vi.fn(() => ({ kind: 'bundled', path: '/bundled/index.html' })),
   probeManifest: vi.fn(async () => '{}'),
   rollbackUI: vi.fn(async () => undefined),
   isServingOta: vi.fn(() => false),
@@ -201,7 +202,11 @@ describe('an apply\'s progress settles with the page it was for', () => {
     expect(state().applying).toBeNull();
   });
 
-  it('a rolled-back bundle keeps its failure after the fallback load commits', async () => {
+  it.each([
+    { rollbackFails: false, fallback: '/renderer' },
+    { rollbackFails: true, fallback: '/bundled/index.html' },
+  ])('loads $fallback after a failed UI load and keeps the failure visible', async ({ rollbackFails, fallback }) => {
+    if (rollbackFails) vi.mocked(rollbackUI).mockRejectedValueOnce(new Error('cache locked'));
     await offerFound(uiFound);
     vi.mocked(applyUIUpdate).mockResolvedValueOnce(true);
     vi.mocked(lastUiApplyAttempt).mockReturnValue(uiFound.newVersion!);
@@ -216,6 +221,7 @@ describe('an apply\'s progress settles with the page it was for', () => {
     await handleUnifiedApply(() => w as never, { force: true });
     await tick(5);
     expect(w.loadFile).toHaveBeenCalledTimes(2);
+    expect(w.loadFile).toHaveBeenLastCalledWith(fallback);
     expect(state()).toMatchObject({ applying: null, action: null, ui: { status: 'failed', error: 'rolled-back' } });
   });
 

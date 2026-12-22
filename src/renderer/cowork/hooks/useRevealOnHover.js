@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 // artifact cards, the chat header, etc.
 //
 // It exists to absorb one shared gotcha: the Base UI <Menu> dismiss
-// overlay (ui/Menu.jsx, anchored mode) covers the row while the menu is
+// overlay (ui/Menu.tsx, anchored mode) covers the row while the menu is
 // open, so the row never receives `mouseleave`. A plain hover boolean
 // would therefore stay stuck `true` after the menu closes, leaving the
 // kebab visible when the pointer is elsewhere. We clear hover whenever
@@ -43,5 +43,3 @@ export function useRevealOnHover(open = false) {
     },
   };
 }
-
-export default useRevealOnHover;

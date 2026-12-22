@@ -1,7 +1,7 @@
 // Calm, non-interactive "synced" status shown in a Share footer when there is
 // nothing to save, deliberately not styled as a control, so status reads as
 // status and the action button only appears when there is something to do.
-// Shared by the artifact and skill Share panels.
+// Shared by the artifact and skill Share dialogs.
 //
 // `state` lets a setting saved right in the panel (viewer analytics) show its
 // save here: "Saving…" while it saves, "Saved" for a moment, then back to
@@ -29,7 +29,7 @@ export function useSaveStatus(busy, failed = false) {
     const timer = setTimeout(() => setSaved(false), SAVED_FLASH_MS);
     return () => clearTimeout(timer);
   }, [busy, failed]);
-  useEffect(() => { if (busy || failed) setSaved(false); }, [busy, failed]);
+  if (saved && (busy || failed)) setSaved(false);
   if (busy) return 'saving';
   return saved ? 'saved' : null;
 }
@@ -55,5 +55,3 @@ export function UpToDateTag({ state = null, label: idleLabel } = {}) {
     </span>
   );
 }
-
-export default UpToDateTag;

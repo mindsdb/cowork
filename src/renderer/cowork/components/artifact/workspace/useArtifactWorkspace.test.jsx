@@ -55,7 +55,7 @@ function deferred() {
 }
 
 const reviewerCapabilities = {
-  role: 'reviewer',
+  role: 'commenter',
   canPreview: true,
   canComment: true,
   canEdit: false,
@@ -386,7 +386,7 @@ describe('useArtifactWorkspace capabilitiesFromServer', () => {
 
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(result.current.capabilitiesFromServer).toBe(false);
-    expect(result.current.capabilities.role).toBe('reviewer');
+    expect(result.current.capabilities.role).toBe('commenter');
   });
 
   it('is true once the source answers with its own capabilities', async () => {

@@ -6,11 +6,12 @@
    (`mindsCatalog: 'stored'`) shows the picker and is re-fetched until a live
    one arrives. With no provider configured, nothing polls.
 
-   Mounting pattern copied from App.modelPicker.test.jsx. Real timers: the
-   first retry is 2 s after settings load, and a full App does not run under
-   fake ones. */
+   Mounting pattern copied from App.modelPicker.test.jsx. Fake setTimeout that
+   also follows the wall clock, as App.askUser.send.test.jsx's schedule poll
+   uses: a full App needs its timers to keep running, and each test moves the
+   clock past the retries it waits for instead of sleeping through them. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const spies = vi.hoisted(() => ({
@@ -37,59 +38,22 @@ const LISTED = {
   modelEnabled: { 'opus-5-5': true },
 };
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: (...args) => spies.fetchHealth(...args),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: vi.fn(async () => ({ id: 'conv-a', messages: [], hasMoreMessages: false, messagesCursor: null })),
-  fetchSessionResult: vi.fn(async () => ({ status: 'ok', task: TASK })),
-  fetchOlderMessages: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchComparisons: vi.fn(async () => ({ comparisons: [], hasMore: false })),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: (...args) => spies.fetchSettings(...args),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: (...args) => spies.fetchRecommendedModels(...args),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  cancelResponse: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 import App from './App';
+import { fetchHealth, fetchSessions, fetchSession, fetchSessionResult, fetchSettings, fetchRecommendedModels } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { mergeRecommendedModels } from './lib/settingsTransform';
 import { setOrgMode } from '../lib/orgMode';
+
+fetchHealth.mockImplementation((...args) => spies.fetchHealth(...args));
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+fetchSession.mockImplementation(async () => ({ id: 'conv-a', messages: [], hasMoreMessages: false, messagesCursor: null }));
+fetchSessionResult.mockImplementation(async () => ({ status: 'ok', task: TASK }));
+fetchSettings.mockImplementation((...args) => spies.fetchSettings(...args));
+fetchRecommendedModels.mockImplementation((...args) => spies.fetchRecommendedModels(...args));
 
 /* Opens a task, then goes home: App passes skipIntro once the backend has been
    online, so HomeView mounts straight at 'idle' with its composer. */
@@ -102,7 +66,13 @@ async function openHome(user) {
 
 const retries = (scope) => spies.fetchRecommendedModels.mock.calls.filter(([opts]) => opts?.refresh && opts.scope === scope);
 
+/* Moves App's clock forward, running every retry due in that time. */
+async function wait(ms) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
   window.history.replaceState(null, '', '/');
   __resetDraftsForTests();
   spies.fetchSessions.mockReset().mockResolvedValue([]);
@@ -112,6 +82,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   setOrgMode(false);
 });
 
@@ -125,6 +96,7 @@ describe('an empty MindsHub model list', () => {
     spies.fetchRecommendedModels.mockResolvedValue(LISTED);
 
     // The 2 s retry, or the 7 s one when the 2 s one ran before the list was there.
+    await wait(7_000);
     expect(await screen.findByRole('combobox', { name: 'Choose model' }, { timeout: 8_000 })).toBeInTheDocument();
     expect(retries('minds').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
@@ -132,6 +104,9 @@ describe('an empty MindsHub model list', () => {
   }, 15_000);
 
   it('on a desktop signed in to MindsHub, reads as loading and retries on a click', async () => {
+    // Nothing here waits on a retry, and the pill's focus does not survive the
+    // fake clock, so this test runs on the real one.
+    vi.useRealTimers();
     spies.fetchHealth.mockResolvedValue({ status: 'ok', config_ready: true, provider: 'minds_cloud' });
     const user = userEvent.setup();
     await openHome(user);
@@ -140,7 +115,8 @@ describe('an empty MindsHub model list', () => {
     expect(screen.queryByRole('button', { name: 'Model Router' })).toBeNull();
     spies.fetchRecommendedModels.mockResolvedValue(LISTED);
     await user.click(pill);
-    // A click within 5 s of a timed retry waits for the refresher's throttle window.
+    // A click within 5 s of a timed retry waits for the refresher's throttle
+    // window, which runs on the wall clock: hence the longer find.
     const picker = await screen.findByRole('combobox', { name: 'Choose model' }, { timeout: 6_000 });
     // The click forces only the MindsHub listing, never a custom endpoint's as well.
     expect(retries('minds').length).toBeGreaterThan(0);
@@ -155,7 +131,7 @@ describe('an empty MindsHub model list', () => {
 
     // Home is open, and with no provider it shows the connect card where the composer goes.
     expect(await screen.findByText('Connect a provider to start chatting')).toBeInTheDocument();
-    await new Promise((resolve) => { setTimeout(resolve, 2_500); });
+    await wait(2_500);
     expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
     expect(spies.fetchRecommendedModels).not.toHaveBeenCalled();
   });
@@ -171,10 +147,11 @@ describe('an empty MindsHub model list', () => {
     expect(await screen.findByRole('combobox', { name: 'Choose model' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
     // The 2 s retry asks again although the list is not empty.
+    await wait(2_000);
     await waitFor(() => expect(retries('minds')).toHaveLength(1), { timeout: 4_000 });
 
     // The live answer clears the marker, so the 7 s retry never comes.
-    await new Promise((resolve) => { setTimeout(resolve, 5_500); });
+    await wait(5_500);
     expect(retries('minds')).toHaveLength(1);
   }, 15_000);
 
@@ -183,7 +160,7 @@ describe('an empty MindsHub model list', () => {
     await openHome(userEvent.setup());
 
     expect(await screen.findByRole('button', { name: 'Model Router' })).toBeInTheDocument();
-    await new Promise((resolve) => { setTimeout(resolve, 2_500); });
+    await wait(2_500);
     expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
     expect(spies.fetchRecommendedModels).not.toHaveBeenCalled();
   });

@@ -190,13 +190,6 @@
 .code-start-composer__controls { min-height: 34px; display: flex; align-items: center; gap: 3px; padding: 5px 1px 0; }
 .code-start-composer__spacer { min-width: 4px; flex: 1 1 auto; }
 .code-start-task-button { flex: none; margin-left: 3px; white-space: nowrap; }
-.code-context-control { max-width: 205px; flex: 0 1 auto; color: var(--ink-2); }
-.code-context-control:hover { background: var(--surface-2); }
-.code-context-control:focus-visible { outline: none; box-shadow: var(--ring); }
-.code-context-control__icon,
-.code-context-control__chevron { display: inline-flex; flex: none; color: var(--ink-3); }
-.code-context-control__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.code-context-control__chevron { color: var(--ink-4); }
 .code-composer-picker { min-width: 0; flex: 0 1 auto; white-space: nowrap; }
 .code-permission-picker { max-width: 158px; }
 .code-permission-picker:disabled { pointer-events: none; }
@@ -234,10 +227,6 @@
 .code-work-picker__link .field-input { min-width: 0; flex: 1; }
 .code-work-picker__empty { min-height: 82px; padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--ink-4); font-size: 10px; }
 .code-add-source { margin: 3px 2px 0; }
-.code-repository-state { margin: 7px 2px 1px; padding-top: 7px; display: flex; align-items: center; gap: 7px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 11px; }
-.code-repository-state__ok { display: inline-flex; color: var(--ok); }
-.code-repository-state code { color: var(--ink-4); font-size: 10px; }
-.code-repository-state__isolation { margin-left: auto; color: var(--ink-4); }
 .code-new-task__content > .alert { margin: 9px 4px 0; }
 .code-start-status-slot { min-height: 27px; padding: 6px 5px 0; display: flex; align-items: flex-start; gap: 12px; }
 .code-start-readiness { min-width: 0; display: flex; align-items: center; gap: 7px; color: var(--ink-3); font-size: 10.5px; line-height: 1.4; }
@@ -255,18 +244,15 @@
 /* Positions the floating composer dock over the timeline, above any open
    terminal rather than over it. */
 .code-conversation__stage { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; }
-.code-notices { z-index: 1; display: grid; flex: none; gap: 7px; width: min(var(--code-measure), calc(100% - (var(--code-gutter) * 2))); margin: 2px auto 0; }
 /* The fade under the floating dock is the shared ChatScroller's (components/chat). */
 /* Each timeline row brings its own ~14px bottom margin, so the gap above the
    composer needs less padding to come out as chat mode's 44px. */
 .code-timeline__inner { --chat-end-gap: 30px; min-height: 100%; padding-top: 24px; }
 .code-timeline__earlier { display: flex; margin: 0 auto 18px; }
-.code-message-label { margin-bottom: 6px; color: var(--ink-4); font-size: 10.5px; font-weight: 600; }
 /* The bubble itself is the shared UserTurn (components/chat); only its rhythm
    in the timeline is Code Mode's. The action row under the bubble supplies the space below it. */
 .code-user-turn { margin: 10px 0 0; }
 .code-agent-message { margin: 14px 0; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
-.code-agent-message .code-message-label { color: var(--accent); }
 .code-agent-message p:first-child { margin-top: 0; }
 .code-agent-message p:last-child { margin-bottom: 0; }
 /* Chat mode's answer spaces its action row 14px below the text (a 10px gap
@@ -282,7 +268,6 @@
 .code-plan__dot { width: 15px; height: 15px; margin-top: 1px; border: 1px solid var(--line-2); border-radius: 50%; display: inline-flex; flex: none; align-items: center; justify-content: center; color: var(--ok); font-size: 9px; }
 .code-plan__dot.is-inProgress,
 .code-plan__dot.is-in_progress { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
-.code-event__text { color: var(--ink-3); white-space: pre-wrap; font-size: 12px; line-height: 1.5; }
 .code-activity-group { margin: 14px 0; }
 .code-activity-group > summary,
 .code-activity-group__line { width: fit-content; max-width: 100%; display: flex; align-items: baseline; gap: 6px; color: var(--ink-4); font-size: 14px; line-height: 1.45; list-style: none; }
@@ -365,7 +350,6 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
 .code-task-outcome strong { color: var(--ink); font-size: 11.5px; }
 .code-task-outcome p { margin: 3px 0 0; color: var(--ink-3); font-size: 11px; line-height: 1.5; }
 .code-task-outcome > .btn { flex: none; align-self: center; }
-.code-task-outcome__actions { align-self: center; display: flex; flex: none; align-items: center; gap: 6px; }
 .code-task-outcome__details { margin-top: 7px; color: var(--ink-4); font-size: 9.5px; }
 .code-task-outcome__details > summary { width: max-content; cursor: pointer; list-style-position: inside; }
 .code-task-outcome__details > p { max-width: 620px; margin-top: 5px; padding: 7px 8px; border-radius: var(--r); background: var(--surface-2); color: var(--ink-3); font: 9.5px/1.45 var(--font-mono); white-space: pre-wrap; }
@@ -635,7 +619,6 @@ body:has(.code-review) .floating-toggle-row { opacity: 0; pointer-events: none; 
   .btn.code-standalone-folder-picker { max-width: calc(100% - 8px); }
   .code-start-composer__controls { flex-wrap: wrap; }
   .code-start-composer__spacer { display: none; }
-  .code-context-control { max-width: none; flex: 1 1 calc(100% - 34px); }
   .code-model-picker { max-width: none; flex: 1 1 180px; }
   .code-effort-picker { max-width: none; flex: 1 1 140px; }
   .code-start-task-button { flex: none; }
@@ -801,7 +784,6 @@ body:has(.code-review) .floating-toggle-row { opacity: 0; pointer-events: none; 
 }
 
 @media (max-width: 1050px) {
-  .code-taskbar__model { display: none; }
   .code-taskbar__title { max-width: 34vw; }
   .code-task-status__label { display: none; }
   .code-taskbar__actions { gap: 3px; }
@@ -810,12 +792,10 @@ body:has(.code-review) .floating-toggle-row { opacity: 0; pointer-events: none; 
 }
 
 @media (max-width: 760px) {
-  .code-taskbar__model { display: none; }
   .code-taskbar__title { max-width: 48vw; }
   .code-task-status__label { display: none; }
   .code-new-task { padding: 26px 18px 30px; }
   .code-start-composer__spacer { display: none; }
-  .code-context-control { flex: 1 1 180px; max-width: none; }
   .code-agent-picker { flex: 0 1 126px; }
   .code-model-picker { margin-left: auto; }
   .code-composer__actions .btn:first-of-type { margin-left: auto; }
@@ -840,7 +820,6 @@ body:has(.code-review) .floating-toggle-row { opacity: 0; pointer-events: none; 
   .code-new-task__intro h1 { font-size: 26px; }
   .code-start-composer { border-radius: var(--r-lg); }
   .code-start-composer__controls { align-items: stretch; }
-  .code-context-control { flex-basis: 100%; width: 100%; }
   .code-agent-picker,
   .code-model-picker,
   .code-effort-picker { flex: 1 1 calc(50% - 3px); max-width: none; margin-left: 0; }

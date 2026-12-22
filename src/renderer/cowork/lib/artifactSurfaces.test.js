@@ -102,18 +102,28 @@ describe.each(SURFACES.map(({ name, file }) => [name, file]))('%s', (_name, rel)
 // cards never learned the artifact was gone (ENG-1673). The wrapper is what
 // records the tombstone, and a surface that skips it silently reintroduces the
 // bug — the same "a caller that never asks" failure this file already guards
-// against for the deployment gate.
+// against for the deployment gate. Surfaces delete through
+// deleteArtifactWithPage, which unpublishes first and calls the wrapper.
 const DELETE_SURFACES = [
   ['artifacts panel', 'cowork/views/ArtifactsView.jsx'],
   ['rail working-folder list', 'cowork/components/rail/WorkingFolderLive.jsx'],
   ['artifact viewer', 'cowork/components/artifact/ArtifactViewer.jsx'],
+  ['doc pane', 'cowork/components/doc/DocPane.jsx'],
 ];
+
+describe('the shared delete flow', () => {
+  it('deletes through the store wrapper', () => {
+    const src = readFileSync(resolve(ROOT, 'cowork/lib/artifactDelete.js'), 'utf-8');
+    expect(src).toContain('deleteArtifactAndSync');
+    expect(src).not.toMatch(/\bdeleteArtifact\b/);
+  });
+});
 
 describe.each(DELETE_SURFACES)('%s deletion', (_name, rel) => {
   const src = readFileSync(resolve(ROOT, rel), 'utf-8');
 
-  it('deletes through the store wrapper', () => {
-    expect(src).toContain('deleteArtifactAndSync');
+  it('deletes through the shared delete flow', () => {
+    expect(src).toContain('deleteArtifactWithPage');
   });
 
   it('does not reach for the bare api helper', () => {

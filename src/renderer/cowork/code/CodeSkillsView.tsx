@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { host } from '../../platform/host';
 import { useTranslation } from '../../lib/i18n';
@@ -76,13 +76,16 @@ function AddSkillSourceModal({
   const [branch, setBranch] = useState('main');
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (!open) return;
-    setName('');
-    setRepository('');
-    setBranch('main');
-    setError('');
-  }, [open]);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      setName('');
+      setRepository('');
+      setBranch('main');
+      setError('');
+    }
+  }
 
   const submit = async () => {
     if (!repository.trim()) { setError(t('skills.addSource.repositoryRequired')); return; }
@@ -141,10 +144,12 @@ function SkillProjectsModal({
   onSave: (projectIds: string[]) => Promise<void>;
 }) {
   const { t } = useTranslation('code');
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  useEffect(() => {
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(item?.enabled_project_ids || []));
+  const [shownItem, setShownItem] = useState(item);
+  if (shownItem !== item) {
+    setShownItem(item);
     setSelected(new Set(item?.enabled_project_ids || []));
-  }, [item]);
+  }
   return (
     <Modal open={open} onClose={onClose} size="sm" labelledBy="skill-projects-title" dismissible={!busy}>
       <ModalHeader

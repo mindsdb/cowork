@@ -1024,7 +1024,9 @@
       "noComputer": "이 작업을 실행할 수 있는 컴퓨터가 없습니다.",
       "noAgent": "사용 가능한 코딩 에이전트가 없습니다.",
       "modelRestricted": "관리자가 이 모델을 제한했습니다. 다른 모델을 선택하세요.",
+      "zdrRestricted": "데이터 무보존이 켜져 있고 이 모델은 ZDR을 준수하지 않습니다. 다른 모델을 선택하세요.",
       "addCredits": "크레딧을 추가하거나 사용 가능한 모델을 선택하세요.",
+      "addCreditsMember": "조직 관리자에게 잔액 충전을 요청하거나 사용 가능한 모델을 선택하세요.",
       "noModels": "사용 가능한 코딩 모델이 없습니다.",
       "chooseModel": "계속하려면 모델을 선택하세요.",
       "chooseFolder": "계속하려면 폴더를 선택하세요.",
@@ -1371,6 +1373,7 @@
     },
     "inputAriaLabel": "후속 지시",
     "whenBuilding": "빌드 시:",
+    "pendingPermission": "현재 턴: {current} · 다음 턴: {next}",
     "permissionsLocked": "현재 턴이 끝난 후 권한을 변경할 수 있습니다",
     "stopAriaLabel": "코딩 에이전트 중지",
     "stop": "중지",
@@ -1387,11 +1390,9 @@
     "queued": "{count, plural, =0 {대기 중} other {대기 중 · 파일 #개}}",
     "steerAriaLabel": "대기 중인 지시 {position}(으)로 방향 수정",
     "steer": "방향 수정",
+    "sendAriaLabel": "대기 중인 첫 번째 지시 보내기",
+    "send": "보내기",
     "removeAriaLabel": "대기 중인 지시 {position} 제거"
-  },
-  "slashMenu": {
-    "ariaLabel": "코드 명령",
-    "label": "명령"
   },
   "mentionMenu": {
     "ariaLabel": "작업 파일",
@@ -1422,13 +1423,15 @@
     "viewBudgets": "예산 보기",
     "allowWrites": "편집 허용",
     "upgrade": "{tier, select, plus {Plus 시작} pro {Pro로 업그레이드} other {업그레이드}}",
-    "viewUsage": "사용량 보기"
+    "viewUsage": "사용량 보기",
+    "turnOnBalanceUse": "잔액 사용 켜기"
   },
   "composerNotices": {
     "thisModel": "이 모델",
     "insufficientCredits": {
       "title": "{model}에 크레딧이 필요합니다",
-      "body": "크레딧을 추가하거나 다른 모델을 선택한 후 이 작업을 계속하세요."
+      "body": "크레딧을 추가하거나 다른 모델을 선택한 후 이 작업을 계속하세요.",
+      "bodyMember": "조직 관리자에게 잔액 충전을 요청하거나 다른 모델을 선택한 후 이 작업을 계속하세요."
     },
     "authFailed": {
       "title": "로그인 정보가 이 서버와 일치하지 않습니다",
@@ -1438,17 +1441,48 @@
       "title": "{model}을(를) 사용할 수 없습니다",
       "body": "다른 모델을 선택한 후 이 작업을 계속하세요."
     },
+    "zdrRestricted": {
+      "title": "데이터 무보존이 켜져 있어 {model}을(를) 사용할 수 없습니다",
+      "body": "조직에서 데이터 무보존이 켜져 있어 이 모델을 사용할 수 없습니다. 다른 모델을 선택한 다음 이 작업을 계속하세요."
+    },
     "rateLimited": {
       "title": "MindsHub에 요청이 너무 많이 들어오고 있습니다",
       "body": "이번 턴이 중지되었습니다. 잠시 기다린 후 이 작업을 계속하세요."
     },
     "allowanceExhausted": {
       "title": "포함된 제공량을 모두 사용했습니다",
-      "body": "지금 계속하려면 크레딧을 추가하거나, 제공량이 초기화될 때까지 기다린 후 이 작업을 계속하세요."
+      "body": "지금 계속하려면 크레딧을 추가하거나, 제공량이 초기화될 때까지 기다린 후 이 작업을 계속하세요.",
+      "bodyMember": "조직 관리자에게 잔액 충전을 요청하거나, 제공량이 초기화될 때까지 기다린 후 이 작업을 계속하세요."
+    },
+    "windowExhausted": {
+      "title": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다",
+      "body": "지금 계속하려면 크레딧을 추가하거나, 더 사용할 수 있을 때까지 기다린 후 이 작업을 계속하세요.",
+      "bodyUntil": "지금 계속하려면 크레딧을 추가하거나, {time}까지 기다린 후 이 작업을 계속하세요.",
+      "bodyMember": "조직 관리자에게 잔액 충전을 요청하거나, 더 사용할 수 있을 때까지 기다린 후 이 작업을 계속하세요.",
+      "bodyUntilMember": "조직 관리자에게 잔액 충전을 요청하거나, {time}까지 기다린 후 이 작업을 계속하세요."
+    },
+    "windowBalanceOff": {
+      "title": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다",
+      "body": "더 사용할 수 있을 때까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 API 요금으로 결제하세요.",
+      "bodyMember": "더 사용할 수 있을 때까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+      "bodyUntil": "{time}까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 API 요금으로 결제하세요.",
+      "bodyUntilMember": "{time}까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+      "bodyFunds": "더 사용할 수 있을 때까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전해 API 요금으로 결제하세요.",
+      "bodyFundsMember": "더 사용할 수 있을 때까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
+      "bodyUntilFunds": "{time}까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전해 API 요금으로 결제하세요.",
+      "bodyUntilFundsMember": "{time}까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model}은(는) 플랜에 포함되지 않습니다",
+      "body": "업그레이드하거나 결제에서 잔액 사용을 켜면 API 요금으로 사용할 수 있습니다.",
+      "bodyMember": "조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+      "bodyFunds": "업그레이드하거나, 결제에서 잔액 사용을 켜고 잔액을 충전하면 API 요금으로 사용할 수 있습니다.",
+      "bodyFundsMember": "조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요."
     },
     "freeAirPaused": {
       "title": "무료 모델이 일시 중지되었습니다",
-      "body": "일일 예산이 초기화되면 다시 사용할 수 있습니다. 지금 계속하려면 크레딧을 추가하거나 다른 모델을 선택하세요."
+      "body": "일일 예산이 초기화되면 다시 사용할 수 있습니다. 지금 계속하려면 크레딧을 추가하거나 다른 모델을 선택하세요.",
+      "bodyMember": "일일 예산이 초기화되면 다시 사용할 수 있습니다. 지금 계속하려면 조직 관리자에게 잔액 충전을 요청하거나 다른 모델을 선택하세요."
     },
     "notStarted": {
       "title": "작업이 시작되지 않았습니다",
@@ -1609,11 +1643,34 @@
     },
     "deny": "거부",
     "alwaysAllow": "항상 허용",
-    "alwaysAllowTooltip": "지금 허용하고, 이 작업이 끝날 때까지 비슷한 명령도 허용합니다",
+    "alwaysAllowTooltip": "지금 허용하고, 이 작업이 끝날 때까지 아래에 표시된 명령도 허용합니다",
     "label": "승인 필요",
     "kind": "승인",
     "allowOnce": "한 번 허용",
-    "fallbackQuestion": "에이전트에 승인이 필요합니다"
+    "fallbackQuestion": "에이전트에 승인이 필요합니다",
+    "alwaysAllowKeeps": "이 작업이 끝날 때까지 '항상 허용'은 다음으로 시작하는 모든 명령을 허용합니다:",
+    "confirm": "다시 클릭해 허용",
+    "warnings": {
+      "any_code": "이 명령뿐 아니라 에이전트가 어떤 코드든 실행할 수 있게 됩니다.",
+      "editable_scripts": "에이전트가 편집할 수 있는 스크립트를 실행하므로, 에이전트가 이를 통해 어떤 코드든 실행할 수 있습니다."
+    },
+    "grant": {
+      "files": "허용하면 다음 파일에 씁니다:",
+      "change": {
+        "add": "생성",
+        "update": "편집",
+        "delete": "삭제"
+      },
+      "writeRoot": "Codex는 작업이 끝날 때까지 이 폴더 안 어디에나 쓸 수 있도록 요청합니다:",
+      "paths": "허용하면 이번 턴 동안 에이전트에 다음 접근 권한을 줍니다:",
+      "access": {
+        "read": "읽기",
+        "write": "쓰기",
+        "deny": "접근 없음"
+      },
+      "network": "네트워크 접근",
+      "other": "Codex가 보낸 그대로 다음 항목도 허용됩니다:"
+    }
   },
   "promptReferences": {
     "desktopOnly": "로컬 파일 첨부는 데스크톱 앱에서 사용할 수 있습니다.",
@@ -1647,7 +1704,18 @@
       "noLocalCheckout": "{folder}에는 이 컴퓨터에서 작업할 체크아웃이 없습니다. 워크트리를 선택하세요.",
       "inPlaceUnsupportedPlatform": "원래 폴더에서 작업하는 기능은 이 플랫폼에서 아직 사용할 수 없습니다. 워크트리를 선택하세요.",
       "inPlaceOtherComputer": "다른 컴퓨터의 작업은 격리된 워크트리에서 실행됩니다. 워크트리를 선택하세요.",
-      "sharedRepository": "두 프로젝트 폴더가 같은 저장소에 있어 둘 다 폴더에서 직접 작업할 수 없습니다. 워크트리를 선택하세요."
-    }
+      "sharedRepository": "두 프로젝트 폴더가 같은 저장소에 있어 둘 다 폴더에서 직접 작업할 수 없습니다. 워크트리를 선택하세요.",
+      "gitUnavailable": "Windows에서 코드 작업을 실행하려면 Git이 필요합니다. Git for Windows를 설치한 다음 다시 확인하세요. 설치 위치를 변경했다면 Git을 PATH에 추가하고 앱을 다시 시작하세요."
+    },
+    "setupLocal": "로컬 설정",
+    "setupNotice": "Git 없이 이 폴더에서 작업합니다. Windows에서 관리자 승인을 요청할 수 있습니다.",
+    "setupDetail": "각 턴마다 오프라인 샌드박스가 일시적으로 상위 폴더 속성에 접근합니다.",
+    "setupRequired": "이 폴더에서 작업하려면 로컬을 설정하세요.",
+    "setupFailed": "Windows 샌드박스 설정에 실패했습니다. Windows 메시지를 확인하고 다시 시도하세요.",
+    "gitOptional": "Worktree를 사용하려면 Git을 설치하세요.",
+    "sandboxOnly": "로컬에서는 샌드박스 권한 수준을 선택하세요.",
+    "installGitWindows": "Git for Windows 설치",
+    "checkAgain": "다시 확인",
+    "checkFailed": "Git 사용 가능 여부를 확인하지 못했습니다. 다시 시도하세요."
   }
 }

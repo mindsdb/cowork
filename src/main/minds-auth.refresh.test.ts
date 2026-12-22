@@ -36,7 +36,7 @@ vi.mock('./minds-credential', () => ({
 }));
 
 import { saveTokens, getAccessToken, getRefreshToken, clearTokens, getTokenStoreVersion, isAccessTokenExpired, flushTokenStore } from './token-store';
-import { hasUserSuppliedMindsCredential, isMindsCredentialSidecarReachable, syncMindsCredential, syncMindsCredentialSelection, syncUsableMindsCredential } from './minds-credential';
+import { hasUserSuppliedMindsCredential, isMindsCredentialSidecarReachable, syncMindsCredentialSelection, syncUsableMindsCredential } from './minds-credential';
 import {
   beginMindsCredentialSignOut,
   cancelScheduledRefresh,

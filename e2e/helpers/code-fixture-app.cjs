@@ -9,6 +9,10 @@ app.whenReady().then(async () => {
     height: 720,
     webPreferences: { sandbox: true, contextIsolation: true },
   });
-  await win.loadURL(process.env.CODE_FIXTURE_URL);
+  // A load that fails, or that a closing window cuts short, logs one line
+  // instead of an unhandled rejection; the test's own wait reports the failure.
+  await win.loadURL(process.env.CODE_FIXTURE_URL).catch((error) => {
+    console.error(`code-fixture-app: ${error.message}`);
+  });
 });
 app.on('window-all-closed', () => app.quit());

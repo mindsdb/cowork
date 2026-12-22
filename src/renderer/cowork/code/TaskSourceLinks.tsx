@@ -86,16 +86,12 @@ export function TaskSourceLinks({
     );
   }, [project?.connections, project?.id]);
 
-  useEffect(() => {
-    if (!providers.length) return;
-    if (!providers.includes(provider)) setProvider(providers[0]);
-  }, [provider, providers]);
+  if (providers.length && !providers.includes(provider)) setProvider(providers[0]);
 
-  useEffect(() => {
-    if (!providerConnections.some((item) => item.name === connectionName)) {
-      setConnectionName(providerConnections[0]?.name || '');
-    }
-  }, [connectionName, providerConnections]);
+  const fallbackConnectionName = providerConnections[0]?.name || '';
+  if (connectionName !== fallbackConnectionName && !providerConnections.some((item) => item.name === connectionName)) {
+    setConnectionName(fallbackConnectionName);
+  }
 
   const ensureProjectConnection = useCallback(async (connection: ProjectConnection) => {
     if (!project) return;

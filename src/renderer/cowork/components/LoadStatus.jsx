@@ -1,7 +1,7 @@
 /*
  * `<LoadStatus>`: in place of a sharing surface until a read it needs has
  * answered, a spinner while it runs, or the failed read with its Retry. The
- * artifact Share panel shows it for the sharing settings and the current
+ * artifact Share dialog shows it for the sharing settings and the current
  * access; the Skills page for the sharing settings. `<RetryAlert>` is the
  * same notice for an answer that came back incomplete (MindsHub couldn't be
  * asked), shown beside the surface rather than in place of it.
@@ -51,5 +51,3 @@ export function LoadStatus({ status, what, onRetry }) {
     </div>
   );
 }
-
-export default LoadStatus;

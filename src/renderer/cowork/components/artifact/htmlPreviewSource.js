@@ -31,6 +31,8 @@ import { absoluteDraftUrl, inlineArtifactFrameDocument } from './workspace/inlin
 import { draftLinksWithdrawal, draftLinkUrl } from '../../lib/draftLinkRules';
 import { setDraftLinks } from '../../../lib/draftLinks';
 import { inlineHtmlFromApi } from '../../lib/inlineHtmlAssets';
+import { artifactFrameName } from './useArtifactFrameName';
+import { withOnlineImages } from './onlineImageProxy';
 import { BACKEND_ARTIFACT_TYPES } from '../../lib/artifactKinds';
 import { getAccessToken, host } from '../../../platform/host';
 import { publishedFrameCredential } from '../../../lib/viewSession';
@@ -154,9 +156,15 @@ function withFlags(url, cacheVersion, withCommentLayer) {
  *   doc: string,
  *   port: number | null,
  *   expiresAt: string | number | null,
- * }>}
+ *   frameName: string | undefined,
+ * }>} `frameName`: the name to mount the frame with (useArtifactFrameName)
  */
-export async function loadHtmlPreview({
+export async function loadHtmlPreview(options) {
+  const source = await loadHtmlPreviewSource(options);
+  return { ...source, frameName: await artifactFrameName(source.url) };
+}
+
+async function loadHtmlPreviewSource({
   artifact,
   actionPath,
   hasActionPath,
@@ -257,7 +265,10 @@ export async function loadHtmlPreview({
       signal,
       chatWorkspaces: false,
     }).catch(() => injectDraftBaseHref(doc.content, fetchUrl));
-    return result({ doc: limitArtifactFrames(html) });
+    // srcdoc inherits the shell's CSP, which blocks online images: they come
+    // through the server's image proxy, with a bounded wait (onlineImageProxy).
+    const withImages = await withOnlineImages(html, { signal });
+    return result({ doc: limitArtifactFrames(withImages) });
   }
 
   let mounted;
@@ -298,11 +309,18 @@ export async function loadHtmlPreview({
  * One saved revision of the page, for a frame that shows the artifact as it
  * was (an earlier chat card, ENG-4684): the revision's source from the
  * workspace history, with its folder files inlined as the revision comparison
- * inlines them. Resolves to `{ doc }`; it never navigates.
+ * inlines them. The files are the revision's own (ENG-5509), so an earlier
+ * version shows the images it had; a server without the revision files
+ * route, or a revision saved before revisions kept their files, falls back
+ * to the current draft's, as before. Resolves to `{ doc, frameName }`; it
+ * never navigates.
  *
  * @param {{ artifact: object, revisionId: string, signal?: AbortSignal }} options
  */
 export async function loadHtmlRevision({ artifact, revisionId, signal }) {
+  // The frame is a srcdoc: only what wasn't inlined loads from the server,
+  // against the draft's folder or the revision's files.
+  const frameName = artifactFrameName(absoluteDraftUrl(artifact?.draftUrl || ''));
   let revision;
   try {
     revision = await loadArtifactRevision(artifact, revisionId);
@@ -311,6 +329,9 @@ export async function loadHtmlRevision({ artifact, revisionId, signal }) {
   }
   const content = typeof revision?.content === 'string' ? revision.content : '';
   if (!content) throw new HtmlPreviewError(tr('viewer.loadFailed'), { stage: 'revision' });
-  const html = await inlineArtifactFrameDocument(content, absoluteDraftUrl(artifact?.draftUrl || ''), { signal });
-  return { doc: limitArtifactFrames(html) };
+  const html = await inlineArtifactFrameDocument(content, absoluteDraftUrl(artifact?.draftUrl || ''), {
+    signal,
+    revisionId: revision?.id || revisionId,
+  });
+  return { doc: limitArtifactFrames(html), frameName: await frameName };
 }

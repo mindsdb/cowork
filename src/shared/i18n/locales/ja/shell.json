@@ -331,9 +331,10 @@
   },
   "userMenu": {
     "switchOrgFailed": "組織を切り替えられませんでした。もう一度お試しください。",
-    "changingOrg": "組織を切り替え中",
     "organization": "組織",
     "account": "アカウント",
+    "plan": "{tier, select, free {無料プラン} plus {Plus プラン} pro {Pro プラン} other {ご利用のプラン}}",
+    "upgradeTo": "{tier, select, plus {Plus を利用する} pro {Pro にアップグレード} other {アップグレード}}",
     "settings": "設定",
     "billing": "請求と使用量",
     "members": "メンバー",
@@ -352,6 +353,9 @@
     "runs": "{count, plural, other {#回実行}}",
     "agentWorking": "{agent}がこのタスクに取り組んでいます",
     "active": "実行中",
+    "updatedUnseen": "前回開いた後に更新されました",
+    "finishedUnseen": "前回開いた後に完了しました",
+    "failedUnseen": "前回開いた後に失敗しました",
     "taskMenu": "タスクメニュー",
     "scheduledTask": "スケジュール済みタスク",
     "expand": "サイドバーを展開",
@@ -362,7 +366,8 @@
     "nav": {
       "projects": "プロジェクト",
       "scheduled": "スケジュール済みタスク",
-      "artifacts": "ライブアーティファクト",
+      "artifacts": "アーティファクト",
+      "artifactsHint": "ドキュメントとアーティファクト",
       "connectedApps": "接続済みのアプリとデータ",
       "connectApps": "アプリとデータを接続",
       "allTasks": "すべてのタスク",
@@ -405,6 +410,7 @@
     },
     "closeMenu": "メニューを閉じる",
     "openMenu": "メニューを開く",
+    "taskMenu": "タスクメニュー: {title}",
     "switchToLight": "ライトモードに切り替え",
     "switchToDark": "ダークモードに切り替え",
     "inProject": "{project}内",
@@ -418,7 +424,7 @@
     "taskCount": "{count, plural, other {#件のタスク}}",
     "noScheduled": "スケジュール済みのタスクはありません。",
     "schedule": "スケジュール",
-    "noArtifacts": "ライブアーティファクトはありません。",
+    "noArtifacts": "アーティファクトはありません。",
     "viewAllArtifacts": "すべてのアーティファクトを表示",
     "total": "合計{count}件",
     "noTasks": "タスクはまだありません。",
@@ -429,16 +435,6 @@
     "seeAllCount": "すべて表示（{count}）",
     "signedIn": "サインイン済み",
     "logOut": "ログアウト"
-  },
-  "dispatch": {
-    "qrAriaLabel": "装飾用のペアリングコード",
-    "defaultAgent": "エージェント",
-    "title": "Dispatch",
-    "heading": "{product} Mobileアプリとペアリング",
-    "body": "モバイルアプリを使えば、デスクトップで作業中の{agent}とやり取りできます。コードをスキャンして、スマートフォンにアプリをダウンロードしてください。",
-    "signedIn": "スマートフォンでサインインしました",
-    "comingSoon": "近日公開",
-    "later": "後で設定"
   },
   "tasks": {
     "sort": {
@@ -467,8 +463,9 @@
       "bodyMobile": "設定で自分のプロバイダーを接続してください。"
     },
     "handoffHint": "このプロンプトを編集して、準備ができたら送信してください。",
+    "siteExampleHint": "この例はすぐに実行できます。送信を押すだけで、ファイルもアカウントの接続も必要ありません。",
     "signupWelcome": {
-      "fromDesktop": "アカウントの準備ができました。ここからすぐに始めるか、{product} アプリに戻ってサインインしてください。",
+      "fromDesktop": "アカウントの準備ができました。このままブラウザで始めるか、{product} デスクトップアプリを開いてサインインしてください。",
       "dismiss": "閉じる"
     },
     "ownWorkHeading": "{product}に何をしてもらいますか？",
@@ -500,7 +497,26 @@
     "markAllRead": "すべて既読にする",
     "emptyTitle": "通知はありません",
     "emptyDescription": "対応が必要なスケジュール実行がここに表示されます。",
-    "loadFailed": "通知を読み込めませんでした。"
+    "loadFailed": "通知を読み込めませんでした。",
+    "sections": {
+      "needs": "対応が必要",
+      "problems": "問題",
+      "finished": "完了"
+    },
+    "phrase": {
+      "waiting": "{count, plural, =1 {が回答を待っています} other {が回答を待っています (# 回)}}",
+      "failed": "{count, plural, =1 {が失敗しました} other {が失敗しました (# 回)}}",
+      "stopped": "{count, plural, =1 {が上限で停止しました} other {が上限で停止しました (# 回)}}",
+      "refused": "{count, plural, =1 {がタスクを辞退しました} other {がタスクを辞退しました (# 回)}}",
+      "partial": "{count, plural, =1 {が一部のみ完了しました} other {が一部のみ完了しました (# 回)}}",
+      "succeeded": "{count, plural, =1 {が実行を完了しました} other {が実行を完了しました (# 回)}}"
+    },
+    "recovered": "その後は正常に実行",
+    "action": {
+      "answer": "回答",
+      "viewRuns": "実行を表示",
+      "open": "開く"
+    }
   },
   "shortcuts": {
     "showBrowser": "ブラウザを表示"
@@ -538,11 +554,18 @@
     "tryIt": "この例を試す",
     "startNote": "メッセージを入力欄に入れます。送信を押すまで何も実行されません。",
     "tryItNote": "サンプルデータで新しいタスクとして今すぐ実行します。",
+    "tryItPublicNote": "公開データで新しいタスクとして今すぐ実行します。",
     "ownFile": "自分のファイルを使う",
     "makeSomethingNew": "新しく作る",
-    "showingMode": "ユースケース: {mode}",
-    "clearMode": "{mode}だけでなく、すべてのユースケースを表示",
-    "modeIntro": "{mode}を始めるためのアイデアです。"
+    "howToStart": "どのように始めますか？",
+    "seeFinished": "完成例を見る",
+    "seeWorking": "実際の動きを見る",
+    "fromPrompt": "またはプロンプトから始める",
+    "useCases": "ユースケース",
+    "backToUseCases": "ユースケースに戻る",
+    "useCaseStarts": "{count, plural, other {#通りの始め方}}",
+    "useCaseExamples": "{count, plural, other {完成例 #件}}",
+    "useCaseIdeas": "{count, plural, other {試せるアイデア #件}}"
   },
   "usageGauge": {
     "window": {
@@ -564,6 +587,9 @@
     "balanceShort": "残高 · {usd}",
     "balanceShortPaying": "残高 · 支払い中",
     "balanceEmpty": "残高がありません",
+    "balanceUseOff": "残高の利用はオフです",
+    "balanceUnknown": "残高を確認できませんでした",
+    "useBalance": "残高を利用",
     "noLimits": "利用上限なし",
     "loading": "利用状況を読み込み中",
     "ariaLabel": "利用状況: {summary}",
@@ -572,7 +598,14 @@
       "outsidePlan": "このモデルはプランに含まれていません",
       "outsideFree": "このモデルは無料枠に含まれていません",
       "limitSpent": "現在、利用枠を使い切っています",
-      "limitSpentAt": "利用枠: {time}にさらに利用可能"
+      "limitSpentAt": "利用枠: {time}にさらに利用可能",
+      "planLimitSpent": "現在、プランの上限に達しています",
+      "planLimitSpentAt": "プランの上限: {time}にさらに利用可能",
+      "outsideFreeNamed": "{count, plural, other {{models}は無料枠に含まれていません}}",
+      "outsidePlanNamed": "{count, plural, other {{models}は{tier, select, plus {Plus プラン} pro {Pro プラン} other {ご利用のプラン}}に含まれていません}}",
+      "mixedFree": "{model}は無料枠に含まれていないため、残高から支払われます",
+      "mixedPlan": "{model}はプランに含まれていないため、残高から支払われます",
+      "mixedBlocked": "{model}は実行できません: 残高で支払えません"
     },
     "pausedUntil": "{time}までタスクは一時停止します。",
     "paused": "現在、タスクは一時停止しています。",
@@ -581,16 +614,23 @@
       "plan": "{tier, select, plus {Plus プラン} pro {Pro プラン} other {ご利用のプラン}}",
       "free": "無料枠",
       "balance": "残高",
-      "orgBalance": "組織の残高"
+      "orgBalance": "組織の残高",
+      "freeAndBalance": "無料枠と残高",
+      "planAndBalance": "{tier, select, plus {Plus プラン} pro {Pro プラン} other {ご利用のプラン}}と残高"
     },
     "balance": "残高",
-    "askOwner": "組織のオーナーに資金の追加を依頼してください。",
-    "manage": "利用状況を管理",
-    "upgrade": "{tier, select, plus {Plus を利用する} pro {Pro にアップグレード} other {アップグレード}}",
+    "askOwner": "組織の管理者に残高の追加を依頼してください。",
+    "askOwnerBalanceUse": "組織のオーナーに残高の利用をオンにするよう依頼してください。",
+    "askOwnerBalanceUseFunds": "組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
+    "manage": "管理",
+    "upgrade": "{tier, select, plus {Plus を利用する} other {アップグレード}}",
     "error": {
       "title": "利用状況を読み込めませんでした",
       "body": "読み込めるようになると、利用状況が再び表示されます。",
       "tryAgain": "再試行"
-    }
+    },
+    "mixedBlockedNote": "残高を追加するまで{model}は実行できません。{other}は引き続き単独で使用できます。",
+    "mixedBlockedBalanceOffNote": "残高の利用がオフの間は{model}を実行できません。{other}は引き続き単独で使用できます。",
+    "addFunds": "残高を追加"
   }
 }

@@ -68,9 +68,12 @@ export function whatChanged(entry, now) {
   return entry.summary || tr('versions.earlier');
 }
 
+/** A kept version's entry in the history list.
+ * @typedef {{ rev: number, at: string, by?: string, summary?: string, restoredFrom?: { at?: string } }} DocVersion */
+
 /** The kept versions (newest first) under their day: [{ day, versions }]. */
 export function groupByDay(versions, now) {
-  const groups = [];
+  const groups = /** @type {{ day: string, versions: DocVersion[] }[]} */ ([]);
   for (const v of versions) {
     const day = dayLabel(v.at, now);
     if (groups.at(-1)?.day !== day) groups.push({ day, versions: [] });

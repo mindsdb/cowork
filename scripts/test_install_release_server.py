@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import ssl
 import subprocess
 import sys
@@ -21,6 +22,7 @@ import threading
 import unittest
 from unittest.mock import patch
 from urllib.error import URLError
+from urllib.parse import urlsplit
 from urllib.request import install_opener
 import zipfile
 
@@ -553,12 +555,19 @@ class TrustTests(unittest.TestCase):
                 install_opener(None)
 
 
-# GlobalSign Root CA - R3 (pypi.org, files.pythonhosted.org) and ISRG Root X1
-# (raw.githubusercontent.com). A fresh Windows downloads both only on demand.
-# SHA-256 fingerprints; the workflow removes the same roots by SHA-1 thumbprint.
-PUBLIC_ROOTS_WINDOWS_FETCHES = {"cbb522d7b7f127ad6a0113865bdf1cd4102e7d0759af635a7cf4720dc963c53b", "96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6"}
+def verifying_root(url):
+    """The root that Python's default trust anchored url's chain at, named where Python can tell."""
+    host = urlsplit(url).hostname
+    with socket.create_connection((host, 443), timeout=30) as raw, ssl.create_default_context().wrap_socket(raw, server_hostname=host) as tls:
+        if not hasattr(tls, "get_verified_chain"):
+            return "a root that Python 3.13 and later name"
+        root = x509.load_der_x509_certificate(tls.get_verified_chain()[-1])
+    return f"{root.subject.rfc4514_string()} (SHA-1 {root.fingerprint(hashes.SHA1()).hex().upper()})"
 
 
+# The workflow removes ON_DEMAND_ROOTS (scripts/windows-setup-contract.mjs), the
+# roots a fresh Windows downloads only on demand, and passes their SHA-1
+# thumbprints in COWORK_ON_DEMAND_ROOTS.
 @unittest.skipUnless(os.name == "nt" and os.environ.get("COWORK_PUBLIC_ROOTS"), "needs a Windows store without PyPI's and GitHub's roots, and the runtime's roots file")
 class WindowsStoreTests(unittest.TestCase):
     """Real downloads on a Windows store trimmed to what a fresh machine holds."""
@@ -568,13 +577,19 @@ class WindowsStoreTests(unittest.TestCase):
         self.bundled = Path(os.environ["COWORK_PUBLIC_ROOTS"])
 
     def test_the_store_lacks_the_roots_windows_fetches_on_demand(self):
-        present = {hashlib.sha256(der).hexdigest() for store in ("ROOT", "CA") for der, encoding, _ in ssl.enum_certificates(store) if encoding == "x509_asn"}
-        self.assertFalse(PUBLIC_ROOTS_WINDOWS_FETCHES & present)
+        named = set(os.environ["COWORK_ON_DEMAND_ROOTS"].upper().split())
+        present = {hashlib.sha1(der).hexdigest().upper() for store in ("ROOT", "CA") for der, encoding, _ in ssl.enum_certificates(store) if encoding == "x509_asn"}
+        self.assertFalse(named & present)
 
     def test_downloads_fail_without_the_bundled_roots(self):
         for url in ("https://pypi.org/pypi/cowork-server/json", f"https://raw.githubusercontent.com/mindsdb/cowork-server/staging/{installer.CONTRACT_MEMBER}"):
-            with self.subTest(url=url), self.assertRaisesRegex(URLError, "CERTIFICATE_VERIFY_FAILED"):
-                installer.download(url)
+            with self.subTest(url=url):
+                try:
+                    installer.download(url)
+                except URLError as exc:
+                    self.assertRegex(str(exc), "CERTIFICATE_VERIFY_FAILED")
+                else:
+                    self.fail(f"{url} verified without the bundled roots, through {verifying_root(url)}. Add that root to ON_DEMAND_ROOTS in scripts/windows-setup-contract.mjs.")
 
     def test_bundled_roots_reach_pypi_and_github(self):
         installer.trust_bundled_roots(self.bundled)

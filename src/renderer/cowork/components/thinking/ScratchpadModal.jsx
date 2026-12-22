@@ -44,7 +44,7 @@ const UNNAMED_TAB_KEY = '__unnamed__';
 
 export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null }) {
   const { t } = useTranslation('chat');
-  const { isNarrow } = useBreakpoint();
+  const { isMobile } = useBreakpoint();
 
   // Group cells by their canonical tab id (anton's `name` field).
   // Trim + validate so the empty string and whitespace-only strings
@@ -86,7 +86,11 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
   }, [focusStepId, steps, tabs]);
 
   const [activeTabId, setActiveTabId] = useState(focusTabId);
-  useEffect(() => { if (focusTabId) setActiveTabId(focusTabId); }, [focusTabId]);
+  const [shownFocusTabId, setShownFocusTabId] = useState(focusTabId);
+  if (shownFocusTabId !== focusTabId) {
+    setShownFocusTabId(focusTabId);
+    if (focusTabId) setActiveTabId(focusTabId);
+  }
 
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
   // The modal now also opens for pure tool-call activity (no
@@ -104,7 +108,10 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
       size="lg"
       width="min(1040px, 94vw)"
       height="82vh"
-      fullBleed={isNarrow}
+      // Full window only on a phone. A desktop window narrowed to tablet width
+      // still draws the macOS window buttons over its top-left corner, where
+      // a full-window header would sit under them.
+      fullBleed={isMobile}
       labelledBy="scratchpad-title"
     >
         {/* Per-cell `step x/y` already says the count, so the title
@@ -242,7 +249,11 @@ function CellView({ cell, index, total, focused = false }) {
   const hasErr = !!stderr;
   // Auto-reveal code for the cell that has an error (likely what the
   // user wants to inspect right away).
-  useEffect(() => { if (hasErr) setShowCode(true); }, [hasErr]);
+  const [hadErr, setHadErr] = useState(false);
+  if (hadErr !== hasErr) {
+    setHadErr(hasErr);
+    if (hasErr) setShowCode(true);
+  }
 
   return (
     <div
@@ -354,7 +365,7 @@ function CellView({ cell, index, total, focused = false }) {
           {/* Stderr — only visible alongside the rest of the
               inspector (toggle on) since it's a debug signal, not a
               top-line result. Auto-revealed for errored cells via
-              the useEffect that flips showCode true above. */}
+              the check that flips showCode true above. */}
           {showCode && hasErr && (
             <Section label={t('scratchpad.stderr')}>
               <pre className="overflow-x-auto rounded-md border border-red-200 bg-red-50 p-3 font-mono text-[12px] leading-snug text-red-700">

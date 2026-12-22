@@ -54,6 +54,8 @@ const MAX_DOWNLOADS = 5;
 
 /* The agent's input steps: a popup may open while one of these runs. */
 const INPUT_STEPS: ReadonlySet<StepAction> = new Set<StepAction>(['click', 'press', 'type', 'drag', 'hover', 'scroll']);
+/* The steps after which the tab waits for the page to react (settleAfterStep). */
+const SETTLE_STEPS: ReadonlySet<StepAction> = new Set<StepAction>(['click', 'type', 'press', 'select']);
 
 /** A rectangle in the window's own coordinates (DIP). */
 export interface ViewBounds {
@@ -84,6 +86,9 @@ export interface TabView {
   canGoForward(): boolean;
   read(maxText: number): Promise<PageSnapshot>;
   act(request: StepRequest): Promise<void>;
+  /** Waits for the page to react to the step `act` just ran. Never throws;
+      abortInput ends it. */
+  settleAfterStep(): Promise<void>;
   screenshot(annotate: boolean, quality: number): Promise<Screenshot>;
   load(url: string): Promise<void>;
   back(): Promise<void>;
@@ -118,6 +123,8 @@ export interface TabHooks {
       agent or a page's sign-in prompt handed them: only then do downloads
       save without asking. */
   personHolds(): boolean;
+  /** Whether a person holds the browser, handed over or taken. */
+  humanHolds(): boolean;
   /** The task this tab belongs to. */
   sessionId(): string;
 }
@@ -320,6 +327,7 @@ export class BrowserSessions {
         this.emitState(session);
       },
       personHolds: () => personTookOver(session.control),
+      humanHolds: () => session.control.holder === 'human',
       sessionId: () => session.id,
     };
   }
@@ -439,6 +447,9 @@ export class BrowserSessions {
         session.stepRunning = false;
         session.lastAgentStepAt = this.now();
       }
+      /* After stepRunning is false: a popup the page opens during the wait
+         gets only the input window that follows the step. */
+      if (SETTLE_STEPS.has(request.step.action) && session.control.holder !== 'human') await tab.view.settleAfterStep();
       this.emitState(session);
       const current = this.active(session);
       const answer: ActionAnswer = { ok: true, url: current.view.url() };
@@ -624,6 +635,11 @@ export class BrowserSessions {
   private takeBounds(bounds: ViewBounds): void {
     this.stageUsable = usable(bounds);
     if (this.stageUsable) this.bounds = bounds;
+  }
+
+  /** The task whose browser the pane shows now, or null (the voice call's navigation, ENG-5770). */
+  shownSessionId(): string | null {
+    return this.shownId;
   }
 
   /** The pane shows a task's browser at `bounds`. Bounds under MIN_VIEW_PX

@@ -55,6 +55,8 @@ import { noPreviewDownloadedNote } from '../../lib/artifactActions';
 import { downloadFailedNote, DocumentPreview, previewFailedDownloadedNote } from '../../preview/DocumentPreview';
 import { useTranslation } from '../../../lib/i18n';
 import { documentPreviewType } from '../../preview/kinds';
+import { PROJECT_HTML_PREVIEW_FRAME_NAME } from '../../../../shared/document-preview';
+import { withOnlineImages } from '../artifact/onlineImageProxy';
 
 /* Where the file's bytes are read from: an attachment's raw URL, else the
    project file's download URL. */
@@ -156,7 +158,7 @@ function FileAccessButton({ projectPath, projectName, filePath, rawUrl, showOpen
           downloadAuthenticatedResource(saveUrl, downloadFilename(filePath)).catch(() => {});
         }}
         className="no-underline cursor-pointer bg-transparent border border-solid border-line text-ink-2 py-[6px] px-3 rounded-[6px] font-[family-name:var(--font-body)] text-sm font-medium inline-flex items-center gap-[6px]"
-      >{Ico.downloadCloud ? Ico.downloadCloud(14) : '↓'} {t('contextFileModal.download')}</button>
+      >{Ico.download(14)} {t('contextFileModal.download')}</button>
     );
   }
 
@@ -191,7 +193,7 @@ function FileAccessButton({ projectPath, projectName, filePath, rawUrl, showOpen
 // does, and says `downloadedNote` only after the download succeeded. Any
 // later download is the user's click on Download.
 function BinaryFilePanel({
-  fileName, detail, projectPath, projectName, filePath, rawUrl, showOpenAction,
+  fileName, projectPath, projectName, filePath, rawUrl, showOpenAction,
   downloadOnOpen = false, downloadedNote = noPreviewDownloadedNote(),
 }) {
   const { t } = useTranslation('projects');
@@ -511,8 +513,10 @@ export default function ContextFileModal({
               filePath,
               signal: reading.signal,
             });
+            // The shell's CSP blocks online images in srcdoc; see onlineImageProxy.
+            const withImages = await withOnlineImages(html, { signal: reading.signal });
             if (cancelled) return;
-            setPreviewHtml(html);
+            setPreviewHtml(withImages);
             setMode('html');
           })
           .catch((e) => {
@@ -583,7 +587,7 @@ export default function ContextFileModal({
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [open, filePath, projectName, initialContent, isAnton, loader, genericMode, startInEditMode, isImage, documentType, rawUrl, showRawText, missing]);
+  }, [open, filePath, projectName, initialContent, isAnton, loader, genericMode, startInEditMode, isImage, documentType, rawUrl, showRawText, missing, t]);
 
   // Esc + backdrop dismissal are handled by <Modal> (suppressed while busy).
 
@@ -712,6 +716,7 @@ export default function ContextFileModal({
             <div className="flex-1 min-h-0 rounded-card-row overflow-hidden border border-solid border-line bg-surface-2">
               <iframe
                 title={headerTitle || t('contextFileModal.preview')}
+                name={PROJECT_HTML_PREVIEW_FRAME_NAME}
                 src={previewHtml ? undefined : previewUrl}
                 srcDoc={limitArtifactFrames(previewHtml) || undefined}
                 sandbox="allow-scripts allow-popups allow-forms allow-modals"

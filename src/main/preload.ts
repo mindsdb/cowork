@@ -1,6 +1,8 @@
-import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
+import type { InstallStep } from './installer';
 import { IPC } from '../shared/ipc-channels';
 import type { UpdateAction } from '../shared/update-coordinator';
+import type { CallAction, CallState, ComputerControlBridge, ComputerStatus, PillRect, TalkEdge, WidgetEvent } from '../shared/computer-contract';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
 
 /* The in-app browser's pane (browser-host.ts). The renderer reaches it only
@@ -42,6 +44,61 @@ export function inAppBrowserExposure(electronVersion: string | undefined, browse
   return { supportsInAppBrowser: supported, browser: supported ? browser : undefined };
 }
 
+/* "Talk to your Mac" and "Talk to your PC" (computer-host.ts). Main passes
+   --cowork-computer-control=1 only where the helper binary ships, and
+   --cowork-computer-os=<darwin|win32> on an OS with a helper. Settings uses the first group;
+   the floating widget the second. Main answers Settings only from the main
+   window's main frame, and the widget only from its own. */
+const supportsComputerControl = process.argv.includes('--cowork-computer-control=1');
+// An unpackaged run on macOS whose helper isn't built: Settings says how to build it.
+const computerHelperMissing = process.argv.includes('--cowork-computer-helper-missing=1');
+const computerOsArgument = process.argv.find((a) => a.startsWith('--cowork-computer-os='))?.slice('--cowork-computer-os='.length);
+const computerOs = computerOsArgument === 'darwin' || computerOsArgument === 'win32' ? computerOsArgument : undefined;
+
+function listen<T>(channel: string) {
+  return (cb: (payload: T) => void) => {
+    const listener = (_: IpcRendererEvent, payload: T) => cb(payload);
+    ipcRenderer.on(channel, listener);
+    return () => { ipcRenderer.removeListener(channel, listener); };
+  };
+}
+
+const computerControl: ComputerControlBridge = {
+  getStatus: (): Promise<ComputerStatus> => ipcRenderer.invoke(IPC.COMPUTER_STATUS_GET),
+  refresh: (): Promise<ComputerStatus> => ipcRenderer.invoke(IPC.COMPUTER_REFRESH),
+  setShortcut: (shortcut: string): Promise<ComputerStatus> => ipcRenderer.invoke(IPC.COMPUTER_SET_SHORTCUT, shortcut),
+  openPrivacy: (pane: string) => ipcRenderer.invoke(IPC.COMPUTER_OPEN_PRIVACY, pane),
+  requestPermission: (kind: string): Promise<ComputerStatus> => ipcRenderer.invoke(IPC.COMPUTER_REQUEST_PERMISSION, kind),
+  onStatus: listen<ComputerStatus>(IPC.COMPUTER_STATUS),
+  onOpenSettings: (cb: () => void) => listen<void>(IPC.COMPUTER_OPEN_SETTINGS)(() => cb()),
+  onWidgetEvent: listen<WidgetEvent>(IPC.COMPUTER_WIDGET_STATE),
+  onTalk: listen<TalkEdge>(IPC.COMPUTER_TALK),
+  answerConfirm: (answer: { id: string; choice?: 'approve' | 'cancel'; hover?: boolean }) => ipcRenderer.send(IPC.COMPUTER_CONFIRM_ANSWER, answer),
+  setPill: (rect: PillRect | null, focus: boolean) => ipcRenderer.send(IPC.COMPUTER_PILL_RECT, { rect, focus }),
+  submitText: (text: string) => ipcRenderer.invoke(IPC.COMPUTER_SUBMIT_TEXT, text),
+  turnEnded: () => ipcRenderer.send(IPC.COMPUTER_TURN_ENDED),
+  turnActivity: () => ipcRenderer.send(IPC.COMPUTER_TURN_ACTIVITY),
+  setTrayLabels: (labels: Record<string, string>) => ipcRenderer.send(IPC.COMPUTER_TRAY_LABELS, labels),
+  orbMenu: (x: number, y: number) => ipcRenderer.send(IPC.COMPUTER_ORB_MENU, { x, y }),
+  cancelTurn: () => ipcRenderer.send(IPC.COMPUTER_TURN_CANCEL),
+  callControl: (action: CallAction) => ipcRenderer.send(IPC.COMPUTER_CALL_REQUEST, action),
+  setVoiceAvailable: (available: boolean) => ipcRenderer.send(IPC.COMPUTER_VOICE_AVAILABLE, available === true),
+  // `at`: when main handed it on (epoch ms), for timing the call's start.
+  onCallControl: (cb: (action: CallAction, at?: number) => void) => {
+    const listener = (_: IpcRendererEvent, action: CallAction, at?: number) => cb(action, typeof at === 'number' ? at : undefined);
+    ipcRenderer.on(IPC.COMPUTER_CALL_CONTROL, listener);
+    return () => { ipcRenderer.removeListener(IPC.COMPUTER_CALL_CONTROL, listener); };
+  },
+  reportCallState: (state: CallState) => ipcRenderer.send(IPC.COMPUTER_CALL_STATE, state),
+  onAntonRequest: (cb: (request: Record<string, unknown>, answer: (reply: unknown) => void) => void) => {
+    const listener = (_: IpcRendererEvent, key: string, request: Record<string, unknown>) => {
+      cb(request && typeof request === 'object' ? request : {}, (reply) => ipcRenderer.send(IPC.COMPUTER_ANTON_REPLY, key, reply));
+    };
+    ipcRenderer.on(IPC.COMPUTER_ANTON_REQUEST, listener);
+    return () => { ipcRenderer.removeListener(IPC.COMPUTER_ANTON_REQUEST, listener); };
+  },
+};
+
 // ENG-439: main resolves a per-OS-user server port and passes it to the
 // renderer process via additionalArguments. Parse it once here so the host
 // abstraction can address our own sidecar instead of a hardcoded 26866.
@@ -68,12 +125,22 @@ contextBridge.exposeInMainWorld('antontron', {
   // and .pdf files only when this is true, so an older shell keeps opening
   // them in the default app.
   supportsDocumentPreview: true,
+  // The name an artifact frame mounts with: the frame then reaches only its
+  // own artifact's server routes (server-frame-access.ts). The renderer
+  // registers frames only where this is a function.
+  registerArtifactFrame: (url: string): Promise<string | null> => ipcRenderer.invoke(IPC.ARTIFACT_FRAME_REGISTER, url),
   // This shell's main process hosts the in-app browser (browser-host.ts), on
   // Electron 44 or later only. The renderer shows the desktop browser pane
   // only when this is true, so a UI that updates ahead of an older shell, or
   // a shell on an unsupported Electron, shows no pane and never registers a
   // browser.
   ...inAppBrowserExposure(process.versions.electron, inAppBrowser),
+  // "Talk to your Mac" / "Talk to your PC": true where this shell ships the helper.
+  supportsComputerControl,
+  computerHelperMissing,
+  // The helper's OS, on a shell that names it (ENG-5822); older Mac shells don't.
+  computerOs,
+  computer: supportsComputerControl ? computerControl : undefined,
   /* Main says the local server took the in-app browser's registration
      (browser-host.ts), so the UI asks GET /browse/status again. */
   onBrowserRegistered: (cb: () => void) => {
@@ -94,6 +161,13 @@ contextBridge.exposeInMainWorld('antontron', {
   // Diagnostics — last start error + tail of stdout/stderr. Used
   // by the renderer's "why is the backend offline?" help modal.
   serverDiagnostics: () => ipcRenderer.invoke('server:get-diagnostics'),
+  /* What a person can do after the server would not open its local data
+     store. Main decides from its own record of the last start whether each
+     may run, so none takes an argument. The renderer shows the buttons only
+     on a shell that has all three. */
+  dataStoreStartFresh: () => ipcRenderer.invoke(IPC.SERVER_DATA_STORE_START_FRESH),
+  dataStoreUpgrade: () => ipcRenderer.invoke(IPC.SERVER_DATA_STORE_UPGRADE),
+  quitApp: () => ipcRenderer.invoke(IPC.APP_QUIT),
   // PKCE OAuth — accepts either the builtin shape { engine, name } (main
   // handles credentials + full flow) or the BYOK shape { authUrl, ... }
   // (returns tokens to renderer). Returns the resulting tokens or an error.
@@ -131,7 +205,7 @@ contextBridge.exposeInMainWorld('antontron', {
   // Fires when the background token-refresh loop encounters a failure.
   // Returns an unsubscribe function.
   onOAuthRefreshError: (cb: (payload: { engine: string; name: string; accountEmail: string; permanent: boolean }) => void) => {
-    const listener = (_: any, payload: any) => cb(payload);
+    const listener = (_: IpcRendererEvent, payload: Parameters<typeof cb>[0]) => cb(payload);
     ipcRenderer.on(IPC.OAUTH_REFRESH_ERROR, listener);
     return () => ipcRenderer.removeListener(IPC.OAUTH_REFRESH_ERROR, listener);
   },
@@ -170,7 +244,7 @@ contextBridge.exposeInMainWorld('antontron', {
   // process (login, silent refresh, logout, session death). Returns an
   // unsubscribe function.
   onMindsHubAuthChanged: (cb: (payload: { authenticated: boolean }) => void) => {
-    const listener = (_: any, payload: any) => cb(payload);
+    const listener = (_: IpcRendererEvent, payload: { authenticated: boolean }) => cb(payload);
     ipcRenderer.on(IPC.MINDSHUB_AUTH_CHANGED, listener);
     return () => ipcRenderer.removeListener(IPC.MINDSHUB_AUTH_CHANGED, listener);
   },
@@ -184,6 +258,17 @@ contextBridge.exposeInMainWorld('antontron', {
   openPath:     (p: string) => ipcRenderer.invoke('shell:open-path', p),
   showItemInFolder: (p: string) => ipcRenderer.invoke(IPC.SHOW_ITEM_IN_FOLDER, p),
   pickCodeFolder: () => ipcRenderer.invoke(IPC.CODE_PICK_FOLDER),
+  // The voice call's actions on this computer (ENG-5766): resolves one sentence.
+  computerAction: (action: string, args: unknown) => ipcRenderer.invoke(IPC.COMPUTER_ACTION, action, args),
+  // operate_computer's loop (ENG-5770): op is observe | act_body | confirm | dismiss_confirm | record.
+  computerNav: (op: string, args: unknown) => ipcRenderer.invoke(IPC.COMPUTER_NAV, op, args),
+  // A floating widget's page about its own window (ENG-5836): fit | close | ask | open.
+  widgetWindow: (op: string, args: unknown) => ipcRenderer.invoke(IPC.VOICE_WIDGET_WINDOW, op, args),
+  onWidgetAsk: (cb: (ask: unknown) => void) => {
+    const listener = (_: IpcRendererEvent, ask: unknown) => cb(ask);
+    ipcRenderer.on(IPC.VOICE_WIDGET_ASK, listener);
+    return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_ASK, listener);
+  },
 
   // Coding mode (MVP): detect a local `claude` CLI, run it in an embedded PTY.
   detectClaudeCode: () => ipcRenderer.invoke(IPC.CODING_DETECT_CLI),
@@ -204,27 +289,27 @@ contextBridge.exposeInMainWorld('antontron', {
   removeCodingTask: (taskId: string, projectPath: string) =>
     ipcRenderer.invoke(IPC.CODING_REMOVE_TASK, taskId, projectPath),
   onCodingTerminalData: (cb: (taskId: string, data: string) => void) => {
-    const listener = (_: any, taskId: string, data: string) => cb(taskId, data);
+    const listener = (_: IpcRendererEvent, taskId: string, data: string) => cb(taskId, data);
     ipcRenderer.on(IPC.CODING_TERMINAL_DATA, listener);
     return () => ipcRenderer.removeListener(IPC.CODING_TERMINAL_DATA, listener);
   },
   onCodingTerminalExit: (cb: (taskId: string, exitCode: number) => void) => {
-    const listener = (_: any, taskId: string, exitCode: number) => cb(taskId, exitCode);
+    const listener = (_: IpcRendererEvent, taskId: string, exitCode: number) => cb(taskId, exitCode);
     ipcRenderer.on(IPC.CODING_TERMINAL_EXIT, listener);
     return () => ipcRenderer.removeListener(IPC.CODING_TERMINAL_EXIT, listener);
   },
   onWindowVisibility: (cb: (visible: boolean) => void) => {
-    const listener = (_: any, visible: boolean) => cb(visible);
+    const listener = (_: IpcRendererEvent, visible: boolean) => cb(visible);
     ipcRenderer.on(IPC.APP_WINDOW_VISIBILITY, listener);
     return () => ipcRenderer.removeListener(IPC.APP_WINDOW_VISIBILITY, listener);
   },
   onInstallLog: (cb: (msg: string) => void) => {
-    const listener = (_: any, msg: string) => cb(msg);
+    const listener = (_: IpcRendererEvent, msg: string) => cb(msg);
     ipcRenderer.on(IPC.INSTALL_LOG, listener);
     return () => ipcRenderer.removeListener(IPC.INSTALL_LOG, listener);
   },
-  onInstallProgress: (cb: (steps: any[]) => void) => {
-    const listener = (_: any, steps: any[]) => cb(steps);
+  onInstallProgress: (cb: (steps: InstallStep[]) => void) => {
+    const listener = (_: IpcRendererEvent, steps: InstallStep[]) => cb(steps);
     ipcRenderer.on(IPC.INSTALL_PROGRESS, listener);
     return () => ipcRenderer.removeListener(IPC.INSTALL_PROGRESS, listener);
   },
@@ -234,7 +319,7 @@ contextBridge.exposeInMainWorld('antontron', {
     return () => ipcRenderer.removeListener(IPC.INSTALL_DONE, listener);
   },
   onInstallError: (cb: (err: string) => void) => {
-    const listener = (_: any, err: string) => cb(err);
+    const listener = (_: IpcRendererEvent, err: string) => cb(err);
     ipcRenderer.on(IPC.INSTALL_ERROR, listener);
     return () => ipcRenderer.removeListener(IPC.INSTALL_ERROR, listener);
   },
@@ -287,12 +372,12 @@ contextBridge.exposeInMainWorld('antontron', {
   downloadShellAutoUpdate: () => ipcRenderer.invoke(IPC.SHELL_UPDATE_DOWNLOAD),
   installShellAutoUpdate: (options?: { force?: boolean }) => ipcRenderer.invoke(IPC.SHELL_UPDATE_INSTALL, options),
   onShellAutoUpdate: (cb: (snapshot: Record<string, unknown>) => void) => {
-    const listener = (_: any, snapshot: Record<string, unknown>) => cb(snapshot);
+    const listener = (_: IpcRendererEvent, snapshot: Record<string, unknown>) => cb(snapshot);
     ipcRenderer.on(IPC.SHELL_UPDATE_STATUS, listener);
     return () => ipcRenderer.removeListener(IPC.SHELL_UPDATE_STATUS, listener);
   },
   onUpdateStatus: (cb: (status: { phase: string; version?: string }) => void) => {
-    const listener = (_: any, status: { phase: string; version?: string }) => cb(status);
+    const listener = (_: IpcRendererEvent, status: { phase: string; version?: string }) => cb(status);
     ipcRenderer.on(IPC.UI_UPDATE_STATUS, listener);
     return () => ipcRenderer.removeListener(IPC.UI_UPDATE_STATUS, listener);
   },
@@ -303,7 +388,7 @@ contextBridge.exposeInMainWorld('antontron', {
   setScheduleKeepAwake: (active: boolean) => ipcRenderer.invoke(IPC.SCHEDULE_KEEP_AWAKE, active),
   getUpdateState: () => ipcRenderer.invoke(IPC.UPDATE_STATE_GET),
   onUpdateState: (cb: (state: Record<string, unknown>) => void) => {
-    const listener = (_: any, state: Record<string, unknown>) => cb(state);
+    const listener = (_: IpcRendererEvent, state: Record<string, unknown>) => cb(state);
     ipcRenderer.on(IPC.UPDATE_STATE, listener);
     return () => ipcRenderer.removeListener(IPC.UPDATE_STATE, listener);
   },

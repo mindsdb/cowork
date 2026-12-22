@@ -19,9 +19,11 @@ const hostMock = vi.hoisted(() => ({
 }));
 vi.mock('../../platform/host', () => hostMock);
 vi.mock('../lib/analytics', () => ({ resetDeviceIdentity: vi.fn() }));
+vi.mock('../lib/docThemesCache', () => ({ resetDocThemes: vi.fn() }));
 
 import { useLogout, LOGOUT_BUSY_LOCK_MS, LOGOUT_RELOAD_FALLBACK_MS, LOGOUT_WAIT_NOTE } from './useLogout';
 import { resetDeviceIdentity } from '../lib/analytics';
+import { resetDocThemes } from '../lib/docThemesCache';
 import { SERVER_START_CAP_MS } from '../../../shared/server-status';
 
 let reloadSpy;
@@ -29,6 +31,7 @@ let reloadSpy;
 beforeEach(() => {
   hostMock.host.logout.mockReset().mockResolvedValue(undefined);
   resetDeviceIdentity.mockReset();
+  resetDocThemes.mockReset();
   reloadSpy = vi.fn();
   Object.defineProperty(window.location, 'reload', { configurable: true, value: reloadSpy });
 });
@@ -45,6 +48,7 @@ describe('useLogout — web', () => {
 
     expect(hostMock.host.logout).toHaveBeenCalledTimes(1);
     expect(resetDeviceIdentity).toHaveBeenCalledTimes(1);
+    expect(resetDocThemes).toHaveBeenCalledTimes(1);
     expect(reloadSpy).not.toHaveBeenCalled();
   });
 
@@ -103,6 +107,7 @@ describe('useLogout — electron', () => {
     act(() => vi.advanceTimersByTime(LOGOUT_RELOAD_FALLBACK_MS));
     expect(reloadSpy).toHaveBeenCalledTimes(1);
     expect(resetDeviceIdentity).not.toHaveBeenCalled();
+    expect(resetDocThemes).not.toHaveBeenCalled();
   });
 });
 

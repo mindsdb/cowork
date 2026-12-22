@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
-import { readGalleryManifest, fetchGalleryManifest, galleryManifestUrl } from './galleryManifest';
-import { filterGallery, matchesQuery, sampleEntries, ALL_CATEGORIES } from './galleryFilter';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readGalleryManifest, fetchGalleryManifest, galleryManifestUrl, GALLERY_MANIFEST_TIMEOUT_MS } from './galleryManifest';
+import { filterGallery, finishedEntries, listUseCases, matchesQuery, sampleEntries, ALL_CATEGORIES } from './galleryFilter';
 import { TASK_MODES } from '../taskmodes/taskModes';
 import { startsNow, galleryOffered, forgetGallerySettled, runMinutes } from './galleryRules';
 
@@ -151,7 +151,7 @@ describe('fetchGalleryManifest', () => {
   it('reads the list from the console without credentials', async () => {
     const fetchImpl = respond(RAW);
     const result = await fetchGalleryManifest(`${CONSOLE}/`, fetchImpl);
-    expect(fetchImpl).toHaveBeenCalledWith(LIST_URL, { credentials: 'omit', cache: 'no-cache' });
+    expect(fetchImpl).toHaveBeenCalledWith(LIST_URL, expect.objectContaining({ credentials: 'omit', cache: 'no-cache' }));
     expect(result.manifest.entries).toHaveLength(3);
   });
 
@@ -163,6 +163,48 @@ describe('fetchGalleryManifest', () => {
     ['empty', respond({ ...RAW, entries: [] })],
   ])('names the failure: %s', async (failure, fetchImpl) => {
     expect(await fetchGalleryManifest(CONSOLE, fetchImpl)).toEqual({ failure });
+  });
+
+  describe('a read that takes too long', () => {
+    // A fetch that answers only when it is aborted, as the browser's does.
+    const hanging = () => vi.fn((url, { signal }) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    }));
+    afterEach(() => vi.useRealTimers());
+
+    it('gives up after the time limit and names it a network failure', async () => {
+      vi.useFakeTimers();
+      const read = fetchGalleryManifest(CONSOLE, hanging());
+      let settled = false;
+      read.then(() => { settled = true; });
+      await vi.advanceTimersByTimeAsync(GALLERY_MANIFEST_TIMEOUT_MS - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await read).toEqual({ failure: 'network' });
+    });
+
+    it('gives up on a body that stops arriving', async () => {
+      vi.useFakeTimers();
+      const fetchImpl = vi.fn(async (url, { signal }) => ({
+        ok: true,
+        json: () => new Promise((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        }),
+      }));
+      const read = fetchGalleryManifest(CONSOLE, fetchImpl);
+      await vi.advanceTimersByTimeAsync(GALLERY_MANIFEST_TIMEOUT_MS);
+      expect(await read).toEqual({ failure: 'network' });
+    });
+
+    it('still reads a slow list that answers within the limit', async () => {
+      vi.useFakeTimers();
+      const fetchImpl = vi.fn(() => new Promise((resolve) => {
+        setTimeout(() => resolve({ ok: true, json: async () => RAW }), GALLERY_MANIFEST_TIMEOUT_MS - 1000);
+      }));
+      const read = fetchGalleryManifest(CONSOLE, fetchImpl);
+      await vi.advanceTimersByTimeAsync(GALLERY_MANIFEST_TIMEOUT_MS);
+      expect((await read).manifest.entries).toHaveLength(3);
+    });
   });
 
   it('builds the address from the console url', () => {
@@ -294,5 +336,31 @@ describe('releasesUseCase', () => {
     expect(releasesUseCase({ draft: '   ', attachmentCount: 0 })).toBe(true);
     expect(releasesUseCase({ draft: 'A deck on Q3', attachmentCount: 0 })).toBe(false);
     expect(releasesUseCase({ draft: '', attachmentCount: 1 })).toBe(false);
+  });
+});
+
+describe('a use case shown through its examples', () => {
+  const kpi = entry({ id: 'track-monthly-kpis-across-departments', mode: 'visualization', title: 'Build a KPI dashboard' });
+  const rates = entry({ id: 'a-report-that-updates-itself', mode: 'reports', title: 'A report that updates itself' });
+  const manifest = read({ ...RAW, entries: [...RAW.entries, kpi, rates] });
+
+  it('lists an example it shares with another use case as its own, in the order of its samples', () => {
+    const finished = finishedEntries(manifest, 'reports');
+    expect(finished.map((e) => [e.id, e.mode.id])).toEqual([
+      ['a-report-that-updates-itself', 'reports'], ['track-monthly-kpis-across-departments', 'reports'],
+    ]);
+    expect(finishedEntries(manifest, 'visualization').map((e) => e.id)).toContain('track-monthly-kpis-across-departments');
+    expect(sampleEntries('reports', manifest).map((e) => e.sample)).not.toContain(finished[1].sample);
+  });
+
+  it('is listed among the use cases only once it has an example to show', () => {
+    expect(listUseCases(manifest).map((item) => [item.mode.id, item.starts, item.examples])).toEqual([['slides', 3, 0], ['reports', 0, 2], ['email', 0, 1]]);
+    expect(listUseCases(read()).map((item) => item.mode.id)).toEqual(['slides', 'email']);
+    expect(listUseCases(read({ ...RAW, entries: RAW.entries.slice(1) })).map((item) => item.mode.id)).toEqual(['slides']);
+  });
+
+  it('shows a prospect example under Email too, after the examples the email links open', () => {
+    expect(finishedEntries(read(), 'email').map((e) => [e.id, e.mode.id])).toEqual([['research-a-prospect-and-draft-outreach', 'email']]);
+    expect(finishedEntries(read(), 'wide-research').map((e) => e.id)).toContain('research-a-prospect-and-draft-outreach');
   });
 });

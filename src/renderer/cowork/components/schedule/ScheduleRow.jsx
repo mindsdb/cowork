@@ -102,7 +102,7 @@ export default function ScheduleRow({
                 {busy ? <Spinner /> : Ico.stop(12)}
                 {t('scheduleRow.stop')}
               </Button>
-            ) : (
+            ) : scheduleStatus(task).canRun && (
               <Button variant="subtle" size="sm" onClick={() => onRunNow?.(task)} disabled={busy}>
                 {busy ? <Spinner /> : Ico.play(12)}
                 {t('scheduleRow.run')}

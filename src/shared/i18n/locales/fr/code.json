@@ -1024,7 +1024,9 @@
       "noComputer": "Aucun ordinateur ne peut exécuter cette tâche.",
       "noAgent": "Aucun agent de code n’est disponible.",
       "modelRestricted": "Un administrateur a restreint ce modèle. Choisissez-en un autre.",
+      "zdrRestricted": "La conservation zéro des données est activée et ce modèle n'est pas conforme ZDR. Choisissez-en un autre.",
       "addCredits": "Ajoutez des crédits ou choisissez un modèle disponible.",
+      "addCreditsMember": "Demandez à un administrateur de votre organisation d'ajouter des fonds, ou choisissez un modèle disponible.",
       "noModels": "Aucun modèle de code n’est disponible.",
       "chooseModel": "Choisissez un modèle pour continuer.",
       "chooseFolder": "Choisissez un dossier pour continuer.",
@@ -1371,6 +1373,7 @@
     },
     "inputAriaLabel": "Instruction de suivi",
     "whenBuilding": "Lors de la création :",
+    "pendingPermission": "Tour actuel : {current} · Prochain tour : {next}",
     "permissionsLocked": "Les autorisations pourront être modifiées une fois le tour en cours terminé",
     "stopAriaLabel": "Arrêter l’agent de code",
     "stop": "Arrêter",
@@ -1387,11 +1390,9 @@
     "queued": "{count, plural, =0 {En file d’attente} one {En file d’attente · # fichier} other {En file d’attente · # fichiers}}",
     "steerAriaLabel": "Réorienter avec l’instruction en file d’attente {position}",
     "steer": "Réorienter",
+    "sendAriaLabel": "Envoyer la première instruction en file d’attente",
+    "send": "Envoyer",
     "removeAriaLabel": "Retirer l’instruction en file d’attente {position}"
-  },
-  "slashMenu": {
-    "ariaLabel": "Commandes de Code",
-    "label": "Commandes"
   },
   "mentionMenu": {
     "ariaLabel": "Fichiers de la tâche",
@@ -1422,13 +1423,15 @@
     "viewBudgets": "Voir les budgets",
     "allowWrites": "Autoriser les modifications",
     "upgrade": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Changer de forfait}}",
-    "viewUsage": "Voir l’utilisation"
+    "viewUsage": "Voir l’utilisation",
+    "turnOnBalanceUse": "Activer l’utilisation du solde"
   },
   "composerNotices": {
     "thisModel": "Ce modèle",
     "insufficientCredits": {
       "title": "{model} nécessite des crédits",
-      "body": "Ajoutez des crédits ou choisissez un autre modèle, puis continuez dans cette tâche."
+      "body": "Ajoutez des crédits ou choisissez un autre modèle, puis continuez dans cette tâche.",
+      "bodyMember": "Demandez à un administrateur de votre organisation d'ajouter des fonds, ou choisissez un autre modèle, puis continuez dans cette tâche."
     },
     "authFailed": {
       "title": "Votre connexion ne correspond pas à ce serveur",
@@ -1438,17 +1441,48 @@
       "title": "{model} n’est pas disponible",
       "body": "Choisissez un autre modèle, puis continuez dans cette tâche."
     },
+    "zdrRestricted": {
+      "title": "{model} n’est pas disponible avec la conservation zéro des données",
+      "body": "La conservation zéro des données est activée pour votre organisation, ce modèle n'est donc pas disponible. Choisissez un autre modèle, puis poursuivez cette tâche."
+    },
     "rateLimited": {
       "title": "MindsHub reçoit trop de requêtes à la fois",
       "body": "Ce tour s’est arrêté. Patientez un instant, puis continuez dans cette tâche."
     },
     "allowanceExhausted": {
       "title": "Votre quota inclus est épuisé",
-      "body": "Ajoutez des crédits pour continuer maintenant, ou attendez la réinitialisation du quota, puis continuez dans cette tâche."
+      "body": "Ajoutez des crédits pour continuer maintenant, ou attendez la réinitialisation du quota, puis continuez dans cette tâche.",
+      "bodyMember": "Demandez à un administrateur de votre organisation d'ajouter des fonds, ou attendez la réinitialisation du quota, puis continuez dans cette tâche."
+    },
+    "windowExhausted": {
+      "title": "Vous avez atteint votre limite {window, select, 7d {hebdomadaire} 5h {de session} other {du forfait}}",
+      "body": "Ajoutez des crédits pour continuer maintenant, ou attendez que plus soit disponible, puis continuez dans cette tâche.",
+      "bodyUntil": "Ajoutez des crédits pour continuer maintenant, ou attendez jusqu’à {time}, puis continuez dans cette tâche.",
+      "bodyMember": "Demandez à un administrateur de votre organisation d'ajouter des fonds, ou attendez que plus soit disponible, puis continuez dans cette tâche.",
+      "bodyUntilMember": "Demandez à un administrateur de votre organisation d’ajouter des fonds, ou attendez jusqu’à {time}, puis continuez dans cette tâche."
+    },
+    "windowBalanceOff": {
+      "title": "Vous avez atteint votre limite {window, select, 7d {hebdomadaire} 5h {de session} other {du forfait}}",
+      "body": "En pause jusqu’à ce que plus soit disponible. Pour continuer maintenant, activez l’utilisation du solde dans Facturation pour payer aux tarifs API.",
+      "bodyMember": "En pause jusqu’à ce que plus soit disponible. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
+      "bodyUntil": "En pause jusqu’à {time}. Pour continuer maintenant, activez l’utilisation du solde dans Facturation pour payer aux tarifs API.",
+      "bodyUntilMember": "En pause jusqu’à {time}. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
+      "bodyFunds": "En pause jusqu’à ce que plus soit disponible. Pour continuer maintenant, activez l’utilisation du solde et ajoutez des fonds dans Facturation pour payer aux tarifs API.",
+      "bodyFundsMember": "En pause jusqu’à ce que plus soit disponible. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
+      "bodyUntilFunds": "En pause jusqu’à {time}. Pour continuer maintenant, activez l’utilisation du solde et ajoutez des fonds dans Facturation pour payer aux tarifs API.",
+      "bodyUntilFundsMember": "En pause jusqu’à {time}. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} n’est pas inclus dans votre forfait",
+      "body": "Changez de forfait ou activez l’utilisation du solde dans Facturation pour l’utiliser aux tarifs API.",
+      "bodyMember": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
+      "bodyFunds": "Changez de forfait, ou activez l’utilisation du solde et ajoutez des fonds dans Facturation pour l’utiliser aux tarifs API.",
+      "bodyFundsMember": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds."
     },
     "freeAirPaused": {
       "title": "Les modèles gratuits sont en pause",
-      "body": "Ils reprendront à la réinitialisation du budget quotidien. Ajoutez des crédits ou choisissez un autre modèle pour continuer maintenant."
+      "body": "Ils reprendront à la réinitialisation du budget quotidien. Ajoutez des crédits ou choisissez un autre modèle pour continuer maintenant.",
+      "bodyMember": "Ils reprendront à la réinitialisation du budget quotidien. Demandez à un administrateur de votre organisation d'ajouter des fonds, ou choisissez un autre modèle pour continuer maintenant."
     },
     "notStarted": {
       "title": "La tâche n’a pas démarré",
@@ -1609,11 +1643,34 @@
     },
     "deny": "Refuser",
     "alwaysAllow": "Toujours autoriser",
-    "alwaysAllowTooltip": "Autoriser maintenant, ainsi que les commandes similaires pour le reste de cette tâche",
+    "alwaysAllowTooltip": "Autoriser maintenant, ainsi que les commandes indiquées ci-dessous pour le reste de cette tâche",
     "label": "Approbation requise",
     "kind": "Approbation",
     "allowOnce": "Autoriser une fois",
-    "fallbackQuestion": "L’agent a besoin de votre approbation"
+    "fallbackQuestion": "L’agent a besoin de votre approbation",
+    "alwaysAllowKeeps": "Pour le reste de cette tâche, « Toujours autoriser » autorise toute commande qui commence par :",
+    "confirm": "Cliquez à nouveau pour autoriser",
+    "warnings": {
+      "any_code": "L’agent pourra exécuter n’importe quel code, pas seulement cette commande.",
+      "editable_scripts": "Cela exécute des scripts que l’agent peut modifier, donc il peut exécuter n’importe quel code par ce biais."
+    },
+    "grant": {
+      "files": "Autoriser écrit ces fichiers :",
+      "change": {
+        "add": "Créer",
+        "update": "Modifier",
+        "delete": "Supprimer"
+      },
+      "writeRoot": "Codex demande aussi à écrire n’importe où dans ce dossier pour le reste de la tâche :",
+      "paths": "Autoriser donne à l’agent cet accès pour ce tour :",
+      "access": {
+        "read": "Lecture",
+        "write": "Écriture",
+        "deny": "Aucun accès"
+      },
+      "network": "Accès au réseau",
+      "other": "Il accorde aussi ceci, tel que Codex l’a envoyé :"
+    }
   },
   "promptReferences": {
     "desktopOnly": "Les pièces jointes de fichiers locaux sont disponibles dans l’application de bureau.",
@@ -1647,7 +1704,18 @@
       "noLocalCheckout": "{folder} n’a pas de copie locale sur cet ordinateur où travailler. Choisissez Worktree.",
       "inPlaceUnsupportedPlatform": "Le travail dans le dossier d’origine n’est pas encore disponible sur cette plateforme. Choisissez Worktree.",
       "inPlaceOtherComputer": "Les tâches sur un autre ordinateur s’exécutent dans un worktree isolé. Choisissez Worktree.",
-      "sharedRepository": "Deux dossiers du projet sont dans le même dépôt, ils ne peuvent donc pas tous les deux travailler directement dans le dossier. Choisissez Worktree."
-    }
+      "sharedRepository": "Deux dossiers du projet sont dans le même dépôt, ils ne peuvent donc pas tous les deux travailler directement dans le dossier. Choisissez Worktree.",
+      "gitUnavailable": "Les tâches de code sous Windows nécessitent Git. Installez Git pour Windows, puis vérifiez à nouveau. Si vous avez choisi un emplacement d’installation personnalisé, ajoutez Git au PATH et redémarrez l’app."
+    },
+    "setupLocal": "Configurer Local",
+    "setupNotice": "Travaillez dans ce dossier sans Git. Windows peut demander une autorisation administrateur.",
+    "setupDetail": "À chaque tour, le bac à sable hors ligne accède temporairement aux attributs des dossiers parents.",
+    "setupRequired": "Configurez Local pour travailler dans ce dossier.",
+    "setupFailed": "Échec de la configuration du bac à sable Windows. Vérifiez la demande de Windows et réessayez.",
+    "gitOptional": "Installez Git pour les Worktrees.",
+    "sandboxOnly": "Choisissez un niveau d’autorisation avec bac à sable pour Local.",
+    "installGitWindows": "Installer Git pour Windows",
+    "checkAgain": "Vérifier à nouveau",
+    "checkFailed": "Impossible de vérifier la disponibilité de Git. Réessayez."
   }
 }

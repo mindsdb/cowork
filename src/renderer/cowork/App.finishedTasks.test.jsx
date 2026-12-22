@@ -3,63 +3,30 @@
 // warm-up only reads the newest conversations, and scheduled runs count among
 // them, so an account with a busy schedule had its own tasks past the warm-up.
 // Home reads those transcripts itself. Opening a task takes it off the list.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+// Each test renders the whole App, which takes 3 to 5 s on a CI runner, so the
+// default 5 s budget leaves too little room on a busy one.
+vi.setConfig({ testTimeout: 15_000 });
 
 const spies = vi.hoisted(() => ({
   fetchSessions: vi.fn(),
   fetchSession: vi.fn(),
 }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: (...args) => spies.fetchSession(...args),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  fetchSkills: vi.fn(async () => []),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 import App from './App';
+import { fetchSessions, fetchSession, fetchSkills } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { FINISHED_SEEN_KEY } from './lib/finishedTasks';
+
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+fetchSession.mockImplementation((...args) => spies.fetchSession(...args));
+fetchSkills.mockImplementation(async () => []);
 
 const HOUR = 60 * 60 * 1000;
 const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
@@ -71,7 +38,14 @@ const row = (id, msAgo, extra = {}) => ({
 const ownTask = row('own', 3 * HOUR, { title: 'Quarterly budget review' });
 const scheduledRuns = Array.from({ length: 60 }, (_, i) => row(`run-${i}`, 2 * HOUR - i * 60_000, { scheduledId: 'sched-1' }));
 
+/* Fake setTimeout that also follows the wall clock, so App keeps running and a
+   test can move its clock past a settle time instead of sleeping through it. */
+async function wait(ms) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
   window.history.replaceState(null, '', '/');
   window.localStorage.clear();
   // Seen marks from before these tasks, so they read as finished and unseen.
@@ -90,7 +64,38 @@ beforeEach(() => {
   } : null));
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('a finished task the warm-up never read', () => {
+  it('keeps old sidebar marks neutral until their failed or stopped outcome loads', async () => {
+    const day = 24 * HOUR;
+    window.localStorage.setItem(FINISHED_SEEN_KEY, JSON.stringify({ baseline: iso(60 * day), seen: {} }));
+    const recent = Array.from({ length: 3 }, (_, i) => row(`recent-${i}`, (i + 1) * HOUR));
+    const old = [row('failed-old', 30 * day), row('stopped-old', 31 * day)];
+    let onItems;
+    spies.fetchSessions.mockReset().mockImplementation(async (opts = {}) => {
+      if (opts.onItems) onItems = opts.onItems;
+      return [...scheduledRuns, ...recent, ...old];
+    });
+    spies.fetchSession.mockReset().mockResolvedValue(null);
+    render(<App />);
+    await waitFor(() => expect(onItems).toBeTypeOf('function'));
+    await waitFor(() => expect(screen.getAllByLabelText('Updated since you last opened it')).toHaveLength(5));
+    // Home still lists only the three recent tasks, and does not fetch old transcripts.
+    await waitFor(() => expect(screen.getAllByTestId('home-finished-task')).toHaveLength(3), { timeout: 5000 });
+    expect(spies.fetchSession).not.toHaveBeenCalledWith('failed-old');
+    expect(spies.fetchSession).not.toHaveBeenCalledWith('stopped-old');
+    act(() => {
+      onItems('failed-old', [{ role: 'user', content: 'Build' }, { role: 'error', content: 'Failed' }]);
+      onItems('stopped-old', [{ role: 'user', content: 'Build' }, { role: 'assistant', content: 'Partial', incompleteReason: 'user_stopped' }]);
+    });
+    expect(await screen.findByLabelText('Failed since you last opened it')).toBeInTheDocument();
+    expect(screen.getAllByLabelText('Updated since you last opened it')).toHaveLength(3);
+    expect(screen.queryByLabelText('Finished since you last opened it')).toBeNull();
+  });
+
   it('reads the task itself and lists it, saying how it ended', async () => {
     render(<App />);
     const card = await screen.findByTestId('home-finished-task', {}, { timeout: 5000 });
@@ -103,7 +108,7 @@ describe('a finished task the warm-up never read', () => {
     spies.fetchSession.mockReset().mockResolvedValue(null);
     render(<App />);
     await waitFor(() => expect(spies.fetchSession).toHaveBeenCalledWith('own'));
-    await new Promise((r) => { setTimeout(r, 300); });
+    await wait(300);
     expect(await screen.findByTestId('home-finished-task', {}, { timeout: 5000 })).toHaveTextContent('Quarterly budget review');
     expect(spies.fetchSession).toHaveBeenCalledTimes(1);
   });
@@ -145,7 +150,7 @@ describe('a finished task the warm-up never read', () => {
   it('reads the task once, not again after it loads', async () => {
     render(<App />);
     await screen.findByTestId('home-finished-task', {}, { timeout: 5000 });
-    await new Promise((r) => { setTimeout(r, 300); });
+    await wait(300);
     expect(spies.fetchSession.mock.calls.filter(([id]) => id === 'own')).toHaveLength(1);
   });
 
@@ -153,7 +158,7 @@ describe('a finished task the warm-up never read', () => {
     spies.fetchSessions.mockReset().mockResolvedValue([ownTask, ...scheduledRuns.slice(0, 5)]);
     render(<App />);
     await screen.findByText('Quarterly budget review');
-    await new Promise((r) => { setTimeout(r, 300); });
+    await wait(300);
     expect(spies.fetchSession).not.toHaveBeenCalledWith('own');
   });
 });

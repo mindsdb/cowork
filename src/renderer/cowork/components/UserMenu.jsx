@@ -23,7 +23,7 @@ import { PLATFORM_UI } from '../../lib/deployment';
  * disable while a switch is in flight and a refusal gets a written response.
  */
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
@@ -38,11 +38,11 @@ import {
   LogOut,
   Palette,
   Settings,
+  Sparkles,
   UsersRound,
 } from 'lucide-react';
 import { Icon } from './ui/Icon';
 import Menu from './ui/Menu';
-import Spinner from './ui/Spinner';
 import { useToastManager } from './ui/Toast';
 import { ConfirmModal } from './ConfirmModal';
 import { OrgIcon } from './OrgIcon';
@@ -51,13 +51,16 @@ import { trustedOrgIcon } from './OrgIcon';
 import { useLogout, LOGOUT_CONFIRM_COPY } from '../hooks/useLogout';
 import { useMindsOrgs } from '../hooks/useMindsOrgs';
 import { useOrgBrandingName } from '../hooks/useOrgBrandingName';
-import { claimOrgName } from '../lib/orgSharing';
+import { activeOrganizationLabel } from '../lib/orgSharing';
 import { rememberLastOrg, useOrgLanding } from '../lib/orgLanding';
 import { noteOrgSwitchIntent, useOrgChangeTracking } from '../lib/orgChangeTracking';
-import { organizationLabel, orgDisplayName } from '../../../shared/minds-orgs';
+import { organizationLabel } from '../../../shared/minds-orgs';
 import { accountInitials } from '../lib/accountUser';
 import { trackBillingOpened, trackMenuApiDocsClicked, trackMenuApiKeysClicked } from '../lib/analytics';
 import { offersBilling } from '../lib/billingLinks';
+import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
+import { badgeVariants } from './ui/Badge';
+import { cn } from '../lib/cn';
 import { openExternal } from '../../platform/host';
 import { desktopDownloadUrl, desktopOfferAvailable } from '../lib/desktopOffer';
 import { useLanguagePicker } from '../views/settings/LanguageSection';
@@ -121,15 +124,52 @@ function Avatar({ user, size = 22 }) {
   );
 }
 
+
+/* The plan this personal organization is on, and the next one up as a small
+   pill: Free → Get Plus, Plus → Upgrade to Pro, Pro names the plan only. Only
+   someone who may buy sees it (useUpgradeOffer), so a member's row is unchanged.
+   No `placement` means the plan alone: the menu header can't hold a control
+   the arrow keys reach, so the menu offers the plan as an item instead. */
+function PlanStatus({ upgrade, placement = null, className = '' }) {
+  const { t } = useTranslation('shell');
+  if (!upgrade.eligible || !upgrade.plan?.tier) return null;
+  return (
+    <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-3 ${className}`}>
+      <span>{t('userMenu.plan', { tier: upgrade.plan.tier })}</span>
+      {placement && upgrade.tier && (
+        <button
+          type="button"
+          onClick={() => upgrade.open(upgrade.tier, placement)}
+          // The accent badge's look, as a control: a button can't hold a Badge's span semantics.
+          // Wraps rather than overflows in the narrowest sidebar with a long label; 11px is a pill's radius at one line and stays a rounded box at two.
+          className={cn(badgeVariants({ variant: 'accent', size: 'md' }), 'h-auto min-h-[22px] max-w-full py-0.5 rounded-[11px] whitespace-normal text-left font-semibold cursor-pointer [-webkit-app-region:no-drag] hover:brightness-95')}
+        >
+          {t('userMenu.upgradeTo', { tier: upgrade.tier })}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/* The plan line in the sidebar, above the usage bar it explains ("Free plan ·
+   Get Plus" over "Session limit · 99% left") rather than under the account's
+   name. Lined up with the bar's right edge. Its clicks keep the `account_row`
+   placement, so the upgrade series stays one line across the move. */
+export function SidebarPlanStatus() {
+  const upgrade = useUpgradeOffer();
+  return <PlanStatus upgrade={upgrade} placement="account_row" className="justify-end pl-2 pr-[18px] pt-1" />;
+}
+
 // `compact`: the avatar alone, for the collapsed sidebar's icon rail
 // (ENG-4923); the menu then opens to the right of it.
 // `onOpenAppearance` opens Display settings (theme and style) from the menu.
 export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = false }) {
   const { t } = useTranslation('shell');
+  const upgrade = useUpgradeOffer();
   const language = useLanguagePicker();
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const triggerRef = useRef(null);
+  const [triggerEl, setTriggerEl] = useState(null);
   const { loggingOut, waitNote, logout } = useLogout();
   const { orgs, activeOrg, switching, switchOrg } = useMindsOrgs(user);
   // Observe the source organization before landing can record a new intent.
@@ -157,20 +197,10 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
   const iconFor = (org) => (org ? orgIcons[org.id] ?? org.iconUrl : undefined);
 
   const displayName = user.name || user.username || user.email;
-  // The org's display name from the branding read, for a claim that names
-  // the org by an id (claimOrgName): someone else's personal organization.
   const brandingOrgName = useOrgBrandingName();
-  // The listing wins over the token claim, because the claim carries no display
-  // name: a personal organization's claim name is the raw `personal_<userId>`,
-  // while Keycloak holds the label auth generated for it. `user.org` is the
-  // fallback for the moments the listing has not arrived, and it is already
-  // null rather than the raw slug.
-  //
-  // Both sides go through `organizationLabel`, so a personal organization reads
-  // `Personal` whether or not the listing has landed. Reading `displayName`
-  // directly here is what made the row paint `Personal` and then swap to auth's
-  // long `<email>'s organization` (ENG-2109).
-  const activeOrgName = PLATFORM_UI ? organizationLabel(activeOrg, sharedTranslator('app')) || orgDisplayName(claimOrgName(user, brandingOrgName), sharedTranslator('app')) : null;
+  const activeOrgName = PLATFORM_UI
+    ? activeOrganizationLabel(activeOrg, user, brandingOrgName, sharedTranslator('app'))
+    : null;
   /* Console links say which organization and account they were opened for
      (ENG-3274), so the browser lands on this organization's page rather than
      whatever its own session has active. The listing's id is the one the
@@ -183,29 +213,11 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
   // the account so the header is never empty.
   const identity = user.email || user.username || user.name || null;
 
-  /**
-   * Which organization the person is waiting on, so the row they clicked can
-   * say so. Separate from the hook's `switching`, which knows a switch is in
-   * flight but not which row asked for it.
-   *
-   * Progress, never a result: the check stays where it is until the host says
-   * the switch happened. Moving it here would paint the answer on a row that
-   * can still be refused, which is how the app ends up disagreeing with the
-   * organization its requests are scoped to.
-   */
-  const [pendingOrgId, setPendingOrgId] = useState(null);
-
+  // The switch puts up its own full-window cover (lib/orgSwitch.ts), so the
+  // menu steps aside rather than holding a spinner.
   const pick = async (organizationId) => {
-    setPendingOrgId(organizationId);
-    let result;
-    try {
-      result = await switchWithCause(organizationId, 'menu');
-    } finally {
-      // A committed desktop switch replaces the document, so this state is
-      // about to stop existing either way; clearing it matters for the
-      // refusals, which leave the menu open and the row live again.
-      setPendingOrgId(null);
-    }
+    setMenuOpen(false);
+    const result = await switchWithCause(organizationId, 'menu');
     /**
      * A possibly committed web switch reloads immediately. Do not paint an
      * error into the old tenant while navigation is tearing that UI down.
@@ -230,14 +242,6 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
   );
 
   const activeRowHint = <Icon of={Check} size={14} className="text-accent" />;
-  // Same slot as the check, so the row acknowledges the click in the place the
-  // answer will appear. Labelled for screen readers, which the check is not:
-  // the check reads from the row it sits on, where this reports a state.
-  const pendingRowHint = (
-    <span role="status" aria-label={t('userMenu.changingOrg')}>
-      <Spinner className="text-ink-3" />
-    </span>
-  );
 
   /**
    * One row per organization, the active one checked. Shown for a single
@@ -248,8 +252,7 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
    */
   const listedOrgRows = orgs.map((org) => {
     const isActive = org.id === activeOrg?.id;
-    const isPending = org.id === pendingOrgId;
-    const label = organizationLabel(org, sharedTranslator('app'));
+    const label = isActive ? activeOrgName : organizationLabel(org, sharedTranslator('app'));
     return {
       id: `organization-${org.id}`,
       // The org's own icon where it has one, else its initial.
@@ -257,17 +260,8 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
       label,
       // Long names truncate in the row, so hover carries the whole one.
       title: label,
-      hint: isPending ? pendingRowHint : (isActive ? activeRowHint : undefined),
+      hint: isActive ? activeRowHint : undefined,
       disabled: isActive || switching,
-      /**
-       * Held open for the whole switch. A desktop switch takes a second or
-       * more — a Keycloak round trip, a token exchange and a sidecar restart
-       * onto the new stores — and dismissing the menu on the click left that
-       * second looking like nothing had happened at all, so people clicked
-       * again. The spinner is only visible if the surface it sits on survives
-       * long enough to show it.
-       */
-      keepOpen: true,
       onClick: isActive ? undefined : () => pick(org.id),
     };
   });
@@ -315,9 +309,17 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
             {user.email && user.email !== displayName && (
               <div className="text-[12px] text-ink-3 truncate" title={user.email}>{user.email}</div>
             )}
+            {/* The folded rail shows the avatar alone, so the plan lives here. */}
+            {compact && <PlanStatus upgrade={upgrade} className="mt-1" />}
           </div>
         </div>
       ),
+    },
+    compact && identity && upgrade.tier && {
+      id: 'upgrade',
+      icon: <span className="inline-flex text-accent">{icon(Sparkles)}</span>,
+      label: t('userMenu.upgradeTo', { tier: upgrade.tier }),
+      onClick: () => upgrade.open(upgrade.tier, 'user_menu'),
     },
     identity && { divider: true },
     ...orgRows,
@@ -367,7 +369,7 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
 
   const trigger = compact ? (
     <button
-      ref={triggerRef}
+      ref={setTriggerEl}
       type="button"
       aria-haspopup="menu"
       aria-expanded={menuOpen}
@@ -380,7 +382,7 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
     </button>
   ) : (
     <button
-      ref={triggerRef}
+      ref={setTriggerEl}
       type="button"
       aria-haspopup="menu"
       aria-expanded={menuOpen}
@@ -417,12 +419,13 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
     </button>
   );
 
+  // The plan line sits above the usage bar (SidebarPlanStatus), not here.
   return (
     <>
       {trigger}
       <Menu
         open={menuOpen}
-        anchor={triggerRef.current}
+        anchor={triggerEl}
         onClose={() => setMenuOpen(false)}
         items={items}
         side={compact ? 'right' : 'top'}

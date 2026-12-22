@@ -57,6 +57,9 @@ export function runAlert(task) {
     };
   }
   if (running || !lastEnding) return null;
+  if (lastEnding === 'taskRefused' || lastEnding === 'partialRefusal') {
+    return { kind: lastEnding, variant: 'warning', title: i18n.t(`chatView.incomplete.${lastEnding}`, { ns: 'chat' }) };
+  }
   if (lastEnding === 'limit') {
     // The reason names the limit; Settings is where it is raised.
     return {
@@ -66,6 +69,9 @@ export function runAlert(task) {
       reason,
       note: msg('limitNote'),
     };
+  }
+  if (lastEnding === 'waiting') {
+    return { kind: 'waiting', variant: 'warning', title: msg('waitingTitle'), note: msg('waitingNote') };
   }
   if (lastEnding === 'approval') {
     // The reason says to open the run and run it again to approve there.
@@ -110,7 +116,7 @@ export default function ScheduleRunAlert({ task, busy, onResume, onRunNow, onRev
       <Button key="run" size="sm" onClick={() => onRunNow?.(task.id)} disabled={busy}>{t('scheduleRunAlert.runNow')}</Button>
     ),
     conversationId && (
-      <Button key="review" size="sm" variant={['partial', 'limit', 'failed', 'approval'].includes(alert.kind) ? 'default' : 'subtle'} onClick={() => onReviewRun?.(conversationId)}>{t('scheduleRunAlert.reviewRun')}</Button>
+      <Button key="review" size="sm" variant={['partial', 'limit', 'failed', 'approval', 'waiting', 'taskRefused', 'partialRefusal'].includes(alert.kind) ? 'default' : 'subtle'} onClick={() => onReviewRun?.(conversationId)}>{t('scheduleRunAlert.reviewRun')}</Button>
     ),
     (alert.kind === 'limit' || (alert.kind === 'auto_paused' && scheduleStatus(task).lastEnding === 'limit')) && onOpenSettings && (
       <Button key="settings" size="sm" variant="subtle" onClick={() => onOpenSettings('agent')}>{t('scheduleRunAlert.openSettings')}</Button>

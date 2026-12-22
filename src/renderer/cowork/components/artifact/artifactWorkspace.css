@@ -27,6 +27,10 @@
 /* The title keeps a readable minimum, so on a tight line the pill gives way
    first rather than the title collapsing to a letter. */
 .artifact-viewer-topbar.is-centered { grid-template-columns: minmax(min(11rem, 28%), 1fr) minmax(0, auto) minmax(max-content, 1fr); }
+.artifact-viewer-topbar { padding: 10px 12px; }
+/* Filling the window on a Mac, the line starts past the window's buttons and
+   sits on their line, like a full screen doc's header (docPane.css). */
+.artifact-viewer-topbar[data-corner='window'] { min-height: 62px; padding-left: 103px; }
 /* A long address never crowds the line: the pill stops at a readable width
    and shrinks first (its URL keeps the middle ellipsis), so the actions stay
    on one line and the title keeps its share. */
@@ -118,6 +122,13 @@
 .artifact-mode-rail-actions { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .artifact-mode-rail-action[aria-disabled="true"] { opacity: .45; cursor: default; }
 .artifact-mode-rail-action[aria-disabled="true"]:hover { background: transparent; color: var(--ink-3); }
+/* The voice call's button (a rail tool) while a call is on: accent, like the
+   app's other call buttons, and not dimmed though it does nothing then. */
+.artifact-mode-rail-action[data-live] { color: var(--accent); background: var(--accent-bg); opacity: 1; }
+.artifact-mode-rail-action[data-live]:hover { color: var(--accent); background: var(--accent-bg); }
+/* The call's card inside the viewer, which covers the floating one: above
+   the ask bar, the width of the viewer's content. */
+.artifact-viewer-call { flex-shrink: 0; padding: 8px 12px 0; }
 /* An inbox's counter: comments still to review, on the icon's corner. */
 .artifact-mode-rail .artifact-feedback-badge { top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; font: 700 10px/1 var(--font-body); font-variant-numeric: tabular-nums; animation: artifact-badge-in var(--dur-layout, 220ms) var(--ease-out, ease-out); }
 @keyframes artifact-badge-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
@@ -230,7 +241,6 @@
 .artifact-source-textarea::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .artifact-source-textarea:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
 .artifact-markdown-preview { flex: 1; min-height: 0; overflow: auto; padding: 24px 30px 80px; }
-.artifact-source-iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: white; }
 
 .artifact-html-visual-editor {
   height: 100%;
@@ -428,9 +438,31 @@
 .artifact-quick-edit-mirror .markdown-content { font-size: var(--text-sm); }
 .artifact-quick-edit-mirror .markdown-content > :first-child { margin-top: 0; }
 .artifact-quick-edit-mirror .markdown-content > :last-child { margin-bottom: 0; }
+/* The agent's steps for a message that went to the chat (ENG-5490): the
+   chat's step block at the bar's size, in a box that scrolls past a few rows
+   so a long run doesn't push the preview away. The bubble takes its width. */
+.artifact-quick-edit-msg.is-reply:has(> .artifact-quick-edit-steps) { width: 82%; }
+.artifact-quick-edit-steps { width: 100%; max-height: 132px; overflow-y: auto; overscroll-behavior: contain; font-size: var(--text-sm); }
+.artifact-quick-edit-steps .text-\[14\.5px\] { font-size: var(--text-sm); }
+@media (max-width: 899.98px) {
+  .artifact-quick-edit-msg.is-reply:has(> .artifact-quick-edit-steps) { width: 100%; max-width: 100%; }
+  .artifact-quick-edit-steps { max-height: 96px; }
+}
 .artifact-quick-edit-picker { display: flex; align-items: center; gap: 2px; flex-shrink: 0; align-self: center; }
 .artifact-quick-edit-picker .meta-pill { height: 24px; padding: 0 8px; font-size: 12px; }
+/* Model Router's pill names the model it will run; cap it so a long name truncates instead of pushing the edit box aside. */
+.artifact-quick-edit-picker:has(.meta-pill-routed) { flex-shrink: 1; min-width: 0; max-width: min(260px, 50%); }
 .artifact-quick-edit-muted { color: var(--ink-4); }
+/* Narrow (TABLET_MAX_CSS): the text on its own line, then the model on the
+   left and Send on the right of the line under it, with Send a size up for a
+   thumb. */
+@media (max-width: 899.98px) {
+  .artifact-quick-edit-inputrow { flex-wrap: wrap; align-items: center; row-gap: 6px; }
+  .artifact-quick-edit-inputrow > textarea { flex-basis: 100%; }
+  .artifact-quick-edit-inputrow .artifact-quick-edit-picker,
+  .artifact-quick-edit-inputrow .artifact-quick-edit-picker:has(.meta-pill-routed) { flex-shrink: 1; min-width: 0; max-width: calc(100% - 44px); }
+  .artifact-quick-edit-inputrow .artifact-quick-edit-send { width: 32px; height: 32px; margin-left: auto; }
+}
 /* "Mark the comment as resolved?" under the chat's answer to a comment, with
    Resolve and Not now beside it (ENG-4560). */
 .artifact-quick-edit-resolve { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 2px; padding-top: 4px; border-top: 1px solid var(--line); width: 100%; color: var(--ink-2); }
@@ -508,3 +540,22 @@
 .artifact-unshared-button { display: inline-flex; padding: 0; border: 0; background: transparent; border-radius: 999px; cursor: pointer; }
 .artifact-unshared-button:hover .badge, .artifact-unshared-button:hover > * { filter: brightness(.97); }
 .artifact-unshared-button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+
+/* The reset has zero specificity, so `.s-h3` keeps the title's type. */
+:where(.artifact-viewer-title--editable, .artifact-viewer-title-input) {
+  all: unset;
+  box-sizing: border-box;
+}
+.artifact-viewer-title {
+  color: var(--ink);
+  min-width: 0;
+  padding-right: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 4px;
+}
+.artifact-viewer-title--editable { cursor: text; }
+.artifact-viewer-title--editable:hover { text-decoration: underline; text-underline-offset: 3px; }
+.artifact-viewer-title--editable:focus-visible { box-shadow: 0 0 0 2px var(--accent-glow); }
+.artifact-viewer-title-input { border-bottom: 1px solid var(--accent); flex: 1 1 auto; }

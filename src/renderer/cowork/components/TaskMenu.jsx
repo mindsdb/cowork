@@ -2,7 +2,7 @@
 //   1. Sidebar RecentItem / pinned items (kebab click)
 //   2. Chat header (with extra Schedule + Turn into skill items)
 //
-// This is a thin wrapper over the shared <Menu> primitive (ui/Menu.jsx,
+// This is a thin wrapper over the shared <Menu> primitive (ui/Menu.tsx,
 // Base UI). It keeps the controlled `open` + `anchorRect` API the call
 // sites already use, and just translates this menu's props into the
 // primitive's item array — including the "Move to project" fly-out,
@@ -16,9 +16,9 @@ import { useTranslation } from '../../lib/i18n';
 
 export function TaskMenu({
   task,
-  projects = [],
   open,
   anchorRect,                 // {top, left, bottom, right} from trigger.getBoundingClientRect()
+  navigationItems = [],
   align = 'right',
   onClose,
   onPin,
@@ -32,7 +32,6 @@ export function TaskMenu({
   showHeaderActions = false,
   hideMoveToProject = true,
   hideRename = true,
-  agentLabel,
 }) {
   const { t } = useTranslation('shell');
   const hasPinItem = !!(onPin || onUnpin);
@@ -41,6 +40,8 @@ export function TaskMenu({
   // dropped by `.filter(Boolean)`. Dividers are sectioned the same way
   // so they only render when the section they separate is present.
   const items = [
+    ...navigationItems,
+    navigationItems.length > 0 && { divider: true },
     // Header-only extras (chat header), then a divider off the rest.
     showHeaderActions && { id: 'schedule', icon: Ico.schedule(14), label: t('taskMenu.schedule'), hint: 'WIP', onClick: onSchedule },
     showHeaderActions && { id: 'skill', icon: Ico.brain(14), label: t('taskMenu.turnIntoSkill'), onClick: onTurnIntoSkill },

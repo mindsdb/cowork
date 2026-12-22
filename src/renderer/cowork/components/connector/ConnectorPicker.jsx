@@ -26,6 +26,7 @@ import { Modal, ModalBody, ModalHeader, ModalToolbar } from '../ui/Modal';
 import { Alert, Badge, EmptyState, Select, Tooltip } from '../ui';
 import i18n, { useTranslation } from '../../../lib/i18n';
 import { publicAsset } from '../../../lib/publicAsset';
+import { useBreakpoint } from '../../hooks/useBreakpoint';
 
 // Category → fallback Ico name when a connector doesn't ship its own
 // flat icon. Keep this map small and obvious; "other" → generic puzzle.
@@ -161,6 +162,7 @@ const ConnectorTile = memo(function ConnectorTile({ connector, onPick }) {
         <span className="flex items-center gap-1.5 min-w-0">
           <span className="font-[family-name:var(--font-display)] font-semibold text-base text-ink tracking-[0] truncate">{connector.label || connector.id}</span>
           {connector.custom && <Badge variant="accent" size="xs" className="shrink-0">{t('connectionCard.custom')}</Badge>}
+          {connector.bot && <Badge variant="muted" size="xs" className="shrink-0">{t('connectorPicker.bot')}</Badge>}
           {/* Spec-driven, not per-connector code: any connector that sets
               `notice` in its JSON gets the badge, and one that doesn't gets
               no extra markup at all. */}
@@ -313,20 +315,28 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
 
   // Load + reset on each open. Cheap call (cached server-side); we
   // refetch in case new JSONs were dropped in during dev.
+  // Starts null, so a picker that mounts open shows its loading state too.
+  const openFor = open ? `open:${orgMode}` : 'closed';
+  const [loadedFor, setLoadedFor] = useState(null);
+  if (loadedFor !== openFor) {
+    setLoadedFor(openFor);
+    if (open) {
+      setLoading(true);
+      setError('');
+      setQuery('');
+      setCategory('all');
+      setSortBy('default');
+    }
+  }
   useEffect(() => {
     if (!open) return;
-    setLoading(true);
-    setError('');
-    setQuery('');
-    setCategory('all');
-    setSortBy('default');
     // Cloud: also pull what only the desktop app can run, so the directory
     // can list it under the desktop-only section. Desktop already gets everything.
     fetchConnectors({ includeUnavailable: PLATFORM_UI && orgMode })
       .then((list) => setConnectors(Array.isArray(list)
         ? list.filter((connector) => PLATFORM_UI || connector.cloud_available !== false)
         : []))
-      .catch((e) => setError(e?.message || t('connectorPicker.loadFailed')))
+      .catch((e) => setError(e?.message || i18n.t('connectorPicker.loadFailed', { ns: 'library' })))
       .finally(() => setLoading(false));
   }, [open, orgMode]);
 
@@ -339,7 +349,6 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
   useEffect(() => {
     if (!open || !offersBuild) return undefined;
     let live = true;
-    setBuildAllowed(false);
     fetchCanBuildCustomConnector().then((allowed) => {
       if (live) setBuildAllowed(allowed);
     });
@@ -370,12 +379,14 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
     };
   }, [open, offersMcpUrl]);
 
-  // Auto-focus the search input when the picker opens.
+  // Auto-focus the search input when the picker opens. Not on a phone, where
+  // the keyboard would come up over the list before anyone asked to search.
+  const { isMobile: phone } = useBreakpoint();
   useEffect(() => {
-    if (!open) return;
+    if (!open || phone) return;
     const id = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(id);
-  }, [open]);
+  }, [open, phone]);
 
   // Esc-to-close + portal + body-scroll lock all live in <Modal>.
 
@@ -451,11 +462,15 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
               // width, and the UA focus ring uses outline-style:auto whose
               // width the browser controls — so it kept painting a second,
               // inner ring inside the wrapper's .focus-within-ring.
-              className="flex-1 min-w-0 border-0 outline-none bg-transparent font-[family-name:var(--font-body)] text-[13.5px] text-ink"
+              // 16px on a phone: iOS zooms the page into a smaller field.
+              className="flex-1 min-w-0 border-0 outline-none bg-transparent font-[family-name:var(--font-body)] text-[13.5px] max-sm:text-[16px] text-ink"
+              enterKeyHint="search"
             />
           </label>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        {/* One row on a phone too, scrolling sideways if it must, so the
+            list starts higher. */}
+        <div className="flex items-center gap-2 flex-wrap max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none]">
           <Select
             variant="pill"
             label={t('connectorPicker.filterBy')}

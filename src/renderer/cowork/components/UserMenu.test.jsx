@@ -400,6 +400,28 @@ describe('UserMenu — organization picker', () => {
     expect(footer).not.toContain("hazem@example.com's organization");
   });
 
+  it('keeps the branded name in the footer and switcher when a partial membership listing arrives', () => {
+    const owner = { ...user, org: 'Personal', orgId: PERSONAL.id, orgIsPersonal: true };
+    const menu = () => (
+      <ToastProvider>
+        <OrgBrandingNameContext.Provider value="Northwind">
+          <UserMenu user={owner} />
+        </OrgBrandingNameContext.Provider>
+      </ToastProvider>
+    );
+    const { rerender } = render(menu());
+    const footer = () => screen.getByRole('button', { name: /Hazem Ahmed/ });
+    expect(footer()).toHaveTextContent('Northwind');
+
+    const partial = { ...PERSONAL, displayName: 'Personal' };
+    withOrgs([ACME, partial], partial);
+    rerender(menu());
+    expect(footer()).toHaveTextContent('Northwind');
+    openMenu();
+    expect(screen.getByRole('menuitem', { name: /Northwind/ })).toHaveAttribute('data-disabled');
+    expect(screen.getByRole('menuitem', { name: /acme.example/ })).toBeInTheDocument();
+  });
+
   it("shows each organization's own icon, else its initial", () => {
     const icon = `https://${AUTH_IMAGE_HOST}/v1/organizations/org-acme/branding/icon?v=1`;
     const globex = { id: 'org-globex', name: 'globex.example', displayName: 'Globex', isPersonal: false, iconUrl: 'https://images.globex.com/icon.png' };
@@ -494,10 +516,10 @@ describe('UserMenu — organization picker', () => {
     }
   });
 
-  it('acknowledges the click on the row that was clicked, before the switch lands', async () => {
-    // A desktop switch takes a second or more — a Keycloak round trip, a token
-    // exchange and a sidecar restart — and the menu used to close on the click,
-    // so that second looked like nothing had happened and people clicked again.
+  it('steps aside for the switch cover, without moving the check onto a row that can still be refused', async () => {
+    // The switch puts up its own full-window cover, so the menu closes on the
+    // click. Nothing is applied optimistically: the host decides whether the
+    // switch happened.
     let settle;
     orgsMock.switchOrg.mockReturnValue(new Promise((resolve) => { settle = resolve; }));
     withOrgs([ACME, PERSONAL], ACME);
@@ -505,28 +527,7 @@ describe('UserMenu — organization picker', () => {
     openMenu();
     fireEvent.click(screen.getByRole('menuitem', { name: /Personal/ }));
 
-    // The menu is still on screen to carry it, and the row says it is working.
-    expect(await screen.findByRole('status', { name: 'Changing organization' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /Personal/ })).toBeInTheDocument();
-
-    settle({ ok: true, reloadRequired: true });
-    await waitFor(() =>
-      expect(screen.queryByRole('status', { name: 'Changing organization' })).toBeNull());
-  });
-
-  it('acknowledges progress without moving the check onto a row that can still be refused', async () => {
-    // Nothing is applied optimistically: the host decides whether the switch
-    // happened. Painting the answer here is how the app ends up disagreeing
-    // with the organization its requests are scoped to.
-    let settle;
-    orgsMock.switchOrg.mockReturnValue(new Promise((resolve) => { settle = resolve; }));
-    withOrgs([ACME, PERSONAL], ACME);
-    renderMenu(<UserMenu user={user} />);
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: /Personal/ }));
-    await screen.findByRole('status', { name: 'Changing organization' });
-
-    // The one the app is actually working in is still the one named.
+    await waitFor(() => expect(screen.queryByRole('menuitem', { name: /Personal/ })).toBeNull());
     expect(screen.getByRole('button', { name: /Hazem Ahmed/ }).textContent).toContain('acme.example');
     settle({ ok: false, error: 'Nothing changed.' });
     expect(await screen.findByText('Nothing changed.')).toBeInTheDocument();

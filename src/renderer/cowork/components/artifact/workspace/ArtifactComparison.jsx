@@ -7,8 +7,9 @@ import { createFrameToken } from './frameToken';
 import { HTML_COMPARISON_HIGHLIGHT_MS } from './htmlComparisonRuntime';
 import { createHtmlVisualComparisonDocuments } from './htmlVisualEditorDocument';
 import { compareSourceLines } from './sourceComparison';
-import { absoluteDraftUrl, useInlinedFrameDocument } from './inlineArtifactFrame';
+import { absoluteDraftUrl, comparisonSideRevisions, useInlinedFrameDocument } from './inlineArtifactFrame';
 import { DocumentPreview } from '../../../preview/DocumentPreview';
+import { useArtifactFrameName } from '../useArtifactFrameName';
 import i18n, { useTranslation } from '../../../../lib/i18n';
 
 function labelOf(revision, fallback) {
@@ -115,8 +116,13 @@ export function ArtifactComparison({
   // Only an open HTML comparison has documents to inline; the component stays
   // mounted while no comparison is open.
   const frameUrl = comparison && visualModel ? documentUrl : '';
-  const inlinedBefore = useInlinedFrameDocument(visualModel?.before ?? '', frameUrl);
-  const inlinedAfter = useInlinedFrameDocument(visualModel?.after ?? '', frameUrl);
+  // Each side's files are its own (ENG-5509): a saved revision reads them
+  // from that revision, the draft (or a change not saved yet) from the draft.
+  const sideRevisions = comparisonSideRevisions(comparison);
+  const inlinedBefore = useInlinedFrameDocument(visualModel?.before ?? '', frameUrl, { revisionId: sideRevisions.before });
+  const inlinedAfter = useInlinedFrameDocument(visualModel?.after ?? '', frameUrl, { revisionId: sideRevisions.after });
+  // What wasn't inlined loads from the draft's folder or the revision's files.
+  const { ready: frameNameReady, name: frameName } = useArtifactFrameName(frameUrl);
 
   const beforeDocument = comparison && documentFor ? documentFor(comparison.before) : null;
   const afterDocument = comparison && documentFor ? documentFor(comparison.after) : null;
@@ -136,8 +142,12 @@ export function ArtifactComparison({
     }));
   }, [navCount]);
 
-  useEffect(() => setShowSource(false), [comparison]);
-  useEffect(() => setJump({ index: 0, seq: 0 }), [comparison, showVisual]);
+  const [shownFor, setShownFor] = useState({ comparison, showVisual });
+  if (shownFor.comparison !== comparison || shownFor.showVisual !== showVisual) {
+    setShownFor({ comparison, showVisual });
+    if (shownFor.comparison !== comparison) setShowSource(false);
+    setJump({ index: 0, seq: 0 });
+  }
 
   // Opening the source view centres the first change; each later jump centres
   // the current one in both panes and flashes it.
@@ -226,7 +236,8 @@ export function ArtifactComparison({
           model={visualModel}
           beforeDocument={inlinedBefore.content}
           afterDocument={inlinedAfter.content}
-          pending={inlinedBefore.pending || inlinedAfter.pending}
+          pending={inlinedBefore.pending || inlinedAfter.pending || !frameNameReady}
+          frameName={frameName}
           beforeLabel={beforeLabel}
           afterLabel={afterLabel}
           changeIndex={jump.index}

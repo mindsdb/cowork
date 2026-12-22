@@ -16,6 +16,8 @@
 //
 //   <message>\n\n(About the artifact `<slug>`.)\n\n```json\n<state>\n```
 
+import { splitTurnSegments } from './turnSegments';
+
 const SUFFIX = /\n\n\(About the artifact `([^`\n]+)`\.\)(?:\n\n```json\n([\s\S]*)\n```)?$/;
 
 // What a Submit with no message of its own says. Agent-facing, like the suffix.
@@ -55,7 +57,7 @@ export function parseQuickEditPrompt(content) {
   return { text, slug: match[1], json: match[2] };
 }
 
-const textOf = (message) => (typeof message?.content === 'string' ? message.content : '');
+export const textOf = (message) => (typeof message?.content === 'string' ? message.content : '');
 
 /** How many user messages in `messages` read exactly `prompt`. */
 export function countUserPrompts(messages, prompt) {
@@ -71,10 +73,15 @@ const pendingQuestion = (steps) => Array.isArray(steps)
  * that is the (`before` + 1)th one reading `prompt`, where `before` is how many
  * there were when the bar sent it. Null until that message is in the chat.
  *
- *   { text, live, needsAnswer, failed }
+ *   { text, live, needsAnswer, failed, steps, startedAt, endedAt, active, currentThought }
  *
  * `live` while the turn streams (the `_streaming` row), `needsAnswer` while it
  * waits on a question card, `failed` when the turn ended in an error row.
+ * `steps` are the turn's work as the chat's step block lists it (reading a
+ * page, writing a file…), without its cards (questions, tool messages,
+ * images), so the bar can show what the agent is doing (ENG-5490); `active`
+ * while the model still works (the live row's stream isn't done), with its
+ * `currentThought`; `startedAt` and `endedAt` time the block.
  */
 export function chatReplyFor(messages, prompt, before = 0) {
   if (!Array.isArray(messages) || !prompt) return null;
@@ -92,6 +99,7 @@ export function chatReplyFor(messages, prompt, before = 0) {
   let live = false;
   let needsAnswer = false;
   let failed = false;
+  let turn = null;
   for (let i = at + 1; i < messages.length; i += 1) {
     const m = messages[i];
     if (m?.role === 'user') break;
@@ -99,12 +107,37 @@ export function chatReplyFor(messages, prompt, before = 0) {
       live = true;
       text = textOf(m) || text;
       needsAnswer = needsAnswer || pendingQuestion(m.steps);
+      turn = m;
     } else if (m?.role === 'assistant') {
       text = textOf(m) || text;
       needsAnswer = needsAnswer || pendingQuestion(m.steps);
+      turn = m;
     } else if (m?.role === 'error') {
       failed = true;
     }
   }
-  return { text, live, needsAnswer, failed };
+  const steps = workSteps(turn?.steps);
+  return {
+    text,
+    live,
+    needsAnswer,
+    failed,
+    steps,
+    startedAt: turn?.startedAt ?? null,
+    endedAt: turn?.endedAt ?? null,
+    active: live && turn?.streamStatus !== 'done' && turn?.streamStatus !== 'error',
+    currentThought: live ? turn?.currentThought ?? null : null,
+  };
+}
+
+const NO_STEPS = [];
+
+// The steps the chat's step blocks list, in order, across the turn's
+// segments (a question or a tool's message splits a turn into several).
+function workSteps(steps) {
+  if (!Array.isArray(steps) || steps.length === 0) return NO_STEPS;
+  const out = splitTurnSegments(steps)
+    .filter((seg) => seg.kind === 'steps')
+    .flatMap((seg) => seg.steps);
+  return out.length ? out : NO_STEPS;
 }

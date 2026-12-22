@@ -32,6 +32,7 @@ import { useOrgMode } from '../../../lib/orgMode';
 import { useTranslation } from '../../../lib/i18n';
 import DesktopOfferModal, { DesktopTag } from '../DesktopOfferModal';
 import { desktopOfferAvailable } from '../../lib/desktopOffer';
+import { trackProjectCreated } from '../../lib/analytics';
 
 // Kept for the Input/Textarea `style` props below: those carry the
 // `.field-input` globals class (which itself declares padding/border/bg), so
@@ -67,7 +68,7 @@ function FileList({ files, onRemove }) {
   );
 }
 
-export default function NewProjectModal({ open, onClose, onCreated }) {
+export default function NewProjectModal({ open, onClose, onCreated, from }) {
   const { t } = useTranslation('projects');
   const toastManager = useToastManager();
   const [name, setName] = useState('');
@@ -91,16 +92,22 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
 
   // Reset everything when the modal opens — `open` flipping false→true
   // should always present a clean form.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      setName('');
+      setInstructions('');
+      setFiles([]);
+      setBusy(false);
+      setError('');
+      setDragActive(false);
+      setFolderPath('');
+      setFolderOfferOpen(false);
+    }
+  }
   useEffect(() => {
-    if (!open) return;
-    setName('');
-    setInstructions('');
-    setFiles([]);
-    setBusy(false);
-    setError('');
-    setDragActive(false);
-    setFolderPath('');
-    setFolderOfferOpen(false);
+    if (!open) return undefined;
     const id = requestAnimationFrame(() => nameRef.current?.focus());
     return () => cancelAnimationFrame(id);
   }, [open]);
@@ -147,6 +154,12 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
         ? await createProject(trimmed, folderPath)
         : await createProject(trimmed);
       const finalName = result?.name || trimmed;
+      trackProjectCreated({
+        from,
+        fileCount: files.length,
+        hasInstructions: Boolean((instructions || '').trim()),
+        ownFolder: Boolean(folderPath),
+      });
 
       // A server without this capability drops the unknown `path` and
       // allocates its own directory, so a 200 is not proof the folder was
