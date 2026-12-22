@@ -25,7 +25,7 @@ export function scheduleStarters({ isWeb = false } = {}) {
 }
 
 /** What New schedule starts from for `starter`: copy from `t`, the rest as set. */
-export function starterDraft(starter, t) {
+export function starterDraft(starter: typeof SCHEDULE_STARTERS[number], t: (key: string) => string) {
   return {
     title: t(`scheduleStarters.${starter.id}.title`),
     prompt: t(`scheduleStarters.${starter.id}.prompt`),

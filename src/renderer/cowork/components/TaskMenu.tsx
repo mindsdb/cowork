@@ -10,9 +10,29 @@
 // and is now a declarative `submenu`. Base UI owns positioning, Escape,
 // click-outside, keyboard navigation, and submenu hover-intent.
 
+import type { MenuProps } from './ui/Menu';
 import { Menu } from './ui';
 import Ico from './Icons';
 import { useTranslation } from '../../lib/i18n';
+
+type TaskMenuProps = {
+  task?: { pinned?: boolean } | null;
+  open: boolean;
+  anchorRect: MenuProps['anchor'];
+  navigationItems?: MenuProps['items'];
+  align?: 'left' | 'right';
+  onClose: () => void;
+  onPin?: () => void;
+  onUnpin?: () => void;
+  onRename?: () => void;
+  onDelete: () => void;
+  onMoveToProject?: () => void;
+  onSchedule?: () => void;
+  onTurnIntoSkill?: () => void;
+  showHeaderActions?: boolean;
+  hideMoveToProject?: boolean;
+  hideRename?: boolean;
+};
 
 export function TaskMenu({
   task,
@@ -32,7 +52,7 @@ export function TaskMenu({
   showHeaderActions = false,
   hideMoveToProject = true,
   hideRename = true,
-}) {
+}: TaskMenuProps) {
   const { t } = useTranslation('shell');
   const hasPinItem = !!(onPin || onUnpin);
 

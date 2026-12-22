@@ -22,7 +22,7 @@
  * (a window resized, a tablet turned) mounts a new Home whose box has no use
  * case (the text stays), and the gallery starts over with it.
  */
-export function homeGalleryInputs({ route, workspaceMode, isMobile }) {
+export function homeGalleryInputs({ route, workspaceMode, isMobile }: { route: string; workspaceMode: string; isMobile: boolean }) {
   return {
     onHome: route === 'home' && workspaceMode === 'cowork',
     homeShown: route === 'home',
@@ -32,7 +32,20 @@ export function homeGalleryInputs({ route, workspaceMode, isMobile }) {
 }
 
 /** HomeView's props from the gallery's state. */
-export function homeGalleryProps(gallery) {
+export function homeGalleryProps(gallery: {
+  available: boolean;
+  showFor: (modeId: string, options?: { start?: string | null; sample?: string | null; fromLink?: boolean }) => void;
+  letLinkGo: () => void;
+  failure: unknown;
+  manifest: object | null;
+  resetPlace: () => void;
+  followMode: (modeId: string | null) => void;
+  place: { mode: string | null };
+  pickedStart: string | null;
+  releaseStart: () => void;
+  pickStart: (startId: string) => void;
+  useCaseOpened: { modeId: string; n: number } | null;
+}) {
   return {
     onShowUseCase: gallery.available ? gallery.showFor : null,
     onLinkLetGo: gallery.letLinkGo,

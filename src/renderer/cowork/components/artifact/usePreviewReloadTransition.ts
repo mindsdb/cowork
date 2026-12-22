@@ -14,12 +14,14 @@
 
 import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 
+type Phase = 'idle' | 'covering' | 'waiting' | 'revealing';
+
 export const COVER_MS = 180;
 export const SETTLE_MS = 300;
 export const REVEAL_MS = 250;
 export const MAX_WAIT_MS = 4000;
 
-const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
 export function prefersReducedMotion() {
   try {
@@ -38,10 +40,14 @@ export function prefersReducedMotion() {
  *   (usePreviewView whenRestored), so the slides don't flick by in view.
  * @returns {{ phase: 'idle' | 'covering' | 'waiting' | 'revealing', reload: (trigger: () => void) => Promise<void> }}
  */
-export function usePreviewReloadTransition({ enabled, iframeReady, hold = null }) {
-  const [phase, setPhase] = useState('idle');
-  const waitersRef = useRef(new Set());
-  const runningRef = useRef(null);
+export function usePreviewReloadTransition({ enabled, iframeReady, hold = null }: {
+  enabled: boolean;
+  iframeReady: boolean;
+  hold?: (() => Promise<unknown> | void) | null;
+}) {
+  const [phase, setPhase] = useState<Phase>('idle');
+  const waitersRef = useRef(new Set<() => void>());
+  const runningRef = useRef<Promise<void> | null>(null);
   const mountedRef = useRef(true);
   const enabledRef = useRef(enabled);
   useInsertionEffect(() => {
@@ -67,9 +73,9 @@ export function usePreviewReloadTransition({ enabled, iframeReady, hold = null }
     waiters.forEach((resolve) => resolve());
   }, [iframeReady]);
 
-  const set = (next) => { if (mountedRef.current) setPhase(next); };
+  const set = (next: Phase) => { if (mountedRef.current) setPhase(next); };
 
-  const reload = useCallback((trigger) => {
+  const reload = useCallback((trigger: () => void) => {
     if (!enabledRef.current || prefersReducedMotion()) {
       trigger();
       return Promise.resolve();
@@ -79,8 +85,8 @@ export function usePreviewReloadTransition({ enabled, iframeReady, hold = null }
       try {
         set('covering');
         await sleep(COVER_MS);
-        let onLoad;
-        const loaded = new Promise((resolve) => { onLoad = resolve; waitersRef.current.add(resolve); });
+        let onLoad!: () => void;
+        const loaded = new Promise<void>((resolve) => { onLoad = resolve; waitersRef.current.add(resolve); });
         set('waiting');
         trigger();
         const settled = loaded.then(() => Promise.all([

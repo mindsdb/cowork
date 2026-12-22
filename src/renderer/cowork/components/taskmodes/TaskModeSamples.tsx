@@ -1,6 +1,6 @@
 import Ico from '../Icons';
 import { useTranslation } from '../../../lib/i18n';
-import { sampleLabel } from './taskModes';
+import { sampleLabel, type TaskMode } from './taskModes';
 
 // Sample prompts for a selected task mode (ENG-1594). Two presentations,
 // mirroring Manus: 'cards' (a labelled grid — slides, visualization) and
@@ -14,7 +14,9 @@ import { sampleLabel } from './taskModes';
 // so reduced motion (tokens zeroed) makes the entrance instant. Card/row class strings stay whole
 // literals in each ternary branch — Tailwind's scanner can't see through
 // interpolation.
-export default function TaskModeSamples({ mode, onPick }) {
+type TaskModeSamplesProps = { mode: TaskMode; onPick: (prompt: string) => void };
+
+export default function TaskModeSamples({ mode, onPick }: TaskModeSamplesProps) {
   const { t } = useTranslation('chat');
   const isCards = mode.samplesVariant === 'cards';
   return (
@@ -29,7 +31,7 @@ export default function TaskModeSamples({ mode, onPick }) {
           <button
             key={sample.label}
             type="button"
-            style={{ '--stagger': `calc(${2 + i} * var(--dur-stagger))` }}
+            style={{ '--stagger': `calc(${2 + i} * var(--dur-stagger))` } as React.CSSProperties}
             className={isCards
               ? 'group flex min-h-[104px] cursor-pointer flex-col items-stretch gap-3.5 rounded-xl border border-solid border-line-2 bg-transparent px-3.5 py-3 text-left [font-family:inherit] text-13 leading-[1.45] text-[var(--ink-2)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease] active:bg-[color-mix(in_srgb,var(--ink)_7%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)]'
               : 'group flex w-full cursor-pointer items-center gap-3 border-0 border-b border-solid border-line bg-transparent px-1 py-[13px] text-left [font-family:inherit] text-base text-[var(--ink-2)] last:border-b-0 opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease] active:bg-[color-mix(in_srgb,var(--ink)_7%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)]'}

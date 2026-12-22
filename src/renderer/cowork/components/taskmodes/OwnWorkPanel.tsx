@@ -9,9 +9,15 @@ import { OWN_WORK_JOB_GROUPS } from './taskModes';
 // then optional jobs grouped by kind of work. Nothing here sends; a job only
 // starts the draft, and the composer sends once there is something to work on
 // (a job the person edited counts as their own request).
-export default function OwnWorkPanel({ onPickJob, onAttachFiles, waitingForMaterial = false }) {
+type OwnWorkPanelProps = {
+  onPickJob?: (prompt: string) => void;
+  onAttachFiles?: (files: FileList) => void;
+  waitingForMaterial?: boolean;
+};
+
+export default function OwnWorkPanel({ onPickJob, onAttachFiles, waitingForMaterial = false }: OwnWorkPanelProps) {
   const { t } = useTranslation('chat');
-  const fileRef = useRef(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [groupId, setGroupId] = useState(OWN_WORK_JOB_GROUPS[0].id);
   const group = OWN_WORK_JOB_GROUPS.find((g) => g.id === groupId) ?? OWN_WORK_JOB_GROUPS[0];
 

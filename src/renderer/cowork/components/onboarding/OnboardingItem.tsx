@@ -1,9 +1,10 @@
+import type { OnboardingStep } from './steps';
 import Ico from '../Icons';
 import { useTranslation } from '../../../lib/i18n';
 
 // Small rounded checkbox — hollow while pending, accent-filled with a tick
 // once the step is done.
-function Checkbox({ done }) {
+function Checkbox({ done }: { done: boolean }) {
   return (
     <span
       aria-hidden
@@ -21,7 +22,13 @@ function Checkbox({ done }) {
 // One checklist row. Pending: title + description shown. Done: title struck
 // through and muted, description collapsed — revealed again on hover. Hover
 // visuals live in CSS (`.onboarding-step-row`), not React state.
-export default function OnboardingItem({ step, done, onStart }) {
+type OnboardingItemProps = {
+  step: OnboardingStep;
+  done: boolean;
+  onStart: (step: OnboardingStep) => void;
+};
+
+export default function OnboardingItem({ step, done, onStart }: OnboardingItemProps) {
   const { t } = useTranslation('setup');
   // Copy comes from the catalog by step id; steps.ts keeps the English
   // source (and stays the fallback for a step the catalog doesn't know).

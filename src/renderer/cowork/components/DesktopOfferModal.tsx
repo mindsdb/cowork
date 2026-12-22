@@ -19,8 +19,8 @@ const COPY = {
     note: 'desktopOffer.platforms',
   },
   local_folder: {
-    title: (entry) => (entry === 'chat_context' ? 'desktopOffer.folder.chatTitle' : 'desktopOffer.folder.projectTitle'),
-    body: (entry) => (entry === 'chat_context' ? 'desktopOffer.folder.chatBody' : 'desktopOffer.folder.projectBody'),
+    title: (entry: string) => (entry === 'chat_context' ? 'desktopOffer.folder.chatTitle' : 'desktopOffer.folder.projectTitle'),
+    body: (entry: string) => (entry === 'chat_context' ? 'desktopOffer.folder.chatBody' : 'desktopOffer.folder.projectBody'),
     points: ['desktopOffer.folder.points.inPlace', 'desktopOffer.folder.points.saved', 'desktopOffer.folder.points.kept'],
     note: 'desktopOffer.folder.note',
   },
@@ -32,11 +32,12 @@ export function DesktopTag() {
   return <Badge size="xs">{t('desktopOffer.tag')}</Badge>;
 }
 
+type DesktopOfferModalProps = { feature: keyof typeof COPY | null; entry?: string; onClose: () => void };
+
 /**
- * @param {{ feature: 'code_mode'|'local_folder'|null, entry?: string, onClose: () => void }} props
  *   `feature` null keeps it closed.
  */
-export default function DesktopOfferModal({ feature, entry = '', onClose }) {
+export default function DesktopOfferModal({ feature, entry = '', onClose }: DesktopOfferModalProps) {
   const { t } = useTranslation('shell');
   const copy = feature ? COPY[feature] : null;
 
@@ -48,7 +49,7 @@ export default function DesktopOfferModal({ feature, entry = '', onClose }) {
     // The palette layer sits above the tablet sidebar drawer (101) and its
     // backdrop, which stay open behind an offer chosen from the drawer.
     <Modal open={!!copy} onClose={onClose} size="sm" layer="palette" labelledBy="desktop-offer-title">
-      {copy && (
+      {feature && copy && (
         <>
           <ModalHeader id="desktop-offer-title" title={t(copy.title(entry))} onClose={onClose} />
           <ModalBody>

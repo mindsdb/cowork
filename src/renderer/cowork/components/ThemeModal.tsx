@@ -20,7 +20,7 @@ import { useTranslation } from '../../lib/i18n';
 
 const STYLE_OPTIONS = SKINS.filter((s) => s.id !== 'custom'); // Normal / 8-Bit
 
-function Choice({ active, onClick, children }) {
+function Choice({ active, onClick, children }: React.PropsWithChildren<{ active: boolean; onClick: () => void }>) {
   return (
     <button
       type="button"
@@ -40,7 +40,7 @@ function Choice({ active, onClick, children }) {
   );
 }
 
-function Group({ label, children }) {
+function Group({ label, children }: React.PropsWithChildren<{ label: string }>) {
   return (
     <div>
       <div className="mb-2 text-sm font-medium text-ink-2">
@@ -51,9 +51,19 @@ function Group({ label, children }) {
   );
 }
 
+type ThemeModalProps = {
+  open: boolean;
+  onClose: () => void;
+  theme: string;
+  onThemeChange: (theme: 'light' | 'dark') => void;
+  skin: string;
+  onSkinChange: (skin: string) => void;
+  orgLocks?: { theme?: boolean; style?: boolean } | null;
+};
+
 export default function ThemeModal({
   open, onClose, theme, onThemeChange, skin, onSkinChange, orgLocks = null,
-}) {
+}: ThemeModalProps) {
   const { t } = useTranslation('shell');
   const themeLocked = orgLocks?.theme === true;
   const styleLocked = orgLocks?.style === true;

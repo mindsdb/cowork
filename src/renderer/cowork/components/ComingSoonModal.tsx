@@ -21,7 +21,14 @@ const OFFER_EVENT = { connect: 'connect_custom', build: 'build_custom' };
 // `offer`, when set, replaces the download with a way to connect the API now:
 // { kind: 'connect' | 'build', onAccept }. It shows only where the download would.
 // `connectorId` names the connector in the offer events.
-export default function ComingSoonModal({ feature, onClose, offer = null, connectorId = null }) {
+type ComingSoonModalProps = {
+  feature: string | null;
+  onClose: () => void;
+  offer?: { kind: keyof typeof OFFER_EVENT; onAccept: () => void } | null;
+  connectorId?: string | null;
+};
+
+export default function ComingSoonModal({ feature, onClose, offer = null, connectorId = null }: ComingSoonModalProps) {
   const { t } = useTranslation('shell');
   const hasFooterActions = PLATFORM_UI && !host.isMobileShell;
   const shownOffer = hasFooterActions ? offer : null;

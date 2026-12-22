@@ -14,7 +14,7 @@ import { useEffect } from 'react';
 // any visible zoom flash.
 //
 // Active only on mobile; a no-op elsewhere.
-export function useViewportZoomLock(isMobile) {
+export function useViewportZoomLock(isMobile: boolean) {
   useEffect(() => {
     if (!isMobile) return undefined;
     const meta = document.querySelector('meta[name="viewport"]');
@@ -34,21 +34,21 @@ export function useViewportZoomLock(isMobile) {
       'checkbox', 'radio', 'range', 'color',
       'date', 'time', 'datetime-local', 'month', 'week',
     ]);
-    const isTextInput = (el) => {
-      if (!el || el.nodeType !== 1) return false;
+    const isTextInput = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return false;
       const tag = el.tagName;
       if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
-      if (tag === 'INPUT') {
+      if (el instanceof HTMLInputElement) {
         const t = (el.type || 'text').toLowerCase();
         return !SKIP_INPUT_TYPES.has(t);
       }
       return !!el.isContentEditable;
     };
 
-    const onFocusIn = (e) => {
+    const onFocusIn = (e: FocusEvent) => {
       if (isTextInput(e.target)) meta.setAttribute('content', ZOOM_LOCK);
     };
-    const onFocusOut = (e) => {
+    const onFocusOut = (e: FocusEvent) => {
       if (!isTextInput(e.target)) return;
       // Defer the restore one tick — restoring synchronously can race
       // with iOS committing the blur and leave the viewport stuck at

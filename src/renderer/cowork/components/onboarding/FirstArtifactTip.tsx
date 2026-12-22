@@ -13,7 +13,14 @@ import { useTranslation } from '../../../lib/i18n';
 //   • clicking the Live Artifacts nav item itself (wired in Sidebar)
 //   • Escape / clicking anywhere else
 
-export default function FirstArtifactTip({ open, anchorRef, onGotIt, onShowMe }) {
+type FirstArtifactTipProps = {
+  open: boolean;
+  anchorRef: React.RefObject<HTMLElement | null>;
+  onGotIt: () => void;
+  onShowMe: () => void;
+};
+
+export default function FirstArtifactTip({ open, anchorRef, onGotIt, onShowMe }: FirstArtifactTipProps) {
   const { t } = useTranslation('setup');
   return (
     <Popover.Root

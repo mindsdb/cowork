@@ -10,7 +10,7 @@ import { sampleId } from '../../lib/consoleHandoff';
 // details added after it, the same rule the analytics use to name it; the habit
 // tracker is recognized by its prefix so a lightly edited send still counts, as
 // it did before the examples were open to every mode.
-export function stepsCompletedBySend(text) {
+export function stepsCompletedBySend(text: unknown) {
   if (typeof text !== 'string') return [];
   const sent = text.trim();
   if (!sent) return [];
@@ -26,7 +26,7 @@ export function stepsCompletedBySend(text) {
 // A message the own-work mode composed: the job (or the generic first step),
 // the start-now line, then the person's material. Answers the job, if any,
 // and how much material follows, or null for any other message.
-function ownWorkStart(sent) {
+function ownWorkStart(sent: string) {
   for (const lead of [OWN_WORK_LEAD, ...OWN_WORK_MODE.samples.map((j) => j.prompt)]) {
     const head = `${lead} ${OWN_WORK_START_NOW}`;
     if (sent.startsWith(head)) {
@@ -39,7 +39,7 @@ function ownWorkStart(sent) {
 
 // The lines a selected mode pill appends to an edited message are
 // the app's, not the person's, so they are taken off before the message is read.
-function withoutModeInstruction(sent) {
+function withoutModeInstruction(sent: string) {
   for (const mode of TASK_MODES) {
     const tail = modeTails(mode).find((t) => sent.endsWith(t));
     if (tail) return sent.slice(0, -tail.length);
@@ -51,11 +51,11 @@ function withoutModeInstruction(sent) {
 // itself is never kept: only the kind, the example's id, and how much the
 // person added to a start or example (a paste, or details). It reads the
 // message as sent, so an example the person edited still counts as that example.
-export function classifyStart(text) {
+export function classifyStart(text: unknown) {
   const sent = withoutModeInstruction(typeof text === 'string' ? text.trim() : '');
   const own = ownWorkStart(sent);
   if (own) {
-    const start = { start_kind: 'own_work', added_chars: own.added_chars };
+    const start: { start_kind: string; added_chars: number; example_id?: string } = { start_kind: 'own_work', added_chars: own.added_chars };
     if (own.job) start.example_id = sampleId(own.job.label);
     return start;
   }

@@ -7,12 +7,22 @@
 // Outcomes after which some of the run's actions may have happened.
 const MAY_HAVE_ACTED = new Set(['failed_during_execution', 'interrupted', 'uncertain']);
 
+type Schedule = {
+  state: string;
+  cadence: string;
+  running?: boolean;
+  nextRunAt?: string | null;
+  actions?: string[];
+  lastError?: string | null;
+  lastRun?: { outcome: string; status: string } | null;
+};
+
 // How the latest finished run ended, when that needs saying: 'limit' (it
 // stopped at a step, token or continuation limit), 'approval' (its changes
 // went unapproved), 'partial' (it failed after it may have acted) or
 // 'failed'. The server records the first two as failed too. A task whose
 // only runs gave their slot back has no `lastRun`, just the error.
-function lastEnding(task) {
+function lastEnding(task: Schedule) {
   const run = task.lastRun;
   if (!run) return task.lastError ? 'failed' : null;
   if (run.outcome === 'partial_refusal') return 'partialRefusal';
@@ -26,9 +36,9 @@ function lastEnding(task) {
 
 // A one-off with no time left to run at can't be resumed: the server refuses.
 // It takes Run now, or Edit for a new time.
-function timeLeft(task, now) {
+function timeLeft(task: Schedule, now: number) {
   if (task.cadence !== 'once') return true;
-  const at = Date.parse(task.nextRunAt);
+  const at = Date.parse(task.nextRunAt ?? '');
   return !(Number.isFinite(at) && at <= now);
 }
 
@@ -36,13 +46,13 @@ function timeLeft(task, now) {
  * @param {object} task a schedule from the server
  * @returns {{ state: string, running: boolean, lastEnding: string | null, canPause: boolean, canResume: boolean, canRun: boolean }}
  */
-export function scheduleStatus(task, now = Date.now()) {
+export function scheduleStatus(task: Schedule, now = Date.now()) {
   const { state, actions } = task;
   // The server says which of pause and resume it allows; one that predates
   // `actions` allows what its state does.
   const allows = Array.isArray(actions)
-    ? (action) => actions.includes(action)
-    : (action) => (action === 'pause'
+    ? (action: string) => actions.includes(action)
+    : (action: string) => (action === 'pause'
       ? state === 'active'
       : (state === 'paused' || state === 'auto_paused') && timeLeft(task, now));
   return {

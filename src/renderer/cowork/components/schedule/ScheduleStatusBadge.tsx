@@ -1,9 +1,9 @@
 import i18n from '../../../lib/i18n';
 import { scheduleStatus } from '../../lib/scheduleStatus';
 
-const label = (key) => i18n.t(`scheduleStatus.${key}`, { ns: 'projects' });
+const label = (key: string) => i18n.t(`scheduleStatus.${key}`, { ns: 'projects' });
 
-export function scheduleStatusBadge(task, failedLabel = label('lastFailed')) {
+export function scheduleStatusBadge(task: Parameters<typeof scheduleStatus>[0], failedLabel = label('lastFailed')) {
   const { state, running, lastEnding } = scheduleStatus(task);
   if (running) {
     // Paused while a run was going: that run finishes, and nothing else starts
