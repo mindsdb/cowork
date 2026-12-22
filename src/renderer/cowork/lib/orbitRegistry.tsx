@@ -25,18 +25,21 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
+  type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { OrbitMorph } from '../components/ui';
+import type { OrbitState } from '../components/ui/OrbitMorph';
 
-const OrbitContext = createContext(null);
+const OrbitContext = createContext<{ register: (id: string, el: Element | null) => void } | null>(null);
 
-export function useOrbitSlot(id) {
+export function useOrbitSlot(id: string) {
   const ctx = useContext(OrbitContext);
   // Returns a callback ref: pass to ref={cb} on the element you want
   // the orb to anchor to. No-op when no provider is mounted.
   return useCallback(
-    (el) => {
+    (el: Element | null) => {
       if (!ctx) return;
       ctx.register(id, el);
     },
@@ -60,16 +63,23 @@ export function OrbitProvider({
   // The currently active slot id, or null to hide.
   activeSlot = null,
   children,
+}: {
+  canvasRef?: RefObject<HTMLElement | null>;
+  scrollRef?: RefObject<HTMLElement | null>;
+  size?: number;
+  state?: OrbitState | null;
+  activeSlot?: string | null;
+  children?: ReactNode;
 }) {
   // Slot registry — mutable map kept in a ref so register() doesn't
   // trigger re-renders of unrelated consumers.
-  const slotsRef = useRef(new Map());
+  const slotsRef = useRef(new Map<string, Element>());
   // Position the orb is currently rendered at. State so it triggers
   // a paint.
   const [pos, setPos] = useState({ top: 0, left: 0, visible: false });
   // The canvas element, read once canvasRef has populated so the portal
   // (which needs the element) actually mounts.
-  const [canvasEl, setCanvasEl] = useState(null);
+  const [canvasEl, setCanvasEl] = useState<HTMLElement | null>(null);
   useEffect(() => { setCanvasEl(canvasRef?.current ?? null); }, [canvasRef]);
 
   // Bumped whenever a slot element mounts/unmounts so the position
@@ -78,7 +88,7 @@ export function OrbitProvider({
   // the ThinkingBlock header once steps arrive).
   const [slotVersion, setSlotVersion] = useState(0);
 
-  const register = useCallback((id, el) => {
+  const register = useCallback((id: string, el: Element | null) => {
     if (el == null) {
       slotsRef.current.delete(id);
     } else {
@@ -120,7 +130,7 @@ export function OrbitProvider({
     const scrollEl = scrollRef?.current;
     scrollEl?.addEventListener('scroll', onResize, { passive: true });
 
-    let ro;
+    let ro: ResizeObserver | undefined;
     const target = activeSlot ? slotsRef.current.get(activeSlot) : null;
     if (target && typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(() => compute());

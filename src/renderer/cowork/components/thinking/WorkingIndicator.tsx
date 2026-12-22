@@ -8,6 +8,7 @@
 // the pre-stream activity placeholder) a small pulsing dot stands in
 // as the moving part instead of an empty gap.
 
+import type { ReactNode } from 'react';
 import { useOrbitSlot } from '../../lib/orbitRegistry';
 
 // The orb anchors to the CENTRE of this box (the OrbitProvider positions
@@ -20,7 +21,7 @@ import { useOrbitSlot } from '../../lib/orbitRegistry';
 // and simply overflows it symmetrically, still centred on 8px.
 const ORB_BOX = 16;
 
-export function WorkingIndicator({ slotId, label }) {
+export function WorkingIndicator({ slotId, label }: { slotId?: string | null; label: ReactNode }) {
   const slotRef = useOrbitSlot(slotId ?? '__working_indicator_inert__');
   return (
     <span className="flex min-w-0 items-center gap-1.5">
