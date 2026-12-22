@@ -71,7 +71,7 @@ describe('NoticeBell', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('opens a question’s run, and a problem without a schedule as before', async () => {
+  it('opens a question’s run, and labels a problem without a schedule as a plain open', async () => {
     const user = userEvent.setup();
     const orphan = { ...failed('o'), target: {} };
     const { openNotice } = renderBell({ notices: [notices[1], orphan] });
@@ -79,7 +79,8 @@ describe('NoticeBell', () => {
     await user.click(screen.getByRole('button', { name: 'Answer' }));
     expect(openNotice).toHaveBeenLastCalledWith(notices[1], [notices[1]], undefined);
     await openPanel(user);
-    await user.click(screen.getByRole('button', { name: 'View runs' }));
+    expect(screen.queryByRole('button', { name: 'View runs' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Open' }));
     expect(openNotice).toHaveBeenLastCalledWith(orphan, [orphan], undefined);
   });
 
@@ -125,7 +126,7 @@ describe('useNoticeMenuItems', () => {
     const openNotice = vi.fn();
     const { result } = renderHook(() => useNoticeMenuItems({ unreadCount: 3, notices, listStatus: 'ready', openNotice }));
     const rows = result.current.items.filter((item) => item.onClick && item.id !== 'mark-all-read');
-    expect(rows.map((r) => r.id)).toEqual(['s3:waiting', 's1:failed', 's2:succeeded', 'c']);
+    expect(rows.map((r) => r.id)).toEqual(['q', 's1:failed', 's2:succeeded', 'c']);
     rows[1].onClick();
     expect(openNotice).toHaveBeenCalledWith(notices[0], [notices[0], notices[2]], { view: 'schedule' });
   });

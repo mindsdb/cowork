@@ -74,13 +74,22 @@ describe('groupNotices', () => {
     expect(finished.groups.map((g) => g.count)).toEqual([1, 1]);
   });
 
+  it('never folds waiting questions, so each one is answered on its own', () => {
+    const list = [
+      n('failed', 'inbox', 1, { outcome: 'waiting_for_user' }),
+      n('failed', 'inbox', 2, { outcome: 'waiting_for_user' }),
+    ];
+    const [needs] = groupNotices(list);
+    expect(needs.groups.map((g) => [g.notice, g.notices])).toEqual([[list[0], [list[0]]], [list[1], [list[1]]]]);
+  });
+
   it('dims a question a newer success made stale, after the live ones', () => {
     const list = [
       n('succeeded', 'brief', 5),
       n('failed', 'inbox', 10, { outcome: 'waiting_for_user' }),
       n('failed', 'brief', 20, { outcome: 'waiting_for_user' }),
     ];
-    expect(shape(groupNotices(list))[0]).toEqual(['needs', ['inbox:waitingx1', 'brief:waitingx1 recovered']]);
+    expect(shape(groupNotices(list))[0]).toEqual(['needs', [`${list[1].id}x1`, `${list[2].id}x1 recovered`]]);
   });
 
   it('never marks finished rows recovered', () => {
