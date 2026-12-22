@@ -1671,7 +1671,7 @@
         "delete": "Eliminar"
       },
       "writeRoot": "Codex también pide escribir en cualquier lugar de esta carpeta durante el resto de la tarea:",
-      "command": "Permitir da a este comando este acceso:",
+      "command": "Este comando solicita los siguientes permisos:",
       "paths": "Permitir da al agente este acceso durante este turno:",
       "access": {
         "read": "Lectura",
