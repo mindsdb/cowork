@@ -151,3 +151,14 @@ private let managed: [[String: Any]] = [
     // A window Accessibility can't number (an Incognito window): the app in front on its desktop is enough.
     #expect(GoToCheck.failed(onSpace: true, frontIsApp: true, focusedIsWindow: nil) == nil)
 }
+
+@Test func aRaisedWindowIsToldByItsNumberElseItsTitleElseItsFrame() {
+    let b = CGRect(x: 10, y: 20, width: 800, height: 600)
+    #expect(WindowIdentity.same(focusedNumber: 7, targetNumber: 7, focusedTitle: "Other", targetTitle: "Docs", focusedFrame: nil, targetFrame: b) == true)
+    #expect(WindowIdentity.same(focusedNumber: 8, targetNumber: 7, focusedTitle: "Docs", targetTitle: "Docs", focusedFrame: b, targetFrame: b) == false)
+    // The same browser's other window in front (no number): its title tells the raise didn't happen.
+    #expect(WindowIdentity.same(focusedNumber: nil, targetNumber: 7, focusedTitle: "Chat – Example", targetTitle: "Docs", focusedFrame: nil, targetFrame: b) == false)
+    #expect(WindowIdentity.same(focusedNumber: nil, targetNumber: 7, focusedTitle: "", targetTitle: "Docs", focusedFrame: b, targetFrame: b) == true)
+    #expect(WindowIdentity.same(focusedNumber: nil, targetNumber: 7, focusedTitle: "Docs - Example Browser", targetTitle: "Docs", focusedFrame: nil, targetFrame: b) == true)
+    #expect(WindowIdentity.same(focusedNumber: nil, targetNumber: 7, focusedTitle: nil, targetTitle: "", focusedFrame: nil, targetFrame: b) == nil)
+}

@@ -108,7 +108,7 @@ describe('safety and saying only what was seen', () => {
     const w = chat('');
     w.s.elements = [{ n: 1, role: 'heading', name: 'Dana Example' }, { n: 2, role: 'textarea', name: 'composer', value: '', focused: true }, { n: 3, role: 'button', name: 'Send' }];
     w.act.mockImplementation(async (actions) => {
-      for (const a of actions) if (a.kind === 'key.type') w.s.elements[1].value += a.args.text;
+      for (const a of actions) if (a.kind === 'key.type') w.s.elements[1].value = (w.s.elements[1].value || '') + a.args.text;
       return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
     });
     w.voiceAsk = vi.fn();
@@ -125,6 +125,39 @@ describe('safety and saying only what was seen', () => {
     expect(w.permit).toHaveBeenCalledWith('send');
     expect(w.act.mock.calls[1][0].map((a) => a.args?.combo)).toEqual(['return']);
     expect(sent.record.macro).toBe('submit');
+  });
+  it('a delete asked about names the one item on screen the words point to, by its own name', async () => {
+    const w = chat('');
+    w.s.elements = [{ n: 1, role: 'button', name: 'Launch go/no-go, 4:00 PM, December 24, 2026' }, { n: 2, role: 'button', name: 'Standup, 9:00 AM, December 24, 2026' }];
+    expect(await runStep({ macro: 'confirm', params: { action: 'delete', target: 'go no go meeting' } }, { ...w, memory: createStepMemory() })).toMatchObject({ asks: true, line: 'Delete "Launch go/no-go"? Say yes to go ahead.', params: { target: 'Launch go/no-go' } });
+    expect(w.act).not.toHaveBeenCalled();
+  });
+  it('"send see you at three" with an empty message box puts the words there first, then asks once; no keeps the draft', async () => {
+    const numbered = (value) => [{ n: 1, role: 'heading', name: 'Dana Example' }, { n: 2, role: 'textarea', name: 'composer', ...(value ? { value } : {}), focused: true }, { n: 3, role: 'button', name: 'Send' }];
+    const w = chat('');
+    w.s.elements = numbered('');
+    w.act.mockImplementation(async (actions) => {
+      for (const a of actions) if (a.kind === 'key.type') w.s.elements[1].value = (w.s.elements[1].value || '') + a.args.text;
+      return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
+    });
+    w.voiceAsk = vi.fn();
+    const memory = createStepMemory();
+    const asked = await runStep({ macro: 'confirm', params: { action: 'send', text: 'see you at three' } }, { ...w, memory });
+    expect(w.act.mock.calls[0][0].map((a) => a.kind)).toEqual(['element.focus', 'key.type']);
+    expect(w.s.elements[1].value).toBe('see you at three');
+    expect(asked).toMatchObject({ asks: true, line: 'Send "see you at three" to Dana Example? Say yes to go ahead.' });
+    expect(w.voiceAsk).toHaveBeenCalledWith('c2');
+    expect(await runStep({ macro: 'no', params: {} }, { ...w, memory })).toMatchObject({ line: "Okay, I didn't send it. The message is still in the box." });
+    expect(w.act).toHaveBeenCalledTimes(1);
+    // A web page's header read as plain text: the one text repeating a conversation's entry names where it goes.
+    const web = chat('');
+    web.s.elements = [{ n: 1, role: 'button', name: 'Dana Example' }, { n: 2, role: 'button', name: 'Jonas Mockley' }, { n: 3, role: 'statictext', name: 'Dana Example' }, { n: 4, role: 'statictext', name: 'hi' }, { n: 5, role: 'textarea', name: 'composer', value: 'ok', focused: true }];
+    expect(await runStep({ macro: 'confirm', params: { action: 'send' } }, { ...web, memory: createStepMemory() })).toMatchObject({ line: 'Send "ok" to Dana Example? Say yes to go ahead.' });
+    // Other words already in the box: left as the person wrote them, nothing asked.
+    const other = chat('');
+    other.s.elements = numbered('running late');
+    expect(await runStep({ macro: 'confirm', params: { action: 'send', text: 'see you at three' } }, { ...other, memory: createStepMemory() })).toMatchObject({ ok: false, line: 'The message box already says "running late", so I left it as it is.' });
+    expect(other.act).not.toHaveBeenCalled();
   });
   it("a mail's send, asked and then said yes to, presses the draft's Send button (Return in a mail body is a new line)", async () => {
     const w = chat('');
@@ -157,7 +190,7 @@ describe('safety and saying only what was seen', () => {
     const w = chat('');
     w.s.elements[1].value = '';
     w.act.mockImplementation(async (actions) => {
-      for (const a of actions) if (a.kind === 'key.type') w.s.elements[1].value += a.args.text;
+      for (const a of actions) if (a.kind === 'key.type') w.s.elements[1].value = (w.s.elements[1].value || '') + a.args.text;
       return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
     });
     const memory = createStepMemory();
@@ -373,6 +406,12 @@ describe('what a step records and reads back', () => {
     expect(await sent({ macro: 'pick_option', params: { option: 'large', menu: 'Size' } })).toEqual([expect.objectContaining({ kind: 'element.press', label: 'Large' })]);
     expect(await sent({ macro: 'pick_option', params: { nth: 2, menu: 'Size' } })).toEqual([expect.objectContaining({ kind: 'element.press', label: 'Medium' })]);
     expect(await sent({ macro: 'pick_option', params: { option: 'team', menu: 'Plan' } })).toEqual([expect.objectContaining({ kind: 'element.select', label: 'Plan', args: { option: 'team' } })]);
+    // A menu named by what it offers: the one pop-up holding that option. A date box: replaced, not added to.
+    const cal = () => form([{ n: 11, role: 'popupbutton', name: 'View', value: 'Week', options: ['Day', 'Week', 'Month'] }, { n: 12, role: 'AXTextField', name: 'Date', value: 'December 22, 2026' }]);
+    expect(await sent({ macro: 'pick_option', params: { option: 'Month', menu: 'Day/Week/Month' } }, cal())).toEqual([expect.objectContaining({ kind: 'element.select', label: 'View', args: { option: 'Month' } })]);
+    const bare = form([{ n: 11, role: 'popupbutton', name: 'View', value: 'Week' }]);
+    expect(await sent({ macro: 'pick_option', params: { option: 'Month', menu: 'Day/Week/Month' } }, bare)).toEqual([expect.objectContaining({ kind: 'element.select', label: 'View', args: { option: 'Month' } })]);
+    expect((await sent({ macro: 'pick_option', params: { option: 'December 24, 2026', menu: 'date' } }, cal())).map((x) => x.kind)).toEqual(['element.focus', 'key.press', 'key.type']);
     // A slider: focused, one arrow, then the rest by the step that arrow made (a web page's slider takes no value set
     // by Accessibility, and says no step): 30 → 35 by one press is three more to 50.
     const stepper5 = form();

@@ -248,3 +248,19 @@ public enum GoToCheck {
         return nil
     }
 }
+
+/// Whether the app's focused window is the one a go-to raised. By its window number when Accessibility gives one;
+/// else by its title, then its frame (a browser's other window of the same process: the app is already in front, so
+/// only the window itself tells a raise that failed). Nil when nothing tells (no number, no title, no frame).
+public enum WindowIdentity {
+    public static func same(focusedNumber: Int?, targetNumber: Int, focusedTitle: String?, targetTitle: String,
+                            focusedFrame: CGRect?, targetFrame: CGRect?) -> Bool? {
+        if let n = focusedNumber { return n == targetNumber }
+        // One title may carry the app's name after it ("Docs - Google Chrome"): either holding the other is a match.
+        if let t = focusedTitle, !t.isEmpty, !targetTitle.isEmpty { return t == targetTitle || t.hasPrefix(targetTitle) || targetTitle.hasPrefix(t) }
+        if let f = focusedFrame, let b = targetFrame {
+            return abs(f.minX - b.minX) < 2 && abs(f.minY - b.minY) < 2 && abs(f.width - b.width) < 2 && abs(f.height - b.height) < 2
+        }
+        return nil
+    }
+}

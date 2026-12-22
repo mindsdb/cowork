@@ -25,6 +25,7 @@ const HOST_PAGES = [
   [/^mail\.google\.com$/, () => 'gmail.html'],
   [/^docs\.google\.com$/, (path) => (path.startsWith('/document/') ? 'docs.html' : path.startsWith('/presentation/') ? 'slides.html' : path.startsWith('/spreadsheets/') ? 'sheets.html' : null)],
   [/^(?:www\.)?google\.com$/, (path) => (path === '/' ? 'google.html' : null)],
+  [/^calendar\.google\.com$/, (path) => (path.startsWith('/calendar/') ? 'calendar.html' : null)],
 ];
 
 /** Other hosts a case goes to by name ("go to example dot org"): a stub with the page's usual title. */

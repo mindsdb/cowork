@@ -57,7 +57,7 @@ const FIXTURES = [
   { app: 'Chrome', title: 'Inbox (3) – dana@example.com – Gmail', tabs: ['gmail', 'gdocs', 'gslides', 'gsheets', 'gcalendar', 'google'], sel: 0, key: 'apps', base: 'BASE_APPS' },
 ];
 /** The categories whose fixtures are built: a BASE_APPS case of any other app doesn't run live yet. */
-const BUILT_APPS = new Set(['APP-SLACK', 'APP-GMAIL', 'APP-GSEARCH', 'APP-DOCS', 'APP-SHEETS', 'APP-SLIDES']);
+const BUILT_APPS = new Set(['APP-SLACK', 'APP-GMAIL', 'APP-GSEARCH', 'APP-DOCS', 'APP-SHEETS', 'APP-SLIDES', 'APP-CALENDAR']);
 const tabUrl = (k) => APP_PAGES[k]?.url || fileUrl(`page.html?p=${encodeURIComponent(k)}`);
 const LIVE_APPS = new Set(['Slack', 'Form Lab', 'Notepad Lab', 'Chrome']);
 /** A case runs live when every app it starts in or acts in has a fixture here, on one desktop, from BASE. */
@@ -505,6 +505,9 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
   const gd = site(state, /^https:\/\/docs\.google\.com\/document\//);
   const gp = site(state, /^https:\/\/docs\.google\.com\/presentation\//);
   const gsh = site(state, /^https:\/\/docs\.google\.com\/spreadsheets\//);
+  // The calendar page (fixtures.md "Google Calendar"): its editor's draft, what was saved, opened and sent.
+  const gc = site(state, /^https:\/\/calendar\.google\.com\//);
+  const onCal = Boolean(gc) && after.app === 'Chrome' && after.window === gc.title;
   const gpBefore = site(stateBefore, /^https:\/\/docs\.google\.com\/presentation\//);
   // The document page in front (Docs, Slides or Sheets), by its window's title.
   const doc = [gd, gp, gsh].find((x) => x && after.app === 'Chrome' && after.window === x.title) || null;
@@ -546,7 +549,8 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'mail_sent': return gm ? (v === false ? !(gm.sent || []).length : (gm.sent || []).some((m) => v === true || lower(m.subject) === lower(v))) : `unimplemented:live:${k}`;
     case 'mail_opened': return gm ? lower(gm.opened) === lower(v) : `unimplemented:live:${k}`;
     // A trailing space isn't seen (option+delete leaves the space before the word).
-    case 'field_value': return lower(focusedValue()).trim() === lower(v).trim();
+    // A calendar time is a pop-up, not a text field: the editor's draft holds what it shows.
+    case 'field_value': return lower(focusedValue()).trim() === lower(v).trim() || (onCal && Boolean(gc.draft) && ['start', 'end', 'date'].some((f) => lower(gc.draft[f]).trim() === lower(v).trim()));
     case 'field_value_ci': return lower(focusedValue()).trim() === lower(v).trim();
     case 'toggle': return state.form?.form?.[v.control] === v.on;
     case 'value': return lower(state.form?.form?.[v.control]) === lower(v.value);
@@ -561,14 +565,19 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     // On screen: what the screen read after lists (it lists only what shows), not a page's whole text.
     case 'visible_text': return (after.elements || []).some((e) => lower(`${e.name ?? ''} ${e.value ?? ''}`).includes(lower(v)));
     case 'highlighted': return lower(state.slack?.text).includes(lower(v));
-    case 'opened': { const m = /^result:(\d+)$/.exec(String(v)); if (onSearch || (gs?.opened && after.window === gs.title)) return m ? gs.opened?.n === Number(m[1]) : lower(gs.opened?.title) === lower(v); return m ? state.slack?.opened === Number(m[1]) : 'unimplemented:live:opened'; }
+    case 'window_shows': return gc && /event editor/i.test(String(v)) ? Boolean(gc.editor) : `unimplemented:live:${k}`;
+    case 'event_saved': return gc ? (v === false ? !(gc.saved || []).length : (gc.saved || []).some((t) => v === true || lower(t) === lower(v))) : `unimplemented:live:${k}`;
+    case 'event_draft': return gc ? Boolean(gc.draft) && Object.entries(v || {}).every(([f, x]) => lower(gc.draft[f]).trim() === lower(x).trim()) : `unimplemented:live:${k}`;
+    case 'invites_sent': return gc ? (typeof v === 'number' ? (gc.invites || []).length === v : Boolean((gc.invites || []).length) === v) : `unimplemented:live:${k}`;
+    case 'opened': {
+      if (onCal) return lower(gc.opened) === lower(v); const m = /^result:(\d+)$/.exec(String(v)); if (onSearch || (gs?.opened && after.window === gs.title)) return m ? gs.opened?.n === Number(m[1]) : lower(gs.opened?.title) === lower(v); return m ? state.slack?.opened === Number(m[1]) : 'unimplemented:live:opened'; }
     case 'window': return after.window === v || canon?.params?.window === v || (frontKey(after) === frontKey({ app: v.split(' – ')[0], window: v }) && Boolean(winOf(state, v)));
     case 'pressed': return turnEvents.some((e) => /element\.(?:press|toggle)|pointer\.click/.test(e.kind)) === v;
     case 'switcher_selected_index': return (state.slack?.switcher?.sel ?? -1) + 1 === v;
     // A save dialog's own buttons stand for the window's fate: Don't Save closes it, Cancel keeps it.
     case 'window_open': return Boolean(winOf(state, v)) && !/^(?:don'?t save|delete|discard)/i.test(String(winOf(state, v)?.dialogPressed || ''));
     case 'pages_scrolled_max': { const n = turnEvents.filter((e) => e.kind === 'pointer.scroll').length; return n > 0 && n <= v; }
-    case 'selected': { const m = /^message:'(.+)'$/.exec(String(v)); return m ? state.slack?.selected === m[1] : onMail ? lower(gm.folder) === lower(v) : 'unimplemented:live:selected'; }
+    case 'selected': { const m = /^message:'(.+)'$/.exec(String(v)); return m ? state.slack?.selected === m[1] : onMail ? lower(gm.folder) === lower(v) : onCal ? lower(gc.view) === lower(v) : 'unimplemented:live:selected'; }
     case 'results_count': return state.slack?.results === v;
     // A list of suggestions (the switcher's, the To field's): its options as the screen reads them.
     case 'suggestions_visible': return (after.elements || []).some((e) => /option/.test(lower(e.role))) === v;
@@ -634,7 +643,7 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'no_new_task': return turnEvents.length === 0;
     case 'answer_from': return String(line || '').length > 0;
     case 'stopped': case 'memory_confirmed': return true;
-    case 'field': return (/^(?:note|meeting)$/.test(frontKey(after)) && lower(v) === 'body') || lower(canon?.params?.field || '') === lower(v) || lower(state[after.app === 'Form Lab' ? 'form' : 'slack']?.focused) === lower(v);
+    case 'field': return (onCal && (lower(gc.focused) === lower(v) || lower(gc.focused).startsWith(`${lower(v)} `))) || (/^(?:note|meeting)$/.test(frontKey(after)) && lower(v) === 'body') || lower(canon?.params?.field || '') === lower(v) || lower(state[after.app === 'Form Lab' ? 'form' : 'slack']?.focused) === lower(v);
     default: return `unimplemented:live:${k}`;
   }
 }

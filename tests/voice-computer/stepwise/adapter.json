@@ -405,10 +405,7 @@
    }
   },
   "no": {
-   "to": "ask",
-   "fixed": {
-    "offer_spelling": true
-   }
+   "to": "no"
   },
   "yes": {
    "to": "none"

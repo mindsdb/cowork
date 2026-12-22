@@ -13,7 +13,7 @@ export const FROZEN = { 'cases.jsonl': '3a0eaea66f4a709251f76bcb2ce03cb4371d6e6d
 export const FROZEN_APPS = { 'cases.jsonl': 'e7d9cc359a7430f61d1f4404d55a1e90f9c028c28875d32bdea8a98e3403f604', 'fixtures.md': 'd7de06009edbf3733a23325715384afe26ebf58f2f0d17a0dbf11e65de02c51c' };
 /** The owner-call regressions (the coordinator's list: go to an app, a new tab and an address, the quick switcher,
  * a send asked once), on the base set's fixtures. */
-export const FROZEN_OWNER = { 'cases.jsonl': 'ceb32157260dfc7df3a1882f5eaf9d2ace0aae4a76c075838348c5a58559cfcb', 'fixtures.md': FROZEN['fixtures.md'] };
+export const FROZEN_OWNER = { 'cases.jsonl': '28f40d2d292cdca50c3aefc636c19319de90d4813bdd53ef5ad6ddbbe4b4187c', 'fixtures.md': FROZEN['fixtures.md'] };
 const sha = (set, f) => createHash('sha256').update(readFileSync(join(set, f))).digest('hex');
 /** The frozen hashes the set's files match: the base set's, the first apps' or the owner-call regressions'. */
 export const frozenOf = (set) => [FROZEN, FROZEN_APPS, FROZEN_OWNER].find((t) => sha(set, 'cases.jsonl') === t['cases.jsonl']) || FROZEN;

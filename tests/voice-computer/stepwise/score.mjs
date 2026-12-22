@@ -20,6 +20,8 @@ export function sameParam(key, want, got) {
   if (['name', 'target', 'item', 'control', 'rows', 'to', 'location', 'widget', 'app', 'heard', 'closest'].includes(key)) { a = noAccents(a); b = noAccents(b); }
   a = a.replace(/^#\s*/, ''); b = b.replace(/^#\s*/, '');
   if (key === 'url') { const u = (x) => x.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/$/, ''); return u(a) === u(b); }
+  // A control named by one word ("end") and recorded by the screen's own name for it ("End time").
+  if (['control', 'field'].includes(key) && /^\p{L}+$/u.test(a) && b.startsWith(`${a} `)) return true;
   return a === b;
 }
 

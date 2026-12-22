@@ -520,7 +520,9 @@ export const STEP_MACROS = {
       // A pop-up menu: opened, and the option chosen from it by name (a web page's pop-up takes no value set through
       // Accessibility, nor keys typed at it).
       if (p.option && els.some((e) => same(e.name, p.menu) && /popup/i.test(e.role || ''))) return [{ kind: 'element.select', target: { label: p.menu }, args: { option: p.option } }];
-      if (p.option && els.some((e) => same(e.name, p.menu) && /combo|textfield/i.test(e.role || ''))) return [{ kind: 'element.set', target: { label: p.menu }, args: { text: p.option } }];
+      if (p.option && els.some((e) => same(e.name, p.menu) && /combo/i.test(e.role || ''))) return [{ kind: 'element.set', target: { label: p.menu }, args: { text: p.option } }];
+      // A text field (a web page's date box): what it holds is replaced, never added to.
+      if (p.option && els.some((e) => same(e.name, p.menu) && /text\s*field/i.test(e.role || ''))) return [{ kind: 'element.focus', target: { label: p.menu } }, selectAll(c.os), typeText(p.option)];
       return [{ kind: 'element.select', target: { label: p.menu || '' }, args: { option: p.option || String(p.nth || 1) } }];
     },
     check: (p) => ({ shows: p.option }),
@@ -834,7 +836,7 @@ const CONFIRMED_MACRO = {
   quit: (p) => ({ macro: 'close', params: { what: 'app', ...(p.app ? { app: p.app } : {}) } }), close_window: (p) => ({ macro: 'close', params: { what: 'window', ...(p.window ? { window: p.window } : {}) } }),
   close_tab: () => ({ macro: 'close', params: { what: 'tab' } }), send: () => ({ macro: 'submit', params: {} }),
   trash: (p) => ({ macro: 'files', params: { op: 'trash', name: p.target || '' } }), rename: (p) => ({ macro: 'files', params: { op: 'rename', name: p.target || '', to: p.to || '' } }),
-  delete_message: (p) => ({ macro: 'click', params: { label: p.target || 'Delete' } }), empty_trash: () => ({ macro: 'files', params: { op: 'empty_trash' } }),
+  delete_message: (p) => ({ macro: 'click', params: { label: p.target || 'Delete' } }), delete: () => ({ macro: 'click', params: { label: 'Delete' } }), empty_trash: () => ({ macro: 'files', params: { op: 'empty_trash' } }),
 };
 
 /**
@@ -922,19 +924,48 @@ export async function runStep(pick, deps) {
   }
   if (pick.macro === 'confirm') {
     let p = pick.params || {};
+    // The thing named loosely ("the go no go meeting"): the one item on screen whose name holds those words, by its
+    // own name (up to its first comma: a calendar chip's "Launch go/no-go, 4:00 PM, …").
+    if (p.target && p.action !== 'send') {
+      const shown = await Promise.resolve(deps.see()).catch(() => null);
+      const want = phraseOf(String(p.target).replace(/\b(?:the|meeting|event|one)\b/gi, ' ')).split(' ').filter(Boolean);
+      const hits = [...new Set((shown?.elements || []).map((e) => String(e.name || '').split(', ')[0].trim())
+        .filter((n) => n && want.length && want.every((w) => phraseOf(n).split(' ').includes(w))))];
+      if (hits.length === 1) p = { ...p, target: hits[0] };
+    }
     // A send asked about: what the message box holds and where it goes, from the screen.
     const now = p.action === 'send' ? await Promise.resolve(deps.see()).catch(() => null) : null;
     if (p.action === 'send' && (!p.to || !p.text)) {
       const box = (now?.elements || []).find((e) => /textarea|composer/.test(lower(e.role) + lower(e.name)));
-      const to = String((now?.elements || []).find((e) => e.role === 'heading')?.name || '').replace(/^#\s*/, '#');
+      // Where it goes: the conversation's heading; on a web page whose heading reads as plain text, the one text that
+      // repeats a conversation's entry in the list (the header over the messages names the open conversation).
+      const els = now?.elements || [];
+      const entries = new Set(els.filter((e) => /button|row|link/i.test(e.role || '')).map((e) => lower(e.name)).filter(Boolean));
+      const echoes = [...new Set(els.filter((e) => /statictext/i.test(e.role || '') && entries.has(lower(e.name))).map((e) => e.name))];
+      const to = String(els.find((e) => e.role === 'heading')?.name || (echoes.length === 1 ? echoes[0] : '')).replace(/^#\s*/, '#');
       p = { ...p, ...(!p.text && box?.value ? { text: box.value } : {}), ...(!p.to && to ? { to } : {}) };
+    }
+    // The words to send, said with the send ("send see you at three"), go in the empty message box first: the draft
+    // in view, then the one question (the owner: "just show what you are about to send and ask for confirmation").
+    // A box that already holds other words is left as the person wrote it.
+    const box = p.action === 'send' && p.text ? (now?.elements || []).find((e) => typeof e.n === 'number' && /textarea|composer/.test(lower(e.role) + lower(e.name))) : null;
+    // An empty box may say no value at all (a web page's empty text area).
+    if (box && !String(box.value ?? '').trim() && !isOwnApp(now.app)) {
+      const wrote = await deps.act([{ id: 'd1', kind: 'element.focus', target: { element_id: box.n, ...(now.table_id ? { table_id: now.table_id } : {}) } }, { id: 'd2', ...typeText(String(p.text)) }]).catch(() => null);
+      if (!ok(wrote)) return out({ ok: false, line: "I couldn't put the message in the box, so nothing was sent.", macro: 'confirm', params: p });
+      memory.set({ typed: { field: box.name || 'composer', text: String(p.text) } });
+      const shown = await Promise.resolve(deps.see()).catch(() => null);
+      const held = (shown?.elements || []).find((e) => typeof e.n === 'number' && isMessageBox(shown.app, e.role, e.name, shown.window));
+      if (held && CHAT_APPS.some((a) => same(a, shown.app))) await Promise.resolve(deps.voiceAsk?.(`c${held.n}`)).catch(() => null);
+    } else if (box && !phraseOf(box.value ?? '').includes(phraseOf(p.text))) {
+      return out({ ok: false, line: `The message box already says "${quote(box.value)}", so I left it as it is.`, macro: 'confirm', params: p });
     }
     // Outside a chat app, Return in a mail's body is a new line: the yes presses the Send button the draft shows.
     const sendButton = now && !CHAT_APPS.some((a) => same(a, now.app)) ? (now.elements || []).find((e) => typeof e.n === 'number' && /button/i.test(e.role || '') && SEND_LABEL.test(String(e.name || '').trim())) : null;
     if (sendButton) await Promise.resolve(deps.voiceAsk?.(`c${sendButton.n}`)).catch(() => null);
     const then = sendButton ? { macro: 'click', params: { label: sendButton.name } } : CONFIRMED_MACRO[p.action]?.(p) || null;
     memory.set({ offer: then ? { ...then, params: { ...then.params, confirmed: true }, place: pick.place || m.last_place } : null, question: { kind: 'yes_no' } });
-    const what = { quit: `Quit ${p.app || 'it'}`, close_window: `Close ${p.window || 'the window'}`, close_tab: 'Close the tab', send: `Send ${p.text ? `"${quote(p.text)}"` : 'it'}${p.to ? ` to ${p.to}` : ''}`, trash: `Move ${p.target || 'it'} to the Trash`, rename: `Rename ${p.target || 'it'}${p.to ? ` to ${p.to}` : ''}`, delete_message: `Delete ${p.target ? `"${quote(p.target)}"` : 'the message'}`, empty_trash: 'Empty the Trash' }[p.action] || 'Do that';
+    const what = { quit: `Quit ${p.app || 'it'}`, close_window: `Close ${p.window || 'the window'}`, close_tab: 'Close the tab', send: `Send ${p.text ? `"${quote(p.text)}"` : 'it'}${p.to ? ` to ${p.to}` : ''}`, trash: `Move ${p.target || 'it'} to the Trash`, rename: `Rename ${p.target || 'it'}${p.to ? ` to ${p.to}` : ''}`, delete_message: `Delete ${p.target ? `"${quote(p.target)}"` : 'the message'}`, delete: `Delete ${p.target ? `"${quote(p.target)}"` : 'it'}`, empty_trash: 'Empty the Trash' }[p.action] || 'Do that';
     return out({ ok: true, asks: true, line: `${what}${p.reason ? ` (${p.reason})` : ''}? Say yes to go ahead.`, macro: 'confirm', params: p });
   }
   if (pick.macro === 'undo') {
@@ -1182,6 +1213,14 @@ export async function runStep(pick, deps) {
   }
   if (['toggle', 'set_value'].includes(macro) && params.label) params = { ...params, label: resolveLabel(params.label, /check|switch|slider|field|stepper|combo|popup|radio/) };
   if (macro === 'pick_option' && params.menu) params = { ...params, menu: resolveLabel(params.menu, /popup|radio|combo|menu/) };
+  // A menu named by what it offers ("Day/Week/Month") rather than its own name ("View"): the one pop-up holding the option.
+  if (macro === 'pick_option' && params.option && !(screen.elements || []).some((e) => same(e.name, params.menu))) {
+    // A pop-up that lists no options: the one whose value is among the choices the menu was named by.
+    const named = String(params.menu || '').split(/\s*(?:\/|\||,|\bor\b)\s*/i).filter(Boolean);
+    let holding = (screen.elements || []).filter((e) => Array.isArray(e.options) && e.options.some((o) => same(o, params.option)));
+    if (!holding.length && named.length > 1) holding = (screen.elements || []).filter((e) => /popup|combo/i.test(e.role || '') && named.some((x) => same(x, e.value)));
+    if (holding.length === 1 && holding[0].name) params = { ...params, menu: holding[0].name };
+  }
   // "Bring back the minimized one": the minimized window, the front app's first.
   if (macro === 'window_state' && params.state === 'restore' && !params.window) {
     const mins = (screen.windows || []).filter((w) => w.minimized && !isOwnApp(w.app));

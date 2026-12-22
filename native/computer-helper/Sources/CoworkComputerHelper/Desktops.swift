@@ -233,23 +233,36 @@ enum Desktops {
         let node = axWindow(pid: w.pid, id: id, title: title.isEmpty ? w.title : title, bounds: w.bounds)
         if let node, (node.attr(kAXMinimizedAttribute) as? Bool) == true { node.set(kAXMinimizedAttribute, kCFBooleanFalse); path.append("unminimize"); usleep(250_000) }
         path.append("c:raise")
-        let raised = raise(pid: w.pid, window: id, title: title.isEmpty ? w.title : title, bounds: w.bounds)
+        var raised = raise(pid: w.pid, window: id, title: title.isEmpty ? w.title : title, bounds: w.bounds)
         app.activate(options: [])
-        // (e) Checked: its Space is the one in view, the app is in front, its focused window is that one.
-        let until = Date().addingTimeInterval(0.8)
+        // (e) Checked: its Space is the one in view, the app is in front, its focused window is that one (by its
+        // number, else its title or frame: the app's other window in front reads as the app in front too). A raise
+        // the check doesn't see is tried once more before it says so.
         var check: String? = "not_checked"
         var focusedIsWindow: Bool? = nil
-        repeat {
-            ids = spaces(of: id)
-            let now = active()
-            let onSpace = ids.isEmpty ? w.onScreen || raised : now.map { ids.contains($0) } ?? false
-            let front = NSWorkspace.shared.frontmostApplication?.processIdentifier == w.pid
-            let focused = AXNode.application(pid: w.pid).node(kAXFocusedWindowAttribute)
-            focusedIsWindow = focused.flatMap { windowNumber($0) }.map { $0 == id }
-            check = GoToCheck.failed(onSpace: onSpace, frontIsApp: front, focusedIsWindow: focusedIsWindow)
-            if check == nil { break }
-            usleep(60_000)
-        } while Date() < until
+        for attempt in 0..<2 {
+            if attempt == 1 {
+                path.append("c:raise_again")
+                raised = raise(pid: w.pid, window: id, title: title.isEmpty ? w.title : title, bounds: w.bounds) || raised
+                app.activate(options: [])
+            }
+            let until = Date().addingTimeInterval(0.8)
+            repeat {
+                ids = spaces(of: id)
+                let now = active()
+                let onSpace = ids.isEmpty ? w.onScreen || raised : now.map { ids.contains($0) } ?? false
+                let front = NSWorkspace.shared.frontmostApplication?.processIdentifier == w.pid
+                let focused = AXNode.application(pid: w.pid).node(kAXFocusedWindowAttribute)
+                focusedIsWindow = focused.flatMap { f in
+                    WindowIdentity.same(focusedNumber: windowNumber(f), targetNumber: id, focusedTitle: f.title,
+                                        targetTitle: title.isEmpty ? w.title : title, focusedFrame: f.frame, targetFrame: w.bounds)
+                }
+                check = GoToCheck.failed(onSpace: onSpace, frontIsApp: front, focusedIsWindow: focusedIsWindow)
+                if check == nil { break }
+                usleep(60_000)
+            } while Date() < until
+            if check != "window_not_focused" { break }
+        }
         let now = active()
         let to = now.flatMap { a in map?.desktop(id: a)?.number }
         var out: [String: Any] = ["ok": check == nil, "raised": raised, "via": via, "path": path, "switch_on_activate": swoosh,

@@ -17,9 +17,10 @@ describe('answerFor', () => {
     expect(text(answerFor(APP_PAGES.gslides.url, WEB))).toContain('<title>Launch review – Google Slides</title>');
     expect(text(answerFor(APP_PAGES.gsheets.url, WEB))).toContain('<title>Budget 2026 – Google Sheets</title>');
   });
-  it('gives a site not built yet a stub with its title, at its own URL only', () => {
+  it('serves the calendar page at its own URL only', () => {
     expect(text(answerFor(APP_PAGES.gcalendar.url, WEB))).toContain('<title>Calendar – Week of December 21, 2026</title>');
-    expect(text(answerFor(APP_PAGES.gcalendar.url, WEB))).toContain('not built yet');
+    expect(text(answerFor(APP_PAGES.gcalendar.url, WEB))).not.toContain('not built yet');
+    expect(answerFor('https://calendar.google.com/elsewhere', WEB)).toBeNull();
     expect(answerFor('https://docs.google.com/somewhere/else', WEB)).toBeNull();
   });
   it('answers nothing else: other hosts, other paths, other schemes', () => {
