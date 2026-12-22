@@ -504,7 +504,7 @@ export function computerScreenReady(): boolean {
    control's switch, the bridge's registration, the org's switch and the
    decisions model. */
 /* W1 (ENG-5836): the floating widgets' tools, offered only with voice v2 on (its canvas makes them); the app sets it. */
-export const VOICE_WIDGET_TOOLS = ['widget_show', 'widget_close', 'widget_move', 'widget_change'];
+export const VOICE_WIDGET_TOOLS = ['widget_show', 'widget_close', 'widget_move', 'widget_change', 'widget_set'];
 let voiceWidgetTools = false;
 export function setVoiceWidgetTools(on: boolean): void { voiceWidgetTools = Boolean(on); }
 export function computerCapabilities(): string[] {

@@ -28,8 +28,8 @@ async function play(c: Fixture) {
 }
 
 describe('the server\'s turn replies (draft.7), through the client', () => {
-  it('the catalog is draft.14 and defines the turn reply, the heads-up fields and the said-only plan reply', () => {
-    expect(catalog['x-version']).toBe('2.0.0-draft.14');
+  it('the catalog is draft.15 and defines the turn reply, the heads-up fields and the said-only plan reply', () => {
+    expect(catalog['x-version']).toBe('2.0.0-draft.15');
     // draft.14: the agent's work will make a widget (the generating window opens at once).
     expect(catalog.$defs.produces.properties.kind.enum).toEqual(['widget']);
     expect(catalog.$defs.produces.properties.title.maxLength).toBe(40);
