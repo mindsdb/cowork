@@ -5,7 +5,11 @@
 // can carry the same engine and name as one of the caller's own, and muting
 // one must never mute the other.
 
-const positiveId = (value) => (Number.isSafeInteger(value) && value > 0 ? value : null);
+export type ConnectionEntry = { engine: string; name: string; datasource_id?: number; shared?: boolean };
+export type Connector = { engine: string; name: string; datasourceId?: number | null; sharedWithYou?: boolean };
+type StoredEntry = { engine?: unknown; name?: unknown; datasource_id?: unknown; datasourceId?: unknown; shared?: unknown };
+
+const positiveId = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null);
 
 /**
  * One stored mute or task exclusion, trimmed: `{ engine, name }`, plus
@@ -13,7 +17,7 @@ const positiveId = (value) => (Number.isSafeInteger(value) && value > 0 ? value 
  * database is shared with the caller. Null when it has no engine or name, or
  * says shared without an id.
  */
-export function normalizeConnectionEntry(item) {
+export function normalizeConnectionEntry(item: StoredEntry): ConnectionEntry | null {
   const engine = String(item?.engine || '').trim();
   const name = String(item?.name || '').trim();
   if (!engine || !name) return null;
@@ -28,18 +32,18 @@ export function normalizeConnectionEntry(item) {
 }
 
 /** Trims entries and drops any without both an engine and a name. */
-export function normalizeComposerDisabledConnections(list) {
+export function normalizeComposerDisabledConnections(list: readonly StoredEntry[] | null | undefined): ConnectionEntry[] {
   if (!Array.isArray(list)) return [];
-  return list.map(normalizeConnectionEntry).filter(Boolean);
+  return list.map(normalizeConnectionEntry).filter((entry) => entry !== null);
 }
 
 /** Identity of a connection in a mute list; the engine is case-insensitive. */
-export function connectionMuteKey(engine, name) {
+export function connectionMuteKey(engine: string, name: string) {
   return `${String(engine || '').trim().toLowerCase()}\t${String(name || '').trim()}`;
 }
 
 /** The entry that mutes or leaves out `connector`, as the server stores it. */
-export function connectionEntryFor(connector) {
+export function connectionEntryFor(connector: Connector) {
   return normalizeConnectionEntry({
     engine: connector?.engine,
     name: connector?.name,
@@ -58,7 +62,11 @@ export function connectionEntryFor(connector) {
  * id, the database was deleted and the entry falls back to its name, so one
  * added again under that name stays left out until the user gives it back.
  */
-export function matchesConnectionEntry(entry, connector, connectors = []) {
+export function matchesConnectionEntry(
+  entry: ConnectionEntry,
+  connector: Connector,
+  connectors: readonly Connector[] = [],
+) {
   const id = entry?.datasource_id;
   if (id != null && entry.engine === connector.engine && id === connector.datasourceId) return true;
   if (entry?.shared === true || connector?.sharedWithYou === true) return false;
@@ -73,7 +81,11 @@ export function matchesConnectionEntry(entry, connector, connectors = []) {
  * Applies one composer mute toggle to a mute list. Returns `list` itself when
  * nothing changes, so a state setter can skip the re-render.
  */
-export function toggleConnectionMute(list, connector, useInChat) {
+export function toggleConnectionMute(
+  list: ConnectionEntry[],
+  connector: Connector,
+  useInChat: boolean,
+) {
   const entry = connectionEntryFor(connector);
   if (!entry) return list;
   const cur = normalizeComposerDisabledConnections(list);

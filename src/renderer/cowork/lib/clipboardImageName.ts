@@ -19,7 +19,8 @@
 // and no filename a human would choose looks like this.
 const GENERIC_IMAGE_NAME = /^image\.[a-z0-9]{2,5}$/i;
 
-const MIME_EXTENSION = {
+type ImageInfo = Pick<File, 'name' | 'type'>;
+const MIME_EXTENSION: Partial<Record<string, string>> = {
   'image/png': '.png',
   'image/jpeg': '.jpg',
   'image/gif': '.gif',
@@ -29,13 +30,13 @@ const MIME_EXTENSION = {
   'image/tiff': '.tiff',
 };
 
-export function isGenericImageName(name) {
+export function isGenericImageName(name?: string | null) {
   const trimmed = String(name ?? '').trim();
   if (!trimmed) return true;
   return GENERIC_IMAGE_NAME.test(trimmed);
 }
 
-function extensionFor(file) {
+function extensionFor(file: ImageInfo) {
   const fromMime = MIME_EXTENSION[String(file.type || '').toLowerCase()];
   if (fromMime) return fromMime;
   const name = String(file.name || '');
@@ -48,13 +49,13 @@ function randomSuffix() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export function clipboardImageName(file) {
+export function clipboardImageName(file: ImageInfo) {
   const ts = Math.floor(Date.now() / 1000);
   return `clipboard_${ts}_${randomSuffix()}${extensionFor(file)}`;
 }
 
 /** File[] → File[]: generic image names replaced, everything else passed through. */
-export function renameClipboardImages(files) {
+export function renameClipboardImages(files: FileList | readonly File[] | null | undefined) {
   return Array.from(files || []).map((file) => {
     if (!String(file.type || '').startsWith('image/')) return file;
     if (!isGenericImageName(file.name)) return file;

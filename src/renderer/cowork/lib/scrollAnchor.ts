@@ -21,7 +21,21 @@
 // reply starts. `renamedFrom` names that earlier id, so the rename reads as the
 // same conversation; read as a switch, it would drop the sent message's anchor
 // and follow the reply to the end.
-export function nextScrollAnchor({ taskId, renamedFrom = null, messages, previousAnchor, scrollHeight }) {
+type Anchor = {
+  taskId: string;
+  firstKey: string | number | null;
+  messageCount?: number;
+  scrollHeight: number;
+};
+type ScrollInput = {
+  taskId: string;
+  renamedFrom?: string | null;
+  messages: readonly { id?: string | number | null; role?: string }[];
+  previousAnchor?: Anchor | null;
+  scrollHeight: number;
+};
+
+export function nextScrollAnchor({ taskId, renamedFrom = null, messages, previousAnchor, scrollHeight }: ScrollInput) {
   const firstKey = messages[0]?.id ?? null;
   const sameTask = previousAnchor?.taskId === taskId
     || (renamedFrom != null && previousAnchor?.taskId === renamedFrom);
@@ -35,7 +49,7 @@ export function nextScrollAnchor({ taskId, renamedFrom = null, messages, previou
   const appendedUserMessage = sameTask
     && messages.length > (previousAnchor.messageCount ?? 0)
     && messages.slice(previousAnchor.messageCount ?? 0).some((m) => m?.role === 'user');
-  let action = 'follow';
+  let action: 'follow' | 'hold' | 'end' | 'sent' = 'follow';
   if (isPrepend) action = 'hold';
   else if (!sameTask) action = 'end';
   else if (appendedUserMessage) action = 'sent';

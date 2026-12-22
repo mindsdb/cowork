@@ -11,7 +11,10 @@ import i18n from '../../lib/i18n';
  * an org lock removes one of two switched-on controls, the button still
  * opens Display settings, which then offers only the other.
  */
-export function displayToggleMode({ showThemeToggle, show8bitToggle }, orgLocks = null) {
+export function displayToggleMode(
+  { showThemeToggle, show8bitToggle }: { showThemeToggle?: boolean; show8bitToggle?: boolean },
+  orgLocks: { theme?: boolean; style?: boolean } | null = null,
+) {
   const themeSwitch = showThemeToggle !== false;
   const styleSwitch = !SKIN_LOCKED && show8bitToggle !== false;
   // An org that turned member choice off and set a field takes its control
@@ -29,11 +32,11 @@ export function displayToggleMode({ showThemeToggle, show8bitToggle }, orgLocks 
 // The style the direct 8-Bit toggle switches to: out of 8-Bit, back to the
 // default style (a deployment brand's style when it has one, else Normal).
 // Custom counts as "not 8-Bit".
-export function nextToggledSkin(skin) {
+export function nextToggledSkin(skin: string) {
   return skin === '8bit' ? DEFAULT_SKIN : '8bit';
 }
 
 // The direct toggle's label, naming the style it switches to.
-export function styleToggleLabel(skin) {
+export function styleToggleLabel(skin: string) {
   return i18n.t('messages.displayToggle.switchStyle', { ns: 'projects', style: skinLabel(nextToggledSkin(skin)) });
 }

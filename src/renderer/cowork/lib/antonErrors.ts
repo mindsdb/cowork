@@ -8,9 +8,10 @@ import { billingCopyKey } from './billingLinks';
 import i18n from '../../lib/i18n';
 
 /* User-facing copy, translated when it is read (never at import). */
-const tr = (key, vars) => i18n.t(`messages.antonErrors.${key}`, { ns: 'projects', ...vars });
+type ErrorEvent = { code?: string } | null;
+const tr = (key: string, vars?: Record<string, string>) => i18n.t(`messages.antonErrors.${key}`, { ns: 'projects', ...vars });
 
-export function isAntonConfigError(message, event) {
+export function isAntonConfigError(message: unknown, event?: ErrorEvent) {
   const text = String(message || '');
   return (
     event?.code === 'config_required' ||
@@ -20,7 +21,7 @@ export function isAntonConfigError(message, event) {
   );
 }
 
-export function normalizeAntonError(message, event) {
+export function normalizeAntonError(message: unknown, event?: ErrorEvent) {
   if (isAntonConfigError(message, event)) {
     /* Pay-as-you-go wording (ENG-1305): there is no subscription to sell.
        A MindsHub account starts on the free allowance. */

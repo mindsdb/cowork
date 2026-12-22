@@ -9,9 +9,9 @@ export const WARM_UP_INTERVAL_MS = 2 * 60_000;
 
 // `provision` is the call to make (api.provisionBrowser). Returns
 // `warm(taskId)`, true when it fired and false when debounced.
-export function createBrowserWarmUp(provision, { intervalMs = WARM_UP_INTERVAL_MS, now = () => Date.now() } = {}) {
-  const lastWarmedAt = new Map();
-  return function warm(taskId) {
+export function createBrowserWarmUp(provision: () => unknown, { intervalMs = WARM_UP_INTERVAL_MS, now = () => Date.now() } = {}) {
+  const lastWarmedAt = new Map<string, number>();
+  return function warm(taskId?: string | null) {
     if (!taskId) return false;
     const at = now();
     const last = lastWarmedAt.get(taskId);
@@ -35,8 +35,14 @@ export function createBrowserWarmUp(provision, { intervalMs = WARM_UP_INTERVAL_M
    one key. Returns a function that stops listening. */
 export const SESSION_WARM_KEY = 'web-session';
 
-export function warmBrowserForSession({ warm, readStatus, doc = typeof document === 'undefined' ? null : document }) {
-  let offered = null;
+export function warmBrowserForSession({
+  warm, readStatus, doc = typeof document === 'undefined' ? null : document
+}: {
+  warm: (key: string) => void;
+  readStatus: () => Promise<{ available?: boolean; enabled?: boolean } | null | undefined>;
+  doc?: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'> | null;
+}) {
+  let offered: boolean | null = null;
   let stopped = false;
   const go = async () => {
     if (stopped || (doc && doc.visibilityState === 'hidden')) return;
@@ -51,7 +57,7 @@ export function warmBrowserForSession({ warm, readStatus, doc = typeof document 
     if (offered && !stopped) warm(SESSION_WARM_KEY);
   };
   void go();
-  const onVisible = () => { if (doc.visibilityState === 'visible') void go(); };
+  const onVisible = () => { if (doc?.visibilityState === 'visible') void go(); };
   doc?.addEventListener('visibilitychange', onVisible);
   return () => {
     stopped = true;
