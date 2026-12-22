@@ -400,3 +400,8 @@ import Testing
     item.focused = true
     #expect(item.json["focused"] as? Bool == true)
 }
+
+@Test func aSwitchIsListedAsASwitchNotACheckbox() {
+    #expect(ElementNaming.role("AXCheckBox", subrole: "AXSwitch") == "switch")
+    #expect(ElementNaming.role("AXCheckBox") == "checkbox")
+}

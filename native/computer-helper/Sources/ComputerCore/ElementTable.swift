@@ -116,6 +116,8 @@ public enum ElementNaming {
 
     public static func role(_ axRole: String, subrole: String = "") -> String {
         if axRole == "AXButton", windowButtons.contains(subrole) { return "window_button" }
+        // A switch (System Settings' toggles, a web page's role=switch) is a checkbox with this subrole: said as one.
+        if axRole == "AXCheckBox", subrole == "AXSwitch" { return "switch" }
         let r = axRole == "AXTextField" && subrole == "AXSearchField" ? "AXSearchField" : axRole
         return (r.hasPrefix("AX") ? String(r.dropFirst(2)) : r).lowercased()
     }

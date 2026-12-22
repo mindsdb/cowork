@@ -338,6 +338,12 @@ describe('what a step records and reads back', () => {
     memory.set({ typed: { field: 'Search', text: 'MINURA' }, last_macro: { macro: 'search', params: { text: 'MINURA' } } });
     expect(resolvePick({ macro: 'type_text', params: { text: 'MINURA' } }, memory).params.replaces).toBe(true);
   });
+  it('"what\'s on the screen" names the app and window, then the newest lines, not the whole history', async () => {
+    const d = at({ app: 'Slack', window: 'Slack – acme', elements: [{ n: 1, role: 'statictext', name: 'lunch at 1?' }] });
+    d.act.mockImplementation(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done', ...(a.kind === 'read.window' ? { read: ['# general', ...Array.from({ length: 20 }, (_, i) => `older note ${i}`), 'test please ignore', 'lunch at 1?'].join('\n') } : {}) })) }));
+    const r = await runStep({ macro: 'look', params: { question: 'overview' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(r.line).toBe('Slack, Slack – acme, # general. The newest: older note 19; test please ignore; lunch at 1?');
+  });
   it('a deletion that changed no field on screen is not claimed', async () => {
     const d = at({ app: 'Notepad Lab', window: 'Untitled Note', elements: [{ n: 1, role: 'textarea', name: 'body', value: 'Ship the release on Friday' }] });
     expect(await runStep({ macro: 'edit_text', params: { op: 'delete_word', count: 2 } }, { ...d, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: 'No text changed, so nothing was deleted.' });

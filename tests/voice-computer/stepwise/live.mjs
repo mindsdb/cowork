@@ -41,6 +41,7 @@ const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const TEST_APP = 'Google Chrome for Testing';
 /** The windows and tabs the case in progress opened (its chrome fixture's tabs are the browser's tabs). */
 let caseOpened = {};
+let caseActiveTab = null;
 const caseTabs = () => caseOpened.chrome || [];
 const FIXTURES = [
   { app: 'Slack', title: 'Slack – acme-example', url: 'slack.html', key: 'slack' },
@@ -169,7 +170,11 @@ async function arrangeWindows(c) {
       const { windowId } = await browserSend('Browser.getWindowForTarget', { targetId: first.targetId });
       for (const k of f.tabs.slice(1)) ids.push((await browserSend('Target.createTarget', { url: fileUrl(`page.html?p=${encodeURIComponent(k)}`), windowId })).targetId);
       const want = c.start.front_app === 'Chrome' && f.tabs.map(pageTitle).indexOf(c.start.front_window);
-      await browserSend('Target.activateTarget', { targetId: ids[want >= 0 && want !== false ? want : f.sel] });
+      // The tab the case starts on: the one it says is selected, else its front window's, else the fixture's.
+      const said = (c.start.visible || []).map((v) => /^selected tab: (.+)$/.exec(v)?.[1]).find(Boolean);
+      const at = said && f.tabs.map(pageTitle).includes(said) ? f.tabs.map(pageTitle).indexOf(said) : want >= 0 && want !== false ? want : f.sel;
+      await browserSend('Target.activateTarget', { targetId: ids[at] });
+      caseActiveTab = ids[at];
       opened[f.key] = ids;
     } else {
       const t = await browserSend('Target.createTarget', { url: fileUrl(f.url), newWindow: true });
@@ -205,9 +210,9 @@ async function arrangeWindows(c) {
     await p.evaluate(`window.setup && window.setup(${JSON.stringify(setup)})`).catch(() => null);
     p.close();
   }
-  if (front.key !== 'slack' && (c.start.focused || c.start.value !== undefined)) {
+  if (front.key !== 'slack' && (c.start.focused || c.start.value !== undefined || (c.start.visible || []).some((v) => /^\[(?:x| )\] /i.test(v)))) {
     const p = await page(opened[front.key][0]);
-    await p.evaluate(`window.setup && window.setup(${JSON.stringify({ focused: c.start.focused, value: c.start.value, previous: c.start.memory?.previous_value, caretLine: Number(/cursor in (?:the )?middle of line (\d+)/i.exec(c.start.notes || '')?.[1]) || undefined })})`).catch(() => null);
+    await p.evaluate(`window.setup && window.setup(${JSON.stringify({ checks: Object.fromEntries((c.start.visible || []).map((v) => /^\[(x| )\] (.+)$/i.exec(v)).filter(Boolean).map((m) => [m[2], m[1].toLowerCase() === 'x'])), focused: c.start.focused, value: c.start.value, previous: c.start.memory?.previous_value, caretLine: Number(/cursor in (?:the )?middle of line (\d+)/i.exec(c.start.notes || '')?.[1]) || undefined })})`).catch(() => null);
     p.close();
   }
   // Every value a field holds from here on, in each page (field_never: a wrong spelling typed at any point).
@@ -232,7 +237,7 @@ async function arrangeWindows(c) {
     }
   }
   // The case's front window raised by main's own window focus (CDP's activation doesn't always order windows).
-  const title = front.tabs ? pageTitle(front.tabs[c.start.front_app === 'Chrome' && front.tabs.map(pageTitle).includes(c.start.front_window) ? front.tabs.map(pageTitle).indexOf(c.start.front_window) : front.sel]) : front.title;
+  const title = front.tabs ? pageTitle(front.tabs[Math.max(0, (opened.chrome || []).indexOf(caseActiveTab))]) : front.title;
   const raised = await nav.runActions([{ id: 'arrange', lane: 'fg', kind: 'window.focus', target: { app: TEST_APP, window_title: title } }], 'live-arrange').catch((e) => ({ error: e.message }));
   const r0 = raised?.results?.[0];
   if (!r0 || r0.status !== 'done') log(`  arrange: raising ${title}: ${r0?.status || ''} ${r0?.error || raised?.error || ''}`);
@@ -338,6 +343,9 @@ function startHelper() {
         const t = (await harnessTabs()).find((x) => x.window === window && x.tab === tab);
         if (!t) return { error: "That tab isn't open anymore." };
         await browserSend('Target.activateTarget', { targetId: t.id });
+        caseActiveTab = t.id;
+        // Answers once the tab shows, as the browser's own scripting does (a close right after went to the old tab).
+        await sleep(300);
         return { ok: true };
       },
     },
@@ -355,6 +363,8 @@ async function harnessTabs() {
     p.close();
     if (r) out.push({ id, window: 1, tab: i + 1, title: r.title, url: r.url, active: r.shown });
   }
+  // A page's visibility tells the shown tab only when one alone says so; else the one last shown here.
+  if (out.filter((t) => t.active).length !== 1) for (const t of out) t.active = t.id === caseActiveTab;
   return out;
 }
 
@@ -466,6 +476,8 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'visible_text': return Object.values(state).flat().some((s) => s && lower(s.text).includes(lower(v)));
     case 'highlighted': return lower(state.slack?.text).includes(lower(v));
     case 'opened': { const m = /^result:(\d+)$/.exec(String(v)); return m ? state.slack?.opened === Number(m[1]) : 'unimplemented:live:opened'; }
+    case 'window': return after.window === v || canon?.params?.window === v || (frontKey(after) === frontKey({ app: v.split(' – ')[0], window: v }) && Boolean(winOf(state, v)));
+    case 'pressed': return turnEvents.some((e) => /element\.(?:press|toggle)|pointer\.click/.test(e.kind)) === v;
     case 'results_count': return state.slack?.results === v;
     case 'field_value_contains': return lower(focusedValue()).includes(lower(v)) || Object.values(state.form?.form || {}).some((x) => typeof x === 'string' && lower(x).includes(lower(v))) || lower(winOf(state, after.window)?.body).includes(lower(v));
     case 'results_shown': return (state.slack?.results !== null && state.slack?.results !== undefined) === v;

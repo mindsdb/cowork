@@ -1435,8 +1435,18 @@ export function check(macro, params, ran, before, after, ctx) {
         return { ok: true, line: busy ? `${quote(after.window)} is still loading.` : `${quote(after.window)} has finished loading.`, checked: 'read' };
       }
       if (q === 'which_window') return { ok: true, line: `${app}: ${quote(after.window)}.`, checked: 'read' };
-      const read = (ran.results || []).map((r) => r.read).filter(Boolean).join(' ').slice(0, 400);
-      return { ok: true, line: read || `${app}: ${quote(after.window)}.`, checked: 'read' };
+      const read = (ran.results || []).map((r) => r.read).filter(Boolean).join('\n');
+      // What's on the screen, said: the app and its window, then the newest few lines (a window's text read out
+      // whole is too long to say; live eval read twenty lines of history and never named the app).
+      if (q === 'overview' && read) {
+        const lines = read.split('\n').map((l) => l.trim()).filter(Boolean);
+        const newest = lines.slice(-3).join('; ').slice(0, 220);
+        // Its first line when short (a channel's or page's heading), unless it is among the newest.
+        const head = lines.length > 3 && lines[0].length <= 40 ? `, ${lines[0]}` : '';
+        const said = `${app}, ${quote(after.window)}${head}${newest ? `. The newest: ${newest}` : ''}`;
+        return { ok: true, line: /[.?!]$/.test(said) ? said : `${said}.`, checked: 'read' };
+      }
+      return { ok: true, line: read.slice(0, 400) || `${app}: ${quote(after.window)}.`, checked: 'read' };
     }
     case 'pick_option': {
       // The control shows the option after (a radio button: it is the one on), else nothing is claimed.
