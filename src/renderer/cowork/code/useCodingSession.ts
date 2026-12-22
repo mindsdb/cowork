@@ -8,6 +8,7 @@ import {
   type DiffFile,
   type GitState,
 } from './api';
+import { isActiveStatus } from './presentation';
 import { isAppVisible, subscribeAppVisibility } from './useAppVisible';
 
 
@@ -153,7 +154,8 @@ export function useCodingSession(sessionId: string | null, active = true) {
           setDiff(diffResult.value.files);
           setReviewError('');
         } else {
-          setDiff([]);
+          // Keep the last list. The server refuses a read while files are
+          // still changing, and refuses actions on an outdated list.
           setReviewError(diffResult.reason instanceof Error ? diffResult.reason.message : i18n.t('session.refreshFailed', { ns: 'code' }));
         }
       }
@@ -338,5 +340,8 @@ export function useCodingSession(sessionId: string | null, active = true) {
     };
   }, [active, applySession, ingestEvents, refreshReview, scheduleReview, sessionId]);
 
-  return { session, events: timeline.events, latestEvents: timeline.latest, git, diff, loading, error, reviewError, refresh, refreshReview };
+  // A running turn edits files between reads, so a failed one is expected and
+  // the next edit or the turn's end reads again.
+  const visibleReviewError = session && isActiveStatus(session.status) ? '' : reviewError;
+  return { session, events: timeline.events, latestEvents: timeline.latest, git, diff, loading, error, reviewError: visibleReviewError, refresh, refreshReview };
 }
