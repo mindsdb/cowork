@@ -201,7 +201,7 @@ function RailBrand({ logo, onExpand, expandTooltip, notices }) {
   );
 }
 
-function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelete, onMoveToProject, showTimestamp = true, isActive = false, selected = false, agentLabel }) {
+function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelete, onMoveToProject, showTimestamp = true, isActive = false, finished = null, selected = false, agentLabel }) {
   const { t } = useTranslation('shell');
   const [menuOpen, setMenuOpen] = useState(false);
   const [anchorRect, setAnchorRect] = useState(null);
@@ -244,7 +244,12 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
   // shows something at rest; otherwise it floats over the row's end, so the
   // title runs to the edge and fades out early only while the kebab shows.
   const age = showTimestamp ? (relativeAge(task.updatedAt || task.subtitle) || task.subtitle || '') : '';
-  const slotAtRest = isActive || !!age;
+  // An answer that finished while the task wasn't on screen shows a dot in
+  // place of the timestamp until the task is opened, as Code's sidebar does.
+  const mark = isActive ? null : finished;
+  const markLabel = mark === 'unseen' ? 'sidebar.updatedUnseen'
+    : mark === 'failed' ? 'sidebar.failedUnseen' : 'sidebar.finishedUnseen';
+  const slotAtRest = isActive || !!mark || !!age;
   return (
     <div
       className="relative flex"
@@ -312,6 +317,12 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
                 title={t('sidebar.agentWorking', { agent: agentLabel || 'Anton' })}
                 aria-label={t('sidebar.active')}
               />
+            ) : mark ? (
+              <span
+                className={`inline-block w-1.5 h-1.5 mr-2 rounded-full ${mark === 'unseen' ? 'bg-[var(--ink-3)]' : mark === 'failed' ? 'bg-[var(--danger)]' : 'bg-accent'}`}
+                title={t(markLabel)}
+                aria-label={t(markLabel)}
+              />
             ) : age}
           </span>
           <span
@@ -362,6 +373,9 @@ export default function Sidebar({
   onRetryTasks,
   pins = [],
   inFlightIds = null,
+  // Unseen tasks, id → 'finished', 'failed', or 'unseen' while the transcript
+  // is unknown (sidebarFinishedMarks), marked until they are opened.
+  finishedMarks = null,
   // Asks for a background refresh of `tasks`: hovering the rail's recents
   // calls it, so the list is current by the time it opens (ENG-5491).
   onPeekTasks = null,
@@ -594,11 +608,6 @@ export default function Sidebar({
     return out;
   })();
 
-  // Strict hover state for the Recents heading row only. CSS
-  // `:hover` was bleeding (or appearing to bleed) onto the recents
-  // list below; pinning this to onMouseEnter/onMouseLeave on the
-  // heading div makes the hit area exactly the heading's bounding
-  // box and nothing else.
   // Render into the overflow container and let it scroll instead of
   // slicing the list to whatever fits the viewport (which left older
   // tasks unreachable). Capped at 100; View all, beside the heading, covers
@@ -778,10 +787,9 @@ export default function Sidebar({
             left edge (ENG-4415). */}
         {(host.isWeb || hasTrafficLights) && <div className="flex-1" />}
         <div
-          className={host.isWeb || hasTrafficLights ? 'anton-sidebar__chrome-left ml-auto' : 'anton-sidebar__chrome-left'}
+          className={cn(host.isWeb || hasTrafficLights ? 'anton-sidebar__chrome-left ml-auto' : 'anton-sidebar__chrome-left', 'gap-1')}
           // cascade-forced: overrides .anton-sidebar__chrome-left's default
           // `gap: 14px` with a tighter 4px for this cluster.
-          style={{ gap: 4 }}
         >
           <div className="anton-sidebar__chrome-buttons">
             {/* Collapse button — always mounted so the search icon
@@ -847,7 +855,7 @@ export default function Sidebar({
           {(!navTitleHidden || navLogo || brandLogoUrl()) && (
             <span
               aria-hidden="true"
-              className="text-ink-3 opacity-50 text-[13px] select-none"
+              className="text-ink-3 opacity-50 text-13 select-none"
             >·</span>
           )}
           {(navLogo || brandLogoUrl()) && (
@@ -1014,6 +1022,7 @@ export default function Sidebar({
                   onMoveToProject={onMoveTaskToProject}
                   showTimestamp={showCounters}
                   isActive={activeTaskIds.has(task.id)}
+                  finished={finishedMarks?.get(task.id) ?? null}
                   selected={activeTaskId === task.id}
                   agentLabel={agentLabel}
                 />
@@ -1069,7 +1078,7 @@ export default function Sidebar({
           {tasksStatus === 'failed' && tasksWithPin.length === 0 && (
             // Distinct from "No tasks yet" on purpose: an empty list after a
             // failed fetch reads as lost work, which is the bug this fixes.
-            <div role="alert" className="px-2.5 py-3 text-xs" style={{ color: 'var(--text-secondary, #6b7280)' }}>
+            <div role="alert" className="px-2.5 py-3 text-xs text-ink-2">
               <div>{t('sidebar.loadFailed')}</div>
               {onRetryTasks && (
                 <button
@@ -1084,7 +1093,7 @@ export default function Sidebar({
             </div>
           )}
           {tasksStatus === 'ready' && tasksWithPin.length === 0 && (
-            <div className="px-2.5 py-3 text-xs" style={{ color: 'var(--text-secondary, #6b7280)' }}>
+            <div className="px-2.5 py-3 text-xs text-ink-2">
               <div>{t('sidebar.noTasks')}</div>
               {/* Where a returning user looks for missing work. The two apps
                   keep separate work by design, so the honest answer is to
@@ -1115,6 +1124,7 @@ export default function Sidebar({
                 onMoveToProject={isGroup ? undefined : onMoveTaskToProject}
                 showTimestamp={showCounters}
                 isActive={!isGroup && activeTaskIds.has(t.id)}
+                finished={isGroup ? null : finishedMarks?.get(t.id) ?? null}
                 selected={!isGroup && activeTaskId === t.id}
                 agentLabel={agentLabel}
               />
@@ -1144,7 +1154,7 @@ export default function Sidebar({
           const box = `mt-0 mx-2.5 mb-1.5 py-2 px-3 border border-solid rounded-lg flex items-center gap-2 w-[calc(100%-20px)] [-webkit-app-region:no-drag] ${tone.box}`;
           const dot = <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone.dot}`} />;
           const label = (
-            <span className="flex-1 text-[11.5px] text-left text-ink font-[family-name:var(--font-sans)]">
+            <span className="flex-1 text-sm text-left text-ink font-[family-name:var(--font-sans)]">
               {updateBanner.title}
             </span>
           );
@@ -1296,7 +1306,7 @@ export default function Sidebar({
                   <button
                     ref={workspaceReturnFocusRef}
                     // Level with the account row's 36px, not centred on the plan line under it.
-                    className="chrome-btn--small shrink-0 ml-auto self-start mt-[7px] [-webkit-app-region:no-drag]"
+                    className="chrome-btn--small shrink-0 ml-auto self-start mt-2 [-webkit-app-region:no-drag]"
                     onClick={() => onNavigate('settings')}
                     aria-label={t('sidebar.openSettings')}
                   >

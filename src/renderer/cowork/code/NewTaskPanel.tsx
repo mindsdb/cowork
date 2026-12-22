@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ConnectorConnection } from '../api';
 import Ico from '../components/Icons';
 import ModelSelect from '../components/ModelSelect';
@@ -6,6 +6,7 @@ import Alert from '../components/ui/Alert';
 import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
 import Spinner from '../components/ui/Spinner';
+import Tooltip from '../components/ui/Tooltip';
 import { Textarea } from '../components/ui/Input';
 import { useFitTextarea } from '../components/chat/useFitTextarea';
 import type { ModelPickerMeta, ModelPickerSource } from '../lib/modelPickerOptions';
@@ -45,6 +46,7 @@ export function NewTaskPanel({
   error,
   defaultEngineId,
   defaultModel,
+  onDraftModelChange,
   models,
   modelMeta,
   projects = [],
@@ -67,6 +69,7 @@ export function NewTaskPanel({
   error: string;
   defaultEngineId: string;
   defaultModel: string;
+  onDraftModelChange?: (model: string | null) => void;
   models: ModelPickerSource[];
   modelMeta: ModelPickerMeta;
   projects: CodeProject[];
@@ -103,7 +106,12 @@ export function NewTaskPanel({
     projectResources, resourceIds, setResourceIds, resourceStates,
     computers, allComputers, computerId, setComputerId, executionLoading, refreshComputers,
   } = draft;
+  useEffect(() => {
+    onDraftModelChange?.(model);
+    return () => onDraftModelChange?.(null);
+  }, [model, onDraftModelChange]);
   useFitTextarea(promptRef, prompt);
+  const windowsLocal = draft.workspaceModeOptions.windows_local_setup || draft.workspaceModeOptions.windows_local_ready;
   const worktreeUnavailable = worktreeUnavailableText(draft.workspaceModeOptions);
   const gitUnavailable = draft.workspaceModeOptions.worktree_unavailable_code === 'git_unavailable';
   const localTarget = !computerId || allComputers.find(computer => computer.id === computerId)?.is_local === true;
@@ -205,18 +213,19 @@ export function NewTaskPanel({
                 {Ico.settings(14)}
               </Button>
             ) : (
-              <Button
-                variant={standaloneFolderPath ? 'subtle' : 'tinted'}
-                size="sm"
-                className="code-standalone-folder-picker"
-                onClick={() => void chooseStandaloneFolder()}
-                disabled={busy}
-                title={standaloneFolderPath || undefined}
-                aria-label={standaloneFolderPath ? t('newTask.changeFolder', { name: standaloneFolderName }) : t('newTask.chooseFolder')}
-              >
-                <span className="code-standalone-folder-picker__icon" aria-hidden="true">{Ico.folder(14)}</span>
-                <span className="code-standalone-folder-picker__label">{standaloneFolderName || t('newTask.chooseFolder')}</span>
-              </Button>
+              <Tooltip content={standaloneFolderPath}>
+                <Button
+                  variant={standaloneFolderPath ? 'subtle' : 'tinted'}
+                  size="sm"
+                  className="code-standalone-folder-picker"
+                  onClick={() => void chooseStandaloneFolder()}
+                  disabled={busy}
+                  aria-label={standaloneFolderPath ? t('newTask.changeFolder', { name: standaloneFolderName }) : t('newTask.chooseFolder')}
+                >
+                  <span className="code-standalone-folder-picker__icon" aria-hidden="true">{Ico.folder(14)}</span>
+                  <span className="code-standalone-folder-picker__label">{standaloneFolderName || t('newTask.chooseFolder')}</span>
+                </Button>
+              </Tooltip>
             )}
             {selectedProject && (
               <div className="code-task-execution-controls">
@@ -281,9 +290,18 @@ export function NewTaskPanel({
               </div>
             )}
           </div>
+          {draft.workspaceModeOptions.windows_local_setup && (
+            <div className="flex flex-wrap items-center gap-2 px-2 py-2 text-xs text-ink-2">
+              <span>{t('workspaceMode.setupNotice')}</span>
+              <Button size="sm" title={t('workspaceMode.setupDetail')} disabled={busy || draft.workspaceModesLoading || draft.initializingGit}
+                onClick={() => void draft.recheckWorkspaceModes(true)}>
+                {t('workspaceMode.setupLocal')}
+              </Button>
+            </div>
+          )}
           {worktreeUnavailable && (!draft.workspaceModesLoading || gitUnavailable) && (
             <div className="flex flex-wrap items-center gap-x-2 px-2 py-2 text-xs text-ink-2">
-              <span>{worktreeUnavailable}</span>
+              <span>{windowsLocal && gitUnavailable ? t('workspaceMode.gitOptional') : worktreeUnavailable}</span>
               {gitUnavailable && <>
                 <Button size="sm" variant="subtle" onClick={() => void openCodeExternalUrl('https://git-scm.com/downloads/win')}>
                   {t('workspaceMode.installGitWindows')}
@@ -293,7 +311,7 @@ export function NewTaskPanel({
                 </Button>
               </>}
               {!gitUnavailable && !draft.initializeOnStart && draft.workspaceModeOptions.can_initialize_git && (
-                <Button size="sm" variant="subtle" disabled={busy || draft.initializingGit} onClick={() => void draft.initializeGit()}>
+                <Button size="sm" variant="subtle" disabled={busy || draft.initializingGit || draft.workspaceModesLoading} onClick={() => void draft.initializeGit()}>
                   {t('workspaceMode.initializeGit')}
                 </Button>
               )}

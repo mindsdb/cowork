@@ -43,7 +43,7 @@ export function UpToDateTag({ state = null, label: idleLabel } = {}) {
       key={state || 'idle'}
       role="status"
       aria-live="polite"
-      className="up-to-date-tag inline-flex items-center gap-[6px] py-[7px] px-1 font-body font-semibold text-sm text-ink-3"
+      className="up-to-date-tag inline-flex items-center gap-1.5 py-2 px-1 font-body font-semibold text-sm text-ink-3"
     >
       {state === 'saving' ? (
         <span className="inline-flex text-ink-3"><Spinner /></span>

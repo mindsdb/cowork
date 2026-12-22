@@ -125,6 +125,10 @@ contextBridge.exposeInMainWorld('antontron', {
   // and .pdf files only when this is true, so an older shell keeps opening
   // them in the default app.
   supportsDocumentPreview: true,
+  // The name an artifact frame mounts with: the frame then reaches only its
+  // own artifact's server routes (server-frame-access.ts). The renderer
+  // registers frames only where this is a function.
+  registerArtifactFrame: (url: string): Promise<string | null> => ipcRenderer.invoke(IPC.ARTIFACT_FRAME_REGISTER, url),
   // This shell's main process hosts the in-app browser (browser-host.ts), on
   // Electron 44 or later only. The renderer shows the desktop browser pane
   // only when this is true, so a UI that updates ahead of an older shell, or

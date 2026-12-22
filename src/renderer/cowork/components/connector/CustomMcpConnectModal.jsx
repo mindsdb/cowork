@@ -229,7 +229,7 @@ function ConnectForm({ busy, setBusy, onClose, onConnected }) {
                     <Input type="password" value={values.clientSecret} onChange={set('clientSecret')} disabled={busy} autoComplete="new-password" />
                   </Field>
                   {redirectUri && (
-                    <p className="text-[12px] text-ink-2">
+                    <p className="text-sm text-ink-2">
                       {t('customMcp.redirectUri')} <code className="select-all">{redirectUri}</code>
                     </p>
                   )}

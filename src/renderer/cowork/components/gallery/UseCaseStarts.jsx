@@ -14,7 +14,7 @@ export default function UseCaseStarts({ mode, picked = null, onPick, className =
   if (!mode?.starts?.length) return null;
   return (
     <section className={`flex flex-col gap-2 ${className}`} data-testid="use-case-starts">
-      <h3 id={titleId} className="m-0 text-[11px] font-semibold tracking-[0.06em] uppercase text-ink-3">
+      <h3 id={titleId} className="m-0 text-xs font-semibold tracking-[0.06em] uppercase text-ink-3">
         {t('gallery.howToStart')}
       </h3>
       <RadioGroup
@@ -29,8 +29,8 @@ export default function UseCaseStarts({ mode, picked = null, onPick, className =
               {(Ico[start.icon] ?? Ico.sparkle)(16)}
             </span>
             <span className="min-w-0 flex-1 flex flex-col">
-              <span className="text-[13.5px] font-semibold text-ink">{start.label}</span>
-              <span className="text-[12px] text-ink-3 leading-snug">{start.description}</span>
+              <span className="text-base font-semibold text-ink">{start.label}</span>
+              <span className="text-sm text-ink-3 leading-snug">{start.description}</span>
             </span>
           </Radio>
         ))}

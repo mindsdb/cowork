@@ -10,7 +10,8 @@ const loadArtifactRevision = vi.fn();
 const inlineHtmlFromApi = vi.fn();
 const publishedFrameCredential = vi.fn();
 const fetchAuthenticatedResponse = vi.fn();
-const hostState = vi.hoisted(() => ({ isWeb: false, isElectron: true, local: true }));
+const hostState = vi.hoisted(() => ({ isWeb: false, isElectron: true, local: true, registers: false }));
+const registerArtifactFrame = vi.hoisted(() => vi.fn());
 
 vi.mock('../../api', () => ({ mountArtifactPreview: (...a) => mountArtifactPreview(...a) }));
 vi.mock('../../lib/artifactWorkspaceApi', () => ({
@@ -37,18 +38,22 @@ vi.mock('../../../platform/host', () => ({
     get isElectron() { return hostState.isElectron; },
     isLocalApiOrigin: () => hostState.local,
     getApiOrigin: () => (hostState.isWeb ? 'https://cowork.example' : 'http://127.0.0.1:26866'),
+    get registersArtifactFrames() { return hostState.registers; },
+    registerArtifactFrame: (...a) => registerArtifactFrame(...a),
     checkConfigured: vi.fn(),
   },
 }));
 
 import { HtmlPreviewError, loadHtmlPreview, loadHtmlRevision, usesDraftLink } from './htmlPreviewSource';
 import { clearOnlineImageCache } from './onlineImageProxy';
+import { clearArtifactFrameNames } from './useArtifactFrameName';
 
 const base = { actionPath: '/p/.anton/artifacts/chart/index.html', hasActionPath: true, cacheVersion: '7.0' };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(hostState, { isWeb: false, isElectron: true, local: true });
+  Object.assign(hostState, { isWeb: false, isElectron: true, local: true, registers: false });
+  clearArtifactFrameNames();
 });
 
 describe('usesDraftLink', () => {
@@ -150,6 +155,49 @@ describe('loadHtmlPreview', () => {
     const out = await loadHtmlPreview({ ...base, artifact: { type: 'fullstack-stateless-app' } });
     expect(out.kind).toBe('proxy');
     expect(out.port).toBe(5000);
+  });
+});
+
+describe('the frame name on a shell that registers artifact frames', () => {
+  beforeEach(() => {
+    hostState.registers = true;
+    registerArtifactFrame.mockImplementation(async (url) => `name-for:${url}`);
+  });
+
+  it("names a draft's frame for the draft's address, without its version", async () => {
+    const out = await loadHtmlPreview({ ...base, artifact: { draftUrl: '/api/v1/artifacts/drafts/p/a/index.html' } });
+    expect(registerArtifactFrame).toHaveBeenCalledWith('http://127.0.0.1:26866/api/v1/artifacts/drafts/p/a/index.html');
+    expect(out.frameName).toBe('name-for:http://127.0.0.1:26866/api/v1/artifacts/drafts/p/a/index.html');
+  });
+
+  it('names a fullstack app by its own proxy address', async () => {
+    mountArtifactPreview.mockResolvedValue({ kind: 'proxy', artifactDir: '/p/app', proxyUrl: 'http://127.0.0.1:26866/api/v1/artifacts/proxy/t1/', backendRunning: true, port: 4000 });
+    const out = await loadHtmlPreview({ ...base, artifact: { path: base.actionPath, type: 'fullstack' } });
+    expect(registerArtifactFrame).toHaveBeenCalledWith(expect.stringMatching(/:26866\/api\/v1\/artifacts\/proxy\/t1\/$/));
+    expect(out.frameName).toBe(`name-for:${registerArtifactFrame.mock.calls[0][0]}`);
+  });
+
+  it("names a revision's srcdoc frame for the draft its leftover files resolve against", async () => {
+    loadArtifactRevision.mockResolvedValue({ id: 'r3', content: '<p>then</p>' });
+    inlineHtmlFromApi.mockResolvedValue('<p>inlined</p>');
+    const out = await loadHtmlRevision({ artifact: { draftUrl: '/api/v1/artifacts/drafts/p/a1/index.html' }, revisionId: 'r3' });
+    expect(out.frameName).toBe('name-for:http://127.0.0.1:26866/api/v1/artifacts/drafts/p/a1/index.html');
+  });
+
+  it('asks once for the same address, so a reload keeps the frame', async () => {
+    const artifact = { draftUrl: '/api/v1/artifacts/drafts/p/a/index.html' };
+    const first = await loadHtmlPreview({ ...base, artifact });
+    const second = await loadHtmlPreview({ ...base, cacheVersion: '8.0', artifact });
+    expect(second.frameName).toBe(first.frameName);
+    expect(registerArtifactFrame).toHaveBeenCalledTimes(1);
+  });
+
+  it('mounts the frame without a name when the shell refuses or fails to name it', async () => {
+    registerArtifactFrame.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('gone'));
+    const refused = await loadHtmlPreview({ ...base, artifact: { draftUrl: '/api/v1/artifacts/drafts/p/a/index.html' } });
+    const failed = await loadHtmlPreview({ ...base, artifact: { draftUrl: '/api/v1/artifacts/drafts/p/b/index.html' } });
+    expect(refused.frameName).toBeUndefined();
+    expect(failed.frameName).toBeUndefined();
   });
 });
 

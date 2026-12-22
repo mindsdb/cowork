@@ -12,7 +12,7 @@
 
 import { useMemo } from 'react';
 import ModelSelect from './ModelSelect.jsx';
-import Select from './ui/Select.jsx';
+import Select from './ui/Select';
 import {
   MODEL_ROUTER_ID, modelRouterLabel, operatorDefaultLabel,
 } from '../lib/modelCatalog';

@@ -53,7 +53,7 @@ import { canRemoveFromProject } from '../../lib/orgSharing';
 import { RemoveArtifactDialog, REMOVE_ACTION } from '../project/RemoveArtifactDialog';
 import { withArtifactTitle } from '../../lib/artifactList';
 
-// Map a file extension to a glyph from `Icons.jsx`. Buckets group
+// Map a file extension to a glyph from `Icons.tsx`. Buckets group
 // extensions that read the same at glance — code files all get the
 // brackets icon, tabular data files all get the database icon, etc.
 // Unknown / unmapped extensions fall through to a generic doc.
@@ -564,7 +564,7 @@ export function WorkingFolderLive({
                   <div
                     role="separator"
                     aria-label={t('rail.artifacts.otherInProject')}
-                    className="h-px bg-[var(--border-0)] my-1 mx-1"
+                    className="h-px bg-[var(--line)] my-1 mx-1"
                   />
                 )}
                 <div
@@ -602,8 +602,7 @@ export function WorkingFolderLive({
                     <span
                       role="img"
                       aria-label={authorship.label}
-                      className="inline-flex"
-                      style={{ color: 'var(--ink-4)' }}
+                      className="inline-flex text-ink-4"
                     >
                       {Ico.user(12)}
                     </span>
@@ -614,7 +613,7 @@ export function WorkingFolderLive({
                     <span className="flex flex-col min-w-0">
                       <span className="text-sm text-ink truncate">{title}</span>
                       {sublines.map((line) => (
-                        <span key={line} className="text-[11px] leading-[1.35] text-ink-4 [overflow-wrap:anywhere]">{line}</span>
+                        <span key={line} className="text-xs leading-[1.35] text-ink-4 [overflow-wrap:anywhere]">{line}</span>
                       ))}
                     </span>
                   ) : (
@@ -625,7 +624,7 @@ export function WorkingFolderLive({
                       trick keeps row width stable. */}
                   <span className="relative inline-flex items-center justify-end flex-none min-w-[22px]">
                     <span className={clsx(
-                      'text-[10.5px] text-ink-4 transition-opacity',
+                      'text-xs text-ink-4 transition-opacity',
                       'group-hover:opacity-0',
                       menuOpen && 'opacity-0',
                     )}>

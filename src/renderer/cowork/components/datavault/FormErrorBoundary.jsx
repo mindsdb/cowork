@@ -28,7 +28,7 @@ export class FormErrorBoundary extends Component {
     if (this.state.error) {
       return (
         <Alert variant="danger" className="my-2">
-          {i18n.t('dataVault.formCrashed', { ns: 'library' })} <code style={{ fontFamily: 'var(--font-mono)' }}>{String(this.state.error?.message || this.state.error)}</code>
+          {i18n.t('dataVault.formCrashed', { ns: 'library' })} <code className="font-mono">{String(this.state.error?.message || this.state.error)}</code>
         </Alert>
       );
     }
