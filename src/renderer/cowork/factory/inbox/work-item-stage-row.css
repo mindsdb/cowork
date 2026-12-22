@@ -19,7 +19,7 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  min-height: 48px;
+  min-height: 46px;
 }
 
 /* The stage's words: "● Build · Code · Working", or "● Build asks: …". A
@@ -33,27 +33,38 @@
   margin: 0;
   overflow: hidden;
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
 .factory-stage-row__stage {
   flex: none;
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
 }
 
+/* The · between the words: the muted ink (#8A97AE in Normal Dark). */
 .factory-stage-row__sep {
-  color: var(--ink-4);
+  color: var(--ink-3);
 }
 
 .factory-stage-row__state {
   color: var(--ink-2);
 }
 
+/* Working in the boards' light cyan (`.wk`, #67E8F9 in Normal Dark), the
+   Ultracode ink, as the Inbox's New mark draws it (new-and-reminded.css). */
 .factory-stage-row[data-mode="working"] .factory-stage-row__state {
-  color: var(--state-running);
+  color: var(--factory-ultracode-ink);
+}
+
+/* Why an ended stage stopped, after its state. */
+.factory-stage-row__why {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  text-overflow: ellipsis;
 }
 
 .factory-stage-row[data-mode="needs_you"] .factory-stage-row__state {
@@ -69,12 +80,23 @@
 .factory-stage-row__question {
   min-width: 0;
   overflow: hidden;
+  color: var(--ink);
   text-overflow: ellipsis;
 }
 
 .factory-stage-row__answer {
   flex: none;
   gap: 6px;
+}
+
+/* Answer while its popover is open, as WI-A3-Overview draws it: the ink at
+   8% over the row, 8px corners and the full ink. It outranks the default
+   button's look (`body[data-theme] .btn.default` in globals.css). */
+body .factory-stage-row .btn.factory-stage-row__answer[data-popup-open] {
+  border-color: transparent;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
 }
 
 /* The stage's action, at the line's end. */
@@ -98,9 +120,14 @@
 }
 
 /* The steps row, under the stage's line. */
+/* The steps under the words, as the boards' `.stp`: a 40px line whose
+   chips sit 6px above its foot. */
 .factory-stage-row__steps-row {
   display: flex;
-  padding-bottom: 10px;
+  align-items: center;
+  min-height: 40px;
+  padding-bottom: 6px;
+  box-sizing: border-box;
 }
 
 .factory-stage-row > .factory-ask-refused {
@@ -109,8 +136,7 @@
   margin: 0 0 12px;
 }
 
-/* A steps line's room: it takes what the line leaves, and its hidden copy
-   of every step measures whether they all fit. */
+/* A steps line's room: it takes what the line leaves. */
 .factory-stage-row__steps-room {
   position: relative;
   flex: 1 1 0;
@@ -126,15 +152,6 @@
   padding: 0;
   list-style: none;
   white-space: nowrap;
-}
-
-.factory-stage-row__steps--copy {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: max-content;
-  visibility: hidden;
-  pointer-events: none;
 }
 
 .factory-stage-row__steps li {
@@ -168,9 +185,14 @@
   font-weight: 500;
 }
 
-/* A done step, and the folded run of them: the muted ink with its check. */
+/* A done step, and the folded run of them: the muted ink with its check,
+   then "Done 10:18 AM". */
 .factory-stage-row__step[data-mark="done"],
 .factory-stage-row__step[data-mark="signed_off"] {
+  color: var(--ink-3);
+}
+
+.factory-stage-row__done-at {
   color: var(--ink-3);
 }
 
@@ -196,14 +218,20 @@
   content: '';
 }
 
-/* A stopped step: Stopped's hollow ring (parts' StateDot) and the muted ink. */
+/* A stopped step, and the row's Stopped dot: a filled disc in the Idle
+   ink (#5A6A8A in Normal Dark), as the stage boards draw `.bst.stop .sdot`.
+   Lists and group bars keep Stopped's hollow ring (parts' StateDot). */
 .factory-stage-row__step[data-mark="stopped"] {
   color: var(--ink-2);
 }
 
 .factory-stage-row__step[data-mark="stopped"]::before {
-  border: 1.5px solid var(--factory-ink-idle);
-  background: none;
+  background: var(--factory-ink-idle);
+}
+
+.factory-stage-row .factory-dot--hollow {
+  border: none;
+  background: var(--factory-ink-idle);
 }
 
 /* The step the agent stands at while it rests. */
@@ -259,8 +287,17 @@ button.factory-stage-row__step:focus-visible {
   padding: 10px 0;
 }
 
+/* An ended stage's line holds the ended card's Run again at its end. */
+.factory-stage-row__line[data-ends="ended"] .factory-stage-row__actions {
+  min-width: 0;
+}
+
+/* The hand-off line's steps take their own width, as the done ones always
+   fold, so a narrow window wraps the line's controls under them rather than
+   covering a step; the room still clips a line wider than the window. */
 .factory-stage-row__line[data-ends="handoff"] .factory-stage-row__steps-room {
-  min-width: 220px;
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
 .factory-stage-row__end {
@@ -282,15 +319,43 @@ button.factory-stage-row__step:focus-visible {
 }
 
 /* The popovers, in Factory's popover look (.factory-popup in parts.css):
-   the answers under Answer, and the folded steps' list, each scrolling
+   the asked card under Answer, and the folded steps' list, each scrolling
    within the room under the row. */
 .factory-stage-row__popup {
   max-height: var(--available-height, 480px);
   overflow: auto;
 }
 
+/* The asked card's popover, as WI-A3-Overview draws it (`.apop`): 380px
+   wide with 12px padding, under Answer's right edge (AnswerPopover). The
+   popover is the card's box, so the card draws none of its own. */
 .factory-stage-row__answers {
-  width: min(460px, calc(100vw - 40px));
+  width: min(380px, calc(100vw - 40px));
+  padding: 12px;
+}
+
+.factory-stage-row__answers .factory-ask--compact {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.factory-stage-row__answers .factory-ask--compact > .code-decision-tray {
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+}
+
+/* The ⌘↵ hint on the row's primary, as the boards' `.nxb kbd`: 11px at 500,
+   4px after the label, at 85%. */
+.factory-stage-row__kbd,
+.factory-stage-row .btn.primary kbd {
+  margin-left: 4px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.85;
 }
 
 .factory-stage-row__answers:has(.factory-asks__repeated) {
@@ -336,6 +401,10 @@ button.factory-stage-row__step:focus-visible {
   height: 34px;
   padding: 0 10px;
   color: var(--ink);
+}
+
+.factory-stage-row__fold-name {
+  flex: 1 1 auto;
 }
 
 .factory-stage-row__fold-list svg {

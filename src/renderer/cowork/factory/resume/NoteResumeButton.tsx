@@ -31,18 +31,22 @@ interface NoteResumeButtonProps {
   variant?: ButtonVariant;
   icon?: ReactNode;
   className?: string;
+  /* Drawn after the label, such as the stage row's ⌘↵ hint. */
+  hint?: ReactNode;
+  /* The key that presses it, which its host binds (aria-keyshortcuts). */
+  keyShortcuts?: string;
 }
 
-export function NoteResumeButton({ agent, name, size = 'sm', variant, icon, className }: NoteResumeButtonProps) {
+export function NoteResumeButton({ agent, name, size = 'sm', variant, icon, className, hint, keyShortcuts }: NoteResumeButtonProps) {
   const { t } = useTranslation('factory');
   const { t: agents } = useTranslation('factoryAgents');
   const { requestResume, pending, popover } = useAgentResume();
   const replacement = agent.line_code === 'transcript_missing';
   return <>
-    <Button size={size} variant={variant} className={className} disabled={pending}
+    <Button size={size} variant={variant} className={className} disabled={pending} aria-keyshortcuts={keyShortcuts}
       aria-label={replacement ? agents('resumeNote.startAgent') : t('agent.resumeAgent', { agent: name })}
       onClick={event => { event.stopPropagation(); void requestResume(agent.session_id, { origin: 'page', anchor: event.currentTarget }); }}>
-      {icon}{icon && ' '}{replacement ? agents('resumeNote.startAgent') : t('agent.resume')}
+      {icon}{icon && ' '}{replacement ? agents('resumeNote.startAgent') : t('agent.resume')}{hint}
     </Button>
     {popover}
   </>;

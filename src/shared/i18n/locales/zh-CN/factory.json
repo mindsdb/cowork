@@ -462,6 +462,10 @@
     "deny": "拒绝",
     "sendAnswer": "发送答复",
     "yourAnswer": "你的答复",
+    "compact": {
+      "asks": "{agent} 提问",
+      "typeSomething": "输入内容"
+    },
     "timeLeft": "剩余时间：{time}",
     "refused": "一个答复来自此窗口外部。Cowork 已拒绝该答复。",
     "planRefused": "此计划收到来自窗口外部的批准。Cowork 已拒绝，计划仍在等待你的决定。",

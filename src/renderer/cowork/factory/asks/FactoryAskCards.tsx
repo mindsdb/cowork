@@ -13,6 +13,7 @@ import { agentTitle } from '../agents/agentsLabels';
 import { readFirstStart, readLaunchOpening, type LaunchOpening } from '../start/firstStart';
 import { usePendingAgent } from '../start/HostedStartComposer';
 import { useOpening } from '../start/useFirstStart';
+import { AskCardCompact } from './askCardCompact';
 import { AskCardsInFull } from './askCardsInFull';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { AskRows } from './AskRow';
@@ -20,6 +21,7 @@ import { NO_KEPT_STARTS, startAnswered, startDone, startFailed, startSent, witho
 import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isExternalWriteAsk, isPageQuestion, type FactoryAsk } from './types';
 import type { AutoStarts } from './useAutoAnswers';
 import { useStopHereFailureRows } from './SignOffControls';
+import { isStageAnswer, StageAnswerContext } from './stageAnswer';
 import { inStageLine, StageLineContext } from './stageLine';
 import type { StopHereFailureScope } from './stopHereFailures';
 
@@ -215,12 +217,28 @@ function HostedDraft({ mount, reveal, children }: {
   return createPortal(children, content);
 }
 
+/* The stage row's asked card, in the place the row names (StageAnswer): the
+   Answer popover or the Chat tab's end. One node moves between them, so a
+   typed answer, an answer in flight and its error move with the card. There
+   it draws in full, in the stage's compact look, and Escape closes the
+   popover rather than folding the card. */
+function StageCard({ ask, slot, children }: { ask: FactoryAsk; slot: HTMLElement | null; children: ReactNode }) {
+  const [content] = useState(() => document.createElement('div'));
+  useLayoutEffect(() => {
+    if (!slot) return undefined;
+    slot.appendChild(content);
+    return () => { if (content.parentNode === slot) slot.removeChild(content); };
+  }, [slot, content]);
+  return createPortal(<AskCardsInFull.Provider value={ask}>
+    <AskCardCompact.Provider value>{children}</AskCardCompact.Provider>
+  </AskCardsInFull.Provider>, content);
+}
+
 /** The Inbox, work-item page, and agent tab render the same Ask projection. */
 export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, autoStarts, onOpenWorkItem, terminalBelow,
   layout = 'cards', extraRows = [], foldRepeated = true, stopHereFailures, transcript }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
-  const inFull = useContext(AskCardsInFull);
-  const rows = layout === 'rows' && !inFull;
+  const rows = layout === 'rows';
   /* The sign-off whose buttons end the work item page's stage line. It
      draws there alone, outside any repeated agent's group. */
   const stageLine = useContext(StageLineContext);
@@ -238,6 +256,12 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     if (terminalBelow && ask.kind === 'sign_off') return null;
     return repeatedGroup(ask);
   };
+  /* The ask the work item page's stage row names, which draws in the
+     popover or the Chat tab, and with it its repeated agent's group. */
+  const stageAnswer = useContext(StageAnswerContext);
+  const asked = rows ? asks.find(ask => isStageAnswer(stageAnswer, ask)) : undefined;
+  const askedGroup = asked ? groupOf(asked) : null;
+  const inStage = (ask: FactoryAsk) => ask === asked || (askedGroup !== null && groupOf(ask) === askedGroup);
   /* A Stop here whose work item didn't close shows its error row here,
      since its answer closes the sign-off's card. */
   const stopHereRows = useStopHereFailureRows(stopHereFailures, asks);
@@ -305,7 +329,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   function render(ask: FactoryAsk, rowLayout: boolean, inLine = false) {
     const group = groupOf(ask);
     const representsGroup = Boolean(group && representatives.get(group) === ask);
-    const asRow = rowLayout || (inFull !== null && representsGroup);
+    const asRow = rowLayout;
     // A notification can reveal a queued card without replacing the first answerable card.
     const movableDraft = hostedDraft(ask);
     const hidden = folded(ask);
@@ -400,7 +424,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   if (!rows) {
     return <div className="flex flex-col gap-2 empty:hidden">
       {stopHereRows.length > 0 && <AskRows count={stopHereRows.length}>{stopHereRows}</AskRows>}
-      {(inFull ? sorted.filter(ask => ask.state === 'open') : sorted).map(ask => render(ask, false))}
+      {sorted.map(ask => render(ask, false))}
     </div>;
   }
   /* An open ask is a row, and so is a kept Start until its agent starts or
@@ -444,7 +468,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   /* Errors first, then the rest, each newest first, but for a held row,
      which follows the row that holds it. The rows one ask holds follow it
      oldest first, so the ask to answer next always sits right above. */
-  const listedRows = sorted.filter(ask => isRow(ask) && !onLine(ask) && !inChat(ask)).sort(newestFirst);
+  const listedRows = sorted.filter(ask => isRow(ask) && !onLine(ask) && !inChat(ask) && !inStage(ask)).sort(newestFirst);
   const rowAsks = [...heldAfterHolders(listedRows.filter(failed), revealedAsk),
     ...heldAfterHolders(listedRows.filter(ask => !failed(ask)), revealedAsk)];
   const shown = rowAsks.map(ask => place(ask, true)).filter(Boolean);
@@ -452,7 +476,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
      remounting. */
   const listed = [...stopHereRows, ...extraRows.filter(extra => extra.error).map(extra => extra.row), ...shown,
     ...extraRows.filter(extra => !extra.error).map(extra => extra.row)];
-  const cards = sorted.filter(ask => isExternalWriteAsk(ask) && ask.state === 'open' && !inChat(ask)).sort(newestFirst).map(ask => place(ask, false));
+  const cards = sorted.filter(ask => isExternalWriteAsk(ask) && ask.state === 'open' && !inChat(ask) && !inStage(ask)).sort(newestFirst).map(ask => place(ask, false));
   /* A closed plan whose input Cowork didn't type stays a card under the rows,
      outside the count, so the user's words stay in reach: History holds the
      answer, not the words. */
@@ -462,6 +486,11 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const lineAsk = stageLine?.end ? sorted.find(onLine) : undefined;
   const line = lineAsk && stageLine?.end ? createPortal(place(lineAsk, true, true), stageLine.end) : null;
   const chat = transcript?.end && createPortal(sorted.filter(inChat).sort(newestFirst).map(ask => place(ask, false)), transcript.end);
+  /* The asked ask's card, or its repeated group's row, where the stage row
+     puts it. */
+  const stageItem = asked && sorted.find(ask => inStage(ask) && !folded(ask));
+  const stage = stageAnswer && stageItem
+    ? <StageCard ask={stageAnswer.ask} slot={stageAnswer.slot}>{render(stageItem, askedGroup !== null)}</StageCard> : null;
   /* One wrapper whether or not a card shows, so the rows keep their parent,
      and with it their typed text and open Details, as a card comes or goes.
      It hides once AskRows draws nothing and no card shows. */
@@ -471,6 +500,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     {untyped}
     {line}
     {chat}
+    {stage}
     {[...drafts.values()].map(draft => draft.owner)}
   </div>;
 }

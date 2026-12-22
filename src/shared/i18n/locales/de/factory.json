@@ -462,6 +462,10 @@
     "deny": "Ablehnen",
     "sendAnswer": "Antwort senden",
     "yourAnswer": "Ihre Antwort",
+    "compact": {
+      "asks": "{agent} fragt",
+      "typeSomething": "Etwas eingeben"
+    },
     "timeLeft": "Verbleibende Zeit: {time}",
     "refused": "Eine Antwort kam von außerhalb dieses Fensters. Cowork hat sie abgelehnt.",
     "planRefused": "Eine Genehmigung für diesen Plan kam von außerhalb dieses Fensters. Cowork hat sie abgelehnt. Der Plan wartet weiter auf Sie.",

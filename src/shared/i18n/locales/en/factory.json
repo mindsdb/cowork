@@ -462,6 +462,10 @@
     "deny": "Deny",
     "sendAnswer": "Send answer",
     "yourAnswer": "Your answer",
+    "compact": {
+      "asks": "{agent} asks",
+      "typeSomething": "Type something"
+    },
     "timeLeft": "Time left: {time}",
     "refused": "An answer came from outside this window. Cowork refused it.",
     "planRefused": "An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.",

@@ -462,6 +462,10 @@
     "deny": "Negar",
     "sendAnswer": "Enviar resposta",
     "yourAnswer": "Sua resposta",
+    "compact": {
+      "asks": "{agent} pergunta",
+      "typeSomething": "Digite algo"
+    },
     "timeLeft": "Tempo restante: {time}",
     "refused": "Uma resposta veio de fora desta janela. O Cowork a recusou.",
     "planRefused": "Uma aprovação para este plano veio de fora desta janela. O Cowork a recusou, e o plano ainda aguarda sua decisão.",

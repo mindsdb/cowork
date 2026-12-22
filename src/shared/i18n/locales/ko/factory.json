@@ -526,6 +526,10 @@
     "deny": "거부",
     "sendAnswer": "답변 보내기",
     "yourAnswer": "내 답변",
+    "compact": {
+      "asks": "{agent}의 질문",
+      "typeSomething": "내용 입력"
+    },
     "timeLeft": "남은 시간: {time}",
     "refused": "이 창 외부에서 답변이 도착했습니다. Cowork가 거부했습니다.",
     "planRefused": "이 창 외부에서 이 계획에 대한 승인이 도착했습니다. Cowork가 거부했으며 계획은 여전히 사용자의 결정을 기다립니다.",

@@ -79,6 +79,13 @@ export function dayLabel(at: string, now: number, locale: string): string {
   return formatDate(when, locale, date);
 }
 
+/* When a step finished, as the stage row and Chat's step heads read it:
+   the clock time alone on the same calendar day, "10:18 AM", else as
+   dayLabel reads it, "Sat, Dec 12". */
+export function stepTimeLabel(at: string, now: number, locale: string): string {
+  return daysUntil(calendarDate(new Date(at).getTime()), now) === 0 ? clockTime(at, locale) : dayLabel(at, now, locale);
+}
+
 /* The full date and time, for a time's hover: "Saturday, December 12, 2026
    at 9:02 PM". A time that doesn't parse reads "Invalid Date" rather than
    throwing, as Intl.DateTimeFormat's format() would. */

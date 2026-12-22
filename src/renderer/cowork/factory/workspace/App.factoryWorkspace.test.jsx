@@ -1658,10 +1658,12 @@ describe('a notification click', { timeout: 30_000 }, () => {
     expect(await screen.findByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: 'Chat', selected: true })).toBeNull();
     expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
-    /* The notification opens the stage row's answers, where the proposal shows once, as its full card. */
-    const answers = within(await screen.findByRole('dialog', { name: 'What Build asks' }));
-    expect(await answers.findByRole('heading', { name: 'Review this change' })).toBeVisible();
-    expect(screen.getAllByRole('heading', { name: 'Review this change' })).toHaveLength(1);
+    /* The proposal is not the stage's own question, so its row shows once,
+       under the stage row, and the stage row's answers stay closed. */
+    const stage = await screen.findByRole('region', { name: 'Stage' });
+    expect(await within(stage).findByRole('group', { name: /Review this change/ })).toBeVisible();
+    expect(screen.getAllByRole('group', { name: /^Next agent Review this change/ })).toHaveLength(1);
+    expect(screen.queryByRole('dialog', { name: 'What Build asks' })).toBeNull();
   });
 
   it('opens Work items from the folded side bar, and unfolds it only for Needs you', async () => {
