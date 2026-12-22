@@ -22,7 +22,7 @@ export function useOnboarding() {
 
   return {
     steps,
-    isComplete: (id) => completed.has(id),
+    isComplete: (id: string) => completed.has(id),
     completedCount: doneCount,
     total: steps.length,
     // length guard: an (invalid) all-desktopOnly config must not show the

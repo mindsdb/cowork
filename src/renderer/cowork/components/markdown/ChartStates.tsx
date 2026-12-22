@@ -11,7 +11,7 @@ import { useTranslation } from '../../../lib/i18n';
    block that finishes streaming swaps in without the message jumping. */
 export const CHART_HEIGHT = 280;
 
-export function ChartLoadingState({ height = CHART_HEIGHT }) {
+export function ChartLoadingState({ height = CHART_HEIGHT }: { height?: number }) {
   const { t } = useTranslation('chat');
   return (
     <div
@@ -27,7 +27,7 @@ export function ChartLoadingState({ height = CHART_HEIGHT }) {
   );
 }
 
-export function ChartErrorState({ error }) {
+export function ChartErrorState({ error }: { error: string }) {
   const { t } = useTranslation('chat');
   return (
     <div
@@ -45,7 +45,7 @@ export function ChartErrorState({ error }) {
    markup as the code block's Copy: the delegated listener in
    MarkdownContent reads `data-chart-action` and flips the label the same
    way it does for `data-copy-code`. */
-function ChartActionButton({ action, icon, label }) {
+function ChartActionButton({ action, icon, label }: { action: string; icon: React.ReactNode; label: string }) {
   return (
     <button
       type="button"
@@ -66,7 +66,12 @@ function ChartActionButton({ action, icon, label }) {
    source (MarkdownCode's ordinary code block, passed as `source`) under it
    on demand. Copy-as-image / Download PNG only show once something has
    drawn (CSS keys them on the drawn canvas or SVG). */
-export function ChartBlock({ kind, label, source, children }) {
+export function ChartBlock({ kind, label, source, children }: {
+  kind: string;
+  label: string;
+  source: string;
+  children: React.ReactNode;
+}) {
   const { t } = useTranslation('chat');
   const [showSource, setShowSource] = useState(false);
   return (

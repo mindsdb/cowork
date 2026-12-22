@@ -14,6 +14,12 @@ import { useTranslation } from '../../lib/i18n';
 // Message keys; translated at render.
 const LABELS = { idle: 'diagnostics.copy', copied: 'diagnostics.copied', failed: 'diagnostics.copyFailed' };
 
+type CopyDiagnosticsButtonProps = {
+  requestId: string;
+  code?: string | null;
+  health?: { server_version?: string; anton_version?: string } | null;
+};
+
 /**
  * @param {object} props
  * @param {string} props.requestId The turn's server-side correlation id.
@@ -22,9 +28,9 @@ const LABELS = { idle: 'diagnostics.copy', copied: 'diagnostics.copied', failed:
  *   server and agent versions. Read rather than re-fetched because the turn
  *   may have failed precisely because the server is gone.
  */
-export default function CopyDiagnosticsButton({ requestId, code, health }) {
+export default function CopyDiagnosticsButton({ requestId, code, health }: CopyDiagnosticsButtonProps) {
   const { t } = useTranslation('shell');
-  const [state, setState] = useState('idle');
+  const [state, setState] = useState<keyof typeof LABELS>('idle');
   const busy = useRef(false);
 
   const onClick = async () => {
@@ -47,7 +53,10 @@ export default function CopyDiagnosticsButton({ requestId, code, health }) {
     // explained rather than guessed at.
     const [versionInfo, diag] = await Promise.all([
       getVersionInfo().catch((err) => { console.warn('[diagnostics] versions unavailable', err); return {}; }),
-      host.serverDiagnostics().catch((err) => { console.warn('[diagnostics] server diagnostics unavailable', err); return {}; }),
+      host.serverDiagnostics().catch((err): { recentLog?: string } => {
+        console.warn('[diagnostics] server diagnostics unavailable', err);
+        return {};
+      }),
     ]);
     const text = diagnosticsText({
       rows: versionRows({

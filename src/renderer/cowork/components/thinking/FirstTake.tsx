@@ -26,7 +26,7 @@ function prefersReducedMotion() {
 }
 
 /** How much of `text` to show: grows toward it a step per tick. */
-export function useTypedText(text, { reduced = prefersReducedMotion() } = {}) {
+export function useTypedText(text: string, { reduced = prefersReducedMotion() } = {}) {
   const [shown, setShown] = useState(reduced ? text.length : 0);
   const target = useRef(text.length);
   useInsertionEffect(() => {
@@ -47,7 +47,9 @@ export function useTypedText(text, { reduced = prefersReducedMotion() } = {}) {
   return text.slice(0, Math.min(shown, text.length));
 }
 
-export function FirstTake({ take, leavingText = '' }) {
+type FirstTakeProps = { take?: { text?: string; done?: boolean } | null; leavingText?: string };
+
+export function FirstTake({ take, leavingText = '' }: FirstTakeProps) {
   const text = take?.text || '';
   // When the answer replaces it, the take folds away (the words fade, then
   // the space closes) instead of vanishing in one frame (ENG-3554). Its last

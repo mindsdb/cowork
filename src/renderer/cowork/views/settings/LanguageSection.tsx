@@ -12,6 +12,7 @@ import {
   SUPPORTED_LOCALES,
   SYSTEM_PREFERENCE,
   resolveLocale,
+  isLanguagePreference,
 } from '../../../../shared/i18n/locales';
 
 /* The language picker (ENG-4149), in the Settings modal's header so it is
@@ -35,7 +36,8 @@ export function useLanguagePicker() {
     t,
     preference,
     options,
-    choose: (value) => {
+    choose: (value: string) => {
+      if (!isLanguagePreference(value, { allowPseudo: import.meta.env.DEV })) return;
       if (value !== preference) trackSettingsChanged('language', ['language']);
       void setLanguagePreference(value);
     },

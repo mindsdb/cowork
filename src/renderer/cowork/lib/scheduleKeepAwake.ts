@@ -11,20 +11,23 @@
 // release there would let the machine sleep through it. So its window is its
 // whole interval, and it holds the machine awake for as long as it's active.
 
-const SHORT_CADENCE_MS = {
+const SHORT_CADENCE_MS: Partial<Record<string, number>> = {
   every_15_minutes: 15 * 60 * 1000,
   every_30_minutes: 30 * 60 * 1000,
 };
 
-export function shouldKeepAwake(schedules, { now = Date.now(), windowMs, enabled = true } = {}) {
+export function shouldKeepAwake(
+  schedules: readonly { running?: boolean; state: string; cadence: string; nextRunAt?: string | null }[] | null,
+  { now = Date.now(), windowMs, enabled = true }: { now?: number; windowMs?: number; enabled?: boolean } = {},
+) {
   if (!enabled) return false;
-  const soon = (iso, within) => {
+  const soon = (iso: string | null | undefined, within: number) => {
     const at = iso ? new Date(iso).getTime() : NaN;
     return Number.isFinite(at) && at - now <= within;
   };
   return (schedules || []).some((s) => {
     if (s.running) return true;
     if (s.state !== 'active') return false;
-    return soon(s.nextRunAt, Math.max(windowMs, SHORT_CADENCE_MS[s.cadence] ?? 0));
+    return soon(s.nextRunAt, Math.max(Number(windowMs), SHORT_CADENCE_MS[s.cadence] ?? 0));
   });
 }

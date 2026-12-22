@@ -16,6 +16,14 @@ import { useState } from 'react';
 import Ico from '../Icons';
 import { useTranslation } from '../../../lib/i18n';
 
+type RailCardProps = {
+  title: React.ReactNode;
+  defaultOpen?: boolean;
+  slim?: boolean;
+  noChevron?: boolean;
+  children: React.ReactNode;
+};
+
 export function RailCard({
   title,
   defaultOpen = false,
@@ -27,7 +35,7 @@ export function RailCard({
   // outer wrapper, not a separate collapse control.
   noChevron = false,
   children,
-}) {
+}: RailCardProps) {
   const { t } = useTranslation('shell');
   const [open, setOpen] = useState(!!defaultOpen || noChevron);
   return (

@@ -32,7 +32,7 @@ const WEB_NAV_IDS = new Set(['agent', 'appearance', 'branding', 'channels', 'usa
  * org-branding read said `canEdit`), on web or on desktop signed in to the
  * org. Members never see it; their own look is under Appearance.
  */
-export function navItemsForHost(isWeb, codeModeAvailable, codeModeEnabled = false, { branding = false, mobileShell = false } = {}) {
+export function navItemsForHost(isWeb: boolean, codeModeAvailable: boolean, codeModeEnabled = false, { branding = false, mobileShell = false } = {}) {
   if (isWeb) {
     return NAV_ITEMS.filter((item) => (WEB_NAV_IDS.has(item.id) || (item.id === 'account' && mobileShell && PLATFORM_UI))
       && (PLATFORM_UI || item.id !== 'usage')

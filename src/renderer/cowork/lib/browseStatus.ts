@@ -1,11 +1,7 @@
-import { fetchBrowseStatus } from '../api';
+import { fetchBrowseStatus, type BrowseStatus } from '../api';
 
 /* GET /browse/status, read one way for Settings and the composer's + menu
    (hooks/useBrowseAvailable.js), so the two never disagree. */
-
-/**
- * @typedef {import('../api').BrowseStatus} BrowseStatus
- */
 
 /* A read with no answer after this long has failed, and api.js aborts its
    request. cowork-server's browser client (services/browser.py) waits up to
@@ -28,11 +24,11 @@ const NO_STATUS_ROUTE = Object.freeze({ enabled: true, available: false, status:
  *
  * @returns {Promise<BrowseStatus>}
  */
-export async function readBrowseStatus() {
+export async function readBrowseStatus(): Promise<BrowseStatus> {
   try {
     return await fetchBrowseStatus({ timeoutMs: READ_TIMEOUT_MS });
   } catch (error) {
-    if (error?.status === 404) return NO_STATUS_ROUTE;
+    if (typeof error === 'object' && error !== null && 'status' in error && error.status === 404) return NO_STATUS_ROUTE;
     throw error;
   }
 }
@@ -46,6 +42,6 @@ export async function readBrowseStatus() {
  * @param {BrowseStatus | null | undefined} status
  * @returns {boolean}
  */
-export function hasDecisionsModel(status) {
+export function hasDecisionsModel(status?: BrowseStatus | null) {
   return status?.decisions_model !== null;
 }
