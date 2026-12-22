@@ -9,8 +9,21 @@ it('offers local calendar times across month boundaries and the 18:00 cutoff', (
     new Date(2026, 10, 28, 18), new Date(2026, 10, 29, 9), new Date(2026, 10, 30, 9), new Date(2026, 11, 5, 9),
   ]);
   expect(remindTime('laterToday', new Date(2026, 10, 28, 18))).toBeNull();
-  expect(remindTime('monday', new Date(2026, 10, 30, 8, 59, 59))).toEqual(new Date(2026, 10, 30, 9));
+  expect(remindTime('monday', new Date(2026, 10, 30, 8, 59, 59))).toEqual(new Date(2026, 11, 7, 9));
   expect(remindTime('monday', new Date(2026, 10, 30, 9))).toEqual(new Date(2026, 11, 7, 9));
+});
+
+it('names next Monday on a Monday, whatever the hour, so only Later today names today', () => {
+  const mondayMorning = new Date(2026, 11, 21, 8);
+  expect(libraryRemindTimes.map(preset => remindTime(preset, mondayMorning))).toEqual([
+    new Date(2026, 11, 21, 18), new Date(2026, 11, 22, 9), new Date(2026, 11, 28, 9), new Date(2026, 11, 28, 9),
+  ]);
+});
+
+it('keeps both the Tomorrow and Monday rows on a Sunday, each naming Monday 9 AM', () => {
+  const sunday = new Date(2026, 11, 20, 10);
+  expect(remindTime('tomorrow', sunday)).toEqual(new Date(2026, 11, 21, 9));
+  expect(remindTime('monday', sunday)).toEqual(new Date(2026, 11, 21, 9));
 });
 
 it('preserves 09:00 local when daylight saving starts or ends in the selected week', () => {

@@ -29,6 +29,7 @@ import { hasRemoteIdentity } from '../../../../shared/factory-worktree';
 import { useTranslation } from '../../../lib/i18n';
 import type { RepositoryResource } from '../../code/api';
 import { Icon } from '../../components/ui/Icon';
+import { repositoryName } from '../asks/repositoryName';
 import type { FactoryAsk } from '../asks/types';
 import { moveFocus, PressOutside } from '../parts/FilterMenu';
 import { StartRequestError } from '../start/startRequest';
@@ -81,10 +82,11 @@ export function takeableRepositories(project: ProjectRepositoriesRead): readonly
   return project.status === 'ready' ? project.repositories.filter(hasRemoteIdentity) : [];
 }
 
-/* A repository's short name: the Project's name for it, else the last part
-   of its `owner/name`, else its id. */
-function repositoryName(repository: ChosenRepository, resource: RepositoryResource | undefined): string {
-  return resource?.name || repository.repo?.split('/').filter(Boolean).at(-1) || repository.resource_id;
+/* A repository's whole name: the Project's name for it, which can hold its
+   owner ("mindsdb/anton"), else its `owner/name`, else its id. The row
+   shows each by the shortest tail that tells it apart (repositoryName). */
+function fullRepositoryName(repository: ChosenRepository, resource: RepositoryResource | undefined): string {
+  return resource?.name || repository.repo || repository.resource_id;
 }
 
 function sameRepositories(a: readonly string[], b: readonly string[]): boolean {
@@ -238,7 +240,10 @@ export function useStartCardRepositories({ item, ask, agent, onAwaitReopen }: {
 
 interface RepositoryOption {
   readonly id: string;
+  /* The whole name, which the search matches. */
   readonly name: string;
+  /* The shortest tail of `name` that tells it apart, which the row shows. */
+  readonly label: string;
   readonly repo: string | null;
 }
 
@@ -259,6 +264,11 @@ export function StartCardRepositories({ edits, suggestion, disabled }: {
   const takeable = takeableRepositories(project);
   const resources = new Map((project.status === 'ready' ? project.repositories : []).map(resource => [resource.id, resource]));
   const ids = chosen.map(repository => repository.resource_id);
+  const fullName = (repository: ChosenRepository) => fullRepositoryName(repository, resources.get(repository.resource_id));
+  /* Every name the row or its list can show, so a chip and a row that share
+     a last part each keep enough of their path to tell them apart. */
+  const allNames = [...new Set([...takeable.map(resource => resource.name), ...chosen.map(fullName)])];
+  const shortName = (name: string) => repositoryName(name, allNames);
   const line = repositoryCountLine(ids, suggestion);
   const count = { count: chosen.length, total: takeable.length };
   const countText = line.kind === 'count' ? t('workItemPage.startCard.repositories.count', count)
@@ -267,8 +277,8 @@ export function StartCardRepositories({ edits, suggestion, disabled }: {
 
   function open() {
     setListed(takeable.filter(resource => !ids.includes(resource.id))
-      .map(resource => ({ id: resource.id, name: resource.name, repo: resource.repository ?? null }))
-      .sort((a, b) => a.name.localeCompare(b.name)));
+      .map(resource => ({ id: resource.id, name: resource.name, label: shortName(resource.name), repo: resource.repository ?? null }))
+      .sort((a, b) => a.label.localeCompare(b.label)));
   }
 
   function toggle(option: RepositoryOption) {
@@ -282,9 +292,10 @@ export function StartCardRepositories({ edits, suggestion, disabled }: {
       <div className="factory-wi-repos__chips">
         <ul className="factory-wi-repos__list" aria-label={t('workItemPage.startCard.repositories.chips')}>
           {chosen.map(repository => {
-            const name = repositoryName(repository, resources.get(repository.resource_id));
+            const whole = fullName(repository);
+            const name = shortName(whole);
             return <li key={repository.resource_id} className="factory-wi-repos__chip">
-              <span className="factory-wi-repos__name" title={name}>{name}</span>
+              <span className="factory-wi-repos__name" title={whole}>{name}</span>
               <button type="button" className="factory-wi-repos__remove" disabled={disabled}
                 aria-label={t('workItemPage.startCard.repositories.remove', { name })}
                 onClick={() => change(chosen.filter(kept => kept.resource_id !== repository.resource_id))}>
@@ -304,7 +315,7 @@ export function StartCardRepositories({ edits, suggestion, disabled }: {
     <Popover.Root open={listed !== null} onOpenChange={next => { if (!next) setListed(null); }}>
       <Popover.Portal>
         <Popover.Positioner anchor={field} side="bottom" align="start" sideOffset={6} style={{ zIndex: 90 }}>
-          <Popover.Popup className="factory-filter-popup factory-wi-repos__menu" aria-label={t('workItemPage.startCard.repositories.others')}
+          <Popover.Popup className="factory-popup factory-filter-popup factory-wi-repos__menu" aria-label={t('workItemPage.startCard.repositories.others')}
             onKeyDown={moveFocus} initialFocus={search} finalFocus={addButton}>
             {listed !== null && <RepositoryList options={listed} checked={ids} search={search} disabled={disabled} onToggle={toggle} />}
           </Popover.Popup>
@@ -343,7 +354,7 @@ function RepositoryList({ options, checked, search, disabled, onToggle }: {
         return <button key={option.id} type="button" role="checkbox" aria-checked={on} className="factory-filter-menu__row" data-filter-row
           disabled={disabled} onClick={() => onToggle(option)}>
           <span className="factory-filter-menu__check" aria-hidden="true">{on && <Icon of={Check} size={12} />}</span>
-          <span className="factory-filter-menu__label">{option.name}</span>
+          <span className="factory-filter-menu__label">{option.label}</span>
         </button>;
       })}
       {more > 0 && <button type="button" className="factory-filter-menu__row factory-wi-repos__more" data-filter-row onClick={() => setAll(true)}>

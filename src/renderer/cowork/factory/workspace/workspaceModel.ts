@@ -1,4 +1,4 @@
-import { WORKSPACE_HISTORY_LIMIT, type WorkspaceLocation } from '../../../../shared/factory-workspace';
+import { WORKSPACE_HISTORY_LIMIT, type WorkItemTab, type WorkspaceLocation } from '../../../../shared/factory-workspace';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import type { AgentHarness, WorkItemsTab } from '../inbox/inboxModel';
 
@@ -243,6 +243,8 @@ export type WorkspaceAction =
   | { type: 'expireNotifications'; epoch?: number }
   | { type: 'resize'; fraction: number }
   | { type: 'dropMissing'; pane: number; expectedRoute: WorkspaceRoute }
+  /* The tab the work item's page shows, kept on the pane's current step in place, with no new step. */
+  | { type: 'workItemTab'; pane: number; workItemId: string; tab: WorkItemTab }
   /* Each coordinator's session id with its project's id. */
   | { type: 'coordinatorSteps'; projects: ReadonlyMap<string, string> };
 
@@ -331,6 +333,16 @@ function reduce(state: WorkspaceLayout, action: WorkspaceAction): WorkspaceLayou
       const key = routeKey(action.expectedRoute);
       layout.panes[action.pane] = withoutSteps(pane, route => routeKey(route) === key);
       return settle(layout);
+    }
+    case 'workItemTab': {
+      /* Only while the pane still shows that work item: a report that comes after the pane moved on changes nothing. */
+      const pane = layout.panes[action.pane];
+      const current = pane && currentView(pane);
+      if (!current || current.kind !== 'workItem' || current.id !== action.workItemId || current.tab === action.tab) return state;
+      const history = [...pane.history];
+      history[pane.index] = { ...current, tab: action.tab };
+      layout.panes[action.pane] = { ...pane, history };
+      return layout;
     }
     case 'resize':
       layout.splitFraction = Math.max(.2, Math.min(.8, action.fraction));

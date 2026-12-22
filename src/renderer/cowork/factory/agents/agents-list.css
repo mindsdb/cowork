@@ -170,6 +170,19 @@
   width: 26px;
   margin-right: 6px;
 }
+/* The "+" itself is a plain 26px button, and it keeps its rest look while
+   its menu is open. Menu.jsx fills every open trigger with Tailwind's
+   `data-[popup-open]:!bg-surface-2` and `!text-ink`, which are !important at
+   one class and one attribute, so this rule is !important at more. A pointer
+   on the open "+" still gets that fill as its hover. */
+.factory-group-bar__action .btn.icon.factory-agents__add {
+  width: 26px;
+  height: 26px;
+}
+.factory-group-bar__action .btn.icon.factory-agents__add[data-popup-open]:not(:hover) {
+  background-color: transparent !important;
+  color: var(--fg) !important;
+}
 .factory-group-bar__end:has(+ .factory-group-bar__action) .factory-progress {
   margin-right: 2px;
 }

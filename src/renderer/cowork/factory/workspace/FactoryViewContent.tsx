@@ -112,7 +112,8 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
         models={models} modelMeta={modelMeta} onStarted={startProps.onStarted} onOpenPage={onPage} navigationActive={context.active && keysActive}
         onOpenAgent={(id, { terminal, otherPane }) => open({ kind: 'agent', id, ...(terminal && { section: 'terminal' as const }) }, { otherPane })}
         projectName={projectName} storeKey={storeKey} onOpenMemories={onOpenMemories} onBack={back}
-        visible={visible && keysActive} connected={serverOnline && !load.stale && !load.failed} />;
+        visible={visible && keysActive} connected={serverOnline && !load.stale && !load.failed}
+        workItemTab={route.tab} onWorkItemTab={context.workItemTab} />;
     case 'agents':
       return <FactoryAgentsView load={scopeLoad(load, projectScope)} pendingMoves={inbox.pendingMoves} storeKey={storeKey} serverOnline={serverOnline} projectName={projectName} onOpenAgent={onAgent}
         onOpenPage={onPage} onOpenArtifact={onOpenArtifact} onOpenWorkItem={onItem} models={models} onOpenCoordinator={onCoordinator} canOpenCoordinator={canOpenCoordinator} revealAgent={context.active && keysActive ? route.revealAgent : undefined}

@@ -223,6 +223,28 @@ describe("a hosted agent's Chat", () => {
     expect(within(line).getAllByRole('button').map(button => button.textContent)).toEqual(['Open Terminal']);
   });
 
+  it('sets the notice’s Answer and Open Terminal as 13.5px links, each 6px past the space before it', () => {
+    history({ events: [] });
+    const folder = {
+      kind: 'repository', target: 'res_1', name: 'mindsdb/cowork-server', folder: '/Users/me/wt/cowork-server', library: false, working: true,
+      answerable: true,
+    } as const;
+    render(<HostedAgentChat {...props} watchLevel="agent_list" terminalPrompt="Waiting to trust mindsdb/cowork-server" trustWait={{ projectId: 'p1', folder }} />);
+    const line = screen.getByText('Waiting to trust mindsdb/cowork-server').closest('p')!;
+    /* Both links carry the class the notice's rule reads, inside the notice's line. */
+    for (const link of within(line).getAllByRole('button')) {
+      expect(link).toHaveClass('factory-chat__open-terminal');
+      expect(link.closest('.factory-hosted-chat__degraded')).toBe(line);
+    }
+    /* happy-dom does no layout, so the rule is locked as written. */
+    const notice = rule('.factory-hosted-chat__degraded .factory-chat__open-terminal');
+    expect(notice).toMatch(/padding-left: 6px;/);
+    expect(notice).toMatch(/font-size: 13\.5px;/);
+    /* The rules it beats on the same links hold one class: the links' `padding: 0` and `font: inherit`, and the notice's 12px. */
+    expect(rule('.factory-chat__open-terminal')).toMatch(/padding: 0;[\s\S]*font: inherit;/);
+    expect(rule('.factory-hosted-chat__degraded')).toMatch(/font-size: 12px;/);
+  });
+
   it('draws prompts as bubbles keyed by seq, Cowork lines, steps, replies and marks, in seq order', async () => {
     history({ events: [
       started(1, { prompt: 'Look at these notes', spans: [{ start: 0, end: 19, origin: 'tray_fence' }] }),
@@ -492,6 +514,18 @@ describe("a hosted agent's Prompts rail", () => {
     expect(narrow?.[1]).toMatch(/\.factory-chat-outline__time \{\s+flex: 0 1 auto;\s+min-width: 0;/);
     /* The same specificity as the wide rules, so it wins only by coming after them. */
     for (const part of ['entry', 'line', 'time']) expect(narrow?.index).toBeGreaterThan(css.indexOf(`\n.factory-chat-outline__${part} {`));
+  });
+
+  /* happy-dom runs no container queries, so the rules are locked as written. */
+  it('hides the rail in a Chat narrower than 640px, as a split pane is, and lets the transcript take the width', () => {
+    expect(rule('.factory-hosted-chat.code-page')).toMatch(/container: factory-hosted-chat \/ inline-size;/);
+    const narrow = /\n@container factory-hosted-chat \(width < 640px\) \{([\s\S]*?)\n\}/.exec(css);
+    expect(narrow?.[1]).toMatch(/^\s+\.factory-chat-outline \{\s+display: none;\s+\}\s*$/);
+    /* The same specificity as the rail's own rule, which sets no display, so it wins by coming after it. */
+    expect(rule('.factory-chat-outline')).not.toMatch(/(^|\s)display:/);
+    expect(narrow?.index).toBeGreaterThan(css.indexOf('\n.factory-chat-outline {'));
+    /* The transcript's column grows into the rail's room. */
+    expect(rule('.factory-hosted-chat__main')).toMatch(/flex: 1 1 auto;/);
   });
 
   /* The view hides the rail on its own state, whatever the feed holds. */

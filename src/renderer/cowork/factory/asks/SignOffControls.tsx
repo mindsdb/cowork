@@ -240,7 +240,7 @@ function HandOffGroup({ handOff: { revise, note, stopHere, picks, primary }, des
 }
 
 /** Revise and its note's popover, as WI-Pick-A-Revise draws it: Revise opens
- * a 380px popover under it, right edges in line, with the note's label, a
+ * a 380px popover under it, left edges in line, with the note's label, a
  * four-line note that takes the focus, and one primary Revise, which stays
  * off until the note holds words and sends Send back with them. Escape and a
  * press outside close it, and the note stays (askDrafts). The line's other
@@ -259,7 +259,7 @@ function RevisePopover({ action, note, describedBy }: { action: ActionSpec; note
       <Popover.Trigger render={<Button size="sm" variant="subtle" className="min-w-0 factory-ask__revise" disabled={action.disabled}
         aria-describedby={describedBy}><span className="truncate">{action.label}</span></Button>} />
       <Popover.Portal>
-        <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
+        <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
           <Popover.Popup className="factory-popup factory-ask__revise-popup" aria-label={note.label} initialFocus={field}
             onKeyDown={event => { if (event.key === 'Enter') event.stopPropagation(); }}>
             <label htmlFor={fieldId} className="factory-ask__revise-label">{note.label}</label>

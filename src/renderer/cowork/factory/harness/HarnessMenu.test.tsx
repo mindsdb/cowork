@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -213,4 +215,20 @@ it('maps each Start path to its harness and back, and reads no harness as Claude
   expect(startPath()).toBe('claudeOwn');
   expect(startPath('claude_code', 'mindshub')).toBe('claudeMindsHub');
   expect(pathHarness('claudeMindsHub')).toBe('claude_code');
+});
+
+/* WI-A5-HandOff: a picks panel's harness row is 32px, as a menu's row is:
+   16px lines in the row's 8px padding. A button's own line height,
+   normal, made each of the five rows 33px and the panel 333px, not 328px. */
+it("draws a picks panel's harness rows 32px tall: 16px lines in the row's 8px padding", () => {
+  const css = readFileSync(join(__dirname, 'harness-menu.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body }));
+  const body = (selector: string) => rules.filter(rule => rule.selector === selector).map(rule => rule.body).join(';');
+  expect(body('.harness-panel__rows > .harness-menu__row')).toMatch(/\bline-height: 16px;/);
+  expect(body('.harness-menu__row')).toMatch(/\bpadding: 8px 10px;/);
+  /* No other rule sets the line height of a row or of the words on its line:
+     the help under a row's name shows only in Cowork chat's menu, and the
+     heading sits above the rows. */
+  expect(rules.filter(rule => /\bline-height:/.test(rule.body)).map(rule => rule.selector))
+    .toEqual(['.harness-menu__details', '.harness-panel__rows > .harness-menu__row', '.harness-panel .harness-menu__heading']);
 });

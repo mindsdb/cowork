@@ -1,5 +1,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { FactorySideBar } from './FactorySideBar';
@@ -113,6 +115,28 @@ describe('FactorySideBar', () => {
       expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
     expect(nav).toContainElement(order[2]);
+  });
+
+  it('draws the status line after the scrolling list, so a long list never pushes it below the foot', () => {
+    renderSideBar({ onStartWork: vi.fn(), groups: <div>Waiting on you</div>, status: <p>Reconnecting to Cowork…</p> });
+    const nav = screen.getByRole('navigation', { name: 'Factory' });
+    const scroller = nav.querySelector('.factory-sidebar__scroll');
+    const status = screen.getByText('Reconnecting to Cowork…');
+    expect(scroller).toContainElement(screen.getByRole('button', { name: /Start work/ }));
+    expect(scroller).toContainElement(screen.getByText('Waiting on you'));
+    expect(scroller).not.toContainElement(status);
+    expect(nav.lastElementChild).toBe(status);
+  });
+
+  it('scrolls the inner list, not the whole side bar', () => {
+    /* happy-dom does no layout, so read the stylesheet: only the inner list scrolls, and the side bar is a column it fills. */
+    const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/factory/workspace/factory-workspace.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (selector: string) => css.match(new RegExp(`(?:^|\\n)${selector.replace('.', '\\.')} \\{([^}]*)\\}`))?.[1] ?? '';
+    expect(rule('.factory-sidebar')).not.toMatch(/overflow/);
+    expect(rule('.factory-sidebar')).toMatch(/flex-direction: column/);
+    expect(rule('.factory-sidebar__scroll')).toMatch(/overflow-y: auto/);
+    expect(rule('.factory-sidebar__scroll')).toMatch(/min-height: 0/);
   });
 
   it('lets a view mark its row open only on one of its pages', () => {

@@ -18,6 +18,8 @@ import './resume-note.css';
 export type Notice = 'stale' | 'unavailable' | 'wrongWriter';
 interface Props {
   anchor: HTMLElement | null;
+  /* The agent's title from the button that opened the note, while no preview names it. */
+  agentName?: string;
   preview: ResumePreview | null;
   notice?: Notice;
   busy: boolean;
@@ -129,15 +131,15 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
   </section>;
 }
 
-export function ResumeNotePopover({ anchor, preview, notice, busy, onClose, onConfirm }: Props) {
+export function ResumeNotePopover({ anchor, agentName, preview, notice, busy, onClose, onConfirm }: Props) {
   const { t } = useTranslation('factoryAgents');
   const headingId = useId();
   const closeButton = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
   useNativeOverlay(true);
-  const heading = preview ? t('agent.resumeAgent', { ns: 'factory', agent: agentTitle(t, preview.agent) })
-    : t('agent.resume', { ns: 'factory' });
+  const name = preview ? agentTitle(t, preview.agent) : agentName;
+  const heading = name ? t('agent.resumeAgent', { ns: 'factory', agent: name }) : t('agent.resume', { ns: 'factory' });
   const targets = preview?.coordinator ? [preview.coordinator, preview.agent] : preview ? [preview.agent] : [];
   const missingStartLine = targets.some(target => !target.note && (target.replacement || target.state === 'done') && !edits[target.session_id]?.trim());
   return <Popover.Root open onOpenChange={(open, details) => {

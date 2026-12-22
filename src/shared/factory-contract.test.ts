@@ -5420,7 +5420,7 @@ const searchHits = [
     state: 'in_progress', work_kind: 'small_fix', flow_step: 'review', agent_step: 'fix_plan',
     needs_you: true, running: false, created_at: searchTimestamp, updated_at: searchTimestamp, snoozed_until: null },
   { ...searchProject, type: 'agent', id: 'session-12', title: 'start-12', work_item_title: 'Fix the login flake',
-    harness: 'claude_code', model: 'opus', effort: 'high', state: 'working', group: 'working' },
+    harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', state: 'working', group: 'working' },
   { ...searchProject, type: 'page', id: 'pg_12', title: 'Login flake findings', kind: 'findings', writer: 'build', writer_name: 'Build 2', writer_is_user: false,
     work_item_title: 'Fix the login flake' },
   { ...searchProject, type: 'message', id: 'mail_12', title: 'Login flake fixture', sender_id: 'session-12',

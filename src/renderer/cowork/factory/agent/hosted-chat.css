@@ -50,9 +50,11 @@
 .factory-chat__drafts .factory-ask--linear .factory-ask__body { gap: 10px; line-height: 1.5; }
 
 /* The transcript, with its notices above it, and the Prompts rail to its
-   right, the rail as tall as the Chat. */
+   right, the rail as tall as the Chat. The Chat's width decides whether the
+   rail shows, so a narrow split pane hides it (below). */
 .factory-hosted-chat.code-page {
   flex-direction: row;
+  container: factory-hosted-chat / inline-size;
 }
 
 .factory-hosted-chat__main {
@@ -169,6 +171,14 @@
   .factory-chat-outline__time {
     flex: 0 1 auto;
     min-width: 0;
+  }
+}
+
+/* A Chat narrower than 640px, as in a split pane, has no room for the
+   Prompts rail, so the rail goes and the transcript takes the whole width. */
+@container factory-hosted-chat (width < 640px) {
+  .factory-chat-outline {
+    display: none;
   }
 }
 
@@ -371,9 +381,12 @@
   cursor: pointer;
 }
 
-/* Answer, the trust wait's first link, keeps 6px from the line it follows. */
-.factory-chat__answer {
+/* In the notice above the history, Answer and Open Terminal read as two
+   13.5px links, each 6px past the space before it, so they sit about 10px
+   apart. */
+.factory-hosted-chat__degraded .factory-chat__open-terminal {
   padding-left: 6px;
+  font-size: 13.5px;
 }
 
 .factory-chat__open-terminal:hover {

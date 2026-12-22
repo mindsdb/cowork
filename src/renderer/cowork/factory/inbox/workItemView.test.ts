@@ -323,7 +323,22 @@ describe('the Activity timeline', () => {
       ['launch', 'launch:1', 'Review'], ['created', 'created', undefined],
     ]);
     const first = entries.find(row => row.key === 'launch:1') as Extract<ActivityEntry, { type: 'launch' }>;
-    expect(first.launched).toEqual({ harness: 'codex_engine', pick: { model: 'gpt-5.5', effort: 'high' } });
+    expect(first.launched).toEqual({ harness: 'codex_engine', pick: { model: 'gpt-5.5', effort: 'high', launch_mode: null } });
+  });
+
+  /* WI-Linear-a-Activity: a Claude Code launch's chip names who pays,
+     "Claude · your sign-in", from the path its event records, and from the
+     row's pick when the event records none. */
+  it("gives a launch the Claude path its event records, else its row's", () => {
+    const signedIn = agent('build', ID, { pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'mindshub' } });
+    const events = [
+      launching(1, 'build', 70, 'Build', { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }),
+      launching(2, 'build', 50, 'Build', { model: 'claude-opus-5-5', effort: 'high' }),
+      launching(3, 'build', 40, 'Build', { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'newer_path' }),
+    ];
+    const entries = activityEntries(entryOf([signedIn], []), [], [], undefined, { events, sends: [], comments: [] });
+    const modeOf = (key: string) => (entries.find(row => row.key === key) as Extract<ActivityEntry, { type: 'launch' }>).launched.pick?.launch_mode;
+    expect([modeOf('launch:1'), modeOf('launch:2'), modeOf('launch:3')]).toEqual(['own_login', 'mindshub', 'mindshub']);
   });
 
   it("counts one end per launch, and none for a conversation /clear, /resume or a fork starts again", () => {

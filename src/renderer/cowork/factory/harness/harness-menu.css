@@ -108,8 +108,9 @@ button.meta-pill.harness-menu-trigger[data-popup-open] {
   background: none;
   color: var(--ink);
   font: inherit;
-  /* A button's own line height, so a row is 32px tall, as the menu's are. */
-  line-height: normal;
+  /* 16px lines in the 8px padding, so a row is 32px tall, as the menu's are.
+     A button's own line height, normal, adds about 1px at 13.5px Inter. */
+  line-height: 16px;
   text-align: start;
 }
 

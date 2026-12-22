@@ -23,7 +23,7 @@ import { factoryCountsOf, waitingCoordinatorProject } from '../workspace/counts'
 import agentWords from '../../../../shared/i18n/locales/en/factoryAgents.json';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { resetDismissedEnvLines } from './EnvNotice';
-import { FactoryInboxMain, InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines, WorkItemOpenerProvider } from './FactoryInbox';
+import { FactoryInboxMain, InboxReconnectingLine, InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines, WorkItemOpenerProvider } from './FactoryInbox';
 import { agent, ask, fourGroups, keptAsk, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxSnapshot } from './inboxModel';
 import { dateTitle, dayLabel } from './inboxLabels';
@@ -101,6 +101,7 @@ function Window({ onOpen = () => {}, storeKey = 'account-1', projectName = id =>
       {openTodo && <button type="button" onClick={() => inbox.showItem(openTodo, 'todo')}>Open captured to-do</button>}
       {sidebar && <InboxSidebarSection inbox={inbox} active visible={visible} envLines={lines}
         notificationsUnavailable={notificationsUnavailable} />}
+      {sidebar && <InboxReconnectingLine stale={inbox.load.stale} />}
     </nav>
     <main>{showInbox && <FactoryInboxMain inbox={inbox} storeKey={storeKey} projectName={projectName} onOpenPage={onOpenPage}
       models={models} />}</main>

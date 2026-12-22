@@ -704,8 +704,8 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
     await user.click(await factorySwitch());
     const line = await within(groups()).findByText((_, el) => el?.tagName === 'P' && el.textContent === 'No work items yet.Start one with Ctrl+N.');
     expect(line).toBeVisible();
-    // The canvas breaks the line after its first sentence.
-    expect(line.innerHTML).toBe('No work items yet.<br>Start one with Ctrl+N.');
+    // The canvas sets each sentence on its own line (InboxLoadState.test.tsx checks their looks).
+    expect([...line.children].map(span => span.textContent)).toEqual(['No work items yet.', 'Start one with Ctrl+N.']);
     expect(within(groups()).getAllByText(/No work items yet/)).toHaveLength(1);
     // "Factory, first open" draws no group headings under the empty line.
     for (const heading of ['Needs you', 'In progress', 'Idle', 'To-dos']) {
@@ -1752,7 +1752,12 @@ describe('the Factory connection', () => {
     await act(async () => { streams[0].onerror(); });
     /* With the Work items list open, the list carries the stale bar and the side bar closes its rows with the foot line. */
     expect(sidebar.queryByText(/^Reconnecting… showing the Inbox/)).toBeNull();
-    const sidebarNotice = sidebar.getByText('Reconnecting to Cowork…');
+    const sidebarNotice = within(factoryNav()).getByText('Reconnecting to Cowork…');
+    /* The line sits under the side bar's scrolling list, not in it, so a long list never pushes it below the fold. */
+    const scroller = groups().closest('.factory-sidebar__scroll');
+    expect(scroller).not.toBeNull();
+    expect(scroller.contains(sidebarNotice)).toBe(false);
+    expect(scroller.nextElementSibling).toBe(sidebarNotice);
     const listNotice = workItems.getByText(/^Reconnecting… showing the list as of .+ Answers wait until Cowork reconnects\.$/);
     const footerNotice = footer.getByText(/^Reconnecting to Cowork’s service/);
     for (const notice of [footerNotice, sidebarNotice, listNotice]) expect(notice).toBeVisible();

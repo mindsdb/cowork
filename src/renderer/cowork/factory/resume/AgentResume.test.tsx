@@ -7,6 +7,7 @@ import { AgentResumeProvider, useAgentResume } from './AgentResume';
 import { onFactoryAgentPageSelection } from '../agent/agentPage';
 import { agent, minutesAgo, NOW, snapshot } from '../inbox/inboxFixtures';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
+import { NoteResumeButton } from './NoteResumeButton';
 import { editedMarkdown, noteFields } from './resumeNoteFields';
 
 const stoppedAt = '2026-12-13T16:32:00Z';
@@ -357,6 +358,58 @@ describe('reviewing and confirming a stopped agent', () => {
     await act(async () => { finish(single); });
     await waitFor(() => expect(done).toHaveBeenCalledWith(false));
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("a page's note Resume", () => {
+  const stopped = agent('worker', 'item', { state: 'stopped', line_code: 'stopped', action_code: 'resume' });
+
+  it('names the agent in the note’s title while the note loads and after a refusal', async () => {
+    let finish!: (preview: ResumePreview | null) => void;
+    vi.spyOn(factoryLaunch, 'previewStoppedAgent').mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    render(<NoteResumeButton agent={stopped} name="Build" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Resume Build' }));
+    const loading = await screen.findByRole('dialog', { name: 'Resume Build' });
+    expect(within(loading).getByRole('status')).toHaveTextContent('Reading the resume note…');
+    await act(async () => { finish(null); });
+    const refused = screen.getByRole('dialog', { name: 'Resume Build' });
+    expect(within(refused).getByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
+  });
+
+  it('keeps its button on and shows it open while the note shows, and a second click closes the note without a resume', async () => {
+    const { read, send } = offer(single);
+    render(<NoteResumeButton agent={stopped} name="Build" variant="subtle" />);
+    const button = screen.getByRole('button', { name: 'Resume Build' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(button);
+    const dialog = await screen.findByRole('dialog', { name: 'Resume Build' });
+    expect(await within(dialog).findByText('Two tasks are done.')).toBeVisible();
+    /* resume-note.css gives the open button its box from this class and aria-expanded. */
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(button).toHaveClass('resume-note__button');
+    await userEvent.click(button);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(read).toHaveBeenCalledOnce();
+    expect(send).not.toHaveBeenCalled();
+    /* The next click opens the note again. */
+    await userEvent.click(button);
+    expect(await screen.findByRole('dialog', { name: 'Resume Build' })).toBeVisible();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('turns its button off only while a confirmed resume sends', async () => {
+    const { send } = offer(single);
+    send.mockImplementationOnce(() => new Promise(() => {}));
+    render(<NoteResumeButton agent={stopped} name="Build" />);
+    const button = screen.getByRole('button', { name: 'Resume Build' });
+    await userEvent.click(button);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Resume Build' }));
+    expect(button).toBeEnabled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Resume' }));
+    expect(send).toHaveBeenCalledOnce();
+    expect(button).toBeDisabled();
   });
 });
 

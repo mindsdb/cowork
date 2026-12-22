@@ -30,6 +30,18 @@
   color: var(--ink-3);
   font-size: 12px;
 }
+/* The Close card, as WI-Linear-a5-Rerun's close draws it: Close under the
+   two lines, at their start, in the row's 7px 12px padding, so the row is
+   7 + 19.5 + 18 + 28 + 7 = 79.5px and the box, with its two 1px borders,
+   81.5px. The lines keep the row's width, so a long one still ends in …. */
+.factory-wi-start--close > .factory-ask-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+.factory-wi-start--close > .factory-ask-row > .btn {
+  align-self: flex-start;
+}
 
 /* The account line, as WI-Linear-a5-Account draws it: the next-agent ask's
    warning row (launch-checks.css and permission-line.css), at the top of

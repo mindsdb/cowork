@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -149,6 +151,55 @@ describe('the Start card’s Repositories row', () => {
       { resource_id: 'res-1', base_branch: 'staging' }, { resource_id: 'res-2', base_branch: 'main' },
     ] }));
     expect(list()).toBeInTheDocument();
+  });
+
+  /* D-NextFirst-v2: the board's 300px box (.factory-popup), whose 13px
+     the rows take, where the popup alone sat in the page's 16px body. */
+  it("opens its list in the filter menu's box, 300px wide, with 13px rows", async () => {
+    render(<Row repositories={PICKED} />);
+    await openList();
+    expect(list()).toHaveClass('factory-popup', 'factory-filter-popup', 'factory-wi-repos__menu');
+    const sheet = (path: string) => readFileSync(join(__dirname, path), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const parts = sheet('../parts/parts.css');
+    const repos = sheet('start-card-repositories.css');
+    const rule = (css: string, selector: string) => {
+      const found = [...css.matchAll(new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`, 'g'))];
+      expect(found, selector).toHaveLength(1);
+      return new Map(found[0][1].split(';').map(part => part.split(':').map(piece => piece.trim())).filter(pair => pair.length === 2 && pair[0])
+        .map(([property, value]) => [property, value] as [string, string]));
+    };
+    const box = rule(parts, '.factory-popup');
+    expect([box.get('box-sizing'), box.get('padding'), box.get('border'), box.get('border-radius'), box.get('background'), box.get('font')])
+      .toEqual(['border-box', '6px', '1px solid var(--line-2)', '12px', 'var(--surface-2)', '400 13px/1.5 var(--font-sans)']);
+    expect(rule(parts, '.factory-filter-menu__row').get('font')).toBe('inherit');
+    /* The list's own rule sets its width alone, so the box and its size hold. */
+    expect([...rule(repos, '.factory-filter-popup.factory-wi-repos__menu')]).toEqual([['width', '300px']]);
+    expect(repos.match(/[^{}\n]*\.factory-wi-repos__menu[^{}\n]*\{/g)?.map(selector => selector.trim())).toEqual([
+      '.factory-filter-popup.factory-wi-repos__menu {',
+      '.factory-wi-repos__menu .factory-filter-menu__row[aria-checked="true"] {',
+      '.factory-wi-repos__menu .factory-filter-menu__row[aria-checked="true"] .factory-filter-menu__check {',
+    ]);
+    /* Only a checked row's fill and tick differ, and no rule sizes a row's words. */
+    expect(repos).not.toMatch(/\.factory-filter-menu__row[^{]*\{[^}]*font/);
+  });
+
+  /* A Project can name a repository with its owner, as the boards' capture
+     did ("mindsdb/anton"). The chips and the rows read "anton", and keep
+     the owner only where two repositories share a name. */
+  it('names each chip and row by the shortest tail that tells it apart, and finds a row by its whole name', async () => {
+    const owned = (id: string, name: string) => resource(id, name, { name, repository: name });
+    fetchProject.mockResolvedValue({ resources: [
+      owned('res-1', 'mindsdb/cowork'), owned('res-2', 'alice/cowork'), owned('res-3', 'mindsdb/anton'), owned('res-4', 'mindsdb/factory-sample'),
+    ] });
+    render(<Row repositories={[held('mindsdb/anton', 'res-3'), held('mindsdb/gone', 'res-gone')]} />);
+    await waitFor(() => expect(countLine()).not.toBeNull());
+    expect(chips()).toEqual(['anton', 'gone']);
+    expect(within(row()).getByText('anton')).toHaveAttribute('title', 'mindsdb/anton');
+    expect(within(row()).getByRole('button', { name: 'Remove anton' })).toBeVisible();
+    await openList();
+    expect(options()).toEqual(['alice/cowork', 'factory-sample', 'mindsdb/cowork']);
+    await userEvent.type(within(list()).getByRole('textbox', { name: 'Search repositories…' }), 'mindsdb/');
+    expect(options()).toEqual(['factory-sample', 'mindsdb/cowork']);
   });
 
   it('closes the list on Escape', async () => {

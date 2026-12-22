@@ -202,7 +202,8 @@ export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles, todos = 
     : [closeReason, dropReason].filter(Boolean).join(' ');
   const blocked = [moveBlocked, remindReason].filter(Boolean).join(' ');
   const count = t('selection.count', { count: ids.length });
-  return <div data-work-item-selection="" className="sticky bottom-1 z-10 mx-auto mt-auto flex max-w-full flex-col items-center gap-1.5 pb-1">
+  /* 20px under the last row, and pinned to the pane's foot only while the list runs past it. */
+  return <div data-work-item-selection="" className="sticky bottom-1 z-10 mx-auto mt-5 flex max-w-full flex-col items-center gap-1.5 pb-1">
     {ids.length > 0 && <div role="group" aria-label={count} aria-busy={busy || undefined}
       className="flex flex-wrap items-center gap-1.5 rounded-xl border border-solid border-[var(--line-2)] bg-surface-2 py-2 ps-3.5 pe-2 shadow-lg">
       <button type="button" disabled={busy} aria-label={t('selection.clear')} title={t('selection.clear')}
