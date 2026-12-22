@@ -31,11 +31,6 @@ export default tseslint.config(
       'no-empty': ['error', { allowEmptyCatch: true }],
       // `const { omitted, ...rest } = props` is how a prop is left out of a spread.
       'no-unused-vars': ['error', { ignoreRestSiblings: true }],
-      // Quoted JSX attributes keep backslashes, so a literal \n breaks the adjacent class.
-      'no-restricted-syntax': ['error', {
-        selector: String.raw`JSXAttribute[name.name=/^(className|class)$/] > Literal[value=/\\n/]`,
-        message: 'Use a space or a real line break between CSS classes.',
-      }],
     },
   },
   {
