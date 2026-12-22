@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { Field } from '../../components/ui/Field';
 import { Input } from '../../components/ui/Input';
@@ -35,7 +36,8 @@ function RepositoryNote({ repository, name }: { repository: BranchRepository; na
 
 /*
  * The "Before Build starts" branch line on a next-agent ask for an agent
- * whose first start makes the work item's branch: the name the branch gets,
+ * whose first start makes the work item's branch: a checked line that says
+ * the agent gets its own branch, the field with the name the branch gets,
  * which the user can edit until Start and not while it runs, and what the
  * last check or Start found. A Project with no repository shows its own notice instead.
  */
@@ -52,7 +54,10 @@ export function BranchLine({ line, agent, projectId, launching }: { line: Branch
   const taken = notes.filter(repository => repository.state === 'taken').map(repository => t('branch.taken', { repo: repository.repo, name }));
   const error = invalid ? t('branch.invalid') : taken.length ? taken.join(' ') : undefined;
   return <div className="factory-launch-checks" data-factory-branch="">
-    {name && !(check?.ok && check.check.own) && <p className="factory-launch-checks__check">{t('branch.line', { agent, name })}</p>}
+    {name && !(check?.ok && check.check.own) && <p className="factory-launch-checks__check factory-launch-checks__passed">
+      <Check className="factory-launch-checks__mark" aria-hidden="true" size={14} strokeWidth={2.2} />
+      <span>{t('branch.line', { agent })}</span>
+    </p>}
     <Field label={t('branch.nameLabel')} error={error} className="my-0.5">
       <Input variant="mono" size="sm" className="min-w-0" spellCheck={false} autoCapitalize="off" autoCorrect="off"
         value={line.name} readOnly={!line.editable || launching} onChange={next => line.edit(next)} />

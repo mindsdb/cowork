@@ -852,7 +852,7 @@ describe('Factory Start', () => {
     const { container } = render(<FactoryStartBox {...props} />);
     await fill('Test the renderer', kind);
     expect(container.querySelector('[data-factory-permission]')).toBeNull();
-    expect(screen.queryByText(/Permissions:|Inbox gets no|runs without|couldn’t use/)).toBeNull();
+    expect(screen.queryByText(/Permissions:|Inbox gets no|runs without|can’t start until you fix it/)).toBeNull();
     expect(host.readPermission).not.toHaveBeenCalled();
   });
 
@@ -3663,7 +3663,7 @@ describe('Fix my PR in the Start box', () => {
     fireEvent.click(start());
     expect(await screen.findByText('Switch alpha-api off jdoe/fix-login first: Fix my PR works on that branch in its own folder.')).toBeVisible();
     await waitFor(() => expect(host.checkBranch).toHaveBeenCalledWith({ workItemId: WORK_ITEM_ID, flowAgent: 'review', workKind: 'pr_fix', name: null }));
-    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Branch name' })).toHaveValue('jdoe/fix-login'));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Branch' })).toHaveValue('jdoe/fix-login'));
     expectTurnedOff(start());
 
     host.checkBranch.mockResolvedValue({ ok: true, check: { name: 'jdoe/fix-login', own: true, refusal: null, startable: true,

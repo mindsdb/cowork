@@ -590,7 +590,7 @@ describe("a first agent's card with a settings file Cowork can't use", () => {
   } as const;
   /* The row that keeps Start off, whose file name is inline code. */
   const unknownRow = () => screen.findByText((_, node) => node?.tagName === 'SPAN' && node.classList.contains('factory-permission__text')
-    && node.textContent === 'Cowork couldn’t use ~/.claude/settings.json, so the agent can’t start until you fix it.');
+    && node.textContent === 'Permissions: unknown, since ~/.claude/settings.json isn’t valid JSON. Claude Code skips that file, so the agent can’t start until you fix it.');
 
   it('keeps Start off, and a click and ⌘↵ send no answer and launch nothing', async () => {
     host.readPermission.mockResolvedValue(reading);
@@ -789,17 +789,17 @@ describe("a hand-off's suggested picks on the card", () => {
   });
 
   it.each([
-    ['kind_own_login', 'When this hand-off opened, the harness for Feature used your own sign-in.'],
-    ['kind_anton_outside_mindshub', 'The Feature row selected Anton, which currently runs outside MindsHub.'],
+    ['kind_own_login', 'when this hand-off opened, Feature’s harness used your own sign-in.'],
+    ['kind_anton_outside_mindshub', 'the Feature row selected Anton, which currently runs outside MindsHub.'],
   ] as const)('explains %s and opens the work kind, even on a MindsHub suggestion', async (hold, reason) => {
     const ask = handoff({ work_kind: 'feature', launch_mode: 'mindshub', suggestion });
     const { rerender } = render(cards({ ...ask, auto_start_hold: hold }));
-    expect(screen.getByText(`Auto is waiting to start Review. ${reason}`)).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: 'Open Feature harness settings' }));
+    expect(screen.getByText(`Auto waits to start Review: ${reason}`)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Harness settings' }));
     expect(openProjectKinds).toHaveBeenCalledWith('demo', 'feature');
 
     rerender(cards({ ...ask, auto: { decision: 'start' } }));
-    expect(screen.queryByRole('button', { name: 'Open Feature harness settings' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Harness settings' })).toBeNull();
   });
 
   it('opens the personal row directly from the work-item row when the project override was skipped', async () => {
@@ -807,8 +807,8 @@ describe("a hand-off's suggested picks on the card", () => {
       auto_start_hold_personal_row: true };
     render(<FactoryAskCards layout="rows" asks={[ask]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />);
     const row = screen.getByRole('group', { name: /Start Review/ });
-    expect(within(row).getByText(/the harness for Feature used your own sign-in/)).toBeVisible();
-    within(row).getByRole('button', { name: 'Open Feature harness settings' }).focus();
+    expect(within(row).getByText(/Feature’s harness used your own sign-in/)).toBeVisible();
+    within(row).getByRole('button', { name: 'Harness settings' }).focus();
     await userEvent.keyboard('{Enter}');
     expect(openProjectKinds).toHaveBeenCalledExactlyOnceWith(null, 'feature');
     expect(onAnswer).not.toHaveBeenCalled();
@@ -834,12 +834,12 @@ describe("a hand-off's suggested picks on the card", () => {
     const view = render(rows({ ...ask, auto_start_hold: 'kind_anton_outside_mindshub' }));
     const row = screen.getByRole('group', { name: /Start Review/ });
     expect(within(row).getByText(/the Feature row selected Anton/i)).toBeVisible();
-    await userEvent.click(within(row).getByRole('button', { name: 'Open Feature harness settings' }));
+    await userEvent.click(within(row).getByRole('button', { name: 'Harness settings' }));
     expect(openProjectKinds).toHaveBeenCalledExactlyOnceWith('demo', 'feature');
     view.rerender(rows({ ...ask, proposal: { ...ask.proposal!, suggestion: {
       by: 'build', pick: { harness: 'anton', model: null, effort: null, ultracode: false },
     } } }));
-    expect(within(row).queryByRole('button', { name: 'Open Feature harness settings' })).toBeNull();
+    expect(within(row).queryByRole('button', { name: 'Harness settings' })).toBeNull();
   });
 
   it('names the suggesting agent beside the title and tags the effort pill', () => {

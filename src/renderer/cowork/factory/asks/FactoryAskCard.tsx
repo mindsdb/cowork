@@ -583,7 +583,7 @@ function AutoStartHoldLine({ reason, agent, kind, projectId }: {
   return <p className="m-0 text-sm text-ink-2">
     {t('launch.autoStartHold.' + reason, { agent: t('writers.' + agent, { ns: 'factoryLibrary' }), kind: kindName })}{' '}
     {openKinds && <button type="button" className="factory-launch-checks__action" onClick={() => openKinds(projectId, kind)}>
-      {t('launch.autoStartHold.openKind', { kind: kindName })}
+      {t('launch.autoStartHold.openKind')}
     </button>}
   </p>;
 }

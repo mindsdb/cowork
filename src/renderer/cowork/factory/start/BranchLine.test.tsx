@@ -64,7 +64,7 @@ const start = () => screen.getByRole('button', { name: 'Start' });
 /* What a Start click with no warnings carries: the project its checks ran with. */
 /* The project and agent the checks ran with; each test's own agent. */
 const shown = { checkContext: { projectId: 'project-1', flowAgent: expect.any(String) } };
-const nameField = () => screen.getByRole('textbox', { name: 'Branch name' });
+const nameField = () => screen.getByRole('textbox', { name: 'Branch' });
 
 const NO_HOLDER: WorktreePreview = {
   held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null, uncommitted: [], ports: {},
@@ -129,7 +129,7 @@ describe("the branch line on a Fix my PR Review's card", () => {
   it('checks nothing for a Review on any other kind', async () => {
     renderAsk(ask('review'));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
-    expect(screen.queryByRole('textbox', { name: 'Branch name' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Branch' })).toBeNull();
     expect(host.checkBranch).not.toHaveBeenCalled();
   });
 });
@@ -137,10 +137,22 @@ describe("the branch line on a Fix my PR Review's card", () => {
 describe('the branch line on a next-agent ask', () => {
   it.each(['build', 'debug'] as const)('asks for the proposed name for %s and shows it, with Start on', async (flowAgent) => {
     renderAsk(ask(flowAgent));
-    expect(await screen.findByText(`${flowAgent === 'build' ? 'Build' : 'Debug'} gets its own branch, ${NAME}, and its own copy of the code to work in.`)).toBeInTheDocument();
+    expect(await screen.findByText(`${flowAgent === 'build' ? 'Build' : 'Debug'} gets its own branch and its own copy of the code to work in.`)).toBeInTheDocument();
     expect(host.checkBranch).toHaveBeenCalledWith({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent, name: null });
     expect(nameField()).toHaveValue(NAME);
     await waitFor(() => expect(start()).toBeEnabled());
+  });
+
+  /* The sentence leaves the name to the field under it, which reads "Branch". */
+  it('starts the line with a green check and names the branch only in the field labeled Branch', async () => {
+    renderAsk();
+    const sentence = await screen.findByText('Build gets its own branch and its own copy of the code to work in.');
+    const line = sentence.closest('p')!;
+    expect(line).not.toHaveTextContent(NAME);
+    const mark = line.querySelector('svg.factory-launch-checks__mark');
+    expect(mark).toHaveAttribute('aria-hidden', 'true');
+    expect(line.firstElementChild).toBe(mark);
+    expect(screen.getByRole('textbox', { name: 'Branch' })).toHaveValue(NAME);
   });
 
   it('takes the name only from the check, whatever else the proposal carries', async () => {
@@ -156,7 +168,7 @@ describe('the branch line on a next-agent ask', () => {
     render(<ProposalStart ask={fixture} proposal={fixture.proposal!} startable={false} projectId="project-1" ready onAnswer={vi.fn()} />);
     expect(await screen.findByRole('note')).toHaveTextContent('Build');
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
-    expect(screen.queryByRole('textbox', { name: 'Branch name' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Branch' })).toBeNull();
     expect(start()).toBeDisabled();
     expect(host.checkBranch).not.toHaveBeenCalled();
     expect(host.heldSetup).not.toHaveBeenCalled();
@@ -165,7 +177,7 @@ describe('the branch line on a next-agent ask', () => {
   it('shows no branch line and checks nothing for an agent that makes no branch', async () => {
     renderAsk(ask('start_work'));
     await waitFor(() => expect(start()).toBeEnabled());
-    expect(screen.queryByRole('textbox', { name: 'Branch name' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Branch' })).toBeNull();
     expect(host.checkBranch).not.toHaveBeenCalled();
   });
 
@@ -343,7 +355,7 @@ describe('a Project with no repository', () => {
 describe('Start on a Build ask', () => {
   it('sends the name the field shows with the answer, for desktop main to make the branch', async () => {
     const onAnswer = renderAsk();
-    await screen.findByText(new RegExp(NAME.replaceAll('/', '\\/')));
+    await screen.findByDisplayValue(NAME);
     fireEvent.change(nameField(), { target: { value: ' jdoe/wi-12-login-flake ' } });
     await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(start()).toBeEnabled());

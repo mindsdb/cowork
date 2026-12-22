@@ -1286,9 +1286,9 @@
       "sideload_no_worktree": "Les compétences et les outils de Cowork ne peuvent pas se charger : votre organisation désactive les options de sideload de Claude Code, et ce projet n’a aucun dépôt d’où les charger. {agent} démarre sans eux."
     },
     "autoStartHold": {
-      "kind_own_login": "Auto attend avant de démarrer {agent}. Au moment du transfert, l’environnement de {kind} utilisait votre compte personnel.",
-      "kind_anton_outside_mindshub": "Auto attend avant de démarrer {agent}. La ligne de {kind} indiquait Anton, qui s’exécute actuellement en dehors de MindsHub.",
-      "openKind": "Ouvrir les réglages de l’environnement pour {kind}"
+      "kind_own_login": "Auto attend avant de démarrer {agent} : au moment du transfert, l’environnement de {kind} utilisait votre compte personnel.",
+      "kind_anton_outside_mindshub": "Auto attend avant de démarrer {agent} : la ligne de {kind} indiquait Anton, qui s’exécute actuellement en dehors de MindsHub.",
+      "openKind": "Réglages de l’environnement"
     },
     "refusals": {
       "row_pending": "L’agent a démarré. Cowork enregistre son onglet.",
@@ -1802,8 +1802,8 @@
     }
   },
   "branch": {
-    "line": "{agent} obtient sa propre branche, {name}, et sa propre copie du code pour travailler.",
-    "nameLabel": "Nom de la branche",
+    "line": "{agent} obtient sa propre branche et sa propre copie du code pour travailler.",
+    "nameLabel": "Branche",
     "own": "Cet élément de travail a déjà sa branche : {agent} travaille dessus et Cowork n’en crée pas de nouvelle.",
     "taken": "{repo} a déjà une branche qui occupe le nom {name}. Modifiez le nom pour activer Démarrer.",
     "unreachable": "Cowork n’a pas pu joindre le dépôt distant de {repo} pour vérifier le nom. Démarrer le vérifie à nouveau.",
@@ -1987,7 +1987,11 @@
     }
   },
   "permission": {
-    "claudeUnreadableRow": "Cowork n’a pas pu utiliser {file}, donc l’agent ne peut pas démarrer tant que vous ne l’avez pas corrigé.",
+    "claudeUnknown": {
+      "not_json": "Autorisations : inconnues, car {file} n’est pas un JSON valide. Claude Code ignore ce fichier, donc l’agent ne peut pas démarrer tant que vous ne l’avez pas corrigé.",
+      "bad_shape": "Autorisations : inconnues, car {file} ne contient pas les réglages attendus par Claude Code. Claude Code ignore ce fichier, donc l’agent ne peut pas démarrer tant que vous ne l’avez pas corrigé.",
+      "unreadable": "Autorisations : inconnues, car Cowork ne peut pas lire {file}. L’agent ne peut pas démarrer tant que vous ne l’avez pas corrigé."
+    },
     "codexLine": "Autorisations : {setting}, d’après vos paramètres Codex.",
     "codexDefaults": "Autorisations : les valeurs par défaut de Codex, car vos paramètres Codex ne définissent aucune de ses clés d’autorisation.",
     "codexUnknown": "Autorisations : inconnues, car Cowork n’a pas pu lire {file}.",

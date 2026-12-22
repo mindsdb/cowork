@@ -349,6 +349,7 @@ import {
   type DraftPr, type WorkItemChangeRefusal, parsePlanRestart, FACTORY_STATE_INCLUDES, type FactoryStartAnswer,
   CLAUDE_TRUST_SESSION_UNKNOWN, CLAUDE_TRUST_TARGET_KINDS, CLAUDE_TRUST_TARGET_UNKNOWN, FACTORY_PROJECT_CLAUDE_TRUST_PATH, NO_CLAUDE_TRUST,
   CLAUDE_TRUST_ANSWERS_MAX, CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS, CLAUDE_TRUST_WAIT_FOLDERS_MAX, CLAUDE_TRUST_WAIT_MARKER,
+  SIGN_OFF_NEXT_START_MARKER, type LaunchFailedRequest,
   CLAUDE_TRUST_MARKER, CLAUDE_TRUST_TARGET_MAX_CHARS, LAUNCH_EXTRA_FOLDERS_MAX, WORK_ITEM_ORIGIN_ADDED_BY,
   type ClaudeTrustWaitFolder, type ClaudeTrust, type ClaudeTrustAnswers, type ClaudeTrustRefusalDetail, type ClaudeTrustTarget, type ClaudeTrustWrite,
   type WorktreeResource,type SnapshotWorkItemOrigin, type WorkItemOrigin,
@@ -1313,7 +1314,7 @@ describe('the factory launch contract with the sidecar', () => {
   const ANSWERED_PICK_FIELDS = ['harness', 'launch_mode', 'model', 'effort'] as const satisfies readonly (keyof AnsweredPick)[];
   const ANSWER_HISTORY_FIELDS = ['asks', 'next_before'] as const satisfies readonly (keyof AnswerHistoryPage)[];
   const ANSWER_HISTORY_QUERY_FIELDS = ['work_item_id', 'session_id', 'before', 'limit'] as const satisfies readonly (keyof AnswerHistoryQuery)[];
-  const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note', 'continue_line', 'sent_back', 'then', 'suggested'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
+  const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note', 'continue_line', 'sent_back', 'sent_back_at', 'then', 'suggested'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
   /* The window types the Sign off line when an answer's receipt says
      `continue_line`, so a receipt field renamed on one side sends no line. */
   const ANSWER_RECEIPT_FIELDS = ['ask_id', 'state', 'sent_at', 'continue_line', 'restart'] as const satisfies readonly (keyof AnswerReceipt)[];
@@ -1371,6 +1372,44 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([list(SignOffThen.model_fields), list(NextStagePick.model_fields), list(get_args(SignOffGoesOn))]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([[...SIGN_OFF_THEN_FIELDS], [...NEXT_STAGE_PICK_FIELDS], [...SIGN_OFF_GOES_ON]]);
+  }, 30_000);
+
+  /* Desktop main names the refused extra folder in its launch failure, and
+     the reopened ask hands it back as `launch_failure_folder`, so a field
+     renamed on one side leaves the card's folder blank. */
+  const LAUNCH_FAILED_REQUEST_FIELDS = ['reason', 'ask_id', 'expected_opened_seq', 'folder'] as const satisfies readonly (keyof LaunchFailedRequest)[];
+  const ASK_FAILURE_FIELDS = ['launch_failure_reason', 'launch_failure_folder'] as const satisfies readonly (keyof FactoryAsk)[];
+
+  it('lists every launch failure field the desktop sends', () => {
+    expectTypeOf<(typeof LAUNCH_FAILED_REQUEST_FIELDS)[number]>().toEqualTypeOf<keyof LaunchFailedRequest>();
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s launch failure body, its folder refusal and the ask’s folder', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys',
+      'from pydantic import ValidationError',
+      'from cowork.factory.ask_records import Ask, AskOpenedData',
+      'from cowork.factory.contract import LaunchFailedRequest',
+      'def takes(body):',
+      '    try:',
+      '        LaunchFailedRequest.model_validate(body)',
+      '        return True',
+      '    except ValidationError:',
+      '        return False',
+      'bodies = json.loads(sys.stdin.read())',
+      'print(json.dumps([list(LaunchFailedRequest.model_fields), [takes(body) for body in bodies],',
+      '                  [field for field in Ask.model_fields if field.startswith("launch_failure")],',
+      '                  [field for field in AskOpenedData.model_fields if field.startswith("launch_failure")]]))',
+    ].join('\n')], {
+      input: JSON.stringify([
+        { reason: 'extra_folder_unavailable', folder: '/Users/someone/work/fixtures' } satisfies LaunchFailedRequest,
+        { reason: 'spawn_failed', folder: '/Users/someone/work/fixtures' } satisfies LaunchFailedRequest,
+        { reason: 'extra_folder_unavailable', folder: 'a'.repeat(EXTRA_FOLDER_MAX_CHARS + 1) } satisfies LaunchFailedRequest,
+      ]),
+      encoding: 'utf8', timeout: 25_000,
+    });
+    expect(JSON.parse(output)).toEqual([[...LAUNCH_FAILED_REQUEST_FIELDS], [true, false, false], [...ASK_FAILURE_FIELDS], [...ASK_FAILURE_FIELDS]]);
+    expect(fs.existsSync(path.join(process.env.FACTORY_SIDECAR_CHECKOUT!, 'cowork', 'factory', 'api_markers', `${SIGN_OFF_NEXT_START_MARKER}.md`))).toBe(true);
   }, 30_000);
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s answer receipt', () => {

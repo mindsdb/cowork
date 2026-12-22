@@ -6,7 +6,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { NO_CODE_FLOW_AGENTS, type FactoryStartPick, type FlowAgent, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
 import {
   claudeStartsInAutoMode, classifyPermission, codexManagedSandbox, codexRecommendation, permissionCopies, readingSkipsAsks, settingsStopStart,
-  type ClaudeOwnScope, type ClaudePermissionReading, type CodexManagedSandbox,
+  type ClaudeOwnScope, type ClaudePermissionReading, type ClaudeSettingsProblem, type CodexManagedSandbox,
   type CodexPermissionReading, type CodexRecommendation, type CodexSetting, type PermissionCopy, type PermissionHarness, type PermissionReading,
 } from '../../../../shared/factory-permission';
 import { PERMISSION_LABELS } from '../../code/permissions';
@@ -168,6 +168,15 @@ interface PermissionLines {
   readonly warningDetail: ReactNode | null;
 }
 
+/* The row for a settings file that reads as unknown, by why: Claude Code
+   skips a file that isn't JSON or that its schema rejects, and Cowork can't
+   tell what an unreadable file holds. */
+const CLAUDE_UNKNOWN_ROWS = {
+  not_json: 'permission.claudeUnknown.not_json',
+  bad_shape: 'permission.claudeUnknown.bad_shape',
+  unreadable: 'permission.claudeUnknown.unreadable',
+} as const satisfies Record<ClaudeSettingsProblem, string>;
+
 /* A Claude Code agent's line: the permission mode its work item's Mode
    starts it in. The go passes --permission-mode, which outranks the user's
    own settings files (first_start.claude_permission in cowork-server):
@@ -183,7 +192,7 @@ function claudeLines(t: TFunction, reading: ClaudePermissionReading, agent: stri
     line: startsInAuto === null ? null : t(startsInAuto ? 'permission.autoModeClaude' : 'permission.askInInboxClaude', { agent }),
     lineStopsStart: false,
     sources: unreadable ? [{ key: 'unreadable', stopsStart: true,
-      text: withCode(t, 'permission.claudeUnreadableRow', {}, { file: shownSettingsFile(unreadable.scope, reading) }) }] : [],
+      text: withCode(t, CLAUDE_UNKNOWN_ROWS[unreadable.problem], {}, { file: shownSettingsFile(unreadable.scope, reading) }) }] : [],
     recommendation: null,
     copyNote: null,
     notes: [],

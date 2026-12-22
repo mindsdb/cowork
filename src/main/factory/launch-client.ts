@@ -2,6 +2,9 @@ import { isAbsolute, posix, win32 } from 'node:path';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   CLAUDE_TRUST_WAIT_MARKER,
+  EXTRA_FOLDER_MAX_CHARS,
+  SIGN_OFF_NEXT_START_MARKER,
+  type LaunchFailedRequest,
   CODEX_CONVERSATION_ID_PATTERN,
   CODEX_HOME_MAX_CHARS,
   ENGINE_RECORDS_DELETED,
@@ -221,7 +224,10 @@ export interface LaunchClient {
   sideload(projectId: string | null): Promise<SideloadAnswer | null>;
   setVisible(sessionId: string, visible: boolean, launchSeq?: number): Promise<CallResult>;
   revokeTokens(sessionId: string, launchSeq: number): Promise<CallResult>;
-  launchFailed(sessionId: string, reason: LaunchFailedReason, askId?: string, expectedOpenedSeq?: number): Promise<CallResult>;
+  /* `folder` names the extra folder an `extra_folder_unavailable` failure
+     found missing. A sidecar without SIGN_OFF_NEXT_START_MARKER refuses it,
+     so it goes only to one that serves the marker. */
+  launchFailed(sessionId: string, reason: LaunchFailedReason, askId?: string, expectedOpenedSeq?: number, folder?: string): Promise<CallResult>;
   putHostedTab(sessionId: string, body: HostedTabSpawned & { readonly knownExit?: HostedTabExit }, launchSeq?: number): Promise<HostedTabPutResult>;
   hostedTabExit(sessionId: string, body: HostedTabExit, launchSeq?: number): Promise<CallResult>;
   /* Records the user's End agent: the sidecar ends the agent and withdraws its
@@ -1066,9 +1072,14 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       return parseSideloadAnswer(await readJson(response));
     },
     setVisible: (sessionId, visible, seq) => call('PUT', sessionPath(HOSTED_TAB_VISIBILITY_PATH, sessionId), { tab_open: visible }, launchHeaders(seq)),
-    launchFailed: (sessionId, reason, askId, expectedOpenedSeq) => call('POST', sessionPath(LAUNCH_FAILED_PATH, sessionId), {
-      reason, ask_id: askId, expected_opened_seq: expectedOpenedSeq,
-    }),
+    async launchFailed(sessionId, reason, askId, expectedOpenedSeq, folder) {
+      /* A folder the sidecar would refuse as too long would cost the whole
+         report, and with it the ask's reopen. */
+      const named = folder !== undefined && folder.length > 0 && folder.length <= EXTRA_FOLDER_MAX_CHARS
+        && reason === 'extra_folder_unavailable' && await servesMarkerRetried(SIGN_OFF_NEXT_START_MARKER) === 'served';
+      const body: LaunchFailedRequest = { reason, ask_id: askId, expected_opened_seq: expectedOpenedSeq, ...(named && { folder }) };
+      return call('POST', sessionPath(LAUNCH_FAILED_PATH, sessionId), body);
+    },
     async putHostedTab(sessionId, { knownExit, project_skills_off, trust_folders, ...rest }, seq) {
       const headers = launchHeaders(seq);
       if (project_skills_off === true) headers[PROJECT_SKILLS_OFF_HEADER] = '1';
