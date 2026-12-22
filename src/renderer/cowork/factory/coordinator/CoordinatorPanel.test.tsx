@@ -1156,7 +1156,7 @@ describe('with a running coordinator', () => {
     render(<CoordinatorPanel {...props} onOpenPage={onOpenPage} />);
     expect(await screen.findByText(/^From the finding Release plan · Needs your word/)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
-    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'pg_plan', title: 'Release plan', line: 7 }), false);
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'pg_plan', title: 'Release plan', line: 7 }));
   });
 
   it("answers a page question left by a coordinator that ended, and leaves out another project's and one on a work item", async () => {

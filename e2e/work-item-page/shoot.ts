@@ -23,6 +23,8 @@ interface Shot {
   board: string;
   scene: string;
   tab: Tab;
+  /* The board's clock, when it is not BOARD_TIME. */
+  time?: Date;
   width?: number;
   height?: number;
   /* What the board has open or scrolled before the shot. */
@@ -49,9 +51,8 @@ const SHOTS: Shot[] = [
       await expect(page.getByRole('dialog', { name: 'Build’s picks' })).toBeVisible();
     },
   },
-  /* Build's three steps fit the board's line, so nothing folds there: the
-     board's seven need skill steps (ENG-5796). The fold opens in the
-     narrower shot after it, where Build's done steps fold. */
+  /* Build's two done steps fold, as the board's seven do (seven need skill
+     steps, ENG-5796). The fold opens in the shot after it. */
   { board: 'WI-A5-HandOff-Long', scene: 'wi-handoff-long', tab: 'Overview' },
   {
     board: 'WI-A5-HandOff-Long-Fold', scene: 'wi-handoff-long', tab: 'Overview', width: 1200,
@@ -75,6 +76,8 @@ const SHOTS: Shot[] = [
     },
   },
   { board: 'WI-A2-Stopped', scene: 'wi-stopped', tab: 'Overview' },
+  /* Review ended without a hand-off at 11:13 AM, on the board's 11:14 AM. */
+  { board: 'WI-Linear-a5-Rerun-eng4813', scene: 'rerun', tab: 'Overview', time: new Date('2026-12-01T11:14:00-05:00') },
   { board: 'WI-A2-Chat', scene: 'wi-no-terminal', tab: 'Overview' },
   { board: 'WI-A2-Details', scene: 'wi-asks', tab: 'Details', height: 1480 },
   {
@@ -128,7 +131,7 @@ test.beforeAll(async ({ browser }, testInfo) => {
 for (const shot of SHOTS) {
   test(shot.board, async ({ page }) => {
     await page.setViewportSize({ width: shot.width ?? 1440, height: shot.height ?? 960 });
-    await page.clock.setFixedTime(BOARD_TIME);
+    await page.clock.setFixedTime(shot.time ?? BOARD_TIME);
     await page.goto('/?scene=' + shot.scene);
     await expect(page.locator('.factory-stage-row')).toBeVisible({ timeout: 20_000 });
     /* The document opens in place for typing once it loads. */

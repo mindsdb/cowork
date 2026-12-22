@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FactoryAskCards } from './FactoryAskCards';
-import { AskCardsInFull } from './askCardsInFull';
+import { StageAnswerContext } from './stageAnswer';
 import { AnswerHistoryList } from './AnswerHistory';
 import { approvablePlan, FactoryAskCard } from './FactoryAskCard';
 import { factoryLaunch } from '../../../platform/host';
@@ -281,11 +281,14 @@ describe('Factory ask cards', () => {
     const parts: FactoryAsk = { ...base, ask_id: 'parts', kind: 'reaches_people', source: 'sidecar', grant: null,
       repeatedly_asking: true, answerable_in: ['inbox'], linear_write: { kind: 'sub_issues', team: 'ENG', parent: 'ENG-12', priority: 2,
         parts: [{ label: 'a', title: 'Retry the sync', description: 'Keep retries bounded.' }] } };
-    render(<AskCardsInFull.Provider value={parts}>
+    /* The stage row's Answer box, as WorkItemStageRow passes it. */
+    const slot = document.body.appendChild(document.createElement('div'));
+    render(<StageAnswerContext.Provider value={{ ask: parts, slot }}>
       <FactoryAskCards layout="rows" asks={[parts]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />
-    </AskCardsInFull.Provider>);
-    expect(screen.getByRole('heading', { name: 'Start work is asking repeatedly' })).toBeVisible();
-    const card = within(screen.getByRole('article'));
+    </StageAnswerContext.Provider>);
+    const answer = within(slot);
+    expect(answer.getByRole('heading', { name: 'Start work is asking repeatedly' })).toBeVisible();
+    const card = within(answer.getByRole('article'));
     const part = card.getByRole('listitem');
     expect(part).toBeVisible();
     expect(part).toHaveTextContent('a · Retry the sync. Keep retries bounded.');
@@ -296,18 +299,22 @@ describe('Factory ask cards', () => {
     expect(onAnswer).not.toHaveBeenCalled();
     await userEvent.keyboard('{Control>}{Enter}{/Control}');
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('parts', { decision: 'allow_once' });
+    slot.remove();
   });
 
   it('shows the proposed PR body beside Allow once when the draft represents the repeated group in Answer', () => {
     const draft = draftPrAsk('draft', { session_id: 'build', repeatedly_asking: true });
-    render(<AskCardsInFull.Provider value={draft}>
+    const slot = document.body.appendChild(document.createElement('div'));
+    render(<StageAnswerContext.Provider value={{ ask: draft, slot }}>
       <FactoryAskCards layout="rows" asks={[draft]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />
-    </AskCardsInFull.Provider>);
-    expect(screen.getByRole('heading', { name: 'Build is asking repeatedly' })).toBeVisible();
-    const card = within(screen.getByRole('article'));
+    </StageAnswerContext.Provider>);
+    const answer = within(slot);
+    expect(answer.getByRole('heading', { name: 'Build is asking repeatedly' })).toBeVisible();
+    const card = within(answer.getByRole('article'));
     expect(card.getByText(DRAFT_PR.title)).toBeVisible();
     for (const paragraph of DRAFT_PR.body.split('\n\n')) expect(card.getByText(paragraph)).toBeVisible();
     expect(card.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+    slot.remove();
   });
 
   it('stops the repeatedly asking agent through desktop and keeps its ask open for an answer', async () => {
@@ -1807,7 +1814,7 @@ describe("a finding's question card", () => {
   it("opens the finding at its item's line while open, and reads the answer back on one line once answered", async () => {
     const view = render(cards(pageQuestion));
     await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
-    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'demo', line: 9 }, false);
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'demo', line: 9 });
     view.rerender(cards({ ...pageQuestion, state: 'answered', answer_text: 'Both together.' }));
     expect(view.container.querySelector('article p')).toHaveTextContent(
       /^Answered · Ship the retry and the log line together\? You: Both together\. Written back to the finding\. · From the finding Release plan · Needs your word · Build asks$/);

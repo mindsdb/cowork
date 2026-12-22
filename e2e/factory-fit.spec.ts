@@ -661,3 +661,69 @@ for (const [query, label] of [['sidebar&name=long&elsewhere=1', 'the longest nam
     if (dir) await page.screenshot({ path: `${dir}/sidebar-menu-${query.includes('long') ? 'long' : 'short'}.png`, clip: { x: 0, y: 100, width: 560, height: 440 } });
   });
 }
+
+/* A hand-off's Details foot wraps by group, as WI-HandOff-FixRow draws it:
+   the picks start the foot, and the fixes, Not now and Start keep together at
+   its right, so Start always ends the foot's last line at the right edge and
+   no button starts a line at the left. `below` says whether the buttons
+   take a line under the picks' first line. */
+for (const { popup, fixes, kept, below, picksWrap } of [
+  { popup: 900, fixes: 1, kept: false, below: true, picksWrap: false },
+  { popup: 900, fixes: 2, kept: false, below: true, picksWrap: false },
+  { popup: 900, fixes: 0, kept: false, below: false, picksWrap: false },
+  { popup: 800, fixes: 0, kept: false, below: true, picksWrap: false },
+  { popup: 640, fixes: 1, kept: false, below: true, picksWrap: true },
+  { popup: 900, fixes: 1, kept: true, below: false, picksWrap: false },
+]) {
+  const name = `${popup}px, ${fixes} fix${fixes === 1 ? '' : 'es'}${kept ? ', kept start' : ''}`;
+  test(`a hand-off's Details foot at ${name} keeps Start at the right end of its last line`, async ({ page }) => {
+    // A desktop shell whose launcher passes every check, and a project with no repository, so only the scene's refusals show.
+    await page.addInitScript(() => {
+      Object.assign(window, { antontron: { factoryLaunch: {
+        supportsHostedClaude: () => true, heldSetup: async () => null, readMemory: async () => null,
+        preflight: async () => [], projectChecks: async () => [], agents: async () => [],
+      } } });
+    });
+    await page.route('**/api/v1/coding/projects/**', route => route.fulfill({ json: { id: 'p1', name: 'northwind', resources: [] } }));
+    await open(page, `details-foot&popup=${popup}&fixes=${fixes}${kept ? '&kept=1' : ''}`, 1080);
+    const foot = page.locator('.factory-ask-details__actions');
+    const start = foot.getByRole('button', { name: /^Start/ });
+    await expect(start).toBeVisible();
+    await expect(foot.locator('.factory-ask-details__fix')).toHaveCount(fixes);
+    await expect(foot.getByRole('button', { name: 'Not now' })).toHaveCount(kept ? 0 : 1);
+    await shot(page, `details-foot-${popup}-${fixes}${kept ? '-kept' : ''}`, page.getByTestId('popup'));
+    const edges = await foot.evaluate(element => {
+      const style = getComputedStyle(element);
+      const box = element.getBoundingClientRect();
+      const left = box.left + parseFloat(style.paddingLeft);
+      const right = box.right - parseFloat(style.paddingRight);
+      const picks = element.querySelector('.factory-start__agent-picks')!;
+      const pills = [...picks.children].filter(pill => getComputedStyle(pill).position !== 'absolute')
+        .map(pill => pill.getBoundingClientRect()).filter(rect => rect.width > 1 && rect.height > 1);
+      /* The picks' lines: an item that starts below a line's bottom opens the next one. */
+      const lines: { top: number; bottom: number; left: number }[] = [];
+      for (const rect of [...pills].sort((a, b) => a.top - b.top)) {
+        const line = lines.at(-1);
+        if (line && rect.top < line.bottom - 1) Object.assign(line, { bottom: Math.max(line.bottom, rect.bottom), left: Math.min(line.left, rect.left) });
+        else lines.push({ top: rect.top, bottom: rect.bottom, left: rect.left });
+      }
+      const buttons = [...element.querySelectorAll('.factory-ask-details__buttons > button')].map(button => button.getBoundingClientRect());
+      const lastBottom = Math.max(...[...element.querySelectorAll('button, .factory-start__runs-on')].map(item => item.getBoundingClientRect().bottom));
+      return {
+        left, right, lastBottom,
+        start: buttons.at(-1)!, firstButton: buttons[0],
+        pickLines: lines.length, picksBottom: lines[0].bottom, pickLefts: lines.map(line => line.left),
+      };
+    });
+    /* Start ends the foot's last line at its right edge. */
+    expect(Math.abs(edges.start.right - edges.right)).toBeLessThanOrEqual(1);
+    expect(Math.abs(edges.start.bottom - edges.lastBottom)).toBeLessThanOrEqual(1);
+    /* The buttons share the picks' line only when both fit, and then never start it. */
+    expect(edges.firstButton.top >= edges.picksBottom).toBe(below);
+    if (below) expect(edges.firstButton.left).toBeGreaterThan(edges.left + 1);
+    /* The picks wrap only in a narrow popup, and each picks line starts at the left. */
+    expect(edges.pickLines > 1).toBe(picksWrap);
+    for (const pickLeft of edges.pickLefts) expect(Math.abs(pickLeft - edges.left)).toBeLessThanOrEqual(1);
+    await expectInside(foot);
+  });
+}

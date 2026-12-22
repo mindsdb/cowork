@@ -251,11 +251,12 @@ test('the bar that holds the mode switch keeps its end in view down to a 300px p
   }
 });
 
-test('no pane of a split bar draws a search field', async ({ page }) => {
-  await open(page, '?view=bar&width=1180&split=1');
-  await shot(page, 'bar-split', page.getByTestId('pane'));
-  await expect(page.getByRole('navigation', { name: 'Where you are' })).toHaveCount(2);
-  await expect(page.getByTestId('pane').getByRole('button', { name: /^Search/ })).toHaveCount(0);
+test('two work-item tabs share one navigation bar', async ({ page }) => {
+  await open(page, '?view=bar&width=1180&secondItem=1');
+  await shot(page, 'bar-two-items', page.getByTestId('workspace'));
+  await expect(page.getByRole('navigation', { name: 'Where you are' })).toHaveCount(1);
+  await expect(page.getByTestId('workspace').getByRole('tab')).toHaveCount(3);
+  await expect(page.getByTestId('workspace').getByRole('button', { name: /^Search/ })).toHaveCount(0);
 });
 
 /* The side bar's rows: in a 300px side bar, every row is two lines, whatever its

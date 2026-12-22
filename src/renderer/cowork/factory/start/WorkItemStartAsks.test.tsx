@@ -451,7 +451,7 @@ it("shows its own page questions on the work item's page, and opens the finding 
   expect(screen.queryByRole('group', { name: /Another item’s question/ })).toBeNull();
   const details = await openDetails(/Ship both together\?$/);
   await userEvent.click(details.getByRole('button', { name: 'Open the finding' }));
-  expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
+  expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 });
 });
 
 it('renders one answer form and reads the conflict hunks once when an agent-question banner opens its work item', async () => {
@@ -1447,6 +1447,8 @@ it("asks to start the next agent, leads its picks with who runs on them and offe
   expect(foot).toContainElement(screen.getByText('Build runs on'));
   const notNow = within(foot).getByRole('button', { name: 'Not now' });
   expect([...foot.querySelectorAll('button')].slice(-2)).toEqual([notNow, start]);
+  expect(start.parentElement).toBe(notNow.parentElement);
+  expect(start.parentElement).toHaveClass('factory-ask-details__buttons');
   await user.click(effort);
   await user.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
   expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Medium$/);

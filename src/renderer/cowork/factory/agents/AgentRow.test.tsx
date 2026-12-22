@@ -102,8 +102,8 @@ describe("a work item bar's +", () => {
   });
 
   it('takes no fill while its menu is open, over the fill every open menu trigger takes, and keeps the open trigger’s ink', () => {
-    /* The rule it beats: Menu.jsx's !important Tailwind fill, at one class and one attribute. */
-    const menu = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/components/ui/Menu.jsx'), 'utf8');
+    /* The rule it beats: Menu.tsx's !important Tailwind fill, at one class and one attribute. */
+    const menu = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/components/ui/Menu.tsx'), 'utf8');
     expect(menu).toContain('className="data-[popup-open]:!bg-surface-2 data-[popup-open]:!text-ink"');
     const open = rule(`${ADD}[data-popup-open]:not(:hover)`);
     expect(open).toMatch(/background-color: transparent !important;/);
@@ -789,17 +789,17 @@ describe("an Anton row's page and artifacts", () => {
     expect(line).toHaveClass(PROGRESS_INK);
     expect(line.closest('.factory-row__detail')).not.toBeNull();
     await userEvent.click(open);
-    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'page-7', title: 'Retry limits in our other jobs', projectId: 'p1' }, false);
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'page-7', title: 'Retry limits in our other jobs', projectId: 'p1' });
     /* Open is the row's own control, so the press opens no agent page. */
     expect(onOpenAgent).not.toHaveBeenCalled();
   });
 
-  it('shows the page in the other pane with Cmd or Ctrl held, as a finding does', () => {
+  it('opens the same page with Cmd or Ctrl held', () => {
     const onOpenPage = vi.fn();
     render(rowOf(working, { onOpenPage }));
     fireEvent.click(within(row()).getByRole('button', { name: 'Open Retry limits in our other jobs' }), { metaKey: true });
     fireEvent.click(within(row()).getByRole('button', { name: 'Open Retry limits in our other jobs' }), { ctrlKey: true });
-    expect(onOpenPage.mock.calls.map(([, otherPane]) => otherPane)).toEqual([true, true]);
+    expect(onOpenPage.mock.calls).toEqual(Array(2).fill([{ id: 'page-7', title: 'Retry limits in our other jobs', projectId: 'p1' }]));
   });
 
   it('keeps its one line while its session wrote no page', () => {

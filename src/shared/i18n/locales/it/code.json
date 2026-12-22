@@ -1403,6 +1403,8 @@
     "queued": "{count, plural, =0 {In coda} one {In coda · # file} other {In coda · # file}}",
     "steerAriaLabel": "Correggi la rotta con l’istruzione in coda {position}",
     "steer": "Correggi rotta",
+    "sendAriaLabel": "Invia la prima istruzione in coda",
+    "send": "Invia",
     "removeAriaLabel": "Rimuovi l’istruzione in coda {position}"
   },
   "mentionMenu": {

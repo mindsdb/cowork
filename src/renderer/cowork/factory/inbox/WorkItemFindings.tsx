@@ -3,7 +3,7 @@
  * Description (workItemFindings), newest first, in one card under the
  * agents. A row shows the page's title, and under it the agent that wrote it
  * and its date, "Review · today, 4:38 PM". The head counts the pages. A row
- * opens the page in this pane, or with ⌘ or Ctrl in the other one. A work
+ * opens the page inside its work item. A work
  * item with no such page draws no card.
  */
 import { useTranslation } from '../../../lib/i18n';
@@ -15,11 +15,9 @@ import { PageGlyph } from '../parts/glyphs';
 import { dateTitle, dayLabel, type Translate } from './inboxLabels';
 import type { InboxAgent } from './inboxModel';
 import { useNow } from './useNow';
-import { otherPane, pageAgent } from './workItemView';
+import { pageAgent } from './workItemView';
 
-/* How a page opens from the work item's page: in this pane, or with ⌘ or
-   Ctrl in the other one. */
-export type OpenFinding = (page: PageSummary, otherPane: boolean) => void;
+export type OpenFinding = (page: PageSummary) => void;
 
 /* The agent that wrote the page, named as the Activity line names it
    (pageAgent): as its row in the agents list names it, or by the name and
@@ -52,7 +50,7 @@ export function WorkItemFindings({ pages, agents, onOpenFinding }: WorkItemFindi
           : t('workItemPage.findings.row', { title: page.title, date });
         return <li key={page.page_id}>
           <button type="button" className="factory-wi-findings__row" aria-label={label}
-            onClick={event => onOpenFinding(page, otherPane(event))}>
+            onClick={() => onOpenFinding(page)}>
             <Icon of={PageGlyph} size={14} className="factory-wi-findings__icon" />
             <span className="factory-wi-findings__title">{page.title}</span>
             <span className="factory-wi-findings__meta">

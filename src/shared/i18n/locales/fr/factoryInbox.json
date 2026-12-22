@@ -69,7 +69,6 @@
     "list": "Dans une liste",
     "item": "Sur un élément de travail",
     "ask": "Sur une demande",
-    "panes": "Historique, volets et terminal",
     "destinations": "Boîte de réception, agents, bibliothèque",
     "searchAll": "Rechercher partout",
     "startWork": "Démarrer le travail",
@@ -97,12 +96,16 @@
     "dismissAsk": "Fermer sans répondre",
     "back": "Précédent",
     "forward": "Suivant",
-    "closePane": "Fermer la vue scindée",
-    "otherPane": "Ouvrir un lien dans l’autre volet",
     "toggleTerminal": "Afficher ou masquer le terminal",
     "newTerminal": "Nouvel onglet de terminal",
     "leaveTerminal": "Quitter le terminal",
-    "click": "clic"
+    "click": "clic",
+    "tabs": "Onglets",
+    "closeTab": "Fermer l’onglet",
+    "reopenTab": "Rouvrir le dernier onglet fermé",
+    "nextTab": "Onglet suivant",
+    "previousTab": "Onglet précédent",
+    "historyTerminal": "Historique et terminal"
   },
   "selection": {
     "cannotClose": "L’action Fermer est indisponible pour {titles}.",
@@ -133,7 +136,7 @@
   },
   "inbox": "Boîte de réception",
   "sidebar": {
-    "openInSplit": "Ouvrir en vue scindée"
+    "openTab": "Ouvert dans un onglet"
   },
   "workItems": "Éléments de travail",
   "groups": {

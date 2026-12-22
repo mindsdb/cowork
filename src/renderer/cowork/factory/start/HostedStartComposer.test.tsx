@@ -93,6 +93,19 @@ describe("the fixes in Details' action row", () => {
     expect(first).toHaveBeenCalledOnce();
     expect(second).toHaveBeenCalledOnce();
   });
+
+  it('keeps two fixes and Start together in the buttons group after the picks, with no Not now outside a hand-off', async () => {
+    render(composer([{ title: 'No CLI', label: 'Retry now', onClick: vi.fn() }, { title: 'No clone', label: 'Project settings', onClick: vi.fn() }]));
+    await waitFor(() => expect(onState).toHaveBeenLastCalledWith(expect.objectContaining({ refused: 2 })));
+    const foot = document.querySelector<HTMLElement>('.factory-ask-details__actions')!;
+    const [picks, buttons] = [...foot.children];
+    expect(foot.children).toHaveLength(2);
+    expect(picks).toHaveClass('factory-start__agent-picks');
+    expect(buttons).toHaveClass('factory-ask-details__buttons');
+    expect([...buttons.children].map(button => button.textContent)).toEqual(['Retry now', 'Project settings', expect.stringMatching(/^Start/)]);
+    expect(buttons.lastElementChild).toBe(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
+  });
 });
 
 describe('HostedStartComposer', () => {

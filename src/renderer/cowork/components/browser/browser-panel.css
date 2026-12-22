@@ -55,7 +55,7 @@ body[data-skin="8bit"] .browser-panel__wait-strip { border-top: 2px solid var(--
 .browser-panel__login-hint { color: var(--ink-3); font-size: 12px; }
 .browser-panel__login-actions { display: flex; justify-content: flex-end; gap: 6px; }
 
-/* Below BROWSER_PANE_INLINE_MIN (lib/breakpoints.js) the pane floats over the
+/* Below BROWSER_PANE_INLINE_MIN (lib/breakpoints.ts) the pane floats over the
    chat instead of taking a grid column; ChatView switches its grid at the same
    width through useBreakpoint's paneFloats. */
 @media (max-width: 1159.98px) {

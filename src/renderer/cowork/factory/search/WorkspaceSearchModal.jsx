@@ -9,7 +9,7 @@ import { Modal } from '../../components/ui/Modal';
 import { useSearchLookup } from '../../components/useSearchLookup';
 import { shortcut } from '../../lib/shortcutLabel';
 import { highlightTitle } from './highlightTitle';
-import { openFactorySearchResult } from './openFactorySearchResult';
+import { openFactorySearchResult, revealsAgentRow } from './openFactorySearchResult';
 import { searchFactory } from './searchFactory';
 import { searchGroups } from './searchRows';
 import { useFactorySearchQuery } from './useFactorySearchQuery';
@@ -20,7 +20,7 @@ const styles = {
   popup: { maxHeight: 'min(680px, calc(100dvh - min(12vh, 96px) - 12px))' },
 };
 
-/* The query lives in App's search store, so each pane bar's search field shows it and every way in opens the same search. */
+/* App keeps the query across visits to Factory search. */
 function FactorySearchModal({ open, onClose, openView, models, snapshot, searchStore }) {
   const [query, onQueryChange] = useFactorySearchQuery(searchStore);
   const { t, i18n } = useTranslation('factory');
@@ -31,7 +31,7 @@ function FactorySearchModal({ open, onClose, openView, models, snapshot, searchS
   function finalFocus() {
     if (!selected.current) return true;
     // Agents focuses the revealed row itself, including when its snapshot arrives later.
-    if (selected.current.type === 'agent' && selected.current.group === 'ended') return false;
+    if (revealsAgentRow(selected.current)) return false;
     return document.querySelector('[data-factory-key-view]') ?? false;
   }
   function choose(hit) {

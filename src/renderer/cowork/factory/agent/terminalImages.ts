@@ -9,12 +9,11 @@
  *   send an empty bracketed paste, which makes Claude Code read the
  *   clipboard itself and attach a second copy. Any other paste, text or a
  *   Finder copy of a PDF, goes on to xterm as before, and Windows and Linux
- *   keep their paste as it is. A paste lands in the pane that holds focus,
- *   so in a split only the focused pane takes it.
+ *   keep their paste as it is. A paste lands in the focused terminal.
  * - A drop, on every platform: a drop with an image stores its images and
  *   refuses the files beside them as unsupported, a drop of files with no
  *   image refuses them, and a drag of text goes on as before. A drop moves
- *   focus into the Terminal, so in a split its pane passes the path on.
+ *   focus into the Terminal that receives the path.
  *
  * Each image over LIBRARY_MAX_FILE_BYTES is refused at once. The rest upload
  * one at a time, in order, while the Terminal's line says "Saving image…".

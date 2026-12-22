@@ -193,8 +193,8 @@ it('opens a linked page whose first read the sidecar refuses in its own tab, wit
   render(<WorkItemDescription notesPageId="description-link" onOpenPage={onOpenPage} />);
   await user.click(await screen.findByRole('button', { name: 'the notes' }));
   await waitFor(() => expect(onOpenPage).toHaveBeenCalledOnce());
-  expect(onOpenPage).toHaveBeenCalledWith({ id: 'unread-notes' }, false);
-  expect(onOpenPage.mock.calls[0]).toHaveLength(2);
+  expect(onOpenPage).toHaveBeenCalledWith({ id: 'unread-notes' });
+  expect(onOpenPage.mock.calls[0]).toHaveLength(1);
   expect(screen.queryByText("Couldn't open this page")).toBeNull();
 });
 
@@ -215,6 +215,6 @@ it('opens the page a relative link leads to in its own tab when the sidecar refu
   render(<WorkItemDescription notesPageId="description-relative" onOpenPage={onOpenPage} />);
   await user.click(await screen.findByRole('button', { name: 'the notes' }));
   await waitFor(() => expect(onOpenPage).toHaveBeenCalledOnce());
-  expect(onOpenPage).toHaveBeenCalledWith({ id: 'unread-notes' }, false);
+  expect(onOpenPage).toHaveBeenCalledWith({ id: 'unread-notes' });
   expect(screen.queryByText("Couldn't open this page")).toBeNull();
 });

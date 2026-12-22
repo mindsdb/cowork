@@ -115,7 +115,7 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/components/ConfirmModal.jsx": {
+  "src/renderer/cowork/components/ConfirmModal.tsx": {
     "jsx-a11y/no-autofocus": {
       "count": 1
     }
@@ -327,12 +327,12 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/ui/Modal.jsx": {
+  "src/renderer/cowork/components/ui/Modal.tsx": {
     "jsx-a11y/mouse-events-have-key-events": {
       "count": 2
     }
   },
-  "src/renderer/cowork/components/ui/OutsidePressLayer.jsx": {
+  "src/renderer/cowork/components/ui/OutsidePressLayer.tsx": {
     "jsx-a11y/no-static-element-interactions": {
       "count": 1
     }

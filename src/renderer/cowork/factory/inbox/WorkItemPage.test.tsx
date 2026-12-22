@@ -896,21 +896,21 @@ describe("the work item page in Linear's layout", () => {
     expect(libraryReads).toEqual(['pages of ' + ID]);
   });
 
-  it("opens a Claude Code agent on its Terminal and a finding in this pane, and each in the other pane with ⌘", async () => {
+  it("opens a Claude Code agent on its Terminal and a finding in its work item with a plain click or ⌘-click", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const onOpenAgent = vi.fn();
     const onOpenPage = vi.fn();
     page({ onOpenAgent, onOpenPage });
     await user.click(screen.getByRole('button', { name: /^Build · / }));
-    expect(onOpenAgent).toHaveBeenLastCalledWith('build', { terminal: true, otherPane: false });
+    expect(onOpenAgent).toHaveBeenLastCalledWith('build', { terminal: true });
     await user.click(screen.getByRole('button', { name: /^Where the sync job retries, / }));
-    expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1' }, false);
+    expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1', workItemId: ID });
     await user.keyboard('{Meta>}');
     await user.click(screen.getByRole('button', { name: /^Answer/ }));
     await user.click(screen.getByRole('button', { name: /^Where the sync job retries, / }));
     await user.keyboard('{/Meta}');
-    expect(onOpenAgent).toHaveBeenLastCalledWith('anton', { terminal: false, otherPane: true });
-    expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1' }, true);
+    expect(onOpenAgent).toHaveBeenLastCalledWith('anton', { terminal: false });
+    expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1', workItemId: ID });
   });
 
   it('opens on Overview, with the tabs Overview, Terminal, Chat, Details, Activity and Messages in that order', () => {

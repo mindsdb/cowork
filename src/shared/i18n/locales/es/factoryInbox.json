@@ -69,7 +69,6 @@
     "list": "En una lista",
     "item": "En un elemento de trabajo",
     "ask": "En una solicitud",
-    "panes": "Historial, paneles y terminal",
     "destinations": "Bandeja de entrada, agentes y biblioteca",
     "searchAll": "Buscar en todo",
     "startWork": "Iniciar trabajo",
@@ -97,12 +96,16 @@
     "dismissAsk": "Cerrar sin responder",
     "back": "Atrás",
     "forward": "Adelante",
-    "closePane": "Cerrar la vista dividida",
-    "otherPane": "Abrir un enlace en el otro panel",
     "toggleTerminal": "Mostrar u ocultar la terminal",
     "newTerminal": "Nueva pestaña de terminal",
     "leaveTerminal": "Salir de la terminal",
-    "click": "clic"
+    "click": "clic",
+    "tabs": "Pestañas",
+    "closeTab": "Cerrar la pestaña",
+    "reopenTab": "Volver a abrir la última pestaña cerrada",
+    "nextTab": "Pestaña siguiente",
+    "previousTab": "Pestaña anterior",
+    "historyTerminal": "Historial y Terminal"
   },
   "selection": {
     "cannotClose": "La acción Cerrar no está disponible para {titles}.",
@@ -133,7 +136,7 @@
   },
   "inbox": "Bandeja de entrada",
   "sidebar": {
-    "openInSplit": "Abrir en vista dividida"
+    "openTab": "Abierto en una pestaña"
   },
   "workItems": "Elementos de trabajo",
   "groups": {

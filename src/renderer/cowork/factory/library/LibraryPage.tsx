@@ -293,6 +293,7 @@ function useSwitchFocus(holder: RefObject<HTMLSpanElement | null>, editing: unkn
 
 // Use this field on the work-item page when its notes_page_id is populated.
 export interface LibraryTabTarget {
+  workItemId?: string;
   id: string;
   /* The page's title and project, as the opener knows them. A link to a
      page whose first read the sidecar refused may know only the page's id. */
@@ -307,7 +308,7 @@ export interface LibraryTabTarget {
   sendId?: string;
 }
 
-export type OpenLibraryTab = (page: LibraryTabTarget, otherPane: boolean, detail?: PageDetail) => void;
+export type OpenLibraryTab = (page: LibraryTabTarget, detail?: PageDetail) => void;
 
 type WorkItemDescriptionProps = DescriptionProps & (
   | {
@@ -389,7 +390,7 @@ function Description({
   const links = useRef<AbortController | null>(null);
   const [linkError, setLinkError] = useState<'pageNotFound' | 'pageLoadFailed' | null>(null);
   useLayoutEffect(() => () => links.current?.abort(), [navigationActive]);
-  async function openNoteLink(href: string, otherPane = false) {
+  async function openNoteLink(href: string) {
     if (!page || !onOpenPage) return;
     const absolute = parseLibraryHref(href, page.page_id);
     const relative = absolute ? null : parseRelativeLibraryHref(href);
@@ -410,14 +411,14 @@ function Description({
           : target && await readRelativeLinkPage(page.project_id, target, controller.signal);
       if (controller.signal.aborted) return;
       if (detail) {
-        onOpenPage({ id: detail.page_id, title: detail.title, projectId: detail.project_id, ...place }, otherPane, detail);
+        onOpenPage({ id: detail.page_id, title: detail.title, projectId: detail.project_id, ...place }, detail);
       } else setLinkError('pageNotFound');
     } catch (error) {
       if (controller.signal.aborted) return;
       /* A page whose first read the sidecar refused opens in its own tab,
          which reads it and says why. */
       const refusedId = refusedLinkPageId(error, absolute?.pageId);
-      if (refusedId) onOpenPage({ id: refusedId, ...place }, otherPane);
+      if (refusedId) onOpenPage({ id: refusedId, ...place });
       else setLinkError('pageLoadFailed');
     }
   }
@@ -924,9 +925,7 @@ export function LibraryPage({
     const released = () => { buttonDown = false; };
     const dropped = (event: FocusEvent) => {
       if (event.relatedTarget !== null || buttonDown || !document.hasFocus()) return;
-      /* The page listens only while its pane is active, and a press on the
-         other pane's bar makes that pane active first, so a bar here is the
-         page's own. */
+      /* The active editor retakes focus when the workspace bar loses it. */
       if (event.target instanceof Element && event.target.closest('.factory-workspace__bar')) editHandle.current?.focus();
     };
     document.addEventListener('mousedown', pressed, true);
@@ -1048,15 +1047,15 @@ export function LibraryPage({
               line={returned ? null : line} heading={returned ? null : heading} fallbackHeading={returned ? null : fallbackHeading}
               navigation={navigation}
               navigationActive={navigationActive} visible={visible}
-              onOpenPage={onOpenPage ? ({ detail }, fragment, otherPane) => onOpenPage({
+              onOpenPage={onOpenPage ? ({ detail }, fragment) => onOpenPage({
                 id: detail.page_id, title: detail.title, projectId: detail.project_id, ...fragment,
-              }, otherPane, detail) : undefined}
-              onOpenRefusedPage={onOpenPage ? (id, fragment, otherPane) => {
+              }, detail) : undefined}
+              onOpenRefusedPage={onOpenPage ? (id, fragment) => {
                 /* A page with no version yet is a file a listing found, so
                    the shown project's list names its title and project when
                    the link stays in that project. */
                 const row = listedPages?.find(listedPage => listedPage.page_id === id);
-                onOpenPage({ id, ...(row && { title: row.title, projectId: row.project_id }), ...fragment }, otherPane);
+                onOpenPage({ id, ...(row && { title: row.title, projectId: row.project_id }), ...fragment });
               } : undefined}
               onOpenThread={showThread} onDisplayPage={showLinkedPage} />
               : !error && <p role="status" className="library-reader-column">{t('loading')}</p>}

@@ -481,6 +481,10 @@
     "deny": "Denegar",
     "sendAnswer": "Enviar respuesta",
     "yourAnswer": "Tu respuesta",
+    "compact": {
+      "asks": "{agent} pregunta",
+      "typeSomething": "Escribe algo"
+    },
     "timeLeft": "Tiempo restante: {time}",
     "refused": "Llegó una respuesta desde fuera de esta ventana. Cowork la rechazó.",
     "planRefused": "Llegó una aprobación para este plan desde fuera de esta ventana. Cowork la rechazó y el plan sigue esperando tu respuesta.",
@@ -1394,16 +1398,14 @@
   },
   "workspace": {
     "inboxOptions": "Opciones de Bandeja de entrada",
-    "closeSplit": "Cerrar la vista dividida",
-    "resizePanes": "Cambiar el tamaño de los paneles",
     "resizeTerminal": "Cambiar el tamaño de la terminal",
     "workItem": "Elemento de trabajo",
     "agent": "Agente",
     "page": "Página de la biblioteca",
     "reconnecting": "Reconectando con Cowork… Las listas conservan los últimos datos cargados.",
     "signIn": "Iniciar sesión",
-    "restored": "{count, plural, one {Se ha restaurado # panel.} other {Se han restaurado # paneles.}}",
-    "restoredWithTerminals": "Se han restaurado {count, plural, one {# panel} other {# paneles}} y {terminals, plural, one {# terminal} other {# terminales}}.",
+    "restored": "{count, plural, one {Se ha restaurado # pestaña.} other {Se han restaurado # pestañas.}}",
+    "restoredWithTerminals": "Se han restaurado {count, plural, one {# pestaña} other {# pestañas}} y {terminals, plural, one {# terminal} other {# terminales}}.",
     "restoredTerminals": "{count, plural, one {Se ha restaurado # terminal.} other {Se han restaurado # terminales.}}",
     "gone": "{count, plural, one {Se quitó # vista porque se eliminó su elemento.} other {Se quitaron # vistas porque se eliminaron sus elementos.}}",
     "layoutUnavailable": "No se pudo leer o guardar la disposición del espacio de trabajo.",
@@ -1423,7 +1425,14 @@
     "history": "Historial",
     "whereYouAre": "Dónde estás",
     "welcome": "Bienvenida",
-    "welcomeTitle": "Empieza tu primer elemento de trabajo"
+    "welcomeTitle": "Empieza tu primer elemento de trabajo",
+    "tabs": "Pestañas",
+    "closeTab": "Cerrar {title}",
+    "moreTabs": "{count} más",
+    "tabClosed": "Cerrada.",
+    "agentKeepsRunning": "{agent} sigue en ejecución.",
+    "agentsKeepRunning": "{count} agentes siguen en ejecución.",
+    "tabHistory": "Historial de esta pestaña"
   },
   "parts": {
     "asks": "{count, plural, one {# pregunta} other {# preguntas}}",

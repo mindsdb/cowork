@@ -6,8 +6,7 @@
    Cowork theme token or a Factory part token (parts/parts.css). Every left
    edge in the left column sits on its 22px gutter.
 
-   The page measures its own width, so a split pane under 900px draws one
-   column, as a narrow window does. */
+   The page measures its own width, so a view under 900px draws one column. */
 
 .factory-wi {
   display: flex;
@@ -235,7 +234,7 @@
 .factory-wi__panel .factory-answers__head { color: var(--ink); }
 .factory-wi__panel .factory-answer__question { white-space: normal; overflow-wrap: anywhere; }
 
-/* In the work item’s split pane the time, agent and kind, question, and state
+/* In a narrow work item the time, agent and kind, question, and state
    share one row. A row with Details puts its button below the state. At phone
    widths the shared history list gives the question its own line. */
 @container factory-answers (min-width: 480px) {

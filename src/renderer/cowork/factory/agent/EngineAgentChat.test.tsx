@@ -39,7 +39,7 @@ function Chat(props: Omit<ComponentProps<typeof EngineAgentChat>, 'authority'>) 
 const modelMeta = { modelEfforts: { 'model-one': { efforts: ['low', 'high'] }, 'model-two': { efforts: ['low', 'high', 'max'] } } };
 function show(overrides: Partial<CodingSession> = {}, selected = agent, inbox?: Pick<FactoryInbox, 'asks' | 'answer' | 'latest'>) {
   vi.mocked(useCodingSession).mockReturnValue({
-    session: { ...session, ...overrides }, events: [], latestEvents: {}, diff: [], git: null, loading: false, error: '',
+    session: { ...session, ...overrides }, events: [], latestEvents: {}, diff: [], git: null, loading: false, error: '', reviewError: '',
     refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
   });
   return render(<Chat agent={selected} inbox={inbox} modelMeta={modelMeta} />);
@@ -94,7 +94,7 @@ it("shows the questions on its own pages in its Chat and opens the finding at th
   expect(screen.getByRole('heading', { name: 'Ship both together?' })).toBeVisible();
   expect(screen.queryByText('Other session')).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
-  expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
+  expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 });
 });
 
 it('leaves an engine question to its native card and still shows the agent’s MCP question', () => {
@@ -347,7 +347,7 @@ it.each([
 it('offers a retry when history is available but the requested session still cannot load', async () => {
   const refresh = vi.fn(async () => {});
   vi.mocked(useCodingSession).mockReturnValue({
-    session: null, events: [], latestEvents: {}, diff: [], git: null, loading: false, error: '',
+    session: null, events: [], latestEvents: {}, diff: [], git: null, loading: false, error: '', reviewError: '',
     refresh, refreshReview: vi.fn(async () => {}),
   });
   render(<Chat agent={agent} />);

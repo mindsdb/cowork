@@ -149,10 +149,8 @@ export interface WorkItemPageProps {
   titleOf: (id: string) => string | undefined;
   projectName?: (id: string) => string | undefined;
   onOpenPage?: OpenLibraryTab;
-  /* Opens an agent's page in this pane, or with `otherPane` in the other,
-     on its Terminal with `terminal`. Absent: the agent opens in the active
-     pane through the workspace's agent event. */
-  onOpenAgent?: (sessionId: string, options: { terminal: boolean; otherPane: boolean }) => void;
+  /* Opens an agent's page in its work item's tab. */
+  onOpenAgent?: (sessionId: string, options: { terminal: boolean }) => void;
   /* Goes back a step, from a page whose work item didn't load or is missing. */
   onBack?: () => void;
   navigationActive?: boolean;
@@ -248,10 +246,10 @@ function CopyValue({ value }: { value: string }) {
    Terminal, a Codex engine agent on its chat with its receipt, any other
    on its page. */
 function openAgentFrom(onOpenAgent: WorkItemPageProps['onOpenAgent']): OpenAgent {
-  return (agent: InboxAgent, otherPane: boolean) => {
+  return (agent: InboxAgent) => {
     const terminal = agent.harness === 'claude_code';
     if (onOpenAgent) {
-      onOpenAgent(agent.session_id, { terminal, otherPane });
+      onOpenAgent(agent.session_id, { terminal });
       return;
     }
     if (terminal) openFactoryAgentTerminal(agent.session_id);
@@ -364,6 +362,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   useEffect(() => {
     if (visible && tab !== routeTab) reportTab(tab);
   }, [visible, tab, routeTab]);
+  /* The Chat tab's transcript end, where the stage row's asked card sits. */
+  const [chatEnd, setChatEnd] = useState<HTMLDivElement | null>(null);
   /* The More menu's Versions of the page, for the Details tab's Description:
      it counts up on each ask and drops to 0 once Details hides, so the next
      visit to Details opens no panel by itself. */
@@ -481,8 +481,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const moreItems = moreGroups.filter(group => group.length > 0)
     .flatMap((group, index): MenuItem[] => (index > 0 ? [{ id: 'separator-' + index, separator: true }, ...group] : group));
   const openAgent = openAgentFrom(onOpenAgent);
-  const openFinding: OpenFinding = (page, otherPane) =>
-    onOpenPage?.({ id: page.page_id, title: page.title, projectId: page.project_id }, otherPane);
+  const openFinding: OpenFinding = page =>
+    onOpenPage?.({ id: page.page_id, title: page.title, projectId: page.project_id, workItemId: entry.item.id });
   const ticket = ticketSource(item)?.ref;
   const meta = <>
     {ticket && <span className="factory-wi-title__meta">{ticket}</span>}
@@ -529,7 +529,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         <ViewPill value="messages">{t('agent.messages', { ns: 'factory' })}</ViewPill>
       </PillsRow>
       <SavedStartFrameContext.Provider value={frame}>
-        <WorkItemStageRow entry={entry} agent={agent} events={events} answers={asks} live={live} cardsSlot={strip} notification={notification} />
+        <WorkItemStageRow entry={entry} agent={agent} events={events} answers={asks} live={live} cardsSlot={strip} notification={notification}
+          chatSlot={tab === 'chat' ? chatEnd : null} />
         {notice}
         <div className="factory-wi__body">
           {/* The left pane: the strip of what waits on you, at its top on
@@ -547,7 +548,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
               {!agent && timeline.loaded && !start && !draftFrame && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
               <WorkItemSession item={item} agent={agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
                 focused={navigationActive !== false}
-                load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} />
+                load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} chatEnd={setChatEnd} />
             </div>
             <div className="factory-wi__main">
               <BaseTabs.Panel value="details" className="factory-wi__panel select-text">
