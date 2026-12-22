@@ -127,18 +127,18 @@ describe('the isolated-world page read', () => {
   });
 
   it('names a nameless slider after the words before it in its block, and which end of a range it sets', () => {
-    // Aviasales: the title above an rc-slider pair; Kiwi: two pairs under "Вылет" and "Прилет", scale marks between.
+    // Aviasales: the title above an rc-slider pair; Kiwi: two pairs under "Departure" and "Arrival", scale marks between.
     document.body.innerHTML = `
       <div><div><div>Layover duration</div><div>Until 24 h</div></div>
         <div><div><div class="rc-slider">
           <div tabindex="0" role="slider" aria-valuemin="40" aria-valuemax="1420" aria-valuenow="40"></div>
           <div tabindex="0" role="slider" aria-valuemin="40" aria-valuemax="1420" aria-valuenow="1420"></div>
         </div></div></div></div>
-      <div><p>Время</p><p>Туда</p>
-        <div><span>Вылет</span><span>Весь день</span><div>
+      <div><p>Times</p><p>Outbound</p>
+        <div><span>Departure</span><span>All day</span><div>
           <div tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="24" aria-valuenow="0"></div>
           <div tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="24" aria-valuenow="24"></div></div><span>00:00</span><span>23:59</span></div>
-        <div><span>Прилет</span><span>Весь день</span><div>
+        <div><span>Arrival</span><span>All day</span><div>
           <div tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="24" aria-valuenow="0"></div>
           <div tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="24" aria-valuenow="24"></div></div></div></div>
       <div><span role="slider" tabindex="0" aria-valuenow="5" aria-valuemin="0" aria-valuemax="10"></span></div>`;
@@ -147,7 +147,7 @@ describe('the isolated-world page read', () => {
     handles.forEach((el, n) => place(el, 10 + (n % 2) * 200, 100 + Math.floor(n / 2) * 60, 20, 20));
     const names = snapshot(freshWorld()).elements.filter((e) => e.role === 'slider').map((e) => e.name);
     expect(names).toEqual([
-      'Layover duration (min)', 'Layover duration (max)', 'Вылет (min)', 'Вылет (max)', 'Прилет (min)', 'Прилет (max)', '',
+      'Layover duration (min)', 'Layover duration (max)', 'Departure (min)', 'Departure (max)', 'Arrival (min)', 'Arrival (max)', '',
     ]);
   });
 
@@ -877,7 +877,7 @@ describe('grids', () => {
 });
 
 describe('months of day buttons without a table', () => {
-  const WEEKDAYS = ['П', 'В', 'С', 'Ч', 'П', 'С', 'В'];
+  const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   const CELL = 48;
   type Month = {
     label: string;
@@ -943,14 +943,14 @@ describe('months of day buttons without a table', () => {
   };
   const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, at) => from + at);
   /* December 2026 from the 17th (the days before have no button), January 2027 with prices. */
-  const DECEMBER: Month = { label: 'декабрь', first: 1, days: range(17, 31), x: 100, y: 200 };
-  const JANUARY: Month = { label: 'январь 2027 г.', first: 4, days: range(1, 31), x: 500, y: 200, price: (n) => `€${400 + n}` };
+  const DECEMBER: Month = { label: 'December', first: 1, days: range(17, 31), x: 100, y: 200 };
+  const JANUARY: Month = { label: 'January 2027', first: 4, days: range(1, 31), x: 500, y: 200, price: (n) => `€${400 + n}` };
 
   it('draws each month as a grid named by the text above it, with its weekdays', () => {
     const page = render([DECEMBER, JANUARY]);
     expect(page.grids).toEqual([
-      { id: 1, label: 'декабрь', columns: WEEKDAYS },
-      { id: 2, label: 'январь 2027 г.', columns: WEEKDAYS },
+      { id: 1, label: 'December', columns: WEEKDAYS },
+      { id: 2, label: 'January 2027', columns: WEEKDAYS },
     ]);
     const byText = (grid: number, text: string) => page.elements.find((e) => e.cell?.grid === grid && (e.text || e.name) === text);
     expect(byText(1, '17')).toMatchObject({ role: 'button', cell: { grid: 1, row: 0, col: 3 } });
@@ -958,8 +958,8 @@ describe('months of day buttons without a table', () => {
     expect(byText(2, '12 €412')).toMatchObject({ cell: { grid: 2, row: 2, col: 1 } });
     expect(page.elements.filter((e) => e.cell?.grid === 2)).toHaveLength(31);
     // The names and weekdays are in the grids, so the page text leaves them out.
-    expect(page.text).not.toContain('январь');
-    expect(page.text).not.toContain('П В С');
+    expect(page.text).not.toContain('January');
+    expect(page.text).not.toContain('M T W');
   });
 
   it.each(['1 234 kr', '1234 zł', 'US$408', 'R$ 1.234'])('reads a day with a price in %s as a day', (price) => {
@@ -972,27 +972,27 @@ describe('months of day buttons without a table', () => {
 
   it('finds the name and weekdays in the box that holds the week rows too', () => {
     const page = render([{ ...JANUARY, flat: true }]);
-    expect(page.grids).toEqual([{ id: 1, label: 'январь 2027 г.', columns: WEEKDAYS }]);
+    expect(page.grids).toEqual([{ id: 1, label: 'January 2027', columns: WEEKDAYS }]);
   });
 
   it('takes the weekdays, not a week of past days, as the columns, and leaves both out of the text', () => {
     const page = render([{ ...DECEMBER, flat: true, past: range(7, 13) }]);
-    expect(page.grids).toEqual([{ id: 1, label: 'декабрь', columns: WEEKDAYS }]);
-    expect(page.text).not.toContain('декабрь');
+    expect(page.grids).toEqual([{ id: 1, label: 'December', columns: WEEKDAYS }]);
+    expect(page.text).not.toContain('December');
   });
 
   it('keeps other text in the month\'s box in the page text, and leaves out its name and weekdays', () => {
     const page = render([{ ...JANUARY, flat: true, note: 'Prices are round trip in EUR' }]);
     expect(page.text).toContain('Prices are round trip in EUR');
-    expect(page.text).not.toContain('январь');
-    expect(page.text).not.toContain('П В С');
+    expect(page.text).not.toContain('January');
+    expect(page.text).not.toContain('M T W');
   });
 
   it('names a month by the dates its days carry, in the page language', () => {
-    document.documentElement.lang = 'ru';
+    document.documentElement.lang = 'de';
     try {
       const page = render([{ ...DECEMBER, iso: '2026-12' }]);
-      expect(page.grids.map((grid) => grid.label)).toEqual(['декабрь 2026 г.']);
+      expect(page.grids.map((grid) => grid.label)).toEqual(['Dezember 2026']);
     } finally {
       document.documentElement.lang = '';
     }
@@ -1010,15 +1010,15 @@ describe('months of day buttons without a table', () => {
 
   it('draws a month whose days sit apart, as Skyscanner spaces them', () => {
     // Days of 36 px every 52 px: Sunday to Monday is 314 px back.
-    const page = render([{ label: 'март 2027 г.', first: 0, days: range(1, 31), x: 541, y: 200, header: false, step: 52, size: 36 }]);
-    expect(page.grids.map((grid) => grid.label)).toEqual(['март 2027 г.']);
+    const page = render([{ label: 'March 2027', first: 0, days: range(1, 31), x: 541, y: 200, header: false, step: 52, size: 36 }]);
+    expect(page.grids.map((grid) => grid.label)).toEqual(['March 2027']);
     expect(page.elements.filter((e) => e.cell)).toHaveLength(31);
   });
 
   it('keeps a month cut by its frame, its days under their own weekdays', () => {
     // February 2027 starts on a Monday; only its weekend shows, or only its first two columns.
-    const weekend: Month = { label: 'февраль 2027 г.', first: 0, days: [6, 7, 13, 14, 20, 21, 27, 28], x: 100, y: 200 };
-    const start: Month = { label: 'февраль 2027 г.', first: 0, days: [1, 2, 8, 9, 15, 16, 22, 23], x: 100, y: 200 };
+    const weekend: Month = { label: 'February 2027', first: 0, days: [6, 7, 13, 14, 20, 21, 27, 28], x: 100, y: 200 };
+    const start: Month = { label: 'February 2027', first: 0, days: [1, 2, 8, 9, 15, 16, 22, 23], x: 100, y: 200 };
     for (const [month, cols] of [[weekend, [5, 6]], [start, [0, 1]]] as const) {
       const page = render([month]);
       expect(page.grids).toHaveLength(1);
@@ -1029,19 +1029,19 @@ describe('months of day buttons without a table', () => {
   it('keeps two months apart when the read lists them out of page order', () => {
     // February above the screen and March below it: the read lists them by distance.
     const page = render([
-      { label: 'февраль 2027 г.', first: 0, days: range(1, 28), x: 100, y: -400 },
-      { label: 'март 2027 г.', first: 0, days: range(1, 31), x: 100, y: 1000 },
+      { label: 'February 2027', first: 0, days: range(1, 28), x: 100, y: -400 },
+      { label: 'March 2027', first: 0, days: range(1, 31), x: 100, y: 1000 },
     ]);
-    expect(page.grids.map((grid) => grid.label)).toEqual(['февраль 2027 г.', 'март 2027 г.']);
+    expect(page.grids.map((grid) => grid.label)).toEqual(['February 2027', 'March 2027']);
     expect(page.elements.filter((e) => e.cell?.grid === 1)).toHaveLength(28);
     expect(page.elements.filter((e) => e.cell?.grid === 2)).toHaveLength(31);
   });
 
   it('is not misled by a button that starts with a number, next to the first days', () => {
     // In the row of December's 17th, where the 14th would be.
-    const page = render([DECEMBER], '<button data-at="100,300">2 пассажира</button>');
+    const page = render([DECEMBER], '<button data-at="100,300">2 passengers</button>');
     expect(page.grids).toHaveLength(1);
-    expect(page.elements.find((e) => e.name === '2 пассажира')?.cell).toBeUndefined();
+    expect(page.elements.find((e) => e.name === '2 passengers')?.cell).toBeUndefined();
     expect(page.elements.filter((e) => e.cell)).toHaveLength(15);
   });
 
@@ -1218,24 +1218,24 @@ describe('a node the page redraws in place', () => {
     }
   };
   const idOfName = (page: RawSnapshot, name: string) => page.elements.filter((e) => e.name === name).map((e) => e.id);
-  const footer = (button: string) => `<div><span>Нажмите, чтобы найти билет туда-обратно</span><button data-at="700,700">${button}</button></div>`;
+  const footer = (button: string) => `<div><span>Press to find a round-trip ticket</span><button data-at="700,700">${button}</button></div>`;
 
   it('keeps the number of a button redrawn in the same place with the same name', () => {
     const world = freshWorld();
-    draw(footer('Применить'));
-    const [before] = idOfName(snapshot(world), 'Применить');
-    draw(footer('Применить'));
-    expect(idOfName(snapshot(world), 'Применить')).toEqual([before]);
+    draw(footer('Apply'));
+    const [before] = idOfName(snapshot(world), 'Apply');
+    draw(footer('Apply'));
+    expect(idOfName(snapshot(world), 'Apply')).toEqual([before]);
   });
 
   it('gives a new number to another name, or the same name elsewhere', () => {
     const world = freshWorld();
-    draw(footer('Применить'));
-    const [before] = idOfName(snapshot(world), 'Применить');
-    draw(footer('Сбросить'));
-    expect(idOfName(snapshot(world), 'Сбросить')[0]).not.toBe(before);
-    draw(`<div><span>Нажмите, чтобы найти билет туда-обратно</span><button data-at="700,600">Применить</button></div>`);
-    expect(idOfName(snapshot(world), 'Применить')[0]).not.toBe(before);
+    draw(footer('Apply'));
+    const [before] = idOfName(snapshot(world), 'Apply');
+    draw(footer('Reset'));
+    expect(idOfName(snapshot(world), 'Reset')[0]).not.toBe(before);
+    draw(`<div><span>Press to find a round-trip ticket</span><button data-at="700,600">Apply</button></div>`);
+    expect(idOfName(snapshot(world), 'Apply')[0]).not.toBe(before);
   });
 
   it('gives new numbers to repeated "Delete" buttons when the rows are drawn again', () => {
