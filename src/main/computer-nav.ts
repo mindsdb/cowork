@@ -174,6 +174,8 @@ export interface NavDeps {
   v2?: VoiceV2 | null;
   /** Cowork's floating widgets (voice-widgets.ts), with v2 on. */
   canvas?: VoiceWidgetCanvas | null;
+  /** The system's own steps (voice-system.ts, app.ts): the volume and a screenshot, on a Mac or a PC. */
+  system?: MainKindNav['system'];
   /** Where the mouse pointer is now, in the helper's screen points: "click there" clicks it. */
   cursor?: () => { x: number; y: number } | null;
   /** Desktops Cowork made (voice-desktops.ts), with v2 on: the only ones it may remove. */
@@ -1528,7 +1530,7 @@ export function createComputerNav(deps: NavDeps) {
       }
       if (!consented) return { results, ask: 'That needs your screen for a moment. Shall I take it now?' };
     }
-    const tools = { bringToFront, goToWindow, windowStep, menuPath, tabTo, tabs, selectOption, desktop, focusBack, clipboard, observe, screen, look } as unknown as MainKindNav;
+    const tools = { bringToFront, goToWindow, windowStep, menuPath, tabTo, tabs, selectOption, desktop, focusBack, clipboard, observe, screen, look, ...(deps.system ? { system: deps.system } : {}) } as unknown as MainKindNav;
     for (const action of actions.slice(0, 12)) {
       // The person said stop since this began: nothing more of it runs.
       if (stops !== began) return { results, stopped: true };
@@ -1614,7 +1616,8 @@ export function createComputerNav(deps: NavDeps) {
       // A read's text goes back to the plan loop (the result line, the never-repeat check), never to the store.
       results.push({ id: action.id, status, ...(answer.error ? { error: String(answer.error) } : {}), ...(typeof answer.read === 'string' && !answer.error ? { read: answer.read, ...((answer as { cut?: boolean }).cut ? { cut: true } : {}) } : {}),
         ...(typeof (answer as { image?: unknown }).image === 'string' && !answer.error ? { image: (answer as { image: string }).image } : {}),
-        ...((answer as { clip?: unknown }).clip && !answer.error ? { clip: (answer as { clip: { chars: number; sig: string } }).clip } : {}) });
+        ...((answer as { clip?: unknown }).clip && !answer.error ? { clip: (answer as { clip: { chars: number; sig: string } }).clip } : {}),
+        ...((answer as { system?: unknown }).system && !answer.error ? { system: (answer as { system: Record<string, unknown> }).system } : {}) });
       deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status, error: answer.error ?? null } });
       if ('ask' in answer) return { results, ask: answer.ask };
       if (status !== 'done') break;

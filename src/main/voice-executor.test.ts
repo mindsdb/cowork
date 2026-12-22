@@ -147,7 +147,7 @@ describe('capabilities (draft.11)', () => {
   it('lists every kind the executor really runs, and every key name', () => {
     const caps = executorCapabilities(MAIN_KINDS);
     const okFn = () => vi.fn(async () => ({ ok: true }));
-    const nav = { bringToFront: okFn(), goToWindow: okFn(), windowStep: okFn(), menuPath: okFn(), tabTo: okFn(), tabs: okFn(), selectOption: okFn(), desktop: okFn(), focusBack: okFn(), clipboard: okFn(), observe: okFn(), screen: okFn(), look: okFn() } as unknown as MainKindNav;
+    const nav = { bringToFront: okFn(), goToWindow: okFn(), windowStep: okFn(), menuPath: okFn(), tabTo: okFn(), tabs: okFn(), selectOption: okFn(), desktop: okFn(), focusBack: okFn(), clipboard: okFn(), observe: okFn(), screen: okFn(), look: okFn(), system: { volume: okFn(), screenshot: okFn() } } as unknown as MainKindNav;
     for (const kind of MAIN_KINDS) expect(mainKind(nav, { id: 'a', lane: 'fg', kind, target: { element_id: 1, app: 'X' }, args: { path: ['A'], n: 1 } }), kind).not.toBeNull();
     for (const kind of HELPER_KINDS) expect(caps.kinds).toContain(kind);
     for (const name of caps.keys) expect(helperCommands({ id: 'k', lane: 'fg', kind: 'key.shortcut', args: { name }, target: { app: 'Slack' } }), name).not.toBeNull();

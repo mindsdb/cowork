@@ -244,8 +244,10 @@ export function act(w, actions) {
   const results = [];
   for (const a of actions) {
     let r;
+    // Only what the desktop's executor really runs (voice-executor.ts executorCapabilities, kept in step by a test).
+    if (!EXECUTOR_KINDS.has(a.kind)) { results.push({ id: a.id, status: 'unsupported', error: `I can't do ${a.kind} here.` }); break; }
     try { r = step(w, a); } catch (e) { r = { error: String(e.message || e) }; }
-    results.push(r?.error ? { id: a.id, status: 'failed', error: r.error } : { id: a.id, status: 'done', ...(r?.read ? { read: r.read } : {}), ...(r?.clip ? { clip: r.clip } : {}) });
+    results.push(r?.error ? { id: a.id, status: 'failed', error: r.error } : { id: a.id, status: 'done', ...(r?.read ? { read: r.read } : {}), ...(r?.clip ? { clip: r.clip } : {}), ...(r?.system ? { system: r.system } : {}) });
     if (r?.error) break;
   }
   return { results };
@@ -413,6 +415,8 @@ function pressElement(w, target, { count = 1, button = 'left', modifiers = [] } 
   return {};
 }
 
+/** The kinds the desktop's executor runs on a Mac (executorCapabilities(MAIN_KINDS)); a test keeps them equal. */
+export const EXECUTOR_KINDS = new Set(['app.front', 'app.hide', 'app.open', 'app.quit', 'clip.copy', 'clip.paste', 'clip.read', 'desktop.back', 'desktop.create', 'desktop.list', 'desktop.remove', 'desktop.scan', 'desktop.switch', 'element.clear', 'element.focus', 'element.press', 'element.select', 'element.set', 'element.toggle', 'element.type', 'key.press', 'key.shortcut', 'key.type', 'menu.click', 'menu.dismiss', 'pointer.click', 'pointer.drag', 'pointer.drag_select', 'pointer.hover', 'pointer.move', 'pointer.scroll', 'read.element', 'read.elements', 'read.window', 'see.screenshot', 'system.screenshot', 'system.volume', 'system.wait', 'tab.back', 'tab.close', 'tab.forward', 'tab.list', 'tab.new', 'tab.reopen', 'tab.switch', 'window.close', 'window.cycle', 'window.focus', 'window.maximize', 'window.minimize', 'window.move', 'window.resize', 'window.restore', 'window.tile']);
 const MOD_ORDER = ['cmd', 'ctrl', 'alt', 'shift'];
 // Modifiers in one order ("shift+cmd+g" is "cmd+shift+g"), as the OS reads a chord.
 const COMBO = (c) => {
@@ -510,7 +514,10 @@ function pressKey(w, combo) {
   if (c === 'cmd+w') return closeWindow(w, x);
   if (c === 'cmd+q') return quitApp(w, x.app);
   if (c === 'cmd+m') { x.minimized = true; return {}; }
-  if (c === 'cmd+ctrl+f' || c === 'cmd+ctrl+f') { x.fullscreen = !x.fullscreen; return {}; }
+  if (c === 'cmd+ctrl+f') { x.fullscreen = !x.fullscreen; return {}; }
+  // A selected row's arrow keys open and close it; a focused slider or number field's arrows step it.
+  if ((c === 'right' || c === 'left') && x.folder && x.selected.length) { const r = x.selected[x.selected.length - 1]; if (c === 'right') { if (!x.expanded.includes(r)) x.expanded.push(r); } else x.expanded = x.expanded.filter((e) => e !== r); return {}; }
+  if (['right', 'left', 'up', 'down'].includes(c) && x.form && x.focused && typeof x.form[x.focused] === 'number') { x.form[x.focused] += (c === 'left' || c === 'down' ? -1 : 1) * (x.focused === 'Volume' ? 5 : 1); return {}; }
   if (c === 'cmd+shift+3' || c === 'cmd+shift+4') { w.screenshots += 1; return {}; }
   if (c === 'shift+tab' && x.form) { const ks = Object.keys(x.form); x.focused = ks[(ks.indexOf(x.focused) - 1 + ks.length) % ks.length]; return {}; }
   if (c === 'tab' && x.form) { const ks = Object.keys(x.form); x.focused = ks[(ks.indexOf(x.focused) + 1) % ks.length]; return {}; }
@@ -563,7 +570,7 @@ function step(w, a) {
   const args = a.args || {};
   const t = a.target || {};
   const x = w.front;
-  if (['read.window', 'read.element', 'read.elements', 'see.screenshot', 'tab.list', 'desktop.list', 'app.list'].includes(kind)) {
+  if (['read.window', 'read.element', 'read.elements', 'see.screenshot', 'tab.list', 'desktop.list'].includes(kind)) {
     const s = see(w);
     return { read: `${s.app}: ${s.window}. ${s.elements.map((e) => e.name + (e.value !== undefined && e.value !== '' ? ` (${e.value})` : '')).filter(Boolean).slice(0, 40).join('; ')}` };
   }
@@ -598,23 +605,20 @@ function step(w, a) {
   if (kind.startsWith('window.') && w.ownKey && !w.ownKey.widget && kind !== 'window.all_desktops') { log(w, a, w.ownKey); return { error: `our window (${w.ownKey.title}) is in front` }; }
   if (kind === 'window.minimize') { log(w, a, x); x.minimized = true; next(w); w.front = w.stack.find((y) => onDesktop(w, y) && !y.ours && y !== x) || x; return {}; }
   if (kind === 'window.maximize') { log(w, a, x); x.prevFrame = x.frame; x.frame = { x: 0, y: 25, w: 1512, h: 957 }; return {}; }
-  if (kind === 'window.fullscreen') { log(w, a, x); x.fullscreen = !x.fullscreen; return {}; }
-  if (kind === 'window.tile') { log(w, a, x); x.prevFrame = x.frame; x.frame = args.side === 'left' ? { x: 0, y: 25, w: 756, h: 957 } : { x: 756, y: 25, w: 756, h: 957 }; return {}; }
-  if (kind === 'window.place') {
+  if (kind === 'window.tile') {
+    // As the helper's tile: halves, quarters, centred, a quarter bigger or a fifth smaller, kept on the display.
     log(w, a, x); x.prevFrame = x.frame;
     const f = { ...x.frame };
-    const W = 1512; const H = 957;
-    const at = { center: { x: (W - f.w) / 2, y: 25 + (H - f.h) / 2, w: f.w, h: f.h }, top: { x: 0, y: 25, w: W, h: H / 2 }, bottom: { x: 0, y: 25 + H / 2, w: W, h: H / 2 }, top_left: { x: 0, y: 25, w: W / 2, h: H / 2 }, top_right: { x: W / 2, y: 25, w: W / 2, h: H / 2 }, bottom_left: { x: 0, y: 25 + H / 2, w: W / 2, h: H / 2 }, bottom_right: { x: W / 2, y: 25 + H / 2, w: W / 2, h: H / 2 }, bigger: { x: f.x - 60, y: f.y - 40, w: f.w + 120, h: f.h + 80 }, smaller: { x: f.x + 60, y: f.y + 40, w: f.w - 120, h: f.h - 80 } }[args.where];
-    if (!at) return { error: `can't place it ${args.where}` };
+    const W = 1512; const H = 957; const Y = 25;
+    const about = (k) => { const nw = Math.min(W, Math.max(120, f.w * k)); const nh = Math.min(H, Math.max(120, f.h * k)); const cx = f.x + f.w / 2; const cy = f.y + f.h / 2; return { x: Math.min(Math.max(cx - nw / 2, 0), W - nw), y: Math.min(Math.max(cy - nh / 2, Y), Y + H - nh), w: nw, h: nh }; };
+    const at = { left: { x: 0, y: Y, w: W / 2, h: H }, right: { x: W / 2, y: Y, w: W / 2, h: H }, top: { x: 0, y: Y, w: W, h: H / 2 }, bottom: { x: 0, y: Y + H / 2, w: W, h: H / 2 }, top_left: { x: 0, y: Y, w: W / 2, h: H / 2 }, top_right: { x: W / 2, y: Y, w: W / 2, h: H / 2 }, bottom_left: { x: 0, y: Y + H / 2, w: W / 2, h: H / 2 }, bottom_right: { x: W / 2, y: Y + H / 2, w: W / 2, h: H / 2 }, center: { x: (W - f.w) / 2, y: Y + (H - f.h) / 2, w: f.w, h: f.h }, bigger: about(1.25), smaller: about(0.8) }[args.side];
+    if (!at) return { error: 'bad_command' };
     x.frame = at; return {};
   }
-  if (kind === 'window.to_display') { if (w.displays < 2) return { error: 'there is one display' }; log(w, a, x); x.display = x.display === 2 ? 1 : 2; return {}; }
   if (kind === 'window.close') { log(w, a, x); return closeWindow(w, x); }
   if (kind === 'window.move' || kind === 'window.resize') { log(w, a, x); x.prevFrame = x.frame; x.frame = { ...x.frame, ...(args.x !== undefined ? { x: args.x, y: args.y } : {}), ...(args.width ? { w: args.width, h: args.height } : {}) }; return {}; }
   if (kind === 'app.quit') { log(w, a, x); return quitApp(w, args.name || x.app); }
   if (kind === 'desktop.switch') { if (args.n > 3) return { error: `there are 3 desktops; there's no desktop ${args.n}` }; log(w, a, x, true); w.desktop = args.n || w.desktop; w.front = w.stack.find((y) => onDesktop(w, y) && !y.ours) || w.front; w.ownKey = null; return {}; }
-  if (kind === 'desktop.move_window') { if (args.n > 3) return { error: `there are 3 desktops; there's no desktop ${args.n}` }; log(w, a, x); const from = x.desktop; x.desktop = args.n; x.allDesktops = false; w.leftDesktop = from; return {}; }
-  if (kind === 'window.all_desktops') { return { error: "macOS can't keep another app's window on every desktop from here" }; }
   if (kind === 'key.type') { log(w, a); return typeInto(w, args.text ?? ''); }
   if (kind === 'key.press') { log(w, a); return pressKey(w, args.combo || ''); }
   if (kind === 'key.shortcut') { log(w, a); return pressKey(w, { select_all: 'cmd+a', escape: 'escape', return: 'return', tab: 'tab', new_tab: 'cmd+t', close_tab: 'cmd+w', reopen_tab: 'cmd+shift+t', next_tab: 'ctrl+tab', previous_tab: 'ctrl+shift+tab', back: 'cmd+[', forward: 'cmd+]', reload: 'cmd+r', address_bar: 'cmd+l', find: 'cmd+f', quick_switcher: 'cmd+k', undo: 'cmd+z', redo: 'cmd+shift+z', copy: 'cmd+c', paste: 'cmd+v', cut: 'cmd+x', minimize: 'cmd+m', fullscreen: 'ctrl+cmd+f' }[args.name] || ''); }
@@ -653,8 +657,6 @@ function step(w, a) {
     if (pool[k2] !== want) { pool[k2] = want; w.pressedToggle = true; }
     return {};
   }
-  if (kind === 'element.step') { log(w, a); if (x.form) { const k2 = Object.keys(x.form).find((y) => lower(y) === lower(t.label)) || 'Seats'; if (typeof x.form[k2] !== 'number') return { error: `${t.label} isn't a number` }; x.form[k2] += (args.step === 'down' ? -1 : 1) * (k2 === 'Volume' ? 5 : 1); return {}; } if (x.tabs) return pressKey(w, args.step === 'down' ? 'cmd+-' : 'cmd+='); return { error: 'nothing to step here' }; }
-  if (kind === 'element.expand' || kind === 'element.collapse') { log(w, a); if (!x.folder) return { error: 'nothing to expand' }; if (kind === 'element.expand') x.expanded.push(t.label); else x.expanded = x.expanded.filter((e) => e !== t.label); return {}; }
   if (kind === 'pointer.scroll') { log(w, a, w.ownKey && !w.ownKey.widget ? w.ownKey : x); if (w.ownKey && !w.ownKey.widget && !(args.to?.label && /widget/.test(lower(args.to.label)))) return { error: 'our window is under the pointer' }; scrollArea(w, x, args.to?.label, args.direction, args.amount ?? 12); return {}; }
   if (kind === 'pointer.drag') {
     log(w, a);
@@ -663,12 +665,13 @@ function step(w, a) {
     if (x.folder) { if (!x.items.includes(what)) return { error: `no ${what} here` }; if (lower(to) === 'documents' && what === 'notes.txt' && x.folder === 'Downloads') { w.dialog = { win: x, text: 'An item named notes.txt already exists.', buttons: ['Keep Both', 'Stop', 'Replace'] }; return {}; } x.items = x.items.filter((i) => i !== what); w.moved = { item: what, to }; return {}; }
     return { error: 'nothing to drag here' };
   }
-  if (kind === 'menu.open') { log(w, a); w.menuOpen = args.name; return {}; }
   if (kind === 'menu.click') {
     log(w, a);
     const path = (args.path || []).map(lower);
     const last = args.path?.[args.path.length - 1];
     w.menuOpen = null;
+    // A top menu alone: pressing its title opens it, as the helper's press does.
+    if (path.length === 1) { w.menuOpen = args.path[0]; return {}; }
     if (path.join('>') === 'view>show path bar' && x.folder) { x.pathBar = true; w.itemRan = last; return {}; }
     if (/export as pdf/.test(path.join('>')) && x.app === 'Notepad Lab') { w.itemRan = last; w.dialog = { win: x, text: 'Save as PDF', buttons: ['Cancel', 'Save'], onButton: (b) => { if (b === 'Save') { w.dialog = { win: x, text: 'Export complete.', buttons: ['OK'] }; } } }; return {}; }
     if (/new folder/.test(path.join('>')) && x.folder) { x.items.push('untitled folder'); w.rowAdded = 'untitled folder'; w.itemRan = last; return {}; }
@@ -677,7 +680,6 @@ function step(w, a) {
     if (/save/.test(lower(last)) && x.app === 'Notepad Lab') { x.unsaved = false; w.itemRan = last; return {}; }
     w.itemRan = last; return {};
   }
-  if (kind === 'menu.context') { log(w, a); return pressElement(w, t, { button: 'right' }); }
   if (kind === 'menu.dismiss') { w.contextMenu = null; w.menuOpen = null; return {}; }
   if (kind === 'tab.switch') { log(w, a); if (!x.tabs) return { error: 'no tabs here' }; const i = args.index ? args.index - 1 : x.tabs.findIndex((tt) => fold(tt).includes(fold(args.title))); if (i < 0 || i >= x.tabs.length) return { error: `no tab ${args.title || args.index}` }; x.sel = i; x.title = x.tabs[i]; return {}; }
   if (kind === 'tab.new') return pressKey(w, 'cmd+t');
@@ -689,11 +691,9 @@ function step(w, a) {
   if (kind === 'clip.paste') { log(w, a); return pressKey(w, 'cmd+v'); }
   // As main gives it: the length and a digest, never the text.
   if (kind === 'clip.read') { let h = 0; for (const ch of String(w.clipboard)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return { clip: { chars: String(w.clipboard).length, sig: h.toString(16) } }; }
-  if (kind === 'system.volume') { if (args.mute !== undefined) w.muted = args.mute; else if (args.level !== undefined) w.volume = args.level; else w.volume = Math.max(0, Math.min(100, w.volume + (args.step === 'down' ? -10 : 10))); return {}; }
-  if (kind === 'system.focus') { w.focusMode = args.on !== false; return {}; }
-  if (kind === 'system.screenshot') { w.screenshots += 1; return {}; }
-  if (kind === 'system.notifications') { w.notification = false; return {}; }
-  if (kind === 'text.capitalize') { if (x.form?.focused) { const v = String(x.form[x.focused]); x.form[x.focused] = v.replace(/(\S+)\s*$/, (m) => m[0].toUpperCase() + m.slice(1)); } else if (x.app === 'Notepad Lab') x.body = x.body.replace(/(\S+)\s*$/, (m) => m[0].toUpperCase() + m.slice(1)); return {}; }
+  // As main's: a notch is 6, turning it up or to a level unmutes, and the level is read back.
+  if (kind === 'system.volume') { if (args.level !== undefined) w.volume = Math.max(0, Math.min(100, Math.round(args.level))); else if (args.step) w.volume = Math.max(0, Math.min(100, w.volume + (args.step === 'down' ? -6 : 6))); if (args.mute !== undefined) w.muted = args.mute; else if (args.level !== undefined || args.step === 'up') w.muted = false; return { system: { volume: w.volume, muted: Boolean(w.muted) } }; }
+  if (kind === 'system.screenshot') { w.screenshots += 1; return { system: { saved: `Screenshot 2026-12-22 at 05.08.0${w.screenshots}.png`, folder: '/Users/example/Desktop' } }; }
   return { error: `the executor can't run ${kind}` };
 }
 

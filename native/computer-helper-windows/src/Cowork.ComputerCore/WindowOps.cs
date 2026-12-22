@@ -16,7 +16,8 @@ public static class WindowOps
     public const double MinSide = 120;
 
     /// <summary>The frame for a geometry step (move, resize, frame, tile, maximize); null for the others or a bad ask.
-    /// `side` for tile: left, right, top, bottom (halves) or the four quarters (top_left…).</summary>
+    /// `side` for tile: left, right, top, bottom (halves), the four quarters (top_left…), or center, bigger, smaller
+    /// (the window as it is, centred; a quarter bigger or a fifth smaller about its own centre), always kept on its monitor.</summary>
     public static Box? Frame(string op, Box current, Box work, double? x, double? y, double? width, double? height, string? side)
     {
         Box o;
@@ -49,6 +50,17 @@ public static class WindowOps
                     case "top_right": o = new(work.X + hw, work.Y, hw, hh); break;
                     case "bottom_left": o = new(work.X, work.Y + hh, hw, hh); break;
                     case "bottom_right": o = new(work.X + hw, work.Y + hh, hw, hh); break;
+                    case "center": case "bigger": case "smaller":
+                    {
+                        var scale = side == "bigger" ? 1.25 : side == "smaller" ? 0.8 : 1;
+                        var sw = Math.Min(Math.Max(current.Width * scale, MinSide), work.Width);
+                        var sh = Math.Min(Math.Max(current.Height * scale, MinSide), work.Height);
+                        var mx = side == "center" ? work.X + work.Width / 2 : current.X + current.Width / 2;
+                        var my = side == "center" ? work.Y + work.Height / 2 : current.Y + current.Height / 2;
+                        // Centred where it was (or on the monitor), then moved back onto the monitor where it would spill off.
+                        o = new(Math.Min(Math.Max(mx - sw / 2, work.X), work.X + work.Width - sw), Math.Min(Math.Max(my - sh / 2, work.Y), work.Y + work.Height - sh), sw, sh);
+                        break;
+                    }
                     default: return null;
                 }
                 break;

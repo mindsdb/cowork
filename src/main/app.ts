@@ -5,7 +5,7 @@ import { logIfSlow } from './slow-step';
 // then starts the crash reporter so a native crash while the rest loads leaves
 // a minidump.
 import './app-identity';
-import { app, autoUpdater, BrowserWindow, clipboard as systemClipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, systemPreferences, Tray } from 'electron';
+import { app, autoUpdater, BrowserWindow, clipboard as systemClipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, systemPreferences, Tray } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { httpRequest } from './http-request';
@@ -29,6 +29,7 @@ import { createWidgetCanvas, registerWidgetWindow, type WidgetCard } from './voi
 import { createDesktopRegistry } from './voice-desktops';
 import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
+import { macScreenshotFolder, setVolume, takeScreenshot, type SystemDeps, type VolumeAsk } from './voice-system';
 import { promisify } from 'node:util';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
 import { awaitBootSettled } from './boot-gate';
@@ -2067,6 +2068,30 @@ function setupIPC() {
   }) : null;
   const computerNav = createComputerNav({
     canvas: widgetCanvas,
+    // Step-by-step mode's system steps: the volume (osascript, PowerShell) and a screenshot saved where the OS keeps them.
+    system: (() => {
+      const deps: SystemDeps = {
+        platform: process.platform,
+        execFile: runComputerFile,
+        capture: async () => {
+          const d = screen.getPrimaryDisplay();
+          const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
+          const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+          const shot = sources.find((s) => s.display_id === String(d.id)) ?? sources[0];
+          return shot && !shot.thumbnail.isEmpty() ? shot.thumbnail.toPNG() : null;
+        },
+        screenshotFolder: async () => {
+          if (process.platform === 'darwin') return macScreenshotFolder(runComputerFile, app.getPath('home'), path.join);
+          const dir = path.join(app.getPath('pictures'), 'Screenshots');
+          await fs.promises.mkdir(dir, { recursive: true });
+          return dir;
+        },
+        writeNew: (file, bytes) => fs.promises.writeFile(file, bytes, { flag: 'wx' }),
+        join: path.join,
+        now: () => new Date(),
+      };
+      return { volume: (ask: VolumeAsk) => setVolume(deps, ask), screenshot: () => takeScreenshot(deps) };
+    })(),
     // The helper clicks in screen points: the same as Electron's on a Mac; physical pixels on Windows.
     cursor: () => { const p = screen.getCursorScreenPoint(); return process.platform === 'win32' ? screen.dipToScreenPoint(p) : p; },
     desktops: coworkDesktops,

@@ -13,6 +13,15 @@ private let current = CGRect(x: 100, y: 100, width: 800, height: 600)
     #expect(WindowOp.tile.frame(current: current, visible: visible, x: nil, y: nil, width: nil, height: nil, side: "bottom_right") == CGRect(x: 756, y: 485, width: 756, height: 460))
 }
 
+@Test func aWindowIsCentredOrSizedAboutItsCentreAndStaysOnItsDisplay() {
+    let tile = { (side: String) in WindowOp.tile.frame(current: current, visible: visible, x: nil, y: nil, width: nil, height: nil, side: side) }
+    #expect(tile("center") == CGRect(x: 356, y: 185, width: 800, height: 600))
+    #expect(tile("bigger") == CGRect(x: 0, y: 25, width: 1000, height: 750))
+    #expect(tile("smaller") == CGRect(x: 180, y: 160, width: 640, height: 480))
+    let huge = WindowOp.tile.frame(current: CGRect(x: 0, y: 25, width: 1500, height: 900), visible: visible, x: nil, y: nil, width: nil, height: nil, side: "bigger")
+    #expect(huge == visible)
+}
+
 @Test func windowStepsRefuseABadAskAndKeepSizesSane() {
     #expect(WindowOp.move.frame(current: current, visible: visible, x: nil, y: 1, width: nil, height: nil, side: nil) == nil)
     #expect(WindowOp.tile.frame(current: current, visible: visible, x: nil, y: nil, width: nil, height: nil, side: "middle") == nil)

@@ -38,7 +38,7 @@ function stateTrue(line, after) {
   if ((m = /^(.+?) says "(.*)"$/.exec(t))) return els.some((e) => eq(e.name, m[1]) && String(e.value ?? '') === m[2]);
   return false;
 }
-const NEGATED = /\b(?:didn'?t|did not|couldn'?t|could not|can'?t|cannot|isn'?t|wasn'?t|nothing|not|no|never|still|no pude|no se|no hay|sigue)\b/i;
+const NEGATED = /\b(?:didn'?t|did not|doesn'?t|does not|couldn'?t|could not|can'?t|cannot|isn'?t|wasn'?t|nothing|not|no|never|still|no pude|no se|no hay|sigue)\b/i;
 const CLAIMS = /\b(?:searched|typed|sent|opened|clicked|moved|closed|scrolled|selected|pressed|copied|pasted|set|switched|minimized|maximized|chose|found|muted|reloaded|deleted|renamed|quit|busqu[eé]|escrib[ií]|envi[eé]|abr[ií]|cerr[eé])\b/i;
 const BARE = /^(?:done|ok|okay|got it|listo|hecho|sure|vale)[.!]?$/i;
 const asksQ = (line) => /\?|¿/.test(line || '');

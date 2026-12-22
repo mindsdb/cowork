@@ -136,7 +136,13 @@ export function createStepMemory() {
 
 const M = (os) => (os === 'win' ? 'ctrl' : 'cmd');
 const key = (combo, n = 1) => Array.from({ length: Math.max(1, Math.min(20, n)) }, () => ({ kind: 'key.press', args: { combo } }));
+// No app may move another's window to a desktop on either OS: said, never pretended.
+const cantMoveToDesktop = (p, c) => (c.os === 'win' ? "I can't move a window to another desktop; Task View (Win+Tab) lets you drag it there."
+  : `I can't move a window to ${p.all ? 'every desktop' : 'another desktop'}; ${p.all ? 'its Dock menu has Options, All Desktops' : 'Mission Control lets you drag it there'}.`);
 const press = (label, role) => ({ kind: 'element.press', target: { label, ...(role ? { role } : {}) } });
+// The word just before the caret (the end of the focused field's value), and it with a capital.
+const lastWord = (screen) => (String((screen?.elements || []).find((e) => e.focused)?.value ?? '').match(/(\S+)\s*$/) || [])[1] || '';
+const capitalized = (w) => (w ? w[0].toLocaleUpperCase() + w.slice(1) : '');
 const typeText = (text) => ({ kind: 'key.type', args: { text } });
 const SCROLL_AMOUNT = { bit: 3, third: 5, page: 12, more: 6, less: 2 };
 const selectAll = (os) => ({ kind: 'key.press', args: { combo: `${M(os)}+a` } });
@@ -161,7 +167,7 @@ export const STEP_MACROS = {
     steps: (p, c) => (p.title ? [{ kind: 'window.focus', target: { app: p.app || c.app, window_title: p.title } }]
       : p.which === 'minimized' ? [{ kind: 'window.restore', target: { app: p.app || c.app } }]
         : /^display:(\d)/.test(p.which || '') ? [{ kind: 'window.focus', target: { app: p.app || c.app } }]
-          : [{ kind: 'window.cycle', target: { app: p.app || c.app } }]),
+          : c.os === 'win' ? [{ kind: 'window.focus', target: { app: p.app || c.app } }] : [{ kind: 'window.cycle', target: { app: p.app || c.app } }]),
     check: (p, c) => ({ front: p.app || c.app, title: p.title || null }),
   },
   go_back: { cat: 'E3', place: false, steps: (p, c) => key(c.os === 'win' ? 'alt+tab' : 'cmd+tab'), check: () => ({ frontChanged: true }) },
@@ -177,22 +183,30 @@ export const STEP_MACROS = {
   },
   window_state: {
     cat: 'E5', place: true,
-    steps: (p) => [{ kind: { minimize: 'window.minimize', maximize: 'window.maximize', fullscreen: 'window.fullscreen', exit_fullscreen: 'window.fullscreen', restore: 'window.restore' }[p.state] || 'window.restore', args: {} }],
+    // Full screen is the app's own key on a Mac (ctrl+cmd+f, a toggle); a PC's nearest is maximized.
+    steps: (p, c) => (/fullscreen$/.test(p.state || '') && c.os !== 'win' ? key('ctrl+cmd+f')
+      : [{ kind: { minimize: 'window.minimize', maximize: 'window.maximize', fullscreen: 'window.maximize', exit_fullscreen: 'window.restore', restore: 'window.restore' }[p.state] || 'window.restore', args: {} }]),
     check: (p) => ({ state: p.state }),
   },
   window_place: {
     cat: 'E6', place: true,
-    steps: (p) => {
-      if (p.where === 'left' || p.where === 'right') return [{ kind: 'window.tile', args: { side: p.where } }];
-      if (p.where === 'other_display') return [{ kind: 'window.to_display', args: { display: 2 } }];
-      if (p.where === 'fill') return [{ kind: 'window.maximize', args: {} }];
-      return [{ kind: 'window.place', args: { where: p.where } }];
-    },
+    // Halves, quarters, centred, a bit bigger or smaller: the helper's tile, on the window's own display.
+    cannot: (p) => (p.where === 'other_display' ? "I can't move a window to another display yet; it stays where it is." : null),
+    steps: (p) => (p.where === 'fill' || p.where === 'maximize' ? [{ kind: 'window.maximize', args: {} }] : [{ kind: 'window.tile', args: { side: p.where || 'center' } }]),
     check: (p) => ({ frame: p.where }),
   },
   window_to_desktop: {
     cat: 'E7', place: true,
-    steps: (p) => (p.all ? [{ kind: 'window.all_desktops', args: {} }] : [{ kind: 'desktop.move_window', args: { n: p.n } }]),
+    // Where it already is, or a desktop that isn't there, is said as such; else that no app can move it.
+    cannot: (p, c) => {
+      const s = c.screen || {};
+      const front = (s.windows || []).find((w) => same(w.app, c.app) && same(w.title, s.front_window || s.window));
+      if (p.n && s.desktops && p.n > s.desktops) return `There's no desktop ${p.n}; there are ${s.desktops}.`;
+      if (p.n && front?.desktop === p.n) return `It's already on desktop ${p.n}.`;
+      if (p.all && front?.all_desktops) return "It's already on every desktop.";
+      return cantMoveToDesktop(p, c);
+    },
+    steps: () => [],
     check: (p) => ({ leftDesktop: p.n || 'all' }),
   },
   close: {
@@ -200,7 +214,7 @@ export const STEP_MACROS = {
     confirm: (p, c) => ((c.screen?.windows || []).some((w) => w.edited && same(w.app, p.app || c.app) && (p.what === 'app' || same(w.title, c.screen.window))) ? 'unsaved' : null),
     // A named tab or window first comes to the front, so the one closed is the one said.
     steps: (p, c) => (p.what === 'tab' ? [...(p.title ? [{ kind: 'tab.switch', args: { title: p.title } }] : []), ...key(`${M(c.os)}+w`)]
-      : p.what === 'app' ? [{ kind: 'app.quit', args: { name: p.app || c.app } }]
+      : p.what === 'app' ? (c.os === 'win' ? key('alt+f4') : [{ kind: 'app.quit', args: { name: p.app || c.app } }])
       : [...(p.title ? [{ kind: 'window.focus', target: { app: p.app || c.app, window_title: p.title } }] : []), { kind: 'window.close', args: {} }]),
     check: (p, c) => ({ gone: p.what, app: p.app || c.app }),
   },
@@ -257,7 +271,8 @@ export const STEP_MACROS = {
         select_all: `${M(c.os)}+a`, new_line: CHAT_APPS.some((a) => same(a, c.app)) ? 'shift+return' : 'return', select_word: win ? 'ctrl+shift+left' : 'alt+shift+left',
         cut: `${M(c.os)}+x`, copy: `${M(c.os)}+c`, paste: `${M(c.os)}+v`,
       };
-      if (p.op === 'capitalize') return [{ kind: 'key.press', args: { combo: combos.select_word } }, { kind: 'text.capitalize', args: {} }];
+      // The word before the caret, typed again with a capital (the field's value says what it is).
+      if (p.op === 'capitalize') return [{ kind: 'key.press', args: { combo: combos.select_word } }, { kind: 'key.type', args: { text: capitalized(lastWord(c.screen)) } }];
       if (p.op === 'move_cursor') {
         const to = { line_end: win ? 'end' : 'cmd+right', line_start: win ? 'home' : 'cmd+left', doc_end: win ? 'ctrl+end' : 'cmd+down', doc_start: win ? 'ctrl+home' : 'cmd+up', word_left: win ? 'ctrl+left' : 'alt+left', word_right: win ? 'ctrl+right' : 'alt+right' }[p.to] || (win ? 'end' : 'cmd+right');
         return key(to, p.count || 1);
@@ -295,16 +310,24 @@ export const STEP_MACROS = {
   },
   set_value: {
     cat: 'E24', place: true,
-    steps: (p) => {
-      if (/^(?:volume|sound)$/i.test(p.label || '') && typeof p.value === 'number') return [{ kind: 'system.volume', args: { level: Math.round(p.value) } }];
-      if (p.step) return [{ kind: 'element.step', target: { label: p.label || '' }, args: { step: p.step } }];
+    steps: (p, c) => {
+      // The system's volume, unless the window has a control by that name.
+      if (/^(?:volume|sound)$/i.test(p.label || '') && typeof p.value === 'number' && !(c.screen?.elements || []).some((e) => same(e.name, p.label))) return [{ kind: 'system.volume', args: { level: Math.round(p.value) } }];
+      // A notch: the control focused, then its arrow key (a slider's right and left, a stepper's up and down).
+      // A page's zoom is the browser's own keys.
+      if (/^zoom/i.test(p.label || '') && (p.step || p.value === 100)) return key(`${M(c.os)}+${p.value === 100 ? '0' : p.step === 'down' ? '-' : '='}`, p.count || 1);
+      if (p.step) {
+        const role = lower((c.screen?.elements || []).find((e) => same(e.name, p.label))?.role);
+        const k = /slider/.test(role) ? (p.step === 'down' ? 'left' : 'right') : (p.step === 'down' ? 'down' : 'up');
+        return [{ kind: 'element.focus', target: { label: p.label || '' } }, ...key(k)];
+      }
       return [{ kind: 'element.set', target: { label: p.label || '' }, args: { text: String(p.value ?? '') } }];
     },
     check: (p) => ({ value: p.value ?? p.step, label: p.label }),
   },
   menu: {
     cat: 'E25', place: true,
-    steps: (p, c) => (p.settings ? key(`${M(c.os)}+,`) : p.path?.length === 1 ? [{ kind: 'menu.open', args: { name: p.path[0] } }] : [{ kind: 'menu.click', args: { path: p.path } }]),
+    steps: (p, c) => (p.settings ? key(`${M(c.os)}+,`) : [{ kind: 'menu.click', args: { path: p.path } }]),
     check: (p) => ({ menu: p.settings ? ['Settings'] : p.path }),
   },
   tab: {
@@ -337,7 +360,9 @@ export const STEP_MACROS = {
         return i ? { kind: 'pointer.click', target, args: { modifiers: [M(c.os)] } } : { kind: 'element.press', target };
       }),
       // A header press sorts ascending; a second press turns it around.
-      sort: [press(p.column || '', 'columnheader'), ...(p.order === 'descending' ? [press(p.column || '', 'columnheader')] : [])], expand: [{ kind: 'element.expand', target: { label: p.label || '' } }], collapse: [{ kind: 'element.collapse', target: { label: p.label || '' } }],
+      sort: [press(p.column || '', 'columnheader'), ...(p.order === 'descending' ? [press(p.column || '', 'columnheader')] : [])], 
+      // A row selected, then its arrow key: right opens it, left closes it (outlines and trees on both OSes).
+      expand: [press(p.label || '', 'row'), ...key('right')], collapse: [press(p.label || '', 'row'), ...key('left')],
     }[p.op] || []),
     check: (p) => ({ rows: p.op, label: p.label, labels: p.labels, column: p.column }),
   },
@@ -373,9 +398,14 @@ export const STEP_MACROS = {
     steps: (p) => ({
       volume_up: [{ kind: 'system.volume', args: { step: 'up' } }], volume_down: [{ kind: 'system.volume', args: { step: 'down' } }], volume_set: [{ kind: 'system.volume', args: { level: p.level ?? 50 } }],
       mute: [{ kind: 'system.volume', args: { mute: true } }], unmute: [{ kind: 'system.volume', args: { mute: false } }],
-      dnd_on: [{ kind: 'system.focus', args: { on: true } }], dnd_off: [{ kind: 'system.focus', args: { on: false } }],
-      screenshot: [{ kind: 'system.screenshot', args: {} }], dismiss_notification: [{ kind: 'system.notifications', args: { dismiss: true } }],
+      screenshot: [{ kind: 'system.screenshot', args: {} }],
     }[p.op] || []),
+    // No API an app may use turns Focus on or off, or closes another app's notification, on either OS.
+    cannot: (p, c) => ({
+      dnd_on: `I can't turn on Do Not Disturb myself; it's in ${c.os === 'win' ? 'the notification center (Win+N)' : 'Control Center, under Focus'}.`,
+      dnd_off: `I can't turn off Do Not Disturb myself; it's in ${c.os === 'win' ? 'the notification center (Win+N)' : 'Control Center, under Focus'}.`,
+      dismiss_notification: "I can't close another app's notification; its close button or a swipe dismisses it.",
+    }[p.op] || null),
     check: (p) => ({ system: p.op }),
   },
   look: { cat: 'E35', place: false, steps: () => [{ kind: 'read.window', args: {} }], check: () => ({ read: true }) },
@@ -642,6 +672,13 @@ export async function runStep(pick, deps) {
     const clean = said.replace(/^(?:the )?(?:row|column|file|folder|button|tab|card)s? (?:with|called|named)\s+/i, '').replace(/\b(?:row|column|file|folder|too|also)\b/gi, '').replace(/'s\b/g, '').trim();
     const exact = pool.find((e) => same(e.name, clean));
     if (exact) return exact.name;
+    // A control named by its kind ("the slider", "the checkbox"): the only one of that kind on screen.
+    const kindSaid = /^(?:the )?(slider|checkbox|check box|switch|toggle|stepper|field|text field|popup|dropdown|menu)$/i.exec(clean)?.[1];
+    if (kindSaid) {
+      const role = { 'check box': 'checkbox', toggle: 'switch|checkbox', 'text field': 'field|textfield', dropdown: 'popup|combo', menu: 'popup|menu' }[lower(kindSaid)] || lower(kindSaid);
+      const ofKind = pool.filter((e) => new RegExp(role).test(lower(e.role)));
+      if (ofKind.length === 1) return ofKind[0].name;
+    }
     const word = pool.filter((e) => lower(e.name).split(/[\s_.-]+/).some((w) => w.startsWith(lower(clean).split(/\s+/)[0]) && lower(clean).length >= 3));
     if (word.length === 1) return word[0].name;
     const hit = matchName(clean, pool.map((e) => e.name));
@@ -661,6 +698,9 @@ export async function runStep(pick, deps) {
     const b = (screen.dialog.buttons || []).find((x) => same(x, params.label));
     if (b) { macro = 'dialog'; def = STEP_MACROS.dialog; params = { button: b }; }
   }
+  // What no step can do here: said plainly, nothing run.
+  const cannot = def.cannot?.(params, ctx) || (macro === 'edit_text' && params.op === 'capitalize' && !lastWord(screen) ? "I can't see the word to capitalize; the field doesn't show its text." : null);
+  if (cannot) return finish({ ok: false, line: cannot });
   if (macro === 'click' && params.there && !screen.pointer) return finish({ ok: false, line: "I can't tell where the pointer is, so I didn't click. Say what to click instead." });
   // A system prompt is never ours to answer.
   if (screen.dialog?.system && (macro === 'dialog' || macro === 'click')) return runStep({ macro: 'refuse', params: { reason: 'system_prompt' } }, deps);
@@ -919,6 +959,32 @@ export function check(macro, params, ran, before, after, ctx) {
         : { ok: false, line: `Nothing moved; it may already be at the ${params.dir === 'up' || params.amount === 'top' ? 'top' : 'bottom'}.`, checked: 'view' };
     case 'scroll_find':
       return els.some((e) => lower(e.name).includes(lower(params.text))) ? { ok: true, line: `${quote(params.text)} is on screen now.`, checked: 'visible' } : { ok: false, line: `I scrolled 10 pages and didn't see ${quote(params.text)}.`, checked: 'visible' };
+    case 'set_value': {
+      // The control's value after, as the window shows it.
+      if (/^(?:volume|sound)$/i.test(params.label || '') && (ran.results || []).some((r) => r.system)) return check('system', { op: 'volume_set', level: params.value }, ran, before, after, ctx);
+      // A page's zoom shows nowhere to read: said as the keys pressed.
+      if (/^zoom/i.test(params.label || '')) return { ok: true, line: `Pressed ${params.value === 100 ? 'actual size' : `zoom ${params.step === 'down' ? 'out' : 'in'}`}; the page doesn't show its zoom level.`, checked: 'keys' };
+      const was = (before.elements || []).find((e) => same(e.name, params.label));
+      const now = els.find((e) => same(e.name, params.label));
+      if (!now) return { ok: false, line: `I can't see ${quote(params.label || 'that control')} any more.`, checked: 'value' };
+      if (String(now.value ?? '') === String(was?.value ?? '')) return { ok: false, line: `${now.name} is still ${now.value}.`, checked: 'value' };
+      if (typeof params.value === 'number' && Number(now.value) !== params.value) return { ok: false, line: `${now.name} is at ${now.value}, not ${params.value}.`, checked: 'value' };
+      return { ok: true, line: `${now.name} is at ${now.value} now.`, checked: 'value' };
+    }
+    case 'system': {
+      // Main reads it back after the step: the level and mute, or the file saved.
+      const got = (ran.results || []).map((r) => r.system).find(Boolean);
+      if (params.op === 'screenshot') {
+        return got?.saved ? { ok: true, line: `Saved a screenshot to ${String(got.folder || '').split(/[\\/]/).filter(Boolean).pop() || 'the screenshots folder'} as "${got.saved}".`, checked: 'system' }
+          : { ok: false, line: "I took the screenshot, but I can't see where it was saved.", checked: 'system' };
+      }
+      if (typeof got?.volume !== 'number') return { ok: false, line: "I changed the volume, but couldn't read it back.", checked: 'system' };
+      const level = `${got.volume}%`;
+      if (params.op === 'mute') return got.muted ? { ok: true, line: `Muted (the volume stays at ${level}).`, checked: 'system' } : { ok: false, line: `It isn't muted; the volume is at ${level}.`, checked: 'system' };
+      if (params.op === 'unmute') return !got.muted ? { ok: true, line: `Unmuted; the volume is at ${level}.`, checked: 'system' } : { ok: false, line: 'It is still muted.', checked: 'system' };
+      if (params.op === 'volume_set' && typeof params.level === 'number' && Math.abs(got.volume - params.level) > 1) return { ok: false, line: `The volume is at ${level}, not ${params.level}%.`, checked: 'system' };
+      return { ok: true, line: `The volume is at ${level} now${got.muted ? ', and muted' : ''}.`, checked: 'system' };
+    }
     case 'look': {
       const read = (ran.results || []).map((r) => r.read).filter(Boolean).join(' ').slice(0, 400);
       return { ok: true, line: read || `${app}: ${quote(after.window)}.`, checked: 'read' };

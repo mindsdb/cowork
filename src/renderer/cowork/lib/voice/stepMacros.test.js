@@ -122,3 +122,45 @@ describe('safety and saying only what was seen', () => {
     expect(out).toMatchObject({ ok: true, line: 'Copied 12 characters to the clipboard.' });
   });
 });
+
+describe('steps the desktop runs, and honest lines for what it can\'t (E34, E7, E24)', () => {
+  const desk = (screen, results = (actions) => actions.map((a) => ({ id: a.id, status: 'done' }))) => {
+    const s = { app: 'Finder', window: 'Documents', windows: [{ app: 'Finder', title: 'Documents', desktop: 2 }], desktops: 3, elements: [], ...screen };
+    return { s, see: vi.fn(async () => JSON.parse(JSON.stringify(s))), act: vi.fn(async (actions) => ({ results: results(actions) })) };
+  };
+  it('the volume is said from the level main read back, never "Done"', async () => {
+    const d = desk({}, (actions) => actions.map((a) => ({ id: a.id, status: 'done', ...(a.kind === 'system.volume' ? { system: { volume: 46, muted: false } } : {}) })));
+    const r = await runStep({ macro: 'system', params: { op: 'volume_up' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(d.act.mock.calls.flat(2).map((a) => a.kind)).toContain('system.volume');
+    expect(r.line).toBe('The volume is at 46% now.');
+    const m = await runStep({ macro: 'system', params: { op: 'mute' } }, { ...desk({}, (actions) => actions.map((a) => ({ id: a.id, status: 'done', system: { volume: 46, muted: false } }))), memory: createStepMemory(), os: 'mac' });
+    expect(m).toMatchObject({ ok: false, line: "It isn't muted; the volume is at 46%." });
+  });
+  it('Do Not Disturb, another app\'s notification and moving a window to a desktop: said plainly, nothing run', async () => {
+    for (const [macro, params, line] of [
+      ['system', { op: 'dnd_on' }, "I can't turn on Do Not Disturb myself; it's in Control Center, under Focus."],
+      ['system', { op: 'dismiss_notification' }, "I can't close another app's notification; its close button or a swipe dismisses it."],
+      ['window_to_desktop', { n: 3 }, "I can't move a window to another desktop; Mission Control lets you drag it there."],
+      ['window_to_desktop', { n: 2 }, "It's already on desktop 2."],
+      ['window_to_desktop', { n: 4 }, "There's no desktop 4; there are 3."],
+    ]) {
+      const d = desk({});
+      const r = await runStep({ macro, params }, { ...d, memory: createStepMemory(), os: 'mac' });
+      expect(r).toMatchObject({ ok: false, line });
+      expect(d.act.mock.calls.flat(2).filter((a) => a.kind !== 'app.front')).toEqual([]);
+    }
+  });
+  it('a control set by its kind ("the slider") is the only one on screen, and said from its value after', async () => {
+    const d = desk({ elements: [{ n: 1, role: 'slider', name: 'Volume', value: 40 }] });
+    d.act.mockImplementation(async (actions) => { for (const a of actions) if (a.kind === 'element.set') d.s.elements[0].value = Number(a.args.text); return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    const r = await runStep({ macro: 'set_value', params: { label: 'slider', value: 25 } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(r).toMatchObject({ ok: true, line: 'Volume is at 25 now.', record: { params: { label: 'Volume' } } });
+  });
+  it('capitalize retypes the word before the caret with a capital; with no text to see, it says so', async () => {
+    const d = desk({ elements: [{ n: 1, role: 'textfield', name: 'Notes', value: 'meeting on monday', focused: true }] });
+    await runStep({ macro: 'edit_text', params: { op: 'capitalize' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(d.act.mock.calls.flat(2).find((a) => a.kind === 'key.type')?.args.text).toBe('Monday');
+    const blind = desk({ elements: [{ n: 1, role: 'textfield', name: 'Notes', focused: true }] });
+    expect(await runStep({ macro: 'edit_text', params: { op: 'capitalize' } }, { ...blind, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: "I can't see the word to capitalize; the field doesn't show its text." });
+  });
+});

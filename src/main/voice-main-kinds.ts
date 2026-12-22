@@ -23,6 +23,11 @@ export interface MainKindNav {
   observe: (app?: string, window?: boolean, quiet?: boolean, fresh?: boolean, text?: boolean) => Promise<Answer>;
   screen: () => Promise<Answer>;
   look: (input: { app?: string }) => Promise<Answer>;
+  /** The system's own steps (voice-system.ts): the volume, a screenshot; absent where main can't run them. */
+  system?: {
+    volume: (ask: { step?: 'up' | 'down'; level?: number; mute?: boolean }) => Promise<{ ok: true; system: { volume: number; muted: boolean } } | { ok: false; error: string }>;
+    screenshot: () => Promise<{ ok: true; system: { saved: string; folder: string } } | { ok: false; error: string }>;
+  };
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -77,7 +82,7 @@ function readOf(a: Answer, pick: { n?: number; label?: string } | null, list = f
 export const MAIN_KINDS = [
   'window.move', 'window.resize', 'window.tile', 'window.maximize', 'window.minimize', 'window.restore', 'window.close', 'app.front', 'window.focus',
   'menu.click', 'tab.switch', 'tab.list', 'element.select', 'desktop.switch', 'desktop.list', 'desktop.scan', 'desktop.back', 'clip.read', 'clip.copy',
-  'clip.paste', 'read.window', 'read.element', 'read.elements', 'see.screenshot',
+  'clip.paste', 'read.window', 'read.element', 'read.elements', 'see.screenshot', 'system.volume', 'system.screenshot',
 ] as const;
 
 const WINDOW_OPS: Record<string, string> = {
@@ -91,7 +96,7 @@ export function clipSig(text: string): { chars: number; sig: string } {
 }
 
 /** The nav call for a kind main runs; null when main doesn't run it either. */
-export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?: boolean; error?: string; read?: string; cut?: boolean; image?: string; clip?: { chars: number; sig: string } }> | null {
+export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?: boolean; error?: string; read?: string; cut?: boolean; image?: string; clip?: { chars: number; sig: string }; system?: Record<string, unknown> }> | null {
   const a = action.args ?? {};
   const t = action.target ?? {};
   const app = str(t.app) || str(a.app);
@@ -128,6 +133,11 @@ export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?
       const image = (r as { image?: unknown })?.image;
       return done.ok && typeof image === 'string' && image.length <= MAX_IMAGE_CHARS ? { ...done, image } : done;
     });
+    // The volume and a screenshot, each said from what was read back after it (the level, the file saved).
+    case 'system.volume': return nav.system ? nav.system.volume({
+      ...(a.step === 'up' || a.step === 'down' ? { step: a.step } : {}), ...(num(a.level) !== undefined ? { level: num(a.level) } : {}), ...(typeof a.mute === 'boolean' ? { mute: a.mute } : {}),
+    }) : null;
+    case 'system.screenshot': return nav.system ? nav.system.screenshot() : null;
     default: return null;
   }
 }
