@@ -12,8 +12,8 @@ import { createTypingTurns } from './tray-send';
  * Resume into a Claude Code tab, both ways: the user's keys, Cowork's stop
  * key and the writer's hooks go through the real key counter, the box shows
  * on a drawn screen, and the real resume types or refuses. The base column is
- * this grid's own run at 70f8b8db1, where Resume let no screen answer for the
- * key log, in __fixtures__/resume-both-ways-70f8b8db1.json.
+ * this grid's own run at 33375b9c1, where Resume let no screen answer for the
+ * key log, in __fixtures__/resume-both-ways-33375b9c1.json.
  *
  * No case in HOLDS may type at the head, and every case in FREE must.
  * RESUME_BOTH_WAYS_CAPTURE=<file> writes a column.
@@ -207,7 +207,7 @@ describe('Resume into a Claude Code tab, both ways', () => {
   });
 
   it('loses no hold the base had, and frees only cases whose box is empty', async () => {
-    const base = JSON.parse(readFileSync(join(__dirname, '__fixtures__', 'resume-both-ways-70f8b8db1.json'), 'utf8')) as Record<string, Outcome>;
+    const base = JSON.parse(readFileSync(join(__dirname, '__fixtures__', 'resume-both-ways-33375b9c1.json'), 'utf8')) as Record<string, Outcome>;
     const head = await column();
     expect(Object.keys(head)).toEqual(Object.keys(base));
     const freed = Object.keys(head).filter(name => base[name].typed.length === 0 && head[name].typed.length > 0);
