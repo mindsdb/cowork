@@ -102,7 +102,7 @@ test.describe('the preview frame', () => {
       const { sandbox, webSecurity, contextIsolation, nodeIntegration } = contents.getLastWebPreferences() ?? {};
       return { sandbox, webSecurity, contextIsolation, nodeIntegration };
     });
-    expect(preferences).toEqual({ sandbox: false, webSecurity: false, contextIsolation: true, nodeIntegration: false });
+    expect(preferences).toEqual({ sandbox: false, webSecurity: true, contextIsolation: true, nodeIntegration: false });
     expect(await host.page.evaluate(() => window.antontron.supportsDocumentPreview)).toBe(true);
   });
 
@@ -117,6 +117,30 @@ test.describe('the preview frame', () => {
     }, PREVIEW_FRAME_NAME);
     expect(processes.preview).toBeGreaterThan(0);
     expect(processes.preview).not.toBe(processes.main);
+  });
+
+  test("keeps two artifact frames that share a process out of each other's document", async () => {
+    /* Sandboxed srcdoc frames under the window share one renderer process.
+       With webSecurity off, a frame there reads any other frame's document. */
+    await mountFrame(host.page, { id: 'shared-a', name: 'shared-a', sandbox: 'allow-scripts', srcdoc: '<title>secret-a</title>' });
+    const reader = await mountFrame(host.page, { id: 'shared-b', name: 'shared-b', sandbox: 'allow-scripts', srcdoc: '<p>b</p>' });
+
+    const processes = await host.app.evaluate(({ BrowserWindow }) => {
+      const { mainFrame } = BrowserWindow.getAllWindows()[0].webContents;
+      const of = (name: string) => mainFrame.framesInSubtree.find((candidate) => candidate.name === name)?.osProcessId;
+      return { a: of('shared-a'), b: of('shared-b') };
+    });
+    expect(processes.a).toBeGreaterThan(0);
+    expect(processes.b, 'premise: both frames share one renderer process').toBe(processes.a);
+
+    const read = await reader.evaluate(() => {
+      try {
+        return (parent.frames as unknown as Record<string, Window>)['shared-a'].document.title;
+      } catch (error) {
+        return (error as Error).name;
+      }
+    });
+    expect(read).toBe('SecurityError');
   });
 
   test('leaves the parent responsive while the frame busy-loops', async () => {
