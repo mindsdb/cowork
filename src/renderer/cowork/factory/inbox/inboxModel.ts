@@ -550,7 +550,7 @@ function workItem(value: unknown): InboxWorkItem {
   }
   stamp(row.created_at);
   stamp(row.updated_at);
-  for (const key of ['flow_step', 'agent_step', 'work_kind', 'branch', 'due', 'notes_page_id']) {
+  for (const key of ['flow_step', 'agent_step', 'work_kind', 'branch', 'due', 'notes_page_id', 'findings_page_id']) {
     optionalText(row[key]);
   }
   if (row.pending_close != null) oneOf(['merge', 'cleanup'], row.pending_close);

@@ -476,10 +476,12 @@
       "cost": "Zeit und Kosten"
     },
     "findings": {
-      "list": "Seiten, neueste zuerst",
-      "rowBy": "{title}, von {agent}, {date}",
-      "row": "{title}, {date}",
-      "count": "{count, plural, one {# Seite} other {# Seiten}}"
+      "changedBy": "Zuletzt geändert von {author}, {date}",
+      "plan": "Plan",
+      "decisions": "Entscheidungen",
+      "log": "Änderungsprotokoll",
+      "stage": "Ergebnisse aus {stage}",
+      "linked": "In Linear bei {ticket}"
     },
     "properties": {
       "due": "Fällig",

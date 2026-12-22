@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../api';
-import { WORK_ITEM_EVENTS_PATH, WORK_ITEM_NEXT_AGENT_PATH, type TodoCapture } from '../../../shared/factory-contract';
+import { WORK_ITEM_EVENTS_PATH, WORK_ITEM_NEXT_AGENT_PATH, type FindingsSyncState, type TodoCapture } from '../../../shared/factory-contract';
 import { MalformedBody } from './health/parseHelpers';
 import {
   addWorkItemComment, captureTodo, deleteTodo, markWorkItemRead, patchWorkItem, reportAgentsInView, retryable, snoozeWorkItem, WorkItemPatchError,
   WorkItemRequestError, workItemComments, workItemPath, type WorkItem, type WorkItemPatch,
+  readFindingsSync, resolveFindingsSync, retryFindingsSync, setFindingsSyncConsent,
 } from './workItems';
 
 vi.mock('../api', () => ({ BASE: 'http://127.0.0.1:26866/api/v1', authFetch: vi.fn() }));
@@ -81,6 +82,44 @@ describe('patchWorkItem', () => {
     const failure = new TypeError('Connection closed');
     vi.mocked(authFetch).mockRejectedValue(failure);
     await expect(patchWorkItem(item.id, { priority: 0 })).rejects.toBe(failure);
+    expect(authFetch).toHaveBeenCalledOnce();
+  });
+});
+
+describe('work item findings sync', () => {
+  const path = 'http://127.0.0.1:26866/api/v1/factory/work-items/a%2Fb/findings-sync';
+  const id = 'a/b';
+  const destination = {
+    owner_user_id: 'user-a', project_id: item.project_id, work_item_id: id, page_id: 'pg_0123456789abcdef0123456789abcdef',
+    workspace_id: 'workspace', viewer_id: 'viewer', issue_id: 'issue', connection: 'linear', team: 'ENG',
+    ticket: 'ENG-42', ticket_url: 'https://linear.app/example/issue/ENG-42',
+  };
+  const state: FindingsSyncState = {
+    page_id: destination.page_id, state: 'conflict', destination, document_url: 'https://linear.app/example/document/findings',
+    error: null, last_synced_at: '2026-12-22T14:00:00Z', common_version: 3, conflict_version: 5,
+  };
+  beforeEach(() => { vi.mocked(authFetch).mockReset(); });
+
+  it('sends the displayed destination and versions through the authenticated transport', async () => {
+    vi.mocked(authFetch).mockImplementation(async () => Response.json(state));
+    const signal = new AbortController().signal;
+    const consent = { enabled: true, destination };
+    const resolution = { action: 'apply', destination, common_version: 3, conflict_version: 5 } as const;
+    await expect(readFindingsSync(id, signal)).resolves.toEqual(state);
+    await expect(setFindingsSyncConsent(id, consent)).resolves.toEqual(state);
+    await expect(retryFindingsSync(id)).resolves.toEqual(state);
+    await expect(resolveFindingsSync(id, resolution)).resolves.toEqual(state);
+    const headers = { 'Content-Type': 'application/json' };
+    expect(vi.mocked(authFetch).mock.calls).toEqual([
+      [path, { method: 'GET', signal }], [path, { method: 'PUT', headers, body: JSON.stringify(consent) }],
+      [path + '/retry', { method: 'POST' }], [path + '/resolve', { method: 'POST', headers, body: JSON.stringify(resolution) }],
+    ]);
+  });
+
+  it('preserves a stale conflict refusal without resubmitting the action', async () => {
+    vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: 'conflict_changed' }, { status: 409 }));
+    await expect(resolveFindingsSync(id, { action: 'discard', destination, common_version: 1, conflict_version: 2 }))
+      .rejects.toMatchObject({ status: 409, message: 'conflict_changed' });
     expect(authFetch).toHaveBeenCalledOnce();
   });
 });

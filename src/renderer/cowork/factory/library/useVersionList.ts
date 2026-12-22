@@ -57,18 +57,19 @@ export interface VersionPair {
 }
 
 /* Reads two stored versions of a page for the diff. */
-export function useVersionPair(pageId: string, before: number, after: number): VersionPair {
+export function useVersionPair(pageId: string, before: number, after: number, enabled = true): VersionPair {
   const key = pageId + '\u0000' + before + '\u0000' + after;
   const [state, setState] = useState<PairState>({ key, pair: null, failed: false });
   if (state.key !== key) setState({ key, pair: null, failed: false });
   const [attempt, requestAgain] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     const controller = new AbortController();
+    if (!enabled) return;
     Promise.all([readVersion(pageId, before, controller.signal), readVersion(pageId, after, controller.signal)])
       .then(pair => { if (!controller.signal.aborted) setState({ key, pair, failed: false }); })
       .catch(() => { if (!controller.signal.aborted) setState({ key, pair: null, failed: true }); });
     return () => controller.abort();
-  }, [key, pageId, before, after, attempt]);
+  }, [key, pageId, before, after, attempt, enabled]);
   function retry() {
     setState({ key, pair: null, failed: false });
     requestAgain();

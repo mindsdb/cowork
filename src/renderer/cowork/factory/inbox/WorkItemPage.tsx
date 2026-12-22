@@ -405,6 +405,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const costs = useMemo(() => snapshot?.session_costs ?? [], [snapshot?.session_costs]);
   const cost = useMemo(() => costSummary(entry, costs), [entry, costs]);
   const creator = useMemo(() => creatorAgent(item, snapshot?.sessions ?? []), [item, snapshot?.sessions]);
+  const findingsPage = findings.find(page => page.page_id === item.findings_page_id);
   const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends, comments }),
     [entry, findings, description.value, creator, events, sends, comments]);
   /* A comment's mark is the signed-in user's initials. */
@@ -481,8 +482,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const moreItems = moreGroups.filter(group => group.length > 0)
     .flatMap((group, index): MenuItem[] => (index > 0 ? [{ id: 'separator-' + index, separator: true }, ...group] : group));
   const openAgent = openAgentFrom(onOpenAgent);
-  const openFinding: OpenFinding = page =>
-    onOpenPage?.({ id: page.page_id, title: page.title, projectId: page.project_id, workItemId: entry.item.id });
+  const openFinding: OpenFinding = (page, line) =>
+    onOpenPage?.({ id: page.page_id, title: page.title, projectId: page.project_id, workItemId: entry.item.id, ...(line ? { line } : {}) });
   const ticket = ticketSource(item)?.ref;
   const meta = <>
     {ticket && <span className="factory-wi-title__meta">{ticket}</span>}
@@ -603,7 +604,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                 </div>
                 <div className="factory-wi__cards">
                   {pages.failed && <NoticeLine text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
-                  <WorkItemFindings pages={findings} agents={entry.agents} onOpenFinding={openFinding} />
+                  {findingsPage && <WorkItemFindings key={findingsPage.page_id} page={findingsPage} workItemId={item.id}
+                    ticket={item.sources.find(source => source.provider === 'linear')?.ref} agents={entry.agents}
+                    onOpenFinding={openFinding} refresh={fileRead} />}
                   <PanelCard title={t('workItemPage.cards.properties')} open={propertiesOpen} onOpenChange={setPropertiesOpen}>
                     <WorkItemProperties item={item} projectName={projectName?.(item.project_id)} creator={creator}
                       request={request} onRequestHandled={() => setRequest(null)} />

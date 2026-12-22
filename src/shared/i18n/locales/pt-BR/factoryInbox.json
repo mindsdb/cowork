@@ -476,10 +476,12 @@
       "cost": "Tempo e custo"
     },
     "findings": {
-      "list": "Páginas, as mais recentes primeiro",
-      "rowBy": "{title}, de {agent}, {date}",
-      "row": "{title}, {date}",
-      "count": "{count, plural, one {# página} other {# páginas}}"
+      "changedBy": "Última alteração por {author}, {date}",
+      "plan": "Plano",
+      "decisions": "Decisões",
+      "log": "Histórico de alterações",
+      "stage": "Resultados de {stage}",
+      "linked": "No Linear com {ticket}"
     },
     "properties": {
       "due": "Prazo",

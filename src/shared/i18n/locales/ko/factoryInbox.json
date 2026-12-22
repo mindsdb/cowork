@@ -476,10 +476,12 @@
       "cost": "시간 및 비용"
     },
     "findings": {
-      "list": "페이지, 최신순",
-      "rowBy": "{title}, {agent} 작성, {date}",
-      "row": "{title}, {date}",
-      "count": "{count, plural, other {페이지 #개}}"
+      "changedBy": "마지막 수정: {author}, {date}",
+      "plan": "계획",
+      "decisions": "결정 사항",
+      "log": "변경 기록",
+      "stage": "{stage} 조사 결과",
+      "linked": "Linear의 {ticket}에 연결됨"
     },
     "properties": {
       "due": "마감",

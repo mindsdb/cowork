@@ -476,10 +476,12 @@
       "cost": "Time and cost"
     },
     "findings": {
-      "list": "Pages, newest first",
-      "rowBy": "{title}, by {agent}, {date}",
-      "row": "{title}, {date}",
-      "count": "{count, plural, one {# page} other {# pages}}"
+      "changedBy": "Last changed by {author}, {date}",
+      "plan": "Plan",
+      "decisions": "Decisions",
+      "log": "Change log",
+      "stage": "{stage}’s findings",
+      "linked": "On Linear with {ticket}"
     },
     "properties": {
       "due": "Due",

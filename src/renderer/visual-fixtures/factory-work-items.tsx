@@ -38,6 +38,8 @@ import {
   type WorkItemEventsPage,
 } from '../../shared/factory-contract';
 import { FINDING_ID, isScene, LOGIN_ID, PROJECT_ID, SCENE_REPOSITORY, sceneOf } from './factory-work-item-scenes';
+import { FINDINGS_SYNC_STATES, isOneOf } from '../../shared/factory-contract';
+import { FindingsStates, partsState } from './factory-findings-states';
 
 /* ENG-4813's work item page boards, drawn by the app's own parts in the
    Normal style in Dark: the side bar, its rail, and the sync job's page in
@@ -64,9 +66,11 @@ import { FINDING_ID, isScene, LOGIN_ID, PROJECT_ID, SCENE_REPOSITORY, sceneOf } 
 
 const params = new URLSearchParams(window.location.search);
 const sceneName = params.get('scene');
+const findingsState = params.get('sync');
 if (!isScene(sceneName)) throw new Error(`?scene must name a board's scene, not ${sceneName}`);
 const scene = sceneOf(sceneName, { longPage: params.get('page') === 'long', noComment: params.get('comment') === 'none',
-  fullChips: params.get('chips') === 'full' });
+  fullChips: params.get('chips') === 'full', findingsState: params.get('view') === 'states' ? 'conflict'
+    : isOneOf(FINDINGS_SYNC_STATES, findingsState) ? findingsState : undefined });
 const board = params.get('board');
 const tabBoard = board && WORK_ITEM_TAB_BOARDS.includes(board) ? board : null;
 if (tabBoard === 'R14-Tabs-Overflow') {
@@ -141,6 +145,15 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     }
   }
   if (path.endsWith('/factory/state')) return answer(scene.snapshot);
+  if (scene.findingsSync && params.get('view') === 'states') {
+    const id = path.match(/\/factory\/work-items\/([^/]+)\/findings-sync$/)?.[1];
+    if (id) return answer(partsState(id));
+  }
+  if (scene.findingsSync) {
+    const route = `/api/v1/factory/work-items/${scene.workItemId}/findings-sync`;
+    if (path === route || path === route + '/retry') return answer(scene.findingsSync);
+    if (path === `/api/v1/factory/library/pages/${scene.findingsSync.page_id}/threads`) return answer([]);
+  }
   if (path.endsWith(`/factory/work-items/${scene.workItemId}/events`)) {
     const after = Number(url.searchParams.get('after') ?? 0);
     const events: WorkItemEventsPage = { items: scene.events.filter(row => row.seq > after), as_of_seq: 40, epoch: scene.snapshot.epoch,
@@ -188,7 +201,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   if (versions && pageVersions.length > 0) {
     if (versions[2] === undefined) return answer({ versions: pageVersions });
     const row = pageVersions.find(candidate => candidate.version === Number(versions[2]));
-    return row ? answer({ ...row, body_markdown: scene.versionBody(row.version) }) : answer({ detail: 'not_found' }, 404);
+    return row ? answer({ ...row, body_markdown: scene.versionBody(row.version, row.page_id) }) : answer({ detail: 'not_found' }, 404);
   }
   if (path.endsWith(`/factory/projects/${PROJECT_ID}/connections`)) {
     return scene.connections ? answer(scene.connections) : answer({ detail: 'not_found' }, 404);
@@ -225,6 +238,7 @@ window.EventSource = class extends EventTarget {
 function sceneLayout() {
   const title = scene.snapshot.work_items.find(item => item.id === scene.workItemId)?.title;
   const route = sceneName === 'project' ? { kind: 'inbox' as const }
+    : scene.findingsSync && params.get('view') === 'library' ? { kind: 'page' as const, id: scene.findingsSync.page_id, workItemId: scene.workItemId }
     : sceneName === 'library' ? { kind: 'page' as const, id: FINDING_ID, workItemId: LOGIN_ID }
     : { kind: 'workItem' as const, id: scene.workItemId, title };
   return workspaceReducer(initialWorkspace(), { type: 'open', route, options: {} });
@@ -372,7 +386,7 @@ createRoot(document.getElementById('root')!, {
       <FactoryProjectSettingsProvider connections={CONNECTIONS} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
         skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
         <FactoryWorkItemActions>
-          <LaterActions><Fixture /></LaterActions>
+          <LaterActions>{scene.findingsSync && params.get('view') === 'states' ? <FindingsStates /> : <Fixture />}</LaterActions>
         </FactoryWorkItemActions>
       </FactoryProjectSettingsProvider>
     </ToastProvider>

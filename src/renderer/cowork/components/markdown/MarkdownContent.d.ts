@@ -26,7 +26,15 @@ export interface MarkdownFigure {
   sources: MarkdownFigureSource[];
 }
 
+/** A reader control next to a span of the source, with its original rendered passage when it spans one block. */
+export interface ReaderAnnotation {
+  from: number;
+  to: number;
+  render: (original: ReactNode) => ReactNode;
+}
+
 export interface MarkdownContentProps {
+  annotations?: readonly ReaderAnnotation[];
   text?: string;
   id?: string;
   complete?: boolean;
