@@ -170,7 +170,8 @@
     "pr": "PR #{number}",
     "prs": "PR {count}개",
     "prsLabel": "{count, plural, other {PR {numbers}}}",
-    "addedByCoordinator": "{coordinator}가 추가함"
+    "addedByCoordinator": "{coordinator}가 추가함",
+    "partFailed": "{count, plural, =1 {파트 {label} 실패} other {파트 #개 실패}}"
   },
   "state": {
     "needsYouFor": "응답 필요 · {time}",
@@ -328,14 +329,6 @@
     "interrupted": "중단됨",
     "failed": "실패",
     "done": "종료됨"
-  },
-  "partStates": {
-    "proposed": "제안됨",
-    "running": "실행 중",
-    "done": "완료",
-    "failed": "실패",
-    "merged": "병합됨",
-    "dropped": "폐기됨"
   },
   "prStates": {
     "draft": "초안",
@@ -871,5 +864,9 @@
   },
   "session": {
     "label": "{agent}의 세션"
+  },
+  "partRow": {
+    "name": "{agent} {label}",
+    "runAgain": "다시 실행"
   }
 }

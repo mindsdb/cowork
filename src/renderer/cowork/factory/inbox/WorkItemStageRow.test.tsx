@@ -8,6 +8,8 @@ import { FactoryAskCards, type FactoryAskCardsProps } from '../asks/FactoryAskCa
 import type { FactoryAsk, NextStagePick } from '../asks/types';
 import { agent, ask, keptAsk, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
+import type { WorkItemPart } from '../workItems';
+import { currentAgent } from './workItemControlView';
 import { WorkItemStageRow, type WorkItemNotification, type WorkItemStageRowProps } from './WorkItemStageRow';
 
 /* The hand-off step's press finds the sign-off card in the row; the test reads what it asked for. */
@@ -47,6 +49,49 @@ afterEach(() => {
     const original = saved[index];
     if (original) Object.defineProperty(HTMLElement.prototype, name, original);
     else Reflect.deleteProperty(HTMLElement.prototype, name);
+  });
+});
+
+/* A split Build: Build's own agent, then one agent per part, each newer than Build's own. */
+function splitOf(build: InboxAgent, parts: [InboxAgent, WorkItemPart['state']][]): InboxEntry {
+  const rows = [build, ...parts.map(([row]) => row)];
+  return buildEntries(snapshot({
+    work_items: [workItem(12, {
+      work_kind: 'feature', flow_step: 'build', agent_step: 'code', session_ids: rows.map(row => row.session_id),
+      parts: parts.map(([row, state]) => ({
+        label: row.part_label ?? '', behavior: 'Part ' + row.part_label, repository_ids: [], low_hours: 1, high_hours: 2,
+        session_id: row.session_id, branch: null, ticket_ref: null, state, agent_step: null, failure: null,
+      })),
+    })],
+    sessions: rows,
+  }))[0];
+}
+
+describe("a split Build's stage row", () => {
+  const partAgent = (label: string, fields: Partial<InboxAgent>) => agent('build-' + label, ID, { part_label: label, line_code: null, ...fields });
+
+  it("reads Build's own agent while a part's agent is newer, with its dot, its state, the failed count and Stop", async () => {
+    const stop = vi.spyOn(factoryLaunch, 'stop').mockResolvedValue(true);
+    const entry = splitOf(waiting, [
+      [partAgent('a', { state: 'done', group: 'ended' }), 'done'],
+      [partAgent('c', { state: 'interrupted', group: 'stopped' }), 'failed'],
+    ]);
+    const current = currentAgent(entry);
+    expect(current?.session_id).toBe('build');
+    show({ entry, agent: current });
+    expect(region()).toHaveTextContent('Build·Code·Needs you1 failed');
+    expect(region().querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
+    await userEvent.click(within(region()).getByRole('button', { name: 'Stop' }));
+    expect(stop).toHaveBeenCalledWith('build');
+  });
+
+  it('adds the parts done after the state while no part has failed', () => {
+    const entry = splitOf(working, [
+      [partAgent('a', { state: 'working', group: 'working' }), 'running'],
+      [partAgent('b', { state: 'done', group: 'ended' }), 'done'],
+    ]);
+    show({ entry, agent: currentAgent(entry) });
+    expect(region()).toHaveTextContent('Build·Code·Working1 of 2 parts done');
   });
 });
 

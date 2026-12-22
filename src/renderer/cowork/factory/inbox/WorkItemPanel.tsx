@@ -9,7 +9,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { agentTitle, dollars } from '../agents/agentsLabels';
 import { PartTime, StateDot } from '../parts';
 import { dotState } from '../parts/StateDot';
-import { clockTime, hoursAndMinutes, stepWords, type Translate } from './inboxLabels';
+import { clockTime, hoursAndMinutes, partsCountWords, stepWords, type Translate } from './inboxLabels';
 import type { InboxAgent } from './inboxModel';
 import type { CostSummary, StepRow } from './workItemView';
 
@@ -22,7 +22,7 @@ export function StepsCard({ rows }: { rows: StepRow[] }) {
       const label = row.state === 'done' ? t('workItemPage.steps.done')
         : row.state === 'not_started' ? t('workItemPage.steps.notStarted')
           : row.state === 'waiting' ? (step ? t('workItemPage.steps.waitsOnYouStep', { step }) : t('workItemPage.steps.waitsOnYou'))
-            : step ?? t('workItemPage.steps.current');
+            : [step ?? t('workItemPage.steps.current'), row.parts && partsCountWords(t, row.parts)].filter(Boolean).join(' · ');
       return <li key={row.agent} className="factory-wi-step" data-state={row.state}>
         <span className="factory-wi-step__mark" aria-hidden="true" />
         <span>{t('agents.' + row.agent)}</span>
@@ -58,7 +58,7 @@ export function clockSpan(t: Translate, from: string, to: string, locale: string
   return t('workItemPage.cost.span', { from: fromText, to: clockTime(to, locale) });
 }
 
-export function CostCard({ summary, workSeconds }: { summary: CostSummary; workSeconds: (agent: InboxAgent) => number }) {
+export function CostCard({ summary }: { summary: CostSummary }) {
   const { t, i18n } = useTranslation('factoryInbox');
   return <>
     <div className="factory-wi-cost__head">
@@ -68,8 +68,8 @@ export function CostCard({ summary, workSeconds }: { summary: CostSummary; workS
         <b>{t('workItemPage.cost.soFar', { cost: dollars(summary.usd) })}</b></span>
     </div>
     <ul className="factory-wi-cost__rows">
-      {summary.rows.map(({ agent, usd, share }) => {
-        const time = span(t, agent, workSeconds(agent), i18n.language);
+      {summary.rows.map(({ agent, usd, share, workSeconds }) => {
+        const time = span(t, agent, workSeconds, i18n.language);
         return <li key={agent.session_id} className="factory-wi-cost__row">
           <StateDot state={agent.state ? dotState(agent.state) : 'idle'} />
           <span className="factory-wi-cost__name">{agentTitle(t, agent)}</span>

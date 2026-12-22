@@ -4,10 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from '../../../lib/i18n';
+import type { ResumeResult } from '../../../../shared/factory-launch';
+import type { WorkItemPart } from '../workItems';
 import { agent, minutesAgo, NOW, workItemUuid } from './inboxFixtures';
 import type { InboxAgent } from './inboxModel';
 import { agentTone, WorkItemAgents } from './WorkItemAgents';
-import type { AgentGroupView, AgentRowView } from './workItemView';
+import type { AgentGroupView, AgentRowView, PartRowView } from './workItemView';
+
+const { startAgain } = vi.hoisted(() => ({ startAgain: vi.fn<(sessionId: string) => Promise<ResumeResult>>() }));
+vi.mock('../../../platform/host', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: { startAgain },
+}));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -18,7 +25,7 @@ afterEach(() => vi.useRealTimers());
 const ID = workItemUuid(12);
 
 function row(agentRow: InboxAgent, fields: Partial<AgentRowView> = {}): AgentRowView {
-  return { agent: agentRow, dot: 'working', state: { kind: 'working' }, asks: 0, time: 'running', ...fields };
+  return { agent: agentRow, dot: 'working', state: { kind: 'working' }, asks: 0, time: 'running', parts: [], ...fields };
 }
 
 const build = agent('build', ID, { group: 'needs_you', state: 'needs_you', state_since: minutesAgo(2),
@@ -181,5 +188,85 @@ describe("the work item page's agents", () => {
     await user.click(bar);
     expect(bar).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: /^Build · / })).toBeNull();
+  });
+});
+
+describe("a split Build's parts under its row", () => {
+  const part = (label: string, fields: Partial<WorkItemPart> = {}): WorkItemPart => ({
+    label, behavior: { a: 'Retry the fetch with backoff', b: 'Make the row write safe to repeat', c: 'Log each retry with its wait' }[label] ?? label,
+    repository_ids: [], low_hours: 1, high_hours: 2, session_id: 'build-' + label, branch: null, ticket_ref: null, state: 'running',
+    agent_step: null, failure: null, ...fields,
+  });
+  const partRow = (label: string, fields: Partial<PartRowView> = {}, agentFields: Partial<InboxAgent> = {}): PartRowView => ({
+    agent: agent('build-' + label, ID, { part_label: label, launch_seq: 2, state_since: minutesAgo(12),
+      pick: { model: 'claude-opus-5-5', effort: 'high', ultracode: true, launch_mode: 'own_login' }, ...agentFields }),
+    dot: 'working', state: { kind: 'working' }, asks: 0, time: 'running', label, part: part(label), failure: null, runAgain: false, ...fields,
+  });
+  const stopped = (ticket: string | null) => partRow('c', {
+    dot: 'stopped', state: { kind: 'stopped' }, time: 'stopped', failure: '2 tests fail on a 503', runAgain: true,
+    part: part('c', { state: 'failed', failure: '2 tests fail on a 503', ticket_ref: ticket }),
+  }, { group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'medium', launch_mode: 'own_login' } });
+  const split = (parts: PartRowView[]): AgentGroupView[] => [
+    { group: 'needs_you', dot: 'needs_you', rows: [row(build, { dot: 'needs_you', state: { kind: 'waiting' }, time: 'waiting', parts })] },
+  ];
+
+  it('nests "Build a" and "Build b" under Build with their lines and effort, and no harness or Ultracode chip', () => {
+    renderAgents(vi.fn(), split([
+      partRow('a'),
+      partRow('b', { dot: 'done', state: { kind: 'done' }, time: 'done' }, { pick: { model: 'claude-opus-5-5', effort: 'medium', launch_mode: 'own_login' } }),
+    ]));
+    const rows = Array.from(document.querySelectorAll('.factory-row'));
+    expect(rows.map(node => node.querySelector('.factory-row__name')?.textContent)).toEqual(['Build', 'Build a', 'Build b']);
+    expect(rows.map(node => node.classList.contains('factory-wi-part'))).toEqual([false, true, true]);
+    const [, a, b] = rows;
+    expect(a.querySelector('.factory-wi-part__line')?.textContent).toBe('Retry the fetch with backoff');
+    expect(Array.from(a.querySelectorAll('.factory-chip'), chip => chip.textContent)).toEqual(['HighEffort: High, 3 of 5']);
+    expect(Array.from(b.querySelectorAll('.factory-chip'), chip => chip.textContent)).toEqual(['MediumEffort: Medium, 2 of 5']);
+    expect(a.querySelector('.factory-wi-part__run-again, .factory-wi-part__failure')).toBeNull();
+    expect(b.getAttribute('aria-label')).toBe('Build b · Make the row write safe to repeat · Medium · Ended · Done 11:48 AM');
+  });
+
+  it("puts a part's sub-issue before its behavior, and its reason and Run again on a line of their own", () => {
+    renderAgents(vi.fn(), split([stopped('NW-142')]));
+    const c = document.querySelector('.factory-wi-part')!;
+    expect(c.querySelector('.factory-wi-part__ticket')?.textContent).toBe('NW-142');
+    expect(c.querySelector('.factory-wi-part__line')?.textContent).toBe('NW-142Log each retry with its wait');
+    expect(c.querySelector('.factory-wi-part__break')).not.toBeNull();
+    expect(c.querySelector('.factory-wi-agent__state')?.textContent).toBe('Stopped');
+    expect(c.querySelector('.factory-wi-part__failure')?.textContent).toBe('2 tests fail on a 503');
+    expect(c.getAttribute('aria-label')).toMatch(/^Build c · NW-142 · Log each retry with its wait · Medium · Stopped · 2 tests fail on a 503 · /);
+  });
+
+  it('keeps the reason on the part\'s line when the part has no sub-issue', () => {
+    renderAgents(vi.fn(), split([stopped(null)]));
+    const c = document.querySelector('.factory-wi-part')!;
+    expect(c.querySelector('.factory-wi-part__break')).toBeNull();
+    expect(c.querySelector('.factory-wi-part__failure')?.textContent).toBe('2 tests fail on a 503');
+  });
+
+  it("starts the part's agent again from Run again, without opening its page, and keeps the button off until its new launch", async () => {
+    startAgain.mockReset().mockResolvedValue({ ok: true });
+    const { onOpenAgent } = renderAgents(vi.fn(), split([stopped(null)]));
+    const button = screen.getByRole('button', { name: 'Run again' });
+    await userEvent.click(button);
+    expect(startAgain).toHaveBeenCalledWith('build-c');
+    expect(onOpenAgent).not.toHaveBeenCalled();
+    expect(button).toBeDisabled();
+  });
+
+  it("says why Run again started nothing, beside the button", async () => {
+    startAgain.mockReset().mockResolvedValue({ ok: false, reason: 'not_found' });
+    renderAgents(vi.fn(), split([stopped(null)]));
+    await userEvent.click(screen.getByRole('button', { name: 'Run again' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t start this agent.');
+    expect(screen.getByRole('button', { name: 'Run again' })).toBeEnabled();
+  });
+
+  it('draws the connector from Build down to each part, and the reason in the danger ink', () => {
+    const css = readFileSync(join(__dirname, 'work-item-page.css'), 'utf8');
+    expect(css).toMatch(/\.factory-wi-part::before \{[^}]*border-left: 1px solid var\(--line-2\);[^}]*border-bottom-left-radius: 6px;/);
+    expect(css).toMatch(/\.factory-wi-part > \.factory-row__line \{\s*padding-left: 48px;/);
+    expect(css).toMatch(/\.factory-wi-part__failure,\s*\.factory-wi-part__refusal \{[^}]*color: var\(--danger-text\);/);
+    expect(css).toMatch(/\.factory-wi-part__ticket \{[^}]*color: var\(--factory-link-ink\);[^}]*font-family: var\(--font-mono\);/);
   });
 });

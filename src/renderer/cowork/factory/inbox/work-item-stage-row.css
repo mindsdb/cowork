@@ -52,6 +52,15 @@
   color: var(--ink-2);
 }
 
+/* A split's parts count, 8px after the state, at 13px in --ink. */
+.factory-stage-row__parts {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+
 .factory-stage-row[data-mode="working"] .factory-stage-row__state {
   color: var(--state-running);
 }

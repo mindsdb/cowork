@@ -170,7 +170,8 @@
     "pr": "PR #{number}",
     "prs": "{count} PRs",
     "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}",
-    "addedByCoordinator": "Added by {coordinator}"
+    "addedByCoordinator": "Added by {coordinator}",
+    "partFailed": "{count, plural, =1 {Part {label} failed} other {# parts failed}}"
   },
   "state": {
     "needsYouFor": "Needs you · {time}",
@@ -328,14 +329,6 @@
     "interrupted": "Interrupted",
     "failed": "Failed",
     "done": "Ended"
-  },
-  "partStates": {
-    "proposed": "Proposed",
-    "running": "Running",
-    "done": "Done",
-    "failed": "Failed",
-    "merged": "Merged",
-    "dropped": "Dropped"
   },
   "prStates": {
     "draft": "draft",
@@ -871,5 +864,9 @@
   },
   "session": {
     "label": "{agent}’s session"
+  },
+  "partRow": {
+    "name": "{agent} {label}",
+    "runAgain": "Run again"
   }
 }

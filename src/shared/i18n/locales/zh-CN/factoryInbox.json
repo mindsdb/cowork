@@ -170,7 +170,8 @@
     "pr": "PR #{number}",
     "prs": "{count} 个 PR",
     "prsLabel": "{count, plural, other {PR {numbers}}}",
-    "addedByCoordinator": "由 {coordinator} 添加"
+    "addedByCoordinator": "由 {coordinator} 添加",
+    "partFailed": "{count, plural, =1 {部分 {label} 失败} other {# 个部分失败}}"
   },
   "state": {
     "needsYouFor": "需要你处理 · {time}",
@@ -328,14 +329,6 @@
     "interrupted": "已中断",
     "failed": "失败",
     "done": "已结束"
-  },
-  "partStates": {
-    "proposed": "已提议",
-    "running": "运行中",
-    "done": "已完成",
-    "failed": "失败",
-    "merged": "已合并",
-    "dropped": "已放弃"
   },
   "prStates": {
     "draft": "草稿",
@@ -871,5 +864,9 @@
   },
   "session": {
     "label": "{agent} 的会话"
+  },
+  "partRow": {
+    "name": "{agent} {label}",
+    "runAgain": "重新运行"
   }
 }

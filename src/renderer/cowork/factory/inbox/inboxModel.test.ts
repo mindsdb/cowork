@@ -561,6 +561,22 @@ describe('the snapshot', () => {
     }
   });
 
+  it("reads the part an agent builds and a failed part's reason, and none where the sidecar sends none", () => {
+    const row = (label: unknown): Record<string, unknown> => ({ ...agent('a1', workItemUuid(1)), part_label: label });
+    const part = (failure: unknown) => ({ label: 'c', behavior: 'Log each retry', repository_ids: [], low_hours: 1, high_hours: 2,
+      session_id: 'a1', branch: null, ticket_ref: null, state: 'failed', agent_step: null, failure });
+    const read = (label: unknown, failure: unknown) => parseInboxSnapshot({
+      epoch: 1, as_of_seq: 3, sessions: [row(label)], work_items: [{ ...workItem(1), parts: [part(failure)] }],
+    });
+    const snapshot = read('c', '2 tests fail on a 503');
+    expect(snapshot.sessions[0].part_label).toBe('c');
+    expect(snapshot.work_items[0].parts[0].failure).toBe('2 tests fail on a 503');
+    expect(read(null, null).sessions[0].part_label).toBeNull();
+    expect(read(null, null).work_items[0].parts[0].failure).toBeNull();
+    expect(() => read(7, null)).toThrow(MalformedBody);
+    expect(() => read(null, 7)).toThrow(MalformedBody);
+  });
+
   it('reads the folder a Claude Code agent waits to trust, none from an older sidecar or of a kind this build does not know', () => {
     const folder = {
       kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
