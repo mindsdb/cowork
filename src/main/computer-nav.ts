@@ -1360,14 +1360,19 @@ export function createComputerNav(deps: NavDeps) {
   async function selectOption(n: number, option: string): Promise<Record<string, unknown>> {
     if (!last || last.source !== 'app') return { error: 'The window changed before I could act.' };
     const app = last.app;
-    const opened = await actBody({ table_id: last.table_id, commands: [{ op: 'el_press', n }] });
+    // Each press names the read it acts on (frame_seq): the contract refuses one without it.
+    const opened = await actBody({ table_id: last.table_id, frame_seq: last.frame_seq, commands: [{ op: 'el_press', n }] });
     if ('error' in opened || 'ask' in opened) return opened;
     await observe(app, false, true, true);
-    const now = last as ({ source: 'app'; table_id: string; items: Map<number, HelperItem> }) | null;
+    const now = last as ({ source: 'app'; table_id: string; frame_seq: number; items: Map<number, HelperItem> }) | null;
     const want = option.trim().toLowerCase();
     const item = now ? [...now.items.values()].find((i) => /menuitem|option|cell|row/i.test(i.role) && String(i.name ?? '').trim().toLowerCase() === want) : null;
-    if (!now || !item) return { error: `There's no ${option} option.` };
-    return actBody({ table_id: now.table_id, commands: [{ op: 'el_press', n: item.n }] });
+    // No such option: the menu closed again, nothing chosen.
+    if (!now || !item) {
+      if (now) await actBody({ table_id: now.table_id, frame_seq: now.frame_seq, commands: [{ op: 'press', keys: ['escape'] }] }).catch(() => null);
+      return { error: `There's no ${option} option.` };
+    }
+    return actBody({ table_id: now.table_id, frame_seq: now.frame_seq, commands: [{ op: 'el_press', n: item.n }] });
   }
 
   /* ENG-5836 P2, the fast path (v2 only): a short command said on its own runs now, no operator turn.

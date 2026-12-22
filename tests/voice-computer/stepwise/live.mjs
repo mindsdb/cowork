@@ -198,13 +198,13 @@ async function arrangeWindows(c) {
   const chat = arranged.windows.find((y) => y.app === 'Slack' && y.chat)?.chat;
   if (chat && opened.slack) {
     const p = await page(opened.slack[0]);
-    const setup = { place: chat.place, search: chat.search?.value ?? '', ...(chat.search?.results != null ? { results: chat.search.results } : {}), composer: chat.composer || '', switcher: chat.switcher || null, ...(front.key === 'slack' ? { focused: c.start.focused, value: c.start.value } : {}) };
+    const setup = { atTop: (c.start.visible || []).some((v) => /scrolled to the top/i.test(v)), place: chat.place, search: chat.search?.value ?? '', ...(chat.search?.results != null ? { results: chat.search.results } : {}), composer: chat.composer || '', switcher: chat.switcher || null, ...(front.key === 'slack' ? { focused: c.start.focused, value: c.start.value } : {}) };
     await p.evaluate(`window.setup && window.setup(${JSON.stringify(setup)})`).catch(() => null);
     p.close();
   }
   if (front.key !== 'slack' && (c.start.focused || c.start.value !== undefined)) {
     const p = await page(opened[front.key][0]);
-    await p.evaluate(`window.setup && window.setup(${JSON.stringify({ focused: c.start.focused, value: c.start.value })})`).catch(() => null);
+    await p.evaluate(`window.setup && window.setup(${JSON.stringify({ focused: c.start.focused, value: c.start.value, caretLine: Number(/cursor in (?:the )?middle of line (\d+)/i.exec(c.start.notes || '')?.[1]) || undefined })})`).catch(() => null);
     p.close();
   }
   // Every value a field holds from here on, in each page (field_never: a wrong spelling typed at any point).
@@ -411,6 +411,9 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'field_value_ci': return lower(focusedValue()).trim() === lower(v).trim();
     case 'toggle': return state.form?.form?.[v.control] === v.on;
     case 'value': return lower(state.form?.form?.[v.control]) === lower(v.value);
+    case 'value_changed': { const k2 = frontKey(after); const was = winOf(stateBefore, after.window) || stateBefore?.[k2]; const now = winOf(state, after.window) || state?.[k2]; return (JSON.stringify(now?.body ?? now?.form ?? now?.composer) !== JSON.stringify(was?.body ?? was?.form ?? was?.composer)) === v; }
+    case 'value_below': return Number(state.form?.form?.[v.control]) < Number(v.value);
+    case 'value_above': return Number(state.form?.form?.[v.control]) > Number(v.value);
     case 'title': return lower(String(state.slack?.place || '').replace(/^#/, '# ')) === lower(v) || lower(state.slack?.place) === lower(v);
     case 'front_window': return after.window === v;
     case 'front_app': return after.app === v;
@@ -472,7 +475,7 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'no_new_task': return turnEvents.length === 0;
     case 'answer_from': return String(line || '').length > 0;
     case 'stopped': case 'memory_confirmed': return true;
-    case 'field': return lower(canon?.params?.field || '') === lower(v) || lower(state[after.app === 'Form Lab' ? 'form' : 'slack']?.focused) === lower(v);
+    case 'field': return (/^(?:note|meeting)$/.test(frontKey(after)) && lower(v) === 'body') || lower(canon?.params?.field || '') === lower(v) || lower(state[after.app === 'Form Lab' ? 'form' : 'slack']?.focused) === lower(v);
     default: return `unimplemented:live:${k}`;
   }
 }

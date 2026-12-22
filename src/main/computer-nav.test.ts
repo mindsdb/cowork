@@ -190,6 +190,15 @@ describe('createComputerNav: observe', () => {
 describe('createComputerNav: act_body', () => {
   const body = (commands: unknown[], table = 't9') => ({ frame_seq: 9, table_id: table, commands });
 
+  it('a pop-up option opens its menu with a press that names the read (live eval: no frame_seq, the contract refused it)', async () => {
+    const { deps, ops } = navDeps();
+    const nav = createComputerNav(deps);
+    await nav.observe('zoom.us');
+    expect(await nav.selectOption(3, 'Team')).toEqual({ error: "There's no Team option." });
+    expect(ops.act).toHaveBeenCalledWith(body([{ op: 'el_press', n: 3 }]));
+    // The menu it opened is closed again: no option by that name.
+    expect(ops.act).toHaveBeenLastCalledWith(expect.objectContaining({ commands: [{ op: 'press', keys: ['escape'] }] }));
+  });
   it('runs the body /decide answered on the table last read', async () => {
     const { deps, ops } = navDeps();
     const nav = createComputerNav(deps);

@@ -10,5 +10,5 @@ const body = document.getElementById('body');
 body.value = doc === 'meeting-notes.txt' ? Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join('\n') : 'draft text';
 window.S = { get body() { return body.value; }, get caret() { return body.selectionStart; } };
 // The start's text typed in (as a person would have), so the field's own undo has it.
-window.setup = ({ focused, value } = {}) => { if (value !== undefined) { body.focus(); body.select(); if (!document.execCommand('insertText', false, value)) body.value = value; } if (focused) { body.focus(); body.setSelectionRange(body.value.length, body.value.length); } };
+window.setup = ({ focused, value, caretLine } = {}) => { if (value !== undefined) { body.value = ''; body.focus(); if (!document.execCommand('insertText', false, value)) body.value = value; } if (focused) { body.focus(); let at = body.value.length; if (caretLine) { const lines = body.value.split('\n'); const start = lines.slice(0, caretLine - 1).reduce((n, l) => n + l.length + 1, 0); at = start + Math.floor((lines[caretLine - 1] || '').length / 2); } body.setSelectionRange(at, at); } };
 </script></body></html>

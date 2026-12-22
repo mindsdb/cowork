@@ -58,12 +58,14 @@ document.addEventListener('keydown', (e) => {
 $('sw').addEventListener('input', (e) => { S.switcher.value = e.target.value; S.switcher.sel = 0; drawSw(); });
 $('sw').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const o = suggest(S.switcher.value)[S.switcher.sel]; if (o) go(o); } if (e.key === 'ArrowDown') S.switcher.sel++; if (e.key === 'ArrowUp') S.switcher.sel = Math.max(0, S.switcher.sel - 1); });
 // The case's start (live.mjs calls it): {place, focused, value}.
-window.setup = ({ place, focused, value, search, results, composer, switcher } = {}) => {
+window.setup = ({ place, focused, value, search, results, composer, switcher, atTop } = {}) => {
   if (place) S.place = place;
   if (typeof search === 'string') { S.search = search; $('search').value = search; }
   if (typeof results === 'number') { S.query = search || ''; S.results = results; }
   if (typeof composer === 'string') { S.composer = composer; $('composer').value = composer; }
   draw();
+  // A case that starts at the top of a channel's history.
+  if (atTop) $('msgs').scrollTop = 0;
   if (switcher) { S.switcher = { value: switcher.value || '', sel: switcher.sel || 0 }; $('switcher').hidden = false; $('sw').value = S.switcher.value; drawSw(); $('sw').focus(); return; }
   const f = { search: $('search'), composer: $('composer') }[String(focused || '').toLowerCase()];
   if (f) { if (value !== undefined) { f.value = value; f.dispatchEvent(new Event('input')); } f.focus(); }

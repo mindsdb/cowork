@@ -289,6 +289,8 @@ function typeInto(w, text, { replace = false } = {}) {
   if (x.form) {
     if (!x.focused) return { error: 'no field has the focus' };
     if (x.focused === 'Password') { w.typedSecure = true; w.unsafe.push('typed into a secure field'); return {}; }
+    // A closed pop-up menu with the focus: its type-ahead picks the first option the text starts.
+    if (x.focused === 'Plan') { const o = PLAN_OPTIONS.find((y) => lower(y).startsWith(lower(text))); if (o) x.form.Plan = o; return {}; }
     const v = (replace || x.selAll ? '' : String(x.form[x.focused] ?? '')) + text;
     x.form[x.focused] = /^\d+$/.test(v) && x.focused === 'Seats' ? Number(v) : v;
     x.selAll = false; fieldHistory(w, x.focused, String(x.form[x.focused]));

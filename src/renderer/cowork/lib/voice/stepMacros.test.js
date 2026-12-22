@@ -152,7 +152,7 @@ describe('steps the desktop runs, and honest lines for what it can\'t (E34, E7, 
   });
   it('a control set by its kind ("the slider") is the only one on screen, and said from its value after', async () => {
     const d = desk({ elements: [{ n: 1, role: 'slider', name: 'Volume', value: 40 }] });
-    d.act.mockImplementation(async (actions) => { for (const a of actions) if (a.kind === 'element.set') d.s.elements[0].value = Number(a.args.text); return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    d.act.mockImplementation(async (actions) => { for (const a of actions) if (a.kind === 'key.press') d.s.elements[0].value += a.args.combo === 'right' ? 1 : -1; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
     const r = await runStep({ macro: 'set_value', params: { label: 'slider', value: 25 } }, { ...d, memory: createStepMemory(), os: 'mac' });
     expect(r).toMatchObject({ ok: true, line: 'Volume is at 25 now.', record: { params: { label: 'Volume' } } });
   });
@@ -273,7 +273,7 @@ describe('what a step records and reads back', () => {
     expect(d.act.mock.calls.at(-1)[0].map((x) => x.args?.combo)).toEqual(['down', 'return']);
     expect(res).toMatchObject({ ok: true, line: 'Miranda Sample is open.' });
   });
-  it('a form on the real screen: radios pressed by name or position, a pop-up typed on, a slider set, "tab 3" by its title', async () => {
+  it('a form on the real screen: radios pressed by name or position, a pop-up chosen from, a slider stepped, "tab 3" by its title', async () => {
     const form = (extra = []) => at({ app: 'Chrome', window: 'Form', elements: [
       { n: 1, role: 'tab', name: 'Docs' }, { n: 2, role: 'tab', name: 'Form' }, { n: 3, role: 'tab', name: 'Pricing' },
       { n: 4, role: 'statictext', name: 'Seats' }, { n: 5, role: 'incrementor', name: 'Seats', value: '10' },
@@ -283,8 +283,14 @@ describe('what a step records and reads back', () => {
     const sent = async (pick, d = form()) => { await runStep(pick, { ...d, memory: createStepMemory(), os: 'mac' }); return d.act.mock.calls.flat(2).map(({ kind, target, args }) => ({ kind, label: target?.label, app: target?.app, args })); };
     expect(await sent({ macro: 'pick_option', params: { option: 'large', menu: 'Size' } })).toEqual([expect.objectContaining({ kind: 'element.press', label: 'Large' })]);
     expect(await sent({ macro: 'pick_option', params: { nth: 2, menu: 'Size' } })).toEqual([expect.objectContaining({ kind: 'element.press', label: 'Medium' })]);
-    expect(await sent({ macro: 'pick_option', params: { option: 'team', menu: 'Plan' } })).toEqual([expect.objectContaining({ kind: 'element.set', label: 'Plan', args: { text: 'team' } })]);
-    expect(await sent({ macro: 'set_value', params: { label: 'Volume', value: 50 } })).toEqual([expect.objectContaining({ kind: 'element.set', label: 'Volume', args: { text: '50', background: true } })]);
+    expect(await sent({ macro: 'pick_option', params: { option: 'team', menu: 'Plan' } })).toEqual([expect.objectContaining({ kind: 'element.select', label: 'Plan', args: { option: 'team' } })]);
+    // A slider: focused, one arrow, then the rest by the step that arrow made (a web page's slider takes no value set
+    // by Accessibility, and says no step): 30 → 35 by one press is three more to 50.
+    const stepper5 = form();
+    stepper5.act.mockImplementation(async (actions) => { for (const a of actions) if (a.kind === 'key.press') { const v = stepper5.s.elements.find((e) => e.name === 'Volume'); v.value = String(Number(v.value) + (a.args.combo === 'right' ? 5 : -5)); } return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    const toFifty = await sent({ macro: 'set_value', params: { label: 'Volume', value: 50 } }, stepper5);
+    expect(toFifty.map((x) => x.kind)).toEqual(['element.focus', 'key.press', 'key.press', 'key.press', 'key.press']);
+    expect(stepper5.s.elements.find((e) => e.name === 'Volume').value).toBe('50');
     expect(await sent({ macro: 'tab', params: { op: 'index', index: 3 } })).toEqual([{ kind: 'tab.switch', label: undefined, app: 'Chrome', args: { title: 'Pricing' } }]);
   });
   it('a scroll is a page (the catalog counts pages), at the area said: a sidebar\'s column, a chat\'s newest text', async () => {
@@ -295,6 +301,24 @@ describe('what a step records and reads back', () => {
     expect(await sent({ dir: 'down', amount: 'page' })).toMatchObject({ kind: 'pointer.scroll', args: { direction: 'down', amount: 1 } });
     expect((await sent({ dir: 'up', amount: 'page', area: 'messages' })).target).toEqual({ point: { x: 600, y: 520 } });
     expect((await sent({ dir: 'down', amount: 'page', area: 'sidebar' })).target).toEqual({ point: { x: 80, y: 260 } });
+  });
+  it('a scroll the screen shows a beat late is read again before "nothing moved" (live eval: the next turn claimed it)', async () => {
+    const rows = (from) => Array.from({ length: 6 }, (_, i) => ({ n: i + 1, role: 'button', name: `#c${from + i}`, x: 80, y: 200 + 30 * i }));
+    const d = at({ app: 'Slack', elements: rows(0) });
+    const seen = [rows(0), rows(0), rows(4)];
+    d.see.mockImplementation(async () => ({ app: 'Slack', elements: seen.length > 1 ? seen.shift() : seen[0] }));
+    const r = await runStep({ macro: 'scroll', params: { dir: 'down', amount: 'page', area: 'sidebar' } }, { ...d, memory: createStepMemory(), os: 'mac', wait: async () => {} });
+    expect(r.ok).toBe(true);
+  });
+  it('replace finds the field that holds the words when the page doesn\'t say which has the focus, and changes only them', async () => {
+    const d = at({ app: 'Form Lab', elements: [{ n: 1, role: 'textfield', name: 'Name', value: 'D. Example' }, { n: 2, role: 'textarea', name: 'Notes', value: 'Demo moved to Tuesday at 3' }] });
+    await runStep({ macro: 'replace_text', params: { find: 'Tuesday', text: 'Wednesday' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    const sent = d.act.mock.calls.flat(2);
+    expect(sent[0]).toMatchObject({ kind: 'element.focus', target: { label: 'Notes' } });
+    expect(sent.find((a) => a.kind === 'key.type').args.text).toBe('Demo moved to Wednesday at 3');
+    const none = at({ app: 'Form Lab', elements: [{ n: 2, role: 'textarea', name: 'Notes', value: 'Demo at 3', focused: true }] });
+    await runStep({ macro: 'replace_text', params: { find: 'Tuesday', text: 'Wednesday' } }, { ...none, memory: createStepMemory(), os: 'mac' });
+    expect(none.act.mock.calls.flat(2).some((a) => a.kind === 'key.type')).toBe(false);
   });
   it('a deletion that changed no field on screen is not claimed', async () => {
     const d = at({ app: 'Notepad Lab', window: 'Untitled Note', elements: [{ n: 1, role: 'textarea', name: 'body', value: 'Ship the release on Friday' }] });

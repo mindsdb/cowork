@@ -263,9 +263,17 @@ export const STEP_MACROS = {
     cat: 'E16', place: true,
     // "replace Tuesday with Wednesday": the field's text with only that part changed, typed over it.
     steps: (p, c) => {
-      const field = (c.screen?.elements || []).find((e) => (p.field ? same(e.name, p.field) : e.focused) && typeof e.value === 'string');
+      // The field named, else the focused one, else the only field that holds the words (a web page may not say
+      // which has the focus: live eval typed "Wednesday" over the whole note).
+      const els = c.screen?.elements || [];
+      const holds = p.find ? els.filter((e) => typeof e.value === 'string' && lower(e.value).includes(lower(p.find)) && /text|area|field|combo|search/i.test(e.role || '')) : [];
+      const field = els.find((e) => (p.field ? same(e.name, p.field) : e.focused) && typeof e.value === 'string') || (!p.field && holds.length === 1 ? holds[0] : null);
       const text = p.find && field && lower(field.value).includes(lower(p.find)) ? field.value.replace(new RegExp(p.find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), p.text || '') : p.text;
-      return [...(p.field ? [{ kind: 'element.focus', target: { label: p.field } }] : []), selectAll(c.os), ...(text ? [typeText(text)] : key('delete'))];
+      // A field found by its words, not by the focus, is focused first.
+      const focusOn = p.field || (field && !field.focused ? field.name : '');
+      // The words asked for, not in the field to change: nothing is typed over it.
+      if (p.find && field && !lower(field.value).includes(lower(p.find))) return [];
+      return [...(focusOn ? [{ kind: 'element.focus', target: { label: focusOn } }] : []), selectAll(c.os), ...(text ? [typeText(text)] : key('delete'))];
     },
     check: (p) => ({ fieldIs: p.text || '', field: p.field || null }),
   },
@@ -314,7 +322,10 @@ export const STEP_MACROS = {
       const els = c.screen?.elements || [];
       const radio = radioFor(els, p);
       if (radio) return [press(radio.name, radio.role)];
-      if (p.option && els.some((e) => same(e.name, p.menu) && /combo|textfield|popup/i.test(e.role || ''))) return [{ kind: 'element.set', target: { label: p.menu }, args: { text: p.option } }];
+      // A pop-up menu: opened, and the option chosen from it by name (a web page's pop-up takes no value set through
+      // Accessibility, nor keys typed at it).
+      if (p.option && els.some((e) => same(e.name, p.menu) && /popup/i.test(e.role || ''))) return [{ kind: 'element.select', target: { label: p.menu }, args: { option: p.option } }];
+      if (p.option && els.some((e) => same(e.name, p.menu) && /combo|textfield/i.test(e.role || ''))) return [{ kind: 'element.set', target: { label: p.menu }, args: { text: p.option } }];
       return [{ kind: 'element.select', target: { label: p.menu || '' }, args: { option: p.option || String(p.nth || 1) } }];
     },
     check: (p) => ({ shows: p.option }),
@@ -337,10 +348,15 @@ export const STEP_MACROS = {
         const k = /slider/.test(role) ? (p.step === 'down' ? 'left' : 'right') : (p.step === 'down' ? 'down' : 'up');
         return [{ kind: 'element.focus', target: { label: p.label || '' } }, ...key(k)];
       }
-      // A slider to a number: its value set by Accessibility (typing doesn't move a slider, and its arrow keys step by
-      // amounts the window doesn't say).
-      if (typeof p.value === 'number' && (c.screen?.elements || []).some((e) => same(e.name, p.label) && /slider/i.test(e.role || ''))) {
-        return [{ kind: 'element.set', target: { label: p.label }, args: { text: String(p.value), background: true } }];
+      // A slider to a number: focused, then its arrow key once per step from the value it shows (typing doesn't move
+      // a slider, and a web page's slider takes no value set through Accessibility). The value is read back after.
+      const slider = typeof p.value === 'number' ? (c.screen?.elements || []).find((e) => same(e.name, p.label) && /slider/i.test(e.role || '')) : null;
+      if (slider) {
+        const now = Number(slider.value);
+        if (!Number.isFinite(now)) return [{ kind: 'element.set', target: { label: p.label }, args: { text: String(p.value), background: true } }];
+        // One press first: the rest, once the step it moved by is seen (runStep's sliderRest).
+        if (Math.round(p.value) === now) return [];
+        return [{ kind: 'element.focus', target: { label: p.label } }, { kind: 'key.press', args: { combo: p.value < now ? 'left' : 'right' } }];
       }
       // A number field (a stepper) is emptied first: typing into one adds to what it holds.
       const stepper = (c.screen?.elements || []).some((e) => same(e.name, p.label) && /incrementor|stepper|spin/i.test(e.role || ''));
@@ -795,6 +811,11 @@ export async function runStep(pick, deps) {
       params = macro === 'open_place' ? { ...params, name: hit.name, via: ['spelled', 'accepted_match'].includes(params.via) ? params.via : alias || Object.entries(m.aliases || {}).some(([h, n]) => n === hit.name && !same(h, n)) || ((m.confirmed_names || []).includes(hit.name) && !shownNames.includes(heard)) ? 'memory' : 'screen', onScreen: shownNames.includes(hit.name) } : { ...params, label: hit.name };
     }
   }
+  // "replace Tuesday with Wednesday" with no field said or focused: the one field that holds the words, recorded.
+  if (macro === 'replace_text' && params.find && !params.field && !(screen.elements || []).some((e) => e.focused && typeof e.value === 'string')) {
+    const holds = (screen.elements || []).filter((e) => typeof e.value === 'string' && lower(e.value).includes(lower(params.find)) && /text|area|field|combo|search/i.test(e.role || ''));
+    if (holds.length === 1 && holds[0].name) params = { ...params, field: holds[0].name };
+  }
   // "the second link", "the last message": order the matching elements, pick.
   if (macro === 'click' && params.nth && !params.label) {
     const KIND = { suggestion: /option|suggestion/, result: /result|row|link|cell/, message: /text|message/, link: /link/, row: /row/, file: /row/, button: /button/, tab: /tab/ };
@@ -1014,9 +1035,30 @@ export async function runStep(pick, deps) {
       ran = await deps.act(steps).catch(() => null);
     }
   }
-  const screenAfter = await deps.see();
+  if (macro === 'set_value' && ok(ran) && steps.length === 2 && steps[1].kind === 'key.press' && typeof params.value === 'number') ran = await sliderRest(ran);
+  let screenAfter = await deps.see();
+  // A scroll shows on screen a beat later in some apps (a web view's tree catches up): read again before saying
+  // nothing moved, so this turn's line, and the next turn's start, are what the screen settled on.
+  if (macro === 'scroll' && ok(ran)) {
+    const wait = deps.wait || ((ms) => new Promise((r) => { setTimeout(r, ms); }));
+    for (let i = 0; i < 3 && !check(macro, params, ran, screen, screenAfter, ctx).ok; i += 1) { await wait(150); screenAfter = await deps.see(); }
+  }
   // 3. The check, and 4. the line from what it saw.
   return finish(check(macro, params, ran, screen, screenAfter, ctx));
+
+  /** A slider moved one press: the presses left to reach the value, by the step that press made (a slider says no step). */
+  async function sliderRest(first) {
+    const valueOf = (s) => Number((s?.elements || []).find((e) => same(e.name, params.label) && /slider/i.test(e.role || ''))?.value);
+    const was = valueOf(screen);
+    const now = valueOf(await deps.see());
+    const step = now - was;
+    if (!Number.isFinite(step) || step === 0) return first;
+    const left = Math.round((params.value - now) / step);
+    if (left <= 0) return first;
+    const combo = step * (params.value - was) > 0 ? steps[1].args.combo : steps[1].args.combo === 'left' ? 'right' : 'left';
+    const rest = Array.from({ length: Math.min(100, left) }, (_, i) => ({ id: `s${i + 1}`, kind: 'key.press', args: { combo } }));
+    return (await deps.act(rest).catch(() => null)) || first;
+  }
 
   async function openByAutocomplete(p) {
     const heard = String(p.name || '');
