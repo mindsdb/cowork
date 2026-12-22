@@ -1183,7 +1183,8 @@
         "mail": "Um e-mail abriu este turno",
         "peerMessage": "A mensagem de outro agente abriu este turno",
         "taskNotification": "Uma notificação de tarefa abriu este turno",
-        "resume": "Retomar a sessão abriu este turno"
+        "resume": "Retomar a sessão abriu este turno",
+        "started": "{agent} iniciado"
       },
       "tray": "Da bandeja da Biblioteca",
       "subagent": "subagente",

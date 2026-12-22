@@ -1183,7 +1183,8 @@
         "mail": "Una mail ha aperto questo turno",
         "peerMessage": "Il messaggio di un altro agente ha aperto questo turno",
         "taskNotification": "Una notifica di attività ha aperto questo turno",
-        "resume": "La ripresa della sessione ha aperto questo turno"
+        "resume": "La ripresa della sessione ha aperto questo turno",
+        "started": "{agent} avviato"
       },
       "tray": "Dal vassoio della Raccolta",
       "subagent": "subagente",

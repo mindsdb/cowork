@@ -1183,7 +1183,8 @@
         "mail": "Un e-mail a ouvert ce tour",
         "peerMessage": "Le message d’un autre agent a ouvert ce tour",
         "taskNotification": "Une notification de tâche a ouvert ce tour",
-        "resume": "La reprise de la session a ouvert ce tour"
+        "resume": "La reprise de la session a ouvert ce tour",
+        "started": "{agent} a démarré"
       },
       "tray": "Depuis le panier de la Bibliothèque",
       "subagent": "sous-agent",

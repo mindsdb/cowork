@@ -124711,6 +124711,40 @@
       "text": "d221146be65f"
     }
   },
+  "factory:agent.chatView.lines.started": {
+    "de": {
+      "from": "d08ddbdd298c",
+      "text": "b78d9618678b"
+    },
+    "es": {
+      "from": "d08ddbdd298c",
+      "text": "66a3d51770ca"
+    },
+    "fr": {
+      "from": "d08ddbdd298c",
+      "text": "e398f20acd48"
+    },
+    "it": {
+      "from": "d08ddbdd298c",
+      "text": "f1c96da0343c"
+    },
+    "ja": {
+      "from": "d08ddbdd298c",
+      "text": "ee022a9aae64"
+    },
+    "ko": {
+      "from": "d08ddbdd298c",
+      "text": "11e2693c9bb7"
+    },
+    "pt-BR": {
+      "from": "d08ddbdd298c",
+      "text": "66a3d51770ca"
+    },
+    "zh-CN": {
+      "from": "d08ddbdd298c",
+      "text": "f2afa630e466"
+    }
+  },
   "factory:agent.chatView.lines.taskNotification": {
     "de": {
       "from": "5dc9429fd03f",

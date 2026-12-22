@@ -123,6 +123,7 @@ const LINE_KEYS: Readonly<Record<CoworkLineKind, string>> = {
   peer_message: 'agent.chatView.lines.peerMessage',
   task_notification: 'agent.chatView.lines.taskNotification',
   resume: 'agent.chatView.lines.resume',
+  start_line: 'agent.chatView.lines.started',
 };
 
 /* Each tool's icon, as Code mode's step rows draw the same work. */
@@ -362,7 +363,7 @@ export function HostedAgentChat({
       {body}
       {footer}
     </div>
-    {railShown && <ChatOutline outline={outline} scrollRef={stick.scrollRef} release={pause} />}
+    {railShown && <ChatOutline outline={outline} agentName={agentName} scrollRef={stick.scrollRef} release={pause} />}
     {answering !== null && <ClaudeTrustWaitQuestion projectId={answering} sessionId={sessionId} agentName={agentName}
       onClose={() => setAnswering(null)} />}
   </section>;

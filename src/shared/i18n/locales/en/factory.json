@@ -1183,7 +1183,8 @@
         "mail": "Mail opened this turn",
         "peerMessage": "Another agent’s message opened this turn",
         "taskNotification": "A task notification opened this turn",
-        "resume": "Resuming the session opened this turn"
+        "resume": "Resuming the session opened this turn",
+        "started": "{agent} started"
       },
       "tray": "From the Library tray",
       "subagent": "subagent",
