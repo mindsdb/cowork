@@ -88,6 +88,10 @@ export interface WorkItemSessionProps {
   /* Shows the page's view of the window, for a chat note's Open Terminal.
      Absent: the note opens the agent's own page on its Terminal. */
   onViewChange?: (view: SessionView) => void;
+  /* Takes the end of a hosted agent's chat transcript, above its composer,
+     where the stage row's asked card sits while the Chat tab shows
+     (StageAnswer). */
+  chatEnd?: (node: HTMLDivElement | null) => void;
 }
 
 export function WorkItemSession(props: WorkItemSessionProps): JSX.Element | null {
@@ -115,7 +119,7 @@ function SessionInfoLine({ agent, hosted, branch, models }: {
   </p>;
 }
 
-function SessionWindow({ item, agent, view, active, focused = true, load, models, modelMeta, onOpenPage, inbox, onViewChange }: WorkItemSessionProps & { agent: InboxAgent }) {
+function SessionWindow({ item, agent, view, active, focused = true, load, models, modelMeta, onOpenPage, inbox, onViewChange, chatEnd }: WorkItemSessionProps & { agent: InboxAgent }) {
   const { t } = useTranslation('factory');
   const { t: translateInbox } = useTranslation('factoryInbox');
   const { t: translateAgents } = useTranslation('factoryAgents');
@@ -181,7 +185,7 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
   } else if (hostedHarness) {
     chat = <HostedAgentChat sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
       watchCause={agent.watch_cause} terminalPrompt={terminalPromptText(translateAgents, agent)} trustWait={trustWait} recordsDeleted={agent.records_deleted}
-      store={load?.snapshot ?? null} active={chatShows} onOpenTerminal={openTerminal} outlineRail={false}
+      store={load?.snapshot ?? null} active={chatShows} onOpenTerminal={openTerminal} outlineRail={false} draftSlot={chatEnd}
       stepState={agent.state ? translateInbox('agentStates.' + agent.state) : null}
       footer={<HostedAgentComposer sessionId={sessionId} harness={hostedHarness} agentName={title} live={live} projectId={agent.project_id}
         picksHeld={false} row={agent} hosted={hosted} models={catalog} modelMeta={modelMeta} />} />;
