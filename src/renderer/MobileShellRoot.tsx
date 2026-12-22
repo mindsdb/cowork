@@ -198,14 +198,14 @@ export function MobileShellRoot({ shell, authClient, initOptions, onTokens, sess
   // Keycloak unreachable with a session saved: offer a retry, which reloads
   // and restores again, rather than signing the user out.
   if (initFailed || restored?.kind === 'unavailable') return <ShellSignIn auth={authClient} failed />;
-  if (!restored) return <WelcomeLoading />;
+  if (!restored) return <WelcomeLoading phase="signingIn" />;
 
   const tokens = restored.kind === 'restored' ? restored.session : null;
   return (
     <ReactKeycloakProvider
       authClient={authClient}
       initOptions={tokens ? { ...initOptions, ...tokens } : initOptions}
-      LoadingComponent={<WelcomeLoading />}
+      LoadingComponent={<WelcomeLoading phase="signingIn" />}
       onTokens={(next) => {
         onTokens?.(next);
         if (next.refreshToken) void session?.save(next);

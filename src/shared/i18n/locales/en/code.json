@@ -1194,7 +1194,9 @@
       "tool": "used {count, plural, one {# tool} other {# tools}}",
       "plan": "updated the plan",
       "compact": "compacted context",
-      "retry": "{count, plural, one {retried once} other {retried # times}}"
+      "retry": "{count, plural, one {retried once} other {retried # times}}",
+      "error": "{count, plural, one {hit an error} other {hit # errors}}",
+      "web": "{count, plural, one {searched the web} other {searched the web # times}}"
     },
     "askedForApproval": "Asked for approval",
     "thoughtItThrough": "Thought it through",
@@ -1215,7 +1217,9 @@
       "listing": "Listing files",
       "running": "Running {command}",
       "reconnecting": "Reconnecting…",
-      "thinking": "Thinking…"
+      "thinking": "Thinking…",
+      "searchingWebFor": "Searching the web for {query}",
+      "searchingWeb": "Searching the web"
     },
     "step": {
       "edited": "Edited",
@@ -1239,7 +1243,14 @@
       "filesWord": "files",
       "ran": "Ran",
       "created": "Created",
-      "deleted": "Deleted"
+      "deleted": "Deleted",
+      "somethingWentWrong": "Something went wrong",
+      "searchedWebFor": "Searched the web for",
+      "searchedWeb": "Searched the web",
+      "searchedPageFor": "Searched {page} for",
+      "searchedThePageFor": "Searched the page for",
+      "opened": "Opened",
+      "aPage": "a page"
     }
   },
   "presentation": {
@@ -1285,7 +1296,6 @@
     "defaultEffort": "Default effort"
   },
   "timeline": {
-    "failed": "Failed",
     "exitCode": "Exit code {code}",
     "failedCount": "{count, plural, one {# failed} other {# failed}}",
     "workedFor": "Worked for {duration}",
@@ -1303,7 +1313,6 @@
       "preparing": "The agent is preparing a plan…"
     },
     "childWork": {
-      "ariaLabel": "Parallel Codex work",
       "label": "Parallel work",
       "worker": "Codex worker",
       "working": "Working",
@@ -1390,6 +1399,8 @@
     "queued": "{count, plural, =0 {Queued} one {Queued · # file} other {Queued · # files}}",
     "steerAriaLabel": "Steer with queued instruction {position}",
     "steer": "Steer",
+    "sendAriaLabel": "Send the first queued instruction",
+    "send": "Send",
     "removeAriaLabel": "Remove queued instruction {position}"
   },
   "mentionMenu": {
@@ -1705,6 +1716,13 @@
       "sharedRepository": "Two project folders are in the same repository, so they can’t both work in place. Choose Worktree.",
       "gitUnavailable": "Git is required for Code tasks on Windows. Install Git for Windows, then check again. If you used a custom install location, add Git to PATH and restart the app."
     },
+    "setupLocal": "Set up Local",
+    "setupNotice": "Work in this folder without Git. Windows may ask for admin approval.",
+    "setupDetail": "The offline sandbox gets temporary access to parent folder attributes during each turn.",
+    "setupRequired": "Set up Local to work in this folder.",
+    "setupFailed": "Windows sandbox setup failed. Check the Windows prompt and try again.",
+    "gitOptional": "For Worktrees, install Git.",
+    "sandboxOnly": "Choose a sandboxed permission level for Local.",
     "installGitWindows": "Install Git for Windows",
     "checkAgain": "Check again",
     "checkFailed": "Could not check for Git. Try again."

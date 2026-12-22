@@ -52,7 +52,7 @@ import DocColumn from '../components/doc/DocColumn';
 import { isDocArtifact } from '../components/doc/docArtifact';
 import { docGridColumns } from '../components/doc/docLayout';
 import { useDocBesideChat } from '../components/doc/useDocBesideChat';
-import SkillCard from '../components/SkillCard';
+import SkillCard, { SkillModal } from '../components/SkillCard';
 import ConnectorDraftCard from '../components/ConnectorDraftCard';
 import AskUserCard from '../components/AskUserCard';
 import HandOverCard from '../components/HandOverCard';
@@ -70,7 +70,7 @@ import { canPreviewDocument } from '../preview/kinds';
 import { downloadArtifactFile } from '../lib/artifactDownload';
 import { openAuthenticatedResource } from '../lib/authenticatedResource';
 import { latestSkillCardIndexByKey } from '../lib/skillCards';
-import { BROWSER_BADGE, browserSessionIdIn, conversationUsedBrowser, desktopTaskSession, latestBrowserSessionIdIn } from '../lib/browserSession';
+import { browserSessionIdIn, conversationUsedBrowser, desktopTaskSession, latestBrowserSessionIdIn } from '../lib/browserSession';
 import { BrowserPanel } from '../components/browser/BrowserPanel';
 import BlankBrowserPanel from '../components/browser/BlankBrowserPanel';
 import ProjectBrowsers from '../components/browser/ProjectBrowsers';
@@ -78,9 +78,9 @@ import { browserInsteadRequest } from '../lib/connectorWebsites';
 import TopShortcuts from '../components/TopShortcuts';
 import VoiceOrb from '../components/VoiceOrb';
 import { isAutoApprovedCard, isPersonsBrowserTurn, isPositionClickCard } from '../lib/browserApproval';
-import { BROWSER_ACTION_BADGE, groupBrowserSteps } from '../lib/browserSteps';
-import { BROWSER_APPROVAL_BADGE, answeredBrowserStep } from '../lib/browserStepPrompt';
-import { BROWSER_HANDOVER_BADGE, finishedHandOverStep, isHandOverCard } from '../lib/browserHandOverPrompt';
+import { groupBrowserSteps } from '../lib/browserSteps';
+import { answeredBrowserStep } from '../lib/browserStepPrompt';
+import { finishedHandOverStep, isHandOverCard } from '../lib/browserHandOverPrompt';
 import { openNeeds } from '../lib/voice/callNeeds';
 import { BrowserHandOverContext } from '../lib/browserHandOverContext';
 import { dropHandBack } from '../lib/browserHandBack';
@@ -97,8 +97,9 @@ import { useIntersection } from '../hooks/useIntersection';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { harnessLabel } from '../lib/agentLabel';
 import { artifactOpenTarget, noPreviewDownloadedNote } from '../lib/artifactActions';
-import { revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardById, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
+import { artifactDeletedNow, revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardById, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
 import { artifactIdentity } from '../lib/artifactIdentity';
+import { opensBrowserPane } from '../lib/stepTargets';
 import { useOrgMode } from '../../lib/orgMode';
 import { displayModelLabel } from '../lib/settingsTransform';
 import { providerOverloadedButtons } from '../lib/turnErrorActions';
@@ -133,6 +134,7 @@ import {
 } from '../lib/nextSteps';
 import { shownStopReason } from '../lib/stopReasons';
 import { UserTurn } from '../components/chat/UserTurn';
+import { UserTurnAttachment } from '../components/chat/UserTurnAttachment';
 import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
 import { productName } from '../../lib/deploymentBrand';
 
@@ -184,15 +186,17 @@ function formatMetaTime(value) {
 // assistant bubble, so we surface the delete here instead.
 // Connect-intro bubble — synthesized assistant turn shown after the
 // user picks a connector. Reads as a small card with the connector
-// logo + label and a "Fill out the form on the side panel →" prompt.
-// Hovering it highlights the form panel on the right rail so the
-// affordance is obvious.
+// logo + label. The form opens as a modal over it. Closing the form
+// (X, Escape or a click outside) in a task that keeps the transcript
+// leaves the card able to open it again; a connect chat started from the
+// connector picker is discarded instead, and the app returns to where the
+// user was (see the app's connect-form dismiss handler).
 //
 // In modify mode, the bubble grows two affordances inline next to
 // the card: a borderless "← Cancel" and a danger-tinted
 // "Disconnect". Both stay in the chat row so the user can bail or
 // destroy without scrolling around to find a menu.
-function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, onCancel, onDisconnect, onClickCard }) {
+function ConnectIntroBubble({ title, connector, modify = false, onCancel, onDisconnect, onClickCard }) {
   const { t } = useTranslation('chat');
   const iconName = connector?.logo || 'database';
   const Icon = (Ico[iconName] || Ico.database);
@@ -209,8 +213,6 @@ function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, o
           tabIndex={clickable ? 0 : undefined}
           onClick={clickable ? onClickCard : undefined}
           onKeyDown={clickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClickCard(); } } : undefined}
-          onMouseEnter={() => onHoverChange?.(true)}
-          onMouseLeave={() => onHoverChange?.(false)}
           className={`inline-flex items-center gap-3 py-3 px-3.5 rounded-xl max-w-[78%] outline-none bg-surface border border-solid border-line hover:border-accent hover:bg-[color-mix(in_srgb,var(--accent)_10%,var(--surface))] hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_18%,transparent)] transition-[border-color,background,box-shadow] duration-hover ease-[ease] ${clickable ? 'cursor-pointer' : 'cursor-default'}`}
         >
           <span
@@ -224,7 +226,7 @@ function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, o
             <span className="font-body text-sm text-ink-3">
               {clickable
                 ? <>{t('chatView.connectIntro.clickToReopen')} <span aria-hidden className="text-accent">→</span></>
-                : <>{t('chatView.connectIntro.fillOutForm')} <span aria-hidden className="text-accent">→</span></>}
+                : t('chatView.connectIntro.fillOutForm')}
             </span>
           </div>
         </div>
@@ -234,7 +236,7 @@ function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, o
               <ConnectIntroPillButton
                 kind="ghost"
                 onClick={onCancel}
-                // Inline left-arrow glyph — Icons.jsx doesn't ship a
+                // Inline left-arrow glyph — Icons.tsx doesn't ship a
                 // chevronLeft yet, and the `←` matches the "Back to
                 // options" treatment used elsewhere in the codebase.
                 renderIcon={() => (
@@ -322,7 +324,7 @@ function userTurnAttachmentLabel(a) {
 function AddonNote({ label, onMoveToQueue }) {
   const { t } = useTranslation('chat');
   return (
-    <div className="flex items-center justify-end gap-2 font-body text-[12px] leading-[1.4] text-ink-3" data-testid="addon-note">
+    <div className="flex items-center justify-end gap-2 font-body text-sm leading-snug text-ink-3" data-testid="addon-note">
       <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5">
         <span aria-hidden="true" className="text-ink-4">{Ico.arrowUpLeft(12)}</span>
         {label}
@@ -331,7 +333,7 @@ function AddonNote({ label, onMoveToQueue }) {
         <button
           type="button"
           onClick={onMoveToQueue}
-          className="py-0.5 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-[12px] cursor-pointer hover:bg-surface-2 hover:text-ink transition-[background,color] duration-hover ease-[ease]"
+          className="py-0.5 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-sm cursor-pointer hover:bg-surface-2 hover:text-ink transition-[background,color] duration-hover ease-[ease]"
         >
           {t('chatView.addon.moveToQueue')}
         </button>
@@ -410,13 +412,7 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
       );
     }
     return (
-      <div key={a.id} className="user-turn-attachment">
-        <span className="user-turn-attachment-icon">
-          {userTurnAttachmentIcon(a)}
-        </span>
-        <span className="user-turn-attachment-name">{userTurnAttachmentLabel(a)}</span>
-        <span className="user-turn-attachment-meta">{userTurnAttachmentMeta(a)}</span>
-      </div>
+      <UserTurnAttachment key={a.id} icon={userTurnAttachmentIcon(a)} name={userTurnAttachmentLabel(a)} meta={userTurnAttachmentMeta(a)} />
     );
   });
   const artifactPill = aboutArtifact && !widgetSubmit ? (
@@ -437,7 +433,7 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
     <span
       // Primary ink, not the usual meta grey: the turn around it is at
       // 60% opacity, which drags --ink-4 to roughly 1.7:1 against the page.
-      className="font-[family-name:var(--font-body)] text-[13px] leading-[1.5] text-ink shrink-0 mt-1"
+      className="font-[family-name:var(--font-body)] text-13 leading-normal text-ink shrink-0 mt-1"
     >
       {t('chatView.turn.deleting')}
     </span>
@@ -772,7 +768,7 @@ function PlanCard({ markdown, id, conversationId, finished }) {
       )}
     >
       <BaseCollapsible.Trigger
-        className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 border-0 bg-transparent py-2 pl-2 pr-3 text-left text-[13px] text-ink-2 hover:text-ink"
+        className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 border-0 bg-transparent py-2 pl-2 pr-3 text-left text-13 text-ink-2 hover:text-ink"
       >
         <span
           aria-hidden="true"
@@ -1019,6 +1015,164 @@ function useListedArtifactCard(artifact) {
   return byId || bySlug;
 }
 
+/*
+ * Where opening an artifact goes. Match the Working folder card's behavior:
+ * HTML and text artifacts (.md/.txt/.csv) and images open the in-app viewer —
+ * HTML via sandboxed iframe, text via inline markdown / table / preformatted
+ * render, images from the serve URL. Anything else falls through to the OS
+ * handler via the Electron bridge, or on web to a download. In org mode the
+ * same question is answered from the authenticated draft URL instead, which
+ * rules images and fullstack apps out. The document types (.xlsx, .docx,
+ * .pptx, .pdf) join both answers wherever the shared document gate allows them.
+ *
+ * Shared by ArtifactCard and the turn's step row for the same artifact, so
+ * clicking either one does the same thing.
+ */
+function artifactOpenState(artifact, { orgMode, deleted }) {
+  const path = artifact.canonicalPath || artifact.file_path || artifact.path;
+  const disabledReason = artifact.actionDisabledReason || '';
+  const canAct = !!path && !disabledReason && !deleted;
+  const canPreviewDoc = canPreviewDocument(artifact, host);
+  // A widget (ENG-4684) collects input in the chat and is not a deliverable:
+  // no Share, and no shared page to open (a stray published URL included).
+  const widget = isWidgetArtifact(artifact);
+  const published = !!artifact.publishedUrl && !widget;
+  const hasBridge = host.isElectron || !host.isWeb;
+  const canDownload = canDownloadArtifact(artifact);
+  const openTarget = artifactOpenTarget({
+    orgMode,
+    published,
+    canPreviewInline: canPreviewLocally(artifact) || canPreviewDoc,
+    canPreviewDraft: canPreviewOrgDraft(artifact) || canPreviewDoc,
+    // A full-stack app: the viewer frames it at its published address.
+    canPreviewPublished: BACKEND_ARTIFACT_TYPES.has(artifact.type),
+    hasBridge,
+    hasDraft: canDownloadOrgDraft(artifact),
+    canDownload,
+  });
+  /*
+   * Org-mode destinations, a download and a document preview are addressed by
+   * the server card, through the draft, serve or shared URL, so a path this
+   * client could not canonicalize does not disable them. The local preview and
+   * the desktop OS handoff still need the local path.
+   *
+   * `deleted` stays in both branches. It is the one term of `canAct` that says
+   * nothing about addressing: a deleted artifact has a perfectly good draft URL
+   * and still cannot be opened, so dropping it here would leave a tombstoned
+   * card looking live and hand the whole guard to openArtifactCard alone.
+   */
+  const needsLocalPath = !orgMode && openTarget !== 'download' && !canPreviewDoc;
+  const canActivate = !!openTarget && (needsLocalPath ? canAct : !deleted);
+  /*
+   * What the card says when it has nowhere to go. Neither org mode nor web has
+   * a local file to blame, and blaming one is actively wrong there: the card
+   * prints its own server path two lines down. Desktop keeps the path reason it
+   * can act on.
+   */
+  const noDestinationReason = !openTarget
+    ? (orgMode
+      ? tc('chatView.artifactCard.noPreviewNoLink')
+      : tc('chatView.artifactCard.noDownloadableFile'))
+    : (disabledReason || tc('chatView.artifactCard.noFilePath'));
+  return {
+    path, disabledReason, canAct, canPreviewDoc, widget, published, hasBridge,
+    canDownload, openTarget, needsLocalPath, canActivate, noDestinationReason,
+  };
+}
+
+// An action that failed may have failed because the artifact is gone. Ask the
+// server rather than guess from the error: a 404 detail, an Electron bridge
+// `{ ok: false }` and a transient network blip are indistinguishable here, and
+// only the artifacts list can settle it. Best-effort — a failed revalidation
+// just leaves the card as it was.
+const revalidateAfterFailure = () => { revalidateArtifacts().catch(() => {}); };
+
+/*
+ * The shared URL stays reachable beside the preview: it is the address a
+ * collaborator gets, and the chat turn is where the artifact was just made.
+ *
+ * Awaited so a rejected bridge call is caught rather than left unhandled.
+ * No raw window.open fallback: host.openExternal is what restricts the
+ * agent-writable URL to http(s)/mailto.
+ */
+async function openPublishedArtifact(artifact) {
+  try { await host.openExternal(artifact.publishedUrl); } catch {}
+}
+
+/*
+ * Save the artifact's file. Returns the status line to show, `done` once the
+ * save went through.
+ *
+ * `canAct` is a desktop notion: a canonical local path. A download is
+ * addressed by the draft or serve URL and only names the saved file after
+ * the path, so gating on it would refuse the one action that works. `deleted`
+ * still applies.
+ */
+async function downloadArtifactCard(artifact, { orgMode, deleted, done }) {
+  if (deleted) return { kind: 'error', text: tc('chatView.artifactCard.deletedStatus') };
+  const { path } = artifactOpenState(artifact, { orgMode, deleted });
+  if (!(await downloadArtifactFile(artifact, { actionPath: path, entry: 'chat' }))) {
+    return { kind: 'error', text: downloadUnavailableMessage(tc('chatView.artifactCard.noDownloadableFile')) };
+  }
+  return done;
+}
+
+/** Hand the artifact's local file to the OS default app. Returns the status line to show. */
+async function openArtifactInDefaultApp(artifact, { orgMode, deleted }) {
+  const { path, disabledReason, canAct } = artifactOpenState(artifact, { orgMode, deleted });
+  if (!canAct) return { kind: 'error', text: disabledReason || tc('chatView.artifactCard.noPathAvailable') };
+  try {
+    const result = await host.openPath(path);
+    if (result && result.ok === false) throw new Error(result.reason || tc('chatView.artifactCard.couldNotOpen'));
+    return { kind: 'ok', text: tc('chatView.artifactCard.opened') };
+  }
+  catch (e) {
+    diagnostic("renderer.cowork.views.ChatView", "ERROR", "artifact_open_failed", '[artifact-open] failed', e);
+    revalidateAfterFailure();
+    return { kind: 'error', text: e?.message || tc('chatView.artifactCard.couldNotOpen') };
+  }
+}
+
+/** Open the artifact: the card's body and title click, and its step row.
+ *  `onOpen` shows the in-app viewer. `view` is where the user is in a live
+ *  inline page (its tab or slide, scroll, hash), for the viewer to open on the
+ *  same place. Returns the status line to show, or null. */
+async function openArtifactCard(artifact, { orgMode, deleted, onOpen, view = null }) {
+  const { openTarget, noDestinationReason } = artifactOpenState(artifact, { orgMode, deleted });
+  /*
+   * The branches that need no local file return before the `canAct` check, so
+   * they would survive a deletion. Their buttons are not rendered in that
+   * state, but relying on two conditions in different parts of the file
+   * agreeing is not worth the risk.
+   */
+  if (deleted) return { kind: 'error', text: tc('chatView.artifactCard.deletedStatus') };
+  if (openTarget === 'preview' && onOpen) {
+    /*
+     * The viewer reads the draft URL in org mode and the local bytes on
+     * desktop, so it opens on either without a canonical path of its own.
+     */
+    if (view) onOpen(artifact, { view });
+    else onOpen(artifact);
+    return null;
+  }
+  if (openTarget === 'published') {
+    await openPublishedArtifact(artifact);
+    return null;
+  }
+  if (openTarget === 'download') {
+    /*
+     * Nothing here can render the file and nothing shared it: the draft or
+     * serve URL still streams it, so the click saves it instead of
+     * dead-ending, and says why once the save went through.
+     */
+    return downloadArtifactCard(artifact, {
+      orgMode, deleted, done: { kind: 'note', text: noPreviewDownloadedNote() },
+    });
+  }
+  if (openTarget === null) return { kind: 'error', text: noDestinationReason };
+  return openArtifactInDefaultApp(artifact, { orgMode, deleted });
+}
+
 export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
   // This card is an artifact surface like the panel's rows, so it answers to the
   // same deployment gate. Without it the chat offered a local preview, Export
@@ -1048,156 +1202,36 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
     return () => clearTimeout(timer);
   }, [status]);
 
-  const path = artifact.canonicalPath || artifact.file_path || artifact.path;
+  const {
+    path, disabledReason, canAct, canPreviewDoc, widget, published, hasBridge,
+    canDownload, openTarget, needsLocalPath, canActivate, noDestinationReason,
+  } = artifactOpenState(artifact, { orgMode, deleted });
   const displayPath = artifact.displayPath || path;
-  const disabledReason = artifact.actionDisabledReason || '';
-  const canAct = !!path && !disabledReason && !deleted;
   const platform = host.getPlatform();
   const revealLabel = platform === 'darwin' ? t('chatView.artifactCard.showInFinder') : t('chatView.artifactCard.showInFolder');
 
   const showStatus = (kind, text) => setStatus({ kind, text });
 
-  // An action that failed may have failed because the artifact is gone. Ask the
-  // server rather than guess from the error: a 404 detail, an Electron bridge
-  // `{ ok: false }` and a transient network blip are indistinguishable here, and
-  // only the artifacts list can settle it. Best-effort — a failed revalidation
-  // just leaves the card as it was.
-  const revalidateAfterFailure = () => { revalidateArtifacts().catch(() => {}); };
-
-  /*
-   * Match the Working folder card's behavior: HTML and text artifacts
-   * (.md/.txt/.csv) and images open the in-app viewer — HTML via sandboxed
-   * iframe, text via inline markdown / table / preformatted render, images
-   * from the serve URL. Anything else falls through to the OS handler via the
-   * Electron bridge, or on web to a download. In org mode the same question is
-   * answered from the authenticated draft URL instead, which rules images and
-   * fullstack apps out. The document types (.xlsx, .docx, .pptx, .pdf) join
-   * both answers wherever the shared document gate allows them.
-   */
   const isImage = isImageArtifact(artifact);
-  const canPreviewDoc = canPreviewDocument(artifact, host);
-  const canPreviewInline = canPreviewLocally(artifact) || canPreviewDoc;
-  const canPreviewDraft = canPreviewOrgDraft(artifact) || canPreviewDoc;
   // Thumbnail bytes for the icon slot — same CSP workaround AttachmentThumbnail
   // uses (loopback <img src> is blocked; fetch + blob: URL is not). '' when not
   // an image, or before the artifact card carries a serveUrl (org mode, or the
   // live-turn card streamed in ahead of ChatView.jsx's serveUrl passthrough).
   const { src: thumbSrc } = useBlobImageSrc({ url: isImage ? (artifactServeUrl(artifact) || null) : null });
-  // A widget (ENG-4684) collects input in the chat and is not a deliverable:
-  // no Share, and no shared page to open (a stray published URL included).
-  const widget = isWidgetArtifact(artifact);
-  const published = !!artifact.publishedUrl && !widget;
-  const hasBridge = host.isElectron || !host.isWeb;
-  const canDownload = canDownloadArtifact(artifact);
-  const openTarget = artifactOpenTarget({
-    orgMode,
-    published,
-    canPreviewInline,
-    canPreviewDraft,
-    // A full-stack app: the viewer frames it at its published address.
-    canPreviewPublished: BACKEND_ARTIFACT_TYPES.has(artifact.type),
-    hasBridge,
-    hasDraft: canDownloadOrgDraft(artifact),
-    canDownload,
-  });
-  /*
-   * Org-mode destinations, a download and a document preview are addressed by
-   * the server card, through the draft, serve or shared URL, so a path this
-   * client could not canonicalize does not disable them. The local preview and
-   * the desktop OS handoff still need the local path.
-   *
-   * `deleted` stays in both branches. It is the one term of `canAct` that says
-   * nothing about addressing: a deleted artifact has a perfectly good draft URL
-   * and still cannot be opened, so dropping it here would leave a tombstoned
-   * card looking live and hand the whole guard to handleOpen alone.
-   */
-  const needsLocalPath = !orgMode && openTarget !== 'download' && !canPreviewDoc;
-  const canActivate = !!openTarget && (needsLocalPath ? canAct : !deleted);
   const activateLabel = openTarget === 'published'
     ? t('chatView.artifactCard.openShared')
     : openTarget === 'download'
       ? t('chatView.artifactCard.download')
       : openTarget === 'os' ? t('chatView.artifactCard.open') : t('chatView.artifactCard.openPreview');
-  /*
-   * What the card says when it has nowhere to go. Neither org mode nor web has
-   * a local file to blame, and blaming one is actively wrong there: the card
-   * prints its own server path two lines down. Desktop keeps the path reason it
-   * can act on.
-   */
-  const noDestinationReason = !openTarget
-    ? (orgMode
-      ? t('chatView.artifactCard.noPreviewNoLink')
-      : t('chatView.artifactCard.noDownloadableFile'))
-    : (disabledReason || t('chatView.artifactCard.noFilePath'));
-  /*
-   * The shared URL stays reachable beside the preview: it is the address a
-   * collaborator gets, and the chat turn is where the artifact was just made.
-   *
-   * Awaited so a rejected bridge call is caught rather than left unhandled.
-   * No raw window.open fallback: host.openExternal is what restricts the
-   * agent-writable URL to http(s)/mailto.
-   */
-  const handleOpenPublished = async () => {
-    try { await host.openExternal(artifact.publishedUrl); } catch {}
+  const handleOpenPublished = () => openPublishedArtifact(artifact);
+  // Shows the action's status line, when it has one.
+  const report = async (action) => {
+    const next = await action;
+    if (next) showStatus(next.kind, next.text);
   };
-  // `view` is where the user is in a live inline page (its tab or slide,
-  // scroll, hash), for the viewer to open on the same place.
-  const openArtifact = async (view) => {
-    /*
-     * The branches that need no local file return before the `canAct` check, so
-     * they would survive a deletion. Their buttons are not rendered in that
-     * state, but relying on two conditions in different parts of the file
-     * agreeing is not worth the risk.
-     */
-    if (deleted) {
-      showStatus('error', t('chatView.artifactCard.deletedStatus'));
-      return;
-    }
-    if (openTarget === 'preview' && onOpen) {
-      /*
-       * The viewer reads the draft URL in org mode and the local bytes on
-       * desktop, so it opens on either without a canonical path of its own.
-       */
-      if (view) onOpen(artifact, { view });
-      else onOpen(artifact);
-      return;
-    }
-    if (openTarget === 'published') {
-      await handleOpenPublished();
-      return;
-    }
-    if (openTarget === 'download') {
-      /*
-       * Nothing here can render the file and nothing shared it: the draft or
-       * serve URL still streams it, so the click saves it instead of
-       * dead-ending, and says why once the save went through.
-       */
-      await downloadFile('note', noPreviewDownloadedNote());
-      return;
-    }
-    if (openTarget === null) {
-      showStatus('error', noDestinationReason);
-      return;
-    }
-    await openInDefaultApp();
-  };
+  const openArtifact = (view) => report(openArtifactCard(artifact, { orgMode, deleted, onOpen, view }));
   const handleOpen = () => openArtifact(null);
-  const openInDefaultApp = async () => {
-    if (!canAct) {
-      showStatus('error', disabledReason || t('chatView.artifactCard.noPathAvailable'));
-      return;
-    }
-    try {
-      const result = await host.openPath(path);
-      if (result && result.ok === false) throw new Error(result.reason || t('chatView.artifactCard.couldNotOpen'));
-      showStatus('ok', t('chatView.artifactCard.opened'));
-    }
-    catch (e) {
-      diagnostic("renderer.cowork.views.ChatView", "ERROR", "artifact_open_failed", '[artifact-open] failed', e);
-      showStatus('error', e?.message || t('chatView.artifactCard.couldNotOpen'));
-      revalidateAfterFailure();
-    }
-  };
+  const openInDefaultApp = () => report(openArtifactInDefaultApp(artifact, { orgMode, deleted }));
   const handleReveal = async () => {
     if (!canAct) {
       showStatus('error', disabledReason || t('chatView.artifactCard.noPathAvailable'));
@@ -1224,24 +1258,9 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
       revalidateAfterFailure();
     }
   };
-  /*
-   * `canAct` is a desktop notion: a canonical local path. A download is
-   * addressed by the draft or serve URL and only names the saved file after
-   * the path, so gating on it would refuse the one action that works. `deleted`
-   * still applies.
-   */
-  const downloadFile = async (doneKind, doneText) => {
-    if (deleted) {
-      showStatus('error', t('chatView.artifactCard.deletedStatus'));
-      return;
-    }
-    if (!(await downloadArtifactFile(artifact, { actionPath: path, entry: 'chat' }))) {
-      showStatus('error', downloadUnavailableMessage(t('chatView.artifactCard.noDownloadableFile')));
-      return;
-    }
-    showStatus(doneKind, doneText);
-  };
-  const handleDownload = () => downloadFile('ok', t('chatView.artifactCard.downloading'));
+  const handleDownload = () => report(downloadArtifactCard(artifact, {
+    orgMode, deleted, done: { kind: 'ok', text: t('chatView.artifactCard.downloading') },
+  }));
   /*
    * One primary action button instead of an Open/Show-in-Finder pair: what it
    * does follows what the artifact actually supports — Preview for anything the
@@ -1388,12 +1407,13 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
           <div className="flex min-w-0 items-baseline gap-2 font-body text-xs text-ink-3">
             {artifact.title && <span className="min-w-0 truncate font-medium">{artifact.title}</span>}
             {superseded && (
-              <button
-                type="button"
-                onClick={() => scrollToLiveInlineArtifact(inlineArtifactKey(artifact))}
-                title={t('chatView.artifactCard.goToLatestTooltip')}
-                className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
-              >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+              <Tooltip content={t('chatView.artifactCard.goToLatestTooltip')}>
+                <button
+                  type="button"
+                  onClick={() => scrollToLiveInlineArtifact(inlineArtifactKey(artifact))}
+                  className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
+                >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+              </Tooltip>
             )}
           </div>
         )}
@@ -1467,12 +1487,13 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
         >{artifact.title}</button>
         <span className="flex min-w-0 items-center gap-1.5 font-body text-xs text-ink-3">
           {superseded ? (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); scrollToLiveInlineArtifact(inlineArtifactKey(artifact)); }}
-              title={t('chatView.artifactCard.goToLatestTooltip')}
-              className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
-            >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+            <Tooltip content={t('chatView.artifactCard.goToLatestTooltip')}>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); scrollToLiveInlineArtifact(inlineArtifactKey(artifact)); }}
+                className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
+              >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+            </Tooltip>
           ) : (
             <span className="shrink-0">{artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact')}</span>
           )}
@@ -1604,7 +1625,8 @@ async function waitForServerReady(timeoutMs = 8000) {
 // is the filled action, the next is the quiet secondary, any further ones go
 // behind "…").
 // buttons: [{ label, onClick, primary, disabled, busy }]. An empty list hides
-// the row (e.g. reconnect's "done" state).
+// the row (e.g. reconnect's "done" state). `state` and `receipt` are the
+// shell's state vocabulary; any other prop (a role) lands on the shell.
 // Beside a lost connection's error while the app tries to reach the turn
 // again; the error goes away once it does.
 /** Whole seconds until `at` (ms since the epoch), never below 0. */
@@ -1640,10 +1662,10 @@ function Reconnecting({ at = null }) {
   );
 }
 
-function ActionCard({ time, agentLabel, kind, title, body, buttons = [], deleting = false }) {
+function ActionCard({ time, agentLabel, kind, title, body, buttons = [], deleting = false, ...shell }) {
   return (
     <AnswerTurn state="done" time={time} showActions={false} agentLabel={agentLabel} deleting={deleting}>
-      <ChatCardShell className="max-w-[560px]" kind={kind} title={title} actions={cardActions(buttons)}>
+      <ChatCardShell kind={kind} title={title} actions={cardActions(buttons)} {...shell}>
         {body}
       </ChatCardShell>
     </AnswerTurn>
@@ -2959,6 +2981,9 @@ export default function ChatView({
     setPreviewViewRequest(null);
     setPreviewArt(artifact);
   };
+  // The skill draft open in its preview (a step row click). null = closed.
+  const [previewSkill, setPreviewSkill] = useState(null);
+  const orgMode = useOrgMode();
   // Task settings menu (kebab in header).
   const settingsBtnRef = useRef(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -3467,17 +3492,35 @@ export default function ChatView({
     if (warmsBrowser) warmBrowser(task.id);
   }, [warmsBrowser, task.id]);
   /* A click on a step, in the transcript or the rail's progress card. A
-     Browser step shows its session in the pane; any other step opens its
-     cells in the scratchpad viewer, under its message's key `prefix`. */
-  const activateStep = (prefix) => (step) => {
-    // A Browser step, a browser call, a turn's browser row or a browser step
-    // the person answered shows its browser.
-    if (step?.badge === BROWSER_BADGE || step?.badge === BROWSER_ACTION_BADGE || step?.badge === BROWSER_APPROVAL_BADGE || step?.badge === BROWSER_HANDOVER_BADGE) {
+     Browser step shows its session in the pane; an artifact or skill row opens
+     the object it made, as its card does; any other step opens its cells in
+     the scratchpad viewer, under its message's key `prefix`. `live` marks the
+     streaming turn, whose artifacts the loaded index may not hold yet (see
+     StepArtifacts). */
+  const activateStep = (prefix, { live = false } = {}) => (step) => {
+    if (opensBrowserPane(step)) {
       const sessionId = step.data?.sessionId || latestBrowserId;
       if (viewable(sessionId)) {
         setShownBrowserId(sessionId);
         setBrowserMinimized(false);
       }
+      return;
+    }
+    if (step?.badge === 'Artifact') {
+      const card = artifactStepToCard(step, artifactProjectPath);
+      const deleted = artifactDeletedNow(card, { live });
+      if (isDocArtifact(card)) {
+        if (!deleted) handleArtifactOpen(card);
+        return;
+      }
+      // A row has no status line, so it does nothing where the card's own
+      // click does nothing; the card beside it says why.
+      if (!artifactOpenState(card, { orgMode, deleted }).canActivate) return;
+      openArtifactCard(card, { orgMode, deleted, onOpen: handleArtifactOpen });
+      return;
+    }
+    if (step?.badge === 'Skill') {
+      setPreviewSkill(step.data || {});
       return;
     }
     if (prefix) setOpenScratchpadStepId(prefixId(prefix, step.id));
@@ -3912,7 +3955,7 @@ export default function ChatView({
                   // current crumb, so it's a CrumbCurrent sibling in every
                   // way but its interactivity (click opens the task menu,
                   // dbl-click edits), hence not the component itself.
-                  className="flex-1 min-w-0 font-display font-semibold text-[13px] tracking-normal text-ink bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
+                  className="flex-1 min-w-0 font-display font-semibold text-13 tracking-normal text-ink bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
                 />
               ) : (
                 <span
@@ -3934,7 +3977,7 @@ export default function ChatView({
                       setSettingsOpen((v) => !v);
                     }
                   }}
-                  className="font-display font-semibold text-[13px] tracking-normal text-ink overflow-hidden text-ellipsis whitespace-nowrap [overflow-wrap:anywhere] min-w-0 flex-initial cursor-pointer"
+                  className="font-display font-semibold text-13 tracking-normal text-ink overflow-hidden text-ellipsis whitespace-nowrap [overflow-wrap:anywhere] min-w-0 flex-initial cursor-pointer"
                 >{task.title}</span>
               )}
               {task.pinned && !titleEditing && (
@@ -4041,7 +4084,7 @@ export default function ChatView({
                 ref={loadEarlierSentinelRef}
                 onClick={() => onLoadEarlierMessages?.()}
                 disabled={loadingEarlierMessages}
-                className="mt-0 mx-0 mb-1 py-[7px] px-2.5 bg-transparent border border-dashed border-line-2 rounded-[7px] text-ink-3 font-[family-name:var(--font-body)] text-[12px] cursor-pointer flex items-center justify-center gap-2 hover:bg-surface-2 hover:border-line hover:text-ink disabled:opacity-60 disabled:cursor-default [transition:background_120ms_ease,color_120ms_ease,border-color_120ms_ease]"
+                className="mt-0 mx-0 mb-1 py-2 px-2.5 bg-transparent border border-dashed border-line-2 rounded-[7px] text-ink-3 font-[family-name:var(--font-body)] text-sm cursor-pointer flex items-center justify-center gap-2 hover:bg-surface-2 hover:border-line hover:text-ink disabled:opacity-60 disabled:cursor-default [transition:background_120ms_ease,color_120ms_ease,border-color_120ms_ease]"
               >
                 <span>{loadingEarlierMessages ? t('chatView.transcript.loading') : t('chatView.transcript.loadEarlier')}</span>
               </button>
@@ -4148,11 +4191,11 @@ export default function ChatView({
               }
               if (m._kind === 'connect_intro') {
                 // The card is clickable: clicking it re-opens the
-                // form panel when it's been closed. We stash the
-                // original spec on the message at creation time
-                // (App.jsx) so re-publishing is a one-liner. If the
-                // form is currently active there's nothing to do —
-                // the panel is already on the right rail.
+                // form when it's been closed. We stash the original
+                // spec on the message at creation time (App.jsx) so
+                // re-publishing is a one-liner. If the form is
+                // currently active there's nothing to do — the modal
+                // is already showing.
                 const cachedSpec = m._form_spec || null;
                 // Card click re-publishes the cached spec if the user
                 // dismissed/submitted the form — the modal re-mounts.
@@ -4658,9 +4701,10 @@ export default function ChatView({
                   );
                 }
                 // `anton_error` and anything unmapped: a deliberately generic
-                // bucket with no known next step, so no card — but still a
-                // failure, rendered as a danger alert so it never reads as a
-                // finished answer. Richer treatment is ENG-1093's review.
+                // bucket with no known next step, so a card with no action —
+                // but still a failure, drawn in the failed state so it never
+                // reads as a finished answer. Richer treatment is ENG-1093's
+                // review.
                 // `requestId` is the one thing this bucket can still offer —
                 // the turn's own server-side correlation id, so a report of
                 // this generic message can be pinned to actual logs.
@@ -4674,25 +4718,26 @@ export default function ChatView({
                 /* A second question refused with a 409 (`turn_in_progress`)
                    lands here too: the server's sentence tells the user to wait
                    for the running answer, and nothing resends it for them. */
+                /* role="alert" keeps what the old danger Alert told a screen
+                   reader. */
                 return (
-                  <AnswerTurn key={messageKey(m, i)} state="done" time={formatMetaTime(m.createdAt)} showActions={false} agentLabel={agentLabel} deleting={deletingThisTurn}>
-                    <Alert variant="danger">
-                      <div>{m.content}{m._reconnecting && <Reconnecting key={m._retryAt ?? 'trying'} at={m._retryAt} />}</div>
-                      {m.requestId && (
-                        <div
-                          className="mt-1 text-xs flex items-center gap-2 flex-wrap"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          <span>{t('chatView.errors.reference', { id: m.requestId })}</span>
-                          <CopyDiagnosticsButton
-                            requestId={m.requestId}
-                            code={m.code}
-                            health={health}
-                          />
-                        </div>
-                      )}
-                    </Alert>
-                  </AnswerTurn>
+                  <ActionCard
+                    key={messageKey(m, i)}
+                    deleting={deletingThisTurn}
+                    time={formatMetaTime(m.createdAt)}
+                    agentLabel={agentLabel}
+                    role="alert"
+                    state="failed"
+                    kind={t('chatView.kinds.error')}
+                    title={t('chatView.errors.genericTitle')}
+                    body={<>{m.content}{m._reconnecting && <Reconnecting key={m._retryAt ?? 'trying'} at={m._retryAt} />}</>}
+                    receipt={m.requestId ? (
+                      <span className="flex items-center gap-2 flex-wrap">
+                        <span>{t('chatView.errors.reference', { id: m.requestId })}</span>
+                        <CopyDiagnosticsButton requestId={m.requestId} code={m.code} health={health} />
+                      </span>
+                    ) : undefined}
+                  />
                 );
               }
               if (m.role === 'provider_required') {
@@ -4916,7 +4961,7 @@ export default function ChatView({
                   conversationId={task.id}
                   conversationLive={isStreaming || !!inFlightSet?.has(task.id)}
                   onAnswered={onQuestionAnswered}
-                  onActivateStep={activateStep(streamingKey)}
+                  onActivateStep={activateStep(streamingKey, { live: true })}
                   idPrefix={streamingKey}
                   agentLabel={agentLabel}
                   onMoveAddonToQueue={onMoveAddonToQueue}
@@ -4990,7 +5035,7 @@ export default function ChatView({
                     data-testid="queued-chip"
                     data-paused={q.paused || undefined}
                     aria-busy={q.addonPending || undefined}
-                    className={`inline-flex items-center gap-1.5 max-w-full pt-[5px] pr-1 pb-[5px] pl-3 rounded-full bg-surface border border-solid border-line font-body text-sm text-ink-2 transition-[background,border-color,opacity] duration-hover ease-[ease]${q.addonPending ? ' opacity-70' : ''}`}
+                    className={`inline-flex items-center gap-1.5 max-w-full pt-1 pr-1 pb-1 pl-3 rounded-full bg-surface border border-solid border-line font-body text-sm text-ink-2 transition-[background,border-color,opacity] duration-hover ease-[ease]${q.addonPending ? ' opacity-70' : ''}`}
                   >
                     {(() => {
                       const text = <span className="max-w-[360px] overflow-hidden text-ellipsis whitespace-nowrap">{q.text}</span>;
@@ -5015,15 +5060,16 @@ export default function ChatView({
                         the Coding view's Steer: only while this task's turn is
                         running, and text only — files always wait. */}
                     {q.unconfirmed && onResendQueued ? (
-                      <button
-                        type="button"
-                        onClick={() => onResendQueued(q.id)}
-                        title={t('chatView.addon.unconfirmed')}
-                        className="py-0 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-[12px] cursor-pointer flex-shrink-0 hover:bg-surface-2 hover:text-ink"
-                      >{t('chatView.addon.sendAgain')}</button>
+                      <Tooltip content={t('chatView.addon.unconfirmed')}>
+                        <button
+                          type="button"
+                          onClick={() => onResendQueued(q.id)}
+                          className="py-0 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-sm cursor-pointer flex-shrink-0 hover:bg-surface-2 hover:text-ink"
+                        >{t('chatView.addon.sendAgain')}</button>
+                      </Tooltip>
                     ) : null}
                     {q.addonPending ? (
-                      <span role="status" className="text-ink-3 text-[12px] px-1" aria-label={t('chatView.addon.addingToTask')}>…</span>
+                      <span role="status" className="text-ink-3 text-sm px-1" aria-label={t('chatView.addon.addingToTask')}>…</span>
                     ) : (onAddQueuedToTask && isStreaming && !q.paused && !String(task?.id ?? '').startsWith('tmp-') && !(q.attachments || []).length && !needsOwnTurn(q) && (
                       <Tooltip content={t('chatView.addon.addToTask')}>
                         <button
@@ -5118,7 +5164,7 @@ export default function ChatView({
            track. A floating rail takes no track, so it still opens. */
         className={`chat-rail-aside flex flex-col gap-2.5 pt-3.5 px-3.5 pb-[22px] overflow-x-hidden overflow-y-auto [-webkit-app-region:no-drag] ${railHidden ? 'hidden ' : ''}${
           railFloats
-            ? 'fixed top-[9px] bottom-[9px] right-[9px] w-[min(85vw,320px)] z-[51] bg-surface border border-solid border-line rounded-[14px] shadow-sh-2 transition-transform duration-layout ease-out'
+            ? 'fixed top-2 bottom-2 right-2 w-[min(85vw,320px)] z-[51] bg-surface border border-solid border-line rounded-[14px] shadow-sh-2 transition-transform duration-layout ease-out'
             : 'bg-transparent min-w-0 transition-opacity duration-layout ease-[ease]'
         }`}
         style={railFloats ? {
@@ -5168,7 +5214,7 @@ export default function ChatView({
           steps={railSteps}
           streamStatus={streamingMsg?.streamStatus}
           conversationId={task.id || ''}
-          onActivateStep={activateStep(railMsgKey)}
+          onActivateStep={activateStep(railMsgKey, { live: !!streamingMsg && railMsgKey === streamingKey })}
         />
         <WorkingFolderBox
           project={project}
@@ -5222,6 +5268,10 @@ export default function ChatView({
         onClose={() => setFigureFileSource(null)}
       />
 
+      {/* A skill draft's preview, opened from its step row. The card opens
+          its own copy of the same modal. */}
+      <SkillModal skill={previewSkill || {}} open={!!previewSkill} onClose={() => setPreviewSkill(null)} />
+
       {/* A generated image opened from its inline card (ENG-4024). Read only:
           the picture is the agent's output, and edits belong in a new turn.
           The agent named the path, so, as in the figure viewer, no Open (it
@@ -5253,9 +5303,14 @@ export default function ChatView({
         onAddressWithAgent={({ prompt }) => onSend?.(prompt)}
       />
 
-      {/* Data-vault connection form — a centered modal so it's
-          front-and-center when a connector is picked. The panel draws its
-          own header (breadcrumb + X) and actions. */}
+      {/* Data-vault connection form, in the app's Modal: Escape, a click
+          outside and the form's own X all close it, and focus goes back to
+          where it was. In a task that keeps the transcript, closing leaves
+          the connect-intro bubble and the pointer card, each able to open
+          it again. A connect chat started from the connector picker that
+          hasn't connected yet is discarded on close, and the app returns to
+          where the user was. The panel draws its own header (breadcrumb + X)
+          and actions. */}
       <Modal
         open={formActive}
         onClose={() => (onDismissConnectForm

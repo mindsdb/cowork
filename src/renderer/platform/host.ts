@@ -66,6 +66,7 @@ import {
   toolsFrom,
   type CustomMcpSignIn,
   type CustomMcpWebAnswer,
+  type CustomMcpWebData,
 } from '../cowork/lib/customMcpWebConnect';
 
 const ANTON_SERVER_PORT = 26866;
@@ -107,6 +108,19 @@ export const voiceStepMode: boolean = isElectron && bridge.voiceStepMode === tru
    files in the default app. */
 export const supportsDocumentPreview: boolean =
   isWeb || bridge.supportsDocumentPreview === true;
+
+/* Whether this shell gives an artifact frame only its own artifact's server
+   routes, by the name it registers for the frame. An older shell, and the
+   web, have no registration: their frames mount without a name. */
+export const registersArtifactFrames: boolean =
+  isElectron && typeof bridge.registerArtifactFrame === 'function';
+
+/* The name to mount an artifact frame at `url` with, or null when the shell
+   grants that URL nothing (it names no artifact route of the local server).
+   Only where registersArtifactFrames is true. */
+export function registerArtifactFrame(url: string): Promise<string | null> {
+  return bridge.registerArtifactFrame(url);
+}
 
 /* Whether this shell hosts the in-app browser: Electron's own Chromium, shown
    natively in the browser pane. Only a desktop shell whose preload reports
@@ -353,6 +367,8 @@ export interface ServerDiagnostics {
   portHolderPid: number | null;
   lastExitCode: number | null;
   lastStartAt: number | null;
+  /** When the process last exited. Absent from shells older than the field. */
+  lastExitAt?: number | null;
   recentLog: string;
   /** True when the backend went down because the user asked it to. */
   lastStopIntentional: boolean | null;
@@ -1657,7 +1673,7 @@ async function customMcpRequest(
     });
     const { handleOrganizationBoundaryResponse } = await import('../cowork/lib/organizationRequestBoundary');
     if (handleOrganizationBoundaryResponse(res)) return { ok: false, code: 'organization_changed', reason: '' };
-    let data: unknown = null;
+    let data: CustomMcpWebData = null;
     if (res.status !== 204) {
       try {
         data = await res.json();
@@ -1749,14 +1765,14 @@ export async function customMcpConnect(opts: CustomMcpConnectOpts): Promise<Cust
   if (!started.ok) return started;
   const status = started.data?.status;
   if (status === 'confirm_login_hosts') {
-    const loginHosts = Array.isArray(started.data.login_hosts) ? started.data.login_hosts.map(String) : [];
+    const loginHosts = Array.isArray(started.data!.login_hosts) ? started.data!.login_hosts.map(String) : [];
     return { ok: false, code: 'confirm_login_hosts', loginHosts };
   }
   const name = typeof started.data?.name === 'string' ? started.data.name : '';
-  if (status === 'connected') return connectedFrom(started.data, name);
+  if (status === 'connected') return connectedFrom(started.data!, name);
   if (status !== 'pending' || !signIn) return { ok: false, code: 'unreadable_response', reason: '' };
-  const finished = await customMcpWebSignIn(signIn, started.data);
-  return finished.ok ? connectedFrom(finished.data, name) : finished;
+  const finished = await customMcpWebSignIn(signIn, started.data!);
+  return finished.ok ? connectedFrom(finished.data!, name) : finished;
 }
 
 export async function customMcpSummary(id: string): Promise<CustomMcpSummaryResult> {
@@ -1812,12 +1828,12 @@ export async function customMcpReconnect(id: string, confirmedLoginHosts?: strin
   if (!started.ok) return started;
   const status = started.data?.status;
   if (status === 'confirm_login_hosts') {
-    const loginHosts = Array.isArray(started.data.login_hosts) ? started.data.login_hosts.map(String) : [];
+    const loginHosts = Array.isArray(started.data!.login_hosts) ? started.data!.login_hosts.map(String) : [];
     return { ok: false, code: 'confirm_login_hosts', loginHosts };
   }
   if (status === 'connected') return { ok: true };
   if (status !== 'pending' || !signIn) return { ok: false, code: 'unreadable_response', reason: '' };
-  const finished = await customMcpWebSignIn(signIn, started.data);
+  const finished = await customMcpWebSignIn(signIn, started.data!);
   return finished.ok ? { ok: true } : finished;
 }
 
@@ -2654,6 +2670,8 @@ export const host = {
   codeModeAvailable,
   voiceStepMode,
   supportsDocumentPreview,
+  registersArtifactFrames,
+  registerArtifactFrame,
   supportsInAppBrowser,
   supportsComputerControl,
   computerHelperMissing,

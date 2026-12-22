@@ -96,8 +96,8 @@ function ToastBubble({ toast }: { toast: ToastObject }) {
     <BaseToast.Root
       toast={toast}
       className={cn(
-        'relative flex items-center gap-[10px] rounded-[10px] border px-4 py-[10px]',
-        'font-body text-[13px] shadow-sh-popup bg-surface border-line text-ink',
+        'relative flex items-center gap-2.5 rounded-[10px] border px-4 py-2.5',
+        'font-body text-13 shadow-sh-popup bg-surface border-line text-ink',
         '[transition:opacity_var(--dur-popover-in)_ease-out,transform_var(--dur-popover-in)_ease-out]',
         'data-[starting-style]:opacity-0 data-[starting-style]:translate-y-2',
         'data-[ending-style]:opacity-0 data-[ending-style]:duration-popover-out',
@@ -121,16 +121,16 @@ function ToastBubble({ toast }: { toast: ToastObject }) {
       {/* The title and the description stack in one column that takes the
           row's free width. Side by side, a sentence-long description took
           its own width first and squeezed the title to a word per line. */}
-      <div className="flex-1 min-w-0 flex flex-col gap-[2px]">
-        <BaseToast.Title className="m-0 text-[13px] font-medium leading-snug">
+      <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+        <BaseToast.Title className="m-0 text-13 font-medium leading-snug">
           {toast.title}
         </BaseToast.Title>
         {toast.description && (
-          <BaseToast.Description className="m-0 text-ink-3 text-[12px] leading-snug">{toast.description}</BaseToast.Description>
+          <BaseToast.Description className="m-0 text-ink-3 text-sm leading-snug">{toast.description}</BaseToast.Description>
         )}
       </div>
       {/* Renders nothing unless the toast carries actionProps. */}
-      <BaseToast.Action className="shrink-0 bg-transparent border-0 p-0 cursor-pointer font-body text-[13px] font-medium underline underline-offset-2 text-current hover:opacity-80" />
+      <BaseToast.Action className="shrink-0 bg-transparent border-0 p-0 cursor-pointer font-body text-13 font-medium underline underline-offset-2 text-current hover:opacity-80" />
       <BaseToast.Close
         aria-label={t('ui.toast.dismiss')}
         className="shrink-0 inline-flex items-center justify-center bg-transparent border-0 p-0 cursor-pointer opacity-70 hover:opacity-100"

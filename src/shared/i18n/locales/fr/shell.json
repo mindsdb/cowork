@@ -331,7 +331,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "Impossible de changer d’organisation. Veuillez réessayer.",
-    "changingOrg": "Changement d’organisation",
     "organization": "Organisation",
     "account": "Compte",
     "plan": "{tier, select, free {Forfait gratuit} plus {Forfait Plus} pro {Forfait Pro} other {Votre forfait}}",
@@ -354,6 +353,9 @@
     "runs": "{count, plural, one {# exécution} other {# exécutions}}",
     "agentWorking": "{agent} travaille sur cette tâche",
     "active": "Active",
+    "updatedUnseen": "Mise à jour depuis votre dernière ouverture",
+    "finishedUnseen": "Terminée depuis votre dernière ouverture",
+    "failedUnseen": "Échouée depuis votre dernière ouverture",
     "taskMenu": "Menu de la tâche",
     "scheduledTask": "Tâche planifiée",
     "expand": "Développer la barre latérale",
@@ -495,7 +497,26 @@
     "markAllRead": "Tout marquer comme lu",
     "emptyTitle": "Aucune notification",
     "emptyDescription": "Les exécutions planifiées qui demandent votre attention apparaissent ici.",
-    "loadFailed": "Impossible de charger les notifications."
+    "loadFailed": "Impossible de charger les notifications.",
+    "sections": {
+      "needs": "Vous attend",
+      "problems": "Problèmes",
+      "finished": "Terminées"
+    },
+    "phrase": {
+      "waiting": "{count, plural, one {attend votre réponse} other {attend votre réponse (# exécutions)}}",
+      "failed": "{count, plural, one {a échoué} other {a échoué # fois}}",
+      "stopped": "{count, plural, one {s’est arrêtée à sa limite} other {s’est arrêtée à sa limite # fois}}",
+      "refused": "{count, plural, one {a refusé la tâche} other {a refusé la tâche # fois}}",
+      "partial": "{count, plural, one {a été en partie réalisée} other {a été en partie réalisée # fois}}",
+      "succeeded": "{count, plural, one {a terminé une exécution} other {a terminé # exécutions}}"
+    },
+    "recovered": "S’est bien exécutée depuis",
+    "action": {
+      "answer": "Répondre",
+      "viewRuns": "Voir les exécutions",
+      "open": "Ouvrir"
+    }
   },
   "shortcuts": {
     "showBrowser": "Afficher le navigateur"

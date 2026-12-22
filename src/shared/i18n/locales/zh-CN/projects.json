@@ -261,7 +261,17 @@
         "19": "先从基础开始…"
       },
       "artifact": "产物",
-      "skill": "技能"
+      "skill": "技能",
+      "memory": {
+        "loadingSkill": "加载技能 {label}",
+        "loadingASkill": "加载技能",
+        "searchingFor": "在过往对话中搜索“{query}”",
+        "searching": "搜索过往对话",
+        "savingNotes": "将 {count, plural, other {# 条笔记}}保存到记忆",
+        "savingText": "保存到记忆：{text}",
+        "saving": "保存到记忆"
+      },
+      "contextCompacted": "已总结较早的消息以释放上下文"
     },
     "compare": {
       "unjudgeable": {

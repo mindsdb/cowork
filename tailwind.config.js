@@ -22,13 +22,13 @@
 //      flips the var values; Tailwind utilities just read them.
 //
 //   3. theme.extend.screens.sm — bound to PHONE_MAX from
-//      lib/breakpoints.js, the app's single source of truth for layout-mode
+//      lib/breakpoints.ts, the app's single source of truth for layout-mode
 //      switches. Without it `sm:`/`max-sm:` sit on Tailwind's own 640px and
 //      would silently stay behind if that boundary ever moved. Only `sm` is
 //      bound; md and up keep Tailwind's defaults, since nothing in the
 //      layout-mode scale corresponds to them.
 //
-import { PHONE_MAX } from './src/renderer/cowork/lib/breakpoints.js';
+import { PHONE_MAX } from './src/renderer/cowork/lib/breakpoints.ts';
 
 export default {
   content: [
@@ -93,19 +93,8 @@ export default {
         // emphasis-text alias, resolves to var(--ink) in both themes.
         'surface-glass':'var(--surface-glass)',
         'sage-500':     'var(--sage-500)',
-        strong:         'var(--text-strong)',
+        strong:         'var(--ink)',
 
-        // Aliases for mdb-ai's class names so a verbatim port works.
-        // mdb-ai uses text-text-primary, bg-surface-01, border-border-02.
-        // Map these to our nearest tokens.
-        'text-primary': 'var(--ink)',
-        'text-secondary':'var(--ink-2)',
-        'text-faint':   'var(--ink-4)',
-        'surface-01':   'var(--surface)',
-        'surface-01-hover': 'var(--surface-2)',
-        'surface-02':   'var(--surface-2)',
-        'border-01':    'var(--line)',
-        'border-02':    'var(--line-2)',
       },
       fontFamily: {
         body:    ['var(--font-body)'],
@@ -117,22 +106,25 @@ export default {
         '2xs':  'var(--text-2xs)',
         'xs':   'var(--text-xs)',
         'sm':   'var(--text-sm)',
+        // Off-scale on purpose: see --text-13 in globals.css.
+        '13':   'var(--text-13)',
         'base': 'var(--text-base)',
         'md':   'var(--text-md)',
         'lg':   'var(--text-lg)',
         'xl':   'var(--text-xl)',
         '2xl':  'var(--text-2xl)',
         '3xl':  'var(--text-3xl)',
-        // mdb-ai uses text-detail, text-body, text-small. Map to px sizes
-        // close to ours so the ports don't look out of place.
-        detail: ['11px',   { lineHeight: '1.4' }],
-        body:   ['14px',   { lineHeight: '1.5' }],
-        small:  ['12.5px', { lineHeight: '1.4' }],
+        // The markdown stack ported from mdb-ai uses text-body.
+        body:   ['var(--text-base)', { lineHeight: 'var(--leading-normal)' }],
       },
       spacing: {
+        '0.5': 'var(--space-0-5)',
         '1':  'var(--space-1)',
+        '1.5': 'var(--space-1-5)',
         '2':  'var(--space-2)',
+        '2.5': 'var(--space-2-5)',
         '3':  'var(--space-3)',
+        '3.5': 'var(--space-3-5)',
         '4':  'var(--space-4)',
         '5':  'var(--space-5)',
         '6':  'var(--space-6)',
@@ -143,9 +135,26 @@ export default {
       // Card-system tokens (ENG-791) — so Tailwind-styled cards can use
       // `rounded-card` / `shadow-card` instead of arbitrary `rounded-[8px]`
       // or hardcoded hex. Bound to the same CSS vars as the .card classes.
+      // Tailwind's own names keep their default px but read the --r-*
+      // tokens, so the 8-bit skin and custom themes (which override some
+      // of those tokens) reach Tailwind-styled surfaces too.
       borderRadius: {
+        sm:         'var(--r-2)',              // 2
+        DEFAULT:    'var(--r-sm)',             // 4
+        md:         'var(--r)',                // 6
+        lg:         'var(--r-8)',              // 8
+        xl:         'var(--r-12)',             // 12
+        '2xl':      'var(--r-xl)',             // 16
+        '3xl':      'var(--r-24)',             // 24
+        full:       'var(--r-pill)',
         card:       'var(--card-radius)',      // rounded-card      → 12
         'card-row': 'var(--card-radius-row)',  // rounded-card-row  → 8
+      },
+      lineHeight: {
+        tight:   'var(--leading-tight)',
+        snug:    'var(--leading-snug)',
+        normal:  'var(--leading-normal)',
+        relaxed: 'var(--leading-relaxed)',
       },
       boxShadow: {
         'sh-1':       'var(--sh-1)',

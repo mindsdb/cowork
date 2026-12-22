@@ -90,28 +90,6 @@ const SCROLL: SpriteDef = {
   ],
 };
 
-// Wrench (setup / install).
-const WRENCH: SpriteDef = {
-  palette: {
-    s: '#b9bdd4',
-    d: '#5b5d78',
-  },
-  rows: [
-    '....ss..ss..',
-    '....ss..ss..',
-    '....ssssss..',
-    '.....ssss...',
-    '......ss....',
-    '......ss....',
-    '......ss....',
-    '......ss....',
-    '.....ssss...',
-    '....ssddss..',
-    '....ssddss..',
-    '.....ssss...',
-  ],
-};
-
 // Power bolt (provider hookup).
 const BOLT: SpriteDef = {
   palette: {
@@ -157,7 +135,6 @@ const SPRITES = {
   anton: ANTON,
   coin: COIN,
   scroll: SCROLL,
-  wrench: WRENCH,
   bolt: BOLT,
   heart: HEART,
 } as const;

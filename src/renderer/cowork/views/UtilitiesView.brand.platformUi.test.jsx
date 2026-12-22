@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 // A deployment brand's name in the Memories page's copy, on a web build with
@@ -53,8 +54,8 @@ describe('UtilitiesView own memory under a deployment brand', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Profile/ }));
 
     expect(screen.getByRole('note')).toHaveTextContent('Yours alone. Acme Cowork saves this on its own');
-    expect(screen.getByRole('button', { name: 'Edit' }))
-      .toHaveAttribute('title', 'Acme Cowork saves this memory on its own, so it can\'t be edited.');
+    await userEvent.hover(screen.getByRole('button', { name: 'Edit' }).parentElement);
+    expect(await screen.findByText('Acme Cowork saves this memory on its own, so it can\'t be edited.')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Reset my memory' }));
     expect(await screen.findByText(/everything Acme Cowork has learned for you/)).toBeInTheDocument();
   });

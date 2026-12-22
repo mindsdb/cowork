@@ -104,12 +104,14 @@
     "verifyFailed": "Não foi possível verificar a permissão para substituir esta habilidade compartilhada. Tente novamente.",
     "sharingKept": "Salva sobre a habilidade existente. Quem pode usá-la não mudou: defina isso na página da habilidade.",
     "saveFailed": "Não foi possível salvar a habilidade.",
-    "saved": "Salva",
-    "draft": "Rascunho · não salvo",
-    "download": "Baixar habilidade",
+    "saved": "Habilidade · salva",
+    "draft": "Rascunho de habilidade · não salvo",
+    "download": "Baixar",
     "saving": "Salvando…",
     "readOnly": "Somente leitura",
-    "save": "Salvar habilidade"
+    "save": "Salvar habilidade",
+    "downloadFile": "Baixar {filename}",
+    "preview": "Pré-visualizar habilidade: {name}"
   },
   "skillDetail": {
     "you": "Você",
