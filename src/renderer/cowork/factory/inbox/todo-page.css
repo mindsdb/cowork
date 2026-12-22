@@ -16,6 +16,7 @@
 /* The title at the board's 28px; the work item page's own title row keeps
    its 22px. */
 .factory-todo > .factory-wi-title {
+  --factory-wi-title-line: calc(28px * 1.15);
   padding: 0;
 }
 .factory-todo .factory-wi-title__heading {

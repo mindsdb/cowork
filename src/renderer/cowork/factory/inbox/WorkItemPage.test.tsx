@@ -231,6 +231,8 @@ describe("the work item page in Linear's layout", () => {
     expect(Array.from(chips.children, chip => chip.textContent)).toEqual(['Priority: High', 'FeatureKind: Feature', 'Branch: ' + BRANCH]);
     expect(within(chips).getByText('Feature')).toHaveAttribute('aria-hidden', 'true');
     expect(chips.querySelector('.factory-work-priority')).toHaveAttribute('data-priority', '2');
+    /* A long branch is cut in its chip, so the chip's tooltip reads the whole name. */
+    expect(chips.querySelector('.factory-wi-chips__branch')).toHaveAttribute('title', BRANCH);
   });
 
   it('leaves out a chip the work item has no value for', () => {
