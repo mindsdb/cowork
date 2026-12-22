@@ -26,9 +26,7 @@
   "legal": {
     "terms": "Nutzungsbedingungen",
     "privacy": "Datenschutzerklärung",
-    "termsHeading": "NUTZUNGSBEDINGUNGEN",
-    "privacyHeading": "DATENSCHUTZERKLÄRUNG",
-    "back": "← ZURÜCK"
+    "back": "Zurück"
   },
   "onboarding": {
     "errors": {
@@ -46,11 +44,9 @@
       "mindsSetupFailedRetry": "MindsHub konnte nicht eingerichtet werden. Bitte versuchen Sie es erneut."
     },
     "welcome": {
-      "title": "Willkommen",
-      "subtitle": "alles wird vorbereitet"
+      "title": "Willkommen"
     },
     "ready": {
-      "subtitle": "alles startklar",
       "body": "Ihr Arbeitsbereich ist bereit. Geben Sie dem Agent eine Aufgabe: Er erledigt die Arbeit und liefert Ihnen die Ergebnisse.",
       "desktop": "Cowork gibt es auch für den Desktop.",
       "getDesktop": "Desktop-App herunterladen"
@@ -64,15 +60,12 @@
       "note": "Ihr Guthaben deckt Ihre Nutzung, und ihre Administratoren können den Zugriff dieses Computers sehen und widerrufen. Sie können dies später im Kontomenü ändern."
     },
     "success": {
-      "title": "Alles bereit",
-      "subtitle": "Sie sind angemeldet",
       "heading": "Alles startklar!",
       "workingIn": "Aktiv in",
       "readyToGo": "Bereit"
     },
     "validating": {
-      "spriteTitle": "Wird überprüft",
-      "label": "VERBINDUNG WIRD GETESTET…"
+      "label": "Verbindung wird getestet…"
     },
     "signupWait": {
       "heading": "Schließen Sie die Registrierung im Browser ab",
@@ -82,10 +75,11 @@
     },
     "byok": {
       "title": "Eigenen Schlüssel verwenden",
-      "subtitle": "LLM-Anbieter hinzufügen, um fortzufahren",
-      "skippedIntro": "Wählen Sie einen LLM-Anbieter. MindsHub können Sie später unter Einstellungen → Anbieter verbinden (erforderlich, um im Web zu teilen).",
-      "noCreditsIntro": "Ihr MindsHub-Konto hat noch kein LLM-Guthaben. Laden Sie Guthaben auf, um verwaltete Modelle zu nutzen, oder verbinden Sie unten Ihren eigenen Anbieter.",
-      "back": "← zurück zu den Kontooptionen",
+      "subtitle": "Nutzen Sie Cowork mit Ihrem eigenen Modellanbieter.",
+      "skippedNote": "Ein MindsHub-Konto können Sie später unter Einstellungen → Anbieter verbinden. Es ist erforderlich, um im Web zu teilen.",
+      "noCreditsSubtitle": "Ihr MindsHub-Konto hat noch kein LLM-Guthaben.",
+      "noCreditsNote": "Laden Sie Guthaben auf, um verwaltete Modelle zu nutzen, oder verbinden Sie unten Ihren eigenen Anbieter.",
+      "back": "Zurück zu den Kontooptionen",
       "selectProvider": "Anbieter auswählen",
       "custom": "Benutzerdefiniert",
       "baseUrl": "Basis-URL",
@@ -128,9 +122,14 @@
   },
   "startFailure": {
     "title": "Backend nicht gestartet",
-    "subtitle": "Einstellungen nicht gespeichert",
-    "intro": "Ihre Einstellungen konnten nicht gespeichert werden, weil das Backend auf diesem Computer nicht gestartet ist.",
-    "log": "Aktuelles Protokoll",
+    "intro": "Deine Einstellungen konnten nicht gespeichert werden, weil das lokale Backend angehalten wurde.",
+    "exited": "Beim Start beendet",
+    "notStarted": "Nicht gestartet",
+    "code": "Code {code}",
+    "after": "nach {seconds} s",
+    "sendLog": "Wenn es weiter fehlschlägt, sende dieses Protokoll an den Support.",
+    "copyLog": "Protokoll kopieren",
+    "copied": "Kopiert",
     "start": "Backend starten",
     "starting": "Wird gestartet…",
     "back": "Zurück zur Anmeldung"

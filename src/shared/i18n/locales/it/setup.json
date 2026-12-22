@@ -26,9 +26,7 @@
   "legal": {
     "terms": "Termini di servizio",
     "privacy": "Informativa sulla privacy",
-    "termsHeading": "TERMINI DI SERVIZIO",
-    "privacyHeading": "INFORMATIVA SULLA PRIVACY",
-    "back": "← INDIETRO"
+    "back": "Indietro"
   },
   "onboarding": {
     "errors": {
@@ -46,11 +44,9 @@
       "mindsSetupFailedRetry": "Impossibile configurare MindsHub. Riprova."
     },
     "welcome": {
-      "title": "Benvenuto",
-      "subtitle": "stiamo preparando tutto"
+      "title": "Benvenuto"
     },
     "ready": {
-      "subtitle": "è tutto pronto",
       "body": "La tua area di lavoro è pronta. Assegna un’attività all’agente: farà il lavoro e ti restituirà i risultati.",
       "desktop": "Cowork è disponibile anche sul desktop.",
       "getDesktop": "Scarica l’app desktop"
@@ -64,15 +60,12 @@
       "note": "I suoi crediti coprono il tuo utilizzo e i suoi amministratori possono vedere e revocare l’accesso di questo computer. Puoi cambiarla in seguito dal menu dell’account."
     },
     "success": {
-      "title": "Tutto pronto",
-      "subtitle": "hai effettuato l’accesso",
       "heading": "È tutto pronto!",
       "workingIn": "Lavori in",
       "readyToGo": "Pronto a partire"
     },
     "validating": {
-      "spriteTitle": "Convalida",
-      "label": "TEST DEL COLLEGAMENTO…"
+      "label": "Test del collegamento…"
     },
     "signupWait": {
       "heading": "Completa la registrazione nel browser",
@@ -82,10 +75,11 @@
     },
     "byok": {
       "title": "Usa la tua chiave",
-      "subtitle": "aggiungi un provider LLM per continuare",
-      "skippedIntro": "Scegli un provider LLM da usare. Puoi collegare MindsHub in seguito da Impostazioni → Provider (necessario per condividere sul web).",
-      "noCreditsIntro": "Il tuo account MindsHub non ha ancora crediti LLM. Ricarica per usare i modelli gestiti, oppure collega qui sotto un tuo provider.",
-      "back": "← torna alle opzioni dell’account",
+      "subtitle": "Usa Cowork con il tuo fornitore di modelli.",
+      "skippedNote": "Puoi collegare un account MindsHub più tardi in Impostazioni → Provider. Serve per condividere sul web.",
+      "noCreditsSubtitle": "Il tuo account MindsHub non ha ancora crediti LLM.",
+      "noCreditsNote": "Ricarica per usare i modelli gestiti, oppure collega qui sotto il tuo provider.",
+      "back": "Torna alle opzioni dell’account",
       "selectProvider": "Seleziona un provider",
       "custom": "Personalizzato",
       "baseUrl": "URL di base",
@@ -128,9 +122,14 @@
   },
   "startFailure": {
     "title": "Il backend non si è avviato",
-    "subtitle": "Impostazioni non salvate",
-    "intro": "Non è stato possibile salvare le tue impostazioni perché il backend su questo computer non si è avviato.",
-    "log": "Log recente",
+    "intro": "Non è stato possibile salvare le impostazioni perché il backend locale si è fermato.",
+    "exited": "Chiuso durante l'avvio",
+    "notStarted": "Non avviato",
+    "code": "Codice {code}",
+    "after": "dopo {seconds} s",
+    "sendLog": "Se continua a non riuscire, invia questo log al supporto.",
+    "copyLog": "Copia log",
+    "copied": "Copiato",
     "start": "Avvia backend",
     "starting": "Avvio…",
     "back": "Torna all’accesso"

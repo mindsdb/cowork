@@ -26,9 +26,7 @@
   "legal": {
     "terms": "利用規約",
     "privacy": "プライバシーポリシー",
-    "termsHeading": "利用規約",
-    "privacyHeading": "プライバシーポリシー",
-    "back": "← 戻る"
+    "back": "戻る"
   },
   "onboarding": {
     "errors": {
@@ -46,11 +44,9 @@
       "mindsSetupFailedRetry": "MindsHubをセットアップできませんでした。もう一度お試しください。"
     },
     "welcome": {
-      "title": "ようこそ",
-      "subtitle": "準備しています"
+      "title": "ようこそ"
     },
     "ready": {
-      "subtitle": "準備が整いました",
       "body": "ワークスペースの準備ができました。エージェントにタスクを任せると、作業を進めて結果を届けてくれます。",
       "desktop": "Coworkはデスクトップでもご利用いただけます。",
       "getDesktop": "デスクトップアプリを入手"
@@ -64,14 +60,11 @@
       "note": "使用量はその組織のクレジットから支払われ、組織の管理者はこのコンピュータのアクセスを確認・取り消すことができます。あとからアカウントメニューで変更できます。"
     },
     "success": {
-      "title": "準備完了",
-      "subtitle": "サインインしました",
       "heading": "準備が整いました！",
       "workingIn": "使用中の組織：",
       "readyToGo": "いつでも始められます"
     },
     "validating": {
-      "spriteTitle": "検証中",
       "label": "接続を確認中…"
     },
     "signupWait": {
@@ -82,10 +75,11 @@
     },
     "byok": {
       "title": "自分のキーを使う",
-      "subtitle": "続行するにはLLMプロバイダーを追加してください",
-      "skippedIntro": "使用するLLMプロバイダーを選んでください。MindsHubはあとから「設定 → プロバイダー」で接続できます（Webで共有する場合に必要です）。",
-      "noCreditsIntro": "MindsHubアカウントにLLMクレジットがまだありません。チャージしてマネージドモデルを使うか、下で自分のプロバイダーを接続してください。",
-      "back": "← アカウントの選択に戻る",
+      "subtitle": "自分のモデルプロバイダーで Cowork を使います。",
+      "skippedNote": "MindsHub アカウントはあとから「設定 → プロバイダー」で接続できます。Web で共有するには必要です。",
+      "noCreditsSubtitle": "MindsHub アカウントに LLM クレジットがまだありません。",
+      "noCreditsNote": "チャージしてマネージドモデルを使うか、下で自分のプロバイダーを接続してください。",
+      "back": "アカウントの選択に戻る",
       "selectProvider": "プロバイダーを選択",
       "custom": "カスタム",
       "baseUrl": "ベースURL",
@@ -128,9 +122,14 @@
   },
   "startFailure": {
     "title": "バックエンドが起動しませんでした",
-    "subtitle": "設定は保存されていません",
-    "intro": "このコンピュータのバックエンドが起動しなかったため、設定を保存できませんでした。",
-    "log": "最近のログ",
+    "intro": "ローカルのバックエンドが停止したため、設定を保存できませんでした。",
+    "exited": "起動中に終了しました",
+    "notStarted": "起動しませんでした",
+    "code": "コード {code}",
+    "after": "{seconds} 秒後",
+    "sendLog": "失敗が続く場合は、このログをサポートに送信してください。",
+    "copyLog": "ログをコピー",
+    "copied": "コピーしました",
     "start": "バックエンドを起動",
     "starting": "起動中…",
     "back": "サインインに戻る"

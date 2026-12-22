@@ -69,6 +69,7 @@ interface AntonTronAPI {
     portHolderPid: number | null;
     lastExitCode: number | null;
     lastStartAt: number | null;
+    lastExitAt?: number | null;
     recentLog: string;
     lastStopIntentional: boolean | null;
     /** Absent on shells that report a data-store refusal as a plain `exited`. */
