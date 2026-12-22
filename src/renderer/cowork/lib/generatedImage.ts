@@ -1,3 +1,5 @@
+type ImageResult = Record<string, unknown>;
+
 // Anton's `generate_image` tool (ENG-4024) writes the picture into the
 // workspace and hands back where it put it, never the bytes:
 //
@@ -19,8 +21,8 @@
 /** The tool's name on the wire (`tool_name` on its result event). */
 export const GENERATE_IMAGE_TOOL = 'generate_image';
 
-const positiveInt = (value) => (Number.isInteger(value) && value > 0 ? value : null);
-const baseName = (path) => path.split(/[\\/]/).filter(Boolean).pop() || path;
+const positiveInt = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null);
+const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
 
 /**
  * The image a `generate_image` result describes, or null when it describes
@@ -31,27 +33,28 @@ const baseName = (path) => path.split(/[\\/]/).filter(Boolean).pop() || path;
  * @returns {{ path: string, name: string, width: number | null, height: number | null,
  *   mimeType: string, model: string, prompt: string } | null}
  */
-export function parseGeneratedImageResult(content) {
+export function parseGeneratedImageResult(content: unknown) {
   let result = content;
   if (typeof result === 'string') {
     try { result = JSON.parse(result); } catch { return null; }
   }
   if (!result || typeof result !== 'object' || Array.isArray(result)) return null;
-  if (result.error) return null;
-  const path = typeof result.path === 'string' ? result.path.trim() : '';
+  const image = result as ImageResult;
+  if (image.error) return null;
+  const path = typeof image.path === 'string' ? image.path.trim() : '';
   if (!path) return null;
-  const mimeType = typeof result.mime_type === 'string' ? result.mime_type : '';
+  const mimeType = typeof image.mime_type === 'string' ? image.mime_type : '';
   // A path to something other than an image is not this tool's picture.
   if (mimeType && !mimeType.toLowerCase().startsWith('image/')) return null;
   return {
     path,
     name: baseName(path),
-    width: positiveInt(result.width),
-    height: positiveInt(result.height),
+    width: positiveInt(image.width),
+    height: positiveInt(image.height),
     mimeType,
-    model: typeof result.model === 'string' ? result.model : '',
+    model: typeof image.model === 'string' ? image.model : '',
     // Not in the tool's result today; used for the alt text when it is.
-    prompt: typeof result.prompt === 'string' ? result.prompt : '',
+    prompt: typeof image.prompt === 'string' ? image.prompt : '',
   };
 }
 
@@ -68,7 +71,7 @@ export function parseGeneratedImageResult(content) {
  * @param {{ ok?: boolean, content?: unknown, generated_images?: unknown }} event
  * @returns {Array<NonNullable<ReturnType<typeof parseGeneratedImageResult>>>}
  */
-export function generatedImagesFromEvent(event) {
+export function generatedImagesFromEvent(event: { ok?: boolean; content?: unknown; generated_images?: ImageResult[] } | null) {
   if (!event || event.ok === false) return [];
   const result = parseGeneratedImageResult(event.content);
   if (!Array.isArray(event.generated_images)) return result ? [result] : [];
@@ -104,7 +107,7 @@ export function generatedImagesFromEvent(event) {
  * @param {string} [projectPath] the project's folder on the server's disk
  * @returns {string | null}
  */
-export function projectRelativeImagePath(path, projectPath = '') {
+export function projectRelativeImagePath(path: unknown, projectPath = '') {
   if (typeof path !== 'string') return null;
   let rel = path.trim().replace(/\\/g, '/');
   if (!rel) return null;

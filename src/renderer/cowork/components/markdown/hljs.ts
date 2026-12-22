@@ -34,7 +34,7 @@ const MODULES = {
 // doc's code block highlights only these: cowork-server colours the same ones
 // with Pygments (cowork/docs/highlight.py), and
 // __fixtures__/docs-code-highlight/contract.json pins both.
-export const DOC_CODE_SPELLINGS = Object.freeze({
+export const DOC_CODE_SPELLINGS = Object.freeze<Record<string, [keyof typeof MODULES, string]>>({
   bash: ['bash', 'bash'], sh: ['bash', 'bash'],
   shell: ['shell', 'shell'], zsh: ['shell', 'shell'],
   css: ['css', 'css'],
@@ -66,19 +66,19 @@ export const DOC_CODE_MAX_CHARS = 10000;
  * Whether a doc's code block highlights `lang`. hljs also knows its modules'
  * own aliases (svg, mjs…), which the page cannot colour.
  */
-export function isDocCodeLanguage(lang) {
+export function isDocCodeLanguage(lang: unknown) {
   return Object.hasOwn(DOC_CODE_SPELLINGS, String(lang ?? '').trim().toLowerCase());
 }
 
 /** Whether `code` is within DOC_CODE_MAX_CHARS code points (the page counts them, not UTF-16 units). */
-export function fitsDocCodeLimit(code) {
+export function fitsDocCodeLimit(code: string) {
   return code.length <= DOC_CODE_MAX_CHARS || [...code].length <= DOC_CODE_MAX_CHARS;
 }
 
 // Lower-case the lang tag once so callers don't have to. Returns the
 // canonical hljs language name (after alias resolution) for the
 // header label.
-function resolveLanguage(lang) {
+function resolveLanguage(lang: unknown) {
   if (!lang) return null;
   const lower = String(lang).trim().toLowerCase();
   if (!lower) return null;
@@ -90,7 +90,7 @@ function resolveLanguage(lang) {
 // `hljs.highlight(..., { language: 'plaintext' })` because the core build
 // doesn't ship a plaintext language module — registering one just to
 // escape three characters isn't worth the extra weight.
-function escapeHtml(s) {
+function escapeHtml(s: unknown) {
   return String(s ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -102,7 +102,7 @@ function escapeHtml(s) {
  * empty), returns plaintext-escaped HTML so callers can render the
  * raw source safely without branching at the call site. Never throws.
  */
-export function highlightCode(source, lang) {
+export function highlightCode(source: string, lang?: string) {
   const resolved = resolveLanguage(lang);
   if (!resolved) {
     return { html: escapeHtml(source), language: 'plaintext' };

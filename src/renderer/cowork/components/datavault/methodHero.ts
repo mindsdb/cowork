@@ -7,7 +7,10 @@
 
 import i18n from '../../../lib/i18n';
 
-const tr = (key, vars) => i18n.t(key, { ns: 'library', ...vars });
+type Provider = { label?: string; title?: string; engine?: string; _connector_id?: string };
+type Method = { id: string; label?: string; description?: string; recommended?: boolean; fields?: { required?: boolean }[] };
+
+const tr = (key: string, vars?: Record<string, string>) => i18n.t(key, { ns: 'library', ...vars });
 
 const OAUTH_BUILTIN_ID = 'browser_oauth_builtin';
 // HubSpot's MCP Auth App (ENG-487) drives the identical one-click,
@@ -23,7 +26,7 @@ const HOSTED_OAUTH_METHOD_IDS = new Set([OAUTH_BUILTIN_ID, 'mcp']);
 // OAuth method — used as a fallback when neither `label` nor `title`
 // carries the name, so we never fall all the way to a generic word for
 // a known provider. Prettifying the id would give "Github"/"Gcp".
-const KNOWN_PROVIDER_NAMES = {
+const KNOWN_PROVIDER_NAMES: Record<string, string> = {
   github: 'GitHub',
   gmail: 'Gmail',
   gcp: 'Google Cloud',
@@ -34,7 +37,7 @@ const KNOWN_PROVIDER_NAMES = {
   linear: 'Linear',
 };
 
-function prettifyEngine(engine) {
+function prettifyEngine(engine: string) {
   return String(engine)
     .split(/[_-]+/)
     .filter(Boolean)
@@ -50,7 +53,7 @@ function prettifyEngine(engine) {
  *  lives at the connector level, not inside `form`), which is why the
  *  title/id fallbacks matter — without them the success message reads
  *  "Provider connected" instead of "GitHub connected" (ENG-1534). */
-export function providerNameFromSpec(spec) {
+export function providerNameFromSpec(spec?: Provider | null) {
   if (!spec) return tr('dataVault.theProvider');
   if (spec.label) return spec.label;
   if (spec.title) {
@@ -63,7 +66,7 @@ export function providerNameFromSpec(spec) {
 }
 
 /** Methods with recommended ones floated to the front (stable). */
-export function orderMethods(methods) {
+export function orderMethods<T extends Method>(methods: T[]) {
   if (!Array.isArray(methods)) return [];
   const recommended = methods.filter((m) => m && m.recommended);
   const rest = methods.filter((m) => !m || !m.recommended);
@@ -78,7 +81,7 @@ export function orderMethods(methods) {
  * }} View model for the picker. `hero` is null when no method is
  * recommended — the caller then renders the plain card list.
  */
-export function computeHeroView(methods, spec) {
+export function computeHeroView<T extends Method>(methods: T[], spec?: Provider | null) {
   const ordered = orderMethods(methods);
   const hero = ordered.find((m) => m && m.recommended) || null;
   const rest = ordered.filter((m) => m !== hero);

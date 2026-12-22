@@ -14,14 +14,14 @@ export class RefusedDraftLink extends Error {
 // `createDraftLink`: an https URL on one of DRAFT_LINK_ORIGINS whose path
 // starts at /_t/, rebuilt from that origin so nothing else in the server's
 // string reaches a frame or a tab. Anything else is refused.
-export function draftLinkUrl(link) {
+export function draftLinkUrl(link: { url?: unknown } | null) {
   const raw = typeof link?.url === 'string' ? link.url : '';
   let parsed = null;
   try { parsed = new URL(raw); } catch { parsed = null; }
   const origin = parsed?.protocol === 'https:'
     ? DRAFT_LINK_ORIGINS.find((allowed) => allowed === parsed.origin)
     : undefined;
-  if (!origin || !parsed.pathname.startsWith('/_t/')) throw new RefusedDraftLink();
+  if (!parsed || !origin || !parsed.pathname.startsWith('/_t/')) throw new RefusedDraftLink();
   return `${origin}${parsed.pathname}${parsed.search}`;
 }
 
@@ -29,7 +29,7 @@ export function draftLinkUrl(link) {
 // under localhost, an explicit port, a path under /_t/, rebuilt from those
 // parts. The port is not compared with /health's: a restarted server may
 // listen elsewhere, and its fresh links must still load.
-export function previewListenerUrl(raw) {
+export function previewListenerUrl(raw: unknown) {
   let parsed;
   try { parsed = typeof raw === 'string' ? new URL(raw) : null; } catch { parsed = null; }
   if (!parsed || parsed.protocol !== 'http:' || !parsed.port
@@ -47,13 +47,13 @@ const CAPABILITY_PREFIX = /^\/_t\/[^/]+\//;
 // eslint-disable-next-line no-control-regex
 const PATH_STEP_TRICKS = /[\u0000-\u0020\u007f\\]|%(2e|2f|5c)/i;
 
-function staysUnderCapability(page) {
+function staysUnderCapability(page: string) {
   return !PATH_STEP_TRICKS.test(page)
     && page.split('/').every((segment) => !['', '.', '..'].includes(segment));
 }
 
 // The project, artifact and page a URL on the drafts route names, or null.
-export function draftRouteParts(draftUrl) {
+export function draftRouteParts(draftUrl: unknown) {
   const match = DRAFT_PAGE.exec(String(draftUrl || '').split(/[?#]/)[0]);
   return match ? { projectRef: match[1], artifactId: match[2], page: match[3] } : null;
 }
@@ -62,7 +62,7 @@ export function draftRouteParts(draftUrl) {
 // capability: the link names the primary, which need not be that page. A page
 // path that could leave the capability's prefix is refused, not swapped for
 // the primary, so the frame never shows another page than the one asked for.
-export function previewListenerPage(linkUrl, draftUrl) {
+export function previewListenerPage(linkUrl: string, draftUrl: unknown) {
   const page = draftRouteParts(draftUrl)?.page;
   const link = new URL(linkUrl);
   const prefix = CAPABILITY_PREFIX.exec(link.pathname);
@@ -77,7 +77,7 @@ export function previewListenerPage(linkUrl, draftUrl) {
 // links are off only once /health says so (rolled back while the page was
 // open): a deleted artifact answers 404 too. `readHealth` is
 // host.checkConfigured.
-export async function draftLinksWithdrawal(error, readHealth) {
+export async function draftLinksWithdrawal(error: { status?: number } | null, readHealth: () => Promise<{ draftLinks?: boolean }>) {
   if (error instanceof RefusedDraftLink) return 'draft_link_refused';
   if (error?.status !== 404) return null;
   try {
@@ -92,7 +92,7 @@ export async function draftLinksWithdrawal(error, readHealth) {
 // disagree by more than a link's lifetime (less than the margin left, or more
 // than `cap`), the full lifetime from now less the margin (`cap - margin`) is
 // the better guess.
-export function draftLinkLifetimeMs(expiresAt, now = Date.now(), { cap = DRAFT_LINK_TTL_MS, margin = 0 } = {}) {
+export function draftLinkLifetimeMs(expiresAt: number | string | null, now = Date.now(), { cap = DRAFT_LINK_TTL_MS, margin = 0 } = {}) {
   const left = Number(expiresAt) * 1000 - now;
   const trusted = Number.isFinite(left) && left - margin > 0 && left <= cap;
   return trusted ? left - margin : cap - margin;
@@ -104,6 +104,6 @@ export function draftLinkLifetimeMs(expiresAt, now = Date.now(), { cap = DRAFT_L
 export const PUBLISHED_FRAME_TTL_MS = 60 * 60 * 1000;
 export const PUBLISHED_FRAME_MARGIN_MS = 90 * 1000;
 
-export function publishedFrameLifetimeMs(expiresAt, now = Date.now()) {
+export function publishedFrameLifetimeMs(expiresAt: number | string | null, now = Date.now()) {
   return draftLinkLifetimeMs(expiresAt, now, { cap: PUBLISHED_FRAME_TTL_MS, margin: PUBLISHED_FRAME_MARGIN_MS });
 }

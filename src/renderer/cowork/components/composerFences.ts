@@ -1,3 +1,12 @@
+type Fence = {
+  char: number;
+  end: number;
+  len: number;
+  isOpening: boolean;
+  lang?: string;
+  pairedWith?: Fence;
+};
+
 // Composer fence-line parser. Pure functions, no React imports — so this
 // module is unit-testable on its own once a renderer test runner lands.
 //
@@ -33,9 +42,9 @@ const CLOSE_RE = /^(`{3,})\s*$/;
  *   - lang       : opener-only, info-string trimmed (may be '')
  *   - pairedWith : cross-reference set when paired (opener<->closer)
  */
-export function parseFences(text) {
-  const fences = [];
-  const stack = [];
+export function parseFences(text: string) {
+  const fences: Fence[] = [];
+  const stack: Fence[] = [];
   const lines = text.split('\n');
   let charPos = 0;
   for (let i = 0; i < lines.length; i += 1) {
@@ -45,7 +54,7 @@ export function parseFences(text) {
       const close = CLOSE_RE.exec(line);
       const opener = stack[stack.length - 1];
       if (close && close[1].length >= opener.len) {
-        const closer = {
+        const closer: Fence = {
           char: charPos,
           end: charPos + line.length,
           len: close[1].length,
@@ -85,7 +94,7 @@ export function parseFences(text) {
  * trailing newline through the char right before the closer line's
  * leading newline. Caret on a fence LINE itself is NOT inside.
  */
-export function fenceCtxAt(text, pos) {
+export function fenceCtxAt(text: string, pos: number) {
   return fenceCtxAtParsed(parseFences(text).fences, pos);
 }
 
@@ -94,7 +103,7 @@ export function fenceCtxAt(text, pos) {
  * that have already invoked `parseFences(text)` once per value (e.g.
  * the composer's memoized fences) can reuse it instead of reparsing.
  */
-export function fenceCtxAtParsed(fences, pos) {
+export function fenceCtxAtParsed(fences: Fence[], pos: number) {
   for (const f of fences) {
     if (!f.isOpening || !f.pairedWith) continue;
     const open = f;
@@ -115,7 +124,7 @@ export function fenceCtxAtParsed(fences, pos) {
  * closing a prior unbalanced fence. Correctly handles the rare edge
  * case of inserting a new ``` line ABOVE existing unbalanced fences.
  */
-export function stackEmptyBeforeLine(text, lineStart) {
+export function stackEmptyBeforeLine(text: string, lineStart: number) {
   return parseFences(text.slice(0, lineStart)).unmatched.length === 0;
 }
 
@@ -125,7 +134,7 @@ export function stackEmptyBeforeLine(text, lineStart) {
  * (no whitespace mid-string) so an arbitrary info string doesn't
  * trigger the trigger. Returns { len, lang } or null.
  */
-export function parseOpenerLine(line) {
+export function parseOpenerLine(line: string) {
   const m = /^(`{3,})([a-zA-Z0-9_+-]*)\s*$/.exec(line);
   if (!m) return null;
   return { len: m[1].length, lang: m[2] };

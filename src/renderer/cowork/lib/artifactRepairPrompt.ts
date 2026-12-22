@@ -20,10 +20,12 @@
 
 import i18n from '../../lib/i18n';
 
+type StatusCopy = { key: string; tone: string };
+
 const PREFIX = 'Address this artifact review thread.';
 const THREAD_LABEL = 'Complete comment thread:';
 
-function field(text, label) {
+function field(text: string, label: string) {
   // Values never span lines in the template — `Selected element` is the only
   // free-form one and it comes from a CSS-ish selector or a fixed string.
   const match = new RegExp(`^${label}:[ \\t]*(.*)$`, 'm').exec(text);
@@ -32,7 +34,7 @@ function field(text, label) {
 
 // The reviewer's own words, which is the only part of the prompt a person
 // wants to read back.
-function parseThread(text) {
+function parseThread(text: string) {
   const start = text.indexOf(THREAD_LABEL);
   if (start < 0) return [];
   const open = text.indexOf('[', start);
@@ -60,7 +62,7 @@ function parseThread(text) {
  * Null is the common case and the safe one — every caller falls back to
  * rendering the text as written.
  */
-export function parseArtifactRepairPrompt(text) {
+export function parseArtifactRepairPrompt(text: unknown) {
   if (typeof text !== 'string' || !text.startsWith(PREFIX)) return null;
   const artifactId = field(text, 'Artifact id');
   const repairId = field(text, 'Repair id');
@@ -85,7 +87,7 @@ export function parseArtifactRepairPrompt(text) {
 // What the card says, per repair status. `queued` is the only one that means
 // work is still happening; everything else is a resting state the reviewer
 // acts on (or has already acted on) in the artifact window.
-const STATUS_COPY = {
+const STATUS_COPY: Record<string, StatusCopy> = {
   queued:    { key: 'queued',    tone: 'busy' },
   ready:     { key: 'ready',     tone: 'done' },
   accepted:  { key: 'accepted',  tone: 'done' },
@@ -98,7 +100,7 @@ const STATUS_COPY = {
   discarded: { key: 'discarded', tone: 'idle' },
 };
 
-const cardState = ({ key, tone }) => ({
+const cardState = ({ key, tone }: StatusCopy) => ({
   label: i18n.t(`messages.artifactRepair.${key}`, { ns: 'projects' }),
   tone,
 });
@@ -111,7 +113,7 @@ const cardState = ({ key, tone }) => ({
  * status yet. Once the server has an answer, that answer wins — a turn can keep
  * streaming after the repair is already `ready`.
  */
-export function repairCardState(status, { streaming = false } = {}) {
+export function repairCardState(status: string, { streaming = false } = {}) {
   if (STATUS_COPY[status]) return cardState(STATUS_COPY[status]);
   return streaming
     ? cardState(STATUS_COPY.queued)

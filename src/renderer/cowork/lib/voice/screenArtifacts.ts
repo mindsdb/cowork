@@ -1,3 +1,9 @@
+type VisibleArtifact = { title?: string; type?: string; text?: string; reading?: boolean; changeable?: boolean };
+type Reader = {
+  read: () => VisibleArtifact | null;
+  change: ((request: string) => Promise<string | null> | string | null) | null;
+};
+
 // The artifacts open on screen, for the voice call's operator (operator.js
 // describeScreen), so "what's in that document?" can be answered. An open
 // artifact viewer registers a reader while it shows one; the operator reads
@@ -10,7 +16,7 @@ export const MAX_ARTIFACT_EXCERPT_CHARS = 2000;
 const EXCERPT_LINE_CHARS = 200;
 const MAX_ARTIFACTS = 2;
 
-const readers = new Map();
+const readers = new Map<number, Reader>();
 let nextKey = 0;
 
 /**
@@ -27,7 +33,7 @@ let nextKey = 0;
  * @param {((request: string) => (Promise<string> | string | null)) | null} [change]
  * @returns {() => void}
  */
-export function showArtifactOnScreen(read, change = null) {
+export function showArtifactOnScreen(read: Reader['read'], change: Reader['change'] = null) {
   nextKey += 1;
   const key = nextKey;
   readers.set(key, { read, change });
@@ -36,7 +42,7 @@ export function showArtifactOnScreen(read, change = null) {
 
 /** The artifacts on screen now, the latest opened first. */
 export function artifactsOnScreen() {
-  const out = [];
+  const out: VisibleArtifact[] = [];
   [...readers.values()].reverse().forEach(({ read, change }) => {
     let artifact;
     try { artifact = read(); } catch { artifact = null; }
@@ -49,7 +55,7 @@ export function artifactsOnScreen() {
  * Asks for `request` as a change to the artifact on screen that takes
  * changes, the latest opened. Resolves with what to tell the call.
  */
-export async function changeArtifactOnScreen(request) {
+export async function changeArtifactOnScreen(request: string) {
   const text = String(request || '').trim();
   if (!text) throw new Error('Say what to change.');
   for (const { change } of [...readers.values()].reverse()) {
@@ -61,13 +67,13 @@ export async function changeArtifactOnScreen(request) {
 }
 
 /** The start of `text` as one run of words, at most `max` characters. */
-export function artifactExcerpt(text, max = MAX_ARTIFACT_EXCERPT_CHARS) {
+export function artifactExcerpt(text: string | undefined, max = MAX_ARTIFACT_EXCERPT_CHARS) {
   const flat = String(text || '').replace(/\s+/g, ' ').trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
 
 /** The visible text of an HTML document, without its scripts and styles. */
-export function htmlText(html) {
+export function htmlText(html: string) {
   if (!html || typeof DOMParser !== 'function') return '';
   const doc = new DOMParser().parseFromString(String(html), 'text/html');
   doc.querySelectorAll('script, style, noscript, template').forEach((el) => el.remove());
@@ -78,11 +84,11 @@ export function htmlText(html) {
 
 /* What the heading says of an artifact with no text yet: one whose text is
    still being read can be asked about again in a moment. */
-const noText = (a) => (a.reading ? 'Its text is still being read: ask again in a moment.' : 'No text of it can be read.');
+const noText = (a: VisibleArtifact) => (a.reading ? 'Its text is still being read: ask again in a moment.' : 'No text of it can be read.');
 
 /** The snapshot's lines for the artifacts on screen: a heading and the excerpt, in short lines. */
-export function describeArtifacts(artifacts) {
-  const lines = [];
+export function describeArtifacts(artifacts: VisibleArtifact[]) {
+  const lines: string[] = [];
   (artifacts || []).forEach((a) => {
     const excerpt = artifactExcerpt(a.text);
     const type = a.type ? ` (${a.type})` : '';

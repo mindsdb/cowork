@@ -2,10 +2,27 @@ import Ico from '../../Icons';
 import { Button, Select, Tooltip } from '../../ui';
 import i18n, { useTranslation } from '../../../../lib/i18n';
 
-function revisionLabel(revision) {
+function revisionLabel(revision?: Revision | null) {
   if (!revision) return i18n.t('revisionBar.draft', { ns: 'artifacts' });
   return i18n.t('revisionBar.draftRevision', { ns: 'artifacts', number: revision.number });
 }
+
+type Revision = { id: string; number: number; summary?: string };
+
+type ArtifactRevisionBarProps = {
+  revision?: Revision | null;
+  revisions: Revision[];
+  status?: string;
+  dirty?: boolean;
+  canEdit?: boolean;
+  onSave?: () => void;
+  onDiscard?: () => void;
+  saveInEditor?: boolean;
+  onCompare?: (id: string) => void;
+  unpublished?: { count: number; liveNumber?: number | null } | null;
+  onPublishChanges?: () => void;
+  publishing?: boolean;
+};
 
 export function ArtifactRevisionBar({
   revision,
@@ -23,7 +40,7 @@ export function ArtifactRevisionBar({
   unpublished = null,
   onPublishChanges,
   publishing = false,
-}) {
+}: ArtifactRevisionBarProps) {
   const { t } = useTranslation('artifacts');
   const statusCopy = status === 'saving'
     ? t('revisionBar.saving')
