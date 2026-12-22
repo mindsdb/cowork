@@ -21,7 +21,11 @@
 //     actions={{ primary: { label: t('shell.retry'), onClick: retry, disabled: busy } }} />
 //   <Takeover mode="cover" titleSize="sm" title={t('update.updating')} progress={{ kind: 'percent', value: 42 }} />
 //   <Takeover title={…} progress={{ kind: 'steps', head: <>…</>, steps: [{ label: 'Install', state: 'done', note: 'Done' }] }} />
-import { useEffect, useId, useRef } from 'react';
+//
+// A diagnostic screen without steps builds the same panel from its classes
+// (takeover__panel, __panel-head, __panel-body, __panel-foot) around a
+// <TakeoverLog>, so setup and a failed start read as one family.
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, X } from 'lucide-react';
@@ -147,6 +151,27 @@ function Progress({ progress, labelledBy }: { progress: TakeoverProgress; labell
       data-indeterminate={pct === undefined || undefined}
     >
       <span style={pct === undefined ? undefined : { width: `${pct}%` }} />
+    </div>
+  );
+}
+
+/** A raw log at the foot of a panel: fixed height, older lines fade under the
+ *  top edge. It follows new output unless the reader scrolled up to look back. */
+export function TakeoverLog({ text, empty }: { text: string; empty?: ReactNode }) {
+  const ref = useRef<HTMLPreElement>(null);
+  const follow = useRef(true);
+  useLayoutEffect(() => {
+    if (ref.current && follow.current) ref.current.scrollTop = ref.current.scrollHeight;
+  }, [text]);
+  const onScroll = () => {
+    const el = ref.current;
+    if (el) follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 4;
+  };
+  return (
+    <div className="takeover__log">
+      <pre ref={ref} role="log" aria-live="polite" onScroll={onScroll}>
+        {text || <span className="takeover__log-empty">{empty}</span>}
+      </pre>
     </div>
   );
 }
