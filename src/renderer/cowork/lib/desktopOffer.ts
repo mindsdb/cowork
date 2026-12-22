@@ -12,14 +12,14 @@ export function desktopOfferAvailable() {
 
 // Every web referral starts `cowork-web` so the download page's counts stay
 // comparable with the untagged-per-feature baseline.
-export const DESKTOP_DOWNLOAD_FROM = {
+export const DESKTOP_DOWNLOAD_FROM: Record<string, string | undefined> = {
   code_mode: 'cowork-web-code',
   local_folder: 'cowork-web-folder',
   connector: 'cowork-web-connector',
   account_menu: 'cowork-web-menu',
 };
 
-export function desktopDownloadUrl(feature) {
+export function desktopDownloadUrl(feature: string) {
   const from = DESKTOP_DOWNLOAD_FROM[feature] || 'cowork-web';
   return `https://mindshub.ai/download?os=auto&from=${from}`;
 }

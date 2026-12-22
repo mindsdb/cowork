@@ -27,8 +27,7 @@ const TOP_LEVEL = `\\.(?!-)(?:[A-Za-z${LETTER}-]{2,63}|xn--[A-Za-z0-9]{1,59})(?<
 const EMAIL_RULE = new RegExp(`^${ATOM}(?:\\.${ATOM})*@${HOST_LABEL}${INNER_LABELS}${TOP_LEVEL}$`, 'u');
 const MAX_EMAIL_CHARS = 320;
 
-/** @param {unknown} value */
-export function isEmailShaped(value) {
+export function isEmailShaped(value: unknown) {
   const text = String(value ?? '').trim();
   return text.length <= MAX_EMAIL_CHARS && EMAIL_RULE.test(text);
 }

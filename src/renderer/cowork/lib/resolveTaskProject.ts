@@ -4,7 +4,10 @@
 // carries no project hints — callers decide the fallback. Shared by
 // `currentTaskProject` and the cross-task queue drain, which must
 // resolve a project for a task the user isn't currently viewing.
-export function resolveTaskProject(task, projects) {
+type TaskProject = { projectName?: string | null; projectPath?: string | null };
+type Project = { name: string; path?: string | null };
+
+export function resolveTaskProject<T extends Project>(task: TaskProject | null | undefined, projects: readonly T[]) {
   if (!task) return null;
   if (task.projectName) {
     const byName = projects.find((p) => p.name === task.projectName);

@@ -11,20 +11,20 @@ const STORAGE_KEY = 'cowork.browserOffTasks';
 // Enough for every task anyone keeps open; the oldest drop first.
 const MAX = 500;
 
-function read() {
+function read(): string[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const raw: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     return Array.isArray(raw) ? raw.filter((id) => typeof id === 'string') : [];
   } catch {
     return [];
   }
 }
 
-export function isTaskBrowserOff(id) {
+export function isTaskBrowserOff(id?: string | null) {
   return !!id && read().includes(id);
 }
 
-export function rememberTaskBrowser(id, off) {
+export function rememberTaskBrowser(id: string | null | undefined, off: boolean) {
   if (!id || String(id).startsWith('tmp-')) return;
   try {
     const ids = read().filter((x) => x !== id);

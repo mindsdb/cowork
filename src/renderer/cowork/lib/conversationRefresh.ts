@@ -4,16 +4,17 @@
 // artifact's chat. App listens and catches the chat up with the same refetch a
 // run that finished elsewhere gets.
 
-const listeners = new Set();
+type Listener = (conversationId: string) => void;
+const listeners = new Set<Listener>();
 
-export function requestConversationRefresh(conversationId) {
+export function requestConversationRefresh(conversationId: string | number | null | undefined) {
   if (!conversationId) return;
   for (const listener of listeners) {
     try { listener(String(conversationId)); } catch { /* one listener's failure is its own */ }
   }
 }
 
-export function onConversationRefresh(listener) {
+export function onConversationRefresh(listener: Listener): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }

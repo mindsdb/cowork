@@ -55,7 +55,7 @@ export const PHRASES = {
 
 // djb2-ish hash for stable picks per key (so the same phase keeps
 // the same phrase across renders, only the rotation timer changes it).
-function hash(str) {
+function hash(str: string) {
   let h = 5381;
   for (let i = 0; i < str.length; i++) {
     h = ((h << 5) + h + str.charCodeAt(i)) | 0;
@@ -69,7 +69,7 @@ function hash(str) {
  * incrementing tick walks forward without ever picking the same
  * phrase twice in a row.
  */
-export function pickPhrase(bank, key, tick = 0) {
+export function pickPhrase(bank: keyof typeof PHRASES, key: string | number, tick = 0) {
   const list = PHRASES[bank] || [];
   if (list.length === 0) return '';
   const start = hash(String(key)) % list.length;

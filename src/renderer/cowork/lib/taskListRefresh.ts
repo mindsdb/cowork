@@ -18,15 +18,18 @@ export const TASK_LIST_REFRESH_GAP_MS = 8_000;
  * running load's promise, or null when it skipped. `load` failing is
  * swallowed: the list stays as it was, and the next look asks again.
  */
-export function createTaskListRefresher(load, { minGapMs = TASK_LIST_REFRESH_GAP_MS, now = () => Date.now() } = {}) {
+export function createTaskListRefresher<T>(
+  load: () => T | Promise<T>,
+  { minGapMs = TASK_LIST_REFRESH_GAP_MS, now = () => Date.now() } = {},
+) {
   let last = -Infinity;
-  let pending = null;
+  let pending: Promise<Awaited<T> | void> | null = null;
   return function refresh({ force = false } = {}) {
     if (pending) return pending;
     if (!force && now() - last < minGapMs) return null;
     last = now();
     // Started now, not on a later tick: on hover every millisecond counts.
-    let run;
+    let run: Promise<Awaited<T>>;
     try { run = Promise.resolve(load()); } catch (err) { run = Promise.reject(err); }
     pending = run
       .catch(() => {})
@@ -36,7 +39,7 @@ export function createTaskListRefresher(load, { minGapMs = TASK_LIST_REFRESH_GAP
 }
 
 /** The conversations in `nextIds` that were not in `prevIds`: turns started elsewhere. */
-export function startedCids(prevIds, nextIds) {
+export function startedCids(prevIds: Iterable<string>, nextIds: Iterable<string>) {
   const prev = new Set(prevIds);
   return [...new Set(nextIds)].filter((cid) => !prev.has(cid));
 }

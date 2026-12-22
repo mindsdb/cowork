@@ -9,8 +9,8 @@
  * synchronously. `flushPending` runs a waiting render at once, so a stream's
  * terminal handler reads committed state.
  */
-export function frameScheduler(render) {
-  let timer = 0;
+export function frameScheduler(render: () => void) {
+  let timer: ReturnType<typeof setTimeout> | 0 = 0;
   let frame = 0;
   let pending = false;
   let readyAt = 0;

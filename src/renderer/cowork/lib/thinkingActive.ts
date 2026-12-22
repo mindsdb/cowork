@@ -8,6 +8,6 @@
 // chunk — collapsing on 'streaming' made the panel (and the user) think
 // the turn was done mid-task. Only a terminal state — 'done' or 'error' —
 // means there's no more work coming.
-export function isThinkingActive(streamStatus) {
+export function isThinkingActive(streamStatus?: string | null) {
   return streamStatus !== 'done' && streamStatus !== 'error';
 }

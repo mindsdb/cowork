@@ -9,8 +9,10 @@
 // window keeps Enter-to-send. Read at each key press, so a convertible that
 // switches modes follows.
 
+type MediaWindow = { matchMedia?: (query: string) => { matches: boolean } };
+
 /** Whether this device types with a touch keyboard (a coarse primary pointer). */
-export function typesOnTouchKeyboard(win = typeof window !== 'undefined' ? window : undefined) {
+export function typesOnTouchKeyboard(win: MediaWindow | undefined = typeof window !== 'undefined' ? window : undefined) {
   try {
     return !!win?.matchMedia?.('(pointer: coarse)')?.matches;
   } catch {
@@ -19,6 +21,6 @@ export function typesOnTouchKeyboard(win = typeof window !== 'undefined' ? windo
 }
 
 /** Whether a plain Enter (no modifier) sends the message rather than making a new line. */
-export function plainEnterSends(win) {
+export function plainEnterSends(win?: MediaWindow) {
   return !typesOnTouchKeyboard(win);
 }

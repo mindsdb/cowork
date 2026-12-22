@@ -25,12 +25,12 @@ const SHOWN = new Set([
 const UNFINISHED = new Set(['handback_stuck', 'handback_budget', 'retry_exhausted']);
 
 /** The reason to show under the answer, or null when it stays internal. */
-export function shownStopReason(reason) {
+export function shownStopReason(reason?: string | null) {
   return reason && SHOWN.has(reason) ? reason : null;
 }
 
 /** Whether the answer itself says its work isn't done. */
-export function stoppedUnfinished(reason) {
+export function stoppedUnfinished(reason?: string | null) {
   return !!reason && (SHOWN.has(reason) || UNFINISHED.has(reason));
 }
 
@@ -39,7 +39,10 @@ export function stoppedUnfinished(reason) {
  * artifact, or the person should see why it stopped. A Stop before any work
  * leaves nothing to explain.
  */
-export function keepsTurnWithoutText(reason, steps) {
+export function keepsTurnWithoutText(
+  reason: string | null | undefined,
+  steps?: readonly { badge?: string }[] | null,
+) {
   if (steps?.some((s) => s?.badge === 'Artifact')) return true;
   if (reason === 'user_stopped') return !!steps?.length;
   return !!shownStopReason(reason);

@@ -19,7 +19,12 @@
 // the loading state, not replace the chat with an error screen — the task
 // falls through to 'ready' and renders whatever messages it already has
 // (typically none, same as any other still-empty conversation).
-export function resolveConversationLoadState({ resolvedTask, conversationErrorMatches }) {
+type LoadStateInput = {
+  resolvedTask?: { messagesStatus?: string; messages?: readonly unknown[] | null } | null;
+  conversationErrorMatches?: boolean;
+};
+
+export function resolveConversationLoadState({ resolvedTask, conversationErrorMatches }: LoadStateInput) {
   if (!resolvedTask) {
     return conversationErrorMatches ? 'error' : 'loading';
   }

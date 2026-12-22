@@ -5,7 +5,7 @@
 
 const LABEL_ONLY = /^(plan|brief|goal|overview|summary|the plan)\s*:?$/i;
 
-function plain(line) {
+function plain(line: string) {
   return line
     .replace(/^\s{0,3}(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
@@ -16,7 +16,7 @@ function plain(line) {
 }
 
 /** The plan's first meaningful line, plain, or '' when it has none. */
-export function planSummary(markdown) {
+export function planSummary(markdown: unknown) {
   if (typeof markdown !== 'string') return '';
   for (const raw of markdown.split(/\r?\n/)) {
     if (/^\s*(```|---|\*\*\*|___)\s*$/.test(raw)) continue;

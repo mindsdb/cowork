@@ -13,32 +13,25 @@ export const REFUSED_EXTENSIONS = new Set([
   'exe', 'dll', 'so', 'dylib', 'msi', 'com', 'scr',
 ]);
 
-/** @param {string | undefined} name */
-export function isRefusedUploadName(name) {
+export function isRefusedUploadName(name: string | undefined) {
   const match = /\.([^./\\]+)$/.exec(String(name || ''));
   return !!match && REFUSED_EXTENSIONS.has(match[1].toLowerCase());
 }
 
 /**
  * Splits files into those worth sending and those the server would refuse.
- *
- * @template {{ name?: string }} F
- * @param {Iterable<F> | ArrayLike<F> | null | undefined} files
- * @returns {{ allowed: F[], refused: F[] }}
  */
-export function splitRefusedUploads(files) {
-  const allowed = [];
-  const refused = [];
+export function splitRefusedUploads<T extends { name?: string }>(files: ArrayLike<T> | Iterable<T> | null | undefined) {
+  const allowed: T[] = [];
+  const refused: T[] = [];
   for (const file of Array.from(files || [])) (isRefusedUploadName(file?.name) ? refused : allowed).push(file);
   return { allowed, refused };
 }
 
 /**
  * The sentence naming files refused for their type, or '' when there are none.
- *
- * @param {Array<{ name?: string }>} refused
  */
-export function refusedUploadsSentence(refused) {
+export function refusedUploadsSentence(refused: readonly { name: string }[]) {
   const names = refused.map((file) => file?.name).filter(Boolean);
   if (!names.length) return '';
   return i18n.t('messages.projectUploads.unsupportedType', { ns: 'projects', files: formatList(names) });

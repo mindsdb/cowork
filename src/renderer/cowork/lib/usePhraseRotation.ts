@@ -3,9 +3,13 @@
 // Stable across re-renders (the tick lives in state, not in render).
 
 import { useEffect, useState } from 'react';
-import { pickPhrase } from './witPhrases';
+import { pickPhrase, type PHRASES } from './witPhrases';
 
-export function usePhraseRotation(bank, key, { active = true, intervalMs = 13000 } = {}) {
+export function usePhraseRotation(
+  bank: keyof typeof PHRASES,
+  key: string | number,
+  { active = true, intervalMs = 13000 } = {},
+) {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!active) return;
