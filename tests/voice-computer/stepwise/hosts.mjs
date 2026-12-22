@@ -28,7 +28,7 @@ const HOST_PAGES = [
 ];
 
 /** Other hosts a case goes to by name ("go to example dot org"): a stub with the page's usual title. */
-const HOST_STUBS = [[/^(?:www\.)?example\.(?:org|com|net)$/, 'Example Domain']];
+const HOST_STUBS = [[/^(?:www\.)?example\.(?:org|com|net)$/, 'Example Domain'], [/^weather\.example\.net$/, 'Weather Example'], [/^recipes\.example\.org$/, 'Recipes Example']];
 
 const STUB = (title) => `<!doctype html><meta charset="utf-8"><title>${title.replace(/[<&]/g, '')}</title><p>A fixture page not built yet.</p>`;
 

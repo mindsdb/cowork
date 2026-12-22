@@ -217,6 +217,13 @@ const NAMES_MOST = 200;
 const LABEL_MOST = 120;
 /* The names a request sends: the window's, in order, each once and trimmed, then the windows' titles; past
    NAMES_MOST, plain text gives way to controls (the owner's 16:34 call: the calendar's event chips were cut). */
+// A field said shorter than the screen names it ("the title" for "Title box", "notes" for "Speaker notes"): the one
+// text field whose name holds the words, when only one does.
+function fieldByWords(screen, label) {
+  const w = lower(label).replace(/^the\s+/, '');
+  const hits = (screen?.elements || []).filter((e) => typeof e.n === 'number' && /text|field|area|combo/i.test(e.role || '') && !/statictext|^text$/i.test(e.role || '') && w && new RegExp(`(?:^|\\s)${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$)`, 'i').test(lower(e.name)));
+  return hits.length === 1 ? hits[0] : null;
+}
 function screenNames(screen, wins) {
   const els = (screen.elements || []).filter((e) => e.name);
   const keep = els.length + wins.length > NAMES_MOST ? els.filter((e) => !/statictext|^text$|^cell$|gridcell|image/i.test(e.role || '') || e.focused) : els;
@@ -435,7 +442,7 @@ export const STEP_MACROS = {
         // "Type it" again replaces what we typed before in that field, never appends to it; so does typing into a
         // field said by name that holds other text (focusing one puts the caret anywhere: live eval typed in front
         // of a name), as a typing step into a named element does in main.
-        ...(p.replaces || (p.field && (c.screen?.elements || []).some((e) => same(e.name, p.field) && typeof e.value === 'string' && e.value.trim() && !/^(?:append|add)$/.test(p.mode || ''))) ? [selectAll(c.os)] : []),
+        ...(p.replaces || (p.field && !/^(?:append|add)$/.test(p.mode || '') && [...(c.screen?.elements || []).filter((e) => same(e.name, p.field)), fieldByWords(c.screen, p.field)].some((e) => e && typeof e.value === 'string' && e.value.trim())) ? [selectAll(c.os)] : []),
         typeText(p.text),
         // step-macros.7: Return after typing ("run ls", "put 42 in B6", "go to cell B4"); in a chat's message box
         // that is a send, asked about first like any other.
@@ -879,7 +886,15 @@ export async function runStep(pick, deps) {
     memory.set({ question: null, offer: null });
     return out({ ok: true, line: "Okay, I didn't send it. The message is still in the box.", macro: 'no', params: {} });
   }
-  if (pick.macro === 'no') { memory.set({ question: { kind: 'name' }, offer: null }); return out({ ok: true, asks: true, line: 'Neither, then. What is the name? You can spell it for me.', macro: 'ask', params: { offer_spelling: true } }); }
+  // No to a name offered ("A or B?", "did you mean A?"): which name, then. No to anything else offered: nothing done.
+  // No with nothing asked: nothing to answer (never a question about a name nobody offered).
+  if (pick.macro === 'no') {
+    const aboutName = m.question?.kind === 'either_or' || m.question?.kind === 'name' || (m.question?.kind === 'yes_no' && ['open_place', 'open_conversation', 'name_lookup'].includes(m.offer?.macro));
+    if (aboutName) { memory.set({ question: { kind: 'name' }, offer: null }); return out({ ok: true, asks: true, line: 'Neither, then. What is the name? You can spell it for me.', macro: 'ask', params: { offer_spelling: true } }); }
+    const asked = Boolean(m.question);
+    memory.set({ question: null, offer: null });
+    return out({ ok: true, line: asked ? "Okay, I won't." : 'Okay.', macro: asked ? 'no' : 'none', params: {} });
+  }
   if (pick.macro === 'ask') {
     // A question named by its subject ("name", "window") is said as one.
     const key = /^[a-z_]+$/.test(String(pick.params?.question || '')) ? pick.params.question : '';
@@ -1318,17 +1333,10 @@ export async function runStep(pick, deps) {
     const controls = named.filter((e) => !/statictext|^text$|heading/i.test(e.role || ''));
     return (controls.length === 1 ? controls[0] : named.length === 1 ? named[0] : null);
   };
-  // A field said shorter than the screen names it ("the title" for "Title box", "notes" for "Speaker notes"): the one
-  // text field whose name holds the words, when only one does.
-  const fieldByWords = (label) => {
-    const w = lower(label).replace(/^the\s+/, '');
-    const hits = (screen.elements || []).filter((e) => typeof e.n === 'number' && /text|field|area|combo/i.test(e.role || '') && !/statictext|^text$/i.test(e.role || '') && w && new RegExp(`(?:^|\\s)${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$)`, 'i').test(lower(e.name)));
-    return hits.length === 1 ? hits[0] : null;
-  };
   const steps = def.steps(params, ctx).map((a, i) => {
     const named = a.target?.label && a.target.element_id === undefined && /^(?:element|pointer)\./.test(a.kind) ? byName(a.target.label) : null;
     // A focus lands in a field, never on a label that reads the same words.
-    const el = a.kind === 'element.focus' && a.target?.label && a.target.element_id === undefined && (!named || /statictext|^text$|heading/i.test(named.role || '')) ? fieldByWords(a.target.label) || named : named;
+    const el = a.kind === 'element.focus' && a.target?.label && a.target.element_id === undefined && (!named || /statictext|^text$|heading/i.test(named.role || '')) ? fieldByWords(screen, a.target.label) || named : named;
     return { id: `m${i + 1}`, ...a, ...(a.id ? { id: a.id } : {}), ...(el ? { target: { ...a.target, element_id: el.n, ...(screen.table_id ? { table_id: screen.table_id } : {}) } } : {}) };
   });
   // No key or pointer input ever goes to one of our windows: with ours in front, the place comes up first, or the

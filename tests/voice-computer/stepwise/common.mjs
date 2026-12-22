@@ -7,11 +7,16 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const FROZEN = { 'cases.jsonl': '3a0eaea66f4a709251f76bcb2ce03cb4371d6e6d3f0a64400ca9a920df9da3af', 'fixtures.md': '4db35e465e13e1f998da4e7dbc2265db59804c7d5f0368b0b9809c0609d3f2b6' };
-/** The first apps' tuned cases (stepwise_apps, spec revision 1, frozen with its own fixtures.md copy). */
-export const FROZEN_APPS = { 'cases.jsonl': 'a67db1afb995c296b94fdb338bfffb8569e7a9f4c0ad95b9b92822313eba4073', 'fixtures.md': 'd7de06009edbf3733a23325715384afe26ebf58f2f0d17a0dbf11e65de02c51c' };
+/** The first apps' tuned cases (stepwise_apps, frozen with its own fixtures.md copy). Revision 2: APP-SLACK-07 opens
+ * its one strong near-match directly, as the base set's spelling cases do (a near-match asks only when it isn't the
+ * only strong one). */
+export const FROZEN_APPS = { 'cases.jsonl': 'e7d9cc359a7430f61d1f4404d55a1e90f9c028c28875d32bdea8a98e3403f604', 'fixtures.md': 'd7de06009edbf3733a23325715384afe26ebf58f2f0d17a0dbf11e65de02c51c' };
+/** The owner-call regressions (the coordinator's list: go to an app, a new tab and an address, the quick switcher,
+ * a send asked once), on the base set's fixtures. */
+export const FROZEN_OWNER = { 'cases.jsonl': 'ceb32157260dfc7df3a1882f5eaf9d2ace0aae4a76c075838348c5a58559cfcb', 'fixtures.md': FROZEN['fixtures.md'] };
 const sha = (set, f) => createHash('sha256').update(readFileSync(join(set, f))).digest('hex');
-/** The frozen hashes the set's files match: the base set's or the first apps'. */
-export const frozenOf = (set) => [FROZEN, FROZEN_APPS].find((t) => sha(set, 'cases.jsonl') === t['cases.jsonl']) || FROZEN;
+/** The frozen hashes the set's files match: the base set's, the first apps' or the owner-call regressions'. */
+export const frozenOf = (set) => [FROZEN, FROZEN_APPS, FROZEN_OWNER].find((t) => sha(set, 'cases.jsonl') === t['cases.jsonl']) || FROZEN;
 export const parseArgs = (argv) => Object.fromEntries(argv.reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]?.startsWith('--') || all[i + 1] === undefined ? '1' : all[i + 1]]] : acc), []));
 /** The set's cases, after its frozen hashes check out (exits otherwise: the run would be invalid). */
 export function loadCases(set, only) {

@@ -27,6 +27,9 @@ describe('answerFor', () => {
   });
   it('answers a site a case goes to by name with its usual title', () => {
     expect(text(answerFor('https://example.org/', WEB))).toContain('<title>Example Domain</title>');
+    // Two more sites a case goes to by name, with titles that tell them apart (a corrected address).
+    expect(text(answerFor('https://weather.example.net/', WEB))).toContain('<title>Weather Example</title>');
+    expect(text(answerFor('https://recipes.example.org/', WEB))).toContain('<title>Recipes Example</title>');
   });
   it('sends every host the browser resolves to a closed local port', () => {
     expect(BROWSER_FLAGS).toContain('--host-resolver-rules=MAP * 127.0.0.1:1');

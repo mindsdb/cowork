@@ -485,6 +485,8 @@ describe('what a step records and reads back', () => {
     const d = at({ app: 'Chrome', window: 'Deck', elements: [{ n: 4, role: 'textfield', name: 'Title box', value: 'Launch review' }, { n: 5, role: 'textarea', name: 'Body box', value: '' }, { n: 6, role: 'statictext', name: 'Title' }] });
     await runStep({ macro: 'type_text', params: { text: 'Q4 timeline', field: 'Title' } }, { ...d, memory: createStepMemory(), os: 'mac' });
     expect(d.act.mock.calls[0][0][0]).toMatchObject({ kind: 'element.focus', target: { element_id: 4 } });
+    // It held other text: replaced, not added to (live: "Timelineq4 timeline").
+    expect(d.act.mock.calls.flatMap((c) => c[0]).map((x) => x.args?.combo || x.kind)).toEqual(['element.focus', 'cmd+a', 'key.type']);
   });
   it('"open the third one" on a search page is the third result, not the third of its tabs', async () => {
     const tabs = ['All', 'Images', 'News'].map((name, i) => ({ n: 1 + i, role: 'link', name }));
@@ -513,6 +515,17 @@ describe('what a step records and reads back', () => {
     expect(typed).toEqual(['B6', '42', 'B6']);
     expect(d.act.mock.calls[0][0][0]).toMatchObject({ kind: 'element.focus', target: { element_id: 1 } });
     expect(r).toMatchObject({ ok: true, line: 'B6 says "42".' });
+  });
+  it('"no" asks for a name only after names were offered; with nothing asked it answers nothing', async () => {
+    const d = at({ app: 'Slack', elements: [] });
+    expect(await runStep({ macro: 'no', params: {} }, { ...d, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: true, line: 'Okay.' });
+    const offered = createStepMemory();
+    offered.set({ question: { kind: 'either_or', options: ['Dana Example', 'Dan Exemplar'] } });
+    expect(await runStep({ macro: 'no', params: {} }, { ...d, memory: offered, os: 'mac' })).toMatchObject({ asks: true, line: 'Neither, then. What is the name? You can spell it for me.' });
+    const closing = createStepMemory();
+    closing.set({ question: { kind: 'yes_no' }, offer: { macro: 'close', params: { what: 'window', confirmed: true } } });
+    expect(await runStep({ macro: 'no', params: {} }, { ...d, memory: closing, os: 'mac' })).toMatchObject({ line: "Okay, I won't." });
+    expect(d.act).not.toHaveBeenCalled();
   });
   it('a scroll to a word never on the page stops at ten scrolls, as its line says', async () => {
     const d = at({ app: 'Chrome', elements: [{ n: 1, role: 'statictext', name: 'Step 1', x: 300, y: 400 }] });
