@@ -3638,7 +3638,7 @@ describe('the factory launch contract with the sidecar', () => {
       tier_key: 'github.com/example/auth' }],
     work_kind: 'small_fix', work_kind_fixed: true, owner_user_id: 'owner', session_ids: ['s1'], parts_requested: 1,
     parts: [{ label: 'Login', behavior: 'The test passes', repository_ids: ['r1'], low_hours: 1, high_hours: 2, session_id: 's1',
-      branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test', ticket_ref: null, state: 'running', agent_step: 'code' }],
+      branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test', ticket_ref: null, state: 'running', agent_step: 'code', failure: null }],
     branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test',
     prs: [{ repo: 'example/auth', number: 7, branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test', session_id: 's1', linked_by: 'branch',
       merge_after: [], state: 'open', ci: 'passing' }],
@@ -5068,6 +5068,21 @@ describe('the Agents list contract with the sidecar', () => {
       'print(json.dumps(None if info is None else [info.annotation.__name__, info.default]))',
     ].join('\n'), field], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual(['bool', false]);
+  }, 30_000);
+
+  /* The work item page nests a part's agent under Build off its row's
+     part_label (agentGroups in workItemView.ts), and the stage row never
+     reads such an agent as Build's (newestAgentOfStep). A field the sidecar
+     renamed or dropped would read as null on every row, so each part's agent
+     would stand as a Build row of its own and could stand in for Build. */
+  it.skipIf(!sidecar)("reads the part label the paired sidecar puts on an agent row", () => {
+    const field = 'part_label' satisfies keyof InboxAgent;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.schemas import SnapshotSessionRow',
+      'print(json.dumps(SnapshotSessionRow.model_json_schema()["properties"].get(sys.argv[1])))',
+    ].join('\n'), field], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toMatchObject({ anyOf: [{ type: 'string' }, { type: 'null' }], default: null });
   }, 30_000);
 
   /* An Anton row names the latest page its session wrote off its row's

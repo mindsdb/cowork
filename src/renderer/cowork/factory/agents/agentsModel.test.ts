@@ -491,7 +491,7 @@ describe('workItemGroups', () => {
   it('gives each part of a split Build its own row: a finished part is never an earlier attempt, and attempts count without the parts', () => {
     const part = (label: string, sessionId: string, state: WorkItemPart['state'], agentStep: string | null): WorkItemPart => ({
       label, behavior: '', repository_ids: [], low_hours: 1, high_hours: 2, session_id: sessionId, branch: null, ticket_ref: null, state,
-      agent_step: agentStep,
+      agent_step: agentStep, failure: null,
     });
     const rows = [
       ended('build-7x', 7),

@@ -52,7 +52,7 @@ export function agent(sessionId: string, workItemId: string | null, fields: Part
     mail_batch_id: fields.mail_badge === 'loop_stopped' || fields.mail_badge === 'permission_class' ? 'a'.repeat(64) : null,
     woken_by: null, woken_by_fallback: null, woken_by_others: 0,
     action_code: null, group: 'working', watch_codes: [], watch_action_code: null, codex_telemetry_missing: false,
-    records_deleted: false, latest_page: null,
+    records_deleted: false, latest_page: null, part_label: null,
     ...fields,
   };
 }
