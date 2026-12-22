@@ -66,15 +66,15 @@ The installer adds **MindsHub Cowork (Preview)** to your Applications. It keeps 
 
 The app opens in Cowork mode. Click **Factory** in the **Cowork | Code | Factory** switch at the top of the side bar. If the side bar is folded, press ⌘B to open it.
 
-Factory opens on its Welcome view, **Start your first work item**. Once you have a project, entering Factory opens that project's Coordinator page instead, as [step 13](#13-talk-to-the-coordinator) says. Factory's side bar holds **Start work** (⌘N), **Inbox** (⌘1), **Agents** (⌘2), **Library** (⌘3) and **Coordinator**.
+Factory opens on **New work item**. Factory's side bar holds **New** (⌘N), which opens that page again, then **Inbox** (⌘1), **Agents** (⌘2), **Library** (⌘3), **Coordinator**, **Projects** and **Connectors**.
 
-![Factory's Welcome view, with the Factory switch marked 1 and the Try it button marked 2](images/03-open-factory.png)
+![Factory's first page, with the Factory switch marked 1 and the Try it button marked 2](images/03-open-factory.png)
 
 ## 4. Connect GitHub and Linear
 
 Connect GitHub before you try the sample. When you have exactly one GitHub account, the sample project gets it by itself.
 
-1. Click **Cowork** in the switch, then **Connect Apps and Data** in the side bar. With no connections yet, the **Connectors Directory** opens by itself. Otherwise, click **Connect** at the top of the page.
+1. Click **Connectors** in Factory's side bar. With no connections yet, the **Connectors Directory** opens by itself. Otherwise, click **Connect** at the top of the page.
 2. Pick **GitHub**. Picking a connector also adds a task, such as **Connect GitHub**, under **Recent tasks** in Cowork's side bar. You can leave it there.
 3. In the **Connect** form, click **Authorize with GitHub**, and finish in your browser.
 4. If your team tracks its work in Linear, connect **Linear** the same way. If the directory doesn't list it, type `Linear` in its search box. The form reads "Waiting for Linear sign-in…" until you finish in your browser. Then, on a project's page in Cowork, in the **Connections** card, pick the Linear connection and enter the **Linear team key**: for ENG-123, enter ENG.
@@ -82,8 +82,6 @@ Connect GitHub before you try the sample. When you have exactly one GitHub accou
 ![The Connectors Directory, with GitHub marked 1](images/04-connect-github.png)
 
 ![The Connect form, with Authorize with GitHub marked 1](images/04b-authorize-github.png)
-
-Once a connection exists, the side bar item reads **Connected Apps and Data**.
 
 With GitHub connected, an agent can push a branch and open a draft pull request, each time only after you click **Allow once**. With Linear connected, you can paste a Linear issue's link in the Start box, and an agent can make tickets, each after you approve it.
 
@@ -93,7 +91,7 @@ With GitHub connected, an agent can push a branch and open a draft pull request,
 
 The sample is the public [mindsdb/factory-sample](https://github.com/mindsdb/factory-sample) repository. It holds a few small Python programs, each with a planted bug and a test that fails until the bug is fixed.
 
-1. Click **Factory** in the switch again. Under the Start box, on the **Try it on a sample** card, click **Try it**.
+1. Click **New** at the top of Factory's side bar. Under the Start box, on the **Try it on a sample** card, click **Try it**.
 2. Cowork clones the sample into `~/factory-sample`, and makes a project named `factory-sample` on it. It fills the Start box with `Fix slugify in sample.py so that python3 -m unittest passes.`
 3. If you connected one GitHub account, the card says that Cowork added it to the sample project.
 
@@ -238,7 +236,7 @@ Each project has one coordinator. Click **Coordinator** in Factory's side bar to
 
 ![The coordinator's page, with its Ask the coordinator box marked 1](images/17-coordinator.png)
 
-Entering Factory opens the Coordinator page of your current project and brings its coordinator, with no click. Picking a project in the Start box does the same for that project, and the Start box stays on screen. A stopped coordinator resumes by itself. A new coordinator starts by itself only when it runs on MindsHub. On your own sign-in, its page waits until you click **Start the coordinator**. **Start** on new work also starts it. A coordinator that you closed with **Leave it stopped** stays stopped.
+Entering Factory starts your current project's coordinator, with no click, and stays on New work item. Picking a project in the Start box does the same for that project. A stopped coordinator resumes by itself. A new coordinator starts by itself only when it runs on MindsHub. On your own sign-in, its page waits until you click **Start the coordinator**. **Start** on new work also starts it. A coordinator that you closed with **Leave it stopped** stays stopped.
 
 A **Replace the coordinator?** card opens when the coordinator compacts its context, a second start finds it running, or it asks to be replaced. **Replace** starts a new coordinator from the old one's note, and your work items don't change. **Keep this one** keeps it. You can ask the coordinator to propose its replacement at any time.
 
@@ -274,11 +272,11 @@ Each work item's agent gets the coordinator's message in its **Messages** tab:
 
 ## 14. Work on your own repository
 
-1. Click **Cowork** in the switch, then **Projects**, then **New project**.
+1. Click **Projects** in Factory's side bar, then **New project**. Factory works in the new project once you create it.
 2. Name the project, click **Choose a folder**, and pick a checkout of one of your GitHub repositories.
 3. Open the repository's row, type its base branch, such as `main`, and click **Create**.
-4. On the project's page in Cowork, find the **Connections** card. Under **GitHub**, pick your GitHub connection for the repository, and click **Save changes**. If your team has a team source, add it as [step 10](#10-add-your-teams-skills) shows.
-5. Click **Factory** in the switch. Pick your project in the Start box, describe the work, and click **Start**.
+4. Click **Cowork** in the switch, then **Projects**, then the project's name, and find the **Connections** card on its page. Under **GitHub**, pick your GitHub connection for the repository, and click **Save changes**. If your team has a team source, add it as [step 10](#10-add-your-teams-skills) shows.
+5. Click **Factory** in the switch. Describe the work in the Start box, and click **Start**.
 
 Build, Debug and Review need a repository with a GitHub remote. A folder with no remote, or a project with no repository, such as **general**, stops before Build.
 

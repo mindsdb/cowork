@@ -5300,8 +5300,7 @@ export default function ChatView({
                 onUseBrowser={onSend && browserOn && (host.isWeb || host.supportsInAppBrowser)
                   && task?.id && !String(task.id).startsWith('tmp-connect-')
                   ? ({ name, url }) => {
-                    if (onDismissConnectForm) onDismissConnectForm(task.id);
-                    else clearDataVaultForm(task.id);
+                    clearDataVaultForm(task.id);
                     onSend(browserInsteadRequest(name, url));
                   }
                   : undefined}

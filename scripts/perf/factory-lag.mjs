@@ -187,7 +187,7 @@ const ACTIONS = [
           if (first.needs_confirm) await drop({ operation_id, confirm: true, confirmation_token: first.confirmation_token, keep_branches: false });
         }
       }, SIDECAR);
-      await nav('Start work');
+      await nav('New');
       await pill('Kind:').waitFor();
     },
   },
@@ -217,10 +217,10 @@ const ACTIONS = [
     done: () => shows('Plan', '.xterm'),
   },
   { name: 'forward to the work item', setup: async () => { if (await page.locator('.factory-workspace__crumb-here:visible').filter({ hasText: LONG_ITEM }).count()) await page.getByRole('button', { name: 'Back', exact: true }).click(); await shows('Plan', '.xterm'); }, target: () => page.getByRole('button', { name: 'Forward', exact: true }), done: () => shows(LONG_ITEM, '.markdown-content', 2000) },
-  { name: 'back to Start work', target: () => navItem('Start work'), done: () => pill('Kind:').waitFor() },
+  { name: 'back to New work item', target: () => navItem('New'), done: () => pill('Kind:').waitFor() },
 ];
 
-await nav('Start work');
+await nav('New');
 await pill('Kind:').waitFor();
 const results = {};
 for (const action of ACTIONS) {

@@ -6,7 +6,7 @@ import { FactoryRail } from './FactoryRail';
 import type { FactoryRailProps } from './types';
 
 function renderRail(overrides: Partial<FactoryRailProps> = {}) {
-  const props: FactoryRailProps = { view: 'welcome', views: {}, onOpen: vi.fn(), ...overrides };
+  const props: FactoryRailProps = { view: 'start', views: {}, onOpen: vi.fn(), ...overrides };
   render(<FactoryRail {...props} />);
   return props;
 }
@@ -16,19 +16,20 @@ describe('FactoryRail', () => {
     renderRail();
     const nav = screen.getByRole('group', { name: 'Factory' });
     const names = within(nav).getAllByRole('button').map((button) => button.getAttribute('aria-label'));
-    expect(names).toEqual(['Inbox', 'Agents', 'Library', 'Coordinator']);
+    expect(names).toEqual(['Inbox', 'Agents', 'Library', 'Coordinator', 'Projects', 'Connectors']);
     for (const button of within(nav).getAllByRole('button')) {
       expect(button).toHaveClass('sidebar-rail__btn');
       expect(button.textContent).toBe('');
     }
   });
 
-  it('draws search after Start work and before the rows, named "Search" with the Cmd-K tip, and opens the search', async () => {
+  it('draws search after New work item and before the rows, named "Search" with the Cmd-K tip, and opens the search', async () => {
     const onOpenSearch = vi.fn();
     renderRail({ onStartWork: vi.fn(), onOpenSearch });
     const nav = screen.getByRole('group', { name: 'Factory' });
     const names = within(nav).getAllByRole('button').map((button) => button.getAttribute('aria-label'));
-    expect(names).toEqual(['Start work', 'Search', 'Inbox', 'Agents', 'Library', 'Coordinator']);
+    expect(names).toEqual([expect.stringMatching(/^New work item \((⌘N|Ctrl\+N)\)$/), 'Search',
+      'Inbox', 'Agents', 'Library', 'Coordinator', 'Projects', 'Connectors']);
     const search = screen.getByRole('button', { name: 'Search' });
     expect(search).toHaveClass('sidebar-rail__btn');
     expect(search).toHaveAttribute('aria-keyshortcuts', expect.stringMatching(/^(Meta|Control)\+K$/));
@@ -46,7 +47,7 @@ describe('FactoryRail', () => {
   it('shows a row whose view is not on the build as disabled, and names it in its tooltip', async () => {
     const onOpen = vi.fn();
     renderRail({ views: { library: <div /> }, onOpen });
-    for (const name of ['Inbox', 'Agents', 'Coordinator']) {
+    for (const name of ['Inbox', 'Agents', 'Coordinator', 'Projects', 'Connectors']) {
       const button = screen.getByRole('button', { name });
       expect(button).toHaveAttribute('aria-disabled', 'true');
       await userEvent.click(button);
@@ -68,14 +69,15 @@ describe('FactoryRail', () => {
     expect(onOpenCoordinator).toHaveBeenCalledTimes(1);
   });
 
-  it('draws a primary Start work only when it has a handler', async () => {
-    const { unmount } = render(<FactoryRail view="welcome" views={{}} onOpen={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: 'Start work' })).toBeNull();
+  it('draws a primary New work item only when it has a handler, with its key', async () => {
+    const { unmount } = render(<FactoryRail view="start" views={{}} onOpen={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /^New work item/ })).toBeNull();
     unmount();
     const onStartWork = vi.fn();
     renderRail({ onStartWork });
-    const start = screen.getByRole('button', { name: 'Start work' });
+    const start = screen.getByRole('button', { name: /^New work item/ });
     expect(start).toHaveClass('sidebar-rail__btn--primary');
+    expect(start).toHaveAttribute('aria-keyshortcuts', expect.stringMatching(/^(Meta|Control)\+N$/));
     await userEvent.click(start);
     expect(onStartWork).toHaveBeenCalledTimes(1);
   });

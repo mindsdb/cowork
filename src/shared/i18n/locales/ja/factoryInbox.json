@@ -72,7 +72,7 @@
     "ask": "リクエスト上",
     "destinations": "受信トレイ、エージェント、ライブラリ",
     "searchAll": "すべてを検索",
-    "startWork": "作業開始",
+    "newWorkItem": "新規作業項目",
     "capture": "ToDoを記録",
     "captureText": "選択したテキストを記録",
     "highlight": "選択したテキストをハイライト",

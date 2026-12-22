@@ -8,12 +8,12 @@ import { FactorySideBar } from './FactorySideBar';
 import type { FactorySideBarProps } from './types';
 
 function renderSideBar(overrides: Partial<FactorySideBarProps> = {}) {
-  const props: FactorySideBarProps = { view: 'welcome', views: {}, onOpen: vi.fn(), ...overrides };
+  const props: FactorySideBarProps = { view: 'start', views: {}, onOpen: vi.fn(), ...overrides };
   render(<FactorySideBar {...props} />);
   return props;
 }
 
-const ROWS = ['Inbox', 'Agents', 'Library', 'Coordinator'];
+const ROWS = ['Inbox', 'Agents', 'Library', 'Coordinator', 'Projects', 'Connectors'];
 
 describe('FactorySideBar', () => {
   it('names itself and draws the rows in order', () => {
@@ -34,7 +34,7 @@ describe('FactorySideBar', () => {
     const onOpen = vi.fn();
     renderSideBar({ views: { library: <div /> }, onOpen });
     expect(screen.getByRole('button', { name: 'Library' })).not.toHaveAttribute('aria-disabled');
-    for (const name of ['Inbox', 'Agents', 'Coordinator']) {
+    for (const name of ['Inbox', 'Agents', 'Coordinator', 'Projects', 'Connectors']) {
       const row = screen.getByRole('button', { name });
       expect(row).toHaveAttribute('aria-disabled', 'true');
       expect(row).not.toHaveAttribute('title');
@@ -64,6 +64,15 @@ describe('FactorySideBar', () => {
     expect(onOpen).toHaveBeenCalledWith('library');
   });
 
+  it('opens Projects and Connectors as pages of Factory', async () => {
+    const onOpen = vi.fn();
+    renderSideBar({ views: { projects: true, connectors: true }, view: 'projects', onOpen });
+    expect(screen.getByRole('button', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
+    await userEvent.click(screen.getByRole('button', { name: 'Projects' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Connectors' }));
+    expect(onOpen.mock.calls).toEqual([['projects'], ['connectors']]);
+  });
+
   it('enables Coordinator only with its handler', async () => {
     const onOpenCoordinator = vi.fn();
     renderSideBar({ onOpenCoordinator });
@@ -71,44 +80,46 @@ describe('FactorySideBar', () => {
     expect(onOpenCoordinator).toHaveBeenCalledTimes(1);
   });
 
-  it('shows Start work only when it has a handler', () => {
+  it('shows New only when it has a handler', () => {
     renderSideBar();
-    expect(screen.queryByRole('button', { name: /Start work/ })).toBeNull();
-    expect(screen.queryByText('Start work')).toBeNull();
+    expect(screen.queryByRole('button', { name: /New work item/ })).toBeNull();
+    expect(screen.queryByText('New')).toBeNull();
   });
 
-  it('draws one Start work that starts work', async () => {
+  it('draws one New button, named New work item with its key, that opens the page', async () => {
     const onStartWork = vi.fn();
     renderSideBar({ onStartWork });
-    const buttons = screen.getAllByRole('button', { name: /Start work/ });
+    const buttons = screen.getAllByRole('button', { name: /^New work item \((⌘N|Ctrl\+N)\)$/ });
     expect(buttons).toHaveLength(1);
+    expect(within(buttons[0]).getByText('New')).toBeInTheDocument();
+    expect(buttons[0]).toHaveAttribute('aria-keyshortcuts', expect.stringMatching(/^(Meta|Control)\+N$/));
     await userEvent.click(buttons[0]);
     expect(onStartWork).toHaveBeenCalledTimes(1);
   });
 
   it('counts open asks on Inbox only when there are some, and says the count in its name', () => {
-    const { rerender } = render(<FactorySideBar view="welcome" views={{}} onOpen={vi.fn()} counts={{ openAsks: 1 }} />);
+    const { rerender } = render(<FactorySideBar view="start" views={{}} onOpen={vi.fn()} counts={{ openAsks: 1 }} />);
     expect(within(screen.getByRole('button', { name: 'Inbox, 1 open ask' })).getByText('1')).toBeInTheDocument();
-    rerender(<FactorySideBar view="welcome" views={{}} onOpen={vi.fn()} counts={{ openAsks: 140 }} />);
+    rerender(<FactorySideBar view="start" views={{}} onOpen={vi.fn()} counts={{ openAsks: 140 }} />);
     expect(within(screen.getByRole('button', { name: 'Inbox, 140 open asks' })).getByText('99+')).toBeInTheDocument();
     for (const openAsks of [0, null, undefined]) {
-      rerender(<FactorySideBar view="welcome" views={{}} onOpen={vi.fn()} counts={{ openAsks }} />);
+      rerender(<FactorySideBar view="start" views={{}} onOpen={vi.fn()} counts={{ openAsks }} />);
       expect(within(screen.getByRole('button', { name: 'Inbox' })).queryByText(/\d/)).toBeNull();
     }
   });
 
   it('counts running agents on Agents only when there are some', () => {
-    const { rerender } = render(<FactorySideBar view="welcome" views={{}} onOpen={vi.fn()} counts={{ agents: 3 }} />);
+    const { rerender } = render(<FactorySideBar view="start" views={{}} onOpen={vi.fn()} counts={{ agents: 3 }} />);
     expect(within(screen.getByRole('button', { name: 'Agents, 3 running' })).getByText('3')).toBeInTheDocument();
     expect(within(screen.getByRole('button', { name: 'Inbox' })).queryByText(/\d/)).toBeNull();
     for (const agents of [0, null, undefined]) {
-      rerender(<FactorySideBar view="welcome" views={{}} onOpen={vi.fn()} counts={{ agents }} />);
+      rerender(<FactorySideBar view="start" views={{}} onOpen={vi.fn()} counts={{ agents }} />);
       expect(within(screen.getByRole('button', { name: 'Agents' })).queryByText(/\d/)).toBeNull();
     }
   });
 
   it('keeps the counts in the expanded side bar, with no dot beside them, and Coordinator\'s dot', () => {
-    render(<FactorySideBar view="welcome" views={{}} onOpen={vi.fn()} counts={{ openAsks: 2, agents: 3, agentsWaiting: 1, coordinatorWaiting: true }} />);
+    render(<FactorySideBar view="start" views={{}} onOpen={vi.fn()} counts={{ openAsks: 2, agents: 3, agentsWaiting: 1, coordinatorWaiting: true }} />);
     const inbox = screen.getByRole('button', { name: 'Inbox, 2 open asks' });
     const agents = screen.getByRole('button', { name: 'Agents, 3 running' });
     expect(within(inbox).getByText('2')).toBeInTheDocument();
@@ -118,10 +129,10 @@ describe('FactorySideBar', () => {
     expect(screen.getByRole('button', { name: 'Coordinator, needs you' }).querySelector('.factory-dot--warning')).not.toBeNull();
   });
 
-  it('draws Start work, then the rows, then the groups slot', () => {
+  it('draws New, then the rows, then the groups slot', () => {
     renderSideBar({ onStartWork: vi.fn(), groups: <div>Needs you</div> });
     const nav = screen.getByRole('navigation', { name: 'Factory' });
-    const order = [screen.getByRole('button', { name: /Start work/ }), screen.getByRole('button', { name: 'Inbox' }), screen.getByText('Needs you')];
+    const order = [screen.getByRole('button', { name: /New work item/ }), screen.getByRole('button', { name: 'Inbox' }), screen.getByText('Needs you')];
     for (let i = 1; i < order.length; i += 1) {
       expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
@@ -133,7 +144,7 @@ describe('FactorySideBar', () => {
     const nav = screen.getByRole('navigation', { name: 'Factory' });
     const scroller = nav.querySelector('.factory-sidebar__scroll');
     const status = screen.getByText('Reconnecting to Cowork…');
-    expect(scroller).toContainElement(screen.getByRole('button', { name: /Start work/ }));
+    expect(scroller).toContainElement(screen.getByRole('button', { name: /New work item/ }));
     expect(scroller).toContainElement(screen.getByText('Needs you'));
     expect(scroller).not.toContainElement(status);
     expect(nav.lastElementChild).toBe(status);

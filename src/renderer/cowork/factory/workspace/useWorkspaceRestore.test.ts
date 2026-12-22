@@ -63,15 +63,34 @@ it('hydrates before saving and keeps an arrival during restore in the tab that t
   await act(async () => reply.resolve({ scope: 'account', layout: saved }));
   expect(result.current.restore.restoredTabs).toEqual(['workItem:12']);
   expect(result.current.tabs.route?.id).toBe('9');
-  expect(steps(result.current.tabs.layout)).toEqual(['welcome', 'page:9']);
+  expect(steps(result.current.tabs.layout)).toEqual(['start', 'page:9']);
   await waitFor(() => expect(host.save).toHaveBeenCalledWith('account', savedWorkspace(result.current.tabs.layout)));
+});
+
+it('brings New work item to the front once the saved tabs are back, though it already showed while they loaded', async () => {
+  const reply = pending<Read>();
+  host.read.mockReturnValue(reply.promise);
+  const { result } = mount();
+  act(() => result.current.tabs.open({ kind: 'start' }));
+  expect(result.current.restore.loading).toBe(true);
+  await act(async () => reply.resolve({ scope: 'account', layout: saved }));
+  expect(result.current.tabs.layout.activeTab).toBe('home');
+  expect(result.current.tabs.route?.kind).toBe('start');
+  expect(steps(result.current.tabs.layout, 'workItem:12')).toEqual(['workItem:12']);
+});
+
+it('keeps the saved place when nothing opened during the read', async () => {
+  host.read.mockResolvedValue({ scope: 'account', layout: saved });
+  const { result } = mount();
+  await waitFor(() => expect(result.current.restore.loading).toBe(false));
+  expect(result.current.tabs.layout.activeTab).toBe('workItem:12');
 });
 
 it('reads no saved file as no tabs restored', async () => {
   host.read.mockResolvedValue({ scope: 'account', layout: null });
   const { result } = mount();
   await waitFor(() => expect(result.current.restore.restoredTabs).toEqual([]));
-  expect(steps(result.current.tabs.layout)).toEqual(['welcome']);
+  expect(steps(result.current.tabs.layout)).toEqual(['start']);
 });
 
 it('holds the restore toast while the saved layout loads, then counts its tabs and the terminal tabs once', async () => {
@@ -159,7 +178,7 @@ it('restores work-item tabs in order with their histories, positions and active 
   expect(result.current.tabs.route).toMatchObject({ kind: 'workItem', id: '23' });
 });
 
-it('ignores a delayed read from the old store and never writes Welcome over the new one', async () => {
+it('ignores a delayed read from the old store and never writes a fresh workspace over the new one', async () => {
   const old = pending<Read>();
   host.read.mockReturnValueOnce(old.promise).mockResolvedValueOnce({ scope: 'second', layout: saved });
   const { result, rerender } = mount();

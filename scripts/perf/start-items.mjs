@@ -7,8 +7,8 @@ const [port, file] = process.argv.slice(2);
 const titles = JSON.parse(readFileSync(file, 'utf8')).map(row => row.title);
 const { browser, page } = await connect(port);
 for (const [index, title] of titles.entries()) {
-  await page.locator(':is(button, a):visible').filter({ hasText: /^Start work/ }).first().click();
-  // An agent's page has a text box too, so type only once Start work shows.
+  await page.locator(':is(button, a):visible').filter({ hasText: /^New/ }).first().click();
+  // An agent's page has a text box too, so type only once New work item shows.
   const box = page.locator('.factory-start-column__title:visible').locator('xpath=ancestor::*[.//textarea][1]').locator('textarea:visible').first();
   await box.waitFor();
   await box.fill(titles.length > 1 ? `Run ${index + Number(process.env.RUN_FROM ?? 1)}: ${title}` : title);
