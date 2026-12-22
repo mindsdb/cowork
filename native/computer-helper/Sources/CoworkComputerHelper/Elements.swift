@@ -71,7 +71,8 @@ enum ElementReader {
                       maxNodes: Int = 4000, deadline: Double = 0.8,
                       withText: Bool = false) -> (entries: [ElementEntry<AXNode>], truncated: Bool, text: ReadText?, otherWindows: [String]) {
         if ManualAccessibility.enable(pid) { ManualAccessibility.settle(pid) }
-        var text = withText ? ReadText() : nil
+        // A window's text keeps its end when it doesn't all fit (ENG-5836): the sidebar comes first in reading order.
+        var text = withText ? ReadText(keep: .end) : nil
         // A terminal app (contract v1.7): its output area is read apart, and listed as one read-only element.
         let isTerminal = TerminalText.isTerminal(bundle: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "")
         var terminal: (node: AXNode, attrs: AXAttrs, rect: (x: Int, y: Int, w: Int, h: Int), path: String, area: Double)?
@@ -108,7 +109,9 @@ enum ElementReader {
         var innerNamed = 0
         while let (n, dialog, inherited, isRoot, above, isTab) = stack.popLast() {
             // A read for its text walks further: the text is what it is for.
-            if seen >= maxNodes || out.count >= limit * (withText ? 6 : 3) || Date().timeIntervalSince(started) > deadline {
+            // A read for its text walks further and longer: the message list comes after the sidebar (ENG-5836).
+            if seen >= maxNodes * (withText ? 2 : 1) || out.count >= limit * (withText ? 6 : 3)
+                || Date().timeIntervalSince(started) > deadline * (withText ? 3 : 1) {
                 cut = true
                 break
             }

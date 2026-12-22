@@ -9,6 +9,15 @@ public struct ReadText: Sendable {
     public static let maxLines = 250
     public static let maxChars = 6_000
     public static let maxLineChars = 300
+    /// How many pieces a read that keeps its end looks at before it stops walking.
+    public static let maxSeen = 2_000
+
+    /// Which end a read keeps when there is more than fits: the start (reading order, a terminal first), or the
+    /// end (ENG-5836: a window's text, where the sidebar comes first in reading order and a chat's newest
+    /// message last; the owner's Slack stats table was what got cut).
+    public enum Keep: Sendable { case start, end }
+    public let keep: Keep
+    private var seenPieces = 0
 
     public struct Line: Equatable, Sendable {
         public var text: String
@@ -20,16 +29,28 @@ public struct ReadText: Sendable {
     /// Some text didn't fit.
     public private(set) var cut = false
 
-    public init() {}
+    public init(keep: Keep = .start) { self.keep = keep }
 
     /// Adds one piece of text: whitespace collapsed, empty or a repeat of
     /// the line before skipped, at most `maxLineChars`. False once full.
     @discardableResult
     public mutating func add(_ raw: String, path: String) -> Bool {
-        guard !cut else { return false }
+        guard keep == .start ? !cut : seenPieces < Self.maxSeen else { return false }
         let text = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard !text.isEmpty, text != lines.last?.text else { return true }
         let line = text.count > Self.maxLineChars ? String(text.prefix(Self.maxLineChars - 1)) + "…" : text
+        if keep == .end {
+            seenPieces += 1
+            lines.append(Line(text: line, path: path))
+            chars += line.count
+            // Over: the oldest lines go, and the read is cut.
+            while lines.count > Self.maxLines || chars > Self.maxChars {
+                chars -= lines.removeFirst().text.count
+                cut = true
+            }
+            if seenPieces >= Self.maxSeen { cut = true }
+            return seenPieces < Self.maxSeen
+        }
         guard lines.count < Self.maxLines, chars + line.count <= Self.maxChars else {
             cut = true
             return false

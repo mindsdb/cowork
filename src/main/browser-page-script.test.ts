@@ -4,6 +4,7 @@ import { pageShape, problems } from '../../tests/browser-contract-shapes';
 import {
   challengeKind,
   challengesFrom,
+  type ChangeCount,
   type FocusFieldResult,
   type FocusResult,
   type LocateResult,
@@ -11,8 +12,10 @@ import {
   pageWorld,
   pageWorldSource,
   type PageWorldState,
+  type QuietResult,
   type RawSnapshot,
   type SelectResult,
+  type Suggestions,
   type TypingFocus,
 } from './browser-page-script';
 
@@ -26,6 +29,13 @@ function place(el: Element, x: number, y: number, width: number, height: number)
   });
 }
 
+/* Lays every element out on screen in one line, the body included, so the
+   page has layout and all its text is near the viewport. */
+function placeAll(): void {
+  place(document.body, 0, 0, 800, 600);
+  for (const el of Array.from(document.body.querySelectorAll('*'))) place(el, 10, 10, 30, 20);
+}
+
 function layout(): void {
   let y = 10;
   for (const el of Array.from(document.querySelectorAll('[data-box]'))) {
@@ -36,7 +46,7 @@ function layout(): void {
 }
 
 const freshWorld = (): PageWorldState => ({
-  ids: new Map(), byElement: new WeakMap(), next: 1, secret: new WeakSet(), observer: null, watched: new WeakSet(),
+  ids: new Map(), byElement: new WeakMap(), next: 1, secret: new WeakSet(), observer: null, watched: new WeakSet(), changes: 0, changeObserver: null,
 });
 
 /* MutationObserver callbacks run after the change, as in a browser. */
@@ -262,7 +272,7 @@ describe('the isolated-world page read', () => {
     const page = snapshot(freshWorld());
     expect(page.elements).toEqual([
       { id: 1, role: 'button', name: 'In view' },
-      { id: 2, role: 'button', name: 'Below', offscreen: true },
+      { id: 2, role: 'button', name: 'Below', offscreen: true, y: window.innerHeight + 200 },
     ]);
     expect(page.boxes).toEqual([{ id: 1, x: 10, y: 10, width: 80, height: 20 }]);
   });
@@ -275,10 +285,74 @@ describe('the isolated-world page read', () => {
     expect(snapshot(freshWorld()).elements.map((e) => e.name)).toEqual(['Inside']);
   });
 
-  it('cuts the text at max_text and says so', () => {
+  it('cuts the text at max_text without calling the page truncated, which is about the element list', () => {
     document.body.innerHTML = `<p>${'word '.repeat(100)}</p>`;
     const page = snapshot(freshWorld(), 50);
     expect(page.text).toHaveLength(50);
+    expect(page.truncated).toBe(false);
+  });
+
+  it('reads the text a person sees after a scroll, not the start of the page', () => {
+    document.body.innerHTML = `
+      <p id="header">Skip to main content</p>
+      <h2 id="title">Hotel Sol</h2><span id="price">€120</span>
+      <p id="near">Free cancellation</p>
+      <p id="hidden" style="display: none">Hidden note</p>
+      <script>var tracking = 1;</script>
+      <p id="footer">Contact us</p>`;
+    const vh = window.innerHeight;
+    place(document.body, 0, -1500, 800, 4000);
+    place(document.getElementById('header')!, 0, -1400, 800, 20);
+    place(document.getElementById('title')!, 0, 100, 300, 30);
+    place(document.getElementById('price')!, 310, 102, 60, 30);
+    place(document.getElementById('near')!, 0, vh + vh * 0.2, 800, 20);
+    place(document.getElementById('hidden')!, 0, 200, 800, 20);
+    place(document.getElementById('footer')!, 0, vh * 2, 800, 20);
+    const page = snapshot(freshWorld());
+    // Only the screen: "Free cancellation" sits a fifth of a screen below it.
+    expect(page.text).toBe('Hotel Sol €120');
+  });
+
+  it('leaves out of the text what the element lines show, and keeps the rest', () => {
+    document.body.innerHTML = `
+      <p>Free cancellation</p>
+      <button>Reserve</button>
+      <input type="checkbox" id="excellent"><label for="excellent">Excellent: 9+</label>
+      <input type="checkbox" aria-label="Breakfast included: 57 stays" id="breakfast"><label for="breakfast">Breakfast included <span>57</span></label>
+      <span id="sort-name">Sort by price</span><div role="button" tabindex="0" aria-labelledby="sort-name"></div>
+      <a href="/hotel/sol" aria-label="Hotel Sol">Hotel Sol, €120 a night</a>
+      <textarea>My note</textarea>`;
+    placeAll();
+    const page = snapshot(freshWorld());
+    expect(page.elements.map((e) => e.name)).toEqual(expect.arrayContaining(['Reserve', 'Excellent: 9+', 'Sort by price', 'Hotel Sol']));
+    expect(page.text).toBe('Free cancellation Hotel Sol, €120 a night');
+  });
+
+  it('lists what is on screen before what is not, so a cut list keeps the screen', () => {
+    document.body.innerHTML = `${[1, 2, 3, 4, 5].map((n) => `<button class="below">Below ${n}</button>`).join('')}<button id="seen">On screen</button>`;
+    document.querySelectorAll('.below').forEach((el, i) => place(el, 10, window.innerHeight + 100 + i * 30, 80, 20));
+    place(document.getElementById('seen')!, 10, 10, 80, 20);
+    const page = pageWorld(document, freshWorld(), { kind: 'snapshot', maxText: 100, maxElements: 3 }) as RawSnapshot;
+    expect(page.elements).toEqual([
+      { id: 1, role: 'button', name: 'On screen' },
+      { id: 2, role: 'button', name: 'Below 1', offscreen: true, y: window.innerHeight + 100 },
+      { id: 3, role: 'button', name: 'Below 2', offscreen: true, y: window.innerHeight + 130 },
+    ]);
+    expect(page.boxes).toEqual([{ id: 1, x: 10, y: 10, width: 80, height: 20 }]);
+    expect(page.truncated).toBe(true);
+    const whole = pageWorld(document, freshWorld(), { kind: 'snapshot', maxText: 100, maxElements: 6 }) as RawSnapshot;
+    expect(whole.elements).toHaveLength(6);
+    expect(whole.truncated).toBe(false);
+  });
+
+  it('gives no box and no number to an on-screen element cut from the list', () => {
+    document.body.innerHTML = [1, 2, 3, 4].map((n) => `<button>Button ${n}</button>`).join('');
+    document.querySelectorAll('button').forEach((el, i) => place(el, 10, 10 + i * 30, 80, 20));
+    const world = freshWorld();
+    const page = pageWorld(document, world, { kind: 'snapshot', maxText: 100, maxElements: 2 }) as RawSnapshot;
+    expect(page.elements.map((e) => e.name)).toEqual(['Button 1', 'Button 2']);
+    expect(page.boxes.map((b) => b.id)).toEqual(page.elements.map((e) => e.id));
+    expect(world.ids.size).toBe(2);
     expect(page.truncated).toBe(true);
   });
 
@@ -316,6 +390,25 @@ describe('the isolated-world page read', () => {
     expect(pageWorld(document, world, { kind: 'focusedSecret' })).toEqual({ secret: false });
     (document.getElementById('pw') as HTMLInputElement).focus();
     expect(pageWorld(document, world, { kind: 'focusedSecret' })).toEqual({ secret: true });
+  });
+
+  it("names a field's suggestions from its own list, else the page's shown options, and says when it offers none", () => {
+    document.body.innerHTML = `
+      <input id="city" role="combobox" aria-label="City" aria-controls="cities">
+      <ul id="cities" role="listbox"><li role="option">Naples Campania, Italy</li><li role="option" style="display:none">Hidden</li></ul>
+      <input id="where" aria-label="Where" aria-autocomplete="list">
+      <input id="plain" aria-label="Plain">
+      <ul role="listbox"><li role="option">Yerevan Armenia</li></ul>`;
+    placeAll();
+    const world = freshWorld();
+    const ids = new Map(snapshot(world).elements.map((e) => [e.name, e.id]));
+    const suggestions = (name: string) => pageWorld(document, world, { kind: 'suggestions', id: ids.get(name)! });
+    expect(suggestions('City')).toEqual({ offered: true, names: ['Naples Campania, Italy'] } satisfies Suggestions);
+    // No list of its own: the options the page shows.
+    expect(suggestions('Where')).toEqual({ offered: true, names: ['Naples Campania, Italy', 'Yerevan Armenia'] });
+    document.querySelectorAll('[role=listbox]').forEach((list) => list.remove());
+    expect(suggestions('Plain')).toEqual({ offered: false, names: [] });
+    expect(suggestions('Where')).toEqual({ offered: true, names: [] });
   });
 
   it('tells a type step whether the focus is still in its field, and whether it is on a secret one', () => {
@@ -458,6 +551,592 @@ describe('the isolated-world page read', () => {
     } finally {
       delete (window as unknown as Record<string, unknown>).__coworkBrowserWorld;
     }
+  });
+});
+
+describe('grids', () => {
+  /* A date picker's month as Booking marks it up: a role=grid table named by
+     the heading before it, weekdays in an aria-hidden head, one checkbox per
+     day showing the day's number. January 2027 starts on a Friday. */
+  const day = (n: number, disabled = false) => {
+    const weekday = ['Friday', 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'][(n - 1) % 7];
+    return `<td role="gridcell"><span data-box="30x30" role="checkbox" aria-checked="false" aria-disabled="${disabled}" aria-label="${weekday}, ${n} January 2027"><span>${n}</span></span></td>`;
+  };
+  const MONTH = `
+    <h3 id="jan">January 2027</h3>
+    <table role="grid" aria-labelledby="jan">
+      <thead aria-hidden="true"><tr>${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => `<th>${d}</th>`).join('')}</tr></thead>
+      <tbody>
+        <tr><td aria-hidden="true"></td><td></td><td></td><td></td>${day(1, true)}${day(2)}${day(3)}</tr>
+        <tr>${[4, 5, 6, 7, 8, 9, 10].map((n) => day(n)).join('')}</tr>
+      </tbody>
+    </table>`;
+
+  it('marks the days of a month as cells of a grid with its label and weekdays', () => {
+    document.body.innerHTML = MONTH;
+    layout();
+    const page = snapshot(freshWorld());
+    expect(page.grids).toEqual([{ id: 1, label: 'January 2027', columns: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] }]);
+    const first = page.elements.find((e) => e.name === 'Friday, 1 January 2027')!;
+    expect(first).toMatchObject({ role: 'checkbox', text: '1', disabled: true, cell: { grid: 1, row: 0, col: 4 } });
+    expect(page.elements.find((e) => e.name === 'Monday, 4 January 2027')).toMatchObject({ text: '4', cell: { grid: 1, row: 1, col: 0 } });
+    expect(pageAnswer(page, []).grids).toEqual(page.grids);
+  });
+
+  it('leaves the month arrows in a header row out of the grid', () => {
+    document.body.innerHTML = MONTH.replace(
+      '<thead aria-hidden="true">',
+      '<thead><tr><th><button data-box aria-label="Previous month">‹</button></th><th colspan="5"></th><th><button data-box aria-label="Next month">›</button></th></tr>',
+    );
+    layout();
+    const page = snapshot(freshWorld());
+    expect(page.grids).toHaveLength(1);
+    for (const name of ['Previous month', 'Next month']) expect(page.elements.find((e) => e.name === name)?.cell).toBeUndefined();
+    expect(page.elements.filter((e) => e.cell).every((e) => e.cell!.row >= 0)).toBe(true);
+  });
+
+  it('leaves a grid on screen and its label out of the text', () => {
+    document.body.innerHTML = `${MONTH}<p>Prices in euros</p>`;
+    placeAll();
+    const page = snapshot(freshWorld());
+    expect(page.grids).toHaveLength(1);
+    expect(page.text).toBe('Prices in euros');
+  });
+
+  it('leaves as a list a layout table with long cells, and a table with fewer than 4 controls', () => {
+    const long = (n: number) => `<td><a data-box href="/hotel/${n}">Hotel number ${n} in the old town, near the sea</a></td>`;
+    const short = (n: number) => `<td><button data-box>${n}</button></td>`;
+    document.body.innerHTML = `
+      <table><tr>${long(1)}${long(2)}</tr><tr>${long(3)}${long(4)}</tr></table>
+      <table><tr>${short(1)}${short(2)}</tr><tr>${short(3)}<td></td></tr></table>`;
+    layout();
+    const page = snapshot(freshWorld());
+    expect(page.grids).toEqual([]);
+    expect(page.elements.every((e) => e.cell === undefined && e.text === undefined)).toBe(true);
+    expect(pageAnswer(page, [])).not.toHaveProperty('grids');
+  });
+
+  it('leaves as a list a table whose colspans push a control past the column limit', () => {
+    const row = (r: number) => `<tr><td colspan="1000"></td>${[1, 2, 3].map((c) => `<td><button>${r * 3 + c}</button></td>`).join('')}</tr>`;
+    document.body.innerHTML = `<table>${[0, 1].map(row).join('')}</table>`;
+    placeAll();
+    const page = snapshot(freshWorld());
+    expect(page.grids).toEqual([]);
+    expect(page.elements.every((e) => e.cell === undefined)).toBe(true);
+  });
+
+  it('leaves as text a data table with one link per row, and its heading', () => {
+    const names = ['Ada Lovelace', 'Alan Turing', 'Grace Hopper', 'Edsger Dijkstra', 'Barbara Liskov'];
+    const rows = names.map((n, i) => `<tr><td>${n}</td><td>USD ${100 + i}</td><td><a href="/e/${i}">Edit</a></td></tr>`).join('');
+    document.body.innerHTML = `<h2>Users</h2><table><thead><tr><th>Name</th><th>Price</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
+    placeAll();
+    const page = snapshot(freshWorld());
+    expect(page.grids).toEqual([]);
+    expect(page.text).toContain('Users');
+    expect(page.text).toContain('Ada Lovelace');
+    expect(page.text).toContain('USD 100');
+    expect(page.elements.filter((e) => e.name === 'Edit').every((e) => e.cell === undefined)).toBe(true);
+  });
+});
+
+describe('zones', () => {
+  const vh = () => window.innerHeight;
+  const placeAt = (selector: string, y: number, height = 20) => {
+    document.querySelectorAll(selector).forEach((el, i) => place(el, 10, y + i * (height + 10), 100, height));
+  };
+
+  it('sends a filter three screens down with where it is and its section, a legend and its h2 counted once', () => {
+    document.body.innerHTML = `
+      <main><h2 id="top">Search</h2><button id="go">Search</button></main>
+      <aside><fieldset><legend>Review score</legend><h2 class="dup">Review score</h2>
+        <input type="checkbox" id="superb" aria-label="Superb: 9+"></fieldset></aside>`;
+    place(document.body, 0, 0, 800, 4 * vh());
+    placeAt('#top', 0);
+    placeAt('#go', 30);
+    placeAt('legend', 3 * vh());
+    placeAt('.dup', 3 * vh() + 2);
+    placeAt('#superb', 3 * vh() + 30);
+    const page = snapshot(freshWorld());
+    expect(page.sections.map((section) => section.title)).toEqual(['Search', 'Review score']);
+    const superb = page.elements.find((e) => e.name === 'Superb: 9+')!;
+    expect(superb).toMatchObject({ offscreen: true, y: 3 * vh() + 30, section: 2 });
+    // On screen: no place, section or card; the agent lists it in full.
+    expect(page.elements.find((e) => e.name === 'Search')).toEqual({ id: expect.any(Number), role: 'button', name: 'Search' });
+  });
+
+  it('groups 25 like blocks as one card group titled by their headings, which open no section', () => {
+    const card = (n: number) => `<div class="card hotel"><h3>Hotel ${n}</h3><a href="/h/${n}">Hotel ${n}</a><input type="checkbox" aria-label="Compare"></div>`;
+    const row = (n: number) => `<div class="row"><input type="checkbox" aria-label="Filter ${n}"></div>`;
+    document.body.innerHTML = `
+      <h2 id="results">Search results</h2><button id="sort">Sort</button>
+      <div id="list">${Array.from({ length: 25 }, (_, i) => card(i + 1)).join('')}</div>
+      <fieldset><legend>Facilities</legend>${[1, 2, 3, 4, 5].map(row).join('')}</fieldset>`;
+    place(document.body, 0, 0, 800, 10 * vh());
+    placeAt('#results', 0);
+    placeAt('#sort', 30);
+    placeAt('.card h3, .card a, .card input', vh() + 10);
+    placeAt('legend, .row input', 9 * vh());
+    const page = snapshot(freshWorld());
+    expect(page.cards).toEqual([{ group: 1, titles: Array.from({ length: 25 }, (_, i) => `Hotel ${i + 1}`), section: 1 }]);
+    expect(page.sections.map((section) => section.title)).toEqual(['Search results', 'Facilities']);
+    const compare = page.elements.filter((e) => e.name === 'Compare');
+    expect(compare).toHaveLength(25);
+    expect(compare[3].card).toEqual({ group: 1, item: 3 });
+    expect(page.elements.filter((e) => e.name.startsWith('Filter')).every((e) => e.card === undefined)).toBe(true);
+  });
+
+  it('gives a card place to a badge that sits deeper in its card than the ancestors searched for groups', () => {
+    const deep = (n: number) => `${'<div>'.repeat(12)}<button aria-label="Guest favourite ${n}">★</button>${'</div>'.repeat(12)}`;
+    const card = (n: number) => `<div class="card hotel"><h3>Hotel ${n}</h3><a href="/h/${n}">Hotel ${n}</a><input type="checkbox" aria-label="Compare">${deep(n)}</div>`;
+    document.body.innerHTML = `<h2 id="results">Search results</h2><div id="list">${Array.from({ length: 5 }, (_, i) => card(i + 1)).join('')}</div>`;
+    place(document.body, 0, 0, 800, 10 * vh());
+    placeAt('#results', 0);
+    placeAt('.card h3, .card a, .card input, .card button', vh() + 10);
+    const page = snapshot(freshWorld());
+    const badges = page.elements.filter((e) => e.name.startsWith('Guest favourite'));
+    expect(badges.map((e) => e.card)).toEqual(Array.from({ length: 5 }, (_, i) => ({ group: 1, item: i })));
+  });
+
+  it('keeps filter groups out of cards and takes far hotels that list only a "Compare" into the hotels', () => {
+    const group = (g: number) => `<div class="group"><fieldset><legend>Group ${g}</legend><h2 class="dup">Group ${g}</h2>${
+      [1, 2, 3].map((n) => `<input type="checkbox" class="filter" aria-label="Filter ${g}.${n}">`).join('')}</fieldset></div>`;
+    const hotel = (n: number) => `<div class="card hotel"><h3><a class="title" href="/h/${n}">Hotel ${n}</a></h3><a class="map" href="/map/${n}">Show on map</a><input type="checkbox" class="compare" aria-label="Compare"></div>`;
+    document.body.innerHTML = `
+      <aside><div id="filters">${Array.from({ length: 15 }, (_, i) => group(i + 1)).join('')}</div></aside>
+      <main><h2 id="results">Search results</h2><button id="sort">Sort</button>
+        <div id="list">${Array.from({ length: 25 }, (_, i) => hotel(i + 1)).join('')}</div></main>`;
+    place(document.body, 0, 0, 800, 40 * vh());
+    placeAt('#results', 0);
+    placeAt('#sort', 30);
+    placeAt('legend, .dup, .filter', vh() + 10);
+    // The 10 nearest hotels list their title, map link and "Compare"; the far ones only their "Compare".
+    document.querySelectorAll('.card').forEach((card, i) => {
+      const y = 20 * vh() + i * 200;
+      place(card.querySelector('h3')!, 10, y, 100, 20);
+      place(card.querySelector('.compare')!, 10, y + 60, 20, 20);
+      if (i < 10) {
+        place(card.querySelector('.title')!, 10, y, 100, 20);
+        place(card.querySelector('.map')!, 10, y + 30, 100, 20);
+      }
+    });
+    const page = pageWorld(document, freshWorld(), { kind: 'snapshot', maxText: 0, maxElements: 70 }) as RawSnapshot;
+    const titles = new Map(page.sections.map((section) => [section.id, section.title]));
+    expect([...titles.values()].sort()).toEqual([...Array.from({ length: 15 }, (_, i) => `Group ${i + 1}`), 'Search results'].sort());
+    expect(page.cards).toEqual([{ group: 1, titles: Array.from({ length: 25 }, (_, i) => `Hotel ${i + 1}`), section: [...titles].find(([, t]) => t === 'Search results')![0] }]);
+    const filters = page.elements.filter((e) => e.name.startsWith('Filter'));
+    expect(filters).toHaveLength(45);
+    expect(filters.every((e) => e.card === undefined && titles.get(e.section!)?.startsWith('Group'))).toBe(true);
+    const compare = page.elements.filter((e) => e.name === 'Compare');
+    expect(compare).toHaveLength(25);
+    expect(compare.map((e) => e.card?.item)).toEqual(Array.from({ length: 25 }, (_, i) => i));
+  });
+
+  it('never makes cards of the rows of a table drawn as a grid', () => {
+    const cell = (n: number) => `<td><button>${n}</button></td>`;
+    document.body.innerHTML = `<table>${[0, 1, 2].map((r) => `<tr>${[1, 2, 3].map((c) => cell(r * 3 + c)).join('')}</tr>`).join('')}</table>`;
+    place(document.body, 0, 0, 800, 3 * vh());
+    placeAt('button', vh() + 50);
+    const page = snapshot(freshWorld());
+    expect(page.grids).toHaveLength(1);
+    expect(page.cards).toEqual([]);
+  });
+
+  it('marks the controls listed past the limit below the screen offscreen when the screen alone fills the limit', () => {
+    const links = Array.from({ length: 400 }, (_, n) => `<a class="on" href="/l/${n}">Link ${n}</a>`).join('');
+    const boxes = Array.from({ length: 50 }, (_, n) => `<input type="checkbox" class="below" aria-label="Filter ${n}">`).join('');
+    document.body.innerHTML = `${links}${boxes}`;
+    place(document.body, 0, 0, 800, 10 * vh());
+    document.querySelectorAll('.on').forEach((el, i) => place(el, 10 + (i % 8) * 90, 10 + Math.floor(i / 8) * 12, 80, 10));
+    placeAt('.below', 3 * vh());
+    const page = snapshot(freshWorld());
+    const filters = page.elements.filter((e) => e.name.startsWith('Filter'));
+    expect(filters).toHaveLength(50);
+    expect(filters.every((e) => e.offscreen === true && typeof e.y === 'number')).toBe(true);
+    const boxed = new Set(page.boxes.map((b) => b.id));
+    expect(filters.some((e) => boxed.has(e.id))).toBe(false);
+  });
+
+  it('lists what is off the screen nearest first, then more controls past the limit', () => {
+    document.body.innerHTML = `
+      <button id="seen">Seen</button><button id="above">Above</button><button id="near">Near below</button>
+      <button class="far">Far</button><button class="far">Far</button><input type="checkbox" id="filter" aria-label="Far filter">`;
+    place(document.body, 0, -1000, 800, 20_000);
+    placeAt('#seen', 10);
+    placeAt('#above', -50);
+    placeAt('#near', vh() + 10);
+    placeAt('.far', vh() + 5000);
+    placeAt('#filter', vh() + 9000);
+    const page = pageWorld(document, freshWorld(), { kind: 'snapshot', maxText: 0, maxElements: 3 }) as RawSnapshot;
+    expect(page.elements.map((e) => e.name)).toEqual(['Seen', 'Near below', 'Above', 'Far filter']);
+    expect(page.truncated).toBe(true);
+  });
+
+  it('keeps the 100 sections nearest the screen, numbered in page order', () => {
+    document.body.innerHTML = Array.from({ length: 120 }, (_, i) => `<h2>Part ${i}</h2>`).join('');
+    place(document.body, 0, -6000, 800, 20_000);
+    document.querySelectorAll('h2').forEach((h, i) => place(h, 10, (i - 110) * 50, 100, 20));
+    const page = snapshot(freshWorld());
+    expect(page.sections).toHaveLength(100);
+    expect(page.sections[0]).toEqual({ id: 1, title: 'Part 20', y: -4500 });
+    expect(page.sections[99]).toEqual({ id: 100, title: 'Part 119', y: 450 });
+    expect(pageAnswer(page, []).sections).toEqual(page.sections);
+  });
+});
+
+describe('covered elements', () => {
+  /* The test DOM lays nothing out, so the hit test is faked: the last of
+     `stack` whose box holds the point is on top. A shadow root answers for
+     its own elements the same way. */
+  let restore: (() => void) | null = null;
+  function stackOf(...stack: Element[]): void {
+    const contains = (el: Element, x: number, y: number) => {
+      const r = el.getBoundingClientRect();
+      return x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height;
+    };
+    const top = (from: Element[], x: number, y: number) => [...from].reverse().find((el) => contains(el, x, y)) ?? null;
+    const before = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true,
+      value: (x: number, y: number) => top(stack.filter((el) => el.getRootNode() === document), x, y) ?? document.body,
+    });
+    for (const el of stack) {
+      const root = el.getRootNode();
+      if (root instanceof ShadowRoot) root.elementFromPoint = (x: number, y: number) => top(stack.filter((e) => e.getRootNode() === root), x, y);
+    }
+    restore = () => {
+      if (before) Object.defineProperty(document, 'elementFromPoint', before);
+      else delete (document as unknown as Record<string, unknown>).elementFromPoint;
+    };
+  }
+  afterEach(() => {
+    restore?.();
+    restore = null;
+  });
+
+  const byId = (id: string) => document.getElementById(id)!;
+  const entry = (page: RawSnapshot, name: string) => page.elements.find((e) => e.name === name)!;
+  const boxed = (page: RawSnapshot, name: string) => page.boxes.some((b) => b.id === entry(page, name).id);
+
+  it('tells a step that a sticky header covers the element it located', () => {
+    document.body.innerHTML = '<button id="filter">Superb: 9+</button><div id="header"></div>';
+    place(byId('filter'), 10, 10, 80, 20);
+    place(byId('header'), 0, 0, 800, 60);
+    stackOf(byId('filter'), byId('header'));
+    const world = freshWorld();
+    const id = entry(snapshot(world), 'Superb: 9+').id;
+    expect(pageWorld(document, world, { kind: 'locate', id, reveal: false })).toMatchObject({ found: true, covered: true });
+  });
+
+  it('marks a button under an overlay offscreen with no box, and lists the overlay\'s controls with boxes', () => {
+    document.body.innerHTML = `
+      <button id="buy">Buy</button>
+      <div id="overlay"><button id="accept">Accept cookies</button><button id="close">Close</button></div>`;
+    place(byId('buy'), 10, 10, 80, 20);
+    place(byId('overlay'), 0, 0, 800, 600);
+    place(byId('accept'), 600, 500, 120, 30);
+    place(byId('close'), 740, 500, 40, 30);
+    stackOf(byId('buy'), byId('overlay'), byId('accept'), byId('close'));
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Buy')).toMatchObject({ offscreen: true });
+    expect(boxed(page, 'Buy')).toBe(false);
+    for (const name of ['Accept cookies', 'Close']) {
+      expect(entry(page, name).offscreen).toBeUndefined();
+      expect(boxed(page, name)).toBe(true);
+    }
+  });
+
+  it('keeps an element visible when part of it shows past what covers it', () => {
+    document.body.innerHTML = '<a id="more" href="/more">Show all results</a><div id="banner"></div>';
+    place(byId('more'), 10, 100, 200, 20);
+    // Covers the centre and the first quarter point, not the third.
+    place(byId('banner'), 0, 90, 120, 40);
+    stackOf(byId('more'), byId('banner'));
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Show all results').offscreen).toBeUndefined();
+    expect(boxed(page, 'Show all results')).toBe(true);
+  });
+
+  it('keeps a link that wraps onto two lines visible and gives a step the line it is hit in', () => {
+    document.body.innerHTML = '<span id="para">Read the <a id="terms" href="/terms">full terms and conditions of the booking service</a> first.</span>';
+    place(byId('para'), 10, 100, 250, 40);
+    // Starts mid first line and ends mid second: the box's midline is plain text.
+    place(byId('terms'), 10, 100, 250, 40);
+    const lines = [{ left: 210, top: 100, width: 50, height: 20 }, { left: 10, top: 120, width: 50, height: 20 }];
+    Object.defineProperty(byId('terms'), 'getClientRects', { configurable: true, value: () => lines });
+    const inLine = (x: number, y: number) => lines.some((r) => x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height);
+    const before = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: (x: number, y: number) => (inLine(x, y) ? byId('terms') : byId('para')) });
+    restore = () => {
+      if (before) Object.defineProperty(document, 'elementFromPoint', before);
+      else delete (document as unknown as Record<string, unknown>).elementFromPoint;
+    };
+    const world = freshWorld();
+    const page = snapshot(world);
+    const link = entry(page, 'full terms and conditions of the booking service');
+    expect(link.offscreen).toBeUndefined();
+    expect(boxed(page, link.name)).toBe(true);
+    expect(pageWorld(document, world, { kind: 'locate', id: link.id, reveal: false })).toMatchObject({
+      found: true, covered: false, part: { x: 210, y: 100, width: 50, height: 20 },
+    });
+  });
+
+  it('tells an element in an open shadow root from what covers it', () => {
+    document.body.innerHTML = '<div id="host"></div><div id="sheet"></div>';
+    const root = byId('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<button id="in">Inside</button><button id="under">Under the sheet</button>';
+    place(byId('host'), 0, 0, 800, 200);
+    place(root.getElementById('in')!, 10, 10, 80, 20);
+    place(root.getElementById('under')!, 10, 150, 80, 20);
+    place(byId('sheet'), 0, 140, 800, 60);
+    stackOf(byId('host'), root.getElementById('in')!, root.getElementById('under')!, byId('sheet'));
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Inside').offscreen).toBeUndefined();
+    expect(boxed(page, 'Inside')).toBe(true);
+    expect(entry(page, 'Under the sheet')).toMatchObject({ offscreen: true });
+  });
+
+  it('keeps a web component\'s button visible when the icon slotted into it fills it', () => {
+    document.body.innerHTML = '<div id="close-host"><span id="icon">close</span></div>';
+    const root = byId('close-host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<button id="inner" aria-label="Close"><slot></slot></button>';
+    place(byId('close-host'), 10, 10, 40, 40);
+    place(root.getElementById('inner')!, 10, 10, 40, 40);
+    place(byId('icon'), 10, 10, 40, 40);
+    // happy-dom assigns slots but has no assignedSlot; a browser has it.
+    Object.defineProperty(byId('icon'), 'assignedSlot', { configurable: true, value: root.querySelector('slot') });
+    stackOf(byId('close-host'), byId('icon'), root.getElementById('inner')!);
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Close').offscreen).toBeUndefined();
+    expect(boxed(page, 'Close')).toBe(true);
+  });
+
+  it('keeps a check box visible that its label\'s styled box covers, wrapped or named by for', () => {
+    document.body.innerHTML = `
+      <label id="wrap"><input id="keep" type="checkbox"><span id="keep-box"></span> Keep me signed in</label>
+      <input id="terms" type="checkbox"><label id="terms-label" for="terms"><span id="terms-box"></span> I accept the terms</label>`;
+    place(byId('wrap'), 10, 10, 200, 20);
+    place(byId('keep'), 12, 12, 1, 1);
+    place(byId('keep-box'), 10, 10, 20, 20);
+    place(byId('terms'), 12, 52, 1, 1);
+    place(byId('terms-label'), 10, 50, 200, 20);
+    place(byId('terms-box'), 10, 50, 20, 20);
+    stackOf(byId('wrap'), byId('keep'), byId('keep-box'), byId('terms'), byId('terms-label'), byId('terms-box'));
+    const page = snapshot(freshWorld());
+    for (const name of ['Keep me signed in', 'I accept the terms']) {
+      expect(entry(page, name)).toMatchObject({ role: 'checkbox' });
+      expect(entry(page, name).offscreen).toBeUndefined();
+      expect(boxed(page, name)).toBe(true);
+    }
+  });
+
+  it('numbers a check box the page hides by its label, with the label\'s box', () => {
+    document.body.innerHTML = `
+      <label id="score"><input id="nine" type="checkbox" style="opacity: 0"><span></span> Superb: 9+</label>
+      <input id="kitchen" type="checkbox" checked><label id="kitchen-label" for="kitchen"><span></span> Kitchen</label>
+      <label id="pool-label"><input id="pool" type="checkbox"> Pool</label>`;
+    place(byId('score'), 10, 10, 200, 24);
+    place(byId('nine'), 10, 10, 20, 20);
+    place(byId('kitchen'), 0, 0, 0, 0);
+    place(byId('kitchen-label'), 10, 50, 200, 24);
+    place(byId('pool-label'), 10, 90, 200, 24);
+    place(byId('pool'), 12, 92, 16, 16);
+    const world = freshWorld();
+    const page = snapshot(world);
+    const box = (name: string) => page.boxes.find((b) => b.id === entry(page, name).id);
+    expect(entry(page, 'Superb: 9+')).toMatchObject({ role: 'checkbox', checked: false });
+    expect(entry(page, 'Kitchen')).toMatchObject({ role: 'checkbox', checked: true });
+    expect(box('Superb: 9+')).toMatchObject({ x: 10, y: 10, width: 200, height: 24 });
+    expect(box('Kitchen')).toMatchObject({ x: 10, y: 50, width: 200, height: 24 });
+    // A check box the page draws itself keeps its own box.
+    expect(box('Pool')).toMatchObject({ x: 12, y: 92, width: 16, height: 16 });
+    // A click on its number lands on the label.
+    const located = pageWorld(document, world, { kind: 'locate', id: entry(page, 'Kitchen').id, reveal: false }) as LocateResult;
+    expect(located).toMatchObject({ found: true, shown: true, box: { x: 10, y: 50, width: 200, height: 24 }, tag: 'input' });
+  });
+
+  it('numbers a check box by its label when something that is not its label covers it', () => {
+    document.body.innerHTML = `
+      <input id="wifi" type="checkbox"><div id="tile"></div>
+      <label id="wifi-label" for="wifi">Free WiFi</label>`;
+    place(byId('wifi'), 10, 10, 16, 16);
+    place(byId('tile'), 0, 0, 40, 40);
+    place(byId('wifi-label'), 50, 10, 100, 16);
+    stackOf(byId('wifi'), byId('tile'), byId('wifi-label'));
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Free WiFi').offscreen).toBeUndefined();
+    expect(page.boxes.find((b) => b.id === entry(page, 'Free WiFi').id)).toMatchObject({ x: 50, y: 10 });
+  });
+
+  it('keeps a pointer-events: none element visible: no hit test can land on it', () => {
+    document.body.innerHTML = '<button id="go" style="pointer-events: none">Go</button><span id="icon"></span>';
+    place(byId('go'), 10, 10, 80, 20);
+    place(byId('icon'), 0, 0, 100, 40);
+    stackOf(byId('go'), byId('icon'));
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Go').offscreen).toBeUndefined();
+    expect(boxed(page, 'Go')).toBe(true);
+  });
+
+  it('still reports a check frame under an overlay as visible, for the person', () => {
+    document.body.innerHTML = `
+      <iframe id="cf" title="Security check" src="https://challenges.cloudflare.com/cdn-cgi/x"></iframe>
+      <div id="banner"></div>`;
+    place(byId('cf'), 10, 10, 300, 65);
+    place(byId('banner'), 0, 0, 800, 100);
+    stackOf(byId('cf'), byId('banner'));
+    const page = snapshot(freshWorld());
+    expect(page.frames).toEqual([{ url: 'https://challenges.cloudflare.com/cdn-cgi/x', visible: true }]);
+    expect(entry(page, 'Security check')).toMatchObject({ offscreen: true });
+  });
+});
+
+describe('the quiet wait', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  /* Starts a quiet request; the getter tells how it ended so far. */
+  function startQuiet(again = false): () => QuietResult | 'waiting' {
+    let outcome: QuietResult | 'waiting' = 'waiting';
+    void (pageWorld(document, freshWorld(), { kind: 'quiet', again }) as Promise<QuietResult>).then((result) => { outcome = result; });
+    return () => outcome;
+  }
+
+  it('ends once nodes and text stay unchanged for 300 ms, and never before 500 ms', async () => {
+    vi.useFakeTimers();
+    const outcome = startQuiet();
+    await vi.advanceTimersByTimeAsync(499);
+    expect(outcome()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome()).toEqual({ capped: false });
+  });
+
+  it('ends at a shorter limit when a step asks for one, capped, while the text keeps changing', async () => {
+    vi.useFakeTimers();
+    let outcome: QuietResult | 'waiting' = 'waiting';
+    void (pageWorld(document, freshWorld(), { kind: 'quiet', again: true, maxMs: 1_000 }) as Promise<QuietResult>).then((result) => { outcome = result; });
+    const ticker = setInterval(() => document.body.append(document.createElement('i')), 100);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(outcome).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    clearInterval(ticker);
+    expect(outcome).toEqual({ capped: true });
+  });
+
+  it('asked again in the same wait, ends after 300 ms unchanged with no 500 ms minimum', async () => {
+    vi.useFakeTimers();
+    const outcome = startQuiet(true);
+    await vi.advanceTimersByTimeAsync(299);
+    expect(outcome()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome()).toEqual({ capped: false });
+  });
+
+  it('waits 300 ms past the last added node', async () => {
+    vi.useFakeTimers();
+    const outcome = startQuiet();
+    await vi.advanceTimersByTimeAsync(400);
+    document.body.append(document.createElement('li'));
+    await vi.advanceTimersByTimeAsync(299);
+    expect(outcome()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome()).toEqual({ capped: false });
+  });
+
+  it('waits for nodes added inside an open shadow root', async () => {
+    document.body.innerHTML = '<div id="results"></div>';
+    const root = document.getElementById('results')!.attachShadow({ mode: 'open' });
+    vi.useFakeTimers();
+    const outcome = startQuiet();
+    await vi.advanceTimersByTimeAsync(400);
+    root.append(document.createElement('li'));
+    await vi.advanceTimersByTimeAsync(299);
+    expect(outcome()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome()).toEqual({ capped: false });
+  });
+
+  it('waits for nodes added inside a shadow root that came during the wait', async () => {
+    vi.useFakeTimers();
+    const outcome = startQuiet();
+    await vi.advanceTimersByTimeAsync(100);
+    const host = document.createElement('div');
+    const root = host.attachShadow({ mode: 'open' });
+    document.body.append(host);
+    await vi.advanceTimersByTimeAsync(300);
+    root.append(document.createElement('li'));
+    await vi.advanceTimersByTimeAsync(299);
+    expect(outcome()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome()).toEqual({ capped: false });
+  });
+
+  it('waits for a shadow root attached during the wait to an element already in the page', async () => {
+    document.body.innerHTML = '<div id="results"></div>';
+    vi.useFakeTimers();
+    const outcome = startQuiet();
+    await vi.advanceTimersByTimeAsync(450);
+    const root = document.getElementById('results')!.attachShadow({ mode: 'open' });
+    await vi.advanceTimersByTimeAsync(50);
+    // Found at 500, so the wait goes on; what renders in it then counts too.
+    expect(outcome()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(100);
+    root.append(document.createElement('li'));
+    await vi.advanceTimersByTimeAsync(299);
+    expect(outcome()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome()).toEqual({ capped: false });
+  });
+
+  it('ends at 3 s, capped, while the text keeps changing', async () => {
+    document.body.innerHTML = '<p>0</p>';
+    const text = document.querySelector('p')!.firstChild as Text;
+    vi.useFakeTimers();
+    const ticking = setInterval(() => { text.data = String(Number(text.data) + 1); }, 100);
+    try {
+      const outcome = startQuiet();
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(outcome()).toBe('waiting');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(outcome()).toEqual({ capped: true });
+    } finally {
+      clearInterval(ticking);
+    }
+  });
+
+  it('does not count attribute changes, such as a style animation', async () => {
+    document.body.innerHTML = '<div class="spinner"></div>';
+    const spinner = document.querySelector('div')!;
+    vi.useFakeTimers();
+    const ticking = setInterval(() => { spinner.setAttribute('style', `opacity: ${Math.random()}`); }, 50);
+    try {
+      const outcome = startQuiet();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(outcome()).toEqual({ capped: false });
+    } finally {
+      clearInterval(ticking);
+    }
+  });
+});
+
+describe('the change count', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('counts node and text changes from the first request on, and no attribute change', () => {
+    const world = freshWorld();
+    const count = () => (pageWorld(document, world, { kind: 'changes' }) as ChangeCount).count;
+    document.body.innerHTML = '<p id="t">one</p>';
+    expect(count()).toBe(0);
+    const p = document.getElementById('t')!;
+    p.setAttribute('class', 'x');
+    expect(count()).toBe(0);
+    p.firstChild!.nodeValue = 'two';
+    document.body.append(document.createElement('div'));
+    expect(count()).toBe(2);
+    world.changeObserver!.disconnect();
   });
 });
 

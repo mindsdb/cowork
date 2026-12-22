@@ -1390,6 +1390,8 @@
     "queued": "{count, plural, =0 {キュー済み} other {キュー済み · #個のファイル}}",
     "steerAriaLabel": "キューの指示{position}で方向を修正",
     "steer": "方向修正",
+    "sendAriaLabel": "キューの最初の指示を送信",
+    "send": "送信",
     "removeAriaLabel": "キューの指示{position}を削除"
   },
   "mentionMenu": {
@@ -1705,6 +1707,13 @@
       "sharedRepository": "2つのプロジェクトフォルダが同じリポジトリにあるため、両方をフォルダ内で直接作業させることはできません。ワークツリーを選択してください。",
       "gitUnavailable": "Windowsでコードタスクを実行するにはGitが必要です。Git for Windowsをインストールしてから再確認してください。インストール先を変更した場合は、GitをPATHに追加してアプリを再起動してください。"
     },
+    "setupLocal": "ローカルを設定",
+    "setupNotice": "Git なしでこのフォルダーで作業します。Windows が管理者の承認を求める場合があります。",
+    "setupDetail": "各ターンでオフラインのサンドボックスが親フォルダーの属性に一時的にアクセスします。",
+    "setupRequired": "このフォルダーで作業するには、ローカルを設定してください。",
+    "setupFailed": "Windows サンドボックスの設定に失敗しました。Windows の確認画面を確認して再試行してください。",
+    "gitOptional": "Worktree には Git をインストールしてください。",
+    "sandboxOnly": "ローカルではサンドボックスを使用する権限レベルを選択してください。",
     "installGitWindows": "Git for Windowsをインストール",
     "checkAgain": "再確認",
     "checkFailed": "Gitの確認ができませんでした。もう一度お試しください。"

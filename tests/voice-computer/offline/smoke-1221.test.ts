@@ -63,8 +63,9 @@ describe('owner smoke test, 2026-12-21: regression rows', () => {
     expect(plan.mock.calls.length).toBeLessThanOrEqual(r.expect.rounds_max);
     expect(out).toMatchObject(r.expect.out);
     expect(out.escalated.attempts.at(-1)).toMatchObject({ status: 'done', changed: 'nothing' });
-    // The read's text stays on the client: never in what goes back to the planner.
-    expect(JSON.stringify(plan.mock.calls)).not.toContain('<the same lines>');
+    // draft.9: a done read's text goes back to the planner (attempt.text), the newest few only (draft.10).
+    const sent = (plan.mock.calls.at(-1) as unknown as [{ given: { attempts: { text?: string }[] } }])[0].given.attempts;
+    expect(sent.filter((a) => a.text).length).toBeLessThanOrEqual(3);
   });
 
   it('S4: a stop from the control is said as such, and an empty operator turn repeats the result', async () => {

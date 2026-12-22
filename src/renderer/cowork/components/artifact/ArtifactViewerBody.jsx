@@ -122,6 +122,7 @@ export function ArtifactViewerBody({
     url: previewUrl,
     doc: previewDoc = '',
     kind: previewKind,
+    frameName,
     iframeRef,
     view: previewView = null,
     onEditorView = null,
@@ -285,7 +286,9 @@ export function ArtifactViewerBody({
     <>
       {(previewUrl || previewDoc) && (
         <iframe
+          key={frameName}
           ref={iframeRef}
+          name={frameName}
           title={title || t('body.artifactPreview')}
           // The comment-layer activation flag (when applicable) is already
           // baked into previewUrl/previewDoc at mount time, so neither prop

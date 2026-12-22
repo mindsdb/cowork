@@ -90,6 +90,13 @@ const computerControl: ComputerControlBridge = {
     return () => { ipcRenderer.removeListener(IPC.COMPUTER_CALL_CONTROL, listener); };
   },
   reportCallState: (state: CallState) => ipcRenderer.send(IPC.COMPUTER_CALL_STATE, state),
+  onAntonRequest: (cb: (request: Record<string, unknown>, answer: (reply: unknown) => void) => void) => {
+    const listener = (_: IpcRendererEvent, key: string, request: Record<string, unknown>) => {
+      cb(request && typeof request === 'object' ? request : {}, (reply) => ipcRenderer.send(IPC.COMPUTER_ANTON_REPLY, key, reply));
+    };
+    ipcRenderer.on(IPC.COMPUTER_ANTON_REQUEST, listener);
+    return () => { ipcRenderer.removeListener(IPC.COMPUTER_ANTON_REQUEST, listener); };
+  },
 };
 
 // ENG-439: main resolves a per-OS-user server port and passes it to the
@@ -118,6 +125,10 @@ contextBridge.exposeInMainWorld('antontron', {
   // and .pdf files only when this is true, so an older shell keeps opening
   // them in the default app.
   supportsDocumentPreview: true,
+  // The name an artifact frame mounts with: the frame then reaches only its
+  // own artifact's server routes (server-frame-access.ts). The renderer
+  // registers frames only where this is a function.
+  registerArtifactFrame: (url: string): Promise<string | null> => ipcRenderer.invoke(IPC.ARTIFACT_FRAME_REGISTER, url),
   // This shell's main process hosts the in-app browser (browser-host.ts), on
   // Electron 44 or later only. The renderer shows the desktop browser pane
   // only when this is true, so a UI that updates ahead of an older shell, or
@@ -251,6 +262,13 @@ contextBridge.exposeInMainWorld('antontron', {
   computerAction: (action: string, args: unknown) => ipcRenderer.invoke(IPC.COMPUTER_ACTION, action, args),
   // operate_computer's loop (ENG-5770): op is observe | act_body | confirm | dismiss_confirm | record.
   computerNav: (op: string, args: unknown) => ipcRenderer.invoke(IPC.COMPUTER_NAV, op, args),
+  // A floating widget's page about its own window (ENG-5836): fit | close | ask | open.
+  widgetWindow: (op: string, args: unknown) => ipcRenderer.invoke(IPC.VOICE_WIDGET_WINDOW, op, args),
+  onWidgetAsk: (cb: (ask: unknown) => void) => {
+    const listener = (_: IpcRendererEvent, ask: unknown) => cb(ask);
+    ipcRenderer.on(IPC.VOICE_WIDGET_ASK, listener);
+    return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_ASK, listener);
+  },
 
   // Coding mode (MVP): detect a local `claude` CLI, run it in an embedded PTY.
   detectClaudeCode: () => ipcRenderer.invoke(IPC.CODING_DETECT_CLI),

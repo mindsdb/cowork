@@ -15,6 +15,8 @@ const hostMock = vi.hoisted(() => ({
   quitApp: vi.fn(async () => {}),
 }));
 vi.mock('../../platform/host', () => ({ host: hostMock }));
+const clipboardMock = vi.hoisted(() => ({ copyText: vi.fn(async () => true) }));
+vi.mock('../../cowork/lib/clipboard', () => clipboardMock);
 
 import StartFailureScreen from './StartFailureScreen';
 
@@ -124,6 +126,17 @@ describe('StartFailureScreen', () => {
     await waitFor(() => expect(hostMock.serverDiagnostics).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(startButton()).toHaveProperty('disabled', false));
     expect(screen.getByRole('alert').textContent).toContain('first failure');
+  });
+
+  it('heads the panel with the exit code, and copies the log', async () => {
+    render(<StartFailureScreen diagnostics={failed('exited', 'it exited', { lastExitCode: 1, lastExitAt: 1_797_490_002_000, recentLog: 'boom\n' })} onStarted={vi.fn()} onBack={vi.fn()} />);
+
+    expect(screen.getByText('Exited during startup')).toBeTruthy();
+    expect(screen.getByText('Code 1 · after 2.0s')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy log' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy());
+    expect(clipboardMock.copyText).toHaveBeenCalledWith('boom');
   });
 
   it('prints the recent log, and goes back to sign in on request', () => {

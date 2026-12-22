@@ -309,7 +309,7 @@ export async function fetchHealth({ timeoutMs } = {}) {
        holds the request open would otherwise leave Send busy with no message.
        A timeout reads as offline, the same answer as any other failure. The
        Updates panel passes its own, longer bound (ENG-3291). */
-    const health = await rootReq('/api/v1/health', { timeoutMs: timeoutMs ?? SHORT_REQUEST_TIMEOUT_MS });
+    const health = await rootReq('/api/v1/health/', { timeoutMs: timeoutMs ?? SHORT_REQUEST_TIMEOUT_MS });
     // Isolated: analytics must never decide whether the server looks healthy.
     // This sits inside fetchHealth's try, so an exception here would fall to the
     // catch below and report `status: 'offline'` — making an analytics failure
@@ -875,7 +875,7 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
   };
   // MODEL_ROUTER_ID never leaves the renderer — it's how the
   // composer represents "let this account's Settings decide"
-  // (modelCatalog.js). The server already treats a null/absent
+  // (modelCatalog.ts). The server already treats a null/absent
   // model as exactly that. With platform UI off, only the operator's
   // picker (lib/modelPicker) sends a model, and App hands it only the
   // models that picker offers. With it off, all callers use
@@ -3765,7 +3765,18 @@ export async function voiceConsult(body) {
    escalate, op?, route?, picked?, form?, method?} out. A server without it, or with it off (404),
    one that refuses it (403: ZDR, or Computer control off), or any failure answers
    {unavailable: true}: the call goes the v1 way. */
-export const VOICE_V2_JOBS = ['resolve', 'plan', 'queue', 'route', 'recall', 'anchor', 'form', 'method', 'next', 'turn'];
+export const VOICE_V2_JOBS = ['resolve', 'plan', 'queue', 'route', 'recall', 'anchor', 'form', 'method', 'next', 'turn', 'think'];
+/* ENG-5836: a voice stop or a new epoch, for Anton's desktop tool (cowork-server POST /voice/anton/epoch):
+   its pending requests end now. 404 (the tool off, or an older server): nothing to do. Never throws. */
+export async function voiceAntonEpoch(body) {
+  try {
+    await req('/voice/anton/epoch', { method: 'POST', timeoutMs: 5_000, headers: await hubHeaders(), body: JSON.stringify(body || {}) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function voiceV2(job, body) {
   if (!VOICE_V2_JOBS.includes(job)) return { unavailable: true };
   try {

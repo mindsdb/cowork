@@ -1,6 +1,7 @@
 // The executor's evals are E1 and E3 (tests/voice-computer); these are its unit checks.
 import { describe, expect, it, vi } from 'vitest';
-import { actionFits, chunked, createExecutor, elementOf, helperCommands, safePointsFor, TYPE_CHUNK } from './voice-executor';
+import { actionFits, chunked, createExecutor, elementOf, executorCapabilities, helperCommands, HELPER_KINDS, PAGE_TICKS, quickSwitcherKeys, safePointsFor, TYPE_CHUNK } from './voice-executor';
+import { MAIN_KINDS, mainKind, type MainKindNav } from './voice-main-kinds';
 import type { RuntimeAction } from './voice-runtime';
 import type { WorldSnapshot } from './voice-world';
 
@@ -55,7 +56,10 @@ describe('helperCommands', () => {
     expect(helperCommands(act('pointer.click', { target: { element_id: 2 } }))).toEqual([{ op: 'el_press', n: 2 }]);
     expect(helperCommands(act('pointer.click', { target: { element_id: 2 }, args: { count: 2 } }))).toBeNull();
     expect(helperCommands(act('pointer.drag', { args: { from: { x: 1, y: 2 }, to: { x: 3, y: 4 } } }))).toEqual([{ op: 'drag', x1: 1, y1: 2, x2: 3, y2: 4 }]);
-    expect(helperCommands(act('pointer.scroll', { args: { direction: 'down', amount: 5 } }))).toEqual([{ op: 'scroll', x: 0, y: 0, dx: 0, dy: -5 }]);
+    // The amount is pages (draft.10's gather loop pages with 1); none is a nudge.
+    expect(helperCommands(act('pointer.scroll', { args: { direction: 'down', amount: 1 } }))).toEqual([{ op: 'scroll', x: 0, y: 0, dx: 0, dy: -PAGE_TICKS }]);
+    expect(helperCommands(act('pointer.scroll', { args: { direction: 'up' } }))).toEqual([{ op: 'scroll', x: 0, y: 0, dx: 0, dy: 3 }]);
+    expect(helperCommands(act('pointer.scroll', { args: { direction: 'up', amount: 500 } }))?.[0]).toMatchObject({ dy: 600 });
     expect(helperCommands(act('key.press', { args: { combo: 'cmd+a' } }), { win: true })).toEqual([{ op: 'press', keys: ['ctrl', 'a'] }]);
     expect(helperCommands(act('key.shortcut', { args: { name: 'nope' } }))).toBeNull();
     expect(helperCommands(act('element.set', { args: { text: 'x' } }), { n: 3 })).toEqual([{ op: 'el_focus', n: 3 }, { op: 'press', keys: ['cmd', 'a'] }, { op: 'el_type', n: 3, text: 'x' }]);
@@ -129,3 +133,25 @@ describe('createExecutor', () => {
     expect(helperCommands({ id: 'a', lane: 'fg', kind: 'key.shortcut', args: { name: 'back' } }, { win: true })).toEqual([{ op: 'press', keys: ['alt', 'left'] }]);
   });
 });
+
+// ENG-5836, the owner's 18:33 call: the planner sent key.shortcut quick_switcher and the executor had no such key.
+describe('capabilities (draft.11)', () => {
+  it("quick_switcher is the app's own go-to box, and nothing for an app without one", () => {
+    expect(helperCommands({ id: 'q', lane: 'fg', kind: 'key.shortcut', args: { name: 'quick_switcher' }, target: { app: 'Slack' } })).toEqual([{ op: 'press', keys: ['cmd', 'k'] }]);
+    expect(helperCommands({ id: 'q', lane: 'fg', kind: 'key.shortcut', args: { name: 'quick_switcher' }, target: { app: 'Microsoft Teams' } })).toEqual([{ op: 'press', keys: ['cmd', 'g'] }]);
+    expect(helperCommands({ id: 'q', lane: 'fg', kind: 'key.shortcut', args: { name: 'quick_switcher' }, target: { app: 'Google Chrome' } }, { win: true })).toEqual([{ op: 'press', keys: ['ctrl', 'l'] }]);
+    expect(helperCommands({ id: 'q', lane: 'fg', kind: 'key.shortcut', args: { name: 'quick_switcher' }, target: { app: 'TextEdit' } })).toBeNull();
+    expect(helperCommands({ id: 'q', lane: 'fg', kind: 'key.shortcut', args: { name: 'quick_switcher' } })).toBeNull();
+    expect(quickSwitcherKeys('Discord')).toEqual(['cmd', 'k']);
+  });
+  it('lists every kind the executor really runs, and every key name', () => {
+    const caps = executorCapabilities(MAIN_KINDS);
+    const okFn = () => vi.fn(async () => ({ ok: true }));
+    const nav = { bringToFront: okFn(), goToWindow: okFn(), windowStep: okFn(), menuPath: okFn(), tabTo: okFn(), tabs: okFn(), selectOption: okFn(), desktop: okFn(), focusBack: okFn(), clipboard: okFn(), observe: okFn(), screen: okFn(), look: okFn() } as unknown as MainKindNav;
+    for (const kind of MAIN_KINDS) expect(mainKind(nav, { id: 'a', lane: 'fg', kind, target: { element_id: 1, app: 'X' }, args: { path: ['A'], n: 1 } }), kind).not.toBeNull();
+    for (const kind of HELPER_KINDS) expect(caps.kinds).toContain(kind);
+    for (const name of caps.keys) expect(helperCommands({ id: 'k', lane: 'fg', kind: 'key.shortcut', args: { name }, target: { app: 'Slack' } }), name).not.toBeNull();
+    expect(executorCapabilities(MAIN_KINDS, { win: true }).kinds).not.toContain('app.hide');
+  });
+});
+

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MAX_READ_CHARS, SLOW_STEP_MS, STILL_LOOKING, createNarrator, doneInstruction, onlyDoing, worthKeeping, worthSaying } from './narrator';
+import { MAX_READ_CHARS, REASK_MS, SLOW_STEP_MS, STILL_LOOKING, createNarrator, doneInstruction, onlyDoing, worthKeeping, worthSaying } from './narrator';
 import { createTaskState } from './taskState';
 
 describe('worthSaying', () => {
@@ -235,5 +235,32 @@ describe('the executor\'s milestone line', () => {
     void t.waitForHelp("I'm in Zoom, but I can't find \"New Meeting\". Where should I click, or should I try something else?");
     expect(said().at(-1).text).toMatch(/Tell the person exactly what the note says.*"I'm in Zoom, but I can't find/);
     expect(said().at(-1).item).toMatchObject({ source: 'task-waiting_help', priority: 1, question: true });
+  });
+});
+
+describe('a question the person spoke over before it was asked (blind T-05)', () => {
+  it('is asked again once their turn is taken, only if it still waits', () => {
+    let fire = null;
+    const send = vi.fn();
+    const narrator = createNarrator({ send, setTimer: (fn, ms) => { if (ms === REASK_MS) fire = fn; return 1; }, clearTimer: () => {} });
+    const t = createTaskState({ text: 'open the team channel in Slack' });
+    narrator.observe(t.get(), null);
+    const before = t.get();
+    t.update({ status: 'waiting_help', note: 'Can you point me to it?' });
+    narrator.observe(t.get(), before);
+    const question = send.mock.calls.map((c) => c[1]).find((i) => i.source === 'task-waiting_help');
+    question.unasked();
+    send.mockClear();
+    fire();
+    expect(send.mock.calls.map((c) => c[1])).toEqual([expect.objectContaining({ source: 'task-waiting_help', again: true })]);
+    // Their turn answered it: nothing again.
+    question.unasked();
+    const waiting = t.get();
+    t.update({ status: 'running' });
+    narrator.observe(t.get(), waiting);
+    send.mockClear();
+    fire();
+    expect(send).not.toHaveBeenCalled();
+    expect(REASK_MS).toBeGreaterThan(0);
   });
 });

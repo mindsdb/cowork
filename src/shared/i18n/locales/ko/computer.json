@@ -134,5 +134,11 @@
     "unmute": "음소거 해제",
     "end": "통화 종료",
     "stopTask": "작업 중지"
+  },
+  "widgetWindow": {
+    "ask": "이것에 대해 묻기",
+    "askSend": "묻기",
+    "open": "Cowork에서 열기",
+    "close": "닫기"
   }
 }

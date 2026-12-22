@@ -216,6 +216,8 @@ export function ArtifactViewer({
   // layer is server-injected only on the static serve path, so the pin/mode
   // affordance and the activation flag are gated on this.
   const [previewKind, setPreviewKind] = useState('');
+  // The name the frame mounts with (useArtifactFrameName).
+  const [previewFrameName, setPreviewFrameName] = useState(undefined);
   // Whether the iframe has finished its first paint — drives the loading
   // placeholder so it lingers past "URL is ready" until content is visible.
   const [iframeReady, setIframeReady] = useState(false);
@@ -1020,6 +1022,7 @@ export function ArtifactViewer({
     setPreviewUrl('');
     setPreviewDoc('');
     setPreviewKind('');
+    setPreviewFrameName(undefined);
     setBackendPort(null);
     setTextPreview(null);
     setDraftLinkExpired(false);
@@ -1111,6 +1114,7 @@ export function ArtifactViewer({
       .then((source) => {
         if (cancelled) return;
         setPreviewKind(source.kind);
+        setPreviewFrameName(source.frameName);
         const noteKind = source.awaitingPublish ? 'awaiting' : source.publishedFallback ? 'fallback' : '';
         setDraftNote(noteKind ? { for: `${artifact?.path}|${publishedFrameAddress}`, kind: noteKind } : null);
         // A published app's frame never takes a comment layer, so there is
@@ -2084,6 +2088,7 @@ export function ArtifactViewer({
     url: previewUrl,
     doc: previewDoc,
     kind: previewKind,
+    frameName: previewFrameName,
     // Only while the error on screen is still the one the load failed with.
     publishedFailure: publishedFailure && err === publishedFailure.message
       ? { reason: publishedFailure.reason, url: publishedAddress }

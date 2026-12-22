@@ -51,7 +51,6 @@ function MobileOrganizationPicker({ user }) {
           ))}
         </select>
       </label>
-      {switching && <span role="status">{t('userMenu.changingOrg')}</span>}
       {error && <span role="alert">{error}</span>}
     </div>
   );

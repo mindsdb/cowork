@@ -31,12 +31,13 @@ import AppShell from './components/AppShell';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
 import { Modal, ModalHeader, ModalBody } from './components/ui/Modal';
-import { EmptyState, Tooltip } from './components/ui';
+import { EmptyState, Takeover, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
-import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks, touchedAtTurnEnd } from './lib/finishedTasks';
+import { orgSwitchLanded } from '../lib/orgSwitch';
+import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks, sidebarFinishedMarks, touchedAtTurnEnd } from './lib/finishedTasks';
 import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import { homeGalleryInputs, homeGalleryProps } from './components/gallery/homeGalleryWiring';
@@ -162,7 +163,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceV2, voiceConsultOutcome, voiceExtract} from './api';
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceV2, voiceConsultOutcome, voiceExtract, voiceAntonEpoch} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
@@ -223,6 +224,7 @@ import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSe
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, callTaskFor, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
+import { answerAntonRequest } from './lib/voice/antonRequests';
 import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, noteSpoken, runOperator, seedComputerResults } from './lib/voice/operator';
 import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/voice/callProjects';
 import { useSharingOrgName } from './hooks/useOrgSharing';
@@ -291,8 +293,9 @@ function withBold(key, name, value) {
 
 // Print a version/build banner to the browser console on startup so
 // developers and QA can quickly confirm which releases are running.
-// UI line prints immediately (build-time). Server versions are fetched
-// eagerly from /health so they appear even if AppCore hasn't mounted.
+// UI line prints immediately (build-time). The server lines print from the
+// first health check AppCore makes (logServerVersions): a request of its own
+// here ran before web sign-in, so it always failed there.
 {
   const ui = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '?';
   const hash = typeof __GIT_HASH__ !== 'undefined' && __GIT_HASH__ ? __GIT_HASH__ : '';
@@ -303,11 +306,14 @@ function withBold(key, name, value) {
     'background:#334;color:#eee;padding:2px 6px;border-radius:0 3px 3px 0',
   );
   diagnostic("renderer.cowork.App", "INFO", "ui_cowork", `  UI (cowork):  ${ui}${hash ? ` (${hash})` : ''}${built ? `  built ${built}` : ''}`);
-  fetchHealth().then((h) => {
-    if (!h || h.status === 'offline') return;
-    diagnostic("renderer.cowork.App", "INFO", "server_cowork_server", `  Server (cowork-server):  ${h.server_version || '?'}`);
-    diagnostic("renderer.cowork.App", "INFO", "agent_anton_agent", `  Agent (anton-agent):     ${h.anton_version || '?'}`);
-  }).catch(() => {});
+}
+
+let serverVersionsLogged = false;
+function logServerVersions(h) {
+  if (serverVersionsLogged || !h || h.status === 'offline') return;
+  serverVersionsLogged = true;
+  diagnostic("renderer.cowork.App", "INFO", "server_cowork_server", `  Server (cowork-server):  ${h.server_version || '?'}`);
+  diagnostic("renderer.cowork.App", "INFO", "agent_anton_agent", `  Agent (anton-agent):     ${h.anton_version || '?'}`);
 }
 
 // Build a short context block describing the user's current
@@ -815,7 +821,10 @@ function AppCore() {
   const [voiceAvailable, setVoiceAvailable] = useState(false);
   // Read with the rest of the app's data (refreshData): at start, and again
   // whenever the server comes online. A failed read keeps the last answer and
-  // asks again a little later, a few times; only the newest read counts.
+  // asks again a little later, a few times; only the newest read counts. A no
+  // is asked again the same way (ENG-5836: at launch the server's no can be a
+  // passing one, uncached there: the hub probe timed out or ZDR wasn't read yet,
+  // and a window launched in the background gets no focus to re-check on).
   const voiceStatusRead = useRef({ seq: 0, timer: null });
   const readVoiceStatus = useCallback((attempt = 0) => {
     const reads = voiceStatusRead.current;
@@ -824,10 +833,8 @@ function AppCore() {
     const seq = reads.seq;
     fetchVoiceStatus().then((status) => {
       if (seq !== reads.seq) return;
-      if (!status.failed) {
-        setVoiceAvailable(status.available);
-        return;
-      }
+      if (!status.failed) setVoiceAvailable(status.available);
+      if (status.available) return;
       if (attempt + 1 < VOICE_STATUS_TRIES) {
         reads.timer = setTimeout(() => readVoiceStatus(attempt + 1), VOICE_STATUS_RETRY_MS * (attempt + 1));
       }
@@ -987,8 +994,12 @@ function AppCore() {
       resolveV2: (body) => voiceV2('resolve', body),
       nextV2: (body) => voiceV2('next', body),
       turnV2: (body) => voiceV2('turn', body),
+      // draft.12: the think tier (the person's LLM answers from the screen).
+      thinkV2: (body) => voiceV2('think', body),
       // When this call started: the planner's context and the feed are this call's only.
       callSince: () => callStartRef.current,
+      // A stop (spoken, or the Stop control) ends Anton's desktop requests too: the server drops what it still had queued.
+      onStop: () => { void voiceAntonEpoch({ stop: true }); },
       decide: decideTool,
       openApp: (name) => host.runComputerAction('open_app', { name }),
       // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).
@@ -3012,11 +3023,7 @@ function AppCore() {
     handleUpdateAction,
     dismissShellUpdate,
   } = useAppUpdates();
-  /* The OTA update curtain covers the window while an update downloads and
-     the UI reloads. It counts as an overlay, so the desktop browser pane's
-     native view steps aside rather than draw over it. */
   const updateCurtainUp = updateState?.applying === 'downloading' || updateState?.applying === 'reloading';
-  useNativeOverlay(updateCurtainUp);
 
   // Close Settings once a restart is underway. Its "Restart now" buttons wait
   // on requests that resolve only as the window reloads or the app quits, so
@@ -3045,20 +3052,29 @@ function AppCore() {
     };
   })), []);
 
+  // Starts from serverOnline's initial value, so web (which starts online)
+  // doesn't read the first render as the server coming online and load
+  // everything twice. The effect below keeps it in step afterwards.
+  const wasOnlineRef = useRef(serverOnline);
+
   // Load data from server on mount
   const refreshData = useCallback(() => {
     fetchHealth().then((h) => {
       setHealth(h);
-      setServerOnline(h.status === 'ok');
+      logServerVersions(h);
+      const online = h.status === 'ok';
+      // This refresh already sent every other read: don't let the flip it
+      // causes send them all again.
+      if (online) wasOnlineRef.current = true;
+      setServerOnline(online);
     });
     // A retry after a failure must look like it did something; without this
     // the error copy sits there until the request resolves.
     setTasksStatus((prev) => (prev === 'failed' ? 'loading' : prev));
-    // Claimed synchronously, not on resolve: refreshData re-enters on the
-    // serverOnline false->true flip that its own fetchHealth above causes, and
-    // /health beats a 200-conversation list every time — so latching in the
-    // .then() below left the second entry still unwarmed and fired the fan-out
-    // twice, the exact 100 requests this gate exists to prevent.
+    // Claimed synchronously, not on resolve: refreshData can re-enter before
+    // the list returns (the server coming online, a manual start), and a
+    // claim taken in the .then() below would let that second entry fire the
+    // fan-out again, the exact 100 requests this gate exists to prevent.
     const warming = !warmedRef.current;
     if (warming) warmedRef.current = true;
     fetchSessions(warming ? { onItems: warmTranscript } : {}).then((data) => {
@@ -3111,6 +3127,12 @@ function AppCore() {
     readVoiceStatus();
   }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript, noteZdrRead]);
 
+  // A switch carried across its reload holds its cover until the sidebar has
+  // the new organization's tasks and projects, so the app never shows empty.
+  useEffect(() => {
+    if (tasksStatus !== 'loading' && projectsLoaded) orgSwitchLanded();
+  }, [tasksStatus, projectsLoaded]);
+
   useEffect(() => {
     refreshData();
   }, [refreshData]);
@@ -3160,8 +3182,8 @@ function AppCore() {
   // user manually starting, etc.), re-fetch everything. Without this,
   // the initial refreshData() on a slow-cold-boot returns empties and
   // the UI is stuck showing "configure anton" until the user cycles
-  // the toggle by hand.
-  const wasOnlineRef = useRef(false);
+  // the toggle by hand. A flip refreshData's own health check caused is
+  // not one of those: it already sent every read alongside that check.
   useEffect(() => {
     if (serverOnline && !wasOnlineRef.current) {
       refreshData();
@@ -3594,6 +3616,26 @@ function AppCore() {
   }, [route]);
   const selectTaskRef = useRef(selectTask);
   selectTaskRef.current = selectTask;
+  /* A floating widget's header (ENG-5836, the owner's feedback): "Open in Cowork" shows its task (main brought the
+     window up); "Ask about this" goes to the call when one is up, with the widget as context, else into its task. */
+  const widgetAskRef = useRef(null);
+  widgetAskRef.current = ({ card, text = '', open = false } = {}) => {
+    const taskId = card?.goal_id ? String(card.goal_id) : '';
+    const task = taskId ? tasksRef.current.find((t) => t.id === taskId) : null;
+    if (open) { if (task) selectTaskRef.current(task.id, 'widget'); return; }
+    const words = String(text || '').trim();
+    if (!words) return;
+    const about = `About the widget "${String(card?.title || 'widget').slice(0, 120)}"${task ? ` (in the task "${task.title}")` : ''}: ${words}`;
+    if (voiceCall.isOn()) {
+      void Promise.resolve(operateFromCallRef.current?.(about)).then((answer) => {
+        const said = typeof answer === 'string' ? answer : answer?.text;
+        if (said && String(said).trim()) voiceCall.announce(String(said));
+      }).catch(() => {});
+      return;
+    }
+    if (task) void handleSendInTask(words, null, { targetTask: task });
+  };
+  useEffect(() => host.onWidgetAsk?.((ask) => widgetAskRef.current?.(ask)) ?? undefined, []);
   // A preview's Open chat (lib/originChat): shows a chat, a doc's preview
   // docked beside it, and says beforehand whether it can be opened.
   const originChat = useMemo(() => ({
@@ -4262,6 +4304,13 @@ function AppCore() {
     [tasks, inFlightSet, homeSeen, taskOnScreen],
   );
   const finishedTasks = useMemo(() => unseenFinished.slice(0, FINISHED_MAX), [unseenFinished]);
+  // Sidebar marks persist until seen; Home alone limits how old its rows are.
+  const sidebarFinished = useMemo(() => sidebarFinishedMarks(pickFinishedTasks(tasks, {
+    inFlight: inFlightSet,
+    isUnseen: (t) => t.id !== taskOnScreen && changedSinceSeen(homeSeen, t.id, t.updatedAt),
+    max: Infinity,
+    maxAgeDays: Infinity,
+  })), [tasks, inFlightSet, homeSeen, taskOnScreen]);
   // The startup warm-up reads only the newest conversations, and scheduled
   // runs count among them, so a listed task can sit past it and never load.
   // Read those transcripts here, once each, merged as the warm-up merges
@@ -4365,17 +4414,18 @@ function AppCore() {
   const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
   // `model` and `coveredByTier` are the pick the current view sends with, so
   // the rail's usage gauge can say when the balance, not the allowance, pays.
-  // In Code that is the open Code task's model, or the default on the new-task
-  // and management screens, which keep the last task selected (as the
+  // Code reports the live draft selection or the open task model. Management
+  // screens keep the last task selected (as the
   // sidebar's highlight accounts for). In chat it is the open task's model on
   // a task, and the composer's own pick everywhere else (Home, Projects).
   // Model Router counts as the model it will run, which may be a paid one.
+  const [codeDraftModel, setCodeDraftModel] = useState(null);
   const gaugeCodeTaskOnScreen = effectiveWorkspaceMode === 'code' && !!activeCodingSessionId && !codeNewTask && !codeManagementRoute;
   const gaugePick = gaugeModelId({
     code: effectiveWorkspaceMode === 'code',
     codeTaskOnScreen: gaugeCodeTaskOnScreen,
     codeTaskModel: gaugeCodeTaskOnScreen ? codingSessions.find((s) => s.id === activeCodingSessionId)?.model : null,
-    codeDefaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL,
+    codeDefaultModel: (!codeManagementRoute && codeDraftModel) || settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL,
     route,
     taskModel: currentTaskModel,
     composerModel: selectedModel,
@@ -5795,7 +5845,8 @@ function AppCore() {
      or in a call back when the call hung up to wait for it. A call the person
      ended themselves stays ended. */
   // v2 only (main shows nothing otherwise), and each widget once.
-  const floatWidget = (work) => (!voiceV2Ref.current ? Promise.resolve(null) : floatWorkWidget(work, {
+  // Settings > Voice, "Show widgets as floating windows" off: the widget stays in the app only, as before.
+  const floatWidget = (work) => (!voiceV2Ref.current || !getVoicePrefs().floatingWidgets ? Promise.resolve(null) : floatWorkWidget(work, {
     listed: tasksRef.current.find((t) => t.id === work.taskId),
     read: fetchSession,
     show: (card) => {
@@ -6118,7 +6169,11 @@ function AppCore() {
       return 'Hanging up once your answer is said: say only a brief goodbye, or nothing.';
     },
   };
-  operateFromCallRef.current = (request, { filler = '', say = null } = {}) => {
+  operateFromCallRef.current = (request, { filler = '', say = null, noFast = false } = {}) => {
+    // A short command main already ran from the transcript ("scroll down"): its outcome is the answer, never
+    // the operator's own guess at a tool (ENG-5836: look_at_screen, then "I can't scroll the page from here").
+    const quick = noFast ? null : computerTasksRef.current?.fastAnswer?.(request);
+    if (quick) return quick.then((line) => line ?? operateFromCallRef.current(request, { filler, say, noFast: true }));
     askedAtRef.current = Date.now();
     let serverDetail = '';
     return runOperator({
@@ -6334,6 +6389,16 @@ function AppCore() {
     void host.computerControl.getStatus().then(take).catch(() => {});
     const off = host.computerControl.onStatus(take);
     return () => { live = false; off?.(); };
+  }, []);
+  // ENG-5836: Anton's desktop tool asks the call (tell, do, cancel); main answers the rest. v2 only.
+  useEffect(() => {
+    if (!host.supportsComputerControl || !host.computerControl.onAntonRequest) return undefined;
+    return host.computerControl.onAntonRequest((request, answer) => {
+      if (!voiceV2Ref.current) { answer({ ok: false, error: { code: 'computer_off', message: 'Voice v2 is off on this desktop.' } }); return; }
+      const tell = (content, item) => callNeedsSeenRef.current.voiceCall?.tell(content, item);
+      void answerAntonRequest(request, { tell, tasks: computerTasksRef.current })
+        .then(answer, () => answer({ ok: false, error: { code: 'no_desktop', message: 'The desktop failed to answer.' } }));
+    });
   }, []);
   useEffect(() => {
     if (!host.supportsComputerControl) return undefined;
@@ -7805,7 +7870,7 @@ function AppCore() {
       try {
         list = await refreshSchedules();
         const known = new Set(tasksRef.current.map((t) => t.id));
-        const hasNewRun = list.some((s) => s.lastResultConversationId && !known.has(s.lastResultConversationId));
+        const hasNewRun = list?.some((s) => s.lastResultConversationId && !known.has(s.lastResultConversationId));
         if (hasNewRun) await syncNewConversations();
       } catch { /* retried below */ }
       if (cancelled) return;
@@ -7862,7 +7927,15 @@ function AppCore() {
   // notice opens its run, or the schedule if no conversation was created.
   const notices = useNotices({
     routeKey: `${effectiveWorkspaceMode}:${route}:${activeTaskId || ''}:${selectedScheduleId || ''}`,
-    onOpen: (notice) => {
+    onOpen: (notice, options) => {
+      // "View runs" on a folded problem row: the schedule's page, with its run history.
+      const runsOf = options?.view === 'schedule' ? notice?.target?.scheduleId : null;
+      if (runsOf) {
+        setWorkspaceMode('cowork');
+        setSelectedScheduleId(runsOf);
+        setRoute('schedule-detail');
+        return;
+      }
       const destination = notice?.fallback?.destination;
       const supported = typeof destination?.id === 'string'
         && (destination.kind === 'schedule' || destination.kind === 'conversation');
@@ -8257,6 +8330,7 @@ function AppCore() {
           onRetryTasks={refreshData}
           pins={pins}
           inFlightIds={inFlightSet}
+          finishedMarks={sidebarFinished}
           onPeekTasks={refreshTaskList}
           scheduledCount={scheduled.length}
           projectsCount={projects.length}
@@ -8899,6 +8973,7 @@ function AppCore() {
             aria-hidden={effectiveWorkspaceMode !== 'code'}
           >
             <CodeView
+              onDraftModelChange={setCodeDraftModel}
               active={effectiveWorkspaceMode === 'code'}
               account={codeAccountUser}
               sessions={codingSessions}
@@ -9312,36 +9387,18 @@ function AppCore() {
         onConfirm={resolveNotionPicker}
       />
 
-      {/* OTA update overlay — shown during auto-update download/reload */}
+      {/* OTA update curtain, up while an update downloads and the UI reloads. */}
       {updateCurtainUp && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 9999,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          flexDirection: 'column', gap: 16,
-          background: 'rgba(10, 10, 15, 0.85)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        }}>
-          <div style={{
-            width: 40, height: 40,
-            border: '3px solid rgba(93,146,135,0.3)',
-            borderTopColor: 'var(--sage-500, #5D9287)',
-            borderRadius: '50%',
-            animation: 'spin 800ms linear infinite',
-          }} />
-          <div style={{
-            fontSize: 14, fontWeight: 500,
-            color: 'var(--text-strong, #e0e0e0)',
-            fontFamily: 'var(--font-sans)',
-          }}>
-            {updateState.applying === 'downloading'
-              ? (updateState.version
-                  ? tApp('update.updatingTo', { version: updateState.version })
-                  : tApp('update.updating'))
-              : tApp('update.almostThere')}
-          </div>
-          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-        </div>
+        <Takeover
+          mode="cover"
+          titleSize="sm"
+          title={updateState.applying === 'downloading'
+            ? (updateState.version
+                ? tApp('update.updatingTo', { version: updateState.version })
+                : tApp('update.updating'))
+            : tApp('update.almostThere')}
+          progress={{ kind: 'indeterminate' }}
+        />
       )}
     </div>
   );

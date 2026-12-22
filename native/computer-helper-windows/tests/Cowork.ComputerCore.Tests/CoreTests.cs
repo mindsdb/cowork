@@ -651,6 +651,25 @@ public class ReadTextTests
         Assert.Equal(true, t.Json()["cut"]);
     }
 
+    // ENG-5836, the owner's 17:56 call: Slack's sidebar came first and the newest message (a stats table) was cut.
+    [Fact]
+    public void AWindowsTextKeepsItsEnd()
+    {
+        var t = new ReadText(ReadText.Keep.End);
+        for (var i = 0; i < ReadText.MaxLines + 40; i++) t.Add($"sidebar or message {i}", "");
+        t.Add("Week Prior Change", "Messages");
+        Assert.True(t.Cut);
+        Assert.True(t.Lines.Count <= ReadText.MaxLines);
+        Assert.True(t.Chars <= ReadText.MaxChars);
+        Assert.Equal("Week Prior Change", t.Lines[^1].Text);
+        Assert.NotEqual("sidebar or message 0", t.Lines[0].Text);
+        var small = new ReadText(ReadText.Keep.End);
+        small.Add("one", "");
+        small.Add("two", "");
+        Assert.False(small.Cut);
+        Assert.Equal(new[] { "one", "two" }, small.Lines.Select(l => l.Text));
+    }
+
     [Fact]
     public void TabStripKeepsTheSelectedAndItsNeighbours()
     {

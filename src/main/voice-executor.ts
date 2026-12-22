@@ -65,9 +65,22 @@ const KEY_NAMES: Record<string, string[]> = {
   new_tab: ['cmd', 't'], close_tab: ['cmd', 'w'], find: ['cmd', 'f'], back: ['cmd', '['], forward: ['cmd', ']'], escape: ['escape'], reload: ['cmd', 'r'], reopen_tab: ['cmd', 'shift', 't'], address_bar: ['cmd', 'l'],
 };
 const KEYS_WIN: Record<string, string> = { cmd: 'ctrl' };
+/* The app's own "go to" box (ENG-5836, the owner's 18:33 call: the planner sent quick_switcher, the executor had no such
+   key, and the goal fell to v1's ladder): by the app in target.app. None for an app not listed: unsupported. */
+const QUICK_SWITCHER: { app: RegExp; keys: string[] }[] = [
+  { app: /\b(?:slack|discord)\b/i, keys: ['cmd', 'k'] },
+  { app: /\b(?:microsoft )?teams\b/i, keys: ['cmd', 'g'] },
+  { app: /\b(?:chrome|chromium|safari|firefox|edge|brave|arc|vivaldi|opera)\b/i, keys: ['cmd', 'l'] },
+];
+export function quickSwitcherKeys(app: string): string[] | null {
+  return QUICK_SWITCHER.find((q) => q.app.test(app))?.keys ?? null;
+}
 // Where a PC's key isn't the Mac's with ctrl for cmd: a browser's back and forward.
 const KEY_NAMES_WIN: Record<string, string[]> = { back: ['alt', 'left'], forward: ['alt', 'right'] };
 // A browser tab's own steps (the catalog's tab.*), by the browser's keys.
+/** Wheel lines in a page (about a screenful of a chat or a document), and the most one scroll sends. */
+export const PAGE_TICKS = 12;
+const MAX_SCROLL_TICKS = 600;
 const TAB_KEYS: Record<string, string> = { 'tab.new': 'new_tab', 'tab.close': 'close_tab', 'tab.back': 'back', 'tab.forward': 'forward', 'tab.reopen': 'reopen_tab' };
 /** The element a step means, by id or else by its label (and role) in the planned table. */
 export function elementOf(action: RuntimeAction, planned: WorldSnapshot | null): number | null {
@@ -92,7 +105,13 @@ export function helperCommands(action: RuntimeAction, { n = num(action.target?.e
   const x = num(p?.x);
   const y = num(p?.y);
   const keys = (list: string[]) => (win ? list.map((k) => KEYS_WIN[k] ?? k) : list);
-  const named = (name: string): Cmd[] | null => (win && KEY_NAMES_WIN[name] ? [{ op: 'press', keys: KEY_NAMES_WIN[name] }] : KEY_NAMES[name] ? [{ op: 'press', keys: keys(KEY_NAMES[name]) }] : null);
+  const named = (name: string): Cmd[] | null => {
+    if (name === 'quick_switcher') {
+      const quick = quickSwitcherKeys(typeof t.app === 'string' ? t.app : typeof a.app === 'string' ? a.app : '');
+      return quick ? [{ op: 'press', keys: keys(quick) }] : null;
+    }
+    return win && KEY_NAMES_WIN[name] ? [{ op: 'press', keys: KEY_NAMES_WIN[name] }] : KEY_NAMES[name] ? [{ op: 'press', keys: keys(KEY_NAMES[name]) }] : null;
+  };
   switch (action.kind) {
     case 'pointer.move': case 'pointer.hover': return x !== null && y !== null ? [{ op: 'move', x, y }] : null;
     case 'pointer.click': {
@@ -108,7 +127,9 @@ export function helperCommands(action: RuntimeAction, { n = num(action.target?.e
       return xs.every((v) => v !== null) ? [{ op: 'drag', x1: xs[0], y1: xs[1], x2: xs[2], y2: xs[3] }] : null;
     }
     case 'pointer.scroll': {
-      const amount = Math.round(num(a.amount) ?? 3);
+      // The catalog's amount is pages (a screenful each, draft.10's gather loop pages with amount 1); none is a nudge.
+      const pages = num(a.amount);
+      const amount = pages !== null && pages > 0 ? Math.min(MAX_SCROLL_TICKS, Math.round(pages * PAGE_TICKS)) : 3;
       const dir = String(a.direction ?? '');
       const dy = num(a.dy) ?? (dir === 'down' ? -amount : dir === 'up' ? amount : 0);
       const dx = num(a.dx) ?? (dir === 'right' ? -amount : dir === 'left' ? amount : 0);
@@ -147,6 +168,20 @@ export function helperCommands(action: RuntimeAction, { n = num(action.target?.e
     case 'app.open': { const app = t.app ?? a.app; return typeof app === 'string' && app.trim() ? [{ op: 'open', target: app }] : null; }
     default: return null;
   }
+}
+
+/* What this executor runs (draft.11 given.capabilities): the planner plans nothing else. The helper's kinds above, main's
+   (voice-main-kinds.ts), and the ones computer-nav's runActions does itself (desktops). Kept in step by a test. */
+export const HELPER_KINDS = [
+  'pointer.move', 'pointer.hover', 'pointer.click', 'pointer.drag', 'pointer.drag_select', 'pointer.scroll', 'key.type', 'key.press', 'key.shortcut',
+  'tab.new', 'tab.close', 'tab.back', 'tab.forward', 'tab.reopen', 'element.press', 'element.toggle', 'element.focus', 'element.type', 'element.set',
+  'element.clear', 'clip.copy', 'clip.paste', 'window.cycle', 'menu.dismiss', 'app.hide', 'app.quit', 'system.wait', 'app.open',
+];
+const MAC_ONLY_KINDS = new Set(['window.cycle', 'app.hide', 'app.quit']);
+/** The executor's capabilities, for the planner: the kinds it runs and the key.shortcut names it knows. */
+export function executorCapabilities(mainKinds: readonly string[], { win = false }: { win?: boolean } = {}): { kinds: string[]; keys: string[] } {
+  const kinds = [...HELPER_KINDS.filter((k) => !(win && MAC_ONLY_KINDS.has(k))), ...mainKinds, 'desktop.create', 'desktop.remove'];
+  return { kinds: [...new Set(kinds)].sort(), keys: [...Object.keys(KEY_NAMES), 'quick_switcher'].sort() };
 }
 
 /** How an action can be stopped, from its kind, when the plan didn't say. */

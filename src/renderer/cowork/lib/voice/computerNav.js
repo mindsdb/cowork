@@ -69,8 +69,11 @@
 
 import { ASK_BEFORE_DEFAULTS, asksBefore } from '../../../../shared/voice-risky-actions';
 import { FINISHED, MAX_INPUTS, compactState, taskInputs } from './taskState';
-import { stuckQuestion, stuckReason } from './stuck';
-import { arrived, jumpFor, stillOpen, switcherField } from './quickSwitch';
+import { KEY_STEPS, goalPlace, stuckQuestion, stuckReason } from './stuck';
+import { arrived, bare, jumpFor, stillOpen, switcherField } from './quickSwitch';
+// A goal about the browser's tabs: the one that needs them listed.
+const TABS_GOAL = /\btabs?\b/i;
+
 
 export const MAX_STEPS = 15;
 /** How many looks by the person's reasoning model one stuck point gets before the person is asked. */
@@ -451,6 +454,8 @@ export async function runComputerTask(task, {
   let forced = null;
   // The v2 planner handed this goal over ({attempts, reason}): the first read climbs the ladder with it, before any decision.
   let handedOver = escalated && typeof escalated === 'object' ? escalated : null;
+  // The planner's plain words for the goal's target (draft.9 escalate.target), kept for any question later.
+  const handedTarget = typeof handedOver?.target === 'string' ? handedOver.target : '';
   // The objective version a done with empty fields last got a look for.
   let emptyLookedFor = 0;
   // Consults whose fix isn't judged yet: it worked if the task gets done, not if it ends otherwise or asks the person.
@@ -584,9 +589,10 @@ export async function runComputerTask(task, {
       judge(false);
       rung = 0;
       lastPicture = null;
-      // What it last tried to reach, named as on screen: the question's one detail.
-      const tried = [...task.get().steps].reverse().find((s) => s.target_label)?.target_label || '';
-      const question = stuckQuestion({ app, tried });
+      // The goal's place ("the daily stats channel"), else what it last tried to reach, named as on screen:
+      // the question's one detail. Never a key or what it typed ("return", ENG-5836).
+      const tried = [...task.get().steps].reverse().find((s) => s.target_label && !KEY_STEPS.has(s.action))?.target_label || '';
+      const question = stuckQuestion({ app, tried, place: goalPlace(task.get().objective) || String(handedTarget || '') });
       plan = null;
       const answered = await task.waitForHelp(question);
       return answered && !halted();
@@ -667,7 +673,9 @@ export async function runComputerTask(task, {
     }
     log?.({ jump: 'arrived', ok, app: where });
     if (!ok && there?.observation) await step('press_key', 'escape', there.observation, [{ op: 'press', keys: ['escape'] }]);
-    task.update({ observation: { app: where, window: there?.window_title || '', summary: '' } });
+    // Arrived: what the window shows is the place (its header, read from the app), whatever the title says.
+    const title = there?.window_title || '';
+    task.update({ observation: { app: where, window: ok && !bare(title).includes(bare(value)) ? value : title, summary: '' } });
     return { arrived: ok };
   }
 
@@ -786,6 +794,9 @@ export async function runComputerTask(task, {
       if (halted()) return task.get();
       if (went.error) return task.finish('failed', went.error);
       if (went.arrived && jump.only) return task.finish('done', `${jump.value} is open.`);
+      // Arrived with more to do: the planner's hand-over was about the screen before the jump, so the ladder
+      // doesn't climb for it (ENG-5836, the owner's 17:03 call: it asked the person, from "return").
+      if (went.arrived) { handedOver = null; rung = 0; }
       // Arrived with more to do, or not: the screen changed either way, so it is read again.
       continue;
     }
@@ -794,8 +805,9 @@ export async function runComputerTask(task, {
     const listTabs = async () => {
       const listed = await Promise.resolve(nav('tabs', { op: 'list', app: where })).catch(() => null);
       if (Array.isArray(listed?.tabs)) return listed.tabs;
-      // Not allowed to (Automation): said once, and the tab strip in the table is the fallback.
-      if (listed?.denied && !tabsDenied) { tabsDenied = true; say?.(`I can't see all of ${where}'s tabs until you allow it in System Settings, Privacy & Security, Automation.`); }
+      // Not allowed to (Automation): said once, and only for a goal about tabs (ENG-5836: it was said for
+      // "pick Team in the Plan menu"); the tab strip in the table is the fallback.
+      if (listed?.denied && !tabsDenied && TABS_GOAL.test(task.get().objective.text || '')) { tabsDenied = true; say?.(`I can't see all of ${where}'s tabs until you allow it in System Settings, Privacy & Security, Automation.`); }
       return null;
     };
     let tabs = null;

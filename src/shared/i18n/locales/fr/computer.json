@@ -134,5 +134,11 @@
     "unmute": "Réactiver le micro",
     "end": "Raccrocher",
     "stopTask": "Arrêter la tâche"
+  },
+  "widgetWindow": {
+    "ask": "Poser une question",
+    "askSend": "Demander",
+    "open": "Ouvrir dans Cowork",
+    "close": "Fermer"
   }
 }

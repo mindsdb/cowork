@@ -331,7 +331,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "組織を切り替えられませんでした。もう一度お試しください。",
-    "changingOrg": "組織を切り替え中",
     "organization": "組織",
     "account": "アカウント",
     "plan": "{tier, select, free {無料プラン} plus {Plus プラン} pro {Pro プラン} other {ご利用のプラン}}",
@@ -354,6 +353,9 @@
     "runs": "{count, plural, other {#回実行}}",
     "agentWorking": "{agent}がこのタスクに取り組んでいます",
     "active": "実行中",
+    "updatedUnseen": "前回開いた後に更新されました",
+    "finishedUnseen": "前回開いた後に完了しました",
+    "failedUnseen": "前回開いた後に失敗しました",
     "taskMenu": "タスクメニュー",
     "scheduledTask": "スケジュール済みタスク",
     "expand": "サイドバーを展開",
@@ -503,7 +505,26 @@
     "markAllRead": "すべて既読にする",
     "emptyTitle": "通知はありません",
     "emptyDescription": "対応が必要なスケジュール実行がここに表示されます。",
-    "loadFailed": "通知を読み込めませんでした。"
+    "loadFailed": "通知を読み込めませんでした。",
+    "sections": {
+      "needs": "対応が必要",
+      "problems": "問題",
+      "finished": "完了"
+    },
+    "phrase": {
+      "waiting": "{count, plural, =1 {が回答を待っています} other {が回答を待っています (# 回)}}",
+      "failed": "{count, plural, =1 {が失敗しました} other {が失敗しました (# 回)}}",
+      "stopped": "{count, plural, =1 {が上限で停止しました} other {が上限で停止しました (# 回)}}",
+      "refused": "{count, plural, =1 {がタスクを辞退しました} other {がタスクを辞退しました (# 回)}}",
+      "partial": "{count, plural, =1 {が一部のみ完了しました} other {が一部のみ完了しました (# 回)}}",
+      "succeeded": "{count, plural, =1 {が実行を完了しました} other {が実行を完了しました (# 回)}}"
+    },
+    "recovered": "その後は正常に実行",
+    "action": {
+      "answer": "回答",
+      "viewRuns": "実行を表示",
+      "open": "開く"
+    }
   },
   "shortcuts": {
     "showBrowser": "ブラウザを表示"

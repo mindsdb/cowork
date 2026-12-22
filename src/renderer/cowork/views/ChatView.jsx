@@ -235,7 +235,7 @@ function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, o
               <ConnectIntroPillButton
                 kind="ghost"
                 onClick={onCancel}
-                // Inline left-arrow glyph — Icons.jsx doesn't ship a
+                // Inline left-arrow glyph — Icons.tsx doesn't ship a
                 // chevronLeft yet, and the `←` matches the "Back to
                 // options" treatment used elsewhere in the codebase.
                 renderIcon={() => (

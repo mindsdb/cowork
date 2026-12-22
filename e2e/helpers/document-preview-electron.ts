@@ -161,6 +161,7 @@ export async function mountFrame(page: Page, init: FrameInit): Promise<Frame> {
 export interface TokenFrame {
   id: string;
   previewName?: boolean;
+  register?: boolean;
   sandbox: string;
   load: 'src' | 'srcdoc';
   base?: boolean;
@@ -175,6 +176,7 @@ function isTokenFrame(value: unknown): value is TokenFrame {
     && (entry.load === 'src' || entry.load === 'srcdoc')
     && typeof entry.token === 'boolean'
     && (entry.previewName === undefined || typeof entry.previewName === 'boolean')
+    && (entry.register === undefined || typeof entry.register === 'boolean')
     && (entry.base === undefined || typeof entry.base === 'boolean');
 }
 

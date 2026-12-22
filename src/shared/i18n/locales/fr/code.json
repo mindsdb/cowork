@@ -1390,6 +1390,8 @@
     "queued": "{count, plural, =0 {En file d’attente} one {En file d’attente · # fichier} other {En file d’attente · # fichiers}}",
     "steerAriaLabel": "Réorienter avec l’instruction en file d’attente {position}",
     "steer": "Réorienter",
+    "sendAriaLabel": "Envoyer la première instruction en file d’attente",
+    "send": "Envoyer",
     "removeAriaLabel": "Retirer l’instruction en file d’attente {position}"
   },
   "mentionMenu": {
@@ -1705,6 +1707,13 @@
       "sharedRepository": "Deux dossiers du projet sont dans le même dépôt, ils ne peuvent donc pas tous les deux travailler directement dans le dossier. Choisissez Worktree.",
       "gitUnavailable": "Les tâches de code sous Windows nécessitent Git. Installez Git pour Windows, puis vérifiez à nouveau. Si vous avez choisi un emplacement d’installation personnalisé, ajoutez Git au PATH et redémarrez l’app."
     },
+    "setupLocal": "Configurer Local",
+    "setupNotice": "Travaillez dans ce dossier sans Git. Windows peut demander une autorisation administrateur.",
+    "setupDetail": "À chaque tour, le bac à sable hors ligne accède temporairement aux attributs des dossiers parents.",
+    "setupRequired": "Configurez Local pour travailler dans ce dossier.",
+    "setupFailed": "Échec de la configuration du bac à sable Windows. Vérifiez la demande de Windows et réessayez.",
+    "gitOptional": "Installez Git pour les Worktrees.",
+    "sandboxOnly": "Choisissez un niveau d’autorisation avec bac à sable pour Local.",
     "installGitWindows": "Installer Git pour Windows",
     "checkAgain": "Vérifier à nouveau",
     "checkFailed": "Impossible de vérifier la disponibilité de Git. Réessayez."

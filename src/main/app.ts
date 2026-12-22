@@ -24,7 +24,8 @@ import { createAskBeforeStore } from './computer-ask-before';
 import { callLogPath, createComputerNav, createFocusHistory, registerComputerNav } from './computer-nav';
 import { createVoiceV2, voiceV2Enabled } from './voice-v2';
 import { createVoiceStore } from './voice-store';
-import { createWidgetCanvas, type WidgetCard } from './voice-widgets';
+import { createVoiceAnton } from './voice-anton';
+import { createWidgetCanvas, registerWidgetWindow, type WidgetCard } from './voice-widgets';
 import { createDesktopRegistry } from './voice-desktops';
 import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
@@ -33,6 +34,7 @@ import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './u
 import { awaitBootSettled } from './boot-gate';
 import { runBootAuth } from './boot-auth';
 import { decideConfigured, probeServerReadiness, type ConfiguredAnswer, type ServerAnswer, type ServerReadiness } from './boot-configured';
+import { createQuitDrain } from './quit-drain';
 import { installQuitSignalHandlers } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
 import { oauthConnect, cancelCurrentOAuth, relayRedirectUri } from './oauth-service';
@@ -54,6 +56,7 @@ import { fetchAccountIdentity, buildRevokeRequest } from './oauth-identity';
 import { openDrivePickerFlow, cancelCurrentDrivePicker, isValidDriveFileIds } from './drive-picker-service';
 import { getPickedFiles, savePickedFiles, verifyPickedFiles, type PickedFile } from './picked-files';
 import { saveTokens, getAccessToken, getRefreshToken, clearTokens, initTokenStore } from './token-store';
+import { createRendererReady } from './renderer-ready';
 import { holdQuitWriters, runQuitFlushes } from './quit-flush';
 import { refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, holdKeycloakLogout, startPendingKeycloakLogoutRetries, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
 import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, hasUserSuppliedMindsCredential, resolveMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
@@ -115,7 +118,8 @@ import { detectClaudeCode } from './coding-mode';
 import { folderPickerDefaultPath } from './folder-picker';
 import { isDevServerNavigation, isSelfReload, normalizeExternalBrowserUrl } from './external-url';
 import { registerRendererPermissions } from './renderer-permissions';
-import { guardDocumentPreviewFrames } from './document-preview-guard';
+import { guardDocumentPreviewFrames, type DocumentPreviewGuard } from './document-preview-guard';
+import { createServerFrameAccess } from './server-frame-access';
 import { mainWindowWebPreferences } from './main-window-preferences';
 import { addRedoOnCmdY, EDIT_MENU_ID } from './edit-menu';
 import { gatesInOrder, holdWhileServerStarts, requireDirectRoute, serverTokenListener, type RequestGate } from './server-token-listener';
@@ -167,7 +171,7 @@ if (!app.requestSingleInstanceLock()) {
   }
 }
 app.on('second-instance', secondLaunchHandler({
-  quitting: () => _quitDrained,
+  quitting: () => quitDrain.started(),
   shellUpdateStaged: () => ['ready-to-install', 'installing'].includes(getShellAutoUpdateSnapshot().phase),
   relaunch: () => app.relaunch(),
   window: () => mainWindow,
@@ -223,6 +227,25 @@ const computerOs: ComputerPlatform | null = computerPlatform(process.platform, {
     screenToDipPoint: (point) => (typeof screen.screenToDipPoint === 'function' ? screen.screenToDipPoint(point) : point),
   },
 });
+/* The document preview guard of the current main window, for the project
+   HTML preview frame it marks. */
+let mainPreviewGuard: DocumentPreviewGuard | null = null;
+/* Which frames of the app's windows may reach the local server. Every window
+   that loads the app's own page is attached before it loads. */
+const serverFrameAccess = createServerFrameAccess({
+  inProjectHtmlPreview: (frame) => mainPreviewGuard?.mayReadPreviewAssets(frame) ?? false,
+});
+function shellWindow(win: BrowserWindow): BrowserWindow {
+  serverFrameAccess.attachShellWindow(win.webContents);
+  return win;
+}
+/* A widget window: its top frame gets the token, so it never leaves the app's
+   page for another one or opens a window. */
+function widgetShellWindow(win: BrowserWindow): BrowserWindow {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  return shellWindow(win);
+}
 let computerHelperFile: string | null | undefined;
 function computerHelperBinary(): string | null {
   if (computerHelperFile === undefined) {
@@ -236,7 +259,7 @@ function computerHelperBinary(): string | null {
   return computerHelperFile;
 }
 const computerWidget = new ComputerWidgetWindow({
-  create: (options) => new BrowserWindow(options),
+  create: (options) => shellWindow(new BrowserWindow(options)),
   webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
   load: (win) => loadComputerWidget(win),
   displayBounds: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
@@ -742,6 +765,8 @@ function loadMainRenderer(win: BrowserWindow, ignoreCache = false): void {
   loadRendererUrl(win.webContents, pathToFileURL(renderer.path).href, ignoreCache);
 }
 
+const bootRenderer = createRendererReady();
+
 function createWindow() {
   const icon = nativeImage.createFromPath(getIconPath());
   const source = chooseMainRendererSource();
@@ -757,7 +782,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
-    // 640 is the floor of the tablet popout band (see lib/breakpoints.js):
+    // 640 is the floor of the tablet popout band (see lib/breakpoints.ts):
     // it lets the window shrink far enough to reveal the off-canvas sidebar
     // popout, but never into the phone layout (< 640), whose MobileShell top
     // bar would collide with the embedded traffic lights. The web build has
@@ -781,14 +806,15 @@ function createWindow() {
   // Marks the document preview frame, cancels navigations it starts, and
   // holds srcdoc subframes in place. Registered before the window loads
   // anything, so no frame is created unseen.
-  const previewGuard = guardDocumentPreviewFrames(mainWindow.webContents);
+  mainPreviewGuard = guardDocumentPreviewFrames(mainWindow.webContents);
+  shellWindow(mainWindow);
 
   /* The window the listener below gives the window proof to. Captured here, so
      a listener registered for this window never proves a later one's requests. */
   const proofWindow = mainWindow;
 
-  // Inject the server's bearer token into every request the renderer makes to
-  // the loopback API — including browser-initiated loads (images, iframes and
+  // Inject the server's bearer token into the requests the app's windows make
+  // to the loopback API — including browser-initiated loads (images, iframes and
   // their relative sub-resources, downloads) that can't carry an Authorization
   // header from renderer JS, and requests that follow a 307 trailing-slash
   // redirect (Chromium strips the header on those; this re-adds it on the
@@ -797,9 +823,10 @@ function createWindow() {
   // so it can't leak elsewhere. The window proof goes only on this window's
   // own top-level fetches, the same way.
   mainWindow.webContents.session.webRequest.onBeforeSendHeaders(
-    { urls: ['http://127.0.0.1/*', 'http://localhost/*'] },
-    // The document preview frame, any frame inside it and a request with no
-    // frame get no token (server-token-listener.ts, document-preview-guard.ts).
+    { urls: ['http://127.0.0.1/*', 'http://localhost/*', 'http://*.localhost/*', 'http://0.0.0.0/*', 'http://[::ffff:7f00:1]/*'] },
+    // Only a window's top-level frame gets the token everywhere; an artifact
+    // frame gets it on its own artifact's routes, and any other frame's
+    // request is cancelled (server-token-listener.ts, server-frame-access.ts).
     // Only a fetch from this window's top-level frame gets the proof. While a
     // server start is pending, every request to the server's address waits
     // until the start publishes the launch's values or ends without them
@@ -811,7 +838,7 @@ function createWindow() {
     // route check comes last because a proxy setting can change while a
     // request waits on the gates before it.
     serverTokenListener({
-      guard: previewGuard,
+      access: serverFrameAccess,
       serverPort: getServerPort,
       token: getServerAuthToken,
       windowProof: getWindowProof,
@@ -932,6 +959,7 @@ function createWindow() {
     mainWindow = null;
     killAllCodingTerminals();
   });
+  bootRenderer.watch(mainWindow.webContents);
   reopenMainWindow = installHideOnClose(mainWindow, process.platform, () => appQuitting).reopen;
 }
 
@@ -1123,6 +1151,9 @@ function setupIPC() {
   ipcMain.handle(IPC.SERVER_DATA_STORE_UPGRADE, () => upgradeDataStoreAndStart());
   // The same quit as the menu's: before-quit drains the server first.
   ipcMain.handle(IPC.APP_QUIT, () => { app.quit(); });
+  ipcMain.handle(IPC.ARTIFACT_FRAME_REGISTER, (event, url) => (
+    serverFrameAccess.registerFrame(event.sender.id, event.senderFrame, url)
+  ));
 
   // PKCE OAuth — opens a one-shot loopback server + the user's
   // default browser. Pure bridge: callers are responsible for any
@@ -2049,7 +2080,7 @@ function setupIPC() {
   // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
   // ENG-5836 Phase 7: the call's floating widgets, with v2 on.
   const widgetCanvas = voiceV2Enabled(process.env) ? createWidgetCanvas({
-    create: (options) => new BrowserWindow(options),
+    create: (options) => widgetShellWindow(new BrowserWindow(options)),
     webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
     load: (win, card) => loadArtifactWidget(win, card),
     workArea: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
@@ -2168,6 +2199,31 @@ function setupIPC() {
     now: () => Date.now(),
   });
   registerComputerNav(ipcMain, IPC.COMPUTER_NAV, () => mainWindow, computerNav);
+  // A floating widget's header: fit, close, "Ask about this" (to the call, else its task), "Open in Cowork".
+  registerWidgetWindow(ipcMain, IPC.VOICE_WIDGET_WINDOW, () => widgetCanvas, {
+    send: (ask) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.VOICE_WIDGET_ASK, ask); },
+    focusMain: () => focusMainWindow(),
+  });
+  // ENG-5836: Anton's desktop tool (cowork-server POSTs it to the bridge's /voice/anton): the world model
+  // and the store here, tell and do through the voice call in the main window.
+  computerControl.setVoiceAnton(createVoiceAnton({
+    store: () => computerNav.store ?? null,
+    computerOn: () => computerControl.voiceAccess() !== null,
+    world: async (app) => {
+      const seen = await computerNav.planGiven(app) as { given?: { stage?: { app?: string; window?: string }; windows?: { app?: string; title?: string }[] } };
+      const stage = seen.given?.stage;
+      if (!stage) return null;
+      return {
+        app: String(stage.app ?? ''), ...(stage.window ? { window: String(stage.window) } : {}),
+        windows: (seen.given?.windows ?? []).slice(0, 40).map((w) => ({ app: String(w.app ?? ''), ...(w.title ? { title: String(w.title) } : {}) })),
+      };
+    },
+    screenshot: async (app) => {
+      const shot = await computerNav.look(app ? { app } : {});
+      return shot.image ? { media_type: 'image/jpeg' as const, data: shot.image } : null;
+    },
+    renderer: (request, timeoutMs) => computerControl.askMainWindow(request, timeoutMs),
+  }).handle);
 }
 
 // One-time purge of the on-disk HTTP cache, gated by app version. Older builds
@@ -2419,20 +2475,6 @@ app.whenReady().then(async () => {
   // After the window starts loading, so reading the trust store doesn't delay it.
   setImmediate(trustSystemCertificates);
 
-  // Capture renderer readiness NOW, before the async server start —
-  // did-finish-load fires quickly (especially with Vite dev server)
-  // and would be missed if we attached the listener after server boot.
-  const rendererReady = new Promise<void>((resolve) => {
-    if (mainWindow?.webContents.isLoading() === false) {
-      // Already loaded (race: window created and loaded before we got here)
-      setTimeout(resolve, 1500);
-    } else {
-      mainWindow?.webContents.once('did-finish-load', () => {
-        setTimeout(resolve, 1500);
-      });
-    }
-  });
-
   // Boot-time server start. If cowork-server is installed, start it
   // in the background. If not, skip — the renderer's boot flow will
   // route to the setup screen which handles installation.
@@ -2591,7 +2633,7 @@ app.whenReady().then(async () => {
     // loads the release renderer and runs the updater for it.
     const devMode = getDevMode();
     if (app.isPackaged && !devMode && mainWindow) {
-      initUpdater(() => mainWindow, rendererReady, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
+      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
     } else if (!app.isPackaged) {
       diagnostic("main.app", "INFO", "updater_skipped_not_a_packaged_build", '[updater] skipped — not a packaged build');
       bootUpdateDone();  // no boot poll → nothing for the loading gate to wait on
@@ -2618,7 +2660,6 @@ app.whenReady().then(async () => {
   });
 });
 
-// Tracks whether we've already drained the python child during this
 const OAUTH_ENGINES = new Set(Object.keys(OAUTH_CREDENTIALS));
 
 async function startOrphanRefreshLoops(): Promise<void> {
@@ -2671,13 +2712,8 @@ async function startOrphanRefreshLoops(): Promise<void> {
   }
 }
 
-// quit. before-quit can fire multiple times (Cmd+Q, dock quit, force
-// quit menu) — we only want to block on the first occurrence.
-let _quitDrained = false;
-
 async function drainServerForQuit(): Promise<void> {
-  if (_quitDrained) return;
-  _quitDrained = true;
+  void computerControl.stop();
   // Stop all OAuth refresh loops before the server shuts down so no
   // in-flight tick can call PATCH /token against a dead server.
   stopAllRefreshLoops();
@@ -2734,11 +2770,10 @@ async function drainServerForQuit(): Promise<void> {
   }
 }
 
-app.on('window-all-closed', async () => {
+app.on('window-all-closed', () => {
   // On macOS the app stays in the Dock with its sidecar running; quitting
   // goes through before-quit, which drains it.
   if (!shouldQuitWhenAllWindowsClosed(process.platform)) return;
-  await drainServerForQuit();
   app.quit();
 });
 
@@ -2751,18 +2786,14 @@ app.on('window-all-closed', async () => {
 // since the orphan's cwd was inside a now-deleted bundle directory,
 // every chat completion crashed in `os.getcwd()` with [Errno 2].
 //
-// `event.preventDefault()` defers the quit; we re-call `app.quit()`
-// after the drain finishes. Guarded by `_quitDrained` so the second
-// invocation skips the deferral and the app exits cleanly.
+const quitDrain = createQuitDrain(
+  drainServerForQuit,
+  () => app.quit(),
+  (err) => diagnostic('main.app', 'ERROR', 'quit_drain_failed', 'Cleanup failed during quit', err),
+);
 app.on('before-quit', (event) => {
   appQuitting = true;
-  if (_quitDrained) return;
-  // The widget, the tray and the helper go first; the helper also exits when main does.
-  void computerControl.stop();
-  event.preventDefault();
-  drainServerForQuit().finally(() => {
-    app.quit();
-  });
+  quitDrain.beforeQuit(event);
 });
 
 // Termination signals (Ctrl-C under `npm run dev`) go through the same drain,

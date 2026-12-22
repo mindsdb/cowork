@@ -338,6 +338,7 @@ export class ComputerHost {
       keys: this.os ? { map: (keys) => this.os!.mapKeys(keys), refuses: (keys) => this.os!.refusesChord(keys) } : undefined,
       stopped: () => this.deps.widget.sendEvent({ kind: 'stop' }),
       acting: (busy) => this.setActing(busy),
+      voiceAnton: (body) => (this.voiceAnton ? this.voiceAnton(body) : Promise.resolve({ ok: false, id: '', op: '', error: { code: 'no_desktop', message: "The desktop's voice isn't ready." } })),
     });
     this.deps.widget.show();
     this.widgetHidden = false;
@@ -596,6 +597,10 @@ export class ComputerHost {
   private callAsked = false;
   /* The widget's word that voice is available: the talk key starts a call only then. */
   private voiceOk = false;
+  /** Anton's desktop tool (voice-anton.ts), set once main's voice pieces exist; the bridge's /voice/anton. */
+  private voiceAnton: ((body: unknown) => Promise<unknown>) | null = null;
+  /** Requests handed to the main window's voice call, by id, until it answers or their time runs out. */
+  private antonPending = new Map<string, (reply: unknown) => void>();
 
   private talk(edge: TalkEdge): void {
     this.keyDown = edge === 'down';
@@ -818,6 +823,30 @@ export class ComputerHost {
     if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.setBackgroundThrottling(false);
   }
 
+  /** Anton's desktop tool: the handler for the bridge's /voice/anton. */
+  setVoiceAnton(handle: (body: unknown) => Promise<unknown>): void {
+    this.voiceAnton = handle;
+  }
+
+  /** Hands one of Anton's requests (tell, do, cancel) to the voice call in the app's window and waits for
+      its answer, at most `timeoutMs`; null when there's no window, or no answer in time. */
+  askMainWindow(request: { id: string }, timeoutMs: number): Promise<{ ok: boolean; result?: Record<string, unknown>; error?: { code?: string; message?: string } } | null> {
+    const win = this.deps.mainWindow();
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return Promise.resolve(null);
+    // A cancel carries its own id: answers are matched by a key of main's, never the sender's alone.
+    const key = `${request.id}:${Math.random().toString(36).slice(2, 10)}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { this.antonPending.delete(key); resolve(null); }, timeoutMs);
+      this.antonPending.set(key, (reply) => {
+        clearTimeout(timer);
+        this.antonPending.delete(key);
+        const r = (reply && typeof reply === 'object' ? reply : null) as { ok?: unknown; result?: unknown; error?: unknown } | null;
+        resolve(r ? { ok: r.ok === true, ...(r.result && typeof r.result === 'object' ? { result: r.result as Record<string, unknown> } : {}), ...(r.error && typeof r.error === 'object' ? { error: r.error as { code?: string; message?: string } } : {}) } : null);
+      });
+      win.webContents.send(IPC.COMPUTER_ANTON_REQUEST, key, request);
+    });
+  }
+
   /* Hands a call action to the app's window, which runs the voice call. */
   private controlCall(action: CallAction): boolean {
     const win = this.deps.mainWindow();
@@ -974,6 +1003,11 @@ export class ComputerHost {
       const win = this.deps.mainWindow();
       if (!win || win.isDestroyed() || event.senderFrame !== win.webContents.mainFrame) return;
       this.onCallState(value);
+    });
+    ipc.on(IPC.COMPUTER_ANTON_REPLY, (event, key, reply) => {
+      const win = this.deps.mainWindow();
+      if (!win || win.isDestroyed() || event.senderFrame !== win.webContents.mainFrame) return;
+      if (typeof key === 'string') this.antonPending.get(key)?.(reply);
     });
     widget(IPC.COMPUTER_TURN_ACTIVITY, () => this.turnActivity());
     widget(IPC.COMPUTER_ORB_MENU, (value) => {
