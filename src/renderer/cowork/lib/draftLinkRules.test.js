@@ -160,4 +160,14 @@ describe('previewListenerPage', () => {
   it('keeps the link when the draft URL is not on the drafts route', () => {
     expect(previewListenerPage(link, 'data:text/html,x')).toBe(link);
   });
+  it('takes only the path of an absolute draft URL, and drops its query and fragment', () => {
+    expect(previewListenerPage(link, 'https://other.example/api/v1/artifacts/drafts/p/a/my%20page.html?v=1#../..'))
+      .toBe('http://a1b2.localhost:41000/_t/v1.x.y/my%20page.html');
+  });
+  it.each([
+    '..', '../x.html', 'a/../../x.html', './x.html', 'a//x.html', 'a/',
+    '%2e%2e/x.html', '%2E./x.html', 'a%2F..%2Fx.html', 'a%5cx.html', 'a\\x.html', '.\t./x.html', '.. ',
+  ])('refuses the page %j', (page) => {
+    expect(() => previewListenerPage(link, `/api/v1/artifacts/drafts/p/a/${page}`)).toThrow(RefusedDraftLink);
+  });
 });

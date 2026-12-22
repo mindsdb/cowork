@@ -18,7 +18,10 @@ const mocks = vi.hoisted(() => ({
   fetchAuthenticatedResponse: vi.fn(),
   projectFileDownloadUrl: vi.fn((project, path) => `/api/v1/projects/${project}/files-raw/${path}`),
   host: { isWeb: true, openPath: vi.fn(), showItemInFolder: vi.fn() },
+  previewListenerUsable: vi.fn(async () => false),
 }));
+
+vi.mock('../../../lib/previewListener', () => ({ previewListenerUsable: mocks.previewListenerUsable }));
 
 vi.mock('../../lib/authenticatedResource', () => ({
   downloadAuthenticatedResource: mocks.downloadAuthenticatedResource,
@@ -221,6 +224,39 @@ describe('ContextFileModal previewing a project HTML file', () => {
       });
       expect(mountProjectFilePreview).toHaveBeenLastCalledWith('acme', filePath);
       expect(document.querySelector('iframe')?.getAttribute('src')).toBe(url);
+    });
+
+    const apiUrl = 'http://127.0.0.1:26866/api/v1/projects/preview-asset/tok/report.html';
+    const listenerUrl = 'http://a1b2.localhost:41000/_t/v1.x.y/report.html';
+    const frameFor = async (mount) => {
+      mountProjectFilePreview.mockResolvedValueOnce(mount);
+      await act(async () => {
+        root.render(<ContextFileModal open projectName="acme" filePath="report.html" onClose={() => {}} />);
+      });
+      return document.querySelector('iframe');
+    };
+
+    it('loads the frame from the preview listener, with no name', async () => {
+      mocks.previewListenerUsable.mockResolvedValueOnce(true);
+      const frame = await frameFor({ url: apiUrl, previewUrl: listenerUrl });
+      expect(frame.getAttribute('src')).toBe(listenerUrl);
+      expect(frame.hasAttribute('name')).toBe(false);
+    });
+
+    it.each([
+      ['the listener is not usable', false, listenerUrl],
+      ['the server sent no preview URL', true, ''],
+    ])('keeps the mount url and the frame name when %s', async (_, usable, previewUrl) => {
+      mocks.previewListenerUsable.mockResolvedValue(usable);
+      const frame = await frameFor({ url: apiUrl, previewUrl });
+      mocks.previewListenerUsable.mockResolvedValue(false);
+      expect(frame.getAttribute('src')).toBe(apiUrl);
+      expect(frame.getAttribute('name')).toBe(PROJECT_HTML_PREVIEW_FRAME_NAME);
+    });
+
+    it('shows no frame for a preview URL that is not a listener link', async () => {
+      mocks.previewListenerUsable.mockResolvedValueOnce(true);
+      expect(await frameFor({ url: apiUrl, previewUrl: 'https://evil.example/_t/x/' })).toBeNull();
     });
 
     it('names the frame so the main process gives it the token for preview assets only', async () => {

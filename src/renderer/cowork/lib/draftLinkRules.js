@@ -41,14 +41,25 @@ export function previewListenerUrl(raw) {
 
 const DRAFT_PAGE = /\/artifacts\/drafts\/[^/]+\/[^/]+\/(.+)$/;
 const CAPABILITY_PREFIX = /^\/_t\/[^/]+\//;
+// Characters and escapes a URL parser or the server could read as a path
+// step: the server's draft URLs never contain them.
+const PATH_STEP_TRICKS = /[\u0000-\u0020\u007f\\]|%(2e|2f|5c)/i;
+
+function staysUnderCapability(page) {
+  return !PATH_STEP_TRICKS.test(page)
+    && page.split('/').every((segment) => !['', '.', '..'].includes(segment));
+}
 
 // The page the frame opened from the drafts route, under the link's
-// capability: the link names the primary, which need not be that page.
+// capability: the link names the primary, which need not be that page. A page
+// path that could leave the capability's prefix is refused, not swapped for
+// the primary, so the frame never shows another page than the one asked for.
 export function previewListenerPage(linkUrl, draftUrl) {
   const page = DRAFT_PAGE.exec(String(draftUrl || '').split(/[?#]/)[0]);
   const link = new URL(linkUrl);
   const prefix = CAPABILITY_PREFIX.exec(link.pathname);
   if (!page || !prefix) return linkUrl;
+  if (!staysUnderCapability(page[1])) throw new RefusedDraftLink();
   return `http://${link.host}${prefix[0]}${page[1]}${link.search}`;
 }
 

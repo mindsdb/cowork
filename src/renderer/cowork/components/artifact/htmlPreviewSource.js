@@ -19,6 +19,9 @@
 //     <origin>/_t/<credential>/ without the view host's shell.
 //   - Otherwise (desktop / local web): mounted by path, as a static bundle
 //     or, for a fullstack app, behind the loopback proxy.
+//   - In the desktop main window with the server's preview listener, a draft
+//     on this server and a static mount load from the listener instead of the
+//     API port (previewListenerUsable).
 
 import { mountArtifactPreview } from '../../api';
 import {
@@ -28,8 +31,14 @@ import {
   loadArtifactRevision,
 } from '../../lib/artifactWorkspaceApi';
 import { absoluteDraftUrl, inlineArtifactFrameDocument } from './workspace/inlineArtifactFrame';
-import { draftLinksWithdrawal, draftLinkUrl } from '../../lib/draftLinkRules';
+import {
+  draftLinksWithdrawal,
+  draftLinkUrl,
+  previewListenerPage,
+  previewListenerUrl,
+} from '../../lib/draftLinkRules';
 import { setDraftLinks } from '../../../lib/draftLinks';
+import { previewListenerUsable } from '../../../lib/previewListener';
 import { inlineHtmlFromApi } from '../../lib/inlineHtmlAssets';
 import { artifactFrameName } from './useArtifactFrameName';
 import { withOnlineImages } from './onlineImageProxy';
@@ -134,6 +143,13 @@ export function usesDraftLink(artifact, draftLinksOn) {
 function withFlags(url, cacheVersion, withCommentLayer) {
   const versioned = withArtifactVersion(url, cacheVersion);
   return withCommentLayer ? withArtifactCommentFlag(versioned) : versioned;
+}
+
+// A failure here fails the preview rather than falling back to the API port.
+// The listener's cached answer is dropped, so a reload asks the server again.
+function previewLinkError(error) {
+  host.forgetPreviewListener();
+  return new HtmlPreviewError(draftPreviewErrorMessage(error, tr('viewer.loadDraftFailed')), { cause: error, stage: 'preview-link' });
 }
 
 /**
@@ -241,7 +257,24 @@ async function loadHtmlPreviewSource({
     // desktop loopback injects it at the network layer.
     const shouldNavigate = !canFetchDraftWithCredentials(rawUrl, host.getApiOrigin())
       || draftNavigationIsAuthorized(host.isElectron, host.isLocalApiOrigin());
-    if (shouldNavigate) return result({ url: fetchUrl });
+    if (shouldNavigate) {
+      // On this server with the desktop injecting the bearer: the case the
+      // listener replaces. Any other navigable URL keeps its own route.
+      if (canFetchDraftWithCredentials(rawUrl, host.getApiOrigin())) {
+        try {
+          const ref = await previewListenerUsable() ? artifactWorkspaceRef(artifact) : null;
+          if (ref) {
+            const link = await createDraftLink(ref.projectRef, ref.artifactId);
+            const page = previewListenerPage(previewListenerUrl(link?.url), draftPreviewUrl);
+            // Checked again: this is the string the frame gets.
+            return result({ url: withFlags(previewListenerUrl(page), cacheVersion, withCommentLayer) });
+          }
+        } catch (e) {
+          throw previewLinkError(e);
+        }
+      }
+      return result({ url: fetchUrl });
+    }
     // Org deployment: the forward-auth ingress in front of the drafts route
     // reads only `Authorization: Bearer`, which a frame navigation cannot
     // send, so the draft is fetched and rendered through srcdoc.
@@ -277,7 +310,7 @@ async function loadHtmlPreviewSource({
   } catch (e) {
     throw new HtmlPreviewError(e?.message || tr('viewer.loadFailed'), { cause: e, stage: 'mount' });
   }
-  const { kind, url, artifactDir, port, proxyUrl, backendRunning, launchError } = mounted || {};
+  const { kind, url, previewUrl, artifactDir, port, proxyUrl, backendRunning, launchError } = mounted || {};
   if (kind === 'proxy') {
     if (!artifactDir) throw new HtmlPreviewError(tr('viewer.noArtifactDir'), { stage: 'mount' });
     if (backendRunning === false) {
@@ -300,6 +333,15 @@ async function loadHtmlPreviewSource({
     });
   }
   if (!url) throw new HtmlPreviewError(tr('viewer.noMountUrl'), { stage: 'mount' });
+  if (kind === 'static' && previewUrl) {
+    try {
+      if (await previewListenerUsable()) {
+        return result({ url: withFlags(previewListenerUrl(previewUrl), cacheVersion, withCommentLayer) });
+      }
+    } catch (e) {
+      throw previewLinkError(e);
+    }
+  }
   // The inert comment bridge goes into the first URL whenever asked for, so
   // transport readiness can change without swapping the frame's `src`.
   return result({ url: withFlags(url, cacheVersion, withCommentLayer) });
