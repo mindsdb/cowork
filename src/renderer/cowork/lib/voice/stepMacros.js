@@ -1014,6 +1014,7 @@ export async function runStep(pick, deps) {
     const typedOnce = [];
     let best = null;
     let rows = [];
+    let textRows = false;
     // A retry clears the field and starts from the first letter; never appends to the wrong attempt.
     let ran = await deps.act([...key(switcherKey(app, os)), selectAll(os), ...(p.retry ? key('delete') : [])].map((a, i) => ({ id: `a${i + 1}`, ...a }))).catch(() => null);
     if (!ok(ran)) return finish(check('open_place', p, ran, screen, await deps.see(), ctx));
@@ -1023,12 +1024,21 @@ export async function runStep(pick, deps) {
       typedOnce.push(prefix);
       const after = await deps.see();
       rows = (after.elements || []).filter((e) => /option|row|item|cell/.test(lower(e.role)) && e.name && e.area !== 'sidebar').map((e) => e.name);
+      // A web app's suggestions can read as plain text (a browser shows a list's options as their text): the text
+      // that came with the typing, in order.
+      if (!rows.length) {
+        const had = new Set((screen.elements || []).map((e) => `${e.role}|${e.name}`));
+        rows = (after.elements || []).filter((e) => /statictext|^text$/.test(lower(e.role)) && e.name && !had.has(`${e.role}|${e.name}`)).map((e) => e.name);
+        textRows = rows.length > 0;
+      }
       best = matchName(heard, rows, m.confirmed_names);
       if (best || !rows.length) break;
     }
     // Act on a suggestion only when it plainly is the name; otherwise show the closest and ask.
     if (best && !p.lookup && best.fit >= 0.85 && !(best.others.length && best.fit < 1)) {
-      ran = await deps.act([{ id: 'o1', kind: 'element.press', target: { label: best.name } }]).catch(() => null);
+      // A suggestion that reads as text is chosen as the list is, by its place: down to it, then Return.
+      const at = textRows ? rows.indexOf(best.name) : -1;
+      ran = await deps.act(at >= 0 ? [...(at ? key('down', at) : []), ...key('return')].map((a, i) => ({ id: `o${i + 1}`, ...a })) : [{ id: 'o1', kind: 'element.press', target: { label: best.name } }]).catch(() => null);
       params = { ...params, name: best.name, via: params.via === 'spelled' ? 'spelled' : 'autocomplete', typed_prefix: typedOnce[typedOnce.length - 1], ...(p.retry ? { retry_from_first_letter: true } : {}) };
       if (best.fit >= 0.95) memory.confirm(best.name);
       memory.set({ candidates: [best.name, ...best.others] });
@@ -1266,7 +1276,11 @@ export function check(macro, params, ran, before, after, ctx) {
     }
     case 'open_place':
       {
-        const head = (after.elements || []).find((e) => e.role === 'heading')?.name || '';
+        // The heading, or (a web page's heading can read as plain text) text that came with the step and names it.
+        const had = new Set((before.elements || []).map((e) => `${e.role}|${e.name}`));
+        const want = lower(params.name).replace(/^[#@]/, '');
+        const head = (after.elements || []).find((e) => e.role === 'heading')?.name
+          || (after.elements || []).find((e) => /statictext|^text$/.test(lower(e.role)) && !had.has(`${e.role}|${e.name}`) && lower(e.name).replace(/^#\s*/, '') === want)?.name || '';
         if (head && lower(head).replace(/^#\s*/, '') === lower(params.name).replace(/^[#@]/, '')) return { ok: true, line: `${head.replace(/^#\s*/, '#')} is open.`, checked: 'title' };
         if (lower(after.window).includes(lower(params.name).replace(/^[#@]/, ''))) return { ok: true, line: `${quote(params.name)} is open.`, checked: 'title' };
         return { ok: false, line: `It shows ${quote(head || after.window || 'something else')}, not ${quote(params.name)}.`, checked: 'title' };

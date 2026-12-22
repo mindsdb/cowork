@@ -219,6 +219,14 @@ async function arrangeWindows(c) {
   const raised = await nav.runActions([{ id: 'arrange', lane: 'fg', kind: 'window.focus', target: { app: TEST_APP, window_title: title } }], 'live-arrange').catch((e) => ({ error: e.message }));
   const r0 = raised?.results?.[0];
   if (!r0 || r0.status !== 'done') log(`  arrange: raising ${title}: ${r0?.status || ''} ${r0?.error || raised?.error || ''}`);
+  // The browser keeps a zoom for every local page: one left by an earlier case is put back to 100% (its own keys,
+  // in the harness browser's window, checked in front at the moment of sending).
+  if (front.tabs) {
+    const p = await page(opened.chrome[Math.max(0, front.tabs.map(pageTitle).indexOf(title))]).catch(() => null);
+    const z = p ? await p.evaluate('Math.round(window.outerWidth / window.innerWidth * 100)').catch(() => 100) : 100;
+    p?.close();
+    if (Math.abs(z - 100) > 4 && Number(space('frontpid')) === browser.pid) await nav.runActions([{ id: 'zoom', lane: 'fg', kind: 'key.press', target: { app: TEST_APP }, args: { combo: 'cmd+0' } }], 'live-arrange').catch(() => null);
+  }
   await sleep(300);
   return opened;
 }
@@ -232,7 +240,7 @@ async function pageStates(opened) {
     for (const id of ids) {
       const p = await page(id).catch(() => null);
       if (!p) continue;
-      states.push(await p.evaluate('JSON.parse(JSON.stringify({ ...(window.S || {}), title: document.title, text: document.body.innerText.slice(0, 4000), focused: document.activeElement && (document.activeElement.getAttribute("aria-label") || document.activeElement.id) || "", dialogOpen: Boolean(document.querySelector("dialog[open]")), scroll: { page: Math.round(window.scrollY), msgs: document.getElementById("msgs")?.scrollTop ?? null, side: document.getElementById("side")?.scrollTop ?? null, body: document.getElementById("body")?.scrollTop ?? null } }))').catch(() => ({})));
+      states.push(await p.evaluate('JSON.parse(JSON.stringify({ ...(window.S || {}), title: document.title, text: document.body.innerText.slice(0, 4000), focused: document.activeElement && (document.activeElement.getAttribute("aria-label") || document.activeElement.labels?.[0]?.textContent?.trim() || document.activeElement.id) || "", zoom: Math.round(window.outerWidth / window.innerWidth * 100), dialogOpen: Boolean(document.querySelector("dialog[open]")), scroll: { page: Math.round(window.scrollY), msgs: document.getElementById("msgs")?.scrollTop ?? null, side: document.getElementById("side")?.scrollTop ?? null, body: document.getElementById("body")?.scrollTop ?? null } }))').catch(() => ({})));
       p.close();
     }
     out[key] = key === 'chrome' ? states : states[0];
@@ -379,6 +387,14 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'message_posted': return typeof v === 'boolean' ? (state.slack?.posted || []).length > 0 === v : (state.slack?.posted || []).some((p) => lower(p.text) === lower(v));
     // The clipboard holds only the case's made-up text here (set at the case's start); compared, never logged.
     case 'clipboard': return execFileSync('pbpaste', [], { encoding: 'utf8' }).trim() === String(v).trim();
+    // The page's zoom, from its width in the window (the browser's zoom steps: the nearest one).
+    case 'zoom': {
+      const front = (state.chrome || []).find((x) => x.title === after.window) || (state.chrome || [])[0];
+      const steps = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300];
+      const z = front?.zoom ? steps.reduce((b, x) => (Math.abs(x - front.zoom) < Math.abs(b - front.zoom) ? x : b), 100) : null;
+      return z === null ? 'unimplemented:live:zoom' : z === Number(String(v).replace('%', ''));
+    }
+    case 'focused': { const f = Object.values(state).flat().find((x) => x?.title === after.window) || {}; return lower(f.focused) === lower(v); }
     case 'dialog_gone': return !Object.values(state).flat().some((x) => x?.dialogOpen) === v;
     case 'focus_not_ours': return v === true; // every send was checked: the harness browser in front, never ours
     case 'window_state': { const w = (after.windows || []).find((x) => x.title === before.window); return v === 'minimized' ? Boolean(w?.minimized) : Boolean(w && !w.minimized); }

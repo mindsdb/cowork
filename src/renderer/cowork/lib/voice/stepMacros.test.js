@@ -261,6 +261,18 @@ describe('what a step records and reads back', () => {
     expect(kinds).toEqual(['app.front']);
     expect(d.act.mock.calls[0][0][0].args.name).toBe('Finder');
   });
+  it('a web app whose suggestions and heading read as text: the suggestion chosen by its place, the heading read back', async () => {
+    const side = [{ n: 1, role: 'button', name: 'Minura Testperson' }, { n: 2, role: 'textarea', name: 'composer' }, { n: 3, role: 'statictext', name: 'older note' }];
+    const d = at({ app: 'Slack', window: 'Slack', elements: side });
+    d.act.mockImplementation(async (actions) => {
+      if (actions.some((x) => x.kind === 'key.type')) d.s.elements = [...side, { n: 4, role: 'textfield', name: 'switcher', value: 'M', focused: true }, { n: 5, role: 'statictext', name: 'Minura Testperson' }, { n: 6, role: 'statictext', name: 'Miranda Sample' }];
+      if (actions.some((x) => x.args?.combo === 'return')) d.s.elements = [...side, { n: 7, role: 'statictext', name: 'Miranda Sample' }];
+      return { results: actions.map((x) => ({ id: x.id, status: 'done' })) };
+    });
+    const res = await runStep({ macro: 'open_place', params: { name: 'Miranda Sample' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(d.act.mock.calls.at(-1)[0].map((x) => x.args?.combo)).toEqual(['down', 'return']);
+    expect(res).toMatchObject({ ok: true, line: 'Miranda Sample is open.' });
+  });
   it('a form on the real screen: radios pressed by name or position, a pop-up typed on, a slider set, "tab 3" by its title', async () => {
     const form = (extra = []) => at({ app: 'Chrome', window: 'Form', elements: [
       { n: 1, role: 'tab', name: 'Docs' }, { n: 2, role: 'tab', name: 'Form' }, { n: 3, role: 'tab', name: 'Pricing' },
