@@ -96,6 +96,12 @@ export function ArtifactHtmlVisualEditor({
   const [frame, setFrame] = useState(() => (frameBase === null ? null : buildFrame(value, frameBase)));
   // The base the current canvas was built on.
   const builtBaseRef = useRef(frameBase);
+  // A rebuild always takes the current base, also from a timer armed for an
+  // earlier draft.
+  const frameBaseRef = useRef(frameBase);
+  useInsertionEffect(() => {
+    frameBaseRef.current = frameBase;
+  });
   // The source the canvas reflects: the one it was built from plus every edit
   // made in it. Equal to the draft means the canvas is current and can stay
   // on whatever slide or page the user moved it to.
@@ -199,32 +205,34 @@ export function ArtifactHtmlVisualEditor({
     frameMovedRef.current = false;
     visualValueRef.current = content;
     frameValueRef.current = content;
-    builtBaseRef.current = frameBase;
+    const base = frameBaseRef.current;
+    // No base yet: the canvas is built once the listener answers.
+    const nextFrame = base === null ? null : buildFrame(content, base);
+    if (nextFrame) {
+      // The same text gives the same elements, so the changes carry over to
+      // the new canvas; ones the new source took back drop out.
+      if (nextFrame.editableCount !== elementRangesRef.current.length) setChanges([]);
+      else setChanges((list) => syncChanges(list, content, nextFrame.elements));
+      elementRangesRef.current = nextFrame.elements;
+    }
     cancelSnapshotRef.current = null;
+    builtBaseRef.current = base;
+    setFrame(nextFrame);
+    if (nextFrame) setEditableCount(nextFrame.editableCount);
     setReady(false);
     setSyncingView(false);
     setSelection(null);
     setError('');
-    // No base yet: the canvas is built once the listener answers.
-    if (frameBase === null) {
-      setFrame(null);
-      return;
-    }
-    const nextFrame = buildFrame(content, frameBase);
-    // The same text gives the same elements, so the changes carry over to
-    // the new canvas; ones the new source took back drop out.
-    if (nextFrame.editableCount !== elementRangesRef.current.length) setChanges([]);
-    else setChanges((list) => syncChanges(list, content, nextFrame.elements));
-    elementRangesRef.current = nextFrame.elements;
-    setFrame(nextFrame);
-    setEditableCount(nextFrame.editableCount);
-  }, [frameBase, setChanges]);
+  }, [setChanges]);
 
   useEffect(() => {
     const sourceChanged = sourceKeyRef.current !== sourceKey;
     if (sourceChanged) {
       sourceKeyRef.current = sourceKey;
       setChanges([]);
+      // A script edit waiting to run belongs to the previous source.
+      clearTimeout(scriptRebuildTimerRef.current);
+      scriptEditedRef.current = false;
     }
     if (sourceChanged || (!showSource && value !== visualValueRef.current)) {
       rebuildFrame(value, { keepPlace: !sourceChanged });
