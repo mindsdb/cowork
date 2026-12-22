@@ -9,7 +9,8 @@ import clsx from 'clsx';
 import { StepRow } from '../steps/StepRow';
 import { useTypedText } from './FirstTake';
 import { stepDisplayLabel } from '../../lib/responseStreamAdapter';
-import i18n, { useTranslation } from '../../../lib/i18n';
+import { formatDuration } from '../../lib/duration';
+import { useTranslation } from '../../../lib/i18n';
 import { MarkdownContent } from '../markdown/MarkdownContent';
 import { BROWSER_APPROVAL_BADGE } from '../../lib/browserStepPrompt';
 import { BROWSER_HANDOVER_BADGE } from '../../lib/browserHandOverPrompt';
@@ -19,15 +20,6 @@ import BrowserStepPills from '../BrowserStepPills';
 // a tool's step line: fullstack generation runs steps in parallel, so "time
 // until the next line" is not how long the step took (ENG-2981).
 const UNTIMED_BADGES = new Set(['ToolProgress', 'Artifact', 'Skill', 'Connector', 'Compaction']);
-
-function formatStepDuration(startedAt, completedAt) {
-  if (!startedAt || !completedAt) return null;
-  const seconds = Math.floor((completedAt - startedAt) / 1000);
-  if (seconds < 60) return i18n.t('duration.seconds', { ns: 'chat', seconds });
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return i18n.t('duration.minutesSeconds', { ns: 'chat', minutes: m, seconds: s });
-}
 
 // The opening Note's stand-in phrase types out like streamed text would.
 function TypedStandIn({ text }) {
@@ -94,7 +86,7 @@ function thinkingStepStatus(step, t) {
 /** The duration shown on a settled row, or null. */
 function thinkingStepDuration(step) {
   if (!step || step.status === 'in_progress' || UNTIMED_BADGES.has(step.badge)) return null;
-  return formatStepDuration(step.startedAt, step.completedAt);
+  return step.startedAt && step.completedAt ? formatDuration(step.completedAt - step.startedAt) : null;
 }
 
 /** A browser step's pills after its label: the site and action of a held step

@@ -1313,7 +1313,6 @@
       "preparing": "에이전트가 계획을 준비하는 중…"
     },
     "childWork": {
-      "ariaLabel": "Codex 병렬 작업",
       "label": "병렬 작업",
       "worker": "Codex 워커",
       "working": "작업 중",
