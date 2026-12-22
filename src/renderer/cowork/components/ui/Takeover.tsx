@@ -20,7 +20,7 @@
 //   <Takeover title={t('shell.setupErrorTitle')} status={t('shell.setupErrorBody')}
 //     actions={{ primary: { label: t('shell.retry'), onClick: retry, disabled: busy } }} />
 //   <Takeover mode="cover" titleSize="sm" title={t('update.updating')} progress={{ kind: 'percent', value: 42 }} />
-//   <Takeover title={…} progress={{ kind: 'steps', value: 50, steps: [{ label: 'Install', state: 'done', note: 'Done' }] }} />
+//   <Takeover title={…} progress={{ kind: 'steps', head: <>…</>, steps: [{ label: 'Install', state: 'done', note: 'Done' }] }} />
 import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -35,12 +35,13 @@ export type TakeoverStepState = 'done' | 'current' | 'failed' | 'todo';
 export type TakeoverProgress =
   | { kind: 'indeterminate' }
   | { kind: 'percent'; value: number }
-  // Steps sit in one panel: `value` runs an overall bar along its top edge, each
-  // row's `note` (its status text) sits at the right, `details` closes it off.
+  // Steps sit in one panel as a timeline: `head` is a quiet row above them (its
+  // children split to the two ends), each row's `note` (its status text) sits at
+  // the right, and `details` closes the panel off.
   | {
     kind: 'steps';
     steps: { label: ReactNode; state: TakeoverStepState; note?: ReactNode }[];
-    value?: number;
+    head?: ReactNode;
     details?: ReactNode;
   };
 export interface TakeoverAction { label: ReactNode; onClick: () => void; disabled?: boolean }
@@ -114,9 +115,28 @@ export default function Takeover({
 }
 
 function Progress({ progress, labelledBy }: { progress: TakeoverProgress; labelledBy: string }) {
-  const value = progress.kind === 'indeterminate' ? undefined : progress.value;
-  const pct = value === undefined ? undefined : Math.round(Math.max(0, Math.min(100, value)));
-  const bar = (progress.kind !== 'steps' || pct !== undefined) && (
+  if (progress.kind === 'steps') {
+    return (
+      <div className="takeover__panel">
+        {progress.head && <div className="takeover__panel-head">{progress.head}</div>}
+        <ol className="takeover__steps">
+          {progress.steps.map((step, i) => (
+            <li key={i} data-state={step.state} aria-current={step.state === 'current' ? 'step' : undefined}>
+              <span className="takeover__step-mark" aria-hidden="true">
+                {step.state === 'done' && <Icon of={Check} size={12} />}
+                {step.state === 'failed' && <Icon of={X} size={12} />}
+              </span>
+              <span className="takeover__step-label">{step.label}</span>
+              {step.note && <span className="takeover__step-note">{step.note}</span>}
+            </li>
+          ))}
+        </ol>
+        {progress.details}
+      </div>
+    );
+  }
+  const pct = progress.kind === 'percent' ? Math.round(Math.max(0, Math.min(100, progress.value))) : undefined;
+  return (
     <div
       className="takeover__bar"
       role="progressbar"
@@ -127,25 +147,6 @@ function Progress({ progress, labelledBy }: { progress: TakeoverProgress; labell
       data-indeterminate={pct === undefined || undefined}
     >
       <span style={pct === undefined ? undefined : { width: `${pct}%` }} />
-    </div>
-  );
-  if (progress.kind !== 'steps') return bar;
-  return (
-    <div className="takeover__panel">
-      {bar}
-      <ol className="takeover__steps">
-        {progress.steps.map((step, i) => (
-          <li key={i} data-state={step.state} aria-current={step.state === 'current' ? 'step' : undefined}>
-            <span className="takeover__step-mark" aria-hidden="true">
-              {step.state === 'done' && <Icon of={Check} size={12} />}
-              {step.state === 'failed' && <Icon of={X} size={12} />}
-            </span>
-            <span className="takeover__step-label">{step.label}</span>
-            {step.note && <span className="takeover__step-note">{step.note}</span>}
-          </li>
-        ))}
-      </ol>
-      {progress.details}
     </div>
   );
 }

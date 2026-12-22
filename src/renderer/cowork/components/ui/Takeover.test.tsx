@@ -70,11 +70,11 @@ describe('Takeover', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
   });
 
-  it('lists named steps in one panel under an overall bar, and marks the current one', () => {
+  it('lists named steps in one panel under a head row, and marks the current one', () => {
     render(
       <Takeover
         title="Setting up"
-        progress={{ kind: 'steps', value: 25, details: <p>log</p>, steps: [
+        progress={{ kind: 'steps', head: <span>Step 3 of 4</span>, details: <p>log</p>, steps: [
           { label: 'Install', state: 'done', note: 'Done' },
           { label: 'Verify', state: 'failed' },
           { label: 'Start', state: 'current' },
@@ -87,7 +87,8 @@ describe('Takeover', () => {
     expect(items[2]).toHaveAttribute('aria-current', 'step');
     expect(items[0]).not.toHaveAttribute('aria-current');
     const panel = items[0].closest('.takeover__panel')!;
-    expect(panel.firstElementChild).toHaveAttribute('aria-valuenow', '25');
+    expect(panel.firstElementChild).toHaveTextContent('Step 3 of 4');
+    expect(screen.queryByRole('progressbar')).toBeNull();
     expect(items[0]).toHaveTextContent('InstallDone');
     expect(panel.lastElementChild).toHaveTextContent('log');
   });
