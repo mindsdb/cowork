@@ -755,6 +755,8 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-row__kind { flex: none; width: 84px; overflow: hidden; color: var(--ink-3); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 /* A sign-off waits on the person, so its kind takes the waiting text color, as the step strip's waiting state and the "N waiting on you" count do. */
 .factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind { color: var(--warning-text); }
+/* A Send back's redo waits on its Start, so its "Sent back" takes the same color. */
+.factory-ask-row[data-sent-back]:not([data-tone="error"]) .factory-ask-row__kind { color: var(--warning-text); }
 .factory-ask-row__text { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
 .factory-ask-row__controls { display: contents; }
 .factory-ask__estimate { color: var(--ink-2); overflow-wrap: anywhere; }
@@ -798,6 +800,13 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 :where(.factory-ask-rows) .factory-ask-row:not([data-tagged]) .factory-ask-row__note { margin-inline-end: auto; }
 .factory-ask-rows .factory-ask-row .factory-ask-row__note { flex-grow: 1; }
 :where(.factory-ask-rows) .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
+/* A Send back's redo in the work item page's strip, as WI-SentBack-Strip
+   draws it: two lines, the icon, "Sent back" and the words, which wrap,
+   then Start and Details under the words, 25px in past the icon. */
+.factory-wi__strip .factory-ask-row[data-sent-back] { flex-wrap: wrap; row-gap: 6px; }
+.factory-wi__strip .factory-ask-row[data-sent-back] .factory-ask-row__kind { width: auto; max-width: 84px; }
+.factory-wi__strip .factory-ask-row[data-sent-back] .factory-ask-row__text { flex: 1 1 0; white-space: normal; line-height: 1.45; }
+.factory-wi__strip .factory-ask-row[data-sent-back] .factory-ask-row__controls { flex: 1 0 100%; flex-wrap: nowrap; gap: 6px; padding-inline-start: 25px; box-sizing: border-box; }
 /* A sign-off's hand-off (HandOffActions) on its row, its card and its
    Details, as the hand-off board (3c) draws it: the way back, Revise and
    Stop here, as one quiet pair in --ink-2 parted by a dot, then a rule 14px
@@ -1282,8 +1291,8 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   font: 12px var(--font-mono, ui-monospace, monospace);
 }
 .factory-ask-details__text a { color: color-mix(in srgb, var(--accent) 65%, var(--ink)); text-decoration: none; }
-/* The card's action row at the popup's foot: the picks, a refusal's fix,
-   Not now and Start, or the card's own buttons. */
+/* The card's action row at the popup's foot: the picks and the buttons
+   group (a refusal's fix, Not now and Start), or the card's own buttons. */
 .factory-ask-details__actions {
   display: flex;
   flex: none;
@@ -1296,7 +1305,16 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   color: var(--ink-3);
   font-size: 12px;
 }
-.factory-ask-details__actions .factory-start__spacer { flex: 1 1 auto; }
+/* A start's fixes, Not now and Start: one group at the right of the foot,
+   on the picks' line when both fit and on a line of its own when not. */
+.factory-ask-details__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
 /* Over the theme's body[data-theme] .btn.default. */
 .factory-ask-details__actions .factory-ask-details__fix.btn.default { border-color: color-mix(in srgb, var(--accent) 50%, transparent); color: color-mix(in srgb, var(--accent) 65%, var(--ink)); }
 

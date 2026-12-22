@@ -896,7 +896,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       await waitFor(() => expect(screen.getByRole('dialog', { name: 'Due date' })).toBeVisible());
       expect(pane.getByTitle('Set priority (P)')).toBeVisible();
       expect(pane.getByTitle('Set due date (D)')).toBeVisible();
-      expect(pane.getByTitle('Rename (F2)')).toBeVisible();
+      expect(pane.getByTitle(/Rename \(F2\)$/)).toBeVisible();
       /* The key's click moves the item at once, and the confirm puts it back as
          it opens, so a list draws the item's row anew: `targetOf` reads it
          each time, and Cancel gives the focus back to the item's row. */
@@ -1666,9 +1666,11 @@ describe('a notification click', { timeout: 30_000 }, () => {
     expect(screen.queryByRole('tab', { name: 'Chat', selected: true })).toBeNull();
     expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
     /* The proposal is not the stage's own question, so its row shows once,
-       under the stage row, and the stage row's answers stay closed. */
-    const stage = await screen.findByRole('region', { name: 'Stage' });
-    expect(await within(stage).findByRole('group', { name: /Review this change/ })).toBeVisible();
+       in the strip at the top of the left pane where the stage row draws its
+       cards, and the stage row's answers stay closed. */
+    await screen.findByRole('region', { name: 'Stage' });
+    const strip = document.querySelector('.factory-wi__strip');
+    expect(await within(strip).findByRole('group', { name: /Review this change/ })).toBeVisible();
     expect(screen.getAllByRole('group', { name: /^Next agent Review this change/ })).toHaveLength(1);
     expect(screen.queryByRole('dialog', { name: 'What Build asks' })).toBeNull();
   });

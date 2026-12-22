@@ -57,33 +57,28 @@ export function proposalPick(proposal: { harness?: string; launch_mode?: Factory
   };
 }
 
-/* The picks the menus set, without the permission fields a next-agent ask
-   adds from its permission line. */
+/* The picks the menus set, without the engine mode a next-agent ask adds
+   from its permission line or the ask_first a go recorded. */
 export function menuPick(pick: FactoryStartPick): FactoryStartPick {
   return { ...(pick.harness && { harness: pick.harness }), ...(pick.launch_mode === 'mindshub' && { launch_mode: pick.launch_mode }), model: pick.model, effort: pick.effort, ultracode: pick.ultracode };
 }
 
-/* The pick a Start box start sends. A Claude Code pick goes with no
-   ask_first, since its work item's Mode sets its permission mode at the go
-   (FactoryStartPick.go_pick in cowork-server's cowork/factory/first_start.py).
-   A Codex pick goes as it is: the box adds nothing to it, and a reopened
-   opening keeps the ask-first choice its card recorded. */
+/* The pick a Start box start sends, with no ask_first: the work item's Mode
+   sets the agent's permission at the go (FactoryStartPick.go_pick in
+   cowork-server's cowork/factory/first_start.py), whatever a reopened
+   opening's pick recorded. */
 export function startBoxPick(pick: FactoryStartPick): FactoryStartPick {
-  if ((pick.harness ?? 'claude_code') !== 'claude_code') return pick;
   const { ask_first: _dropped, ...rest } = pick;
   return rest;
 }
 
-/* Whether two picks start the same agent. A Claude Code pick's ask_first
-   isn't compared: the window sends none, and the go records the one its work
-   item's Mode sets (claude_permission in cowork-server's
-   cowork/factory/first_start.py), so a recorded go matches the click that
-   made it in either Mode. */
+/* Whether two picks start the same agent. ask_first isn't compared: the
+   window sends none, and the go records the one its work item's Mode sets
+   (FactoryStartPick.go_pick in cowork-server's cowork/factory/first_start.py),
+   so a recorded go matches the click that made it in either Mode. */
 export function samePick(a: FactoryStartPick, b: FactoryStartPick): boolean {
-  const harness = a.harness ?? 'claude_code';
-  return harness === (b.harness ?? 'claude_code') && (a.launch_mode ?? 'own_login') === (b.launch_mode ?? 'own_login')
+  return (a.harness ?? 'claude_code') === (b.harness ?? 'claude_code') && (a.launch_mode ?? 'own_login') === (b.launch_mode ?? 'own_login')
     && a.model === b.model && a.effort === b.effort && a.ultracode === b.ultracode
-    && (harness === 'claude_code' || (a.ask_first ?? false) === (b.ask_first ?? false))
     && (a.engine_permission_mode ?? null) === (b.engine_permission_mode ?? null);
 }
 

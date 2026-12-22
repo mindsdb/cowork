@@ -240,7 +240,7 @@ Each project has one coordinator. Click **Coordinator** in Factory's side bar to
 
 Entering Factory opens the Coordinator page of your current project and brings its coordinator, with no click. Picking a project in the Start box does the same for that project, and the Start box stays on screen. A stopped coordinator resumes by itself. A new coordinator starts by itself only when it runs on MindsHub. On your own sign-in, its page waits until you click **Start the coordinator**. **Start** on new work also starts it. A coordinator that you closed with **Leave it stopped** stays stopped.
 
-A **Replace the coordinator?** card opens when the coordinator has run for 4 hours or more, when its context filled up and was compacted, when a second start finds it already running, or when it asks to be replaced. **Replace** starts a new coordinator from the old one's note, and your work items don't change. **Keep this one** keeps it. To replace it sooner, ask it to propose its replacement.
+A **Replace the coordinator?** card opens when the coordinator compacts its context, a second start finds it running, or it asks to be replaced. **Replace** starts a new coordinator from the old one's note, and your work items don't change. **Keep this one** keeps it. You can ask the coordinator to propose its replacement at any time.
 
 ### Group your work by initiative
 

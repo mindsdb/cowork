@@ -100,6 +100,7 @@ describe("the work item page's agents", () => {
     [{ kind: 'idle' }, 'Idle'],
     [{ kind: 'done' }, 'Ended'],
     [{ kind: 'stopped' }, 'Stopped'],
+    [{ kind: 'sent_back' }, 'Sent back'],
     [{ kind: 'failed' }, 'Failed'],
     [{ kind: 'unknown' }, ''],
   ] as const)('reads %o as "%s" in the state column before the time', (state, words) => {
@@ -141,7 +142,8 @@ describe("the work item page's agents", () => {
       return css.slice(start, css.indexOf('\n}', start));
     };
     expect(rule('.factory-wi-agent__state')).toContain('width: 168px;');
-    expect(rule('.factory-wi-agent__state[data-state="waiting"]')).toContain('color: var(--warning-text);');
+    /* A redo that waits on the user's Start reads in the same ink. */
+    expect(rule('.factory-wi-agent__state:is([data-state="waiting"], [data-state="sent_back"])')).toContain('color: var(--warning-text);');
   });
 
   /* NOW is Friday 4 December 2026 at noon. */

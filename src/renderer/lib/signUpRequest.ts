@@ -5,7 +5,7 @@
 // (check-sso): someone already signed in lands normally, anyone else is sent
 // on to sign up.
 //
-// The attribution is held in sessionStorage (consoleHandoff.js), which a new
+// The attribution is held in sessionStorage (consoleHandoff.ts), which a new
 // tab can't read. Keycloak's email verification link opens one, and finishes
 // the sign-up there, so the attribution is also carried in localStorage for
 // that one return.
@@ -13,7 +13,7 @@
 // The verification link can also open in another browser, which holds
 // neither copy. So the sign-up request names what the visitor came for in one
 // extra parameter, `signup_entry`, which Keycloak keeps on the new account and
-// hands back in the token (holdAccountEntry in consoleHandoff.js reads it).
+// hands back in the token (holdAccountEntry in consoleHandoff.ts reads it).
 //
 // Only the website link that asked for this sign-up is carried or named: the
 // request records which handoff came with it, and that handoff must still be

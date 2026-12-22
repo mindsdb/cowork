@@ -159,7 +159,6 @@
     "tryAgain": "Riprova"
   },
   "shell": {
-    "welcome": "Ti diamo il benvenuto in {product}",
     "setupErrorTitle": "Impossibile completare la configurazione",
     "setupErrorBody": "Il provider è stato salvato, ma non è stato possibile applicare il modello. Controlla la connessione e riprova.",
     "retrying": "Nuovo tentativo…",
@@ -331,7 +330,16 @@
   "bootStatus": {
     "downloading": "Download dell’ultimo aggiornamento…",
     "finishing": "Ultimi ritocchi…",
-    "installing": "Installazione dell’aggiornamento: Cowork si riaprirà…"
+    "installing": "Installazione dell’aggiornamento: Cowork si riaprirà…",
+    "signingIn": "Accesso in corso…",
+    "starting": "Avvio del motore…",
+    "workspace": "Caricamento dell’area di lavoro…"
+  },
+  "orgSwitch": {
+    "loading": "Caricamento di progetti, attività e connessioni di {org}…",
+    "settingUp": "Configurazione dell’area di lavoro…",
+    "signingIn": "Accesso a {org}…",
+    "title": "Passaggio a {org}"
   },
   "orgs": {
     "personal": "Personale"

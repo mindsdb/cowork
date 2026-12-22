@@ -171,7 +171,6 @@ describe('Coordinator lifecycle cards', () => {
   });
 
   it.each([
-    ['four_hours', 'It has been running for 4 hours or more.'],
     ['compacted', 'Its context filled up and was compacted.'],
     ['second_start', 'A second start found this project’s coordinator already running.'],
     ['proposed', 'The coordinator asked to be replaced.'],

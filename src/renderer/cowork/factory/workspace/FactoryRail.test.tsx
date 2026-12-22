@@ -87,17 +87,37 @@ describe('FactoryRail', () => {
     expect(library).toHaveClass('active');
   });
 
-  it('shows counts on the corner only when there is something to count', () => {
-    const { rerender } = render(
-      <FactoryRail view="welcome" views={{}} onOpen={vi.fn()} counts={{ openAsks: 1, agents: 2 }} />,
-    );
-    const inboxCount = within(screen.getByRole('button', { name: 'Inbox, 1 open ask' })).getByText('1');
-    expect(inboxCount).toHaveClass('factory-rail__count--warning');
-    expect(within(screen.getByRole('button', { name: 'Agents, 2 running' })).getByText('2')).toBeInTheDocument();
-    for (const n of [0, null, undefined]) {
-      rerender(<FactoryRail view="welcome" views={{}} onOpen={vi.fn()} counts={{ openAsks: n, agents: n }} />);
-      expect(within(screen.getByRole('button', { name: 'Inbox' })).queryByText(/\d/)).toBeNull();
-      expect(within(screen.getByRole('button', { name: 'Agents' })).queryByText(/\d/)).toBeNull();
-    }
+  /* The tone of the dot on a row's button, or null with no dot. */
+  const dotOf = (button: HTMLElement) => {
+    const dot = button.querySelector('.factory-rail__dot');
+    if (!dot) return null;
+    expect(dot).toHaveClass('factory-dot');
+    expect(dot).toHaveAttribute('aria-hidden', 'true');
+    return dot.classList.contains('factory-dot--warning') ? 'warning' : dot.classList.contains('factory-dot--running') ? 'running' : 'none';
+  };
+  const button = (name: string) => screen.getByRole('button', { name });
+
+  it.each([
+    { counts: { openAsks: 1, agents: 2, agentsWaiting: 0 }, inbox: 'Inbox, 1 open ask', agents: 'Agents, 2 running', dots: ['warning', 'running'] },
+    { counts: { openAsks: 0, agents: 2, agentsWaiting: 1 }, inbox: 'Inbox', agents: 'Agents, 2 running', dots: [null, 'warning'] },
+    { counts: { openAsks: 1, agents: 1, agentsWaiting: 1 }, inbox: 'Inbox, 1 open ask', agents: 'Agents, 1 running', dots: ['warning', 'warning'] },
+    { counts: { openAsks: 0, agents: 0, agentsWaiting: 0 }, inbox: 'Inbox', agents: 'Agents', dots: [null, null] },
+    { counts: { openAsks: null, agents: null, agentsWaiting: null }, inbox: 'Inbox', agents: 'Agents', dots: [null, null] },
+  ])('shows a dot and no number for $counts, and keeps the count in the name', ({ counts, inbox, agents, dots }) => {
+    renderRail({ counts });
+    expect([dotOf(button(inbox)), dotOf(button(agents))]).toEqual(dots);
+    for (const name of [inbox, agents, 'Library', 'Coordinator']) expect(button(name).textContent).toBe('');
+    expect(dotOf(button('Library'))).toBeNull();
+  });
+
+  it('never shows a cyan dot on Inbox, even while agents work', () => {
+    renderRail({ counts: { openAsks: 0, agents: 3, agentsWaiting: 0 } });
+    expect(dotOf(button('Inbox'))).toBeNull();
+  });
+
+  it('shows Coordinator\'s amber dot while it waits, in the same dot as the other rows', () => {
+    renderRail({ counts: { coordinatorWaiting: true, openAsks: 1 } });
+    expect(dotOf(button('Coordinator, waits on you'))).toBe('warning');
+    expect(dotOf(button('Inbox, 1 open ask'))).toBe('warning');
   });
 });

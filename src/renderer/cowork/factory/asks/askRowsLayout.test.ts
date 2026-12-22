@@ -46,6 +46,23 @@ describe('the rows of open asks', () => {
     expect(startBox).toContain(`${picks} .meta-pill,\n${picks} [role="combobox"] {`);
   });
 
+  /* Details' foot wraps by group, as WI-HandOff-FixRow draws it: the picks
+     wrap inside their own flex box, and the buttons group (a fix, Not now,
+     Start) keeps to the right of its line, so Start ends the foot's last
+     line and no button starts a line at the left. */
+  it("wraps Details' foot by group: the picks at the left, and the fix, Not now and Start together at the right", () => {
+    const group = declarations(startBox, '.factory-ask-details__actions .factory-start__agent-picks');
+    expect(group.get('gap')).toBe('8px');
+    expect(startBox).toMatch(/\.factory-ask-details__actions \.factory-start__agent-picks,\n[^{]*\{[^}]*display: flex;[^}]*flex: 1 1 auto;[^}]*flex-wrap: wrap;[^}]*min-width: 0;/);
+    const buttons = declarations(asks, '.factory-ask-details__buttons');
+    expect(buttons.get('display')).toBe('flex');
+    expect(buttons.get('flex-wrap')).toBe('wrap');
+    expect(buttons.get('justify-content')).toBe('flex-end');
+    expect(buttons.get('margin-left')).toBe('auto');
+    expect(buttons.get('gap')).toBe('8px');
+    expect(asks).not.toContain('.factory-ask-details__actions .factory-start__spacer');
+  });
+
   /* A sign-off's hand-off, as the hand-off board (3c) draws it: the way
      back as quiet text in --ink-2, a rule, then the picks pill and the
      primary joined in one accent box with a 45% accent rule between them.
@@ -112,14 +129,17 @@ describe('the rows of open asks', () => {
     expect(declarations(asks, '.factory-ask-rows__list > * + *').get('border-top')).toBe('1px solid var(--surface-3)');
   });
 
-  it("draws a sign-off row's kind in the waiting text color, and every other kind muted", () => {
+  it("draws a sign-off's and a Send back's kind in the waiting text color, and every other kind muted", () => {
     expect(declarations(asks, '.factory-ask-row__kind').get('color')).toBe('var(--ink-3)');
     expect(declarations(asks, '.factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind').get('color'))
       .toBe('var(--warning-text)');
-    /* No other rule colors the kind, so nothing else can win over these two. */
+    expect(declarations(asks, '.factory-ask-row[data-sent-back]:not([data-tone="error"]) .factory-ask-row__kind').get('color'))
+      .toBe('var(--warning-text)');
+    /* No other rule colors the kind, so nothing else can win over these. */
     expect([...asks.matchAll(/\n([^\n{]*\.factory-ask-row__kind[^\n{]*) \{[^}]*\bcolor:/g)].map(rule => rule[1])).toEqual([
       '.factory-ask-row__kind',
       '.factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind',
+      '.factory-ask-row[data-sent-back]:not([data-tone="error"]) .factory-ask-row__kind',
     ]);
   });
 
@@ -242,6 +262,7 @@ describe('the rows of open asks', () => {
       ['.factory-ask-row__text', 'auto'],
       [state + '.factory-ask-row__text', '8rem'],
       [rows + '.factory-ask-row__text', '80px'],
+      ['.factory-wi__strip .factory-ask-row[data-sent-back] .factory-ask-row__text', '0'],
       [tagged + '.factory-ask-row__text', '72px'],
       [taggedPlan + '.factory-ask-row__text', '3.5rem'],
       ['.factory-ask-row[data-plan-row]:not([data-tagged]) .factory-ask-row__text', 'auto'],
@@ -251,7 +272,8 @@ describe('the rows of open asks', () => {
     ]);
     const place = (selector: string) => bases.findIndex(([other]) => other === selector);
     for (const [selector, basis] of bases) {
-      if (!/^\d/.test(basis!) || selector!.includes('[data-plan-row]')) continue;
+      /* Neither a plan's line nor a Send back's redo draws a path. */
+      if (!/^\d/.test(basis!) || /\[data-(?:plan-row|sent-back)\]/.test(selector!)) continue;
       const like = selector!.replace(/\.factory-ask-row__text$/, PATH_LINE);
       expect(place(like), like).toBeGreaterThan(place(selector!));
     }

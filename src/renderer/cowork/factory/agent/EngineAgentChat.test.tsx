@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { codingApi, type CodingSession } from '../../code/api';
+import { codingApi, type CodingEvent, type CodingSession } from '../../code/api';
 import { useCodingSession } from '../../code/useCodingSession';
 import { factoryLaunch, factoryTray } from '../../../platform/host';
 import { readComposerDraft, resetComposerDrafts, writeComposerDraft } from '../../code/composerDrafts';
@@ -51,6 +51,33 @@ beforeEach(() => {
   vi.spyOn(codingApi, 'steer').mockResolvedValue(session);
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); resetComposerDrafts(); resetTrayReopenDrafts(); });
+
+const START = 'Start work on work item 00000012 (feature). Read it with work_item_get.';
+function message(seq: number, text: string): CodingEvent {
+  return { schema_version: 1, seq, timestamp: '2026-12-01T10:00:00Z', type: 'user_message', title: 'You', text, phase: 'completed', data: {} };
+}
+function showEvents(events: CodingEvent[]) {
+  vi.mocked(useCodingSession).mockReturnValue({
+    session, events, latestEvents: {}, diff: [], git: null, loading: false, error: '', reviewError: '',
+    refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
+  });
+  return render(<Chat agent={agent} modelMeta={modelMeta} />).container;
+}
+
+it.each([['no note', '', null], ['a note', '\nKeep the old API.', 'Keep the old API.']])(
+  "opens with the agent's start, with %s, and draws a later message as the user's bubble", (_case, added, note) => {
+    const chat = showEvents([message(1, START + added), message(2, 'Run the tests')]);
+    const start = screen.getByText('Plan started').closest('.factory-chat__line');
+    expect(start?.querySelector('.factory-chat__line-prompt')?.textContent ?? null).toBe(note);
+    expect(chat).not.toHaveTextContent('work_item_get');
+    expect([...chat.querySelectorAll('.user-turn-bubble')].map(bubble => bubble.textContent)).toEqual(['Run the tests']);
+  });
+
+it("draws the first message a trimmed log still holds as the user's bubble", () => {
+  const chat = showEvents([message(41, 'Run the tests')]);
+  expect(screen.queryByText('Plan started')).toBeNull();
+  expect(chat.querySelector('.user-turn-bubble')).toHaveTextContent('Run the tests');
+});
 
 it('suspends the coding session while its agent chat is hidden and resumes it on return', () => {
   const view = show();

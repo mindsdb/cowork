@@ -8,6 +8,10 @@ import { clearDraftsForOrganizationSwitch } from '../lib/draftStore';
 import { clearCachedSettings } from '../lib/settingsCache';
 import { clearCachedOrgBranding } from '../lib/orgBrandingCache';
 import { resetDocThemes } from '../lib/docThemesCache';
+import { getOrgIcons } from '../lib/orgIcons';
+import { organizationLabel } from '../../../shared/minds-orgs';
+import { sharedTranslator } from '../../lib/i18n';
+import { beginOrgSwitch, carryOrgSwitch, endOrgSwitch } from '../../lib/orgSwitch';
 
 /**
  * The MindsHub organizations this person belongs to, and which one is active in
@@ -44,6 +48,13 @@ const NONE = Object.freeze({ orgs: [], activeOrgId: null, subject: null });
  * race without turning the account menu into a background poller.
  */
 const RETRY_DELAYS_MS = [2_000, 8_000, 30_000];
+
+/** What the switch screen shows for an organization. */
+function markOf(org) {
+  if (!org) return null;
+  const iconUrl = getOrgIcons()[org.id] ?? org.iconUrl ?? null;
+  return { id: org.id, name: organizationLabel(org, sharedTranslator('app')) ?? '', iconUrl };
+}
 
 /** One shape whatever came back, so nothing downstream guards a field. */
 function normalize(payload, subject) {
@@ -135,6 +146,10 @@ export function useMindsOrgs(accountUser) {
     if (!PLATFORM_UI) return { ok: false };
     const mine = generation.current;
     setSwitching(true);
+    const target = state.orgs.find((org) => org.id === organizationId);
+    if (target) beginOrgSwitch(markOf(target), markOf(state.orgs.find((org) => org.id === state.activeOrgId)));
+    // Set once the cover is handed to the next document; anything else ends it.
+    let carried = false;
     try {
       const result = await mindshubSwitchOrg(organizationId);
       /**
@@ -157,6 +172,8 @@ export function useMindsOrgs(accountUser) {
          * belong to the organization being left, and only a reload clears them.
          */
         if (isElectron) {
+          carryOrgSwitch();
+          carried = true;
           if (result.clearTenantState !== false) {
             // 'purge': this is an explicit switch, so state carrying no
             // organization marker belongs to the one being left. Boot cannot
@@ -188,9 +205,11 @@ export function useMindsOrgs(accountUser) {
           notifyOrganizationChanged(sub);
           return result;
         }
+        carryOrgSwitch();
         const reloadQueued = prepareForOrganizationReload({
           clearTenantState: result.clearTenantState !== false,
         });
+        carried = reloadQueued;
         return { ...result, reloadQueued };
       }
       // Desktop has handed the new credential to the sidecar before success.
@@ -210,9 +229,10 @@ export function useMindsOrgs(accountUser) {
       }
       return result;
     } finally {
+      if (!carried) endOrgSwitch();
       if (generation.current === mine) setSwitching(false);
     }
-  }, [sub]);
+  }, [sub, state]);
 
   /**
    * React renders with the new subject before its effect can clear the old

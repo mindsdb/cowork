@@ -108,7 +108,7 @@ const CELLS: readonly Cell[] = [...kindCells, ...recoveryCells];
 function placement(cell: Cell): Placement {
   const { container } = render(<FactoryAskCards layout="rows" asks={[cell.ask]} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()}
     recoveries={cell.recovery ? [cell.recovery] : undefined} />);
-  const shown: Placement = within(container).queryByRole('region', { name: /waiting on you/ }) ? 'row'
+  const shown: Placement = within(container).queryByRole('region', { name: /needs? you/ }) ? 'row'
     : container.textContent?.trim() ? 'card' : 'gone';
   cleanup();
   return shown;

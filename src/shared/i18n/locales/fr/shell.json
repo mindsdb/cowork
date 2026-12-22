@@ -335,7 +335,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "Impossible de changer d’organisation. Veuillez réessayer.",
-    "changingOrg": "Changement d’organisation",
     "organization": "Organisation",
     "account": "Compte",
     "plan": "{tier, select, free {Forfait gratuit} plus {Forfait Plus} pro {Forfait Pro} other {Votre forfait}}",

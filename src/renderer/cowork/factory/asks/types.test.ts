@@ -70,7 +70,7 @@ describe("a next-agent ask's proposal", () => {
 
   it("reads why a coordinator's Replace is offered, and a reason this build doesn't know as none", () => {
     for (const reason of REPLACE_REASONS) expect(parseAskProposal({ ...stored, replace_reason: reason })?.replace_reason).toBe(reason);
-    for (const unread of [undefined, null, 'a_newer_reason', 7]) {
+    for (const unread of [undefined, null, 'four_hours', 'a_newer_reason', 7]) {
       expect(parseAskProposal({ ...stored, replace_reason: unread })).not.toHaveProperty('replace_reason');
     }
   });

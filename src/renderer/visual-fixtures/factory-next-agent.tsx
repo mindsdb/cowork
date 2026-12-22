@@ -37,6 +37,12 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    folder is known. The hand-off's card is on a Manual work item,
    so its permission line says Build starts in Claude Code's default mode;
    with &mode=auto the work item is Auto, and the line names auto mode.
+   ?case=codex-tab and ?case=codex-engine draw the hand-off with
+   Build on Codex · your sign-in and on Codex · MindsHub, whose
+   permission line (Details, then Before Build starts) says how the Mode
+   starts it: Manual, or Auto with &mode=auto. On the tab, &managed has an
+   administrator's file turn Codex's asks off, and on the engine &readonly
+   makes the Code Project Read only.
    ?case=draft-pr shows Build's draft PR ask, as the D-DraftPR board
    draws it, and ?case=draft-pr-review Review's, with a PR that merges first
    and the Depends-On line the sidecar adds under the body for it.
@@ -52,7 +58,8 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    Start box, with its Sonnet 5.5; c, the Small fix row with no suggestion.
    ?case=prepared-own is a's work item with Codex · your sign-in picked in
    the Start box, which the card keeps under the suggested kind and depth.
-   With &mode=auto, the card is on an Auto work item, so its head shows
+   With &mode=manual or &mode=auto, a prepared card knows its work item's
+   Mode, which its permission line names, and in Auto its head shows
    "Waits on you" beside Start.
    ?case=prepared-repos is a's card with ENG-5761's Repositories row: the
    work item takes cowork-server and cowork, which coord-auth picked from the
@@ -150,6 +157,10 @@ const MODEL_META = { modelEfforts: {
    only an effort its model takes, as every Start does. */
 const PREPARED_META = { modelEfforts: { ...MODEL_META.modelEfforts, 'claude-sonnet-5-5': { efforts: ['low', 'medium', 'high', 'xhigh'] } } };
 
+/* The Codex harness Build starts on, on ?case=codex-tab and ?case=codex-engine. */
+const CODEX_CASES = { 'codex-tab': 'codex_tab', 'codex-engine': 'codex_engine' } as const;
+const codexCase = params.get('case');
+const codexHarness = codexCase === 'codex-tab' || codexCase === 'codex-engine' ? CODEX_CASES[codexCase] : null;
 const review = params.get('case') === 'review';
 const launch = params.get('case') === 'launch';
 const workItemId = review || launch ? SYNC_JOB_ID : LOGIN_TEST_ID;
@@ -177,6 +188,13 @@ const ask = openAsk('handoff', {
     ...(!review && !launch && { suggestion: { by: 'start_work' as const, pick: { harness: 'claude_code' as const, model: OPUS, effort: 'xhigh', ultracode: false } } }),
   },
 });
+
+/* The hand-off with Build on Codex, whose own model and effort it runs on.
+   The Code Project's mode shows on no line unless it is Read only. */
+const codexAsk: FactoryAsk = {
+  ...ask, permission: params.has('readonly') ? { engine_mode: 'read_only', skips_asks: false } : { engine_mode: 'full_access', skips_asks: true },
+  proposal: { ...ask.proposal!, harness: codexHarness ?? 'codex_tab', launch_mode: null, model: null, effort: null, suggestion: undefined },
+};
 
 /* Plan's new attempt, opened by the person's Send back on its draft at
    10:14 AM and held, so it waits on the person's Start (handoff.sent_back
@@ -312,6 +330,8 @@ function AutoRows() {
 const BOARD_CARD_TOP = Number(params.get('top')) || 74;
 /* The hand-off's work item's mode: Manual, or Auto with &mode=auto. */
 const handoffMode: WorkItemMode = params.get('mode') === 'auto' ? 'auto' : 'manual';
+/* The prepared card's, which it knows only with &mode. */
+const preparedMode = params.has('mode') ? handoffMode : undefined;
 
 function Fixture() {
   const [ready, setReady] = useState(false);
@@ -320,19 +340,21 @@ function Fixture() {
   if (preparedCase) {
     const item = { id: LOGIN_TEST_ID, project_id: 'p-1', repositories: [], ...PREPARED[preparedCase] };
     const card = <WorkItemStartAsks asks={[preparedAsk]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1" answer={async () => {}}
-      models={MODELS} modelMeta={PREPARED_META} workItem={item} workItemMode={params.get('mode') === 'auto' ? 'auto' : undefined} live />;
+      models={MODELS} modelMeta={PREPARED_META} workItem={item} workItemMode={preparedMode} live />;
     if (params.get('frame') === 'board') {
       return <div style={{ position: 'relative', width: 1440, height: 900, overflow: 'hidden' }} data-shot="board-frame">
         <div style={{ position: 'absolute', left: 895, top: BOARD_CARD_TOP, width: 545, padding: '0 12px', boxSizing: 'border-box' }}>{card}</div>
       </div>;
     }
-    return <main style={{ width: 956, padding: '24px' }} data-shot="prepared-card">{card}</main>;
+    return <main style={{ width: 956, maxWidth: 'calc(100% - 48px)', padding: '24px' }} data-shot="prepared-card">{card}</main>;
   }
   return <main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px' }}>
     {rowsCase === 'auto' ? <AutoCards /> :
     rowsCase === 'auto-rows' ? <AutoRows /> :
     rowsCase === 'five' ? <FactoryAskCards layout="rows" inAgentView asks={five} onAnswer={async () => {}} onOpenTerminal={() => {}} /> :
     rowsCase === 'card' ? <FactoryAskCards asks={[ask]} onAnswer={async () => {}} onOpenTerminal={() => {}} models={MODELS} modelMeta={MODEL_META} /> :
+    codexHarness ? <WorkItemStartAsks asks={[codexAsk]} workItemId={workItemId} storeKey="fixture" projectId={projectId}
+      answer={async () => {}} models={MODELS} modelMeta={MODEL_META} workItemMode={handoffMode} /> :
     rowsCase === 'draft-pr' || draftReview ? <WorkItemStartAsks asks={[draftPr]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1"
       answer={async () => {}} models={MODELS} modelMeta={MODEL_META} /> :
     <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : rowsCase === 'sent-back' ? sentBackAsk : rowsCase === 'auto-held' ? heldAsk : ask]}

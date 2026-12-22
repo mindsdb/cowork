@@ -26,15 +26,19 @@
 
 /* The title row: the title, then the ticket in the muted ink, then the
    state once, with its dot, and its buttons at its end, 12px inside the
-   column as WI-Linear-a5 draws them. A long title wraps onto more lines
-   beside them. */
+   column as WI-Linear-a5 draws them. A long title takes two lines and ends
+   in an ellipsis, as WI-A4-Working draws it, and the parts after it stay
+   on its first line, 5px under the row's top as the board sets them. */
 .factory-wi-title {
   display: flex;
   flex: none;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   min-width: 0;
   padding: 14px 12px 4px 22px;
+}
+.factory-wi-title > :is(.factory-wi-title__meta, .factory-wi-title__state, .factory-wi-title__actions) {
+  margin-top: 5px;
 }
 /* While the title is edited, as R10-Edit-Line draws it: the field and its
    hint in a column about 560px wide, which gives way in a narrow page, then
@@ -60,8 +64,12 @@
   overflow-wrap: anywhere;
 }
 .factory-wi-title__name {
+  display: -webkit-box;
   max-width: 100%;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   padding: 0;
   border: 0;
   border-radius: 4px;
@@ -138,9 +146,21 @@
 .factory-wi-chips:empty {
   display: none;
 }
+/* The branch keeps one line, at most 360px and never wider than the row,
+   and ends in an ellipsis; its tooltip reads the whole name. The chip's own
+   class holds every chip to its content's width, so this rule names both. */
+.factory-chip.factory-wi-chips__branch {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(100%, 360px);
+}
 .factory-wi-chips__branch code {
+  min-width: 0;
+  overflow: hidden;
   color: var(--ink-2);
   font: 11.5px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The page's body under the tabs and the stage row, with a rule on its top
@@ -172,13 +192,35 @@
 .factory-wi:is([data-tab="details"], [data-tab="activity"], [data-tab="messages"]) .factory-wi__session {
   display: none;
 }
+/* The left pane: the strip of what waits on you, then the session window
+   or the tab's body under it, which fills the rest. */
+.factory-wi__left {
+  display: flex;
+  grid-area: left;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.factory-wi__left > :is(.factory-wi__session, .factory-wi__main) { flex: 1; }
+/* The strip (WI-SentBack-Strip): "1 needs you" and its rows, 14px under the
+   rule on the pane's 22px edges, so its box lines up with Your answers and
+   the timeline under it. Hidden while no card draws anything. */
+.factory-wi__strip {
+  flex: none;
+  padding: 14px 22px 0;
+}
+.factory-wi__strip:not(:has(.factory-stage-row__cards > :not(:empty))) {
+  display: none;
+}
+.factory-wi__strip > .factory-stage-row__cards { margin: 0; }
+.factory-wi__strip > .factory-stage-row__handoff { padding-bottom: 0; }
+
 /* The session window fills its column, 14px under the rule and on the 22px
    gutter, and scrolls inside itself. With no session, the column scrolls
    the Start card or the Draft's frame in its place, so a tall one keeps its
    Start in reach. */
 .factory-wi__session {
   display: flex;
-  grid-area: left;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
@@ -191,7 +233,6 @@
    and never hands its scroll on to the side. */
 .factory-wi__main {
   display: flex;
-  grid-area: left;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
@@ -217,14 +258,15 @@
    share one row. A row with Details puts its button below the state. At phone
    widths the shared history list gives the question its own line. */
 @container factory-answers (min-width: 480px) {
-  /* Each row gives the question the space its own state chip leaves. A
-     clock takes 58px and an older date can take more to name the day. */
+  /* Each row gives the question the space its own state chip leaves. The
+     time takes a fixed 64px, as WI-SentBack-Strip draws it, so every
+     question starts on one edge, whether its time reads "Mon" or
+     "10:52 AM". */
   .factory-wi__panel .factory-answers__list { display: block; }
   .factory-wi__panel .factory-answer {
-    grid-template-columns: minmax(58px, max-content) 56px minmax(0, 1fr) fit-content(142px);
+    grid-template-columns: 64px 56px minmax(0, 1fr) fit-content(142px);
     column-gap: 12px;
   }
-  .factory-wi__panel .factory-answer__time { max-width: 120px; }
   .factory-wi__panel .factory-answer__asked,
   .factory-wi__panel .factory-answer__chip { grid-area: auto; }
   .factory-wi__panel .factory-answer > :last-child:empty { display: none; }
@@ -457,7 +499,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.factory-wi-agent__state[data-state="waiting"] {
+.factory-wi-agent__state:is([data-state="waiting"], [data-state="sent_back"]) {
   color: var(--warning-text);
 }
 /* From 660px of list, the chips sit beside the name while both fit, and move
@@ -708,7 +750,8 @@
     flex-direction: column;
     overflow-y: auto;
   }
-  .factory-wi__session {
+  .factory-wi__left,
+  .factory-wi__left > .factory-wi__session {
     flex: none;
     height: auto;
     overflow: visible;
@@ -716,11 +759,11 @@
   .factory-wi__session:has(> .factory-wi-session) {
     height: min(640px, 70vh);
   }
-  .factory-wi:is([data-tab="terminal"], [data-tab="chat"]) .factory-wi__session {
+  .factory-wi:is([data-tab="terminal"], [data-tab="chat"]) :is(.factory-wi__left, .factory-wi__session) {
     flex: 1;
     height: auto;
   }
-  .factory-wi__main,
+  .factory-wi__left > .factory-wi__main,
   .factory-wi__panel,
   .factory-wi__side {
     flex: none;

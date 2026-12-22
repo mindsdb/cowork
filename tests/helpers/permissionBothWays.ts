@@ -503,9 +503,9 @@ export async function startOffFor(): Promise<(reading: PermissionReading) => boo
 }
 
 /* Whether the card warns that the agent's asks skip the Inbox, as the commit
-   this module runs in decides it: by readingSkipsAsks, which takes a Claude
-   Code or a Codex reading at b01853b9 and only a Codex reading at the head.
-   Looked up at run time, so this module typechecks at both. */
+   this module runs in decides it: by readingSkipsAsks, which b01853b9 has
+   and the head doesn't, since no card warns there. Looked up at run time, so
+   this module typechecks at both. */
 export async function skipsAsksFor(): Promise<(reading: PermissionReading) => boolean> {
   const permission: object = await import('../../src/shared/factory-permission');
   if (!('readingSkipsAsks' in permission) || typeof permission.readingSkipsAsks !== 'function') throw new Error('readingSkipsAsks is missing');

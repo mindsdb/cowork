@@ -1860,14 +1860,14 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    const rows = await page.findByRole('region', { name: '1 waiting on you' });
+    const rows = await page.findByRole('region', { name: '1 needs you' });
     expect(within(rows).getByRole('group', { name: /^Start Answer\?/ })).toBeVisible();
 
     go = { ...savedGo, state: 'used', session_id: 'n1' };
     await frame({ ...state, as_of_seq: 41,
       work_items: state.work_items.map(item => item.id === workItemUuid(1) ? { ...item, session_ids: ['a1', 'n1'] } : item),
       sessions: [...state.sessions, agent('n1', workItemUuid(1), { name: 'Answer', flow_agent: 'answer', state: 'starting' })] }, 'session.state');
-    await waitFor(() => expect(page.queryByRole('region', { name: /waiting on you/ })).toBeNull());
+    await waitFor(() => expect(page.queryByRole('region', { name: /needs? you/ })).toBeNull());
   });
 
   it.each([
@@ -1932,11 +1932,11 @@ describe('Work items and the work item page', () => {
     const permission = commandAsk();
     await frame({ ...state, as_of_seq: 41, open_asks: [proposal, question, permission] }, 'ask.opened', permission);
     /* A's own permission waits behind Answer, alone; the work item's other
-       asks stay under the row. */
+       asks stay in the strip at the top of the left pane. */
     const answers = await openAnswers();
     expect(answerCard(/touch probe\.txt/).getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
     expect(answers.queryByRole('region', { name: 'Plan' })).toBeNull();
-    const under = within(page.getByRole('region', { name: 'Stage' }).querySelector<HTMLElement>('.factory-stage-row__cards')!);
+    const under = within(document.querySelector<HTMLElement>('.factory-wi__strip > .factory-stage-row__cards')!);
     expect(under.getByRole('region', { name: 'Plan' })).toBeVisible();
     expect(reads()).toBe(prior + 1);
     expect(Stream.instances).toHaveLength(1);
@@ -2099,10 +2099,10 @@ describe('Work items and the work item page', () => {
     await openStream();
     const page = await openFirstItem();
     const answers = await openAnswers();
-    expect(answers.queryByRole('region', { name: /waiting on you/ })).toBeNull();
+    expect(answers.queryByRole('region', { name: /needs? you/ })).toBeNull();
     expect(answers.getAllByRole('article')).toHaveLength(1);
     expect(answers.queryByText(/Retry the sync job/)).toBeNull();
-    const under = page.getByRole('region', { name: 'Stage' }).querySelector<HTMLElement>('.factory-stage-row__cards')!;
+    const under = document.querySelector<HTMLElement>('.factory-wi__strip > .factory-stage-row__cards')!;
     expect(under).toHaveTextContent('Build’s plan');
     const question = answerCard('Which parser?');
     expect(question.getByText('Build asks')).toBeVisible();
@@ -2304,7 +2304,7 @@ describe('Work items and the work item page', () => {
     /* The open asks wait behind the stage row's Answer, above the agents. */
     const stage = within(main).getByRole('region', { name: 'Stage' });
     expect(stage.compareDocumentPosition(main.querySelector('.factory-wi-agents') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect((await openAnswers()).queryByRole('region', { name: /waiting on you/ })).toBeNull();
+    expect((await openAnswers()).queryByRole('region', { name: /needs? you/ })).toBeNull();
     expect(answerCard('Run npm test?').getByRole('region', { name: 'Build 2 · Permission' })).toBeVisible();
     expect(Array.from(main.querySelectorAll('.factory-group-bar__name'), bar => bar.textContent)).toEqual(['Needs you', 'Working', 'Idle', 'Ended']);
     const agents = Array.from(main.querySelectorAll<HTMLElement>('.factory-wi-agent'));
@@ -3395,7 +3395,7 @@ describe("the coordinators' requests", () => {
   it("keeps no native title in a permission's, a Replace's, a Restart's or a question's row", async () => {
     state = snapshot({ sessions: [coordinator('coord-1'), coordinator('coord-2', 'p2', { state: 'stopped' })], open_asks: [
       permission('perm', 'touch probe.txt', { opened_seq: 40, opened_at: minutesAgo(7) }),
-      ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 41, proposal: { ...REPLACE, replace_reason: 'four_hours' } }),
+      ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 41, proposal: { ...REPLACE, replace_reason: 'compacted' } }),
       ask('restart', { kind: 'coordinator_restart', project_id: 'p2', session_id: 'coord-2', opened_seq: 42 }),
       ask('question', { ...question, session_id: 'coord-1', source: 'mcp', harness: 'codex_engine', expiry_effect: 'no_answer', opened_seq: 43,
         summary: 'Which milestone comes first?' }),

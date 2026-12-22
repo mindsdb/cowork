@@ -17,7 +17,17 @@ export const HABIT_TRACKER_PROMPT =
   'Build me a habit tracker as a live artifact: a simple week grid I can tick off each day. Start with three sensible habits and make them easy to rename.';
 export const HABIT_TRACKER_PREFIX = 'Build me a habit tracker';
 
-export const ONBOARDING_STEPS = [
+export interface OnboardingStep {
+  id: string;
+  title: string;
+  description: string;
+  prompt?: string;
+  opensOwnWork?: boolean;
+  opensExamples?: boolean;
+  desktopOnly?: boolean;
+}
+
+export const ONBOARDING_STEPS: OnboardingStep[] = [
   {
     id: 'bring-your-work',
     title: 'Start with your own work',

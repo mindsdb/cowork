@@ -128,13 +128,6 @@ export function signOffStartFor(ask: FactoryAsk): SignOffStart | null {
   return found;
 }
 
-/* The pill's pick with "Ask in the Inbox for this agent" on or off, as the
-   menu's permission line sets it (SignOffBefore). */
-export function askFirstPick(pick: FactoryStartPick, on: boolean): FactoryStartPick {
-  const { ask_first: _dropped, ...rest } = pick;
-  return on ? { ...rest, ask_first: true } : rest;
-}
-
 /* Keeps the pick the user chose in the picks pill of the sign-off
    `signOff`, at its opening. */
 export function chooseNextPick(signOff: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>, pick: FactoryStartPick): void {

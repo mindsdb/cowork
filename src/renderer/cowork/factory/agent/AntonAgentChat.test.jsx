@@ -13,8 +13,8 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../../api', () => api);
 vi.mock('../../views/ChatView', () => ({
-  default: ({ task, onLoadEarlierMessages, worktreeSessionId }) => <article data-worktree-session={worktreeSessionId}>
-    {task.messages.map((message, i) => <div key={message.id ?? i}>{message.content}</div>)}
+  default: ({ task, onLoadEarlierMessages, worktreeSessionId, renderStartLine }) => <article data-worktree-session={worktreeSessionId}>
+    {task.messages.map((message, i) => <div key={message.id ?? i}>{message.start_line ? renderStartLine(message.start_line) : message.content}</div>)}
     {task.hasMoreMessages && <button onClick={() => onLoadEarlierMessages()}>Earlier</button>}
   </article>,
 }));
@@ -69,6 +69,20 @@ describe("a Factory Anton agent's conversation", () => {
     expect(api.streamMessage).not.toHaveBeenCalled();
     expect(api.cancelResponse).not.toHaveBeenCalled();
   });
+
+  it.each([['no note', '', null], ['a note', '\nKeep the old API.', 'Keep the old API.']])(
+    "opens with the agent's start, with %s", async (_case, added, note) => {
+      const line = 'Build on work item 3f2a1c0e (feature). Read it with work_item_get.' + added;
+      api.fetchSessionResult.mockResolvedValue({ status: 'ok', task: { ...task, messages: [
+        { role: 'user', id: 'first', content: `You are Build.\n\n${line}`, start_line: line },
+        { role: 'user', id: 'later', content: 'Run the tests' },
+      ] } });
+      render(<AntonAgentChat {...props} />);
+      const start = (await screen.findByText('Build started')).closest('.factory-chat__line');
+      expect(start.querySelector('.factory-chat__line-prompt')?.textContent ?? null).toBe(note);
+      expect(screen.getByRole('article')).not.toHaveTextContent(/work_item_get|You are Build/);
+      expect(screen.getByText('Run the tests').closest('.factory-chat__line')).toBeNull();
+    });
 
   /* generate_image saves into the agent's checkout, outside the Project,
      which only the session's worktree file route serves. */
