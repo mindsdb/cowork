@@ -26,6 +26,15 @@ describe('normalizeExternalBrowserUrl', () => {
   });
 });
 
+describe('normalizeExternalBrowserUrl and preview listener links', () => {
+  it('never opens a preview listener link in the OS browser', () => {
+    expect(normalizeExternalBrowserUrl('http://a1b2.localhost:41000/_t/v1.x.y/index.html')).toBeNull();
+    expect(normalizeExternalBrowserUrl('http://a1b2.localhost.:41000/_t/v1.x.y/index.html')).toBeNull();
+    expect(normalizeExternalBrowserUrl('http://localhost:3000/app')).toBe('http://localhost:3000/app');
+    expect(normalizeExternalBrowserUrl('http://dev.localhost:3000/app')).toBe('http://dev.localhost:3000/app');
+  });
+});
+
 // The shell blocks renderer navigation and hands the URL to the OS browser. A
 // reload comes through that same guard and is the one case it has to allow —
 // silently blocking it took out the document replacement that an account

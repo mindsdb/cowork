@@ -1,5 +1,6 @@
 import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'electron';
 
+import { isPreviewListenerHost } from '../shared/preview-listener';
 import { WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import type { GuardedFrame } from './document-preview-guard';
 import { routesThroughProxy } from './loopback-proxy';
@@ -123,6 +124,14 @@ function isServerAlias(url: URL, serverPort: number): boolean {
   return host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0' || host === '[::ffff:7f00:1]';
 }
 
+/* A request to one label under localhost on a port other than the API's:
+   the shape of the server's preview listener, whose paths carry a capability.
+   Such a request must never go out through a proxy. */
+export function isLabelledLoopbackRequest(url: URL, serverPort: number): boolean {
+  return url.protocol === 'http:' && !!url.port && url.port !== String(serverPort)
+    && isPreviewListenerHost(url.hostname);
+}
+
 export type RequestGate = ServerTokenListenerDeps['gate'];
 
 /* A gate that holds every request to the server's address while `untilSettled`
@@ -148,8 +157,9 @@ export function holdWhileServerStarts(
   };
 }
 
-/* A gate that sends a request to the server's address only when the session
-   routes it directly, past any proxy (loopback-proxy.ts says why). It holds
+/* A gate that sends a request to the server's address, or to its preview
+   listener (isLabelledLoopbackRequest), only when the session routes it
+   directly, past any proxy (loopback-proxy.ts says why). It holds
    each such request while `resolveProxy` answers for the request's URL, and
    Chromium answers with the proxy configuration in force at that moment. The
    answer holds for that moment only, so the caller puts this gate last
@@ -171,7 +181,8 @@ export function requireDirectRoute(
   const routeIsDirect = async (url: string): Promise<boolean> => !routesThroughProxy(await resolveProxy(url));
   return (details, settle) => {
     try {
-      if (!isServerAddress(new URL(details.url), serverPort())) return false;
+      const url = new URL(details.url);
+      if (!isServerAddress(url, serverPort()) && !isLabelledLoopbackRequest(url, serverPort())) return false;
     } catch {
       return false;
     }
