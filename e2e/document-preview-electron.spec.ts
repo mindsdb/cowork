@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { expect, test, type Frame } from '@playwright/test';
 import type { WebPreferences } from 'electron';
 
@@ -9,7 +11,9 @@ import {
   loadTokenFrames,
   mountFrame,
   requestingDocument,
+  startFakeListener,
   startTokenServer,
+  type FakeListener,
   type PreviewHost,
   type RecordedRequest,
   type TokenServer,
@@ -30,7 +34,8 @@ import {
  * policy, which exercises the main process's rule alone. Artifact frames get
  * the token only when the host page registered them (server-frame-access.ts),
  * and only on their own artifact's routes; any other frame's request to the
- * server is cancelled.
+ * server is cancelled. A second loopback server stands in for the preview
+ * listener, whose frames load from <label>.localhost on a port of its own.
  */
 
 /* The script the preview frame runs. Its policy allows it by its hash. */
@@ -447,5 +452,111 @@ test.describe('the navigation guard', () => {
 
     expect((await host.record()).initiated.filter((record) => record.url === url)).toEqual([{ url, initiator: PREVIEW_FRAME_NAME }]);
     expect(pathsUnder('/nav/started')).toEqual([]);
+  });
+});
+
+test.describe('preview listener frames', () => {
+  let listener: FakeListener;
+
+  test.beforeAll(async () => {
+    listener = await startFakeListener();
+  });
+
+  test.afterAll(async () => {
+    await listener?.close();
+  });
+
+  const listenerUrl = (label: string, file: string) => `http://${label}.localhost:${listener.port}/_t/${label}/${file}`;
+
+  function mountListenerFrame(id: string, label: string, file: string): Promise<Frame> {
+    return mountFrame(host.page, { id, sandbox: 'allow-scripts', src: listenerUrl(label, file) });
+  }
+
+  test('keeps preview listener frames apart', async () => {
+    await mountListenerFrame('listener-a', 'a1', 'a.html');
+    await mountListenerFrame('listener-b', 'b2', 'b.html');
+
+    const processes = await host.app.evaluate(({ BrowserWindow }, urls) => {
+      const { mainFrame } = BrowserWindow.getAllWindows()[0].webContents;
+      const of = (url: string) => mainFrame.framesInSubtree.find((candidate) => candidate.url === url)?.osProcessId;
+      return { main: mainFrame.osProcessId, a: of(urls.a), b: of(urls.b) };
+    }, { a: listenerUrl('a1', 'a.html'), b: listenerUrl('b2', 'b.html') });
+    expect(processes.a).toBeGreaterThan(0);
+    expect(processes.b).toBeGreaterThan(0);
+    expect(processes.a).not.toBe(processes.main);
+    expect(processes.b).not.toBe(processes.main);
+    expect(processes.a).not.toBe(processes.b);
+
+    const navigation = { authorization: false, proof: false, secFetchSite: 'cross-site', secFetchDest: 'iframe' };
+    expect(listener.requests.filter((request) => request.path.endsWith('.html'))).toEqual([
+      { ...navigation, host: `a1.localhost:${listener.port}`, path: '/_t/a1/a.html' },
+      { ...navigation, host: `b2.localhost:${listener.port}`, path: '/_t/b2/b.html' },
+    ]);
+  });
+
+  test('a preview listener frame never reaches the API port', async () => {
+    const probe = '/api/v1/listener-probe/';
+    const frame = await mountListenerFrame('listener-probe', 'a1', 'probe.html');
+
+    const fetched = await frame.evaluate((url) => fetch(url, { mode: 'no-cors' }).then(() => 'sent', (error: Error) => error.name), `${server.origin}${probe}f`);
+    expect(fetched).toBe('TypeError');
+    await frame.evaluate((url) => {
+      new Image().src = `${url}img`;
+      const nested = document.createElement('iframe');
+      nested.src = `${url}nested`;
+      document.body.append(nested);
+    }, `${server.origin}${probe}`);
+
+    /* The listener saw all three and cancelled them, so none reached the server. */
+    await expect.poll(() => listenedUnder(probe)).toEqual([`${probe}f`, `${probe}img`, `${probe}nested`]);
+    expect(requestsUnder(probe)).toEqual([]);
+
+    await frame.evaluate((url) => fetch(url, { mode: 'no-cors' }).then(() => undefined), listenerUrl('a1', 'pic.png'));
+    expect(listener.requests.filter((request) => request.path === '/_t/a1/pic.png')).toEqual([
+      expect.objectContaining({ authorization: false, proof: false, secFetchSite: expect.any(String) }),
+    ]);
+  });
+
+  test('does not send a preview listener request through a proxy', async () => {
+    const proxied: string[] = [];
+    const proxy = http.createServer((req, res) => {
+      proxied.push(req.url ?? '');
+      res.writeHead(200, { 'content-type': 'text/html' }).end('<p>proxy</p>');
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+    const setRouteGate = (on: boolean) => host.app.evaluate((_electron, value) => {
+      (globalThis as unknown as { previewHost: { routeGate: boolean } }).previewHost.routeGate = value;
+    }, on);
+
+    try {
+      await host.app.evaluate(async ({ BrowserWindow }, port) => {
+        const { session } = BrowserWindow.getAllWindows()[0].webContents;
+        await session.setProxy({ proxyRules: `http=127.0.0.1:${port}`, proxyBypassRules: '<-loopback>' });
+        await session.closeAllConnections();
+      }, (proxy.address() as AddressInfo).port);
+
+      /* Premise: with the gate off, this proxy setting takes a listener request. */
+      await mountListenerFrame('listener-proxied', 'a1', 'proxied.html');
+      expect(proxied).toContain(listenerUrl('a1', 'proxied.html'));
+
+      await setRouteGate(true);
+      await mountListenerFrame('listener-held', 'a1', 'held.html');
+
+      expect((await host.record()).listenerCalls.map((call) => call.path)).toContain('/_t/a1/held.html');
+      await expect.poll(async () => (await host.record()).proxyRefusals).toBeGreaterThanOrEqual(1);
+      expect(proxied).not.toContain(listenerUrl('a1', 'held.html'));
+      expect(listener.requests.filter((request) => request.path.startsWith('/_t/a1/held') || request.path.startsWith('/_t/a1/proxied'))).toEqual([]);
+    } finally {
+      await setRouteGate(false);
+      await host.app.evaluate(async ({ BrowserWindow }) => {
+        const { session } = BrowserWindow.getAllWindows()[0].webContents;
+        await session.setProxy({ mode: 'direct' });
+        await session.closeAllConnections();
+      });
+      await new Promise<void>((resolve) => {
+        proxy.close(() => resolve());
+        proxy.closeAllConnections();
+      });
+    }
   });
 });
