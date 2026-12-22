@@ -1,13 +1,12 @@
-// Pinned composer at the bottom of the comments inbox — creates UNANCHORED
-// (general) threads: comments not attached to any element on the page
-// (selector: null). Anchored comments are still created on the artifact via
-// comment mode; this is the only UI path that posts without a selector.
-// An inbox card that holds its thread (a doc's) reuses it as the reply box.
+// The composer at the bottom of the comments inbox, and the reply box of an
+// inbox card that holds its thread. With no `selector` it creates a general
+// comment about the whole artifact; with one (an element picked on the page in
+// comment mode) the comment is pinned there.
 //
 // Enter posts, Shift+Enter inserts a newline. On failure the draft stays in
 // the field (the hook surfaces the error banner) so the user can retry.
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUpIcon } from './icons';
 import { Tooltip } from '../../ui';
 import { AttachmentStrip } from '../../AttachmentChip';
@@ -23,6 +22,8 @@ export function UnanchoredComposer({
   kind = 'review',
   placeholder: placeholderProp,
   ariaLabel: ariaLabelProp,
+  selector = null,
+  onDraftChange = null,
 }) {
   const { t } = useTranslation('artifacts');
   const placeholder = placeholderProp ?? t('comments.composer.placeholder');
@@ -45,11 +46,15 @@ export function UnanchoredComposer({
   const hasContent = !!text.trim() || attachments.images.length > 0;
   const canSend = !pending && hasContent;
 
+  useEffect(() => {
+    onDraftChange?.(hasContent);
+  }, [hasContent, onDraftChange]);
+
   const send = useCallback(async () => {
     if (pending || !hasContent) return;
     setPending(true);
     const images = attachments.images.map((image) => image.pendingFile);
-    const ok = await onCreate?.({ selector: null, text, kind, images });
+    const ok = await onCreate?.({ selector, text, kind, images });
     setPending(false);
     if (ok) {
       setText('');
@@ -58,7 +63,7 @@ export function UnanchoredComposer({
       onPosted?.();
       taRef.current?.focus();
     }
-  }, [pending, hasContent, attachments, text, kind, onCreate, onPosted, grow]);
+  }, [pending, hasContent, attachments, text, kind, selector, onCreate, onPosted, grow]);
 
   return (
     <div
