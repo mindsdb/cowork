@@ -172,14 +172,17 @@
   font-size: 12px;
 }
 
-/* "Add repository…", 6px under a rule, with its plus icon in the muted ink. */
+/* "Add repository…", with its plus icon in the muted ink, 6px under a rule
+   where the list offers other repositories. */
 .factory-wi-repos__new {
   position: relative;
   gap: 8px;
-  margin-top: 13px;
   color: var(--ink-2);
 }
-.factory-wi-repos__new::before {
+.factory-wi-repos__new:not(:first-child) {
+  margin-top: 13px;
+}
+.factory-wi-repos__new:not(:first-child)::before {
   position: absolute;
   inset: -7px 2px auto;
   height: 1px;

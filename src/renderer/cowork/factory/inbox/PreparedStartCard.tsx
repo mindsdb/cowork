@@ -443,7 +443,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   /* The key handler sits on a presentation wrapper that draws no box, as the
      stage row's does, so the card keeps its role and takes the focus. */
   return <div role="presentation" className="contents" onKeyDown={onKeyDown}><section ref={card} className="factory-wi-prepared" tabIndex={-1}
-    aria-label={agent} {...(ask && askIdentity(ask))}>
+    data-factory-first-agent={item.id} aria-label={agent} {...(ask && askIdentity(ask))}>
     <div>
       <h3 className="factory-wi-prepared__name">{agent}</h3>
       <p className="factory-wi-prepared__reason">{suggestion?.reason || t('workItemPage.startCard.does.' + flowAgent)}</p>

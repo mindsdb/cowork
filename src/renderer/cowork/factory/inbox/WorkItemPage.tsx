@@ -109,6 +109,7 @@ import {
 import { CostCard, StepsCard } from './WorkItemPanel';
 import { WorkItemModeLine, WorkItemModeSwitch, useWorkItemMode } from './WorkItemMode';
 import { DueEditor, PriorityEditor, PropertyEditorFailure, usePropertyEditor, WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
+import { useStartingAgent } from './useStartingAgent';
 import { WorkItemSession, type SessionInbox } from './WorkItemSession';
 import { WorkItemStageRow, type WorkItemNotification } from './WorkItemStageRow';
 import { WorkItemTitle, type WorkItemTitleHandle } from './WorkItemTitle';
@@ -461,6 +462,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const draftFrame = showsDraftFrame(entry);
   /* The strip's card says what the page waits on, so no line says it has no session. */
   const awaitsStart = awaitsNextAgent(entry) || isDraftTodo(item);
+  /* While a Start's launch runs, the stage row says so and the Draft's frame
+     hides, so the page offers no second Start. */
+  const starting = useStartingAgent(item.id, inbox?.asks, snapshot);
   /* While the Draft's frame shows, it stands in its saved Start's place, and
      the saved Start's own Start waits on the stream as the frame's does. */
   const frame = useMemo((): SavedStartFrame | null => (draftFrame ? { ...savedStarts, live } : null), [draftFrame, savedStarts, live]);
@@ -562,7 +566,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         <ViewPill value="messages">{t('agent.messages', { ns: 'factory' })}</ViewPill>
       </PillsRow>
       <SavedStartFrameContext.Provider value={frame}>
-        <WorkItemStageRow entry={entry} agent={agent} events={events} answers={asks} live={live} cardsSlot={strip} notification={notification}
+        <WorkItemStageRow entry={entry} agent={agent} starting={starting} events={events} answers={asks} live={live} cardsSlot={strip} notification={notification}
           chatSlot={tab === 'chat' ? chatEnd : null} />
         {notice}
         <div className="factory-wi__body">
@@ -576,9 +580,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                 Overview, Terminal and Chat, and keeps it mounted on the rest. */}
             <div className="factory-wi__session">
               {!agent && startNode}
-              {!agent && draftFrame && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'}
+              {!agent && draftFrame && !starting && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'}
                 notice={lineFor('draft', item.id)} onStart={() => calls.startDraft(item.work_kind)} />}
-              {!agent && timeline.loaded && !start && !draftFrame && !awaitsStart && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
+              {!agent && timeline.loaded && !start && !draftFrame && !awaitsStart && !starting && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
               <WorkItemSession item={item} agent={agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
                 focused={navigationActive !== false}
                 load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} chatEnd={setChatEnd} />

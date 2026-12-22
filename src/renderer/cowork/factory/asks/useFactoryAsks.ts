@@ -707,7 +707,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         const restartTypes = kept?.outcome.kind === 'answer_failed' && kept.outcome.restart
           && ask.state === 'answered' && ask.decision === 'plan_accepted' && ask.answered_in !== 'auto';
         const untypedNote = restartTypes ? undefined : kept;
-        return { ...ask, storeEpoch: epoch, disconnected: !synchronized.current, ...(untypedNote && { untypedNote }) };
+        /* A Start's ask closes with its answer, before its launch ends. */
+        return { ...ask, storeEpoch: epoch, disconnected: !synchronized.current, ...(sending.current.has(ask.ask_id) && { submitting: true }),
+          ...(untypedNote && { untypedNote }) };
       })));
     }
 

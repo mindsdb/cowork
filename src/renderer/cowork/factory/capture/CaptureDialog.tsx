@@ -25,6 +25,7 @@ import Kbd from '../../components/ui/Kbd';
 import Menu from '../../components/ui/Menu';
 import { Modal } from '../../components/ui/Modal';
 import { shortcut, usesMacShortcuts } from '../../lib/shortcutLabel';
+import { focusAskOnceMounted, focusFirstAgentCard } from '../asks/focusAsk';
 import { dueDayLabel, priorityLabel } from '../inbox/inboxLabels';
 import { PriorityMark } from '../inbox/PriorityMark';
 import { useNow } from '../inbox/useNow';
@@ -271,7 +272,12 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
           if (still) void askCoordinator({ sessionId: shownLine.sessionId, box: 'coordinator_suggest', workItemId: item.id });
         });
       }
-      if (open) onOpenItem(item.id);
+      if (open) {
+        onOpenItem(item.id);
+        /* The closing box first gives focus back to what had it, so the wait
+           for the to-do's card starts a frame later. */
+        requestAnimationFrame(() => focusAskOnceMounted(() => focusFirstAgentCard(item.id)));
+      }
     } catch (failure) {
       running.current = false;
       setBusy(false);

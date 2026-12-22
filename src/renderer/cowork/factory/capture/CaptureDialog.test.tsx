@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { TODO_TEXT_MAX, TODO_TITLE_MAX } from '../../../../shared/factory-contract';
 import { ToastProvider } from '../../components/ui/Toast';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
@@ -198,6 +198,22 @@ describe('Capture', () => {
     expect(captureTodo).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Fix the flaky login test', project_id: general.id }));
     expect(captureBox()).toBeNull();
     expect(await screen.findByText('To-do added: Fix the flaky login test')).toBeInTheDocument();
+  });
+
+  it("puts the focus on the opened to-do's card, whose Start ⌘↵ then presses", async () => {
+    const user = userEvent.setup();
+    show();
+    onOpenItem.mockImplementation((id: string) => {
+      const card = document.body.appendChild(document.createElement('section'));
+      card.tabIndex = -1;
+      card.dataset.factoryFirstAgent = id;
+      card.checkVisibility = () => true;
+      onTestFinished(() => card.remove());
+    });
+    act(() => openCapture());
+    await user.type(title(), 'Fix the flaky login test');
+    await user.keyboard(command());
+    await waitFor(() => expect(document.querySelector('[data-factory-first-agent]')).toHaveFocus());
   });
 
   it('holds both buttons and the box while the capture runs', async () => {

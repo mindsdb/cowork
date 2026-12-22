@@ -233,5 +233,7 @@ describe('the Start card’s Repositories row', () => {
     expect(countLine()).toBeNull();
     expect(within(list()).queryByRole('textbox')).toBeNull();
     expect(within(list()).getAllByRole('button').map(button => button.textContent)).toEqual(['Add repository…']);
+    /* First in the list, so it draws no rule over itself. */
+    expect(within(list()).getByRole('button').previousElementSibling).toBeNull();
   });
 });

@@ -398,7 +398,7 @@ function RepositoryList({ options, checked, search, disabled, onToggle, onAddRep
       <input ref={search} type="text" data-filter-row value={query} placeholder={placeholder} aria-label={placeholder} aria-controls={id}
         autoComplete="off" spellCheck={false} onChange={event => setQuery(event.target.value)} />
     </label>}
-    <div id={id} role="group" aria-label={t('workItemPage.startCard.repositories.others')} className="factory-filter-menu__options">
+    {options.length > 0 && <div id={id} role="group" aria-label={t('workItemPage.startCard.repositories.others')} className="factory-filter-menu__options">
       {shown.map(option => {
         const on = checked.includes(option.id);
         return <button key={option.id} type="button" role="checkbox" aria-checked={on} className="factory-filter-menu__row" data-filter-row
@@ -410,8 +410,8 @@ function RepositoryList({ options, checked, search, disabled, onToggle, onAddRep
       {more > 0 && <button type="button" className="factory-filter-menu__row factory-wi-repos__more" data-filter-row onClick={() => setAll(true)}>
         {t('workItemPage.startCard.repositories.more', { count: more })}
       </button>}
-      {options.length > 0 && matches.length === 0 && <p className="factory-filter-menu__empty">{factory('parts.filter.noValues')}</p>}
-    </div>
+      {matches.length === 0 && <p className="factory-filter-menu__empty">{factory('parts.filter.noValues')}</p>}
+    </div>}
     <button type="button" className="factory-filter-menu__row factory-wi-repos__new" data-filter-row disabled={disabled} onClick={onAddRepository}>
       <Icon of={Plus} size={12} />{t('workItemPage.startCard.repositories.addToProject')}
     </button>

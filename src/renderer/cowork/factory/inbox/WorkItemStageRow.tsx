@@ -88,6 +88,8 @@ export interface WorkItemStageRowProps {
   entry: InboxEntry;
   /* currentAgent(entry), the one session that runs. */
   agent: InboxAgent | undefined;
+  /* The agent whose launch runs before it joins (useStartingAgent). */
+  starting?: FlowAgent | null;
   /* The work item's history events (useWorkItemHistory), oldest first; empty until loaded. */
   events: readonly WorkItemEvent[];
   /* The host's ask cards for this work item, under the row. The asked
@@ -112,7 +114,7 @@ export interface WorkItemStageRowProps {
 
 export type WorkItemNotification = Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
 
-export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlot, chatSlot = null, notification }: WorkItemStageRowProps) {
+export function WorkItemStageRow({ entry, agent, starting = null, events, answers, live, cardsSlot, chatSlot = null, notification }: WorkItemStageRowProps) {
   const { t } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
   const row = useRef<HTMLDivElement>(null);
@@ -137,18 +139,20 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlo
   const stageLine: StageLine | null = lineAsk ? { ask: lineAsk, end: lineEnd, openDetails } : null;
   /* With no session, the host's cards still show: a Start proposal, a
      change card's Undo, a setup retry. Each card draws nothing when it has
-     nothing to show. The line names the first agent while its card waits. */
+     nothing to show. The line names the first agent while its card waits,
+     and while its launch runs. */
   if (!view) {
-    const first = named ?? waitingFirstAgent(entry);
+    const first = starting ?? named ?? waitingFirstAgent(entry);
+    const state = starting ? 'starting' : 'needs_you';
     const cards = <div className="factory-stage-row__cards">
       <NameFirstAgentContext.Provider value={setNamed}>{answers}</NameFirstAgentContext.Provider>
     </div>;
     return <>
-      {first && <div className="factory-stage-row" data-mode="needs_you" role="region" aria-label={t('stageRow.label')}>
+      {first && <div className="factory-stage-row" data-mode={starting ? 'working' : 'needs_you'} role="region" aria-label={t('stageRow.label')}>
         <div className="factory-stage-row__line"><p className="factory-stage-row__words">
-          <StateDot state="needs_you" />
+          <StateDot state={starting ? 'working' : 'needs_you'} />
           <b className="factory-stage-row__stage">{t('agents.' + first)}</b>
-          <Dot /><span className="factory-stage-row__state">{t('agentStates.needs_you')}</span>
+          <Dot /><span className="factory-stage-row__state">{t('agentStates.' + state)}</span>
         </p></div>
       </div>}
       {cardsSlot === undefined ? <div className="factory-stage-row" data-mode="none">{cards}</div> : cardsSlot && createPortal(cards, cardsSlot)}

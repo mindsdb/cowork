@@ -90,6 +90,13 @@ describe('the stage row before the first agent’s Start', () => {
     show({ entry, agent: undefined });
     expect(region()).toHaveTextContent(name + '·Needs you');
   });
+
+  it('says the agent is starting while its launch runs', () => {
+    const [entry] = buildEntries(snapshot({ work_items: [workItem(12, { state: 'draft', work_kind: 'debug' })] }));
+    show({ entry, agent: undefined, starting: 'start_work' });
+    expect(region()).toHaveTextContent('Plan·Starting');
+    expect(region().querySelector('.factory-dot')).toHaveAttribute('data-state', 'working');
+  });
 });
 
 describe("a split Build's stage row", () => {

@@ -43,6 +43,15 @@ export function focusOpenAsk(askId: string): boolean {
   return card !== undefined && document.activeElement === card;
 }
 
+/** Focuses the visible card of the work item's first agent, a to-do's too,
+ * which has no ask yet, and says whether focus landed on it. */
+export function focusFirstAgentCard(workItemId: string): boolean {
+  const card = Array.from(document.querySelectorAll<HTMLElement>('[data-factory-first-agent]'))
+    .find(element => element.dataset.factoryFirstAgent === workItemId && isVisibleKeyTarget(element));
+  card?.focus();
+  return card !== undefined && document.activeElement === card;
+}
+
 /* The card attributes whose change can mount the card a wait looks for. */
 const CARD_ATTRIBUTES = ['data-factory-ask', 'data-factory-opening', 'data-factory-epoch', 'data-factory-ask-state'];
 
