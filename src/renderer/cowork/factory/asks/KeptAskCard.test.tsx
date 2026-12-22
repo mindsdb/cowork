@@ -5,6 +5,7 @@ import type { KeptLine } from '../../../../shared/factory-contract';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { FactoryAskCard } from './FactoryAskCard';
 import { FactoryAskCards } from './FactoryAskCards';
+import { AskCardsInFull } from './askCardsInFull';
 import { openDetails } from './askRowsTesting';
 import type { FactoryAsk, KeptAsk } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
@@ -55,17 +56,58 @@ describe('a kept card', () => {
     expect(screen.getByText(words)).toBeVisible();
   });
 
-  it("shows a cut-off draft PR request's title and branches, and asks for it again", async () => {
+  it("shows a cut-off draft PR request's branch, base and repository as code, with no PR title, and asks for it again", async () => {
     card(keptAsk('kept-pr', { shown: DRAFT, original_kind: 'reaches_people', cut: 'quit', ...askAgainOnly }));
     const article = screen.getByRole('article');
     expect(article).toHaveClass('factory-ask--draft-pr');
     expect(within(article).getByRole('heading', { name: 'The draft PR request was cut off' })).toBeVisible();
-    expect(screen.getByText('Add the CSV export')).toHaveClass('factory-ask__pr-title');
-    expect(screen.getByText('jdoe/export into staging on mindsdb/cowork')).toBeVisible();
+    expect(screen.queryByText('Add the CSV export')).toBeNull();
+    const head = screen.getByText((_, node) => node?.tagName === 'P' && node.textContent === 'jdoe/export into staging on mindsdb/cowork');
+    expect([...head.querySelectorAll('code')].map(code => code.textContent)).toEqual(['jdoe/export', 'staging', 'mindsdb/cowork']);
+    expect(head).not.toHaveClass('factory-ask__quiet');
     expect(screen.getByText(/Nothing reaches GitHub until you allow it/)).toBeVisible();
     answerKept.mockResolvedValue(TYPED);
     await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
     expect(answerKept).toHaveBeenCalledExactlyOnceWith('b1', 'kept-pr', { decision: 'ask_again' });
+  });
+
+  it.each([
+    [PLAN, 'plan'], [DRAFT, 'draft PR'], [LINEAR, 'Linear request'],
+  ] as const)('starts its line with an amber clock and what was cut off: %#', (shown, what) => {
+    card(keptAsk('kept-line', { shown, ...askAgainOnly }));
+    const line = screen.getByText(`Cut-off request · ${what} · build-7 · CSV export`);
+    expect(line).toHaveClass('factory-ask__line', 'factory-ask__kept-line');
+    expect(line.firstElementChild).toHaveClass('factory-ask__kept-clock');
+    expect(line.firstElementChild).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('names one question or several in its line', () => {
+    const question = { text: 'Postgres or SQLite?', multi_select: false, is_other: true, options: [] };
+    const { unmount } = card(keptAsk('kept-one', { shown: { shows: 'questions', questions: [question] } }));
+    expect(screen.getByText('Cut-off request · question · build-7 · CSV export')).toBeVisible();
+    unmount();
+    card(keptAsk('kept-two', { shown: { shows: 'questions', questions: [question, { ...question, text: 'Which table?' }] } }));
+    expect(screen.getByText('Cut-off request · questions · build-7 · CSV export')).toBeVisible();
+  });
+
+  it("leaves the agent and the work item out of its line in the stage row's popover, which names them", () => {
+    const ask = keptAsk('kept-popover', { shown: PLAN, ...askAgainOnly });
+    render(<AskCardsInFull.Provider value={ask}>
+      <FactoryAskCard ask={ask} agent="build-7" workItem="CSV export" layout="card" onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />
+    </AskCardsInFull.Provider>);
+    expect(screen.getByText('Cut-off request · plan')).toHaveClass('factory-ask__kept-line');
+  });
+
+  it("reads the cut's reason in the warning's color, in the card and in a row's Details", async () => {
+    const { unmount } = card(keptAsk('kept-pr', { shown: DRAFT, cut: 'timeout', ...askAgainOnly }));
+    expect(screen.getByText('The agent stopped waiting after ten minutes.')).toHaveClass('factory-ask__kept-cut');
+    unmount();
+    card(keptAsk('kept-pr', { shown: DRAFT, cut: 'timeout', ...askAgainOnly }), 'row');
+    const details = await openDetails(/Cut-off request/);
+    expect(details.getByText('The agent stopped waiting after ten minutes.')).toHaveClass('factory-ask__kept-cut');
+    expect(details.queryByText('Add the CSV export')).toBeNull();
+    expect([...details.getByText((_, node) => node?.tagName === 'P' && node.textContent === 'jdoe/export into staging on mindsdb/cowork')
+      .querySelectorAll('code')].map(code => code.textContent)).toEqual(['jdoe/export', 'staging', 'mindsdb/cowork']);
   });
 
   it("shows a cut-off Linear request's summary", () => {
@@ -151,7 +193,7 @@ describe('a kept card', () => {
 
   it('reads Sent while its line waits, says why, and still offers Dismiss', () => {
     card(keptAsk('kept-q', { send_hold: 'needs_you' }, { sent_at: '2026-12-16T19:30:00Z' }));
-    expect(screen.getByText('build-7 · CSV export · Sent')).toBeVisible();
+    expect(screen.getByText('Cut-off request · question · build-7 · CSV export · Sent')).toBeVisible();
     expect(screen.getByText('Waits for your answer in build-7.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Ask again' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
@@ -221,7 +263,7 @@ describe('a kept card', () => {
   it('reads how it closed in its line, and draws in History as any closed ask does', () => {
     const dismissed = keptAsk('kept-q', askAgainOnly, { state: 'withdrawn', withdrawal_reason: 'Dismissed' });
     const { unmount } = card(dismissed);
-    expect(screen.getByText('build-7 · CSV export · Dismissed')).toBeVisible();
+    expect(screen.getByText('Cut-off request · question · build-7 · CSV export · Dismissed')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
     unmount();
     render(<FactoryAskCard ask={keptAsk('kept-q', askAgainOnly, { state: 'answered', decision: 'ask_again', closed_at: '2026-12-16T19:40:00Z' })}

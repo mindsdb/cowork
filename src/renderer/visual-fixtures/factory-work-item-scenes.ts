@@ -20,7 +20,7 @@
  * with the terminal's screen desktop main replays, or the engine agent's chat.
  * factory-work-items.tsx draws a scene.
  */
-import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
+import { agent, ask, keptAsk, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../cowork/factory/inbox/inboxModel';
 import type { FactoryAsk } from '../cowork/factory/asks/types';
 import type { PageDetail, PageVersion } from '../cowork/factory/library/pages';
@@ -38,7 +38,7 @@ const FLAKY_SCENES = ['wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
 export const SCENES = ['start', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
-  'repo-ask', ...FLAKY_SCENES] as const;
+  'repo-ask', 'cut-off', 'parts', 'parts-failed', 'parts-linear', ...FLAKY_SCENES] as const;
 export type SceneName = (typeof SCENES)[number];
 
 export function isScene(value: string | null): value is SceneName {
@@ -286,6 +286,56 @@ function baseScene(): Scene {
   };
 }
 
+/* The sync job's Build split into parts, at 11:02 AM. `parts` is
+   WI-Linear-a5-Parts-eng5362: Build and its part a work, part b finished at
+   10:17 AM. `parts-failed` is C-Parts: part c stopped at 10:24 AM on two
+   failing tests, and Build waits on you. `parts-linear` is C-PartsLinear,
+   C-Parts with each part's Linear sub-issue. Ask about retry limits ended,
+   as the boards draw it. */
+function partsScene(name: 'parts' | 'parts-failed' | 'parts-linear'): Scene {
+  const base = baseScene();
+  const rest = others(tue(10, 28));
+  const failed = name !== 'parts';
+  const behaviors = { a: 'Retry the fetch with backoff', b: 'Make the row write safe to repeat', c: 'Log each retry with its wait' };
+  const labels = failed ? (['a', 'b', 'c'] as const) : (['a', 'b'] as const);
+  const states = { a: 'running', b: 'done', c: 'failed' } as const;
+  const parts: InboxWorkItem['parts'] = labels.map((label, index) => ({
+    label, behavior: behaviors[label], repository_ids: [RETRY_REPOSITORY.resource_id], low_hours: 1, high_hours: 2,
+    session_id: 'build-' + label, branch: 'feat/add-retry-sync-job-' + label, ticket_ref: name === 'parts-linear' ? 'NW-' + (140 + index) : null,
+    state: states[label], agent_step: null, failure: label === 'c' ? '2 tests fail on a 503' : null,
+  }));
+  const partPick = (effort: string) => ({ model: 'claude-opus-5-5', effort, ultracode: true, launch_mode: 'own_login' as const });
+  const partAgents: Record<'a' | 'b' | 'c', InboxAgent> = {
+    a: agent('build-a', retry.id, { part_label: 'a', launched_at: tue(10, 50), state_since: tue(10, 50), last_signal_at: tue(11, 1), pick: partPick('high') }),
+    b: agent('build-b', retry.id, { part_label: 'b', group: 'ended', state: 'done', launched_at: tue(10, 2), state_since: tue(10, 17),
+      last_signal_at: tue(10, 17), pick: partPick('medium') }),
+    c: agent('build-c', retry.id, { part_label: 'c', group: 'ended', state: 'failed', launched_at: tue(10, 3), state_since: tue(10, 24),
+      last_signal_at: tue(10, 24), pick: partPick('medium') }),
+  };
+  const ownBuild: InboxAgent = failed
+    ? { ...build, line_code: null }
+    : { ...build, group: 'working', state: 'working', state_since: tue(10, 33), line_code: null };
+  const endedAnton: InboxAgent = { ...anton, group: 'ended', state: 'done' };
+  const item: InboxWorkItem = { ...retry, agent_step: 'code', parts, session_ids: [...retry.session_ids, ...labels.map(label => 'build-' + label)] };
+  return {
+    ...base,
+    snapshot: snapshot({
+      ...base.snapshot,
+      work_items: [item, ...rest.work_items],
+      sessions: [ownBuild, ...labels.map(label => partAgents[label]), retryStart, endedAnton, ...rest.sessions],
+      open_asks: rest.open_asks,
+      /* Build's own agent and its parts add up to the boards' $3.10 and 29 min. */
+      session_costs: [failed ? cost('build', 1_700_000, 12) : cost('build', 2_000_000, 15), cost('build-a', 600_000, 8), cost('build-b', 500_000, 6),
+        ...(failed ? [cost('build-c', 300_000, 3)] : []),
+        cost('retry-start', 620_000, 38), cost('answer', 60_000, 3)],
+    }),
+    events: [...baseEvents,
+      launching(14, tue(10, 2), 'build-b', 'Build', 'build', 'claude-opus-5-5', 'medium'),
+      event(15, 'session.ended', tue(10, 17), 'build-b', { reason: 'exit' }),
+      launching(16, tue(10, 50), 'build-a', 'Build', 'build', 'claude-opus-5-5', 'high')],
+  };
+}
+
 /* WI-Linear-a5-Start: Build signed off and idle since 11:00 AM with PR #812,
    your Not now on Review's Next agent ask, and nothing open on the sync job. */
 function startScene(): Scene {
@@ -432,6 +482,39 @@ function repoAskScene(): Scene {
       event(24, 'ask.opened', tue(11, 1), 'build', { ask_id: addRepo.ask_id, kind: addRepo.kind, repository_add: request }),
     ],
     pages,
+  };
+}
+
+/* ENG-5583's R7-Asks-Kept at 11:02 AM: Build on the sync job, past Build
+   plan, holds three cut-off requests, newest first: a plan a restart cut
+   at 11:00 AM, a question a quit cut at 10:46 AM, and a draft PR request
+   the ten-minute limit cut at 10:31 AM. */
+function cutOffScene(): Scene {
+  const base = repoAskScene();
+  const own = { session_id: 'build', work_item_id: retry.id, agent_name: 'Build', answerable_in: ['inbox' as const] };
+  const askAgainOnly = { actions: ['ask_again' as const, 'dismiss' as const], answer_max_chars: null };
+  const cut = [
+    keptAsk('kept-plan', {
+      kept_from: 'build-plan', original_kind: 'plan_review', original_opened_at: tue(11, 0), cut: 'restart', ...askAgainOnly,
+      shown: { shows: 'plan', plan_truncated: true, plan: "1. Wrap the sync job's API call in `withRetry`: three tries, waits of 1, 2 and 4 seconds.\n"
+        + '2. Log each retry with its wait.\n3. Add tests for no retry, two retries and a give-up.' },
+    }, { ...own, summary: 'Approve the plan?', opened_at: tue(11, 0) }),
+    keptAsk('kept-question', {
+      kept_from: 'build-question', original_opened_at: tue(10, 46), cut: 'quit', answer_max_chars: 4000,
+      shown: { shows: 'questions', questions: [{ text: 'Should the third try wait longer than the second?', multi_select: false,
+        is_other: true, options: [] }] },
+    }, { ...own, summary: 'Should the third try wait longer than the second?', opened_at: tue(10, 46) }),
+    keptAsk('kept-draft-pr', {
+      kept_from: 'build-draft-pr', original_kind: 'reaches_people', original_opened_at: tue(10, 31), cut: 'timeout', ...askAgainOnly,
+      answer_may_have_reached: true,
+      shown: { shows: 'draft_pr', draft_pr: { repo: 'mindsdb/cowork', head: 'feat/add-retry-sync-job', base: 'staging',
+        title: 'Add retry to the sync job' } },
+    }, { ...own, summary: 'Open a draft PR?', opened_at: tue(10, 31) }),
+  ];
+  return {
+    ...base,
+    snapshot: { ...base.snapshot, open_asks: [...cut, ...base.snapshot.open_asks.filter(row => row.ask_id !== 'add-repo')] },
+    events: base.events.filter(row => row.seq < 24),
   };
 }
 
@@ -1117,6 +1200,7 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
   switch (name) {
     case 'library': return libraryScene(options);
     case 'repo-ask': return repoAskScene();
+    case 'cut-off': return cutOffScene();
     case 'start': return startScene();
     case 'plan-handoff': return planHandoffScene();
     case 'rerun': return rerunScene();
@@ -1127,6 +1211,9 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'activity': return activityScene();
     case 'more':
     case 'due': return baseScene();
+    case 'parts':
+    case 'parts-failed':
+    case 'parts-linear': return partsScene(name);
     case 'findings': return options.fullChips ? fullChipsScene() : findingsScene();
     case 'wi-working':
     case 'wi-asks':

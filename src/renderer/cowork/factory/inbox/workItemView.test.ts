@@ -4,9 +4,10 @@ import { agentStep, newestAgentOfStep } from '../../../../shared/factory-worktre
 import type { FactoryAsk } from '../asks/types';
 import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import type { WorkItemPart } from '../workItems';
 import { buildEntries, type InboxAgent, type InboxEntry, type SessionCost } from './inboxModel';
 import {
-  ACTIVITY_FILTERS, activityEntries, addedBlocks, agentGroups, blockLabelLines, costSummary, creatorAgent, inFilter, labelBlocks, otherPane,
+  ACTIVITY_FILTERS, activityEntries, addedBlocks, agentGroups, blockLabelLines, costSummary, creatorAgent, inFilter, labelBlocks, otherPane, partParents,
   pageAgent, plainLine, stepRows, ticketSource, versionAgent, wholeCents, wholeShares, workItemFindings, type ActivityEntry, type AddedBlock,
   type LabelPlace,
 } from './workItemView';
@@ -102,10 +103,10 @@ describe('the agents grouped by state', () => {
 
   it('names the newest agent of a flow step as its current agent, and none with no step or no agent of it', () => {
     const older = agent('old-build', ID, { group: 'ended', state: 'done' });
-    expect(newestAgentOfStep([startWork, older, build], 'build')).toBe(build);
-    expect(newestAgentOfStep([startWork, build, older], 'build')).toBe(older);
-    expect(newestAgentOfStep([startWork, build], 'review')).toBeUndefined();
-    expect(newestAgentOfStep([startWork, build], null)).toBeUndefined();
+    expect(newestAgentOfStep({ flow_step: 'build' }, [startWork, older, build])).toBe(build);
+    expect(newestAgentOfStep({ flow_step: 'build' }, [startWork, build, older])).toBe(older);
+    expect(newestAgentOfStep({ flow_step: 'review' }, [startWork, build])).toBeUndefined();
+    expect(newestAgentOfStep({ flow_step: null }, [startWork, build])).toBeUndefined();
   });
 
   it('lists every page of the work item but its description, newest first, whoever wrote it', () => {
@@ -232,9 +233,9 @@ describe('the other pane', () => {
 describe('the Steps card', () => {
   it("reads Done, the current agent's step while it waits on you, and Not started", () => {
     expect(stepRows(entryOf())).toEqual([
-      { agent: 'start_work', state: 'done', step: null },
-      { agent: 'build', state: 'waiting', step: 'plan' },
-      { agent: 'review', state: 'not_started', step: null },
+      { agent: 'start_work', state: 'done', step: null, parts: null },
+      { agent: 'build', state: 'waiting', step: 'plan', parts: null },
+      { agent: 'review', state: 'not_started', step: null, parts: null },
     ]);
   });
 });
@@ -245,7 +246,7 @@ describe('the Time and cost card', () => {
     cost_unavailable: false, ...fields });
 
   it("adds the agents' costs into the head, and their shares into 100", () => {
-    const summary = costSummary([build, startWork, anton], [cost('build', 3_100_000, 1800), cost('start', 620_000, 2280), cost('anton', 60_000, 120)]);
+    const summary = costSummary(entryOf([build, startWork, anton], []), [cost('build', 3_100_000, 1800), cost('start', 620_000, 2280), cost('anton', 60_000, 120)]);
     expect(summary.usd).toBe(3_780_000);
     expect(summary.workSeconds).toBe(4200);
     expect(summary.rows.map(row => [row.usd, row.share])).toEqual([[3_100_000, 82], [620_000, 16], [60_000, 2]]);
@@ -253,19 +254,19 @@ describe('the Time and cost card', () => {
   });
 
   it('lists the costliest agent first', () => {
-    const summary = costSummary([startWork, anton, build], [cost('build', 3_100_000, 1800), cost('start', 620_000, 2280), cost('anton', 60_000, 120)]);
+    const summary = costSummary(entryOf([startWork, anton, build], []), [cost('build', 3_100_000, 1800), cost('start', 620_000, 2280), cost('anton', 60_000, 120)]);
     expect(summary.rows.map(row => row.agent.session_id)).toEqual(['build', 'start', 'anton']);
   });
 
   it("shows no cost or share for an agent Cowork can't price, and leaves it out of the head", () => {
-    const summary = costSummary([build, anton], [cost('build', 1_000_000, 60), cost('anton', 0, 30, { cost_unavailable: true })]);
+    const summary = costSummary(entryOf([build, anton], []), [cost('build', 1_000_000, 60), cost('anton', 0, 30, { cost_unavailable: true })]);
     expect(summary.usd).toBe(1_000_000);
     expect(summary.rows.map(row => [row.usd, row.share])).toEqual([[1_000_000, 100], [null, null]]);
   });
 
   it('rounds each cost to cents so the rows add up to the head line', () => {
     const third = agent('third', ID, { name: 'Review', flow_agent: 'review', group: 'idle', state: 'idle' });
-    const summary = costSummary([build, startWork, third],
+    const summary = costSummary(entryOf([build, startWork, third], []),
       [cost('build', 1_234_567, 60), cost('start', 1_234_567, 60), cost('third', 1_234_567, 60)]);
     expect(summary.usd).toBe(3_700_000);
     expect(summary.rows.map(row => row.usd)).toEqual([1_240_000, 1_230_000, 1_230_000]);
@@ -756,5 +757,109 @@ describe("the description's block labels", () => {
     expect(labelBlocks('## Checks\n\n' + table, [label('| a | b |', 0, 'above')])).toBe('## Checks\n**Build, 12 min ago:**\n' + table);
     expect(labelBlocks('Words.\n\n' + table, [label('| a | b |', 0, 'above')])).toBe('Words.\n\n' + table);
     expect(labelBlocks('Words.\n' + table, [label('| a | b |', 0, 'above')])).toBe('Words.\n' + table);
+  });
+});
+
+/* "Add retry to the sync job" split into parts: Build's own agent, and one
+   agent per part, which its go named (part_label). */
+describe("a split work item's parts", () => {
+  const part = (label: string, fields: Partial<WorkItemPart> = {}): WorkItemPart => ({
+    label, behavior: { a: 'Retry the fetch with backoff', b: 'Make the row write safe to repeat', c: 'Log each retry with its wait' }[label] ?? label,
+    repository_ids: [], low_hours: 1, high_hours: 2, session_id: null, branch: null, ticket_ref: null, state: 'running', agent_step: null,
+    failure: null, ...fields,
+  });
+  const buildOwn = agent('build', ID, { group: 'working', state: 'working', launched_at: minutesAgo(40),
+    pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true, launch_mode: 'own_login' } });
+  const partAgent = (label: string, fields: Partial<InboxAgent> = {}) => agent('build-' + label, ID, {
+    part_label: label, launched_at: minutesAgo(30), pick: { model: 'claude-opus-5-5', effort: 'high', ultracode: true, launch_mode: 'own_login' },
+    ...fields,
+  });
+  const partA = partAgent('a', { group: 'working', state: 'working' });
+  const partB = partAgent('b', { group: 'ended', state: 'done' });
+  const partC = partAgent('c', { group: 'ended', state: 'done', state_since: minutesAgo(5) });
+
+  function split(agents: InboxAgent[], parts: WorkItemPart[], asks: FactoryAsk[] = []): InboxEntry {
+    return buildEntries(snapshot({
+      work_items: [workItem(12, { title: 'Add retry to the sync job', work_kind: 'feature', flow_step: 'build', agent_step: 'code',
+        session_ids: agents.map(row => row.session_id), parts })],
+      sessions: agents, open_asks: asks,
+    }))[0];
+  }
+
+  it("nests each part's agent under Build's own row, never in a group of its own", () => {
+    const entry = split([startWork, buildOwn, partA, partB], [part('a', { session_id: 'build-a' }), part('b', { state: 'done' })]);
+    const groups = agentGroups(entry, null, []);
+    expect(groups.map(group => [group.group, group.rows.map(row => row.agent.session_id)])).toEqual([
+      ['working', ['build']],
+      ['ended', ['start']],
+    ]);
+    const [buildRow] = groups[0].rows;
+    expect(buildRow.parts.map(row => [row.label, row.agent.session_id, row.part?.behavior, row.state.kind])).toEqual([
+      ['a', 'build-a', 'Retry the fetch with backoff', 'working'],
+      ['b', 'build-b', 'Make the row write safe to repeat', 'done'],
+    ]);
+    expect(buildRow.parts.every(row => !row.runAgain && row.failure === null)).toBe(true);
+    expect(groups[1].rows[0].parts).toEqual([]);
+  });
+
+  it("reads a failed part as Stopped with its reason and Run again, and as its agent again once Run again starts it", () => {
+    const failed = part('c', { state: 'failed', failure: '2 tests fail on a 503', ticket_ref: 'NW-142' });
+    const stopped = agentGroups(split([buildOwn, partA, partC], [part('a'), failed]), null, [])[0].rows[0].parts[1];
+    expect(stopped).toMatchObject({ label: 'c', dot: 'stopped', state: { kind: 'stopped' }, time: 'stopped',
+      failure: '2 tests fail on a 503', runAgain: true });
+    expect(stopped.part?.ticket_ref).toBe('NW-142');
+    const again = partAgent('c', { group: 'working', state: 'working' });
+    const running = agentGroups(split([buildOwn, partA, again], [part('a'), failed]), null, [])[0].rows[0].parts[1];
+    expect(running).toMatchObject({ state: { kind: 'working' }, dot: 'working', time: 'running', failure: null, runAgain: false });
+  });
+
+  it("offers Run again on a part's stopped agent while the work item lists none of its parts, as its go named it", () => {
+    const stopped = partAgent('c', { group: 'stopped', state: 'stopped' });
+    const [row] = agentGroups(split([buildOwn, stopped], []), null, [])[0].rows[0].parts;
+    expect(row).toMatchObject({ label: 'c', part: undefined, state: { kind: 'stopped' }, failure: null, runAgain: true });
+  });
+
+  it("leaves a part's agent on its own row when the work item has no agent it can nest under", () => {
+    const entry = split([startWork, partA], [part('a', { session_id: 'build-a' })]);
+    expect(partParents(entry).size).toBe(0);
+    expect(agentGroups(entry, null, []).flatMap(group => group.rows.map(row => row.agent.session_id))).toEqual(['build-a', 'start']);
+  });
+
+  it("counts the parts on the Steps card's Build row while it reads its step, and not while it waits on you", () => {
+    const parts = [part('a'), part('b', { state: 'done' })];
+    expect(stepRows(split([startWork, buildOwn, partA, partB], parts)).find(row => row.agent === 'build'))
+      .toEqual({ agent: 'build', state: 'current', step: 'code', parts: { done: 1, failed: 0, total: 2 } });
+    const waiting = { ...buildOwn, group: 'needs_you' as const, state: 'needs_you' as const };
+    expect(stepRows(split([startWork, waiting, partA, partB], parts)).find(row => row.agent === 'build')?.parts).toBeNull();
+  });
+
+  it("lists Build once on Time and cost, with its parts' time and cost, and the shares still add up to 100", () => {
+    const cost = (session: string, usd: number, seconds: number, fields: Partial<SessionCost> = {}): SessionCost => ({
+      session_id: session, usd_priced: usd, unpriced_requests: 0, usd_list: null, working_seconds: seconds, served_by: [],
+      cost_unavailable: false, ...fields });
+    const entry = split([startWork, buildOwn, partA, partB, anton], [part('a', { session_id: 'build-a' }), part('b', { state: 'done' })]);
+    const summary = costSummary(entry, [cost('start', 620_000, 2280), cost('build', 1_000_000, 600), cost('build-a', 1_500_000, 1200),
+      cost('build-b', 600_000, 900, { cost_unavailable: true }), cost('anton', 60_000, 120)]);
+    expect(summary.rows.map(row => [row.agent.session_id, row.usd, row.share, row.workSeconds])).toEqual([
+      ['build', 2_500_000, 79, 2700], ['start', 620_000, 19, 2280], ['anton', 60_000, 2, 120],
+    ]);
+    expect(summary.rows.reduce((sum, row) => sum + (row.share ?? 0), 0)).toBe(100);
+    expect(summary.usd).toBe(3_180_000);
+    expect(summary.workSeconds).toBe(5100);
+  });
+
+  it('shows a work item with no parts as before: no nested rows, Steps with no count, one cost row per agent', () => {
+    const entry = entryOf([startWork, build, anton]);
+    expect(agentGroups(entry, null, []).flatMap(group => group.rows).every(row => row.parts.length === 0)).toBe(true);
+    expect(stepRows(entry).every(row => row.parts === null)).toBe(true);
+    expect(costSummary(entry, []).rows.map(row => row.agent.session_id)).toEqual(['start', 'build', 'anton']);
+  });
+
+  it("gives a part's agent its part's step, and never the work item's own, which Build's own agent reads", () => {
+    const entry = split([buildOwn, partA, partB], [part('a', { session_id: 'build-a', agent_step: 'test' }), part('b')]);
+    expect(agentStep(entry.item, entry.agents, partA)).toBe('test');
+    expect(agentStep(entry.item, entry.agents, partB)).toBeNull();
+    expect(agentStep(entry.item, entry.agents, buildOwn)).toBe('code');
+    expect(newestAgentOfStep(entry.item, entry.agents)).toBe(entry.agents.find(row => row.session_id === 'build'));
   });
 });

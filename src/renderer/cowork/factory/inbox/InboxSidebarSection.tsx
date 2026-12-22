@@ -48,17 +48,20 @@ const GROUP_KEYS: Record<SideBarGroup, string> = {
    ask's card (askCardHeading), read with the asking agent's row at its step
    on this work item, so Review's fix plan reads as one, else the Agents
    list's line for the prompt its longest-waiting agent at one answers in its
-   terminal (InboxEntry.prompt). A row whose agents wait only on asks that
-   count toward other work items, or on a dialog Cowork can't name, gets none
-   here, and Row says "Waiting in its terminal". A row in any other group has
-   neither, so it gets none either. */
+   terminal (InboxEntry.prompt), else "Part c failed" while a part of its
+   split has failed, or "2 parts failed". A row whose agents wait only on
+   asks that count toward other work items, or on a dialog Cowork can't name,
+   gets none here, and Row says "Waiting in its terminal". A row in any other
+   group has none of them, so it gets none either. */
 function waitLine(entry: InboxEntry, now: number, locale: string, factory: Translate, agents: Translate, inbox: Translate): ReactNode {
   const ask = entry.asks.at(0);
   if (ask) {
     const agent = entry.agents.find(a => a.session_id === ask.session_id);
     return askCardHeading(ask, agent && askAgentRow(agent, entry), factory);
   }
-  return entry.prompt ? stateLine(agents, inbox, entry.prompt, now, locale) : null;
+  if (entry.prompt) return stateLine(agents, inbox, entry.prompt, now, locale);
+  const failed = entry.item.parts.filter(part => part.state === 'failed');
+  return failed.length ? inbox('row.partFailed', { count: failed.length, label: failed[0].label }) : null;
 }
 
 /** The work item the active view belongs to, and the agent or page it shows. */

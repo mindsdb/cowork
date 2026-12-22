@@ -15,7 +15,7 @@ import type { PartTimeKind } from '../parts/PartTime';
 import { host } from '../../../platform/host';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { InboxAgent, InboxEntry, NewLine } from './inboxModel';
-import type { ProgressSegment } from './progress';
+import type { PartsCount, ProgressSegment } from './progress';
 
 export type Translate = (key: string, vars?: Record<string, unknown>) => string;
 
@@ -163,15 +163,20 @@ export function stepLabel(t: Translate, entry: InboxEntry): string | null {
   return shown.length ? shown.join(' · ') : null;
 }
 
-/* A row's label: the agent and its step, then Build's parts count, as
-   "Build · Code · 1 of 3 parts done", or "1 failed" in place of the count
-   while a part has failed. */
+/* Build's parts count: "1 of 3 parts done", or "1 failed" in place of the
+   count while a part has failed. The side bar's label, the stage row and the
+   Steps card all word it here. */
+export function partsCountWords(t: Translate, parts: PartsCount): string {
+  return parts.failed > 0
+    ? t('progress.partsFailed', { count: parts.failed })
+    : t('fields.partsDone', { done: parts.done, total: parts.total });
+}
+
+/* A row's label: the agent and its step, then Build's parts count
+   (partsCountWords), as "Build · Code · 1 of 3 parts done". */
 export function progressLabel(t: Translate, entry: InboxEntry): string | null {
   const { parts } = entry.progress;
-  const count = parts && (parts.failed > 0
-    ? t('progress.partsFailed', { count: parts.failed })
-    : t('fields.partsDone', { done: parts.done, total: parts.total }));
-  return [stepLabel(t, entry), count].filter(Boolean).join(' · ') || null;
+  return [stepLabel(t, entry), parts && partsCountWords(t, parts)].filter(Boolean).join(' · ') || null;
 }
 
 /* The bar's name for screen readers and its tooltip, in the shared states'

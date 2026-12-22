@@ -46,7 +46,7 @@ function Window() {
 function part(label: string, partState: WorkItemPart['state']): WorkItemPart {
   return {
     label, behavior: 'Behavior ' + label, repository_ids: [], low_hours: 1, high_hours: 2, session_id: null,
-    branch: null, ticket_ref: null, state: partState, agent_step: null,
+    branch: null, ticket_ref: null, state: partState, agent_step: null, failure: null,
   };
 }
 

@@ -708,7 +708,14 @@
       "dismiss": "Dismiss",
       "roomLeft": "{count, plural, one {# character left} other {# characters left}}",
       "overLimit": "{count, plural, one {# character too many} other {# characters too many}}",
-      "draftPrHead": "{head} into {base} on {repo}"
+      "draftPrHead": "{head} into {base} on {repo}",
+      "shows": {
+        "plan": "plan",
+        "question": "question",
+        "questions": "questions",
+        "draft_pr": "draft PR",
+        "linear_write": "Linear request"
+      }
     },
     "permission": {
       "lasting": "Allow from now on",

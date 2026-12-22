@@ -31,10 +31,10 @@ type ControlEntry = Pick<InboxEntry, 'item' | 'agents' | 'asks'>;
    step lists of FactoryAgentTab. Answer has none, and the gate refuses it. */
 const SIGN_OFF_AGENTS: ReadonlySet<string> = new Set<FlowAgent>(['start_work', 'build', 'debug', 'review', 'pr_review']);
 
-/** The work item's current agent: the newest agent of its flow step
-    (newestAgentOfStep). */
+/** The work item's current agent: the newest agent of its flow step that
+    builds no part (newestAgentOfStep). */
 export function currentAgent(entry: Pick<ControlEntry, 'item' | 'agents'>): InboxAgent | undefined {
-  return newestAgentOfStep(entry.agents, entry.item.flow_step);
+  return newestAgentOfStep(entry.item, entry.agents);
 }
 
 /* The event with the highest seq, or undefined for none. */

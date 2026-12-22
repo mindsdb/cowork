@@ -129,6 +129,19 @@ it("lists in Details only the fields Properties doesn't show", async () => {
   expect(within(details).queryByText(BRANCH)).toBeNull();
 });
 
+it("reads Details' Parts as the parts done alone, since each part's line and reason show on its row under Build", async () => {
+  const part = (label: string, state: InboxWorkItem['parts'][number]['state'], failure: string | null = null) => ({
+    label, behavior: 'Behavior ' + label, repository_ids: [], low_hours: 1, high_hours: 2, session_id: null, branch: null,
+    ticket_ref: 'NW-14' + label, state, agent_step: null, failure,
+  });
+  render(<WorkItemPage entry={entry({ parts: [part('a', 'running'), part('b', 'done'), part('c', 'failed', '2 tests fail on a 503')] })}
+    titleOf={() => undefined} models={undefined} />);
+  const details = await openDetails();
+  const parts = Array.from(details.querySelectorAll('dt')).find(term => term.textContent === 'Parts')!.nextElementSibling!;
+  expect(parts.textContent).toBe('1 of 3 parts done');
+  expect(within(details).queryByText(/Behavior|NW-14|2 tests fail/)).toBeNull();
+});
+
 it('names a combined work item by its title, or by its short ID when the Inbox has no title for it', async () => {
   const known = '8b2d4e6f-1a3c-4e5d-8f7a-9b0c1d2e3f4a';
   const gone = 'c4e8a2f6-3b1d-4f7e-a9c5-2d6b8e0f1a3c';

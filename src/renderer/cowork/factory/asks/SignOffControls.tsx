@@ -169,6 +169,7 @@ export interface HandOff {
  * every copy of the card shares (askDrafts), and the Send back that sends
  * it. */
 export interface ReviseNote {
+  canAnswer: boolean;
   label: string;
   placeholder: string;
   note: string;
@@ -227,7 +228,7 @@ function HandOffGroup({ handOff: { revise, note, stopHere, picks, primary }, des
     {back.length > 0 && <span className="factory-ask__way-back">
       {back.map(({ key, action }, index) => <Fragment key={key}>
         {index > 0 && <span aria-hidden className="factory-ask__way-back-dot">·</span>}
-        {key === 'revise' && notePopover && note ? <RevisePopover action={action} note={note} describedBy={describedBy} />
+        {key === 'revise' && notePopover && note ? <RevisePopover label={action.label} note={note} describedBy={describedBy} />
           : <Button size="sm" variant="subtle" className="min-w-0" disabled={action.disabled} aria-describedby={describedBy}
             onClick={action.onClick}><span className="truncate">{action.label}</span></Button>}
       </Fragment>)}
@@ -246,18 +247,18 @@ function HandOffGroup({ handOff: { revise, note, stopHere, picks, primary }, des
  * press outside close it, and the note stays (askDrafts). The line's other
  * buttons stay as they are meanwhile. A chord typed in the note stays in it,
  * so the row's ⌘↵ never signs off from the note. */
-function RevisePopover({ action, note, describedBy }: { action: ActionSpec; note: ReviseNote; describedBy?: string }) {
+function RevisePopover({ label, note, describedBy }: { label: ReactNode; note: ReviseNote; describedBy?: string }) {
   const { t } = useTranslation('factory');
   const [open, setOpen] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const fieldId = useId();
   const limitId = useId();
-  const sendOff = Boolean(action.disabled) || !note.note.trim() || note.tooLong;
+  const sendOff = !note.canAnswer || !note.note.trim() || note.tooLong;
   return <>
     {open && <OutsidePressLayer onPress={() => setOpen(false)} zIndex={89} />}
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger render={<Button size="sm" variant="subtle" className="min-w-0 factory-ask__revise" disabled={action.disabled}
-        aria-describedby={describedBy}><span className="truncate">{action.label}</span></Button>} />
+      <Popover.Trigger render={<Button size="sm" variant="subtle" className="min-w-0 factory-ask__revise" disabled={!note.canAnswer}
+        aria-describedby={describedBy}><span className="truncate">{label}</span></Button>} />
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
           <Popover.Popup className="factory-popup factory-ask__revise-popup" aria-label={note.label} initialFocus={field}
@@ -267,7 +268,7 @@ function RevisePopover({ action, note, describedBy }: { action: ActionSpec; note
               placeholder={note.placeholder} aria-invalid={note.tooLong} aria-describedby={note.tooLong ? limitId : undefined} />
             {note.tooLong && <p role="alert" id={limitId} className="factory-ask__revise-limit">{t('handoff.noteLimit')}</p>}
             <div className="factory-ask__revise-foot">
-              <Button size="sm" variant="primary" disabled={sendOff} onClick={() => { setOpen(false); note.onSend(); }}>{action.label}</Button>
+              <Button size="sm" variant="primary" disabled={sendOff} onClick={() => { setOpen(false); note.onSend(); }}>{label}</Button>
             </div>
           </Popover.Popup>
         </Popover.Positioner>

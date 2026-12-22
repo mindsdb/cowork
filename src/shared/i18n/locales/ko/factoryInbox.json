@@ -170,7 +170,8 @@
     "pr": "PR #{number}",
     "prs": "PR {count}개",
     "prsLabel": "{count, plural, other {PR {numbers}}}",
-    "addedByCoordinator": "{coordinator}가 추가함"
+    "addedByCoordinator": "{coordinator}가 추가함",
+    "partFailed": "{count, plural, =1 {파트 {label} 실패} other {파트 #개 실패}}"
   },
   "state": {
     "needsYouFor": "응답 필요 · {time}",
@@ -328,14 +329,6 @@
     "interrupted": "중단됨",
     "failed": "실패",
     "done": "종료됨"
-  },
-  "partStates": {
-    "proposed": "제안됨",
-    "running": "실행 중",
-    "done": "완료",
-    "failed": "실패",
-    "merged": "병합됨",
-    "dropped": "폐기됨"
   },
   "prStates": {
     "draft": "초안",
@@ -865,9 +858,15 @@
     "doneStepsLabel": "{count, plural, other {# 스텝 완료}}",
     "openAsk": "{step}에서 확인이 필요합니다. 답변을 엽니다.",
     "openSignOff": "{step}에서 확인이 필요합니다. 승인으로 이동합니다.",
-    "openSignOffDetails": "{step}에서 확인이 필요합니다. 승인 세부 정보를 엽니다."
+    "openSignOffDetails": "{step}에서 확인이 필요합니다. 승인 세부 정보를 엽니다.",
+    "cutOff": "{count, plural, other {요청 #건이 중단되었습니다}}",
+    "newestFirst": "최신순"
   },
   "session": {
     "label": "{agent}의 세션"
+  },
+  "partRow": {
+    "name": "{agent} {label}",
+    "runAgain": "다시 실행"
   }
 }

@@ -139,6 +139,16 @@
   overflow-wrap: anywhere;
   cursor: pointer;
 }
+/* A cut-off request's line: a clock in the warning's color, then what was
+   cut off (KeptAskCard). The reason reads in the warning's text color. */
+.factory-ask__kept-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.factory-ask__kept-clock { flex: none; color: var(--warning); }
+.factory-ask__kept-cut { color: var(--warning-text); }
 .factory-ask__line:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

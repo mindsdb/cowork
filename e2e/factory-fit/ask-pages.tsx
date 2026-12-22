@@ -2,7 +2,7 @@
    five Factory boards. Both views read the same shaped records as the app. */
 import { FactoryAgentTab } from '../../src/renderer/cowork/factory/agent/FactoryAgentTab';
 import { FactoryAskCards } from '../../src/renderer/cowork/factory/asks/FactoryAskCards';
-import type { FactoryAsk } from '../../src/renderer/cowork/factory/asks/types';
+import type { AskAnswer, FactoryAsk } from '../../src/renderer/cowork/factory/asks/types';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from '../../src/renderer/cowork/factory/inbox/inboxFixtures';
 import { buildEntries } from '../../src/renderer/cowork/factory/inbox/inboxModel';
 import { InboxSnapshotProvider } from '../../src/renderer/cowork/factory/inbox/inboxSnapshot';
@@ -45,7 +45,7 @@ const draft = [
 
 function opening(id: string, fields: Partial<FactoryAsk>): FactoryAsk {
   return ask(id, { agent_name: name, session_id: session, harness, work_item_id: workItemUuid(1),
-    opened_seq: 15, storeEpoch: 1, opened_at: minutesAgo(1), ...fields });
+    opened_seq: 15, storeEpoch: 1, opened_at: minutesAgo(1), repeatedly_asking: params.has('repeated'), ...fields });
 }
 
 function sceneAsks(): FactoryAsk[] {
@@ -85,14 +85,16 @@ function sceneAsks(): FactoryAsk[] {
 }
 
 const nothing = () => undefined;
-const answer = async () => undefined;
+const answer = async (askId: string, body: AskAnswer) => {
+  window.dispatchEvent(new CustomEvent('factory-fit-answer', { detail: { askId, body } }));
+};
 const actions = { close: () => false };
 
 export function AskPage() {
   const asks = sceneAsks();
   const state = snapshot({ sessions: [member], work_items: [item], open_asks: asks });
   const entries = buildEntries(state);
-  if (scene === 'repeated' || scene === 'refusal') {
+  if (scene === 'repeated' || scene === 'refusal' || params.has('repeated')) {
     return <div style={{ minHeight: 470, padding: 18 }}>
       <WorkItemStageRow agent={member} entry={entries[0]} events={[]} live
         answers={<FactoryAskCards layout="rows" asks={asks} onAnswer={answer} onOpenAgent={nothing} onOpenTerminal={nothing}

@@ -170,7 +170,8 @@
     "pr": "PR #{number}",
     "prs": "{count} PRs",
     "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}",
-    "addedByCoordinator": "Von {coordinator} hinzugefügt"
+    "addedByCoordinator": "Von {coordinator} hinzugefügt",
+    "partFailed": "{count, plural, =1 {Teil {label} fehlgeschlagen} other {# Teile fehlgeschlagen}}"
   },
   "state": {
     "needsYouFor": "Braucht Sie · {time}",
@@ -328,14 +329,6 @@
     "interrupted": "Unterbrochen",
     "failed": "Fehlgeschlagen",
     "done": "Beendet"
-  },
-  "partStates": {
-    "proposed": "Vorgeschlagen",
-    "running": "Läuft",
-    "done": "Erledigt",
-    "failed": "Fehlgeschlagen",
-    "merged": "Zusammengeführt",
-    "dropped": "Verworfen"
   },
   "prStates": {
     "draft": "Entwurf",
@@ -865,9 +858,15 @@
     "doneStepsLabel": "{count, plural, one {# Schritt erledigt} other {# Schritte erledigt}}",
     "openAsk": "{step} braucht Sie. Antworten öffnen.",
     "openSignOff": "{step} braucht Sie. Zur Freigabe.",
-    "openSignOffDetails": "{step} braucht Sie. Details der Freigabe öffnen."
+    "openSignOffDetails": "{step} braucht Sie. Details der Freigabe öffnen.",
+    "cutOff": "{count, plural, one {# Anfrage wurde unterbrochen} other {# Anfragen wurden unterbrochen}}",
+    "newestFirst": "neueste zuerst"
   },
   "session": {
     "label": "Sitzung von {agent}"
+  },
+  "partRow": {
+    "name": "{agent} {label}",
+    "runAgain": "Erneut ausführen"
   }
 }

@@ -170,7 +170,8 @@
     "pr": "PR #{number}",
     "prs": "{count} PRs",
     "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}",
-    "addedByCoordinator": "Added by {coordinator}"
+    "addedByCoordinator": "Added by {coordinator}",
+    "partFailed": "{count, plural, =1 {Part {label} failed} other {# parts failed}}"
   },
   "state": {
     "needsYouFor": "Needs you · {time}",
@@ -328,14 +329,6 @@
     "interrupted": "Interrupted",
     "failed": "Failed",
     "done": "Ended"
-  },
-  "partStates": {
-    "proposed": "Proposed",
-    "running": "Running",
-    "done": "Done",
-    "failed": "Failed",
-    "merged": "Merged",
-    "dropped": "Dropped"
   },
   "prStates": {
     "draft": "draft",
@@ -865,9 +858,15 @@
     "doneStepsLabel": "{count, plural, one {# step done} other {# steps done}}",
     "openAsk": "{step} needs you. Open the answers.",
     "openSignOff": "{step} needs you. Go to the sign-off.",
-    "openSignOffDetails": "{step} needs you. Open the sign-off’s details."
+    "openSignOffDetails": "{step} needs you. Open the sign-off’s details.",
+    "cutOff": "{count, plural, one {# request was cut off} other {# requests were cut off}}",
+    "newestFirst": "newest first"
   },
   "session": {
     "label": "{agent}’s session"
+  },
+  "partRow": {
+    "name": "{agent} {label}",
+    "runAgain": "Run again"
   }
 }

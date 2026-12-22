@@ -170,7 +170,8 @@
     "pr": "PR #{number}",
     "prs": "{count} PR",
     "prsLabel": "{count, plural, one {PR {numbers}} other {PR {numbers}}}",
-    "addedByCoordinator": "Aggiunto da {coordinator}"
+    "addedByCoordinator": "Aggiunto da {coordinator}",
+    "partFailed": "{count, plural, =1 {La parte {label} non è riuscita} other {# parti non riuscite}}"
   },
   "state": {
     "needsYouFor": "Ha bisogno di te · {time}",
@@ -328,14 +329,6 @@
     "interrupted": "Interrotto",
     "failed": "Non riuscito",
     "done": "Terminato"
-  },
-  "partStates": {
-    "proposed": "Proposta",
-    "running": "In esecuzione",
-    "done": "Completata",
-    "failed": "Non riuscita",
-    "merged": "Unita",
-    "dropped": "Scartata"
   },
   "prStates": {
     "draft": "bozza",
@@ -865,9 +858,15 @@
     "doneStepsLabel": "{count, plural, one {# passo fatto} other {# passi fatti}}",
     "openAsk": "{step} ha bisogno di te. Apri le risposte.",
     "openSignOff": "{step} ha bisogno di te. Vai all'approvazione.",
-    "openSignOffDetails": "{step} ha bisogno di te. Apri i dettagli dell'approvazione."
+    "openSignOffDetails": "{step} ha bisogno di te. Apri i dettagli dell'approvazione.",
+    "cutOff": "{count, plural, one {# richiesta è stata interrotta} other {# richieste sono state interrotte}}",
+    "newestFirst": "prima le più recenti"
   },
   "session": {
     "label": "Sessione di {agent}"
+  },
+  "partRow": {
+    "name": "{agent} {label}",
+    "runAgain": "Esegui di nuovo"
   }
 }

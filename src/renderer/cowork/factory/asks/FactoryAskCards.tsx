@@ -305,7 +305,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   function render(ask: FactoryAsk, rowLayout: boolean, inLine = false) {
     const group = groupOf(ask);
     const representsGroup = Boolean(group && representatives.get(group) === ask);
-    const asRow = rowLayout || (inFull !== null && representsGroup);
+    const asRow = rowLayout || (inFull !== null && representsGroup && !isExternalWriteAsk(ask));
     // A notification can reveal a queued card without replacing the first answerable card.
     const movableDraft = hostedDraft(ask);
     const hidden = folded(ask);
@@ -396,11 +396,14 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   }
 
   /* A Stop here's error row shows above the cards too. In full, an answered
-     ask leaves, as it leaves the rows it stands for. */
+     ask leaves, as it leaves the rows it stands for. Opened on cut-off
+     requests, the popover lists them newest first, as its heading says. */
   if (!rows) {
+    const open = sorted.filter(ask => ask.state === 'open');
+    const full = inFull?.kind === 'kept_ask' ? open.sort((a, b) => openingOrder(b, a)) : open;
     return <div className="flex flex-col gap-2 empty:hidden">
       {stopHereRows.length > 0 && <AskRows count={stopHereRows.length}>{stopHereRows}</AskRows>}
-      {(inFull ? sorted.filter(ask => ask.state === 'open') : sorted).map(ask => render(ask, false))}
+      {(inFull ? full : sorted).map(ask => render(ask, false))}
     </div>;
   }
   /* An open ask is a row, and so is a kept Start until its agent starts or

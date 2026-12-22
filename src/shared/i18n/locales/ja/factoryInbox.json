@@ -170,7 +170,8 @@
     "pr": "PR #{number}",
     "prs": "PR {count} 件",
     "prsLabel": "{count, plural, other {PR {numbers}}}",
-    "addedByCoordinator": "{coordinator} が追加"
+    "addedByCoordinator": "{coordinator} が追加",
+    "partFailed": "{count, plural, =1 {パート {label} が失敗} other {#件のパートが失敗}}"
   },
   "state": {
     "needsYouFor": "対応が必要 · {time}",
@@ -328,14 +329,6 @@
     "interrupted": "中断",
     "failed": "失敗",
     "done": "終了済み"
-  },
-  "partStates": {
-    "proposed": "提案済み",
-    "running": "実行中",
-    "done": "完了",
-    "failed": "失敗",
-    "merged": "マージ済み",
-    "dropped": "破棄"
   },
   "prStates": {
     "draft": "ドラフト",
@@ -865,9 +858,15 @@
     "doneStepsLabel": "{count, plural, other {# ステップ完了}}",
     "openAsk": "{step} で対応が必要です。回答を開きます。",
     "openSignOff": "{step} で対応が必要です。承認へ移動します。",
-    "openSignOffDetails": "{step} で対応が必要です。承認の詳細を開きます。"
+    "openSignOffDetails": "{step} で対応が必要です。承認の詳細を開きます。",
+    "cutOff": "{count, plural, other {# 件のリクエストが中断されました}}",
+    "newestFirst": "新しい順"
   },
   "session": {
     "label": "{agent} のセッション"
+  },
+  "partRow": {
+    "name": "{agent} {label}",
+    "runAgain": "再実行"
   }
 }

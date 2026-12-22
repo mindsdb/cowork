@@ -94,6 +94,16 @@ const SHOTS: Shot[] = [
       await expect(page.getByRole('menu')).toBeVisible();
     },
   },
+  /* The sync job's Build split into parts, on the Details tab, as each board draws it. */
+  { board: 'WI-Linear-a5-Parts-eng5362', scene: 'parts', tab: 'Details', height: 1530 },
+  {
+    board: 'C-Parts', scene: 'parts-failed', tab: 'Details', height: 1790,
+    before: async page => {
+      await page.getByRole('button', { name: /^Details/ }).click();
+      await expect(page.getByText('1 of 3 parts done')).toBeVisible();
+    },
+  },
+  { board: 'C-PartsLinear', scene: 'parts-linear', tab: 'Details', height: 1000 },
 ];
 
 /* The first load compiles the page's modules on a cold server. */
@@ -112,8 +122,10 @@ for (const shot of SHOTS) {
     await page.goto('/?scene=' + shot.scene);
     await expect(page.locator('.factory-stage-row')).toBeVisible({ timeout: 20_000 });
     /* The document opens in place for typing once it loads. */
-    await expect(page.locator('.factory-wi__doc .cm-editor')).toContainText('Change log');
-    if (shot.scene !== 'wi-no-terminal') await expect(page.locator('.xterm-rows')).toContainText('●', { timeout: 10_000 });
+    if (shot.scene.startsWith('wi-')) {
+      await expect(page.locator('.factory-wi__doc .cm-editor')).toContainText('Change log');
+      if (shot.scene !== 'wi-no-terminal') await expect(page.locator('.xterm-rows')).toContainText('●', { timeout: 10_000 });
+    }
     if (shot.tab !== 'Overview') await page.getByRole('tab', { name: shot.tab, exact: true }).click();
     await page.evaluate(() => document.fonts.ready);
     await shot.before?.(page);
