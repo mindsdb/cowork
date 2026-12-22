@@ -903,8 +903,9 @@ export async function runStep(pick, deps) {
   // Text to write, not dictated ("tell her I'm running late", "write a nice reply"): "Writing it…", the person's model
   // writes it from what is in view, then it is typed like any text (a send still shows it and asks first). A composed
   // text the voice model already gave (operate_computer's inputs) goes along as a candidate.
-  if (pick.macro === 'type_text' && pick.params?.compose && !String(pick.params.text || '').trim()) {
-    const fail = (line) => ({ ok: false, line, macro: 'type_text', params: { field: pick.params.field || '' }, record: { macro: 'type_text', params: { field: pick.params.field || '', composed: true } } });
+  // A rewrite ("make it sound friendlier": replace_text with compose) gets the whole field written over.
+  if (['type_text', 'replace_text'].includes(pick.macro) && pick.params?.compose && !String(pick.params.text || '').trim()) {
+    const fail = (line) => ({ ok: false, line, macro: pick.macro, params: { field: pick.params.field || '' }, record: { macro: pick.macro, params: { field: pick.params.field || '', composed: true } } });
     if (!deps.compose) return fail("I can't write that here, so nothing was typed.");
     await Promise.resolve(deps.say?.('Writing it…')).catch(() => null);
     const screen = await Promise.resolve(deps.see()).catch(() => null);

@@ -190,6 +190,20 @@ describe('safety and saying only what was seen', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ kind: 'element.press', target: { element_id: 3 } });
   });
+  it('a rewrite ("make it sound friendlier") writes the whole field over with what the model wrote; no model, nothing typed', async () => {
+    const w = chat('running late');
+    w.s.elements = [{ n: 1, role: 'heading', name: 'Dana Example' }, { n: 2, role: 'textarea', name: 'composer', value: 'running late', focused: true }];
+    w.act.mockImplementation(async (actions) => { for (const a of actions) if (a.kind === 'key.type') w.s.elements[1].value = a.args.text; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    w.compose = vi.fn(async () => ({ text: "Hi Dana! I'm running a little late, sorry." }));
+    const res = await runStep({ macro: 'replace_text', params: { field: 'composer', compose: { instruction: 'make it sound friendlier' } } }, { ...w, memory: createStepMemory(), said: 'make it sound friendlier' });
+    expect(w.compose.mock.calls[0][0].context).toMatchObject({ instruction: 'make it sound friendlier', draft: 'running late', to: 'Dana Example', field: 'composer' });
+    expect(w.act.mock.calls.flat(2).map((a) => a.kind)).toEqual(['element.focus', 'key.press', 'key.type']);
+    expect(w.s.elements[1].value).toBe("Hi Dana! I'm running a little late, sorry.");
+    expect(res.record.params).toMatchObject({ composed: true });
+    const none = chat('');
+    expect(await runStep({ macro: 'type_text', params: { field: 'composer', compose: { instruction: 'tell her hi' } } }, { ...none, memory: createStepMemory() })).toMatchObject({ ok: false, line: "I can't write that here, so nothing was typed." });
+    expect(none.act).not.toHaveBeenCalled();
+  });
   it('Reply opens the draft with no question; only its send asks, once', async () => {
     const w = chat('');
     Object.assign(w.s, { app: 'Chrome', window: 'Inbox – Mail Example', elements: [{ n: 1, role: 'heading', name: 'Launch checklist' }, { n: 2, role: 'button', name: 'Reply' }] });
