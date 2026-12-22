@@ -1,3 +1,4 @@
+import { LIBRARY_LINEAR_ROUTES } from '../../shared/library-linear';
 import {
   FACTORY_DEFAULT_PICKS_PATH, FACTORY_KIND_OF_WORK_PATH, FACTORY_MEMORY_FOLDER_PATH, FACTORY_STANDARDS_PATH, FACTORY_START_PREFILL_PATH,
   FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_TRAY_NOTE_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_RESOLVE_PATH,
@@ -67,7 +68,10 @@ export function trayStoreRequest(path: string, method: string): 'read' | 'write'
   return TRAY_ROUTES.find((route) => route.method === method && route.pattern.test(path))?.kind ?? null;
 }
 
+const LINEAR_ROUTES = LIBRARY_LINEAR_ROUTES.map(({ method, path }) => ({ method, pattern: routePattern(path) }));
+
 export function documentStoreRequest(path: string, method: string): 'read' | 'write' | null {
+  if (LINEAR_ROUTES.some(route => route.method === method && route.pattern.test(path))) return method === 'GET' ? 'read' : 'write';
   const route = path.replace(/\/$/, '');
   if (method === 'GET' && [FACTORY_KIND_OF_WORK_PATH, FACTORY_DEFAULT_PICKS_PATH, FACTORY_START_PREFILL_PATH,
     FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_STANDARDS_PATH, FACTORY_MEMORY_FOLDER_PATH].includes(route)) return 'read';

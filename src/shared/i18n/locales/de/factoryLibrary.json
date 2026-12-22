@@ -526,5 +526,26 @@
     "coordinatorNotStarted": "Der Koordinator ist nicht gestartet, daher wurde Ihre Antwort nicht gesendet. Öffnen Sie die Seite des Koordinators, um ihn zu starten.",
     "coordinatorStarting": "Der Koordinator startet noch, daher wurde Ihre Antwort nicht gesendet. Antworten Sie erneut, sobald er bereit ist.",
     "coordinatorReplacing": "Der Koordinator wird ersetzt. Schließen Sie den Austausch auf der Seite des Koordinators ab und antworten Sie dann."
+  },
+  "linearUpload": {
+    "action": "In Linear hochladen…",
+    "title": "In Linear hochladen",
+    "search": "Ein Ticket oder ein Projekt",
+    "ticket": "Ticket",
+    "project": "Projekt",
+    "noResults": "Keine passenden Tickets oder Projekte.",
+    "preview": "Vorschau",
+    "page": "Seite",
+    "images": "Bilder",
+    "to": "Ziel",
+    "onTicket": "ein Dokument im Ticket",
+    "onProject": "ein Dokument im Projekt",
+    "consent": "Teammitglieder können das Dokument in Linear lesen und bearbeiten. Spätere Änderungen werden in beide Richtungen synchronisiert.",
+    "upload": "Hochladen",
+    "connection": "Linear ist nicht verbunden.",
+    "imageFailed": "Ein Bild konnte nicht hochgeladen werden.",
+    "changed": "Die Seite oder das Ziel hat sich geändert. Prüfe vor dem Hochladen die neue Vorschau.",
+    "readError": "Die Linear-Verbindung oder das Ziel konnte nicht gelesen werden.",
+    "findings": "Dieses Ergebnisdokument verwendet die Linear-Synchronisierung des Arbeitselements."
   }
 }

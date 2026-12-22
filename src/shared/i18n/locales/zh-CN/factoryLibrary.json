@@ -526,5 +526,26 @@
     "coordinatorNotStarted": "协调员没有启动，所以你的回复没有发送。打开协调员页面来启动它。",
     "coordinatorStarting": "协调员仍在启动，所以你的回复没有发送。协调员就绪后再回复一次。",
     "coordinatorReplacing": "协调员正在替换。在协调员页面完成替换，然后再回复。"
+  },
+  "linearUpload": {
+    "action": "上传到 Linear…",
+    "title": "上传到 Linear",
+    "search": "工单或项目",
+    "ticket": "工单",
+    "project": "项目",
+    "noResults": "没有匹配的工单或项目。",
+    "preview": "预览",
+    "page": "页面",
+    "images": "图片",
+    "to": "目标",
+    "onTicket": "工单中的文档",
+    "onProject": "项目中的文档",
+    "consent": "团队成员可以在 Linear 中阅读和编辑此文档。后续编辑将双向同步。",
+    "upload": "上传",
+    "connection": "未连接到 Linear。",
+    "imageFailed": "有一张图片未能上传。",
+    "changed": "页面或目标已更改。请在上传前检查新的预览。",
+    "readError": "无法读取 Linear 连接或目标。",
+    "findings": "此调查结果文档使用工作项的 Linear 同步设置。"
   }
 }

@@ -526,5 +526,26 @@
     "coordinatorNotStarted": "O coordenador não iniciou, então sua resposta não foi enviada. Abra a página do coordenador para iniciá-lo.",
     "coordinatorStarting": "O coordenador ainda está iniciando, então sua resposta não foi enviada. Responda de novo assim que ele estiver pronto.",
     "coordinatorReplacing": "O coordenador está sendo substituído. Conclua a substituição na página do coordenador e depois responda."
+  },
+  "linearUpload": {
+    "action": "Enviar para o Linear…",
+    "title": "Enviar para o Linear",
+    "search": "Um ticket ou projeto",
+    "ticket": "Ticket",
+    "project": "Projeto",
+    "noResults": "Nenhum ticket ou projeto correspondente.",
+    "preview": "Prévia",
+    "page": "Página",
+    "images": "Imagens",
+    "to": "Destino",
+    "onTicket": "um documento no ticket",
+    "onProject": "um documento no projeto",
+    "consent": "A equipe pode ler e editar o documento no Linear. As próximas edições são sincronizadas nos dois sentidos.",
+    "upload": "Enviar",
+    "connection": "O Linear não está conectado.",
+    "imageFailed": "Não foi possível enviar uma imagem.",
+    "changed": "A página ou o destino mudou. Confira a nova prévia antes de enviar.",
+    "readError": "Não foi possível ler a conexão do Linear ou o destino.",
+    "findings": "Este documento de resultados usa a sincronização do item de trabalho com o Linear."
   }
 }

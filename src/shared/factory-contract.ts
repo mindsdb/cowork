@@ -1,3 +1,4 @@
+import { LIBRARY_LINEAR_ROUTES } from './library-linear';
 /*
  * The names desktop main and the sidecar both hold. Each one's comment names
  * where cowork-server mirrors it, and factory-contract.test.ts pins every
@@ -114,6 +115,7 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'POST', path: '/api/v1/factory/library/pages' },
   { method: 'POST', path: '/api/v1/factory/library/pages/attachment' },
   { method: 'GET', path: '/api/v1/factory/library/pages/attachment/availability' },
+  ...LIBRARY_LINEAR_ROUTES,
   { method: 'POST', path: '/api/v1/factory/library/pages/{page_id}/threads' },
   { method: 'PATCH', path: '/api/v1/factory/library/pages/{page_id}/threads/{thread_id}' },
   { method: 'POST', path: '/api/v1/factory/library/tray/notes' },

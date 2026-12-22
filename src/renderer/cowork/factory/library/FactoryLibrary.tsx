@@ -45,6 +45,8 @@ import { libraryMarkdownAddress } from '../../components/markdown/markdownReader
 import { copyText } from '../../lib/clipboard';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { LoadError } from './LoadError';
+import { UploadLinearDialog } from './UploadLinearDialog';
+import { usePageLinearSupported } from './linearUpload';
 import { RowActions } from './RowActions';
 import { StaleBar } from '../StaleBar';
 import {
@@ -583,6 +585,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   const filterMenu = useFilterMenu();
   /* The archived page whose Delete dialog is open, the deletes still
      running, and the deletes that failed. */
+  const uploadSupported = usePageLinearSupported(listen);
+  const [uploadPage, setUploadPage] = useState<PageSummary | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<PageSummary | null>(null);
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(() => new Set());
   const [deleteErrors, setDeleteErrors] = useState<ReadonlyMap<string, DeleteFailure>>(() => new Map());
@@ -1087,6 +1091,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       ...page.read_at ? [{ id: 'mark-unread', label: t('markUnread'),
         disabled: !serverOnline || busy.has(page.page_id), onClick: () => markUnread(page) }] : [],
       { id: 'copy-address', label: tReader('reader.copyAddress'), onClick: () => void copyAddress(page) },
+      ...uploadSupported && !page.is_findings_document ? [{ id: 'upload-linear', label: t('linearUpload.action'), disabled: writeDisabled,
+        onClick: () => setUploadPage(page) }] : [],
       ...deletable ? [{ id: 'archive-separator', separator: true }, {
         id: 'archive', label: t('archived.move'), danger: true, disabled: writeDisabled,
         onClick: () => movePageFromList(page, 'trashed'),
@@ -1205,6 +1211,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       }
     }}>
     {pickerMenu}
+    {uploadPage && <UploadLinearDialog key={uploadPage.page_id} page={uploadPage} onClose={() => setUploadPage(null)}
+      onLinked={() => { setUploadPage(null); openPage(uploadPage); }} />}
     {confirmDelete && <DeleteConfirm page={confirmDelete} onCancel={() => setConfirmDelete(null)} onDelete={page => void deletePage(page)} />}
     <h1 className="sr-only">{t('title')}</h1>
     <BaseTabs.Root value={shownTab} onValueChange={value => showTab(String(value))} className="flex min-h-0 flex-1 flex-col">

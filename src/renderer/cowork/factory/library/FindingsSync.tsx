@@ -23,13 +23,13 @@ export function useFindingsSync(itemId: string | null, pageId: string, head: num
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<'stale' | 'offline' | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const active = useRef(0);
+  const active = useRef({ serial: 0 });
   const opened = useRef<string | null>(null);
   useEffect(() => {
-    const token = ++active.current;
+    const requests = active.current;
+    const token = ++requests.serial;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
-    setBusy(false);
     if (!visible || !itemId) opened.current = null;
     if (itemId && visible) {
       const load = async () => {
@@ -38,42 +38,47 @@ export function useFindingsSync(itemId: string | null, pageId: string, head: num
           const firstRead = opened.current !== pageId;
           opened.current = pageId;
           const state = firstRead ? await retryFindingsSync(itemId) : await readFindingsSync(itemId, controller.signal);
-          if (token !== active.current || state.page_id !== pageId) return;
+          if (token !== active.current.serial || state.page_id !== pageId) return;
           setResult(state);
           setFailure(null);
           if (state.state === 'pending') timer = setTimeout(load, 2000);
           if (state.state === 'unavailable') timer = setTimeout(load, 60_000);
         } catch {
-          if (token === active.current) setFailure('offline');
+          if (token === active.current.serial) setFailure('offline');
         }
       };
       void load();
     }
-    return () => { active.current++; controller.abort(); clearTimeout(timer); };
+    return () => {
+      requests.serial++;
+      controller.abort();
+      clearTimeout(timer);
+      setBusy(false);
+    };
   }, [itemId, pageId, head, visible, connected, ticketUrl, refresh]);
 
   async function run(action: () => Promise<FindingsSyncState>) {
     if (!visible || !itemId || busy) return;
-    const token = ++active.current;
+    const token = ++active.current.serial;
     setBusy(true);
     setFailure(null);
     try {
       const state = await action();
-      if (token === active.current && state.page_id === pageId) {
+      if (token === active.current.serial && state.page_id === pageId) {
         setResult(state);
         if (state.state === 'pending') setRefresh(r => r + 1);
       }
     } catch (cause) {
-      if (token === active.current) {
+      if (token === active.current.serial) {
         setFailure(cause instanceof WorkItemRequestError && cause.status === 409 ? 'stale' : 'offline');
         // The target or one of the two versions may have changed since the button was drawn.
         try {
           const latest = await readFindingsSync(itemId);
-          if (token === active.current && latest.page_id === pageId) setResult(latest);
+          if (token === active.current.serial && latest.page_id === pageId) setResult(latest);
         } catch { /* A later Retry reads it again. */ }
       }
     } finally {
-      if (token === active.current) setBusy(false);
+      if (token === active.current.serial) setBusy(false);
     }
   }
   return { state: itemId && result?.page_id === pageId ? result : null, failure, busy, run };
@@ -81,10 +86,28 @@ export function useFindingsSync(itemId: string | null, pageId: string, head: num
 
 type Sync = ReturnType<typeof useFindingsSync>;
 
-export function FindingsSyncLine({ itemId, sync, editBase }: { itemId: string; sync: Sync; editBase?: number }) {
+/** The location, sync state and external document link shared by both kinds of Linear document. */
+export function LinearSyncIndicators({ label, documentUrl, status, lastSync }: {
+  label?: string; documentUrl?: string | null; status?: 'unavailable' | 'newer' | 'pending' | 'synced' | 'stopped';
+  lastSync?: string | null;
+}) {
   const { t } = useTranslation('factoryLibrary');
   const labels = useVersionLabels({ agent: null, writerSessionId: null });
   const now = useNow();
+  const Glyph = status === 'unavailable' || status === 'newer' ? CircleAlert : status === 'pending' ? LoaderCircle : Check;
+  const tone = status === 'unavailable' ? 'failed' : status === 'newer' ? 'waiting' : status === 'pending' ? 'working' : 'done';
+  return <>
+    {label && <span className="library-findings-sync__chip"><Ticket size={12} />
+      {t(documentUrl ? 'findingsSync.onLinear' : 'findingsSync.localTicket', { ticket: label })}</span>}
+    {status && <span className="library-findings-sync__status" role="status" data-tone={tone}><Glyph size={12} />
+      {t('findingsSync.' + status)}{status === 'synced' && lastSync && <> · {labels.at(lastSync, now)}</>}</span>}
+    {documentUrl && <SafeCodeExternalLink value={documentUrl} className="library-props__link">
+      {t('findingsSync.open')}<ExternalLink size={12} aria-hidden /></SafeCodeExternalLink>}
+  </>;
+}
+
+export function FindingsSyncLine({ itemId, sync, editBase }: { itemId: string; sync: Sync; editBase?: number }) {
+  const { t } = useTranslation('factoryLibrary');
   const [consentTarget, setConsentTarget] = useState<FindingsSyncTarget | null>(null);
   const { state, busy, run, failure } = sync;
   if (state?.state === 'local' && !failure) return <div className="library-findings-sync"><span className="library-findings-sync__chip">
@@ -95,8 +118,6 @@ export function FindingsSyncLine({ itemId, sync, editBase }: { itemId: string; s
   const unavailable = state?.state === 'unavailable' || failure;
   const newer = editBase !== undefined && state?.common_version != null && editBase < state.common_version;
   const waiting = !state || state.state === 'pending' || busy;
-  const Glyph = unavailable || newer ? CircleAlert : waiting ? LoaderCircle : Check;
-  const tone = unavailable ? 'failed' : newer ? 'waiting' : waiting ? 'working' : 'done';
   const statusKey = unavailable ? 'unavailable' : newer ? 'newer' : waiting ? 'pending' : 'synced';
   const retry = () => void run(() => retryFindingsSync(itemId));
   const consent = (enabled: boolean, destination: FindingsSyncTarget) => {
@@ -106,16 +127,8 @@ export function FindingsSyncLine({ itemId, sync, editBase }: { itemId: string; s
   const confirming = consentTarget && shown && Object.keys(shown).every(key =>
     shown[key as keyof FindingsSyncTarget] === consentTarget[key as keyof FindingsSyncTarget]);
   return <div className="library-findings-sync">
-    {shown && <span className="library-findings-sync__chip"><Ticket size={12} />{t(
-      state?.document_url ? 'findingsSync.onLinear' : 'findingsSync.localTicket', { ticket: shown.ticket },
-    )}</span>}
-    {(!starts || unavailable) && <span className="library-findings-sync__status" role="status" data-tone={tone}>
-      <Glyph size={12} />{t('findingsSync.' + statusKey)}
-      {!unavailable && !newer && !waiting && state?.last_synced_at && <> · {labels.at(state.last_synced_at, now)}</>}
-    </span>}
-    {state?.state === 'stopped' && <span role="status">{t('findingsSync.stopped')}</span>}
-    {state?.document_url && <SafeCodeExternalLink value={state.document_url} className="library-props__link">
-      {t('findingsSync.open')}<ExternalLink size={12} aria-hidden /></SafeCodeExternalLink>}
+    <LinearSyncIndicators label={shown?.ticket} documentUrl={state?.document_url} lastSync={state?.last_synced_at}
+      status={!starts || unavailable ? statusKey : state?.state === 'stopped' ? 'stopped' : undefined} />
     {unavailable && <><span>{state?.error?.includes('connection') ? t('findingsSync.disconnected')
       : t('findingsSync.' + (failure ?? 'offline'))}</span>
       <Button size="sm" variant="subtle" disabled={busy} onClick={retry}>{t('findingsSync.retry')}</Button></>}
@@ -185,12 +198,20 @@ function ClashColumns({ original, theirs, yours }: { original: ReactNode; theirs
 }
 
 /** Compare only the changed passages, using the exact two stored versions named in recovery. */
-export function useFindingsClash(sync: Sync, itemId: string | null, pageId: string) {
-  const { t } = useTranslation('factoryLibrary');
+export function resolveFindingsClash(sync: Sync, itemId: string, action: 'apply' | 'discard') {
   const state = sync.state;
+  if (!state?.destination || !state.common_version || !state.conflict_version) return;
+  const body = { action, destination: state.destination, common_version: state.common_version, conflict_version: state.conflict_version };
+  void sync.run(() => resolveFindingsSync(itemId, body));
+}
+
+type VersionClash = Pick<FindingsSyncState, 'state' | 'common_version' | 'conflict_version'>;
+
+export function useLinearClash(pageId: string, state: VersionClash | null, busy: boolean, resolve: (action: 'apply' | 'discard') => void) {
+  const { t } = useTranslation('factoryLibrary');
   const common = state?.common_version;
   const local = state?.conflict_version;
-  const active = Boolean(itemId && state?.state === 'conflict' && common && local);
+  const active = Boolean(state?.state === 'conflict' && common && local);
   const { pair, failed, retry } = useVersionPair(pageId, common ?? 0, local ?? 0, active);
   const passages = useMemo(() => {
     if (!pair) return [];
@@ -207,24 +228,20 @@ export function useFindingsClash(sync: Sync, itemId: string | null, pageId: stri
   }, [pair]);
   const annotations: ReaderAnnotation[] = [];
   let notice: ReactNode = null;
-  if (!active || !itemId || !state?.destination || !common || !local) return { annotations, notice };
+  if (!active) return { annotations, notice };
   if (!pair) {
     notice = failed ? <LoadError retry={retry} message={t('diff.loadError')} /> : <span role="status">{t('diff.loading')}</span>;
     return { annotations, notice };
   }
 
-  const destination = state.destination;
-  const resolve = (action: 'apply' | 'discard') => sync.run(() => resolveFindingsSync(itemId, {
-    action, destination, common_version: common, conflict_version: local,
-  }));
   for (const [index, { from, to, theirs, yours }] of passages.entries()) {
     annotations.push({
       from, to,
       render: original => <section className="library-findings-clash">
         {index === 0 && <div className="library-findings-clash__actions" data-passage-controls="">
           <span role="alert">{t('findingsSync.conflict')}</span>
-          <Button size="sm" disabled={sync.busy} onClick={() => resolve('apply')}>{t('findingsSync.apply')}</Button>
-          <Button size="sm" variant="subtle" disabled={sync.busy} onClick={() => resolve('discard')}>{t('findingsSync.discard')}</Button>
+          <Button size="sm" disabled={busy} onClick={() => resolve('apply')}>{t('findingsSync.apply')}</Button>
+          <Button size="sm" variant="subtle" disabled={busy} onClick={() => resolve('discard')}>{t('findingsSync.discard')}</Button>
         </div>}
         <ClashColumns original={original} theirs={theirs} yours={yours} />
       </section>,

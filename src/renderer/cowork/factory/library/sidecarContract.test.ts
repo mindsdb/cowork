@@ -72,7 +72,7 @@ const ARCHIVED_DELETE_FIELDS = { keep_file: true } satisfies Record<keyof Archiv
 /* The fields the Library reads to place rows, show file notices and paths,
    say what Delete for good does to a file, and refresh the reader. */
 const LIST_ITEM_FIELDS = {
-  trashed_at: true, file_missing: true, file_link: true, file_origin: true, remind_later: true, delete_keeps_file: true,
+  is_findings_document: true, trashed_at: true, file_missing: true, file_link: true, file_origin: true, remind_later: true, delete_keeps_file: true,
 } satisfies Partial<Record<keyof PageSummary, true>>;
 const DETAIL_FIELDS = { file_state: true, watcher_stopped: true } satisfies Partial<Record<keyof PageDetail, true>>;
 /* A stored pasted image, the image upload's answer. */

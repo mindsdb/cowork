@@ -526,5 +526,26 @@
     "coordinatorNotStarted": "코디네이터가 시작되지 않아 답장을 보내지 못했습니다. 코디네이터 페이지를 열어 시작하세요.",
     "coordinatorStarting": "코디네이터가 아직 시작 중이라 답장을 보내지 못했습니다. 준비되면 다시 답장하세요.",
     "coordinatorReplacing": "코디네이터를 교체하는 중입니다. 코디네이터 페이지에서 교체를 마친 뒤 답장하세요."
+  },
+  "linearUpload": {
+    "action": "Linear에 업로드…",
+    "title": "Linear에 업로드",
+    "search": "티켓 또는 프로젝트",
+    "ticket": "티켓",
+    "project": "프로젝트",
+    "noResults": "일치하는 티켓이나 프로젝트가 없습니다.",
+    "preview": "미리 보기",
+    "page": "페이지",
+    "images": "이미지",
+    "to": "대상",
+    "onTicket": "티켓의 문서",
+    "onProject": "프로젝트의 문서",
+    "consent": "팀원은 Linear에서 이 문서를 읽고 편집할 수 있습니다. 이후 변경 사항은 양방향으로 동기화됩니다.",
+    "upload": "업로드",
+    "connection": "Linear에 연결되어 있지 않습니다.",
+    "imageFailed": "이미지를 업로드하지 못했습니다.",
+    "changed": "페이지 또는 대상이 변경되었습니다. 업로드하기 전에 새 미리 보기를 확인하세요.",
+    "readError": "Linear 연결 또는 대상을 확인할 수 없습니다.",
+    "findings": "이 결과 문서는 작업 항목의 Linear 동기화를 사용합니다."
   }
 }

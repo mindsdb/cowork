@@ -526,5 +526,26 @@
     "coordinatorNotStarted": "The coordinator didn’t start, so your reply wasn’t sent. Open the coordinator’s page to start it.",
     "coordinatorStarting": "The coordinator is still starting, so your reply wasn’t sent. Reply again once it’s ready.",
     "coordinatorReplacing": "The coordinator is being replaced. Finish the replacement on the coordinator’s page, then reply."
+  },
+  "linearUpload": {
+    "action": "Upload to Linear…",
+    "title": "Upload to Linear",
+    "search": "A ticket or a project",
+    "ticket": "Ticket",
+    "project": "Project",
+    "noResults": "No matching tickets or projects.",
+    "preview": "Preview",
+    "page": "Page",
+    "images": "Images",
+    "to": "To",
+    "onTicket": "a document on the ticket",
+    "onProject": "a document in the project",
+    "consent": "Teammates in Linear can read and edit it. Later edits sync both ways.",
+    "upload": "Upload",
+    "connection": "Linear isn’t connected.",
+    "imageFailed": "An image didn’t upload.",
+    "changed": "The page or destination changed. Review the new preview before uploading.",
+    "readError": "Couldn’t read the Linear connection or destination.",
+    "findings": "This findings document uses the work item’s Linear sync."
   }
 }

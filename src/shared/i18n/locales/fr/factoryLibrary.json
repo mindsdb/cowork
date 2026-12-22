@@ -526,5 +526,26 @@
     "coordinatorNotStarted": "Le coordinateur n’a pas démarré, donc votre réponse n’a pas été envoyée. Ouvrez la page du coordinateur pour le démarrer.",
     "coordinatorStarting": "Le coordinateur démarre encore, donc votre réponse n’a pas été envoyée. Répondez à nouveau dès qu’il est prêt.",
     "coordinatorReplacing": "Le coordinateur est en cours de remplacement. Terminez le remplacement sur la page du coordinateur, puis répondez."
+  },
+  "linearUpload": {
+    "action": "Importer dans Linear…",
+    "title": "Importer dans Linear",
+    "search": "Un ticket ou un projet",
+    "ticket": "Ticket",
+    "project": "Projet",
+    "noResults": "Aucun ticket ni projet correspondant.",
+    "preview": "Aperçu",
+    "page": "Page",
+    "images": "Images",
+    "to": "Destination",
+    "onTicket": "un document dans le ticket",
+    "onProject": "un document dans le projet",
+    "consent": "Votre équipe peut lire et modifier le document dans Linear. Les modifications suivantes sont synchronisées dans les deux sens.",
+    "upload": "Importer",
+    "connection": "Linear n’est pas connecté.",
+    "imageFailed": "L’importation d’une image a échoué.",
+    "changed": "La page ou la destination a changé. Vérifiez le nouvel aperçu avant de l’importer.",
+    "readError": "Impossible de lire la connexion Linear ou la destination.",
+    "findings": "Ce document de résultats utilise la synchronisation Linear de l’élément de travail."
   }
 }

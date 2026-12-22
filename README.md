@@ -29,6 +29,8 @@ Entering Factory, by its switch or by a launch straight into it, opens the Coord
 
 ## Factory Library
 
+From **Page actions**, choose **Upload to Linear**, select a ticket or project, and review the page and its images before uploading. Open the linked document from the Library reader. If both copies change between updates, compare them and choose whether to apply your local edit or keep the Linear version.
+
 The Library tray can send selected notes to a page’s writer or the Project’s coordinator. Choose a recipient, add an optional summary, and choose **Discuss** or **Start new work from these notes**. A coordinator discussion stays with that coordinator. Opening Start from the tray prepares a draft for you to review. The tray shows when the formatted notes exceed a Codex agent’s message limit. After you close a work item, you can still ask the writer about its finding. Send a note from the passage and choose **Reopen** in Sent. For Codex · MindsHub or Anton, click **Send** in the writer’s chat. For Claude Code, **Reopen** resumes the conversation with your note. The answer appears beside the passage, and the work item stays Done. When a writer cannot return, the tray explains why and offers **Send to the coordinator**.
 
 Select a passage and choose **Comment** to save a private comment beside it. Choose **Reply** to send it to the agent shown in **To**. Later replies and answers stay in that thread. If the passage moves, the thread follows it. If its text changes, open the original version or choose **Select new text** to attach the thread to another passage. **Resolve** waits while any reply is queued or being typed. Once delivery finishes or you remove the queued reply, you can resolve the thread and reopen it later.
