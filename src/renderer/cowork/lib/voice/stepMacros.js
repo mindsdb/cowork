@@ -228,7 +228,7 @@ export const STEP_MACROS = {
     },
     check: (p) => ({ scrolled: p.dir || 'down', area: p.area || null }),
   },
-  scroll_find: { cat: 'E10', place: true, loop: true, steps: (p) => [{ kind: 'pointer.scroll', args: { direction: p.dir || 'down', amount: SCROLL_AMOUNT.page } }], check: (p) => ({ visible: p.text }) },
+  scroll_find: { cat: 'E10', place: true, loop: true, steps: (p) => [{ kind: 'pointer.scroll', args: { direction: p.dir || 'down', amount: SCROLL_AMOUNT.page, ...(p.area ? { to: { label: p.area } } : {}) } }], check: (p) => ({ visible: p.text }) },
   click: {
     cat: 'E11-E14', place: true,
     steps: (p, c) => {
@@ -903,7 +903,7 @@ export async function runStep(pick, deps) {
   if (def.loop) {
     for (let i = 0; i < 10 && ok(ran); i += 1) {
       const now = await deps.see();
-      if ((now.elements || []).some((e) => lower(e.name).includes(lower(params.text)))) break;
+      if (foundOnScreen(now.elements, params.text)) break;
       ran = await deps.act(steps).catch(() => null);
     }
   }
@@ -977,6 +977,8 @@ export async function runStep(pick, deps) {
       const f = (screen.elements || []).find((e) => e.focused);
       if (f) record.params.into = /composer|message/i.test(String(f.name)) ? 'composer' : f.name;
     }
+    // Found under its own spelling ("sales pipeline" as #sales-pipeline): the record says what was found.
+    if (macro === 'scroll_find' && res.found && !lower(res.found).includes(lower(params.text))) record.params.text = String(res.found).replace(/^#\s*/, '');
     delete record.params.replaces; delete record.params.element_id; delete record.params.onScreen;
     if (macro === 'type_text' && params.replaces) record.params.mode = 'replace';
     return { macro, params, ...res, record };
@@ -1020,6 +1022,16 @@ function goneOf(before, after) {
 }
 
 // What a press visibly did, said from the screen after it: a window or dialog that opened or closed, a new selection.
+/** What a scroll-until finds: the element whose words hold the words said ("sales pipeline" is #sales-pipeline),
+    content before navigation (a "Pricing" link at the top isn't the pricing section). */
+function foundOnScreen(elements, said) {
+  const words = (x) => lower(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[#_\-.]+/g, ' ').split(/\s+/).filter(Boolean);
+  const want = words(said);
+  if (!want.length) return null;
+  const fits = (e) => { const have = words(e.name); return want.every((w) => have.some((h) => h.startsWith(w))); };
+  const hits = (elements || []).filter((e) => e.name && fits(e));
+  return hits.find((e) => !/^(?:link|tab|button|menuitem)$/.test(lower(e.role))) || null;
+}
 const andList = (xs) => (xs.length <= 1 ? String(xs[0] || 'nothing') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 /** The option a control shows after a pick by position: its value, read back. */
 function optionNow(before, after, params) {
@@ -1140,8 +1152,10 @@ export function check(macro, params, ran, before, after, ctx) {
       return after.scroll !== before.scroll || JSON.stringify(els.map((e) => e.name)) !== JSON.stringify((before.elements || []).map((e) => e.name))
         ? { ok: true, line: nowShowing(before, after) || `It moved ${params.amount === 'top' || params.amount === 'bottom' ? `to the ${params.amount}` : params.dir || 'down'}${params.area ? ` in ${params.area}` : ''}.`, checked: 'view' }
         : { ok: false, line: `Nothing moved; it may already be at the ${params.dir === 'up' || params.amount === 'top' ? 'top' : 'bottom'}.`, checked: 'view' };
-    case 'scroll_find':
-      return els.some((e) => lower(e.name).includes(lower(params.text))) ? { ok: true, line: `${quote(params.text)} is on screen now.`, checked: 'visible' } : { ok: false, line: `I scrolled 10 pages and didn't see ${quote(params.text)}.`, checked: 'visible' };
+    case 'scroll_find': {
+      const hit = foundOnScreen(els, params.text);
+      return hit ? { ok: true, line: `${quote(hit.name)} is on screen now.`, checked: 'visible', found: hit.name } : { ok: false, line: `I scrolled 10 pages and didn't see ${quote(params.text)}.`, checked: 'visible' };
+    }
     case 'set_value': {
       // The control's value after, as the window shows it.
       if (/^(?:volume|sound)$/i.test(params.label || '') && (ran.results || []).some((r) => r.system)) return check('system', { op: 'volume_set', level: params.value }, ran, before, after, ctx);

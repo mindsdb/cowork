@@ -252,3 +252,4 @@ Dark/light via `body[data-theme="dark"]` selector. Colors defined as CSS variabl
   surface off), and use an org with two workspaces. Details in the README under "The MindsHub
   workspace selector".
 - Code mode is on unless `COWORK_CODE_MODE_AVAILABLE=false` (`main/preload.ts` reads it into `codeModeAvailable` on the bridge; `platform/host.ts` mirrors it and is false on web).
+- Step-by-step voice mode is off unless `COWORK_VOICE_STEP_MODE=1` (`main/preload.ts` reads it into `voiceStepMode`; `platform/host.ts` mirrors it, false on web and older shells). On, a computer request in a call goes to the server's `/voice/step` picker and runs through `lib/voice/stepTurn.js`; a multi-step pick goes the usual way.

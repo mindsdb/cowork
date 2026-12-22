@@ -215,6 +215,15 @@ describe('what a step records and reads back', () => {
     expect((await runStep({ macro: 'widget_show', params: { title: 'Daily signups' } }, { ...w, widget, memory: createStepMemory(), os: 'mac' })).line).toBe('The Daily signups widget is already on screen.');
     expect(widget).not.toHaveBeenCalled();
   });
+  it('scroll until: "sales pipeline" is found as #sales-pipeline, and a link with the words is not the section', async () => {
+    const d = at({ elements: [{ n: 1, role: 'link', name: 'Pricing' }] });
+    let page = 0;
+    d.act.mockImplementation(async (actions) => { page += 1; if (page === 2) d.s.elements = [...d.s.elements, { n: 2, role: 'heading', name: 'Pricing plans' }, { n: 3, role: 'row', name: '#sales-pipeline', area: 'sidebar' }]; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    const r = await runStep({ macro: 'scroll_find', params: { text: 'Pricing', area: 'page' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(r.line).toBe('Pricing plans is on screen now.');
+    const s = await runStep({ macro: 'scroll_find', params: { text: 'sales pipeline', area: 'sidebar' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(s.record.params.text).toBe('sales-pipeline');
+  });
   it('Return in a search box says what it found; "you didn\'t type anything" says what the field showed first', async () => {
     const d = at({ elements: [{ n: 1, role: 'searchfield', name: 'Search', value: 'budget', focused: true }] });
     d.act.mockImplementation(async (actions) => { if (actions.some((a) => a.kind === 'key.press' && a.args.combo === 'return')) d.s.elements = [...d.s.elements, ...[1, 2].map((n) => ({ n: n + 1, role: 'result', name: `budget ${n}`, area: 'results' }))]; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
