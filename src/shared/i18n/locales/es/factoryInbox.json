@@ -794,6 +794,7 @@
       "next_agent_ended": "{agent} terminó sin hacer el traspaso",
       "next_agent_sent_back": "{agent} está revisando",
       "sign_off": "{agent} pide tu visto bueno",
+      "skill_stop": "{agent} necesita tu aprobación para continuar este paso",
       "reaches_people": "{agent} pide: {target}",
       "draft_pr": "{agent} pide hacer push de {target} y abrir una PR en borrador en {repo}",
       "linear_ticket": "{agent} pide crear el ticket de Linear de este elemento de trabajo",

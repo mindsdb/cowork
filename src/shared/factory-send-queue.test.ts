@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { SEND_RECORD_TEXT_MAX_CHARS, TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES } from './factory-contract';
 import {
-  COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE, KEEP_PLANNING_LINE, PLAN_APPROVED_LINE, SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, coordinatorLine,
+  COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE, KEEP_PLANNING_LINE, PLAN_APPROVED_LINE, SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, SKILL_STEP_LINE, coordinatorLine,
   readKeptLine, readSendQueueAction, readSendTypeRequest,
   type CoordinatorLineBox, type QueuedItem, type SendQueueActionOutcome, type SendReturnCause, type SendTypeOutcome, type SendTypeRequest,
 } from './factory-send-queue';
@@ -121,6 +121,13 @@ describe('readSendTypeRequest for the answer to a Codex tab writer’s plan', ()
 });
 
 describe('readSendTypeRequest for a Sign off', () => {
+  it('uses the fixed same-stage instruction for a skill stop', () => {
+    const request = { sessionId: SESSION, box: 'sign_off_delivery', askId: 'step-1', line: 'skill_stop' };
+    expect(readSendTypeRequest(request)).toEqual({ sessionId: SESSION, box: request.box, askId: 'step-1', text: SKILL_STEP_LINE });
+    expect(readSendTypeRequest({ ...request, line: 'other' })).toBeNull();
+    expect(readSendTypeRequest({ ...request, text: 'override' })).toBeNull();
+  });
+
   it('reads the sign-off it names and supplies the fixed line itself', () => {
     expect(readSendTypeRequest({ sessionId: SESSION, box: 'sign_off_delivery', askId: 'ask-1', mailBatchId: 'a'.repeat(64) }))
       .toEqual({ sessionId: SESSION, box: 'sign_off_delivery', text: SIGN_OFF_LINE, askId: 'ask-1' });

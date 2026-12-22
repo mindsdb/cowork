@@ -226,14 +226,14 @@ describe('an Agents row', () => {
     const ended = within(row).getByText('Failed: it exited with code 1');
     const records = within(row).getByText('Records deleted · its findings and PRs stay');
     expect(ended.compareDocumentPosition(records) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(stateOf('n1')).toHaveTextContent(/^Failed · records deleted$/);
+    expect(stateOf('n1')).toHaveTextContent(/^Stopped · records deleted$/);
     expect(row).not.toHaveTextContent(clock(minutesAgo(60)));
 
     /* With Show cost on, "records deleted" stands once, in the time's place,
        and the cost column stays empty: no cost and none of its notes. */
     view.rerender(rowOf(failed, { cost, showCost: true }));
     expect(within(row).getAllByText(/records deleted/i)).toHaveLength(2);
-    expect(stateOf('n1')).toHaveTextContent(/^Failed · records deleted$/);
+    expect(stateOf('n1')).toHaveTextContent(/^Stopped · records deleted$/);
     expect(row.querySelector('.factory-agents__cost')).toHaveTextContent(/^$/);
     expect(row).not.toHaveTextContent(/\$|conversations|served by|no price|cost unavailable/);
   });
@@ -816,8 +816,8 @@ describe("an Anton row's page and artifacts", () => {
     ['stopped', { group: 'stopped', state: 'stopped', line_code: 'stopped_no_note' }, 'Stopped, no note'],
     ['interrupted', { group: 'stopped', state: 'interrupted', line_code: 'interrupted' },
       'Interrupted when Cowork closed, in the middle of a step'],
-    /* A plain "Failed" line would only repeat the state's word. */
-    ['failed', { group: 'stopped', state: 'failed', line_code: 'failed' }, null],
+    /* The state reads Stopped, so the line says that it failed. */
+    ['failed', { group: 'stopped', state: 'failed', line_code: 'failed' }, 'Failed'],
     ['ended', { group: 'ended', state: 'done', line_code: 'chat_deleted' }, 'Its chat was deleted'],
   ] as const)('keeps its own line, not the page, while it is %s', (_name, fields, text) => {
     render(rowOf({ ...working, ...fields }));

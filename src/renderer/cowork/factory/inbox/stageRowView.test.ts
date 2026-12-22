@@ -21,6 +21,18 @@ function event(seq: number, kind: string, data: Record<string, unknown>): WorkIt
 const marks = (view: StageRowView | null) => (view && 'steps' in view ? view.steps.map(step => step.name + ':' + step.mark) : null);
 
 describe('the stage row view', () => {
+  it('finishes an answered skill stop before the next step report without signing off the stage', () => {
+    const row = agent('build', ID, { group: 'idle', state: 'idle', stage_steps: [
+      { id: 'plan', label: null, kind: 'stop' }, { id: 'ux', label: 'Design', kind: 'stop' },
+      { id: 'code', label: null, kind: 'work' }, { id: 'sign_off', label: null, kind: 'stop' },
+    ] });
+    const opened = event(1, 'ask.opened', { kind: 'skill_stop', ask_id: 'q1', skill_step_id: 'ux' });
+    const answered = event(2, 'ask.answered', { ask_id: 'q1', decision: 'continue_step' });
+    const view = stageRowView(entryOf(row, { agent_step: 'ux' }), row, [opened, answered]);
+    expect(marks(view)).toEqual(['plan:done', 'ux:done', 'code:todo', 'sign_off:todo']);
+    expect(view && 'steps' in view && view.steps[1]).toEqual({ name: 'ux', label: 'Design', mark: 'done', at: answered.at });
+  });
+
   it('has no row without an agent', () => {
     expect(stageRowView(entryOf(working), undefined, [])).toBeNull();
   });
@@ -149,7 +161,7 @@ describe("the steps' times", () => {
     expect(times(view)).toEqual([`plan:${events[1].at}`, `code:${events[2].at}`, 'sign_off:-']);
   });
 
-  it("marks every step of a signed-off Review through Sign-off done, wherever its agent stands", () => {
+  it("marks every step of a signed-off Review done once its agent ended at the last one", () => {
     const ended = agent('review', ID, { flow_agent: 'review', group: 'ended', state: 'done', state_since: minutesAgo(1) });
     const events = [
       launching(1, 'review'), moved(2, 'fix_plan', 'push_fixes'), moved(3, 'push_fixes', 'sign_off'),

@@ -29,7 +29,8 @@
  */
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
-import type { ClaudeTrustWaitFolder, HostedHarness } from '../../../../shared/factory-contract';
+import { declaredLabel } from '../agentSteps';
+import type { ClaudeTrustWaitFolder, HostedHarness, StageStepDefinition } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import type { Translate } from '../../../../shared/i18n/translate';
 import { ChatScroller } from '../../components/chat/ChatScroller';
@@ -43,6 +44,7 @@ import { Step, StepHead } from '../../code/EventTimeline';
 import '../../code/code.css';
 import { trustAnswerLabel } from '../agents/terminalPromptText';
 import { clockTime, dateTitle, dayLabel, stepTimeLabel, stepWords } from '../inbox/inboxLabels';
+import { workWordKey } from '../inbox/stageState';
 import type { WatchCause } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
 import { PartTime } from '../parts';
@@ -55,6 +57,7 @@ import { useSessionEvents, type StorePosition } from './useSessionEvents';
 import './hosted-chat.css';
 
 export interface HostedAgentChatProps {
+  definitions?: readonly StageStepDefinition[];
   sessionId: string;
   harness: HostedHarness;
   /* The agent's title, as its page names it: "Build". */
@@ -232,15 +235,15 @@ export function ChatEntry({ item, harness, agentName, now, onOpenTerminal }: Cha
 /* A step's header over its run of items: "✓ Build plan Done 10:18 AM" for
    a step the agent left, at the time the next step began, and "Code Needs
    you" for the current one. */
-function StepHeader({ step, endedAt, current, state, now }: {
-  step: string; endedAt: string | null; current: boolean; state: string | null; now: number;
+function StepHeader({ step, label, endedAt, current, state, now }: {
+  step: string; label: string | null; endedAt: string | null; current: boolean; state: string | null; now: number;
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   return <h3 className="factory-chat__step-head" data-current={current || undefined}>
     {endedAt !== null ? <Check aria-hidden size={12} className="factory-chat__step-check" /> : <span aria-hidden className="factory-chat__step-dot" />}
-    <span className="factory-chat__step-name">{t('steps.' + step, { defaultValue: stepWords(step) })}</span>
+    <span className="factory-chat__step-name">{label ?? t('steps.' + step, { defaultValue: stepWords(step) })}</span>
     {endedAt !== null
-      ? <span className="factory-chat__step-state">{t('workItemPage.steps.done')}{' '}
+      ? <span className="factory-chat__step-state">{t(workWordKey('done'))}{' '}
         <span title={dateTitle(endedAt, i18n.language)}>{stepTimeLabel(endedAt, now, i18n.language)}</span></span>
       : state && <span className="factory-chat__step-state">{state}</span>}
   </h3>;
@@ -267,7 +270,7 @@ function Placeholders() {
 
 export function HostedAgentChat({
   sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, trustWait, recordsDeleted, store, active, onOpenTerminal, footer,
-  stepState = null, outlineRail = true, draftSlot,
+  definitions, stepState = null, outlineRail = true, draftSlot,
 }: HostedAgentChatProps) {
   const { t, i18n } = useTranslation('factory');
   /* The Project whose trust question Answer opened, which stays open
@@ -324,7 +327,7 @@ export function HostedAgentChat({
       ? <Fragment key={group.seq}>{group.items.map(entry)}</Fragment>
       /* The run holds its header, so the header sticks only while the run is in view. */
       : <section key={group.seq} className="factory-chat__group">
-        <StepHeader step={group.step} endedAt={group.endedAt} current={index === groups.length - 1} state={stepState} now={now} />
+        <StepHeader step={group.step} label={declaredLabel(definitions, group.step)} endedAt={group.endedAt} current={index === groups.length - 1} state={stepState} now={now} />
         {/* The run's first item is the report that opened it, which the header stands for. */}
         {group.items.slice(1).map(entry)}
       </section>);

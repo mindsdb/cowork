@@ -23,7 +23,7 @@ export function StagesCard({ rows }: { rows: StageCardRow[] }) {
       <span className="factory-wi-step__mark" aria-hidden="true" />
       <span>{t('agents.' + row.agent)}</span>
       <span className="factory-wi-step__state">{[
-        row.step && t('steps.' + row.step, { defaultValue: stepWords(row.step) }),
+        row.step && (row.label ?? t('steps.' + row.step, { defaultValue: stepWords(row.step) })),
         row.parts ? partsCountWords(t, row.parts) : t(workWordKey(row.state)),
       ].filter(Boolean).join(' · ')}</span>
     </li>)}

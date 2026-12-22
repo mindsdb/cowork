@@ -65,6 +65,10 @@ type Click =
 
 /* The words of the card and its outcomes, by the line Continue sends. */
 const WORDS: Readonly<Record<ContinueLine, Readonly<Record<'head' | 'line' | 'queued' | 'notDue' | 'onItsWay', string>>>> = {
+  skill_stop: {
+    head: 'agent.continue.skillHead', line: 'agent.continue.skillLine', queued: 'agent.continue.plan.queued',
+    notDue: 'agent.continue.skillNotDue', onItsWay: 'agent.continue.plan.onItsWay',
+  },
   sign_off: {
     head: 'agent.continue.head', line: 'agent.continue.line', queued: 'agent.continue.queued',
     notDue: 'agent.continue.notDue', onItsWay: 'agent.continue.onItsWay',
@@ -183,6 +187,7 @@ export function ContinueCard({ agent, name, step, takesTicket, signOff, running,
     let typed: SendTypeOutcome;
     try {
       typed = line === 'sign_off' ? await deliverFactorySignOff(agent.session_id, askId)
+        : line === 'skill_stop' ? await deliverFactorySignOff(agent.session_id, askId, line)
         : await deliverFactoryPlanLine(agent.session_id, askId, line);
     } catch {
       typed = { kind: 'failed', failure: 'unavailable' };

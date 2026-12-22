@@ -420,7 +420,7 @@ export function stepText(t: Translate, step: RowStep): string | null {
   if (step === null) return null;
   if (step.kind === 'signed_off') return t('row.signedOff');
   if (step.kind === 'sent_back') return t('row.sentBack');
-  return t('steps.' + step.step, { ns: 'factoryInbox', defaultValue: stepWords(step.step) });
+  return step.label ?? t('steps.' + step.step, { ns: 'factoryInbox', defaultValue: stepWords(step.step) });
 }
 
 /* A row's name for a screen reader: the agent, its state and time, its step

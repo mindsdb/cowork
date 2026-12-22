@@ -506,7 +506,7 @@ describe('the Load card', () => {
       'Claude: none running', 'Codex · MindsHub: none running', 'Codex · your sign-in: 1 running', 'Anton: none running',
     ]);
     expect(screen.getByText('1 agent running')).toBeVisible();
-    expect(screen.queryByText(/need(s)? you/)).toBeNull();
+    expect(screen.queryByText(/^\d+ needs? you/)).toBeNull();
   });
 
   it('names memory pressure with its three-step meter, and leaves it out with no reading', () => {

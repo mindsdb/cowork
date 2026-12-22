@@ -77,7 +77,7 @@ describe('the Auto tag in the Inbox', () => {
     const title = await screen.findByRole('button', { name: 'A asks' });
     expect(screen.queryByRole('article')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
-    expect(screen.queryByText('Needs you')).toBeNull();
+    expect(document.querySelector('.factory-stage-row')).toBeNull();
     await userEvent.click(title);
     /* The work item's page shows the sign-off as a row, which shows the tag. */
     await waitFor(() => expect(screen.getByText('Needs you').closest('.factory-ask-row')).not.toBeNull());

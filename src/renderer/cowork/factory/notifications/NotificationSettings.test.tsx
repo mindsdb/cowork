@@ -29,7 +29,7 @@ describe('Settings › Factory › Notifications', () => {
       'An agent needs you', 'Something fails', 'An agent answers your notes', 'A part is done', 'Show how many asks need you',
     ]);
     const descriptions = [
-      'It asks you something, waits on your approval, or its plan is ready.',
+      'It asks you something, needs your approval, or its plan is ready.',
       'An agent stops on an error, or CI fails on a work item’s PR.',
       'After you send notes from a Library page.',
       'When Build splits the work into parts.',

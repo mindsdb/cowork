@@ -7,6 +7,7 @@ import i18n from '../../../lib/i18n';
 import type { ResumeResult } from '../../../../shared/factory-launch';
 import type { WorkItemPart } from '../workItems';
 import { agent, minutesAgo, NOW, workItemUuid } from './inboxFixtures';
+import { clockTime } from './inboxLabels';
 import type { InboxAgent } from './inboxModel';
 import { WorkItemAgents } from './WorkItemAgents';
 import type { AgentGroupView, AgentRowView, PartRowView } from './workItemView';
@@ -76,7 +77,7 @@ describe("the work item page's agents", () => {
     renderAgents();
     expect(Array.from(document.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'))).toEqual([
       'Build · Claude · your sign-in · Opus 5.5 · Xhigh · Ultracode · 1 ask · Needs you · Waiting 2 min',
-      'Review · Codex · MindsHub · GPT-5.5 · High · Full access · Working · Running 31 min', 'Answer · Anton · Sonnet 5.5 · Stopped · Stopped today, 11:29\u202fAM',
+      'Review · Codex · MindsHub · GPT-5.5 · High · Full access · Working · Running 31 min', 'Answer · Anton · Sonnet 5.5 · Stopped · Stopped today, ' + clockTime(anton.state_since, 'en'),
     ]);
   });
 

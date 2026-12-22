@@ -151,8 +151,8 @@ describe('who Send reaches', () => {
   it('names an open ask of the writer’s that the sidecar holds a send for, and no other ask', () => {
     const asks = (kind: string, more: Omit<AskShape, 'kind'> = {}) =>
       inbox('working', 'full', 'Snapshot name', null, 'build', [{ kind, ...more }]);
-    expect([...WAITING_ASK_KINDS].sort()).toEqual(['permission', 'plan_review', 'question', 'reaches_people', 'repository_add', 'sign_off']);
-    for (const kind of ['permission', 'question', 'plan_review', 'sign_off', 'reaches_people', 'repository_add']) {
+    expect([...WAITING_ASK_KINDS].sort()).toEqual(['permission', 'plan_review', 'question', 'reaches_people', 'repository_add', 'sign_off', 'skill_stop']);
+    for (const kind of ['permission', 'question', 'plan_review', 'sign_off', 'skill_stop', 'reaches_people', 'repository_add']) {
       expect(writerOpenAsk(asks(kind), 'build-1'), kind).toBe(true);
       expect(writerOpenAsk(asks(kind, { page_id: null, proposal: null }), 'build-1'), kind).toBe(true);
     }

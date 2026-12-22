@@ -312,7 +312,7 @@ export function AgentRow({
   const state = rowStateTime(t, inbox, agent, work, now, i18n.language);
   const ownLine = readingSince ? t('line.trayWorking', { time: duration(inbox, readingSince, now) })
     : stateLine(t, inbox, agent, now, i18n.language);
-  /* A line that only repeats the state's word, as a plain "Failed" does, adds nothing under it. */
+  /* A line that only repeats the state's word, as a plain "Stopped" does, adds nothing under it. */
   const line = ownLine === state.word ? null : ownLine;
   /* A prompt's line, which no tray line replaces, sets a trust wait's folder path in code type. */
   const lineText = terminalPromptText(t, agent) ?? line;

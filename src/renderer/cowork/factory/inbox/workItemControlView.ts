@@ -150,16 +150,18 @@ export interface ContinueLineAnswer {
   readonly at: string;
 }
 
-/* `sessionId`'s newest plan, when the user's answer to it carries a line
+/* The session's newest plan approval or skill stop, when the user's answer to it carries a line
    that the sidecar marked `continue_line`, as it marks a Codex tab writer's
    Approve build plan and Keep planning: the answer's ask.answered event, or
    undefined. A newer plan that still waits, or that closed with no answer,
    leaves none, since the line of an older plan is never due
    (`_line_due` in cowork-server's cowork/factory/plan_line.py). */
-function planLineAnswer(events: readonly WorkItemEvent[], sessionId: string): WorkItemEvent | undefined {
+function latestLineAnswer(events: readonly WorkItemEvent[], sessionId: string, step: string | null): WorkItemEvent | undefined {
   const opened = newestOf(events.filter(event => event.kind === 'ask.opened' && event.session_id === sessionId
-    && event.data.kind === 'plan_review'));
+    && (event.data.kind === 'plan_review' || event.data.kind === 'skill_stop')));
   if (!opened) return undefined;
+  if (opened.data.kind === 'skill_stop' && (opened.data.skill_step_id !== step || events.some(event =>
+    event.kind === 'ask.opened' && event.session_id === sessionId && event.data.kind === 'sign_off' && event.seq > opened.seq))) return undefined;
   const answered = newestOf(events.filter(event => ASK_STEPS.has(event.kind) && event.data.ask_id === opened.data.ask_id));
   return answered?.kind === 'ask.answered' && answered.data.continue_line === true ? answered : undefined;
 }
@@ -167,7 +169,7 @@ function planLineAnswer(events: readonly WorkItemEvent[], sessionId: string): Wo
 /**
  * The line Continue sends, by what the window holds, or null: the Sign off's
  * (continueAsk), or else the line of the user's answer to the agent's newest
- * plan (planLineAnswer), with no plan of the agent open and the agent idle,
+ * plan (latestLineAnswer), with no plan or skill stop of the agent open and the agent idle,
  * as the sidecar counts them in that order. A plan's line needs no step:
  * the sidecar's continue route decides whether it is still due.
  */
@@ -177,9 +179,13 @@ export function continueLine(events: readonly WorkItemEvent[], agent: ContinueAg
   const signedAt = signedOffAt(events, agent.session_id);
   if (signOffId !== null && signedAt !== null) return { askId: signOffId, line: 'sign_off', at: signedAt };
   if (!agent.harness || !LINE_HARNESSES.has(agent.harness) || agent.state !== 'idle') return null;
-  if (openAsks.some(ask => ask.session_id === agent.session_id && ask.state === 'open' && ask.kind === 'plan_review')) return null;
-  const answered = planLineAnswer(events, agent.session_id);
+  if (openAsks.some(ask => ask.session_id === agent.session_id && ask.state === 'open' && (ask.kind === 'plan_review' || ask.kind === 'skill_stop'))) return null;
+  const answered = latestLineAnswer(events, agent.session_id, step);
   if (!answered || typeof answered.data.ask_id !== 'string') return null;
+  if (answered.data.decision === 'continue_step') {
+    if (openAsks.some(ask => ask.session_id === agent.session_id && ask.state === 'open' && ask.kind === 'sign_off')) return null;
+    return { askId: answered.data.ask_id, line: 'skill_stop', at: answered.at };
+  }
   return { askId: answered.data.ask_id, line: answered.data.decision === 'send_back' ? 'keep_planning' : 'plan_approved', at: answered.at };
 }
 

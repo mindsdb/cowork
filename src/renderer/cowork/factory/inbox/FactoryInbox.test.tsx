@@ -1049,7 +1049,7 @@ describe('the side bar', () => {
   it('releases held rows and unfolds Needs you on a grouped notification click', async () => {
     render(<Window target={{ kind: 'inbox', needsYou: true }} />);
     await openStream();
-    const toggle = await within(screen.getByTestId('factory-inbox-groups')).findByRole('button', { name: /^Needs you/ });
+    const toggle = await within(screen.getByTestId('factory-inbox-groups')).findByRole('button', { name: /^Needs you \d+$/ });
     await userEvent.click(toggle);
     fireEvent.pointerEnter(screen.getByTestId('factory-inbox-groups'));
     const next = fourGroups();
@@ -1867,7 +1867,7 @@ describe('Work items and the work item page', () => {
     await frame({ ...state, as_of_seq: 41,
       work_items: state.work_items.map(item => item.id === workItemUuid(1) ? { ...item, session_ids: ['a1', 'n1'] } : item),
       sessions: [...state.sessions, agent('n1', workItemUuid(1), { name: 'Answer', flow_agent: 'answer', state: 'starting' })] }, 'session.state');
-    await waitFor(() => expect(page.queryByRole('region', { name: /needs? you/ })).toBeNull());
+    await waitFor(() => expect(page.queryByRole('region', { name: /^\d+ needs? you$/ })).toBeNull());
   });
 
   it.each([

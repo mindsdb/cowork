@@ -63,13 +63,13 @@ export function workTone(work: AgentWork, agent?: Pick<InboxAgent, 'state'>): St
 /* An ask of the agent's own, in the agent's own project, as the cards the
    stage row holds filter theirs: a session id alone can name an agent of
    another project. */
-function ownAsk(ask: FactoryAsk, agent: AgentIds): boolean {
+export function ownAsk(ask: FactoryAsk, agent: AgentIds): boolean {
   return ask.state === 'open' && ask.session_id === agent.session_id && ask.project_id === agent.project_id;
 }
 
 /* The asks the stage row's "asks" line reads, after a question: each waits on
    the user's answer to the agent itself, not on a hand-off. */
-const ASKING_KINDS: ReadonlySet<AskKind> = new Set(['permission', 'plan_review', 'reaches_people']);
+const ASKING_KINDS: ReadonlySet<AskKind> = new Set(['permission', 'plan_review', 'reaches_people', 'skill_stop']);
 
 /* The agent's oldest open question that is no hand-off, else its oldest open
    permission, plan or reach-people ask, else its oldest open cut-off request.
@@ -153,7 +153,7 @@ export function agentWork(agent: InboxAgent, item: InboxWorkItem | null, asks: r
   const runs = agent.group !== 'stopped' && agent.group !== 'ended' && agent.state !== 'failed';
   if (agent.group === 'needs_you' || (runs && asks.some(ask => holdsAgent(ask, agent.session_id)))) return 'needs_you';
   if (runs && works(agent)) return 'working';
-  if (agent.group === 'ended') return endedAsk(asks, agent) ? 'stopped' : 'done';
+  if (agent.group === 'ended' && agent.state !== 'failed') return endedAsk(asks, agent) ? 'stopped' : 'done';
   if (!runs) return 'stopped';
   if (agent.flow_agent === 'coordinator') return 'idle';
   return item && finished(agent, item) ? 'done' : 'stopped';

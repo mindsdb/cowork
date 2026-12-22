@@ -1114,12 +1114,12 @@ describe('an agent whose process exited', () => {
     expect(screen.getByText('Exited with code 137')).toBeVisible();
   });
 
-  it('draws an exit Cowork did not ask for in the warning tone, and one it asked for muted', async () => {
+  it('reads Stopped with the exit code beside it, whether Cowork asked for the exit or not', async () => {
     const view = await shown({ ...AGENT, running: false, exitCode: 137, resumable: true });
-    expect(screen.getByText('Exited with code 137')).toHaveClass('text-warning');
+    expect(screen.getByText('Exited with code 137').previousElementSibling).toHaveTextContent(/^Stopped$/);
     view.unmount();
     await shown({ ...AGENT, running: false, exitCode: 0, resumable: false });
-    expect(screen.getByText('Exited with code 0')).toHaveClass('text-ink-3');
+    expect(screen.getByText('Exited with code 0').previousElementSibling).toHaveTextContent(/^Stopped$/);
   });
 
   it('offers neither Resume nor End agent once the agent was ended', async () => {
@@ -1137,7 +1137,7 @@ describe('an agent whose process exited', () => {
     const deleted = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'claude_code',
       group: 'stopped', state: 'failed', action_code: null, records_deleted: true }] }));
     await shown({ ...AGENT, running: false, exitCode: 137, resumable: true }, deleted);
-    expect(screen.getByText('Exited with code 137')).toHaveClass('text-warning');
+    expect(screen.getByText('Exited with code 137')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
     expect(screen.getByRole('button', { name: 'End agent' })).toBeVisible();
     expect(launch.resumeAgent).not.toHaveBeenCalled();
@@ -1149,7 +1149,7 @@ describe('an agent whose process exited', () => {
     const kept = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'claude_code',
       group: 'stopped', state: 'failed', action_code: 'resume', records_deleted: true }] }));
     await shown({ ...AGENT, running: false, exitCode: 137, resumable: true }, kept);
-    expect(screen.getByText('Exited with code 137')).toHaveClass('text-warning');
+    expect(screen.getByText('Exited with code 137')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(launch.resumeAgent).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId);
     expect(screen.getByRole('button', { name: 'End agent' })).toBeVisible();
@@ -2017,10 +2017,10 @@ describe("the Terminal's lines", () => {
     expect(screen.queryByText(RESTART_LINE)).toBeNull();
   });
 
-  it('read Done, not Restarting, once main took a failed restart\'s picks off', async () => {
+  it('read Stopped, not Restarting, once main took a failed restart\'s picks off', async () => {
     await shown({ ...AGENT, launchSeq: 2, running: false, exitCode: null, planRestart: null });
     expect(restartChip()).toBeNull();
-    expect(screen.getByText('Done')).toBeVisible();
+    expect(screen.getByText('Stopped')).toBeVisible();
   });
 
   it.each([

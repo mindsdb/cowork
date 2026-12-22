@@ -34,7 +34,7 @@ import { SYNC_JOB_ID } from './factory-sample-ids';
 
 /* The scenes of ENG-5776's boards, each a state of Build's stage, or of
    Plan's before it. */
-const FLAKY_SCENES = ['wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal', 'wi-sent-back'] as const;
+const FLAKY_SCENES = ['wi-design-stop', 'wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal', 'wi-sent-back'] as const;
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
 export const SCENES = ['start', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
@@ -1123,6 +1123,23 @@ function flakyScene(name: FlakySceneName): Scene {
   let coding: SceneCoding | null = null;
   let answers: FactoryAsk[] | undefined;
   switch (name) {
+    case 'wi-design-stop': {
+      const plan: InboxAgent = { ...flakyPlan, group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: tue(11, 0),
+        stage_steps: [
+          { id: 'draft', label: null, kind: 'work' }, { id: 'ticket_draft', label: null, kind: 'work' },
+          { id: 'design', label: 'Design', kind: 'stop' }, { id: 'sign_off', label: null, kind: 'stop' },
+          { id: 'create_ticket', label: null, kind: 'stop' },
+        ] };
+      item = { ...flaky, flow_step: 'start_work', agent_step: 'design' };
+      agents = [plan];
+      asks = [ask('plan-design', { kind: 'skill_stop', skill_step_id: 'design', source: 'sidecar', harness: plan.harness, session_id: plan.session_id,
+        work_item_id: flaky.id, agent_name: 'Plan', summary: 'Which design should Build follow? I recommend fixing the cookie parser.',
+        opened_seq: 13, opened_at: tue(11, 0), answerable_in: ['inbox'] })];
+      events = [events[0], ...[stepMoved(11, tue(9, 58), 'draft', 'ticket_draft'), stepMoved(12, tue(10, 0), 'ticket_draft', 'design')]
+        .map(row => ({ ...row, work_item_id: flaky.id }))];
+      terminal = flakyTerminal('plan', plan);
+      break;
+    }
     case 'wi-working': break;
     case 'wi-asks':
       agents = [needsYou, flakyPlan];
@@ -1152,19 +1169,25 @@ function flakyScene(name: FlakySceneName): Scene {
       terminal = flakyTerminal('plan', planWaits);
       break;
     }
-    /* Build at its sign-off, which leads to Review, as WI-A5-HandOff-Long
-       draws it. The board folds seven done steps, but Build's steps are
-       Plan, Code and Sign-off (agentSteps.ts), and no stage runs seven until
-       skill steps (ENG-5796) come, so the fold holds Build's two, the last
-       done at 10:55 AM. */
-    case 'wi-handoff-long':
+    /* The team's Build skill adds five work steps around Code. The hand-off
+       folds its seven completed steps, each at the time Build left it. */
+    case 'wi-handoff-long': {
       item = { ...flaky, agent_step: 'sign_off' };
-      events = [...events, { ...stepMoved(16, tue(10, 55), 'code', 'sign_off'), work_item_id: flaky.id }];
-      agents = [needsYou, flakyPlan];
-      asks = [{ ...signOff, handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true,
+      const done = [
+        ['plan', null, 18], ['write_tests', 'Write tests', 24], ['code', null, 38], ['lint', 'Lint', 40],
+        ['run_tests', 'Run tests', 46], ['self_review', 'Self-review', 52], ['docs', 'Docs', 55],
+      ] as const;
+      events = [...events.slice(0, -1), ...done.map(([id, , minute], index) => ({
+        ...stepMoved(15 + index, tue(10, minute), id, done[index + 1]?.[0] ?? 'sign_off'), work_item_id: flaky.id,
+      }))];
+      agents = [{ ...needsYou, stage_steps: [
+        ...done.map(([id, label]) => ({ id, label, kind: id === 'plan' ? 'stop' as const : 'work' as const })), { id: 'sign_off', label: null, kind: 'stop' },
+      ] }, flakyPlan];
+      asks = [{ ...signOff, opened_seq: 22, handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true,
         then: { next_agent: 'review', goes_on: null, send_back_to: 'build', next_pick: nextPick } } }];
       terminal = flakyTerminal('handoff');
       break;
+    }
     case 'wi-stopped':
       agents = [{ ...flakyBuild, group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume', state_since: tue(10, 52) },
         flakyPlan];
@@ -1261,6 +1284,7 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'parts-failed':
     case 'parts-linear': return partsScene(name);
     case 'findings': return options.fullChips ? fullChipsScene() : findingsScene();
+    case 'wi-design-stop':
     case 'wi-working':
     case 'wi-asks':
     case 'wi-handoff':

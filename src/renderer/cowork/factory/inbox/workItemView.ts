@@ -220,6 +220,8 @@ export interface StageCardRow {
   state: StageState;
   /* The current stage's step, such as `plan`, until the stage is done. */
   step: string | null;
+  /* The skill's own name for that step, when it declares one. */
+  label?: string;
   /* Its parts count, such as 1 of 2 parts done, on the current stage's row
      while the work is split and the stage works; null otherwise. */
   parts: PartsCount | null;
@@ -227,10 +229,13 @@ export interface StageCardRow {
 
 /* One row per stage of the kind's flow, in the progress line's states. */
 export function stageCardRows(entry: Pick<InboxEntry, 'progress'>): StageCardRow[] {
-  const { segments, agent, step, parts } = entry.progress;
+  const { segments, agent, step, label, parts } = entry.progress;
   return segments.map(segment => {
     const current = segment.agent === agent && segment.state !== 'done';
-    return { ...segment, step: current ? step : null, parts: current && segment.state === 'working' ? parts : null };
+    return {
+      ...segment, ...(current && label && { label }),
+      step: current ? step : null, parts: current && segment.state === 'working' ? parts : null,
+    };
   });
 }
 

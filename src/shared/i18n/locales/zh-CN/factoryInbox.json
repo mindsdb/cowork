@@ -794,6 +794,7 @@
       "next_agent_ended": "{agent} 已结束，未进行交接",
       "next_agent_sent_back": "{agent} 正在修改",
       "sign_off": "{agent} 请求你的批准",
+      "skill_stop": "{agent} 需要你批准才能继续此步骤",
       "reaches_people": "{agent} 请求：{target}",
       "draft_pr": "{agent} 请求推送 {target} 并在 {repo} 上创建草稿 PR",
       "linear_ticket": "{agent} 请求为此工作项创建 Linear 工单",

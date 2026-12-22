@@ -27,7 +27,7 @@ import type { SuggestedPick } from './suggestedPick';
 import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from './startRequest';
 import type { SpawnChecks } from './spawnChecks';
 import { useSkillPreview } from '../skills/skillDependencies';
-import { DependencyChecks, skillPreviewGate } from '../skills/DependencyChecks';
+import { DependencyChecks, needsSkillWarningConfirmation, skillPreviewGate } from '../skills/DependencyChecks';
 import '../parts/parts.css';
 import './start-box.css';
 
@@ -380,7 +380,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
         }
         if (signal.aborted) return;
         const seen = new Set(preview.read.value.warnings.map(warning => JSON.stringify(warning)));
-        if (fresh.refusal || fresh.warnings.some(warning => warning.code !== 'skill_disabled' && !seen.has(JSON.stringify(warning)))) {
+        if (fresh.refusal || fresh.warnings.some(warning => needsSkillWarningConfirmation(warning) && !seen.has(JSON.stringify(warning)))) {
           setRevision(value => value + 1);
           return;
         }

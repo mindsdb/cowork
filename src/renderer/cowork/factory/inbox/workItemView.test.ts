@@ -185,7 +185,7 @@ describe('the agents grouped by state', () => {
       handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true } });
     const rows = agentGroups(entryOf([working, review], [question, signOff]), asksIn([question, signOff]), [])
       .flatMap(group => group.rows);
-    expect(rows.map(row => [row.agent.session_id, row.state, row.asks])).toEqual([['w', { kind: 'needs_you' }, 1], ['r', { kind: 'needs_you' }, 1]]);
+    expect(rows.map(row => [row.agent.session_id, row.state, row.asks])).toEqual([['r', { kind: 'needs_you' }, 1], ['w', { kind: 'needs_you' }, 1]]);
   });
 
   /* The sidecar holds an agent only for an open permission, question, plan
@@ -808,7 +808,7 @@ describe("a split work item's parts", () => {
     const groups = agentGroups(entry, null, []);
     expect(groups.map(group => [group.group, group.rows.map(row => row.agent.session_id)])).toEqual([
       ['working', ['build']],
-      ['ended', ['start']],
+      ['done', ['start']],
     ]);
     const [buildRow] = groups[0].rows;
     expect(buildRow.parts.map(row => [row.label, row.agent.session_id, row.part?.behavior, row.state.kind])).toEqual([

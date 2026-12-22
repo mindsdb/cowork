@@ -386,7 +386,7 @@ describe('the Agents list', () => {
       ? { ...agent, state: 'idle', group: 'idle', line_code: 'idle' } : agent) };
     await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
     await openStream(1);
-    expect(stateOf('codex')).toHaveTextContent(/^Idle · /);
+    expect(stateOf('codex')).toHaveTextContent(/^Stopped · /);
     expect(row('codex')).not.toHaveTextContent(unavailable);
   });
 
@@ -415,7 +415,7 @@ describe('the Agents list', () => {
     expect(stateOf('telemetry')).toHaveTextContent(/^Working · /);
     expect(within(row('telemetry')).getByText('Asks show in its terminal: Codex doesn’t trust Cowork’s hooks yet; '
       + 'trust them in /hooks · chat view and cost unavailable')).toBeVisible();
-    expect(stateOf('exited')).toHaveTextContent(/^Failed · /);
+    expect(stateOf('exited')).toHaveTextContent(/^Stopped · /);
     expect(within(row('exited')).getByText('Failed: it exited with code 1')).toBeVisible();
     expect(row('exited')).not.toHaveTextContent('/hooks');
     for (const id of ['trust', 'telemetry', 'exited']) {
@@ -472,7 +472,7 @@ describe('the Agents list', () => {
     expect(row('w1')).toHaveTextContent('Full access');
     expect(stateOf('w1')).toHaveTextContent(/^Working · 49 min$/);
     expect(row('i1')).toHaveTextContent('Waits for CI on PR #815 · up to 10 min');
-    expect(stateOf('i1')).toHaveTextContent(/^Waiting · 3 h$/);
+    expect(stateOf('i1')).toHaveTextContent(/^Working · 3 h$/);
     /* A stopped row says how long ago it stopped, as every row does, and no clock time. */
     expect(stateOf('s1')).toHaveTextContent(/^Stopped · 1 h$/);
     expect(row('s1')).not.toHaveTextContent(clock(minutesAgo(60)));
@@ -483,7 +483,7 @@ describe('the Agents list', () => {
     expect(row('s1')).toHaveTextContent('Asks show in its terminal: Cowork restarted while it ran · chat view unavailable');
     /* A wait that ended says so on its second line, and its time is its time idle. */
     expect(row('i2')).toHaveTextContent('Its wait ended: CI on PR #809');
-    expect(stateOf('i2')).toHaveTextContent(/^Idle · 5 min$/);
+    expect(stateOf('i2')).toHaveTextContent(/^Stopped · 5 min$/);
     expect(row('i2')).not.toHaveTextContent(clock(minutesAgo(5)));
     expect(row('n1')).not.toHaveTextContent('Full access');
 
@@ -501,7 +501,7 @@ describe('the Agents list', () => {
       line_code: 'wait_ended', line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI', until: null, cause: null, trust_folder: null, more_folders: 0, answerable_any: false } })] });
     render(<Window />);
     await screen.findByRole('list', { name: 'No work item' });
-    expect(stateOf('i2')).toHaveTextContent(new RegExp(`^Idle · ${new Date(ended).toLocaleDateString('en', { weekday: 'short' })}`));
+    expect(stateOf('i2')).toHaveTextContent(new RegExp(`^Stopped · ${new Date(ended).toLocaleDateString('en', { weekday: 'short' })}`));
     expect(stateOf('i2')).toHaveAttribute('title', new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(ended)));
     expect(row('i2')).not.toHaveTextContent(clock(ended));
   });
@@ -726,9 +726,9 @@ describe("the Agents list's work item bars", () => {
     expect(end.nextElementSibling).toBe(bar.lastElementChild);
     expect(within(bar.lastElementChild as HTMLElement).getByRole('button', { name: 'Start an agent on Fix the flaky login test' })).toBeVisible();
     expect(within(end).getByRole('img', { name: 'Plan done, Build needs you, Review next' })).toBeVisible();
-    expect([...end.querySelectorAll('.factory-progress-bar > i')].map(mark => mark.getAttribute('data-state'))).toEqual(['done', 'waiting', 'next']);
+    expect([...end.querySelectorAll('.factory-progress-bar > i')].map(mark => mark.getAttribute('data-state'))).toEqual(['done', 'needs_you', 'not_started']);
     expect(end).toHaveTextContent(/^Build · Build plan$/);
-    expect(within(notes).getByRole('img', { name: 'Plan done, Build idle, Review next' })).toBeVisible();
+    expect(within(notes).getByRole('img', { name: 'Plan done, Build stopped, Review next' })).toBeVisible();
 
     /* The caret alone folds a linked bar. */
     await userEvent.click(screen.getByRole('button', { name: 'Fix the flaky login test Needs you' }));
@@ -1051,7 +1051,7 @@ describe("the Agents list's cost", () => {
     expect(costOf('w1')).toHaveTextContent(/^\$0\.06$/);
     expect(within(row('w1')).getByText('2 requests have no price')).toBeVisible();
     /* No cost entry, or a cost Cowork can't count, leaves the cost column empty. */
-    expect(stateOf('i1')).toHaveTextContent(/^Waiting · 3 h$/);
+    expect(stateOf('i1')).toHaveTextContent(/^Working · 3 h$/);
     expect(row('i1')).not.toHaveTextContent('$');
     expect(within(row('s1')).getByText('cost unavailable')).toBeVisible();
     expect(costOf('s1')).toBeEmptyDOMElement();
@@ -1304,7 +1304,7 @@ describe("the Agents list's saved view", () => {
     expect(names(UPLOADER)).toEqual(['n2', 'i1', 'a1']);
     expect(row('a1')).toHaveTextContent('Answer');
     expect(within(row('a1')).getByText('Anton · Sonnet 5.5')).toBeVisible();
-    expect(stateOf('a1')).toHaveTextContent(/^Idle · 3 h$/);
+    expect(stateOf('a1')).toHaveTextContent(/^Done · 3 h$/);
 
     const values = await filterValues('Harness');
     expect(valueRows(values).map(([label]) => label)).toEqual(expect.arrayContaining(['Claude', 'Codex · MindsHub', 'Anton']));
@@ -1678,10 +1678,10 @@ describe("the Agents list's row menu", () => {
     expect(failure.compareDocumentPosition(stale) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(stale.compareDocumentPosition(row('coord')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row('s1')).not.toHaveTextContent('Records deleted');
-    /* A failed agent says so once, as its state in the failure ink, above its records line. */
+    /* A failed agent reads Stopped, and says that it failed on the line above its records line. */
     const failed = within(row('i2')).getByText('Failed');
     expect(failed).toHaveClass('text-danger');
-    expect(stateOf('i2')).toContainElement(failed);
+    expect(stateOf('i2')).toHaveTextContent(/^Stopped · records deleted$/);
     expect(failed.compareDocumentPosition(within(row('i2')).getByText('Records deleted · its findings and PRs stay'))
       & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
@@ -1769,7 +1769,7 @@ describe("the Agents list's links to an Anton agent's Live Artifacts", () => {
     await frame({ ...state, as_of_seq: 42, sessions: state.sessions.map(session => (session.session_id === 'a1'
       ? { ...session, group: 'idle', state: 'idle', line_code: 'idle' } : session)) });
     await waitFor(() => expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(stateOf('a1')).toHaveTextContent(/^Idle · /));
+    await waitFor(() => expect(stateOf('a1')).toHaveTextContent(/^Done · /));
     expect(links('a1')).toHaveTextContent('Artifacts: Sync dashboard');
 
     vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([dashboard, report, card(6, 'Retry chart', 'a1')]);

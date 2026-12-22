@@ -2730,10 +2730,10 @@ export async function deleteSkill(label) {
    whole text. Answers the caller's new skill.
    @param {string} label
    @param {import('./lib/skillsStore').SkillAdaptRequest} body */
-export async function adaptSkill(label, { form, declarative, factoryAgents, factoryRequires, teamItemId }) {
+export async function adaptSkill(label, { form, declarative, factoryAgents, factoryRequires, factorySteps, teamItemId }) {
   return req(`/skills/${encodeURIComponent(label)}/adapt`, {
     method: 'POST',
-    body: JSON.stringify({ form, declarative, factoryAgents, factoryRequires, teamItemId }),
+    body: JSON.stringify({ form, declarative, factoryAgents, factoryRequires, factorySteps, teamItemId }),
   });
 }
 

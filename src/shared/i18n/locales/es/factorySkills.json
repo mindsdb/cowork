@@ -26,6 +26,8 @@
     "cycleBody": "{chain}. Corrige una de ellas en la biblioteca de habilidades y vuelve a intentarlo.",
     "openLibrary": "Abrir la biblioteca de habilidades",
     "checkFailed": "No se pudieron comprobar las habilidades para este inicio",
+    "skill_step_invalid": "{name} contiene una declaración de paso no válida.",
+    "skill_step_reserved": "{name} conserva el paso de Factory {parent}.",
     "skill_disabled": "{parent}: {name} está desactivada en este proyecto.",
     "skill_depth": "{parent}: {name} está a más de cuatro pasos y no se cargará.",
     "skill_entry_budget": "La entrada de {name} supera los 1536 caracteres. El entorno puede acortar su descripción.",

@@ -151,7 +151,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   /* The tab names its agent's work item, a dropped one too. */
   useFollowPart(load.followPart, 'dropped', namesDroppedItem(load.snapshot, row ? [row] : []));
   const flowAgent = row?.flow_agent ?? currentAgent?.flowAgent ?? '';
-  const agentSteps = stepsFor(flowAgent, item?.work_kind);
+  const agentSteps = stepsFor(flowAgent, item?.work_kind, row?.stage_steps);
   /* Only an agent with a Sign-off step reads its work item's events for it. */
   const signOff = useAgentSignOff({ sessionId, item: terminalAlone || !agentSteps.includes('sign_off') ? undefined : item, load, asks: inbox.asks });
   /* A Codex · MindsHub writer's turn uses its branch's folder, so its Chat's
@@ -267,9 +267,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      agent's page shows them, so a row's Details holds Sign off and Send back. */
   const antonQuestions = row?.harness === 'anton'
     ? inbox.asks.filter(isAntonAsk).filter(ask => ask.session_id === sessionId && ask.state === 'open') : [];
-  const antonCards = row?.harness === 'anton' ? [...antonQuestions, ...pageCards.filter(ask => ask.linear_write)] : [];
+  const antonCards = row?.harness === 'anton' ? [...antonQuestions, ...pageCards.filter(ask => ask.linear_write || ask.kind === 'skill_stop')] : [];
   const antonHandoffs = row?.harness === 'anton' ? pageCards.filter(ask => ask.handoff) : [];
-  const stepAsk = openedAsk ? [...(cards || []), ...antonCards, ...antonHandoffs].find(ask => ask.ask_id === openedAsk && ask.state === 'open') : undefined;
+  const stepAsk = openedAsk ? pageCards.find(ask => ask.ask_id === openedAsk && ask.state === 'open') : undefined;
   const openTerminal = () => setSelected('terminal');
   /* The cards sit right above a hosted agent's Terminal while it shows, so
      they offer no Open Terminal there. Only a Claude Code card also says the
@@ -304,7 +304,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     {accessNotice}
     {exitResume && resume.dependency && <SkillRefusal {...resume.dependency} agent={title} />}
     {/* An engine agent's and an Anton agent's cards sit in their Chat. */}
-    {agentSteps.length > 0 && <AgentSteps steps={agentSteps} current={currentStep} signOff={signOff} onOpenAsk={ask => {
+    {agentSteps.length > 0 && <AgentSteps steps={agentSteps} definitions={row?.stage_steps} current={currentStep} signOff={signOff} onOpenAsk={ask => {
       setOpenedAsk(ask.ask_id);
       if (engine || harness === 'anton') setSelected('chat');
     }} />}
@@ -334,9 +334,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {!terminalAlone && <TabPanel value="chat" keepMounted={Boolean(engine || hostedChat) || harness === 'anton'} className="flex min-h-0 flex-1 flex-col overflow-auto [&[hidden]]:hidden">
         {/* A deleted engine agent's Code task went with its records, so its Chat says so in place of the chat. */}
         {(engine || harness === 'anton') && row?.records_deleted ? <EngineAgentRecordsDeleted />
-          : engine ? <EngineAgentChat agent={engine} active={active && view === 'chat'} models={models} modelMeta={modelMeta} inbox={inbox}
+          : engine ? <EngineAgentChat agent={engine} revealedAsk={stepAsk} active={active && view === 'chat'} models={models} modelMeta={modelMeta} inbox={inbox}
             authority={authority} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} onOutcome={onLaunchOutcome} announce={focused && view === 'chat'} />
-          : hostedChat ? <HostedAgentChat sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
+          : hostedChat ? <HostedAgentChat definitions={row?.stage_steps} sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
             watchCause={row?.watch_cause ?? null}
             terminalPrompt={terminalPromptText(translateAgents, row ?? null)} trustWait={trustWait} recordsDeleted={row ? row.records_deleted : null}
             store={load.snapshot ?? null} active={active && view === 'chat'} onOpenTerminal={openTerminal} draftSlot={setDraftSlot}

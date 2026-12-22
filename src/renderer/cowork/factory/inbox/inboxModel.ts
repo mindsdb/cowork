@@ -19,7 +19,7 @@ import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from 
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
   ASK_ID_MAX_CHARS, FACTORY_STATE_INCLUDES, FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, KEPT_ACTIONS, KEPT_CUTS, KEPT_SHOWS, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS,
-  CLAUDE_TRUST_TARGET_KINDS, isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type StartHarness,
+  CLAUDE_TRUST_TARGET_KINDS, isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type StageStepDefinition, type StartHarness,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
   type ClaudeTrustWaitFolder, type CloseHandoff, type FactoryStateInclude, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
   type WorkItemSuggestion,
@@ -49,7 +49,7 @@ const LOGGER = 'renderer.factory';
    A rule card (`rule_proposal`), an outside-edit card (`memory_change`) and
    the coordinator's change card (`work_item_change`) block nothing. */
 export const BLOCKING_ASK_KINDS: ReadonlySet<FactoryAsk['kind']> = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'repository_add', 'session_close', 'kept_ask',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'skill_stop', 'reaches_people', 'repository_add', 'session_close', 'kept_ask',
 ]);
 
 /* The literals a SessionRow carries, as cowork-server's
@@ -160,6 +160,7 @@ export interface InboxAgent {
   name: string;
   harness: AgentHarness | null;
   flow_agent: string;
+  stage_steps?: readonly StageStepDefinition[];
   pick: AgentPick | null;
   conversation_count: number;
   background_tasks: number;
@@ -721,6 +722,10 @@ function agent(value: unknown): InboxAgent {
     work_item_id: typeof row.work_item_id === 'string' ? row.work_item_id : null,
     name: text(row.name),
     harness: isAgentHarness(row.harness) ? row.harness : null,
+    ...(row.stage_steps != null && { stage_steps: list(row.stage_steps).map(value => {
+      const step = record(value);
+      return { id: text(step.id), label: step.label === null ? null : text(step.label), kind: oneOf(['work', 'stop'] as const, step.kind) };
+    }) }),
     flow_agent: typeof row.flow_agent === 'string' ? row.flow_agent : '',
     pick: pick && { ...pick, launch_mode: known(PROPOSAL_LAUNCH_MODES, optionalText(pick.launch_mode)) } as AgentPick,
     conversation_count: optionalNumber(row.conversation_count, 0),
@@ -1069,6 +1074,7 @@ function ask(value: unknown): FactoryAsk {
   if (row.coordinator_writing !== undefined) boolean(row.coordinator_writing);
   if (row.claude_mindshub_skips_asks != null) boolean(row.claude_mindshub_skips_asks);
   optionalText(row.estimate_text);
+  optionalText(row.skill_step_id);
   const questions = askQuestions(row.questions);
   if (row.kind === 'rule_proposal' && row.rules !== undefined) {
     if (row.rule_publication_pending !== undefined && typeof row.rule_publication_pending !== 'boolean') throw new MalformedBody();
@@ -1518,7 +1524,7 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
     if (isPageQuestion(ask)) return true;
     /* The Sign-off step can focus a hook's open sign-off even when it
        has a summary and no hand-off controls. */
-    return ask.state === 'open' && (ask.kind === 'sign_off' || ask.handoff || (hostedClaude && isAgentQuestion(ask))
+    return ask.state === 'open' && (ask.kind === 'sign_off' || ask.kind === 'skill_stop' || ask.handoff || (hostedClaude && isAgentQuestion(ask))
       || isExternalWriteAsk(ask) || ask.kind === 'kept_ask' || ask.kind === 'repository_add');
   });
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
