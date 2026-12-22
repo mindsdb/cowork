@@ -2870,6 +2870,24 @@ describe('the tool marks', () => {
     expect(counter.toolPending('s1')).toBe(false);
   });
 
+  /* Cowork's Inbox answers a permission through the hook, so no key closes
+     its dialog: the answer does, and the prompt reads clear while the
+     allowed tool runs. An ask with no decision leaves the dialog open. */
+  it.each<[HookRunEnd, PromptInput]>([
+    ['answered', { kind: 'clear' }],
+    ['cancelled', { kind: 'clear' }],
+    ['no_decision', { kind: 'not_clear', cause: 'dialog' }],
+  ])("closes the dialog of an ask whose run ended %s, before the tool's report", async (end, input) => {
+    const { counter } = harness();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    let close: (how: HookRunEnd) => void = () => undefined;
+    counter.claudeHook('s1', asked('call-1'), new Promise<HookRunEnd>((resolve) => { close = resolve; }));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'dialog' });
+    close(end);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(input);
+  });
+
   /* Claude Code 2.1.337 goes on running a subagent's PermissionRequest hook
      after the user denies its dialog in the tab, so the ask closes at the
      agent's own turn end, where the counter closes the agent's dialogs. */

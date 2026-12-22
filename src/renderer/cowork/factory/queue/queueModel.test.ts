@@ -127,6 +127,16 @@ describe('the queue’s words', () => {
     expect(reasonLine('input_not_clear', null, screen)).toBe(key);
   });
 
+  /* The sidecar answers needs_you only while the box doesn't read clear, so
+     what the screen shows over the box, such as the agent's own permission
+     dialog, says why the item waits. */
+  it('reads a needs_you item with the line of what the screen shows over the box, or its own', () => {
+    expect(reasonLine('needs_you', null, 'dialog')).toBe('sendQueue.screen.dialog');
+    expect(reasonLine('needs_you', null, 'no_mirror')).toBe(SCREEN_LINES.no_mirror);
+    expect(reasonLine('needs_you', null, 'menu')).toBe(REASON_LINES.needs_you);
+    expect(reasonLine('needs_you', null, null)).toBe(REASON_LINES.needs_you);
+  });
+
   /* The generic line stays for a Codex tab's hold, which carries no cause,
      and for a blocker with no line of its own over a cause the screen may
      answer for. */
@@ -232,7 +242,7 @@ describe('the queue’s words', () => {
   });
 
   it('keeps every other reason’s line whatever the screen check saw', () => {
-    for (const reason of TRAY_HOLD_REASONS.filter(candidate => candidate !== 'input_not_clear')) {
+    for (const reason of TRAY_HOLD_REASONS.filter(candidate => candidate !== 'input_not_clear' && candidate !== 'needs_you')) {
       expect(reasonLine(reason, null, 'no_mirror')).toBe(REASON_LINES[reason]);
     }
   });
