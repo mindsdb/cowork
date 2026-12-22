@@ -85,12 +85,12 @@ const WINDOW_OPS: Record<string, string> = {
   'window.restore': 'restore', 'window.close': 'close',
 };
 
-/** The nav call for a kind main runs; null when main doesn't run it either. */
 /** A clipboard text's length and a short digest: enough to tell a copy changed it, nothing of what it says. */
 export function clipSig(text: string): { chars: number; sig: string } {
   return { chars: text.length, sig: createHash('sha256').update(text).digest('hex').slice(0, 16) };
 }
 
+/** The nav call for a kind main runs; null when main doesn't run it either. */
 export function mainKind(nav: MainKindNav, action: RuntimeAction): Promise<{ ok?: boolean; error?: string; read?: string; cut?: boolean; image?: string; clip?: { chars: number; sig: string } }> | null {
   const a = action.args ?? {};
   const t = action.target ?? {};

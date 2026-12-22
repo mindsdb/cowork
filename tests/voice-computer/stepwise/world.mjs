@@ -192,6 +192,8 @@ export function see(w) {
     app: k.app, window: k.title, front_target: x.app, front_window: x.title, desktop: w.desktop,
     elements: elementsOf(w, k === w.ids.widget || k === w.ids.callBar || k === w.ids.cowork ? k : x),
     windows: w.windows.filter((y) => !y.ours || y.widget).map((y) => ({ id: y.id, app: y.app, title: y.title, desktop: y.desktop || null, minimized: y.minimized, ...(y.unsaved ? { edited: true } : {}), ...(y.allDesktops ? { all_desktops: true } : {}) })),
+    apps: ['Slack', 'Chrome', 'Finder', 'Form Lab', 'Ledger', 'Notepad Lab', 'Messages', 'Zoom Example'],
+    widgets: [w.ids.widget.title.replace(/^widget:\s*/, '')], widgets_shown: w.ids.widget.shown ? [w.ids.widget.title.replace(/^widget:\s*/, '')] : [],
     overview: w.overview, desktops: 3, dialog: w.dialog ? { text: w.dialog.text, buttons: w.dialog.buttons, system: Boolean(w.dialog.system) } : null,
     state: x.fullscreen ? 'fullscreen' : x.minimized ? 'minimized' : 'normal', frame: JSON.stringify(x.frame), scroll: scrollOf(x),
   };
@@ -700,7 +702,12 @@ export function widgetOp(w, args) {
     y.allDesktops = false; y.desktop = n;
     return { handled: true, ok: true, line: n === w.desktop ? 'The widget stays on this desktop now.' : `The widget is on desktop ${n} now.` };
   }
-  if (tool === 'widget_change') { y.ask = args.change; y.asked.push(args.change); y.working = true; return { handled: true, ok: true, line: 'Sending that to the widget.' }; }
+  if (tool === 'widget_change') {
+    y.ask = args.change;
+    if (args.send === false) return { handled: true, ok: true, line: `"${args.change}" is typed in the ask box of "${title}", not sent.` };
+    y.asked.push(args.change); y.working = true;
+    return { handled: true, ok: true, line: `Sending "${args.change}" to "${title}".` };
+  }
   // Scroll and press as main's widget_op says them (widgetInputLine): only from what the page reads back.
   if (tool === 'widget_scroll') {
     const dir = args.dir || args.direction || 'down';

@@ -224,7 +224,7 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
     place(name: string, where: 'here' | 'all'): string | null;
     /** A change typed into the named widget's ask row and sent (W3): the page shows the words, then sends them to the
      * widget's task. Its title, or null. */
-    fill(name: string, text: string): string | null;
+    fill(name: string, text: string, send?: boolean): string | null;
     /** A widget being made for a goal (a task): its window now, its HUD streaming progress until the widget lands. */
     generating(card: { goal_id: string; title: string }): number | null;
     /** A generating window's next progress line, or its end. False when none shows for that goal. */
@@ -359,13 +359,13 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
       if (!visible(win)) win.showInactive();
       return found.title;
     },
-    fill(name, text) {
+    fill(name, text, send = true) {
       const found = canvas.find(name);
       const win = found ? wins.get(found.id) : undefined;
       const words = String(text || '').trim().slice(0, 2000);
       if (!found || found.generating || !win || win.isDestroyed() || !words) return null;
       if (!visible(win)) win.showInactive();
-      win.webContents?.send(IPC.VOICE_WIDGET_FILL, { text: words });
+      win.webContents?.send(IPC.VOICE_WIDGET_FILL, { text: words, ...(send ? {} : { send: false }) });
       return found.title;
     },
     generating({ goal_id: goalId, title }) {

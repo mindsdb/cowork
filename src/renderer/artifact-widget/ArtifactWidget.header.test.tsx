@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const { fills, progress } = vi.hoisted(() => ({ fills: [] as ((f: { text: string }) => void)[], progress: [] as ((u: unknown) => void)[] }));
+const { fills, progress } = vi.hoisted(() => ({ fills: [] as ((f: { text: string; send?: boolean }) => void)[], progress: [] as ((u: unknown) => void)[] }));
 const widgetWindow = vi.fn<(...args: unknown[]) => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
-vi.mock('../platform/host', () => ({ widgetWindow: (...a: unknown[]) => widgetWindow(...a), onWidgetFill: (cb: (f: { text: string }) => void) => { fills.push(cb); return () => {}; }, onWidgetProgress: (cb: (u: unknown) => void) => { progress.push(cb); return () => {}; } }));
+vi.mock('../platform/host', () => ({ widgetWindow: (...a: unknown[]) => widgetWindow(...a), onWidgetFill: (cb: (f: { text: string; send?: boolean }) => void) => { fills.push(cb); return () => {}; }, onWidgetProgress: (cb: (u: unknown) => void) => { progress.push(cb); return () => {}; } }));
 vi.mock('../cowork/components/artifact/ArtifactInlinePreview', () => ({
   ArtifactInlinePreview: ({ maxHeight }: { maxHeight: number }) => <div data-testid="frame" data-max={maxHeight} />,
 }));
@@ -86,6 +86,18 @@ describe('W3: a change said by voice goes through the widget\'s own ask box', ()
       expect(widgetWindow).toHaveBeenCalledWith('ask', { text: 'Make the bars blue', task: true });
       expect(widgetWindow).not.toHaveBeenCalledWith('focus');
       expect(screen.queryByRole('textbox')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('with send: false it is only typed, and stays in the row unsent', async () => {
+    vi.useFakeTimers();
+    try {
+      render(<ArtifactWidget card={card} />);
+      act(() => fills.at(-1)!({ text: 'add a weekly total', send: false }));
+      act(() => { vi.advanceTimersByTime(18 * 30 + 500); });
+      expect((screen.getByRole('textbox', { name: 'Ask about this' }) as HTMLInputElement).value).toBe('add a weekly total');
+      expect(widgetWindow).not.toHaveBeenCalledWith('ask', expect.anything());
     } finally {
       vi.useRealTimers();
     }

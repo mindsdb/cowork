@@ -46,14 +46,15 @@ export function WidgetChrome({ title, children, contentRef, askable = true, stat
     void widgetWindow('focus').then(() => fieldRef.current?.focus());
     return () => { void widgetWindow('blur'); };
   }, [asking]);
-  // W3: a change said by voice: typed into the row where the person sees it, then sent to the widget's task.
-  useEffect(() => onWidgetFill(({ text: said }) => {
+  // W3: a change said by voice: typed into the row where the person sees it, then sent to the widget's task. With
+  // send: false it is only typed, and stays in the row for the person to send or change.
+  useEffect(() => onWidgetFill(({ text: said, send: sendIt }) => {
     const words = String(said || '').trim();
     if (!words) return;
     setAsking('voice');
     let n = reducedMotion() ? words.length : 0;
     setText(words.slice(0, n));
-    const send = () => { void widgetWindow('ask', { text: words, task: true }); setText(''); setAsking(false); };
+    const send = () => { if (sendIt === false) return; void widgetWindow('ask', { text: words, task: true }); setText(''); setAsking(false); };
     if (n >= words.length) { setTimeout(send, 400); return; }
     const timer = setInterval(() => {
       n += 1;

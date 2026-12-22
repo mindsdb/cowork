@@ -1350,7 +1350,7 @@ export function createComputerNav(deps: NavDeps) {
   /* W1 (the owner's 03:43-03:50 smoke test: "move the widget to the desktop" went to the planner, "close the Acme
      widget" to change_artifact, "open the widget again" to open_task): a widget command, run on Cowork's own windows.
      {handled: false} when there is no widget it could be about (the renderer may look in the call's work). */
-  async function widgetStep(intent: WidgetIntent, change = ''): Promise<Record<string, unknown>> {
+  async function widgetStep(intent: WidgetIntent, change = '', send = true): Promise<Record<string, unknown>> {
     const canvas = deps.canvas;
     if (!canvas) return { handled: false };
     const open = () => canvas.list().map((w) => w.title).filter(Boolean).slice(0, 6);
@@ -1359,8 +1359,9 @@ export function createComputerNav(deps: NavDeps) {
       return titles.length ? `No widget called "${name}" is open; the open ones: ${titles.join(', ')}.` : 'No widget is open.';
     };
     if (change) {
-      const title = canvas.fill(intent.name, change);
-      return title === null ? { handled: true, error: intent.name ? none(intent.name) : 'No widget is open to change.' } : { handled: true, ok: true, kind: 'widget.change', line: 'Sending that to the widget.' };
+      const title = canvas.fill(intent.name, change, send);
+      if (title === null) return { handled: true, error: intent.name ? none(intent.name) : 'No widget is open to change.' };
+      return { handled: true, ok: true, kind: 'widget.change', title, line: send ? `Sending "${change.slice(0, 80)}" to "${title}".` : `"${change.slice(0, 80)}" is typed in the ask box of "${title}", not sent.` };
     }
     if (intent.op === 'show') {
       const shown = await canvas.reshowVisible(intent.name);
@@ -1967,7 +1968,7 @@ export function registerComputerNav(
       if (!intent) return { handled: false };
       const change = tool === 'widget_change' && typeof given.change === 'string' ? given.change.slice(0, 2000) : '';
       if (tool === 'widget_change' && !change.trim()) return { handled: true, error: 'What should change in the widget?' };
-      return nav.widgetStep(intent, change);
+      return nav.widgetStep(intent, change, given.send !== false);
     }
     // W4: a widget being made for a task: its window now, its progress, its end.
     if (op === 'widget_generating') {

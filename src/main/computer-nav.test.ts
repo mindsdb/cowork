@@ -1255,8 +1255,11 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     const passed = vi.fn();
     registerComputerNav({ handle: (_c, fn) => { passed.mockImplementation(fn); } }, 'nav', () => ({ isDestroyed: () => false, webContents: { mainFrame: 'main' } }), nav);
     expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_move', title: 'the Acme one', to: 'all' })).toMatchObject({ handled: true, ok: true, line: 'The widget is on every desktop.' });
-    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_change', title: 'performance', change: 'Make the bars blue' })).toMatchObject({ handled: true, ok: true, line: 'Sending that to the widget.' });
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_change', title: 'performance', change: 'Make the bars blue' })).toMatchObject({ handled: true, ok: true, line: 'Sending "Make the bars blue" to "Acme stock performance (2 weeks)".' });
     expect(made.at(-1)!.sent.at(-1)).toEqual({ channel: 'voice:widget-fill', payload: { text: 'Make the bars blue' } });
+    // step-macros.3: only typed in the ask box, not sent.
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_change', title: 'performance', change: 'add a weekly total', send: false })).toMatchObject({ handled: true, ok: true, line: '"add a weekly total" is typed in the ask box of "Acme stock performance (2 weeks)", not sent.' });
+    expect(made.at(-1)!.sent.at(-1)).toEqual({ channel: 'voice:widget-fill', payload: { text: 'add a weekly total', send: false } });
     expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_close', title: 'budget' })).toEqual({ handled: true, error: 'No widget called "budget" is open; the open ones: Acme stock performance (2 weeks).' });
     // A widget request handed over as operate_computer (`text`): the same commands; new work is not one.
     expect(await passed({ senderFrame: 'main' }, 'widget_op', { text: 'close the widget' })).toMatchObject({ handled: true, ok: true, kind: 'widget.close' });

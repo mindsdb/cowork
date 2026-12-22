@@ -1,6 +1,6 @@
 {
- "version": "step-macros.2",
- "description": "Step-by-step mode: one spoken instruction = one named macro + params. The server picks (no planning); the client brings the place up, runs the macro visibly (fg lane only), checks it, and says what the check saw. Place params are optional: absent = the call memory's last place, else the front window.",
+ "version": "step-macros.3",
+ "description": "Step-by-step mode: one spoken instruction = one named macro + params. The server picks (no planning); the client brings the place up, runs the macro visibly (fg lane only), checks it, and says what the check saw. Place params are optional: absent = the call memory's last place, else the front window. step-macros.3 adds optional params only (counts, find/replace, directions, targets, sort order, a draft-only widget ask, group DMs); a .2 pick is a valid .3 pick.",
  "pick_reply": {
   "macro": "a name below, or one of the meta macros",
   "params": "object per the macro's params",
@@ -66,7 +66,8 @@
    "cat": "E8",
    "params": {
     "what": "window|tab|app",
-    "app": "string?"
+    "app": "string?",
+    "title": "string? (the window or tab title)"
    }
   },
   "scroll": {
@@ -89,12 +90,13 @@
    "params": {
     "label": "string?",
     "nth": "int? (1-based; -1 = last)",
-    "of": "string? (link|result|message|row|button|file)",
+    "of": "string? (link|result|message|row|button|file|suggestion|bar)",
     "there": "bool? (under the pointer)",
     "button": "left|right|middle?",
     "count": "1|2|3?",
     "hover": "bool?",
-    "new_tab": "bool?"
+    "new_tab": "bool?",
+    "open": "bool? (open the item: a double click or Return)"
    }
   },
   "type_text": {
@@ -108,13 +110,16 @@
    "cat": "E16",
    "params": {
     "text": "string? (absent = clear)",
-    "field": "string?"
+    "field": "string?",
+    "find": "string? (replace only this part of the field)"
    }
   },
   "edit_text": {
    "cat": "E17",
    "params": {
-    "op": "delete_word|delete_char|undo|redo|select_all|new_line|capitalize|select_word"
+    "op": "delete_word|delete_char|undo|redo|select_all|new_line|capitalize|select_word|move_cursor",
+    "count": "int? (repeat, default 1)",
+    "to": "line_end|line_start|doc_end|doc_start|word_left|word_right? (move_cursor)"
    }
   },
   "submit": {
@@ -131,7 +136,7 @@
    "cat": "E20",
    "params": {
     "name": "string",
-    "kind": "dm|channel|any?"
+    "kind": "dm|channel|group_dm|any?"
    }
   },
   "press_keys": {
@@ -191,7 +196,8 @@
    "cat": "E28",
    "params": {
     "text": "string?",
-    "next": "bool?"
+    "next": "bool?",
+    "dir": "next|previous?"
    }
   },
   "list_rows": {
@@ -200,7 +206,9 @@
     "op": "select|select_many|sort|expand|collapse",
     "label": "string?",
     "labels": "string[]?",
-    "column": "string?"
+    "column": "string?",
+    "order": "ascending|descending?",
+    "rows": "int[]? (select_many by row number)"
    }
   },
   "drag": {
@@ -226,7 +234,9 @@
   "clipboard": {
    "cat": "E33",
    "params": {
-    "op": "copy|cut|paste|copy_link"
+    "op": "copy|cut|paste|copy_link",
+    "into": "string? (paste: the field to paste in)",
+    "what": "string? (copy: the text on screen to copy)"
    }
   },
   "system": {
@@ -282,7 +292,8 @@
    "cat": "W",
    "params": {
     "title": "string?",
-    "change": "string"
+    "change": "string",
+    "send": "bool? (false = only type it in the ask box)"
    }
   },
   "confirm": {

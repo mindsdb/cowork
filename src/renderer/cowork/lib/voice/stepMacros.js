@@ -78,8 +78,8 @@ export const NAME_FIT = 0.72;
  * The shown name a heard one means (screen context first): {name, fit, others} or null. A confirmed name in the
  * call wins over the screen; two equally close names come back as `others` so the line can name both.
  */
-export function matchName(heard, shown, confirmed = []) {
-  const several = /,|\band\b|\by\b|group|grupo/i.test(String(heard || ''));
+export function matchName(heard, shown, confirmed = [], opts = {}) {
+  const several = opts.group || /,|\band\b|\by\b|group|grupo/i.test(String(heard || ''));
   const pool = [...new Set([...(confirmed || []), ...(shown || [])].filter(Boolean))].filter((n) => several || !String(n).includes(','));
   const scored = pool.map((n, i) => ({ name: n, fit: nameFit(heard, n) + ((confirmed || []).includes(n) ? 0.05 : 0), i }))
     .filter((x) => x.fit >= NAME_FIT).sort((a, b) => b.fit - a.fit || a.i - b.i);
@@ -91,23 +91,36 @@ export function matchName(heard, shown, confirmed = []) {
 
 /** One call's memory for step-by-step mode; the request block step-macros.1 sends the picker. */
 export function createStepMemory() {
-  const m = { last_place: null, last_object: null, last_value: '', candidates: [], last_macro: null, offer: null, question: null, confirmed_names: [], aliases: {}, typed: null, stopped: null };
+  const m = { last_place: null, last_object: null, last_value: '', candidates: [], last_macro: null, offer: null, question: null, confirmed_names: [], aliases: {}, typed: null, stopped: null, app_history: [] };
   return {
     get: () => m,
     request(say, screen = {}) {
+      const wins = screen.windows || [];
+      // Our widgets: the screen's list when it has one, else the widget windows it shows.
+      const widgetWins = wins.filter((w) => isOwnApp(w.app) && /^widget:/i.test(String(w.title || '')));
+      const widgets = screen.widgets || widgetWins.map((w) => String(w.title).replace(/^widget:\s*/i, ''));
+      const focused = (screen.elements || []).find((e) => e.focused);
       return {
         say,
         context: {
           front_app: screen.app || '',
+          ...(screen.window ? { front_window: screen.window } : {}),
           ...(m.last_place ? { place: m.last_place } : {}),
-          screen_names: (screen.elements || []).map((e) => e.name).filter(Boolean).slice(0, 60),
+          screen_names: [...new Set([...(screen.elements || []).map((e) => e.name), ...wins.filter((w) => !w.minimized && !isOwnApp(w.app)).map((w) => w.title)].filter(Boolean))].slice(0, 80),
+          apps: [...new Set([...(screen.apps || []), ...wins.map((w) => w.app)].filter((a) => a && !isOwnApp(a)))].slice(0, 40),
+          windows: wins.filter((w) => !isOwnApp(w.app)).map((w) => ({ app: w.app, title: w.title, ...(w.desktop ? { desktop: w.desktop } : {}), ...(w.minimized ? { minimized: true } : {}) })).slice(0, 40),
+          ...(focused ? { focused: focused.name, value: String(focused.value ?? '') } : {}),
+          widgets, widgets_shown: screen.widgets_shown || widgetWins.filter((w) => !w.minimized).map((w) => String(w.title).replace(/^widget:\s*/i, '')),
+          ...(isOwnApp(screen.app) && /^widget:/i.test(String(screen.window || '')) ? { ours_front: 'widget' } : {}),
           memory: {
             last_place: m.last_place, last_object: m.last_object, last_value: m.last_value, candidates: m.candidates,
-            last_macro: m.last_macro, offer: m.offer, question: m.question, confirmed_names: m.confirmed_names,
+            last_macro: m.last_macro, offer: m.offer, question: m.question, confirmed_names: m.confirmed_names, app_history: m.app_history,
           },
         },
       };
     },
+    /** The app that was in front before another came up, newest last: where "go back" goes. */
+    left(app) { if (app && !isOwnApp(app)) m.app_history = [...m.app_history.filter((a) => a !== app), app].slice(-10); },
     place(p) { if (p?.app && !isOwnApp(p.app)) m.last_place = { ...p }; },
     value(v) { if (v) m.last_value = String(v); },
     confirm(name, heard) { if (name && !m.confirmed_names.includes(name)) m.confirmed_names = [...m.confirmed_names, name].slice(-20); if (name && heard) m.aliases = { ...m.aliases, [lower(heard)]: name }; },
@@ -181,7 +194,10 @@ export const STEP_MACROS = {
   close: {
     cat: 'E8', place: true,
     confirm: (p, c) => ((c.screen?.windows || []).some((w) => w.edited && same(w.app, p.app || c.app) && (p.what === 'app' || same(w.title, c.screen.window))) ? 'unsaved' : null),
-    steps: (p, c) => (p.what === 'tab' ? key(`${M(c.os)}+w`) : p.what === 'app' ? [{ kind: 'app.quit', args: { name: p.app || c.app } }] : [{ kind: 'window.close', args: {} }]),
+    // A named tab or window first comes to the front, so the one closed is the one said.
+    steps: (p, c) => (p.what === 'tab' ? [...(p.title ? [{ kind: 'tab.switch', args: { title: p.title } }] : []), ...key(`${M(c.os)}+w`)]
+      : p.what === 'app' ? [{ kind: 'app.quit', args: { name: p.app || c.app } }]
+      : [...(p.title ? [{ kind: 'window.focus', target: { app: p.app || c.app, window_title: p.title } }] : []), { kind: 'window.close', args: {} }]),
     check: (p, c) => ({ gone: p.what, app: p.app || c.app }),
   },
   scroll: {
@@ -201,7 +217,7 @@ export const STEP_MACROS = {
       if (p.new_tab) return [{ kind: 'pointer.click', target, args: { button: 'middle' } }];
       if (p.button === 'right') return [{ kind: 'pointer.click', target, args: { button: 'right' } }];
       if (p.button === 'middle') return [{ kind: 'pointer.click', target, args: { button: 'middle' } }];
-      if ((p.count || 1) > 1) return [{ kind: 'pointer.click', target, args: { count: p.count } }];
+      if ((p.count || 1) > 1 || (p.open && !/^(?:link|button|suggestion|bar)$/.test(p.of || ''))) return [{ kind: 'pointer.click', target, args: { count: p.count > 1 ? p.count : 2 } }];
       return [{ kind: 'element.press', target }];
     },
     check: (p) => ({ pressed: p.label || (p.nth ? `#${p.nth}` : 'there'), menu: p.button === 'right' }),
@@ -218,7 +234,12 @@ export const STEP_MACROS = {
   },
   replace_text: {
     cat: 'E16', place: true,
-    steps: (p, c) => [...(p.field ? [{ kind: 'element.focus', target: { label: p.field } }] : []), selectAll(c.os), ...(p.text ? [typeText(p.text)] : key('delete'))],
+    // "replace Tuesday with Wednesday": the field's text with only that part changed, typed over it.
+    steps: (p, c) => {
+      const field = (c.screen?.elements || []).find((e) => (p.field ? same(e.name, p.field) : e.focused) && typeof e.value === 'string');
+      const text = p.find && field && lower(field.value).includes(lower(p.find)) ? field.value.replace(new RegExp(p.find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), p.text || '') : p.text;
+      return [...(p.field ? [{ kind: 'element.focus', target: { label: p.field } }] : []), selectAll(c.os), ...(text ? [typeText(text)] : key('delete'))];
+    },
     check: (p) => ({ fieldIs: p.text || '', field: p.field || null }),
   },
   edit_text: {
@@ -231,6 +252,10 @@ export const STEP_MACROS = {
         cut: `${M(c.os)}+x`, copy: `${M(c.os)}+c`, paste: `${M(c.os)}+v`,
       };
       if (p.op === 'capitalize') return [{ kind: 'key.press', args: { combo: combos.select_word } }, { kind: 'text.capitalize', args: {} }];
+      if (p.op === 'move_cursor') {
+        const to = { line_end: win ? 'end' : 'cmd+right', line_start: win ? 'home' : 'cmd+left', doc_end: win ? 'ctrl+end' : 'cmd+down', doc_start: win ? 'ctrl+home' : 'cmd+up', word_left: win ? 'ctrl+left' : 'alt+left', word_right: win ? 'ctrl+right' : 'alt+right' }[p.to] || (win ? 'end' : 'cmd+right');
+        return key(to, p.count || 1);
+      }
       return key(combos[p.op] || 'backspace', p.count || 1);
     },
     check: (p) => ({ edited: p.op }),
@@ -294,15 +319,19 @@ export const STEP_MACROS = {
   },
   find_on_page: {
     cat: 'E28', place: true,
-    steps: (p, c) => (p.next ? key(`${M(c.os)}+g`) : [...key(`${M(c.os)}+f`), selectAll(c.os), typeText(p.text || ''), ...key('return')]),
+    steps: (p, c) => (p.dir === 'previous' ? key(c.os === 'win' ? 'shift+f3' : 'cmd+shift+g') : p.next || p.dir === 'next' ? key(c.os === 'win' ? 'f3' : `${M(c.os)}+g`) : [...key(`${M(c.os)}+f`), selectAll(c.os), typeText(p.text || ''), ...key('return')]),
     check: (p) => ({ found: p.text || 'next' }),
   },
   list_rows: {
     cat: 'E29', place: true,
     steps: (p, c) => ({
       select: [press(p.label || '', 'row')],
-      select_many: (p.labels || []).map((l, i) => (i ? { kind: 'pointer.click', target: { label: l }, args: { modifiers: [M(c.os)] } } : press(l, 'row'))),
-      sort: [press(p.column || '', 'columnheader')], expand: [{ kind: 'element.expand', target: { label: p.label || '' } }], collapse: [{ kind: 'element.collapse', target: { label: p.label || '' } }],
+      select_many: (p.labels || (p.rows || []).map((n) => ({ nth: n }))).map((l, i) => {
+        const target = typeof l === 'string' ? { label: l } : { label: String(l.nth), role: 'row' };
+        return i ? { kind: 'pointer.click', target, args: { modifiers: [M(c.os)] } } : { kind: 'element.press', target };
+      }),
+      // A header press sorts ascending; a second press turns it around.
+      sort: [press(p.column || '', 'columnheader'), ...(p.order === 'descending' ? [press(p.column || '', 'columnheader')] : [])], expand: [{ kind: 'element.expand', target: { label: p.label || '' } }], collapse: [{ kind: 'element.collapse', target: { label: p.label || '' } }],
     }[p.op] || []),
     check: (p) => ({ rows: p.op, label: p.label, labels: p.labels, column: p.column }),
   },
@@ -326,7 +355,10 @@ export const STEP_MACROS = {
     // never said, logged or kept.
     steps: (p, c) => {
       const read = (id) => ({ kind: 'clip.read', args: {}, id });
-      return ({ copy: [read('clip_before'), { kind: 'clip.copy', args: {} }, read('clip_after')], cut: [read('clip_before'), ...key(`${M(c.os)}+x`), read('clip_after')], paste: [{ kind: 'clip.paste', args: {} }], copy_link: [read('clip_before'), ...key(`${M(c.os)}+l`), { kind: 'clip.copy', args: {} }, read('clip_after')] }[p.op] || []);
+      // "copy the invoice number": the element on screen that shows it, copied by its number.
+      const shown = p.what ? (c.screen?.elements || []).find((e) => typeof e.n === 'number' && (lower(e.value).includes(lower(p.what)) || lower(e.name).includes(lower(p.what)))) : null;
+      const copy = shown ? { kind: 'clip.copy', target: { element_id: shown.n, ...(c.screen?.table_id ? { table_id: c.screen.table_id } : {}) }, args: {} } : { kind: 'clip.copy', args: {} };
+      return ({ copy: [read('clip_before'), copy, read('clip_after')], cut: [read('clip_before'), ...key(`${M(c.os)}+x`), read('clip_after')], paste: [...(p.into ? [{ kind: 'element.focus', target: { label: p.into } }] : []), { kind: 'clip.paste', args: {} }], copy_link: [read('clip_before'), ...key(`${M(c.os)}+l`), { kind: 'clip.copy', args: {} }, read('clip_after')] }[p.op] || []);
     },
     check: (p) => ({ clip: p.op }),
   },
@@ -481,6 +513,7 @@ export async function runStep(pick, deps) {
   const m = memory.get();
   const out = (r, record) => ({ ...r, record: record || { macro: r.macro || pick.macro, params: r.params || pick.params || {} } });
   if (pick.macro === 'none') return out({ ok: true, line: '', macro: 'none', params: {} });
+  // A stop keeps the macro it stopped as the last one, so "go on" resumes it.
   if (pick.macro === 'stop') { await Promise.resolve(deps.stop?.()).catch(() => null); memory.set({ stopped: m.last_macro }); return out({ ok: true, line: 'Stopped.', macro: 'stop', params: {} }); }
   if (pick.macro === 'go_on') {
     if (!m.stopped) return out({ ok: false, line: "There's nothing to go on with.", macro: 'none', params: {} });
@@ -533,6 +566,7 @@ export async function runStep(pick, deps) {
   // 1. The place: named now, else the one discussed last, else the front window. Never ours.
   let screen = await deps.see();
   const behindOurs = isOwnApp(screen.app) ? screen.front_target || (screen.windows || []).find((w) => !isOwnApp(w.app) && !w.minimized)?.app || '' : screen.app;
+  const startApp = behindOurs;
   let named = resolved.place?.app || (macro === 'app_open' ? params.app : '') || params.app || '';
   // A window named by its title: whichever app has it.
   if (!named && macro === 'window_pick' && params.title) named = (screen.windows || []).find((w) => lower(w.title).includes(lower(params.title)))?.app || '';
@@ -560,7 +594,7 @@ export async function runStep(pick, deps) {
   if (macro === 'open_place' || (macro === 'click' && params.label)) {
     const heard = macro === 'open_place' ? params.name : params.label;
     const alias = (m.aliases || {})[lower(heard)];
-    const hit = alias ? { name: alias, fit: 1, others: [] } : matchName(heard, macro === 'open_place' ? shownNames.filter((n) => !/^(?:search|send|preferences|activity|dms|composer)$/i.test(n)) : shownNames, m.confirmed_names);
+    const hit = alias ? { name: alias, fit: 1, others: [] } : matchName(heard, macro === 'open_place' ? shownNames.filter((n) => !/^(?:search|send|preferences|activity|dms|composer)$/i.test(n)) : shownNames, m.confirmed_names, { group: params.kind === 'group_dm' });
     if (hit && hit.others.length && hit.fit < 1 && !pick.spelled) {
       memory.set({ candidates: [hit.name, ...hit.others], question: { kind: 'either_or', options: [hit.name, hit.others[0]] } });
       return out({ ok: false, asks: true, line: `Do you mean ${hit.name} or ${hit.others[0]}?`, macro: 'ask', params: { about: heard, options: [hit.name, hit.others[0]] } });
@@ -720,6 +754,8 @@ export async function runStep(pick, deps) {
 
   function finish(res) {
     const place = { app: app || screen.app };
+    // The app that was in front before this step brought another up: where "go back" goes.
+    if (startApp && res.ok && !same(place.app, startApp)) memory.left(startApp);
     memory.place(place);
     memory.set({ last_macro: { macro, params: { ...params }, place }, offer: res.asks ? memory.get().offer : null, question: res.asks ? memory.get().question : null });
     const v = valueOf(macro, params);

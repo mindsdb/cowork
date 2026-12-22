@@ -555,7 +555,7 @@ export function onWidgetAsk(cb: (ask: WidgetAsk) => void): () => void {
   return () => {};
 }
 /** In a widget's page: a change said by voice ({text}), to show in its ask row and send (W3). */
-export function onWidgetFill(cb: (fill: { text: string }) => void): () => void {
+export function onWidgetFill(cb: (fill: { text: string; send?: boolean }) => void): () => void {
   if (isElectron && typeof bridge.onWidgetFill === 'function') return bridge.onWidgetFill(cb);
   return () => {};
 }

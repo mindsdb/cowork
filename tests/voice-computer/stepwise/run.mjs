@@ -90,6 +90,7 @@ function prime(c, world, memory) {
       const [app, rest] = h.split(/[:@]/);
       const win = world.windows.find((x) => x.app === app && !x.minimized && (!rest || x.title === rest || `desktop${x.desktop}` === rest)) || world.windows.find((x) => x.app === app);
       if (win && win !== world.front) world.appHistory.push(win);
+      if (win && win !== world.front) memory.left(win.app);
     }
   }
   const chrome = world.front.tabs ? world.front : null;
@@ -145,7 +146,6 @@ for (let round = 0; round < 12; round += 1) {
   const requests = live.map((s) => {
     const req = s.memory.request(s.queue[0].text, see(s.world));
     req.context.memory.offer = offerFor(s.memory.get());
-    req.context.screen_names = [...req.context.screen_names, ...see(s.world).windows.filter((w) => !w.minimized).map((w) => w.title)].slice(0, 80);
     return { id: `${s.c.id}#${round}`, ...req };
   });
   const picks = pickAll(requests);
