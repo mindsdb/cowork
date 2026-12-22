@@ -8,7 +8,7 @@
  * does. A Codex trust step offers its own Start or Resume (TrustStep), and
  * the sidecar refuses that preview, so the button never shows there.
  */
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import Button, { type ButtonSize, type ButtonVariant } from '../../components/ui/Button';
 import type { InboxAgent } from '../inbox/inboxModel';
@@ -33,15 +33,34 @@ interface NoteResumeButtonProps {
   className?: string;
 }
 
+/* The button keeps its look while its note is open and gains a box
+   (resume-note.css). It turns off only while a confirmed resume sends. A
+   click while its note is open closes the note. */
 export function NoteResumeButton({ agent, name, size = 'sm', variant, icon, className }: NoteResumeButtonProps) {
   const { t } = useTranslation('factory');
   const { t: agents } = useTranslation('factoryAgents');
-  const { requestResume, pending, popover } = useAgentResume();
+  const { requestResume, busy, openAnchor, dismiss, popover } = useAgentResume();
+  const [button, setButton] = useState<HTMLElement | null>(null);
+  /* The window holds one note at a time, which another Resume may have opened. */
+  const expanded = button !== null && openAnchor === button;
+  /* A press on this button is outside the open note, so the note's own
+     outside-press close can run before the click arrives. The click reads
+     whether the note was open when the press came, and never reopens it. */
+  const pressedOpen = useRef(false);
   const replacement = agent.line_code === 'transcript_missing';
   return <>
-    <Button size={size} variant={variant} className={className} disabled={pending}
+    <Button ref={setButton} size={size} variant={variant} className={'resume-note__button' + (className ? ' ' + className : '')} disabled={busy}
       aria-label={replacement ? agents('resumeNote.startAgent') : t('agent.resumeAgent', { agent: name })}
-      onClick={event => { event.stopPropagation(); void requestResume(agent.session_id, { origin: 'page', anchor: event.currentTarget }); }}>
+      aria-haspopup="dialog" aria-expanded={expanded}
+      onPointerDown={() => { pressedOpen.current = expanded; }}
+      onClick={event => {
+        event.stopPropagation();
+        /* A keyboard click (detail 0) has no press before it. */
+        const wasOpen = expanded || (event.detail > 0 && pressedOpen.current);
+        pressedOpen.current = false;
+        if (wasOpen) dismiss();
+        else void requestResume(agent.session_id, { origin: 'page', anchor: event.currentTarget, agentName: name });
+      }}>
       {icon}{icon && ' '}{replacement ? agents('resumeNote.startAgent') : t('agent.resume')}
     </Button>
     {popover}

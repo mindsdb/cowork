@@ -188,7 +188,7 @@ function WorkItemGroups({ list, onOpen, now, stale, showReopen, requests }: {
   // The rows' keys bubble to this wrapper, which only catches them.
   return <div role="presentation" data-work-item-list=""
     onFocusCapture={keys.onFocusCapture} onBlurCapture={keys.onBlurCapture} onMouseDownCapture={keys.rememberAnchor} onKeyDown={keys.onKeyDown}
-    className={`flex min-w-0 flex-col${selecting ? ' flex-1' : ''}`}>
+    className="flex min-w-0 flex-col">
     {selecting && <div className="factory-work-select"><WorkItemSelectAll keys={keys} /></div>}
     {/* W-Conn dims the rows under the stale bar to 60%. The list takes focus only from code;
         Tab goes to each row's own controls, and J or K works from any of them. */}

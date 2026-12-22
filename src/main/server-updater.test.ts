@@ -156,7 +156,14 @@ describe('maybeUpdateServer (orchestration)', () => {
     { channel: 'git', wasRunning: true, restarting: false },
     { channel: 'git', wasRunning: false, restarting: false },
     { channel: 'git', wasRunning: false, restarting: true },
-  ])('preserves the prior running state after CA export fails ($channel, running: $wasRunning, restart pending: $restarting)', async ({ channel, wasRunning, restarting }) => {
+    { channel: 'git', wasRunning: true, restarting: false, failure: 'offline' },
+    { channel: 'pypi', wasRunning: true, restarting: false, failure: 'offline' },
+    { channel: 'pypi', wasRunning: true, restarting: false, failure: 'threw' },
+  ])('preserves the prior running state after CA export fails ($channel, running: $wasRunning, restart pending: $restarting, restart failure: $failure)', async ({ channel, wasRunning, restarting, failure }) => {
+    const notify = vi.fn();
+    setUpdateNotifier(notify);
+    if (failure === 'threw') vi.mocked(startServer).mockRejectedValueOnce(new Error('offline'));
+    else if (failure) vi.mocked(startServer).mockResolvedValueOnce({ ok: false, reason: 'offline' } as never);
     const previousCommit = 'a'.repeat(40);
     const nextCommit = 'b'.repeat(40);
     process.env.UV_TOOL_DIR = '/fake/uv/tools';
@@ -183,8 +190,19 @@ describe('maybeUpdateServer (orchestration)', () => {
 
     const result = await maybeUpdateServer();
 
-    expect(result).toMatchObject({ updated: false, error: 'CA export denied' });
-    expect(result.outcome).toBeUndefined();
+    setUpdateNotifier(() => {});
+    expect(result.updated).toBe(false);
+    expect(result.error).toContain('CA export denied');
+    if (failure) {
+      expect(result.outcome).toBe('restore-failed');
+      expect(result.error).toContain('offline');
+      expect(notify).toHaveBeenCalledWith(expect.objectContaining({
+        phase: 'error', critical: true, error: expect.stringContaining('Restart the app'),
+      }));
+    } else {
+      expect(result.outcome).toBeUndefined();
+      expect(notify).not.toHaveBeenCalledWith(expect.objectContaining({ critical: true }));
+    }
     expect(lockedServerInstallArgs).toHaveBeenCalledOnce();
     expect(vi.mocked(cp.execFile).mock.calls.filter(([, args]) => Array.isArray(args) && args[0] === 'tool' && args[1] === 'install')).toHaveLength(0);
     expect(stopServer).toHaveBeenCalledTimes(Number(wasRunning || restarting));
@@ -356,6 +374,16 @@ describe('maybeUpdateServer (orchestration)', () => {
       expect.objectContaining({ path: '/api/v1/conversations/', headers: launchHeaders }),
       expect.any(Function),
     );
+  });
+
+  it('leaves the Git install running if a new task needs confirmation', async () => {
+    gitInstallBehindRemote();
+    vi.mocked(isServerRunning).mockReturnValueOnce(true);
+    const confirmation = { confirm: true as const, runningTasks: 1 };
+
+    expect(await maybeUpdateServer(async () => confirmation)).toEqual({ updated: false, confirmation });
+    expect(stopServer).not.toHaveBeenCalled();
+    expect(lockedServerInstallArgs).not.toHaveBeenCalled();
   });
 
   it('stops a build that fails the auth probe before it puts the database back and reinstalls', async () => {
@@ -804,6 +832,17 @@ describe('stream repair — prod install stranded on a pre-release', () => {
   function installCalls(execCalls: string[][]): string[][] {
     return execCalls.filter((c) => c[1] === 'tool' && c[2] === 'install');
   }
+
+  it('keeps the PyPI server running when the final task count is unavailable', async () => {
+    installOnPypiChannel('0.1.9.1');
+    const calls = mockUv('0.1.9.1');
+    vi.mocked(isServerRunning).mockReturnValueOnce(true);
+    const confirmation = { confirm: true as const, runningTasks: null };
+
+    expect(await maybeUpdateServer(async () => confirmation)).toEqual({ updated: false, confirmation });
+    expect(stopServer).not.toHaveBeenCalled();
+    expect(installCalls(calls)).toEqual([]);
+  });
 
   it('repairs a prod install holding a pre-release down to the latest stable', async () => {
     installOnPypiChannel(RC);

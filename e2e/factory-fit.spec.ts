@@ -461,17 +461,22 @@ test("the side bar's notice sits over the account and the icons, which keep thei
   await expectInside(foot);
 });
 
-test("a hosted agent's Chat in a split gives each prompt its line in the rail, and Send its whole place", async ({ page }) => {
-  await open(page, 'chat', SPLIT);
+test("a hosted agent's Chat gives each prompt its line in the rail", async ({ page }) => {
+  await open(page, 'chat', WIDE);
   const entries = page.locator('.factory-chat-outline__entry');
   await expect(entries).toHaveCount(3);
-  await shot(page, 'chat-520');
   for (const entry of await entries.all()) {
     const line = await box(entry.locator('.factory-chat-outline__line'));
     expect(line.width).toBeGreaterThan(60);
     expect(overlap(line, await box(entry.locator('.factory-chat-outline__time')))).toBe(false);
   }
   await expectInside(page.locator('.factory-chat-outline'));
+});
+
+test("a hosted agent's Chat in a split hides the Prompts rail and gives Send its whole place", async ({ page }) => {
+  await open(page, 'chat', SPLIT);
+  await expect(page.locator('.factory-chat-outline')).toBeHidden();
+  await shot(page, 'chat-520');
   const composer = page.locator('.factory-hosted-chat__composer');
   await expectInside(composer);
   for (const words of ['Claude · your sign-in', 'Opus 5.5', 'High']) expect(await whole(composer.getByText(words, { exact: true }))).toBe(true);

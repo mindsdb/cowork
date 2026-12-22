@@ -8,9 +8,7 @@ import { diagnostic } from '../shared/diagnostics';
 // group and never sees the Ctrl-C.
 //
 // Route termination signals through the normal quit (and so the before-quit
-// server drain) exactly once, and swallow repeats. A repeat must not call quit
-// again: before-quit lets a quit through once the drain has started, which
-// would end the process before the sidecar is stopped.
+// server drain) exactly once, and swallow repeats.
 //
 // Register only once the app is ready. Electron installs its native signal
 // handlers during startup, after app.ts's top level runs, and they replace any

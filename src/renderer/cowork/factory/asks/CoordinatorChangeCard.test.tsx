@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -273,6 +275,28 @@ describe("the work item page's Undo", () => {
     render(<WorkItemChangeReceipts cards={[appliedKind()]} workItemId={workItemUuid(14)} />);
     await userEvent.click(screen.getByRole('button', { name: 'Undo: The coordinator changed this to Debug' }));
     expect(await screen.findByText('Undone just now. It has no kind again.')).toBeVisible();
+  });
+
+  /* C-Change-WorkItem: the receipt fits its words, about 304px, where the
+     column's stretch made it span the stage row's 1049px. happy-dom does no
+     layout, so lock the rules, and the box's own values beside them. */
+  it('fits each receipt to its words, up to the column, with the box unchanged', () => {
+    const css = readFileSync(join(__dirname, 'change-card.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (selector: string) => {
+      const found = [...css.matchAll(new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`, 'g'))];
+      expect(found, selector).toHaveLength(1);
+      return new Map(found[0][1].split(';').map(part => part.split(':').map(piece => piece.trim())).filter(pair => pair.length === 2 && pair[0])
+        .map(([property, value]) => [property, value] as [string, string]));
+    };
+    const column = rule('.factory-change-receipts');
+    expect([column.get('display'), column.get('flex-direction'), column.get('align-items')]).toEqual(['flex', 'column', 'flex-start']);
+    const receipt = rule('.factory-change-receipt');
+    expect([receipt.has('width'), receipt.has('align-self'), receipt.get('max-width')]).toEqual([false, false, '100%']);
+    expect([receipt.get('padding'), receipt.get('border'), receipt.get('border-radius'), receipt.get('background')])
+      .toEqual(['10px 14px', '1px solid var(--line)', '12px', 'var(--surface)']);
+    /* No other rule sizes a receipt. */
+    expect(css.match(/[^{}\n]*\.factory-change-receipt\b[^{}\n]*\{[^}]*[;{\s](?:width|align-self|flex):/g)?.map(rule => rule.trim()) ?? [])
+      .toEqual([]);
   });
 });
 

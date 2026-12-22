@@ -143,6 +143,9 @@ export interface ServerDiagnostics {
   lastExitCode: number | null;
   /** Wall-clock ms of the last start attempt; null until first attempt. */
   lastStartAt: number | null;
+  /** Wall-clock ms the process last exited; with lastStartAt, how long it ran.
+   *  Absent from shells older than the field. */
+  lastExitAt?: number | null;
   /** Tail of stdout+stderr since this run of the main process. */
   recentLog: string;
   /**

@@ -7,7 +7,7 @@ export function remindTime(preset: RemindPreset, now: Date): Date | null {
   const days = {
     laterToday: 0,
     tomorrow: 1,
-    monday: (8 - now.getDay()) % 7 || (now.getHours() < 9 ? 0 : 7),
+    monday: (8 - now.getDay()) % 7 || 7,
     inAWeek: 7,
   };
   const until = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days[preset], preset === 'laterToday' ? 18 : 9);

@@ -451,6 +451,41 @@ describe('EventTimeline', () => {
     expect(container.querySelector('.code-activity-group__line')).toHaveTextContent('Called linear · get_issue');
   });
 
+  it('matches the primary patch and keeps same-named files in other workspaces', () => {
+    const first = { workspace_index: 0, relative_path: 'notes.txt', path: 'repo (1)/notes.txt', additions: 1 };
+    const second = { ...first, workspace_index: 1, path: 'repo (2)/notes.txt', additions: 2 };
+    const events = [
+      event(1, 'user_message', 'Write both notes'),
+      event(2, 'diff', 'diff --git a/notes.txt b/notes.txt\n@@ -0,0 +1 @@\n+one'),
+      event(3, 'agent_message', 'Done'),
+      { ...event(4, 'diff', ''), data: { untracked_files: [first, second, second] } },
+    ];
+    render(<EventTimeline {...timelineProps(events)} session={session('completed')} />);
+    expect(screen.getByText('Edited 2 files')).toBeInTheDocument();
+    expect(screen.getByText(first.path)).toBeInTheDocument();
+    expect(screen.getByText(second.path)).toBeInTheDocument();
+  });
+
+  it('counts new files once and keeps them with the turn that created them', () => {
+    const events = [
+      event(1, 'user_message', 'Fix add'),
+      event(2, 'diff', 'diff --git a/math.mjs b/math.mjs\n@@ -1 +1 @@\n-old\n+new'),
+      event(3, 'agent_message', 'Fixed'),
+      { ...event(4, 'diff', ''), data: { untracked_files: [
+        { path: 'math.mjs', additions: 1 }, { path: 'local-only.txt', additions: 1 },
+      ] } },
+      event(5, 'user_message', 'Add notes'),
+      event(6, 'agent_message', 'Added notes'),
+      { ...event(7, 'diff', ''), data: { untracked_files: [{ path: 'notes.txt', additions: 2 }] } },
+    ];
+    render(<EventTimeline {...timelineProps(events)} session={session('completed')} />);
+    expect(screen.getByText('Edited 2 files')).toBeInTheDocument();
+    expect(screen.getByText('Edited 1 file')).toBeInTheDocument();
+    for (const name of ['math.mjs', 'local-only.txt', 'notes.txt']) {
+      expect(screen.getAllByText(name)).toHaveLength(1);
+    }
+  });
+
   it('folds a finished turn under how long it worked, and lists the files it changed', () => {
     const onOpenReview = vi.fn();
     const diff = ['diff --git a/src/a.ts b/src/a.ts', '--- a/src/a.ts', '+++ b/src/a.ts', '@@ -1 +1,2 @@', '-x', '+y', '+z'].join('\n');

@@ -84,9 +84,13 @@ describe('FactoryProjectsPane', () => {
     expect(codingApi.project).toHaveBeenCalledWith('p-alpha');
   });
 
-  it("draws its title at the size of Settings' other Factory pages, and its rows in one box", () => {
+  it("draws its title and lead line at the sizes of Settings' other Factory pages, and its rows in one box", () => {
     render(<FactoryProjectsPane projects={[alpha, beta]} onOpenProject={vi.fn()} />);
     expect(screen.getByRole('heading', { level: 2, name: 'Projects' })).toHaveClass('text-[22px]', 'leading-[1.5]', 'font-semibold');
+    /* The lead line is 13 px, as the Notifications pane's is, not text-sm's 12.5 px. */
+    const lead = screen.getByText('Open a project to set its repositories, each with a base branch and setup commands.');
+    expect(lead).toHaveClass('text-[13px]');
+    expect(lead).not.toHaveClass('text-sm');
     const list = screen.getByRole('list');
     expect(list).toHaveClass('rounded-card', 'border', 'border-solid', 'border-line', 'bg-surface');
     expect(within(list).getAllByRole('button').map(row => row.getAttribute('aria-label'))).toEqual(['Open alpha', 'Open Beta team']);

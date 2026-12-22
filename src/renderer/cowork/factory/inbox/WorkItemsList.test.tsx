@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
@@ -181,6 +181,20 @@ describe('the Work items list', () => {
     unmount();
     render(<List tab="all" edit={remind} />);
     expect(within(row('C stopped')).getByText('Reminded later')).toBeVisible();
+  });
+
+  /* R10-Select: the bar's top sits 20px under the last row. The list keeps
+     its own height while rows are selected, so the bar follows the rows, and
+     its sticky foot pins it to the pane only while the list runs past it. */
+  it('puts the selection bar 20px under the last row, pinned to the pane only past its foot', () => {
+    render(<List />);
+    fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { metaKey: true });
+    const bar = screen.getByRole('group', { name: '1 selected' }).closest('[data-work-item-selection]')!;
+    expect(bar).toHaveClass('sticky', 'bottom-1', 'mt-5');
+    expect(bar).not.toHaveClass('mt-auto');
+    const list = bar.closest('[data-work-item-list]')!;
+    expect(list.lastElementChild).toBe(bar);
+    expect(list).not.toHaveClass('flex-1');
   });
 
   it('folds a group under its bar', async () => {

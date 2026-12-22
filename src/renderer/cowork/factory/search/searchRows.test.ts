@@ -142,3 +142,14 @@ it('names an Anton agent as its Agents row does, by the composer catalog and wit
   expect(rows([{ ...agent, harness: 'claude_code', model: 'claude-opus-5-5' }], 'en', models)[0].subtitle)
     .toBe('On Restore tests · Claude · Opus 5.5 · High');
 });
+
+it('names the sign-in an agent runs on, as its own info line does, from the hit’s launch mode', () => {
+  const agent: FactoryAgentHit = {
+    type: 'agent', id: 'b1', title: 'build-8cb51212', work_item_title: item.title, harness: 'claude_code',
+    model: 'claude-opus-5-5', effort: 'xhigh', state: 'idle', group: 'idle', launch_mode: 'own_login',
+  };
+  const models = [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }];
+  expect(rows([agent], 'en', models)[0].subtitle).toBe('On Restore tests · Claude · your sign-in · Opus 5.5 · Xhigh');
+  expect(rows([{ ...agent, launch_mode: 'mindshub' }], 'en', models)[0].subtitle).toBe('On Restore tests · Claude · MindsHub · Opus 5.5 · Xhigh');
+  expect(rows([{ ...agent, launch_mode: null }], 'en', models)[0].subtitle).toBe('On Restore tests · Claude · Opus 5.5 · Xhigh');
+});

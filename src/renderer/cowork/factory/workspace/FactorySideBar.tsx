@@ -123,45 +123,49 @@ export function FactorySideBar(props: FactorySideBarProps) {
   const { t } = useTranslation('factory');
   const rows = useFactoryRows(props);
   const tooltip = useRowTooltip();
-  const { onStartWork, groups } = props;
+  const { onStartWork, groups, status } = props;
   return (
     <nav className="factory-sidebar" aria-label={t('workspace.label')} title={t('workspace.shortcuts', {
       inbox: shortcut('1'), agents: shortcut('2'), library: shortcut('3'), sidebar: shortcut('B'),
     })}>
-      {onStartWork && (
-        <div className="anton-sidebar__cta-wrap">
-          <Button
-            variant="tinted"
-            block
-            size="lg"
-            onClick={onStartWork}
-            // .btn sets a 6px gap; the nav rows use 9px.
-            style={{ gap: 9 }}
-          >
-            <Icon of={START_WORK_GLYPH} size={14} />
-            <span className="flex-1 text-left font-medium">{t('workspace.startWork')}</span>
-            <Kbd>{START_WORK_SHORTCUT}</Kbd>
-          </Button>
-        </div>
-      )}
-      <div className="nav-list px-2.5 flex flex-col gap-px">
-        {rows.map((item) => (
-          <WithTooltip key={item.row} content={tooltip(item)}>
-            <button
-              {...rowButtonProps(item)}
-              className={`nav-item${item.current ? ' active' : ''}`}
+      {/* Start work, the rows and the groups scroll together; the status line under them stays in view above the foot. */}
+      <div className="factory-sidebar__scroll">
+        {onStartWork && (
+          <div className="anton-sidebar__cta-wrap">
+            <Button
+              variant="tinted"
+              block
+              size="lg"
+              onClick={onStartWork}
+              // .btn sets a 6px gap; the nav rows use 9px.
+              style={{ gap: 9 }}
             >
-              <span className="nav-row__icon inline-flex shrink-0 items-center"><Icon of={item.glyph} size={16} /></span>
-              <span className="nav-row__label flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{item.label}</span>
-              {item.waiting && <span aria-hidden="true" className="size-[7px] shrink-0 rounded-full bg-warning" />}
-              {item.count !== null && (
-                <Badge variant={item.countTone} size="xs">{badgeText(item.count)}</Badge>
-              )}
-            </button>
-          </WithTooltip>
-        ))}
+              <Icon of={START_WORK_GLYPH} size={14} />
+              <span className="flex-1 text-left font-medium">{t('workspace.startWork')}</span>
+              <Kbd>{START_WORK_SHORTCUT}</Kbd>
+            </Button>
+          </div>
+        )}
+        <div className="nav-list px-2.5 flex flex-col gap-px">
+          {rows.map((item) => (
+            <WithTooltip key={item.row} content={tooltip(item)}>
+              <button
+                {...rowButtonProps(item)}
+                className={`nav-item${item.current ? ' active' : ''}`}
+              >
+                <span className="nav-row__icon inline-flex shrink-0 items-center"><Icon of={item.glyph} size={16} /></span>
+                <span className="nav-row__label flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{item.label}</span>
+                {item.waiting && <span aria-hidden="true" className="size-[7px] shrink-0 rounded-full bg-warning" />}
+                {item.count !== null && (
+                  <Badge variant={item.countTone} size="xs">{badgeText(item.count)}</Badge>
+                )}
+              </button>
+            </WithTooltip>
+          ))}
+        </div>
+        {groups && <div className="factory-sidebar__list">{groups}</div>}
       </div>
-      {groups && <div className="factory-sidebar__list">{groups}</div>}
+      {status}
     </nav>
   );
 }

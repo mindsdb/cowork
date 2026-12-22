@@ -9,7 +9,7 @@ import Sidebar from '../cowork/components/Sidebar';
 import { ToastProvider } from '../cowork/components/ui/Toast';
 import type { ConnectorConnection } from '../cowork/api';
 import type { CodeProject } from '../cowork/code/api';
-import { InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
+import { InboxReconnectingLine, InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
 import { WorkItemLifecycleHost } from '../cowork/factory/inbox/WorkItemLifecycleHost';
 import { WorkItemRemindHost } from '../cowork/factory/inbox/WorkItemRemindHost';
 import {
@@ -273,6 +273,7 @@ function Fixture() {
     onStartWork: () => open({ kind: 'start' }),
     groups: <InboxSidebarSection inbox={inbox} active={view === 'inbox'} keysActive envLines={envLines} startShortcut={START_WORK_SHORTCUT}
       selection={selection} onOpen={open} />,
+    status: <InboxReconnectingLine stale={inbox.load.stale} />,
   };
   const startProps = (sourceKey: string) => ({ embedded: true, projects: [projectRow], storeKey: 'fixture',
     initialProjectId: projectRow.id, focusRequest: null, onStarted: items.started.bind(null, sourceKey) });

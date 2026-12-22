@@ -322,9 +322,17 @@ describe('installShellAutoUpdate', () => {
 describe('requestShellInstall', () => {
   it('installs at once when no task is running and no terminal tab runs a command', async () => {
     expect(await requestShellInstall()).toBe(true);
-    expect(tasks.count).toHaveBeenCalledTimes(1);
+    // Tasks are counted again inside maintenance; terminal tabs only up front.
+    expect(tasks.count).toHaveBeenCalledTimes(2);
     expect(terminals.jobs).toHaveBeenCalledTimes(1);
     expect(order.events).toEqual(['begin-install', 'stop:begin', 'stop:done', 'quitAndInstall']);
+  });
+
+  it.each([1, null])('checks again inside maintenance when the count changes to %s', async (runningTasks) => {
+    tasks.count.mockResolvedValueOnce(0).mockResolvedValueOnce(runningTasks);
+    expect(await requestShellInstall()).toEqual({ confirm: true, runningTasks });
+    expect(controller.beginInstall).not.toHaveBeenCalled();
+    expect(server.stopServer).not.toHaveBeenCalled();
   });
 
   it('asks instead of installing while tasks run', async () => {

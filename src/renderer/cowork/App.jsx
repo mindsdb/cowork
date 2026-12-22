@@ -41,7 +41,7 @@ import { ConfirmModal } from './components/ConfirmModal';
 import { DeleteTaskWork, confirmedTaskWork, hasTaskWorkNote, removalWarning } from './components/DeleteTaskWork';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
 import { Modal, ModalHeader, ModalBody } from './components/ui/Modal';
-import { Button, EmptyState, Tooltip } from './components/ui';
+import { Button, EmptyState, Takeover, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
@@ -140,7 +140,7 @@ import { FactorySideBar, START_WORK_SHORTCUT } from './factory/workspace/Factory
 import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount, waitingCoordinatorProject } from './factory/workspace/counts';
-import { InboxEntriesProvider, InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
+import { InboxEntriesProvider, InboxReconnectingLine, InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
 import { factoryFooterReconnecting, setFactoryServiceAnswering, useFactoryAccount } from './factory/account/useFactoryAccount';
 import { FactorySignInProvider } from './factory/account/FactorySignIn';
 import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
@@ -330,8 +330,9 @@ function withBold(key, name, value) {
 
 // Print a version/build banner to the browser console on startup so
 // developers and QA can quickly confirm which releases are running.
-// UI line prints immediately (build-time). Server versions are fetched
-// eagerly from /health so they appear even if AppCore hasn't mounted.
+// UI line prints immediately (build-time). The server lines print from the
+// first health check AppCore makes (logServerVersions): a request of its own
+// here ran before web sign-in, so it always failed there.
 {
   const ui = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '?';
   const hash = typeof __GIT_HASH__ !== 'undefined' && __GIT_HASH__ ? __GIT_HASH__ : '';
@@ -342,11 +343,14 @@ function withBold(key, name, value) {
     'background:#334;color:#eee;padding:2px 6px;border-radius:0 3px 3px 0',
   );
   diagnostic("renderer.cowork.App", "INFO", "ui_cowork", `  UI (cowork):  ${ui}${hash ? ` (${hash})` : ''}${built ? `  built ${built}` : ''}`);
-  fetchHealth().then((h) => {
-    if (!h || h.status === 'offline') return;
-    diagnostic("renderer.cowork.App", "INFO", "server_cowork_server", `  Server (cowork-server):  ${h.server_version || '?'}`);
-    diagnostic("renderer.cowork.App", "INFO", "agent_anton_agent", `  Agent (anton-agent):     ${h.anton_version || '?'}`);
-  }).catch(() => {});
+}
+
+let serverVersionsLogged = false;
+function logServerVersions(h) {
+  if (serverVersionsLogged || !h || h.status === 'offline') return;
+  serverVersionsLogged = true;
+  diagnostic("renderer.cowork.App", "INFO", "server_cowork_server", `  Server (cowork-server):  ${h.server_version || '?'}`);
+  diagnostic("renderer.cowork.App", "INFO", "agent_anton_agent", `  Agent (anton-agent):     ${h.anton_version || '?'}`);
 }
 
 // Build a short context block describing the user's current
@@ -3122,11 +3126,7 @@ function AppCore() {
     handleUpdateAction,
     dismissShellUpdate,
   } = useAppUpdates();
-  /* The OTA update curtain covers the window while an update downloads and
-     the UI reloads. It counts as an overlay, so the desktop browser pane's
-     native view steps aside rather than draw over it. */
   const updateCurtainUp = updateState?.applying === 'downloading' || updateState?.applying === 'reloading';
-  useNativeOverlay(updateCurtainUp);
 
   // Close Settings once a restart is underway. Its "Restart now" buttons wait
   // on requests that resolve only as the window reloads or the app quits, so
@@ -3155,20 +3155,33 @@ function AppCore() {
     };
   })), []);
 
+  // null until the first known status: a first status that is already
+  // online (web, or a desktop sidecar that was up) is not the server coming
+  // online, and the initial load is already in flight. The effect below keeps
+  // it in step afterwards.
+  const wasOnlineRef = useRef(null);
+
   // Load data from server on mount
   const refreshData = useCallback(() => {
     fetchHealth().then((h) => {
       setHealth(h);
+      logServerVersions(h);
+      const online = h.status === 'ok';
+      // This refresh already sent every other read: don't let the flip it
+      // causes send them all again.
+      if (online) wasOnlineRef.current = true;
       // Where main pushes the sidecar's state, that state alone says whether
       // the backend runs: /health answers offline on any timeout, and a slow
       // answer from a live backend must not read as a dead one.
-      if (!host.pushesServerState) setServerOnline(h.status === 'ok');
+      if (!host.pushesServerState) setServerOnline(online);
     });
     // A retry after a failure must look like it did something; without this
     // the error copy sits there until the request resolves.
     setTasksStatus((prev) => (prev === 'failed' ? 'loading' : prev));
-    // Claim warming synchronously: a retry or reconnect can overlap the first
-    // conversation list, and both would otherwise warm the same transcripts.
+    // Claimed synchronously, not on resolve: refreshData can re-enter before
+    // the list returns (the server coming online, a manual start), and a
+    // claim taken in the .then() below would let that second entry fire the
+    // fan-out again, the exact 100 requests this gate exists to prevent.
     const warming = !warmedRef.current;
     if (warming) warmedRef.current = true;
     fetchSessions(warming ? { onItems: warmTranscript } : {}).then((data) => {
@@ -3266,9 +3279,12 @@ function AppCore() {
     };
   }, [route]);
 
-  // A real offline → online transition recovers data read during an outage.
-  // If the first status is healthy, the initial load is already in flight.
-  const wasOnlineRef = useRef(null);
+  // Whenever serverOnline flips from false → true (boot finishing,
+  // user manually starting, etc.), re-fetch everything. Without this,
+  // the initial refreshData() on a slow-cold-boot returns empties and
+  // the UI is stuck showing "configure anton" until the user cycles
+  // the toggle by hand. A flip refreshData's own health check caused is
+  // not one of those: it already sent every read alongside that check.
   useEffect(() => {
     if (!serverStatusKnown) return;
     if (serverOnline && wasOnlineRef.current === false) refreshData();
@@ -4548,17 +4564,18 @@ function AppCore() {
   const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
   // `model` and `coveredByTier` are the pick the current view sends with, so
   // the rail's usage gauge can say when the balance, not the allowance, pays.
-  // In Code that is the open Code task's model, or the default on the new-task
-  // and management screens, which keep the last task selected (as the
+  // Code reports the live draft selection or the open task model. Management
+  // screens keep the last task selected (as the
   // sidebar's highlight accounts for). In chat it is the open task's model on
   // a task, and the composer's own pick everywhere else (Home, Projects).
   // Model Router counts as the model it will run, which may be a paid one.
+  const [codeDraftModel, setCodeDraftModel] = useState(null);
   const gaugeCodeTaskOnScreen = effectiveWorkspaceMode === 'code' && !!activeCodingSessionId && !codeNewTask && !codeManagementRoute;
   const gaugePick = gaugeModelId({
     code: effectiveWorkspaceMode === 'code',
     codeTaskOnScreen: gaugeCodeTaskOnScreen,
     codeTaskModel: gaugeCodeTaskOnScreen ? codingSessions.find((s) => s.id === activeCodingSessionId)?.model : null,
-    codeDefaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL,
+    codeDefaultModel: (!codeManagementRoute && codeDraftModel) || settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL,
     route,
     taskModel: currentTaskModel,
     composerModel: selectedModel,
@@ -8216,7 +8233,7 @@ function AppCore() {
       try {
         list = await refreshSchedules();
         const known = new Set(tasksRef.current.map((t) => t.id));
-        const hasNewRun = list.some((s) => s.lastResultConversationId && !known.has(s.lastResultConversationId));
+        const hasNewRun = list?.some((s) => s.lastResultConversationId && !known.has(s.lastResultConversationId));
         if (hasNewRun) await syncNewConversations();
       } catch { /* retried below */ }
       if (cancelled) return;
@@ -8273,7 +8290,15 @@ function AppCore() {
   // notice opens its run, or the schedule if no conversation was created.
   const notices = useNotices({
     routeKey: `${effectiveWorkspaceMode}:${route}:${activeTaskId || ''}:${selectedScheduleId || ''}`,
-    onOpen: (notice) => {
+    onOpen: (notice, options) => {
+      // "View runs" on a folded problem row: the schedule's page, with its run history.
+      const runsOf = options?.view === 'schedule' ? notice?.target?.scheduleId : null;
+      if (runsOf) {
+        setWorkspaceMode('cowork');
+        setSelectedScheduleId(runsOf);
+        setRoute('schedule-detail');
+        return;
+      }
       const destination = notice?.fallback?.destination;
       const supported = typeof destination?.id === 'string'
         && (destination.kind === 'schedule' || destination.kind === 'conversation');
@@ -8458,6 +8483,8 @@ function AppCore() {
     catalog: { models: factoryModels, modelMeta: factoryModelMeta },
     route: workspacePanes.route,
     open: workspacePanes.open,
+    // A relaunch that brought back a pane on a page leaves the panes as they came back.
+    restoredPlace: factoryRestore.restoredPlace,
   });
   const modelOptions = selectedModel && selectedModel.id !== MODEL_ROUTER_ID && !models.some((m) => m.id === selectedModel.id)
     ? [selectedModel, ...models]
@@ -8587,6 +8614,7 @@ function AppCore() {
       selection={{ workItemId: factoryItemId, agentId: factoryRouteKind === 'agent' ? workspacePanes.route.id : undefined,
         pageId: factoryRouteKind === 'page' ? workspacePanes.route.id : undefined }}
       onOpen={workspacePanes.open} />,
+    status: <InboxReconnectingLine stale={factoryListInbox.load.stale} />,
   };
   const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, projectsLoaded, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
@@ -9395,6 +9423,7 @@ function AppCore() {
           >
             <Suspense fallback={<span role="status">{i18n.t('filesPanel.loading', { ns: 'code' })}</span>}>
             <CodeView
+              onDraftModelChange={setCodeDraftModel}
               active={effectiveWorkspaceMode === 'code'}
               settingsOpen={settingsOpen}
               account={codeAccountUser}
@@ -9876,36 +9905,18 @@ function AppCore() {
         onConfirm={resolveNotionPicker}
       />
 
-      {/* OTA update overlay — shown during auto-update download/reload */}
+      {/* OTA update curtain, up while an update downloads and the UI reloads. */}
       {updateCurtainUp && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 9999,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          flexDirection: 'column', gap: 16,
-          background: 'rgba(10, 10, 15, 0.85)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        }}>
-          <div style={{
-            width: 40, height: 40,
-            border: '3px solid rgba(93,146,135,0.3)',
-            borderTopColor: 'var(--sage-500, #5D9287)',
-            borderRadius: '50%',
-            animation: 'spin 800ms linear infinite',
-          }} />
-          <div style={{
-            fontSize: 14, fontWeight: 500,
-            color: 'var(--text-strong, #e0e0e0)',
-            fontFamily: 'var(--font-sans)',
-          }}>
-            {updateState.applying === 'downloading'
-              ? (updateState.version
-                  ? tApp('update.updatingTo', { version: updateState.version })
-                  : tApp('update.updating'))
-              : tApp('update.almostThere')}
-          </div>
-          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-        </div>
+        <Takeover
+          mode="cover"
+          titleSize="sm"
+          title={updateState.applying === 'downloading'
+            ? (updateState.version
+                ? tApp('update.updatingTo', { version: updateState.version })
+                : tApp('update.updating'))
+            : tApp('update.almostThere')}
+          progress={{ kind: 'indeterminate' }}
+        />
       )}
     </div>
   );

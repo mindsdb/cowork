@@ -1213,32 +1213,11 @@ button.meta-pill:is(:disabled, [data-disabled]) { opacity: 0.55; cursor: not-all
 }
 .task-row:hover { background: var(--stone-100); }
 
-/* ─── Chat messages ──────────────────────────────────────────────────────── */
-.msg-user {
-  align-self: flex-end; max-width: 78%;
-  background: var(--stone-100); color: var(--text-strong);
-  border: 1px solid var(--border-01);
-  padding: 12px 16px; border-radius: var(--r-xl); border-top-right-radius: 4px;
-  font-size: var(--text-base); line-height: 1.55;
-  user-select: text;
-}
-.msg-assistant { display: flex; gap: 12px; max-width: 92%; }
-.msg-assistant .body {
-  font-size: var(--text-base); line-height: 1.65;
-  color: var(--text-strong); white-space: pre-wrap;
-  user-select: text;
-}
-
 /* ─── Artifact card ──────────────────────────────────────────────────────── */
 .artifact-card {
   margin-top: 12px; border: 1px solid var(--line);
   border-radius: var(--r-12); background: var(--surface-0);
   overflow: hidden;
-}
-.artifact-head {
-  display: flex; align-items: center; gap: 10px;
-  padding: 10px 14px; border-bottom: 1px solid var(--border-0);
-  background: var(--stone-50);
 }
 .bar { height: 4px; background: var(--stone-150); border-radius: var(--r-pill); overflow: hidden; }
 .bar > span { display: block; height: 100%; background: var(--primary-500); border-radius: var(--r-pill); transition: width var(--dur-layout) ease; }
@@ -1424,6 +1403,8 @@ body[data-theme="dark"] .btn.default:active {
 .btn.primary[aria-disabled="true"] {
   cursor: not-allowed; opacity: 0.55; pointer-events: none;
 }
+/* Busy is disabled but not unavailable: it keeps its full fill. */
+.btn[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
 /* Dark: luminous accent glass (mirrors the dark solid CTA). */
 body[data-theme="dark"] .btn.primary {
   background: color-mix(in srgb, var(--accent) 15%, transparent);
@@ -1623,10 +1604,7 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
 .s-h2          { font-family: var(--font-sans); font-size: var(--text-xl);  line-height: 1.2;  letter-spacing: -0.004em; font-weight: 600; color: var(--ink); }
 .s-h3          { font-family: var(--font-sans); font-size: var(--text-lg);  line-height: 1.3;  letter-spacing: 0;        font-weight: 600; color: var(--ink); }
 .s-body        { font-family: var(--font-sans); font-size: var(--text-base); line-height: 1.55; font-weight: 400; color: var(--ink-2); }
-.s-body-strong { font-family: var(--font-sans); font-size: var(--text-base); line-height: 1.55; font-weight: 500; color: var(--ink); }
-.s-small       { font-family: var(--font-sans); font-size: 13px;   line-height: 1.5;  font-weight: 400; color: var(--ink-3); }
 .s-caption     { font-family: var(--font-sans); font-size: 12px;   line-height: 1.5;  font-weight: 400; color: var(--ink-3); }
-.s-mono        { font-family: var(--font-mono); font-size: 13px;   line-height: 1.5; color: var(--ink); }
 
 /* ─── Form fields ──────────────────────────────────────────────────────── */
 .field-input,
@@ -2634,6 +2612,89 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 }
 .orbit-morph[data-state="idle"] svg { opacity: 0.7; }
 
+/* <Takeover> (ui/Takeover.tsx). Replace mode stays transparent so the page
+   background and gravity field show through; cover adds the scrim. */
+.takeover {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  overflow-y: auto;
+  color: var(--ink-2);
+  font-family: var(--font-body);
+  outline: none;
+}
+.takeover--cover {
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+/* One column: the header is centred, every block under it fills the column
+   from its left edge. All spacing is here (8 px grid), never in callers. */
+.takeover__body { width: 100%; display: flex; flex-direction: column; gap: 16px; text-align: start; overflow-wrap: anywhere; }
+.takeover__header { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-bottom: 8px; text-align: center; }
+.takeover__title { margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; color: var(--ink); }
+.takeover__title--sm { font-family: var(--font-body); font-size: 15px; font-weight: 500; line-height: 1.5; letter-spacing: 0; color: var(--ink-2); }
+.takeover__status { font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.takeover__status:empty { display: none; }
+.takeover__bar { height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
+.takeover__bar > span { display: block; height: 100%; background: var(--accent); transition: width var(--dur-layout) var(--ease-out); }
+.takeover__bar[data-indeterminate] > span { width: 35%; animation: takeover-sweep 1.4s ease-in-out infinite; }
+@keyframes takeover-sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+/* Steps: one card-like panel, a quiet head row, then a timeline whose rail
+   joins the step marks (accent below a finished step). */
+.takeover__panel { overflow: hidden; border: 1px solid var(--card-border); border-radius: var(--card-radius); background: var(--card-surface); }
+.takeover__panel-head { display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--card-border); font-size: 12.5px; color: var(--ink-3); }
+.takeover__panel-head > :first-child { font-weight: 600; color: var(--ink); }
+.takeover__steps { list-style: none; margin: 0; padding: 8px 0; font-size: 13px; }
+.takeover__steps:empty { display: none; }
+.takeover__steps li { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 16px; color: var(--ink-3); }
+.takeover__steps li:not(:last-child)::after { content: ""; position: absolute; left: 23px; top: calc(50% + 8px); width: 2px; height: calc(100% - 16px); background: var(--line); }
+.takeover__steps li[data-state="done"]::after { background: var(--accent); }
+.takeover__steps li[data-state="current"] { color: var(--ink); }
+.takeover__steps li[data-state="failed"] { color: var(--danger-text); }
+.takeover__step-label { flex: 1; min-width: 0; }
+.takeover__step-note { flex: none; font-size: 12px; color: var(--ink-4); }
+li[data-state="current"] > .takeover__step-note { color: var(--ink-3); }
+li[data-state="failed"] > .takeover__step-note { color: var(--danger-text); }
+.takeover__step-mark { width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--card-surface); }
+li[data-state="done"] > .takeover__step-mark { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+li[data-state="current"] > .takeover__step-mark { border-color: var(--accent); }
+li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); color: var(--danger); }
+.takeover__error { padding: 10px 12px; border: 1px solid var(--danger-border); border-radius: var(--r-8); background: var(--danger-bg); font-size: 13px; line-height: 1.5; color: var(--danger-text); }
+.takeover__actions { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; -webkit-app-region: no-drag; }
+.takeover__link, .takeover__footer { align-self: center; text-align: center; font-size: 12px; line-height: 1.5; color: var(--ink-4); }
+.takeover__link { padding: 0; border: 0; background: none; font: 13px/1.5 var(--font-body); color: var(--ink-3); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; -webkit-app-region: no-drag; }
+.takeover__link:hover { color: var(--ink); }
+.takeover__link:disabled { opacity: 0.5; cursor: default; }
+.takeover__link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.takeover__panel-body { display: flex; gap: 8px; padding: 12px 16px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.takeover__panel-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--card-border); font-size: 12.5px; color: var(--ink-3); }
+/* TakeoverLog: selectable, so an error can be copied. */
+.takeover__log { border-top: 1px solid var(--card-border); background: var(--surface-2); }
+.takeover__log > pre {
+  height: 132px; overflow-y: auto; margin: 0; padding: 10px 16px; box-sizing: border-box;
+  font-family: var(--font-mono); font-size: 11.5px; line-height: 1.6; color: var(--ink-3); white-space: pre-wrap; user-select: text;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px); mask-image: linear-gradient(to bottom, transparent, #000 28px);
+}
+.takeover__log-empty { color: var(--ink-4); }
+.takeover__panel-foot > .takeover__link { flex: none; font-size: inherit; }
+/* The footer sits a step below the rest; its buttons read as text links too. */
+.takeover__footer { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 12px; }
+.takeover__footer button { padding: 0; border: 0; background: none; font: inherit; color: var(--ink-3); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; -webkit-app-region: no-drag; }
+.takeover__footer button:hover { color: var(--ink); }
+.takeover__footer button:disabled { opacity: 0.5; cursor: default; }
+.takeover__footer button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+/* A centred "or" between the main way in and the alternatives under it. */
+.takeover__or { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--ink-4); }
+.takeover__or::before, .takeover__or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+@media (prefers-reduced-motion: reduce) {
+  .takeover__bar[data-indeterminate] > span { width: 100%; opacity: 0.5; animation: none; }
+}
+
 /* Sidebar is a docked flex item across the whole desktop + tablet range
    (≥640px); below 640 MobileShell replaces it. The old max-width:700 icon-rail
    and the .sidebar-overlay-wrap tablet-drawer overrides were removed in the
@@ -3515,11 +3576,10 @@ body[data-theme="dark"] .mshell__drawer-title {
      counters) — no value on a phone. */
   .settings-hide-mobile { display: none !important; }
 
-  /* Memories / Skills library / Connect Apps publish — all use
-     fixed-width sidebars (300px or 360px) in a 2-col grid. Collapse
-     to single column on phone; the list stacks above the detail. */
-  .util-split,
-  .util-publish {
+  /* Memories and the Skills library use fixed-width sidebars (300px or
+     360px) in a 2-col grid. Collapse to single column on phone; the list
+     stacks above the detail. */
+  .util-split {
     grid-template-columns: 1fr !important;
     padding: 16px 14px calc(96px + env(safe-area-inset-bottom, 0)) !important;
     gap: 14px !important;

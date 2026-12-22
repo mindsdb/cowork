@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import type { WorkItemTab } from '../../../../shared/factory-workspace';
 import {
   activeView, initialWorkspace, workspaceReducer, type OpenOptions, type WorkspaceAction,
   type WorkspaceLayout, type WorkspaceRoute,
@@ -27,6 +28,7 @@ export function useWorkspacePanes(storeKey?: string) {
   const actions = useMemo(() => ({
     replaceLayout,
     dropMissing: (pane: number, expectedRoute: WorkspaceRoute) => dispatch({ type: 'dropMissing', pane, expectedRoute }),
+    workItemTab: (pane: number, workItemId: string, tab: WorkItemTab) => dispatch({ type: 'workItemTab', pane, workItemId, tab }),
     open: (route: WorkspaceRoute, options: OpenOptions = {}) => dispatch({ type: 'open', route, options }),
     focus: (pane: number) => dispatch({ type: 'focus', pane }),
     history: (delta: -1 | 1, pane?: number) => dispatch({ type: 'history', delta, pane }),

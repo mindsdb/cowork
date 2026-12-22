@@ -7,7 +7,7 @@ vi.mock('../../../platform/host', async (importOriginal) => {
 
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import {
-  calendarDate, closedLabel, dateTitle, dayLabel, dayTitle, dueDayLabel, newLineText, progressLabel, remindedWhen, stateLabel, stepLabel, type Translate,
+  calendarDate, closedLabel, dateTitle, dayHeading, dayLabel, dayTitle, dueDayLabel, newLineText, progressLabel, remindedWhen, stateLabel, stepLabel, type Translate,
 } from './inboxLabels';
 import { agent, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxWorkItem } from './inboxModel';
@@ -135,6 +135,26 @@ describe('dayLabel', () => {
     }
     // The switch to German left its catalog loaded.
     expect(dayLabel(evening, TUESDAY_EVENING, 'de')).toBe('heute, 21:02');
+  });
+});
+
+/* WI-Linear-a-Activity: an Activity day's heading names its weekday however
+   far back it is, where dayLabel drops it past six days. */
+describe('dayHeading', () => {
+  it('names the weekday one, six, seven and more days back', () => {
+    expect(dayHeading(localTime(2026, 11, 14, 21, 2), TUESDAY_EVENING, 'en')).toBe('Mon, Dec 14');
+    expect(dayHeading(localTime(2026, 11, 9, 9, 2), TUESDAY_EVENING, 'en')).toBe('Wed, Dec 9');
+    expect(dayHeading(localTime(2026, 11, 8, 23, 59), TUESDAY_EVENING, 'en')).toBe('Tue, Dec 8');
+    expect(dayHeading(localTime(2026, 10, 30), TUESDAY_EVENING, 'en')).toBe('Mon, Nov 30');
+    /* dayLabel, which other dates share, still drops it there. */
+    expect(dayLabel(localTime(2026, 11, 8, 23, 59), TUESDAY_EVENING, 'en')).toBe('Dec 8');
+  });
+
+  it('adds the year in another year than now, and writes the words in the given language', () => {
+    expect(dayHeading(localTime(2025, 11, 5), TUESDAY_EVENING, 'en')).toBe('Fri, Dec 5, 2025');
+    expect(dayHeading(localTime(2026, 11, 30, 21, 2), new Date(2027, 0, 2, 10).getTime(), 'en')).toBe('Wed, Dec 30, 2026');
+    // ICU versions differ on the abbreviation's period, so match either.
+    expect(dayHeading(localTime(2026, 11, 5), TUESDAY_EVENING, 'de')).toMatch(/^Sa\.?, 5\. Dez\.?$/);
   });
 });
 

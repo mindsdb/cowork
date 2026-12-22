@@ -26,9 +26,7 @@
   "legal": {
     "terms": "Términos de servicio",
     "privacy": "Política de privacidad",
-    "termsHeading": "TÉRMINOS DE SERVICIO",
-    "privacyHeading": "POLÍTICA DE PRIVACIDAD",
-    "back": "← VOLVER"
+    "back": "Volver"
   },
   "onboarding": {
     "errors": {
@@ -46,11 +44,9 @@
       "mindsSetupFailedRetry": "No se pudo configurar MindsHub. Inténtalo de nuevo."
     },
     "welcome": {
-      "title": "Te damos la bienvenida",
-      "subtitle": "preparando todo"
+      "title": "Te damos la bienvenida"
     },
     "ready": {
-      "subtitle": "todo listo",
       "body": "Tu espacio de trabajo está listo. Dale una tarea al agente. Él hace el trabajo y te entrega los resultados.",
       "desktop": "Cowork también funciona en tu computadora.",
       "getDesktop": "Descargar la app de escritorio"
@@ -60,32 +56,30 @@
     "agreeAnd": "y la",
     "pickOrg": {
       "title": "Elige una organización",
-      "subtitle": "quién paga tu uso",
-      "body": "Perteneces a más de una organización. Elige en cuál trabajará esta computadora: sus créditos pagan tu uso y sus administradores pueden ver y revocar el acceso de esta computadora. Puedes cambiarla después desde el menú de la cuenta."
+      "subtitle": "Elige la organización en la que trabaja esta computadora.",
+      "note": "Sus créditos pagan tu uso y sus administradores pueden ver y revocar el acceso de esta computadora. Puedes cambiarla después desde el menú de la cuenta."
     },
     "success": {
-      "title": "Todo listo",
-      "subtitle": "sesión iniciada",
       "heading": "¡Todo listo!",
       "workingIn": "Trabajando en",
       "readyToGo": "Listo para empezar"
     },
     "validating": {
-      "spriteTitle": "Validando",
-      "label": "PROBANDO CONEXIÓN…"
+      "label": "Probando conexión…"
     },
     "signupWait": {
-      "spriteTitle": "Esperando el registro",
-      "heading": "TERMINA EL REGISTRO EN TU NAVEGADOR",
-      "body": "Crea tu cuenta y abre el correo de verificación que te enviaremos: al hacer clic en el enlace, se inicia tu sesión aquí automáticamente.",
+      "heading": "Termina el registro en tu navegador",
+      "body": "Crea tu cuenta y abre el correo de verificación.",
+      "openAgain": "Volver a abrirlo",
       "cancel": "Cancelar"
     },
     "byok": {
       "title": "Usa tu propia clave",
-      "subtitle": "agrega un proveedor de LLM para continuar",
-      "skippedIntro": "Elige el proveedor de LLM que quieres usar. Puedes conectar MindsHub más adelante en Configuración → Proveedores (necesario para compartir en la web).",
-      "noCreditsIntro": "Tu cuenta de MindsHub aún no tiene créditos de LLM. Recarga para usar los modelos administrados, o conecta tu propio proveedor abajo.",
-      "back": "← volver a las opciones de cuenta",
+      "subtitle": "Usa Cowork con tu propio proveedor de modelos.",
+      "skippedNote": "Puedes conectar una cuenta de MindsHub más tarde en Configuración → Proveedores. Es necesaria para compartir en la web.",
+      "noCreditsSubtitle": "Tu cuenta de MindsHub aún no tiene créditos de LLM.",
+      "noCreditsNote": "Recarga para usar modelos administrados o conecta tu propio proveedor abajo.",
+      "back": "Volver a las opciones de cuenta",
       "selectProvider": "Elige un proveedor",
       "custom": "Personalizado",
       "baseUrl": "URL base",
@@ -104,9 +98,8 @@
       "connect": "Conectar"
     },
     "minds": {
-      "title": "Empecemos",
-      "subtitle": "crea una cuenta gratis o inicia sesión para continuar",
-      "managedBy": "ADMINISTRADO POR MINDSDB",
+      "title": "Crea tu cuenta gratuita",
+      "managedBy": "Una cuenta de MindsHub, administrada por MindsDB.",
       "benefits": {
         "routing": "Enrutamiento inteligente de modelos",
         "connectors": "Conectores de datos seguros",
@@ -115,6 +108,7 @@
       "oneMoment": "Un momento…",
       "createAccount": "Crear una cuenta gratis",
       "signIn": "Iniciar sesión",
+      "haveAccount": "Ya tengo una cuenta",
       "apiKeyLabel": "Clave de API de MindsHub",
       "connecting": "Conectando…",
       "connect": "Conectar",
@@ -122,14 +116,20 @@
       "createOne": "Crea una gratis →",
       "verifyBefore": "¿Ya verificaste tu correo? Ya casi: haz clic en",
       "verifyAfter": "para terminar. No necesitas registrarte de nuevo.",
-      "continueWithout": "Continuar sin cuenta →"
+      "useOwnKey": "Usar tu propia clave de API",
+      "or": "o"
     }
   },
   "startFailure": {
     "title": "El backend no se inició",
-    "subtitle": "Configuración no guardada",
-    "intro": "No se pudo guardar tu configuración porque el backend de esta computadora no se inició.",
-    "log": "Registro reciente",
+    "intro": "No se pudo guardar tu configuración porque el backend local se detuvo.",
+    "exited": "Se cerró durante el inicio",
+    "notStarted": "No se inició",
+    "code": "Código {code}",
+    "after": "tras {seconds} s",
+    "sendLog": "Si sigue fallando, envía este registro al soporte.",
+    "copyLog": "Copiar registro",
+    "copied": "Copiado",
     "start": "Iniciar backend",
     "starting": "Iniciando…",
     "back": "Volver al inicio de sesión"

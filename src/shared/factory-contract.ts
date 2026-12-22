@@ -207,6 +207,9 @@ export interface FactoryAgentHit extends SearchRecord {
   readonly type: 'agent';
   readonly work_item_title: string | null;
   readonly harness: 'claude_code' | 'codex_engine' | 'codex_tab' | 'anton';
+  /* Claude Code only: the Claude path of the agent's stored pick, null when
+     the pick names none. The parser fills it, so only a hand-built hit leaves it out. */
+  readonly launch_mode?: ProposalLaunchMode | null;
   readonly model: string | null;
   readonly effort: string | null;
   readonly state: SessionState;
