@@ -17,7 +17,7 @@ import { useEffect, useState } from 'react';
 import Ico from '../../components/Icons';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import { Switch } from '../../components/ui/Switch';
-import { Badge, Button, Checkbox, Combobox, Input, Textarea } from '../../components/ui';
+import { Badge, Button, Checkbox, Combobox, Input, Textarea, Tooltip } from '../../components/ui';
 import { Section, SettingsGroup } from './settingsLayout';
 import { fetchStyles, updateOrgAppearance } from '../../api';
 import { trackSettingsChanged } from '../../lib/analytics';
@@ -371,9 +371,11 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
           {!branding.iconUrl && !branding.logoUrl && !branding.logoDarkUrl && (
             <span className="text-sm text-ink-3">{t('branding.logo.noneSet')}</span>
           )}
-          <Button variant="subtle" className="whitespace-nowrap" onClick={() => openExternal(consoleLink)} title={t('branding.logo.opensInBrowser')}>
-            {t('branding.logo.editInConsole')} {Ico.arrowUpRight(12)}
-          </Button>
+          <Tooltip content={t('branding.logo.opensInBrowser')}>
+            <Button variant="subtle" className="whitespace-nowrap" onClick={() => openExternal(consoleLink)}>
+              {t('branding.logo.editInConsole')} {Ico.arrowUpRight(12)}
+            </Button>
+          </Tooltip>
         </div>
       </Section>
 

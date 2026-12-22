@@ -112,7 +112,7 @@ export default function DatasourceDetailPanel({ connection, onClose, onRetry, on
   return (
     <>
       <div
-        role="dialog"
+        role="dialog" /* ds-ignore: non-modal side panel beside the connections list; Modal has no side placement */
         aria-label={t('datasource.ariaLabel', { name: connection.name })}
         className="fixed inset-y-0 right-0 z-30 w-[min(420px,92vw)] bg-surface border-l border-line shadow-xl flex flex-col"
       >

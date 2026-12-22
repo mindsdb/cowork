@@ -113,7 +113,7 @@ export function WorkItemPicker({
             autoFocus
           />
 
-          <div className="code-work-picker__results" role="listbox" aria-label={t('workItemPicker.resultsAriaLabel', { provider: providerName })}>
+          <div className="code-work-picker__results" role="listbox" /* ds-ignore: inline result list under a field-styled search; Command would restyle both */ aria-label={t('workItemPicker.resultsAriaLabel', { provider: providerName })}>
             {loading && <div className="code-work-picker__message" role="status">{t('workItemPicker.finding')}</div>}
             {!loading && error && <div className="code-work-picker__message is-error" role="alert">{error}</div>}
             {!loading && !error && items.length === 0 && (

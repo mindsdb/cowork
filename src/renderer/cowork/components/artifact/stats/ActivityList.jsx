@@ -10,7 +10,7 @@
 
 import { useState } from 'react';
 import Ico from '../../Icons';
-import { Tooltip } from '../../ui';
+import { Select, Tooltip } from '../../ui';
 import { relativeAge } from '../../../lib/formatTime';
 import { tileStyle } from '../../../lib/letterTile';
 import { useTranslation } from '../../../../lib/i18n';
@@ -150,31 +150,33 @@ function ViewerDetail({ viewer, summary, outline, timing, onRetry }) {
   return (
     <div className="flex flex-col gap-3">
       {visits.length > 1 && (
-        <label className="flex items-center gap-2 text-xs font-medium leading-[14px] text-ink-3">
-          {t('stats.activity.visit')}
-          <select
+        <div className="flex items-center gap-2 text-xs font-medium leading-[14px] text-ink-3">
+          <span aria-hidden="true">{t('stats.activity.visit')}</span>
+          <Select
+            ariaLabel={t('stats.activity.visit')}
+            size="sm"
+            className="min-w-0 flex-1"
             value={visit ? picked : 'all'}
-            onChange={(event) => setPicked(event.target.value)}
-            className="min-w-0 flex-1 cursor-pointer rounded-md border border-line bg-surface px-2 py-1
-              font-body text-sm leading-[16px] text-ink outline-none focus-visible:border-accent"
-          >
-            <option value="all">
-              {t('stats.activity.allVisits', {
-                count: visits.length,
-                time: formatClock(visits.reduce((sum, row) => sum + (Number(row.seconds) || 0), 0)),
-              })}
-            </option>
-            {visits.map((row, i) => (
-              <option key={row.id ?? i} value={String(row.id ?? i)}>
-                {t('stats.activity.visitOption', {
+            onValueChange={setPicked}
+            options={[
+              {
+                value: 'all',
+                label: t('stats.activity.allVisits', {
+                  count: visits.length,
+                  time: formatClock(visits.reduce((sum, row) => sum + (Number(row.seconds) || 0), 0)),
+                }),
+              },
+              ...visits.map((row, i) => ({
+                value: String(row.id ?? i),
+                label: t('stats.activity.visitOption', {
                   date: shortDateTime(row.started_at) || '—',
                   time: formatClock(row.seconds || 0),
                   device: deviceLabel(row.device, t),
-                })}
-              </option>
-            ))}
-          </select>
-        </label>
+                }),
+              })),
+            ]}
+          />
+        </div>
       )}
       <Whereabouts {...where} />
       {bars.length > 0 && (

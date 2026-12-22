@@ -412,11 +412,9 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
     <div className="flex flex-col items-start gap-1.5">
       <div className="inline-flex items-start gap-2">
         <div className="flex flex-col items-start gap-1">
-          {/* globals.css `.field-input` sets width:100% and loads after the
-              Tailwind layer, so a w-[90px] utility loses the cascade — inline
-              width is the one reliable override here. */}
-          <input
-            className="field-input"
+          {/* Inline width: `.field-input` sets width:100%, and an inline style
+              is the override that doesn't depend on stylesheet order. */}
+          <Input
             style={{ width: 90 }}
             type="number"
             inputMode="decimal"
@@ -430,7 +428,7 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
               : isUnlimited
                 ? toDisplay(resolveBudgetRestore(preToggle, savedValue, spec))
                 : toDisplay(value ?? String(fallback))}
-            onChange={(e) => setSetting(settingKey, toNatural(e.target.value))}
+            onChange={(next) => setSetting(settingKey, toNatural(next))}
             onBlur={(e) => {
               if (value == null) return; // untouched — don't materialize the key
               // Emptying the field reverts to the factory default — clearing

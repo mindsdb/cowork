@@ -1202,7 +1202,7 @@ export default function Composer({
               just above/below the textarea, not below the toolbar. */}
           {slashOpen && slashItems.length > 0 && (
             <div
-              role="listbox"
+              role="listbox" /* ds-ignore: caret-anchored autocomplete keeps focus in the textarea */
               aria-label={t('composer.slash.ariaLabel')}
               onMouseDown={(e) => e.preventDefault()}
               className={`menu left-0 right-0 max-h-[min(50vh,320px)] overflow-y-auto${slashMenuBelow ? ' menu--drop-down' : ''}`}
@@ -1268,7 +1268,7 @@ export default function Composer({
             >
               <HighlightOverlay text={value} mentionNames={mentionNames} />
             </div>
-            <textarea
+            <textarea /* ds-ignore: sits over the highlight overlay, which the primitive can't host */
             ref={taRef}
             className="composer-textarea"
             // The touch keyboard's key reads "return", not "send" (ENG-5266).
@@ -1460,15 +1460,16 @@ export default function Composer({
               </button>
               </Tooltip>
               {docOutput && (
-                <button
-                  type="button"
-                  className="ml-1 inline-flex items-center gap-1 h-6 px-2 rounded-md border border-solid border-line bg-accent-bg text-accent-2 text-xs font-medium cursor-pointer"
-                  aria-label={t('composer.docOutput.remove')}
-                  title={t('composer.docOutput.title')}
-                  onClick={() => setDocOutput(false)}
-                >
-                  {Ico.doc(12)} {t('composer.docOutput.chip')} {Ico.close(12)}
-                </button>
+                <Tooltip content={t('composer.docOutput.title')}>
+                  <button
+                    type="button"
+                    className="ml-1 inline-flex items-center gap-1 h-6 px-2 rounded-md border border-solid border-line bg-accent-bg text-accent-2 text-xs font-medium cursor-pointer"
+                    aria-label={t('composer.docOutput.remove')}
+                    onClick={() => setDocOutput(false)}
+                  >
+                    {Ico.doc(12)} {t('composer.docOutput.chip')} {Ico.close(12)}
+                  </button>
+                </Tooltip>
               )}
               {openMenu === 'attach' && (
                 <div

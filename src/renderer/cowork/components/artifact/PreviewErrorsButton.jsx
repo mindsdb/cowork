@@ -79,7 +79,7 @@ function PreviewErrorsPopover({ errors, onDismiss }) {
             render={(
               <IconButton ref={triggerRef} aria-label={t('previewErrors.ariaLabel', { count: errors.length })}>
                 {/* The glyph carries its own color: IconButton's hover
-                    handlers rewrite the button's, which would turn it grey. */}
+                    classes recolour the button's, which would turn it grey. */}
                 <span className="inline-flex text-danger">{Ico.warning(16)}</span>
               </IconButton>
             )}

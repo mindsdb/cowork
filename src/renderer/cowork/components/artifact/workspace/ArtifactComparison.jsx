@@ -184,7 +184,7 @@ export function ArtifactComparison({
   const afterLabel = isUnshared ? t('comparison.draftVersion') : labelOf(after, t('comparison.current'));
 
   return (
-    <div className="artifact-compare" role="dialog" aria-modal="true" aria-labelledby="artifact-compare-title">
+    <div className="artifact-compare" role="dialog" aria-modal="true" /* ds-ignore: overlay scoped to the viewer pane, not a window modal */ aria-labelledby="artifact-compare-title">
       <header className="artifact-compare-header">
         <div>
           <div className="artifact-compare-kicker">

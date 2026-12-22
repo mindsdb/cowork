@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { projectLabelByName } from '../lib/projectLabel';
 import Ico from '../components/Icons';
-import { Alert, Button, Card, EmptyState } from '../components/ui';
+import { Alert, Button, Card, EmptyState, Textarea, Tooltip } from '../components/ui';
 import { PageHeader as CollectionPageHeader } from '../components/collection';
 import { MarkdownContent } from '../components/markdown/MarkdownContent';
 import { copyText } from '../lib/clipboard';
@@ -345,10 +345,11 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
                 <Button variant="subtle" onClick={() => setEditing(null)}>{t('skillModal.cancel')}</Button>
                 <Button variant="primary" onClick={save}>{t('skillModal.save')}</Button>
               </div>
-              <textarea
+              <Textarea
+                variant="mono"
                 value={draft.content}
-                onChange={(e) => setDraft((prev) => ({ ...prev, content: e.target.value }))}
-                className={memoryEditorClass}
+                onChange={(content) => setDraft((prev) => ({ ...prev, content }))}
+                className="min-h-[520px] select-text"
               />
             </>
           ) : displayed ? (
@@ -370,18 +371,25 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
                 </div>
                 {displayed.scope !== 'Deployment' && (
                   <>
-                    <Button
-                      variant="subtle"
-                      disabled={!canUseSharedResource(displayed, 'canEdit')}
-                      title={!canUseSharedResource(displayed, 'canEdit') ? displayedCopy.editTitle : undefined}
-                      onClick={() => startEdit(displayed)}
-                    >{t('skills.menu.edit')}</Button>
-                    <Button
-                      variant="subtle"
-                      disabled={!canUseSharedResource(displayed, 'canDelete')}
-                      title={!canUseSharedResource(displayed, 'canDelete') ? t('memory.noDeletePermission') : undefined}
-                      onClick={() => remove(displayed)}
-                    >{t('memory.delete.confirm')}</Button>
+                    {/* A disabled button gets no hover, so a wrapper carries the reason. */}
+                    <Tooltip content={!canUseSharedResource(displayed, 'canEdit') ? displayedCopy.editTitle : undefined}>
+                      <span className="inline-flex">
+                        <Button
+                          variant="subtle"
+                          disabled={!canUseSharedResource(displayed, 'canEdit')}
+                          onClick={() => startEdit(displayed)}
+                        >{t('skills.menu.edit')}</Button>
+                      </span>
+                    </Tooltip>
+                    <Tooltip content={!canUseSharedResource(displayed, 'canDelete') ? t('memory.noDeletePermission') : undefined}>
+                      <span className="inline-flex">
+                        <Button
+                          variant="subtle"
+                          disabled={!canUseSharedResource(displayed, 'canDelete')}
+                          onClick={() => remove(displayed)}
+                        >{t('memory.delete.confirm')}</Button>
+                      </span>
+                    </Tooltip>
                   </>
                 )}
               </div>
@@ -537,13 +545,6 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
     </div>
   );
 }
-
-// Editor and viewer share the same fixed min-height + typography so
-// flipping between read and edit doesn't shift the layout. `--ink`
-// keeps the text readable in both light and dark themes (the bug
-// before this change was relying on the browser default text color,
-// which rendered black-on-dark in dark mode).
-const memoryEditorClass = 'w-full min-h-[520px] border border-solid border-[var(--border-01)] rounded-[7px] p-3 font-mono text-sm leading-[1.55] outline-none bg-[var(--surface)] text-ink resize-y select-text';
 
 // Container for the MarkdownContent renderer in view mode. Keeps the
 // minHeight matched to the editor textarea so flipping between read

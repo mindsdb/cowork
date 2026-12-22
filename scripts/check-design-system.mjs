@@ -32,10 +32,27 @@ const SKIP = [
   /\/__(fixtures|mocks)__\//,
 ];
 const IGNORE = 'ds-ignore';
+// A line that is only a comment describes markup rather than rendering it.
+const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*|\{\s*\/\*)/;
 
 // Tailwind utilities that take spacing values.
 const SPACING_UTIL = '(?:-?(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|inset|inset-x|inset-y|top|right|bottom|left)|gap|gap-x|gap-y|space-x|space-y)';
 const count = (re) => (line) => (line.match(re) || []).length;
+
+// Native pickers and hidden inputs have no styled counterpart in components/ui.
+const NATIVE_INPUT = /\btype=["'{]*(?:file|color|date|hidden|range)\b/;
+
+// Counts <input> tags on this line, reading on to the tag's end (attributes
+// often sit on the following lines) to leave native pickers out.
+function rawInputs(line, lines, i) {
+  let n = 0;
+  for (const m of line.matchAll(/<input\b/g)) {
+    let tag = line.slice(m.index);
+    for (let j = i + 1; !tag.includes('/>') && j < lines.length && j < i + 20; j++) tag += `\n${lines[j]}`;
+    if (!NATIVE_INPUT.test(tag.slice(0, tag.indexOf('/>') + 1 || undefined))) n++;
+  }
+  return n;
+}
 
 const CODE_RULES = [
   {
@@ -91,17 +108,17 @@ const CODE_RULES = [
     hint: 'Use a colour token (a Tailwind colour alias or var(--…)) instead of a hex value.',
   },
   { id: 'raw-button', match: count(/<button\b/g), hint: 'Use <Button> or <IconButton> from components/ui.' },
-  { id: 'raw-input', match: count(/<input\b/g), hint: 'Use <Input> from components/ui (native file or checkbox inputs may add ds-ignore).' },
+  { id: 'raw-input', match: rawInputs, hint: 'Use <Input>, <Checkbox> or <RadioGroup> from components/ui.' },
   { id: 'raw-textarea', match: count(/<textarea\b/g), hint: 'Use <Textarea> from components/ui.' },
   { id: 'raw-select', match: count(/<select\b/g), hint: 'Use <Select> from components/ui.' },
   {
     id: 'handrolled-dialog',
-    match: (line) => (/role=["'{]?["']?dialog/.test(line) || /\baria-modal\b/.test(line) ? 1 : 0),
+    match: (line) => (/(?<!\[)role=["'{]?["']?dialog/.test(line) || /\baria-modal\b/.test(line) ? 1 : 0),
     hint: 'Use <Modal> from components/ui instead of a hand-rolled role="dialog" overlay.',
   },
   {
     id: 'handrolled-menu',
-    match: (line) => (/role=["'{]?["']?(menu|listbox)["']/.test(line) ? 1 : 0),
+    match: (line) => (/(?<!\[)role=["'{]?["']?(menu|listbox)["']/.test(line) ? 1 : 0),
     hint: 'Use <Menu>, <Select> or <Combobox> from components/ui instead of a hand-rolled menu or listbox.',
   },
 ];
@@ -137,10 +154,11 @@ function walk(dir, files = []) {
 // Adds one file's counts into `out`: { [rule]: { [file]: count } }.
 export function countFile(file, text, out = {}) {
   const rules = file.endsWith('.css') ? CSS_RULES : CODE_RULES;
-  for (const line of text.split('\n')) {
-    if (line.includes(IGNORE)) continue;
+  const lines = text.split('\n');
+  for (const [i, line] of lines.entries()) {
+    if (line.includes(IGNORE) || COMMENT_LINE.test(line)) continue;
     for (const rule of rules) {
-      const n = rule.match(line);
+      const n = rule.match(line, lines, i);
       if (!n) continue;
       out[rule.id] ??= {};
       out[rule.id][file] = (out[rule.id][file] ?? 0) + n;
