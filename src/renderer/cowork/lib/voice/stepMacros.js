@@ -233,7 +233,12 @@ export const STEP_MACROS = {
     },
     check: (p) => ({ scrolled: p.dir || 'down', area: p.area || null }),
   },
-  scroll_find: { cat: 'E10', place: true, loop: true, steps: (p) => [{ kind: 'pointer.scroll', args: { direction: p.dir || 'down', amount: SCROLL_AMOUNT.page, ...(p.area ? { to: { label: p.area } } : {}) } }], check: (p) => ({ visible: p.text }) },
+  scroll_find: {
+    cat: 'E10', place: true, loop: true,
+    // At the area said, as a scroll is (a sidebar scrolled by the middle of the window never moved).
+    steps: (p, c) => { const at = areaPoint(c.screen, p.area); return [{ kind: 'pointer.scroll', ...(at ? { target: { point: at } } : {}), args: { direction: p.dir || 'down', amount: SCROLL_AMOUNT.page, ...(p.area ? { to: { label: p.area } } : {}) } }]; },
+    check: (p) => ({ visible: p.text }),
+  },
   click: {
     cat: 'E11-E14', place: true,
     steps: (p, c) => {
@@ -1044,7 +1049,7 @@ export async function runStep(pick, deps) {
   if (def.loop) {
     for (let i = 0; i < 10 && ok(ran); i += 1) {
       const now = await deps.see();
-      if (foundOnScreen(now.elements, params.text)) break;
+      if (foundOnScreen(now.elements, params.text, macro === 'scroll_find' ? screen.elements : null)) break;
       ran = await deps.act(steps).catch(() => null);
     }
   }
@@ -1208,13 +1213,17 @@ function movedOnScreen(before, after, dir = 'down') {
 }
 /** What a scroll-until finds: the element whose words hold the words said ("sales pipeline" is #sales-pipeline),
     content before navigation (a "Pricing" link at the top isn't the pricing section). */
-function foundOnScreen(elements, said) {
+function foundOnScreen(elements, said, shownBefore = null) {
   const words = (x) => lower(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[#_\-.]+/g, ' ').split(/\s+/).filter(Boolean);
   const want = words(said);
   if (!want.length) return null;
   const fits = (e) => { const have = words(e.name); return want.every((w) => have.some((h) => h.startsWith(w))); };
-  const hits = (elements || []).filter((e) => e.name && fits(e));
-  return hits.find((e) => !/^(?:link|tab|button|menuitem)$/.test(lower(e.role))) || null;
+  // Scrolling to it: not a link that was on screen before the scrolling began, nor its text (a browser lists a
+  // link's text as text too: live eval stopped "scroll to the pricing section" on the Pricing link). Text first;
+  // a row or button named so when that is all there is (a browser lists a sidebar row as a button alone).
+  const links = new Set((shownBefore || []).filter((e) => /^(?:link|tab)$/.test(lower(e.role))).map((e) => lower(e.name)));
+  const hits = (elements || []).filter((e) => e.name && fits(e) && !links.has(lower(e.name)));
+  return hits.find((e) => !/^(?:link|tab|button|menuitem)$/.test(lower(e.role))) || (shownBefore ? hits.find((e) => !/^(?:tab|menuitem)$/.test(lower(e.role))) : null) || null;
 }
 const andList = (xs) => (xs.length <= 1 ? String(xs[0] || 'nothing') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 /** The option a control shows after a pick by position: its value, read back. */
@@ -1392,7 +1401,7 @@ export function check(macro, params, ran, before, after, ctx) {
         ? { ok: true, line: nowShowing(before, after) || `It moved ${params.amount === 'top' || params.amount === 'bottom' ? `to the ${params.amount}` : params.dir || 'down'}${params.area ? ` in ${params.area}` : ''}.`, checked: 'view' }
         : { ok: false, line: `Nothing moved; it may already be at the ${params.dir === 'up' || params.amount === 'top' ? 'top' : 'bottom'}.`, checked: 'view' };
     case 'scroll_find': {
-      const hit = foundOnScreen(els, params.text);
+      const hit = foundOnScreen(els, params.text, before.elements);
       return hit ? { ok: true, line: `${quote(hit.name)} is on screen now.`, checked: 'visible', found: hit.name } : { ok: false, line: `I scrolled 10 pages and didn't see ${quote(params.text)}.`, checked: 'visible' };
     }
     case 'set_value': {

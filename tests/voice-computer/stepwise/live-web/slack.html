@@ -23,7 +23,9 @@
 <div id="switcher" hidden><input id="sw" aria-label="switcher"><div id="opts" role="listbox"></div></div>
 <script>
 const S = window.S = { place: '#general', search: '', results: null, query: '', composer: '', posted: [], switcher: null, prefs: false, muted: [], dmView: false };
-const MSGS = { '#general': ['test please ignore', 'lunch at 1?'], '#acme_daily_stats': ['Signups yesterday: 132', 'Q3 budget approved, see sheet'] };
+const MSGS = { '#general': ['test please ignore', 'lunch at 1?'], '#acme_daily_stats': ['Signups yesterday: 132'] };
+// A message posted well up in a channel's history (made up), as the cases say: some pages above the newest.
+const OLDER = { '#acme_daily_stats': { at: 5, text: 'Q3 budget approved, see sheet', count: 60 } };
 const $ = (id) => document.getElementById(id);
 function draw() {
   $('side').innerHTML = '';
@@ -34,7 +36,8 @@ function draw() {
   if (S.results !== null) { const h = document.createElement('p'); h.textContent = `${S.results} results`; $('msgs').append(h); const t = document.createElement('table'); t.setAttribute('aria-label', 'Search results'); t.setAttribute('role', 'grid'); for (let i = 0; i < Math.min(5, S.results); i++) { const r = t.insertRow(); r.setAttribute('role', 'row'); const text = i === 0 && /budget/.test(S.query.toLowerCase()) ? 'Q3 budget approved, see sheet' : `${S.query} result ${i + 1}`; const cell = r.insertCell(); cell.setAttribute('role', 'gridcell'); cell.textContent = text; r.onclick = () => { S.opened = i + 1; if (/^Q3 budget/.test(text)) go('#acme_daily_stats'); else draw(); }; } $('msgs').append(t); }
   else {
     // Older history above (made up), so the channel has somewhere to scroll; the newest at the bottom, in view.
-    for (let i = 1; i <= 30; i++) { const p = document.createElement('p'); p.className = 'older'; p.textContent = `older note ${i}`; $('msgs').append(p); }
+    const up = OLDER[S.place];
+    for (let i = 1; i <= (up?.count || 30); i++) { const p = document.createElement('p'); p.className = 'older'; p.textContent = up && i === up.at ? up.text : `older note ${i}`; $('msgs').append(p); }
     for (const m of [...(MSGS[S.place] || ['hi']), ...S.posted.filter((p) => p.to === S.place).map((p) => p.text)]) { const p = document.createElement('p'); p.textContent = m; $('msgs').append(p); }
     $('msgs').scrollTop = $('msgs').scrollHeight;
   }

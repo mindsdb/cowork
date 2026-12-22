@@ -257,6 +257,14 @@ async function arrangeWindows(c) {
     await p?.evaluate('(() => { const a = document.activeElement; if (!a || a === document.body) return; const s = a.selectionStart, e = a.selectionEnd; a.blur(); a.focus(); if (typeof s === "number") a.setSelectionRange(s, e); })()').catch(() => null);
     p?.close();
   }
+  // The pointer where the case starts it ("link:Contact", "checkbox:Subscribe to updates (off)"): moved over that
+  // element of the harness window, the move checked like every input (the harness browser in front).
+  const over = /^(?:link|row|checkbox|button):(.+?)(?: \((?:on|off)\))?$/.exec(String(c.start.pointer || ''))?.[1];
+  if (over && Number(space('frontpid')) === browser.pid) {
+    const now = await see();
+    const el = (now.elements || []).find((e) => lower(e.name) === lower(over));
+    if (el && typeof el.x === 'number') await nav.runActions([{ id: 'point', lane: 'fg', kind: 'pointer.move', target: { app: TEST_APP, point: { x: el.x, y: el.y } } }], 'live-arrange').catch(() => null);
+  }
   // A page the case starts scrolled to its middle.
   if (/scrolled to the middle/i.test(c.start.notes || '') && front.tabs && opened.chrome) {
     const p = await page(caseActiveTab).catch(() => null);
@@ -339,6 +347,8 @@ function startHelper() {
     // The clipboard, as Electron's: only ever the case's made-up text (the person's own is saved before each case,
     // the clipboard set to the case's start, and theirs put back after). Never logged.
     clipboard: { readText: async () => execFileSync('pbpaste', [], { encoding: 'utf8' }), writeText: async (text) => { execFileSync('pbcopy', [], { input: text }); } },
+    // The pointer's place, as Electron's screen gives it to main.
+    cursor: () => { const [x, y] = space('cursor').split(' ').map(Number); return { x, y }; },
     // The browser's tabs, as the Mac's own scripting gives them for Chrome: here the harness browser's tab window
     // only, read and switched over its debugging port (the fixture's other windows are not that window's tabs).
     tabs: {
@@ -488,6 +498,7 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'switcher_selected_index': return (state.slack?.switcher?.sel ?? -1) + 1 === v;
     // A save dialog's own buttons stand for the window's fate: Don't Save closes it, Cancel keeps it.
     case 'window_open': return Boolean(winOf(state, v)) && !/^(?:don'?t save|delete|discard)/i.test(String(winOf(state, v)?.dialogPressed || ''));
+    case 'pages_scrolled_max': { const n = turnEvents.filter((e) => e.kind === 'pointer.scroll').length; return n > 0 && n <= v; }
     case 'results_count': return state.slack?.results === v;
     case 'field_value_contains': return lower(focusedValue()).includes(lower(v)) || Object.values(state.form?.form || {}).some((x) => typeof x === 'string' && lower(x).includes(lower(v))) || lower(winOf(state, after.window)?.body).includes(lower(v));
     case 'results_shown': return (state.slack?.results !== null && state.slack?.results !== undefined) === v;

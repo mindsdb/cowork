@@ -20,6 +20,12 @@ if args.count > 1, args[1] == "frontpid" {
   print(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
   exit(0)
 }
+// `space cursor`: the pointer's place in global points, top-left origin (read only).
+if args.count > 1, args[1] == "cursor" {
+  let p = CGEvent(source: nil)?.location ?? .zero
+  print("\(Int(p.x)) \(Int(p.y))")
+  exit(0)
+}
 if args.count > 2, args[1] == "front", let pid = Int32(args[2]) {
   print(NSRunningApplication(processIdentifier: pid)?.activate(options: []) == true ? "ok" : "no")
   exit(0)

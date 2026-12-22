@@ -353,6 +353,14 @@ describe('what a step records and reads back', () => {
     typed.act.mockImplementation(async (actions) => { typed.s.elements = [{ n: 2, role: 'searchfield', name: 'Search', value: 'budget', focused: true }, { n: 3, role: 'statictext', name: '5 results' }]; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
     expect((await runStep({ macro: 'submit', params: {} }, { ...typed, memory: createStepMemory(), os: 'mac' })).line).toBe('Searched budget: 5 results.');
   });
+  it('scrolling to a section is not done by the link to it (its text reads as text too)', async () => {
+    const d = at({ app: 'Chrome', elements: [{ n: 1, role: 'link', name: 'Pricing', x: 100, y: 80 }, { n: 2, role: 'statictext', name: 'Pricing', x: 100, y: 80 }, { n: 3, role: 'statictext', name: 'Step 1', x: 300, y: 400 }] });
+    let pages = 0;
+    d.act.mockImplementation(async (actions) => { pages += 1; if (pages === 2) d.s.elements = [...d.s.elements, { n: 4, role: 'heading', name: 'Pricing plans', x: 300, y: 500 }]; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    const r = await runStep({ macro: 'scroll_find', params: { text: 'Pricing' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(pages).toBe(2);
+    expect(r.ok).toBe(true);
+  });
   it('a deletion that changed no field on screen is not claimed', async () => {
     const d = at({ app: 'Notepad Lab', window: 'Untitled Note', elements: [{ n: 1, role: 'textarea', name: 'body', value: 'Ship the release on Friday' }] });
     expect(await runStep({ macro: 'edit_text', params: { op: 'delete_word', count: 2 } }, { ...d, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: 'No text changed, so nothing was deleted.' });
