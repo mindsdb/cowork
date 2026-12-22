@@ -521,7 +521,7 @@
     "network": {
       "title": "Network access",
       "includedWithFullAccess": "Included with full access.",
-      "description": "Allow commands to reach external services."
+      "description": "Allow commands to reach any website without asking."
     },
     "webSearch": {
       "title": "Web search",
@@ -1639,11 +1639,20 @@
       "elevated": {
         "label": "Elevated access",
         "question": "Approve elevated action?"
+      },
+      "site": {
+        "label": "Website",
+        "question": "Connect to this site?"
       }
     },
     "deny": "Deny",
     "alwaysAllow": "Always allow",
     "alwaysAllowTooltip": "Allow this now, and the commands named below for the rest of this task",
+    "site": {
+      "allowForTask": "Allow for this task",
+      "allowForTaskTooltip": "Allow this site for the rest of this task",
+      "note": "Commands can send data to this site, including files they can read. Allow once lasts until this turn ends."
+    },
     "label": "Approval required",
     "kind": "Approval",
     "allowOnce": "Allow once",

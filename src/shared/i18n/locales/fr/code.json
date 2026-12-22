@@ -521,7 +521,7 @@
     "network": {
       "title": "Accès réseau",
       "includedWithFullAccess": "Inclus avec l’accès complet.",
-      "description": "Autoriser les commandes à joindre des services externes."
+      "description": "Autoriser les commandes à accéder à n’importe quel site web sans demander."
     },
     "webSearch": {
       "title": "Recherche web",
@@ -1639,11 +1639,20 @@
       "elevated": {
         "label": "Accès élevé",
         "question": "Approuver l’action avec privilèges élevés ?"
+      },
+      "site": {
+        "label": "Site web",
+        "question": "Se connecter à ce site ?"
       }
     },
     "deny": "Refuser",
     "alwaysAllow": "Toujours autoriser",
     "alwaysAllowTooltip": "Autoriser maintenant, ainsi que les commandes indiquées ci-dessous pour le reste de cette tâche",
+    "site": {
+      "allowForTask": "Autoriser pour cette tâche",
+      "allowForTaskTooltip": "Autoriser ce site pour le reste de cette tâche",
+      "note": "Les commandes peuvent envoyer des données à ce site, y compris les fichiers qu’elles peuvent lire. Autoriser une fois vaut jusqu’à la fin de ce tour."
+    },
     "label": "Approbation requise",
     "kind": "Approbation",
     "allowOnce": "Autoriser une fois",
