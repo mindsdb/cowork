@@ -76,6 +76,8 @@ export interface ComputerBridgeDeps {
   /** The OS's keys (ComputerPlatform): the contract's names as this OS's helper
       presses them, and the chords this OS refuses besides the contract's. A Mac's are the contract's. */
   keys?: { map(keys: readonly string[]): string[]; refuses(keys: readonly string[]): boolean };
+  /** POST /voice/anton: Anton's desktop tool (voice-anton.ts). Without it the route answers no_desktop. */
+  voiceAnton?(body: unknown): Promise<unknown>;
 }
 
 /** A press command with the OS's keys, or the refusal: the contract's
@@ -204,12 +206,18 @@ export interface ComputerOps {
   confirm(input: unknown): Promise<Record<string, unknown>>;
   overlay(input: unknown): Promise<Record<string, unknown>>;
   stop(): Promise<Record<string, unknown>>;
+  /** Anton's desktop tool (POST /voice/anton): the contract's reply, an error one included. */
+  voiceAnton(input: unknown): Promise<unknown>;
   /** What the person can see (contract v1.4): the frontmost app, Cowork included, and the windows on screen. Voice only, never over HTTP. */
   windows(): Promise<Record<string, unknown>>;
-  /** To another desktop ({op: "switch", to}) or one window wherever it is ({op: "window", id, title}): contract v1.8, a Mac's helper only. Voice only. */
-  desktop(input: { op: 'switch'; to?: number; space?: number } | { op: 'window'; id: number; title: string }): Promise<Record<string, unknown>>;
+  /** To another desktop ({op: "switch", to}) or one window wherever it is ({op: "window", id, title}): contract v1.8, a Mac's helper only. v1.12: a desktop made ({op: "create"}) or one Cowork made removed ({op: "remove", space}). Voice only. */
+  desktop(input: { op: 'switch'; to?: number; space?: number } | { op: 'window'; id: number; title: string } | { op: 'create' } | { op: 'remove'; space?: number; current?: boolean }): Promise<Record<string, unknown>>;
   /** Where the person's attention is (contract v1.9): front window, focused element and selection, the element under the pointer, the clipboard's change count. A Mac's helper only. Voice only. */
   attention(): Promise<Record<string, unknown>>;
+  /** A window moved, sized, tiled, minimized, restored, closed or raised by its number (contract v1.10). A Mac's helper only. Voice only. */
+  windowStep(input: { op: string; id: number; title?: string; x?: number; y?: number; width?: number; height?: number; side?: string }): Promise<Record<string, unknown>>;
+  /** The front app's menu item by its path, pressed (contract v1.10). A Mac's helper only. Voice only. */
+  menu(input: { path: string[] }): Promise<Record<string, unknown>>;
   /** The geometry of the frames still mapped. */
   geometry: FrameGeometryRing;
 }
@@ -220,6 +228,8 @@ const WINDOWS_TIMEOUT_MS = 3000;
 const DESKTOP_TIMEOUT_MS = 12_000;
 // An attention read is a few Accessibility reads, each timed out at 0.1 s.
 const ATTENTION_TIMEOUT_MS = 1500;
+// A window step or a menu press: a few Accessibility calls.
+const WINDOW_STEP_TIMEOUT_MS = 3000;
 
 export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
   const ring = new FrameGeometryRing();
@@ -228,6 +238,8 @@ export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
     windows: () => deps.helperRequest('windows', {}, WINDOWS_TIMEOUT_MS),
     desktop: (input) => deps.helperRequest('desktop', { ...input }, DESKTOP_TIMEOUT_MS),
     attention: () => deps.helperRequest('attention', {}, ATTENTION_TIMEOUT_MS),
+    windowStep: (input) => deps.helperRequest('window', { ...input }, WINDOW_STEP_TIMEOUT_MS),
+    menu: (input) => deps.helperRequest('menu', { path: input.path }, WINDOW_STEP_TIMEOUT_MS),
     geometry: ring,
     async healthz() {
       const [permissions, displays] = await Promise.all([deps.permissions(), deps.displays().catch(() => [])]);
@@ -335,6 +347,13 @@ export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
       }
       return { ok: true };
     },
+    async voiceAnton(input: unknown) {
+      if (!deps.voiceAnton) {
+        const b = (input && typeof input === 'object' ? input : {}) as { id?: unknown; op?: unknown };
+        return { ok: false, id: typeof b.id === 'string' ? b.id : '', op: typeof b.op === 'string' ? b.op : '', error: { code: 'no_desktop', message: "This desktop doesn't take Anton's requests." } };
+      }
+      return deps.voiceAnton(input);
+    },
     async stop() {
       try {
         await deps.helperRequest('stop', {}, 5000);
@@ -368,6 +387,10 @@ async function route(ops: ComputerOps, req: http.IncomingMessage, res: http.Serv
       return;
     case '/overlay':
       sendJson(res, 200, await ops.overlay(await readBody(req)));
+      return;
+    // Anton's desktop tool: always 200 with the contract's reply, an error one included.
+    case '/voice/anton':
+      sendJson(res, 200, await ops.voiceAnton(await readBody(req)));
       return;
     case '/stop':
       await readBody(req).catch(() => undefined);

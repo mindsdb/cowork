@@ -51,15 +51,6 @@
 /* First loading/welcome screen: match the app's window background for the
    current theme/skin (the body gf-theme bg) instead of the arcade backdrop,
    and drop the CRT scanline/vignette overlay. */
-.arc-root.welcome-loading { background: transparent; }
-html[data-shell] .welcome-loading {
-  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-.arc-root.welcome-loading::before,
-.arc-root.welcome-loading::after { content: none; display: none; }
-
 /* CRT scanlines + vignette laid over everything, clicks pass through. */
 .arc-root::after {
   content: '';
@@ -195,21 +186,6 @@ html[data-shell] .welcome-loading {
   flex-shrink: 0;
 }
 
-/* ── Blinking prompt ───────────────────────────────────────────────── */
-
-.arc-blink {
-  animation: arc-blink 1.1s steps(2, jump-none) infinite;
-}
-
-@keyframes arc-blink {
-  0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0.12; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .arc-blink { animation: none; }
-}
-
 /* ── Buttons ───────────────────────────────────────────────────────── */
 
 .arc-btn {
@@ -271,13 +247,6 @@ html[data-shell] .welcome-loading {
 
 .arc-btn-ghost:hover { color: var(--arc-ink); border-color: var(--arc-dim); }
 .arc-btn-ghost:focus-visible { outline: 2px dashed var(--arc-cyan); outline-offset: 3px; }
-
-/* Ghost button stacked directly under an .arc-btn (sign-in card): match the
-   primary's corner radius and height instead of the pill, so the pair reads
-   as one button group. */
-.arc-btn-ghost.arc-btn-ghost-stacked { border-radius: 3px; padding: 11px 16px; }
-body[data-arcade-preset="midnight"] .arc-btn-ghost.arc-btn-ghost-stacked,
-body[data-arcade-preset="daylight"] .arc-btn-ghost.arc-btn-ghost-stacked { border-radius: 10px; }
 
 /* Plain inline "link" */
 .arc-link {
@@ -499,75 +468,6 @@ body[data-arcade-preset="daylight"] .arc-btn-ghost.arc-btn-ghost-stacked { borde
 @keyframes arc-fade-in {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
-}
-
-/* ── Terminal/log panel (setup) ────────────────────────────────────── */
-
-.arc-console {
-  width: 100%;
-  box-sizing: border-box;
-  height: 130px;
-  overflow-y: auto;
-  background: #05050b;
-  border: 1px solid var(--arc-edge);
-  border-radius: 6px;
-  padding: 10px 12px;
-  text-align: left;
-  /* Opt back into text selection: .arc-root sets user-select:none, but
-     users need to copy/paste install errors from these logs (ENG-340). */
-  user-select: text;
-  -webkit-user-select: text;
-  cursor: text;
-}
-
-.arc-console pre {
-  margin: 0;
-  font-family: inherit;
-  font-size: 10px;
-  line-height: 1.6;
-  color: #3fd97f;
-  white-space: pre-wrap;
-  word-break: break-word;
-  text-shadow: 0 0 6px rgba(63, 217, 127, 0.35);
-}
-
-.arc-quest-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 7px 4px;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  color: var(--arc-muted);
-  text-align: left;
-}
-
-.arc-quest-row[data-status='done'] { color: var(--arc-green); }
-.arc-quest-row[data-status='running'] { color: var(--arc-cyan); }
-.arc-quest-row[data-status='error'] { color: var(--arc-red); }
-.arc-quest-row[data-status='warning'] { color: var(--arc-yellow); }
-
-.arc-quest-icon {
-  width: 18px;
-  text-align: center;
-  font-weight: 700;
-  flex: none;
-}
-
-/* ── Typewriter caret ──────────────────────────────────────────────── */
-
-.arc-caret {
-  display: inline-block;
-  width: 0.55em;
-  height: 1.05em;
-  margin-left: 2px;
-  vertical-align: text-bottom;
-  background: var(--arc-cyan);
-  animation: arc-blink 0.9s steps(2, jump-none) infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .arc-caret { animation: none; }
 }
 
 /* ── Legal viewer ──────────────────────────────────────────────────── */

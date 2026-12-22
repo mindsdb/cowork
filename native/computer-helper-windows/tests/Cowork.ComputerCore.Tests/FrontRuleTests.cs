@@ -10,6 +10,8 @@ public class FrontRuleTests
     {
         Assert.False(FrontRule.NeedsFront([new Command.Wait(100), new Command.Open("Notepad")]));
         Assert.False(FrontRule.NeedsFront([]));
+        // v1.11: a background set never brings the app to the front.
+        Assert.False(FrontRule.NeedsFront([new Command.ElSet(2, "x")]));
         Assert.True(FrontRule.NeedsFront([new Command.Wait(100), new Command.ElPress(3)]));
         Assert.True(FrontRule.NeedsFront([new Command.Press(["ctrl", "s"])]));
         Assert.True(FrontRule.NeedsFront([new Command.Type("hi")]));

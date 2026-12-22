@@ -47,6 +47,7 @@ import { startPreroll } from './preroll';
 import { P1, P2, P4, SAY_NOTHING, asksAgain, createSpeechArbiter } from './speechArbiter';
 import { createTranscriptLog } from './transcriptLog';
 import i18n from '../../../lib/i18n';
+import { callLanguage } from './callLanguage';
 import { isBareStop, isGoodbye as isGoodbyeSaid, isStopListening as isStopListeningSaid } from './goodbye';
 
 // A bare "stop" while a computer task runs (`running()`, keepListening) is the task's: computerTasks stops it, never the call (ENG-5770 overnight S5).
@@ -73,6 +74,21 @@ export const REPEAT_MS = 10_000;
  * last request again. `repeat` when that last request was taken under
  * REPEAT_MS ago: already being answered, so not run again.
  */
+/* A gap in GPT-Live's transcript longer than this starts another of its replies. */
+export const REPLY_GAP_MS = 600;
+/**
+ * What the person said for this delegation (ENG-5836, the owner's 20:48 call: ". Or a few things that hap Yes Yes,
+ * Acme Daily Stats"): only what they said after the last reply of GPT-Live's before the one that hands it over.
+ * Words from before that reply were answered by it (or dropped by it), never part of this request.
+ * `parts`: [{text, at}] of the person's transcript; `starts`: when GPT-Live's replies started; `at`: the delegation.
+ */
+export function freshPending(parts, starts, at) {
+  const before = (starts || []).filter((t) => t <= at);
+  // The reply that hands this over started just before it (its "Okay."): the cut is the reply before that one.
+  const handing = before.length && at - before[before.length - 1] <= 3_000 ? before.length - 1 : before.length;
+  const cut = handing > 0 ? before[handing - 1] : -Infinity;
+  return (parts || []).filter((p) => p.at > cut).map((p) => p.text).join('');
+}
 export function requestFor(heard, now) {
   const fresh = String(heard.pending || '').trim();
   if (fresh) return { request: fresh, repeat: false };
@@ -317,6 +333,8 @@ function stopTracks(owner) {
 }
 
 let eventSeq = 0;
+/* What the call is told about its language: one, by name, for every line. */
+const languageNote = () => `Speak ${callLanguage.name()} in this call, every line, including the ones you are asked to say: the person speaks ${callLanguage.name()}. Switch only if they start speaking another language.`;
 const eventId = (prefix) => `${prefix}_${Date.now().toString(36)}_${(eventSeq += 1)}`;
 
 /**
@@ -352,7 +370,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   const meters = useRef({ agent: null, user: null });
   // `pending`: heard since the last delegation. `utterance`: what the person
   // said since Anton last replied, and `replied` once he starts to.
-  const heard = useRef({ pending: '', lastTurn: '', lastAt: 0, utterance: '', replied: false });
+  const heard = useRef({ pending: '', parts: [], lastTurn: '', lastAt: 0, utterance: '', replied: false });
+  const agentStarts = useRef([]);
+  const lastAgentDelta = useRef(0);
   const speakingTimer = useRef(null);
   // When Anton last said something, and the session's opening.
   const spoke = useRef(0);
@@ -443,9 +463,11 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     recapRef.current = recap;
   });
 
-  const cleanup = useCallback(() => {
+  const cleanup = useCallback((reason = 'other') => {
     const current = call.current;
     call.current = null;
+    // Dev: every call's end, and why (ENG-5836: a call that ended unseen, then another voice).
+    if (current) onSpeechLogRef.current?.({ event: 'call_end', reason: String(reason).slice(0, 60), voice: current.voice || null });
     clearTimeout(speakingTimer.current);
     clearTimeout(lingerTimer.current);
     clearTimeout(analyzeTimer.current);
@@ -543,12 +565,15 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   // (hung up, or moved to another voice) drops it.
   const handleDelegation = useCallback(async (delegationId) => {
     const asking = call.current;
+    const delegatedAt = Date.now();
     await new Promise((r) => { setTimeout(r, TRANSCRIPT_SETTLE_MS); });
     if (call.current !== asking) return;
-    const { request, repeat } = requestFor(heard.current, Date.now());
+    const pending = freshPending(heard.current.parts, agentStarts.current, delegatedAt);
+    const { request, repeat } = requestFor({ ...heard.current, pending }, Date.now());
     heard.current.pending = '';
+    heard.current.parts = [];
     // Every reply but a line before the answer closes the delegation: dropped, it still goes out, silent.
-    const reply = (kind, content, item = {}) => speak(asking, { type: 'session.commentary.append', kind, delegationId, content, source: `delegation-${kind}`, priority: P2, closes: kind !== 'line', ...item });
+    const reply = (kind, content, item = {}) => speak(asking, { type: 'session.commentary.append', kind, delegationId, content, source: `delegation-${kind}`, priority: P2, closes: kind !== 'line', retry: false, ...item });
     if (repeat) {
       reply('repeat', SAY_NOTHING, { silent: true });
       return;
@@ -603,7 +628,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     const overtaken = delegations.current !== mine && !/\?\s*$/.test(String(content || '').trim());
     if (!String(content || '').trim() || overtaken) reply('result', SAY_NOTHING, { silent: true });
     // "Say that again": the same words, on purpose.
-    else reply('result', content, { said: content, again: asksAgain(request) });
+    // Still old news if the person asks something else while it waits its turn to be said (ENG-5836 smoke:
+    // "Terminal's up." waited 9 s and was said after the next request).
+    else reply('result', content, { said: content, again: asksAgain(request), stale: () => delegations.current !== mine && !/\?\s*$/.test(content) });
     // The person asked to hang up (hangUpAfterAnswer): the goodbye, then the card's X.
     if (asking.hangUpAfter && !asking.goodbye) {
       await afterLineRef.current?.(asking);
@@ -639,7 +666,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         if (current) current.live = true;
         const kind = opening.current;
         const about = kind === 'preview' ? '' : withoutPhoneNumbers(contextRef.current?.() || '').slice(0, 1800);
-        if (about) send({ type: 'session.thinking.append', event_id: eventId('context'), delegation_id: null, content: about });
+        // The call's language (ENG-5836, the owner's 18:33 call: a German line in an English call): named, never
+        // guessed, with the context, or with the greeting when there is none.
+        if (about) send({ type: 'session.thinking.append', event_id: eventId('context'), delegation_id: null, content: `${about}\n\n${languageNote()}` });
         const earlier = kind === 'preview' ? '' : String(recapRef.current?.() || '').slice(0, 600);
         if (earlier) send({ type: 'session.thinking.append', event_id: eventId('recap'), delegation_id: null, content: earlier });
         const line = kind === 'call' ? (about ? OPENINGS.task : OPENINGS.fresh)
@@ -651,7 +680,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         if (current) {
           current.greet = () => {
             const spokeFirst = kind === 'call' && (current.timing?.preroll || 0) > 0;
-            if (line && !spokeFirst) speak(current, { kind: 'greet', content: line, source: 'greeting', priority: P2 });
+            if (line && !spokeFirst) speak(current, { kind: 'greet', content: about ? line : `${line}\n${languageNote()}`, source: 'greeting', priority: P2, retry: false });
+            else if (!about && kind !== 'preview') send({ type: 'session.thinking.append', event_id: eventId('language'), delegation_id: null, content: languageNote() });
             (current.pending || []).forEach((item) => speak(current, { kind: 'announce', ...item }));
             current.pending = [];
           };
@@ -674,6 +704,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         lastActive.current = Date.now();
         const delta = String(event.delta || '');
         heard.current.pending += delta;
+        heard.current.parts = [...(heard.current.parts || []), { text: delta, at: Date.now() }].slice(-400);
         if (heard.current.replied) {
           heard.current = { ...heard.current, utterance: '', replied: false };
           segmentSent.current = 0;
@@ -693,6 +724,12 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
           }
           const segment = heard.current.utterance.slice(segmentSent.current).trim();
           segmentSent.current = heard.current.utterance.length;
+          // The person's language, from what they say: a change is told to the call, silently.
+          if (current && segment) {
+            const was = callLanguage.tag();
+            callLanguage.heard(segment);
+            if (callLanguage.tag() !== was) send({ type: 'session.thinking.append', event_id: eventId('language'), delegation_id: null, content: languageNote() });
+          }
           if (current && segment) onUtteranceRef.current?.(segment);
         }, STOP_SETTLE_MS);
         setCaptions((c) => ({ ...c, user: tail(c.last === 'user' ? c.user + delta : delta.trimStart()), last: 'user' }));
@@ -702,8 +739,11 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         wake();
         const delta = String(event.delta || '');
         agentLine.current = (agentLine.current + delta).slice(-400);
+        // Where each of GPT-Live's replies starts, for which of the person's words a delegation carries.
+        if (Date.now() - lastAgentDelta.current > REPLY_GAP_MS) agentStarts.current = [...agentStarts.current, Date.now()].slice(-20);
+        lastAgentDelta.current = Date.now();
         call.current?.arbiter?.agentDelta(delta, { end_ms: typeof event.end_ms === 'number' ? event.end_ms : null });
-        call.current?.transcript?.agent(delta);
+        call.current?.transcript?.agent(delta, call.current?.arbiter?.responseId?.() ?? null);
         // Anton is speaking: from here the person can answer.
         stopAnalyzing();
         // His reply to a goodbye he answered himself, as small talk: GPT-Live
@@ -722,6 +762,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         break;
       }
       case 'session.delegation.created':
+        call.current?.arbiter?.delegated?.();
         if (event.delegation?.target === 'client' && event.delegation?.id) void handleDelegation(event.delegation.id);
         break;
       case 'session.closed':
@@ -730,10 +771,12 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         setPhase((p) => (p === 'ending' ? 'idle' : 'ended'));
         setWorking(false);
         setClosing(false);
-        cleanup();
+        cleanup(`server:${String(event.reason || 'closed').slice(0, 40)}`);
         break;
       case 'error':
         console.warn('[voice-call] error', event.error);
+        // Dev: an error can be why something sent was never said (ENG-5836).
+        onSpeechLogRef.current?.({ event: 'voice_error', source: String(event.error?.code || event.error?.type || 'error').slice(0, 60) });
         // A call-back would wait for a line that may never come.
         stopAnalyzing();
         break;
@@ -781,6 +824,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
 
   const start = useCallback(async ({ voice: asked = null, kind = 'call', say = '', asks = false, invokedAt = null } = {}) => {
     if (call.current) return;
+    // A new call learns its language afresh (a callBack or a voice switch keeps the call's).
+    if (kind === 'call') callLanguage.reset();
     // How long from the ask (the talk key, when main stamped it) to a live microphone, by stage.
     const timing = { invoked: typeof invokedAt === 'number' ? invokedAt : Date.now(), start: Date.now() };
     // The session's headers (the hub credential), fetched while the rest gets ready.
@@ -802,7 +847,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     setWorking(false);
     workingRef.current = false;
     setMicOn(kind !== 'preview' && kind !== 'callBack');
-    heard.current = { pending: '', lastTurn: '', lastAt: 0, utterance: '', replied: false };
+    heard.current = { pending: '', parts: [], lastTurn: '', lastAt: 0, utterance: '', replied: false };
+    agentStarts.current = [];
+    lastAgentDelta.current = 0;
     let mine = null;
     try {
       const peer = new RTCPeerConnection();
@@ -811,11 +858,17 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       // Started by the click that started the call, so the browser lets it run.
       const listening = typeof AudioContext === 'function' ? new AudioContext() : null;
       // A preview has no microphone to wait for.
-      mine = { peer, audio, listening, timing, attached: kind === 'preview', barge: createBargeIn() };
+      // The call's one voice, for its whole life (a session can't change it; a switch is a new call).
+      mine = { peer, audio, listening, timing, attached: kind === 'preview', barge: createBargeIn(), voice: asked || null };
       // The call's one speaker: everything that can make it speak goes through it.
-      mine.arbiter = createSpeechArbiter({ log: (e) => onSpeechLogRef.current?.(e), onSaid: (line) => onSaidRef.current?.(line) });
+      mine.arbiter = createSpeechArbiter({
+        log: (e) => { onSpeechLogRef.current?.(e); if (e?.event === 'response_done') mine.transcript?.end(e.id); },
+        onSaid: (line) => onSaidRef.current?.(line),
+        // A line sent that no longer holds, before it played: a silent note, so it isn't said (rule 10).
+        recall: (line) => call.current === mine && send({ type: 'session.thinking.append', event_id: eventId('recall'), content: `Don't say "${line}": it no longer applies.` }),
+      });
       // Dev only: a new call, so its log starts a new file (main's memory/voice_calls).
-      onSpeechLogRef.current?.({ event: 'call_start', kind });
+      onSpeechLogRef.current?.({ event: 'call_start', kind, voice: mine.voice || null });
       // Dev only (a speech log is given): what it said and heard, with times, for the voice test harness.
       if (onSpeechLogRef.current) mine.transcript = createTranscriptLog({ emit: (row) => onSpeechLogRef.current?.(row) });
       call.current = mine;
@@ -896,7 +949,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       channel.addEventListener('close', () => {
         if (call.current?.channel !== channel) return;
         setPhase((p) => (p === 'ended' || p === 'idle' ? p : 'ended'));
-        cleanup();
+        cleanup('channel_closed');
       });
 
       await peer.setLocalDescription(await peer.createOffer());
@@ -930,12 +983,12 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         if (mine.abandoned) void closeAbandoned(mine, null);
         return;
       }
-      cleanup();
+      cleanup('start_failed');
       setNotice(voiceStartFailure(err));
       setNeedsCredits(needsCreditsFailure(err));
       setPhase('ended');
     }
-  }, [cleanup, goLive, onEvent]);
+  }, [cleanup, goLive, onEvent, send]);
 
   const end = useCallback(async () => {
     if (!call.current) { setPhase('idle'); return; }
@@ -945,9 +998,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     if (send({ type: 'session.close' })) {
       // session.closed cleans up; this is the backstop, for this call only: a
       // call started since (a call-back) is not this one's to end.
-      setTimeout(() => { if (call.current === ending) { cleanup(); setPhase('idle'); } }, CLOSE_WAIT_MS);
+      setTimeout(() => { if (call.current === ending) { cleanup('hang_up'); setPhase('idle'); } }, CLOSE_WAIT_MS);
     } else {
-      cleanup();
+      cleanup('hang_up');
       setPhase('idle');
     }
   }, [cleanup, send]);
@@ -966,10 +1019,10 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       const sent = send({ type: 'session.close' });
       current.channel = null;
       current.peer = null;
-      cleanup();
+      cleanup('cut_off');
       closeOnceClosed(line, sent);
     } else if (current) {
-      cleanup();
+      cleanup('cut_off');
     }
     setMicOn(false);
     setClosing(false);
@@ -1024,7 +1077,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   const restart = useCallback((asked, kind) => {
     if (call.current) {
       send({ type: 'session.close' });
-      cleanup();
+      cleanup('restart');
     }
     setPhase('idle');
     void startRef.current?.({ voice: asked, kind });
@@ -1126,7 +1179,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     const current = call.current;
     if (current && (current.ending || opening.current === 'preview')) {
       if (!current.ending) send({ type: 'session.close' });
-      cleanup();
+      cleanup('call_back');
     }
     return startRef.current?.({ voice, kind: 'callBack', say: text, asks });
   }, [cleanup, send]);
@@ -1187,7 +1240,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
 
   // Leaving the app hangs up.
   useEffect(() => {
-    const leave = () => { send({ type: 'session.close' }); cleanup(); };
+    const leave = () => { send({ type: 'session.close' }); cleanup('page_hide'); };
     window.addEventListener('pagehide', leave);
     return () => { window.removeEventListener('pagehide', leave); leave(); };
   }, [cleanup, send]);

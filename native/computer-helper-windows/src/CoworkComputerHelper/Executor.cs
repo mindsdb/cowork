@@ -28,6 +28,10 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
     public Func<bool> WidgetFocused { get; set; } = () => false;
     public Poster Poster => poster;
     readonly object injectLock = new();
+    /// <summary>Live-eval harness only (COWORK_HARNESS_ALLOW_PIDS; unset in every install, so it allows everything):
+    /// no input, activation, opening or window change on an app the harness didn't start.</summary>
+    internal static readonly HarnessGuard Harness = HarnessGuard.From(Environment.GetEnvironmentVariable(HarnessGuard.EnvKey));
+    readonly HarnessGuard harnessGuard = Harness;
     double lastInjected;
 
     public double LastInjectedAt { get { lock (injectLock) return lastInjected; } }
@@ -39,6 +43,11 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
         var failed = false;
         // The table's app in front first (FrontRule): a step never lands on whatever is on top.
         var decoded = raw.OfType<JsonObject>().Select(TryDecode).OfType<Command>().ToList();
+        // Live-eval harness only: nothing at all on an app it didn't start.
+        if (harnessGuard.IsOn && tableId is not null && Tables().PidOf(tableId) is { } guarded && !harnessGuard.Allows(guarded))
+            return (Enumerable.Range(0, raw.Count).Select(i => i == 0
+                ? new Dictionary<string, object?> { ["i"] = 0, ["ok"] = false, ["error"] = "harness_blocked", ["message"] = "That app isn't one the test harness started." }
+                : new Dictionary<string, object?> { ["i"] = i, ["ok"] = false, ["error"] = "skipped" }).ToList(), null);
         if (tableId is not null && Tables().PidOf(tableId) is { } pid && FrontRule.NeedsFront(decoded))
         {
             var front = BringToFront(pid);
@@ -115,6 +124,7 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
     {
         if (StopState() is not null) return FrontRule.Outcome.Stopped;
         if (ForegroundPid() == pid) return FrontRule.Outcome.Front;
+        if (!harnessGuard.Allows(pid)) return FrontRule.Outcome.Failed;
         if (Apps.FrontWindow(pid) is not { } win) return FrontRule.Outcome.Failed;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Apps.Foreground(win.Hwnd, poster);
@@ -151,7 +161,7 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
             case Command.Open o:
                 Opener.Open(o.Target, poster);
                 return Via("open");
-            case Command.ElPress or Command.ElFocus or Command.ElType:
+            case Command.ElPress or Command.ElFocus or Command.ElType or Command.ElSet:
                 if (cmd is Command.ElType) RequireWidgetUnfocused();
                 return Element(cmd, tableId, forbidden);
             case Command.Type t:
@@ -235,6 +245,12 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
                 Sleep(e.Ms);
                 continue;
             }
+            // Live-eval harness only (COWORK_HARNESS_ALLOW_PIDS; unset in the product): no input to an app it didn't start.
+            if (harnessGuard.IsOn && !harnessGuard.Allows(Apps.Frontmost()?.Pid))
+            {
+                ReleaseAll();
+                throw new Failure("harness_blocked", "The app in front isn't one the test harness started.");
+            }
             try { poster.Post(e); }
             catch (Exception)
             {
@@ -248,7 +264,7 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
 
     Dictionary<string, object?> Element(Command cmd, string? tableId, List<double[]> forbidden)
     {
-        var n = cmd switch { Command.ElPress p => p.N, Command.ElFocus f => f.N, Command.ElType t => t.N, _ => 0 };
+        var n = cmd switch { Command.ElPress p => p.N, Command.ElFocus f => f.N, Command.ElType t => t.N, Command.ElSet v => v.N, _ => 0 };
         var store = Tables();
         if (tableId is null || store.Lookup(tableId, n) is not { } entry)
             throw new Failure("element_missing", $"No element #{n} in that table; observe again.");
@@ -284,6 +300,11 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
                 if (Uia.Focus(el)) return Via("ax-focus");
                 ClickCenter();
                 return Via("hid-events");
+            case Command.ElSet v:
+                // The background lane: the value by UI Automation, or nothing. Never the focus, the pointer or keys.
+                if (!now.Enabled) throw new Failure("element_disabled", "That element is disabled.");
+                if (!Uia.CanSetValue(el) || !Uia.SetValue(el, v.Text)) throw new Failure("not_settable", "That field can't be set without using the screen.");
+                return Via("ax-set", new Dictionary<string, object?> { ["value"] = ElementNaming.Capped(Uia.CurrentText(el) ?? v.Text) });
             case Command.ElType t:
             {
                 if (!now.Enabled) throw new Failure("element_disabled", "That element is disabled.");

@@ -75,3 +75,22 @@ describe('createTranscriptLog', () => {
     expect(() => log.stop()).not.toThrow();
   });
 });
+
+// ENG-5836, the owner's 18:33 call: two responses less than a quiet gap apart read as one spliced line.
+describe('rows by response id', () => {
+  it('a new response id ends the last row at once; one response with a pause stays one row', () => {
+    const c = clock();
+    const rows = [];
+    const log = createTranscriptLog({ emit: (r) => rows.push(r), ...c });
+    log.agent('Can you point me ', 'r1');
+    c.advance(SAID_QUIET_MS + 500);
+    log.agent('to it?', 'r1');
+    expect(rows).toEqual([]);
+    c.advance(100);
+    log.agent('Okay, going there.', 'r2');
+    expect(rows).toEqual([expect.objectContaining({ event: 'said', text: 'Can you point me to it?', response: 'r1' })]);
+    log.stop();
+    expect(rows.at(-1)).toMatchObject({ text: 'Okay, going there.', response: 'r2' });
+  });
+});
+

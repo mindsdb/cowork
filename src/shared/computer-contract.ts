@@ -825,6 +825,9 @@ export interface ComputerControlBridge {
   onCallControl(cb: (action: CallAction, at?: number) => void): () => void;
   /** The app's window reports its call's state, for the widget. */
   reportCallState(state: CallState): void;
+  /** ENG-5836: Anton's desktop tool asks the app's window's voice call (tell, do, cancel); `answer` sends
+      its reply back. Absent from an older shell. */
+  onAntonRequest?(cb: (request: Record<string, unknown>, answer: (reply: { ok: boolean; result?: Record<string, unknown>; error?: { code: string; message: string } }) => void) => void): () => void;
   turnEnded(): void;
   /** The turn's stream showed life; main's idle clock for the turn starts over. */
   turnActivity(): void;

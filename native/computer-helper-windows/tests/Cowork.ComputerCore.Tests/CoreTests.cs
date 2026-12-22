@@ -166,6 +166,7 @@ public class CommandTests
         Assert.Equal(new Command.Click(1, 2, MouseButton.Left, 1), D("""{"op":"click","x":1,"y":2}"""));
         Assert.Equal(new Command.Press(["cmd", "alt", "q"]), D("""{"op":"press","keys":["Command","opt","q"]}"""));
         Assert.Equal(new Command.ElType(3, "hi"), D("""{"op":"el_type","n":3,"text":"hi"}"""));
+        Assert.Equal(new Command.ElSet(4, "Lighthouse"), D("""{"op":"el_set","n":4,"text":"Lighthouse"}"""));
         Assert.Equal(new Command.Wait(300), D("""{"op":"wait","ms":300}"""));
         Assert.Equal(new Command.Move(5, 5), D("""{"op":"move","x":5,"y":5}"""));
         Assert.Equal(new Command.Drag(1, 2, 3, 4), D("""{"op":"drag","x1":1,"y1":2,"x2":3,"y2":4}"""));
@@ -648,6 +649,25 @@ public class ReadTextTests
         Assert.Equal(ReadText.MaxLines, t.Lines.Count);
         Assert.True(t.Cut);
         Assert.Equal(true, t.Json()["cut"]);
+    }
+
+    // ENG-5836, the owner's 17:56 call: Slack's sidebar came first and the newest message (a stats table) was cut.
+    [Fact]
+    public void AWindowsTextKeepsItsEnd()
+    {
+        var t = new ReadText(ReadText.Keep.End);
+        for (var i = 0; i < ReadText.MaxLines + 40; i++) t.Add($"sidebar or message {i}", "");
+        t.Add("Week Prior Change", "Messages");
+        Assert.True(t.Cut);
+        Assert.True(t.Lines.Count <= ReadText.MaxLines);
+        Assert.True(t.Chars <= ReadText.MaxChars);
+        Assert.Equal("Week Prior Change", t.Lines[^1].Text);
+        Assert.NotEqual("sidebar or message 0", t.Lines[0].Text);
+        var small = new ReadText(ReadText.Keep.End);
+        small.Add("one", "");
+        small.Add("two", "");
+        Assert.False(small.Cut);
+        Assert.Equal(new[] { "one", "two" }, small.Lines.Select(l => l.Text));
     }
 
     [Fact]

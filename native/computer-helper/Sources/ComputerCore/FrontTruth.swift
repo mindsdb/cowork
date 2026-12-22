@@ -25,4 +25,28 @@ public enum FrontTruth {
         }
         return out
     }
+
+    /// Of several running copies of one app (`open -n`), the one an app name means: the front one,
+    /// then one with a window on this Space, then the one whose window is highest in the window
+    /// list (the most recently used), then the first. ENG-5836: by name alone a step reached
+    /// another copy and brought its hidden windows back.
+    public static func instance(_ candidates: [Int32], front: Int32?, onScreen: [Int32], windowOrder: [Int32]) -> Int32? {
+        guard candidates.count > 1 else { return candidates.first }
+        if let front, candidates.contains(front) { return front }
+        if let here = onScreen.first(where: candidates.contains) { return here }
+        if let recent = windowOrder.first(where: candidates.contains) { return recent }
+        return candidates.first
+    }
+}
+
+/// Which running copies of an app a step may target (NSApplication.ActivationPolicy raw values:
+/// 0 regular, 1 accessory, 2 prohibited). A background-only copy (prohibited: a headless browser
+/// someone's test runs, a daemon) has no window to act on, so it never counts; with a regular copy
+/// running, an accessory one doesn't either.
+public enum AppCopies {
+    public static func targetable<T>(_ copies: [T], policy: (T) -> Int) -> [T] {
+        let withUI = copies.filter { policy($0) != 2 }
+        let regular = withUI.filter { policy($0) == 0 }
+        return regular.isEmpty ? withUI : regular
+    }
 }

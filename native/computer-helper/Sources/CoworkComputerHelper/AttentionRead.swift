@@ -22,7 +22,10 @@ enum AttentionRead {
                 let ax = AXNode.application(pid: app.processIdentifier)
                 AXUIElementSetMessagingTimeout(ax.element, 0.1)
                 if let win = ax.node(kAXFocusedWindowAttribute) {
-                    out["window"] = ["title": ElementNaming.capped(win.title), "id": Desktops.windowNumber(win) ?? NSNull()] as [String: Any]
+                    var window: [String: Any] = ["title": ElementNaming.capped(win.title), "id": Desktops.windowNumber(win) ?? NSNull()]
+                    // ENG-5836 (teach): the page or file it shows, where the app says (AXDocument), for an anchor.
+                    if let doc = win.string(kAXDocumentAttribute), !doc.isEmpty { window["url"] = String(doc.prefix(500)) }
+                    out["window"] = window
                 }
                 if let f = ax.focused { out["focused"] = describe(f, selection: true) }
             }
@@ -37,6 +40,8 @@ enum AttentionRead {
                         under["app"] = NSRunningApplication(processIdentifier: node.pid)?.localizedName ?? ""
                         under["pid"] = node.pid
                         if let w = node.node(kAXWindowAttribute) { under["window_id"] = Desktops.windowNumber(w) ?? NSNull() }
+                        // ENG-5836 (teach): where it is on screen, for an anchor's crop.
+                        if let f = node.frame { under["bounds"] = ["x": Double(f.minX), "y": Double(f.minY), "width": Double(f.width), "height": Double(f.height)] }
                         out["under_pointer"] = under
                     }
                 }

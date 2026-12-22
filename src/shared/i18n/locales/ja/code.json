@@ -1390,6 +1390,8 @@
     "queued": "{count, plural, =0 {キュー済み} other {キュー済み · #個のファイル}}",
     "steerAriaLabel": "キューの指示{position}で方向を修正",
     "steer": "方向修正",
+    "sendAriaLabel": "キューの最初の指示を送信",
+    "send": "送信",
     "removeAriaLabel": "キューの指示{position}を削除"
   },
   "mentionMenu": {

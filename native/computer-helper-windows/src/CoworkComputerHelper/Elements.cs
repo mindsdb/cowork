@@ -82,13 +82,14 @@ static class ElementReader
         return null;
     }
 
-    sealed record Frame(Uia.Node Node, string Dialog, string? Layer, bool IsRoot, List<string> Above, bool IsTab);
+    sealed record Frame(Uia.Node Node, string Dialog, string? Layer, bool IsRoot, List<string> Above, bool IsTab, bool InTitleBar = false);
 
     /// <summary>The element table and, with `withText`, the text the windows show.</summary>
     public static (List<ElementEntry<Uia.Node>> Entries, bool Truncated, ReadText? Text, List<string> OtherWindows) Table(
         int pid, Mapping mapping, int limit = ElementOrdering.DefaultLimit, int maxNodes = 4000, double deadline = 0.8, bool withText = false)
     {
-        var text = withText ? new ReadText() : null;
+        // A window's text keeps its end when it doesn't all fit (ENG-5836): the sidebar comes first in reading order.
+        var text = withText ? new ReadText(ReadText.Keep.End) : null;
         // A terminal app (contract v1.7): its output control is read apart, and listed as one read-only element.
         var isTerminal = TerminalText.IsTerminal(Apps.Info(pid).Bundle);
         (Uia.Node Node, ElementSnapshot Snap, (int X, int Y, int W, int H) Rect, string Path, double Area)? terminal = null;
@@ -125,12 +126,13 @@ static class ElementReader
         var innerNamed = 0;
         while (stack.Count > 0)
         {
-            if (seen >= maxNodes || output.Count >= limit * (withText ? 6 : 3) || clock.Elapsed.TotalSeconds > deadline)
+            // A read for its text walks further and longer: the message list comes after the sidebar (ENG-5836).
+            if (seen >= maxNodes * (withText ? 2 : 1) || output.Count >= limit * (withText ? 6 : 3) || clock.Elapsed.TotalSeconds > deadline * (withText ? 3 : 1))
             {
                 cut = true;
                 break;
             }
-            var (n, dialog, inherited, _, above, isTab) = stack.Pop();
+            var (n, dialog, inherited, _, above, isTab, inTitleBar) = stack.Pop();
             seen++;
             if (n.Password) continue;
             var role = isTab ? "tab" : n.Role;
@@ -159,7 +161,8 @@ static class ElementReader
                 if ((name.Length > 0 || value is not null || RoleMap.PressRoles.Contains(role) || RoleMap.TextRoles.Contains(role))
                     && n.Snapshot() is { } snap)
                 {
-                    var item = new ElementItem(role, name, value, snap.Enabled, layer,
+                    // A window's own title-bar buttons: `window_button`, so a plan uses the window.* kinds (ENG-5836).
+                    var item = new ElementItem(RoleMap.ShownRole(role, inTitleBar), name, value, snap.Enabled, layer,
                         dialog.Length == 0 ? null : ElementNaming.Capped(dialog),
                         r.X + r.W / 2, r.Y + r.H / 2, r.W, r.H, ElementNaming.Path(above));
                     var snapshot = isTab ? snap with { Role = "tab" } : snap;
@@ -179,7 +182,7 @@ static class ElementReader
             }
             else
             {
-                for (var i = kids.Count - 1; i >= 0; i--) stack.Push(new Frame(kids[i], childDialog, layer, false, below, false));
+                for (var i = kids.Count - 1; i >= 0; i--) stack.Push(new Frame(kids[i], childDialog, layer, false, below, false, n.ControlType == RoleMap.TitleBar));
             }
         }
         if (terminal is { } term)

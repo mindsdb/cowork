@@ -9,7 +9,7 @@ beforeEach(() => {
 describe('voice preferences', () => {
   it('start on, in the default voice: Marin, the one marked default', () => {
     expect(DEFAULT_VOICE).toBe('marin');
-    expect(getVoicePrefs()).toEqual({ enabled: true, voice: 'marin' });
+    expect(getVoicePrefs()).toEqual({ enabled: true, floatingWidgets: true, voice: 'marin' });
     expect(VOICES.filter((v) => /default/.test(v.accent)).map((v) => v.value)).toEqual(['marin']);
   });
 
@@ -26,7 +26,7 @@ describe('voice preferences', () => {
     stop();
     expect(heard.mock.calls.map(([, info]) => info.voiceChanged)).toEqual([true, false]);
     resetVoicePrefsForTests();
-    expect(getVoicePrefs()).toEqual({ enabled: false, voice: 'willow' });
+    expect(getVoicePrefs()).toEqual({ enabled: false, floatingWidgets: true, voice: 'willow' });
   });
 
   it('fall back to the default for a voice that is no longer offered', () => {

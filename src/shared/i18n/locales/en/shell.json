@@ -331,7 +331,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "We could not change organization. Please try again.",
-    "changingOrg": "Changing organization",
     "organization": "Organization",
     "account": "Account",
     "plan": "{tier, select, free {Free plan} plus {Plus plan} pro {Pro plan} other {Your plan}}",
@@ -495,7 +494,26 @@
     "markAllRead": "Mark all read",
     "emptyTitle": "No notifications",
     "emptyDescription": "Scheduled runs that need your attention show up here.",
-    "loadFailed": "Couldn’t load notifications."
+    "loadFailed": "Couldn’t load notifications.",
+    "sections": {
+      "needs": "Needs you",
+      "problems": "Problems",
+      "finished": "Finished"
+    },
+    "phrase": {
+      "waiting": "{count, plural, one {needs your answer} other {needs your answer (# runs)}}",
+      "failed": "{count, plural, one {failed} other {failed # times}}",
+      "stopped": "{count, plural, one {stopped at its limit} other {stopped at its limit # times}}",
+      "refused": "{count, plural, one {declined the task} other {declined the task # times}}",
+      "partial": "{count, plural, one {partly completed} other {partly completed # times}}",
+      "succeeded": "{count, plural, one {finished a run} other {finished # runs}}"
+    },
+    "recovered": "Ran successfully since",
+    "action": {
+      "answer": "Answer",
+      "viewRuns": "View runs",
+      "open": "Open"
+    }
   },
   "shortcuts": {
     "showBrowser": "Show browser"

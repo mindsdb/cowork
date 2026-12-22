@@ -1035,5 +1035,16 @@
     "failed": "Impossibile inviare la segnalazione. Riprova.",
     "rateLimited": "Hai raggiunto il limite giornaliero di segnalazioni. Riprova più tardi.",
     "retryAt": "Hai raggiunto il limite giornaliero di segnalazioni. Riprova il {when, date, short} alle {when, time, short}."
+  },
+  "voiceFeed": {
+    "title": "Attività vocale",
+    "working": "In corso",
+    "done": "Fatto",
+    "failed": "Non ha funzionato",
+    "asked": "In attesa di te",
+    "fromAnton": "Da {agent}",
+    "tierAct": "Sullo schermo",
+    "tierThink": "Dallo schermo",
+    "tierAgent": "Con {agent}"
   }
 }
