@@ -792,9 +792,13 @@ export default function Sidebar({
 
   return (
     <aside
-      // Flush to the window, full height: one right edge marks where it ends.
+      // Docked, a card inset from the window's top, left and bottom edges. The
+      // drawer slides over the window edge, so it stays flush.
       className={cn(
-        'app-sidebar shrink-0 h-full bg-[var(--sidebar-bg,var(--surface))] border-0 border-r border-solid border-line flex flex-col overflow-hidden',
+        'app-sidebar shrink-0 bg-[var(--sidebar-bg,var(--surface))] border-solid border-line flex flex-col overflow-hidden',
+        popout
+          ? 'h-full border-0 border-r'
+          : 'my-[var(--sidebar-inset)] ml-[var(--sidebar-inset)] h-[calc(100%-2*var(--sidebar-inset))] border rounded-[14px] shadow-sh-2',
         collapsed && 'collapsed',
         widthAnimating && 'will-change-[width] [transition:width_var(--dur-layout)_var(--ease-out)]',
       )}
@@ -802,11 +806,16 @@ export default function Sidebar({
         if (e.target === e.currentTarget && e.propertyName === 'width') setWidthAnimating(false);
       }}
       style={{
+        // The card's inset, and its offset with the 1px border. The top row and
+        // the rail's spacer shrink by the offset, so their contents keep the
+        // titlebar's line, and the content pulls in by it, so it starts on the
+        // traffic lights' left edge (x 26, src/main/app.ts) as in the drawer.
+        '--sidebar-inset': popout ? '0px' : '9px',
+        '--sidebar-offset': popout ? '0px' : '10px',
         // Collapsed, the sidebar narrows to its icon rail. In the macOS app
-        // the rail is the traffic lights' width (52px) plus their 18px inset
-        // (trafficLightPosition in src/main/app.ts) on both sides, so they
-        // sit centred over its icons.
-        width: collapsed ? (hasTrafficLights ? 88 : 60) : 'var(--sidebar-w)',
+        // the traffic lights (52px wide at x 26) sit centred over its icons:
+        // a 104px column, less the card's 9px inset each side.
+        width: collapsed ? (hasTrafficLights ? 86 : 60) : 'var(--sidebar-w)',
       }}
     >
       {collapsed ? rail : (
@@ -814,7 +823,7 @@ export default function Sidebar({
       {/* Head row: the sidebar's share of the titlebar band, past the window
           controls. Its toggle collapses the sidebar to the rail (in the
           drawer, closes it); the workspace switch ends the row. */}
-      <div className="app-sidebar__head" style={{ paddingLeft: lightsInset }}>
+      <div className="app-sidebar__head" style={{ paddingLeft: `calc(${lightsInset}px - var(--sidebar-offset))` }}>
         {canToggle && (
           <Tooltip content={popout ? toggleLabel : `${toggleLabel}  (${shortcut('B')})`}>
             <button
@@ -862,7 +871,7 @@ export default function Sidebar({
           the container so the contents exit before the box does. */}
       {/* px-1.5: flush to the window, the rows need their own inset from the
           sidebar's edges. */}
-      <div className="flex-1 min-h-0 flex flex-col px-1.5 pt-1">
+      <div className="app-sidebar__body flex-1 min-h-0 flex flex-col px-1.5 pt-1">
         {/* The primary action follows the active workspace. Code tasks stay
             distinct from Cowork conversations, but use the same shell grammar. */}
         <div className="anton-sidebar__cta-wrap">

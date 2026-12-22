@@ -75,7 +75,7 @@
      round() is supported (below), it is rounded to a whole pixel, so
      controls aligned to the sidebar's right edge land on the pixel grid and
      their 1px icon strokes stay crisp. */
-  --titlebar-h:   52px;
+  --titlebar-h:   64px;
   --sidebar-w:    clamp(268px, 24vw, 344px);
 
   /* Aqua (primary) — palette base, used by both themes */
@@ -585,10 +585,11 @@ input, textarea { font-family: inherit; }
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 24px)), linear-gradient(#000, #000);
           mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 24px)), linear-gradient(#000, #000);
 }
-/* Pages whose title scrolls with them sit it 4px under the titlebar
-   (PageHeader), on the sidebar brand row's line, so their fade stays inside
-   that padding and never dims the title at rest. */
-.titlebar-fade--page { --fade-top: 4px; }
+/* Pages whose title scrolls with them sit it right under the titlebar
+   (PageHeader), level with the sidebar's brand row. The scroller reaches 8px
+   up under the titlebar's empty band, so its fade and its clip edge stay
+   clear of the header's buttons and their shadows. */
+.titlebar-fade--page { --fade-top: 4px; margin-top: -8px; padding-top: 8px; }
 .titlebar-fade {
   -webkit-mask-size: 100% 100%, 16px 100%;
           mask-size: 100% 100%, 16px 100%;
@@ -603,8 +604,12 @@ input, textarea { font-family: inherit; }
 /* The sidebar's share of the window's top band: window controls, its toggle,
    then the workspace switch at its end. It is the switch's container, so the
    labels hide when the sidebar is too narrow. */
+/* In the docked card the row loses the card's offset top and bottom, so its
+   centre stays on the titlebar's; half the offset back underneath sets the
+   brand row level with page titles (PageHeader). */
 .app-sidebar__head {
-  height: var(--titlebar-h);
+  height: calc(var(--titlebar-h) - 2 * var(--sidebar-offset, 0px));
+  margin-bottom: calc(var(--sidebar-offset, 0px) / 2);
   flex: none;
   display: flex;
   align-items: center;
@@ -616,7 +621,18 @@ input, textarea { font-family: inherit; }
 .app-sidebar__head > .icon-btn { width: 32px; height: 32px; border-radius: var(--r-8); color: var(--ink-3); }
 .app-sidebar__head .workspace-mode-switcher { margin-left: auto; padding: 0; }
 .app-sidebar__head .workspace-mode-switch { width: auto; }
-.app-sidebar__head .workspace-mode-switch > button { flex: none; min-height: 28px; }
+.app-sidebar__head .workspace-mode-switch > button { flex: none; min-height: 24px; height: 24px; }
+/* The card's content starts on the traffic lights' left edge, the drawer's
+   line, not the card's border plus padding; the list reaches out as far on
+   the right, so its shortcuts end under the brand row's search. */
+.app-sidebar > .app-brand { margin-left: calc(-1 * var(--sidebar-offset, 0px)); }
+.app-sidebar > .app-sidebar__body { margin-inline: calc(-1 * var(--sidebar-offset, 0px)); }
+/* The task list's scrollbar stays inside the card: its edge comes back in and
+   its padding gives way, so the rows keep their line. */
+.app-sidebar__body .scroll-clean {
+  margin-right: var(--sidebar-offset, 0px);
+  padding-right: calc(10px - var(--sidebar-offset, 0px));
+}
 .app-titlebar__slot {
   flex: 1;
   min-width: 0;
@@ -2303,7 +2319,7 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   .sidebar-rail__group--reveal > * { animation: none; }
 }
 /* Room for the macOS traffic lights over the rail's top. */
-.sidebar-rail__lights { align-self: stretch; height: 34px; flex-shrink: 0; }
+.sidebar-rail__lights { align-self: stretch; height: calc(34px - var(--sidebar-offset, 0px)); flex-shrink: 0; }
 .app-sidebar .sidebar-rail__btn {
   width: 36px;
   height: 36px;

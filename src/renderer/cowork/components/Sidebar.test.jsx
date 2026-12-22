@@ -176,7 +176,7 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
   });
 
   it.each([
-    ['the macOS app', { isWeb: false, isMac: () => true }, '88px'],
+    ['the macOS app', { isWeb: false, isMac: () => true }, '86px'],
     ['the web on a Mac', { isWeb: true, isMac: () => true }, '60px'],
     ['the Windows app', { isWeb: false, isMac: () => false }, '60px'],
   ])('sizes the rail in %s so the traffic lights, if any, sit centred over it', (_, platform, width) => {

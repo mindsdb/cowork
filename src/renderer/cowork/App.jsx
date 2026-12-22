@@ -8125,7 +8125,7 @@ function AppCore() {
   // lights inside the window (hiddenInset), so it starts past them;
   // Windows/Linux keep the native frame above the window and web has no
   // controls.
-  const titlebarLightsInset = !host.isWeb && host.isMac() ? 78 : 18;
+  const titlebarLightsInset = !host.isWeb && host.isMac() ? 86 : 18;
   // The brand row heading the sidebar.
   const sidebarBrand = {
     ...navBrand(look.navTitle, look.logo),

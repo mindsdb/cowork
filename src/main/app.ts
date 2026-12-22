@@ -792,12 +792,13 @@ function createWindow() {
     icon,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     // Embed the macOS traffic lights in the renderer's titlebar row
-    // (--titlebar-h, 52px). Coordinates are window-relative and set the
-    // buttons' frame, which sits taller than the 12px lights: y:18 puts their
-    // centre on the row's centre line (26px, measured), level with the
-    // toggle, brand and search. The sidebar zone starts past them
-    // (titlebarLightsInset in App.jsx).
-    trafficLightPosition: process.platform === 'darwin' ? { x: 18, y: 18 } : undefined,
+    // (--titlebar-h, 64px). Coordinates are window-relative and set the
+    // buttons' frame, which sits taller than the 12px lights: y:24 puts their
+    // centre on the row's centre line (32px), level with the sidebar's toggle
+    // and switch. x:26 is the sidebar's content line, so the lights head its
+    // column. The sidebar's head row starts past them (titlebarLightsInset in
+    // App.jsx).
+    trafficLightPosition: process.platform === 'darwin' ? { x: 26, y: 24 } : undefined,
     backgroundColor: '#0a0a0f',
     show: false,
     webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),

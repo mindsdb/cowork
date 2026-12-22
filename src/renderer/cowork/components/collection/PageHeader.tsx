@@ -117,7 +117,7 @@ export function PageHeader({
   }
 
   return (
-    <div className="flex flex-col gap-[18px] pr-8 pb-5 pl-8 pt-1 max-sm:px-3.5 max-sm:pb-2 max-sm:pt-4">
+    <div className="flex flex-col gap-[18px] pr-8 pb-5 pl-8 pt-0 max-sm:px-3.5 max-sm:pb-2 max-sm:pt-4">
       {/* Wraps the actions below the title once the title column would drop
           under 18rem, so narrow windows stack instead of crushing the title. */}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 min-w-0">

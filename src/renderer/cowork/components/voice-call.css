@@ -177,11 +177,11 @@ body[data-skin="8bit"] .voice-orb { border: 2px solid var(--ink); box-shadow: no
 @media (prefers-reduced-motion: reduce) { .voice-orb.is-working .voice-orb__fill { animation: none; } }
 
 /* The collapsed sidebar's icon rail (flush to the window) holds the corner, so the call's card
-   floats just past it. Rail: 60px, 88px under the macOS traffic lights. */
+   floats just past it. Rail: a 60px card inset 9px, 86px under the macOS traffic lights. */
 [data-sidebar-rail] .voice-call,
-[data-sidebar-rail] .voice-listening { left: calc(60px + 10px); }
+[data-sidebar-rail] .voice-listening { left: calc(9px + 60px + 10px); }
 [data-sidebar-rail="lights"] .voice-call,
-[data-sidebar-rail="lights"] .voice-listening { left: calc(88px + 10px); }
+[data-sidebar-rail="lights"] .voice-listening { left: calc(9px + 86px + 10px); }
 
 /* A message that goes away on its own (useFade.js): it fades over its last moment, or with reduced motion just goes. */
 .fades-out { animation: fade-out-message var(--fade-ms, 300ms) ease var(--fade-delay, 0ms) forwards; }
@@ -204,5 +204,5 @@ body[data-skin="8bit"] .voice-orb { border: 2px solid var(--ink); box-shadow: no
 body[data-skin="8bit"] .voice-feed--standalone { border-radius: 0; box-shadow: none; border: 2px solid var(--ink); }
 /* With no call up: the feed alone, where the call's card floats. */
 .voice-call-slot--feed { position: fixed; z-index: 60; left: 16px; bottom: 16px; width: 300px; }
-[data-sidebar-rail] .voice-call-slot--feed { left: calc(60px + 10px); }
-[data-sidebar-rail="lights"] .voice-call-slot--feed { left: calc(88px + 10px); }
+[data-sidebar-rail] .voice-call-slot--feed { left: calc(9px + 60px + 10px); }
+[data-sidebar-rail="lights"] .voice-call-slot--feed { left: calc(9px + 86px + 10px); }
