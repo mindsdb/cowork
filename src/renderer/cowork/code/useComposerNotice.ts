@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { pickNotice, type ComposerNotice } from './composerNotices';
 
 
@@ -21,16 +21,18 @@ export function useComposerNotice(candidates: Array<ComposerNotice | null | unde
   // a late effect from undoing a step the user took after the change.
   const [stepped, setStepped] = useState<{ key: string; keys: string; scope: string | null } | null>(null);
   const steppedTo = stepped && stepped.keys === presentKeys && stepped.scope === scope ? stepped.key : null;
-  useEffect(() => {
+  const [seen, setSeen] = useState({ scope, presentKeys });
+  if (seen.scope !== scope) {
+    setSeen({ scope, presentKeys });
     setDismissed(new Set());
-  }, [scope]);
-  useEffect(() => {
+  } else if (seen.presentKeys !== presentKeys) {
+    setSeen({ scope, presentKeys });
     const keys = new Set(presentKeys.split('\n'));
     setDismissed((current) => {
       const kept = [...current].filter((key) => keys.has(key));
       return kept.length === current.size ? current : new Set(kept);
     });
-  }, [presentKeys]);
+  }
 
   const visible = present.filter((notice) => !dismissed.has(notice.key));
   const notice = visible.find((candidate) => candidate.key === steppedTo) || pickNotice(present, dismissed);

@@ -77,10 +77,12 @@ const SIZES = {
 //   1000 title bar
 //   1100 legal / onboarding overlays
 //   1200 system modals — How-to, anything that must sit on top
-const LAYERS = {
+//   2000 takeover — a full-window <Takeover mode="cover">, above every modal
+export const LAYERS = {
   default: 80,
   palette: 500,
   system:  1200,
+  takeover: 2000,
 };
 
 // Lets ModalHeader hide its X whenever the modal can't be dismissed, so the
@@ -126,6 +128,10 @@ export function Modal({
   // A dialog opened over another dialog gets no backdrop of its own (Base
   // UI's default), so the one under it stays as bright. This dims it too.
   backdropWhenNested = false,
+  // Where focus goes when the modal opens: Base UI's `initialFocus` (a ref,
+  // a function returning the element, or false). Omitted, the first focusable
+  // element gets it.
+  initialFocus,
   children,
 }) {
   const sz = SIZES[size] || SIZES.md;
@@ -205,6 +211,7 @@ export function Modal({
         >
           <Dialog.Popup
             ref={popupRef}
+            initialFocus={initialFocus}
             className={sheet ? `${FADE_POPUP} modal-sheet` : FADE_POPUP}
             aria-labelledby={labelledBy || undefined}
             aria-label={ariaLabel || undefined}

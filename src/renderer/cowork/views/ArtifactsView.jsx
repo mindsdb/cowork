@@ -12,7 +12,7 @@ import { downloadUnavailableMessage } from '../lib/browserDownload';
 
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
-import { findDefaultProject, ownerDisplayName } from '../lib/sharedResourceAccess';
+import { findPersonalProject, ownerDisplayName } from '../lib/sharedResourceAccess';
 import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import Ico from '../components/Icons';
 import { Card } from '../components/ui/Card';
@@ -59,7 +59,7 @@ import {
 } from '../lib/orgSharing';
 import { useArtifactAudiencesState } from '../hooks/useArtifactAudiences';
 import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
-import { artifactOwnerUserId } from '../lib/artifactAuthorship';
+import { artifactOwnerUserId, isSharedArtifactRole } from '../lib/artifactAuthorship';
 import { LOAD_STATUS } from '../lib/sharingContract';
 import {
   publishRefusalMessage, unapprovedDatasourcesNotice,
@@ -163,7 +163,7 @@ const OWNER_ME = 'me';
 const OWNER_UNKNOWN = 'unknown';
 function ownerKeyOf(a) {
   const caps = a?.capabilities;
-  if (!caps || caps.role !== 'reviewer') return OWNER_ME;
+  if (!caps || !isSharedArtifactRole(caps.role)) return OWNER_ME;
   return artifactOwnerUserId(caps) || OWNER_UNKNOWN;
 }
 
@@ -839,7 +839,6 @@ export default function ArtifactsView({
   const orgName = useSharingOrgName(sectionsOn);
   const teamsState = useMindsHubTeams(sectionsOn);
   const teams = teamsState?.teams || NO_TEAMS;
-  const audienceChoiceOf = (a) => artifactAudienceChoice(a, { orgMode, teams });
   const liveApps = useLiveApps();
   // App hands down a new list after each turn, so the states re-read with it.
   const liveAppStates = useLiveAppStates(liveApps, list);
@@ -852,8 +851,12 @@ export default function ArtifactsView({
   const launchOf = (a) => (launchLiveApp && canLaunchLiveApp(a, { liveApps, states: liveAppStates })
     ? launchLiveApp
     : undefined);
-  // Where a copy made from "Shared with you" goes; boot creates it (hooks/useBootDecisions.js).
-  const generalProjectId = findDefaultProject(projects)?.id || null;
+  // Where a copy made from "Shared with you" goes: the caller's built-in
+  // project ("My workspace", ENG-5823), whatever their default is.
+  const builtinProject = findPersonalProject(projects);
+  const builtinProjectId = builtinProject?.id || null;
+  // Its name as it reads now: the person may have renamed it.
+  const builtinProjectName = projectLabel(builtinProject);
   // The live app whose "Share with…" dialog is open.
   const [shareTarget, setShareTarget] = useState(null);
   // By path, so the viewer always shows the current card and closes once the
@@ -1077,8 +1080,7 @@ export default function ArtifactsView({
   // Access (ENG-4647): who can open it, as its badge says.
   const [accessFilter, setAccessFilter] = useState('all');
   const accessChoices = useMemo(
-    () => ARTIFACT_AUDIENCE_ORDER.filter((choice) => (list || []).some((a) => audienceChoiceOf(a) === choice)),
-    // audienceChoiceOf reads orgMode and teams.
+    () => ARTIFACT_AUDIENCE_ORDER.filter((choice) => (list || []).some((a) => artifactAudienceChoice(a, { orgMode, teams }) === choice)),
     [list, orgMode, teams],
   );
   const [ownerFilter, setOwnerFilter] = useState('all');
@@ -1091,10 +1093,10 @@ export default function ArtifactsView({
   const { people: owners } = useKnownPeople(colleagueIds);
   const ownerName = (id) => ownerDisplayName(owners.find((p) => p.id === id), t('artifactsView.filter.anotherMember'));
   // A filter on a value the list no longer has would hide everything.
-  useEffect(() => { if (typeFilter !== 'all' && !kinds.includes(typeFilter)) setTypeFilter('all'); }, [kinds, typeFilter]);
-  useEffect(() => { if (ownerFilter !== 'all' && !ownerKeys.includes(ownerFilter)) setOwnerFilter('all'); }, [ownerKeys, ownerFilter]);
-  useEffect(() => { if (statusFilter !== 'all' && !statuses.includes(statusFilter)) setStatusFilter('all'); }, [statuses, statusFilter]);
-  useEffect(() => { if (accessFilter !== 'all' && !accessChoices.includes(accessFilter)) setAccessFilter('all'); }, [accessChoices, accessFilter]);
+  if (typeFilter !== 'all' && !kinds.includes(typeFilter)) setTypeFilter('all');
+  if (ownerFilter !== 'all' && !ownerKeys.includes(ownerFilter)) setOwnerFilter('all');
+  if (statusFilter !== 'all' && !statuses.includes(statusFilter)) setStatusFilter('all');
+  if (accessFilter !== 'all' && !accessChoices.includes(accessFilter)) setAccessFilter('all');
   const STATUS_LABELS = {
     shared: t('publish.shared'),
     not_shared: t('status.notShared'),
@@ -1156,7 +1158,7 @@ export default function ArtifactsView({
     let out = (list || []).slice();
     if (typeFilter !== 'all') out = out.filter((a) => kindOf(a) === typeFilter);
     if (statusFilter !== 'all') out = out.filter((a) => statusOf(a) === statusFilter);
-    if (accessFilter !== 'all') out = out.filter((a) => audienceChoiceOf(a) === accessFilter);
+    if (accessFilter !== 'all') out = out.filter((a) => artifactAudienceChoice(a, { orgMode, teams }) === accessFilter);
     if (ownerFilter !== 'all') out = out.filter((a) => ownerKeyOf(a) === ownerFilter);
     if (q) out = out.filter((a) =>
       (a.title || '').toLowerCase().includes(q)
@@ -1181,7 +1183,6 @@ export default function ArtifactsView({
       }
     });
     return out;
-    // audienceChoiceOf reads orgMode and teams.
   }, [list, search, sort, typeFilter, statusFilter, accessFilter, ownerFilter, orgMode, teams]);
 
   // Select mode (ENG-4937): only artifacts the person can delete take part,
@@ -1225,9 +1226,7 @@ export default function ArtifactsView({
   const groupingSettled = !orgMode || sharingState.status !== LOAD_STATUS.LOADING;
   const [shownOnce, setShownOnce] = useState(false);
   const bodyReady = !loading && (shownOnce || groupingSettled);
-  useEffect(() => {
-    if (bodyReady && !shownOnce) setShownOnce(true);
-  }, [bodyReady, shownOnce]);
+  if (bodyReady && !shownOnce) setShownOnce(true);
   useEffect(() => {
     if (loading || shownOnce) return undefined;
     const timer = setTimeout(() => setShownOnce(true), GROUPING_WAIT_MS);
@@ -1308,13 +1307,14 @@ export default function ArtifactsView({
           amount in grid vs list, since their heights differ). */}
       <div className="h-5 shrink-0 max-sm:h-2" />
 
-      {liveApps && generalProjectId && (
+      {liveApps && builtinProjectId && (
         <SharedLiveAppsSection
-          projectId={generalProjectId}
+          projectId={builtinProjectId}
+          projectName={builtinProjectName}
           // The copy sorts with the viewer's own artifacts, often below the
           // fold, so the toast is what says it worked.
           onDuplicated={() => {
-            showToast({ kind: 'ok', message: t('artifactsView.duplicated') });
+            showToast({ kind: 'ok', message: t('artifactsView.duplicated', { name: builtinProjectName }) });
             onRefreshArtifacts?.();
           }}
           className="mx-8 max-sm:mx-3.5 mb-6"

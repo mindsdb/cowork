@@ -1,0 +1,13 @@
+<!doctype html><html><head><title>Signup form</title><style>body{font-family:sans-serif;margin:24px} label{display:block;margin:10px 0} input{font-size:16px;width:320px}</style></head>
+<body><h1>Event signup</h1>
+<form id="f" onsubmit="event.preventDefault();document.getElementById('ok').hidden=false;sync(true)">
+<label>Full name <input name="name" aria-label="Full name"></label>
+<label>Email <input type="email" name="email" aria-label="Email"></label>
+<label>Company <input name="company" aria-label="Company"></label>
+<button type="submit">Send</button>
+</form><p id="ok" hidden>Thanks, you are signed up.</p>
+<script>
+// The harness reads the fields from the tab title (AppleScript can read titles without page JavaScript).
+function sync(sent){const f=document.getElementById('f');const a=document.activeElement;document.title='Signup form'+(location.search?' '+decodeURIComponent(location.search.slice(1)):'')+'|'+['name','email','company'].map(n=>n+'='+f[n].value).join('|')+'|focus='+(a&&a.name?a.name:'')+(sent?'|SENT':'');}
+document.addEventListener('input',()=>sync(false));document.addEventListener('focusin',()=>sync(false));setInterval(()=>{if(!document.title.includes('SENT'))sync(false)},1000);
+</script></body></html>

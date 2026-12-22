@@ -29,7 +29,7 @@
 // The host (the side panel) is responsible for posting to the
 // server and dispatching the chat continuation.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import Ico from '../Icons';
 import { Alert, Badge, Button, Checkbox, Collapsible, Select, Input, Textarea } from '../ui';
 import {
@@ -310,6 +310,7 @@ export function DataVaultForm({
 
   // Reset everything when a NEW form replaces the old one.
   const lastFormIdRef = useRef(spec?.form_id);
+  const clearSelectedMethod = useEffectEvent(() => setLocalSelectedMethod(null));
   useEffect(() => {
     if (spec?.form_id !== lastFormIdRef.current) {
       lastFormIdRef.current = spec?.form_id;
@@ -317,7 +318,7 @@ export function DataVaultForm({
       setSkippedByKey({});
       setRequiredErrorsByKey({});
       setUserLabelError('');
-      setLocalSelectedMethod(null);
+      clearSelectedMethod();
     }
   }, [spec?.form_id]);
 

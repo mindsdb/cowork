@@ -1373,6 +1373,7 @@
     },
     "inputAriaLabel": "Instrucción de seguimiento",
     "whenBuilding": "Al construir:",
+    "pendingPermission": "Turno actual: {current} · Próximo turno: {next}",
     "permissionsLocked": "Los permisos se pueden cambiar cuando termine el turno actual",
     "stopAriaLabel": "Detener el agente de código",
     "stop": "Detener",
@@ -1640,11 +1641,34 @@
     },
     "deny": "Denegar",
     "alwaysAllow": "Permitir siempre",
-    "alwaysAllowTooltip": "Permitir esto ahora y comandos similares durante el resto de esta tarea",
+    "alwaysAllowTooltip": "Permitir esto ahora y los comandos indicados abajo durante el resto de esta tarea",
     "label": "Se requiere aprobación",
     "kind": "Aprobación",
     "allowOnce": "Permitir una vez",
-    "fallbackQuestion": "El agente necesita aprobación"
+    "fallbackQuestion": "El agente necesita aprobación",
+    "alwaysAllowKeeps": "Durante el resto de esta tarea, «Permitir siempre» permite cada comando que empiece por:",
+    "confirm": "Haz clic de nuevo para permitir",
+    "warnings": {
+      "any_code": "Esto permite al agente ejecutar cualquier código, no solo este comando.",
+      "editable_scripts": "Esto ejecuta scripts que el agente puede editar, así que puede ejecutar cualquier código con ellos."
+    },
+    "grant": {
+      "files": "Permitir escribe estos archivos:",
+      "change": {
+        "add": "Crear",
+        "update": "Editar",
+        "delete": "Eliminar"
+      },
+      "writeRoot": "Codex también pide escribir en cualquier lugar de esta carpeta durante el resto de la tarea:",
+      "paths": "Permitir da al agente este acceso durante este turno:",
+      "access": {
+        "read": "Lectura",
+        "write": "Escritura",
+        "deny": "Sin acceso"
+      },
+      "network": "Acceso a la red",
+      "other": "También concede esto, tal como lo envió Codex:"
+    }
   },
   "promptReferences": {
     "desktopOnly": "Los archivos locales adjuntos están disponibles en la app de escritorio.",
@@ -1678,7 +1702,11 @@
       "noLocalCheckout": "{folder} no tiene una copia local en esta computadora donde trabajar. Elige Worktree.",
       "inPlaceUnsupportedPlatform": "Trabajar en la carpeta original aún no está disponible en esta plataforma. Elige Worktree.",
       "inPlaceOtherComputer": "Las tareas en otra computadora se ejecutan en un worktree aislado. Elige Worktree.",
-      "sharedRepository": "Dos carpetas del proyecto están en el mismo repositorio, así que no pueden trabajar ambas directamente en la carpeta. Elige Worktree."
-    }
+      "sharedRepository": "Dos carpetas del proyecto están en el mismo repositorio, así que no pueden trabajar ambas directamente en la carpeta. Elige Worktree.",
+      "gitUnavailable": "Las tareas de código en Windows requieren Git. Instala Git para Windows y vuelve a comprobar. Si elegiste una ubicación de instalación personalizada, añade Git a PATH y reinicia la app."
+    },
+    "installGitWindows": "Instalar Git para Windows",
+    "checkAgain": "Volver a comprobar",
+    "checkFailed": "No se pudo comprobar si Git está disponible. Inténtalo de nuevo."
   }
 }

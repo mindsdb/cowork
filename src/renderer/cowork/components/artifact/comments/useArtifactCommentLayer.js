@@ -88,7 +88,9 @@ export function useArtifactCommentLayer(
   });
 
   const hasLayerRef = useRef(hasLayer);
-  hasLayerRef.current = hasLayer;
+  useInsertionEffect(() => {
+    hasLayerRef.current = hasLayer;
+  });
 
   const postToLayer = useCallback((msg) => {
     if (!hasLayerRef.current) return;

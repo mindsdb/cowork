@@ -60,8 +60,8 @@
     "agreeAnd": "et notre",
     "pickOrg": {
       "title": "Choisissez une organisation",
-      "subtitle": "qui paie votre utilisation",
-      "body": "Vous appartenez à plusieurs organisations. Choisissez celle dans laquelle cet ordinateur doit travailler : ses crédits paient votre utilisation, et ses administrateurs peuvent voir et révoquer l’accès de cet ordinateur. Vous pourrez la changer plus tard depuis le menu du compte."
+      "subtitle": "Choisissez l’organisation dans laquelle cet ordinateur travaille.",
+      "note": "Ses crédits paient votre utilisation, et ses administrateurs peuvent voir et révoquer l’accès de cet ordinateur. Vous pourrez la changer plus tard depuis le menu du compte."
     },
     "success": {
       "title": "C’est prêt",
@@ -75,9 +75,9 @@
       "label": "TEST DE LA CONNEXION…"
     },
     "signupWait": {
-      "spriteTitle": "En attente de l’inscription",
-      "heading": "TERMINEZ L’INSCRIPTION DANS VOTRE NAVIGATEUR",
-      "body": "Créez votre compte, puis ouvrez l’e-mail de vérification que nous vous envoyons : il suffit de cliquer sur le lien pour être connecté ici automatiquement.",
+      "heading": "Terminez l’inscription dans votre navigateur",
+      "body": "Créez votre compte, puis ouvrez l’e-mail de vérification.",
+      "openAgain": "Le rouvrir",
       "cancel": "Annuler"
     },
     "byok": {
@@ -104,9 +104,8 @@
       "connect": "Connecter"
     },
     "minds": {
-      "title": "Commencer",
-      "subtitle": "créez un compte gratuit ou connectez-vous pour continuer",
-      "managedBy": "GÉRÉ PAR MINDSDB",
+      "title": "Créez votre compte gratuit",
+      "managedBy": "Un compte MindsHub, géré par MindsDB.",
       "benefits": {
         "routing": "Routage intelligent des modèles",
         "connectors": "Connecteurs de données sécurisés",
@@ -115,6 +114,7 @@
       "oneMoment": "Un instant…",
       "createAccount": "Créer un compte gratuit",
       "signIn": "Se connecter",
+      "haveAccount": "J’ai déjà un compte",
       "apiKeyLabel": "Clé API MindsHub",
       "connecting": "Connexion…",
       "connect": "Connecter",
@@ -122,8 +122,18 @@
       "createOne": "Créez-en un gratuitement →",
       "verifyBefore": "Adresse e-mail vérifiée ? Plus qu’un clic : appuyez sur",
       "verifyAfter": "pour terminer. Inutile de vous réinscrire.",
-      "continueWithout": "Continuer sans compte →"
+      "useOwnKey": "Utiliser votre propre clé API",
+      "or": "ou"
     }
+  },
+  "startFailure": {
+    "title": "Le backend n’a pas démarré",
+    "subtitle": "Paramètres non enregistrés",
+    "intro": "Vos paramètres n’ont pas pu être enregistrés, car le backend de cet ordinateur n’a pas démarré.",
+    "log": "Journal récent",
+    "start": "Démarrer le backend",
+    "starting": "Démarrage…",
+    "back": "Retour à la connexion"
   },
   "checklist": {
     "title": "Découvrir Cowork",

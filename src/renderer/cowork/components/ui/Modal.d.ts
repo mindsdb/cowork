@@ -22,6 +22,7 @@ export interface ModalProps {
   children?: ReactNode;
 }
 
+export const LAYERS: { default: number; palette: number; system: number; takeover: number };
 export function Modal(props: ModalProps): ReactNode;
 export function ModalHeader(props: { id?: string; title?: ReactNode; subtitle?: ReactNode; onClose?: () => void; right?: ReactNode; leading?: ReactNode }): ReactNode;
 export function ModalToolbar(props: { children?: ReactNode; flush?: boolean; style?: CSSProperties }): ReactNode;

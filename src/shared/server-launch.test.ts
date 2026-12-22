@@ -2,11 +2,14 @@ import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  DATA_STORE_REFUSALS,
+  dataStoreRefusalOf,
   HANDOFF_PROTOCOL,
   launchStdinLine,
   SERVER_REFUSAL_PREFIX,
   serverSecuritySwitches,
   STDIN_FLAG,
+  UPGRADE_UNSTAMPED_STORE_ENV,
   WINDOW_PROOF_HEADER,
 } from './server-launch';
 
@@ -56,6 +59,64 @@ describe('the server launch contract', () => {
     };
 
     expect(Buffer.byteLength(launchStdinLine(longest))).toBeLessThan(4096);
+  });
+});
+
+describe('the data-store refusals cowork-server prints', () => {
+  /* What main puts in front of the server's refusal line in a start error
+     (startFailureMessage in update-logic.ts). */
+  const EXITED = 'The backend exited while starting up (code 3) after 1.2s.';
+
+  it('names the three codes and the variable that asks one start to upgrade the store', () => {
+    expect(DATA_STORE_REFUSALS).toEqual({
+      UNSTAMPED: 'data_store_unstamped',
+      NEWER: 'data_store_newer',
+      MIGRATION_FAILED: 'data_store_migration_failed',
+    });
+    expect(UPGRADE_UNSTAMPED_STORE_ENV).toBe('COWORK_UPGRADE_UNSTAMPED_STORE');
+  });
+
+  it.each(Object.values(DATA_STORE_REFUSALS))('reads %s from the refusal line and from a start error that ends with it', (code) => {
+    const line = `cowork-server: [${code}] the local data store could not be opened`;
+
+    expect(dataStoreRefusalOf(line)).toBe(code);
+    expect(dataStoreRefusalOf(`${EXITED} ${line}`)).toBe(code);
+  });
+
+  it('reads no code from a bracketed code this build does not know', () => {
+    expect(dataStoreRefusalOf('cowork-server: [data_store_locked] another program holds the store')).toBeNull();
+    expect(dataStoreRefusalOf('cowork-server: [] the store could not be opened')).toBeNull();
+    expect(dataStoreRefusalOf('cowork-server: [data_store_newer the store could not be opened')).toBeNull();
+    expect(dataStoreRefusalOf('cowork-server: [data_store_newer.')).toBeNull();
+  });
+
+  it('reads no code from a refusal that carries none, or from a start with no refusal', () => {
+    expect(dataStoreRefusalOf(`${EXITED} cowork-server: the pre-migration backup could not be written`)).toBeNull();
+    expect(dataStoreRefusalOf(EXITED)).toBeNull();
+    expect(dataStoreRefusalOf('')).toBeNull();
+    expect(dataStoreRefusalOf(null)).toBeNull();
+    expect(dataStoreRefusalOf(undefined)).toBeNull();
+  });
+
+  it('reads the code only from the bracket right after the prefix', () => {
+    expect(dataStoreRefusalOf('cowork-server: the backup failed before [data_store_migration_failed] could be reported')).toBeNull();
+    expect(dataStoreRefusalOf('cowork-server: data_store_newer')).toBeNull();
+    expect(dataStoreRefusalOf('cowork-server:  [data_store_newer] one space too many')).toBeNull();
+    expect(dataStoreRefusalOf('cowork-server: (data_store_newer] no opening bracket')).toBeNull();
+    expect(dataStoreRefusalOf('[data_store_unstamped] a line without the prefix')).toBeNull();
+    expect(dataStoreRefusalOf('cowork-server: the write failed. cowork-server: [data_store_newer] quoted later in the line')).toBeNull();
+  });
+
+  it('reads the last refusal line of a start error that spans lines', () => {
+    const output = [
+      'INFO: opening the local data store',
+      'cowork-server: the launch hand-off on stdin has no auth_token',
+      `${EXITED} cowork-server: [data_store_unstamped] the store has no migration version\r`,
+      'uv: process exited with 3',
+    ].join('\n');
+
+    expect(dataStoreRefusalOf(output)).toBe('data_store_unstamped');
+    expect(dataStoreRefusalOf(`cowork-server: [data_store_newer] first\ncowork-server: the backup could not be written\n`)).toBeNull();
   });
 });
 

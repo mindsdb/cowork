@@ -27,6 +27,10 @@
 /* The title keeps a readable minimum, so on a tight line the pill gives way
    first rather than the title collapsing to a letter. */
 .artifact-viewer-topbar.is-centered { grid-template-columns: minmax(min(11rem, 28%), 1fr) minmax(0, auto) minmax(max-content, 1fr); }
+.artifact-viewer-topbar { padding: 10px 12px; }
+/* Filling the window on a Mac, the line starts past the window's buttons and
+   sits on their line, like a full screen doc's header (docPane.css). */
+.artifact-viewer-topbar[data-corner='window'] { min-height: 62px; padding-left: 103px; }
 /* A long address never crowds the line: the pill stops at a readable width
    and shrinks first (its URL keeps the middle ellipsis), so the actions stay
    on one line and the title keeps its share. */

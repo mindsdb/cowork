@@ -21,14 +21,21 @@ import {
   fetchSavedConnection,
   listCustomConnections,
   listDatasourceConnections,
+  listSharedDatasourceConnections,
   patchConnectionAccessMode,
   retryDatasourceValidation,
 } from '../api';
 import { useOrgMode } from '../../lib/orgMode';
-import { isDatasourceRow, toDatasourceRows } from '../lib/datasourceConnectionRows';
+import {
+  datasourceAudienceChoice, isDatasourceRow, isSharedWithYouRow, toDatasourceRows, toSharedDatasourceRows,
+} from '../lib/datasourceConnectionRows';
+import { AUDIENCE_CHOICE, groupConnectionsBySection } from '../lib/orgSharing';
+import { useSharingOrgName } from '../hooks/useOrgSharing';
+import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import { isCustomConnectionRow, toCustomConnectionRows } from '../lib/customConnect';
 import { usePendingDatasourceRefresh } from '../hooks/usePendingDatasourceRefresh';
 import DatasourceDetailPanel from '../components/connector/DatasourceDetailPanel';
+import DatasourceShareDialog from '../components/connector/DatasourceShareDialog';
 import { host } from '../../platform/host';
 import Spinner from '../components/ui/Spinner';
 import {
@@ -136,17 +143,27 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
   // local state via the stale closure over `setSaved`.
   const accessModeAttemptRef = useRef(0);
 
+  const connEngine = connection?.engine;
+  const connName = connection?.name;
+  // The panel starts over for each connection it is shown.
+  const [seen, setSeen] = useState({ connEngine, connName });
+  if (seen.connEngine !== connEngine || seen.connName !== connName) {
+    setSeen({ connEngine, connName });
+    if (connection) {
+      setLoading(true);
+      setSpec(null);
+      setSaved(null);
+      setPickerState({ status: 'idle' });
+      setAccessModeState({ status: 'idle' });
+    }
+  }
+  const shown = !!connection;
   useEffect(() => {
-    if (!connection) return;
-    setLoading(true);
-    setSpec(null);
-    setSaved(null);
-    setPickerState({ status: 'idle' });
-    setAccessModeState({ status: 'idle' });
+    if (!shown) return;
     accessModeAttemptRef.current++; // invalidate any in-flight PATCH from the connection we're leaving
     Promise.all([
-      fetchConnector(connection.engine).catch(() => null),
-      fetchSavedConnection(connection.engine, connection.name).catch(() => null),
+      fetchConnector(connEngine).catch(() => null),
+      fetchSavedConnection(connEngine, connName).catch(() => null),
     ]).then(([connSpec, savedData]) => {
       setSpec(connSpec);
       setSaved(savedData);
@@ -161,7 +178,7 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
         }
       }
     });
-  }, [connection?.engine, connection?.name]);
+  }, [shown, connEngine, connName]);
 
   if (!connection) return null;
 
@@ -521,12 +538,18 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
 // ─── Composed view ───────────────────────────────────────────────────────
 
 // One connection among all three lists, as the page keys its cards.
-export const connectionKey = (connection) => `${connection.engine}-${connection.name}`;
+// A database by its id: two colleagues may each share a Postgres called "Sales".
+export const connectionKey = (connection) => (
+  connection.datasourceId != null ? `datasource-${connection.datasourceId}` : `${connection.engine}-${connection.name}`
+);
+
 // How long a connection just made glows on the page (the CSS animation's length).
 const JUST_CONNECTED_MS = 3200;
 
+const NO_CONNECTORS = [];
+
 export default function CustomizeView({
-  connectors: initialConnectors = [],
+  connectors: initialConnectors = NO_CONNECTORS,
   onConnectNew,
   /** Opens the cloud connect form against an existing database connection. */
   onEditDatasource,
@@ -547,6 +570,13 @@ export default function CustomizeView({
   // OAuth one and every refresh of it replaces the whole thing, so merging
   // these into it would drop them the next time an OAuth sync ran.
   const [datasources, setDatasources] = useState([]);
+  // Database connections other members share with the caller: read-only,
+  // listed under "Shared with you", and never removed or edited from here.
+  const [sharedDatasources, setSharedDatasources] = useState([]);
+  // Whether the caller may share, as auth answers it; null hides every Share
+  // button (sharing off, an older server, or auth could not say).
+  const [sharing, setSharing] = useState(null);
+  const [sharingDatasource, setSharingDatasource] = useState(null);
   // A member's custom API connections, cloud only, kept apart for the same reason.
   const [customConnections, setCustomConnections] = useState([]);
   const orgMode = useOrgMode();
@@ -584,14 +614,23 @@ export default function CustomizeView({
   useInsertionEffect(() => {
     refreshDatasources.current = () => {
       if (!orgMode) return Promise.resolve();
-      return listDatasourceConnections()
-        .then((rows) => setDatasources(toDatasourceRows(rows).map((row) => {
-          const kept = retryCodes.current.get(row.datasourceId);
-          const applies = kept && row.status === 'failed'
-            && kept.revision === row.revision && kept.updatedAt === row.updatedAt;
-          return applies ? { ...row, validationCode: kept.code } : row;
-        })))
-        .catch(() => {});
+      // Apart, so a failure of either leaves the other's rows in place. The
+      // shared read never throws: a server without it reads as none shared.
+      return Promise.all([
+        listDatasourceConnections()
+          .then((rows) => setDatasources(toDatasourceRows(rows).map((row) => {
+            const kept = retryCodes.current.get(row.datasourceId);
+            const applies = kept && row.status === 'failed'
+              && kept.revision === row.revision && kept.updatedAt === row.updatedAt;
+            return applies ? { ...row, validationCode: kept.code } : row;
+          })))
+          .catch(() => {}),
+        listSharedDatasourceConnections()
+          .then(({ sharedWithYou, sharing: ability }) => {
+            setSharedDatasources(toSharedDatasourceRows(sharedWithYou));
+            setSharing(ability);
+          }),
+      ]);
     };
   });
   const refreshCustomConnections = useRef(() => {});
@@ -625,9 +664,11 @@ export default function CustomizeView({
 
   // Keep local mirror in sync with prop changes — refresh after add /
   // remove flips the App-level state.
-  useEffect(() => {
+  const [seenConnectors, setSeenConnectors] = useState(initialConnectors);
+  if (seenConnectors !== initialConnectors) {
+    setSeenConnectors(initialConnectors);
     setList(Array.isArray(initialConnectors) ? initialConnectors : []);
-  }, [initialConnectors]);
+  }
 
   const handleConnectNew = () => {
     // App.jsx's onConnectNew (handleStartConnectChat) opens the connector
@@ -644,7 +685,8 @@ export default function CustomizeView({
     onConnectNew({ known: [...list, ...datasources, ...customConnections].map(connectionKey) });
   };
 
-  const isJustConnected = (connection) => Boolean(highlight) && (highlight.name
+  // A connection shared with the caller was not just connected by them.
+  const isJustConnected = (connection) => !isSharedWithYouRow(connection) && Boolean(highlight) && (highlight.name
     ? connection.name === highlight.name && (!highlight.engine || connection.engine === highlight.engine)
     : Array.isArray(highlight.known) && !highlight.known.includes(connectionKey(connection)));
 
@@ -669,7 +711,8 @@ export default function CustomizeView({
       // Not on the way back from connecting one (the page shows it), and
       // not before the cloud lists say whether there is any.
       if (highlight || (orgMode && !cloudListsRead)) return;
-      if ((list || []).length + datasources.length + customConnections.length === 0 && onConnectNew) {
+      if ((list || []).length + datasources.length + sharedDatasources.length + customConnections.length === 0
+        && onConnectNew) {
         autoOpenedRef.current = true;
         handleConnectNew();
       }
@@ -679,7 +722,7 @@ export default function CustomizeView({
     // after the prop sync updates the local mirror once the initial
     // fetch settles.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list, datasources, customConnections, cloudListsRead]);
+  }, [list, datasources, sharedDatasources, customConnections, cloudListsRead]);
 
   const handleRetryValidation = async (connection) => {
     const checked = await retryDatasourceValidation(connection.datasourceId);
@@ -802,7 +845,7 @@ export default function CustomizeView({
     // One grid: the OAuth connections this page has always shown, plus the
     // cloud database ones. They are separate state (see above) and joined only
     // for display, search and sort.
-    const all = [...(list || []), ...datasources, ...customConnections];
+    const all = [...(list || []), ...datasources, ...customConnections, ...sharedDatasources];
     let out = all.map((connection) => ({ connection, identity: connectionIdentity(connection) }));
     if (q) {
       out = out.filter(({ connection, identity }) =>
@@ -824,9 +867,30 @@ export default function CustomizeView({
       }
     });
     return out.map(({ connection }) => connection);
-  }, [list, datasources, customConnections, search, sort]);
+  }, [list, datasources, customConnections, sharedDatasources, search, sort]);
 
-  const total = list.length + datasources.length + customConnections.length;
+  const total = list.length + datasources.length + customConnections.length + sharedDatasources.length;
+  /* "Yours" and "Shared with you" only once something is shared with the
+     caller; with sharing off, or nothing shared, the page is one grid as before. */
+  const sections = useMemo(
+    () => (sharedDatasources.length > 0 ? groupConnectionsBySection(visible) : null),
+    [sharedDatasources.length, visible],
+  );
+  // Asked only while a pill can show, so a page without sharing asks MindsHub nothing.
+  const orgName = useSharingOrgName(sharedDatasources.length > 0 || datasources.some((row) => row.audience));
+  // What sharing adds to one card: the Share button. An owner who may no longer
+  // share keeps it on what they already share, to take the share back.
+  const sharedByYou = (c) => datasourceAudienceChoice(c) === AUDIENCE_CHOICE.ORG
+    || datasourceAudienceChoice(c) === AUDIENCE_CHOICE.SPECIFIC;
+  const sharingProps = (c) => (isDatasourceRow(c) && !isSharedWithYouRow(c) ? {
+    onShare: sharing && (sharing.can_share || sharedByYou(c)) ? setSharingDatasource : undefined,
+  } : {});
+  const renderCard = (c) => (
+    <ConnectionCard key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} orgName={orgName} {...sharingProps(c)} />
+  );
+  const renderRow = (c) => (
+    <ConnectionRow key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} orgName={orgName} {...sharingProps(c)} />
+  );
 
   // The glow runs its length from when the connection shows, which can be a
   // moment after the page (the cloud lists load on their own). App's
@@ -881,23 +945,49 @@ export default function CustomizeView({
         }}
       >
         {effectiveView === 'grid' ? (
-          <CardGrid className="px-8 max-sm:px-3.5 pb-[60px]">
-            {visible.map((c) => (
-              <ConnectionCard key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} />
-            ))}
-          </CardGrid>
+          sections ? (
+            <div className="flex flex-col gap-6 px-8 max-sm:px-3.5 pb-[60px]">
+              {sections.map((section) => (
+                <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
+                  <div className="flex items-center gap-2 font-body text-[13px] font-semibold text-ink">
+                    <SharingSectionTitle section={section} />
+                    <span className="font-normal text-ink-4" data-testid="section-count">{section.connections.length}</span>
+                  </div>
+                  <CardGrid>{section.connections.map(renderCard)}</CardGrid>
+                </section>
+              ))}
+            </div>
+          ) : (
+            <CardGrid className="px-8 max-sm:px-3.5 pb-[60px]">
+              {visible.map(renderCard)}
+            </CardGrid>
+          )
         ) : (
-          <ListGroup className="mx-8 max-sm:mx-3.5 mb-[60px]">
-            {visible.map((c) => (
-              <ConnectionRow key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} />
-            ))}
-          </ListGroup>
+          sections ? (
+            <div className="mx-8 max-sm:mx-3.5 mb-[60px] flex flex-col gap-6">
+              {sections.map((section) => (
+                <ListGroup
+                  key={section.id}
+                  aria-label={section.title}
+                  title={<SharingSectionTitle section={section} />}
+                  description={<span data-testid="section-count">{section.connections.length}</span>}
+                >
+                  {section.connections.map(renderRow)}
+                </ListGroup>
+              ))}
+            </div>
+          ) : (
+            <ListGroup className="mx-8 max-sm:mx-3.5 mb-[60px]">
+              {visible.map(renderRow)}
+            </ListGroup>
+          )
         )}
       </CollectionState>
 
       {selectedDatasource && (
         <DatasourceDetailPanel
           connection={selectedDatasource}
+          orgName={orgName}
           onClose={() => setSelectedDatasource(null)}
           onRetry={async (connection) => {
             await handleRetryValidation(connection);
@@ -914,6 +1004,18 @@ export default function CustomizeView({
             // the connection, so the form patches that one instead of creating
             // a second connection under a new name.
             onEditDatasource?.(connection);
+          }}
+        />
+      )}
+      {sharingDatasource && sharing && (
+        <DatasourceShareDialog
+          connection={sharingDatasource}
+          orgName={orgName}
+          canWiden={sharing.can_share === true}
+          onClose={() => setSharingDatasource(null)}
+          onShared={() => {
+            setSharingDatasource(null);
+            void refreshDatasources.current();
           }}
         />
       )}

@@ -7,7 +7,9 @@ import { diagnostic } from '../../../shared/diagnostics';
 // stage where you plug a power source into the agent.
 
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { host } from '../../platform/host';
+import { host, type ServerDiagnostics } from '../../platform/host';
+import { lastStartFailed } from '../../../shared/server-status';
+import StartFailureScreen from './StartFailureScreen';
 import { type MindsOrg, needsOrgPick, organizationLabel, rankMindsOrgs } from '../../../shared/minds-orgs';
 import { fetchRecommendedModels } from '../../cowork/api';
 import { recommendedModelOptions, type ProviderModel } from '../../cowork/lib/settingsTransform';
@@ -15,6 +17,13 @@ import { trackKeyProvisioningRefused } from '../../cowork/lib/analytics';
 import { MINDS_API_BASE, MINDS_DOWNLOAD_URL, mindsRegisterUrl } from '../../lib/mindsUrls';
 import { syncSettingsToDb, syncModelsToDb, modelLinesFrom } from '../../lib/syncSettings';
 import { ArcadeShell, PixelMarquee } from './components';
+import Field from '../../cowork/components/ui/Field';
+import Input from '../../cowork/components/ui/Input';
+import RadioGroup, { Radio } from '../../cowork/components/ui/RadioGroup';
+import Takeover from '../../cowork/components/ui/Takeover';
+import Button from '../../cowork/components/ui/Button';
+import { Icon } from '../../cowork/components/ui/Icon';
+import { Check } from 'lucide-react';
 import { PixelSprite } from './sprites';
 import { LegalViewer } from './TermsScreen';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
@@ -96,6 +105,7 @@ export async function persistOnboarding(
 export type FinalizeOutcome =
   | { action: 'success' }
   | { action: 'defer' }
+  | { action: 'start-failed'; diagnostics: ServerDiagnostics }
   | { action: 'error'; error: string };
 
 // Decide what finalizeSettings should do with a persistOnboarding result. A
@@ -104,17 +114,21 @@ export type FinalizeOutcome =
 // to answer until the server finishes starting) — defer rather than error,
 // so the caller proceeds to onComplete and lets handleAuthComplete's own
 // checkInstall gate route to the setup screen (handlePostAuth retries this
-// same sync once install finishes). Any other failure — a real .env/IPC
-// error, or a DB sync that failed against an ALREADY-ready server — is a
-// genuine, user-facing failure. Exported pure so the branch is unit-tested
-// without an install IPC round-trip.
+// same sync once install finishes). A `dbSyncFailed` result on a ready install
+// whose last server start failed (lastStartFailed, from main's `diagnostics`)
+// has a cause the "could not save" error does not name, so the caller shows
+// the start failure instead. Any other failure (a real .env/IPC error, or a DB
+// sync that a RUNNING server refused) is a genuine, user-facing failure.
+// Exported pure so the branch is unit-tested without an install IPC round-trip.
 export function resolveFinalizeOutcome(
   res: PersistResult,
   installStatus: { antonInstalled: boolean; serverDepsReady: boolean } | null,
+  diagnostics: ServerDiagnostics | null = null,
 ): FinalizeOutcome {
   if (res.ok) return { action: 'success' };
   const notReady = Boolean(installStatus) && (!installStatus!.antonInstalled || !installStatus!.serverDepsReady);
   if (res.dbSyncFailed && notReady) return { action: 'defer' };
+  if (res.dbSyncFailed && diagnostics && lastStartFailed(diagnostics)) return { action: 'start-failed', diagnostics };
   return { action: 'error', error: res.error };
 }
 
@@ -190,6 +204,10 @@ export default function OnboardingScreen({
   const [customBaseUrl, setCustomBaseUrl] = useState('');
   const [phase, setPhase] = useState<Phase>('choose');
   const [errorMsg, setErrorMsg] = useState('');
+  /* Set while the settings could not be saved because the backend did not
+     start: main's diagnostics for the page that says so, and the settings
+     lines to save once a server is up. */
+  const [startFailure, setStartFailure] = useState<{ diagnostics: ServerDiagnostics; lines: string[] } | null>(null);
   const [skippedMinds, setSkippedMinds] = useState(false);
   // Which stage's layout to render. Decoupled from `phase` so the
   // validating spinner shows in the right place without inferring it
@@ -205,6 +223,7 @@ export default function OnboardingScreen({
   // this screen stays mounted after the click, so latching would leave the
   // link dead for anyone who closes the tab and comes back for it.
   const downloadOpenedAtRef = useRef(0);
+  const signupAttemptRef = useRef(0);
   // Inline Terms/Privacy viewer for the "by continuing you agree" line.
   const [legalDoc, setLegalDoc] = useState<'terms' | 'privacy' | null>(null);
   // Which MindsHub organization the API key gets minted in. Only ever asked
@@ -334,7 +353,9 @@ export default function OnboardingScreen({
   // installed/ready yet is deferred (not errored) to onComplete, whose own
   // checkInstall gate correctly routes to the setup screen instead of
   // stranding the user on a "could not save" error mid-download (see
-  // resolveFinalizeOutcome). Any other failure surfaces as a retryable error.
+  // resolveFinalizeOutcome). A failed DB sync after a server start that failed
+  // shows that failure (StartFailureScreen), which saves these lines again once
+  // a server is up. Any other failure surfaces as a retryable error.
   // Shared by every finalize path so they can't drift.
   const finalizeSettings = async (lines: string[]) => {
     const res = await persistOnboarding(
@@ -346,7 +367,15 @@ export default function OnboardingScreen({
       lines,
     );
     const installStatus = res.ok ? null : await host.checkInstall().catch(() => null);
-    const outcome = resolveFinalizeOutcome(res, installStatus);
+    /* Read only for a save no server answered: nothing else can be explained
+       by a failed start. */
+    const diagnostics = !res.ok && res.dbSyncFailed ? await host.serverDiagnostics().catch(() => null) : null;
+    const outcome = resolveFinalizeOutcome(res, installStatus, diagnostics);
+    if (outcome.action === 'start-failed') {
+      finalizedRef.current = false; // the save runs again once a server is up
+      setStartFailure({ diagnostics: outcome.diagnostics, lines });
+      return;
+    }
     if (outcome.action === 'error') {
       finalizedRef.current = false; // allow a retry
       setPhase('error');
@@ -373,6 +402,24 @@ export default function OnboardingScreen({
     if (finalizedRef.current) return; // guard double-finalize (see finalizedRef)
     finalizedRef.current = true;
     await finalizeSettings(lines);
+  };
+
+  /* A server came up from the start-failure page: save the settings the
+     failed start left unsaved, through the same path as the first try. */
+  const saveAfterStart = async () => {
+    if (!startFailure) return;
+    const { lines } = startFailure;
+    setStartFailure(null);
+    setErrorMsg('');
+    setPhase('validating');
+    await saveFinal(lines);
+  };
+
+  // Back to the form of the step the save was made from.
+  const leaveStartFailure = () => {
+    setStartFailure(null);
+    setErrorMsg('');
+    setPhase(step === 'byok' ? 'minds-no-llm' : 'choose');
   };
 
   const handleConnect = async () => {
@@ -528,9 +575,12 @@ export default function OnboardingScreen({
   // state gets its own copy, and the eventual timeout degrades to a
   // "verified? just sign in" nudge instead of an error.
   const handleMindsSignup = async () => {
+    const attempt = ++signupAttemptRef.current;
     setPhase('signup-wait');
     setErrorMsg('');
     const result = await host.mindshubSignup();
+    // "Open it again" started a newer attempt, which cancelled this one in main.
+    if (attempt !== signupAttemptRef.current) return;
     if (!result.ok) {
       const reason = String(result.reason || '');
       if (/cancelled/i.test(reason)) {
@@ -662,6 +712,17 @@ export default function OnboardingScreen({
     return () => { cancelled = true; };
   }, [provider, orgMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The settings save found no server because its start failed.
+  if (startFailure) {
+    return (
+      <StartFailureScreen
+        diagnostics={startFailure.diagnostics}
+        onStarted={saveAfterStart}
+        onBack={leaveStartFailure}
+      />
+    );
+  }
+
   // Full-screen Terms/Privacy reader (opened from the consent line).
   if (legalDoc) {
     return <LegalViewer doc={legalDoc} onClose={() => setLegalDoc(null)} />;
@@ -737,39 +798,38 @@ export default function OnboardingScreen({
   // those words rather than naming the key.
   if (phase === 'pick-org') {
     return (
-      <ArcadeShell title={t('onboarding.pickOrg.title')} subtitle={t('onboarding.pickOrg.subtitle')}>
-        <div className="arc-stack arc-fade-in" style={{ gap: 18, width: 'min(420px, 100%)' }}>
-          <div style={{ fontSize: 11.5, lineHeight: 1.65, letterSpacing: '0.03em', color: 'var(--arc-muted)', textAlign: 'center' }}>
-            {t('onboarding.pickOrg.body')}
-          </div>
+      <Takeover
+        title={t('onboarding.pickOrg.title')}
+        status={t('onboarding.pickOrg.subtitle')}
+        actions={{ primary: {
+          label: t('onboarding.continue'),
+          disabled: !pickedOrgId,
+          onClick: () => mintMindsKey({ organizationId: pickedOrgId, chosenByUser: true }),
+        } }}
+      >
+        <p className="m-0 text-[13px] leading-normal text-ink-3">{t('onboarding.pickOrg.note')}</p>
+        <RadioGroup value={pickedOrgId} onValueChange={setPickedOrgId} aria-label={t('onboarding.pickOrg.title')} className="grid gap-2">
+          {orgChoices.map((org) => (
+            <Radio key={org.id} value={org.id} variant="card">{organizationLabel(org, sharedTranslator('app'))}</Radio>
+          ))}
+        </RadioGroup>
+      </Takeover>
+    );
+  }
 
-          <div className="arc-panel" style={{ width: '100%', boxSizing: 'border-box', padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 12, textAlign: 'left' }}>
-            {orgChoices.map((org) => (
-              <label key={org.id} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-                <input
-                  type="radio"
-                  name="minds-organization"
-                  value={org.id}
-                  checked={pickedOrgId === org.id}
-                  onChange={() => setPickedOrgId(org.id)}
-                />
-                <span style={{ fontSize: 12.5, letterSpacing: '0.03em' }} title={organizationLabel(org, sharedTranslator('app')) ?? undefined}>
-                  {organizationLabel(org, sharedTranslator('app'))}
-                </span>
-              </label>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            className="arc-btn"
-            disabled={!pickedOrgId}
-            onClick={() => mintMindsKey({ organizationId: pickedOrgId, chosenByUser: true })}
-          >
-            {t('onboarding.continue')}
-          </button>
-        </div>
-      </ArcadeShell>
+  // The browser owns registration, and email verification can park it for
+  // minutes. Cancel tears the loopback listener down in main.
+  if (phase === 'signup-wait') {
+    return (
+      <Takeover
+        title={t('onboarding.signupWait.heading')}
+        status={t('onboarding.signupWait.body')}
+        progress={{ kind: 'indeterminate' }}
+        actions={{
+          secondary: { label: t('onboarding.signupWait.cancel'), onClick: () => host.oauthCancel() },
+          tertiary: { label: t('onboarding.signupWait.openAgain'), onClick: handleMindsSignup },
+        }}
+      />
     );
   }
 
@@ -806,24 +866,6 @@ export default function OnboardingScreen({
     </div>
   );
 
-  // ── Sign-up pending overlay (ENG-917) ──────────────────────────────
-  // Shown while the browser owns the registration flow. The email-verify
-  // pause means this can sit for minutes — the copy sets that expectation,
-  // and Cancel tears the loopback listener down via the main process.
-  const signupWaitBlock = (
-    <div className="arc-stack arc-fade-in" style={{ gap: 14, padding: '12px 0' }}>
-      <PixelSprite name="bolt" size={44} title={t('onboarding.signupWait.spriteTitle')} />
-      <PixelMarquee cells={20} style={{ width: 280 }} />
-      <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.18em', color: 'var(--arc-muted)' }}>
-        {t('onboarding.signupWait.heading')}
-      </span>
-      <span style={{ fontSize: 11, lineHeight: 1.6, letterSpacing: '0.04em', color: 'var(--arc-dim)', textAlign: 'center', maxWidth: 340 }}>
-        {t('onboarding.signupWait.body')}
-      </span>
-      <button type="button" className="arc-link" onClick={() => host.oauthCancel()}>{t('onboarding.signupWait.cancel')}</button>
-    </div>
-  );
-
   // ── Stage 2: bring-your-own key ────────────────────────────────────
   // Driven by the explicit `step`, not by inferring from form contents.
   if (step === 'byok' && (phase === 'minds-no-llm' || phase === 'validating')) {
@@ -837,7 +879,7 @@ export default function OnboardingScreen({
             <>
               <div style={{ fontSize: 11.5, lineHeight: 1.65, letterSpacing: '0.03em', color: 'var(--arc-muted)', textAlign: 'center' }}>
                 {/* Two arms, not three. Reaching this screen means either
-                    "Continue without an account" (skippedMinds) or a finalize that
+                    "Use your own API key" (skippedMinds) or a finalize that
                     came back upgradeRequired. The third arm used to cover a valid
                     key whose paid-model probe failed, and that probe is gone, so
                     the flag that told the two credit cases apart went with it. */}
@@ -963,134 +1005,88 @@ export default function OnboardingScreen({
   }
 
   // ── Stage 1: MindsHub ──────────────────────────────────────────────
-  // First-run framing (ENG-914): most people seeing this screen have never
-  // used the app, so creating an account leads and signing in is one click
-  // away — not the other way round.
+  // Creating an account leads: most people here have never used the app.
+  const busy = phase === 'validating';
+  const useOwnKey = () => {
+    setProvider('byok');
+    setStep('byok');
+    setApiKey('');
+    setErrorMsg('');
+    setSkippedMinds(true);
+    setPhase('minds-no-llm');
+  };
+  // The product name is a quiet header; the card carries the offer, the two
+  // ways in, and any sign-in error.
   return (
-    <ArcadeShell title={t('onboarding.minds.title')} subtitle={t('onboarding.minds.subtitle')}>
-      <div className="arc-stack arc-fade-in" style={{ gap: 18, width: 'min(420px, 100%)' }}>
-        <div className="arc-panel" style={{ width: '100%', boxSizing: 'border-box', padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: 16, textAlign: 'left', borderColor: 'color-mix(in srgb, var(--arc-cyan) 35%, transparent)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <PixelSprite name="bolt" size={26} title="MindsHub" />
-            <div>
-              <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.12em', color: 'var(--arc-ink)' }}>MINDSHUB</div>
-              <div style={{ fontSize: 10, letterSpacing: '0.1em', color: 'var(--arc-dim)', marginTop: 2 }}>{t('onboarding.minds.managedBy')}</div>
-            </div>
-          </div>
-
-          <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {[t('onboarding.minds.benefits.routing'), t('onboarding.minds.benefits.connectors'), t('onboarding.minds.benefits.dashboards')].map((b) => (
-              <li key={b} style={{ fontSize: 11.5, letterSpacing: '0.05em', color: 'var(--arc-muted)', display: 'flex', gap: 9 }}>
-                <span style={{ color: 'var(--arc-green)', fontWeight: 700 }}>+</span> {b}
-              </li>
-            ))}
-          </ul>
-
+    <Takeover
+      titleSize="sm"
+      title={STOCK_PRODUCT_NAME}
+      progress={busy ? { kind: 'indeterminate' } : null}
+      actions={busy ? undefined : { tertiary: { label: t('onboarding.minds.useOwnKey'), onClick: useOwnKey } }}
+      footer={!busy && (
+        <span>
+          {t('onboarding.agreePrefix')}{' '}
+          <button type="button" onClick={() => setLegalDoc('terms')}>{t('legal.terms')}</button>{' '}
+          {t('onboarding.agreeAnd')}{' '}
+          <button type="button" onClick={() => setLegalDoc('privacy')}>{t('legal.privacy')}</button>.
+        </span>
+      )}
+    >
+      <section className="flex flex-col gap-5 rounded-card border border-solid border-line bg-surface p-5">
+        <div className="flex flex-col gap-1">
+          {/* A card heading, a step below the page title. */}
+          <h2 className="m-0 font-display text-[18px] font-semibold leading-[1.3] text-ink">{t('onboarding.minds.title')}</h2>
+          <p className="m-0 text-sm leading-normal text-ink-3">
+            {phase === 'signup-verify'
+              ? <>{t('onboarding.minds.verifyBefore')} <b>{t('onboarding.minds.signIn')}</b> {t('onboarding.minds.verifyAfter')}</>
+              : t('onboarding.minds.managedBy')}
+          </p>
+        </div>
+        <hr className="m-0 border-0 border-t border-solid border-line" />
+        <ul className="m-0 grid list-none gap-3 p-0 text-sm text-ink-2">
+          {(['routing', 'connectors', 'dashboards'] as const).map((key) => (
+            <li key={key} className="flex items-center gap-3">
+              <span className="grid size-[18px] flex-none place-items-center rounded-full bg-accent-bg text-accent" aria-hidden="true">
+                <Icon of={Check} size={12} />
+              </span>
+              {t(`onboarding.minds.benefits.${key}`)}
+            </li>
+          ))}
+        </ul>
+        {!host.isElectron && (
+          <Field label={t('onboarding.minds.apiKeyLabel')}>
+            <Input
+              type="password"
+              placeholder="mdb_..."
+              value={apiKey}
+              onChange={setApiKey}
+              disabled={busy}
+              onKeyDown={(e) => { if (e.key === 'Enter' && canConnect && !busy) handleConnect(); }}
+            />
+          </Field>
+        )}
+        {phase === 'error' && errorMsg && <div className="takeover__error" role="alert">{errorMsg}</div>}
+        <div className="flex flex-col gap-2">
           {host.isElectron ? (
             <>
-              <button
-                className="arc-btn"
-                style={{ width: '100%' }}
-                disabled={phase === 'validating' || phase === 'signup-wait'}
-                onClick={handleMindsSignup}
-              >
-                {phase === 'validating' ? t('onboarding.minds.oneMoment') : t('onboarding.minds.createAccount')}
-              </button>
-              {/* Stays clickable during signup-wait on purpose — the flows are
-                  single-flight in main, so a Sign-in click supersedes a parked
-                  sign-up (ENG-917). */}
-              <button
-                type="button"
-                className="arc-btn-ghost arc-btn-ghost-stacked"
-                style={{ width: '100%' }}
-                disabled={phase === 'validating'}
-                onClick={handleMindsSSO}
-              >
-                {t('onboarding.minds.signIn')}
-              </button>
+              <Button variant="primary" size="lg" block disabled={busy} onClick={handleMindsSignup}>
+                {t(busy ? 'onboarding.minds.oneMoment' : 'onboarding.minds.createAccount')}
+              </Button>
+              <Button size="lg" block disabled={busy} onClick={handleMindsSSO}>{t('onboarding.minds.haveAccount')}</Button>
             </>
           ) : (
             <>
-              <div>
-                <label className="arc-label">{t('onboarding.minds.apiKeyLabel')}</label>
-                <input
-                  type="password"
-                  className="arc-input"
-                  placeholder="mdb_..."
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  disabled={phase === 'validating'}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && canConnect && phase !== 'validating') handleConnect();
-                  }}
-                />
-              </div>
-              <button
-                className="arc-btn"
-                style={{ width: '100%' }}
-                disabled={!canConnect || phase === 'validating'}
-                onClick={handleConnect}
-              >
-                {phase === 'validating' ? t('onboarding.minds.connecting') : t('onboarding.minds.connect')}
-              </button>
-              <div style={{ fontSize: 10.5, letterSpacing: '0.05em', color: 'var(--arc-dim)', textAlign: 'center' }}>
-                {t('onboarding.minds.noAccount')}{' '}
-                <button
-                  type="button"
-                  className="arc-link"
-                  onClick={() => host.openExternal(mindsRegisterUrl(host.isElectron ? 'desktop' : 'web'))}
-                >{t('onboarding.minds.createOne')}</button>
-              </div>
+              <Button variant="primary" size="lg" block disabled={!canConnect || busy} onClick={handleConnect}>
+                {t(busy ? 'onboarding.minds.connecting' : 'onboarding.minds.connect')}
+              </Button>
+              <Button size="lg" block disabled={busy} onClick={() => host.openExternal(mindsRegisterUrl('web'))}>
+                {t('onboarding.minds.createAccount')}
+              </Button>
             </>
           )}
         </div>
-
-        {phase === 'validating' && validatingBlock}
-        {phase === 'signup-wait' && signupWaitBlock}
-
-        {phase === 'signup-verify' && (
-          <div className="arc-panel" role="status" style={{ padding: '14px 18px', fontSize: 11.5, lineHeight: 1.7, letterSpacing: '0.04em', color: 'var(--arc-muted)', textAlign: 'center' }}>
-            {t('onboarding.minds.verifyBefore')}{' '}
-            <b style={{ color: 'var(--arc-ink)' }}>{t('onboarding.minds.signIn')}</b>{' '}
-            {t('onboarding.minds.verifyAfter')}
-          </div>
-        )}
-
-        {phase === 'error' && (
-          <div className="arc-error" role="alert">
-            <span style={{ fontWeight: 700, flex: 'none' }}>✗</span>
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {phase !== 'validating' && (
-          <button
-            type="button"
-            className="arc-link"
-            onClick={() => {
-              // Leaving for BYOK abandons any parked sign-up — tear its
-              // loopback listener down so a later email-link click can't
-              // yank the user back into the MindsHub path.
-              if (phase === 'signup-wait') host.oauthCancel();
-              setProvider('byok');
-              setStep('byok');
-              setApiKey('');
-              setErrorMsg('');
-              setSkippedMinds(true);
-              setPhase('minds-no-llm');
-            }}
-          >{t('onboarding.minds.continueWithout')}</button>
-        )}
-
-        {phase !== 'validating' && (
-          <div style={{ fontSize: 10.5, lineHeight: 1.5, letterSpacing: '0.04em', color: 'var(--arc-dim)', textAlign: 'center', maxWidth: 420 }}>
-            {t('onboarding.agreePrefix')}{' '}
-            <button type="button" className="arc-link" onClick={() => setLegalDoc('terms')}>{t('legal.terms')}</button>{' '}
-            {t('onboarding.agreeAnd')}{' '}
-            <button type="button" className="arc-link" onClick={() => setLegalDoc('privacy')}>{t('legal.privacy')}</button>.
-          </div>
-        )}
-      </div>
-    </ArcadeShell>
+      </section>
+      {!busy && <div className="takeover__or">{t('onboarding.minds.or')}</div>}
+    </Takeover>
   );
 }

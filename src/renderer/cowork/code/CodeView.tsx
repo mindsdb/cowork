@@ -73,6 +73,7 @@ export default function CodeView({
   skillsOpen = false,
   defaultEngineId,
   defaultModel,
+  onDraftModelChange,
   models,
   modelLabels,
   modelMeta,
@@ -105,6 +106,7 @@ export default function CodeView({
   skillsOpen?: boolean;
   defaultEngineId: string;
   defaultModel: string;
+  onDraftModelChange?: (model: string | null) => void;
   models: ModelPickerSource[];
   /** The catalog's display labels by model id, from settings. */
   modelLabels?: Record<string, string>;
@@ -135,6 +137,7 @@ export default function CodeView({
   const upgrade = useUpgradeOffer();
   const [filesOpen, setFilesOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(codeFixtureReviewOpen);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const openReview = useCallback(() => {
     setReviewOpen(true);
     setFilesOpen(false);
@@ -145,13 +148,8 @@ export default function CodeView({
   // A commit that stopped because Git has no author identity on this
   // computer; Review › Deliver shows a setup card and retries this message.
   const [gitIdentitySetup, setGitIdentitySetup] = useState<{ sessionId: string; message: string } | null>(null);
-  // The setup belongs to the task whose commit stopped; switching tasks drops it.
-  useEffect(() => {
-    setGitIdentitySetup((current) => (current && current.sessionId === selectedId ? current : null));
-  }, [selectedId]);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalFocusId, setTerminalFocusId] = useState<string | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [extensionsOpen, setExtensionsOpen] = useState(false);
   const [extensionTab, setExtensionTab] = useState<ExtensionTab>('skills');
@@ -191,6 +189,7 @@ export default function CodeView({
   });
   const actions = useCodeTaskActions({
     selectedId,
+    newTask: newTask || draftSuspended,
     session,
     sessions,
     refresh: detail.refresh,
@@ -242,6 +241,16 @@ export default function CodeView({
   }, [catalog.engines, engineId, canSlashCommands, canFork, canControls, canTerminal, canExtensions]);
   const project = useProjectActions(session?.id, active);
 
+  const [seenView, setSeenView] = useState({ selectedId, connectorsOpen });
+  if (seenView.selectedId !== selectedId || seenView.connectorsOpen !== connectorsOpen) {
+    setSeenView({ selectedId, connectorsOpen });
+    // The setup belongs to the task whose commit stopped; switching tasks drops it.
+    if (seenView.selectedId !== selectedId) setGitIdentitySetup((current) => (current && current.sessionId === selectedId ? current : null));
+    // Leaving Connectors by any other route (the sidebar, opening a task) ends
+    // the hand-back, so a later standalone visit adds nothing to that project.
+    if (seenView.connectorsOpen !== connectorsOpen && !connectorsOpen) setConnectorReturn(null);
+  }
+
   useEffect(() => {
     setReviewOpen(codeFixtureReviewOpen());
     setFilesOpen(false);
@@ -258,29 +267,21 @@ export default function CodeView({
     setRecoveryError('');
     setReferenceRequest(null);
     return () => { recoveryRequest.current++; };
-  }, [newTask, projectsOpen, tasksOpen, connectorsOpen, skillsOpen, selectedId]);
+  }, [newTask, projectsOpen, tasksOpen, connectorsOpen, skillsOpen, selectedId, setActionError]);
 
   // Keep the editor across explicit Connectors round trips, including a new
   // project with no ID. Other navigation still closes it. This runs during
   // render, not in an effect: an effect would commit one frame with the stale
   // editor open, and a Base UI dialog opened and closed in consecutive commits
   // never unmounts, leaving its backdrop over the app.
-  const resumeProjectEditor = useRef<{ id: string | null } | null>(null);
+  const [resumeProjectEditor, setResumeProjectEditor] = useState<{ id: string | null } | null>(null);
   const editorRoute = [newTask, projectsOpen, tasksOpen, tasksProjectId, connectorsOpen, skillsOpen, selectedId].join('|');
   const [projectEditorRoute, setProjectEditorRoute] = useState(editorRoute);
   if (projectEditorRoute !== editorRoute) {
     setProjectEditorRoute(editorRoute);
-    setProjectEditor(resumeProjectEditor.current);
+    setProjectEditor(resumeProjectEditor);
+    setResumeProjectEditor(null);
   }
-  useEffect(() => {
-    resumeProjectEditor.current = null;
-  }, [editorRoute]);
-
-  // Leaving Connectors by any other route (the sidebar, opening a task) ends
-  // the hand-back, so a later standalone visit adds nothing to that project.
-  useEffect(() => {
-    if (!connectorsOpen) setConnectorReturn(null);
-  }, [connectorsOpen]);
 
   const restoring = !!selectedId && !session;
   const taskBarSession = session;
@@ -463,10 +464,9 @@ export default function CodeView({
             backLabel={connectorReturn ? connectorReturnLabel(projectEditor ? 'settings' : connectorReturn.destination) : undefined}
             onBack={connectorReturn ? () => {
               const { projectId, destination } = connectorReturn;
-              resumeProjectEditor.current = projectEditor;
+              setResumeProjectEditor(destination === 'settings' ? { id: projectId } : projectEditor);
               if (destination === 'settings') {
                 projects.setSelectedId(projectId);
-                resumeProjectEditor.current = { id: projectId };
                 onOpenProjects();
               } else if (connectorReturn.destination === 'session') {
                 onSelectionChange(connectorReturn.sessionId, false);
@@ -530,6 +530,7 @@ export default function CodeView({
             busy={busy}
             error={actionError || taskList.error}
             defaultEngineId={defaultEngineId}
+            onDraftModelChange={onDraftModelChange}
             defaultModel={defaultModel}
             models={models}
             modelMeta={modelMeta}
@@ -815,7 +816,7 @@ export default function CodeView({
             sessionId={session.id}
             value={{
               model: session.model,
-              permission_mode: session.permission_mode,
+              permission_mode: session.next_permission_mode || session.permission_mode,
               reasoning_effort: session.reasoning_effort ?? null,
               service_tier: session.service_tier || 'standard',
               personality: session.personality || 'pragmatic',
@@ -869,7 +870,7 @@ export default function CodeView({
             }
           }}
           onOpenConnectors={() => {
-            resumeProjectEditor.current = projectEditor;
+            setResumeProjectEditor(projectEditor);
             const projectId = projectEditor?.id ?? null;
             if (projectsOpen) {
               setConnectorReturn({ projectId, destination: 'settings' });

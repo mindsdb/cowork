@@ -5,7 +5,7 @@ import { diagnostic } from '../../../../shared/diagnostics';
 // `.anton/` and `.context/` trees except this rail shows instructions
 // (and legacy context paths).
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { projectLabelByName } from '../../lib/projectLabel';
 import clsx from 'clsx';
 import Ico from '../Icons';
@@ -35,7 +35,7 @@ import { useFileDrop, FileDropOverlay } from '../../lib/useFileDrop';
 import { openAuthenticatedResource } from '../../lib/authenticatedResource';
 import { notUploadedSentence } from '../../lib/projectUploads';
 import { refusedUploadsSentence, splitRefusedUploads } from '../../lib/uploadFileTypes';
-import { canUseSharedResource } from '../../lib/sharedResourceAccess';
+import { canUseSharedResource, canWriteProjectFiles } from '../../lib/sharedResourceAccess';
 import { useOrgMode } from '../../../lib/orgMode';
 import { ChatFoldersSection } from './ChatFoldersSection';
 import { ChatFoldersOffer } from './ChatFoldersOffer';
@@ -465,10 +465,12 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   // project's real state. Hidden dirs (`.anton/` body, `.git/`, etc.)
   // are filtered out, with the canonical `.anton/anton.md`
   // instructions row pinned to the top so it's always reachable.
+  // The slug the file, Drive and Notion reads are keyed on, never shown.
+  const projectSlug = project?.name;
   const reloadFiles = useCallback(({ forceFresh = false } = {}) => {
-    if (!project?.name) { setProjectFiles([]); setFilesTruncated(false); return; }
+    if (!projectSlug) { setProjectFiles([]); setFilesTruncated(false); return; }
     const ticket = filesTicket.claim();
-    listProjectFiles(project.name, { forceFresh })
+    listProjectFiles(projectSlug, { forceFresh })
       .then((data) => {
         if (!filesTicket.isCurrent(ticket)) return;
         const all = Array.isArray(data?.files) ? data.files : [];
@@ -516,7 +518,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         // never landed.
         setFilesTruncated(false);
       });
-  }, [project?.name, filesTicket]);
+  }, [projectSlug, filesTicket]);
 
   const refreshOpenFileResource = useCallback((resource) => {
     if (!resource || typeof resource !== 'object') return;
@@ -552,11 +554,11 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   // project, so this does depend on `project.name` the same way
   // reloadFiles does.
   const reloadDriveFiles = useCallback(() => {
-    if (!onFetchGoogleDriveFiles || !project?.name) { setDriveFiles([]); return; }
-    onFetchGoogleDriveFiles(project.name)
+    if (!onFetchGoogleDriveFiles || !projectSlug) { setDriveFiles([]); return; }
+    onFetchGoogleDriveFiles(projectSlug)
       .then((res) => setDriveFiles(Array.isArray(res?.files) ? res.files : []))
       .catch(() => setDriveFiles([]));
-  }, [onFetchGoogleDriveFiles, project?.name]);
+  }, [onFetchGoogleDriveFiles, projectSlug]);
 
   useEffect(() => {
     reloadDriveFiles();
@@ -575,11 +577,11 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   }, [reloadDriveFiles]);
 
   const reloadNotionPages = useCallback(() => {
-    if (!onFetchNotionPages || !project?.name) { setNotionPages([]); return; }
-    onFetchNotionPages(project.name)
+    if (!onFetchNotionPages || !projectSlug) { setNotionPages([]); return; }
+    onFetchNotionPages(projectSlug)
       .then((res) => setNotionPages(Array.isArray(res?.files) ? res.files : []))
       .catch(() => setNotionPages([]));
-  }, [onFetchNotionPages, project?.name]);
+  }, [onFetchNotionPages, projectSlug]);
 
   useEffect(() => {
     reloadNotionPages();
@@ -607,28 +609,30 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   const orgMode = useOrgMode();
   const canUseWorkingFolders = sessionRelevant && host.isElectron && !orgMode;
 
-  // `useEffect` runs after paint — switching tasks would briefly show the
-  // previous task's rows with "Loading attachments…". This runs first
-  // and clears before paint. Loading is only set here on conversation
-  // change (not on refreshKey), so same-task refetches stay quiet.
-  useLayoutEffect(() => {
-    if (!sessionRelevant) {
-      setSessionAttachments([]);
-      setAttachmentsError(null);
-      setAttachmentsLoading(false);
-      return;
-    }
+  // Cleared while rendering, so switching tasks never paints the previous
+  // task's rows with "Loading attachments…". Loading is only set here on
+  // conversation change (not on refreshKey), so same-task refetches stay quiet.
+  const attachmentsFor = `${Boolean(sessionRelevant)}:${conversationId}`;
+  const [clearedFor, setClearedFor] = useState(null);
+  if (clearedFor !== attachmentsFor) {
+    setClearedFor(attachmentsFor);
     setSessionAttachments([]);
     setAttachmentsError(null);
-    setAttachmentsLoading(true);
-  }, [conversationId, sessionRelevant]);
+    setAttachmentsLoading(Boolean(sessionRelevant));
+  }
+  // Each read starts with no error, as the request below goes out.
+  const readKey = sessionRelevant ? `${conversationId}:${refreshKey}:${projectSlug}:${attachmentsTick}` : null;
+  const [readStarted, setReadStarted] = useState(null);
+  if (readStarted !== readKey) {
+    setReadStarted(readKey);
+    if (readKey) setAttachmentsError(null);
+  }
 
   useEffect(() => {
     if (!sessionRelevant) {
       return undefined;
     }
     let cancelled = false;
-    setAttachmentsError(null);
     fetchAttachments(project.name, conversationId)
       .then((data) => {
         if (cancelled) return;
@@ -684,6 +688,10 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
     && !hasAnyProjectFiles
     && !sessionRelevant;
 
+  // A viewer of a shared project reads its files and adds, changes or
+  // deletes none (ENG-5283); the server refuses each of those too.
+  const canWriteFiles = canWriteProjectFiles(project);
+
   // Drag OS files onto the context card to add them as PROJECT files.
   // Reuses the same upload + reload the "+ Add file" affordance uses.
   const handleProjectFilesDrop = async (files) => {
@@ -702,7 +710,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   };
   const { isDragging: projectFilesDragging, dropHandlers: projectFileDropHandlers } = useFileDrop({
     onFiles: handleProjectFilesDrop,
-    disabled: !project?.name || uploadBusy,
+    disabled: !project?.name || uploadBusy || !canWriteFiles,
   });
 
   if (blockGlobalEmpty) {
@@ -728,7 +736,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             <span className="section-label">
               {t('rail.context.projectFiles')}{totalProjectFiles > 1 ? ` · ${totalProjectFiles}` : ''}
             </span>
-            <OverflowMenu
+            {canWriteFiles && <OverflowMenu
               icon={Ico.plus(14)}
               label={t('rail.context.addToProject')}
               title={uploadBusy ? t('rail.context.uploading') : t('rail.context.addToProject')}
@@ -742,7 +750,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                   icon: Ico.upload(14),
                   onClick: () => fileInputRef.current?.click(),
                 },
-                onAddGoogleDriveFiles && {
+                ...(onAddGoogleDriveFiles ? [{
                   id: 'attach-gdrive',
                   label: drivePickerBusy ? t('rail.context.connecting') : t('rail.context.attachDriveFiles'),
                   icon: Ico.googleDrive(14),
@@ -755,8 +763,8 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                       .catch((err) => setUploadError(err?.message || t('rail.context.addDriveFilesFailed')))
                       .finally(() => setDrivePickerBusy(false));
                   },
-                },
-                onAddNotionPages && {
+                }] : []),
+                ...(onAddNotionPages ? [{
                   id: 'attach-notion',
                   label: notionPickerBusy ? 'Opening Notion…' : 'Add pages from Notion',
                   icon: Ico.notion(14),
@@ -769,15 +777,15 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                       .catch((err) => setUploadError(err?.message || 'Could not add Notion pages.'))
                       .finally(() => setNotionPickerBusy(false));
                   },
-                },
-                onAddSharePointFiles && project?.name && {
+                }] : []),
+                ...(onAddSharePointFiles && project?.name ? [{
                   id: 'attach-sharepoint',
                   label: t('rail.context.addFromSharePoint'),
                   icon: Ico.folder(14),
                   onClick: () => onAddSharePointFiles(project.name),
-                },
-              ].filter(Boolean)}
-            />
+                }] : []),
+              ]}
+            />}
           </div>
           {/* Hidden file input — driven by the visible "+" button so
               we get the OS file picker for free. `multiple` matches
@@ -811,7 +819,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               {uploadError}
             </p>
           )}
-          {!hasAnyProjectFiles && !uploadBusy && (
+          {!hasAnyProjectFiles && !uploadBusy && canWriteFiles && (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -839,7 +847,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                   file={f}
                   onOpen={() => setOpenFile(f)}
                   onRequestDelete={(file) => setPendingDeleteFile(file)}
-                  deletable={f.path !== ANTON_PROJECT_INSTRUCTIONS_PATH || (
+                  deletable={f.path !== ANTON_PROJECT_INSTRUCTIONS_PATH ? canWriteFiles : (
                     host.isWeb
                     && !f.synthetic
                     && canUseSharedResource(f, 'canDelete')
@@ -1133,12 +1141,12 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         editable={openFile?.path === ANTON_PROJECT_INSTRUCTIONS_PATH
           ? canUseSharedResource(openFile, 'canEdit')
             && canUseSharedResource(project, 'canEditInstructions')
-          : true}
+          : canWriteFiles}
         deletable={openFile?.path === ANTON_PROJECT_INSTRUCTIONS_PATH
           ? host.isWeb
             && canUseSharedResource(openFile, 'canDelete')
             && canUseSharedResource(project, 'canEditInstructions')
-          : true}
+          : canWriteFiles}
         attributionResource={openFile?.path === ANTON_PROJECT_INSTRUCTIONS_PATH
           ? openFile
           : null}
@@ -1191,6 +1199,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
           setPendingDeleteFile(null);
           if (!target || !project?.name) return;
           const isInstructions = target.path === ANTON_PROJECT_INSTRUCTIONS_PATH;
+          if (!isInstructions && !canWriteFiles) return;
           if (isInstructions && !(
             canUseSharedResource(target, 'canDelete')
             && canUseSharedResource(project, 'canEditInstructions')

@@ -1,0 +1,72 @@
+name: Computer helper (Windows)
+
+# The "Talk to your PC" helper (native/computer-helper-windows, ENG-5822): its
+# pure-logic tests (mapping, event planning, keys and refused chords, the
+# hotkey, the polled stop controls, element ordering, the UIA role map and the
+# observe shapes against src/main/__fixtures__/computer-contract), a
+# self-contained x64 build the way the Windows pack makes it
+# (scripts/build-computer-helper-windows.sh), and that build run against the
+# contract on a real desktop: status, windows, observe in its three forms, act
+# refusals, and typing into Notepad through UI Automation
+# (scripts/computer-helper-contract-check.mjs). arm64 is compiled only:
+# hosted runners have no Windows on Arm desktop.
+#
+# `workflow_call` from pr-test-suite.yml when the tested merge changes the
+# helper, its scripts or these workflows, so every PR event lands in one run
+# tree. Concurrency belongs to the caller. `workflow_dispatch` for a manual run.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Tests
+        run: dotnet test native/computer-helper-windows/CoworkComputerHelper.sln
+      - name: Contract check tests
+        run: node --test scripts/computer-helper-contract-check.test.mjs
+      - name: x64 release build
+        run: bash scripts/build-computer-helper-windows.sh x64
+      - name: Contract check (with Notepad)
+        run: node scripts/computer-helper-contract-check.mjs build/computer-helper-windows/CoworkComputerHelper.exe --notepad
+
+  arm64:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: arm64 release build (compile only)
+        run: |
+          bash scripts/build-computer-helper-windows.sh arm64
+          test -s build/computer-helper-windows/CoworkComputerHelper.exe

@@ -352,7 +352,7 @@ export function ArtifactHtmlVisualEditor({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [frame.token, onChange, onSave, postMode, rebuildFrame, recordChange]);
+  }, [frame.token, onChange, onSave, postMode, rebuildFrame, recordChange, t]);
 
   useEffect(() => {
     if (!active || showSource || !previewView || previewView.seq === seenViewSeqRef.current) return;

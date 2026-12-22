@@ -197,7 +197,9 @@ export function useCodingSession(sessionId: string | null, active = true) {
     setDiff([]);
     setError('');
     cursor.current = 0;
-    pendingEvents.current.clear();
+    // The map itself is never replaced, so cleanup clears what arrived since.
+    const pending = pendingEvents.current;
+    pending.clear();
     requestedReviewId.current = null;
     if (liveFlushTimer.current != null) {
       window.clearTimeout(liveFlushTimer.current);
@@ -323,7 +325,7 @@ export function useCodingSession(sessionId: string | null, active = true) {
         window.clearTimeout(reviewScheduleTimer.current);
         reviewScheduleTimer.current = null;
       }
-      pendingEvents.current.clear();
+      pending.clear();
       closeStream();
     };
   }, [active, applySession, ingestEvents, refreshReview, scheduleReview, sessionId]);

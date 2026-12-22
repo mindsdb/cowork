@@ -8,6 +8,7 @@ import { sendEvent } from './analytics';
 import { getChannel, getInstallSpec, getMinServerVersion } from './server-source';
 import { installerStepPlan, meetsMinVersion } from './update-logic';
 import { forgetServerCapability, withServerMaintenance } from './server-process';
+import { devServerDir } from './dev-server-dir';
 import { lockedServerInstallArgs } from './server-release-install';
 import {
   PYTHON_RANGE,
@@ -223,9 +224,7 @@ export async function inspectCoworkServerInstall(): Promise<ServerInstallCheck> 
   // Dev mode: if the sibling cowork-server source directory exists,
   // treat it as installed — server-process.ts will run it via `uv run`.
   if (!app.isPackaged) {
-    const devDir = process.env.COWORK_SERVER_DIR
-      ? path.resolve(process.env.COWORK_SERVER_DIR)
-      : path.join(__dirname, '..', '..', '..', '..', 'cowork-server');
+    const devDir = devServerDir(path.join(__dirname, '..', '..', '..', '..'), process.env, fileExists);
     if (fileExists(path.join(devDir, 'pyproject.toml'))) return { installed: true, binary: null };
   }
   // Same candidate list server-process.getCoworkServerBin() starts from (the

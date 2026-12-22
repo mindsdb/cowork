@@ -60,8 +60,8 @@
     "agreeAnd": "e",
     "pickOrg": {
       "title": "Scegli un’organizzazione",
-      "subtitle": "chi paga il tuo utilizzo",
-      "body": "Fai parte di più organizzazioni. Scegli quella in cui deve lavorare questo computer: i suoi crediti coprono il tuo utilizzo e i suoi amministratori possono vedere e revocare l’accesso di questo computer. Puoi cambiarla in seguito dal menu dell’account."
+      "subtitle": "Scegli l’organizzazione in cui lavora questo computer.",
+      "note": "I suoi crediti coprono il tuo utilizzo e i suoi amministratori possono vedere e revocare l’accesso di questo computer. Puoi cambiarla in seguito dal menu dell’account."
     },
     "success": {
       "title": "Tutto pronto",
@@ -75,9 +75,9 @@
       "label": "TEST DEL COLLEGAMENTO…"
     },
     "signupWait": {
-      "spriteTitle": "In attesa della registrazione",
-      "heading": "COMPLETA LA REGISTRAZIONE NEL BROWSER",
-      "body": "Crea il tuo account, poi apri l’email di verifica che ti inviamo: facendo clic sul link accederai qui automaticamente.",
+      "heading": "Completa la registrazione nel browser",
+      "body": "Crea il tuo account, poi apri l’email di verifica.",
+      "openAgain": "Riaprilo",
       "cancel": "Annulla"
     },
     "byok": {
@@ -104,9 +104,8 @@
       "connect": "Connetti"
     },
     "minds": {
-      "title": "Inizia",
-      "subtitle": "crea un account gratuito o accedi per continuare",
-      "managedBy": "GESTITO DA MINDSDB",
+      "title": "Crea il tuo account gratuito",
+      "managedBy": "Un account MindsHub, gestito da MindsDB.",
       "benefits": {
         "routing": "Instradamento intelligente dei modelli",
         "connectors": "Connettori dati sicuri",
@@ -115,6 +114,7 @@
       "oneMoment": "Un momento…",
       "createAccount": "Crea un account gratuito",
       "signIn": "Accedi",
+      "haveAccount": "Ho già un account",
       "apiKeyLabel": "Chiave API MindsHub",
       "connecting": "Connessione…",
       "connect": "Connetti",
@@ -122,8 +122,18 @@
       "createOne": "Creane uno gratis →",
       "verifyBefore": "Hai verificato l’email? Manca solo un clic: premi",
       "verifyAfter": "per finire. Non serve registrarti di nuovo.",
-      "continueWithout": "Continua senza account →"
+      "useOwnKey": "Usa la tua chiave API",
+      "or": "oppure"
     }
+  },
+  "startFailure": {
+    "title": "Il backend non si è avviato",
+    "subtitle": "Impostazioni non salvate",
+    "intro": "Non è stato possibile salvare le tue impostazioni perché il backend su questo computer non si è avviato.",
+    "log": "Log recente",
+    "start": "Avvia backend",
+    "starting": "Avvio…",
+    "back": "Torna all’accesso"
   },
   "checklist": {
     "title": "Scopri Cowork",

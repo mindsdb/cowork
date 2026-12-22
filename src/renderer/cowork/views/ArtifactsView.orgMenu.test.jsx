@@ -269,7 +269,7 @@ describe.each([
   it('does not offer delete to a reviewer', () => {
     render(<ArtifactsView artifacts={[{
       ...cloudDraft,
-      capabilities: { role: 'reviewer', canEdit: false },
+      capabilities: { role: 'commenter', canEdit: false },
     }]} />);
     openKebab();
     expect(screen.queryByText(/Delete/)).toBeNull();

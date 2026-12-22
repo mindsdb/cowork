@@ -461,6 +461,7 @@
       "bodyMobile": "在“设置”中连接你自己的提供商。"
     },
     "handoffHint": "编辑此提示词，准备好后再发送。",
+    "siteExampleHint": "此示例可以直接运行。点击发送即可，无需文件，也无需连接账户。",
     "signupWelcome": {
       "fromDesktop": "你的账户已准备就绪。直接在浏览器中开始，或打开 {product} 桌面应用并在那里登录。",
       "dismiss": "关闭"
@@ -494,7 +495,26 @@
     "markAllRead": "全部标为已读",
     "emptyTitle": "没有通知",
     "emptyDescription": "需要你关注的计划运行会显示在这里。",
-    "loadFailed": "无法加载通知。"
+    "loadFailed": "无法加载通知。",
+    "sections": {
+      "needs": "需要你处理",
+      "problems": "问题",
+      "finished": "已完成"
+    },
+    "phrase": {
+      "waiting": "{count, plural, =1 {等待你的回复} other {等待你的回复（# 次）}}",
+      "failed": "{count, plural, =1 {失败} other {失败（# 次）}}",
+      "stopped": "{count, plural, =1 {在上限处停止} other {在上限处停止（# 次）}}",
+      "refused": "{count, plural, =1 {拒绝了任务} other {拒绝了任务（# 次）}}",
+      "partial": "{count, plural, =1 {仅部分完成} other {仅部分完成（# 次）}}",
+      "succeeded": "{count, plural, =1 {完成了运行} other {完成了运行（# 次）}}"
+    },
+    "recovered": "之后运行成功",
+    "action": {
+      "answer": "回复",
+      "viewRuns": "查看运行",
+      "open": "打开"
+    }
   },
   "shortcuts": {
     "showBrowser": "显示浏览器"
@@ -532,15 +552,18 @@
     "tryIt": "试试这个示例",
     "startNote": "会把消息放进输入框。在你点击发送之前不会运行任何内容。",
     "tryItNote": "立即用示例数据作为新任务运行。",
+    "tryItPublicNote": "立即用公开数据作为新任务运行。",
     "ownFile": "使用我自己的文件",
     "makeSomethingNew": "创建新内容",
     "howToStart": "你想怎么开始？",
     "seeFinished": "看一个完成的示例",
+    "seeWorking": "看看实际效果",
     "fromPrompt": "或从提示词开始",
     "useCases": "用例",
     "backToUseCases": "返回用例",
     "useCaseStarts": "{count, plural, other {# 种开始方式}}",
-    "useCaseExamples": "{count, plural, other {# 个完成的示例}}"
+    "useCaseExamples": "{count, plural, other {# 个完成的示例}}",
+    "useCaseIdeas": "{count, plural, other {# 个可尝试的想法}}"
   },
   "usageGauge": {
     "window": {
@@ -563,6 +586,7 @@
     "balanceShortPaying": "余额 · 支付中",
     "balanceEmpty": "余额已用完",
     "balanceUseOff": "余额使用已关闭",
+    "balanceUnknown": "无法确认余额",
     "useBalance": "使用余额",
     "noLimits": "无使用限额",
     "loading": "正在加载用量",
@@ -574,7 +598,12 @@
       "limitSpent": "你的额度暂时已用完",
       "limitSpentAt": "你的额度：{time} 有更多可用",
       "planLimitSpent": "你的套餐限额暂时已用完",
-      "planLimitSpentAt": "套餐限额：{time} 有更多可用"
+      "planLimitSpentAt": "套餐限额：{time} 有更多可用",
+      "outsideFreeNamed": "{count, plural, other {{models}不在免费额度中}}",
+      "outsidePlanNamed": "{count, plural, other {{models}不在你的{tier, select, plus {Plus 套餐} pro {Pro 套餐} other {套餐}}中}}",
+      "mixedFree": "{model}不在免费额度中，因此由余额支付",
+      "mixedPlan": "{model}不在你的套餐中，因此由余额支付",
+      "mixedBlocked": "{model}无法运行：余额无法支付"
     },
     "pausedUntil": "任务将暂停到 {time}。",
     "paused": "任务暂时已暂停。",
@@ -583,7 +612,9 @@
       "plan": "{tier, select, plus {你的 Plus 套餐} pro {你的 Pro 套餐} other {你的套餐}}",
       "free": "你的免费额度",
       "balance": "你的余额",
-      "orgBalance": "你所在组织的余额"
+      "orgBalance": "你所在组织的余额",
+      "freeAndBalance": "你的免费额度和余额",
+      "planAndBalance": "{tier, select, plus {你的 Plus 套餐} pro {你的 Pro 套餐} other {你的套餐}}和余额"
     },
     "balance": "余额",
     "askOwner": "请让你所在组织的管理员充值。",
@@ -595,6 +626,9 @@
       "title": "无法加载用量",
       "body": "能够读取后会再次显示用量。",
       "tryAgain": "重试"
-    }
+    },
+    "mixedBlockedNote": "充值前{model}无法运行。你仍可单独使用{other}。",
+    "mixedBlockedBalanceOffNote": "余额使用关闭期间{model}无法运行。你仍可单独使用{other}。",
+    "addFunds": "充值"
   }
 }

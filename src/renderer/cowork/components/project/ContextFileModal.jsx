@@ -158,7 +158,7 @@ function FileAccessButton({ projectPath, projectName, filePath, rawUrl, showOpen
           downloadAuthenticatedResource(saveUrl, downloadFilename(filePath)).catch(() => {});
         }}
         className="no-underline cursor-pointer bg-transparent border border-solid border-line text-ink-2 py-[6px] px-3 rounded-[6px] font-[family-name:var(--font-body)] text-sm font-medium inline-flex items-center gap-[6px]"
-      >{Ico.downloadCloud ? Ico.downloadCloud(14) : '↓'} {t('contextFileModal.download')}</button>
+      >{Ico.download(14)} {t('contextFileModal.download')}</button>
     );
   }
 
@@ -587,7 +587,7 @@ export default function ContextFileModal({
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [open, filePath, projectName, initialContent, isAnton, loader, genericMode, startInEditMode, isImage, documentType, rawUrl, showRawText, missing]);
+  }, [open, filePath, projectName, initialContent, isAnton, loader, genericMode, startInEditMode, isImage, documentType, rawUrl, showRawText, missing, t]);
 
   // Esc + backdrop dismissal are handled by <Modal> (suppressed while busy).
 

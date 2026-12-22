@@ -528,6 +528,24 @@
       "subtitle": "Wie Anton Ihre Marke in Präsentationen, Dokumenten, Apps und Diagrammen einsetzen soll: Tonalität, Begriffe, die verwendet oder vermieden werden sollen, Platzierung des Logos. Ihre Farben, Schriftart und Ihr Logo von oben erhält Anton ebenfalls.",
       "placeholder": "Markdown. Zum Beispiel:\n- Überschriften in normaler Groß- und Kleinschreibung\n- Logo auf Titelfolien oben links platzieren"
     },
+    "advanced": {
+      "title": "Erweitert"
+    },
+    "houseStyle": {
+      "title": "Hausstil",
+      "subtitle": "Der Stil, den Anton für Präsentationen, Dokumente und Seiten verwendet, wenn niemand einen wünscht.",
+      "none": "Keiner"
+    },
+    "allowedStyles": {
+      "title": "Erlaubte Stile",
+      "subtitle": "Die Stile, die Anton für Ihre Organisation verwenden darf. Leer lassen, um alle Stile zu erlauben.",
+      "all": "Alle Stile",
+      "add": "Stil hinzufügen",
+      "remove": "{name} entfernen"
+    },
+    "styles": {
+      "search": "Stile suchen"
+    },
     "footer": {
       "ariaLabel": "Nicht gespeicherte Branding-Änderungen",
       "saving": "Wird gespeichert…",
@@ -544,7 +562,9 @@
     "agentHelp": "Sprechen Sie über die Anruftaste mit {agent}. Aus blendet die Anruftasten aus und beendet einen laufenden Anruf.",
     "voiceTitle": "Stimme",
     "voiceHelp": "Wählen Sie eine aus, um sie zu hören. {agent} sagt in jeder neuen Stimme einen kurzen Satz.",
-    "zdrSubtitle": "Deaktiviert, solange Zero Data Retention aktiviert ist."
+    "zdrSubtitle": "Deaktiviert, solange Zero Data Retention aktiviert ist.",
+    "floatingTitle": "Widgets als schwebende Fenster anzeigen",
+    "floatingHelp": "Widgets aus einem Anruf öffnen sich in einem eigenen Fenster auf dem Schreibtisch. Aus: Sie erscheinen nur in der App."
   },
   "zdrUnknownSubtitle": "Gerade nicht verfügbar. Versuchen Sie es gleich noch einmal."
 }

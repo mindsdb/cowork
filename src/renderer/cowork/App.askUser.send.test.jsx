@@ -103,6 +103,8 @@ vi.mock('./components/artifact', () => ({
 vi.mock('../platform/host');
 
 vi.mock('./lib/analytics', () => ({
+  trackViewOpened: vi.fn(), trackProjectCreated: vi.fn(), trackTaskOpened: vi.fn(), trackScheduleCreated: vi.fn(),
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   trackDataSourceConnected: vi.fn(),
   trackArtifactBuilt: vi.fn(),
   trackAgentSessionStarted: vi.fn(),
@@ -112,6 +114,7 @@ vi.mock('./lib/analytics', () => ({
   trackFirstQuery: vi.fn(),
   classifyFirstResponse: vi.fn(() => ({})),
   fireFirstResponse: vi.fn(),
+  trackContinueShown: vi.fn(),
   trackTurnFailed: vi.fn(),
   trackAddonAdded: vi.fn(),
   trackAddonQueued: vi.fn(),
@@ -141,6 +144,7 @@ import {
   clearForm as clearDataVaultForm,
   getForm as getDataVaultForm,
 } from './components/datavault/formStore';
+import { FINISHED_SEEN_KEY } from './lib/finishedTasks';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { MINDSHUB_AIR_MODEL_ID } from './lib/modelCatalog';
 
@@ -773,6 +777,55 @@ describe('a superseded stream\'s late abort', () => {
     expect(spies.submitAnswer).toHaveBeenCalledWith('conv-a', 'ask:2', {
       text: 'this is the answer',
     });
+  });
+});
+
+describe('finished tasks on Home', () => {
+  const goHome = (user) => user.click(screen.getByRole('button', { name: /new task/i }));
+
+  it.each(['Home', 'chat'])('marks a new answer seen only in chat (viewing %s)', async (view) => {
+    const user = userEvent.setup();
+    await openTask(user);
+    const { opts } = await startFromHome(user, 'Budget', 'budget');
+    if (view === 'Home') await goHome(user);
+    await emit({ type: 'response.completed', response: { id: 'resp' } });
+    await act(async () => { opts.onDone('budget'); });
+    if (view === 'chat') {
+      await goHome(user);
+      expect(screen.queryByTestId('home-finished-task')).toBeNull();
+    } else {
+      expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Budget answer');
+    }
+  });
+
+  it('keeps the answer unread behind Settings', async () => {
+    const user = userEvent.setup();
+    await openTask(user);
+    const { opts } = await startFromHome(user, 'Plan', 'plan');
+    await user.click(screen.getByRole('button', { name: /^(Open )?Settings$/ }));
+    await screen.findByRole('dialog', { name: 'Settings' });
+    const seen = () => JSON.parse(localStorage.getItem(FINISHED_SEEN_KEY)).seen.plan;
+    const before = seen();
+    expect(before).toBeTruthy();
+    await act(async () => { opts.onDone('plan'); });
+    expect(seen()).toBe(before);
+  });
+
+  it.each(['first read', 'retry'])('lists an answer recovered after leaving (%s)', async (phase) => {
+    const user = userEvent.setup();
+    spies.fetchSessionResult.mockResolvedValueOnce({ status: 'ok', task: { id: 'conv-a', messages: [] } });
+    await send(user, await openTask(user), 'Budget');
+    const { opts } = await waitForStream();
+    const question = { role: 'user', id: 'q', content: 'Budget' };
+    if (phase === 'retry') spies.fetchSession.mockResolvedValueOnce({ messages: [question] });
+    let resolveRead;
+    spies.fetchSession.mockImplementationOnce(() => new Promise((resolve) => { resolveRead = resolve; }));
+    await act(async () => { opts.onError('Connection lost', { code: 'stream_error', user_message_id: 'q' }); });
+    await goHome(user);
+    if (phase === 'retry') await act(async () => { window.dispatchEvent(new Event('online')); });
+    await waitFor(() => expect(resolveRead).toBeDefined());
+    await act(async () => { resolveRead({ messages: [question, { role: 'assistant', content: 'Recovered', _turnComplete: true }] }); });
+    expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Recovered');
   });
 });
 
@@ -2708,6 +2761,20 @@ describe('attachment send that would strand at "Queued"', () => {
     await waitFor(() => expect(screen.queryByText('shot.png')).toBeNull());
   });
 
+  it('keeps the previous answer off Home if an upload fails before sending', async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    let fail;
+    uploadAttachments.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    await attach(user);
+    await send(user, composer, 'Read this');
+    await waitFor(() => expect(fail).toBeDefined());
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    await act(async () => { fail(new Error('Upload failed')); });
+    await screen.findByText(/upload failed/i);
+    expect(screen.queryByTestId('home-finished-task')).toBeNull();
+  });
+
   it('surfaces a toast when the attachment upload fails, instead of failing silently', async () => {
     const user = userEvent.setup();
     const composer = await openTask(user); // conv-a, project general
@@ -3211,7 +3278,7 @@ describe('a Stop on one conversation', () => {
     classifyFirstResponse.mockClear();
     await act(async () => { alpha.opts.onDone(); await Promise.resolve(); });
     expect(classifyFirstResponse).toHaveBeenCalledWith(
-      expect.objectContaining({ isConfigError: false }),
+      expect.objectContaining({ completed: expect.any(Boolean) }),
     );
   });
 });
@@ -4209,4 +4276,100 @@ describe('"Run now" before the server has started the run', () => {
     );
     expect(streams.some((s) => s.kind === 'tail')).toBe(false);
   }, 15000);
+});
+
+/* An answer can quote the strings that mark a provider error, for example
+   advice to "configure ANTON_RENDER_CHECK_URL". A turn that finished is an
+   answer: it must show, and only a failed turn may become the connect card. */
+describe('a finished answer that quotes a provider-error string', () => {
+  const ANSWER = 'Ensure production deployments configure ANTON_RENDER_CHECK_URL or an equivalent service.';
+  const CARD = 'Connect a provider to start chatting';
+
+  it('shows the answer when a reply in an open chat finishes', async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    await send(user, composer, 'how do I deploy it?');
+    const reply = await waitForStream();
+    expect(reply.kind).toBe('reply');
+    await emitOn(reply, { type: 'response.output_text.delta', delta: ANSWER });
+    classifyFirstResponse.mockClear();
+    await act(async () => { reply.opts.onDone(); await Promise.resolve(); });
+
+    expect(await screen.findByText(ANSWER)).toBeInTheDocument();
+    expect(screen.queryByText(CARD)).not.toBeInTheDocument();
+    expect(classifyFirstResponse).toHaveBeenCalledWith(
+      expect.not.objectContaining({ isConfigError: true }),
+    );
+  });
+
+  it('shows the answer when a new task from Home finishes', async () => {
+    const user = userEvent.setup();
+    await openTask(user);
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    const composer = await waitFor(() => {
+      const ta = document.querySelector('textarea');
+      if (!ta) throw new Error('composer not mounted');
+      return ta;
+    });
+    await send(user, composer, 'how do I deploy it?');
+    const handle = await waitFor(() => {
+      const h = streams.find((x) => x.kind === 'new');
+      if (!h) throw new Error('new session not started');
+      return h;
+    });
+    await emitOn(handle, { type: 'response.output_text.delta', delta: ANSWER });
+    await act(async () => { handle.opts.onDone('conv-new'); await Promise.resolve(); });
+
+    expect(await screen.findByText(ANSWER)).toBeInTheDocument();
+    expect(screen.queryByText(CARD)).not.toBeInTheDocument();
+  });
+
+  it('shows the answer when a reconnected turn finishes', async () => {
+    spies.fetchInFlightStatus.mockImplementation(async (cid) => ({ in_flight: cid === 'conv-a' }));
+    const user = userEvent.setup();
+    await openTask(user);
+    const tail = await waitForStream();
+    expect(tail.kind).toBe('tail');
+    await emitOn(tail, { type: 'response.output_text.delta', delta: ANSWER });
+    await act(async () => { tail.opts.onDone(); await Promise.resolve(); });
+
+    expect(await screen.findByText(ANSWER)).toBeInTheDocument();
+    expect(screen.queryByText(CARD)).not.toBeInTheDocument();
+  });
+
+  it("saves the finished turn's steps, so a reload restores them", async () => {
+    localStorage.removeItem('anton:conv-turns:conv-a');
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    await send(user, composer, 'how do I deploy it?');
+    const reply = await waitForStream();
+    await emitOn(reply, {
+      type: 'response.in_progress',
+      thought_role: 'thought.tool_call.message',
+      tool_use_id: 't1',
+      tool_name: 'generate_artifact',
+      content: 'Deployment notes',
+      at_ms: 10,
+    });
+    await emitOn(reply, { type: 'response.output_text.delta', delta: ANSWER });
+    await emitOn(reply, { type: 'response.completed', assistant_message_id: 'msg-answer', at_ms: 20 });
+    await act(async () => { reply.opts.onDone(); await Promise.resolve(); });
+
+    await screen.findByText(ANSWER);
+    const saved = JSON.parse(localStorage.getItem('anton:conv-turns:conv-a') || '{}');
+    expect(saved['msg-answer']?.steps?.length).toBeGreaterThan(0);
+  });
+
+  it('still shows the connect card when a failed turn carries an auth error message', async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    await send(user, composer, 'hello');
+    const reply = await waitForStream();
+    await act(async () => {
+      reply.opts.onError('Could not resolve authentication method', { type: 'response.failed' });
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText(CARD)).toBeInTheDocument();
+  });
 });

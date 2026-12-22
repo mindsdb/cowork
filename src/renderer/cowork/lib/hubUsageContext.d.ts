@@ -8,6 +8,8 @@ export interface HubUsageContextValue {
   providerType?: string | null;
   /** `{ fresh: true }` skips the sidecar cache; a turn ending passes it. */
   refresh?: (opts?: { fresh?: boolean }) => unknown;
+  /** A comparison on screen reports its models for the usage gauge; null clears them. */
+  setCompareModels?: (ids: string[] | null) => void;
 }
 
 export const HubUsageContext: Context<HubUsageContextValue | null>;

@@ -32,7 +32,19 @@ import { MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
 import { authHeader, clearServerCredentials, newServerCredentials, publishServerCredentials } from './server-auth';
 import { APP_CHALLENGE_HEADER, clearAppSecret, judgeServer, newAppChallenge, newAppSecret, provenServerPid, setServerTrust } from './app-secret';
-import { HANDOFF_PROTOCOL, STDIN_FLAG, launchStdinLine, serverSecuritySwitches, type LaunchHandoff } from '../shared/server-launch';
+import {
+  DATA_STORE_REFUSALS,
+  HANDOFF_PROTOCOL,
+  STDIN_FLAG,
+  UPGRADE_UNSTAMPED_STORE_ENV,
+  dataStoreRefusalOf,
+  launchStdinLine,
+  serverSecuritySwitches,
+  type DataStoreRefusal,
+  type LaunchHandoff,
+} from '../shared/server-launch';
+import type { DataStoreStartFreshResult, DataStoreUpgradeResult } from '../shared/data-store-recovery';
+import { setAsideDataStore } from './data-store-set-aside';
 import { withServerLifecycle } from './server-lifecycle';
 import {
   endGroup,
@@ -76,6 +88,7 @@ import {
   PENDING_CLEAR_CAPABILITY,
   PENDING_CLEAR_FAILURE_LOG,
 } from './pending-credential-clear';
+import { devServerDir } from './dev-server-dir';
 import { getEnvPath, resolveUv, coworkServerBinCandidates } from './uv-paths';
 import {
   SERVER_START_CAP_MS,
@@ -269,6 +282,18 @@ export function sidecarIsOnCurrentStores(): boolean {
 }
 
 /**
+ * Whether a start in flight is bringing a sidecar up on the account data root
+ * and organization stores this session resolves to. False when no start is in
+ * flight. The running roots are recorded only once a start is healthy, so
+ * sidecarIsOnCurrentStores cannot answer for a start.
+ */
+export function sidecarIsStartingOnCurrentStores(): boolean {
+  return isServerStarting()
+    && _startingAccountDataRoot === accountDataRoot()
+    && _startingOrgStoreRoot === currentOrgStoreRoot();
+}
+
+/**
  * Bring the running sidecar onto the current session's data root, restarting it
  * if it is serving another account's.
  *
@@ -318,6 +343,16 @@ let lastStartError: string | null = null;
 // explanation from this discriminant rather than string-matching the message,
 // so the copy and the message can change independently.
 let lastStartErrorKind: ServerStartErrorKind | null = null;
+/* The data-store refusal the last start failed on, with the SQLite file that
+   start gave its server, or null when the last start did not fail that way.
+   Recorded together where the start fails, so the file "Back up and start
+   fresh" renames is the one the refusal is about. `databasePath` is null when
+   the spawn environment named no SQLite file. */
+interface DataStoreFailure {
+  readonly refusal: DataStoreRefusal;
+  readonly databasePath: string | null;
+}
+let lastDataStoreFailure: DataStoreFailure | null = null;
 // A process found holding our port after a failed start — real evidence for
 // the panel, which otherwise can only guess that "something may be on the
 // port". Null when the port is free (the normal case).
@@ -492,10 +527,7 @@ export function getServerOrigin(): string {
 // packaged (the installed binary is used instead).
 function getDevServerDir(): string | null {
   if (app.isPackaged) return null;
-  if (process.env.COWORK_SERVER_DIR) {
-    return path.resolve(process.env.COWORK_SERVER_DIR);
-  }
-  return path.join(__dirname, '..', '..', '..', '..', 'cowork-server');
+  return devServerDir(path.join(__dirname, '..', '..', '..', '..'), process.env, (file) => fs.existsSync(file));
 }
 
 function getCoworkServerBin(): string | null {
@@ -872,6 +904,10 @@ export interface StartServerOptions {
    *  (acceptMigrationBackup) or puts back once it rejects it
    *  (restoreMigrationBackupAfterStop). */
   holdMigrationBackup?: boolean;
+  /** Set UPGRADE_UNSTAMPED_STORE_ENV in this start's spawn environment, so
+   *  the server upgrades a store with no migration version in place. Only
+   *  upgradeDataStoreAndStart passes it, for the one start a person asked for. */
+  upgradeUnstampedStore?: boolean;
 }
 
 /* The database the last spawned sidecar was given, for the restore and the
@@ -1002,6 +1038,9 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
   // If a start is already in progress (e.g. from app boot), reuse it
   // instead of spawning a second python that would clash on the port.
   if (pendingStart) return pendingStart;
+  /* Whatever this start does, the refusal of the one before it no longer
+     describes the last start. */
+  lastDataStoreFailure = null;
   // Before the port lookups and the stop of a recorded server.
   holdRequestsForStart(holdLimitMs);
 
@@ -1118,10 +1157,14 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
        stamps none, so inherited ones stay out too, and the empty OWNER below
        outranks an OWNER line in a .env file the server reads. Its /health
        then names no owner. */
+    /* An inherited UPGRADE_UNSTAMPED_STORE_ENV stays out as well: the server
+       upgrades a store in place only on the start a person asked for
+       (opts.upgradeUnstampedStore, below). */
     const {
       COWORK_AUTH_TOKEN: _inheritedToken,
       COWORK_SERVER_OWNER: _inheritedServerOwner,
       OWNER: _inheritedOwner,
+      [UPGRADE_UNSTAMPED_STORE_ENV]: _inheritedStoreUpgrade,
       ...inheritedEnv
     } = process.env;
     const env = {
@@ -1228,6 +1271,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       ...analyticsEnv(kind, process.env, antonDotenvNames(spawnCwd ?? process.cwd()), {
         usageEvents: usageEventsOn(readEnvFile()),
       }),
+      ...(opts.upgradeUnstampedStore ? { [UPGRADE_UNSTAMPED_STORE_ENV]: 'true' } : {}),
     };
 
     /* A restore an earlier start owes, or one that stopped part-way, is
@@ -1442,19 +1486,25 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     if (step.action === 'fail' || untrustedReason !== null) {
       if (step.action === 'fail') {
         const elapsedMs = Date.now() - waitStartedAt;
-        // The one boot death with its own remedy: a sign-out's credential clear
-        // that the backend refused to start past.
-        const kind = step.kind === 'exited' && recentStderr.includes(PENDING_CLEAR_FAILURE_LOG)
-          ? 'credential-clear'
-          : step.kind;
+        // A refused launch hand-off, for one, ends with a line naming the problem.
+        const refusal = serverStartRefusal(recentStderr);
+        const dataStoreRefusal = step.kind === 'exited' ? dataStoreRefusalOf(refusal) : null;
+        /* The boot deaths with their own remedy: a sign-out's credential clear
+           that the backend refused to start past, and a local data store the
+           backend would not open. */
+        let kind = step.kind;
+        if (step.kind === 'exited' && recentStderr.includes(PENDING_CLEAR_FAILURE_LOG)) kind = 'credential-clear';
+        else if (dataStoreRefusal) kind = 'data-store';
         lastStartErrorKind = kind;
+        lastDataStoreFailure = kind === 'data-store' && dataStoreRefusal
+          ? { refusal: dataStoreRefusal, databasePath: migrationTarget?.databasePath ?? null }
+          : null;
         lastStartError = startFailureMessage({
           kind,
           exitCode: childExitCode,
           spawnError,
           elapsedMs,
-          // A refused launch hand-off, for one, ends with a line naming the problem.
-          refusal: serverStartRefusal(recentStderr),
+          refusal,
         });
       } else {
         lastStartErrorKind = null;
@@ -1754,6 +1804,63 @@ export function serverClearsPendingCredentials(): boolean | null {
   return _serverClearsPendingCredentials ?? installedServerClearsPendingCredentials(coworkHome());
 }
 
+/**
+ * "Back up and start fresh": set the store's files aside under a new name
+ * (data-store-set-aside.ts) and start a server, which makes a new store.
+ *
+ * Main decides from its own record whether this may run: only when the last
+ * start failed on a data-store refusal, and no server is running or starting.
+ * The file it renames is the one that start gave its server. The check and
+ * the renames run in one lifecycle scope, so no start or stop runs between
+ * them. The start runs after the scope, like any other top-level start.
+ */
+export async function startFreshDataStore(): Promise<DataStoreStartFreshResult> {
+  const setAside = await withServerLifecycle(async (): Promise<DataStoreStartFreshResult> => {
+    if (isServerRunning() || isServerStarting()) return { ok: false, reason: 'server-active' };
+    const failure = lastDataStoreFailure;
+    if (!failure) return { ok: false, reason: 'not-a-data-store-failure' };
+    if (!failure.databasePath) return { ok: false, reason: 'no-store-file' };
+    // The failed server's tree kill on Windows may still hold the files.
+    await treeKills;
+    const result = await setAsideDataStore(failure.databasePath, new Date());
+    /* The store is gone from its name, so the refusal no longer describes
+       it; a second request finds nothing to set aside. */
+    if (result.ok) lastDataStoreFailure = null;
+    return result;
+  });
+  if (!setAside.ok) return setAside;
+  const started = await startServer();
+  if (started.ok) return setAside;
+  return {
+    ok: false,
+    reason: 'start-failed',
+    setAside: setAside.setAside,
+    ...(started.reason ? { detail: started.reason } : {}),
+  };
+}
+
+/**
+ * "Upgrade this data": start a server once with UPGRADE_UNSTAMPED_STORE_ENV
+ * set, so it upgrades the store in place. Runs only when the last start
+ * failed on DATA_STORE_REFUSALS.UNSTAMPED and no server is running or
+ * starting, both read from main's own record inside one lifecycle scope with
+ * the start, so that start is this request's own and carries the variable. A
+ * failed upgrade is a failed start: it restores the pre-migration backup like
+ * any other (restoreAfterFailedStart).
+ */
+export async function upgradeDataStoreAndStart(): Promise<DataStoreUpgradeResult> {
+  return withServerLifecycle(async (): Promise<DataStoreUpgradeResult> => {
+    if (isServerRunning() || isServerStarting()) {
+      return { running: false, port: serverPort, error: 'The backend is already running or starting, so no upgrade was started.' };
+    }
+    if (lastDataStoreFailure?.refusal !== DATA_STORE_REFUSALS.UNSTAMPED) {
+      return { running: false, port: serverPort, error: 'The last start did not stop on data without a version record, so there is nothing to upgrade.' };
+    }
+    const result = await startServer({ upgradeUnstampedStore: true });
+    return { running: result.ok, port: result.port ?? serverPort, ...(result.reason ? { error: result.reason } : {}) };
+  });
+}
+
 export interface ServerDiagnostics {
   running: boolean;
   starting: boolean;
@@ -1780,6 +1887,11 @@ export interface ServerDiagnostics {
    * the failure-style "didn't start / crashed" panel.
    */
   lastStopIntentional: boolean | null;
+  /** Why the backend would not open its local data store, when
+   *  `lastErrorKind` is `data-store`; null otherwise. */
+  dataStoreRefusal: DataStoreRefusal | null;
+  /** The SQLite file that refusal is about, as an absolute path, or null. */
+  dataStorePath: string | null;
 }
 
 export function getServerDiagnostics(): ServerDiagnostics {
@@ -1794,5 +1906,7 @@ export function getServerDiagnostics(): ServerDiagnostics {
     lastStartAt,
     recentLog: recentStderr,
     lastStopIntentional,
+    dataStoreRefusal: lastDataStoreFailure?.refusal ?? null,
+    dataStorePath: lastDataStoreFailure?.databasePath ?? null,
   };
 }

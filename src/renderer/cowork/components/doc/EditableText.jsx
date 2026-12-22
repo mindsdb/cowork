@@ -116,7 +116,7 @@ const EditableText = forwardRef(function EditableText(
     write(value);
     lastValue.current = value;
     if (focused && offset != null) placeCaret(el.current, Math.min(offset, (el.current.textContent || '').length));
-  }, [value, same, write, hasCaret]);
+  }, [value, same, write, hasCaret, dirty]);
 
   useFlushOnUnmount(flush);
 

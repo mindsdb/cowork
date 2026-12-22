@@ -151,6 +151,9 @@ export function ArtifactViewerBody({
     setTextSelection,
   } = review;
   const { busy: repairBusy, setBusy: setRepairBusy } = agentReview;
+  // A viewer of a shared artifact reads its comments and leaves none
+  // (ENG-5283). A missing key is an older server, which decides per write.
+  const canComment = comments?.capabilities?.canComment !== false;
   const sourcePath = workspace.source?.path || '';
   const htmlSource = !!workspace.source && (
     workspace.source.contentType === 'html'
@@ -179,12 +182,9 @@ export function ArtifactViewerBody({
   // Once the preview has painted, prepare the HTML editor during idle time.
   // The first Edit click is then a surface swap, not a second parse/download;
   // after visiting Edit we keep both iframes alive for instant mode changes.
+  if (editorKey && retainedEditorKey !== editorKey && showEditor) setRetainedEditorKey(editorKey);
   useEffect(() => {
-    if (!editorKey || retainedEditorKey === editorKey) return undefined;
-    if (showEditor) {
-      setRetainedEditorKey(editorKey);
-      return undefined;
-    }
+    if (!editorKey || retainedEditorKey === editorKey || showEditor) return undefined;
     if (!iframeReady) return undefined;
     const prepare = () => setRetainedEditorKey(editorKey);
     if (typeof window.requestIdleCallback === 'function') {
@@ -356,15 +356,16 @@ export function ArtifactViewerBody({
               shows with the inbox, and closing either turns Comments off.
               Not over a published app: its frame holds only the app's own
               code, with no comment layer to place a pin, so Comment would do
-              nothing; its comments are left in the inbox's composer. */}
-          {commentsOpen && commentsEnabled && previewKind !== 'published' && (
+              nothing; its comments are left in the inbox's composer. Nor for
+              a viewer, who reads comments but places none (ENG-5283). */}
+          {commentsOpen && commentsEnabled && previewKind !== 'published' && canComment && (
             <CommentsToolbar
               mode={layer.mode}
               onChangeMode={(on) => (layer.setPlacing ? layer.setPlacing(on) : layer.toggleMode())}
             />
           )}
           {/* Stats replaces the comments chrome, so no composer opens beside it. */}
-          {textSelection && commentsOpen && !stats?.open && (
+          {textSelection && commentsOpen && !stats?.open && canComment && (
             <TextSelectionComment
               selection={textSelection}
               onCancel={() => setTextSelection(null)}

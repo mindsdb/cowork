@@ -1,4 +1,5 @@
 import { Select } from '../../components/ui';
+import { trackSettingsChanged } from '../../lib/analytics';
 import {
   setLanguagePreference,
   systemLanguages,
@@ -34,7 +35,10 @@ export function useLanguagePicker() {
     t,
     preference,
     options,
-    choose: (value) => { void setLanguagePreference(value); },
+    choose: (value) => {
+      if (value !== preference) trackSettingsChanged('language', ['language']);
+      void setLanguagePreference(value);
+    },
   };
 }
 

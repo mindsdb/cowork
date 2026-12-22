@@ -44,17 +44,22 @@ export default function UtilitiesView({ kind, project, onRefreshArtifacts, proje
   const [selected, setSelected] = useState(null);
   const [status, setStatus] = useState('');
 
-  useEffect(() => {
+  const projectPath = project?.path;
+  const [seen, setSeen] = useState({ kind, projectPath });
+  if (seen.kind !== kind || seen.projectPath !== projectPath) {
+    setSeen({ kind, projectPath });
     setData(null);
     setSelected(null);
     setStatus('');
+  }
+  useEffect(() => {
     // Memory listing is universal: Global plus every project on disk,
     // grouped in the sidebar. We don't pass project?.path here so the
     // page shows the full picture regardless of which project is
     // active in the rail.
     if (kind === 'memory')  fetchMemory().then(setData).catch((err) => setStatus(err.message));
     if (kind === 'publish') fetchPublishable().then(setData).catch((err) => setStatus(err.message));
-  }, [kind, project?.path]);
+  }, [kind, projectPath]);
 
   const [titleKey, subtitleKey] = TITLES[kind] || ['utilities.title', null];
   const title = t(titleKey);
@@ -134,7 +139,7 @@ function memoryReadOnlyCopy(memory) {
 function MemoryView({ data, selected, onSelect, project, projects, setData, setStatus }) {
   const { t } = useTranslation('library');
   const [confirm, confirmModal] = useConfirm();
-  const sections = Array.isArray(data?.sections) ? data.sections : [];
+  const sections = useMemo(() => (Array.isArray(data?.sections) ? data.sections : []), [data]);
   const projectSections = sections.filter((s) => s.scope === 'Project');
   const globalSection = sections.find((s) => s.scope === 'Global');
   const deploymentSection = sections.find((s) => s.scope === 'Deployment');

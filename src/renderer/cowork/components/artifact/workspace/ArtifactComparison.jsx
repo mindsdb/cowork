@@ -139,8 +139,12 @@ export function ArtifactComparison({
     }));
   }, [navCount]);
 
-  useEffect(() => setShowSource(false), [comparison]);
-  useEffect(() => setJump({ index: 0, seq: 0 }), [comparison, showVisual]);
+  const [shownFor, setShownFor] = useState({ comparison, showVisual });
+  if (shownFor.comparison !== comparison || shownFor.showVisual !== showVisual) {
+    setShownFor({ comparison, showVisual });
+    if (shownFor.comparison !== comparison) setShowSource(false);
+    setJump({ index: 0, seq: 0 });
+  }
 
   // Opening the source view centres the first change; each later jump centres
   // the current one in both panes and flashes it.

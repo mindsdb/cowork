@@ -19,7 +19,7 @@ import {
 } from '../lib/skillsStore';
 import { LoadStatus, RetryAlert } from '../components/LoadStatus';
 import { useSkillSharing } from './useSkillSharing';
-import SkillShareMenu from '../components/SkillShareMenu';
+import SkillShareButton from '../components/share/SkillShareDialog';
 import SkillDetail from '../components/SkillDetail';
 import SkillModal, { skillFieldStyle } from '../components/SkillModal';
 import { ShareStateLabel, shareStateIcon } from '../components/ShareStateLabel';
@@ -292,9 +292,11 @@ function UploadSkillModal({ open, onClose, onSaved, onError, canShare = false })
   const [sharing, setSharing]   = useState(SKILL_SHARING_PRIVATE);
   const inputRef                = useRef(null);
 
-  useEffect(() => {
+  const [seenOpen, setSeenOpen] = useState(open);
+  if (seenOpen !== open) {
+    setSeenOpen(open);
     if (!open) { setFile(null); setBusy(false); setSharing(SKILL_SHARING_PRIVATE); }
-  }, [open]);
+  }
 
   const pickFile = (f) => { if (f) setFile(f); };
 
@@ -710,7 +712,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   ];
   /* "Share" or "Shared", with who in the tooltip. */
   const shareMenu = (skill, trigger, tooltip = shareState(skill).hint) => (
-    <SkillShareMenu
+    <SkillShareButton
       skill={skill}
       capabilities={sharingCapabilities}
       orgName={orgName}

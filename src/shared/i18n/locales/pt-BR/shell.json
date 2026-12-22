@@ -461,6 +461,7 @@
       "bodyMobile": "Conecte seu próprio provedor em Configurações."
     },
     "handoffHint": "Edite este prompt e envie quando estiver pronto.",
+    "siteExampleHint": "Este exemplo está pronto para executar. Pressione Enviar: não é preciso arquivo nem conectar uma conta.",
     "signupWelcome": {
       "fromDesktop": "Sua conta está pronta. Comece aqui no navegador ou abra o app para desktop do {product} e entre por lá.",
       "dismiss": "Dispensar"
@@ -494,7 +495,26 @@
     "markAllRead": "Marcar todas como lidas",
     "emptyTitle": "Nenhuma notificação",
     "emptyDescription": "Execuções agendadas que precisam da sua atenção aparecem aqui.",
-    "loadFailed": "Não foi possível carregar as notificações."
+    "loadFailed": "Não foi possível carregar as notificações.",
+    "sections": {
+      "needs": "Precisa de você",
+      "problems": "Problemas",
+      "finished": "Concluídas"
+    },
+    "phrase": {
+      "waiting": "{count, plural, one {precisa da sua resposta} other {precisa da sua resposta (# execuções)}}",
+      "failed": "{count, plural, one {falhou} other {falhou # vezes}}",
+      "stopped": "{count, plural, one {parou no limite} other {parou no limite # vezes}}",
+      "refused": "{count, plural, one {recusou a tarefa} other {recusou a tarefa # vezes}}",
+      "partial": "{count, plural, one {foi concluída em parte} other {foi concluída em parte # vezes}}",
+      "succeeded": "{count, plural, one {concluiu uma execução} other {concluiu # execuções}}"
+    },
+    "recovered": "Executou com sucesso depois",
+    "action": {
+      "answer": "Responder",
+      "viewRuns": "Ver execuções",
+      "open": "Abrir"
+    }
   },
   "shortcuts": {
     "showBrowser": "Mostrar navegador"
@@ -532,15 +552,18 @@
     "tryIt": "Testar este exemplo",
     "startNote": "Coloca a mensagem na caixa. Nada é executado até você clicar em Enviar.",
     "tryItNote": "Executa agora com dados de exemplo, como uma nova tarefa.",
+    "tryItPublicNote": "Executa agora com dados públicos, como uma nova tarefa.",
     "ownFile": "Usar meu próprio arquivo",
     "makeSomethingNew": "Crie algo novo",
     "howToStart": "Como você quer começar?",
     "seeFinished": "Veja um pronto",
+    "seeWorking": "Veja funcionando",
     "fromPrompt": "Ou comece com um prompt",
     "useCases": "Casos de uso",
     "backToUseCases": "Voltar aos casos de uso",
     "useCaseStarts": "{count, plural, one {# jeito de começar} other {# jeitos de começar}}",
-    "useCaseExamples": "{count, plural, one {# exemplo pronto} other {# exemplos prontos}}"
+    "useCaseExamples": "{count, plural, one {# exemplo pronto} other {# exemplos prontos}}",
+    "useCaseIdeas": "{count, plural, one {# ideia para testar} other {# ideias para testar}}"
   },
   "usageGauge": {
     "window": {
@@ -563,6 +586,7 @@
     "balanceShortPaying": "Saldo · pagando",
     "balanceEmpty": "Saldo vazio",
     "balanceUseOff": "O uso do saldo está desativado",
+    "balanceUnknown": "Não foi possível verificar o saldo",
     "useBalance": "Usar saldo",
     "noLimits": "Sem limites de uso",
     "loading": "Carregando o uso",
@@ -574,7 +598,12 @@
       "limitSpent": "Sua cota está esgotada por enquanto",
       "limitSpentAt": "Sua cota: mais disponível às {time}",
       "planLimitSpent": "O limite do seu plano está esgotado por enquanto",
-      "planLimitSpentAt": "Limite do seu plano: mais disponível às {time}"
+      "planLimitSpentAt": "Limite do seu plano: mais disponível às {time}",
+      "outsideFreeNamed": "{count, plural, one {{models} não está} other {{models} não estão}} na cota gratuita",
+      "outsidePlanNamed": "{count, plural, one {{models} não está} other {{models} não estão}} no seu {tier, select, plus {plano Plus} pro {plano Pro} other {plano}}",
+      "mixedFree": "{model} não está na cota gratuita, então o saldo paga por ele",
+      "mixedPlan": "{model} não está no seu plano, então o saldo paga por ele",
+      "mixedBlocked": "{model} não pode ser executado: o saldo não cobre"
     },
     "pausedUntil": "As tarefas ficam pausadas até às {time}.",
     "paused": "As tarefas estão pausadas por enquanto.",
@@ -583,7 +612,9 @@
       "plan": "{tier, select, plus {Seu plano Plus} pro {Seu plano Pro} other {Seu plano}}",
       "free": "Sua cota gratuita",
       "balance": "Seu saldo",
-      "orgBalance": "O saldo da sua organização"
+      "orgBalance": "O saldo da sua organização",
+      "freeAndBalance": "Sua cota gratuita e seu saldo",
+      "planAndBalance": "{tier, select, plus {Seu plano Plus} pro {Seu plano Pro} other {Seu plano}} e seu saldo"
     },
     "balance": "Saldo",
     "askOwner": "Peça a um administrador da sua organização para adicionar fundos.",
@@ -595,6 +626,9 @@
       "title": "Não foi possível carregar o uso",
       "body": "O uso volta a aparecer quando puder ser lido.",
       "tryAgain": "Tentar novamente"
-    }
+    },
+    "mixedBlockedNote": "{model} não pode ser executado até você adicionar fundos. Você ainda pode usar {other} separadamente.",
+    "mixedBlockedBalanceOffNote": "{model} não pode ser executado enquanto o uso do saldo estiver desativado. Você ainda pode usar {other} separadamente.",
+    "addFunds": "Adicionar fundos"
   }
 }

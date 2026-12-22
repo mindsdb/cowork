@@ -178,6 +178,26 @@ describe('ScheduleDetailView — header and summary', () => {
     expect(await screen.findByText("GPT X isn't available, so this run used your default model.")).toBeInTheDocument();
   });
 
+  it('names the databases a run lost since its last run', async () => {
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [
+      { ...RUNS[1], datasourceLost: [{ id: 69, name: 'Sales warehouse' }] },
+    ] });
+    const { user } = setup();
+    const note = await screen.findByText('A database was unavailable');
+    await user.hover(note);
+    expect(await screen.findByText('Sales warehouse was not available for this run.')).toBeInTheDocument();
+  });
+
+  it('says nothing about databases for a run that lost none, or could not tell', async () => {
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [
+      { ...RUNS[1], id: 'none', datasourceLost: [] },
+      { ...RUNS[2], id: 'unknown', datasourceLost: null },
+    ] });
+    setup();
+    await screen.findAllByText(/Succeeded|Success|Completed/);
+    expect(screen.queryByTestId('connections-lost')).toBeNull();
+  });
+
   it('marks a run that started well after its slot as late', async () => {
     vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [
       { ...RUNS[2], id: 'late', slotAt: '2026-09-29T08:30:00Z' },
@@ -364,6 +384,21 @@ describe('ScheduleDetailView — how the last run went', () => {
     expect(props.onOpenRunSession).toHaveBeenCalledWith('conv-9');
     await user.click(within(box).getByRole('button', { name: 'Run again' }));
     expect(props.onRunNow).toHaveBeenCalledWith('s1');
+  });
+
+  it.each([
+    ['success', 'partial_refusal', 'Partly completed', 'The assistant completed part of this task and declined the rest.'],
+    ['failed', 'task_refused', 'Declined', 'The assistant declined this task.'],
+  ])('labels %s runs with their specific %s outcome', async (status, outcome, label, title) => {
+    const lastRun = { ...failed(outcome), status, error: null };
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [lastRun] });
+    setup({ task: { ...TASK, state: 'active', lastRun } });
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(await screen.findAllByText(label)).not.toHaveLength(0);
+    expect(screen.queryByText('Needs your answer')).not.toBeInTheDocument();
+    if (status === 'success') {
+      expect(await screen.findByText('0 completed · 1 partly completed · 1 total')).toBeInTheDocument();
+    }
   });
 
   it('opens the original conversation when a scheduled run needs an answer', async () => {

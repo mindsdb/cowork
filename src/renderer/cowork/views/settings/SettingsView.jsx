@@ -1,12 +1,12 @@
 import { diagnostic } from '../../../../shared/diagnostics';
-import { Fragment, useState, useEffect, useRef } from 'react';
+import { Fragment, useState, useEffect, useEffectEvent, useRef } from 'react';
 import { useId } from 'react';
 import Ico from '../../components/Icons';
 import { validateSettings, revealSettingKey, testProviders, fetchRecommendedModels } from '../../api';
-import { isModelLocked, isModelRestricted, isModelZdrRestricted, isModelBudgetReached, isModelNotInTier, WINDOW_ALLOWANCE_EXHAUSTED_REASON } from '../../lib/modelCatalog';
+import { isModelLocked, isModelRestricted, isModelZdrRestricted, isModelBudgetReached, isModelNotInTier, isRouterModel, withoutRouterModels, WINDOW_ALLOWANCE_EXHAUSTED_REASON } from '../../lib/modelCatalog';
 import { providerTypeToKeyField, providerValueToType, resolveRoleModel, resolveModelPickerValue, resolveImageModel, buildModelOptions, displayModelLabel, effectiveRoleModel, effectiveRoleProvider, mergeRecommendedModels, budgetSpec, clampBudgetValue, clampBudgets, BUDGET_FIELDS, isBudgetUnlimited, resolveBudgetRestore, toDisplayUnits, toNaturalUnits, formatCount, jevOffForZdr, zdrUnknown, routerRoleSubtitle, showJevSwitch, showRouterRoleRow, jevClassifySwitch } from '../../lib/settingsTransform';
 import { MODEL_REFRESH_TTL_MS } from '../../lib/modelRefresh';
-import { trackBillingOpened } from '../../lib/analytics';
+import { trackBillingOpened, trackSettingsOpened, trackSettingsSectionViewed, trackSettingsChanged } from '../../lib/analytics';
 import { copyText as copyToClipboard } from '../../lib/clipboard';
 import { deriveProviderStatus, friendlyProviderError, mindsProbeNotice, probePolicyUnavailableSentence, probeRateLimitedSentence } from '../../lib/providerStatus';
 import { useHubUsageContext } from '../../lib/hubUsageContext';
@@ -39,6 +39,7 @@ import OrgBrandingFields from './OrgBrandingFields';
 import BrowserSettingsSection from './BrowserSettingsSection';
 import DecisionModelSettingsGroup from './DecisionModelSettingsGroup';
 import VoiceSettingsSection from './VoiceSettingsSection';
+import ComputerSettingsSection, { ComputerHelperNotBuilt } from './ComputerSettingsSection';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 import ComputersSettingsSection from './ComputersSettingsSection';
 import { navItemsForHost } from './settingsNavigation';
@@ -395,10 +396,10 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
   const locked = lockedValue != null;
   const showUnlimited = unlimitedLabel != null && spec.max != null;
   const isUnlimited = showUnlimited && isBudgetUnlimited(locked ? lockedValue : value, spec);
-  // The number to put back when the switch goes off. A ref, not state: it must
-  // survive re-renders without causing one, and it is read only on toggle.
-  const preToggle = useRef(null);
-  if (showUnlimited && !isUnlimited && value != null) preToggle.current = value;
+  // The number to put back when the switch goes off: the last value seen
+  // while it was off.
+  const [preToggle, setPreToggle] = useState(null);
+  if (showUnlimited && !isUnlimited && value != null && !Object.is(preToggle, value)) setPreToggle(value);
   // The input reads/writes in `spec.unitDivisor` units (millions, for
   // maxTurnTokens) — seven-digit token counts aren't something anyone wants
   // to type or read. Storage stays in natural units throughout; only the
@@ -427,7 +428,7 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
             value={locked
               ? toDisplay(lockedValue)
               : isUnlimited
-                ? toDisplay(resolveBudgetRestore(preToggle.current, savedValue, spec))
+                ? toDisplay(resolveBudgetRestore(preToggle, savedValue, spec))
                 : toDisplay(value ?? String(fallback))}
             onChange={(e) => setSetting(settingKey, toNatural(e.target.value))}
             onBlur={(e) => {
@@ -473,7 +474,7 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
                 settingKey,
                 on
                   ? String(spec.max)
-                  : resolveBudgetRestore(preToggle.current, savedValue, spec),
+                  : resolveBudgetRestore(preToggle, savedValue, spec),
               )}
               aria-label={unlimitedLabel}
             />
@@ -849,6 +850,12 @@ function SettingsNav({ section, onSectionChange, serverOnline = true, items = []
   );
 }
 
+// A save can succeed and leave a key out: one equal to the saved value, or one
+// an older server doesn't know. Its result names the keys it took.
+const keysTaken = (result, keys) => (
+  result?.committedPatch ? keys.filter((key) => key in result.committedPatch) : keys
+);
+
 export default function SettingsView({
   settings: committedSettings, setSetting: setSettingProp, onSave, onAppearancePreview,
   theme, onThemeChange,
@@ -869,6 +876,8 @@ export default function SettingsView({
   // from the section list (the top-bar back control drills out to it first).
   mobile = false,
   onClose,
+  // Where Settings was opened from, for settings_opened.
+  openedFrom = null,
   updateState = null,
   onUpdateAction,
   // Company branding: the org-branding read (lib/orgBranding.ts),
@@ -894,7 +903,7 @@ export default function SettingsView({
   }, []);
   const { t } = useTranslation('settings');
   const draft = useSettingsDraft(committedSettings);
-  const { settings, setSetting, dirty: settingsDirty } = draft;
+  const { settings, dirty: settingsDirty } = draft;
   const lastSavedSettings = committedSettings;
   const codeModeAccess = useCodeModeAccess();
   /* The MindsHub key link names the organization and account it was opened
@@ -916,6 +925,40 @@ export default function SettingsView({
   // Branding is for org admins; anyone else sent there (a deep link, a
   // stale section) lands on Appearance, where their own look is.
   const shownSection = section === 'branding' && !canEditBranding ? 'appearance' : section;
+  // The section on screen, as both layouts resolve it: mobile's list is null,
+  // and desktop falls back to the first section this host offers.
+  const viewedSection = mobile
+    ? (shownSection || null)
+    : (visibleNav.some((i) => i.id === shownSection) ? shownSection : visibleNav[0]?.id) || null;
+  // Each edit keeps the section it was made in: one save can cover several.
+  const setSetting = (key, value, options) => draft.setSetting(key, value, { ...options, section: viewedSection });
+  const openTrackedRef = useRef(false);
+  const lastViewedRef = useRef(null);
+  useEffect(() => {
+    if (!openTrackedRef.current) {
+      openTrackedRef.current = true;
+      lastViewedRef.current = viewedSection;
+      trackSettingsOpened({ section: viewedSection, from: openedFrom });
+      return;
+    }
+    if (viewedSection && viewedSection !== lastViewedRef.current) trackSettingsSectionViewed(viewedSection);
+    lastViewedRef.current = viewedSection;
+  }, [viewedSection, openedFrom]);
+  // Some settings save as the person drags, types or picks: count each of
+  // those once per opening of Settings, not once per step.
+  const trackedOnceRef = useRef(new Set());
+  const trackChangeOnce = (sectionId, setting) => {
+    if (trackedOnceRef.current.has(setting)) return;
+    trackedOnceRef.current.add(setting);
+    trackSettingsChanged(sectionId, [setting]);
+  };
+  const trackAppearanceChange = (setting) => trackChangeOnce('appearance', setting);
+  const changeCustomTheme = (next) => {
+    for (const key of Object.keys(next || {})) {
+      if (next[key] !== customTheme?.[key]) trackAppearanceChange(`customTheme.${key}`);
+    }
+    onCustomThemeChange?.(next);
+  };
   const orgLocks = look?.lockedByOrg ?? NO_ORG_LOCKS;
   const orgMode = useOrgMode();
   const providerTestsAvailable = providerTestsEnabled(host.isWeb);
@@ -1356,6 +1399,9 @@ export default function SettingsView({
     const submitted = draft.capture();
     const normalized = withResolvedRoles(clampBudgets(settings));
     const patch = clampBudgets(submitted.patch);
+    // An edit put back to its saved value is still in the patch, but changed nothing.
+    const changedKeys = Object.keys(submitted.patch)
+      .filter((key) => JSON.stringify(patch[key]) !== JSON.stringify(committedSettings[key]));
     // Role resolution can add tombstones/provider changes to the user's patch.
     // Keep unrelated committed settings and appearance previews out of the write.
     for (const [key, value] of Object.entries(normalized)) {
@@ -1367,6 +1413,7 @@ export default function SettingsView({
     let result;
     try {
       result = await onSave(patch);
+      for (const key of keysTaken(result, changedKeys)) trackSettingsChanged(submitted.entries[key].section, [key]);
       if (!mountedRef.current) return;
       draft.acknowledge(submitted.entries);
       setSaved(true);
@@ -1770,7 +1817,10 @@ export default function SettingsView({
                   const fallbackPair = recommendedPair[curType] || ['', '', ''];
                   const fallbackModel = fallbackPair[roleIdx] || fallbackPair[1] || '';
                   const provider = visibleProviders.find((p) => p.type === curType);
-                  const modelList = recommendedModels[curType] || [];
+                  // Every chat role may take a router model (MindsHub's `auto`).
+                  const routerMeta = { routerModels: settings.routerModels, modelProviders: settings.modelProviders };
+                  const roleModels = (type) => recommendedModels[type] || [];
+                  const modelList = roleModels(curType);
                   // minds-cloud has no free-text mode (unlike a BYOK provider,
                   // where an unlisted id is just a user-typed custom model) —
                   // same condition resolveModelPickerValue uses for its
@@ -1793,7 +1843,9 @@ export default function SettingsView({
                    * providers have no such flag at all). */
                   const modelEnabled = settings.modelEnabled || {};
                   const isLocked = (m) => isModelLocked(modelEnabled, m);
-                  const firstEnabledModel = modelList.find((m) => !isLocked(m)) || modelList[0] || '';
+                  // The derived default is never a router: the server never falls back to one.
+                  const fixedModels = withoutRouterModels(modelList, routerMeta);
+                  const firstEnabledModel = fixedModels.find((m) => !isLocked(m)) || fixedModels[0] || '';
                   const st = deriveProviderStatus(curType, {
                     providerStatus: settings.providerStatus || {},
                     providerStatusDetails: settings.providerStatusDetails || {},
@@ -1887,8 +1939,8 @@ export default function SettingsView({
                                 const pair = recommendedPair[type] || ['', '', ''];
                                 const candidates = [
                                   pair[roleIdx] || pair[1],
-                                  ...(recommendedModels[type] || []),
-                                ].filter(Boolean);
+                                  ...roleModels(type),
+                                ].filter((m) => m && !isRouterModel(m, routerMeta));
                                 const newModel =
                                   candidates.find((m) => !isModelLocked(modelEnabled, m))
                                   || candidates[0] || '';
@@ -1921,6 +1973,7 @@ export default function SettingsView({
                               settings.modelLabels || {},
                               {
                                 modelProviders: settings.modelProviders,
+                                routerModels: settings.routerModels,
                                 modelFamilies: settings.modelFamilies,
                                 modelDisabledReasons: settings.modelDisabledReasons,
                                 modelCoveredByTier: settings.modelCoveredByTier,
@@ -2170,8 +2223,26 @@ export default function SettingsView({
 
         <BrowserSettingsSection settings={settings} setSetting={setSetting} agentLabel={agentLabel || 'Anton'} signedInToMindsHub={PLATFORM_UI && isSsoConnected} />
 
+        {/* "Talk to your Mac": only on a macOS shell that ships the helper. Its
+            disclosure names the provider the planning role runs on. */}
+        {!host.supportsComputerControl && host.computerHelperMissing && <ComputerHelperNotBuilt />}
+        {host.supportsComputerControl && (
+          <ComputerSettingsSection
+            settings={settings}
+            setSetting={setSetting}
+            agentLabel={agentLabel || 'Anton'}
+            zdr={jevZdrOff}
+            zdrUnknown={zdrStateUnknown}
+            providerName={(() => {
+              const type = providerValueToType(settings.planningProvider) || 'minds-cloud';
+              const card = providers.find((p) => p.type === type);
+              return card ? providerDisplayName(card) : (typeLabels[type] || type);
+            })()}
+          />
+        )}
+
         {/* Voice calls run on MindsHub: only when it is the LLM provider. */}
-        {llmViaMindsHub(settings) && <VoiceSettingsSection agentLabel={agentLabel || 'Anton'} zdr={jevZdrOff} zdrUnknown={zdrStateUnknown} />}
+        {llmViaMindsHub(settings) && <VoiceSettingsSection agentLabel={agentLabel || 'Anton'} zdr={jevZdrOff} zdrUnknown={zdrStateUnknown} floating={isElectron} />}
 
         {(hasBudgetSettings || jevSwitchShown || jevClassify.shown) && (
           <SettingsGroup title={t('advanced.title')} collapsible defaultCollapsed>
@@ -2314,7 +2385,8 @@ export default function SettingsView({
         setAutoSaveStatus((prev) => ({ ...prev, [key]: { state: 'saving', fading: false } }));
       }
       try {
-        await onSave({ [key]: value });
+        const result = await onSave({ [key]: value });
+        if (keysTaken(result, [key]).length) trackChangeOnce(viewedSection, key);
         if (!mountedRef.current) return;
         const cleared = draft.acknowledge({ [key]: submitted });
         if (!cleared.includes(key)) return;
@@ -2350,8 +2422,9 @@ export default function SettingsView({
     }
   };
 
+  const endAppearancePreview = useEffectEvent(() => onAppearancePreview?.(null));
   useEffect(() => () => {
-    onAppearancePreview?.(null);
+    endAppearancePreview();
     Object.values(autoSaveTimersRef.current).forEach(clearTimeout);
     // Appearance promises automatic persistence, including when closed mid-debounce.
     Object.values(pendingAutoSavesRef.current).forEach((commit) => { commit(); });
@@ -2517,7 +2590,7 @@ export default function SettingsView({
           <Section title={t('appearance.style.title')} subtitle={orgLocks.style ? t('appearance.setByOrg') : t('appearance.style.subtitle')}>
             <ToggleGroup
               value={normalizeSkin(skin)}
-              onValueChange={(v) => onSkinChange?.(v)}
+              onValueChange={(v) => { trackAppearanceChange('skin'); onSkinChange?.(v); }}
               disabled={orgLocks.style}
               aria-label={t('appearance.style.ariaLabel')}
               options={SKINS.map((s) => {
@@ -2541,7 +2614,7 @@ export default function SettingsView({
         <Section title={t('appearance.theme.title')} subtitle={orgLocks.theme ? t('appearance.setByOrg') : t('appearance.theme.subtitle')}>
           <ToggleGroup
             value={theme || 'dark'}
-            onValueChange={(v) => onThemeChange?.(v)}
+            onValueChange={(v) => { trackAppearanceChange('theme'); onThemeChange?.(v); }}
             disabled={orgLocks.theme}
             aria-label={t('appearance.theme.ariaLabel')}
             options={[
@@ -2567,7 +2640,7 @@ export default function SettingsView({
               <input
                 type="color"
                 value={customTheme.accent}
-                onChange={(e) => onCustomThemeChange?.({ ...customTheme, accent: e.target.value })}
+                onChange={(e) => changeCustomTheme({ ...customTheme, accent: e.target.value })}
                 disabled={orgLocks.style}
                 aria-label={t('appearance.accent.ariaLabel')}
                 className={COLOR_SWATCH_INPUT}
@@ -2578,7 +2651,7 @@ export default function SettingsView({
                 <input
                   type="color"
                   value={customTheme.bgLight || stockBackground('light')}
-                  onChange={(e) => onCustomThemeChange?.({ ...customTheme, bgLight: e.target.value })}
+                  onChange={(e) => changeCustomTheme({ ...customTheme, bgLight: e.target.value })}
                   disabled={orgLocks.style || customTheme.bgLight === null}
                   aria-label={t('appearance.background.lightAriaLabel')}
                   className={COLOR_SWATCH_INPUT}
@@ -2587,7 +2660,7 @@ export default function SettingsView({
                 <label className="inline-flex items-center gap-2 text-sm text-ink-3 cursor-pointer">
                   <Checkbox
                     checked={customTheme.bgLight === null}
-                    onCheckedChange={(v) => onCustomThemeChange?.({ ...customTheme, bgLight: v ? null : stockBackground('light') })}
+                    onCheckedChange={(v) => changeCustomTheme({ ...customTheme, bgLight: v ? null : stockBackground('light') })}
                     disabled={orgLocks.style}
                     aria-label={t('appearance.background.lightDefaultAriaLabel')}
                   />
@@ -2600,7 +2673,7 @@ export default function SettingsView({
                 <input
                   type="color"
                   value={customTheme.bgDark || stockBackground('dark')}
-                  onChange={(e) => onCustomThemeChange?.({ ...customTheme, bgDark: e.target.value })}
+                  onChange={(e) => changeCustomTheme({ ...customTheme, bgDark: e.target.value })}
                   disabled={orgLocks.style || customTheme.bgDark === null}
                   aria-label={t('appearance.background.darkAriaLabel')}
                   className={COLOR_SWATCH_INPUT}
@@ -2609,7 +2682,7 @@ export default function SettingsView({
                 <label className="inline-flex items-center gap-2 text-sm text-ink-3 cursor-pointer">
                   <Checkbox
                     checked={customTheme.bgDark === null}
-                    onCheckedChange={(v) => onCustomThemeChange?.({ ...customTheme, bgDark: v ? null : stockBackground('dark') })}
+                    onCheckedChange={(v) => changeCustomTheme({ ...customTheme, bgDark: v ? null : stockBackground('dark') })}
                     disabled={orgLocks.style}
                     aria-label={t('appearance.background.darkDefaultAriaLabel')}
                   />
@@ -2620,7 +2693,7 @@ export default function SettingsView({
             <Section title={t('appearance.corners.title')} subtitle={t('appearance.corners.subtitle')}>
               <ToggleGroup
                 value={String(customTheme.radius)}
-                onValueChange={(v) => onCustomThemeChange?.({ ...customTheme, radius: Number(v) })}
+                onValueChange={(v) => changeCustomTheme({ ...customTheme, radius: Number(v) })}
                 disabled={orgLocks.style}
                 aria-label={t('appearance.corners.ariaLabel')}
                 options={[
@@ -2633,7 +2706,7 @@ export default function SettingsView({
             <Section title={t('appearance.typeface.title')} subtitle={t('appearance.typeface.subtitle')}>
               <ToggleGroup
                 value={customTheme.font}
-                onValueChange={(v) => onCustomThemeChange?.({ ...customTheme, font: v })}
+                onValueChange={(v) => changeCustomTheme({ ...customTheme, font: v })}
                 disabled={orgLocks.style}
                 aria-label={t('appearance.typeface.ariaLabel')}
                 options={[
@@ -2645,7 +2718,7 @@ export default function SettingsView({
             <Section title={t('appearance.scanlines.title')} subtitle={t('appearance.scanlines.subtitle')}>
               <Switch
                 checked={customTheme.scanlines}
-                onCheckedChange={(v) => onCustomThemeChange?.({ ...customTheme, scanlines: v })}
+                onCheckedChange={(v) => changeCustomTheme({ ...customTheme, scanlines: v })}
                 disabled={orgLocks.style}
                 aria-label={t('appearance.scanlines.ariaLabel')}
               />

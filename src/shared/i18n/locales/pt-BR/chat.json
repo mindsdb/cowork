@@ -22,19 +22,22 @@
       "copyResponse": "Copiar resposta",
       "agentFallback": "Agente",
       "submittedData": "Dados enviados",
-      "plan": "Plano"
+      "deckCopyPptx": "Faça uma cópia editável em PowerPoint desta apresentação.",
+      "deckCopyGoogleSlides": "Faça uma cópia em Apresentações Google desta apresentação.",
+      "plan": "Plano",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} encaminhou esta resposta para {model}",
+      "servedModelAlso": "Também usado: {models}"
     },
     "incomplete": {
-      "spendCeiling": "Parou antes: esta tarefa atingiu seu orçamento de tokens.",
-      "roundCap": "Parou antes: esta tarefa atingiu seu limite de etapas.",
-      "handbackBudget": "Parou antes: as continuações automáticas acabaram antes de a tarefa terminar.",
-      "handbackVerifierFailure": "Parou antes: o agente não conseguiu confirmar que a tarefa foi concluída.",
-      "handbackStuck": "Parou antes: o agente considerou a tarefa travada.",
-      "retryExhausted": "Parou antes: a tarefa continuou falhando.",
+      "spendCeiling": "Parou no limite de tokens desta tarefa. Responda “continue” para retomar de onde parou.",
+      "roundCap": "Parou no limite de etapas desta tarefa. Responda “continue” para retomar de onde parou.",
+      "timeLimit": "Parou no limite de tempo desta tarefa. Responda “continue” para retomar de onde parou.",
+      "taskRefused": "O assistente recusou esta tarefa.",
+      "partialRefusal": "O assistente concluiu parte da tarefa e recusou o restante.",
       "questionUnanswered": "Parou antes: uma pergunta ficou sem resposta.",
-      "contentFilter": "Parou antes: o filtro de conteúdo do modelo bloqueou uma resposta.",
-      "userStopped": "Interrompida.",
-      "fallback": "Parou antes de terminar."
+      "contentFilter": "O filtro de segurança do modelo bloqueou parte desta resposta. Tente reformular o pedido.",
+      "userStopped": "Interrompida."
     },
     "figureFile": {
       "attachedFile": "Arquivo anexado",
@@ -288,7 +291,15 @@
       "makePage": "Transformar em uma página",
       "schedule": "Executar isso de forma agendada",
       "scheduled": "“{title}” agendada",
-      "scheduledDone": "Agendado ✓"
+      "scheduledDone": "Agendado ✓",
+      "keepUpdated": "Manter atualizado toda segunda-feira",
+      "anotherTopic": "Fazer um sobre outro assunto",
+      "forWhatISell": "Faça isso para o que eu vendo",
+      "forMyProduct": "Escreva uma para o meu produto",
+      "withMyEmail": "Faça isso com o meu e-mail",
+      "saveDrafts": "Salve estes como rascunhos no meu e-mail",
+      "newLeads": "Adicione novos a cada dia útil",
+      "followUpsWeekdays": "Verificar toda manhã de dia útil"
     }
   },
   "composer": {
@@ -351,7 +362,8 @@
       "noConnectors": "Ainda não há conectores. Adicione um em {link}.",
       "connectAppsAndData": "Conectar apps e dados",
       "enableConnector": "Ativar {name} neste chat",
-      "disableConnector": "Desativar {name} neste chat"
+      "disableConnector": "Desativar {name} neste chat",
+      "sharedWithYou": "Compartilhado com você"
     },
     "stop": "Parar geração",
     "send": "Enviar",
@@ -372,6 +384,7 @@
   },
   "askUser": {
     "announcement": "O agente está fazendo uma pergunta",
+    "needsAnswer": "Precisa da sua resposta",
     "hintCustom": "…ou digite sua própria resposta abaixo.",
     "hintSelectOnly": "Escolha uma opção acima; uma resposta digitada não será aceita. Pule para digitar outra coisa.",
     "skip": "Pular",
@@ -604,6 +617,54 @@
           "placeholder": "Cole seu documento aqui ou anexe-o, e diga para quem é a apresentação",
           "attachTitle": "Anexe seu documento",
           "attachHint": "Word, PDF ou texto, ou cole na caixa"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "Relatórios",
+      "chipLabel": "Relatórios",
+      "placeholder": "Sobre o que você quer um relatório?",
+      "summary": "Respostas, relatórios e painéis que você pode compartilhar por link e manter atualizados.",
+      "samples": {
+        "0": "Um relatório que se atualiza sozinho",
+        "1": "Descobrir por que as vendas caíram",
+        "2": "Acompanhar KPIs mensais por departamento",
+        "3": "Comparar as vendas deste mês com as do mês passado",
+        "4": "Criar um painel de marketing com filtros"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Veja um relatório que se atualiza sozinho"
+        },
+        "analyze": {
+          "heading": "Veja o que seus dados podem revelar"
+        },
+        "dashboard": {
+          "heading": "Veja um painel criado em um minuto"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "E-mail",
+      "chipLabel": "E-mail",
+      "placeholder": "Para quem você está escrevendo, e por quê?",
+      "summary": "Campanhas, primeiros e-mails e follow-ups, prontos para você enviar.",
+      "samples": {
+        "0": "Encontre novos leads e escreva o primeiro e-mail",
+        "1": "Escreva o lançamento de um produto em quatro e-mails",
+        "2": "Encontre os e-mails que ninguém respondeu",
+        "3": "Pesquisar um prospect e redigir o primeiro contato",
+        "4": "Montar uma lista priorizada de leads"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Veja seus próximos clientes encontrados para você"
+        },
+        "marketing": {
+          "heading": "Veja uma campanha de e-mail inteira escrita para você"
+        },
+        "follow-ups": {
+          "heading": "Veja quais e-mails precisam de follow-up"
         }
       }
     },
@@ -882,7 +943,12 @@
     "needsCredits": "Você precisa adicionar créditos à sua conta para usar o modo de voz.",
     "needsCreditsMobile": "O modo de voz precisa de créditos na sua conta.",
     "addCredits": "Adicionar créditos",
-    "askAdmin": "Peça a um administrador da sua organização para adicionar fundos."
+    "askAdmin": "Peça a um administrador da sua organização para adicionar fundos.",
+    "stop": "Parar",
+    "stopListening": "Parar de ouvir e encerrar a chamada",
+    "tapForUpdate": "Toque para ouvir como está indo",
+    "activityStep": "Agora: {step}",
+    "activityRequest": "Trabalhando em: {request}"
   },
   "connectorDraft": {
     "notSaved": "Modelo de conector · não salvo",
@@ -969,5 +1035,16 @@
     "failed": "Não foi possível enviar a denúncia. Tente novamente.",
     "rateLimited": "Você atingiu o limite diário de denúncias. Tente novamente mais tarde.",
     "retryAt": "Você atingiu o limite diário de denúncias. Tente novamente em {when, date, short} às {when, time, short}."
+  },
+  "voiceFeed": {
+    "title": "Atividade de voz",
+    "working": "Em andamento",
+    "done": "Feito",
+    "failed": "Não funcionou",
+    "asked": "Aguardando você",
+    "fromAnton": "De {agent}",
+    "tierAct": "Na tela",
+    "tierThink": "Pela tela",
+    "tierAgent": "Com {agent}"
   }
 }

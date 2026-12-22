@@ -62,11 +62,11 @@ const isTypingTarget = (el) => !!el && (el.isContentEditable
  * when nobody has started elsewhere: no click or key since the request, no
  * other field focused, and never on a touch or phone-width screen.
  */
-function useAutoFocus(inputRef, { focusRequest, focusUsed, blocked }) {
+function useAutoFocus(inputRef, { focusRequest, focusUsed: focusUsedRef, blocked }) {
   useEffect(() => {
-    if (!focusRequest || !focusUsed || focusUsed.current === focusRequest) return undefined;
+    if (!focusRequest || !focusUsedRef || focusUsedRef.current === focusRequest) return undefined;
     if (blocked || isTouchViewport()) {
-      focusUsed.current = focusRequest;
+      focusUsedRef.current = focusRequest;
       return undefined;
     }
     let interacted = false;
@@ -76,7 +76,7 @@ function useAutoFocus(inputRef, { focusRequest, focusUsed, blocked }) {
     // Used up when the timer fires, not when it is set: StrictMode runs this
     // effect twice, and the first run's timer is cleared before it fires.
     const timer = setTimeout(() => {
-      focusUsed.current = focusRequest;
+      focusUsedRef.current = focusRequest;
       const input = inputRef.current;
       const active = document.activeElement;
       if (interacted || !input || input.disabled) return;
@@ -88,7 +88,7 @@ function useAutoFocus(inputRef, { focusRequest, focusUsed, blocked }) {
       document.removeEventListener('pointerdown', onInteract, true);
       document.removeEventListener('keydown', onInteract, true);
     };
-  }, [focusRequest, focusUsed, blocked, inputRef]);
+  }, [focusRequest, focusUsedRef, blocked, inputRef]);
 }
 
 function useThreadHeight(innerRef, active) {
@@ -492,14 +492,11 @@ export function QuickEditBar({
     lastStageRef.current = stage;
   }, [messages]);
   // Messages whose entrance has played: they never get .is-entering again.
-  const enteredRef = useRef(new Set());
-  const [, setEnteredCount] = useState(0);
+  const [enteredIds, setEnteredIds] = useState(() => new Set());
   const entered = useCallback((id) => {
-    if (enteredRef.current.has(id)) return;
-    enteredRef.current.add(id);
-    setEnteredCount(enteredRef.current.size);
+    setEnteredIds((ids) => (ids.has(id) ? ids : new Set(ids).add(id)));
   }, []);
-  const entryClass = (id) => (enteredRef.current.has(id) ? '' : ' is-entering');
+  const entryClass = (id) => (enteredIds.has(id) ? '' : ' is-entering');
 
   const grow = useCallback(() => {
     const ta = taRef.current;

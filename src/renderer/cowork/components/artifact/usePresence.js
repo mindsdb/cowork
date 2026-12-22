@@ -8,11 +8,9 @@ export const PRESENCE_EXIT_MS = 160;
 
 export function usePresence(show, ms = PRESENCE_EXIT_MS) {
   const [mounted, setMounted] = useState(show);
+  if (show && !mounted) setMounted(true);
   useEffect(() => {
-    if (show) {
-      setMounted(true);
-      return undefined;
-    }
+    if (show) return undefined;
     const timer = setTimeout(() => setMounted(false), ms);
     return () => clearTimeout(timer);
   }, [show, ms]);

@@ -178,7 +178,7 @@ export function SaveDiscardButtons({ actions }) {
     const timer = setTimeout(() => setJustSaved(false), SAVED_FLASH_MS);
     return () => clearTimeout(timer);
   }, [saving, dirty]);
-  useEffect(() => { if (dirty) setJustSaved(false); }, [dirty]);
+  if (dirty && justSaved) setJustSaved(false);
 
   if (!actions?.canEdit) return null;
   if (!dirty && !saving) {

@@ -176,7 +176,39 @@ describe('deriveUsageGauge: the balance paying', () => {
     expect(g.balancePays).toBe(false);
   });
 
-  it('the router and no pick run on the allowance first', () => {
+  it("the router is read as the model it runs: the balance pays for one outside the allowance", () => {
+    const usage = read({ plan: plan('free', 10, 10), freeTokens: free(0.9), balance: balance(19) });
+    const g = gauge(usage, { model: 'gpt-6-astra', coveredByTier: 'pro', viaRouter: true });
+    expect(g).toMatchObject({ reason: 'outside_plan', balancePays: true, source: 'balance', paidModels: ['gpt-6-astra'] });
+    expect(gauge(usage, { model: 'mindshub_air', coveredByTier: 'free', viaRouter: true })).toMatchObject({ reason: null, balancePays: false, source: 'free' });
+  });
+
+  it('the router falls back to the allowance once the balance cannot pay, where an explicit pick stops', () => {
+    const usage = read({ plan: plan('free', 10, 10), freeTokens: free(0.9), balance: balance(0) });
+    const pick = { model: 'gpt-6-astra', coveredByTier: 'pro' };
+    expect(gauge(usage, { ...pick, viaRouter: true })).toMatchObject({ reason: null, willStop: false, source: 'free' });
+    expect(gauge(usage, pick)).toMatchObject({ reason: 'outside_plan', willStop: true });
+    const off = read({ plan: { ...plan('plus', 10, 10), useBalanceBeyondPlan: false }, balance: balance(10) });
+    expect(gauge(off, { ...pick, viaRouter: true })).toMatchObject({ reason: null, willStop: false, source: 'plan' });
+  });
+
+  it("a comparison's own picks never fall back, whatever the composer is on", () => {
+    const usage = read({ plan: plan('free', 10, 10), freeTokens: free(0.9), balance: balance(0) });
+    const air = { id: 'mindshub_air', coveredByTier: 'free' };
+    const opus = { id: 'opus', coveredByTier: 'pro' };
+    const astra = { id: 'gpt-6-astra', coveredByTier: 'pro' };
+    expect(gauge(usage, { models: [air, opus], viaRouter: true })).toMatchObject({ mixedBlocked: true, paidModels: ['opus'] });
+    expect(gauge(usage, { models: [astra, opus], viaRouter: true })).toMatchObject({ reason: 'outside_plan', willStop: true });
+  });
+
+  it('the router on a paid model still names it when the balance cannot be checked', () => {
+    const usage = read({ plan: plan('free', 10, 10), freeTokens: free(0.9), balance: null, walletCanConsume: null });
+    expect(gauge(usage, { model: 'gpt-6-astra', coveredByTier: 'pro', viaRouter: true }))
+      .toMatchObject({ reason: 'outside_plan', balanceUnknown: true, cantPayKnown: false, paidModels: ['gpt-6-astra'] });
+  });
+
+  it('the router with no model known, and no pick, run on the allowance first', () => {
+    expect(gauge(read({ plan: plan('plus', 10, 10), balance: balance(10) }), { model: null, viaRouter: true }).balancePays).toBe(false);
     expect(gauge(read({ plan: plan('plus', 10, 10), balance: balance(10) }), { model: 'model-router' }).balancePays).toBe(false);
     expect(gauge(read({ plan: plan('plus', 10, 10), balance: balance(10) })).balancePays).toBe(false);
   });
@@ -259,5 +291,52 @@ describe('deriveUsageGauge: balance use off (ENG-4707)', () => {
   it('lets the balance pay as before once the setting is on', () => {
     const g = gauge(read({ plan: { ...plan('plus', 100, 40), useBalanceBeyondPlan: true }, balance: balance(9.8) }));
     expect(g).toMatchObject({ balancePays: true, willStop: false, balanceUseOff: false });
+  });
+});
+
+describe('deriveUsageGauge: the models a run sends with', () => {
+  const freeWindows = (extra = {}) => read({ freeTokens: free(0.5), plan: plan('free', 40, 60), balance: balance(20), ...extra });
+
+  it('names the model the balance pays for when it is outside the plan', () => {
+    const g = gauge(freeWindows(), { model: 'opus', coveredByTier: 'plus' });
+    expect(g.reason).toBe('outside_plan');
+    expect(g.paidModels).toEqual(['opus']);
+    expect(g.mixed).toBe(false);
+  });
+
+  it('pays for none when the allowance covers the pick', () => {
+    const g = gauge(freeWindows(), { model: 'air', coveredByTier: 'free' });
+    expect(g.reason).toBeNull();
+    expect(g.paidModels).toEqual([]);
+  });
+
+  it('reads a comparison of one covered and one outside model as mixed: the limits apply and the balance pays for the other', () => {
+    const g = gauge(freeWindows(), { models: [{ id: 'air', coveredByTier: 'free' }, { id: 'opus', coveredByTier: 'plus' }] });
+    expect(g.reason).toBeNull();
+    expect(g.mixed).toBe(true);
+    expect(g.source).toBe('mixed');
+    expect(g.paidModels).toEqual(['opus']);
+    expect(g.coveredModels).toEqual(['air']);
+    expect(g.mixedBlocked).toBe(false);
+    expect(g.badgeTone).toBe('ok');
+  });
+
+  it('marks the outside side blocked, in red, when the balance is empty in a mixed comparison', () => {
+    const g = gauge(freeWindows({ balance: balance(0, { alert: 'depleted' }) }), { models: [{ id: 'air', coveredByTier: 'free' }, { id: 'opus', coveredByTier: 'plus' }] });
+    expect(g.mixedBlocked).toBe(true);
+    expect(g.willStop).toBe(false);
+    expect(g.badgeTone).toBe('danger');
+  });
+
+  it('reads a comparison of two models outside the plan as outside the plan, naming both', () => {
+    const g = gauge(freeWindows(), { models: [{ id: 'opus', coveredByTier: 'plus' }, { id: 'gpt', coveredByTier: 'pro' }] });
+    expect(g.reason).toBe('outside_plan');
+    expect(g.mixed).toBe(false);
+    expect(g.paidModels).toEqual(['opus', 'gpt']);
+  });
+
+  it('prefers the run\'s models over the single pick', () => {
+    const g = gauge(freeWindows(), { model: 'opus', coveredByTier: 'plus', models: [{ id: 'air', coveredByTier: 'free' }] });
+    expect(g.reason).toBeNull();
   });
 });
