@@ -15,6 +15,8 @@ import { StartPicks } from '../start/StartPicks';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { writesCode } from '../../../../shared/factory-worktree';
 import { acceptedAntonTrayTurns } from './antonTrayTurns';
+import { startLineNote } from './chatModel';
+import { CoworkLine } from './CoworkLine';
 import {
   composerTextChanged, holdsReopenDraft, reopenSendFailure, sendTrayReopenDraft, trayReopenDraft, unbindTrayReopenDraft, useTrayReopenDraft,
   useTrayReopenReleased,
@@ -297,7 +299,8 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
       {t('tasks.loadEarlierFailed', { ns: 'app' })}
     </Alert>}
     {task && <ChatView pane task={task} project={project} agentLabel={name} projectedQuestionIds={projectedQuestionIds}
-      onLoadEarlierMessages={loadEarlier} loadingEarlierMessages={loadingEarlier} worktreeSessionId={sessionId} />}
+      onLoadEarlierMessages={loadEarlier} loadingEarlierMessages={loadingEarlier} worktreeSessionId={sessionId}
+      renderStartLine={line => <CoworkLine line="start_line" agentName={name} text={startLineNote(line)} />} />}
     {writing && !ended && <ReclaimWorktree sessionId={sessionId} name={name} call={authority.call} refresh={authority.refresh} />}
     {task && (!ended || reopenDraft || (reopenShown && !released)) && <div className="mx-4 mb-3 [--composer-max-width:100%]">
       <Composer conversationId={sessionId} draftKey={sessionId} project={project} hideMeta hideUsage

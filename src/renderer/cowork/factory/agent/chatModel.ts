@@ -149,7 +149,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** The first line of `text` that holds anything, trimmed. */
 /** The parts of `prompt` the user typed or pasted, as its spans mark them, joined; null when it holds none. */
 export function typedText(prompt: string | null, spans: readonly PromptSpan[]): string | null {
   if (prompt === null) return null;
@@ -161,6 +160,13 @@ export function typedText(prompt: string | null, spans: readonly PromptSpan[]): 
   return text || null;
 }
 
+/** The note the user added to an agent's start line: the lines after its first, which is Cowork's own words, as the sidecar's `start_line_spans` reads it; null when it holds none. */
+export function startLineNote(line: string): string | null {
+  const end = line.indexOf('\n');
+  return end === -1 ? null : line.slice(end + 1).trim() || null;
+}
+
+/** The first line of `text` that holds anything, trimmed. */
 export function firstLine(text: string): string {
   return text.split(/\r?\n/).map(line => line.trim()).find(Boolean) ?? '';
 }

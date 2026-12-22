@@ -685,9 +685,14 @@ function messageAttachments(event: CodingEvent): ReactNode {
 
 // The files a turn changed sit with its answer, ahead of the answer's
 // actions, so the actions close the turn.
-function TimelineEvent({ event, copyable = false, changes }: { event: CodingEvent; copyable?: boolean; changes?: ReactNode }) {
+function TimelineEvent({ event, copyable = false, changes, renderStartLine }: {
+  event: CodingEvent; copyable?: boolean; changes?: ReactNode; renderStartLine?: (line: string) => ReactNode;
+}) {
   const { t } = useTranslation('code');
   if (event.type === 'user_message') {
+    // The prompt a task was created with is its first event. A trimmed log
+    // may have dropped it, and its first message is then a later one.
+    if (renderStartLine && event.seq === 1) return renderStartLine(event.text);
     return (
       <UserTurn
         className="code-user-turn"
@@ -774,12 +779,17 @@ export const EventTimeline = memo(function EventTimeline({
   session,
   recovering = false,
   onOpenReview,
+  renderStartLine,
 }: {
   events: CodingEvent[];
   latestEvents: LatestEvents;
   session: CodingSession;
   recovering?: boolean;
   onOpenReview?: () => void;
+  /** Draws the prompt the task was created with, in place of the user's
+   *  bubble, for a task the user didn't write it for (a Factory agent).
+   *  Keep it stable: a new function redraws the timeline. */
+  renderStartLine?: (line: string) => ReactNode;
 }) {
   const { t } = useTranslation('code');
   const items = useTimelineItems(events, session.id);
@@ -809,7 +819,7 @@ export const EventTimeline = memo(function EventTimeline({
       // messages, has nothing to open.
       return activityRows(groupEvents).length ? <ActivityGroup key={key} events={groupEvents} /> : null;
     }
-    return <TimelineEvent key={key} event={item.event} copyable={answers.has(item.event.seq)} />;
+    return <TimelineEvent key={key} event={item.event} copyable={answers.has(item.event.seq)} renderStartLine={renderStartLine} />;
   };
   const stick = useStickToBottom();
   const { follow, anchorLastTurn } = stick;
@@ -881,4 +891,5 @@ export const EventTimeline = memo(function EventTimeline({
   && left.session.last_error === right.session.last_error
   && left.recovering === right.recovering
   && left.onOpenReview === right.onOpenReview
+  && left.renderStartLine === right.renderStartLine
 ));
