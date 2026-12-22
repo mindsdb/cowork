@@ -6,9 +6,19 @@
     "unavailable": "利用不可",
     "addCredits": "クレジットを追加",
     "addCreditsTooltip": "このモデルを使用するにはクレジットを追加してください",
+    "askAdmin": "組織の管理者に残高の追加を依頼してください。",
+    "useBalance": "残高を利用",
+    "useBalanceTooltip": "このモデルを API 料金で使うには、請求で残高の利用をオンにしてください",
+    "useBalanceFundsTooltip": "このモデルを API 料金で使うには、請求で残高の利用をオンにして残高を追加してください",
+    "askOwnerBalanceUse": "組織のオーナーに残高の利用をオンにするよう依頼してください。",
+    "askOwnerBalanceUseFunds": "組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
+    "notInPlan": "プランに含まれていません",
+    "pausedUntil": "{time}まで一時停止",
+    "planLimit": "プランの上限に達しました",
     "upgrade": "アップグレード",
     "upgradeTooltip": "{tier, select, plus {Plusにするとこのモデルが含まれます} pro {Proにアップグレードするとこのモデルが含まれます} other {アップグレードするとこのモデルが含まれます}}",
-    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {プラン}}"
+    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {プラン}}",
+    "includedIn": "{tier, select, plus {Plus に含まれます} pro {Pro に含まれます} other {プランに含まれます}}"
   },
   "groups": {
     "openWeight": "オープンウェイト",

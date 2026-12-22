@@ -20,30 +20,7 @@ vi.mock('../lib/mobilePush', async (importOriginal) => ({
   setMobilePushNavigator: (navigate) => spies.setNavigator(navigate),
 }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchSharedArtifactPreview: (...args) => spies.fetchSharedArtifactPreview(...args),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: vi.fn(async () => []),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: (...args) => spies.fetchProjects(...args),
-  fetchArtifacts: (...args) => spies.fetchArtifacts(...args),
-  fetchArtifactsStrict: (...args) => spies.fetchArtifactsStrict(...args),
-  deleteArtifact: (...args) => spies.deleteArtifact(...args),
-  deleteProject: (...args) => spies.deleteProject(...args),
-  fetchSettings: vi.fn(async () => ({ showCounters: true })),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
 vi.mock('./views/ProjectsView', () => ({
   default: ({ projects, onDeleteProject }) => (
@@ -61,31 +38,7 @@ vi.mock('./views/ChatView', () => ({
   default: () => <div>Chat</div>,
 }));
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isWeb: true,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 vi.mock('./components/artifact/ArtifactViewer', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -93,7 +46,17 @@ vi.mock('./components/artifact/ArtifactViewer', async (importOriginal) => ({
 }));
 
 import App from './App';
+import { fetchSharedArtifactPreview, fetchProjects, fetchArtifacts, fetchArtifactsStrict, deleteArtifact, deleteProject, fetchSettings } from './api';
 import { __resetForTests, deleteArtifactAndSync, noteArtifactRenamed } from './lib/artifactsStore';
+import { FIRST_TASK_KEY } from './lib/firstRun';
+
+fetchSharedArtifactPreview.mockImplementation((...args) => spies.fetchSharedArtifactPreview(...args));
+fetchProjects.mockImplementation((...args) => spies.fetchProjects(...args));
+fetchArtifacts.mockImplementation((...args) => spies.fetchArtifacts(...args));
+fetchArtifactsStrict.mockImplementation((...args) => spies.fetchArtifactsStrict(...args));
+deleteArtifact.mockImplementation((...args) => spies.deleteArtifact(...args));
+deleteProject.mockImplementation((...args) => spies.deleteProject(...args));
+fetchSettings.mockImplementation(async () => ({ showCounters: true }));
 
 const project = {
   id: 'project-1',
@@ -121,11 +84,13 @@ function deferred() {
 }
 
 async function expectCount(count) {
-  const nav = await screen.findByRole('button', { name: 'Live Artifacts' });
-  await waitFor(() => expect(nav).toHaveTextContent(new RegExp(`Live Artifacts\\s*${count}$`)));
+  const nav = await screen.findByRole('button', { name: 'Artifacts' });
+  await waitFor(() => expect(nav).toHaveTextContent(new RegExp(`Artifacts\\s*${count}$`)));
 }
 
 beforeEach(() => {
+  // An existing user: past the first visit's short sidebar and Home (ENG-5349).
+  localStorage.setItem(FIRST_TASK_KEY, '1');
   __resetForTests();
   spies.fetchArtifacts.mockReset().mockResolvedValue([]);
   spies.fetchArtifactsStrict.mockReset().mockResolvedValue([alpha, beta, gamma]);
@@ -161,7 +126,7 @@ describe('Live Artifacts sidebar count', () => {
     spies.fetchArtifactsStrict.mockResolvedValue([{ ...gamma, title: 'Plan', format: 'doc' }]);
     render(<App />);
     await expectCount(1);
-    await user.click(screen.getByRole('button', { name: 'Live Artifacts' }));
+    await user.click(screen.getByRole('button', { name: 'Artifacts' }));
     expect(await screen.findByText('Plan')).toBeInTheDocument();
 
     act(() => noteArtifactRenamed(gamma.id, 'Hiring plan'));
@@ -180,7 +145,7 @@ describe('Live Artifacts sidebar count', () => {
     spies.fetchProjects.mockResolvedValue([]);
     await user.click(await screen.findByRole('button', { name: 'Delete project' }));
 
-    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project));
+    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project, { othersWork: 'return' }));
     await expectCount(2);
   });
 });

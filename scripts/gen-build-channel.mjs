@@ -68,6 +68,12 @@ const normOrigin = (u) => {
   }
 };
 const buildKindInput = (process.env.COWORK_BUILD_KIND || '').trim().toLowerCase();
+// A custom preview can select only the API belonging to the current pull request.
+// Reusable workflows inherit their caller's GitHub event and merge ref.
+const pr = process.env.GITHUB_REPOSITORY === 'mindsdb/cowork' && process.env.GITHUB_EVENT_NAME === 'pull_request'
+  ? /^refs\/pull\/([1-9]\d*)\/merge$/.exec(process.env.GITHUB_REF || '') : null;
+const prOrigin = pr ? `https://api-pr-cowork-${pr[1]}.dev.mindshub.ai` : '';
+const previewApiOrigin = buildKindInput === 'preview' && mindsApiUrl === prOrigin ? prOrigin : '';
 if (buildKindInput) {
   const warnOnly = (process.env.COWORK_CHANNEL_CHECK || '').toLowerCase() === 'warn';
   const fail = (msg) => {
@@ -79,7 +85,7 @@ if (buildKindInput) {
     }
   };
   const kind = buildKindInput;
-  const expectedOrigin = EXPECTED_API_ORIGIN[kind];
+  const expectedOrigin = previewApiOrigin || EXPECTED_API_ORIGIN[kind];
   if (expectedOrigin === undefined) {
     // Fail closed on an explicitly-set but unrecognized build kind — the
     // build-time mirror of normalizeBuildKind. A typo here would otherwise bake
@@ -133,6 +139,7 @@ writeFileSync(
     `export const BUILD_COWORK_SERVER_CHANNEL = '${serverChannel}';`,
     `export const BUILD_COWORK_SERVER_MIN_VERSION = '${serverMinVersion}';`,
     `export const BUILD_MINDS_API_URL = '${mindsApiUrl}';`,
+    `export const BUILD_PREVIEW_API_ORIGIN = '${previewApiOrigin}';`,
     `export const BUILD_APP_VERSION = '${appVersion}';`,
     '',
   ].join('\n'),

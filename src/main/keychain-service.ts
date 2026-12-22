@@ -8,11 +8,21 @@ import { getFallbackPassword, setFallbackPassword, deleteFallbackPassword } from
 // binding at module-load time, which fails on Linux CI without libsecret.
 // Load it lazily so importing this module (directly or transitively) stays
 // safe everywhere; the native module only loads when a function below
-// actually runs. `import()` is still intercepted by `vi.mock('keytar', ...)`
-// the same way a static import would be, so keychain-service.test.ts is
-// unaffected.
-async function getKeytar() {
+// actually runs.
+/** The keytar module itself; callers use `getKeytar()`, which imports it only once. */
+async function importKeytar() {
   return (await import('keytar')).default;
+}
+
+let keytarModule: ReturnType<typeof importKeytar> | null = null;
+
+/** keytar, imported once and shared, so calls that start together all use the same module. */
+async function getKeytar() {
+  keytarModule ??= importKeytar().catch((err: unknown) => {
+    keytarModule = null;
+    throw err;
+  });
+  return keytarModule;
 }
 
 // Namespace the keychain service per channel so build kinds on one machine don't
@@ -195,4 +205,62 @@ export async function setMindsApiKey(rootScope: string | null, value: string): P
 
 export async function deleteMindsApiKey(rootScope: string | null): Promise<void> {
   await deletePassword(SERVICE_NAME, rootScope ? mindsScopedAccountKey(rootScope) : MINDS_ACCOUNT);
+}
+
+// Refresh tokens of signed-out sessions that Keycloak has not yet confirmed
+// ended (see pending-logout.ts). Each token sits under its own account, named
+// by a hash of the token so a single entry stays under the Windows size limit;
+// a small index entry lists them. The `pending-logout:` prefix collides with
+// no other account shape in this service.
+const PENDING_LOGOUT_INDEX = 'pending-logout:index';
+
+function pendingLogoutId(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex').slice(0, 16);
+}
+
+async function readPendingLogoutIndex(): Promise<string[]> {
+  try {
+    const ids = JSON.parse((await getPassword(SERVICE_NAME, PENDING_LOGOUT_INDEX)) ?? '[]');
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function listPendingLogouts(): Promise<string[]> {
+  const tokens: string[] = [];
+  for (const id of await readPendingLogoutIndex()) {
+    const token = await getPassword(SERVICE_NAME, `pending-logout:${id}`);
+    if (token) tokens.push(token);
+  }
+  return tokens;
+}
+
+// Add and remove both rewrite the index, so they run one at a time.
+let pendingLogoutTail: Promise<void> = Promise.resolve();
+
+function enqueuePendingLogout(step: () => Promise<void>): Promise<void> {
+  const queued = pendingLogoutTail.then(step);
+  pendingLogoutTail = queued.then(() => undefined, () => undefined);
+  return queued;
+}
+
+export function addPendingLogout(token: string): Promise<void> {
+  return enqueuePendingLogout(async () => {
+    const id = pendingLogoutId(token);
+    // Token first, index last: a crash in between leaves an orphan entry, never
+    // an index entry with nothing behind it.
+    await setPassword(SERVICE_NAME, `pending-logout:${id}`, token);
+    const ids = await readPendingLogoutIndex();
+    if (!ids.includes(id)) await setPassword(SERVICE_NAME, PENDING_LOGOUT_INDEX, JSON.stringify([...ids, id]));
+  });
+}
+
+export function removePendingLogout(token: string): Promise<void> {
+  return enqueuePendingLogout(async () => {
+    const id = pendingLogoutId(token);
+    const ids = await readPendingLogoutIndex();
+    await setPassword(SERVICE_NAME, PENDING_LOGOUT_INDEX, JSON.stringify(ids.filter((other) => other !== id)));
+    await deletePassword(SERVICE_NAME, `pending-logout:${id}`);
+  });
 }

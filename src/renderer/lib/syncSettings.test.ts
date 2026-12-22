@@ -69,6 +69,14 @@ describe('syncSettingsToDb', () => {
     return call ? JSON.parse((call[1] as any).body).value : undefined;
   };
 
+  it('never copies the legacy MindsHub host to settings on setup or retry', async () => {
+    await syncSettingsToDb([
+      'ANTON_MINDS_URL=https://old.example.test',
+      'ANTON_OPENAI_BASE_URL=http://local.example.test:8080/v1',
+    ]);
+    expect(settingKeysWritten(fetchMock.mock.calls)).toEqual(['openai_base_url']);
+  });
+
   it('keeps openai_compatible for a LAN endpoint even when a minds key is present', async () => {
     await syncSettingsToDb([
       'ANTON_MINDS_API_KEY=mdb_abc',

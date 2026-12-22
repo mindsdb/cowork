@@ -2,6 +2,7 @@ node_modules/
 dist/
 release/
 coverage/
+unit-shard/
 test-results/
 playwright-report/
 .vite/
@@ -40,3 +41,10 @@ build/app-update.yml
 # scripts/preview-bundles.mjs before every build, dev server, typecheck and test run.
 src/renderer/cowork/preview/generated/
 src/renderer/public/third-party-notices.txt
+
+# "Talk to your Mac" helper: SwiftPM build folder, and the universal binary
+# scripts/build-computer-helper.sh writes for electron-builder.
+native/computer-helper/.build/
+build/computer-helper/
+# scripts/build-computer-helper-windows.sh writes the Windows helper here.
+build/computer-helper-windows/

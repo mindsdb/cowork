@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useRef } from 'react';
 
 const commentsPanel = vi.hoisted(() => ({ props: null }));
 const workspaceMock = vi.hoisted(() => ({
@@ -43,6 +44,10 @@ const workspaceApi = vi.hoisted(() => ({
   streamQuickEdit: vi.fn(),
   undoQuickEdit: vi.fn(),
   loadArtifactRevisions: vi.fn(async () => ({ revisions: [{ id: 'r1' }] })),
+  // The inline state bridge (an inline artifact only).
+  canUseArtifactWorkspace: (a) => !!a?.id,
+  loadArtifactSource: vi.fn(async () => { throw Object.assign(new Error('missing'), { status: 404 }); }),
+  saveArtifactSource: vi.fn(async () => ({ revision: { id: 's1' } })),
 }));
 const answerArtifactCheck = vi.hoisted(() => vi.fn(async () => true));
 
@@ -64,7 +69,11 @@ vi.mock('../../lib/artifactCheck', async (importOriginal) => ({
   ...(await importOriginal()),
   answerArtifactCheck,
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 vi.mock('../../lib/artifactWorkspaceApi', () => workspaceApi);
 vi.mock('../../../platform/host', () => ({
@@ -80,16 +89,16 @@ vi.mock('../../../platform/host', () => ({
     openPath: vi.fn(),
   },
 }));
-const publishMock = vi.hoisted(() => ({ url: '' }));
+const publishMock = vi.hoisted(() => ({ url: '', accessMode: 'public' }));
 vi.mock('./publish/usePublish', () => ({
   usePublish: () => ({
     publishedUrl: publishMock.url,
-    accessMode: 'public',
+    accessMode: publishMock.accessMode,
     artifactKey: 'artifact/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     busy: false,
   }),
 }));
-vi.mock('./publish/PublishMenu', () => ({ PublishMenu: () => null }));
+vi.mock('../share/ArtifactShareButton', () => ({ ArtifactShareButton: () => null, SharedArtifactButton: () => null }));
 // The comments the viewer holds, and their status changes.
 const commentsState = vi.hoisted(() => ({ threads: [], setStatus: null }));
 vi.mock('./comments', () => ({
@@ -136,8 +145,10 @@ vi.mock('../ConfirmModal', () => ({
 }));
 
 import { ArtifactViewer } from './ArtifactViewer';
+import { clearInlineStateCache, useInlineArtifactState } from './useInlineArtifactState';
 import { ChatTranscriptContext, ConversationTranscriptsContext, transcriptLookup } from '../../lib/chatTranscriptContext';
 import { ModelPickerContext } from '../../lib/modelPickerContext';
+import { artifactsOnScreen, changeArtifactOnScreen } from '../../lib/voice/screenArtifacts';
 
 const artifact = {
   id: 'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa',
@@ -191,6 +202,7 @@ describe('ArtifactViewer quick edit bar', () => {
     workspaceMock.load.mockImplementation(async () => {});
     workspaceMock.commentsReady = false;
     publishMock.url = '';
+    publishMock.accessMode = 'public';
     workspaceMock.load.mockClear();
     workspaceApi.loadArtifactDraftDocument.mockResolvedValue({
       content: '<html><body>Hi</body></html>', contentType: 'text/html', isHtml: true,
@@ -220,7 +232,7 @@ describe('ArtifactViewer quick edit bar', () => {
   });
 
   it('shows no bar to someone who cannot edit', async () => {
-    workspaceMock.capabilities = { role: 'reviewer', canEdit: false, canQuickEdit: true };
+    workspaceMock.capabilities = { role: 'commenter', canEdit: false, canQuickEdit: true };
     renderViewer();
     await screen.findByTitle('Launch brief');
 
@@ -236,6 +248,34 @@ describe('ArtifactViewer quick edit bar', () => {
 
     expect(screen.getByTestId('preview-surface')).toHaveAttribute('hidden');
     expect(bar()).not.toBeNull();
+  });
+
+  // A change asked for on a voice call goes through this bar, as typed.
+  it('takes a change asked for by voice through the bar, and forgets the viewer once closed', async () => {
+    workspaceApi.streamQuickEdit.mockImplementation(plays(
+      { type: 'route', route: 'edit', confidence: 0.94, ms: 80 },
+      applied,
+    ));
+    const { unmount } = renderViewer();
+    await screen.findByTitle('Launch brief');
+    await waitFor(() => expect(artifactsOnScreen()[0]?.changeable).toBe(true));
+
+    let said;
+    await act(async () => { said = await changeArtifactOnScreen('Make the title blue'); });
+    expect(said).toMatch(/^Asked for the change to "/);
+    expect(await within(thread()).findByText('Made the title blue.')).toBeInTheDocument();
+    expect(workspaceApi.streamQuickEdit.mock.calls[0][1].message).toBe('Make the title blue');
+    unmount();
+    expect(artifactsOnScreen()).toEqual([]);
+  });
+
+  it('refuses a change by voice over unsaved edits', async () => {
+    workspaceMock.dirty = true;
+    renderViewer();
+    await screen.findByTitle('Launch brief');
+    await waitFor(() => expect(artifactsOnScreen()[0]?.changeable).toBe(true));
+    await expect(changeArtifactOnScreen('Make the title blue')).rejects.toThrow(/unsaved edits/);
+    expect(workspaceApi.streamQuickEdit).not.toHaveBeenCalled();
   });
 
   it('applies an edit: posts the request, reloads, and shows the summary with Undo', async () => {
@@ -266,6 +306,31 @@ describe('ArtifactViewer quick edit bar', () => {
     expect(opts.signal).toBeInstanceOf(AbortSignal);
     expect(workspaceMock.load).toHaveBeenCalledTimes(1);
     expect(within(thread()).getByRole('button', { name: 'Undo' })).toBeEnabled();
+  });
+
+  // MindsHub mode publishes a published artifact's change with it (the
+  // server's `published`): the thread says so, and shows the stage meanwhile.
+  it('says Published in the thread when the change went live with the edit', async () => {
+    workspaceApi.streamQuickEdit.mockImplementation(plays(
+      { type: 'progress', stage: 'publishing' },
+      { ...applied, published: true },
+    ));
+    renderViewer();
+    await screen.findByTitle('Launch brief');
+    ask('Make the title blue');
+
+    await within(thread()).findByText('Made the title blue.');
+    expect(await within(thread()).findByText('Published. The live page is up to date.')).toBeInTheDocument();
+  });
+
+  it('says nothing about publishing for a draft', async () => {
+    workspaceApi.streamQuickEdit.mockImplementation(plays({ ...applied, published: null }));
+    renderViewer();
+    await screen.findByTitle('Launch brief');
+    ask('Make the title blue');
+
+    await within(thread()).findByText('Made the title blue.');
+    expect(within(thread()).queryByText(/^Published\./)).toBeNull();
   });
 
   it('sends the earlier messages as history and the new head as the expected revision', async () => {
@@ -366,25 +431,19 @@ describe('ArtifactViewer quick edit bar', () => {
     expect(workspaceMock.load).not.toHaveBeenCalled();
   });
 
-  it('offers the agent after a failed edit, and asks again with forceRoute agent', async () => {
+  it('hands a failed edit to the agent without asking, and hides the editor\'s reason', async () => {
     const onAddressWithAgent = vi.fn(async () => true);
     workspaceApi.streamQuickEdit.mockImplementation(plays(
-      { type: 'done', status: 'failed', summary: 'The chart kept breaking the page.' },
+      { type: 'done', status: 'failed', summary: "I couldn't make that change safely, so the artifact is unchanged." },
     ));
     renderViewer({ onAddressWithAgent });
     await screen.findByTitle('Launch brief');
-    ask('Add a chart');
+    ask('Make it fit the screen');
 
-    await within(thread()).findByText(/The chart kept breaking the page\./);
-    workspaceApi.streamQuickEdit.mockImplementation(plays(
-      { type: 'route', route: 'agent', confidence: 1, ms: 0 },
-      { type: 'done', status: 'agent', summary: '' },
-    ));
-    fireEvent.click(within(thread()).getByRole('button', { name: 'Ask the agent instead' }));
-
-    await within(thread()).findByText('Sent to the chat.');
-    expect(workspaceApi.streamQuickEdit.mock.calls[1][1]).toMatchObject({ message: 'Add a chart', forceRoute: 'agent' });
+    await within(thread()).findByText('Working on it…');
     expect(onAddressWithAgent).toHaveBeenCalledTimes(1);
+    expect(workspaceApi.streamQuickEdit).toHaveBeenCalledTimes(1);
+    expect(within(thread()).queryByText(/couldn't make that change safely/)).toBeNull();
   });
 
   // A question the server answers itself (ENG-4455): the answer in the bar,
@@ -413,7 +472,7 @@ describe('ArtifactViewer quick edit bar', () => {
     workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
     fireEvent.click(within(thread()).getByRole('button', { name: 'Ask the agent instead' }));
 
-    await within(thread()).findByText('Sent to the chat.');
+    await within(thread()).findByText('Working on it…');
     expect(workspaceApi.streamQuickEdit.mock.calls[1][1])
       .toMatchObject({ message: 'How many slides are there?', forceRoute: 'agent' });
     expect(onAddressWithAgent).toHaveBeenCalledTimes(1);
@@ -430,7 +489,7 @@ describe('ArtifactViewer quick edit bar', () => {
     ask('What does this chart show?');
 
     expect(await within(thread()).findByText('Answering…')).toBeInTheDocument();
-    expect(within(thread()).queryByText('Working in the chat…')).toBeNull();
+    expect(within(thread()).queryByText('Working on it…')).toBeNull();
   });
 
   it('keeps the Undo of an earlier edit when an answer follows it', async () => {
@@ -461,7 +520,7 @@ describe('ArtifactViewer quick edit bar', () => {
 
     ask('What does this chart show?');
 
-    await within(thread()).findByText('Sent to the chat.');
+    await within(thread()).findByText('Working on it…');
     expect(onAddressWithAgent).toHaveBeenCalledTimes(1);
   });
 
@@ -478,32 +537,57 @@ describe('ArtifactViewer quick edit bar', () => {
     });
   }
 
-  it('sends a pasted image with the request', async () => {
+  // ENG-5498: the quick editor can look at an image but never put one in the
+  // page, so a message with images goes to the agent, as the chat's
+  // attachments, without asking the editor first.
+  it('sends a message with a pasted image to the agent, not the quick editor', async () => {
     URL.createObjectURL ||= () => 'blob:thumb';
     URL.revokeObjectURL ||= () => {};
-    workspaceApi.streamQuickEdit.mockImplementation(plays(applied));
-    renderViewer();
+    const onAddressWithAgent = vi.fn(async () => true);
+    renderViewer({ onAddressWithAgent });
     await screen.findByTitle('Launch brief');
 
     pasteImage(new File(['hello'], 'shot.png', { type: 'image/png' }));
-    ask('Make it look like this');
+    ask('Add [image 1] as a new slide');
 
-    await within(thread()).findByText('Made the title blue.');
-    expect(workspaceApi.streamQuickEdit.mock.calls[0][1].images).toEqual([{ name: 'shot.png', data: 'aGVsbG8=' }]);
+    await within(thread()).findByText('Working on it…');
+    expect(workspaceApi.streamQuickEdit).not.toHaveBeenCalled();
+    const [{ attachments, prompt }] = onAddressWithAgent.mock.calls[0];
+    expect(prompt.startsWith('Add [image 1] as a new slide')).toBe(true);
+    expect(attachments).toHaveLength(1);
+  });
+
+  it('puts [image n] at the caret for each pasted image, and renumbers when one is removed', async () => {
+    URL.createObjectURL ||= () => 'blob:thumb';
+    URL.revokeObjectURL ||= () => {};
+    renderViewer();
+    await screen.findByTitle('Launch brief');
+
+    fireEvent.change(bar(), { target: { value: 'Use ' } });
+    bar().setSelectionRange(4, 4);
+    pasteImage(new File(['a'], 'one.png', { type: 'image/png' }));
+    pasteImage(new File(['bb'], 'two.png', { type: 'image/png' }));
+    await waitFor(() => expect(bar().value).toBe('Use [image 1] [image 2] '));
+    const strip = document.querySelector('.artifact-image-strip');
+    expect(strip.textContent).toContain('image 1');
+    expect(strip.textContent).toContain('image 2');
+
+    fireEvent.click(screen.getAllByRole('button', { name: /remove/i })[0]);
+    await waitFor(() => expect(bar().value).toBe('Use [image 1] '));
+    expect(document.querySelector('.artifact-image-strip').textContent).not.toContain('image 2');
   });
 
   it('hands a pasted image to the chat with the prompt', async () => {
     URL.createObjectURL ||= () => 'blob:thumb';
     URL.revokeObjectURL ||= () => {};
     const onAddressWithAgent = vi.fn(async () => true);
-    workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
     renderViewer({ onAddressWithAgent });
     await screen.findByTitle('Launch brief');
 
     pasteImage(new File(['hello'], 'shot.png', { type: 'image/png' }));
     ask('Redo the chart like this');
 
-    await within(thread()).findByText('Sent to the chat.');
+    await within(thread()).findByText('Working on it…');
     const [{ attachments }] = onAddressWithAgent.mock.calls[0];
     expect(attachments).toHaveLength(1);
     expect(attachments[0]).toMatchObject({ source: 'file', name: 'shot.png', mime: 'image/png' });
@@ -519,7 +603,7 @@ describe('ArtifactViewer quick edit bar', () => {
 
     ask('Add last quarter sales from the warehouse');
 
-    await within(thread()).findByText('Sent to the chat.');
+    await within(thread()).findByText('Working on it…');
     expect(onAddressWithAgent).toHaveBeenCalledWith({
       artifact,
       prompt: 'Add last quarter sales from the warehouse\n\n(About the artifact `launch-brief`.)',
@@ -540,7 +624,7 @@ describe('ArtifactViewer quick edit bar', () => {
 
     ask('Pull the latest numbers');
 
-    await within(thread()).findByText('Sent to the chat.');
+    await within(thread()).findByText('Working on it…');
     expect(workspaceApi.streamQuickEdit.mock.calls[0][1].conversationId).toBe('origin-chat');
     expect(onAddressWithAgent.mock.calls[0][0].conversationId).toBe('origin-chat');
   });
@@ -580,7 +664,7 @@ describe('ArtifactViewer quick edit bar', () => {
 
       ask('Why is revenue down?');
 
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
       expect(workspaceApi.streamQuickEdit).not.toHaveBeenCalled();
       expect(onAddressWithAgent).toHaveBeenCalledWith({
         artifact,
@@ -603,7 +687,7 @@ describe('ArtifactViewer quick edit bar', () => {
 
     ask('Make the title blue');
 
-    await within(thread()).findByText('Sent to the chat.');
+    await within(thread()).findByText('Working on it…');
     expect(onAddressWithAgent).toHaveBeenCalledTimes(1);
   });
 
@@ -993,7 +1077,7 @@ describe('ArtifactViewer quick edit bar', () => {
       await screen.findByTitle('Launch brief');
 
       ask('Add last quarter sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([...earlier, { role: 'user', content: PROMPT }, { role: '_streaming', content: 'Pulling the sales', steps: [] }]);
       expect(await within(thread()).findByText(/Pulling the sales/)).toBeInTheDocument();
@@ -1009,7 +1093,7 @@ describe('ArtifactViewer quick edit bar', () => {
       const view = renderInChat([], { onAddressWithAgent: vi.fn(async () => true) });
       await screen.findByTitle('Launch brief');
       ask('Add last quarter sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([
         { role: 'user', content: PROMPT },
@@ -1030,7 +1114,7 @@ describe('ArtifactViewer quick edit bar', () => {
       await screen.findByTitle('Launch brief');
       ask('Add last quarter sales');
 
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
       expect(within(thread()).queryByText('Not this one.')).toBeNull();
     });
   });
@@ -1067,7 +1151,7 @@ describe('ArtifactViewer quick edit bar', () => {
       await screen.findByTitle('Launch brief');
 
       ask('Add last quarter sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
       expect(onAddressWithAgent).toHaveBeenCalledWith(expect.objectContaining({
         prompt: PROMPT, conversationId: 'origin-chat', inBackground: true,
       }));
@@ -1089,7 +1173,7 @@ describe('ArtifactViewer quick edit bar', () => {
       await screen.findByTitle('Launch brief');
 
       ask('Add last quarter sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
       expect(within(thread()).queryByText('An older answer.')).toBeNull();
 
       view.update([chat([...earlier, { role: 'user', content: PROMPT }, { role: 'assistant', content: 'The new answer.' }])]);
@@ -1102,7 +1186,7 @@ describe('ArtifactViewer quick edit bar', () => {
       const view = renderOnArtifactsPage([], { onAddressWithAgent: vi.fn(async () => true) });
       await screen.findByTitle('Launch brief');
       ask('Add last quarter sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([{ id: 'server-id', renamedFrom: 'origin-chat', messages: [{ role: 'user', content: PROMPT }, { role: 'assistant', content: 'Done in the renamed chat.' }] }]);
       expect(await within(thread()).findByText('Done in the renamed chat.')).toBeInTheDocument();
@@ -1115,7 +1199,7 @@ describe('ArtifactViewer quick edit bar', () => {
       const view = renderOnArtifactsPage([], { onAddressWithAgent: vi.fn(async () => true), onClose, onOpenConversation });
       await screen.findByTitle('Launch brief');
       ask('Add last quarter sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([chat([
         { role: 'user', content: PROMPT },
@@ -1134,7 +1218,7 @@ describe('ArtifactViewer quick edit bar', () => {
       const view = renderOnArtifactsPage([chat([])], { onAddressWithAgent: vi.fn(async () => true) });
       await screen.findByTitle('Launch brief');
       ask('Add last quarter sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([chat([{ role: 'user', content: PROMPT }, { role: '_streaming', content: 'Working', steps: [] }])]);
       view.update([chat([{ role: 'user', content: PROMPT }, { role: 'assistant', content: 'Added a Q3 column.' }])]);
@@ -1251,8 +1335,75 @@ describe('ArtifactViewer quick edit bar', () => {
       fromPreview({ type: 'document-start' });
       return post.mock.calls.map(([message]) => message).filter((m) => m?.source === 'anton-preview-parent');
     };
-    const previewShown = () => waitFor(() => expect(document.querySelector('iframe[title="Launch brief"]')).not.toBeNull());
+    // The frame is in the DOM before the effects of the render that put it
+    // there have run, and the viewer starts listening to it in one of them.
+    // React queues that flush on setImmediate; under load, waitFor's own
+    // setTimeout drain can settle first, so a message fired straight after
+    // went unheard (a flake on slow CI runners). Immediates run in order, so
+    // one more turn means the viewer is listening.
+    const previewShown = async () => {
+      await waitFor(() => expect(document.querySelector('iframe[title="Launch brief"]')).not.toBeNull());
+      await new Promise((resolve) => { setImmediate(resolve); });
+    };
     afterEach(() => { vi.restoreAllMocks(); });
+
+    // ENG-4684: Preview on a live inline card opens on the card's place.
+    it('opens on the place a live inline card was at', async () => {
+      renderViewer({ viewRequest: { view: PLACE } });
+      await previewShown();
+      expect(restoresAfterReload()).toEqual([
+        { source: 'anton-preview-parent', type: 'restore', view: PLACE },
+      ]);
+    });
+
+    it('opens an inline artifact on the state its card holds, and again after the replay', async () => {
+      clearInlineStateCache();
+      const inline = { ...artifact, display: 'inline' };
+      // The card's frame set a state that is still waiting out its quiet spell.
+      function Card() {
+        const ref = useRef(null);
+        useInlineArtifactState(ref, inline, { enabled: true });
+        return <iframe ref={ref} title="card" srcDoc="<p></p>" />;
+      }
+      render(<Card />);
+      fireEvent(window, new MessageEvent('message', {
+        source: document.querySelector('iframe[title="card"]').contentWindow,
+        data: { source: 'anton-preview', type: 'state', state: { picked: ['b'] } },
+      }));
+      renderViewer({ artifact: inline, viewRequest: { view: PLACE } });
+      await previewShown();
+      // The state can follow the restore once state.json's read settles
+      // (useInlineArtifactState), so wait for both rather than read once.
+      await waitFor(() => expect(restoresAfterReload()).toHaveLength(2));
+      const sent = restoresAfterReload();
+      expect(sent).toEqual(expect.arrayContaining([
+        { source: 'anton-preview-parent', type: 'state', state: { picked: ['b'] } },
+        { source: 'anton-preview-parent', type: 'restore', view: PLACE },
+      ]));
+      const frame = document.querySelector('iframe[title="Launch brief"]');
+      frame.contentWindow.postMessage.mockClear();
+      fromPreview({ type: 'view-restored', status: 'ok' });
+      expect(frame.contentWindow.postMessage).toHaveBeenCalledWith(
+        { source: 'anton-preview-parent', type: 'state', state: { picked: ['b'] } }, '*',
+      );
+      clearInlineStateCache();
+    });
+
+    it("sends an inline page's Submit to the chat and closes, as the card's frame does", async () => {
+      clearInlineStateCache();
+      const inline = { ...artifact, display: 'inline' };
+      const onInlineSubmit = vi.fn();
+      const onClose = vi.fn();
+      renderViewer({ artifact: inline, onInlineSubmit, onClose });
+      await previewShown();
+      fromPreview({ type: 'submit', state: { picked: ['b'] }, message: 'Go' });
+      expect(onInlineSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ display: 'inline' }),
+        { state: { picked: ['b'] }, message: 'Go' },
+      );
+      expect(onClose).toHaveBeenCalled();
+      clearInlineStateCache();
+    });
 
     it('sends the preview back to its slide after an applied quick edit', async () => {
       workspaceApi.streamQuickEdit.mockImplementation(plays(applied));
@@ -1435,6 +1586,19 @@ describe('ArtifactViewer quick edit bar', () => {
       expect(within(rail).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Live edit', 'Comments', 'Stats']);
     });
 
+    // A public website has no viewer stats: its stats routes answer 404.
+    it('offers no Stats on the rail for a public website', async () => {
+      workspaceMock.commentsReady = true;
+      workspaceMock.source = HTML_SOURCE;
+      publishMock.url = 'https://k3x9-staging.mindshub.co/';
+      publishMock.accessMode = 'website';
+      renderViewer();
+      await screen.findByTitle('Launch brief');
+
+      const rail = screen.getByRole('toolbar', { name: 'Viewer panels' });
+      expect(within(rail).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Live edit', 'Comments']);
+    });
+
     it('switches panels from the rail and closes the open one on a second click', async () => {
       workspaceMock.commentsReady = true;
       workspaceMock.source = HTML_SOURCE;
@@ -1518,7 +1682,7 @@ describe('ArtifactViewer quick edit bar', () => {
     });
 
     it('offers only the layers this person may use', async () => {
-      workspaceMock.capabilities = { role: 'reviewer', canEdit: false, canQuickEdit: true };
+      workspaceMock.capabilities = { role: 'commenter', canEdit: false, canQuickEdit: true };
       workspaceMock.source = HTML_SOURCE;
       renderViewer();
       await screen.findByTitle('Launch brief');
@@ -1941,7 +2105,7 @@ describe('ArtifactViewer comments to the change bar', () => {
       workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
       const view = renderInChat([]);
       await sendComment(t1);
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([{ role: 'user', content: COMMENT_PROMPT }, { role: '_streaming', content: 'Making it blue', steps: [] }]);
       await within(thread()).findByText(/Making it blue/);
@@ -1962,7 +2126,7 @@ describe('ArtifactViewer comments to the change bar', () => {
       workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
       const view = renderInChat([]);
       await sendComment(t1);
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
       view.update([{ role: 'user', content: COMMENT_PROMPT }, { role: 'assistant', content: 'The heading is blue now.' }]);
 
       fireEvent.click(await within(thread()).findByRole('button', { name: 'Not now' }));
@@ -1976,7 +2140,7 @@ describe('ArtifactViewer comments to the change bar', () => {
       workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
       const view = renderInChat([]);
       await sendComment(t1);
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
       t1.status = 'resolved';
       view.update([{ role: 'user', content: COMMENT_PROMPT }, { role: 'assistant', content: 'The heading is blue now.' }]);
 
@@ -2001,7 +2165,7 @@ describe('ArtifactViewer comments to the change bar', () => {
       const view = renderInChat([]);
       await screen.findAllByTitle('Launch brief');
       ask('Make it blue');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
       view.update([
         { role: 'user', content: 'Make it blue\n\n(About the artifact `launch-brief`.)' },
         { role: 'assistant', content: 'The heading is blue now.' },

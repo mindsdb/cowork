@@ -18,7 +18,7 @@ const DEPLOYMENT_LABEL: Record<BuildKind, string> = {
   prod: 'prod',
 };
 
-/** The account dotenv's switch for the agent's anonymous usage events, the
+/** The account dotenv's switch for the agent's usage events, the
  *  shared browser's included (desktop Settings). Absent means on, the default;
  *  only `false` turns them off. */
 export const USAGE_EVENTS_PREF = 'COWORK_USAGE_EVENTS';

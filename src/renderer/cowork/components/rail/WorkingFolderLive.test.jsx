@@ -180,6 +180,21 @@ describe('artifacts rail click in org mode', () => {
 
   it('falls back to the shared page for a draft it cannot render', async () => {
     const row = await renderRail(draft({
+      title: 'Weekly Report',
+      type: 'file',
+      path: '/proj/.anton/artifacts/bundle/data.zip',
+      ext: '.zip',
+      publishedUrl: SHARED_URL,
+    }));
+
+    fireEvent.click(row);
+
+    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
+    expect(openExternal).toHaveBeenCalledWith(SHARED_URL);
+  });
+
+  it('previews a published full-stack app, which the viewer frames at its address (ENG-4687)', async () => {
+    const row = await renderRail(draft({
       title: 'Ops Console',
       type: 'fullstack-stateless-app',
       path: '/proj/.anton/artifacts/ops/static/index.html',
@@ -189,8 +204,8 @@ describe('artifacts rail click in org mode', () => {
 
     fireEvent.click(row);
 
-    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
-    expect(openExternal).toHaveBeenCalledWith(SHARED_URL);
+    expect(screen.getByTestId('artifact-viewer')).toBeInTheDocument();
+    expect(openExternal).not.toHaveBeenCalled();
   });
 
   it('does not fall back to window.open when the bridge rejects', async () => {
@@ -203,10 +218,10 @@ describe('artifacts rail click in org mode', () => {
     const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
     try {
       const row = await renderRail(draft({
-        title: 'Ops Console',
-        type: 'fullstack-stateless-app',
-        path: '/proj/.anton/artifacts/ops/static/index.html',
-        ext: '.html',
+        title: 'Weekly Report',
+        type: 'file',
+        path: '/proj/.anton/artifacts/bundle/data.zip',
+        ext: '.zip',
         publishedUrl: SHARED_URL,
       }));
 
@@ -459,7 +474,7 @@ describe('artifacts rail authorship marker', () => {
     id: '22222222222222222222222222222222',
     title: 'Ops Console',
     path: '/proj/.anton/artifacts/ops/console.md',
-    capabilities: { role: 'reviewer', canEdit: false },
+    capabilities: { role: 'commenter', canEdit: false },
     ...overrides,
   });
   const renderRows = async (list) => {
@@ -477,7 +492,7 @@ describe('artifacts rail authorship marker', () => {
   });
 
   it('marks an ownerless row', async () => {
-    await renderRows([other({ capabilities: { role: 'reviewer', canEdit: false, ownerUnknown: true } })]);
+    await renderRows([other({ capabilities: { role: 'commenter', canEdit: false, ownerUnknown: true } })]);
     expect(screen.getByRole('img', { name: 'Unknown owner' })).toBeInTheDocument();
     expect(rowOf('Ops Console').getAttribute('title')).toContain(' · Unknown owner');
   });
@@ -668,7 +683,7 @@ describe('artifacts rail grouping by conversation', () => {
     const THREE = 'grid-cols-[14px_minmax(0,1fr)_auto]';
     const OTHER_PROJECT = { id: 'proj-2', name: 'other', path: '/proj2' };
     const colleague = art('Colleague', 'conv-9', 1);
-    colleague.capabilities = { role: 'reviewer', canEdit: false };
+    colleague.capabilities = { role: 'commenter', canEdit: false };
     const { rerender } = await renderList([colleague]);
     expect(screen.getByText('Colleague').closest('[role="button"]').className).toContain(FOUR);
 
@@ -1109,7 +1124,7 @@ describe('a doc in the artifacts rail (desktop)', () => {
     expect(openPath).not.toHaveBeenCalled();
   });
 
-  it('closes the doc and opens the chat it was made in from Open chat', async () => {
+  it('closes the doc and opens the chat it was made in from Open chat, the doc docked beside it', async () => {
     const chats = { open: vi.fn(), check: vi.fn().mockResolvedValue('ok') };
     fetchArtifacts.mockResolvedValue([doc({ originConversationId: 'conv-origin' })]);
     render(
@@ -1124,7 +1139,10 @@ describe('a doc in the artifacts rail (desktop)', () => {
 
     fireEvent.click(button);
 
-    expect(chats.open).toHaveBeenCalledWith('conv-origin');
+    expect(chats.open).toHaveBeenCalledWith('conv-origin', {
+      // The stub pane reports no view, so no tab.
+      dock: { artifact: expect.objectContaining({ title: 'Q4 Hiring Plan', originConversationId: 'conv-origin' }), tabId: null },
+    });
     expect(screen.queryByRole('region', { name: 'Doc editor: Q4 Hiring Plan' })).toBeNull();
   });
 

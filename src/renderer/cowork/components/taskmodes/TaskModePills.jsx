@@ -19,7 +19,7 @@ export default function TaskModePills({ onPick, modes = TASK_MODES, label: label
   const label = labelProp ?? t('taskModes.pillsAriaLabel');
   return (
     <div
-      className="mt-5 flex w-full max-w-[var(--composer-max-width,640px)] flex-wrap justify-center gap-2"
+      className="task-mode-pills mt-5 flex w-full max-w-[var(--composer-max-width,640px)] flex-wrap justify-center gap-2"
       role="group"
       aria-label={label}
     >
@@ -30,12 +30,12 @@ export default function TaskModePills({ onPick, modes = TASK_MODES, label: label
           // Stagger in behind the composer's own fade — same curve the
           // rest of the home surface uses.
           style={{ '--stagger': `calc(${3.5 + i} * var(--dur-stagger))` }}
-          className="group inline-flex cursor-pointer items-center gap-[7px] rounded-full border border-solid border-line-2 bg-[var(--surface-0)] px-[14px] py-2 [font-family:inherit] text-[13.5px] font-medium text-[var(--frost-700)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease,transform_var(--dur-hover)_var(--ease-out)] active:scale-[0.96] motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_5%,var(--surface-0))] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-strong)]"
+          className="group inline-flex cursor-pointer items-center gap-2 rounded-full border border-solid border-line-2 bg-[var(--surface)] px-3.5 py-2 [font-family:inherit] text-base font-medium text-[var(--ink-2)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease,transform_var(--dur-hover)_var(--ease-out)] active:scale-[0.96] motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_5%,var(--surface))] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)]"
           onClick={() => onPick(mode)}
           title={mode.hint}
         >
           <span
-            className="inline-flex text-[var(--frost-600)] [transition:color_var(--dur-hover)_ease] [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-[var(--text-strong)]"
+            className="inline-flex text-[var(--ink-3)] [transition:color_var(--dur-hover)_ease] [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-[var(--ink)]"
             aria-hidden
           >
             {Ico[mode.icon](14)}

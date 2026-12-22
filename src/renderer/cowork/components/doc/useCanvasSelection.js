@@ -1,9 +1,10 @@
 // The person's selection inside the page, for the formatting bar and for the
 // chat's doc context: the blocks it spans, its words, and the editable it sits
 // in when it sits in one (formatting needs exactly one).
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { elementOf } from './crossEdit';
 
-const editableOf = (node) => (node && (node.nodeType === 1 ? node : node.parentElement))?.closest('.doc-editable') || null;
+const editableOf = (node) => elementOf(node)?.closest('.doc-editable') || null;
 
 /**
  * What a selection in the page picks: its range, the blocks it spans and its
@@ -20,15 +21,20 @@ export function selectionPick(root, sel = window.getSelection()) {
   return { range, blockIds, quote: sel.toString().replace(/\s+\n/g, '\n').slice(0, 2000) };
 }
 
+/** The selection the formatting bar is raised for; `editable` is the one field it sits in, if it sits in one.
+ * @typedef {{ rect: DOMRect, blockIds: string[], quote: string, editable: HTMLElement | null, mode: string, range: Range }} CanvasToolbar */
+
 /** `[toolbar, setToolbar]`; `onSelectionChange` hears `{ blockIds, quote }`, or null when it collapses in the page. */
 export function useCanvasSelection(rootRef, onSelectionChange) {
-  const [toolbar, setToolbar] = useState(null);
+  const [toolbar, setToolbar] = useState(/** @type {CanvasToolbar | null} */ (null));
   // Read through a ref: the pane's callback changes with every write, and the
   // listener should not be torn down and added again each time.
   const report = useRef(onSelectionChange);
   useLayoutEffect(() => { report.current = onSelectionChange; }, [onSelectionChange]);
 
-  useEffect(() => {
+  // Before paint: a selection made right after the page renders, before passive
+  // effects run, would otherwise go unseen.
+  useLayoutEffect(() => {
     let frame = 0;
     const onSel = () => {
       cancelAnimationFrame(frame);
@@ -66,5 +72,5 @@ export function useCanvasSelection(rootRef, onSelectionChange) {
     };
   }, [rootRef]);
 
-  return [toolbar, setToolbar];
+  return /** @type {const} */ ([toolbar, setToolbar]);
 }

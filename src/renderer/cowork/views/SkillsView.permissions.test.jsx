@@ -92,9 +92,7 @@ describe('SkillsView shared-resource permissions', () => {
     skillState.skills = [builtinSkill];
     render(<SkillsView />);
 
-    // Folded away under Built-in until opened.
-    expect(screen.queryByRole('article', { name: 'operator-skill' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Built-in/ }));
+    // The only skills are built-ins, so their section starts open (ENG-5106).
     const row = screen.getByRole('article', { name: 'operator-skill' });
     expect(within(row).getByText('Built-in')).toBeInTheDocument();
     expect(within(row).queryByText('Shared')).not.toBeInTheDocument();
@@ -471,3 +469,34 @@ describe('SkillsView shared skills', () => {
     expect(within(dialog).queryByRole('note')).not.toBeInTheDocument();
   });
 });
+
+/* ENG-5106: the Built-in section is folded so the person's own skills lead,
+   but opens when built-ins are all there is; a choice the person made wins. */
+describe('SkillsView Built-in section', () => {
+  const builtin = { ...lockedSkill, label: 'builtin-skill', isBuiltin: true };
+
+  it('starts folded beside skills of the person\'s own', () => {
+    skillState.skills = [lockedSkill, builtin];
+    render(<SkillsView />);
+    expect(screen.getByRole('button', { name: /^Built-in/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('article', { name: 'builtin-skill' })).toBeNull();
+  });
+
+  it('starts open when built-ins are the only skills', () => {
+    skillState.skills = [builtin];
+    render(<SkillsView />);
+    expect(screen.getByRole('button', { name: /^Built-in/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('article', { name: 'builtin-skill' })).toBeInTheDocument();
+  });
+
+  it('keeps the person\'s choice to fold it, even with only built-ins', () => {
+    skillState.skills = [builtin];
+    const { unmount } = render(<SkillsView />);
+    fireEvent.click(screen.getByRole('button', { name: /^Built-in/ }));
+    expect(screen.queryByRole('article', { name: 'builtin-skill' })).toBeNull();
+    unmount();
+    render(<SkillsView />);
+    expect(screen.getByRole('button', { name: /^Built-in/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+

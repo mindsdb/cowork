@@ -140,3 +140,27 @@ describe('ScratchpadModal — ENG-763 stage 2 fixes for generic tool-call steps'
     expect(screen.queryByText('Writing the page (step 3 of 4)')).toBeNull();
   });
 });
+
+describe('ScratchpadModal layout by window width', () => {
+  const renderAtWidth = (width) => {
+    const original = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+    try {
+      render(<ScratchpadModal open onClose={vi.fn()} steps={[toolCallStep()]} focusStepId="step-1" />);
+      return screen.getByRole('dialog');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: original });
+    }
+  };
+
+  it('stays a centred card in a tablet-width desktop window, clear of the macOS window buttons', () => {
+    const dialog = renderAtWidth(800);
+    expect(dialog.style.width).not.toBe('100vw');
+    expect(dialog.style.borderRadius).toBe('14px');
+  });
+
+  it('fills the screen on a phone', () => {
+    const dialog = renderAtWidth(500);
+    expect(dialog.style.width).toBe('100vw');
+  });
+});

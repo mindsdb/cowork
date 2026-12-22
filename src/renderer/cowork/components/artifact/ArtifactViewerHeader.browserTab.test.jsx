@@ -1,9 +1,6 @@
 // "Open in a browser tab" beside the mode tabs.
 //
-// It lives there rather than in the ⋯ menu because that menu is hidden in org
-// mode — its other entries are OS/file actions and `/publish` routes an org
-// deployment cannot answer — while this affordance belongs on both. So the
-// assertions that matter are: it shows on Cloud once the artifact is shared,
+// The assertions that matter are: it shows on Cloud once the artifact is shared,
 // and it does not appear when there is nothing for it to open. Before that,
 // Cloud's only URL is the draft route, which a tab can't load without the
 // bearer, unless the deployment issues signed draft links and the viewer
@@ -97,12 +94,11 @@ afterEach(() => {
 });
 
 describe('open in a browser tab', () => {
-  it('is offered on Cloud for a shared artifact, where the actions menu is not', () => {
+  it('is offered on Cloud for a shared artifact', () => {
     setOrgMode(true);
     render(<ArtifactViewerHeader {...shared} />);
 
     expect(screen.getByRole('button', { name: 'Open in a browser tab' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
   });
 
   it('hides on Cloud until the artifact is shared', () => {

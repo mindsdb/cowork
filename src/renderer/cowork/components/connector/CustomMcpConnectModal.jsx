@@ -1,69 +1,22 @@
-// Adding a remote MCP server by URL (desktop only). The app's main process
-// logs in through the server's own login page, keeps the settings in the OS
-// keychain and switches the read-only tools on; this form only collects the
+// Adding a remote MCP server by URL. On desktop the app's main process logs
+// in and keeps the settings in the OS keychain; on the web, auth does both.
+// Either way the read-only tools start on; this form only collects the
 // name, URL and an optional client, and shows every host that will receive
 // login credentials before the browser opens. Mounted only while open, so a
 // typed client secret goes away with it.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Button, Collapsible, Field, Input } from '../ui';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
 import { host } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { CUSTOM_MCP_REDIRECT_URI } from '../../../../shared/custom-mcp';
+import { CUSTOM_MCP_TOOL_LIMIT, connectErrorMessage } from './customMcpError';
 
+export { CUSTOM_MCP_TOOL_LIMIT, connectErrorMessage };
 export { CUSTOM_MCP_REDIRECT_URI } from '../../../../shared/custom-mcp';
 
 const EMPTY = { label: '', url: '', clientId: '', clientSecret: '' };
-
-/**
- * The message for a refused connect, by the code main answered.
- *
- * @param {(key: string, values?: object) => string} t the `library` translator
- * @param {{code: string, reason?: string}} result
- * @returns {string}
- */
-export function connectErrorMessage(t, result) {
-  switch (result.code) {
-    case 'invalid_url':
-    case 'not_https':
-      return t('customMcp.error.invalidUrl');
-    case 'invalid_request':
-      return t('customMcp.error.invalidRequest', { reason: result.reason || '' });
-    case 'not_public':
-    case 'refused_address':
-      return t('customMcp.error.notPublic');
-    case 'unresolved':
-      return t('customMcp.error.unresolved');
-    case 'proxy_network':
-      return t('customMcp.error.proxyNetwork');
-    case 'needs_client_id':
-      return t('customMcp.error.needsClientId');
-    case 'timeout':
-      return t('customMcp.error.timeout');
-    case 'grant_refused':
-    case 'login_failed':
-      return t('customMcp.error.loginFailed', { reason: result.reason || '' });
-    case 'unavailable':
-      return t('customMcp.error.unavailable');
-    case 'keychain_unavailable':
-      return t('customMcp.error.keychain');
-    case 'server_changed':
-      return t('customMcp.error.serverChanged');
-    case 'token_rejected':
-      return t('customMcp.error.tokenRejected');
-    case 'unreachable':
-      return t('customMcp.error.unreachable');
-    case 'not_handed_over':
-      return t('customMcp.error.notHandedOver');
-    case 'custom_connection_missing':
-      return t('customMcp.error.missing');
-    case 'custom_connection_unreadable':
-      return t('customMcp.error.unreadable');
-    default:
-      return t('customMcp.error.generic', { reason: result.reason || result.code });
-  }
-}
 
 /**
  * Add a custom MCP server by URL.
@@ -95,11 +48,26 @@ function ConnectForm({ busy, setBusy, onClose, onConnected }) {
   const [error, setError] = useState(null);
   const [loginHosts, setLoginHosts] = useState(null);
   const [connected, setConnected] = useState(null);
+  // On the web only a call with confirmed login hosts has a sign-in for Cancel to end.
+  const [cancellable, setCancellable] = useState(false);
+  // The web app's redirect is auth's own callback, which only the server knows.
+  const [redirectUri, setRedirectUri] = useState(host.isWeb ? null : CUSTOM_MCP_REDIRECT_URI);
+
+  useEffect(() => {
+    if (!host.isWeb) return undefined;
+    let live = true;
+    // Never rejects: an unanswered config reads as no address.
+    void host.customMcpRedirectUri().then((uri) => {
+      if (live) setRedirectUri(uri);
+    });
+    return () => { live = false; };
+  }, []);
 
   const set = (field) => (next) => setValues((prev) => ({ ...prev, [field]: next }));
   const complete = Boolean(values.label.trim() && values.url.trim() && (!values.clientSecret || values.clientId.trim()));
 
   async function connect(confirmedLoginHosts) {
+    setCancellable(!host.isWeb || Boolean(confirmedLoginHosts));
     setBusy(true);
     setError(null);
     try {
@@ -183,9 +151,11 @@ function ConnectForm({ busy, setBusy, onClose, onConnected }) {
                   <Field label={t('customMcp.clientSecret')} optional>
                     <Input type="password" value={values.clientSecret} onChange={set('clientSecret')} disabled={busy} autoComplete="new-password" />
                   </Field>
-                  <p className="text-[12px] text-ink-2">
-                    {t('customMcp.redirectUri')} <code className="select-all">{CUSTOM_MCP_REDIRECT_URI}</code>
-                  </p>
+                  {redirectUri && (
+                    <p className="text-sm text-ink-2">
+                      {t('customMcp.redirectUri')} <code className="select-all">{redirectUri}</code>
+                    </p>
+                  )}
                 </div>
               </Collapsible>
             </>
@@ -195,7 +165,7 @@ function ConnectForm({ busy, setBusy, onClose, onConnected }) {
       <ModalFooter>
         {busy ? (
           // The browser login can wait minutes; cancelling ends it, and the connect reports it.
-          <Button type="button" variant="subtle" onClick={() => void host.oauthCancel()}>{t('skillModal.cancel')}</Button>
+          cancellable && <Button type="button" variant="subtle" onClick={() => void host.oauthCancel()}>{t('skillModal.cancel')}</Button>
         ) : loginHosts ? (
           <Button type="button" variant="subtle" onClick={() => setLoginHosts(null)}>{t('customMcp.back')}</Button>
         ) : (

@@ -74,7 +74,7 @@ export function normalizeBuildKind(raw: string, source: string): BuildKind {
  *  the prod host and any non-MindsHub host, so it must NOT decide consistency (an
  *  unknown host would look like prod) — checkChannelConsistency compares origins. */
 export function envSlugForApiHost(apiHost: string): string {
-  const m = apiHost.match(/^https?:\/\/api\.([a-z0-9-]+)\.mindshub\.ai/i);
+  const m = apiHost.match(/^https?:\/\/api(?:-[a-z0-9-]+)?\.([a-z0-9-]+)\.mindshub\.ai(?:[/:?#]|$)/i);
   return m ? m[1] : '';
 }
 
@@ -106,10 +106,10 @@ export interface ChannelConsistency {
  *  disagree — a `preview` build aimed at the prod API, or a `prod` build aimed
  *  at staging. Pure: the caller supplies the resolved host (from minds-urls),
  *  so this stays testable and import-cycle-free. */
-export function checkChannelConsistency(kind: BuildKind, actualApiHost: string): ChannelConsistency {
+export function checkChannelConsistency(kind: BuildKind, actualApiHost: string, bakedPreviewOrigin = ''): ChannelConsistency {
   const spec = CHANNELS[kind];
   const actualOrigin = normalizeApiOrigin(actualApiHost);
-  const expectedOrigin = normalizeApiOrigin(spec.apiHost);
+  const expectedOrigin = kind === 'preview' && bakedPreviewOrigin ? bakedPreviewOrigin : spec.apiHost;
   // An empty host = no API explicitly configured (unset CI minds_api_url), the
   // intentional prod default — consistent ONLY for prod. Otherwise require an
   // EXACT origin match: the old slug-only check called any unrecognized host
@@ -118,9 +118,9 @@ export function checkChannelConsistency(kind: BuildKind, actualApiHost: string):
   return {
     ok,
     kind,
-    expectedSlug: spec.envSlug,
+    expectedSlug: envSlugForApiHost(expectedOrigin),
     actualSlug: envSlugForApiHost(actualApiHost),
-    expectedApiHost: spec.apiHost,
+    expectedApiHost: expectedOrigin,
     actualApiHost,
   };
 }

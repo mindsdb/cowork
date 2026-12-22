@@ -6,16 +6,24 @@ interface AntonTronAPI {
   codeModeAvailable?: boolean;
   /** True on shells whose main process guards the document preview frame. */
   supportsDocumentPreview?: boolean;
+  /** The name to mount an artifact frame with, on shells that scope artifact frames to their own routes. */
+  registerArtifactFrame?: (url: string) => Promise<string | null>;
   /** True on shells whose main process hosts the in-app browser. */
   supportsInAppBrowser?: boolean;
   browser?: import('../shared/browser-contract').InAppBrowserBridge;
+  /** True on shells that ship the computer-control helper ("Talk to your Mac", "Talk to your PC"). */
+  supportsComputerControl?: boolean;
+  computerHelperMissing?: boolean;
+  /** The helper's OS, on shells from ENG-5822 on: what the renderer's words and capability checks read. */
+  computerOs?: 'darwin' | 'win32';
+  computer?: import('../shared/computer-contract').ComputerControlBridge;
   /** Main says the local server took the in-app browser's registration. */
   onBrowserRegistered?: (cb: () => void) => () => void;
   checkInstall: () => Promise<{ antonInstalled: boolean; serverDepsReady: boolean }>;
   startInstall: () => Promise<boolean>;
   cancelInstall: () => Promise<boolean>;
   onInstallLog: (cb: (msg: string) => void) => () => void;
-  onInstallProgress: (cb: (steps: any[]) => void) => () => void;
+  onInstallProgress: (cb: (steps: import('./platform/host').InstallStep[]) => void) => () => void;
   onInstallDone: (cb: () => void) => () => void;
   onInstallError: (cb: (err: string) => void) => () => void;
   onInstallCancelled: (cb: () => void) => () => void;
@@ -35,6 +43,9 @@ interface AntonTronAPI {
   drainUpdateJournal: () => Promise<import('../shared/update-journal-types').UpdatePhaseEntry[]>;
   setScheduleKeepAwake?: (active: boolean) => Promise<void>;
   ackUpdateJournal: (ids: string[]) => Promise<void>;
+  getUpdateState: () => Promise<import('../shared/update-coordinator').UpdateCoordinatorState>;
+  onUpdateState: (cb: (state: import('../shared/update-coordinator').UpdateCoordinatorState) => void) => () => void;
+  applyUpdates: (options?: { force?: boolean; action?: import('../shared/update-coordinator').UpdateAction }) => Promise<import('../shared/restart-confirmation').RestartRequestResult>;
   getShellUpdate: () => Promise<{ available: boolean; currentVersion?: string; latestVersion?: string; downloadUrl?: string | null }>;
   getShellAutoUpdate: () => Promise<ShellAutoUpdateSnapshot>;
   checkShellAutoUpdate: () => Promise<ShellAutoUpdateSnapshot>;
@@ -56,13 +67,22 @@ interface AntonTronAPI {
     starting: boolean;
     port: number;
     lastError: string | null;
-    lastErrorKind: 'spawn-error' | 'exited' | 'timeout' | 'incompatible' | 'not-installed' | 'credential-clear' | null;
+    lastErrorKind: import('../shared/server-status').ServerStartErrorKind | null;
     portHolderPid: number | null;
     lastExitCode: number | null;
     lastStartAt: number | null;
+    lastExitAt?: number | null;
     recentLog: string;
     lastStopIntentional: boolean | null;
+    /** Absent on shells that report a data-store refusal as a plain `exited`. */
+    dataStoreRefusal?: import('../shared/server-launch').DataStoreRefusal | null;
+    dataStorePath?: string | null;
   }>;
+  /** Absent on shells that cannot act on a data store the backend would not
+   *  open; see `canRecoverDataStore` in platform/host.ts. */
+  dataStoreStartFresh?: () => Promise<import('../shared/data-store-recovery').DataStoreStartFreshResult>;
+  dataStoreUpgrade?: () => Promise<import('../shared/data-store-recovery').DataStoreUpgradeResult>;
+  quitApp?: () => Promise<void>;
   oauthConnect: (opts:
     | { engine: string; name?: string }
     | { authUrl: string; tokenUrl: string; clientId: string; clientSecret?: string; scopes: string[]; extraAuthParams?: Record<string, string>; redirectPort?: number }
@@ -138,8 +158,6 @@ interface AntonTronAPI {
   onMindsHubCredentialChanged?: (cb: () => void) => () => void;
   getAccessToken: () => Promise<string | null>;
   logout: () => Promise<void>;
-  getKeychainPref: () => Promise<{ enabled: boolean }>;
-  setKeychainPref: (enabled: boolean) => Promise<{ ok: boolean }>;
   getUsageEventsPref?: () => Promise<{ enabled: boolean }>;
   setUsageEventsPref?: (enabled: boolean) => Promise<{ ok: boolean }>;
   getPathForFile: (file: File) => string;
@@ -179,6 +197,8 @@ declare global {
     interface CSSProperties {
       WebkitAppRegion?: string;
       WebkitBackdropFilter?: string;
+      /** A custom property, such as `--cw-menu-w`, set for a stylesheet to read. */
+      [custom: `--${string}`]: string | number | undefined;
     }
   }
 }

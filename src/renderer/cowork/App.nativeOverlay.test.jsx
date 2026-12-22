@@ -10,55 +10,9 @@ import userEvent from '@testing-library/user-event';
 
 const updates = vi.hoisted(() => ({ push: null }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: vi.fn(async () => []),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  fetchBrowseStatus: vi.fn(async () => ({ enabled: true, available: false, status: 'unavailable' })),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isWeb: true,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: (cb) => {
-        updates.push = cb;
-        return () => { updates.push = null; };
-      },
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -67,9 +21,18 @@ vi.mock('./code/codeModeAccess', async (importOriginal) => ({
 vi.mock('./code/CodeView', () => ({ default: () => null }));
 vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }));
 
+import { EMPTY_UPDATE_INPUT, coordinateUpdates } from '../../shared/update-coordinator';
 import App from './App';
-import { fetchSettings } from './api';
+import { host } from '../platform/host';
+import { fetchSettings, fetchBrowseStatus } from './api';
 import { useNativeOverlayOpen } from './lib/nativeOverlay';
+
+fetchBrowseStatus.mockImplementation(async () => ({ enabled: true, available: false, status: 'unavailable' }));
+
+host.watchUpdateState = (cb) => {
+  updates.push = cb;
+  return () => { updates.push = null; };
+};
 
 /* What the desktop browser stage reads: whether any overlay is open. */
 function OverlayProbe() {
@@ -103,12 +66,13 @@ describe('App overlays over the desktop browser pane', () => {
   it('counts the update curtain while an update downloads and the UI reloads', async () => {
     await renderApp(1400);
     expect(screen.getByTestId('overlay')).toHaveTextContent('clear');
-    act(() => updates.push({ phase: 'downloading', version: '2026.11.07' }));
+    const apply = (otaApply) => act(() => updates.push(coordinateUpdates({ ...EMPTY_UPDATE_INPUT, otaApply })));
+    apply({ phase: 'downloading', version: '2026.11.07' });
     expect(screen.getByText('Updating to 2026.11.07...')).toBeInTheDocument();
     expect(screen.getByTestId('overlay')).toHaveTextContent('open');
-    act(() => updates.push({ phase: 'reloading', version: '2026.11.07' }));
+    apply({ phase: 'reloading', version: '2026.11.07' });
     expect(screen.getByTestId('overlay')).toHaveTextContent('open');
-    act(() => updates.push({ phase: 'error', version: '2026.11.07' }));
+    apply({ phase: 'error', version: '2026.11.07' });
     expect(screen.getByTestId('overlay')).toHaveTextContent('clear');
   });
 });

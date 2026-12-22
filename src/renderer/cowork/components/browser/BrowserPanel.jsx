@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import Ico from '../Icons';
 import { BrowserNote } from './BrowserNote';
 import Button from '../ui/Button';
@@ -98,27 +98,35 @@ export function webPaneNote(agentLabel) {
 
 /**
  * @param {{ sessionId: string, agentLabel?: string, onClose: () => void,
- *   floating?: boolean, extraActions?: import('react').ReactNode }} props
+ *   floating?: boolean, extraActions?: import('react').ReactNode,
+ *   footer?: import('react').ReactNode }} props
  */
 export function BrowserPanel(props) {
   return host.supportsInAppBrowser ? <LocalBrowserStage {...props} /> : <WebBrowserStage {...props} />;
 }
 
 /**
- * @param {{ sessionId: string, agentLabel?: string, onClose: () => void, retrySignal?: number }} props
+ * @param {{ sessionId: string, agentLabel?: string, onClose: () => void, retrySignal?: number,
+ *   footer?: import('react').ReactNode }} props
  *   `retrySignal`: bumped when a hand-back asks the pane to show its browser.
  */
 function WebBrowserStage({
   sessionId, agentLabel = 'Anton', onClose, floating = false, extraActions = null, dock = null, onControl = null,
-  taskKey = '', onSend, onOpenUrl, startBlank = false, onPageUrl = null, onDraft = null, retrySignal = 0,
+  taskKey = '', onSend, onOpenUrl, startBlank = false, onPageUrl = null, onDraft = null, retrySignal = 0, footer = null,
 }) {
   const { t } = useTranslation('chat');
   const onControlRef = useRef(onControl);
-  onControlRef.current = onControl;
+  useInsertionEffect(() => {
+    onControlRef.current = onControl;
+  });
   const onDraftRef = useRef(onDraft);
-  onDraftRef.current = onDraft;
+  useInsertionEffect(() => {
+    onDraftRef.current = onDraft;
+  });
   const onPageUrlRef = useRef(onPageUrl);
-  onPageUrlRef.current = onPageUrl;
+  useInsertionEffect(() => {
+    onPageUrlRef.current = onPageUrl;
+  });
   const [viewUrl, setViewUrl] = useState(null);
   const [error, setError] = useState(/** @type {PaneStop | null} */ (null));
   const [hidden, setHidden] = useState(tabHidden);
@@ -363,6 +371,7 @@ function WebBrowserStage({
       floating={floating}
       extraActions={extraActions}
       dock={dock}
+      footer={footer}
     >
       {viewUrl && !error && (
         <iframe
@@ -421,5 +430,3 @@ function WebBrowserStage({
     </BrowserFrame>
   );
 }
-
-export default BrowserPanel;

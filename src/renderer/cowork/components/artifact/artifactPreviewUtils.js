@@ -113,11 +113,15 @@ export function withArtifactVersion(url, version) {
   return appendPreviewParam(url, 'v', version);
 }
 
+// The comment layer version this renderer speaks; cowork-server's
+// comments_layer.layer_version must map this value to the same version.
+export const COMMENT_LAYER_VERSION = 2;
+
 // Opt the iframe's entry document into the server-injected comment marker
 // layer (cowork-server comments_layer.py gates on this flag). Must match
 // ACTIVATION_PARAM there.
 export function withArtifactCommentFlag(url) {
-  return appendPreviewParam(url, '__antonComments', '1');
+  return appendPreviewParam(url, '__antonComments', String(COMMENT_LAYER_VERSION));
 }
 
 // Only a base with an href decides resolution; `<base target>` alone doesn't.

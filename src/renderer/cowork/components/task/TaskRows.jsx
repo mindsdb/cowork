@@ -8,7 +8,7 @@ import { projectLabel } from '../../lib/projectLabel';
 import Ico from '../Icons';
 import { Badge, Button, Tooltip } from '../ui';
 import { OverflowMenu } from '../OverflowMenu';
-import { relativeAge } from '../../lib/formatTime';
+import { localDate, relativeAge } from '../../lib/formatTime';
 import { ItemActions, ListItem, StatusDot } from '../collection';
 import i18n, { useTranslation } from '../../../lib/i18n';
 import { scheduleRunResolver } from '../../lib/scheduleRuns';
@@ -79,6 +79,10 @@ function ProjectMeta({ label, onOpen }) {
 export function TaskRow({
   title, subtitle, project, status, updatedAt, onOpen,
   menuItems, leading = Ico.chats(16), badges, actions, className,
+  // Select mode (ENG-4937): `select` adds the row's checkbox; the caller
+  // points `onOpen` at the toggle. The ⋯ menu steps aside meanwhile, since the
+  // selection bar holds the actions.
+  select, selected = false,
 }) {
   const { t } = useTranslation('chat');
   const stamp = ts(updatedAt);
@@ -90,6 +94,8 @@ export function TaskRow({
       badges={badges}
       description={subtitle || undefined}
       onActivate={onOpen}
+      select={select}
+      selected={selected}
       className={className}
       meta={(
         // Wraps onto a second line when a narrow phone can't fit it all.
@@ -97,11 +103,11 @@ export function TaskRow({
           {project && <ProjectMeta label={project.label} onOpen={project.onOpen} />}
           {status && <StatusDot tone={status.tone}>{status.label}</StatusDot>}
           {age
-            ? <time dateTime={new Date(stamp).toISOString()} title={new Date(stamp).toLocaleString()} className="whitespace-nowrap">{age}</time>
+            ? <time dateTime={new Date(stamp).toISOString()} title={localDate(stamp)} className="whitespace-nowrap">{age}</time>
             : <span>—</span>}
         </span>
       )}
-      actions={actions ?? (menuItems?.length
+      actions={select ? undefined : actions ?? (menuItems?.length
         ? <OverflowMenu size="sm" label={title ? t('taskRows.actionsFor', { title }) : t('taskRows.actionsForUntitled')} items={menuItems} />
         : undefined)}
     />

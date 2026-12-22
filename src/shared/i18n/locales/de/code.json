@@ -867,9 +867,6 @@
     "sort": "Sortieren",
     "priority": "Priorität",
     "lastUpdated": "Zuletzt aktualisiert",
-    "searchPlaceholder": "Aufgabe suchen",
-    "searchAriaLabel": "Code-Aufgabe suchen",
-    "noMatch": "Keine Code-Aufgaben entsprechen Ihrer Suche.",
     "empty": "Starten Sie eine Code-Aufgabe, um ihre Unterhaltung und Änderungen hier zu behalten.",
     "pinned": "Angeheftet",
     "archived": "Archiviert"
@@ -967,6 +964,15 @@
       "needsYou": "{count, plural, one {# Aufgabe braucht Sie →} other {# Aufgaben brauchen Sie →}}",
       "on": "Benachrichtigungen an",
       "off": "Bei Abwesenheit benachrichtigen"
+    },
+    "bell": {
+      "needsYou": "{count, plural, one {# Aufgabe braucht Sie} other {# Aufgaben brauchen Sie}}",
+      "triggerNeedsYou": "Code: {count, plural, one {# Aufgabe braucht Sie} other {# Aufgaben brauchen Sie}}",
+      "menuLabel": "Code-Hinweise",
+      "trigger": "Code-Benachrichtigungen",
+      "none": "Keine Code-Aufgabe braucht Sie",
+      "untitled": "Unbenannte Aufgabe",
+      "onHint": "An"
     }
   },
   "catalog": {
@@ -1024,7 +1030,9 @@
       "noComputer": "Kein Computer kann diese Aufgabe ausführen.",
       "noAgent": "Kein Coding-Agent verfügbar.",
       "modelRestricted": "Ein Administrator hat dieses Modell eingeschränkt. Wählen Sie ein anderes Modell.",
+      "zdrRestricted": "Zero Data Retention ist aktiviert und dieses Modell ist nicht ZDR-konform. Wählen Sie ein anderes Modell.",
       "addCredits": "Laden Sie Guthaben auf oder wählen Sie ein verfügbares Modell.",
+      "addCreditsMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder wählen Sie ein verfügbares Modell.",
       "noModels": "Keine Code-Modelle verfügbar.",
       "chooseModel": "Wählen Sie ein Modell, um fortzufahren.",
       "chooseFolder": "Wählen Sie einen Ordner, um fortzufahren.",
@@ -1148,9 +1156,6 @@
     "apply": "Auf Aufgabe anwenden"
   },
   "workItemPicker": {
-    "justNow": "Gerade eben",
-    "hours": "{count} Std.",
-    "days": "{count} T.",
     "ariaLabel": "Mit vorhandener Arbeit starten",
     "title": "Mit Arbeit starten",
     "searchSubtitle": "Issues und Pull-Requests durchsuchen",
@@ -1192,7 +1197,9 @@
       "tool": "{count, plural, one {# Tool verwendet} other {# Tools verwendet}}",
       "plan": "den Plan aktualisiert",
       "compact": "den Kontext komprimiert",
-      "retry": "{count, plural, one {einmal wiederholt} other {# Mal wiederholt}}"
+      "retry": "{count, plural, one {einmal wiederholt} other {# Mal wiederholt}}",
+      "error": "{count, plural, one {auf einen Fehler gestoßen} other {auf # Fehler gestoßen}}",
+      "web": "{count, plural, one {im Web gesucht} other {# Mal im Web gesucht}}"
     },
     "askedForApproval": "Um Genehmigung gebeten",
     "thoughtItThrough": "Nachgedacht",
@@ -1213,7 +1220,9 @@
       "listing": "Dateien werden aufgelistet",
       "running": "{command} wird ausgeführt",
       "reconnecting": "Verbindung wird wiederhergestellt…",
-      "thinking": "Denkt nach…"
+      "thinking": "Denkt nach…",
+      "searchingWebFor": "Websuche nach {query}",
+      "searchingWeb": "Websuche läuft"
     },
     "step": {
       "edited": "Bearbeitete",
@@ -1237,7 +1246,14 @@
       "filesWord": "Dateien",
       "ran": "Startete",
       "created": "Erstellte",
-      "deleted": "Löschte"
+      "deleted": "Löschte",
+      "somethingWentWrong": "Etwas ist schiefgelaufen",
+      "searchedWebFor": "Suchte im Web nach",
+      "searchedWeb": "Suchte im Web",
+      "searchedPageFor": "Durchsuchte {page} nach",
+      "searchedThePageFor": "Durchsuchte die Seite nach",
+      "opened": "Öffnete",
+      "aPage": "eine Seite"
     }
   },
   "presentation": {
@@ -1258,12 +1274,6 @@
       "reviewPlan": "Plan prüfen",
       "planning": "Plant"
     },
-    "relative": {
-      "now": "jetzt",
-      "minutes": "{count} Min.",
-      "hours": "{count} Std.",
-      "days": "{count} T."
-    },
     "replaces": "ersetzt {skills}"
   },
   "reasoning": {
@@ -1283,7 +1293,6 @@
     "defaultEffort": "Standardaufwand"
   },
   "timeline": {
-    "failed": "Fehlgeschlagen",
     "exitCode": "Exit-Code {code}",
     "failedCount": "{count, plural, one {# fehlgeschlagen} other {# fehlgeschlagen}}",
     "workedFor": "Gearbeitet: {duration}",
@@ -1301,7 +1310,6 @@
       "preparing": "Der Agent erstellt einen Plan…"
     },
     "childWork": {
-      "ariaLabel": "Parallele Codex-Arbeit",
       "label": "Parallele Arbeit",
       "worker": "Codex-Worker",
       "working": "In Arbeit",
@@ -1371,6 +1379,7 @@
     },
     "inputAriaLabel": "Folgeanweisung",
     "whenBuilding": "Beim Umsetzen:",
+    "pendingPermission": "Diese Runde: {current} · Nächste Runde: {next}",
     "permissionsLocked": "Berechtigungen können geändert werden, sobald der aktuelle Durchlauf abgeschlossen ist",
     "stopAriaLabel": "Coding-Agent stoppen",
     "stop": "Stoppen",
@@ -1387,11 +1396,9 @@
     "queued": "{count, plural, =0 {In Warteschlange} one {In Warteschlange · # Datei} other {In Warteschlange · # Dateien}}",
     "steerAriaLabel": "Mit eingereihter Anweisung {position} steuern",
     "steer": "Steuern",
+    "sendAriaLabel": "Erste eingereihte Anweisung senden",
+    "send": "Senden",
     "removeAriaLabel": "Eingereihte Anweisung {position} entfernen"
-  },
-  "slashMenu": {
-    "ariaLabel": "Code-Befehle",
-    "label": "Befehle"
   },
   "mentionMenu": {
     "ariaLabel": "Aufgabendateien",
@@ -1420,13 +1427,17 @@
     "moreOptions": "Weitere Optionen",
     "dismiss": "Ausblenden",
     "viewBudgets": "Budgets anzeigen",
-    "allowWrites": "Bearbeitungen erlauben"
+    "allowWrites": "Bearbeitungen erlauben",
+    "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
+    "viewUsage": "Nutzung anzeigen",
+    "turnOnBalanceUse": "Guthabennutzung aktivieren"
   },
   "composerNotices": {
     "thisModel": "Dieses Modell",
     "insufficientCredits": {
       "title": "{model} benötigt Guthaben",
-      "body": "Laden Sie Guthaben auf oder wählen Sie ein anderes Modell und fahren Sie dann in dieser Aufgabe fort."
+      "body": "Laden Sie Guthaben auf oder wählen Sie ein anderes Modell und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder wählen Sie ein anderes Modell und fahren Sie dann in dieser Aufgabe fort."
     },
     "authFailed": {
       "title": "Ihre Anmeldung passt nicht zu diesem Server",
@@ -1436,17 +1447,48 @@
       "title": "{model} ist nicht verfügbar",
       "body": "Wählen Sie ein anderes Modell und fahren Sie dann in dieser Aufgabe fort."
     },
+    "zdrRestricted": {
+      "title": "{model} ist mit Zero Data Retention nicht verfügbar",
+      "body": "Zero Data Retention ist für Ihre Organisation aktiviert, daher ist dieses Modell nicht verfügbar. Wählen Sie ein anderes Modell und fahren Sie dann mit dieser Aufgabe fort."
+    },
     "rateLimited": {
       "title": "MindsHub erhält zu viele Anfragen",
       "body": "Dieser Durchlauf wurde gestoppt. Warten Sie einen Moment und fahren Sie dann in dieser Aufgabe fort."
     },
     "allowanceExhausted": {
       "title": "Ihr enthaltenes Kontingent ist aufgebraucht",
-      "body": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie, bis das Kontingent wieder aufgefüllt ist, und fahren Sie dann in dieser Aufgabe fort."
+      "body": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie, bis das Kontingent zurückgesetzt wird, und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder warten Sie, bis das Kontingent zurückgesetzt wird, und fahren Sie dann in dieser Aufgabe fort."
+    },
+    "windowExhausted": {
+      "title": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht",
+      "body": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie, bis wieder mehr verfügbar ist, und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyUntil": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie bis {time}, und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder warten Sie, bis wieder mehr verfügbar ist, und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyUntilMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder warten Sie bis {time}, und fahren Sie dann in dieser Aufgabe fort."
+    },
+    "windowBalanceOff": {
+      "title": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht",
+      "body": "Pausiert, bis wieder mehr verfügbar ist. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
+      "bodyMember": "Pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+      "bodyUntil": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
+      "bodyUntilMember": "Pausiert bis {time}. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+      "bodyFunds": "Pausiert, bis wieder mehr verfügbar ist. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
+      "bodyFundsMember": "Pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+      "bodyUntilFunds": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
+      "bodyUntilFundsMember": "Pausiert bis {time}. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} ist nicht in Ihrem Plan enthalten",
+      "body": "Upgraden Sie oder aktivieren Sie die Guthabennutzung unter Abrechnung, um es zu API-Preisen zu nutzen.",
+      "bodyMember": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+      "bodyFunds": "Upgraden Sie, oder aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen.",
+      "bodyFundsMember": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen."
     },
     "freeAirPaused": {
-      "title": "Kostenloses MindsHub Air ist pausiert",
-      "body": "Es wird fortgesetzt, sobald das Tagesbudget zurückgesetzt wird. Laden Sie Guthaben auf oder wählen Sie ein anderes Modell, um sofort weiterzumachen."
+      "title": "Kostenlose Modelle sind pausiert",
+      "body": "Kostenlose Modelle sind wieder verfügbar, sobald das Tagesbudget zurückgesetzt wird. Laden Sie Guthaben auf oder wählen Sie ein anderes Modell, um sofort weiterzumachen.",
+      "bodyMember": "Kostenlose Modelle sind wieder verfügbar, sobald das Tagesbudget zurückgesetzt wird. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder wählen Sie ein anderes Modell, um sofort weiterzumachen."
     },
     "notStarted": {
       "title": "Aufgabe wurde nicht gestartet",
@@ -1495,10 +1537,7 @@
     "openIsolatedCopy": "Isolierte Kopie öffnen",
     "forkTask": "Aufgabe forken",
     "taskSettings": "Aufgabeneinstellungen",
-    "detailsMenuAriaLabel": "Arbeitskopie und Aufgabendetails",
-    "showDetailsAriaLabel": "Aufgabendetails für {label} anzeigen",
     "details": {
-      "title": "Aufgabeneinrichtung",
       "files": "Dateien",
       "branch": "Branch",
       "computer": "Computer",
@@ -1520,8 +1559,11 @@
     "files": "Dateien",
     "terminal": "Terminal",
     "reviewChanges": "Änderungen prüfen",
-    "review": "Prüfen",
     "taskActionsAriaLabel": "Aktionen für Code-Aufgabe",
+    "allTasksIn": "Alle Aufgaben in {name}",
+    "allTasks": "Alle Aufgaben",
+    "detailsMenuShortAriaLabel": "Aufgabendetails",
+    "showDetailsShortAriaLabel": "Aufgabendetails anzeigen",
     "localFolder": "{count, plural, one {Lokal · Ihr Ordner} other {Lokal · Ihre # Ordner}}",
     "openYourFolder": "Ihren Ordner öffnen"
   },
@@ -1607,11 +1649,34 @@
     },
     "deny": "Ablehnen",
     "alwaysAllow": "Immer erlauben",
-    "alwaysAllowTooltip": "Jetzt erlauben, ebenso ähnliche Befehle für den Rest dieser Aufgabe",
+    "alwaysAllowTooltip": "Jetzt erlauben, ebenso die unten genannten Befehle für den Rest dieser Aufgabe",
     "label": "Genehmigung erforderlich",
     "kind": "Genehmigung",
     "allowOnce": "Einmal erlauben",
-    "fallbackQuestion": "Der Agent benötigt eine Genehmigung"
+    "fallbackQuestion": "Der Agent benötigt eine Genehmigung",
+    "alwaysAllowKeeps": "Für den Rest dieser Aufgabe erlaubt „Immer erlauben“ jeden Befehl, der so beginnt:",
+    "confirm": "Zum Erlauben erneut klicken",
+    "warnings": {
+      "any_code": "Damit kann der Agent beliebigen Code ausführen, nicht nur diesen Befehl.",
+      "editable_scripts": "Damit laufen Skripte, die der Agent bearbeiten kann, also kann er darüber beliebigen Code ausführen."
+    },
+    "grant": {
+      "files": "Zulassen schreibt diese Dateien:",
+      "change": {
+        "add": "Erstellen",
+        "update": "Bearbeiten",
+        "delete": "Löschen"
+      },
+      "writeRoot": "Codex bittet außerdem darum, für den Rest der Aufgabe überall in diesem Ordner schreiben zu dürfen:",
+      "paths": "Zulassen gibt dem Agenten diesen Zugriff für diesen Durchgang:",
+      "access": {
+        "read": "Lesen",
+        "write": "Schreiben",
+        "deny": "Kein Zugriff"
+      },
+      "network": "Netzwerkzugriff",
+      "other": "Außerdem gewährt es Folgendes, so wie Codex es gesendet hat:"
+    }
   },
   "promptReferences": {
     "desktopOnly": "Lokale Dateianhänge sind in der Desktop-App verfügbar.",
@@ -1633,6 +1698,7 @@
       "label": "Standard",
       "title": "{product} entscheidet anhand des Ordners und Computers jeder Aufgabe."
     },
+    "initializeAndStart": "Git initialisieren und Aufgabe starten",
     "initializeGit": "Git initialisieren",
     "initializeFailed": "Git konnte nicht initialisiert werden. Versuche es erneut.",
     "unavailable": "Für diesen Ordner ist kein Arbeitsbereichsmodus verfügbar.",
@@ -1644,7 +1710,18 @@
       "noLocalCheckout": "{folder} hat auf diesem Computer keinen Checkout zum Arbeiten. Wähle Worktree.",
       "inPlaceUnsupportedPlatform": "Das Arbeiten im ursprünglichen Ordner ist auf dieser Plattform noch nicht verfügbar. Wähle Worktree.",
       "inPlaceOtherComputer": "Aufgaben auf einem anderen Computer laufen in einem isolierten Worktree. Wähle Worktree.",
-      "sharedRepository": "Zwei Projektordner liegen im selben Repository und können daher nicht beide direkt im Ordner arbeiten. Wähle Worktree."
-    }
+      "sharedRepository": "Zwei Projektordner liegen im selben Repository und können daher nicht beide direkt im Ordner arbeiten. Wähle Worktree.",
+      "gitUnavailable": "Code-Aufgaben unter Windows erfordern Git. Installiere Git für Windows und prüfe erneut. Wenn du einen benutzerdefinierten Installationsort gewählt hast, füge Git zu PATH hinzu und starte die App neu."
+    },
+    "setupLocal": "Lokal einrichten",
+    "setupNotice": "Ohne Git in diesem Ordner arbeiten. Windows kann Administratorrechte anfordern.",
+    "setupDetail": "Die Offline-Sandbox erhält pro Schritt vorübergehend Zugriff auf die Attribute der übergeordneten Ordner.",
+    "setupRequired": "Richte Lokal ein, um in diesem Ordner zu arbeiten.",
+    "setupFailed": "Windows-Sandbox konnte nicht eingerichtet werden. Prüfe die Windows-Abfrage und versuche es erneut.",
+    "gitOptional": "Installiere Git für Worktrees.",
+    "sandboxOnly": "Wähle für lokale Aufgaben eine Berechtigungsstufe mit Sandbox.",
+    "installGitWindows": "Git für Windows installieren",
+    "checkAgain": "Erneut prüfen",
+    "checkFailed": "Git konnte nicht überprüft werden. Versuche es erneut."
   }
 }

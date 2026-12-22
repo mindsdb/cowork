@@ -27,111 +27,13 @@ const streams = [];
 // Like the real handles: the app puts its own add-on rows through onEvent.
 const withInject = (handle) => Object.assign(handle, { injectEvent: (ev) => handle.opts.onEvent(ev) });
 
-vi.mock('./api', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    fetchHealth: (...args) => spies.useActualHealth
-      ? actual.fetchHealth(...args)
-      : spies.fetchHealth(...args),
-    fetchSessions: vi.fn(async () => [
-      { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
-      { id: 'conv-b', title: 'Beta task', messages: [], status: 'idle', projectName: 'general' },
-    ]),
-    fetchSession: (...args) => spies.fetchSession(...args),
-    fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
-    fetchConversationList: vi.fn(async () => []),
-    fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-    fetchArtifacts: vi.fn(async () => []),
-    fetchSettings: vi.fn(async () => ({})),
-    fetchPins: vi.fn(async () => []),
-    fetchSchedules: vi.fn(async () => []),
-    fetchDatasources: vi.fn(async () => ({ connections: [] })),
-    fetchInFlightList: vi.fn(async () => []),
-    fetchInFlightStatus: (...args) => spies.fetchInFlightStatus(...args),
-    fetchConnector: vi.fn(async () => ({})),
-    fetchSavedConnection: vi.fn(async () => ({})),
-    createProject: vi.fn(async () => ({})),
-    updateSettings: vi.fn(async () => ({})),
-    allocateConversationId: vi.fn(() => 'conv-new'),
-    uploadAttachments: vi.fn(async () => []),
-    deleteAttachment: vi.fn(async () => ({})),
-    deletePickedFile: vi.fn(async () => ({})),
-    searchCowork: vi.fn(async () => ({ results: [] })),
-    pinTask: vi.fn(async () => ({})),
-    unpinTask: vi.fn(async () => ({})),
-    recordTaskVisit: vi.fn(async () => ({})),
-    createSchedule: vi.fn(async () => ({})),
-    updateSchedule: vi.fn(async () => ({})),
-    deleteSchedule: vi.fn(async () => ({})),
-    pauseSchedule: vi.fn(async () => ({})),
-    resumeSchedule: vi.fn(async () => ({})),
-    runScheduleNow: vi.fn(async () => ({})),
-    renameConversation: vi.fn(async () => ({})),
-    deleteConversation: vi.fn(async () => ({})),
-    deleteConversationTurn: vi.fn(async () => ({})),
-    moveConversation: vi.fn(async () => ({})),
-    moveTaskToProject: vi.fn(async () => ({})),
-    deleteProject: vi.fn(async () => ({})),
-    deleteDatasource: vi.fn(async () => ({})),
-    cancelScratchpad: vi.fn(async () => ({})),
-    cancelResponse: (...args) => spies.cancelResponse(...args),
-    submitAnswer: (...args) => spies.submitAnswer(...args),
-    sendAddon: (...args) => spies.sendAddon(...args),
-    withdrawAddon: (...args) => spies.withdrawAddon(...args),
-    streamNewSession: (...args) => {
-      const handle = withInject({ kind: 'new', opts: args[args.length - 1], abort: vi.fn() });
-      streams.push(handle);
-      return handle;
-    },
-    streamDataVaultSubmission: (...args) => {
-      const handle = withInject({ kind: 'datavault', opts: args[args.length - 1], abort: vi.fn() });
-      streams.push(handle);
-      return handle;
-    },
-    tailInFlight: (...args) => {
-      const handle = withInject({ kind: 'tail', opts: args[args.length - 1], abort: vi.fn() });
-      streams.push(handle);
-      return handle;
-    },
-    streamMessage: (...args) => {
-      spies.streamMessage(...args);
-      if (spies.useActualStreams) return actual.streamMessage(...args);
-      const handle = withInject({ kind: 'reply', opts: args[args.length - 1], abort: vi.fn() });
-      streams.push(handle);
-      return handle;
-    },
-  };
-});
+vi.mock('./api');
 
-// Same host mock as App.askUser.send.test.jsx: the real host spread, with
-// only what these tests control overridden, so a new mount-time host call
-// does not break them.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      getAccessToken: vi.fn(async () => null),
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 vi.mock('./lib/analytics', () => ({
+  trackViewOpened: vi.fn(), trackProjectCreated: vi.fn(), trackTaskOpened: vi.fn(), trackScheduleCreated: vi.fn(),
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   trackDataSourceConnected: vi.fn(),
   trackArtifactBuilt: vi.fn(),
   trackAgentSessionStarted: vi.fn(),
@@ -145,15 +47,61 @@ vi.mock('./lib/analytics', () => ({
   trackAddonAdded: vi.fn(),
   trackAddonQueued: vi.fn(),
   trackAddonOverridden: vi.fn(),
+  trackGalleryShown: vi.fn(),
+  trackGalleryClosed: vi.fn(),
+  trackGalleryExampleOpened: vi.fn(),
+  trackGalleryExampleStarted: vi.fn(),
+  trackGallerySearched: vi.fn(),
+  trackGalleryUnavailable: vi.fn(),
 }));
 
 
 import App from './App';
+import { fetchHealth, fetchSessions, fetchSession, fetchSessionResult, fetchPins, fetchInFlightStatus, cancelResponse, submitAnswer, sendAddon, withdrawAddon, streamNewSession, streamDataVaultSubmission, tailInFlight, streamMessage } from './api';
 import { trackAddonAdded, trackAddonQueued, trackAddonOverridden } from './lib/analytics';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { __resetOwnAddonsForTests } from './lib/addons';
 import { clearDocView, setDocView } from './lib/docViewContext';
 import { setDocsEnabled } from '../lib/docsEnabled';
+
+const actual = await vi.importActual('./api');
+fetchHealth.mockImplementation((...args) => spies.useActualHealth
+  ? actual.fetchHealth(...args)
+  : spies.fetchHealth(...args));
+fetchSessions.mockImplementation(async () => [
+  { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
+  { id: 'conv-b', title: 'Beta task', messages: [], status: 'idle', projectName: 'general' },
+]);
+fetchSession.mockImplementation((...args) => spies.fetchSession(...args));
+fetchSessionResult.mockImplementation((...args) => spies.fetchSessionResult(...args));
+fetchPins.mockImplementation(async () => []);
+fetchInFlightStatus.mockImplementation((...args) => spies.fetchInFlightStatus(...args));
+cancelResponse.mockImplementation((...args) => spies.cancelResponse(...args));
+submitAnswer.mockImplementation((...args) => spies.submitAnswer(...args));
+sendAddon.mockImplementation((...args) => spies.sendAddon(...args));
+withdrawAddon.mockImplementation((...args) => spies.withdrawAddon(...args));
+streamNewSession.mockImplementation((...args) => {
+  const handle = withInject({ kind: 'new', opts: args[args.length - 1], abort: vi.fn() });
+  streams.push(handle);
+  return handle;
+});
+streamDataVaultSubmission.mockImplementation((...args) => {
+  const handle = withInject({ kind: 'datavault', opts: args[args.length - 1], abort: vi.fn() });
+  streams.push(handle);
+  return handle;
+});
+tailInFlight.mockImplementation((...args) => {
+  const handle = withInject({ kind: 'tail', opts: args[args.length - 1], abort: vi.fn() });
+  streams.push(handle);
+  return handle;
+});
+streamMessage.mockImplementation((...args) => {
+  spies.streamMessage(...args);
+  if (spies.useActualStreams) return actual.streamMessage(...args);
+  const handle = withInject({ kind: 'reply', opts: args[args.length - 1], abort: vi.fn() });
+  streams.push(handle);
+  return handle;
+});
 
 /** Renders App, opens the seeded conversation, and returns the composer. */
 async function openTask(user) {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { stampUserMessageId } from './stampUserMessageId';
+import { stampUserMessageId, withTurnQuestion } from './stampUserMessageId';
 
 const user = (extra = {}) => ({ role: 'user', content: 'q', ...extra });
 const assistant = (extra = {}) => ({ role: 'assistant', content: 'a', ...extra });
@@ -41,5 +41,26 @@ describe('stampUserMessageId', () => {
     const noUserRow = [assistant({ id: 'a1' })];
     expect(stampUserMessageId(noUserRow, 'u2')).toBe(noUserRow);
     expect(stampUserMessageId(undefined, 'u2')).toBeUndefined();
+  });
+});
+
+describe('withTurnQuestion', () => {
+  const live = { role: '_streaming', content: '' };
+  const placeholder = { role: 'activity', placeholder: true };
+
+  it('puts a run-now prompt that loaded late above the live answer', () => {
+    const rows = [placeholder, live];
+    expect(withTurnQuestion(rows, user({ id: 'u1' }))).toEqual([user({ id: 'u1' }), placeholder, live]);
+  });
+
+  it('puts it after the turns already on screen', () => {
+    const rows = [user({ id: 'u0' }), assistant({ id: 'a0' }), live];
+    expect(withTurnQuestion(rows, user({ id: 'u1' })).map((m) => m.id ?? m.role))
+      .toEqual(['u0', 'a0', 'u1', '_streaming']);
+  });
+
+  it('leaves a conversation that already shows the prompt alone', () => {
+    const rows = [user({ id: 'u1' }), live];
+    expect(withTurnQuestion(rows, user({ id: 'u1' }))).toBe(rows);
   });
 });

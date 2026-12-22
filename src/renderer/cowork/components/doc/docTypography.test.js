@@ -107,7 +107,7 @@ describe('doc typography shared with the page', () => {
   });
 
   it('narrows the gutter below the same pane width', () => {
-    expect(/contentRect\.width < (\d+)/.exec(read('DocPane.jsx'))[1]).toBe(String(shared.narrow_below_px));
+    expect(/const NARROW = (\d+);/.exec(read('DocPane.jsx'))[1]).toBe(String(shared.narrow_below_px));
   });
 
   it('starts list text where the page does', () => {
@@ -116,5 +116,107 @@ describe('doc typography shared with the page', () => {
     expect(value(['.doc-li'], 'gap')).toBe(gap);
     expect(value(['.doc-check'], 'width')).toBe(box);
     expect(/paddingLeft: \(b\.indent \|\| 0\) \* (\d+)/.exec(read('TextBlock.jsx'))[1]).toBe(String(px(indent)));
+  });
+});
+
+const CODE = JSON.parse(readFileSync(resolve(__dirname, '../../__fixtures__/docs-code-highlight/contract.json')));
+// Only the hljs theme: the rest of globals.css holds at-rules and strings this parser doesn't read.
+const THEME = parse(GLOBALS.slice(
+  GLOBALS.indexOf('/* Scoped highlight.js theme'),
+  GLOBALS.indexOf('/* ─── iOS auto-zoom suppression'),
+));
+const flat = (v) => v.replace(/\s+/g, '');
+
+describe('code colours', () => {
+  const SCOPE = ':is(.anton-code-block,.doc-code) .hljs-';
+  const LIGHT = 'body[data-theme="light"] ';
+
+  it.each(['dark', 'light'])('give a doc\'s code the %s palette the page uses', (theme) => {
+    for (const [cls, value] of Object.entries(CODE.colors[theme])) {
+      const prop = cls.endsWith('-bg') ? 'background' : 'color';
+      const sel = SCOPE + cls.replace(/-bg$/, '');
+      // The light theme overrides only some classes; the rest keep the dark rule.
+      const decls = (theme === 'light' && THEME.get(LIGHT + sel)?.some(([p]) => p === prop))
+        ? THEME.get(LIGHT + sel) : THEME.get(sel);
+      expect(decls, sel).toBeDefined();
+      expect(decls.filter(([p]) => p === prop).map(([, v]) => flat(v)).pop(), sel).toBe(flat(value));
+    }
+  });
+
+  // From least to most specific: the base rule, the light app's, the doc scheme's.
+  const DOC = (scheme) => `body .doc-themed[data-scheme="${scheme}"] .doc-code .hljs-`;
+  it.each([['light', 'light'], ['light', 'dark'], ['dark', 'light'], ['dark', 'dark']])(
+    'give a %s app\'s doc in the %s scheme that scheme\'s code colours', (app, scheme) => {
+      for (const [cls, want] of Object.entries(CODE.colors[scheme])) {
+        const prop = cls.endsWith('-bg') ? 'background' : 'color';
+        const name = cls.replace(/-bg$/, '');
+        const layers = [SCOPE + name, ...(app === 'light' ? [LIGHT + SCOPE + name] : []), DOC(scheme) + name];
+        const got = layers.flatMap((sel) => (THEME.get(sel) || []).filter(([p]) => p === prop)).map(([, v]) => flat(v)).pop();
+        expect(got, `${app} app, ${scheme} doc, ${cls}`).toBe(flat(want));
+      }
+    },
+  );
+
+  it('lay the highlight layer out as the code box, character for character', () => {
+    const box = Object.fromEntries(EDITOR.get('.doc-code__text'));
+    const layer = Object.fromEntries(EDITOR.get('.doc-code__hl'));
+    for (const prop of ['padding', 'font-family', 'font-size', 'line-height', 'white-space', 'tab-size']) {
+      expect(layer[prop], prop).toBe(box[prop]);
+    }
+  });
+});
+
+describe('a themed doc\'s scheme palette (globals.css)', () => {
+  const TOKENS = parse(GLOBALS.slice(
+    GLOBALS.indexOf('/* ─── Light mode (default)'),
+    GLOBALS.indexOf('/* Emphasis in dark mode'),
+  ));
+  const names = (sel) => (TOKENS.get(sel) || []).map(([p]) => p);
+  const NOT_COLOUR = /^--(?:r(?:-\w+)?|sh-\w+|ring|glow|shadow-sm|surface-glass-blur)$/;
+
+  it.each([['light'], ['dark']])('gives a %s doc every token of the app\'s block of that scheme', (scheme) => {
+    expect(names(`.doc-themed[data-scheme="${scheme}"]`)).toEqual(names(`body[data-theme="${scheme}"]`));
+  });
+
+  it('keeps the app\'s radii and shadows on a themed doc', () => {
+    const kept = new Map(TOKENS.get('.doc-themed[data-scheme]'));
+    const appOnly = [...new Set([...names('body[data-theme="light"]'), ...names('body[data-theme="dark"]')])]
+      .filter((p) => NOT_COLOUR.test(p));
+    expect([...kept.keys()].sort()).toEqual(appOnly.sort());
+    for (const p of appOnly) expect([p, kept.get(p)]).toEqual([p, 'inherit']);
+  });
+});
+
+describe('a themed doc\'s own colour roles (doc.css)', () => {
+  const roles = (sel) => (EDITOR.get(sel) || []).filter(([p]) => p.startsWith('--')).map(([p]) => p);
+  const LAYOUT = ['--doc-page-max', '--doc-gutter', '--doc-body', '--doc-small', '--doc-line'];
+
+  it('are declared again on the themed page', () => {
+    expect(roles('.doc-themed')).toEqual(roles('.doc-root').filter((p) => !LAYOUT.includes(p)));
+  });
+
+  it.each([['.doc-themed[data-scheme="dark"]'], ['body[data-theme="dark"] .doc-themed:not([data-scheme="light"])']])(
+    'are stepped again for %s', (sel) => {
+      expect(roles(sel)).toEqual(roles('body[data-theme="dark"] .doc-root'));
+    },
+  );
+});
+
+describe('tabs on top (doc.css)', () => {
+  it('start at the text\'s left edge: the strip has the page\'s width, centring and gutter', () => {
+    const strip = ['.doc-body[data-tabs-side="top"] .doc-tabstrip'];
+    expect(value(strip, 'max-width')).toBe(value(['.doc-page'], 'max-width'));
+    expect(value(strip, 'margin')).toBe(value(['.doc-page'], 'margin'));
+    expect(value(strip, 'padding-inline')).toBe(value(['.doc-page'], 'padding-left'));
+    expect(value(['.doc-root--narrow .doc-tabstrip'], '--doc-gutter')).toBe(value(['.doc-root--narrow .doc-page'], '--doc-gutter'));
+  });
+});
+
+describe('the strip\'s tab options (doc.css)', () => {
+  it('keep their room in the tab, and show once it is hovered or focused or their menu is open', () => {
+    expect(value(['.doc-tab__more'], 'opacity')).toBe('0');
+    expect(value(['.doc-tabstrip__item .doc-tab__more'], 'position')).toBe('absolute');
+    expect(value(['.doc-tabstrip__item .doc-tab__more'], 'pointer-events')).toBe('none');
+    expect(value(['.doc-tabstrip__item:is(:hover,:focus-within,[data-menu-open]) .doc-tab__more'], 'opacity')).toBe('1');
   });
 });

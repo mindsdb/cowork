@@ -27,8 +27,6 @@
  * emulation, where the frame reads a coarse pointer and gets the smaller touch
  * budget.
  */
-import { join } from 'node:path';
-
 import { expect, test, type Page } from '@playwright/test';
 
 import { previewLimits } from '../../src/renderer/cowork/preview/limits';

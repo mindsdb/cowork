@@ -19,14 +19,18 @@ import {
  * The desktop document preview's isolation. The host window
  * (helpers/document-preview-electron-app.cjs) runs on the main window's
  * production webPreferences and preload (main-window-preferences.ts), with the
- * production guard (document-preview-guard.ts), and adds the server token to
- * loopback requests with app.ts's own listener (server-token-listener.ts). A
- * loopback server records which requests arrived with the token.
+ * production guard (document-preview-guard.ts), and adds the server token and
+ * the window proof to loopback requests with app.ts's own listener
+ * (server-token-listener.ts). A loopback server records which requests arrived
+ * with the token and which with the proof.
  *
  * The isolation checks build the real preview frame from frameDocument.ts's
  * exports. The real frame's policy blocks fetches and server images, so the
  * token checks also use a frame that carries the preview name and no content
- * policy, which exercises the main process's rule alone.
+ * policy, which exercises the main process's rule alone. Artifact frames get
+ * the token only when the host page registered them (server-frame-access.ts),
+ * and only on their own artifact's routes; any other frame's request to the
+ * server is cancelled.
  */
 
 /* The script the preview frame runs. Its policy allows it by its hash. */
@@ -73,6 +77,23 @@ function pathsUnder(prefix: string): string[] {
   return requestsUnder(prefix).map((request) => request.path);
 }
 
+/* The paths under this prefix the token listener saw, whether or not it let them through. */
+async function listenedUnder(prefix: string): Promise<string[]> {
+  return (await host.record()).listenerCalls.map((call) => call.path).filter((p) => p.startsWith(prefix)).sort();
+}
+
+/* A draft folder on the test server, shaped like an artifact's. */
+function draftFolder(id: string): string {
+  return `/api/v1/artifacts/drafts/e2e/${id}/`;
+}
+
+/* Registers `url` the way the renderer registers an artifact frame, and returns the frame name. */
+async function registerFrame(url: string): Promise<string> {
+  const name = await host.page.evaluate((href) => window.antontron.registerArtifactFrame?.(href), url);
+  if (typeof name !== 'string' || !name) throw new Error(`no frame name for ${url}`);
+  return name;
+}
+
 test.describe('the preview frame', () => {
   test('runs on the production webPreferences, with the preload flag on', async () => {
     const preferences = await host.app.evaluate(({ BrowserWindow }) => {
@@ -81,7 +102,7 @@ test.describe('the preview frame', () => {
       const { sandbox, webSecurity, contextIsolation, nodeIntegration } = contents.getLastWebPreferences() ?? {};
       return { sandbox, webSecurity, contextIsolation, nodeIntegration };
     });
-    expect(preferences).toEqual({ sandbox: false, webSecurity: false, contextIsolation: true, nodeIntegration: false });
+    expect(preferences).toEqual({ sandbox: false, webSecurity: true, contextIsolation: true, nodeIntegration: false });
     expect(await host.page.evaluate(() => window.antontron.supportsDocumentPreview)).toBe(true);
   });
 
@@ -96,6 +117,30 @@ test.describe('the preview frame', () => {
     }, PREVIEW_FRAME_NAME);
     expect(processes.preview).toBeGreaterThan(0);
     expect(processes.preview).not.toBe(processes.main);
+  });
+
+  test("keeps two artifact frames that share a process out of each other's document", async () => {
+    /* Sandboxed srcdoc frames under the window share one renderer process.
+       With webSecurity off, a frame there reads any other frame's document. */
+    await mountFrame(host.page, { id: 'shared-a', name: 'shared-a', sandbox: 'allow-scripts', srcdoc: '<title>secret-a</title>' });
+    const reader = await mountFrame(host.page, { id: 'shared-b', name: 'shared-b', sandbox: 'allow-scripts', srcdoc: '<p>b</p>' });
+
+    const processes = await host.app.evaluate(({ BrowserWindow }) => {
+      const { mainFrame } = BrowserWindow.getAllWindows()[0].webContents;
+      const of = (name: string) => mainFrame.framesInSubtree.find((candidate) => candidate.name === name)?.osProcessId;
+      return { a: of('shared-a'), b: of('shared-b') };
+    });
+    expect(processes.a).toBeGreaterThan(0);
+    expect(processes.b, 'premise: both frames share one renderer process').toBe(processes.a);
+
+    const read = await reader.evaluate(() => {
+      try {
+        return (parent.frames as unknown as Record<string, Window>)['shared-a'].document.title;
+      } catch (error) {
+        return (error as Error).name;
+      }
+    });
+    expect(read).toBe('SecurityError');
   });
 
   test('leaves the parent responsive while the frame busy-loops', async () => {
@@ -189,34 +234,65 @@ test.describe('the preview frame', () => {
 test.describe('the server token', () => {
   for (const surface of loadTokenFrames()) {
     test(`${surface.token ? 'reaches' : 'never reaches'} the ${surface.id} frame's image and fetch`, async () => {
-      const folder = `/f/${surface.id}/`;
+      const folder = draftFolder(surface.id);
       const folderUrl = `${server.origin}${folder}`;
+      const registered = surface.register ? await registerFrame(`${folderUrl}index.html`) : undefined;
+      const name = surface.previewName ? PREVIEW_FRAME_NAME : registered;
       const framesBefore = (await host.record()).framesCreated.length;
       const frame = await mountFrame(host.page, {
         id: surface.id,
-        name: surface.previewName ? PREVIEW_FRAME_NAME : undefined,
+        name,
         sandbox: surface.sandbox,
         ...(surface.load === 'src'
           ? { src: `${folderUrl}index.html` }
           : { srcdoc: surface.base ? `<base href="${folderUrl}">${requestingDocument('')}` : requestingDocument(folderUrl) }),
       });
 
-      await expect.poll(() => pathsUnder(folder)).toEqual(expect.arrayContaining([`${folder}data.txt`, `${folder}image.png`]));
-      expect(requestsUnder(folder).filter((request) => request.authorized !== surface.token)).toEqual([]);
       /* The guard reads the same name at the same event, before the frame's first request. */
       const namesAtCreation = (await host.record()).framesCreated.slice(framesBefore);
-      const expectedName = surface.previewName ? PREVIEW_FRAME_NAME : '';
-      expect(namesAtCreation).toContain(expectedName);
-      expect(namesAtCreation.filter((name) => name !== expectedName)).toEqual([]);
+      expect(namesAtCreation).toContain(name ?? '');
+      expect(namesAtCreation.filter((created) => created !== (name ?? ''))).toEqual([]);
+
+      if (!surface.token) {
+        /* The listener saw the frame's first requests and cancelled them, so none reached the server. */
+        const first = surface.load === 'src' ? [`${folder}index.html`] : [`${folder}data.txt`, `${folder}image.png`];
+        await expect.poll(() => listenedUnder(folder)).toEqual(expect.arrayContaining(first));
+        expect(pathsUnder(folder)).toEqual([]);
+        return;
+      }
+      await expect.poll(() => pathsUnder(folder)).toEqual(expect.arrayContaining([`${folder}data.txt`, `${folder}image.png`]));
+      expect(requestsUnder(folder).filter((request) => !request.authorized)).toEqual([]);
+      /* Only the main window's top-level fetches carry the window proof, never a frame's. */
+      expect(requestsUnder(folder).filter((request) => request.proved)).toEqual([]);
       const imageWidth = () => frame.evaluate(() => {
         const image = document.querySelector('img');
         return image?.complete ? image.naturalWidth : -1;
       });
-      await expect.poll(imageWidth).toBe(surface.token ? 1 : 0);
+      await expect.poll(imageWidth).toBe(1);
     });
   }
 
-  test('stays off the preview frame after it renames itself, and off a frame nested in it', async () => {
+  test("keeps a registered frame to its own artifact's routes", async () => {
+    const folder = draftFolder('scoped');
+    const other = draftFolder('other');
+    const frame = await mountFrame(host.page, {
+      id: 'scoped',
+      name: await registerFrame(`${server.origin}${folder}index.html`),
+      sandbox: 'allow-scripts',
+      src: `${server.origin}${folder}index.html`,
+    });
+    await expect.poll(() => pathsUnder(folder)).toEqual(expect.arrayContaining([`${folder}data.txt`]));
+    const results = await frame.evaluate(async (urls) => Promise.all(urls.map((url) => fetch(url, { mode: 'no-cors' }).then(() => 'sent', () => 'cancelled'))), [
+      `${server.origin}${other}data.txt`,
+      `${server.origin}/api/v1/conversations`,
+      `http://localhost:${server.port}${folder}data.txt`,
+    ]);
+    expect(results).toEqual(['cancelled', 'cancelled', 'sent']);
+    expect(pathsUnder(other)).toEqual([]);
+    expect(pathsUnder('/api/v1/conversations')).toEqual([]);
+  });
+
+  test('cancels the preview frame after it renames itself, and a frame nested in it', async () => {
     const folder = '/f/preview-renamed/';
     const frame = await mountFrame(host.page, {
       id: 'preview-renamed',
@@ -226,25 +302,25 @@ test.describe('the server token', () => {
     });
     await frame.evaluate((url) => {
       window.name = 'renamed';
-      void fetch(`${url}renamed.txt`);
+      void fetch(`${url}renamed.txt`).catch(() => undefined);
       new Image().src = `${url}image.png`;
       const nested = document.createElement('iframe');
-      nested.srcdoc = `<script>fetch("${url}nested.txt")</script>`;
+      nested.srcdoc = `<script>fetch("${url}nested.txt").catch(() => undefined)</script>`;
       document.body.append(nested);
     }, `${server.origin}${folder}`);
 
-    await expect.poll(() => pathsUnder(folder)).toEqual([`${folder}image.png`, `${folder}nested.txt`, `${folder}renamed.txt`]);
-    expect(requestsUnder(folder).filter((request) => request.authorized)).toEqual([]);
-    /* Electron named the nested frame, so the guard's parent walk, not the no-frame rule, kept the token off. */
+    await expect.poll(() => listenedUnder(folder)).toEqual([`${folder}image.png`, `${folder}nested.txt`, `${folder}renamed.txt`]);
+    expect(pathsUnder(folder)).toEqual([]);
+    /* Electron named the nested frame, so the frame rule, not the no-frame rule, cancelled it. */
     expect((await host.record()).listenerCalls).toContainEqual({ path: `${folder}nested.txt`, hadFrame: true });
   });
 
-  test('stays off a request with no frame', async () => {
-    /* A main-process fetch goes through the session's webRequest listener with no frame. */
-    const status = await host.app.evaluate(async ({ net }, url) => (await net.fetch(url)).status, `${server.origin}/no-frame/data.txt`);
-    expect(status).toBe(200);
+  test('cancels a request with no frame', async () => {
+    /* A request through the session with no frame, as a service worker or a main-process net.fetch sends. */
+    const result = await host.app.evaluate(async ({ net }, url) => net.fetch(url).then(() => 'sent', () => 'cancelled'), `${server.origin}/no-frame/data.txt`);
+    expect(result).toBe('cancelled');
     expect((await host.record()).listenerCalls).toContainEqual({ path: '/no-frame/data.txt', hadFrame: false });
-    expect(requestsUnder('/no-frame/')).toEqual([{ path: '/no-frame/data.txt', authorized: false }]);
+    expect(requestsUnder('/no-frame/')).toEqual([]);
   });
 
   test("reaches the main window's fetch, image, redirect follow-up and download", async () => {
@@ -267,6 +343,16 @@ test.describe('the server token', () => {
 
     await expect.poll(() => pathsUnder(folder)).toEqual(['data.txt', 'download', 'image.png', 'redirect', 'redirected'].map((file) => `${folder}${file}`));
     expect(requestsUnder(folder).filter((request) => !request.authorized)).toEqual([]);
+    /* The proof goes on the window's fetches and their redirect follow-up, never on an image or a download. */
+    expect(requestsUnder(folder).filter((request) => request.proved).map((request) => request.path))
+      .toEqual(['data.txt', 'redirect', 'redirected'].map((file) => `${folder}${file}`));
+  });
+
+  test("replaces a window proof the main window's fetch brought with the real one", async () => {
+    const url = `${server.origin}/forged/data.txt`;
+    await host.page.evaluate((href) => fetch(href, { headers: { 'X-Cowork-Window-Proof': 'forged' } }).then(() => undefined), url);
+
+    expect(requestsUnder('/forged/')).toEqual([{ path: '/forged/data.txt', authorized: true, proved: true }]);
   });
 });
 
@@ -291,10 +377,11 @@ test.describe('the navigation guard', () => {
     expect(await frame.locator('#version').textContent()).toBe('two');
   });
 
-  test('lets an HTML viewer frame follow a link to the server', async () => {
-    const folder = `${server.origin}/viewer/`;
+  test('lets an HTML viewer frame follow a link within its artifact', async () => {
+    const folder = `${server.origin}${draftFolder('viewer')}`;
     const frame = await mountFrame(host.page, {
       id: 'viewer',
+      name: await registerFrame(`${folder}index.html`),
       sandbox: 'allow-scripts allow-popups allow-forms allow-modals',
       src: `${folder}index.html`,
     });
@@ -308,7 +395,7 @@ test.describe('the navigation guard', () => {
     await frame.click('#next');
 
     await expect.poll(() => frame.url()).toBe(`${folder}next.txt`);
-    expect(requestsUnder('/viewer/next.txt')).toEqual([{ path: '/viewer/next.txt', authorized: true }]);
+    expect(requestsUnder(`${draftFolder('viewer')}next.txt`)).toEqual([{ path: `${draftFolder('viewer')}next.txt`, authorized: true, proved: false }]);
   });
 
   test('holds an unmarked srcdoc frame in place', async () => {

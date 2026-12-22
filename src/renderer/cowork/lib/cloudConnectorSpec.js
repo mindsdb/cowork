@@ -26,7 +26,32 @@ export function isCloudDatasourceSpec(spec) {
 // beside the values they are changing. The connection's id and the version
 // they opened travel with the spec; the version is what lets the server tell
 // this edit from one made somewhere else in the meantime.
-export function toCloudSpec(spec, connection = null) {
+/* The two limits a manager sets while sharing is on: how many of the
+   connection's queries may run at once, and how many may start a minute,
+   across everyone who uses it. Optional: left empty, a new connection gets
+   the server's defaults and a saved one keeps its current limits. */
+function budgetFields(connection) {
+  const tr = (key) => i18n.t(`messages.cloudConnector.${key}`, { ns: 'projects' });
+  const prior = { max_concurrent: connection?.maxConcurrent, max_per_minute: connection?.maxPerMinute };
+  return [
+    { name: 'max_concurrent', label: tr('maxConcurrent'), description: tr('maxConcurrentHelp') },
+    { name: 'max_per_minute', label: tr('maxPerMinute'), description: tr('maxPerMinuteHelp') },
+  ].map((f) => ({
+    ...f,
+    type: 'text',
+    required: false,
+    placeholder: '',
+    ...(Number.isSafeInteger(prior[f.name]) ? { default: String(prior[f.name]) } : {}),
+  }));
+}
+
+/**
+ * @param {object} spec the connector's spec
+ * @param {object | null} connection the row an edit opens against
+ * @param {{ budget?: boolean }} options `budget` adds the two limit fields: the
+ *   caller manages the connection and sharing is on
+ */
+export function toCloudSpec(spec, connection = null, { budget = false } = {}) {
   if (!isCloudDatasourceSpec(spec)) return spec;
 
   const methods = spec.methods
@@ -37,7 +62,7 @@ export function toCloudSpec(spec, connection = null) {
       const { cloud, ...rest } = m;
       return {
         ...rest,
-        fields: Array.isArray(cloud.fields) ? cloud.fields : [],
+        fields: [...(Array.isArray(cloud.fields) ? cloud.fields : []), ...(budget ? budgetFields(connection) : [])],
         // Unconditional, because the block is a replacement: a cloud method
         // that omits its copy shows none, rather than inheriting desktop text
         // that documents optional TLS and a local server.

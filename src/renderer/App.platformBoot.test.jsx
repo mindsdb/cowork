@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   checkConfigured: vi.fn(),
   setOrgMode: vi.fn(),
   setDraftLinks: vi.fn(),
+  setArtifactWebsites: vi.fn(),
   setDocsEnabled: vi.fn(),
 }));
 
@@ -20,23 +21,18 @@ vi.mock('./platform/host', () => ({ host: {
   checkInstall: async () => ({ antonInstalled: true, serverDepsReady: true }),
   awaitBootReady: async () => {},
   getShellSupport: async () => null,
-  getShellAutoUpdate: async () => null,
-  onShellAutoUpdate: () => () => {},
-  onUpdateStatus: () => () => {},
+  watchUpdateState: () => () => {},
   accountOwnershipPending: async () => null,
 } }));
 vi.mock('./lib/orgMode', () => ({ setOrgMode: mocks.setOrgMode }));
 vi.mock('./lib/draftLinks', () => ({ setDraftLinks: mocks.setDraftLinks }));
+vi.mock('./lib/artifactWebsites', () => ({ setArtifactWebsites: mocks.setArtifactWebsites }));
 vi.mock('./lib/docsEnabled', async (importOriginal) => ({
   ...(await importOriginal()),
   setDocsEnabled: mocks.setDocsEnabled,
 }));
 vi.mock('./lib/keycloak', () => ({ keycloak: { authenticated: true } }));
-vi.mock('./lib/bootWelcome', () => ({
-  hasBootedBefore: () => true,
-  rememberBooted: () => {},
-  welcomeFloorMs: () => 0,
-}));
+vi.mock('./lib/bootWelcome', () => ({ FADE_MS: 0, launchHold: () => ({ holdMs: 0, fade: false }) }));
 vi.mock('./lib/syncSettings', () => ({ syncSettingsToDb: vi.fn(), syncModelsToDbWithRetry: vi.fn() }));
 vi.mock('./cowork/lib/analytics', () => ({
   trackBootScreenResolved: vi.fn(),
@@ -64,6 +60,20 @@ describe('platform boot stores the draft-links flag', () => {
     render(<App />);
     expect(await screen.findByText('Workspace ready')).toBeInTheDocument();
     expect(mocks.setDraftLinks).toHaveBeenLastCalledWith(stored);
+  });
+});
+
+describe('platform boot stores the public-websites flag', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it.each([
+    [{ artifactWebsites: true }, true],
+    [{}, false],
+  ])('stores what /health reported (%o)', async (flag, stored) => {
+    mocks.checkConfigured.mockResolvedValue({ configured: true, provider: 'minds_cloud', orgMode: true, ...flag });
+    render(<App />);
+    expect(await screen.findByText('Workspace ready')).toBeInTheDocument();
+    expect(mocks.setArtifactWebsites).toHaveBeenLastCalledWith(stored);
   });
 });
 

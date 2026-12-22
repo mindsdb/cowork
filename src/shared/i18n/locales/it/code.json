@@ -867,9 +867,6 @@
     "sort": "Ordina",
     "priority": "Priorità",
     "lastUpdated": "Ultimo aggiornamento",
-    "searchPlaceholder": "Trova un’attività",
-    "searchAriaLabel": "Trova un’attività di codice",
-    "noMatch": "Nessuna attività di codice corrisponde alla ricerca.",
     "empty": "Avvia un’attività di codice per conservare qui la conversazione e le modifiche.",
     "pinned": "Fissate",
     "archived": "Archiviate"
@@ -967,6 +964,15 @@
       "needsYou": "{count, plural, one {# attività ti aspetta →} other {# attività ti aspettano →}}",
       "on": "Notifiche attive",
       "off": "Avvisami quando non ci sono"
+    },
+    "bell": {
+      "needsYou": "{count, plural, one {# attività ti aspetta} other {# attività ti aspettano}}",
+      "triggerNeedsYou": "Codice: {count, plural, one {# attività ti aspetta} other {# attività ti aspettano}}",
+      "menuLabel": "Avvisi di Codice",
+      "trigger": "Notifiche di Codice",
+      "none": "Nessuna attività di Codice ti aspetta",
+      "untitled": "Attività senza titolo",
+      "onHint": "Attivo"
     }
   },
   "catalog": {
@@ -1024,7 +1030,9 @@
       "noComputer": "Nessun computer può eseguire questa attività.",
       "noAgent": "Nessun agente di codice disponibile.",
       "modelRestricted": "Un amministratore ha limitato questo modello. Scegline un altro.",
+      "zdrRestricted": "La conservazione zero dei dati è attiva e questo modello non è conforme a ZDR. Scegline un altro.",
       "addCredits": "Aggiungi crediti o scegli un modello disponibile.",
+      "addCreditsMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi o scegli un modello disponibile.",
       "noModels": "Nessun modello di codice disponibile.",
       "chooseModel": "Scegli un modello per continuare.",
       "chooseFolder": "Scegli una cartella per continuare.",
@@ -1148,9 +1156,6 @@
     "apply": "Applica all’attività"
   },
   "workItemPicker": {
-    "justNow": "Adesso",
-    "hours": "{count} h",
-    "days": "{count} g",
     "ariaLabel": "Parti da un lavoro esistente",
     "title": "Parti da un lavoro",
     "searchSubtitle": "Cerca issue e pull request",
@@ -1192,7 +1197,9 @@
       "tool": "ha usato {count, plural, one {# strumento} other {# strumenti}}",
       "plan": "ha aggiornato il piano",
       "compact": "ha compattato il contesto",
-      "retry": "{count, plural, one {ha riprovato una volta} other {ha riprovato # volte}}"
+      "retry": "{count, plural, one {ha riprovato una volta} other {ha riprovato # volte}}",
+      "error": "{count, plural, one {ha riscontrato un errore} other {ha riscontrato # errori}}",
+      "web": "{count, plural, one {ha cercato sul web} other {ha cercato sul web # volte}}"
     },
     "askedForApproval": "Ha chiesto l’approvazione",
     "thoughtItThrough": "Ci ha riflettuto a fondo",
@@ -1213,7 +1220,9 @@
       "listing": "Elenco dei file",
       "running": "Esecuzione di {command}",
       "reconnecting": "Riconnessione…",
-      "thinking": "Sto pensando…"
+      "thinking": "Sto pensando…",
+      "searchingWebFor": "Ricerca di {query} sul web",
+      "searchingWeb": "Ricerca sul web"
     },
     "step": {
       "edited": "Ha modificato",
@@ -1237,7 +1246,14 @@
       "filesWord": "i file",
       "ran": "Ha eseguito",
       "created": "Ha creato",
-      "deleted": "Ha eliminato"
+      "deleted": "Ha eliminato",
+      "somethingWentWrong": "Qualcosa è andato storto",
+      "searchedWebFor": "Ha cercato sul web",
+      "searchedWeb": "Ha cercato sul web",
+      "searchedPageFor": "Ha cercato in {page}",
+      "searchedThePageFor": "Ha cercato nella pagina",
+      "opened": "Ha aperto",
+      "aPage": "una pagina"
     }
   },
   "presentation": {
@@ -1258,12 +1274,6 @@
       "reviewPlan": "Rivedi il piano",
       "planning": "Pianificazione"
     },
-    "relative": {
-      "now": "ora",
-      "minutes": "{count} min",
-      "hours": "{count} h",
-      "days": "{count} g"
-    },
     "replaces": "sostituisce {skills}"
   },
   "reasoning": {
@@ -1283,7 +1293,6 @@
     "defaultEffort": "Livello predefinito"
   },
   "timeline": {
-    "failed": "Non riuscito",
     "exitCode": "Codice di uscita {code}",
     "failedCount": "{count, plural, one {# non riuscito} other {# non riusciti}}",
     "workedFor": "Ha lavorato per {duration}",
@@ -1301,7 +1310,6 @@
       "preparing": "L’agente sta preparando un piano…"
     },
     "childWork": {
-      "ariaLabel": "Lavoro parallelo di Codex",
       "label": "Lavoro parallelo",
       "worker": "Processo Codex",
       "working": "In corso",
@@ -1371,6 +1379,7 @@
     },
     "inputAriaLabel": "Istruzione aggiuntiva",
     "whenBuilding": "Durante l’esecuzione:",
+    "pendingPermission": "Turno attuale: {current} · Prossimo turno: {next}",
     "permissionsLocked": "Potrai cambiare le autorizzazioni al termine del turno in corso",
     "stopAriaLabel": "Arresta l’agente di codice",
     "stop": "Arresta",
@@ -1387,11 +1396,9 @@
     "queued": "{count, plural, =0 {In coda} one {In coda · # file} other {In coda · # file}}",
     "steerAriaLabel": "Correggi la rotta con l’istruzione in coda {position}",
     "steer": "Correggi rotta",
+    "sendAriaLabel": "Invia la prima istruzione in coda",
+    "send": "Invia",
     "removeAriaLabel": "Rimuovi l’istruzione in coda {position}"
-  },
-  "slashMenu": {
-    "ariaLabel": "Comandi di Code",
-    "label": "Comandi"
   },
   "mentionMenu": {
     "ariaLabel": "File dell’attività",
@@ -1420,13 +1427,17 @@
     "moreOptions": "Altre opzioni",
     "dismiss": "Ignora",
     "viewBudgets": "Visualizza budget",
-    "allowWrites": "Consenti modifiche"
+    "allowWrites": "Consenti modifiche",
+    "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Cambia piano}}",
+    "viewUsage": "Vedi utilizzo",
+    "turnOnBalanceUse": "Attiva uso del saldo"
   },
   "composerNotices": {
     "thisModel": "Questo modello",
     "insufficientCredits": {
       "title": "{model} richiede crediti",
-      "body": "Aggiungi crediti o scegli un altro modello, poi continua in questa attività."
+      "body": "Aggiungi crediti o scegli un altro modello, poi continua in questa attività.",
+      "bodyMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi o scegli un altro modello, poi continua in questa attività."
     },
     "authFailed": {
       "title": "Il tuo accesso non corrisponde a questo server",
@@ -1436,17 +1447,48 @@
       "title": "{model} non è disponibile",
       "body": "Scegli un altro modello, poi continua in questa attività."
     },
+    "zdrRestricted": {
+      "title": "{model} non è disponibile con la conservazione zero dei dati",
+      "body": "La conservazione zero dei dati è attiva per la tua organizzazione, quindi questo modello non è disponibile. Scegline un altro, poi continua in questa attività."
+    },
     "rateLimited": {
       "title": "MindsHub sta ricevendo troppe richieste",
       "body": "Questo turno si è interrotto. Attendi un momento, poi continua in questa attività."
     },
     "allowanceExhausted": {
       "title": "Hai esaurito la quota inclusa",
-      "body": "Aggiungi crediti per continuare subito oppure attendi che la quota si ricarichi, poi continua in questa attività."
+      "body": "Aggiungi crediti per continuare subito oppure attendi che la quota si rinnovi, poi continua in questa attività.",
+      "bodyMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi oppure attendi che la quota si rinnovi, poi continua in questa attività."
+    },
+    "windowExhausted": {
+      "title": "Hai usato il limite {window, select, 7d {settimanale} 5h {di sessione} other {del piano}}",
+      "body": "Aggiungi crediti per continuare subito oppure attendi che ci sia altro disponibile, poi continua in questa attività.",
+      "bodyUntil": "Aggiungi crediti per continuare subito oppure attendi fino alle {time}, poi continua in questa attività.",
+      "bodyMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi oppure attendi che ci sia altro disponibile, poi continua in questa attività.",
+      "bodyUntilMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi oppure attendi fino alle {time}, poi continua in questa attività."
+    },
+    "windowBalanceOff": {
+      "title": "Hai usato il limite {window, select, 7d {settimanale} 5h {di sessione} other {del piano}}",
+      "body": "In pausa finché non c'è altro disponibile. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "bodyMember": "In pausa finché non c'è altro disponibile. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+      "bodyUntil": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "bodyUntilMember": "In pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+      "bodyFunds": "In pausa finché non c'è altro disponibile. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
+      "bodyFundsMember": "In pausa finché non c'è altro disponibile. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
+      "bodyUntilFunds": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
+      "bodyUntilFundsMember": "In pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} non è incluso nel tuo piano",
+      "body": "Cambia piano o attiva l'uso del saldo in Fatturazione per usarlo a tariffe API.",
+      "bodyMember": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+      "bodyFunds": "Cambia piano, oppure attiva l'uso del saldo e aggiungi fondi in Fatturazione per usarlo a tariffe API.",
+      "bodyFundsMember": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi."
     },
     "freeAirPaused": {
-      "title": "MindsHub Air gratuito è in pausa",
-      "body": "Riprenderà quando il budget giornaliero verrà azzerato. Aggiungi crediti o scegli un altro modello per continuare subito."
+      "title": "I modelli gratuiti sono in pausa",
+      "body": "Riprenderanno quando il budget giornaliero verrà azzerato. Aggiungi crediti o scegli un altro modello per continuare subito.",
+      "bodyMember": "Riprenderanno quando il budget giornaliero verrà azzerato. Chiedi a un amministratore della tua organizzazione di aggiungere fondi o scegli un altro modello per continuare subito."
     },
     "notStarted": {
       "title": "L’attività non è stata avviata",
@@ -1495,10 +1537,7 @@
     "openIsolatedCopy": "Apri copia isolata",
     "forkTask": "Duplica attività",
     "taskSettings": "Impostazioni attività",
-    "detailsMenuAriaLabel": "Copia di lavoro e dettagli dell’attività",
-    "showDetailsAriaLabel": "Mostra i dettagli dell’attività per {label}",
     "details": {
-      "title": "Configurazione dell’attività",
       "files": "File",
       "branch": "Branch",
       "computer": "Computer",
@@ -1520,8 +1559,11 @@
     "files": "File",
     "terminal": "Terminale",
     "reviewChanges": "Rivedi le modifiche",
-    "review": "Rivedi",
     "taskActionsAriaLabel": "Azioni dell’attività di codice",
+    "allTasksIn": "Tutte le attività di {name}",
+    "allTasks": "Tutte le attività",
+    "detailsMenuShortAriaLabel": "Dettagli dell’attività",
+    "showDetailsShortAriaLabel": "Mostra dettagli dell’attività",
     "localFolder": "{count, plural, one {Locale · la tua cartella} other {Locale · le tue # cartelle}}",
     "openYourFolder": "Apri la tua cartella"
   },
@@ -1607,11 +1649,34 @@
     },
     "deny": "Nega",
     "alwaysAllow": "Consenti sempre",
-    "alwaysAllowTooltip": "Consenti ora questo comando e quelli simili per il resto dell’attività",
+    "alwaysAllowTooltip": "Consenti ora questo comando e quelli indicati sotto per il resto dell’attività",
     "label": "Approvazione richiesta",
     "kind": "Approvazione",
     "allowOnce": "Consenti una volta",
-    "fallbackQuestion": "L’agente richiede un’approvazione"
+    "fallbackQuestion": "L’agente richiede un’approvazione",
+    "alwaysAllowKeeps": "Per il resto dell’attività, «Consenti sempre» consente ogni comando che inizia con:",
+    "confirm": "Fai di nuovo clic per consentire",
+    "warnings": {
+      "any_code": "Così l’agente può eseguire qualsiasi codice, non solo questo comando.",
+      "editable_scripts": "Così vengono eseguiti script che l’agente può modificare, quindi può eseguire qualsiasi codice tramite essi."
+    },
+    "grant": {
+      "files": "Consenti scrive questi file:",
+      "change": {
+        "add": "Creare",
+        "update": "Modificare",
+        "delete": "Eliminare"
+      },
+      "writeRoot": "Codex chiede anche di scrivere ovunque in questa cartella per il resto dell’attività:",
+      "paths": "Consenti dà all’agente questo accesso per questo turno:",
+      "access": {
+        "read": "Lettura",
+        "write": "Scrittura",
+        "deny": "Nessun accesso"
+      },
+      "network": "Accesso alla rete",
+      "other": "Concede anche questo, così come l’ha inviato Codex:"
+    }
   },
   "promptReferences": {
     "desktopOnly": "Gli allegati di file locali sono disponibili nell’app desktop.",
@@ -1633,6 +1698,7 @@
       "label": "Predefinito",
       "title": "Lascia che {product} scelga in base alla cartella e al computer di ogni attività."
     },
+    "initializeAndStart": "Inizializza Git e avvia attività",
     "initializeGit": "Inizializza Git",
     "initializeFailed": "Impossibile inizializzare Git. Riprova.",
     "unavailable": "Nessuna modalità di lavoro è disponibile per questa cartella.",
@@ -1644,7 +1710,18 @@
       "noLocalCheckout": "{folder} non ha una copia locale su questo computer in cui lavorare. Scegli Worktree.",
       "inPlaceUnsupportedPlatform": "Lavorare nella cartella originale non è ancora disponibile su questa piattaforma. Scegli Worktree.",
       "inPlaceOtherComputer": "Le attività su un altro computer vengono eseguite in un worktree isolato. Scegli Worktree.",
-      "sharedRepository": "Due cartelle del progetto sono nello stesso repository, quindi non possono lavorare entrambe direttamente nella cartella. Scegli Worktree."
-    }
+      "sharedRepository": "Due cartelle del progetto sono nello stesso repository, quindi non possono lavorare entrambe direttamente nella cartella. Scegli Worktree.",
+      "gitUnavailable": "Le attività di codice su Windows richiedono Git. Installa Git per Windows, quindi verifica di nuovo. Se hai scelto un percorso di installazione personalizzato, aggiungi Git a PATH e riavvia l’app."
+    },
+    "setupLocal": "Configura Locale",
+    "setupNotice": "Lavora in questa cartella senza Git. Windows può chiedere l’autorizzazione di amministratore.",
+    "setupDetail": "A ogni turno la sandbox offline accede temporaneamente agli attributi delle cartelle superiori.",
+    "setupRequired": "Configura Locale per lavorare in questa cartella.",
+    "setupFailed": "Configurazione della sandbox Windows non riuscita. Controlla la richiesta di Windows e riprova.",
+    "gitOptional": "Per i Worktree installa Git.",
+    "sandboxOnly": "Scegli un livello di autorizzazione con sandbox per Locale.",
+    "installGitWindows": "Installa Git per Windows",
+    "checkAgain": "Verifica di nuovo",
+    "checkFailed": "Impossibile verificare la disponibilità di Git. Riprova."
   }
 }

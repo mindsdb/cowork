@@ -77,11 +77,22 @@ export interface ItemSlots {
   /** Accessible name for the activator; defaults to the title text. */
   activateLabel?: string;
   selected?: boolean;
+  /** Select mode (ENG-4937): a checkbox before the leading icon. The page
+   *  usually also points `onActivate` at the toggle, so a click anywhere on
+   *  the item ticks it. */
+  select?: ItemSelect;
   /** Dims the item, marks it aria-busy, and disables activation. */
   busy?: boolean;
   /** Extra body content (an Alert, a progress line …). */
   children?: ReactNode;
   className?: string;
+}
+
+export interface ItemSelect {
+  checked: boolean;
+  onChange: () => void;
+  /** Accessible name, e.g. "Select Weekly report". */
+  label: string;
 }
 
 /** Non-interactive container tags an item may render as. */

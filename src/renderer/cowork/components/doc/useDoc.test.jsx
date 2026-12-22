@@ -71,6 +71,21 @@ describe('useDoc writes', () => {
     expect(result.current.saving).toBe(false);
   });
 
+  it('makes an edit given as a function on the edits before it, and drops it when it makes nothing', async () => {
+    const t = fakeTransport();
+    const { result } = await opened(t);
+    const more = (word) => [{ op: 'update', id: 'b_1', set: (b) => (word ? { text: `${b.text} ${word}` } : null) }];
+    let dropped;
+    act(() => {
+      result.current.apply(more('two'), { tab: 't_1' });
+      result.current.apply(more('three'), { tab: 't_1' });
+      dropped = result.current.apply(more(''), { tab: 't_1' });
+    });
+    expect(texts(result.current.doc)).toEqual(['One two three']);
+    await expect(dropped).resolves.toBeNull();
+    expect(t.posts[0].body.ops).toEqual(edit('b_1', 'One two'));
+  });
+
   it('keeps an edit still waiting on top of a change from someone else', async () => {
     const t = fakeTransport();
     const { result } = await opened(t);
@@ -659,6 +674,22 @@ describe('useDoc undo and redo', () => {
     act(() => { result.current.apply(edit('b_1', 'Fresh'), { tab: 't_1' }); });
     await act(async () => { t.posts[3].resolve({ doc: one('Fresh', 6), undo: back('Agent text') }); });
     expect(await act(async () => result.current.redo())).toBe('none');
+  });
+
+  it('keeps a step refuseStep refuses (a block it changes is locked) and sends it once allowed', async () => {
+    const t = fakeTransport();
+    let locked = true;
+    const refuseStep = vi.fn(() => locked);
+    const { result } = renderHook(() => useDoc({ projectRef: 'p', artifactId: 'a', transport: t, refuseStep }));
+    await act(async () => { t.fetches.at(-1).resolve({ doc: one('One', 1) }); });
+    act(() => { result.current.apply(edit('b_1', 'Two'), { tab: 't_1' }); });
+    await act(async () => { t.posts[0].resolve({ doc: one('Two', 2), undo: back('One') }); });
+    expect(await act(async () => result.current.undo())).toBe('locked');
+    expect(refuseStep).toHaveBeenCalledWith(back('One'));
+    expect(t.posts).toHaveLength(1);
+    locked = false;
+    await act(async () => { result.current.undo(); await Promise.resolve(); });
+    expect(t.posts[1].body.ops).toEqual(back('One'));
   });
 });
 

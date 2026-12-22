@@ -8,8 +8,18 @@
 // `inlineToHtml` / `htmlToInline` translate it for contentEditable.
 
 import { currentLocale, sharedTranslator } from '../../../lib/i18n';
+import { validateTheme } from './docTheme';
 
 const tr = sharedTranslator('docs');
+
+/**
+ * The doc as the server sends it, by the fields the editor reads. A block's
+ * other fields depend on its type (see makeBlock), as an op's do on its `op`.
+ * @typedef {{ id: string, type: string, by?: string, [field: string]: any }} DocBlock
+ * @typedef {{ id: string, title: string, blocks: DocBlock[] }} DocTab
+ * @typedef {{ title: string, rev: number, updated_at?: string, tabs: DocTab[] }} Doc
+ * @typedef {{ op: string, [field: string]: any }} DocOp
+ */
 
 export const TEXT_TYPES = ['paragraph', 'heading', 'bullet', 'numbered', 'task', 'quote', 'callout'];
 export const LIST_TYPES = ['bullet', 'numbered', 'task'];
@@ -18,10 +28,14 @@ const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
 /** A fresh id in the server's shape (`b_` + 8 chars), so the server keeps it. */
 export function newId(prefix = 'b_') {
-  let out = prefix;
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  for (const b of bytes) out += ALPHABET[b % ALPHABET.length];
-  return out;
+  let id = '';
+  // Six random bits per draw, kept only below 36, so every character is equally likely.
+  while (id.length < 8) {
+    for (const b of crypto.getRandomValues(new Uint8Array(16))) {
+      if ((b & 63) < ALPHABET.length) id += ALPHABET[b & 63];
+    }
+  }
+  return prefix + id.slice(0, 8);
 }
 
 export const isTextBlock = (b) => !!b && TEXT_TYPES.includes(b.type);
@@ -70,7 +84,7 @@ export function toneFor(value) {
 function chipHtml(kind, value) {
   const raw = `${kind}:${value}`;
   let label = value;
-  let cls = `doc-chip doc-chip--${kind}`;
+  let cls = `doc-chip doc-chip--${escapeHtml(kind)}`;
   if (kind === 'date') label = formatDate(value);
   if (kind === 'user') label = value === 'me' ? tr('chip.me') : value;
   if (kind === 'status') cls += ` doc-tone--${toneFor(value)}`;
@@ -110,6 +124,7 @@ const SPACE = new RegExp(SPACE_CLASS);
 const PUNCT = /[\p{P}\p{S}]/u; // CommonMark's Unicode punctuation
 const CHIP_HEAD = new RegExp(`\\{\\{${SPACE_CLASS}*(date|status|user)${SPACE_CLASS}*:`, 'y');
 const LINK_HEAD = /\]\((?:https?:\/\/|mailto:)/y;
+// eslint-disable-next-line no-control-regex -- CommonMark ends a bare address at a control character
 const HREF_END = /[)\x00-\x20\x7f]/g; // where CommonMark ends an address not in <…>
 const HREF_ESCAPE = new RegExp(`\\\\(${ESCAPABLE})`, 'g');
 const [EM, STRONG, STRIKE] = [['<em>', '</em>'], ['<strong>', '</strong>'], ['<s>', '</s>']];
@@ -174,12 +189,18 @@ function trimSpace(s) {
 
 /** A run of *, _ or ~~ that may open or close emphasis (CommonMark's delimiter run). Live
  * runs form a list through `prev`/`next`. Pairing spends marks from the run's inner side:
- * an opener's from its end, a closer's from its start. */
+ * an opener's from its end, a closer's from its start.
+ * @typedef {{
+ *   kind: string, start: number, end: number, mark: string, length: number, left: number,
+ *   canOpen: boolean, canClose: boolean, prev: DelimiterRun | null, next: DelimiterRun | null,
+ *   opens: string[] | null, closes: string[] | null,
+ * }} DelimiterRun
+ */
 function delimiterRun(start, end, mark, canOpen, canClose, prev) {
   const length = end - start;
   // `opens` and `closes`: the tags it opens after its marks and closes before them,
   // innermost first; most runs pair with nothing.
-  return { kind: 'run', start, end, mark, length, left: length, canOpen, canClose, prev, next: null, opens: null, closes: null };
+  return { kind: 'run', start, end, mark, length, left: length, canOpen, canClose, prev, next: /** @type {DelimiterRun | null} */ (null), opens: /** @type {string[] | null} */ (null), closes: /** @type {string[] | null} */ (null) };
 }
 
 // CommonMark's rule of 3: "*a**b*" is one emphasis, not two.
@@ -272,7 +293,7 @@ function readInline(s) {
         items.push(run);
       }
     } else if (c === '\\') {
-      items.push({ kind: 'atom', start: i, end: pos, html: s[i + 1] }); // no escapable mark is special to HTML
+      items.push({ kind: 'atom', start: i, end: pos, html: escapeHtml(s[i + 1]) });
     } else if (c === '`') {
       const k = backtick(pos); // the code runs to the next backtick
       if (k > pos && k < s.length) {
@@ -333,13 +354,13 @@ export function inlineToHtml(text) {
 
 /** Plain words of inline Markdown (search, labels, the agent's quote). */
 export function inlineToPlain(text) {
-  const div = typeof document !== 'undefined' ? document.createElement('div') : null;
-  if (!div) return String(text || '');
-  div.innerHTML = inlineToHtml(text);
-  return div.textContent || '';
+  if (typeof DOMParser === 'undefined') return String(text || '');
+  // An inert document: nothing in it loads or runs.
+  return new DOMParser().parseFromString(inlineToHtml(text), 'text/html').body.textContent || '';
 }
 
-function escapeMd(text) {
+/** Plain text as inline Markdown: its marks escaped. */
+export function escapeMd(text) {
   let s = String(text).replace(/\\/g, '\\\\').replace(/\*/g, '\\*').replace(/`/g, '\\`')
     .replace(/~~/g, '\\~\\~').replace(/\{\{/g, '\\{{')
     // Only an underscore that could open or close emphasis: one inside a word
@@ -373,6 +394,7 @@ function wrap(inner, mark) {
 // A backslash is escaped, since an escape in the address is read as the character.
 function linkTarget(href) {
   return href.replace(/\\/g, '\\\\').replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20')
+    // eslint-disable-next-line no-control-regex -- percent-encodes control characters in the address
     .replace(/[\x00-\x1f\x7f]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
 }
 
@@ -391,6 +413,13 @@ function serializeNode(node) {
   if (isBold(el)) inner = wrap(inner, '**');
   if ((el.tagName === 'DIV' || el.tagName === 'P') && el.previousSibling) inner = '\n' + inner;
   return inner;
+}
+
+/** Inline Markdown of what a DOM range holds. */
+export function rangeToInline(range) {
+  const wrap = document.createElement('div');
+  wrap.appendChild(range.cloneContents());
+  return htmlToInline(wrap);
 }
 
 /** A contentEditable's DOM (or a fragment of it) → inline Markdown. */
@@ -457,7 +486,7 @@ export function toIsoDate(value) {
 }
 
 /** A column name as names are compared: case and runs of spaces don't count. */
-const normName = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+export const normName = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 
 /**
  * The table a chart draws from: its recorded id, else the nearest table above it
@@ -469,8 +498,7 @@ export function chartSourceTable(block, tab) {
   const blocks = tab?.blocks || [];
   const byId = blocks.find((b) => b.id === src.table && b.type === 'table');
   if (byId) return byId;
-  const wanted = [src.x, ...(src.y || [])].map(normName).filter(Boolean);
-  if (!wanted.length) return null;
+  const wanted = [src.x, ...(src.y || [])].map(normName);
   const at = blocks.findIndex((b) => b.id === block.id);
   const above = blocks.slice(0, at < 0 ? blocks.length : at).filter((b) => b.type === 'table').reverse();
   const rest = blocks.filter((b) => b.type === 'table' && !above.includes(b));
@@ -487,21 +515,71 @@ export function sourceForTable(table) {
   return { table: table.id, x: x.name, y: y.length ? y : table.columns.filter((c) => c !== x).slice(0, 1).map((c) => c.name) };
 }
 
-/** A chart's labels and series, from its own data or live from its source table. */
+/** The label column and the value columns of a chart's `source` that `table` has. */
+function chartColumns(table, src) {
+  const byName = new Map(table.columns.map((c) => [normName(c.name), c]));
+  return { xcol: byName.get(normName(src.x)), ycols: (src.y || []).map((name) => byName.get(normName(name))).filter(Boolean) };
+}
+
+/** A chart's labels and series, from its own data or live from its source table (`columns`: the ones it draws). */
 export function chartData(block, tab) {
   const src = block.source;
   if (!src) return { labels: block.x || [], series: block.series || [], table: null };
   const table = chartSourceTable(block, tab);
   if (!table) return { labels: [], series: [], table: null, missing: 'table' };
-  const byName = new Map(table.columns.map((c) => [normName(c.name), c]));
-  const xcol = byName.get(normName(src.x));
+  const { xcol, ycols } = chartColumns(table, src);
   if (!xcol) return { labels: [], series: [], table, missing: 'x' };
-  const labels = table.rows.map((r) => inlineToPlain(r.cells[xcol.id] || ''));
-  const series = (src.y || [])
-    .map((name) => byName.get(normName(name)))
-    .filter(Boolean)
-    .map((c) => ({ name: c.name, values: table.rows.map((r) => toNumber(r.cells[c.id])) }));
-  return { labels, series, table };
+  const labels = table.rows.map((r) => inlineToPlain((r.cells[xcol.id] || '').replace(/\n/g, ' ')));
+  const series = ycols.map((c) => ({ name: c.name, values: table.rows.map((r) => toNumber(r.cells[c.id])) }));
+  return { labels, series, table, columns: [...new Set([xcol, ...ycols])] };
+}
+
+/**
+ * Gives a chart the numbers it drew in `before` as its own (in place, in
+ * `after`) when an edit took its table, its label column or all its value
+ * columns. It moves to another table with its columns only when that table is
+ * new or holds the same data: one already there with other numbers would
+ * silently take the chart's place. Mirrors what the server does to a person's
+ * edit (cowork-server docs/ops.py, _repair_chart_sources).
+ */
+function keepChartData(before, after) {
+  const canDraw = (table, src) => {
+    const { xcol, ycols } = chartColumns(table, src);
+    return !!xcol && ycols.length > 0;
+  };
+  // A column the chart drew is gone, and its name now finds another one that was
+  // there (the editor names each new column "Column"). A column with a new id
+  // counts as the same one written again.
+  const takesNamesake = (was, now, src) => {
+    const idsOf = (table) => { const { xcol, ycols } = chartColumns(table, src); return [xcol, ...ycols].filter(Boolean).map((c) => c.id); };
+    const has = (table, id) => table.columns.some((c) => c.id === id);
+    const drew = idsOf(was);
+    return drew.some((id) => !has(now, id)) && idsOf(now).some((id) => !drew.includes(id) && has(was, id));
+  };
+  for (const tab of after.tabs) {
+    const wasTab = before.tabs.find((t) => t.id === tab.id);
+    if (!wasTab) continue;
+    for (const b of tab.blocks) {
+      if (b.type !== 'chart' || !b.source) continue;
+      const own = tab.blocks.find((t) => t.id === b.source.table && t.type === 'table');
+      const wasOwn = own && wasTab.blocks.find((x) => x.id === own.id);
+      if (own && canDraw(own, b.source) && !(wasOwn && takesNamesake(wasOwn, own, b.source))) continue;
+      const old = wasTab.blocks.find((x) => x.id === b.id);
+      // A source this edit wrote is the person's own choice, whatever it draws.
+      if (!old || !sameValue(old.source, b.source)) continue;
+      const drewFrom = chartSourceTable(old, wasTab);
+      if (!drewFrom || !canDraw(drewFrom, old.source)) continue;
+      const found = own ? null : chartSourceTable(b, tab);
+      if (found && (found.id === drewFrom.id || !wasTab.blocks.some((x) => x.id === found.id))) continue;
+      const { labels, series } = chartData(old, wasTab);
+      if (found) {
+        const now = chartData(b, tab);
+        if (sameValue([labels, series], [now.labels, now.series])) continue;
+      }
+      delete b.source;
+      Object.assign(b, { x: labels, series: series.map((s) => ({ ...s, name: s.name || 'Series' })), by: 'user' });
+    }
+  }
 }
 
 // ─── Local ops (optimistic) ─────────────────────────────────────────────
@@ -552,10 +630,13 @@ function syncStatusOptions(table) {
 // (or 0) is the end, since a model fills 0 into every field it is offered.
 // The editor thinks in array positions; these two convert.
 export const opIndex = (position) => position + 1;
-const positionOf = (index, length) => (index > 0 ? Math.min(length, index - 1) : length);
+export const positionOf = (index, length) => (index > 0 ? Math.min(length, index - 1) : length);
 
 export function applyLocal(doc, ops, { tab: tabId } = {}) {
   const work = structuredClone(doc);
+  // Only set_theme changes the theme, which is never edited in place: keeping
+  // the object lets the page's style and the appearance panel skip other edits.
+  if (doc.theme) work.theme = doc.theme;
   // The person's edit, as the server marks it.
   const mark = (b) => { b.by = 'user'; };
   for (const op of ops) {
@@ -686,11 +767,39 @@ export function applyLocal(doc, ops, { tab: tabId } = {}) {
       }
       case 'add_tab':
         break; // the server mints the tab
+      case 'set_theme': {
+        if (!Object.hasOwn(op, 'theme')) return null;
+        // No theme is the key gone, never `theme: null`.
+        if (op.theme === null) {
+          delete work.theme;
+          break;
+        }
+        const { theme } = validateTheme(op.theme);
+        if (!theme) return null;
+        work.theme = theme;
+        break;
+      }
       default:
         return null;
     }
   }
+  keepChartData(doc, work);
   return work;
+}
+
+/**
+ * `ops` with each update whose `set` is a function given what that makes of
+ * the block as it now is, and left out when it makes null or the block is
+ * gone. A field that sends more than itself (a chart's cell sends all of the
+ * chart's numbers) uses it to build on every edit before its own.
+ */
+export function settleOps(doc, ops, { tab: tabId } = {}) {
+  return ops.flatMap((op) => {
+    if (op.op !== 'update' || typeof op.set !== 'function') return [op];
+    const block = findTab(doc, op.tab || tabId)?.blocks.find((b) => b.id === op.id);
+    const set = block && op.set(block);
+    return set ? [{ ...op, set }] : [];
+  });
 }
 
 // What only the server can work out: applyLocal leaves the copy as it is for
@@ -774,12 +883,23 @@ export function undoStillApplies(doc, { ops, after }) {
       case 'add_tab': return tabTitle(doc, op.id) === undefined;
       case 'rename_tab': return tabTitle(doc, op.tab) === tabTitle(after, op.tab);
       case 'rename_doc': return doc.title === after.title;
+      // Another window may have changed the theme since; undoing would take that with it.
+      case 'set_theme': return sameValue(doc.theme ?? null, after.theme ?? null);
       default: return true;
     }
   });
 }
 
 // ─── Block factories (editor-created blocks) ────────────────────────────
+
+/** Whether a block is a Mermaid diagram: code in that language. The doc's page has the same rule (cowork-server, docs/diagram.py). */
+export const isDiagram = (b) => b?.type === 'code' && (b.language || '').trim().toLowerCase() === 'mermaid';
+
+const NEW_DIAGRAM = `flowchart LR
+  A[Start] --> B{Ready?}
+  B -->|Yes| C[Ship it]
+  B -->|No| D[Fix it]
+  D --> B`;
 
 export function makeBlock(type, extra = {}) {
   const id = newId('b_');
@@ -790,6 +910,8 @@ export function makeBlock(type, extra = {}) {
     case 'task': return { id, type, text: '', indent: 0, done: false, ...extra };
     case 'callout': return { id, type, tone: 'info', text: '', ...extra };
     case 'code': return { id, type, language: '', code: '', ...extra };
+    // A menu kind only: in the doc a diagram is a code block.
+    case 'mermaid': return { id, type: 'code', language: 'mermaid', code: NEW_DIAGRAM, ...extra };
     case 'divider': return { id, type, ...extra };
     case 'table': {
       const cols = [

@@ -8,11 +8,12 @@ import { SHARING_OFF, permissionsUnknown, sharingOrgName, teamsUnknown } from '.
 import { LOAD_STATUS, MINDSHUB_ERROR_CODE, firstMindsHubFailure } from '../lib/sharingContract';
 import { useAccountUser } from './useAccountUser';
 import { useMindsOrgs } from './useMindsOrgs';
+import { useOrgBrandingName } from './useOrgBrandingName';
 
 /*
  * What sharing inside the org allows here, and the caller's teams. Both are
  * read once per organization and shared by every surface that asks: the
- * Skills page, the skill Share dialog and the artifact Share panel.
+ * Skills page, the skill Share dialog and the artifact Share dialog.
  *
  * Until the answer lands, and on any failure, the capabilities read as off,
  * so those surfaces render exactly as they do on a build without it. Their
@@ -130,7 +131,8 @@ export function useMindsHubTeams(active) {
 export function useSharingOrgName(active) {
   const accountUser = useAccountUser(false, { active });
   const { activeOrg } = useMindsOrgs(accountUser);
-  return active ? sharingOrgName(activeOrg, accountUser) : null;
+  const brandingOrgName = useOrgBrandingName();
+  return active ? sharingOrgName(activeOrg, accountUser, brandingOrgName) : null;
 }
 
 /* How long after a failed lookup the ids it couldn't ask are asked again,

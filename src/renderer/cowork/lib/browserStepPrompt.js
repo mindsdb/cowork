@@ -100,6 +100,7 @@ const MARKED_CHARS = /\r\n|\r|\n|\t/g;
    person reads differs from what is typed (a right-to-left override turns
    "4321 8765" into "5678 1234" on screen). The card names each by its code
    point where it falls. The `u` flag matches a character past U+FFFF as one. */
+// eslint-disable-next-line no-control-regex, no-misleading-character-class -- matching these invisible and joining characters one by one is the point
 const HIDDEN_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]/gu;
 const codePoint = (char) => `⟦U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}⟧`;
 

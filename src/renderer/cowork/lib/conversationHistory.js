@@ -17,7 +17,6 @@ import i18n from '../../lib/i18n';
 
 /* User-facing copy, translated when it is read (never at import). */
 const tr = (key, vars) => i18n.t(`messages.conversationHistory.${key}`, { ns: 'projects', ...vars });
-const thinkingPlaceholder = () => tr('thinkingDots');
 
 export function stripStreaming(messages) {
   return messages.filter((m) => m.role !== '_streaming');
@@ -164,32 +163,6 @@ export function markActivityDone(messages) {
   ));
 }
 
-export function humanizeToken(value) {
-  return String(value || '')
-    .replace(/[_-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-export function describeActivity(event, agentName = 'Anton') {
-  if (event?.type === 'tool_result') {
-    const action = humanizeToken(event.action || 'used');
-    const name = humanizeToken(event.name || 'tool');
-    return `${action.charAt(0).toUpperCase()}${action.slice(1)} ${name}`.trim();
-  }
-
-  const message = humanizeToken(event?.message);
-  if (message) return message;
-
-  const phase = humanizeToken(event?.phase);
-  const normalizedPhase = phase.toLowerCase();
-  if (normalizedPhase === 'reasoning') return thinkingPlaceholder();
-  if (normalizedPhase === 'reasoning done') return tr('finishedReasoning');
-  if (normalizedPhase === 'context') return tr('updatedContext');
-
-  return phase ? tr('agentPhase', { agent: agentName, phase }) : tr('agentWorking', { agent: agentName });
-}
-
 // ─── Per-turn step persistence ───────────────────────────────────────────
 //
 // Anton's history file (the canonical conversation record) only stores
@@ -279,17 +252,26 @@ export function dropLegacyIndexKeyedSidecar(cid) {
 // through the same reducer the live stream uses. The resulting
 // `steps`, `startedAt` and `figureSources` are identical to what the
 // client would have built during a fresh stream — no parity drift.
-export function reduceServerEvents(events, fallbackStartedAt) {
+export function reduceServerEvents(events, fallbackStartedAt, savedAt = null) {
   if (!Array.isArray(events) || events.length === 0) return null;
   let state = initialStreamState();
   for (const ev of events) {
-    try { state = reduceStream(state, ev, Date.now, { replay: true }); } catch {}
+    // A shutdown failure can lack at_ms. The server saved the partial
+    // assistant message at shutdown, and can serialize its UTC time without an offset.
+    let event = ev;
+    if (ev?.type === 'response.failed' && !Number.isFinite(ev.at_ms) && typeof savedAt === 'string') {
+      const iso = /(?:Z|[+-]\d{2}:\d{2})$/i.test(savedAt) ? savedAt : savedAt + 'Z';
+      const at = Date.parse(iso);
+      if (Number.isFinite(at)) event = { ...ev, at_ms: at };
+    }
+    try { state = reduceStream(state, event, Date.now, { replay: true }); } catch {}
   }
   return {
     steps: state.steps || [],
     startedAt: state.startedAt || fallbackStartedAt || null,
     endedAt: state.endedAt || null,
     figureSources: state.figureSources,
+    servedModels: state.servedModels,
     // 'done' once the persisted events carried response.completed,
     // 'error' on response.failed — the authoritative "this turn
     // finished" signal from the detached stream buffer.
@@ -389,7 +371,7 @@ export function hydrateMessagesFromServerEvents(messages) {
       out.push(group);
       continue;
     }
-    const reduced = reduceServerEvents(m.events, m.startedAt);
+    const reduced = reduceServerEvents(m.events, m.startedAt, m.created_at);
     const { events: _drop, ...rest } = m;
     if (!reduced) {
       out.push(rest);
@@ -407,6 +389,7 @@ export function hydrateMessagesFromServerEvents(messages) {
         ? { steps: reduced.steps, startedAt: rest.startedAt || reduced.startedAt, endedAt: rest.endedAt || reduced.endedAt }
         : {}),
       ...(reduced.figureSources ? { figureSources: reduced.figureSources } : {}),
+      ...(reduced.servedModels ? { servedModels: reduced.servedModels } : {}),
       ...(liveAnswer || {}),
     });
     if (reduced.status === 'error') {
@@ -425,6 +408,10 @@ export function hydrateMessagesFromServerEvents(messages) {
           failedModel: failed?.failedModel ?? null,
           retryAfter: failed?.retryAfter ?? null,
           resetAt: failed?.resetAt ?? null,
+          // Plan stop fields, so a reloaded stop renders the live card.
+          allowanceWindow: failed?.allowanceWindow ?? null,
+          requiredTier: failed?.requiredTier ?? null,
+          balanceUse: failed?.balanceUse ?? null,
           budgetScope: failed?.budgetScope ?? null,
           budgetPeriod: failed?.budgetPeriod ?? null,
           budgetModel: failed?.budgetModel ?? null,
@@ -521,23 +508,4 @@ export function mergeConvTurns(cid, messages) {
       startedAt: m.startedAt || saved.startedAt || null,
     };
   });
-}
-
-export function appendActivity(messages, event) {
-  const content = describeActivity(event);
-  const cleaned = removeThinkingPlaceholder(messages);
-  const previous = cleaned[cleaned.length - 1];
-  if (previous?.role === 'activity' && previous.content === content) {
-    return [...cleaned.slice(0, -1), { ...previous, state: 'running' }];
-  }
-  return [
-    ...cleaned,
-    {
-      role: 'activity',
-      content,
-      kind: event?.type || 'progress',
-      phase: event?.phase || null,
-      state: 'running',
-    },
-  ];
 }

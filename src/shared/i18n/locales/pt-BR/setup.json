@@ -1,91 +1,35 @@
 {
   "install": {
-    "title": "CARREGANDO MUNDO",
-    "subtitle": "instalando o motor",
-    "spriteTitle": "Instalando",
-    "preparing": "Preparando a instalação…",
+    "title": "Configurando o {product}",
+    "estimate": "Isso costuma levar alguns minutos.",
     "steps": {
-      "xcode": "Ferramentas de linha de comando do Xcode",
-      "git": "Verificar / instalar git",
-      "uv": "Instalar uv (gerenciador de pacotes Python)",
-      "coworkServer": "Instalar cowork-server",
-      "verify": "Verificar a instalação",
-      "server": "Iniciar o servidor"
+      "xcode": "Ferramentas de desenvolvedor",
+      "git": "Git",
+      "uv": "Ambiente Python",
+      "coworkServer": "Motor do Cowork",
+      "verify": "Verificando se tudo funciona",
+      "server": "Iniciando o Cowork"
     },
+    "stepState": {
+      "done": "Concluído",
+      "current": "Instalando…",
+      "failed": "Falhou"
+    },
+    "stepOf": "Etapa {current} de {total}",
+    "stoppedAt": "Parou na etapa {current} de {total}",
     "failedAt": "Falhou em:",
-    "tryAgain": "TENTAR DE NOVO",
-    "consoleIdle": "> sequência de inicialização iniciada…",
-    "cancel": "CANCELAR INSTALAÇÃO",
-    "cancelling": "CANCELANDO…",
+    "tryAgain": "Tentar de novo",
+    "cancel": "Cancelar",
+    "cancelling": "Cancelando…",
     "cancelled": "Instalação cancelada.",
     "cancellingLog": "Cancelando a instalação...",
-    "doneSpriteTitle": "Instalação concluída",
-    "done": "INSTALAÇÃO CONCLUÍDA!",
-    "launching": "Abrindo seu espaço de trabalho…"
+    "launching": "Abrindo seu espaço de trabalho…",
+    "waitingForOutput": "Aguardando a saída…"
   },
   "legal": {
     "terms": "Termos de Serviço",
     "privacy": "Política de Privacidade",
-    "termsHeading": "TERMOS DE SERVIÇO",
-    "privacyHeading": "POLÍTICA DE PRIVACIDADE",
-    "back": "← VOLTAR"
-  },
-  "terms": {
-    "title": "CONTRATO DE LICENÇA",
-    "subtitle": "toda aventura começa com um pergaminho",
-    "spriteTitle": "Pergaminho da licença",
-    "intro": "Antes de começar, leia e aceite nossas políticas.",
-    "readTerms": "→ LER TERMOS DE SERVIÇO",
-    "readPrivacy": "→ LER POLÍTICA DE PRIVACIDADE",
-    "consentAriaLabel": "Li e concordo com os Termos de Serviço e a Política de Privacidade da MindsDB",
-    "consentBefore": "Li e concordo com os documentos da MindsDB:",
-    "consentAnd": "e",
-    "consentAfter": "Entendo que, ao marcar esta caixa, estou dando meu consentimento para ficar vinculado a estes termos.",
-    "accept": "ACEITAR E CONTINUAR ▶",
-    "nextInstall": "Agora vamos instalar as dependências do sistema de que o {product} precisa.",
-    "takesAMinute": "Leva cerca de um minuto."
-  },
-  "theme": {
-    "title": "ESCOLHA SUA TELA",
-    "subtitle": "escolha sua tela · mude quando quiser",
-    "groupAriaLabel": "Escolha o tema da sua tela",
-    "presets": {
-      "midnight": {
-        "name": "MEIA-NOITE",
-        "sub": "PADRÃO · ESCURO",
-        "desc": "O visual padrão em superfícies azul-noite com destaque ciano neon."
-      },
-      "daylight": {
-        "name": "LUZ DO DIA",
-        "sub": "PADRÃO · CLARO",
-        "desc": "O visual padrão em superfícies brancas e limpas com destaque verde-azulado."
-      },
-      "gameboy": {
-        "name": "GAME BOY",
-        "sub": "8-BIT · CLARO",
-        "desc": "Papel oliva e tinta verde-escura, fonte monoespaçada. Nostalgia portátil para ambientes claros."
-      },
-      "arcade": {
-        "name": "ARCADE",
-        "sub": "8-BIT · ESCURO",
-        "desc": "Ciano fosforescente sobre azul-marinho, linhas de CRT e fonte monoespaçada robusta. O clássico dos fliperamas."
-      }
-    },
-    "custom": {
-      "name": "CRIE O SEU",
-      "sub": "PERSONALIZADO",
-      "desc": "Crie seu próprio tema dentro do app: destaque, fundo, cantos, fonte e linhas de varredura. Configurações → Aparência → Estilo → Personalizado."
-    },
-    "cardAriaLabel": "{name} — {sub}",
-    "customAriaLabel": "{name} — crie seu próprio tema dentro do app",
-    "pick": "PRESSIONE ⏎ PARA ESCOLHER {name}",
-    "customPrompt": "CRIE DENTRO DO APP — ESCOLHA UM TEMA PARA COMEÇAR",
-    "back": "← voltar"
-  },
-  "launch": {
-    "tagline": "UM APP. QUALQUER AGENTE.",
-    "nowPlaying": "jogando agora:",
-    "nowLoading": "CARREGANDO…"
+    "back": "Voltar"
   },
   "onboarding": {
     "errors": {
@@ -103,11 +47,9 @@
       "mindsSetupFailedRetry": "Não foi possível configurar o MindsHub. Tente novamente."
     },
     "welcome": {
-      "title": "Boas-vindas",
-      "subtitle": "preparando tudo"
+      "title": "Boas-vindas"
     },
     "ready": {
-      "subtitle": "tudo pronto",
       "body": "Seu espaço de trabalho está pronto. Dê uma tarefa ao agente. Ele faz o trabalho e entrega os resultados.",
       "desktop": "O Cowork também roda no seu computador.",
       "getDesktop": "Baixar o app para desktop"
@@ -117,32 +59,30 @@
     "agreeAnd": "e a",
     "pickOrg": {
       "title": "Escolha uma organização",
-      "subtitle": "quem paga pelo seu uso",
-      "body": "Você faz parte de mais de uma organização. Escolha em qual este computador vai trabalhar: os créditos dela pagam pelo seu uso, e os administradores dela podem ver e revogar o acesso deste computador. Você pode mudar isso depois no menu da conta."
+      "subtitle": "Escolha a organização em que este computador trabalha.",
+      "note": "Os créditos dela pagam pelo seu uso, e os administradores dela podem ver e revogar o acesso deste computador. Você pode mudar isso depois no menu da conta."
     },
     "success": {
-      "title": "Tudo pronto",
-      "subtitle": "você entrou",
       "heading": "Tudo pronto!",
       "workingIn": "Trabalhando em",
       "readyToGo": "Pronto para começar"
     },
     "validating": {
-      "spriteTitle": "Validando",
-      "label": "TESTANDO CONEXÃO…"
+      "label": "Testando conexão…"
     },
     "signupWait": {
-      "spriteTitle": "Aguardando o cadastro",
-      "heading": "CONCLUA O CADASTRO NO SEU NAVEGADOR",
-      "body": "Crie sua conta e abra o e-mail de verificação que vamos enviar: ao clicar no link, você entra aqui automaticamente.",
+      "heading": "Conclua o cadastro no seu navegador",
+      "body": "Crie sua conta e abra o e-mail de verificação.",
+      "openAgain": "Abrir novamente",
       "cancel": "Cancelar"
     },
     "byok": {
       "title": "Use sua própria chave",
-      "subtitle": "adicione um provedor de LLM para continuar",
-      "skippedIntro": "Escolha o provedor de LLM que você quer usar. Você pode conectar o MindsHub depois em Configurações → Provedores (necessário para compartilhar na web).",
-      "noCreditsIntro": "Sua conta do MindsHub ainda não tem créditos de LLM. Recarregue para usar os modelos gerenciados, ou conecte seu próprio provedor abaixo.",
-      "back": "← voltar às opções de conta",
+      "subtitle": "Use o Cowork com seu próprio provedor de modelos.",
+      "skippedNote": "Você pode conectar uma conta MindsHub depois em Configurações → Provedores. Ela é necessária para compartilhar na web.",
+      "noCreditsSubtitle": "Sua conta MindsHub ainda não tem créditos de LLM.",
+      "noCreditsNote": "Recarregue para usar modelos gerenciados ou conecte seu próprio provedor abaixo.",
+      "back": "Voltar às opções de conta",
       "selectProvider": "Escolha um provedor",
       "custom": "Personalizado",
       "baseUrl": "URL base",
@@ -161,9 +101,8 @@
       "connect": "Conectar"
     },
     "minds": {
-      "title": "Vamos começar",
-      "subtitle": "crie uma conta grátis ou entre para continuar",
-      "managedBy": "GERENCIADO PELA MINDSDB",
+      "title": "Crie sua conta gratuita",
+      "managedBy": "Uma conta MindsHub, gerenciada pela MindsDB.",
       "benefits": {
         "routing": "Roteamento inteligente de modelos",
         "connectors": "Conectores de dados seguros",
@@ -171,16 +110,31 @@
       },
       "oneMoment": "Um momento…",
       "createAccount": "Criar uma conta grátis",
-      "signIn": "Entrar",
+      "haveAccount": "Já tenho uma conta",
       "apiKeyLabel": "Chave de API do MindsHub",
       "connecting": "Conectando…",
       "connect": "Conectar",
       "noAccount": "Não tem conta?",
       "createOne": "Crie uma grátis →",
-      "verifyBefore": "Já verificou seu e-mail? Quase lá: clique em",
+      "verifyBefore": "Já verificou seu e-mail? Escolha",
       "verifyAfter": "para concluir. Não precisa se cadastrar de novo.",
-      "continueWithout": "Continuar sem conta →"
+      "useOwnKey": "Usar sua própria chave de API",
+      "or": "ou"
     }
+  },
+  "startFailure": {
+    "title": "O backend não iniciou",
+    "intro": "Não foi possível salvar suas configurações porque o backend local parou.",
+    "exited": "Encerrado durante a inicialização",
+    "notStarted": "Não iniciou",
+    "code": "Código {code}",
+    "after": "após {seconds} s",
+    "sendLog": "Se continuar falhando, envie este log para o suporte.",
+    "copyLog": "Copiar log",
+    "copied": "Copiado",
+    "start": "Iniciar backend",
+    "starting": "Iniciando…",
+    "back": "Voltar para o login"
   },
   "checklist": {
     "title": "Conheça o Cowork",
@@ -204,8 +158,8 @@
     }
   },
   "firstArtifactTip": {
-    "ariaLabel": "Seu primeiro artefato ao vivo",
-    "body": "Seu primeiro artefato ao vivo está pronto. Ele fica aqui. Abra quando quiser ou publique para compartilhar uma URL ao vivo.",
+    "ariaLabel": "Seu primeiro artefato",
+    "body": "Seu primeiro artefato está pronto. Ele fica aqui. Abra quando quiser ou publique para compartilhar uma URL ao vivo.",
     "gotIt": "Entendi",
     "showMe": "Mostrar"
   }

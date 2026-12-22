@@ -48,7 +48,11 @@ vi.mock('../../api', () => ({
   unpublishArtifact: vi.fn(),
   artifactServeUrl: vi.fn(),
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 // The real artifactRef: a card without a full identity must stay on srcdoc.
 vi.mock('../../lib/artifactWorkspaceApi', async (importOriginal) => ({
@@ -244,7 +248,7 @@ describe('ArtifactViewer draft HTML preview (org-mode 401 fix)', () => {
 
     await screen.findByTitle('Launch brief');
     expect(loadArtifactDraftDocument).toHaveBeenCalledWith(
-      expect.stringContaining('__antonComments=1'),
+      expect.stringContaining('__antonComments=2'),
     );
   });
 
@@ -527,7 +531,7 @@ describe('ArtifactViewer draft preview through a signed link', () => {
     const src = new URL(frame.getAttribute('src'));
     expect(`${src.origin}${src.pathname}`).toBe(LINK);
     expect(src.searchParams.get('v')).toBeTruthy();
-    expect(src.searchParams.get('__antonComments')).toBe('1');
+    expect(src.searchParams.get('__antonComments')).toBe('2');
     expect(createDraftLink).toHaveBeenCalledWith('proj-1', artifact.id);
     expect(loadArtifactDraftDocument).not.toHaveBeenCalled();
   });
@@ -576,21 +580,26 @@ describe('ArtifactViewer draft preview through a signed link', () => {
   it("gives a voice call the draft's text, read through the drafts route once the call asks", async () => {
     createDraftLink.mockResolvedValue({ url: LINK, expiresAt: 1_900_000_000 });
     loadArtifactDraftText.mockReset();
-    loadArtifactDraftText.mockResolvedValue({
+    let finishRead;
+    loadArtifactDraftText.mockReturnValue(new Promise((resolve) => { finishRead = resolve; }));
+    const draft = {
       content: '<html><head><style>h1{}</style></head><body><h1>Q3 launch</h1><p>Revenue up 12%.</p><script>steal()</script></body></html>',
       truncated: false,
       mime: 'text/html',
-    });
+    };
 
     const { unmount } = render(<ArtifactViewer open artifact={linked} onClose={vi.fn()} />);
-    await screen.findByTitle('Launch brief');
+    await waitFor(() => expect(screen.getByTitle('Launch brief').getAttribute('src')).toContain(LINK));
     expect(loadArtifactDraftText).not.toHaveBeenCalled();
 
-    expect(artifactsOnScreen()[0]).toMatchObject({ text: '', reading: true });
-    await waitFor(() => expect(artifactsOnScreen()[0]?.text).toMatch(/Q3 launch\s+Revenue up 12%\./));
+    await waitFor(() => expect(artifactsOnScreen()[0]).toMatchObject({ text: '', reading: true }));
+    expect(loadArtifactDraftText).toHaveBeenCalledWith(linked.draftUrl);
+    finishRead(draft);
+    await waitFor(() => expect(artifactsOnScreen()[0]).toMatchObject({
+      text: expect.stringMatching(/Q3 launch\s+Revenue up 12%\./), reading: false,
+    }));
     expect(artifactsOnScreen()[0].text).not.toMatch(/steal|h1\{/);
     expect(loadArtifactDraftText).toHaveBeenCalledTimes(1);
-    expect(loadArtifactDraftText).toHaveBeenCalledWith(linked.draftUrl);
     expect(loadArtifactDraftDocument).not.toHaveBeenCalled();
     unmount();
   });

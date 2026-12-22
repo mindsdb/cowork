@@ -115,7 +115,6 @@ describe('resolveWindowsPublisherNames', () => {
 // without Windows.
 describe('windows publisher pin (electron-updater parseDn semantics)', () => {
   const require = createRequire(import.meta.url);
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { parseDn } = require('builder-util-runtime') as {
     parseDn: (dn: string) => Map<string, string>;
   };
@@ -159,11 +158,9 @@ describe('windows publisher pin (electron-updater parseDn semantics)', () => {
 // Windows builds would fail validateConfiguration before packaging — catch it here.
 describe('electron-builder publisherName config contract (v26 schema)', () => {
   const require = createRequire(import.meta.url);
-  /* eslint-disable @typescript-eslint/no-var-requires */
   const Ajv = require('ajv') as typeof import('ajv').default;
   const nodePath = require('node:path') as typeof import('node:path');
   const { readFileSync } = require('node:fs') as typeof import('node:fs');
-  /* eslint-enable @typescript-eslint/no-var-requires */
 
   const schemePath = nodePath.join(
     nodePath.dirname(require.resolve('app-builder-lib/package.json')),

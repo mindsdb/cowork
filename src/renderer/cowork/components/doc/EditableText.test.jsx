@@ -85,6 +85,20 @@ describe('EditableText', () => {
     expect(el.textContent).toBe('Plan');
   });
 
+  it('keeps what was typed when it comes back in the owner\'s own form, not when it changed', () => {
+    vi.useFakeTimers();
+    const same = (a, b) => Number(a) === Number(b);
+    const field = (value) => <EditableText value={value} plain same={same} ariaLabel="Name" onCommit={() => {}} />;
+    const { rerender } = render(field('12'));
+    const el = screen.getByRole('textbox', { name: 'Name' });
+    typeInto(el, '1.0');
+    act(() => { vi.advanceTimersByTime(COMMIT_MS); });
+    rerender(field('1'));
+    expect(el.textContent).toBe('1.0');
+    rerender(field('12'));
+    expect(el.textContent).toBe('12');
+  });
+
   it('keeps one handle while its parent re-renders', () => {
     const ref = vi.fn();
     const { rerender } = render(<EditableText ref={ref} value="Plan" ariaLabel="Name" onCommit={() => {}} />);

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { axeViolations } from './helpers/axe';
 
 const repos = [
   { full_name: 'mindsdb/cowork', clone_url: 'https://github.com/mindsdb/cowork.git', private: true, default_branch: 'staging', archived: false, connection_name: 'work' },
@@ -18,6 +19,17 @@ async function fixture(page: Page, repositoryStatus = 200) {
     }
   });
 }
+
+test('repository picker accessibility with results and manual URL entry visible', async ({ page }) => {
+  await fixture(page);
+  await page.goto('/?theme=light');
+  await page.getByRole('button', { name: /^(Clone a repository|Add repository)/ }).click();
+  await expect(page.getByRole('button', { name: 'mindsdb/cowork Private Add', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Paste repository URL' }).click();
+  await expect(page.getByRole('textbox', { name: 'Git repository URL' })).toBeVisible();
+
+  expect(await axeViolations(page, '.code-repository-picker')).toEqual([]);
+});
 
 for (const variant of [
   { name: 'dark', query: 'theme=dark', width: 1280, height: 900 },

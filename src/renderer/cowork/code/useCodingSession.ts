@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import i18n from '../../lib/i18n';
 import {
   codingApi,
@@ -8,6 +8,7 @@ import {
   type DiffFile,
   type GitState,
 } from './api';
+import { isActiveStatus } from './presentation';
 import { isAppVisible, subscribeAppVisibility } from './useAppVisible';
 
 
@@ -83,6 +84,7 @@ export function useCodingSession(sessionId: string | null, active = true) {
   const [session, setSession] = useState<CodingSession | null>(null);
   const [timeline, setTimeline] = useState<Timeline>(EMPTY_TIMELINE);
   const [git, setGit] = useState<GitState | null>(null);
+  const [reviewError, setReviewError] = useState('');
   const [diff, setDiff] = useState<DiffFile[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -93,7 +95,9 @@ export function useCodingSession(sessionId: string | null, active = true) {
   const requestedReviewId = useRef<string | null>(null);
   const reviewInFlight = useRef<Promise<void> | null>(null);
   const activeSessionId = useRef(sessionId);
-  activeSessionId.current = sessionId;
+  useInsertionEffect(() => {
+    activeSessionId.current = sessionId;
+  });
 
   const applySession = useCallback((value: CodingSession) => {
     setSession((current) => sameSessionPayload(current, value) ? current : value);
@@ -146,7 +150,14 @@ export function useCodingSession(sessionId: string | null, active = true) {
         ]);
         if (activeSessionId.current !== requestedId) continue;
         if (gitResult.status === 'fulfilled') setGit(gitResult.value);
-        if (diffResult.status === 'fulfilled') setDiff(diffResult.value.files);
+        if (diffResult.status === 'fulfilled') {
+          setDiff(diffResult.value.files);
+          setReviewError('');
+        } else {
+          // Keep the last list. The server refuses a read while files are
+          // still changing, and refuses actions on an outdated list.
+          setReviewError(diffResult.reason instanceof Error ? diffResult.reason.message : i18n.t('session.refreshFailed', { ns: 'code' }));
+        }
       }
     };
     reviewInFlight.current = run().finally(() => { reviewInFlight.current = null; });
@@ -192,10 +203,13 @@ export function useCodingSession(sessionId: string | null, active = true) {
     setSession(null);
     setTimeline(EMPTY_TIMELINE);
     setGit(null);
+    setReviewError('');
     setDiff([]);
     setError('');
     cursor.current = 0;
-    pendingEvents.current.clear();
+    // The map itself is never replaced, so cleanup clears what arrived since.
+    const pending = pendingEvents.current;
+    pending.clear();
     requestedReviewId.current = null;
     if (liveFlushTimer.current != null) {
       window.clearTimeout(liveFlushTimer.current);
@@ -321,10 +335,13 @@ export function useCodingSession(sessionId: string | null, active = true) {
         window.clearTimeout(reviewScheduleTimer.current);
         reviewScheduleTimer.current = null;
       }
-      pendingEvents.current.clear();
+      pending.clear();
       closeStream();
     };
   }, [active, applySession, ingestEvents, refreshReview, scheduleReview, sessionId]);
 
-  return { session, events: timeline.events, latestEvents: timeline.latest, git, diff, loading, error, refresh, refreshReview };
+  // A running turn edits files between reads, so a failed one is expected and
+  // the next edit or the turn's end reads again.
+  const visibleReviewError = session && isActiveStatus(session.status) ? '' : reviewError;
+  return { session, events: timeline.events, latestEvents: timeline.latest, git, diff, loading, error, reviewError: visibleReviewError, refresh, refreshReview };
 }

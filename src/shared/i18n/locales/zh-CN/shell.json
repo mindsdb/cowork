@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "（可选）"
+    },
+    "selection": {
+      "toolbar": "选择",
+      "select": "选择",
+      "done": "完成",
+      "clear": "清除",
+      "selectAll": "全选",
+      "clearAll": "取消选择",
+      "count": "{count, plural, other {已选择 # 项}}"
     }
   },
   "rail": {
@@ -96,10 +105,6 @@
     "progress": {
       "title": "进度"
     },
-    "card": {
-      "collapse": "收起",
-      "expand": "展开"
-    },
     "showMore": {
       "less": "收起",
       "more": "还有 {count} 项"
@@ -135,6 +140,10 @@
       "haveCopyTitle": "你已有一个副本。删除它后才能再次复制此应用。",
       "duplicateAriaLabel": "创建 {name} 的副本",
       "duplicatedToast": "已复制到此项目。"
+    },
+    "toggle": {
+      "collapse": "收起面板",
+      "expand": "展开面板"
     },
     "workingFolders": {
       "title": "工作文件夹",
@@ -240,10 +249,6 @@
   "upToDate": "已是最新版本",
   "upToDateSaving": "正在保存…",
   "upToDateSaved": "已保存",
-  "usageBar": {
-    "hideAllowance": "隐藏额度",
-    "hide": "隐藏"
-  },
   "diagnostics": {
     "copy": "复制诊断信息",
     "copied": "已复制",
@@ -260,7 +265,10 @@
     "triggerAriaLabel": "工作区：{name}"
   },
   "workspaceMode": {
-    "code": "代码"
+    "code": "代码",
+    "coworkHint": "Cowork 模式：分配任务",
+    "codeHint": "Code 模式：用 AI 编程",
+    "compareHint": "对比模式：比较模型在任务上的表现"
   },
   "search": {
     "label": "搜索 {product}",
@@ -271,7 +279,8 @@
       "artifact": "产物",
       "attachment": "附件",
       "schedule": "定时",
-      "pin": "置顶"
+      "pin": "置顶",
+      "codeTask": "代码任务"
     },
     "recentTasks": "最近任务",
     "failed": "搜索失败。",
@@ -283,14 +292,7 @@
     "toClose": "关闭"
   },
   "recents": {
-    "untitled": "未命名",
-    "deleteTask": "删除此任务",
-    "searchPlaceholder": "搜索最近任务…",
-    "searchAriaLabel": "搜索最近任务",
-    "count": "{shown}/{total}",
-    "noMatch": "没有匹配的任务。",
-    "empty": "暂无最近任务。",
-    "noProject": "（无项目）"
+    "untitled": "未命名"
   },
   "serverHelp": {
     "online": {
@@ -330,9 +332,10 @@
   },
   "userMenu": {
     "switchOrgFailed": "无法切换组织。请重试。",
-    "changingOrg": "正在切换组织",
     "organization": "组织",
     "account": "账户",
+    "plan": "{tier, select, free {免费套餐} plus {Plus 套餐} pro {Pro 套餐} other {你的套餐}}",
+    "upgradeTo": "{tier, select, plus {获取 Plus} pro {升级到 Pro} other {升级}}",
     "settings": "设置",
     "billing": "账单与用量",
     "members": "成员",
@@ -341,7 +344,9 @@
     "help": "帮助与反馈",
     "manageOrg": "管理组织",
     "logout": "退出登录",
-    "signingOut": "正在退出登录…"
+    "signingOut": "正在退出登录…",
+    "appearance": "外观",
+    "installApp": "获取桌面应用"
   },
   "sidebar": {
     "soon": "即将推出",
@@ -349,33 +354,35 @@
     "runs": "{count, plural, other {# 次运行}}",
     "agentWorking": "{agent} 正在处理此任务",
     "active": "进行中",
+    "updatedUnseen": "自你上次打开后已更新",
+    "finishedUnseen": "自你上次打开后已完成",
+    "failedUnseen": "自你上次打开后已失败",
     "taskMenu": "任务菜单",
     "scheduledTask": "定时任务",
     "expand": "展开边栏",
     "collapse": "收起边栏",
+    "rail": "导航",
     "newTask": "新建任务",
     "newCodeTask": "新建代码任务",
     "nav": {
       "projects": "项目",
       "scheduled": "定时任务",
-      "artifacts": "实时产物",
+      "artifacts": "产物",
+      "artifactsHint": "文档与产物",
       "connectedApps": "已连接的应用和数据",
       "connectApps": "连接应用和数据",
       "allTasks": "所有任务",
       "connectors": "连接器",
       "skills": "技能",
       "memories": "记忆",
-      "skillsLibrary": "技能库",
       "compare": "对比模型"
     },
-    "agent": "智能体",
+    "agent": "记忆与技能",
     "pinned": "已置顶",
-    "viewAllTasks": "查看所有任务",
-    "viewAll": "查看全部 →",
+    "viewAllTasks": "查看所有任务和对话",
     "loadingTasks": "正在加载任务",
     "loadFailed": "无法加载你的任务。",
     "noTasks": "暂无任务",
-    "showMore": "显示更多",
     "update": {
       "manualTooltip": "{product} 有新版本可用。请下载安装程序，退出应用后{step}",
       "manualTooltipVersion": "{product} 有新版本可用（{version}）。请下载安装程序，退出应用后{step}",
@@ -390,7 +397,10 @@
       "offline": "离线"
     },
     "settings": "设置",
-    "openSettings": "打开设置"
+    "openSettings": "打开设置",
+    "close": "关闭边栏",
+    "more": "更多",
+    "viewAll": "查看全部 →"
   },
   "mobile": {
     "tasks": "任务",
@@ -402,20 +412,21 @@
     },
     "closeMenu": "关闭菜单",
     "openMenu": "打开菜单",
+    "taskMenu": "任务菜单：{title}",
     "switchToLight": "切换到浅色模式",
     "switchToDark": "切换到深色模式",
     "inProject": "位于 {project}",
     "newProject": "新建项目",
     "closeCreateMenu": "关闭新建菜单",
     "createNew": "新建",
-    "chat": "对话",
-    "chatSubtitle": "开始或继续对话",
+    "chat": "新聊天",
+    "chatSubtitle": "开始新对话",
     "noProjects": "暂无项目。",
     "tapToStart": "轻点即可开始对话",
     "taskCount": "{count, plural, other {# 个任务}}",
     "noScheduled": "暂无定时任务。",
     "schedule": "定时",
-    "noArtifacts": "暂无实时产物。",
+    "noArtifacts": "暂无产物。",
     "viewAllArtifacts": "查看所有产物",
     "total": "共 {count} 个",
     "noTasks": "暂无任务。",
@@ -426,16 +437,6 @@
     "seeAllCount": "查看全部 {count} 个",
     "signedIn": "已登录",
     "logOut": "退出登录"
-  },
-  "dispatch": {
-    "qrAriaLabel": "装饰性配对码",
-    "defaultAgent": "智能体",
-    "title": "Dispatch",
-    "heading": "与 {product} Mobile 应用配对",
-    "body": "{agent} 在你的电脑上工作时，你可以用移动应用与它对话。扫描二维码即可在手机上下载。",
-    "signedIn": "我已在手机上登录",
-    "comingSoon": "即将推出",
-    "later": "稍后设置"
   },
   "tasks": {
     "sort": {
@@ -453,22 +454,32 @@
   },
   "home": {
     "greetingFallback": "来，先搞定待办清单上的一件事",
-    "active": "进行中",
-    "clearActive": "清除进行中",
+    "active": "你的任务",
+    "clearActive": "清除",
     "connectProvider": {
       "title": "连接提供商，开始对话",
       "operatorTitle": "需要设置提供商",
-      "body": "从 MindsHub 开始，即可获得 MindsHub Air 的免费额度，之后按用量付费。你也可以在“设置”中添加自己的 API 密钥（Anthropic、OpenAI 或任何兼容 OpenAI 的端点）。",
+      "body": "从 MindsHub 开始，即可获得免费额度，之后按用量付费。你也可以在“设置”中添加自己的 API 密钥（Anthropic、OpenAI 或任何兼容 OpenAI 的端点）。",
       "operatorBody": "开始任务前，请让运营方配置模型提供商。",
       "startFree": "免费开始",
       "bodyMobile": "在“设置”中连接你自己的提供商。"
     },
     "handoffHint": "编辑此提示词，准备好后再发送。",
+    "siteExampleHint": "此示例可以直接运行。点击发送即可，无需文件，也无需连接账户。",
     "signupWelcome": {
-      "fromDesktop": "你的账户已准备就绪。你可以直接在这里开始，或返回 {product} 应用并登录。",
+      "fromDesktop": "你的账户已准备就绪。直接在浏览器中开始，或打开 {product} 桌面应用并在那里登录。",
       "dismiss": "关闭"
     },
-    "ownWorkHeading": "{product} 应该处理什么？"
+    "ownWorkHeading": "{product} 应该处理什么？",
+    "galleryHint": "基于“{title}”。可随意修改，然后点击发送。",
+    "finished": {
+      "done": "已完成",
+      "made": "已完成 · 创建了 {title}",
+      "waiting": "正在等待你的回答",
+      "stopped": "你在这个任务完成前停止了它。",
+      "failed": "这个任务没有完成。"
+    },
+    "compareHelp": "比较会把你的任务同时交给两个模型。它们各自在文件副本上并排工作，方便你看出哪个做得更好。选好两个模型后再发送。"
   },
   "logout": {
     "title": "退出 {product} 登录？",
@@ -481,7 +492,147 @@
     "failed": "无法完成退出登录。请重试。",
     "waitNote": "仍在退出登录。你可以关闭此窗口，退出会自动完成。"
   },
+  "notices": {
+    "title": "通知",
+    "ariaLabel": "{count, plural, =0 {通知} other {通知，# 条未读}}",
+    "unread": "未读：",
+    "markAllRead": "全部标为已读",
+    "emptyTitle": "没有通知",
+    "emptyDescription": "需要你关注的计划运行会显示在这里。",
+    "loadFailed": "无法加载通知。",
+    "sections": {
+      "needs": "需要你处理",
+      "problems": "问题",
+      "finished": "已完成"
+    },
+    "phrase": {
+      "waiting": "{count, plural, =1 {等待你的回复} other {等待你的回复（# 次）}}",
+      "failed": "{count, plural, =1 {失败} other {失败（# 次）}}",
+      "stopped": "{count, plural, =1 {在上限处停止} other {在上限处停止（# 次）}}",
+      "refused": "{count, plural, =1 {拒绝了任务} other {拒绝了任务（# 次）}}",
+      "partial": "{count, plural, =1 {仅部分完成} other {仅部分完成（# 次）}}",
+      "succeeded": "{count, plural, =1 {完成了运行} other {完成了运行（# 次）}}"
+    },
+    "recovered": "之后运行成功",
+    "action": {
+      "answer": "回复",
+      "viewRuns": "查看运行",
+      "open": "打开"
+    }
+  },
   "shortcuts": {
     "showBrowser": "显示浏览器"
+  },
+  "gallery": {
+    "open": "用例库",
+    "title": "用例库",
+    "intro": "没有灵感了？这些都是 {product} 根据一条消息完成的。打开一个查看结果，再从它开始。",
+    "hide": "隐藏用例库",
+    "searchLabel": "搜索示例",
+    "searchPlaceholder": "搜索：幻灯片、电子表格、学习…",
+    "tabsLabel": "类别",
+    "all": "全部",
+    "startHere": "从这里开始",
+    "allExamples": "所有示例",
+    "results": "{count, plural, other {# 个示例匹配}}",
+    "noResults": "没有匹配项。在输入框中描述你的需求，{product} 会从那里开始。",
+    "loading": "正在加载示例…",
+    "unavailable": "示例暂时无法加载。",
+    "retry": "重试",
+    "minutes": "{count, plural, other {约 # 分钟}}",
+    "builtWith": "使用 {model} 完成",
+    "needs": "需要：{needs}",
+    "backToAll": "所有示例",
+    "backToResults": "“{query}”的结果",
+    "position": "{current} / {total}",
+    "previous": "上一个示例",
+    "next": "下一个示例",
+    "breadcrumb": "导航路径",
+    "whatItMade": "{product} 完成的内容",
+    "download": "下载",
+    "sampleInput": "我们提供的样本",
+    "playInBrowser": "在浏览器中打开",
+    "start": "从这个示例开始",
+    "tryIt": "试试这个示例",
+    "startNote": "会把消息放进输入框。在你点击发送之前不会运行任何内容。",
+    "tryItNote": "立即用示例数据作为新任务运行。",
+    "tryItPublicNote": "立即用公开数据作为新任务运行。",
+    "ownFile": "使用我自己的文件",
+    "makeSomethingNew": "创建新内容",
+    "howToStart": "你想怎么开始？",
+    "seeFinished": "看一个完成的示例",
+    "seeWorking": "看看实际效果",
+    "fromPrompt": "或从提示词开始",
+    "useCases": "用例",
+    "backToUseCases": "返回用例",
+    "useCaseStarts": "{count, plural, other {# 种开始方式}}",
+    "useCaseExamples": "{count, plural, other {# 个完成的示例}}",
+    "useCaseIdeas": "{count, plural, other {# 个可尝试的想法}}"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "短时限额",
+      "7d": "每周限额",
+      "allowance": "免费额度"
+    },
+    "left": "剩余 {percent}",
+    "usedUp": "已用完",
+    "limitPaused": "已暂停",
+    "waitingOn": "{window, select, 7d {等待每周限额恢复} other {等待短时限额恢复}}",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "{time} 有更多可用",
+    "limitsExplained": "{windows, select, 5h {短时限额计算你最近 5 小时的用量，不会在固定日期重置。} 7d {每周限额计算你最近 7 天的用量，不会在固定日期重置。} other {短时限额计算你最近 5 小时的用量，每周限额计算最近 7 天的用量。两者都不会在固定日期重置。}}",
+    "payingFromBalance": "正在从余额支付 · 剩余 {usd}",
+    "payingFromBalanceNoAmount": "正在从余额支付",
+    "payingFromOrgBalance": "正在从你所在组织的余额支付",
+    "payingFromOrgBalanceAmount": "正在从你所在组织的余额支付 · 剩余 {usd}",
+    "balanceShort": "余额 · {usd}",
+    "balanceShortPaying": "余额 · 支付中",
+    "balanceEmpty": "余额已用完",
+    "balanceUseOff": "余额使用已关闭",
+    "balanceUnknown": "无法确认余额",
+    "useBalance": "使用余额",
+    "noLimits": "无使用限额",
+    "loading": "正在加载用量",
+    "ariaLabel": "用量：{summary}",
+    "reason": {
+      "noAllowance": "此账户没有免费额度",
+      "outsidePlan": "此模型不在你的套餐中",
+      "outsideFree": "此模型不在免费额度中",
+      "limitSpent": "你的额度暂时已用完",
+      "limitSpentAt": "你的额度：{time} 有更多可用",
+      "planLimitSpent": "你的套餐限额暂时已用完",
+      "planLimitSpentAt": "套餐限额：{time} 有更多可用",
+      "outsideFreeNamed": "{count, plural, other {{models}不在免费额度中}}",
+      "outsidePlanNamed": "{count, plural, other {{models}不在你的{tier, select, plus {Plus 套餐} pro {Pro 套餐} other {套餐}}中}}",
+      "mixedFree": "{model}不在免费额度中，因此由余额支付",
+      "mixedPlan": "{model}不在你的套餐中，因此由余额支付",
+      "mixedBlocked": "{model}无法运行：余额无法支付"
+    },
+    "pausedUntil": "任务将暂停到 {time}。",
+    "paused": "任务暂时已暂停。",
+    "source": {
+      "label": "用量来源",
+      "plan": "{tier, select, plus {你的 Plus 套餐} pro {你的 Pro 套餐} other {你的套餐}}",
+      "free": "你的免费额度",
+      "balance": "你的余额",
+      "orgBalance": "你所在组织的余额",
+      "freeAndBalance": "你的免费额度和余额",
+      "planAndBalance": "{tier, select, plus {你的 Plus 套餐} pro {你的 Pro 套餐} other {你的套餐}}和余额"
+    },
+    "balance": "余额",
+    "askOwner": "请让你所在组织的管理员充值。",
+    "askOwnerBalanceUse": "请让你组织的所有者开启余额使用。",
+    "askOwnerBalanceUseFunds": "请让你组织的所有者开启余额使用并充值。",
+    "manage": "管理",
+    "upgrade": "{tier, select, plus {获取 Plus} other {升级}}",
+    "error": {
+      "title": "无法加载用量",
+      "body": "能够读取后会再次显示用量。",
+      "tryAgain": "重试"
+    },
+    "mixedBlockedNote": "充值前{model}无法运行。你仍可单独使用{other}。",
+    "mixedBlockedBalanceOffNote": "余额使用关闭期间{model}无法运行。你仍可单独使用{other}。",
+    "addFunds": "充值"
   }
 }

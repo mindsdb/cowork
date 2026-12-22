@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "お知らせ",
-    "question": "質問"
+    "question": "質問",
+    "answered": "回答済み",
+    "declined": "拒否しました",
+    "noLongerActive": "終了しています",
+    "connection": "接続"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "クリックしてフォームを再度開く",
-      "fillOutForm": "サイドパネルのフォームに入力してください",
+      "fillOutForm": "接続するにはフォームに入力してください",
       "cancel": "キャンセル",
       "disconnect": "接続を解除"
     },
@@ -20,19 +24,24 @@
       "deleting": "削除中…",
       "copyMessage": "メッセージをコピー",
       "copyResponse": "回答をコピー",
-      "agentFallback": "エージェント"
+      "agentFallback": "エージェント",
+      "submittedData": "送信したデータ",
+      "deckCopyPptx": "このプレゼンテーションの編集できる PowerPoint のコピーを作成して。",
+      "deckCopyGoogleSlides": "このプレゼンテーションの Google スライドのコピーを作成して。",
+      "plan": "計画",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} がこの返信を {model} に振り分けました",
+      "servedModelAlso": "ほかに使用: {models}"
     },
     "incomplete": {
-      "spendCeiling": "途中で停止しました：このタスクはトークン予算の上限に達しました。",
-      "roundCap": "途中で停止しました：このタスクはステップ数の上限に達しました。",
-      "handbackBudget": "途中で停止しました：タスクの完了前に自動継続の回数を使い切りました。",
-      "handbackVerifierFailure": "途中で停止しました：エージェントがタスクの完了を確認できませんでした。",
-      "handbackStuck": "途中で停止しました：エージェントがタスクの行き詰まりを判断しました。",
-      "retryExhausted": "途中で停止しました：タスクが繰り返し失敗しました。",
+      "spendCeiling": "このタスクのトークン上限で停止しました。「続けて」と返信すると、中断したところから再開します。",
+      "roundCap": "このタスクのステップ数の上限で停止しました。「続けて」と返信すると、中断したところから再開します。",
+      "timeLimit": "このタスクの時間制限で停止しました。「続けて」と返信すると、中断したところから再開します。",
+      "taskRefused": "アシスタントはこのタスクを拒否しました。",
+      "partialRefusal": "アシスタントはタスクの一部を完了し、残りを拒否しました。",
       "questionUnanswered": "途中で停止しました：質問への回答がありませんでした。",
-      "contentFilter": "途中で停止しました：モデルのコンテンツフィルターにより回答がブロックされました。",
-      "userStopped": "停止しました。",
-      "fallback": "完了前に停止しました。"
+      "contentFilter": "モデルの安全フィルターにより、この回答の一部がブロックされました。依頼の言い方を変えてお試しください。",
+      "userStopped": "停止しました。"
     },
     "figureFile": {
       "attachedFile": "添付ファイル",
@@ -74,7 +83,13 @@
       "liveArtifact": "ライブアーティファクト",
       "deletedBadge": "削除済み",
       "share": "共有",
-      "shareTooltip": "開けるユーザーを選択"
+      "shareTooltip": "開けるユーザーを選択",
+      "goToLatestTooltip": "最新バージョンへスクロール",
+      "openLink": "リンクを開く",
+      "openLinkTooltip": "アーティファクトのリンクを新しいタブで開きます",
+      "updatedSeeBelow": "更新されました。最新バージョンは下にあります。",
+      "previewThisVersion": "このバージョンをプレビュー",
+      "hideVersionPreview": "このバージョンを隠す"
     },
     "kinds": {
       "provider": "プロバイダー",
@@ -86,26 +101,31 @@
       "attachment": "添付ファイル",
       "conversation": "会話",
       "agent": "エージェント",
-      "server": "サーバー"
+      "server": "サーバー",
+      "error": "エラー"
     },
     "cards": {
       "taskStopped": "タスクを停止しました",
       "providerLimitBody": "プロバイダーの使用量上限に達しました。新しいタスクを始める前に管理者にお問い合わせください。",
       "addFunds": "残高を追加",
+      "balanceEmptyAirOnPlan": "残高がないため、このモデルは実行できません。MindsHub Airはプランの利用枠でまだ利用できます。",
       "switchToAir": "MindsHub Airに切り替える",
       "balanceRanOut": "タスクの完了前に残高がなくなりました。新しいタスクを始める前に残高を追加してください。",
-      "balanceEmptyAirLeft": "残高がないため、このモデルは実行できません。MindsHub Airの無料枠はまだ残っています。",
+      "balanceEmptyAirLeft": "残高がないため、このモデルは実行できません。MindsHub Airは引き続き無料枠で実行できます。",
+      "askAdmin": "組織の管理者に残高の追加を依頼してください。",
+      "autoTopUpYouCan": "自動チャージを設定することもできます。",
       "providerUnavailableTitle": "プロバイダーが一時的に利用できません",
       "providerPausedBody": "プロバイダーがリクエストの受け付けを一時停止しています。しばらくしてからもう一度お試しいただくか、管理者にお問い合わせください。",
-      "freeAirPausedTitle": "無料のMindsHub Airは一時停止中です",
+      "freeAirPausedTitle": "無料モデルは一時停止中です",
       "connectProviderTitle": "チャットを始めるにはプロバイダーを接続してください",
       "providerSetupRequiredTitle": "プロバイダーの設定が必要です",
-      "connectProviderBody": "MindsHubなら、MindsHub Airの無料枠から始めて、その後は使った分だけお支払いいただけます。設定で自分のAPIキーを追加することもできます。",
+      "connectProviderBody": "MindsHubなら、無料枠から始めて、その後は使った分だけお支払いいただけます。設定で自分のAPIキーを追加することもできます。",
       "providerSetupRequiredBody": "タスクを始める前に、モデルプロバイダーを設定するよう運用担当者に依頼してください。",
       "startForFree": "無料で始める",
       "openSettings": "設定を開く",
       "autoTopUpFailedTitle": "自動チャージに失敗しました",
       "autoTopUpFailedBody": "残高を追加できませんでした。タスクを継続するには、残高を追加するか支払い方法を更新してください。",
+      "autoTopUpFailedBodyFundsOnly": "カードに請求できませんでした。続けるには資金を追加してください。",
       "rateLimitedTitle": "短時間にリクエストが集中しています",
       "tryAgainIn": "{seconds}秒後に再試行",
       "tryAgain": "再試行",
@@ -113,24 +133,41 @@
       "budgetUsedUpTitle": "{scope, select, org {{period, select, day {組織の日次予算を使い切りました} month {組織の月次予算を使い切りました} year {組織の年次予算を使い切りました} other {組織の予算を使い切りました}}} workspace {{period, select, day {このワークスペースの日次予算を使い切りました} month {このワークスペースの月次予算を使い切りました} year {このワークスペースの年次予算を使い切りました} other {このワークスペースの予算を使い切りました}}} api_key {{period, select, day {このAPIキーの日次予算を使い切りました} month {このAPIキーの月次予算を使い切りました} year {このAPIキーの年次予算を使い切りました} other {このAPIキーの予算を使い切りました}}} team {{period, select, day {チームの日次予算を使い切りました} month {チームの月次予算を使い切りました} year {チームの年次予算を使い切りました} other {チームの予算を使い切りました}}} member {{period, select, day {あなたの日次予算を使い切りました} month {あなたの月次予算を使い切りました} year {あなたの年次予算を使い切りました} other {あなたの予算を使い切りました}}} other {{period, select, day {日次予算を使い切りました} month {月次予算を使い切りました} year {年次予算を使い切りました} other {予算を使い切りました}}}}",
       "viewBudgets": "予算を表示",
       "balanceRanOutMobile": "タスクの完了前に残高がなくなりました。",
+      "balanceRanOutMember": "タスクの完了前に残高がなくなりました。組織の管理者に残高の追加を依頼してください。",
       "autoTopUpFailedBodyMobile": "カードに請求できませんでした。",
+      "autoTopUpFailedBodyMember": "カードに請求できませんでした。組織の管理者に残高の追加または支払い方法の更新を依頼してください。",
       "connectProviderBodyMobile": "設定で自分のプロバイダーを接続してください。",
-      "windowUsedUpTitle": "プランの利用枠を使い切りました",
-      "windowPausedUntil": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切り、残高もありません。{time}まで一時停止します。続けるには残高を追加してください。",
-      "windowPaused": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切り、残高もありません。リセットされるまで一時停止します。続けるには残高を追加してください。",
-      "windowPausedUntilMobile": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切りました。{time}まで一時停止します。",
-      "windowPausedMobile": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切りました。リセットされるまで一時停止します。"
+      "windowUsedUpTitle": "プランの上限に達しました",
+      "windowPausedUntil": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達し、残高もありません。{time}まで一時停止します。続けるには残高を追加してください。",
+      "windowPaused": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達し、残高もありません。さらに利用可能になるまで一時停止します。続けるには残高を追加してください。",
+      "windowPausedUntilMobile": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達しました。{time}まで一時停止します。",
+      "windowPausedUntilMember": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達しました。{time}まで一時停止します。組織の管理者に残高の追加を依頼してください。",
+      "windowPausedMobile": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達しました。さらに利用可能になるまで一時停止します。",
+      "windowPausedMember": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達しました。さらに利用可能になるまで一時停止します。組織の管理者に残高の追加を依頼してください。",
+      "windowUsedUpBalanceOffTitle": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達しました",
+      "windowPausedUntilBalanceOff": "{time}まで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして、API料金で支払ってください。",
+      "windowPausedUntilBalanceOffMember": "{time}まで一時停止します。組織のオーナーに残高の利用をオンにするよう依頼してください。",
+      "windowPausedBalanceOff": "さらに利用可能になるまで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして、API料金で支払ってください。",
+      "windowPausedBalanceOffMember": "さらに利用可能になるまで一時停止します。組織のオーナーに残高の利用をオンにするよう依頼してください。",
+      "windowPausedUntilBalanceOffFunds": "{time}まで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして残高を追加し、API料金で支払ってください。",
+      "windowPausedUntilBalanceOffFundsMember": "{time}まで一時停止します。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
+      "windowPausedBalanceOffFunds": "さらに利用可能になるまで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして残高を追加し、API料金で支払ってください。",
+      "windowPausedBalanceOffFundsMember": "さらに利用可能になるまで一時停止します。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
+      "turnOnBalanceUse": "残高の利用をオンにする",
+      "planOffer": "{tier, select, pro {または、このモデルを含む Pro に登録すると、従量課金ではなく、より大きな利用枠を使えます。} other {または、Plus に登録すると、従量課金ではなく、より大きな利用枠を使えます。}}",
+      "planNowActive": "{tier, select, pro {Pro} other {Plus}} になりました。続けるには、タスクをもう一度送信してください。"
     },
     "usageAlert": {
-      "freeLow": "Airの無料枠：残り{percent}",
-      "freeLowRefills": "Airの無料枠：残り{percent} · {time}にリセット",
-      "freeUsed": "Airの無料枠を使い切りました · 現在は残高から支払っています",
-      "freeUsedUntil": "Airの無料枠を使い切りました · {time}まで残高から支払います",
-      "windowLow": "{window, select, 7d {週間} other {5時間}}の利用枠の{percent}を使用済み",
-      "windowLowResets": "{window, select, 7d {週間} other {5時間}}の利用枠の{percent}を使用済み · {time}にリセット",
-      "windowUsed": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}}",
-      "windowUsedUntil": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}} · {time}まで一時停止",
-      "windowOnWallet": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}} · 残高からAPI料金で支払い中"
+      "freeLow": "無料枠：残り{percent}",
+      "freeLowRefills": "無料枠の残り {percent} · {time}にさらに利用可能",
+      "freeUsed": "無料枠を使い切りました · 現在は残高から支払っています",
+      "freeUsedUntil": "無料枠を使い切りました · {time}まで残高から支払います",
+      "windowLow": "{window, select, 7d {週間} other {セッション}}の上限の残り {percent}",
+      "windowLowResets": "{window, select, 7d {週間} other {セッション}}の上限の残り {percent} · {time}にさらに利用可能",
+      "windowUsed": "{window, select, 7d {週間の上限に達しました} other {セッションの上限に達しました}}",
+      "windowUsedUntil": "{window, select, 7d {週間の上限に達しました} other {セッションの上限に達しました}} · {time}まで一時停止",
+      "windowOnWallet": "{window, select, 7d {週間の上限に達しました} other {セッションの上限に達しました}} · 残高からAPI料金で支払い中",
+      "windowOnWalletIfOn": "{window, select, 7d {週間の上限に達しました} other {セッションの上限に達しました}} · 請求で残高の利用がオンの場合、残高からAPI料金で支払われます"
     },
     "reconnect": {
       "couldNotReconnect": "再接続できませんでした。サインアウトしてから、もう一度サインインしてください。",
@@ -152,16 +189,24 @@
     "model": {
       "thisModel": "このモデル",
       "restrictedTitle": "{model}は制限されています",
+      "zdrRestrictedTitle": "{model}はデータ保持ゼロでは利用できません",
       "unavailableTitle": "{model}は現在利用できません",
       "askOperatorBody": "設定されているモデルとそのアクセス権を確認するよう運用担当者に依頼してください。",
       "restrictedBody": "組織の管理者がこのモデルを制限しています。設定で別のモデルを選択してください。",
+      "zdrRestrictedBody": "組織でデータ保持ゼロが有効なため、このモデルは利用できません。設定で別のモデルを選択してください。",
       "needsCreditsTitle": "{model}にはクレジットが必要です",
       "needsCreditsBody": "このモデルを使うにはクレジットが足りません。残高をチャージしてください。",
       "disabledBody": "このモデルはワークスペースで無効になっています。設定で別のモデルを選択してください。",
       "topUpBalance": "残高をチャージ",
       "needsCreditsBodyMobile": "このモデルを使うにはクレジットが足りません。",
+      "needsCreditsBodyMember": "このモデルを使うにはクレジットが足りません。組織の管理者に残高の追加を依頼してください。",
       "notInTierTitle": "{model}はプランに含まれていません",
-      "notInTierBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、残高を追加するとAPI料金で使用できます。"
+      "notInTierBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、残高を追加するとAPI料金で使用できます。",
+      "notInTierBodyMember": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}組織の管理者に残高の追加を依頼してください。",
+      "notInTierBalanceOffBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、請求で残高の利用をオンにするとAPI料金で使用できます。",
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}組織のオーナーに残高の利用をオンにするよう依頼してください。",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、請求で残高の利用をオンにして残高を追加すると、API料金で使用できます。",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。"
     },
     "overloaded": {
       "theModelProvider": "モデルプロバイダー",
@@ -170,8 +215,6 @@
       "title": "{who}で一時的な問題が発生しています"
     },
     "header": {
-      "expandPanel": "パネルを展開",
-      "collapsePanel": "パネルを折りたたむ",
       "apps": "アプリ",
       "connectAppsAndData": "アプリとデータを接続",
       "projects": "プロジェクト",
@@ -219,7 +262,8 @@
       "stalledTitle": "応答が止まっています",
       "stalledBody": "{product}がエージェントからの応答を受信できなくなりました。回答はまだ処理中の可能性があります。完了を待ってから再送信してください。",
       "serverBusyTitle": "サーバーが混み合っています",
-      "coworkUnavailableTitle": "サーバーが応答していません"
+      "coworkUnavailableTitle": "サーバーが応答していません",
+      "genericTitle": "問題が発生しました"
     },
     "addon": {
       "sending": "送信中…",
@@ -242,6 +286,8 @@
       }
     },
     "reconnecting": "再接続しています",
+    "reconnectIn": "タスクに接続できませんでした。{seconds, plural, other {#秒後}}に再試行します。",
+    "reconnectNow": "今すぐ再試行",
     "nextSteps": {
       "groupLabel": "次のステップ",
       "ownData": "自分のデータで同じことをする",
@@ -249,7 +295,15 @@
       "makePage": "ページにする",
       "schedule": "スケジュールで実行する",
       "scheduled": "「{title}」をスケジュールしました",
-      "scheduledDone": "スケジュール済み ✓"
+      "scheduledDone": "スケジュール済み ✓",
+      "keepUpdated": "毎週月曜日に更新する",
+      "anotherTopic": "別のテーマで作る",
+      "forWhatISell": "自分の商品で同じことをする",
+      "forMyProduct": "自分の製品用に書く",
+      "withMyEmail": "自分のメールで同じことをする",
+      "saveDrafts": "メールに下書きとして保存",
+      "newLeads": "平日ごとに新しい候補を追加",
+      "followUpsWeekdays": "平日の毎朝チェックする"
     }
   },
   "composer": {
@@ -258,6 +312,7 @@
     "attachment": {
       "connector": "コネクタ",
       "image": "画像",
+      "imageRef": "画像 {n}",
       "file": "ファイル",
       "queued": "待機中",
       "remove": "添付ファイルを削除"
@@ -270,6 +325,11 @@
       "fixed": "このタスクのモデルは固定されています",
       "model": "モデル",
       "connectProvider": "モデルを選ぶには、設定でプロバイダーを接続してください",
+      "loading": "モデルを読み込み中",
+      "loadingTitle": "モデルを読み込み中… クリックして再試行",
+      "unavailable": "モデルを読み込めませんでした",
+      "unavailableTitle": "クリックして再試行するか、設定でプロバイダーを確認してください",
+      "loaded": "モデルを読み込みました",
       "choose": "モデルを選択",
       "select": "モデルを選択",
       "effort": "推論レベル"
@@ -306,7 +366,8 @@
       "noConnectors": "コネクタはまだありません。{link}から追加できます。",
       "connectAppsAndData": "アプリとデータを接続",
       "enableConnector": "このチャットで{name}を有効にする",
-      "disableConnector": "このチャットで{name}を無効にする"
+      "disableConnector": "このチャットで{name}を無効にする",
+      "sharedWithYou": "共有されたもの"
     },
     "stop": "生成を停止",
     "send": "送信",
@@ -327,6 +388,7 @@
   },
   "askUser": {
     "announcement": "エージェントから質問があります",
+    "needsAnswer": "回答が必要",
     "hintCustom": "…または、下に回答を入力してください。",
     "hintSelectOnly": "上の選択肢から選んでください。入力した回答は受け付けられません。別の内容を入力するにはスキップしてください。",
     "skip": "スキップ",
@@ -403,7 +465,10 @@
     "cellTimedOutTitle": "このセルは、タイムアウトしたか応答がなくなったため停止されました。次のセルを小さくするか、作業を複数のセルに分けてください。",
     "cellTimedOut": "タイムアウト",
     "cellErrorTitle": "このセルはエラーで終了しました。",
-    "artifactBadge": "アーティファクト"
+    "artifactBadge": "アーティファクト",
+    "skillBadge": "スキル",
+    "stepFailed": "失敗",
+    "stepRecovered": "エラーで終了"
   },
   "phaseProgress": {
     "thinking": {
@@ -480,7 +545,7 @@
     "popoverTitle": "{figure}の出典"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "このファイルはライブアーティファクトのパネルにあります。そこから開くかダウンロードしてください",
+    "artifactLocalLinkTitle": "このファイルはアーティファクトのパネルにあります。そこから開くかダウンロードしてください",
     "linkBlocked": "リンクをブロックしました：サポートされていないURLスキームです",
     "opensInNewWindow": "（新しいウィンドウで開きます）",
     "copied": "コピーしました",
@@ -494,11 +559,9 @@
       "askRetry": "エージェントに再試行を依頼",
       "dismiss": "閉じる",
       "preparing": "フォームを準備中…",
-      "specDidNotParse": "フォームの仕様を解析できませんでした。",
-      "useSidePanel": "サイドパネルからエージェントに再試行を依頼してください。",
-      "openInSidePanel": "サイドパネルで開く",
-      "form": "フォーム",
-      "fillItOut": " — サイドパネルで入力してください →"
+      "askToResend": "フォームをもう一度送信するようエージェントに依頼してください。",
+      "open": "フォームを開く",
+      "enterDetails": "フォームに接続情報を入力してください。"
     },
     "chart": {
       "invalidSpec": "グラフの仕様が無効です",
@@ -506,7 +569,19 @@
       "missingType": "グラフの種類が指定されていません",
       "unsupportedType": "サポートされていないグラフの種類です：「{type}」。サポートされている種類：{supported}。",
       "invalidJson": "グラフの仕様のJSONが無効です",
-      "error": "エラー：{error}"
+      "error": "エラー：{error}",
+      "loading": "グラフを描画中…",
+      "chartLabel": "グラフ",
+      "diagramLabel": "図",
+      "copyImage": "画像としてコピー",
+      "downloadPng": "PNG をダウンロード",
+      "showSource": "ソースを表示",
+      "hideSource": "ソースを隠す",
+      "tooLarge": "仕様が {limit} KB を超えています",
+      "tooManyDatasets": "データセットが多すぎます（{count}）。上限は {limit} です",
+      "tooManyPoints": "データポイントが多すぎます（{count}）。上限は {limit} です",
+      "tooManyNodes": "ノードが多すぎます（{count}）。上限は {limit} です",
+      "emptyDiagram": "図が空です"
     }
   },
   "taskModes": {
@@ -514,6 +589,7 @@
       "pillLabel": "スライドを作成",
       "chipLabel": "スライド",
       "placeholder": "プレゼンテーションのテーマを入力してください",
+      "summary": "そのまま発表でき、リンクで共有したり PDF に印刷したりできる完成したプレゼンテーション。",
       "samples": {
         "0": "四半期の売上実績ダッシュボードを作成",
         "1": "競合の状況とポジショニングを分析",
@@ -521,6 +597,80 @@
         "3": "製品発売に向けた市場機会を調査",
         "4": "先週の更新内容をもとに今週の更新を作成",
         "5": "レポートをプレゼンテーションにする"
+      },
+      "starts": {
+        "make": {
+          "label": "新しいプレゼンテーションを作る",
+          "description": "アイデアや簡単なメモから",
+          "heading": "プレゼンテーションを作りましょう",
+          "placeholder": "どんなプレゼンテーションですか？メモを貼り付けるか、ドキュメントを添付してください"
+        },
+        "improve": {
+          "label": "手持ちのプレゼンテーションを改善する",
+          "description": "デザインの刷新、短縮、スピーカーノートの追加",
+          "heading": "プレゼンテーションを改善しましょう",
+          "placeholder": "何を変えますか？例: すっきりしたデザインにする、10 枚にまとめる、スピーカーノートを追加する",
+          "attachTitle": "プレゼンテーションを添付",
+          "attachHint": "PowerPoint または PDF",
+          "fallback": "手元にプレゼンテーションがない場合は、「{start}」を選んでください。",
+          "phoneFallback": "プレゼンテーションがこのスマートフォンにない場合は、内容を説明してください"
+        },
+        "document": {
+          "label": "ドキュメントをスライドにする",
+          "description": "レポート、ドキュメント、記事から",
+          "heading": "ドキュメントをスライドにしましょう",
+          "placeholder": "ドキュメントをここに貼り付けるか添付して、誰に向けた発表かを書いてください",
+          "attachTitle": "ドキュメントを添付",
+          "attachHint": "Word、PDF、テキスト。ボックスに貼り付けても構いません"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "レポート",
+      "chipLabel": "レポート",
+      "placeholder": "何についてのレポートを作りますか？",
+      "summary": "リンクで共有でき、最新の状態に保てる回答、レポート、ダッシュボード。",
+      "samples": {
+        "0": "自動で更新されるレポート",
+        "1": "売上が落ちた理由を調べる",
+        "2": "部門ごとの月次KPIを追跡",
+        "3": "今月と先月の売上を比較",
+        "4": "フィルター付きのマーケティングダッシュボードを作成"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "自動で更新されるレポートを見てみましょう"
+        },
+        "analyze": {
+          "heading": "データから何がわかるか見てみましょう"
+        },
+        "dashboard": {
+          "heading": "1分でできるダッシュボードを見てみましょう"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "メール",
+      "chipLabel": "メール",
+      "placeholder": "誰に、何のために書きますか？",
+      "summary": "キャンペーン、最初のメール、フォローアップを、送信できる形で用意します。",
+      "samples": {
+        "0": "新しい見込み客を見つけて最初のメールを書く",
+        "1": "製品の発売を4通のメールで書く",
+        "2": "返信のないメールを見つける",
+        "3": "見込み客を調べて最初の連絡文を下書き",
+        "4": "優先順位付きのリード一覧を作る"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "次の顧客を見つける様子を見る"
+        },
+        "marketing": {
+          "heading": "メールキャンペーン一式ができあがる様子を見る"
+        },
+        "follow-ups": {
+          "heading": "フォローアップが必要なメールを見る"
+        }
       }
     },
     "website": {
@@ -621,11 +771,14 @@
       "placeholder": "サンプルを選ぶか、自分のタスクを入力してください"
     },
     "samplePrompts": "プロンプトの例",
+    "startNew": "新しいタスクを始める",
+    "allActions": "すべてのアクション",
     "pillsAriaLabel": "タスクの種類",
     "own-work": {
       "chipLabel": "自分の仕事",
       "placeholder": "テキストやリンクを貼り付けるか、ファイルを添付"
-    }
+    },
+    "chooseFile": "ファイルを選択"
   },
   "taskRows": {
     "openProject": "{project}を開く",
@@ -637,7 +790,8 @@
     "delete": "削除",
     "scheduledTask": "スケジュール済みタスク",
     "runs": "{count, plural, other {#回実行}}",
-    "openLatestRun": "最新の実行を開く"
+    "openLatestRun": "最新の実行を開く",
+    "select": "{title} を選択"
   },
   "taskList": {
     "title": "タスク",
@@ -760,6 +914,10 @@
     "phoneWorking": "対応中…",
     "phoneDone": "完了しました。最小化して回答を確認してください。",
     "phoneMinimize": "最小化",
+    "overlayQuestion": "{agent} からの質問がチャットで待っています。",
+    "overlayHandOver": "{site}であなたの操作が必要です：{reason}。",
+    "overlayHandOverWatching": "{site}であなたの操作が必要です：{reason}。完了すると {agent} が自動で再開します。",
+    "overlayGoToQuestion": "質問に移動",
     "talkTo": "{agent} と話す"
   },
   "voiceCall": {
@@ -785,7 +943,17 @@
     "allowMicrophone": "音声通話を始めるには、ブラウザでマイクを許可してください。",
     "noMicrophone": "マイクが見つかりません。",
     "couldNotStart": "音声通話を開始できませんでした。",
-    "endedReason": "通話が終了しました（{reason}）。"
+    "endedReason": "通話が終了しました（{reason}）。",
+    "endedZdr": "データ保持ゼロが有効になったため、通話を終了しました。",
+    "needsCredits": "音声モードを使うには、アカウントにクレジットを追加してください。",
+    "needsCreditsMobile": "音声モードにはアカウントのクレジットが必要です。",
+    "addCredits": "クレジットを追加",
+    "askAdmin": "組織の管理者に残高の追加を依頼してください。",
+    "stop": "停止",
+    "stopListening": "聞き取りを止めて通話を終了",
+    "tapForUpdate": "タップすると進み具合を音声で伝えます",
+    "activityStep": "現在: {step}",
+    "activityRequest": "対応中: {request}"
   },
   "connectorDraft": {
     "notSaved": "コネクタのテンプレート · 未保存",
@@ -872,5 +1040,16 @@
     "failed": "報告を送信できませんでした。もう一度お試しください。",
     "rateLimited": "1日の報告上限に達しました。後でもう一度お試しください。",
     "retryAt": "1日の報告上限に達しました。{when, date, short} {when, time, short} 以降にもう一度お試しください。"
+  },
+  "voiceFeed": {
+    "title": "音声のアクティビティ",
+    "working": "実行中",
+    "done": "完了",
+    "failed": "うまくいきませんでした",
+    "asked": "あなたの返答待ち",
+    "fromAnton": "{agent} から",
+    "tierAct": "画面で操作",
+    "tierThink": "画面から回答",
+    "tierAgent": "{agent} が担当"
   }
 }

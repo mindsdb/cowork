@@ -48,6 +48,7 @@
     "deletedBlocks": "{count, plural, other {已删除 # 个块}}",
     "cantUndo": "无法撤销：此后内容已更改。",
     "cantRedo": "无法重做：此后文档已更改。",
+    "blockLocked": "无法更改：智能体正在编辑该块。",
     "editTooBig": "此次编辑过大，无法保存。文档显示的是已保存的内容。",
     "editFailed": "此次编辑无法保存。文档显示的是已保存的内容。",
     "imageFailed": "无法添加该图片",
@@ -92,7 +93,9 @@
     "rename": "重命名",
     "moveUp": "上移",
     "moveDown": "下移",
-    "delete": "删除标签页"
+    "delete": "删除标签页",
+    "moveLeft": "左移",
+    "moveRight": "右移"
   },
   "block": {
     "kind": {
@@ -106,6 +109,7 @@
       "chart": "图表",
       "metrics": "指标",
       "code": "代码",
+      "diagram": "示意图",
       "image": "图片",
       "divider": "分隔线",
       "pending": "待撰写的部分",
@@ -123,6 +127,7 @@
     "addBelow": "在{block}下方添加块",
     "options": "{block}的选项",
     "optionsMenu": "块选项",
+    "agentEditing": "智能体正在编辑此块",
     "startWriting": "开始输入，或输入 / 插入块",
     "typeSlash": "输入 / 插入块",
     "markDone": "标记为已完成",
@@ -158,6 +163,7 @@
       "callout": "标注",
       "table": "表格",
       "chart": "图表",
+      "mermaid": "示意图",
       "metrics": "指标",
       "code": "代码",
       "divider": "分隔线",
@@ -206,10 +212,16 @@
       "area": "面积图",
       "donut": "圆环图"
     },
+    "view": {
+      "label": "视图",
+      "chart": "图表",
+      "data": "数据"
+    },
+    "labelColumn": "标签",
     "inUnit": "单位：{unit}",
     "followsTable": "随源表格更新",
     "showTable": "显示源表格",
-    "makeTable": "将数据转为表格",
+    "editsTable": "此处的编辑会更改本文档中的表格。",
     "tableGone": "此图表的源表格已不在此标签页中。",
     "noColumn": "源表格中没有“{column}”列。",
     "noNumbers": "暂无可绘制的数值。",
@@ -218,6 +230,17 @@
     "tableOption": "表格 {number}：{columns}",
     "total": "总计",
     "totalUnit": "总计（{unit}）"
+  },
+  "diagram": {
+    "label": "示意图",
+    "loading": "正在绘制示意图…",
+    "failed": "无法绘制此示意图。",
+    "failedReason": "无法绘制此示意图：{reason}",
+    "view": {
+      "label": "视图",
+      "diagram": "示意图",
+      "code": "代码"
+    }
   },
   "table": {
     "kind": {
@@ -310,5 +333,63 @@
     "justNow": "刚刚",
     "minutesAgo": "{count, plural, other {# 分钟前}}",
     "hoursAgo": "{count, plural, other {# 小时前}}"
+  },
+  "appearance": {
+    "button": "外观",
+    "bar": "文档外观",
+    "themes": "主题",
+    "close": "关闭外观面板",
+    "builtin": {
+      "default": "默认",
+      "light": "浅色",
+      "dark": "深色"
+    },
+    "sample": "Ag",
+    "font": {
+      "label": "字体",
+      "inter": "Inter",
+      "nunito": "Nunito",
+      "sans": "无衬线",
+      "mono": "等宽"
+    },
+    "textColor": "文字颜色",
+    "background": "背景",
+    "auto": "自动",
+    "lowContrast": "对比度较低：文字可能难以阅读。",
+    "width": {
+      "label": "页面宽度",
+      "narrow": "窄",
+      "normal": "标准",
+      "wide": "宽",
+      "full": "全宽"
+    },
+    "tabs": {
+      "label": "标签页",
+      "left": "左侧",
+      "right": "右侧",
+      "top": "顶部"
+    },
+    "name": "主题名称",
+    "namePlaceholder": "自定义主题",
+    "nameReserved": "此名称为保留名称，请换一个。",
+    "nameTaken": "你已有同名主题。",
+    "replaces": "保存后将替换你的主题“{name}”。",
+    "save": "保存主题",
+    "delete": "删除",
+    "builtinNote": "内置主题无法覆盖或删除。",
+    "deleteTitle": "删除主题“{name}”？",
+    "deleteLead": "使用该主题的文档会保持原有外观。",
+    "cancel": "取消",
+    "deleteConfirm": "删除主题",
+    "saveFailed": "无法保存主题。",
+    "deleteFailed": "无法删除主题。",
+    "errors": {
+      "name_taken": "你已有同名主题。",
+      "name_reserved": "此名称为保留名称，请换一个。",
+      "limit_reached": "最多可保存 {limit} 个主题。请先删除一个再保存新的主题。",
+      "no_person": "请登录后保存主题。",
+      "not_found": "此主题已不存在。",
+      "invalid_theme": "此主题包含无法保存的值。"
+    }
   }
 }

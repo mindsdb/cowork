@@ -4,7 +4,7 @@
 // job is optional; what is sent asks Cowork to start on stated assumptions
 // rather than open with a question.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
@@ -33,10 +33,8 @@ const FILE = { id: 'f1', name: 'customers.csv', size: 1024 };
 // Holds the prefill and the request the way App does.
 function Home({ onSend, attachments = [], onAttachFiles = vi.fn(), request = 1, examples = 0, onConsumed = vi.fn(), codingModeEnabled = false }) {
   const [prefill, setPrefill] = useState(null);
-  const [ownWorkRequest, setOwnWorkRequest] = useState(request);
-  const [examplesRequest, setExamplesRequest] = useState(examples);
-  useEffect(() => { if (request) setOwnWorkRequest(request); }, [request]);
-  useEffect(() => { if (examples) setExamplesRequest(examples); }, [examples]);
+  const [consumedWork, setConsumedWork] = useState(0);
+  const [consumedExamples, setConsumedExamples] = useState(0);
   return (
     <HomeView
       onSend={onSend}
@@ -59,10 +57,10 @@ function Home({ onSend, attachments = [], onAttachFiles = vi.fn(), request = 1, 
       prefill={prefill}
       onPrefill={(text, select) => setPrefill({ text, bump: Date.now(), select })}
       onPrefillConsumed={() => setPrefill(null)}
-      ownWorkRequest={ownWorkRequest}
-      examplesRequest={examplesRequest}
-      onExamplesRequestConsumed={() => setExamplesRequest(0)}
-      onOwnWorkRequestConsumed={() => { onConsumed(); setOwnWorkRequest(0); }}
+      ownWorkRequest={request === consumedWork ? 0 : request}
+      examplesRequest={examples === consumedExamples ? 0 : examples}
+      onExamplesRequestConsumed={() => setConsumedExamples(examples)}
+      onOwnWorkRequestConsumed={() => { onConsumed(); setConsumedWork(request); }}
       codingModeEnabled={codingModeEnabled}
     />
   );
@@ -425,7 +423,6 @@ describe('HomeView own-work mode', () => {
     let finishFirst;
     const onSend = vi.fn()
       .mockImplementationOnce(() => new Promise((r) => { finishFirst = r; }))
-      .mockImplementationOnce(async () => false)
       .mockImplementation(async () => true);
     render(<Home onSend={onSend} />);
     const user = userEvent.setup();
@@ -433,16 +430,18 @@ describe('HomeView own-work mode', () => {
     await user.click(screen.getByRole('textbox'));
     await user.paste('notes from the call');
 
+    // A second Enter while the first send is still settling is the same send
+    // asked for twice, so the composer takes it once (ENG-5258).
     await user.keyboard('{Enter}');
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
     await act(async () => { finishFirst(false); });
 
     expect(screen.getByText('What should Cowork work on?')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('notes from the call'));
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(3));
-    expect(onSend.mock.calls[2][0]).toBe(composeOwnWorkMessage('notes from the call'));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
+    expect(onSend.mock.calls[1][0]).toBe(composeOwnWorkMessage('notes from the call'));
   });
 
   it('clears the retired own-work prompt saved as a draft when Home opens', async () => {

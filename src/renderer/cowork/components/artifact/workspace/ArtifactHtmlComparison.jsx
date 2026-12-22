@@ -14,6 +14,7 @@ export function ArtifactHtmlComparison({
   beforeDocument,
   afterDocument,
   pending,
+  frameName,
   beforeLabel,
   afterLabel,
   changeIndex = 0,
@@ -123,7 +124,9 @@ export function ArtifactHtmlComparison({
             <div className="artifact-compare-loading" role="status">{t('comparison.loadingPage')}</div>
           ) : (
             <iframe
+              key={frameName}
               ref={beforeFrameRef}
+              name={frameName}
               title={t('comparison.beforeFrame', { label: beforeLabel })}
               srcDoc={beforeSrcDoc}
               sandbox="allow-scripts"
@@ -137,7 +140,9 @@ export function ArtifactHtmlComparison({
             <div className="artifact-compare-loading" role="status">{t('comparison.loadingPage')}</div>
           ) : (
             <iframe
+              key={frameName}
               ref={afterFrameRef}
+              name={frameName}
               title={t('comparison.afterFrame', { label: afterLabel })}
               srcDoc={afterSrcDoc}
               sandbox="allow-scripts"
@@ -149,5 +154,3 @@ export function ArtifactHtmlComparison({
     </div>
   );
 }
-
-export default ArtifactHtmlComparison;

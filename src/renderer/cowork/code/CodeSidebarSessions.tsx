@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import i18n, { useTranslation } from '../../lib/i18n';
 import Ico from '../components/Icons';
 import Button from '../components/ui/Button';
-import { Collapsible } from '../components/ui/Collapsible';
-import Input from '../components/ui/Input';
 import Menu from '../components/ui/Menu';
 import type { CodingSession } from './api';
-import { codingSessionStatus, relativeTime, repositoryLabel } from './presentation';
+import { compactAge } from '../lib/formatTime';
+import { codingSessionStatus, repositoryLabel } from './presentation';
 import { useTaskSeen } from './taskSeen';
 import { useCodeTaskMenu } from './useCodeTaskMenu';
 
@@ -45,13 +44,6 @@ function projectLabel(session: CodingSession): string {
   return session.project_name?.trim() || i18n.t('sidebarSessions.noProject', { ns: 'code' });
 }
 
-function matchesSession(session: CodingSession, normalizedQuery: string): boolean {
-  if (!normalizedQuery) return true;
-  return `${session.title} ${repositoryLabel(session)} ${projectLabel(session)}`
-    .toLowerCase()
-    .includes(normalizedQuery);
-}
-
 export function CodeSidebarSessions({
   sessions,
   selectedId,
@@ -73,16 +65,17 @@ export function CodeSidebarSessions({
   showCounters?: boolean;
 }) {
   const { t } = useTranslation('code');
-  const preferences = useMemo(initialPreferences, []);
+  const preferences = useMemo(() => initialPreferences(), []);
   const isUnread = useTaskSeen(sessions, selectedId);
   const [organization, setOrganization] = useState<Organization>(preferences.organization);
   const [sortOrder, setSortOrder] = useState<SortOrder>(preferences.sortOrder);
-  const [query, setQuery] = useState('');
   const [pinOverrides, setPinOverrides] = useState<Record<string, boolean>>({});
   const [pinBusy, setPinBusy] = useState<Set<string>>(() => new Set());
   const [rowError, setRowError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const [syncedSessions, setSyncedSessions] = useState(sessions);
+  if (syncedSessions !== sessions) {
+    setSyncedSessions(sessions);
     setPinOverrides((current) => {
       const next = { ...current };
       let changed = false;
@@ -94,7 +87,7 @@ export function CodeSidebarSessions({
       });
       return changed ? next : current;
     });
-  }, [sessions]);
+  }
 
   const updatePreference = (nextOrganization: Organization, nextSortOrder: SortOrder) => {
     setOrganization(nextOrganization);
@@ -109,24 +102,19 @@ export function CodeSidebarSessions({
     }
   };
 
-  const normalizedQuery = query.trim().toLowerCase();
   const visibleSessions = useMemo(() => sessions.map((session) => (
     session.id in pinOverrides ? { ...session, pinned: pinOverrides[session.id] } : session
   )), [pinOverrides, sessions]);
   const ordered = useMemo(() => visibleSessions
-    .filter((session) => !session.archived && matchesSession(session, normalizedQuery))
-    .sort((left, right) => compareSessions(left, right, sortOrder)), [normalizedQuery, sortOrder, visibleSessions]);
+    .filter((session) => !session.archived)
+    .sort((left, right) => compareSessions(left, right, sortOrder)), [sortOrder, visibleSessions]);
+  // Archived tasks stay in reach without a section of their own: last, greyed,
+  // newest first.
+  const archived = useMemo(() => visibleSessions
+    .filter((session) => session.archived)
+    .sort((left, right) => Date.parse(right.updated_at) - Date.parse(left.updated_at)), [visibleSessions]);
   const pinned = ordered.filter((session) => session.pinned);
   const unpinned = ordered.filter((session) => !session.pinned);
-  const archived = useMemo(() => visibleSessions
-    .filter((session) => session.archived && matchesSession(session, normalizedQuery))
-    .sort((left, right) => Date.parse(right.updated_at) - Date.parse(left.updated_at)), [normalizedQuery, visibleSessions]);
-  // Archived stays folded until you open it, or until the selected task is one of them.
-  const selectedArchived = archived.some((session) => session.id === selectedId);
-  const [archivedOpen, setArchivedOpen] = useState(selectedArchived);
-  useEffect(() => {
-    if (selectedArchived) setArchivedOpen(true);
-  }, [selectedArchived]);
 
   const projectGroups = new Map<string, CodingSession[]>();
   unpinned.forEach((session) => {
@@ -170,7 +158,7 @@ export function CodeSidebarSessions({
   const sessionRow = (session: CodingSession) => {
     const status = codingSessionStatus(session);
     const repository = repositoryLabel(session);
-    const updated = relativeTime(session.updated_at);
+    const updated = compactAge(session.updated_at);
     const isPinned = Boolean(session.pinned);
     const unread = isUnread(session);
     // Colour and a label are kept for work in motion and for what needs the
@@ -178,16 +166,17 @@ export function CodeSidebarSessions({
     const working = status.tone === 'accent';
     const needsYou = status.tone === 'warning' || status.tone === 'danger';
     const resting = !working && !needsYou && !unread;
+    const isArchived = Boolean(session.archived);
     // Live status always shows; the date only with counters on, as in
     // Cowork's rows. With nothing to show, the title runs to the row's end.
-    const restingLabel = needsYou ? status.label : (showCounters ? updated : null);
+    const restingLabel = needsYou ? status.label : (isArchived ? t('sidebarSessions.archived') : (showCounters ? updated : null));
     const hasAside = working || needsYou || unread || !!restingLabel;
     const name = session.title || t('sidebarSessions.untitledLower');
     const title = session.title || t('sidebarSessions.untitled');
     return (
       <div
         key={session.id}
-        className={`code-sidebar-session-row${selectedId === session.id ? ' is-selected' : ''}${isPinned ? ' is-pinned' : ''}${resting ? ' is-resting' : ''}${hasAside ? ' has-aside' : ''}`}
+        className={`code-sidebar-session-row${selectedId === session.id ? ' is-selected' : ''}${isPinned ? ' is-pinned' : ''}${resting ? ' is-resting' : ''}${hasAside ? ' has-aside' : ''}${isArchived ? ' is-archived' : ''}`}
       >
         {/* One line, like Cowork's recent rows: the title, then the live
             status (a spinner while it runs, or what needs you in its colour) or, at rest,
@@ -199,7 +188,7 @@ export function CodeSidebarSessions({
           className="code-sidebar-session"
           onClick={() => onSelect(session.id)}
           aria-current={selectedId === session.id ? 'page' : undefined}
-          aria-label={t('sidebarSessions.rowAriaLabel', { title, status: status.label, unread: unread ? 'yes' : 'no', repository, updated })}
+          aria-label={t('sidebarSessions.rowAriaLabel', { title, status: isArchived ? t('sidebarSessions.archived') : status.label, unread: unread ? 'yes' : 'no', repository, updated })}
           title={`${title} · ${repository}`}
         >
           <span className="code-sidebar-session__title">{title}</span>
@@ -266,11 +255,14 @@ export function CodeSidebarSessions({
       <div className="section-label code-sidebar-sessions__label">
         <span>{t('sidebarSessions.title')}</span>
         <Menu
+          // Icon-only, like the heading's peers: a labelled button made the
+          // heading read as a toolbar.
           trigger={(
-            <Button size="xxs" variant="subtle" className="code-sidebar-organize-trigger" aria-label={t('sidebarSessions.organizeAriaLabel')}>
-              {Ico.slider(12)}<span>{t('sidebarSessions.organize')}</span>
+            <Button icon size="xxs" variant="subtle" className="code-sidebar-organize-trigger" aria-label={t('sidebarSessions.organizeAriaLabel')}>
+              {Ico.slider(12)}
             </Button>
           )}
+          tooltip={t('sidebarSessions.organize')}
           items={menuItems}
           side="bottom"
           align="end"
@@ -278,23 +270,11 @@ export function CodeSidebarSessions({
           ariaLabel={t('sidebarSessions.organizeAriaLabel')}
         />
       </div>
-      {sessions.length >= 5 && (
-        <Input
-          type="search"
-          value={query}
-          onChange={setQuery}
-          size="sm"
-          leading={Ico.search(12)}
-          wrapperClassName="code-sidebar-session-search"
-          placeholder={t('sidebarSessions.searchPlaceholder')}
-          aria-label={t('sidebarSessions.searchAriaLabel')}
-        />
-      )}
       {rowError && <div className="code-sidebar-sessions__error" role="status">{rowError}</div>}
       <div className="scroll-clean code-sidebar-sessions__list">
         {ordered.length === 0 && archived.length === 0 && (
           <div className="code-sidebar-sessions__empty">
-            {normalizedQuery ? t('sidebarSessions.noMatch') : t('sidebarSessions.empty')}
+            {t('sidebarSessions.empty')}
           </div>
         )}
         {sessionGroup(t('sidebarSessions.pinned'), pinned)}
@@ -303,20 +283,8 @@ export function CodeSidebarSessions({
           // One list either way: priority order already puts what needs you
           // first and work in motion next, and each row's status shows why.
           : unpinned.map(sessionRow)}
-        {archived.length > 0 && (
-          <Collapsible
-            open={archivedOpen}
-            onOpenChange={setArchivedOpen}
-            variant="compact"
-            className="code-sidebar-archived"
-            triggerClassName="px-2.5"
-            panelClassName="code-sidebar-archived__panel"
-            title={t('sidebarSessions.archived')}
-            meta={archived.length}
-          >
-            {archived.map(sessionRow)}
-          </Collapsible>
-        )}
+        {archived.length > 0 && ordered.length > 0 && <div className="code-sidebar-sessions__divider" aria-hidden="true" />}
+        {archived.map(sessionRow)}
       </div>
       {taskMenu.dialogs}
     </div>

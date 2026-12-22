@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import Ico from '../Icons';
 import Button from '../ui/Button';
+import { SidePanel } from '../SidePanel';
 import './browser-panel.css';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -14,13 +15,18 @@ import { useTranslation } from '../../../lib/i18n';
    header alone instead of closing it, and the minimized header expands it
    again: `dock` is {collapsed, onToggle}. Expanded, it covers the top of
    the screen (browser-panel.css) with no header of its own: the page's own
-   address row, and a Minimize button floating at its right end. */
+   address row, and a Minimize button floating at its right end.
+
+   `below` sits above the stage; `footer` sits below it. */
+
+const NO_CLOSE = () => {};
 
 /**
  * @param {{
  *   hint: import('react').ReactNode,
  *   actions?: import('react').ReactNode,
  *   below?: import('react').ReactNode,
+ *   footer?: import('react').ReactNode,
  *   stageRef?: import('react').Ref<HTMLDivElement>,
  *   onClose: () => void,
  *   floating?: boolean,
@@ -29,8 +35,8 @@ import { useTranslation } from '../../../lib/i18n';
  *   children?: import('react').ReactNode,
  * }} props
  */
-export function BrowserFrame({ hint, actions = null, below = null, stageRef, onClose, floating = false, extraActions = null, dock = null, children }) {
-  const close = dock ? (dock.collapsed ? () => {} : dock.onToggle) : onClose;
+export function BrowserFrame({ hint, actions = null, below = null, footer = null, stageRef, onClose, floating = false, extraActions = null, dock = null, children }) {
+  const close = dock ? (dock.collapsed ? NO_CLOSE : dock.onToggle) : onClose;
   const { t } = useTranslation('chat');
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -42,12 +48,18 @@ export function BrowserFrame({ hint, actions = null, below = null, stageRef, onC
 
   const collapsed = Boolean(dock?.collapsed);
   return (
-    <>
-      {!dock && <button type="button" className={`browser-panel-scrim${floating ? ' is-floating' : ''}`} aria-label={t('browser.close')} onClick={onClose} />}
-      <aside
-        className={`browser-panel${floating && !dock ? ' is-floating' : ''}${dock ? ' is-docked' : ''}${collapsed ? ' is-collapsed' : ''}`}
-        aria-label={t('browser.shared')}
-      >
+    // A phone's dock lays the pane out itself; elsewhere it floats where the
+    // caller says (away from a task), or below the width that fits it.
+    <SidePanel
+      floating={dock ? false : floating || undefined}
+      floatWidth={900}
+      // Docked it takes a 440px-minimum track (ChatView's grid).
+      dockWidth={440}
+      onDismiss={dock ? undefined : onClose}
+      dismissLabel={t('browser.close')}
+      className={`browser-panel${dock ? ' is-docked' : ''}${collapsed ? ' is-collapsed' : ''}`}
+      aria-label={t('browser.shared')}
+    >
         {dock && !collapsed && (
           <button type="button" className="browser-panel__dock-min" aria-label={t('browser.minimize')} onClick={dock.onToggle}>
             <span className="browser-panel__minus" aria-hidden="true" />
@@ -55,7 +67,7 @@ export function BrowserFrame({ hint, actions = null, below = null, stageRef, onC
         )}
         {(!dock || collapsed) && (
         <header
-          className="browser-panel__header"
+          className="side-panel__header browser-panel__header"
           onClick={collapsed ? dock.onToggle : undefined}
           role={collapsed ? 'button' : undefined}
           tabIndex={collapsed ? 0 : undefined}
@@ -95,10 +107,8 @@ export function BrowserFrame({ hint, actions = null, below = null, stageRef, onC
           <div className="browser-panel__stage" ref={stageRef}>
             {children}
           </div>
+          {footer}
         </div>
-      </aside>
-    </>
+    </SidePanel>
   );
 }
-
-export default BrowserFrame;

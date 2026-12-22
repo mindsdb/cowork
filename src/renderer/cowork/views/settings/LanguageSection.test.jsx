@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useTranslation } from 'react-i18next';
 import { changeLocale, setLanguagePreference } from '../../../lib/i18n';
-import { LanguageHeaderSelect } from './LanguageSection';
+import { trackSettingsChanged } from '../../lib/analytics';
+import { LanguageHeaderSelect, MobileLanguageOptions } from './LanguageSection';
+
+vi.mock('../../lib/analytics', async (importOriginal) => ({ ...(await importOriginal()), trackSettingsChanged: vi.fn() }));
 
 /* The Select primitive opens a Base UI popup; the switch itself is what this
    tests, so pick through the same function the Select calls. */
@@ -60,4 +63,10 @@ describe('LanguageHeaderSelect', () => {
     expect(screen.getByRole('combobox', { name: language })).toHaveTextContent(nativeName);
     expect(document.documentElement.lang).toBe(locale);
   });
+});
+
+it('counts a language pick without saying which', async () => {
+  render(<MobileLanguageOptions />);
+  await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'Español' })); });
+  expect(trackSettingsChanged).toHaveBeenCalledExactlyOnceWith('language', ['language']);
 });

@@ -70,6 +70,7 @@
     "needFolder": "Claude Code를 실행하기 전에 폴더가 있는 프로젝트를 선택하세요.",
     "needModel": "Claude Code를 실행하기 전에 모델을 선택하세요.",
     "noKey": "MindsHub API 키가 구성되지 않았습니다. 코드 모드를 사용하려면 먼저 MindsHub로 로그인하거나 설정에서 키를 추가하세요.",
+    "noTurnKey": "이 조직의 MindsHub 키를 아직 사용할 수 없습니다. 다시 연결한 후 다시 시도하세요.",
     "createFailed": "Claude Code 작업을 만들지 못했습니다."
   },
   "deleteTask": {
@@ -93,6 +94,7 @@
     "title": "‘{name}’ 프로젝트를 삭제하시겠습니까?",
     "messageExternal": "프로젝트와 대화가 제거됩니다. {path} 폴더는 그대로 유지되며 그 안의 사용자 파일도 변경되지 않지만, Cowork의 skills/ 및 .anton/ 폴더는 그 안에 남습니다. 이 작업은 되돌릴 수 없습니다.",
     "message": "이 프로젝트의 모든 대화, 스크래치패드 출력, 메모리, 아티팩트가 디스크에서 제거됩니다. 이 작업은 되돌릴 수 없습니다.",
+    "messageShared": "이 프로젝트에 있는 내 대화, 스크래치패드 출력, 메모리, 아티팩트가 디스크에서 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
     "confirm": "프로젝트 삭제",
     "failed": "이 프로젝트를 삭제하지 못했습니다. 아무것도 제거되지 않았으니 다시 시도하세요."
   },
@@ -122,7 +124,6 @@
     "tryAgain": "다시 시도"
   },
   "shell": {
-    "welcome": "{product}에 오신 것을 환영합니다",
     "setupErrorTitle": "설정을 완료하지 못했습니다",
     "setupErrorBody": "공급자는 저장되었지만 모델을 적용하지 못했습니다. 연결을 확인한 후 다시 시도하세요.",
     "retrying": "다시 시도하는 중…",
@@ -169,9 +170,11 @@
     "newVersion": "새 버전 사용 가능{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "마지막 다시 시작 시도에 실패했습니다. 업데이트는 다운로드된 상태입니다. 다시 시도하여 다시 시작하세요.",
     "abortedHintReason": "마지막 다시 시작 시도에 실패했습니다: {reason}. 업데이트는 다운로드된 상태입니다. 다시 시도하여 다시 시작하세요.",
+    "abortedHintAuthDeclined": "앱을 교체하려고 macOS가 관리자 승인을 요청했지만 거부되었습니다. 업데이트는 다운로드된 상태입니다. 다시 시도한 뒤 요청을 승인하여 다시 시작하세요.",
     "debInstallStep": "다운로드한 디렉터리에서 {command} 명령을 실행",
     "otaHint": "앱을 다시 불러와{hasVersion, select, yes { {version}(으)로} other {}} 업데이트를 완료합니다. 다음에 앱을 열 때도 자동으로 적용됩니다.",
-    "otaFailed": "업데이트 실패{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "업데이트 실패{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "업데이트 후 서버를 시작하지 못했습니다. 복구하려면 앱을 다시 시작하세요."
   },
   "shellSupport": {
     "tooOld": {
@@ -229,6 +232,12 @@
       "reopen": "{product}을(를) 완전히 종료한 후 다시 열어 호환되는 백엔드를 설치하고 시작하세요.",
       "rerun": "업데이트가 완료되지 않으면 최신 설치 프로그램을 다시 실행하세요."
     },
+    "dataStore": {
+      "headline": "Cowork에서 로컬 데이터를 열지 못했습니다.",
+      "unstamped": "이 컴퓨터의 데이터에 버전 기록이 없어 어떤 업데이트가 필요한지 Cowork에서 알 수 없습니다. 변경된 내용은 없습니다.",
+      "newer": "이 컴퓨터의 데이터는 더 최신 버전의 Cowork에서 작성되었습니다. 열려면 Cowork를 업데이트하세요.",
+      "migrationFailed": "이 컴퓨터의 데이터 업데이트에 실패하여 Cowork에서 되돌렸습니다."
+    },
     "notRunning": {
       "headline": "백엔드가 실행되고 있지 않습니다.",
       "startBelow": "아래에서 시작하세요."
@@ -245,6 +254,33 @@
       "default": "아직 기록된 로그가 없어 보낼 내용이 없습니다."
     }
   },
+  "dataStore": {
+    "heading": "할 수 있는 일",
+    "file": "데이터 파일",
+    "fileUnknown": "이 버전의 앱은 파일 위치를 알려 주지 않습니다. 이 컴퓨터의 Cowork 데이터 폴더에 있는 cowork.db 파일입니다.",
+    "startFreshNote": "백업 후 새로 시작: 현재 데이터 파일은 새 이름으로 디스크에 남고, Cowork는 빈 로컬 데이터로 시작합니다.",
+    "upgradeNote": "이 데이터 업그레이드: Cowork가 현재 데이터 파일을 그 자리에서 업데이트합니다. 업데이트에 실패하면 Cowork가 파일을 원래대로 되돌립니다.",
+    "noActions": "이 버전의 앱에서는 여기서 해결할 수 없습니다. 최신 Cowork 앱을 설치한 후 다시 여세요.",
+    "actions": {
+      "startFresh": "백업 후 새로 시작",
+      "startingFresh": "백업 중…",
+      "upgrade": "이 데이터 업그레이드",
+      "upgrading": "업그레이드 중…",
+      "quit": "종료"
+    },
+    "error": {
+      "notApplicable": "마지막 시작이 로컬 데이터 때문에 중단된 것이 아니므로 변경된 내용이 없습니다.",
+      "serverActive": "백엔드가 실행 중이거나 시작 중이므로 변경된 내용이 없습니다.",
+      "storeMissing": "Cowork에서 데이터 파일을 찾지 못해 변경된 내용이 없습니다.",
+      "unsafeFile": "데이터 파일 또는 그 옆의 파일이 링크, 폴더 또는 다른 사용자의 파일입니다. 변경된 내용이 없습니다.",
+      "targetExists": "백업 이름과 같은 파일이 이미 있어 변경된 내용이 없습니다. 잠시 후 다시 시도하세요.",
+      "moveFailed": "Cowork에서 데이터 파일을 옮겨 두지 못해 변경된 내용이 없습니다.",
+      "moveIncomplete": "Cowork에서 일부 데이터 파일의 이름을 바꾼 뒤 되돌리지 못했습니다. 다시 시도하기 전에 데이터 폴더를 확인하세요.",
+      "startFailed": "현재 데이터 파일 이름: {file}. 백엔드는 여전히 시작되지 않았습니다.",
+      "upgradeFailed": "업그레이드가 완료되지 않았고 백엔드가 시작되지 않았습니다.",
+      "unexpected": "문제가 발생했으며, 변경된 내용이 있는지 Cowork에서 알 수 없습니다."
+    }
+  },
   "restartConfirm": {
     "confirm": "그래도 다시 시작",
     "cancel": "취소",
@@ -256,7 +292,16 @@
   "bootStatus": {
     "downloading": "최신 업데이트 다운로드 중…",
     "finishing": "마무리하는 중…",
-    "installing": "업데이트 설치 중 — Cowork가 다시 열립니다…"
+    "installing": "업데이트 설치 중 — Cowork가 다시 열립니다…",
+    "signingIn": "로그인 중…",
+    "starting": "엔진 시작 중…",
+    "workspace": "작업 공간 불러오는 중…"
+  },
+  "orgSwitch": {
+    "loading": "{org}의 프로젝트, 작업, 연결 불러오는 중…",
+    "settingUp": "작업 공간 설정 중…",
+    "signingIn": "{org}에 로그인 중…",
+    "title": "{org}(으)로 전환 중"
   },
   "orgs": {
     "personal": "개인"
@@ -275,5 +320,13 @@
   "notion": {
     "connectTitle": "Notion을 연결할까요?",
     "connectMessage": "Notion에서 페이지를 추가하려면 Notion 워크스페이스를 연결해야 합니다."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, other {작업 #개를 삭제할까요?}}",
+    "message": "대화 기록과 작업별 스크래치패드 셀이 삭제됩니다. 되돌릴 수 없습니다."
+  },
+  "projects": {
+    "defaultSet": "이제 새 작업이 {name}에서 시작됩니다.",
+    "defaultFailed": "이 프로젝트를 기본값으로 설정할 수 없습니다."
   }
 }

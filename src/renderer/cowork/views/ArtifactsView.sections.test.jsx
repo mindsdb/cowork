@@ -12,8 +12,7 @@
 // tests drive the real component through both views.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen } from '@testing-library/react';
 
 vi.mock('../api', () => ({
   revealArtifact: vi.fn(),
@@ -76,7 +75,7 @@ const art = (id, title, extra = {}) => ({
 const ARTIFACTS = [
   art('a1', 'Sales deck'),
   art('a2', 'Team board', { allowedTeamIds: ['t-1'] }),
-  art('a3', 'Their report', { capabilities: { role: 'reviewer' } }),
+  art('a3', 'Their report', { capabilities: { role: 'commenter' } }),
   art('a4', 'Company page', { orgAllowed: true }),
 ];
 

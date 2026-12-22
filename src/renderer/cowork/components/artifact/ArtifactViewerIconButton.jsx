@@ -1,4 +1,5 @@
 import { forwardRef } from 'react';
+import { cn } from '../../lib/cn';
 
 // Ghost icon button shared by every top-bar affordance (folder, reload,
 // open-in-browser, kebab, close). forwardRef so it can be the render
@@ -6,16 +7,14 @@ import { forwardRef } from 'react';
 //
 // `active` gives a persistent toggled-on state (accent-tinted fill + accent
 // glyph) that survives mouse-leave — used by the comments and Stats switches so they read
-// as on/off, not just a hover. Hover-idle colors are resolved from `active`
-// so the two states never fight over the inline background.
+// as on/off, not just a hover. Each state carries its own hover classes, so
+// the two never fight over the background.
 //
 // `aria-pressed` is rendered only when a caller passes `active`: on a plain
 // action or a popup trigger it would announce a toggle button that isn't one.
 export const IconButton = forwardRef(function IconButton(
-  { size = 30, disabled = false, active, style, children, ...rest }, ref,
+  { size = 30, disabled = false, active, className, style, children, ...rest }, ref,
 ) {
-  const idleBg = active ? 'var(--accent-bg)' : 'transparent';
-  const idleFg = active ? 'var(--accent)' : 'var(--ink-3)';
   return (
     <button
       ref={ref}
@@ -23,33 +22,18 @@ export const IconButton = forwardRef(function IconButton(
       disabled={disabled}
       aria-pressed={active}
       {...rest}
-      style={{
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        opacity: disabled ? 0.4 : 1,
-        background: idleBg, border: 0, color: idleFg,
-        width: size, height: size, borderRadius: 8, flexShrink: 0,
-        display: 'inline-grid', placeItems: 'center',
-        transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease',
-        ...style,
-      }}
-      onMouseEnter={(e) => {
-        if (!disabled) {
-          e.currentTarget.style.background = active
-            ? 'color-mix(in srgb, var(--accent) 22%, transparent)'
-            : 'var(--surface-2)';
-          e.currentTarget.style.color = active ? 'var(--accent)' : 'var(--ink)';
-        }
-        rest.onMouseEnter?.(e);
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.background = idleBg;
-        e.currentTarget.style.color = idleFg;
-        rest.onMouseLeave?.(e);
-      }}
+      className={cn(
+        'inline-grid shrink-0 cursor-pointer place-items-center rounded-lg border-0',
+        '[transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]',
+        'disabled:cursor-not-allowed disabled:opacity-40',
+        active
+          ? 'bg-accent-bg text-accent enabled:hover:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)]'
+          : 'bg-transparent text-ink-3 enabled:hover:bg-surface-2 enabled:hover:text-ink',
+        className,
+      )}
+      style={{ width: size, height: size, ...style }}
     >
       {children}
     </button>
   );
 });
-
-export default IconButton;

@@ -28,6 +28,7 @@ const apiMock = vi.hoisted(() => ({
 }));
 vi.mock('../../api', () => apiMock);
 
+import { OrgBrandingNameContext } from '../../hooks/useOrgBrandingName';
 import AccountSection from './AccountSection';
 import { MINDS_CONSOLE_HOME_URL } from '../../../lib/mindsUrls';
 
@@ -105,6 +106,22 @@ describe('AccountSection console link', () => {
     expect(url.searchParams.get('organization')).toBe('org-from-token');
     expect(url.searchParams.get('subject')).toBe('user-1');
   });
+});
+
+it('keeps the chosen organization name in Settings when a partial membership listing arrives', () => {
+  accountMock.user = { ...accountMock.user, sub: 'user-1', orgId: 'org-1', org: 'Personal', orgIsPersonal: true };
+  const section = () => (
+    <OrgBrandingNameContext.Provider value="Northwind">
+      <AccountSection isSsoConnected />
+    </OrgBrandingNameContext.Provider>
+  );
+  const { rerender } = render(section());
+  expect(screen.getByText('Northwind')).toBeInTheDocument();
+
+  const activeOrg = { id: 'org-1', name: 'personal_user-1', displayName: 'Personal', isPersonal: true };
+  accountMock.orgs = { ...accountMock.orgs, orgs: [activeOrg], activeOrg, activeOrgId: activeOrg.id };
+  rerender(section());
+  expect(screen.getByText('Northwind')).toBeInTheDocument();
 });
 
 describe('AccountSection account deletion', () => {

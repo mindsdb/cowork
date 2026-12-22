@@ -66,6 +66,14 @@ describe('SearchModal', () => {
     expect(within(screen.getByRole('group', { name: 'Artifacts' })).getByRole('option', { name: /Report deck/ })).toHaveTextContent('deck.pptx');
   });
 
+  it('lists Code tasks under their own heading', async () => {
+    const codeTask = { type: 'code-task', id: 'c1', title: 'Report exporter', subtitle: 'billing · Archived' };
+    const { user } = setup({ onSearch: vi.fn().mockResolvedValue({ results: [...RESULTS, codeTask] }) });
+    await user.type(input(), 'report');
+    const group = await screen.findByRole('group', { name: 'Code tasks' });
+    expect(within(group).getByRole('option', { name: /Report exporter/ })).toHaveTextContent('billing · Archived');
+  });
+
   it('selects a result and closes', async () => {
     const { user, props } = setup();
     await user.type(input(), 'report');

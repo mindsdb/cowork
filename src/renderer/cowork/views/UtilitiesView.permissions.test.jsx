@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
@@ -300,7 +301,8 @@ describe('UtilitiesView own memory on a deployment that saves it on its own', ()
     expect(screen.getByRole('note')).toHaveTextContent('Yours alone. Cowork saves this on its own');
     expect(screen.getByRole('note')).not.toHaveTextContent('organization admin');
     expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Edit' })).toHaveAttribute('title', expect.not.stringContaining('shared'));
+    await userEvent.hover(screen.getByRole('button', { name: 'Edit' }).parentElement);
+    expect(await screen.findByText('Cowork saves this memory on its own, so it can\'t be edited.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const confirm = await screen.findByRole('dialog', { name: /^Delete .* memory\?$/ });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
@@ -362,5 +364,16 @@ describe('UtilitiesView own memory on a deployment that saves it on its own', ()
     await waitFor(() => expect(api.fetchMemoryCapabilities).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole('button', { name: 'Reset my memory' })).toBeNull();
     expect(screen.queryByText(/returned 500/)).toBeNull();
+  });
+});
+
+describe('UtilitiesView with nothing remembered (ENG-5106)', () => {
+  it('explains what memories are and how to add one, instead of asking to pick one', async () => {
+    api.fetchMemory.mockResolvedValue({ sections: [] });
+    render(<UtilitiesView kind="memory" />);
+    expect(await screen.findByText('Nothing remembered yet')).toBeTruthy();
+    expect(screen.getByText(/Rules: things to always do, or never do/)).toBeTruthy();
+    expect(screen.getByText(/Remember that our weeks start on Monday/)).toBeTruthy();
+    expect(screen.queryByText('Pick an item on the left to read it.')).toBeNull();
   });
 });

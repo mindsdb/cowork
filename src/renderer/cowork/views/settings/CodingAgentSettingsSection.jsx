@@ -7,6 +7,8 @@ import { codingApi } from '../../code/api';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from '../../code/defaults';
 import { getTerminalShellPreference, setTerminalShellPreference } from '../../code/terminalPreferences';
 import { buildModelPickerOptions, withModelPickerFallback } from '../../lib/modelPickerOptions';
+import { withoutRouterModelEntries } from '../../lib/modelCatalog';
+import { trackSettingsChanged } from '../../lib/analytics';
 import { displayModelLabel, recommendedModelOptions } from '../../lib/settingsTransform';
 import { Section, SettingsGroup, SettingsSectionPanel } from './settingsLayout';
 import i18n, { useTranslation } from '../../../lib/i18n';
@@ -23,20 +25,24 @@ export default function CodingAgentSettingsSection({
 }) {
   const { t } = useTranslation('settingsTools');
   const [engines, setEngines] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const reads = !host.isWeb && !!enabled;
+  const [loading, setLoading] = useState(reads);
   const [error, setError] = useState('');
   const [shells, setShells] = useState([]);
-  const [shellLoading, setShellLoading] = useState(false);
+  const [shellLoading, setShellLoading] = useState(reads);
   const [shellError, setShellError] = useState('');
   const [shellPreference, setShellPreference] = useState(getTerminalShellPreference);
   const engineId = settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE;
   const modelId = settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL;
   const modelOptions = useMemo(() => {
-    const sources = recommendedModelOptions(
+    // Code runs one fixed model, so no router model (MindsHub's `auto`).
+    const sources = withoutRouterModelEntries(recommendedModelOptions(
       settings.recommendedModels,
       'minds-cloud',
       settings.modelLabels,
-    ).map((option) => ({ id: option.id, name: option.label }));
+    ).map((option) => ({ id: option.id, name: option.label })), {
+      routerModels: settings.routerModels, modelProviders: settings.modelProviders,
+    });
     return buildModelPickerOptions(withModelPickerFallback(
       sources,
       modelId,
@@ -48,13 +54,22 @@ export default function CodingAgentSettingsSection({
       modelDisabledReasons: settings.modelDisabledReasons,
       modelCoveredByTier: settings.modelCoveredByTier,
     });
-  }, [modelId, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelFamilies, settings.modelLabels, settings.modelProviders, settings.recommendedModels]);
+  }, [modelId, settings.routerModels, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelFamilies, settings.modelLabels, settings.modelProviders, settings.recommendedModels]);
 
+  // Both reads start over, shown as loading, each time the section turns on.
+  const [seenReads, setSeenReads] = useState(reads);
+  if (seenReads !== reads) {
+    setSeenReads(reads);
+    if (reads) {
+      setLoading(true);
+      setError('');
+      setShellLoading(true);
+      setShellError('');
+    }
+  }
   useEffect(() => {
     if (host.isWeb || !enabled) return undefined;
     let active = true;
-    setLoading(true);
-    setError('');
     codingApi.engines()
       .then((nextEngines) => {
         if (!active) return;
@@ -70,8 +85,6 @@ export default function CodingAgentSettingsSection({
   useEffect(() => {
     if (host.isWeb || !enabled) return undefined;
     let active = true;
-    setShellLoading(true);
-    setShellError('');
     codingApi.terminalShells()
       .then((inventory) => {
         if (!active) return;
@@ -109,7 +122,10 @@ export default function CodingAgentSettingsSection({
       >
         <Switch
           checked={enabled}
-          onCheckedChange={onEnabledChange}
+          onCheckedChange={(on) => {
+            onEnabledChange(on);
+            trackSettingsChanged('codingAgent', ['codeMode']);
+          }}
           aria-label={t('codingAgent.enableCodeMode')}
         />
       </Section>
@@ -152,7 +168,7 @@ export default function CodingAgentSettingsSection({
         </Section>
         {error && (
           <Section title={t('codingAgent.connectionStatus')}>
-            <div className="text-[12px] text-danger">{error}</div>
+            <div className="text-sm text-danger">{error}</div>
           </Section>
         )}
       </SettingsGroup>
@@ -166,6 +182,7 @@ export default function CodingAgentSettingsSection({
             onValueChange={(value) => {
               setShellPreference(value);
               setTerminalShellPreference(value);
+              if (value !== shellPreference) trackSettingsChanged('codingAgent', ['terminalShell']);
             }}
             options={shells.map((shell) => ({ value: shell.id, label: shell.label }))}
             disabled={shellLoading || shells.length === 0}
@@ -173,7 +190,7 @@ export default function CodingAgentSettingsSection({
             menuLabel={t('codingAgent.shellMenuLabel')}
             ariaLabel={t('codingAgent.shellAriaLabel')}
           />
-          {shellError && <div className="mt-2 text-[12px] text-danger">{shellError}</div>}
+          {shellError && <div className="mt-2 text-sm text-danger">{shellError}</div>}
         </Section>
       </SettingsGroup>
     </SettingsSectionPanel>

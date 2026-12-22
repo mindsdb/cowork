@@ -1,10 +1,12 @@
-// The bar over selected words: inline formatting, a link, "Comment" and "Edit with agent".
+// The bar over selected words: inline formatting, a link, "Copy as Markdown",
+// "Comment" and "Edit with agent".
 // It formats the selection it was raised for (`toolbar.editable`, `toolbar.range`).
 import { useState } from 'react';
-import { Bold, Code, Italic, Link, MessageSquarePlus, Sparkles, Strikethrough } from 'lucide-react';
+import { Bold, ClipboardCopy, Code, Italic, Link, MessageSquarePlus, Sparkles, Strikethrough } from 'lucide-react';
 import { Icon } from '../ui/Icon';
+import { Tooltip } from '../ui';
 import FloatPanel from './FloatPanel';
-import { applyInlineFormat, wrapSelection } from './caret';
+import { applyInlineFormat, focusField, wrapSelection } from './caret';
 import { useTranslation } from '../../../lib/i18n';
 
 const FORMATS = [
@@ -14,11 +16,11 @@ const FORMATS = [
   { kind: 'code', keys: '⌘E', icon: Code },
 ];
 
-export default function FloatingToolbar({ toolbar, canFormat, canAsk, onLinkMode, onClose, onAsk, onComment }) {
+export default function FloatingToolbar({ toolbar, canFormat, canAsk, onLinkMode, onClose, onAsk, onComment, onCopy }) {
   const { t } = useTranslation('docs');
   const { t: tArtifacts } = useTranslation('artifacts');
   const [href, setHref] = useState('');
-  if (!canFormat && !canAsk && !onComment) return null;
+  if (!canFormat && !canAsk && !onComment && !onCopy) return null;
   const { editable: el, range } = toolbar;
   const link = (value) => {
     if (el && range) {
@@ -28,7 +30,7 @@ export default function FloatingToolbar({ toolbar, canFormat, canAsk, onLinkMode
       sel.removeAllRanges();
       sel.addRange(range);
       if (wrapSelection(el, 'a', { href: url })) el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.focus();
+      focusField(el);
     }
     onClose();
   };
@@ -49,15 +51,26 @@ export default function FloatingToolbar({ toolbar, canFormat, canAsk, onLinkMode
           {FORMATS.map((f) => {
             const name = t(`format.${f.kind}`);
             return (
-              <button key={f.kind} type="button" className="doc-float__btn" aria-label={name} title={`${name} ${f.keys}`} onClick={() => applyInlineFormat(f.kind, el)}>
-                <Icon of={f.icon} size={14} />
-              </button>
+              <Tooltip key={f.kind} content={`${name} ${f.keys}`} side="top">
+                <button type="button" className="doc-float__btn" aria-label={name} onClick={() => applyInlineFormat(f.kind, el)}>
+                  <Icon of={f.icon} size={14} />
+                </button>
+              </Tooltip>
             );
           })}
-          <button type="button" className="doc-float__btn" aria-label={t('format.link')} title={`${t('format.link')} ⌘K`} onClick={onLinkMode}><Icon of={Link} size={14} /></button>
+          <Tooltip content={`${t('format.link')} ⌘K`} side="top">
+            <button type="button" className="doc-float__btn" aria-label={t('format.link')} onClick={onLinkMode}><Icon of={Link} size={14} /></button>
+          </Tooltip>
         </>
       )}
-      {canFormat && (onComment || canAsk) && <span className="doc-float__sep" />}
+      {canFormat && (onCopy || onComment || canAsk) && <span className="doc-float__sep" />}
+      {onCopy && (
+        <Tooltip content={t('export.copyMarkdown')} side="top">
+          <button type="button" className="doc-float__btn" aria-label={t('export.copyMarkdown')} onClick={onCopy}>
+            <Icon of={ClipboardCopy} size={14} />
+          </button>
+        </Tooltip>
+      )}
       {onComment && (
         <button type="button" className="doc-float__btn" onClick={onComment}>
           <Icon of={MessageSquarePlus} size={14} /> {tArtifacts('comments.toolbar.commentLabel')}
