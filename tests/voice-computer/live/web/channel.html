@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Team chat</title><style>body{font:15px system-ui;margin:0;display:flex;height:100vh}nav{width:220px;background:#3f0e40;color:#fff;padding:12px}nav a{display:block;color:#ddd;padding:4px 8px;text-decoration:none}nav a.on{background:#1164a3;color:#fff}main{flex:1;padding:16px;display:flex;flex-direction:column;min-height:0}#list{flex:1;overflow:auto}td,th{border:1px solid #ccc;padding:2px 8px}h1{font-size:18px}.m{margin:10px 0}.who{font-weight:600}</style></head>
+<body><nav aria-label="Channels"><div>Fixture Team</div><a href="#general">general</a><a href="#daily-stats">daily-stats</a><a href="#random">random</a></nav>
+<main><h1 id="h"></h1><div id="list" role="log" aria-label="Messages"></div><label>Message <input aria-label="Message box" id="box" disabled placeholder="(fixture: read only)"></label></main>
+<script>// A fixture team chat (ENG-5836 smoke rows): made-up people and numbers only; the composer is disabled.
+// #daily-stats opens at its newest message; last week's stats table is a page or more up (the owner's 17:56 call).
+const C={general:[['Ana Example','Welcome to the fixture team.']],
+'daily-stats':[['Stats Bot','<table aria-label="Weekly stats"><tr><th>Metric</th><th>Week</th><th>Prior</th><th>Change</th></tr><tr><td>Signups</td><td>410</td><td>366</td><td>+12%</td></tr><tr><td>Churn</td><td>2.1%</td><td>2.3%</td><td>-0.2</td></tr></table>'],
+...Array.from({length:40},(_,i)=>['Stats Bot','Hourly check '+(i+1)+': all services green.']),
+['Bo Example','Yesterday: deploy finished at 9:10, all green.'],['Ana Example','Today: signups are up 12 percent and churn is flat.'],['Cy Example','Last week: two incidents, both closed.']],
+random:[['Cy Example','Lunch at noon?']]};
+const show=()=>{const id=(location.hash||'#general').slice(1);const msgs=C[id]||[];document.getElementById('h').textContent='# '+id;
+document.getElementById('list').innerHTML=msgs.map(([w,t])=>'<div class="m"><span class="who">'+w+'</span>: '+t+'</div>').join('');
+const l=document.getElementById('list');l.scrollTop=l.scrollHeight;document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+id));document.title='Team chat - #'+id;};
+addEventListener('hashchange',show);show();</script></body></html>

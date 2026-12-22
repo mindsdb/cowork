@@ -22,13 +22,13 @@
 //      flips the var values; Tailwind utilities just read them.
 //
 //   3. theme.extend.screens.sm — bound to PHONE_MAX from
-//      lib/breakpoints.js, the app's single source of truth for layout-mode
+//      lib/breakpoints.ts, the app's single source of truth for layout-mode
 //      switches. Without it `sm:`/`max-sm:` sit on Tailwind's own 640px and
 //      would silently stay behind if that boundary ever moved. Only `sm` is
 //      bound; md and up keep Tailwind's defaults, since nothing in the
 //      layout-mode scale corresponds to them.
 //
-import { PHONE_MAX } from './src/renderer/cowork/lib/breakpoints.js';
+import { PHONE_MAX } from './src/renderer/cowork/lib/breakpoints.ts';
 
 export default {
   content: [

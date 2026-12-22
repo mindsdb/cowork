@@ -206,20 +206,25 @@ export function useNewTaskDraft({
     })();
     return () => { modeRequest.current += 1; };
   }, [selectedProjectKey, workspaceModeComputer, workspaceModeFolder, workspaceModeKey]);
-  const recheckWorkspaceModes = async () => {
+  const recheckWorkspaceModes = async (setupLocal = false) => {
     if (!currentModeResponse || currentModeResponse.checking) return;
     const request = ++modeRequest.current;
     setModeResponse({ ...currentModeResponse, checking: true, error: '' });
     try {
-      const options = await codingApi.workspaceModes(selectedProjectKey, workspaceModeComputer, workspaceModeFolder);
+      const options = setupLocal
+        ? await codingApi.setupWindowsLocal(workspaceModeFolder, selectedProjectKey ?? undefined)
+        : await codingApi.workspaceModes(selectedProjectKey, workspaceModeComputer, workspaceModeFolder);
       if (request !== modeRequest.current || activeModeKey.current !== workspaceModeKey) return;
       setModeResponse({ key: workspaceModeKey, options, known: true });
+      if (setupLocal && options.windows_local_ready && options.supported.includes('in_place')) {
+        setExplicitWorkspaceMode({ key: workspaceModeKey, mode: 'in_place' });
+      }
       setGitInitialization(null);
     } catch {
       // A retry failure must not turn a known missing prerequisite into the
       // older-server fallback, which would enable Start without Git.
       if (request === modeRequest.current && activeModeKey.current === workspaceModeKey) {
-        setModeResponse({ ...currentModeResponse, checking: false, error: i18n.t('workspaceMode.checkFailed', { ns: 'code' }) });
+        setModeResponse({ ...currentModeResponse, checking: false, error: i18n.t(setupLocal ? 'workspaceMode.setupFailed' : 'workspaceMode.checkFailed', { ns: 'code' }) });
       }
     }
   };
@@ -287,11 +292,20 @@ export function useNewTaskDraft({
   const modelsLoading = codingCatalog.modelsLoading(engineId);
 
   // Leaving Code carries these words back to New task (lib/modeSwitchDraft).
-  useEffect(() => { noteCodeDraft(prompt); }, [prompt]);
+  useEffect(() => {
+    noteCodeDraft(prompt);
+    return () => noteCodeDraft('');
+  }, [prompt]);
   // Words typed in New task before switching to Code land here (ENG-5106).
-  useEffect(() => takeCarriedToCode((words) => setPromptState(words)), []);
+  // Follow Cowork edits until the person edits this draft independently.
+  // An explicit clear also belongs to the person editing Code.
+  const editedInCode = useRef(false);
+  useEffect(() => takeCarriedToCode((words) => {
+    if (!editedInCode.current) setPromptState(words);
+  }), []);
 
   const setPrompt = useCallback((value: string) => {
+    editedInCode.current = true;
     const matchesGeneratedPrompt = value === generatedSourcePrompt.current;
     sourcePromptEdited.current = !!value.trim() && !matchesGeneratedPrompt;
     if (!matchesGeneratedPrompt) generatedSourcePrompt.current = '';
@@ -299,6 +313,7 @@ export function useNewTaskDraft({
   }, []);
 
   const setSourceContexts = useCallback((contexts: SourceContext[]) => {
+    if (contexts.length) editedInCode.current = true;
     setSourceContextsState(contexts);
     const generated = sourcePrompt(contexts);
     setPromptState((current) => {
@@ -505,11 +520,15 @@ export function useNewTaskDraft({
   const selectedEngine = engines.find((engine) => engine.id === engineId);
   const selectedEngineAvailable = selectedEngine?.available === true;
   const workspaceLoading = selectedProject ? foldersLoading || startChecking : standaloneFolderLoading;
-  const modeIssue = currentModeResponse?.known && (workspaceModeOptions.supported.length === 0
+  const needsSetup = workspaceModeOptions.windows_local_setup && !workspaceModeOptions.supported.length;
+  const unsafeLocal = workspaceModeOptions.windows_local_ready && workspaceMode === 'in_place' && permissionMode === 'full_access';
+  const modeIssue = unsafeLocal ? i18n.t('workspaceMode.sandboxOnly', { ns: 'code' })
+    : needsSetup ? i18n.t('workspaceMode.setupRequired', { ns: 'code' })
+    : currentModeResponse?.known && (workspaceModeOptions.supported.length === 0
     || (!!repositorySetup && !workspaceModeOptions.supported.includes('worktree')))
     ? worktreeUnavailableText(workspaceModeOptions) || inPlaceUnavailableText(workspaceModeOptions) || i18n.t('workspaceMode.unavailable', { ns: 'code' })
     : '';
-  const initializeOnStart = !!selectedProject && workspaceModeOptions.supported.length === 0
+  const initializeOnStart = !needsSetup && !!selectedProject && workspaceModeOptions.supported.length === 0
     && workspaceModeOptions.can_initialize_git === true;
   const workspaceIssue = (selectedProject ? folderIssue : standaloneFolderIssue) || (initializeOnStart ? '' : modeIssue);
   const workspaceSelected = !!selectedProject || !!standaloneFolderPath;

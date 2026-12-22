@@ -117,7 +117,7 @@ describe("whether Cowork's own window may show a secret", () => {
 describe("a turn's screen, for the dev log", () => {
   it('says whether it was sent and why not, with no title', () => {
     const status = { registered: false, reason: 'not_registered', helper: 'ready', permissions: { accessibility: true, screen: false } };
-    expect(turnScreenDebug({ capabilities: [], ready: false, screen: null })).toMatchObject({ screen_sent: false, why: 'not the desktop app on a Mac' });
+    expect(turnScreenDebug({ capabilities: [], ready: false, screen: null })).toMatchObject({ screen_sent: false, why: 'not the desktop app on a Mac or a PC' });
     expect(turnScreenDebug({ capabilities: ['open_app', 'show_cowork'], ready: false, screen: null, status })).toMatchObject({
       screen_sent: false, why: 'Computer control is off, or its steps are not ready', registered: false, server_reason: 'not_registered', helper: 'ready', accessibility: true, screen_recording: false,
     });

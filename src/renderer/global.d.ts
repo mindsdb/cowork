@@ -9,9 +9,11 @@ interface AntonTronAPI {
   /** True on shells whose main process hosts the in-app browser. */
   supportsInAppBrowser?: boolean;
   browser?: import('../shared/browser-contract').InAppBrowserBridge;
-  /** True on macOS shells that ship the "Talk to your Mac" helper. */
+  /** True on shells that ship the computer-control helper ("Talk to your Mac", "Talk to your PC"). */
   supportsComputerControl?: boolean;
   computerHelperMissing?: boolean;
+  /** The helper's OS, on shells from ENG-5822 on: what the renderer's words and capability checks read. */
+  computerOs?: 'darwin' | 'win32';
   computer?: import('../shared/computer-contract').ComputerControlBridge;
   /** Main says the local server took the in-app browser's registration. */
   onBrowserRegistered?: (cb: () => void) => () => void;
@@ -67,6 +69,7 @@ interface AntonTronAPI {
     portHolderPid: number | null;
     lastExitCode: number | null;
     lastStartAt: number | null;
+    lastExitAt?: number | null;
     recentLog: string;
     lastStopIntentional: boolean | null;
     /** Absent on shells that report a data-store refusal as a plain `exited`. */
@@ -192,6 +195,8 @@ declare global {
     interface CSSProperties {
       WebkitAppRegion?: string;
       WebkitBackdropFilter?: string;
+      /** A custom property, such as `--cw-menu-w`, set for a stylesheet to read. */
+      [custom: `--${string}`]: string | number | undefined;
     }
   }
 }

@@ -5,9 +5,17 @@
  * The pane's tab is placed over the pane's stage; every other tab stays laid
  * out at the stage's size but hidden, so the agent can read and act in it.
  * Page reads run in an isolated world (browser-page-script.ts) and answer
- * 409 page_busy when the page doesn't answer in time. Agent steps attach the
+ * 409 page_busy when the page doesn't answer in time. A read Electron holds
+ * behind a document that reached dom-ready but still loads (a hung ad script)
+ * stops that loading once, and the page says so (`stopped`). Agent steps attach the
  * debugger for the step only (browser-input.ts). Screenshots are captured
  * without showing a hidden tab (browser-screenshot.ts).
+ *
+ * After a click, type, press or select, the tab waits for the page to react
+ * (settleAfterStep): a new main-frame document the step started is waited for
+ * until its DOMContentLoaded, not until its resources load, then the page's
+ * nodes and text must go quiet with no document or fetch the step started
+ * still in flight (browser-requests.ts).
  *
  * Popups become tabs of the same task, keeping window.opener for sign-in
  * flows, and only right after an agent step or the person's own input. A
@@ -25,6 +33,7 @@ import { BridgeError, type PageSnapshot, STEP_TIMEOUT_MS, type StepRequest } fro
 import { type AgentInput, type Pacing, type Point, realPacing, runStep, type StepHost, withAgentInput } from './browser-input';
 import {
   challengesFrom,
+  type ChangeCount,
   type FocusFieldResult,
   type FocusResult,
   type LocateResult,
@@ -34,11 +43,14 @@ import {
   pageWorldSource,
   type PageWorldRequest,
   type PointControl,
+  type QuietResult,
   type RawSnapshot,
   type SelectResult,
+  type Suggestions,
   type TypingFocus,
 } from './browser-page-script';
 import { browserViewPreferences, guardNavigation, navigationAllowed, refusedDestination } from './browser-profile';
+import type { PageRequests } from './browser-requests';
 import { renderScreenshot, type Screenshot } from './browser-screenshot';
 import type { TabFactory, TabHooks, TabView, ViewBounds } from './browser-sessions';
 
@@ -47,6 +59,27 @@ import type { TabFactory, TabHooks, TabView, ViewBounds } from './browser-sessio
    shorter than STEP_TIMEOUT_MS, so a slow load answers 200, not page_blocked. */
 export const NAVIGATION_WAIT_MS = 30_000;
 const MAX_ELEMENTS = 300;
+/** The post-step wait never runs longer, nor past STEP_TIMEOUT_MS from the step's start. */
+export const POST_STEP_WAIT_MS = 6_000;
+/* A main-frame navigation that starts this soon after a step is the step's. */
+const NAVIGATION_START_MS = 150;
+/* Main's own limit on a quiet request: Electron holds isolated-world scripts
+   while the main frame loads, so the page's own limit may never get to run. */
+export const QUIET_HOLD_MS = 3_500;
+/** A request the step started stops holding the wait after this long: a
+    long poll or a hung call would hold every step. A site's results query
+    can take longer than 1 s. */
+export const STEP_REQUEST_MS = 3_000;
+/* How often the wait for requests looks again, so one that stops counting
+   by age ends it. */
+const REQUEST_RECHECK_MS = 250;
+/* How long the wait asks the page for its change count before it learns nothing. */
+const CHANGE_COUNT_MS = 500;
+/* How long a read waits for Electron to run it before it stops a document's
+   loading that is past dom-ready. */
+const HELD_READ_MS = 2_000;
+/* After a stop, the page's quiet before the read is made again. */
+const STOPPED_QUIET_MS = 1_000;
 
 function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Error): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
@@ -59,6 +92,59 @@ function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Error): P
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const tookOver = () => new BridgeError('human_in_control', 'The person took over the browser.');
+
+/* The main frame's navigations since a step began: how many new documents
+   started, and whether the latest one is over: it reached dom-ready, or the
+   tab stopped loading without a document (a download, a 204). */
+class StepWatch {
+  readonly startedAt = Date.now();
+  starts = 0;
+  ready = false;
+  private wakers: Array<() => void> = [];
+
+  started(): void {
+    this.starts += 1;
+    this.ready = false;
+    this.wake();
+  }
+
+  navigationEnded(): void {
+    if (!this.starts) return;
+    this.ready = true;
+    this.wake();
+  }
+
+  /* Something a waiter checks changed: one of the step's requests ended. */
+  poke(): void {
+    this.wake();
+  }
+
+  /* Resolves true once `done` holds, false when `ms` runs out or `signal` aborts. */
+  async until(done: () => boolean, ms: number, signal: AbortSignal): Promise<boolean> {
+    const end = Date.now() + ms;
+    while (!done()) {
+      const left = end - Date.now();
+      if (left <= 0 || signal.aborted) return false;
+      let timer: NodeJS.Timeout | undefined;
+      let onAbort: () => void = () => {};
+      await new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, left);
+        onAbort = resolve;
+        signal.addEventListener('abort', onAbort, { once: true });
+        this.wakers.push(resolve);
+      });
+      clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+    }
+    return true;
+  }
+
+  private wake(): void {
+    const wakers = this.wakers;
+    this.wakers = [];
+    for (const wake of wakers) wake();
+  }
+}
 
 /* What Electron's loadURL rejects with: Chromium's error name, and the
    address that failed, which is a redirect's target when the redirect failed. */
@@ -114,6 +200,8 @@ export interface TabContext {
   session(): Session;
   /** Tells the host which tab owns a page, for downloads. */
   register(contents: WebContents, hooks: TabHooks): void;
+  /** The profile's requests in flight, by page. */
+  requests(): PageRequests | null;
 }
 
 export class ElectronTab implements TabView {
@@ -121,7 +209,13 @@ export class ElectronTab implements TabView {
   private mouse: Point | null = null;
   /* The step in flight, which abortInput ends. */
   private step: AbortController | null = null;
+  /* The main frame's navigations since the last step began, for settleAfterStep. */
+  private stepWatch: StepWatch | null = null;
+  /* The post-step wait in flight, which abortInput ends. */
+  private settling: AbortController | null = null;
   private closed = false;
+  /* The current main-frame document: past dom-ready, and whether its loading was stopped (unheld). */
+  private documentState = { ready: false, stopped: false };
 
   constructor(private readonly ctx: TabContext, private readonly hooks: TabHooks, url: string | null, adopted?: WebContentsView) {
     this.view = adopted ?? new WebContentsView({ webPreferences: browserViewPreferences(ctx.session()) });
@@ -136,7 +230,21 @@ export class ElectronTab implements TabView {
     contents.on('did-navigate-in-page', changed);
     contents.on('page-title-updated', changed);
     contents.on('render-process-gone', changed);
-    contents.on('dom-ready', () => this.watchSecrets());
+    contents.on('did-navigate', () => {
+      this.documentState = { ready: false, stopped: false };
+    });
+    contents.on('dom-ready', () => {
+      this.documentState.ready = true;
+      this.watchSecrets();
+      this.stepWatch?.navigationEnded();
+    });
+    contents.on('did-stop-loading', () => this.stepWatch?.navigationEnded());
+    contents.on('did-start-navigation', (details) => {
+      if (!details.isMainFrame || details.isSameDocument) return;
+      // The old document's dom-ready no longer counts: a stop would cancel the navigation.
+      this.documentState.ready = false;
+      this.stepWatch?.started();
+    });
     contents.on('did-frame-navigate', (_event, _url, _status, _statusText, isMainFrame) => {
       if (isMainFrame) this.watchSecrets();
     });
@@ -250,10 +358,36 @@ export class ElectronTab implements TabView {
   /* A read, which answers 409 page_busy when the page doesn't answer in time. */
   private inWorld<T>(request: PageWorldRequest): Promise<T> {
     return withTimeout(
-      this.runInWorld<T>(request),
+      this.unheld<T>(request),
       PAGE_READ_TIMEOUT_MS,
       () => new BridgeError('page_busy', 'the page did not answer in time; it may still be loading, or a dialog may be open'),
     );
+  }
+
+  /* Runs `request`. When Electron still holds it after HELD_READ_MS, the
+     document is past dom-ready and still loads, its loading stops once so
+     the request runs. The stop ends the page's other requests too, results
+     included, so a page read waits for the page to go quiet and reads again. */
+  private async unheld<T>(request: PageWorldRequest): Promise<T> {
+    const running = this.runInWorld<T>(request);
+    const answered = await Promise.race([running.then(() => true), sleep(HELD_READ_MS).then(() => false)]);
+    if (answered || !this.stopLoading()) return running;
+    if (request.kind !== 'snapshot') return running;
+    await running;
+    await this.runInWorld<QuietResult>({ kind: 'quiet', again: true, maxMs: STOPPED_QUIET_MS });
+    return this.runInWorld<T>(request);
+  }
+
+  /* Whether it stopped the current document's loading: once, past dom-ready,
+     and never while a person holds the browser, whose own submit may be loading. */
+  private stopLoading(): boolean {
+    const state = this.documentState;
+    if (state.stopped || !state.ready || this.contents.isDestroyed() || !this.contents.isLoading()) return false;
+    if (this.hooks.humanHolds()) return false;
+    state.stopped = true;
+    this.contents.stop();
+    diagnostic('main.browser-view', 'INFO', 'browser_view_stopped_held_load');
+    return true;
   }
 
   /* The addresses of every frame below the main one. Nothing runs in them. */
@@ -264,7 +398,8 @@ export class ElectronTab implements TabView {
 
   async read(maxText: number): Promise<PageSnapshot> {
     const raw = await this.inWorld<RawSnapshot>({ kind: 'snapshot', maxText, maxElements: MAX_ELEMENTS });
-    return pageAnswer(raw, challengesFrom(this.subframeUrls(), raw.frames));
+    const answer = pageAnswer(raw, challengesFrom(this.subframeUrls(), raw.frames));
+    return this.documentState.stopped ? { ...answer, stopped: true } : answer;
   }
 
   /** Starts the page's secret-field watch on its current document
@@ -295,8 +430,11 @@ export class ElectronTab implements TabView {
       pacing,
       page: {
         locate: (id, reveal) => inStep<LocateResult>({ kind: 'locate', id, reveal }),
+        // Its own short wait: the wait after the step (settleAfterStep) still runs as it does.
+        quiet: async (maxMs) => { await inStep<QuietResult>({ kind: 'quiet', again: true, maxMs }); },
         focusedSecret: async () => (await inStep<{ secret: boolean }>({ kind: 'focusedSecret' })).secret,
         typingFocus: (id) => inStep<TypingFocus>({ kind: 'typingFocus', id }),
+        suggestions: (id) => inStep<Suggestions>({ kind: 'suggestions', id }),
         focusField: (id, select) => inStep<FocusFieldResult>({ kind: 'focusField', id, select }),
         focus: (id, editing) => inStep<FocusResult>({ kind: 'focus', id, editing }),
         select: (id, values) => inStep<SelectResult>({ kind: 'select', id, values }),
@@ -324,6 +462,7 @@ export class ElectronTab implements TabView {
   async act(request: StepRequest): Promise<void> {
     const step = new AbortController();
     this.step = step;
+    this.stepWatch = new StepWatch();
     const waitMs = request.step.action === 'wait' ? request.step.ms : 0;
     try {
       await withTimeout(runStep(this.stepHost(step.signal), request), STEP_TIMEOUT_MS + waitMs, () => {
@@ -336,6 +475,83 @@ export class ElectronTab implements TabView {
     } finally {
       if (this.step === step) this.step = null;
     }
+  }
+
+  /** Waits for the page to react to the step that just ran: a new main-frame
+      document it started until DOMContentLoaded, then a quiet page; with
+      none started within NAVIGATION_START_MS, a quiet page. Requests count
+      only from the step to the document's first quiet: later ones follow
+      the redraw (tracking, experiments), not the step. Never throws,
+      and never runs past POST_STEP_WAIT_MS or STEP_TIMEOUT_MS from the
+      step's start; abortInput ends it. */
+  async settleAfterStep(): Promise<void> {
+    const watch = this.stepWatch;
+    if (!watch || this.closed) return;
+    const settling = new AbortController();
+    this.settling = settling;
+    const end = Date.now() + Math.max(0, Math.min(POST_STEP_WAIT_MS, STEP_TIMEOUT_MS - (Date.now() - watch.startedAt)));
+    const left = () => end - Date.now();
+    const signal = settling.signal;
+    const requests = this.ctx.requests();
+    const contentsId = this.contents.id;
+    let firstQuiet = null as { starts: number; at: number } | null;
+    const pending = () => requests?.pending(contentsId, watch.startedAt, firstQuiet?.at ?? Infinity, STEP_REQUEST_MS) ?? 0;
+    const stopWatching = requests?.watch(contentsId, () => watch.poke());
+    try {
+      await watch.until(() => watch.starts > 0, Math.min(NAVIGATION_START_MS, left()), signal);
+      while (left() > 0 && !signal.aborted) {
+        if (watch.starts > 0 && !(await watch.until(() => watch.ready, left(), signal))) return;
+        const starts = watch.starts;
+        const again = firstQuiet?.starts === starts;
+        const outcome = await Promise.race([
+          this.runInWorld<QuietResult>({ kind: 'quiet', again }),
+          watch.until(() => watch.starts !== starts, Math.min(QUIET_HOLD_MS, left()), signal),
+        ]);
+        // A new document started while the page was settling: wait for it instead.
+        if (watch.starts !== starts) continue;
+        if (!again) firstQuiet = { starts, at: Date.now() };
+        /* Quiet, but a fetch the step started may still bring what it asked
+           for: wait for it, then for the page to go quiet again. */
+        if (pending() > 0) {
+          const changesBefore = this.changeCount();
+          while (pending() > 0 && watch.starts === starts && left() > 0 && !signal.aborted) {
+            await watch.until(() => pending() === 0 || watch.starts !== starts, Math.min(REQUEST_RECHECK_MS, left()), signal);
+          }
+          if (pending() > 0 && watch.starts === starts) return;
+          if (requests && watch.starts === starts && !signal.aborted) {
+            const agedOut = requests.agedOut(contentsId, watch.startedAt, firstQuiet?.at ?? Infinity, STEP_REQUEST_MS, hostOf(this.contents.getURL()));
+            if (agedOut.length) await this.learnBackground(requests, agedOut, changesBefore, left());
+          }
+          continue;
+        }
+        if (typeof outcome === 'object' && outcome.capped) diagnostic('main.browser-view', 'INFO', 'browser_view_quiet_cap');
+        return;
+      }
+    } catch (error) {
+      diagnostic('main.browser-view', 'INFO', 'browser_view_post_step_wait_failed', error);
+    } finally {
+      stopWatching?.();
+      if (this.settling === settling) this.settling = null;
+      if (this.stepWatch === watch) this.stepWatch = null;
+    }
+  }
+
+  /* The page's change count, or null when the page did not answer. */
+  private changeCount(): Promise<number | null> {
+    return this.runInWorld<ChangeCount>({ kind: 'changes' }).then((answer) => answer.count, () => null);
+  }
+
+  /* Requests the wait held on until their age limit while the page made no
+     node or text change only report on it: the profile stops counting their
+     endpoints. A count the page did not give in time learns nothing. */
+  private async learnBackground(requests: PageRequests, endpoints: string[], changesBefore: Promise<number | null>, leftMs: number): Promise<void> {
+    const counts = await Promise.race([
+      Promise.all([changesBefore, this.changeCount()]),
+      sleep(Math.min(CHANGE_COUNT_MS, leftMs)).then(() => null),
+    ]);
+    if (!counts || counts[0] === null || counts[0] !== counts[1]) return;
+    requests.learnBackground(endpoints);
+    diagnostic('main.browser-view', 'INFO', 'browser_view_request_learned_background');
   }
 
   async screenshot(annotate: boolean, quality: number): Promise<Screenshot> {
@@ -412,6 +628,7 @@ export class ElectronTab implements TabView {
     /* Ended whether or not the debugger is attached yet: a step reading the
        page before its input, or waiting, stops too. */
     this.step?.abort();
+    this.settling?.abort();
     const dbg = this.contents.debugger;
     if (dbg.isAttached()) dbg.detach();
   }

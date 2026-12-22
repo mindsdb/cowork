@@ -41,6 +41,7 @@
   "arbitrary-radius": {
     "src/renderer/cowork/components/ModelSelect.jsx": 3,
     "src/renderer/cowork/components/MoveToProjectModal.jsx": 1,
+    "src/renderer/cowork/components/NoticeBell.jsx": 1,
     "src/renderer/cowork/components/RailRecentTasks.jsx": 1,
     "src/renderer/cowork/components/RecipientField.jsx": 1,
     "src/renderer/cowork/components/ServerOfflineHelpModal.jsx": 3,
@@ -75,7 +76,7 @@
   },
   "arbitrary-spacing": {
     "src/renderer/cowork/components/ModelSelect.jsx": 3,
-    "src/renderer/cowork/components/NoticeBell.jsx": 3,
+    "src/renderer/cowork/components/NoticeBell.jsx": 4,
     "src/renderer/cowork/components/RailRecentTasks.jsx": 1,
     "src/renderer/cowork/components/ServerOfflineHelpModal.jsx": 1,
     "src/renderer/cowork/components/Sidebar.jsx": 1,
@@ -114,7 +115,7 @@
     "src/renderer/cowork/components/project/ContextFileModal.jsx": 1,
     "src/renderer/cowork/components/thinking/FirstTake.jsx": 1,
     "src/renderer/cowork/components/thinking/ThinkingBlock.jsx": 1,
-    "src/renderer/cowork/components/thinking/WorkingIndicator.jsx": 1,
+    "src/renderer/cowork/components/thinking/WorkingIndicator.tsx": 1,
     "src/renderer/cowork/views/CompareView.jsx": 1,
     "src/renderer/cowork/views/settings/AccountSection.jsx": 4,
     "src/renderer/cowork/views/settings/BackendSection.jsx": 1,
@@ -128,10 +129,11 @@
     "src/renderer/cowork/components/browser/browser-panel.css": 3,
     "src/renderer/cowork/components/doc/appearancePanel.css": 2,
     "src/renderer/cowork/components/doc/doc.css": 9,
-    "src/renderer/cowork/styles/globals.css": 9
+    "src/renderer/cowork/components/voice-call.css": 2,
+    "src/renderer/cowork/styles/globals.css": 21
   },
   "css-radius-px": {
-    "src/renderer/computer/computer-widget.css": 3,
+    "src/renderer/computer/computer-widget.css": 4,
     "src/renderer/cowork/code/code-skills.css": 1,
     "src/renderer/cowork/code/code.css": 8,
     "src/renderer/cowork/code/personal-skill.css": 2,
@@ -139,12 +141,12 @@
     "src/renderer/cowork/components/browser/browser-panel.css": 4,
     "src/renderer/cowork/components/chat/chat.css": 2,
     "src/renderer/cowork/components/doc/doc.css": 10,
-    "src/renderer/cowork/components/voice-call.css": 3,
-    "src/renderer/cowork/styles/globals.css": 3,
+    "src/renderer/cowork/components/voice-call.css": 4,
+    "src/renderer/cowork/styles/globals.css": 6,
     "src/renderer/styles.css": 2
   },
   "css-spacing-px": {
-    "src/renderer/computer/computer-widget.css": 3,
+    "src/renderer/computer/computer-widget.css": 4,
     "src/renderer/cowork/code/code-skills.css": 2,
     "src/renderer/cowork/code/code.css": 52,
     "src/renderer/cowork/code/files-panel.css": 4,
@@ -161,11 +163,12 @@
     "src/renderer/cowork/components/doc/doc.css": 24,
     "src/renderer/cowork/components/doc/docPane.css": 3,
     "src/renderer/cowork/components/doc/docVersions.css": 3,
+    "src/renderer/cowork/components/voice-call.css": 5,
     "src/renderer/cowork/preview/documentPreview.css": 1,
-    "src/renderer/cowork/styles/globals.css": 21
+    "src/renderer/cowork/styles/globals.css": 34
   },
   "hardcoded-color": {
-    "src/renderer/cowork/App.jsx": 3,
+    "src/renderer/cowork/App.jsx": 2,
     "src/renderer/cowork/api.js": 1,
     "src/renderer/cowork/code/TerminalScreen.tsx": 2,
     "src/renderer/cowork/components/AttachmentThumbnail.jsx": 1,
@@ -187,10 +190,7 @@
     "src/renderer/visual-fixtures/artifact-review.tsx": 6
   },
   "inline-font-size": {
-    "src/renderer/App.tsx": 1,
     "src/renderer/MobileShellRoot.tsx": 4,
-    "src/renderer/ServiceUnavailable.tsx": 1,
-    "src/renderer/WelcomeLoading.tsx": 1,
     "src/renderer/cowork/App.jsx": 2,
     "src/renderer/cowork/code/TerminalScreen.tsx": 1,
     "src/renderer/cowork/components/CodingTerminal.jsx": 1,
@@ -210,11 +210,8 @@
     "src/renderer/cowork/views/settings/SettingsView.jsx": 2
   },
   "inline-px": {
-    "src/renderer/App.tsx": 1,
     "src/renderer/MobilePushPrompt.tsx": 1,
     "src/renderer/MobileShellRoot.tsx": 2,
-    "src/renderer/ServiceUnavailable.tsx": 1,
-    "src/renderer/WelcomeLoading.tsx": 1,
     "src/renderer/cowork/App.jsx": 3,
     "src/renderer/cowork/code/TaskRepositoryDrawer.tsx": 1,
     "src/renderer/cowork/components/AccountOwnershipModal.tsx": 3,
@@ -224,6 +221,7 @@
     "src/renderer/cowork/components/MoveToProjectModal.jsx": 2,
     "src/renderer/cowork/components/NoticeBell.jsx": 1,
     "src/renderer/cowork/components/NotionPagePickerModal.jsx": 2,
+    "src/renderer/cowork/components/OrgIcon.jsx": 1,
     "src/renderer/cowork/components/ServerOfflineHelpModal.jsx": 1,
     "src/renderer/cowork/components/Sidebar.jsx": 2,
     "src/renderer/cowork/components/SkillCard.jsx": 1,
@@ -261,6 +259,7 @@
     "src/renderer/visual-fixtures/billing-stop-cards.jsx": 2,
     "src/renderer/visual-fixtures/figure-sources.jsx": 2,
     "src/renderer/visual-fixtures/home-gallery.jsx": 1,
+    "src/renderer/visual-fixtures/notices.jsx": 1,
     "src/renderer/visual-fixtures/platform-settings.jsx": 3,
     "src/renderer/visual-fixtures/settings-agent-notices.jsx": 3,
     "src/renderer/visual-fixtures/usage-bar.jsx": 2,
@@ -272,11 +271,11 @@
     "src/renderer/cowork/components/artifact/comments/InboxCard.jsx": 1
   },
   "raw-button": {
-    "src/renderer/App.tsx": 2,
+    "src/renderer/App.tsx": 1,
     "src/renderer/MobileShellRoot.tsx": 2,
-    "src/renderer/ServiceUnavailable.tsx": 1,
     "src/renderer/ShellOsCappedNotice.tsx": 1,
     "src/renderer/ShellTooOldNotice.tsx": 1,
+    "src/renderer/artifact-widget/ArtifactWidget.tsx": 4,
     "src/renderer/computer/ComputerWidget.jsx": 6,
     "src/renderer/cowork/App.jsx": 3,
     "src/renderer/cowork/code/CodeCommandPalette.tsx": 1,
@@ -412,5 +411,8 @@
     "src/renderer/cowork/views/settings/SettingsView.jsx": 17,
     "src/renderer/cowork/views/settings/UpdatesSection.jsx": 1,
     "src/renderer/cowork/views/settings/settingsLayout.jsx": 1
+  },
+  "raw-input": {
+    "src/renderer/artifact-widget/ArtifactWidget.tsx": 1
   }
 }

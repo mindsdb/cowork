@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const hostMock = vi.hoisted(() => ({ openExternal: vi.fn(), isMobileShell: false }));
 vi.mock('../../platform/host', async (importOriginal) => {
@@ -33,6 +33,28 @@ describe('the voice call card', () => {
     expect(c.signOff).toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'End call' })).toHaveClass('voice-call__x');
     expect(screen.queryByRole('button', { name: 'Hang up' })).not.toBeInTheDocument();
+  });
+
+  it("shows a long answer's whole for its reading time, a read's items for about 8 s, and a newer one at once", () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<VoiceCallWindow call={call()} detail="The rest of a long answer." />);
+      expect(screen.getByText('The rest of a long answer.')).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(6_100); });
+      expect(screen.queryByText('The rest of a long answer.')).not.toBeInTheDocument();
+      rerender(<VoiceCallWindow call={call()} detail={'Sam: Lunch at noon?\nAna: Invoice overdue'} detailRead />);
+      expect(screen.getByText(/Lunch at noon/)).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(7_900); });
+      expect(screen.getByText(/Lunch at noon/)).toBeInTheDocument();
+      rerender(<VoiceCallWindow call={call()} detail="A newer answer." />);
+      expect(screen.queryByText(/Lunch at noon/)).not.toBeInTheDocument();
+      expect(screen.getByText('A newer answer.')).toBeInTheDocument();
+      rerender(<VoiceCallWindow call={call()} detail={'Sam: Lunch at noon?\nAna: Invoice overdue'} detailRead />);
+      act(() => { vi.advanceTimersByTime(8_100); });
+      expect(screen.queryByText(/Lunch at noon/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says why a call ended and closes', async () => {

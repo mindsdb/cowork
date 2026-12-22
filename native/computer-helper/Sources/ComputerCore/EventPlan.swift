@@ -112,7 +112,7 @@ public enum EventPlanner {
                 evs.append(OSEvent(.keyUp, key: m, flags: acc))
             }
             return evs
-        case .wait, .open, .elPress, .elFocus, .elType:
+        case .wait, .open, .elPress, .elFocus, .elType, .elSet:
             return []
         }
     }

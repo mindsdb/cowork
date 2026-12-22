@@ -1035,5 +1035,16 @@
     "failed": "Impossible d’envoyer le signalement. Veuillez réessayer.",
     "rateLimited": "Limite quotidienne de signalements atteinte. Réessayez plus tard.",
     "retryAt": "Limite quotidienne de signalements atteinte. Réessayez le {when, date, short} à {when, time, short}."
+  },
+  "voiceFeed": {
+    "title": "Activité vocale",
+    "working": "En cours",
+    "done": "Terminé",
+    "failed": "N'a pas marché",
+    "asked": "En attente de vous",
+    "fromAnton": "De {agent}",
+    "tierAct": "À l’écran",
+    "tierThink": "D’après l’écran",
+    "tierAgent": "Avec {agent}"
   }
 }

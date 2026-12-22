@@ -78,6 +78,13 @@ const elementShape = shape(
     context: str,
     in_dialog: bool,
     options: list(str),
+    // A grid cell's: what it shows, and where it sits.
+    text: str,
+    cell: shape({ grid: int, row: int, col: int }),
+    // Off the screen: where it is, its section and its card.
+    y: int,
+    section: int,
+    card: shape({ group: int, item: int }),
   },
 );
 
@@ -88,6 +95,10 @@ export const pageShape = shape(
     truncated: bool,
     scroll: nullable(shape({ y: int, height: int, viewport: int })),
     challenges: list(shape({ host: str, kind: str })),
+    grids: list(shape({ id: int }, { label: str, columns: list(str) })),
+    sections: list(shape({ id: int }, { title: str, y: int })),
+    cards: list(shape({ group: int }, { titles: list(str), section: int })),
+    stopped: bool,
   },
 );
 

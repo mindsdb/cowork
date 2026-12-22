@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stuckQuestion, stuckReason } from './stuck';
+import { goalPlace, stuckQuestion, stuckReason } from './stuck';
 
 const at = (screen, act = '', extra = {}) => ({ screen, window: 'W', focus: '', act, ...extra });
 
@@ -27,11 +27,23 @@ describe('stuckReason', () => {
 
 describe('the stuck question', () => {
   it('asks the person where it is and what it cannot do, specifically', () => {
-    expect(stuckQuestion({ app: 'Zoom', window: 'Meetings', target: 'New Meeting' }))
-      .toBe('I\'m in Zoom on Meetings, but I can\'t find "New Meeting". Where should I click, or should I try something else?');
-    expect(stuckQuestion({ where: 'Zoom on the Meetings tab', plan: ['Click New Meeting'] }))
-      .toBe('I\'m in Zoom on the Meetings tab, but I can\'t get "Click New Meeting" to work. Where should I click, or should I try something else?');
-    expect(stuckQuestion({ objective: 'open the report' }))
-      .toBe('I\'m not getting anywhere with "open the report". Where should I click, or should I try something else?');
+    expect(stuckQuestion({ app: 'Zoom', target: 'New Meeting' })).toBe('I can\'t get to "New Meeting" in Zoom. Can you point me to it?');
+    expect(stuckQuestion({ app: 'Slack', tried: 'acme_daily_stats' })).toBe('I can\'t get to "acme_daily_stats" in Slack. Can you point me to it?');
+    expect(stuckQuestion({ app: 'Slack' })).toBe('I\'m stuck in Slack. Where should I go?');
+    expect(stuckQuestion()).toBe('I\'m stuck. Where should I go?');
+    // One short sentence: never the objective, the window, a plan; a long name is cut.
+    const long = stuckQuestion({ app: 'Slack', tried: 'x'.repeat(200), objective: 'SECRET objective', window: 'SECRET window', plan: ['SECRET plan'] });
+    expect(long).not.toMatch(/SECRET/);
+    expect(long.length).toBeLessThan(100);
+  });
+});
+
+// ENG-5836, the owner's 17:03 call: "I can't get to "return" in Slack".
+describe("the stuck question names the goal's place, never a key", () => {
+  it('builds the place from the objective and puts it first', () => {
+    expect(goalPlace({ inputs: { channel: 'daily stats' } })).toBe('the daily stats channel');
+    expect(goalPlace({ inputs: { dm: 'Ana' } })).toBe('the Ana conversation');
+    expect(goalPlace({ inputs: {} })).toBe('');
+    expect(stuckQuestion({ app: 'Slack', tried: 'return', place: 'the daily stats channel' })).toBe("I can't get to the daily stats channel in Slack. Can you point me to it?");
   });
 });

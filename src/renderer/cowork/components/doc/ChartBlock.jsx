@@ -79,8 +79,8 @@ function TooltipBox({ hover, labels, series, unit, pos, fmt }) {
 }
 
 function CartesianChart({ kind, labels, series, width, unit, title, fmt }) {
-  const [hover, setHover] = useState(null);
-  const [pos, setPos] = useState(null);
+  const [hover, setHover] = useState(/** @type {number | null} */ (null));
+  const [pos, setPos] = useState(/** @type {{ x: number, y: number } | null} */ (null));
   const n = labels.length;
   const horizontal = kind === 'hbar';
   const stacked = kind === 'stacked';
@@ -246,7 +246,7 @@ function CartesianChart({ kind, labels, series, width, unit, title, fmt }) {
 
 function DonutChart({ labels, series, width, unit, title, fmt }) {
   const { t } = useTranslation('docs');
-  const [hover, setHover] = useState(null);
+  const [hover, setHover] = useState(/** @type {number | null} */ (null));
   const values = (series[0]?.values || []).map((v) => Math.max(0, v || 0));
   const total = values.reduce((a, b) => a + b, 0);
   const size = Math.min(200, width * 0.45);
@@ -318,7 +318,7 @@ function OwnData({ block, editable, onOps }) {
 /** `locked` holds the blocks the agent is editing: the chart's table can be one while the chart is not. */
 export default function ChartBlock({ block, tab, editable, locked, onOps, onShowTable }) {
   const { t } = useTranslation('docs');
-  const wrap = useRef(null);
+  const wrap = useRef(/** @type {HTMLElement | null} */ (null));
   const width = useWidth(wrap);
   // How this person looks at the chart now; the doc doesn't keep it. (A hook
   // below chartData would keep the React Compiler from caching what it read.)

@@ -3,7 +3,7 @@
 // them); Save and Delete change the list from their own answer, without
 // reading it again. A list that failed to load is empty (the appearance panel
 // then offers the built-in themes alone) and is read again the next time a panel
-// opens. Sign-out and organization switches drop it (lib/docThemesCache.js).
+// opens. Sign-out and organization switches drop it (lib/docThemesCache.ts).
 import { useEffect, useSyncExternalStore } from 'react';
 import { createDocTheme, deleteDocTheme, fetchDocThemes, updateDocTheme } from './docApi';
 import { savedTheme } from './docTheme';

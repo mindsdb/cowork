@@ -1,10 +1,10 @@
 /*
- * "Talk to your Mac" (ENG-5748): the lifecycle of the helper, the bridge,
- * the floating widget and the menu-bar item, and the registration with the
- * local server.
+ * "Talk to your Mac" (ENG-5748) and "Talk to your PC" (ENG-5822): the
+ * lifecycle of the helper, the bridge, the floating widget and the menu-bar
+ * (or tray) item, and the registration with the local server. The same on
+ * both: what differs by OS comes from ComputerPlatform (computer-platform.ts).
  *
- * - The feature runs only on macOS, only when the helper binary ships, and
- *   only while the person's `computer_control_enabled` setting is on. Main
+ * - The feature runs only where a helper binary ships, and only while the person's `computer_control_enabled` setting is on. Main
  *   reads the setting from the server's GET /api/v1/computer/status, as the
  *   in-app browser's own status comes from the server: after every server
  *   start and whenever Settings saves the switch (computer:refresh). A
@@ -47,12 +47,14 @@ import {
   parseCallAction,
   parseCallState,
   parsePillRect,
-  PRIVACY_PANE_URLS,
   talkInput,
   type PrivacyPane,
   type TalkEdge,
   type CallAction,
+  type ComputerOs,
+  TALK_SHORTCUT_CHOICES,
 } from '../shared/computer-contract';
+import { computerPlatform, type ComputerPlatform } from './computer-platform';
 import { type ComputerBridge, type OverlayCommand, startComputerBridge } from './computer-bridge';
 import { ComputerHelper, type HelperEvent } from './computer-helper';
 import type { ComputerAccess } from './computer-nav';
@@ -69,7 +71,11 @@ const OWN_INPUT_GRACE_MS = 300;
 export const TURN_IDLE_MS = 5 * 60_000;
 
 /** Server reasons that keep the feature off even with the switch on. */
-const OFF_REASONS = new Set(['disabled', 'zdr_restricted', 'agent_unsupported', 'org_disabled', 'not_desktop']);
+const OFF_REASONS = new Set([
+  'disabled', 'zdr_restricted', 'agent_unsupported', 'org_disabled', 'not_desktop',
+  // The server's (ENG-5822): a platform it doesn't know; a Windows bridge with an agent too old for it.
+  'unsupported_platform', 'agent_unsupported_platform',
+]);
 
 /** Reasons that leave the feature on: none, or the desktop simply not registered yet. */
 const ON_REASONS = new Set([null, 'not_registered']);
@@ -100,16 +106,43 @@ export interface ComputerRegistrationBody {
   url: string;
   key: string;
   version: number;
-  platform: 'darwin';
+  /** The helper's OS: the server words and keys its prompts for it. */
+  platform: ComputerOs;
   permissions: ComputerPermissions;
+}
+
+/** What the helper's `--probe` says. */
+export interface HelperProbe { screen: boolean; accessibility: boolean; stopControls: boolean }
+
+/** Reads `--probe`'s one JSON line; null when it isn't one. */
+export function readHelperProbe(stdout: string): HelperProbe | null {
+  try {
+    const p = JSON.parse(String(stdout).trim().split('\n').pop() || '') as Record<string, unknown>;
+    if (typeof p.screen !== 'boolean' || typeof p.accessibility !== 'boolean') return null;
+    return { screen: p.screen, accessibility: p.accessibility, stopControls: p.stop_controls === true };
+  } catch {
+    return null;
+  }
 }
 
 export interface ComputerHostDeps extends RegistrationDeps {
   platform: NodeJS.Platform;
+  /** This OS's pieces (computer-platform.ts). Missing: computerPlatform(platform) without services. */
+  computerPlatform?: ComputerPlatform | null;
   helperBinary(): string | null;
   spawn(file: string, args: string[]): ChildProcess;
   ownerPids(): number[];
   microphoneGranted(): boolean;
+  /** What macOS says of this app's own Screen Recording and Accessibility, read in main. Not
+      always the helper's answer (a run from the repository: Electron and the helper binary are
+      two apps to macOS), so it stands in only until the helper's probe answers. */
+  screenGranted?(): boolean;
+  accessibilityGranted?(): boolean;
+  /** The helper binary's own permissions, read without starting it (`--probe`): the same reading
+      the running helper reports after Save. Null when it can't be read. */
+  probeHelper?(): Promise<HelperProbe | null>;
+  /** Dev only: a line of what Settings was shown and from which reading (no titles, nothing said). */
+  recordStatus?(line: string): void;
   askMicrophone(): Promise<boolean>;
   openExternal(url: string): Promise<void> | void;
   /** Where the desktop's own settings for the feature live (the talk shortcut). */
@@ -148,6 +181,8 @@ export class ComputerHost {
   private displaysSeen: DisplayInfo[] = [];
   private talkVia: ComputerStatus['talk'] = 'none';
   private stopControls = false;
+  /* The helper's probe, until the running helper reports: null before the first. */
+  private probed: HelperProbe | null = null;
   private widgetFocused = false;
   /* The page wants the keyboard (its field or pill is open), and the window really has it. */
   private widgetWantsFocus = false;
@@ -162,7 +197,7 @@ export class ComputerHost {
   private callWorking = false;
   /* The org's icon (a data: URI) for the orb and the menu-bar item; null is the stock bear. */
   private brandIcon: string | null = null;
-  private shortcut = DEFAULT_TALK_SHORTCUT;
+  private shortcut: string = DEFAULT_TALK_SHORTCUT;
   private fallbackAccelerator: string | null = null;
   private talking = false;
   private acting = false;
@@ -172,7 +207,10 @@ export class ComputerHost {
   private poll: NodeJS.Timeout | null = null;
   private sync: Promise<void> = Promise.resolve();
 
+  private readonly os: ComputerPlatform | null;
+
   constructor(private readonly deps: ComputerHostDeps) {
+    this.os = deps.computerPlatform !== undefined ? deps.computerPlatform : computerPlatform(deps.platform);
     this.shortcut = this.readShortcut();
     this.helper = new ComputerHelper({
       binaryPath: () => deps.helperBinary(),
@@ -189,9 +227,17 @@ export class ComputerHost {
     });
   }
 
-  /** macOS with the helper binary: what the preload's supportsComputerControl says. */
+  /** A helper ships for this OS: what the preload's supportsComputerControl says. */
   supported(): boolean {
-    return this.deps.platform === 'darwin' && this.deps.helperBinary() !== null;
+    return this.os !== null && this.deps.helperBinary() !== null;
+  }
+
+  private defaultShortcut(): string {
+    return this.os?.defaultTalkShortcut ?? DEFAULT_TALK_SHORTCUT;
+  }
+
+  private shortcutChoices(): readonly string[] {
+    return this.os?.talkShortcutChoices ?? TALK_SHORTCUT_CHOICES;
   }
 
   currentKey(): string {
@@ -204,6 +250,12 @@ export class ComputerHost {
 
   /** The voice call's steps (computer-nav.ts): the bridge's calls in process,
       while the switch is on and the helper runs; null otherwise. */
+  /** The running helper's requests, for the OS's own reads (a browser's tab strip on Windows); null while it doesn't run. */
+  helperRequest(): ((method: string, params: Record<string, unknown>, timeoutMs?: number) => Promise<Record<string, unknown>>) | null {
+    if (!this.enabled || this.helper.state !== 'ready') return null;
+    return (method, params, timeoutMs) => this.helper.request(method, params, timeoutMs);
+  }
+
   voiceAccess(): ComputerAccess | null {
     const bridge = this.bridge;
     if (!this.enabled || !bridge || this.helper.state !== 'ready') return null;
@@ -216,7 +268,7 @@ export class ComputerHost {
 
   /** Opens a System Settings privacy pane. */
   async openPrivacy(pane: PrivacyPane): Promise<void> {
-    const url = PRIVACY_PANE_URLS[pane];
+    const url = this.os?.privacyPaneUrl(pane) ?? null;
     if (!url) throw new Error('bad pane');
     await this.deps.openExternal(url);
   }
@@ -259,6 +311,8 @@ export class ComputerHost {
     if (on && !this.enabled) await this.turnOn();
     else if (!on && this.enabled) await this.turnOff();
     else if (on) await this.register();
+    // "not_registered" was read before this registration: the server's answer now, not that one.
+    if (on && this.registered && this.serverReason === 'not_registered') this.serverReason = (await this.readSwitch()).reason;
     this.pushStatus();
   }
 
@@ -276,9 +330,15 @@ export class ComputerHost {
       stopControls: () => this.stopControls,
       confirm: (request, target) => this.askConfirm(request.id, request.summary, request.detail, request.countdown_s, target),
       overlay: (command) => this.overlay(command),
-      forbiddenRects: () => this.deps.widget.forbiddenRects(),
+      // The widget measures in Electron's DIPs; the helper in its own space (the same on a Mac).
+      forbiddenRects: () => this.deps.widget.forbiddenRects().map((r) => {
+        const h = this.toHelperRect({ x: r[0], y: r[1], width: r[2], height: r[3] });
+        return [h.x, h.y, h.width, h.height];
+      }),
+      keys: this.os ? { map: (keys) => this.os!.mapKeys(keys), refuses: (keys) => this.os!.refusesChord(keys) } : undefined,
       stopped: () => this.deps.widget.sendEvent({ kind: 'stop' }),
       acting: (busy) => this.setActing(busy),
+      voiceAnton: (body) => (this.voiceAnton ? this.voiceAnton(body) : Promise.resolve({ ok: false, id: '', op: '', error: { code: 'no_desktop', message: "The desktop's voice isn't ready." } })),
     });
     this.deps.widget.show();
     this.widgetHidden = false;
@@ -293,6 +353,7 @@ export class ComputerHost {
 
   private async turnOff(): Promise<void> {
     this.enabled = false;
+    this.probed = null;
     this.cancelTurn();
     this.controlCall('end');
     this.endTurn();
@@ -323,13 +384,81 @@ export class ComputerHost {
     return { ...this.permissionsSeen, microphone: this.deps.microphoneGranted() };
   }
 
+  /* Whether the running helper has reported its permissions; until then, main's own reading stands in. */
+  private helperReports(): boolean {
+    return this.enabled && this.helper.state === 'ready';
+  }
+
+  /** The permissions Settings shows: the helper's once it runs, else main's own reading, so
+      granted permissions show as granted the moment the switch is on, before Save. */
+  private shownPermissions(): ComputerPermissions {
+    if (this.helperReports()) return this.permissions();
+    if (this.probed) return { screen: this.probed.screen, accessibility: this.probed.accessibility, microphone: this.deps.microphoneGranted() };
+    return {
+      screen: this.deps.screenGranted?.() ?? this.permissionsSeen.screen,
+      accessibility: this.deps.accessibilityGranted?.() ?? this.permissionsSeen.accessibility,
+      microphone: this.deps.microphoneGranted(),
+    };
+  }
+
+  /** The stop controls Settings shows: the helper's tap once it runs; before, whether it could
+      run (the tap needs Accessibility, or Input Monitoring which only the helper can read). */
+  private shownStopControls(): boolean {
+    if (this.helperReports()) return this.stopControls;
+    if (this.probed) return this.probed.stopControls;
+    return this.shownPermissions().accessibility;
+  }
+
+  /** Where the permissions Settings shows come from. */
+  private shownFrom(): 'helper' | 'probe' | 'main' {
+    if (this.helperReports()) return 'helper';
+    return this.probed ? 'probe' : 'main';
+  }
+
+  /** Settings' re-check, the same reading Save leads to: the running helper is asked; before it
+      runs, the helper binary is probed (macOS answers for it, not for Electron). */
+  async recheck(): Promise<ComputerStatus> {
+    if (this.helperReports()) await this.pollHelper();
+    else await this.probe();
+    const status = this.status();
+    this.recordShown(status);
+    return status;
+  }
+
+  /* One probe at a time: reads while one runs wait for it, never start another. */
+  private probing: Promise<void> | null = null;
+
+  private probe(): Promise<void> {
+    if (!this.probing) this.probing = this.probeOnce().finally(() => { this.probing = null; });
+    return this.probing;
+  }
+
+  private async probeOnce(): Promise<void> {
+    if (!this.supported() || !this.deps.probeHelper) return;
+    const probed = await this.deps.probeHelper().catch(() => null);
+    if (!probed || this.helperReports()) return;
+    const changed = JSON.stringify(probed) !== JSON.stringify(this.probed);
+    this.probed = probed;
+    if (changed) this.pushStatus();
+  }
+
+  private recordShown(status: ComputerStatus): void {
+    if (!this.deps.recordStatus) return;
+    this.deps.recordStatus(JSON.stringify({
+      at: new Date().toISOString(), from: this.shownFrom(), enabled: status.enabled, helper: status.helper,
+      shown: { ...status.permissions, stopControls: status.stopControls },
+      main: { screen: this.deps.screenGranted?.() ?? null, accessibility: this.deps.accessibilityGranted?.() ?? null },
+      probe: this.probed,
+    }));
+  }
+
   private async register(): Promise<void> {
     if (!this.enabled || !this.bridge) return;
     const body: ComputerRegistrationBody = {
       url: this.bridge.url,
       key: this.key,
       version: COMPUTER_BRIDGE_VERSION,
-      platform: 'darwin',
+      platform: this.os?.os ?? 'darwin',
       permissions: this.permissions(),
     };
     this.registered = await this.registration.push(body);
@@ -369,14 +498,27 @@ export class ComputerHost {
       supported,
       enabled: this.enabled,
       helper,
-      permissions: this.permissions(),
+      permissions: this.shownPermissions(),
       shortcut: this.shortcut,
       talk: this.enabled ? this.talkVia : 'none',
       registered: this.registered,
       reason: this.serverReason,
-      stopControls: this.enabled && this.stopControls,
+      stopControls: this.shownStopControls(),
       widgetShown: this.enabled && !this.widgetHidden,
+      os: this.os?.os ?? 'darwin',
+      asks: [...(this.os?.asks ?? ['screen', 'accessibility', 'microphone'])],
+      shortcutChoices: [...this.shortcutChoices()],
     };
+  }
+
+  private toHelperRect(rect: { x: number; y: number; width: number; height: number }) {
+    return this.os ? this.os.toHelperRect(rect) : rect;
+  }
+
+  /** A point the helper gave (a frame's target), in Electron's DIPs, where the widget draws. */
+  private fromHelper(gx: number, gy: number): { gx: number; gy: number } {
+    const p = this.os ? this.os.fromHelperPoint({ x: gx, y: gy }) : { x: gx, y: gy };
+    return { gx: p.x, gy: p.y };
   }
 
   private pushStatus(): void {
@@ -408,11 +550,11 @@ export class ComputerHost {
 
   private readShortcut(): string {
     const saved = this.readSaved().talkShortcut;
-    return isTalkShortcut(saved) ? saved : DEFAULT_TALK_SHORTCUT;
+    return isTalkShortcut(saved, this.os?.os) ? saved : this.defaultShortcut();
   }
 
   async setShortcut(value: unknown): Promise<ComputerStatus> {
-    if (!isTalkShortcut(value)) throw new Error('bad shortcut');
+    if (!isTalkShortcut(value, this.os?.os)) throw new Error('bad shortcut');
     this.shortcut = value;
     this.writeSaved({ talkShortcut: value });
     if (this.enabled && this.helper.state === 'ready') {
@@ -455,6 +597,10 @@ export class ComputerHost {
   private callAsked = false;
   /* The widget's word that voice is available: the talk key starts a call only then. */
   private voiceOk = false;
+  /** Anton's desktop tool (voice-anton.ts), set once main's voice pieces exist; the bridge's /voice/anton. */
+  private voiceAnton: ((body: unknown) => Promise<unknown>) | null = null;
+  /** Requests handed to the main window's voice call, by id, until it answers or their time runs out. */
+  private antonPending = new Map<string, (reply: unknown) => void>();
 
   private talk(edge: TalkEdge): void {
     this.keyDown = edge === 'down';
@@ -534,7 +680,8 @@ export class ComputerHost {
     if (!widget.open || widget.visible) widget.show();
     switch (command.op) {
       case 'preview': {
-        const at = widget.toLocal(command.gx, command.gy);
+        const g = this.fromHelper(command.gx, command.gy);
+        const at = widget.toLocal(g.gx, g.gy);
         if (at) widget.sendEvent({ kind: 'preview', x: at.x, y: at.y, label: command.label });
         break;
       }
@@ -579,7 +726,8 @@ export class ComputerHost {
           resolve({ approved: reason === 'approve', reason });
         },
       };
-      const at = target ? widget.toLocal(target.gx, target.gy) : null;
+      const g = target ? this.fromHelper(target.gx, target.gy) : null;
+      const at = g ? widget.toLocal(g.gx, g.gy) : null;
       widget.sendEvent({ kind: 'confirm', confirm: { id, summary, detail, countdownS, at } });
     });
   }
@@ -673,6 +821,30 @@ export class ComputerHost {
   private unthrottle(): void {
     const win = this.deps.mainWindow();
     if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.setBackgroundThrottling(false);
+  }
+
+  /** Anton's desktop tool: the handler for the bridge's /voice/anton. */
+  setVoiceAnton(handle: (body: unknown) => Promise<unknown>): void {
+    this.voiceAnton = handle;
+  }
+
+  /** Hands one of Anton's requests (tell, do, cancel) to the voice call in the app's window and waits for
+      its answer, at most `timeoutMs`; null when there's no window, or no answer in time. */
+  askMainWindow(request: { id: string }, timeoutMs: number): Promise<{ ok: boolean; result?: Record<string, unknown>; error?: { code?: string; message?: string } } | null> {
+    const win = this.deps.mainWindow();
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return Promise.resolve(null);
+    // A cancel carries its own id: answers are matched by a key of main's, never the sender's alone.
+    const key = `${request.id}:${Math.random().toString(36).slice(2, 10)}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { this.antonPending.delete(key); resolve(null); }, timeoutMs);
+      this.antonPending.set(key, (reply) => {
+        clearTimeout(timer);
+        this.antonPending.delete(key);
+        const r = (reply && typeof reply === 'object' ? reply : null) as { ok?: unknown; result?: unknown; error?: unknown } | null;
+        resolve(r ? { ok: r.ok === true, ...(r.result && typeof r.result === 'object' ? { result: r.result as Record<string, unknown> } : {}), ...(r.error && typeof r.error === 'object' ? { error: r.error as { code?: string; message?: string } } : {}) } : null);
+      });
+      win.webContents.send(IPC.COMPUTER_ANTON_REQUEST, key, request);
+    });
   }
 
   /* Hands a call action to the app's window, which runs the voice call. */
@@ -791,7 +963,7 @@ export class ComputerHost {
         return run(...args);
       });
     };
-    settings(IPC.COMPUTER_STATUS_GET, () => this.status());
+    settings(IPC.COMPUTER_STATUS_GET, () => this.recheck());
     settings(IPC.COMPUTER_REFRESH, () => this.refresh().then(() => this.status()));
     settings(IPC.COMPUTER_SET_SHORTCUT, (value) => this.setShortcut(value));
     settings(IPC.COMPUTER_OPEN_PRIVACY, (pane) => this.openPrivacy(pane as PrivacyPane));
@@ -831,6 +1003,11 @@ export class ComputerHost {
       const win = this.deps.mainWindow();
       if (!win || win.isDestroyed() || event.senderFrame !== win.webContents.mainFrame) return;
       this.onCallState(value);
+    });
+    ipc.on(IPC.COMPUTER_ANTON_REPLY, (event, key, reply) => {
+      const win = this.deps.mainWindow();
+      if (!win || win.isDestroyed() || event.senderFrame !== win.webContents.mainFrame) return;
+      if (typeof key === 'string') this.antonPending.get(key)?.(reply);
     });
     widget(IPC.COMPUTER_TURN_ACTIVITY, () => this.turnActivity());
     widget(IPC.COMPUTER_ORB_MENU, (value) => {

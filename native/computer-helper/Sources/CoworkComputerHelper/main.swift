@@ -174,6 +174,34 @@ final class Helper: @unchecked Sendable {
             // screen (never for acting): the frontmost app, Cowork included,
             // and the normal windows on screen, front to back.
             DispatchQueue.global(qos: .userInitiated).async { Out.respond(id, self.windows()) }
+        case "desktop":
+            // Contract v1.8: to another desktop ({op: "switch", to}) or to one
+            // window wherever it is ({op: "window", id, title}). On the act
+            // queue: never in the middle of an act.
+            actQueue.async {
+                let poster = self.executor.poster
+                switch params["op"] as? String {
+                case "switch":
+                    let space = (params["space"] as? Int).flatMap { $0 > 0 ? UInt64($0) : nil }
+                    Out.respond(id, Desktops.switchTo(space: space, number: params["to"] as? Int ?? 0, poster: poster))
+                case "window": Out.respond(id, Desktops.goToWindow(params["id"] as? Int ?? 0, title: params["title"] as? String ?? "", poster: poster))
+                // Contract v1.12: a desktop made for a task, and only such a desktop removed (main's registry).
+                case "create": Out.respond(id, DesktopMake.create())
+                case "remove":
+                    guard let space = (params["space"] as? Int).flatMap({ $0 > 0 ? UInt64($0) : nil }) else { Out.fail(id, "bad_command", "remove needs space"); return }
+                    Out.respond(id, DesktopMake.remove(space: space))
+                default: Out.fail(id, "bad_command", "desktop op is switch, window, create or remove")
+                }
+            }
+        case "window":
+            // Contract v1.10: a window moved, sized, tiled, minimized, restored, closed or raised. On the act queue.
+            actQueue.async { Out.respond(id, WindowSteps.run(params, owners: self.ownerPids)) }
+        case "menu":
+            // Contract v1.10: the front app's menu item by its path, pressed. On the act queue.
+            actQueue.async { Out.respond(id, WindowSteps.menu(params, owners: self.ownerPids)) }
+        case "attention":
+            // Contract v1.9: where the person's attention is, read-only, no capture.
+            DispatchQueue.global(qos: .userInitiated).async { Out.respond(id, AttentionRead.now(owners: self.ownerPids)) }
         case "observe":
             observeQueue.async { self.observe(id, params) }
         case "act":
@@ -187,10 +215,23 @@ final class Helper: @unchecked Sendable {
         let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let front = Apps.frontmost
         let pointer = CGEvent(source: nil)?.location
+        let shown = WindowStack.appWindows(info)
+        let (desktops, everywhere) = Desktops.describe(owners: ownerPids)
+        let onScreen = Set(shown.map(\.pid))
         return [
             "frontmost": front.map { ["app": $0.localizedName ?? "", "bundle": $0.bundleIdentifier ?? "", "pid": $0.processIdentifier, "own": ownerPids.contains($0.processIdentifier)] }.orNull,
             "pointer": pointer.map { ["x": Double($0.x), "y": Double($0.y)] }.orNull,
-            "windows": WindowStack.appWindows(info).map { w in
+            // v1.7: every regular app that runs, wherever its windows are (another Space, full screen).
+            "running": Apps.running(front: front, onScreen: shown.map(\.pid), excluding: ownerPids).map { a in
+                // v1.8: whether it has a window on this desktop, and the desktops its windows are on.
+                ["app": a.localizedName ?? "", "bundle": a.bundleIdentifier ?? "", "pid": a.processIdentifier, "hidden": a.isHidden,
+                 "on_screen": onScreen.contains(a.processIdentifier),
+                 "desktops": Array(Set(everywhere.filter { ($0["pid"] as? pid_t) == a.processIdentifier }.compactMap { $0["desktop"] as? Int })).sorted()] as [String: Any]
+            },
+            // v1.8: every desktop (null without them), and every window on any of them.
+            "desktops": desktops ?? NSNull(),
+            "everywhere": everywhere,
+            "windows": shown.map { w in
                 ["pid": w.pid, "app": w.app, "title": w.title, "own": ownerPids.contains(w.pid),
                  "x": Double(w.bounds.minX), "y": Double(w.bounds.minY), "width": Double(w.bounds.width), "height": Double(w.bounds.height)] as [String: Any]
             },
@@ -296,7 +337,7 @@ final class Helper: @unchecked Sendable {
 
     private func elements(of app: NSRunningApplication, mapping: Mapping, seq: Int, deadline: Double = 0.8, withText: Bool = false) -> [String: Any]? {
         guard !ownerPids.contains(app.processIdentifier) else { return nil }
-        let (entries, truncated, text) = ElementReader.table(pid: app.processIdentifier, mapping: mapping, deadline: deadline, withText: withText)
+        let (entries, truncated, text, otherWindows) = ElementReader.table(pid: app.processIdentifier, mapping: mapping, deadline: deadline, withText: withText)
         let tableId = "t\(seq)"
         stateLock.lock()
         tables.add(id: tableId, pid: app.processIdentifier, entries: entries)
@@ -308,6 +349,8 @@ final class Helper: @unchecked Sendable {
         ]
         // Contract v1.5: `text: true` adds what the windows say, for a read.
         if let text { out["text"] = text.json }
+        // Contract v1.7: the app's other windows, by title only (the read is of the one in front).
+        if !otherWindows.isEmpty { out["other_windows"] = otherWindows }
         return out
     }
 
@@ -437,6 +480,16 @@ while let a = args.next() {
     case "--shortcut": shortcutArg = args.next()
     case "--version":
         print("CoworkComputerHelper protocol \(Helper.protocolVersion)")
+        exit(0)
+    case "--probe":
+        // Settings' re-check before the feature runs: this binary's own permissions, the same
+        // reading the running helper reports, without starting anything. One JSON line, then exit.
+        let probe: [String: Any] = [
+            "screen": CGPreflightScreenCaptureAccess(),
+            "accessibility": AXIsProcessTrusted(),
+            "stop_controls": CGPreflightListenEventAccess() || AXIsProcessTrusted(),
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: probe), let line = String(data: data, encoding: .utf8) { print(line) }
         exit(0)
     default: break
     }
