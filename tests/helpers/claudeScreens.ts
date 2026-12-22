@@ -68,6 +68,10 @@ import type { TrayScreenTurn } from '../../src/shared/factory-contract';
  * Claude Code 2.1.350's prompt suggestion, the dim text it draws in an empty
  * box after a turn (suggestionScreen).
  *
+ * The *-2.1.355-120x32.ansi recordings hold Claude Code 2.1.355's dialogs
+ * that block the agent (DialogRecording, dialogScreen), for the agent-list
+ * poll's screen read (readScreenDialog).
+ *
  * The .txt fixtures are tmux's captured text from round 6's live runs, for
  * layouts the recording didn't reach in its time: a teammate's dialog, a
  * labeled top rule, a recalled prompt, a question's review, vim's normal mode
@@ -354,6 +358,31 @@ export function suggestionScreen(size: SuggestionSize, state: SuggestionState): 
   const [cols, rows] = size.split('x').map(Number);
   const raw = readFileSync(join(DIR, 'claude-screens', `suggestion-2.1.350-${size}.ansi`));
   return renderScreen(cols, rows, raw.subarray(0, SUGGESTION_OFFSETS[size][state]));
+}
+
+/* Claude Code 2.1.355's dialogs that block the agent (dialogScreen): each
+   file is the raw pty output of one launch at 120x32, from its spawn to the
+   frame end that drew the dialog, recorded on 22 Dec 2026 through a Python
+   pty (TERM=xterm-256color, answering the cursor position and device
+   attributes queries) in a scratch project outside any repository, with
+   Haiku and hooks that only log, and with the scratch folder's path
+   replaced by one of the same length. `mcp-permission-held` is the permission dialog of a
+   claude.ai connector's read tool (Claude Docs' guide) while a
+   PermissionRequest hook held it; `mcp-permission-write` the dialog of the
+   same connector's write tool (Claude Docs' create); `mcp-permission-rui`
+   the dialog of a stdio MCP tool marked requiresUserInteraction, which
+   offers no lasting allow; `bash-permission` a Bash command's dialog; and
+   `elicitation` an MCP server's request for input. */
+export type DialogRecording = 'mcp-permission-held' | 'mcp-permission-write' | 'mcp-permission-rui' | 'bash-permission' | 'elicitation';
+
+/* A dialog recording's bytes, and its screen at the end or at `offset`. */
+export function dialogRecording(recording: DialogRecording): Buffer {
+  return readFileSync(join(DIR, 'claude-screens', `${recording}-2.1.355-120x32.ansi`));
+}
+
+export function dialogScreen(recording: DialogRecording, offset?: number): Promise<ScreenSnapshot> {
+  const raw = dialogRecording(recording);
+  return renderScreen(120, 32, offset === undefined ? raw : raw.subarray(0, offset));
 }
 
 /* Claude Code's prompt suggestion under its own block cursor

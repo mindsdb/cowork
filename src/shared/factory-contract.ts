@@ -3802,8 +3802,9 @@ export interface StopObservation {
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    Desktop main POSTs what `claude agents --json` lists for the Claude Code
-   processes it launched, each matched to its tab by pid, and the sidecar
-   answers the current turn of each live tab that had a row. A session id
+   processes it launched, each matched to its tab by pid, with the dialog
+   that blocks each agent on its tab's screen, and the sidecar answers the
+   current turn of each live tab that had a row. A session id
    stays within STOP_SESSION_ID_MAX_CHARS. */
 export const AGENT_VIEW_PATH = '/api/v1/factory/agent-view';
 /* Mirrored in cowork-server's cowork/factory/contract.py. The most
@@ -3824,6 +3825,29 @@ export interface AgentViewRow {
   readonly waiting_for: string | null;
 }
 
+/* Mirrored in cowork-server's cowork/factory/contract.py. The longest tool
+   label one screen read carries. Desktop main cuts it at this many UTF-16
+   code units and keeps the text well-formed, as it cuts waiting_for. */
+export const AGENT_VIEW_SCREEN_TOOL_MAX_CHARS = 200;
+/* Mirrored in cowork-server's cowork/factory/contract.py as
+   AgentViewScreenDialog. The dialog that blocks the agent on its tab's
+   screen (claude-screen.ts's readScreenDialog): Claude Code's tool
+   permission dialog, or a dialog that is neither that nor one Factory
+   handles elsewhere or leaves alone on purpose. Desktop main posts
+   `unreadable` only while the session's row reads `waiting`. */
+export const AGENT_VIEW_SCREEN_DIALOGS = ['permission', 'unreadable'] as const;
+export type AgentViewScreenDialog = typeof AGENT_VIEW_SCREEN_DIALOGS[number];
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. What desktop main
+   read off a Claude Code tab's screen mirror at the poll. */
+export interface AgentViewScreen {
+  readonly dialog: AgentViewScreenDialog;
+  /* The label Claude Code draws for the tool a permission dialog asks about,
+     as "Bash" or "Claude Docs — Create doc, tab, or comment"; null when the
+     screen shows none desktop main can read, and always for `unreadable`. */
+  readonly tool: string | null;
+}
+
 export interface AgentViewSession {
   readonly session_id: string;
   readonly launch_seq: number;
@@ -3832,6 +3856,9 @@ export interface AgentViewSession {
   readonly spawned_at: string;
   /* null: the list had no row with this pid. */
   readonly row: AgentViewRow | null;
+  /* null: no dialog that blocks the agent shows, or the mirror could not be
+     read. */
+  readonly screen: AgentViewScreen | null;
 }
 
 export interface AgentViewRequest {

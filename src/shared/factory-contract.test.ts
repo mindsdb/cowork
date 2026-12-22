@@ -291,7 +291,8 @@ import {
   STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_READY_PATH, STOP_OBSERVATION_PATH, STOP_SESSION_ID_MAX_CHARS,
   STOP_HARNESSES, STOP_HOWS, STOP_OBSERVATION_OUTCOMES, STOP_OBSERVATION_REASONS, WRAP_UP_TEXT,
   type StopAllRequest, type StopObservation, type StopRequest,
-  AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_STATUSES, AGENT_VIEW_WAITING_FOR_MAX_CHARS,
+  AGENT_VIEW_PATH, AGENT_VIEW_SCREEN_DIALOGS, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_STATUSES,
+  AGENT_VIEW_WAITING_FOR_MAX_CHARS,
   factoryRedirectsPath,
   keptUpdatePage,
   LIBRARY_PAGE_ID_PATTERN,
@@ -2474,15 +2475,21 @@ describe('the factory launch contract with the sidecar', () => {
     expect(AGENT_VIEW_SESSIONS_MAX).toBe(256);
     expect(AGENT_VIEW_WAITING_FOR_MAX_CHARS).toBe(200);
     expect(AGENT_VIEW_STATUSES).toEqual(['busy', 'waiting', 'idle']);
+    expect(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS).toBe(200);
+    expect(AGENT_VIEW_SCREEN_DIALOGS).toEqual(['permission', 'unreadable']);
+    expect(FACTORY_API_MARKERS).toContain('agent-view-screen-dialog');
   });
 
-  it.skipIf(!sidecar)('matches the paired sidecar agent-view route and bounds', () => {
-    const mirrors = { AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_WAITING_FOR_MAX_CHARS };
+  it.skipIf(!sidecar)('matches the paired sidecar agent-view route, bounds and screen dialogs', () => {
+    const mirrors = { AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_WAITING_FOR_MAX_CHARS, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS };
     const result = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
-      'import json, sys; from cowork.factory import contract; print(json.dumps({k: getattr(contract, k) for k in sys.argv[1:]}))',
+      'import json, sys; from typing import get_args; from cowork.factory import contract; '
+        + 'print(json.dumps([{k: getattr(contract, k) for k in sys.argv[1:]}, list(get_args(contract.AgentViewScreenDialog))]))',
       ...Object.keys(mirrors),
     ], { encoding: 'utf8', timeout: 25000 });
-    expect(JSON.parse(result)).toEqual(mirrors);
+    const [values, dialogs] = JSON.parse(result) as [typeof mirrors, string[]];
+    expect(values).toEqual(mirrors);
+    expect([...AGENT_VIEW_SCREEN_DIALOGS].sort()).toEqual(dialogs.sort());
   }, 30000);
 
   /* The sidecar's agent-view models forbid unknown fields, so a field renamed
@@ -2491,27 +2498,37 @@ describe('the factory launch contract with the sidecar', () => {
     const listed: ClaudeProcess = {
       sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', launchSeq: 41, pid: 4242,
       spawnedAt: Date.UTC(2026, 11, 6, 9, 29, 30, 120), claudePath: '/Users/me/.local/bin/claude', env: {},
+      readScreen: async () => ({ kind: 'unread', reason: 'no_mirror' }),
     };
     const unlisted: ClaudeProcess = {
       ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000002', launchSeq: 7, pid: 4243, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 1),
     };
+    const unreadable: ClaudeProcess = {
+      ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000003', launchSeq: 8, pid: 4244, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 2),
+    };
+    /* A tool label at its bound, which the sidecar's max_length takes. */
+    const label = `Claude Docs — ${'Create doc, tab, or comment '.repeat(8)}`;
     const body = {
       polled_at: '2026-12-06T09:30:05.000Z',
       sessions: [
-        agentViewSession(listed, { pid: listed.pid, status: 'waiting', waitingFor: 'permission prompt' }),
-        agentViewSession(unlisted, null),
+        agentViewSession(listed, { pid: listed.pid, status: 'waiting', waitingFor: 'permission prompt' }, { dialog: 'permission', tool: label }),
+        agentViewSession(unlisted, null, null),
+        agentViewSession(unreadable, { pid: unreadable.pid, status: 'busy', waitingFor: null }, { dialog: 'unreadable', tool: null }),
       ],
     } satisfies AgentViewRequest;
+    expect(body.sessions[0].screen?.tool).toHaveLength(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS);
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import get_args',
       'from cowork.factory.ask_records import ReplaceReason, TerminalReason',
-      'from cowork.factory.contract import AgentViewPoll, AgentViewRow, AgentViewSession, AgentViewStatus',
+      'from cowork.factory.contract import AgentViewPoll, AgentViewRow, AgentViewScreen, AgentViewSession, AgentViewStatus',
       'raw = sys.stdin.read()',
       'poll = AgentViewPoll.model_validate_json(raw)',
       'body = json.loads(raw)',
       'pairs = [(AgentViewPoll, body)] + [(AgentViewSession, s) for s in body["sessions"]]',
       'pairs += [(AgentViewRow, s["row"]) for s in body["sessions"] if s["row"] is not None]',
+      'pairs += [(AgentViewScreen, s["screen"]) for s in body["sessions"] if s["screen"] is not None]',
+      'assert [s.screen.model_dump() if s.screen else None for s in poll.sessions] == [s["screen"] for s in body["sessions"]]',
       'for model, fields in pairs:',
       '    assert set(fields) == set(model.model_fields), (model.__name__, tuple(fields), tuple(model.model_fields))',
       'spawns = [round(s.spawned_at.timestamp() * 1000) for s in poll.sessions]',
@@ -2522,7 +2539,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect([...ASK_TERMINAL_REASONS].sort()).toEqual(reasons.sort());
     /* The reasons a Replace ask's proposal names, which the card and the Inbox's row say. */
     expect([...REPLACE_REASONS].sort()).toEqual(replaceReasons.sort());
-    expect(spawns).toEqual([listed.spawnedAt, unlisted.spawnedAt]);
+    expect(spawns).toEqual([listed.spawnedAt, unlisted.spawnedAt, unreadable.spawnedAt]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the sidecar stop protocol and every stop row label', () => {
@@ -5728,12 +5745,13 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
 });
 
 /* The suggested picks and Auto marker, the plan approval as shown marker,
-   the team skill folders marker, the Undo time marker, and the Claude Code
-   folder trust and trust wait markers say the same on each side, byte for
-   byte, so a change to their text on one side shows here. */
+   the team skill folders marker, the Undo time marker, the Claude Code
+   folder trust and trust wait markers, and the agent-view screen marker say
+   the same on each side, byte for byte, so a change to their text on one
+   side shows here. */
 it.skipIf(!markerSidecar).each([
   'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', `${CLAUDE_TRUST_MARKER}.md`,
-  `${CLAUDE_TRUST_WAIT_MARKER}.md`,
+  `${CLAUDE_TRUST_WAIT_MARKER}.md`, 'agent-view-screen-dialog.md',
 ])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));

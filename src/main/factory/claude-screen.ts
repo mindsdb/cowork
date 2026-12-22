@@ -1,6 +1,6 @@
 import type { Terminal } from '@xterm/headless';
 import type { ScreenBlocker } from '../../shared/factory-tray';
-import type { TrayScreenTurn } from '../../shared/factory-contract';
+import type { AgentViewScreen, TrayScreenTurn } from '../../shared/factory-contract';
 import type { EditorMode } from './redirects';
 import { skeletonOf } from './screen-skeleton';
 import type { ScreenAnswer, TypingClock, TypingStep } from './terminal-typing';
@@ -172,6 +172,36 @@ export type { ScreenBlocker };
  * - dialogShows: the pty host's last check right before it writes the
  *   Enter, once its mirror parsed every chunk so far and no frame is open
  *   (pty-host-screen.ts): no input box, or a `dialog` blocker as above.
+ *
+ * What dialog blocks the agent (readScreenDialog), which the agent-list poll
+ * (agent-list.ts) posts as each session's screen, so the sidecar opens an
+ * ask for a dialog no hook reported. Only a dialog that dialogShows reads
+ * counts, and of those only one that takes the box's place or that Claude
+ * Code 2.1.348 draws over a box that holds text (DIALOG_OVER_TEXT): a dialog
+ * under the box, as a hookless offer or a menu, never blocks the agent. The
+ * dialog's rows are those under the screen's lowest rule row, or every row
+ * when no rule row shows, as for a dialog taller than the screen.
+ * - `permission`: Claude Code's tool permission dialog (PERMISSION_DIALOG),
+ *   a header one blank in, a question and its first numbered choice under
+ *   it. The question is "Do you want to proceed?" under any header, or any
+ *   "Do you want to …?" under a header that names its tool, as "Do you want
+ *   to create new1.txt?" under "Create file". `tool` is the label the
+ *   dialog draws for its tool: an MCP tool's "<server> — <tool>" from the
+ *   row under the "Tool use" header, the tool a header names ("Bash" under
+ *   "Bash command", "Write" under "Create file"), and null under any other
+ *   header. Over a box that holds text, only this dialog reads, since
+ *   tray-send.ts presses Cowork's own words out from under any other.
+ * - `unreadable`: any other dialog in the box's place that shows a row of a
+ *   dialog's keys or choices (DIALOG_MARKERS), as an MCP server's request
+ *   for input or AskUserQuestion, but none that HOOKLESS_DIALOGS names, and
+ *   none of NOT_AGENT_DIALOGS: the folder trust prompt and a project MCP
+ *   server's approval, which the sidecar reads as a pending trust, and the
+ *   panels the user's own keys open, /model, /config and the rewind list.
+ *   Another panel a slash command opens reads `unreadable` too, and
+ *   agent-list.ts posts `unreadable` only while the agent's row says it
+ *   waits, which such a panel's row never does.
+ * - null otherwise, a screen whose dialog shows no such row included, as
+ *   the launch's splash or a dialog's first rows before its question draws.
  *
  * What the screen says of the writer's turn (readScreenTurn), for the send's
  * screen read (TraySendRequest.screen), only on a positive sign:
@@ -437,6 +467,42 @@ export const HOOKLESS_DIALOGS: readonly RegExp[] = [
   /Your message waits until you choose/u,
   /Choose (?:your Life Sciences use case|a use case)/u,
   /Would you like to install it\?/u,
+];
+/* Claude Code's tool permission dialog as 2.1.355 draws it in the box's
+   place (readScreenDialog): its header one blank in, as " Tool use" or
+   " Bash command", with " · from the worker3 agent" after it for a
+   teammate's; then its question with its first numbered choice under it,
+   the selection cursor on it or not. The question is " Do you want to
+   proceed?", or under a header that names its tool one of that tool's own:
+   " Do you want to create new1.txt?" (Create file), " Do you want to make
+   this edit to existing.txt?" (Edit file) and " Do you want to allow Claude
+   to fetch this content?" (Fetch). Under "Tool use", an MCP tool's row
+   reads "<server> — <tool> Tool: (MCP)", as "Claude Docs — Create doc,
+   tab, or comment Tool: (MCP)". `headerTools` gives the label of a tool
+   whose header names it. */
+const PERMISSION_DIALOG = {
+  header: /^ (\S.*?)(?: · from the .+ agent)?$/u,
+  question: /^ {1,2}Do you want to proceed\?$/u,
+  toolQuestion: /^ {1,2}Do you want to \S.*\?$/u,
+  firstChoice: /^ {1,3}(?:❯ )?1\. \S/u,
+  toolUse: 'Tool use',
+  mcpTool: /^ (\S.*?) Tool: \(MCP\)$/u,
+  headerTools: new Map([
+    ['Bash command', 'Bash'], ['Create file', 'Write'], ['Edit file', 'Edit'], ['Read file', 'Read'], ['Fetch', 'WebFetch'],
+  ]) as ReadonlyMap<string, string>,
+} as const;
+/* Dialogs that take the box's place but that readScreenDialog leaves to
+   other paths or that never block the agent, by words on their rows: the
+   folder trust prompt and Claude Code 2.1.355's approval of a project's new
+   MCP server, which show before the session lists and which the sidecar
+   reads as a pending trust; and the panels Claude Code 2.1.349 opens on the
+   user's own key, /model's picker, /config's dialog and the rewind list. */
+const NOT_AGENT_DIALOGS: readonly RegExp[] = [
+  /Yes, I trust this folder/u,
+  /New MCP server found in this project:/u,
+  /^ {2}Select model$/u,
+  /^ {2}Settings {2}Status {3}Config\b/u,
+  /^ {2}Rewind$/u,
 ];
 
 /* A run of `text` with the attributes given. */
@@ -776,6 +842,45 @@ export function dialogShows(screen: ScreenSnapshot): boolean {
   const area = readInputArea(screen);
   if (!area || showsHooklessDialog(dialogRows(screen, area)) || dialogOverText(area)) return true;
   return area.below.some((row) => isRule(row, screen.cols) || DIALOG_MARKERS.some((marker) => marker.test(row)));
+}
+
+/* The rows of a dialog that took the box's place: those under the screen's
+   lowest rule row, or every row when a dialog taller than the screen took
+   its top rule off. */
+function rowsUnderLowestRule(texts: readonly string[], cols: number): readonly string[] {
+  for (let y = texts.length - 1; y >= 0; y -= 1) {
+    if (isRule(texts[y], cols)) return texts.slice(y + 1);
+  }
+  return texts;
+}
+
+/* The permission dialog among a dialog's rows (PERMISSION_DIALOG), with its
+   tool label, or null when the rows don't show one. */
+function readPermissionDialog(rows: readonly string[]): AgentViewScreen | null {
+  const [header, next] = rows.filter((row) => row !== '');
+  const title = PERMISSION_DIALOG.header.exec(header ?? '')?.[1] ?? '';
+  const named = PERMISSION_DIALOG.headerTools.get(title) ?? null;
+  const asks = (row: string) => PERMISSION_DIALOG.question.test(row) || (named !== null && PERMISSION_DIALOG.toolQuestion.test(row));
+  const question = rows.findIndex(asks);
+  if (question === -1 || !rows.slice(question + 1).some((row) => PERMISSION_DIALOG.firstChoice.test(row))) return null;
+  const tool = title === PERMISSION_DIALOG.toolUse ? PERMISSION_DIALOG.mcpTool.exec(next ?? '')?.[1] ?? null : named;
+  return { dialog: 'permission', tool };
+}
+
+/* What dialog blocks the agent on the screen, under the module header's
+   rules, or null when none does. */
+export function readScreenDialog(screen: ScreenSnapshot): AgentViewScreen | null {
+  const area = readInputArea(screen);
+  if (area) {
+    if (!dialogOverText(area)) return null;
+    return readPermissionDialog(rowsUnderLowestRule(area.above, screen.cols));
+  }
+  const rows = rowsUnderLowestRule(screen.rows.map(plain), screen.cols);
+  if (showsHooklessDialog(rows)) return null;
+  const permission = readPermissionDialog(rows);
+  if (permission) return permission;
+  if (rows.some((row) => NOT_AGENT_DIALOGS.some((marker) => marker.test(row)))) return null;
+  return rows.some((row) => DIALOG_MARKERS.some((marker) => marker.test(row))) ? { dialog: 'unreadable', tool: null } : null;
 }
 
 /* Whether the screen shows a tool call whose permission check may still

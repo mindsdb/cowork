@@ -1,0 +1,1 @@
+Each session of an agent-view poll (`AgentViewSession`) takes `screen`, the dialog that blocks the agent on its tab's screen: `permission` with the label of the tool it asks about in `tool`, or `unreadable`, and null when none shows or the screen could not be read. A dialog on screen for two polls that no open ask on screen stands for opens a Terminal-only ask.

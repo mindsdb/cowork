@@ -7,18 +7,33 @@
  * store's running processes by config folder (CLAUDE_CONFIG_DIR, or
  * ~/.claude when it is unset) and runs `<claude> agents --json` once per
  * folder. Each run uses the newest process's path and environment without
- * CLAUDE_CODE_DISABLE_AGENT_VIEW, which would hide the list, through execFile
- * with no shell, a timeout and a bounded output. A folder whose previous run
- * is still in flight gets no second run. The poll matches each row to a
- * process by pid alone, within that folder, and POSTs the rows to the
- * sidecar's AGENT_VIEW_PATH with each process's spawn time. A process whose
- * folder's run failed is left out of the post, since its list wasn't read,
- * and so is a process whose only row has a status or waitingFor the poll
- * can't read; a process the list doesn't hold is posted with no row. The
- * sidecar answers the current turn of each live tab that had a row. A
- * folder's first failed run after a good one (or after none) logs
- * factory_agent_list_run_failed with its reason code, and the next log waits
- * until a run of that folder succeeds.
+ * CLAUDE_CODE_DISABLE_AGENT_VIEW, which would hide the list, and with
+ * `--settings '{"disableAgentView":false}'`, since a user or project setting
+ * of disableAgentView makes every run exit 1 (a managed setting still wins),
+ * through execFile with no shell, a timeout and a bounded output. A folder
+ * whose previous run is still in flight gets no second run. The poll matches
+ * each row to a process by pid alone, within that folder, and POSTs the rows
+ * to the sidecar's AGENT_VIEW_PATH with each process's spawn time and the
+ * dialog that blocks the agent on its tab's screen. A process whose folder's
+ * run failed is left out of the post, since its list wasn't read, and so is
+ * a process whose only row has a status or waitingFor the poll can't read; a
+ * process the list doesn't hold is posted with no row. The sidecar answers
+ * the current turn of each live tab that had a row. A folder's first failed
+ * run after a good one (or after none) logs factory_agent_list_run_failed
+ * with its reason code, and the next log waits until a run of that folder
+ * succeeds. The first failed post after a good one (or after none) logs
+ * factory_agent_view_post_failed with the answer's HTTP status or the
+ * error's type, and the next log waits until a post succeeds.
+ *
+ * Each poll reads every posted process's screen from its tab's pty host
+ * mirror while the runs go, and claude-screen.ts's readScreenDialog reads the
+ * dialog on it: `permission` with the tool's label, cut to
+ * AGENT_VIEW_SCREEN_TOOL_MAX_CHARS, or `unreadable`. A permission dialog
+ * posts whatever the row says, but an `unreadable` dialog posts only while
+ * the process's row reads `waiting`, as an MCP server's request for input
+ * does: a panel the user's own keys open over an idle or busy agent, as
+ * /mcp's, blocks nothing. A screen the mirror can't give, or a read that
+ * fails, posts null.
  *
  * The poll keeps the newest read of each session: the row's status and what
  * it waits for, with the sidecar's turn. agent-stop.ts reads it before a
@@ -35,10 +50,11 @@ import { homedir } from 'os';
 import { resolve } from 'path';
 import { diagnostic } from '../../shared/diagnostics';
 import {
-  AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_STATUSES, AGENT_VIEW_WAITING_FOR_MAX_CHARS,
-  type AgentViewAnswer, type AgentViewRequest, type AgentViewSession, type AgentViewStatus, type AgentViewTurn,
+  AGENT_VIEW_PATH, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_STATUSES, AGENT_VIEW_WAITING_FOR_MAX_CHARS,
+  type AgentViewAnswer, type AgentViewRequest, type AgentViewScreen, type AgentViewSession, type AgentViewStatus, type AgentViewTurn,
 } from '../../shared/factory-contract';
 import { createAgentStops, validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
+import { readScreenDialog, screenOf, type ScreenRead } from './claude-screen';
 import { DISABLE_AGENT_VIEW } from './launch-env';
 import type { FactoryLauncher } from './launcher';
 import { claudeConfigLocations } from './permission-keys';
@@ -48,6 +64,8 @@ export const AGENT_LIST_POLL_MS = 5_000;
 const AGENT_LIST_TIMEOUT_MS = 4_000;
 const AGENT_LIST_OUTPUT_BYTES = 1024 * 1024;
 const AGENT_VIEW_POST_TIMEOUT_MS = 10_000;
+/* The settings each run passes, over a user or project disableAgentView. */
+export const AGENT_LIST_SETTINGS = JSON.stringify({ disableAgentView: false });
 /* A read this old is no read. */
 const READ_STALE_MS = 15_000;
 /* How long a fresh read waits for a poll that reads its folder. */
@@ -64,6 +82,9 @@ export interface ClaudeProcess {
   readonly claudePath: string;
   /* The tab's spawn environment, which holds the user's credentials. */
   readonly env: Readonly<Record<string, string>>;
+  /* The tab's screen as its pty host's mirror renders it, or why there is
+     none (launcher.ts's PtyHostHandle.readScreen). */
+  readScreen(): Promise<ScreenRead>;
 }
 
 /* Why a folder's run gave no list: `missing` binary, non-zero `exit`,
@@ -117,11 +138,16 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/* Lone surrogates become U+FFFD, and a cut never leaves half a pair. */
-export function boundedWaitingFor(value: string): string {
+/* `value` cut to `max` UTF-16 code units. Lone surrogates become U+FFFD,
+   and a cut never leaves half a pair. */
+function boundedText(value: string, max: number): string {
   const wellFormed = value.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '�');
-  const cut = wellFormed.slice(0, AGENT_VIEW_WAITING_FOR_MAX_CHARS);
+  const cut = wellFormed.slice(0, max);
   return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
+export function boundedWaitingFor(value: string): string {
+  return boundedText(value, AGENT_VIEW_WAITING_FOR_MAX_CHARS);
 }
 
 /* What `claude agents --json` printed, as the poll reads it. */
@@ -181,13 +207,36 @@ function agentViewTurns(answer: AgentViewAnswer): ReadonlyMap<string, AgentViewT
   return turns.size === answer.sessions.length ? turns : null;
 }
 
-/* One session of an agent-view post: the process, its spawn time and its row. */
-export function agentViewSession(claude: ClaudeProcess, row: AgentListRow | null): AgentViewSession {
+/* The screen dialog a session posts: a permission dialog whatever the row
+   says, and an `unreadable` one only while the row says the agent waits,
+   since a panel the user's own keys open over an idle or busy agent blocks
+   nothing. */
+function postedScreen(row: AgentListRow | null, screen: AgentViewScreen | null): AgentViewScreen | null {
+  if (!screen || (screen.dialog === 'unreadable' && row?.status !== 'waiting')) return null;
+  return { dialog: screen.dialog, tool: screen.tool === null ? null : boundedText(screen.tool, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS) };
+}
+
+/* One session of an agent-view post: the process, its spawn time, its row
+   and the dialog on its screen (postedScreen), with the tool's label cut to
+   its bound. */
+export function agentViewSession(claude: ClaudeProcess, row: AgentListRow | null, screen: AgentViewScreen | null): AgentViewSession {
   return {
     session_id: claude.sessionId, launch_seq: claude.launchSeq, pid: claude.pid,
     spawned_at: new Date(claude.spawnedAt).toISOString(),
     row: row && { status: row.status, waiting_for: row.waitingFor },
+    screen: postedScreen(row, screen),
   };
+}
+
+/* The dialog that blocks the agent on the process's screen, or null when
+   none does or the screen can't be read. */
+export async function screenDialog(claude: ClaudeProcess): Promise<AgentViewScreen | null> {
+  try {
+    const screen = screenOf(await claude.readScreen());
+    return screen && readScreenDialog(screen);
+  } catch {
+    return null;
+  }
 }
 
 /* The tab's environment without the switch that hides the agent list. */
@@ -205,13 +254,13 @@ function runFailure(error: ExecFileException): AgentListFailure {
   return 'other';
 }
 
-/* `<claudePath> agents --json` from the home folder, with stdin closed and a
-   timeout that ends in SIGKILL. */
+/* `<claudePath> agents --json` with AGENT_LIST_SETTINGS from the home folder,
+   with stdin closed and a timeout that ends in SIGKILL. */
 export function runClaudeAgents(claudePath: string, env: Readonly<Record<string, string>>): Promise<AgentListRun> {
   return new Promise((done) => {
     const child = execFile(
       claudePath,
-      ['agents', '--json'],
+      ['agents', '--json', '--settings', AGENT_LIST_SETTINGS],
       { env, cwd: homedir(), timeout: AGENT_LIST_TIMEOUT_MS, killSignal: 'SIGKILL', maxBuffer: AGENT_LIST_OUTPUT_BYTES, encoding: 'utf8' },
       (error, stdout) => { done(error ? { ok: false, reason: runFailure(error) } : { ok: true, stdout: String(stdout) }); },
     );
@@ -252,6 +301,8 @@ export function createAgentList(deps: AgentListDeps) {
   const inFlight = new Set<string>();
   /* Folders whose last run failed, logged once until a run succeeds. */
   const failing = new Set<string>();
+  /* Whether the last post failed, logged once until a post succeeds. */
+  let postFailing = false;
   const latest = new Map<string, SessionRead>();
   const waiters = new Set<FreshWaiter>();
   /* Folders a fresh read found mid-run. The run's end starts another poll at
@@ -323,6 +374,14 @@ export function createAgentList(deps: AgentListDeps) {
     diagnostic(LOGGER, 'WARNING', 'factory_agent_list_run_failed', { reason });
   }
 
+  /* Logs only the answer's status or the error's type: the body names the
+     user's sessions. */
+  function postFailed(detail: unknown): void {
+    if (postFailing) return;
+    postFailing = true;
+    diagnostic(LOGGER, 'WARNING', 'factory_agent_view_post_failed', detail);
+  }
+
   async function postAgentView(connection: AgentViewConnection, body: AgentViewRequest): Promise<ReadonlyMap<string, AgentViewTurn> | null> {
     if (!connection.current()) return null;
     try {
@@ -333,10 +392,16 @@ export function createAgentList(deps: AgentListDeps) {
         redirect: 'error',
         signal: AbortSignal.timeout(AGENT_VIEW_POST_TIMEOUT_MS),
       });
-      if (!connection.current() || response.status !== 200) return null;
+      if (!connection.current()) return null;
+      if (response.status !== 200) {
+        postFailed({ http_status: response.status });
+        return null;
+      }
+      postFailing = false;
       const answer: unknown = await response.json();
       return connection.current() && agentViewAnswer(answer) ? agentViewTurns(answer) : null;
-    } catch {
+    } catch (error) {
+      if (connection.current()) postFailed(error);
       return null;
     }
   }
@@ -369,11 +434,14 @@ export function createAgentList(deps: AgentListDeps) {
       const folder = configFolder(claude.env);
       folders.set(folder, [...(folders.get(folder) ?? []), claude]);
     }
+    /* screenDialog never rejects. */
+    const screens = new Map(processes.map(claude => [claude.sessionId, screenDialog(claude)]));
     const results = await Promise.all([...folders].map(([folder, members]) => readFolder(folder, members)));
     const observed = results.flatMap(result => result ?? []).slice(0, AGENT_VIEW_SESSIONS_MAX);
+    const dialogs = await Promise.all(observed.map(({ claude }) => screens.get(claude.sessionId) ?? null));
     if (lifecycle !== generation || observed.length === 0) return;
     const turns = await postAgentView(connection, {
-      polled_at: polledAt, sessions: observed.map(({ claude, row }) => agentViewSession(claude, row)),
+      polled_at: polledAt, sessions: observed.map(({ claude, row }, index) => agentViewSession(claude, row, dialogs[index])),
     });
     if (lifecycle !== generation) return;
     for (const { claude, row } of observed) {

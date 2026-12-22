@@ -1,11 +1,13 @@
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { dialogScreen } from '../../../tests/helpers/claudeScreens';
 import { AGENT_VIEW_PATH, type AgentViewRequest } from '../../shared/factory-contract';
 import {
-  boundedWaitingFor, createAgentList, parseAgentList, runClaudeAgents, type AgentListRun, type ClaudeProcess,
+  AGENT_LIST_SETTINGS, boundedWaitingFor, createAgentList, parseAgentList, runClaudeAgents, type AgentListRun, type ClaudeProcess,
 } from './agent-list';
+import type { ScreenRead, ScreenSnapshot } from './claude-screen';
 import { TAB_ENV_ADDED } from './launch-env';
 
 const HOME = '/Users/me';
@@ -14,11 +16,26 @@ const CREDENTIAL = 'sk-ant-api03-planted-credential';
 /* 2026-12-06T09:29:00.000Z, a minute before each test's clock starts. */
 const SPAWNED_AT = Date.UTC(2026, 11, 6, 9, 29);
 
-function claude(n: number, env: Record<string, string> = {}): ClaudeProcess {
+/* Recorded Claude Code 2.1.355 screens, rendered before the fake timers
+   start, since the headless terminal parses on its own timers. */
+const SCREENS = new Map<string, ScreenSnapshot>();
+beforeAll(async () => {
+  for (const name of ['mcp-permission-write', 'mcp-permission-held', 'bash-permission', 'elicitation'] as const) {
+    SCREENS.set(name, await dialogScreen(name));
+  }
+  SCREENS.set('idle', await dialogScreen('bash-permission', 1_000));
+});
+const shows = (name: string) => async (): Promise<ScreenRead> => ({ kind: 'read', screen: SCREENS.get(name)! });
+
+/* A tab whose pty host keeps no mirror, as one that asked for none. */
+const NO_MIRROR = async (): Promise<ScreenRead> => ({ kind: 'unread', reason: 'no_mirror' });
+
+function claude(n: number, env: Record<string, string> = {}, readScreen: () => Promise<ScreenRead> = NO_MIRROR): ClaudeProcess {
   return {
     sessionId: `3b2f6a9e-1c44-4d5e-9e8a-${String(n).padStart(12, '0')}`, launchSeq: 40 + n, pid: 4240 + n,
     spawnedAt: SPAWNED_AT + n * 1_000, claudePath: '/Users/me/.local/bin/claude',
     env: { HOME, PATH: '/usr/bin', ANTHROPIC_API_KEY: CREDENTIAL, ...TAB_ENV_ADDED, ...env },
+    readScreen,
   };
 }
 
@@ -168,7 +185,7 @@ describe('the agent-list poll', () => {
     h.rows.set(9999, { pid: 9999, status: 'idle', sessionId: agent.sessionId, name: 'start-work-12' });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(h.posts[0].sessions).toEqual([{
-      session_id: agent.sessionId, launch_seq: 41, pid: 4241, spawned_at: '2026-12-06T09:29:01.000Z', row: null,
+      session_id: agent.sessionId, launch_seq: 41, pid: 4241, spawned_at: '2026-12-06T09:29:01.000Z', row: null, screen: null,
     }]);
     expect(await h.list.read(agent.sessionId)).toBeNull();
     h.rows.set(agent.pid, { pid: agent.pid, status: 'busy' });
@@ -433,6 +450,119 @@ describe('the agent-list poll', () => {
     expect(h.posts).toHaveLength(1);
   });
 
+  it('posts the dialog on each process\u2019s own screen, with or without a row', async () => {
+    const connector = claude(1, {}, shows('mcp-permission-write'));
+    const bash = claude(2, {}, shows('bash-permission'));
+    const elicitation = claude(3, {}, shows('elicitation'));
+    const idle = claude(4, {}, shows('idle'));
+    const busyBash = claude(5, {}, shows('bash-permission'));
+    const h = harness();
+    h.spawn(connector, bash, elicitation, idle, busyBash);
+    h.rows.delete(connector.pid);
+    h.rows.set(bash.pid, { pid: bash.pid, status: 'waiting', waitingFor: 'permission prompt' });
+    /* The row 2.1.355 lists while an MCP server's request for input shows. */
+    h.rows.set(elicitation.pid, { pid: elicitation.pid, status: 'waiting', waitingFor: 'input needed' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions.map(s => [s.session_id, s.row?.status ?? null, s.screen])).toEqual([
+      [connector.sessionId, null, { dialog: 'permission', tool: 'Claude Docs — Create doc, tab, or comment' }],
+      [bash.sessionId, 'waiting', { dialog: 'permission', tool: 'Bash' }],
+      [elicitation.sessionId, 'waiting', { dialog: 'unreadable', tool: null }],
+      [idle.sessionId, 'busy', null],
+      [busyBash.sessionId, 'busy', { dialog: 'permission', tool: 'Bash' }],
+    ]);
+  });
+
+  /* A panel the user's own keys open, as /mcp's, reads `unreadable` on the
+     screen like the elicitation's dialog, but the agent's row doesn't wait. */
+  it.each<[string, 'idle' | 'busy' | null]>([
+    ['an idle row', 'idle'], ['a busy row', 'busy'], ['no row', null],
+  ])('posts no screen for an unreadable dialog over %s, and the same dialog over a waiting row', async (_case, status) => {
+    const panel = claude(1, {}, shows('elicitation'));
+    const asking = claude(2, {}, shows('elicitation'));
+    const h = harness();
+    h.spawn(panel, asking);
+    if (status) h.rows.set(panel.pid, { pid: panel.pid, status, waitingFor: null });
+    else h.rows.delete(panel.pid);
+    h.rows.set(asking.pid, { pid: asking.pid, status: 'waiting', waitingFor: 'input needed' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions.map(s => [s.row?.status ?? null, s.screen])).toEqual([
+      [status, null],
+      ['waiting', { dialog: 'unreadable', tool: null }],
+    ]);
+  });
+
+  it.each<[string, () => Promise<ScreenRead>]>([
+    ['gives no mirror', NO_MIRROR],
+    ['times out', async () => ({ kind: 'unread', reason: 'timeout' })],
+    ['lost its host', async () => ({ kind: 'unread', reason: 'host_gone' })],
+    ['rejects', async () => { throw new Error('pty host closed'); }],
+    ['throws', () => { throw new Error('pty host closed'); }],
+    ['gives a screen the reader cannot take', async () => ({ kind: 'read', screen: { cols: 120, rows: null } as never })],
+  ])('posts a null screen for a tab whose screen read %s, and still posts its row and the other tabs\u2019 screens', async (_case, readScreen) => {
+    const failing = claude(1, {}, readScreen);
+    const asking = claude(2, {}, shows('mcp-permission-held'));
+    const h = harness();
+    h.spawn(failing, asking);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions.map(s => [s.row, s.screen])).toEqual([
+      [{ status: 'busy', waiting_for: null }, null],
+      [{ status: 'busy', waiting_for: null }, { dialog: 'permission', tool: 'Claude Docs — Guide' }],
+    ]);
+    expect(await h.list.read(failing.sessionId)).toMatchObject({ status: 'busy' });
+  });
+
+  it('cuts a long tool label to 200 code units without leaving half a pair', async () => {
+    const label = `${'a'.repeat(199)}😀 — Create`;
+    const screen = { cols: 120, rows: [`${'─'.repeat(120)}`, ' Tool use', ` ${label} Tool: (MCP)`, '', ' Do you want to proceed?', ' ❯ 1. Yes']
+      .map(text => [{ text, dim: false }]) };
+    const agent = claude(1, {}, async () => ({ kind: 'read', screen }));
+    const h = harness();
+    h.spawn(agent);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions[0].screen).toEqual({ dialog: 'permission', tool: 'a'.repeat(199) });
+  });
+
+  it('logs a failed post once, with its HTTP status or the error\u2019s type alone, and again only after a post succeeds', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logged = () => warn.mock.calls.map(call => JSON.parse(String(call[0])) as Record<string, unknown>)
+      .filter(line => line.logger === 'main.factory.agent-list' && line.event === 'factory_agent_view_post_failed');
+    const agent = claude(1);
+    const h = harness();
+    h.spawn(agent);
+    h.answer(() => new Response(`{"detail":"${CREDENTIAL}"}`, { status: 422 }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(logged()).toEqual([expect.objectContaining({ log_level: 'WARNING', http_status: 422 })]);
+    h.answer(() => { throw new TypeError(`fetch failed ${CREDENTIAL}`); });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(logged()).toHaveLength(1);
+    h.answer(body => Response.json({ sessions: [{ session_id: body.sessions[0].session_id, turn_index: 1, harness_session_id: 'conversation' }] }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(logged()).toHaveLength(1);
+    h.answer(() => { throw new TypeError(`fetch failed ${CREDENTIAL}`); });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(logged().map(line => [line.http_status, line.error_type])).toEqual([[422, undefined], [undefined, 'TypeError']]);
+    const raw = warn.mock.calls.map(call => String(call[0])).join('\n');
+    for (const secret of [CREDENTIAL, agent.sessionId, 'detail']) expect(raw).not.toContain(secret);
+    warn.mockRestore();
+  });
+
+  it.each<[string, () => Response]>([
+    ['a 503', () => new Response('gone', { status: 503 })],
+    ['a transport error', () => { throw new TypeError('fetch failed'); }],
+  ])('logs no failed post for %s that comes after the sidecar it went to stopped being current', async (_case, reply) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const h = harness();
+    h.spawn(claude(1));
+    h.answer(() => {
+      h.staleConnection();
+      return reply();
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts).toHaveLength(1);
+    expect(warn.mock.calls.map(call => String(call[0])).filter(line => line.includes('factory_agent_view_post_failed'))).toEqual([]);
+    warn.mockRestore();
+  });
+
   it('polls at once on a kick', async () => {
     const agent = claude(1);
     const h = harness();
@@ -464,6 +594,14 @@ describe('a run of claude agents --json', () => {
     expect(await runClaudeAgents(join(dir, 'claude'), env)).toEqual({ ok: false, reason: 'missing' });
     expect(await runClaudeAgents(await claudeScript('exits', 'echo "unknown command: agents" >&2; exit 2'), env)).toEqual({ ok: false, reason: 'exit' });
     expect(await runClaudeAgents(await claudeScript('lists', 'echo "[]"'), env)).toEqual({ ok: true, stdout: '[]\n' });
+  });
+
+  /* A user or project disableAgentView setting makes `claude agents --json`
+     exit 1, so each run passes the setting turned off. */
+  it.skipIf(process.platform === 'win32')('passes the setting that turns the agent view back on', async () => {
+    expect(AGENT_LIST_SETTINGS).toBe('{"disableAgentView":false}');
+    const strict = await claudeScript('strict', `[ "$*" = 'agents --json --settings {"disableAgentView":false}' ] && echo "[]" || exit 1`);
+    expect(await runClaudeAgents(strict, env)).toEqual({ ok: true, stdout: '[]\n' });
   });
 
   it.skipIf(process.platform === 'win32')('names a run its 4 s timeout killed', async () => {

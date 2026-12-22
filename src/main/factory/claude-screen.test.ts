@@ -3,11 +3,12 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
-  ASK_OVER_TEXT_WORDS, BLOCK_CURSOR_RECORDINGS, CONFIG_DIR_WORDS, DEV_RUN_FOLDER, RELEASE_FOLDER, SCREEN_MANIFEST, SCREEN_MANIFEST_348,
-  SUGGESTION_DRAFT, SUGGESTION_SIZES, SUGGESTION_TEXT, askOverTextScreen, blockCursorScreen, configDirWarning, fixtureScreen, fixtureScreen348,
-  fixtureScreens, fixtureScreens348, inputScreen, keyDrawScreens, renderScreen, suggestionScreen, tallBoxScreen, transcriptScreen, warningRows,
-  withRowsUnderBox,
+  ASK_OVER_TEXT_WORDS, BLOCK_CURSOR_RECORDINGS, CONFIG_DIR_WORDS, DEV_RUN_FOLDER, RELEASE_FOLDER, SCREEN_MANIFEST,
+  SCREEN_MANIFEST_348, SUGGESTION_DRAFT, SUGGESTION_SIZES, SUGGESTION_TEXT, askOverTextScreen, blockCursorScreen, configDirWarning, dialogRecording,
+  dialogScreen, fixtureScreen, fixtureScreen348, fixtureScreens, fixtureScreens348, inputScreen, keyDrawScreens, renderScreen, suggestionScreen,
+  tallBoxScreen, transcriptScreen, warningRows, withRowsUnderBox, type DialogRecording,
 } from '../../../tests/helpers/claudeScreens';
+import type { AgentViewScreen } from '../../shared/factory-contract';
 import { mindshubConfigDir } from '../coding-resume';
 import {
   DIALOG_MARKERS,
@@ -22,6 +23,7 @@ import {
   readBoxWords,
   readBoxWritten,
   readInputArea,
+  readScreenDialog,
   readScreenSnapshot,
   readScreenTurn,
   readTakeBackScreen,
@@ -1532,3 +1534,164 @@ describe.each(BLOCK_CURSOR_RECORDINGS.map((recording) => [recording.name, record
     });
   },
 );
+
+/*
+ * The dialog that blocks the agent (readScreenDialog), which the agent-list
+ * poll posts as each session's screen: Claude Code 2.1.355's recordings of a
+ * connector tool's permission dialog under a held hook and of its write
+ * tool, of a requiresUserInteraction tool, of Bash and of an MCP server's
+ * request for input, replayed at each frame end; every state of the 2.1.337
+ * and 2.1.348 recordings; and drawn screens for the dialogs the recordings
+ * don't reach.
+ */
+describe('the dialog that blocks the agent, for the agent-list poll', () => {
+  const FRAME_END = '\x1b[?2026l';
+  const COLS = 120;
+  const rule = '─'.repeat(COLS);
+  const drawn = (texts: readonly string[]): ScreenSnapshot => ({ cols: COLS, rows: texts.map((text) => [{ text, dim: false }]) });
+  const transcript = ['❯ Call the tool once. Do nothing else.', '', '⏺ Calling Claude Docs… (ctrl+o to expand)', ''];
+
+  it.each<[DialogRecording, AgentViewScreen]>([
+    ['mcp-permission-held', { dialog: 'permission', tool: 'Claude Docs — Guide' }],
+    ['mcp-permission-write', { dialog: 'permission', tool: 'Claude Docs — Create doc, tab, or comment' }],
+    ['mcp-permission-rui', { dialog: 'permission', tool: 'probe-srv — Confirm Card' }],
+    ['bash-permission', { dialog: 'permission', tool: 'Bash' }],
+    ['elicitation', { dialog: 'unreadable', tool: null }],
+  ])('reads the recorded %s screen as its dialog', async (recording, read) => {
+    expect(readScreenDialog(await dialogScreen(recording))).toEqual(read);
+  });
+
+  /* What the frame ends read in order, each run of equal reads once: no
+     dialog through the launch's idle box and the running turn, then the
+     dialog from its first frame on. The elicitation recording first asks
+     for the ask_user tool's permission, which the probe allowed. */
+  const PERMISSION_ONLY = (tool: string): readonly (AgentViewScreen | null)[] => [null, { dialog: 'permission', tool }];
+  it.each<[DialogRecording, readonly (AgentViewScreen | null)[]]>([
+    ['mcp-permission-held', PERMISSION_ONLY('Claude Docs — Guide')],
+    ['mcp-permission-write', PERMISSION_ONLY('Claude Docs — Create doc, tab, or comment')],
+    ['mcp-permission-rui', PERMISSION_ONLY('probe-srv — Confirm Card')],
+    ['bash-permission', PERMISSION_ONLY('Bash')],
+    ['elicitation', [null, { dialog: 'permission', tool: 'probe-srv — Ask User' }, null, { dialog: 'unreadable', tool: null }]],
+  ])('reads each frame end of the %s recording, from the idle box to the dialog', async (recording, runs) => {
+    const raw = dialogRecording(recording);
+    const ends: number[] = [];
+    for (let at = raw.indexOf(FRAME_END); at !== -1; at = raw.indexOf(FRAME_END, at + 1)) ends.push(at + FRAME_END.length);
+    const reads = await Promise.all(ends.map(async (end) => readScreenDialog(await dialogScreen(recording, end))));
+    const seen = reads.reduce<(AgentViewScreen | null)[]>((kept, read) => (
+      JSON.stringify(kept.at(-1)) === JSON.stringify(read) && kept.length > 0 ? kept : [...kept, read]), []);
+    expect(seen).toEqual(runs);
+    /* The launch drew its idle box before the prompt went in. */
+    const first = reads.findIndex((read) => read !== null);
+    const idle = await Promise.all(ends.slice(0, first).map(async (end) => readInputArea(await dialogScreen(recording, end))?.glyph));
+    expect(idle).toContain('❯');
+  });
+
+  it('reads the dialogs the 2.1.337 and 2.1.348 recordings hold, and no dialog on any other state', async () => {
+    const reads = [...await REPLAYED, ...await fixtureScreens348()]
+      .map((replayed) => [replayed.label, readScreenDialog(replayed.screen)] as const)
+      .filter(([, read]) => read !== null);
+    expect(Object.fromEntries(reads)).toEqual({
+      'bash-dialog': { dialog: 'permission', tool: 'Bash' },
+      'dialog-over-typed': { dialog: 'permission', tool: 'Bash' },
+      'teammate-dialog': { dialog: 'permission', tool: 'Bash' },
+      'ask-dialog': { dialog: 'unreadable', tool: null },
+      'ask-review-answers': { dialog: 'unreadable', tool: null },
+    });
+  });
+
+  it('reads the trust prompt, /model, /config and the rewind list, which the user or another path answers, as no dialog', async () => {
+    const left = [...await REPLAYED, ...await fixtureScreens348()]
+      .filter((replayed) => /trust-dialog|trust-yes|p349-(?:model-picker|config-open|config-esc-once|rewind-list)$/u.test(replayed.label));
+    expect(left.map((replayed) => replayed.label).sort()).toEqual([
+      'p349-config-esc-once', 'p349-config-open', 'p349-model-picker', 'p349-rewind-list', 'trust-dialog',
+      'v348-trust-dialog', 'v348-trust-yes', 'v348m-trust-dialog', 'v348m-trust-yes',
+    ]);
+    for (const replayed of left) {
+      expect(dialogShows(replayed.screen), replayed.label).toBe(true);
+      expect(readScreenDialog(replayed.screen), replayed.label).toBeNull();
+    }
+    expect(readScreenDialog(await renderScreen(29, 30, readFileSync(join(SCREENS_DIR, 'trust-29.ansi'))))).toBeNull();
+    const approval = drawn(['', rule, '  New MCP server found in this project: probe-srv', '', '    Use this MCP server',
+      '  ❯ Continue without using this MCP server', '', '  enter to confirm · esc to reject']);
+    expect(readScreenDialog(approval)).toBeNull();
+  });
+
+  it('reads a permission dialog over a box that holds text, before and after the box clears', async () => {
+    expect(readScreenDialog(await askOverTextScreen('words'))).toEqual({ dialog: 'permission', tool: 'Bash' });
+    expect(readScreenDialog(await askOverTextScreen('cleared'))).toEqual({ dialog: 'permission', tool: 'Bash' });
+    /* Over the box, only a permission dialog reads: tray-send presses its
+       own words out from under any other. */
+    const other = drawn([...transcript, rule, ' Something new', ' ❯ 1. Go on', '', '  Send or clear your message to answer', rule,
+      '❯ fix the test', rule, '  ⏸ manual mode on']);
+    expect(dialogOverTextShows(other)).toBe(true);
+    expect(readScreenDialog(other)).toBeNull();
+  });
+
+  it.each<[string, readonly string[], AgentViewScreen | null]>([
+    ['a dialog Factory has never seen', [' Something new', ' Pick one', '', ' ❯ 1. Go on', '   2. Stop', '', ' Esc to cancel'],
+      { dialog: 'unreadable', tool: null }],
+    ['a permission dialog under a header Factory has no tool for', [' Notebook cell', ' x.ipynb', '', ' Do you want to proceed?', ' ❯ 1. Yes',
+      '   2. No'], { dialog: 'permission', tool: null }],
+    ['a question of its own under a header Factory has no tool for', [' Notebook cell', ' x.ipynb', '', ' Do you want to edit cell 3?',
+      ' ❯ 1. Yes', '   2. No'], { dialog: 'unreadable', tool: null }],
+    ['a header that names an Object property', [' constructor', '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No'],
+      { dialog: 'permission', tool: null }],
+    ['a Tool use dialog of a tool that is not an MCP tool', [' Tool use', ' WebFetch(url: "https://example.test")', '', ' Do you want to proceed?',
+      ' ❯ 1. Yes', '   2. No'], { dialog: 'permission', tool: null }],
+    ["a teammate's MCP permission dialog", [' Tool use · from the worker3 agent', ' Linear — Save issue Tool: (MCP)', '',
+      ' Do you want to proceed?', ' ❯ 1. Yes', '   3. No'], { dialog: 'permission', tool: 'Linear — Save issue' }],
+    ['a permission question with no choice under it yet', [' Tool use', ' Claude Docs — Guide Tool: (MCP)', '', ' Do you want to proceed?'],
+      { dialog: 'unreadable', tool: null }],
+    ['the first rows of a dialog, with no question or keys yet', [' Bash command', ' Create empty file x', '', '╌'.repeat(COLS)], null],
+    ['the effort nudge in the box\u2019s place', ['  High effort uses more tokens per task than medium.', '', '  ❯ Apply (all models)',
+      '  Enter to confirm · Esc close · Closes in 9s'], null],
+    ['the use case chooser', ['  Choose your Life Sciences use case', '  ❯ 1. Research', '  Your message waits until you choose'], null],
+  ])('reads %s in the box\u2019s place', (_case, dialog, read) => {
+    expect(readScreenDialog(drawn([...transcript, rule, ...dialog]))).toEqual(read);
+  });
+
+  /* The built-in file and fetch dialogs as Claude Code 2.1.3xx draws them,
+     row for row from the round 2 permission-choice probe's screens (only
+     the dashed rows' width and the scratch folder in the Read dialog's rows
+     differ), each with its own question. */
+  const DASHED = '╌'.repeat(COLS);
+  const ACCEPT_EDITS = '   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)';
+  it.each<[string, readonly string[], AgentViewScreen]>([
+    ['Create file', [' Create file', ' new1.txt', '', DASHED, '  1 hi', DASHED, '', ' Do you want to create new1.txt?', ' ❯ 1. Yes',
+      ACCEPT_EDITS, '   3. No', '', ' tab to amend · esc to cancel'], { dialog: 'permission', tool: 'Write' }],
+    ['Edit file', [' Edit file', ' existing.txt', '', DASHED, ' 1 -old', ' 1 +new', DASHED, '', ' Do you want to make this edit to existing.txt?',
+      ' ❯ 1. Yes', ACCEPT_EDITS, '   3. No', '', ' tab to amend · esc to cancel'], { dialog: 'permission', tool: 'Edit' }],
+    ['Fetch', [' Fetch', ' Claude wants to fetch content from example.com', '', DASHED, ' url: https://example.com/', ' prompt: title', DASHED,
+      '', ' Do you want to allow Claude to fetch this content?', ' ❯ 1. Yes', "   2. Yes, and don't ask again for example.com",
+      '   3. No, and tell Claude what to do differently', '', ' enter to confirm · esc to cancel'], { dialog: 'permission', tool: 'WebFetch' }],
+    ['Read file', [' Read file', '', DASHED, ' Read(/tmp/p/outside/readme.txt)', DASHED, '', ' Do you want to proceed?', ' ❯ 1. Yes',
+      '   2. Yes, allow reading from /tmp/p/outside during this session', '   3. No', '', ' tab to amend · esc to cancel'],
+      { dialog: 'permission', tool: 'Read' }],
+  ])('reads the recorded %s permission dialog, with its own question, as a permission for its tool', (_header, dialog, read) => {
+    expect(readScreenDialog(drawn([...transcript, rule, ...dialog]))).toEqual(read);
+  });
+
+  it('reads a permission dialog taller than the screen, whose top rule went off, and no dialog on a screen with no box and no dialog row', () => {
+    const tall = drawn([' touch a b c', '╌'.repeat(COLS), '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', '', ' Esc to cancel']);
+    expect(readScreenDialog(tall)).toEqual({ dialog: 'permission', tool: null });
+    const splash = drawn([' ▐▛███▛█   Claude Code v2.1.355', '▝▜██████▀  Haiku 5.5', '', '']);
+    expect(dialogShows(splash)).toBe(true);
+    expect(readScreenDialog(splash)).toBeNull();
+    expect(readScreenDialog(drawn(['', '', '']))).toBeNull();
+  });
+
+  it('reads no dialog under a box, a hookless offer or a menu, since a dialog that blocks the agent takes the box\u2019s place', async () => {
+    const marked = transcriptScreen(transcript, '', COLS);
+    const below = (row: string): ScreenSnapshot => ({ ...marked, rows: [...marked.rows, [{ text: row, dim: false }]] });
+    for (const row of [' Auto mode can learn your environment: set it up?', ' ❯ 1. Yes', rule, ' Do you want to proceed?']) {
+      expect(dialogShows(below(row)), row).toBe(true);
+      expect(readScreenDialog(below(row)), row).toBeNull();
+    }
+    /* A dialog's words quoted in the transcript over a box nothing blocks. */
+    const quoted = transcriptScreen([...transcript, ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No'], '', COLS);
+    expect(dialogShows(quoted)).toBe(false);
+    expect(readScreenDialog(quoted)).toBeNull();
+    expect(readScreenDialog(await fixtureScreen('auto-teach-dialog').then((replayed) => replayed.screen))).toBeNull();
+    expect(readScreenDialog(await fixtureScreen('agents-view').then((replayed) => replayed.screen))).toBeNull();
+  });
+});
