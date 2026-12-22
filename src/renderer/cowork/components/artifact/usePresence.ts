@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 
 export const PRESENCE_EXIT_MS = 160;
 
-export function usePresence(show, ms = PRESENCE_EXIT_MS) {
+export function usePresence(show: boolean, ms = PRESENCE_EXIT_MS) {
   const [mounted, setMounted] = useState(show);
   if (show && !mounted) setMounted(true);
   useEffect(() => {

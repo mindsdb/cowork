@@ -11,5 +11,5 @@ export function useConsoleLink() {
   const user = useAccountUser();
   const organizationId = user?.orgId ?? null;
   const subject = user?.sub ?? null;
-  return useCallback((url) => consoleUrlFor(url, { organizationId, subject }), [organizationId, subject]);
+  return useCallback((url: string) => consoleUrlFor(url, { organizationId, subject }), [organizationId, subject]);
 }

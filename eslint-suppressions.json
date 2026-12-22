@@ -270,7 +270,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/hooks/useFold.js": {
+  "src/renderer/cowork/hooks/useFold.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

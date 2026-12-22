@@ -5,13 +5,11 @@
 
 import { useEffect, useState } from 'react';
 
-/** @returns {'light' | 'dark'} */
-export function readBodyTheme() {
+export function readBodyTheme(): 'light' | 'dark' {
   if (typeof document === 'undefined') return 'light';
   return document.body?.dataset?.theme === 'dark' ? 'dark' : 'light';
 }
 
-/** @returns {'light' | 'dark'} */
 export function useBodyTheme() {
   const [theme, setTheme] = useState(readBodyTheme);
   useEffect(() => {

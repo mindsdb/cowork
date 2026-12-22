@@ -8,15 +8,17 @@
 // view?" after something it waited on settles. Nothing is observed where
 // IntersectionObserver is unavailable, or while `enabled` is false.
 
-import { useEffect, useRef, useInsertionEffect } from 'react';
+import { type RefObject, useEffect, useRef, useInsertionEffect } from 'react';
 
-/**
- * @param {{ current: Element | null }} targetRef
- * @param {(intersecting: boolean) => void} onChange
- * @param {{ rootRef?: { current: Element | null }, rootMargin?: string, enabled?: boolean }} [options]
- * @param {unknown[]} [deps]
- */
-export function useIntersection(targetRef, onChange, { rootRef = null, rootMargin = '0px', enabled = true } = {}, deps = []) {
+type ElementRef = RefObject<Element | null>;
+type Options = { rootRef?: ElementRef | null; rootMargin?: string; enabled?: boolean };
+
+export function useIntersection(
+  targetRef: ElementRef,
+  onChange: (intersecting: boolean) => void,
+  { rootRef = null, rootMargin = '0px', enabled = true }: Options = {},
+  deps: readonly unknown[] = [],
+) {
   const onChangeRef = useRef(onChange);
   useInsertionEffect(() => {
     onChangeRef.current = onChange;
