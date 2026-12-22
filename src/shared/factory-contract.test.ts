@@ -2117,7 +2117,7 @@ describe('the factory launch contract with the sidecar', () => {
     const write = { names: ['Release notes'] } satisfies MessageSessionsWrite;
     const refusal = { code: 'wildcard_too_wide', name: '*' } satisfies MessageSessionRefusalDetail;
     const question = { tool_use_id: 'toolu_1', to: 'Release notes', target: { name: 'Release notes', session_id: 'session-1', socket: '/tmp/cc-socks/1.sock' } } satisfies SendGateQuestion;
-    const answer = { decision: 'deny', reason: 'Not listed.' } satisfies SendGateAnswer;
+    const answer = { decision: 'deny', reason: 'Not listed.', own_agent: false } satisfies SendGateAnswer;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from cowork.factory import contract, credentials, send_gate',

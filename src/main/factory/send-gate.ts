@@ -19,9 +19,11 @@
  * Code finds no session of another config folder by name, though it reaches one
  * by its socket's `uds:` address. So the gate reads the tab's folder and the
  * user's, and rewrites `to` to the address where the name alone might not reach
- * the session it judged.
+ * the session it judged. A name the agent also gave its own subagent stays as
+ * it is, since Claude Code gives that message to the subagent.
  */
 
+import { createHash } from 'node:crypto';
 import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -32,7 +34,7 @@ export const SEND_UNCHECKED = "Cowork couldn't check this message, so it wasn't 
 export const SEND_FILE_REFUSED = "Cowork agents can't send files to another session.";
 export const OTHER_COMPUTER_REFUSED = 'Cowork refused this message: its address is on another computer. '
   + 'Agents can message only Claude Code sessions on this computer.';
-export const NO_SUCH_ADDRESS_REFUSED = 'Cowork refused this message: no running Claude Code session on this computer has that name or address. '
+export const NO_SUCH_ADDRESS_REFUSED = 'Cowork refused this message: it found no running Claude Code session on this computer with that name or address. '
   + 'To message your own subagent, use its agent ID.';
 
 /* The lines the helper prints for bin/cowork-send-gate: the allow line alone,
@@ -166,17 +168,17 @@ function hasSocket(path: string): boolean {
   return stat !== null && stat.isSocket() && stat.uid === process.getuid?.();
 }
 
-/* The session of the running process `pid`, or null when its file is gone or
-   names no session. It throws on a file that is no JSON at every read. */
-async function registeredSession(path: string, pid: number): Promise<Omit<LiveSession, 'inTabConfig'> | null> {
+/* The session of the running process `pid`, null when its file is gone or names
+   no session, or 'unread' for a file that is no JSON at every read. */
+async function registeredSession(path: string, pid: number): Promise<Omit<LiveSession, 'inTabConfig'> | 'unread' | null> {
   for (let read = 1; ; read += 1) {
     const text = sessionFileText(path);
     if (text === null) return null;
     let entry: unknown;
     try {
       entry = JSON.parse(text);
-    } catch (error) {
-      if (read === SESSION_FILE_READS) throw error;
+    } catch {
+      if (read === SESSION_FILE_READS) return 'unread';
       await delay(SESSION_FILE_RETRY_MS);
       continue;
     }
@@ -188,13 +190,21 @@ async function registeredSession(path: string, pid: number): Promise<Omit<LiveSe
   }
 }
 
+export interface LiveSessions {
+  readonly sessions: readonly LiveSession[];
+  /* Whether a running process's file held no whole entry, as one cut short by
+     a crash does. A session may then be missing from `sessions`. */
+  readonly unread: boolean;
+}
+
 /* The running sessions registered in the tab's config folder and the user's.
    Two paths to one folder are read once, so its sessions don't count twice. */
-export async function liveSessions(folders: Pick<SendGateFolders, 'tabConfig' | 'personalConfig'>): Promise<LiveSession[]> {
+export async function liveSessions(folders: Pick<SendGateFolders, 'tabConfig' | 'personalConfig'>): Promise<LiveSessions> {
   const registry = (config: string) => registryRead(() => realpathSync.native(join(config, 'sessions')));
   const tab = registry(folders.tabConfig);
   const personal = registry(folders.personalConfig);
   const sessions: LiveSession[] = [];
+  let unread = false;
   for (const folder of new Set([tab, personal])) {
     if (folder === null) continue;
     const pids = (registryRead(() => readdirSync(folder)) ?? [])
@@ -202,10 +212,11 @@ export async function liveSessions(folders: Pick<SendGateFolders, 'tabConfig' | 
     if (pids.length > LIVE_SESSIONS_MAX) throw new Error('Too many running sessions to check');
     for (const pid of pids) {
       const session = await registeredSession(join(folder, `${pid}.json`), pid);
-      if (session !== null) sessions.push({ ...session, inTabConfig: folder === tab });
+      if (session === 'unread') unread = true;
+      else if (session !== null) sessions.push({ ...session, inTabConfig: folder === tab });
     }
   }
-  return sessions;
+  return { sessions, unread };
 }
 
 /* A name as names compare: without regard to case or to how its accents are
@@ -216,7 +227,12 @@ function comparable(name: string): string {
 
 /* `to` as Claude Code's `<name> [<ref>]` form, whose six hex digits tell two
    sessions of one name apart. */
-const NAME_WITH_REF = /^(.+) \[[0-9a-f]{6}\]$/isu;
+const NAME_WITH_REF = /^(.+) \[([0-9a-f]{6})\]$/isu;
+
+/* The ref Claude Code 2.1.355 prints for a session of this computer. */
+function refOf({ socket }: LiveSession): string {
+  return createHash('sha256').update(`session:${socket}`).digest('hex').slice(0, 6);
+}
 
 /* The live sessions `to` names. The whole text always wins, since a session's
    own name can end like a ref. */
@@ -224,8 +240,8 @@ function sessionsNamed(sessions: readonly LiveSession[], to: string): readonly L
   const named = (name: string) => sessions.filter((session) => comparable(session.name) === comparable(name));
   const whole = named(to);
   if (whole.length > 0) return whole;
-  const name = NAME_WITH_REF.exec(to)?.[1];
-  return name === undefined ? [] : named(name);
+  const [, name, ref] = NAME_WITH_REF.exec(to) ?? [];
+  return name === undefined ? [] : named(name).filter((session) => refOf(session) === ref.toLowerCase());
 }
 
 const SOCKET_ADDRESS = /^uds:/i;
@@ -236,14 +252,10 @@ const BRIDGE_ADDRESS = /^bridge:/i;
    no live session has the name. */
 const SCHEME_ADDRESS = /^[a-z][a-z0-9+.-]*:\S/i;
 
-/* A raw agent ID of Claude Code's, such as a8fa8eb7ae2fcad2e. */
-const AGENT_ID = /^a[0-9a-f]{16}$/;
-
-/* Whether the call names one of the agent's own subagents by its agent ID.
-   Claude Code 2.1.355 says so in `recipient_kind`. */
-function namesAgentId({ to, input }: SendCall): boolean {
-  return input.recipient_kind === 'agent' || AGENT_ID.test(to);
-}
+/* A raw agent ID of Claude Code's: a subagent's, such as a8fa8eb7ae2fcad2e, or
+   a teammate's, which holds its name, such as ascout-f22619e725af6097. The
+   input's `recipient_kind` doesn't count, since a call can carry its own. */
+const AGENT_ID = /^a(?:.+-)?[0-9a-f]{16}$/u;
 
 /* The names a subagent or teammate has for the conversation it works for. */
 const PARENT_NAMES: ReadonlySet<string> = new Set(['main', 'team-lead']);
@@ -277,30 +289,30 @@ export async function judgeSend(
   const address = to.trim();
   const bySocket = SOCKET_ADDRESS.test(address);
   if (BRIDGE_ADDRESS.test(address)) return { kind: 'deny', reason: call.tool === 'SendFile' ? SEND_FILE_REFUSED : OTHER_COMPUTER_REFUSED };
-  const sessions = await liveSessions(folders);
+  const { sessions, unread } = await liveSessions(folders);
   const found = bySocket ? sessions.filter(({ socket }) => socket === address.slice('uds:'.length)) : sessionsNamed(sessions, to);
-  /* An address reaches a session, not a subagent, whatever recipient_kind says. */
+  /* An address reaches a session, not a subagent. */
   const isAddress = bySocket || (found.length === 0 && SCHEME_ADDRESS.test(address));
-  const ownAgentId = found.length === 0 && !isAddress && namesAgentId(call);
+  const ownAgentId = found.length === 0 && !isAddress && AGENT_ID.test(to);
   if (call.tool === 'SendFile') return ownAgentId ? ALLOW : { kind: 'deny', reason: SEND_FILE_REFUSED };
   if (ownAgentId) return ALLOW;
   if (found.length > 1) return { kind: 'deny', reason: severalRefused(to) };
 
-  const decided = async (target: LiveSession | null): Promise<SendVerdict> => {
-    const answer = await ask({
-      tool_use_id: call.toolUseId, to, target: target && { name: target.name, session_id: target.sessionId, socket: target.socket },
-    });
-    return answer.decision === 'allow' ? ALLOW : { kind: 'deny', reason: answer.reason || SEND_UNCHECKED };
-  };
+  /* With an unread file, the session may be running after all, so a refusal
+     doesn't say that it isn't. */
+  const notFound = (reason: string): SendVerdict => ({ kind: 'deny', reason: unread ? SEND_UNCHECKED : reason || SEND_UNCHECKED });
   if (found.length === 0) {
-    if (isAddress) return { kind: 'deny', reason: NO_SUCH_ADDRESS_REFUSED };
+    if (isAddress) return notFound(NO_SUCH_ADDRESS_REFUSED);
     if (call.fromSubagent && PARENT_NAMES.has(to)) return ALLOW;
-    return decided(null);
+    const answer = await ask({ tool_use_id: call.toolUseId, to, target: null });
+    return answer.decision === 'allow' ? ALLOW : notFound(answer.reason);
   }
   const [session] = found;
-  const verdict = await decided(session);
+  const answer = await ask({ tool_use_id: call.toolUseId, to, target: { name: session.name, session_id: session.sessionId, socket: session.socket } });
+  if (answer.decision === 'deny') return { kind: 'deny', reason: answer.reason || SEND_UNCHECKED };
   /* In auto mode, Claude Code can refuse a call whose input a hook changed, so
-     a recipient that already reaches the judged session stays as it is. */
-  if (verdict.kind !== 'allow' || to === `uds:${session.socket}` || (to === session.name && session.inTabConfig)) return verdict;
+     a recipient that already reaches the judged session stays as it is. An
+     unread file can hold a second session of the name. */
+  if (answer.own_agent || to === `uds:${session.socket}` || (to === session.name && session.inTabConfig && !unread)) return ALLOW;
   return { kind: 'rewrite', input: addressedTo(call.input, session.socket) };
 }

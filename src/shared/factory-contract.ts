@@ -740,10 +740,12 @@ export interface SendGateQuestion {
 }
 
 /* The send-gate route's 200 answer. `reason` is what the agent reads on a
-   deny, and empty on an allow. */
+   deny, and empty on an allow. `own_agent` says that `to` is also a name the
+   agent gave its own subagent, so an allowed `to` stays as it is. */
 export interface SendGateAnswer {
   readonly decision: 'allow' | 'deny';
   readonly reason: string;
+  readonly own_agent: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The MCP server name

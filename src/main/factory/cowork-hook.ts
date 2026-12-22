@@ -473,10 +473,11 @@ async function askSendGate(sessionFolder: string, question: SendGateQuestion, si
     throw new Error('The sidecar did not decide the send');
   }
   const answer: unknown = JSON.parse((await readBounded(response)).toString('utf8'));
-  if (!isRecord(answer) || (answer.decision !== 'allow' && answer.decision !== 'deny') || typeof answer.reason !== 'string') {
+  if (!isRecord(answer) || (answer.decision !== 'allow' && answer.decision !== 'deny')
+    || typeof answer.reason !== 'string' || typeof answer.own_agent !== 'boolean') {
     throw new Error('Not a send decision');
   }
-  return { decision: answer.decision, reason: answer.reason };
+  return { decision: answer.decision, reason: answer.reason, own_agent: answer.own_agent };
 }
 
 /* The send gate's verdict on the PreToolUse input on `input`, as the line
