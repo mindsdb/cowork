@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
-  CODEX_HOME_MAX_CHARS, ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, ERROR_FOLDER_HEADER, ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER,
+  CODEX_HOME_MAX_CHARS, ENGINE_RECORDS_DELETED, EXTRA_FOLDER_MAX_CHARS, ERROR_CODE_HEADER, ERROR_FOLDER_HEADER, ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER,
   ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, LAUNCH_EXTRA_FOLDERS_MAX, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, NO_CLAUDE_TRUST, RELAUNCH_REFUSALS, type TrayReopenRequest, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
   type RestorableTab,
 } from '../../shared/factory-contract';
@@ -939,6 +939,32 @@ describe('the other launch calls', () => {
     await client(fetch).launchFailed(SESSION, 'go_check_unanswered', 'ask_1', 12);
     const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toEqual({ reason: 'go_check_unanswered', ask_id: 'ask_1', expected_opened_seq: 12 });
+  });
+
+  describe('the extra folder a launch failure names', () => {
+    const VERSION = `${TARGET.origin}/api/v1/factory/version`;
+    const FOLDER = '/Users/someone/work/fixtures';
+    const sidecar = (markers: unknown) => vi.fn<typeof globalThis.fetch>(async (url) => (String(url) === VERSION
+      ? json(200, { factory_api_version: 'abcdef012345', factory_api_markers: markers })
+      : new Response(null, { status: 204 })));
+    const failedBody = (fetch: ReturnType<typeof sidecar>) => JSON.parse(String(fetch.mock.calls.find(([url]) => String(url) !== VERSION)![1]!.body));
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('sends the folder with its own reason to a sidecar that serves the marker', async () => {
+      const fetch = sidecar(['sign-off-next-start']);
+      await client(fetch).launchFailed(SESSION, 'extra_folder_unavailable', undefined, undefined, FOLDER);
+      expect(failedBody(fetch)).toEqual({ reason: 'extra_folder_unavailable', folder: FOLDER });
+    });
+
+    it.each([
+      ['a sidecar without the marker', sidecar(['claude-trust-wait']), 'extra_folder_unavailable', FOLDER],
+      ['another reason', sidecar(['sign-off-next-start']), 'spawn_failed', FOLDER],
+      ['a folder longer than the sidecar takes', sidecar(['sign-off-next-start']), 'extra_folder_unavailable', '/' + 'a'.repeat(EXTRA_FOLDER_MAX_CHARS)],
+    ] as const)('leaves the folder off for %s, so the failure still reopens the ask', async (_case, fetch, reason, folder) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await client(fetch).launchFailed(SESSION, reason, undefined, undefined, folder);
+      expect(failedBody(fetch)).toEqual({ reason });
+    });
   });
 
   it('reports a failed call without throwing', async () => {

@@ -6,7 +6,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { NO_CODE_FLOW_AGENTS, type FactoryStartPick, type FlowAgent, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
 import {
   claudeStartsInAutoMode, classifyPermission, codexManagedSandbox, codexRecommendation, permissionCopies, readingSkipsAsks, settingsStopStart,
-  type ClaudeOwnScope, type ClaudePermissionReading, type CodexManagedSandbox,
+  type ClaudeOwnScope, type ClaudePermissionReading, type ClaudeSettingsProblem, type CodexManagedSandbox,
   type CodexPermissionReading, type CodexRecommendation, type CodexSetting, type PermissionCopy, type PermissionHarness, type PermissionReading,
 } from '../../../../shared/factory-permission';
 import { PERMISSION_LABELS } from '../../code/permissions';
@@ -168,6 +168,15 @@ interface PermissionLines {
   readonly warningDetail: ReactNode | null;
 }
 
+/* The row for a settings file that reads as unknown, by why: Claude Code
+   skips a file that isn't JSON or that its schema rejects, and Cowork can't
+   tell what an unreadable file holds. */
+const CLAUDE_UNKNOWN_ROWS = {
+  not_json: 'permission.claudeUnknown.not_json',
+  bad_shape: 'permission.claudeUnknown.bad_shape',
+  unreadable: 'permission.claudeUnknown.unreadable',
+} as const satisfies Record<ClaudeSettingsProblem, string>;
+
 /* A Claude Code agent's line: the permission mode its work item's Mode
    starts it in. The go passes --permission-mode, which outranks the user's
    own settings files (first_start.claude_permission in cowork-server):
@@ -183,7 +192,7 @@ function claudeLines(t: TFunction, reading: ClaudePermissionReading, agent: stri
     line: startsInAuto === null ? null : t(startsInAuto ? 'permission.autoModeClaude' : 'permission.askInInboxClaude', { agent }),
     lineStopsStart: false,
     sources: unreadable ? [{ key: 'unreadable', stopsStart: true,
-      text: withCode(t, 'permission.claudeUnreadableRow', {}, { file: shownSettingsFile(unreadable.scope, reading) }) }] : [],
+      text: withCode(t, CLAUDE_UNKNOWN_ROWS[unreadable.problem], {}, { file: shownSettingsFile(unreadable.scope, reading) }) }] : [],
     recommendation: null,
     copyNote: null,
     notes: [],
@@ -411,14 +420,18 @@ export function PermissionLine({ view, flowAgent, agent, workItemMode, model, as
     disabled={disabled} onClick={() => onAskFirst(!askFirst)}>{t('permission.askInInbox')}</button>;
   /* What the pick does shows under a Codex tab's or the engine's warning. */
   const detailShown = Boolean(lines.warning) && warns;
+  /* A row that keeps Start off leads, above the line it makes unsure
+     (D-NextMore-SettingsUnknown-eng5324); the other rows explain the line, under it. */
+  const sourceRow = (row: LineRow) => <CheckRow key={row.key} {...stopRow(row.stopsStart === true)}>{row.text}</CheckRow>;
   return <>
     <ul className="factory-launch-checks" data-factory-permission="">
+      {lines.sources.filter(row => row.stopsStart === true).map(sourceRow)}
       {lines.line && <CheckRow {...stopRow(lines.lineStopsStart)} action={copies.length > 0 && <button type="button" className="factory-launch-checks__action factory-permission__action"
         aria-describedby={open ? pasteId(0) : undefined} onClick={async () => { setOpen(true); await copy(copies[0].text); }}>
         {t('permission.copySetting')}</button>}>
         {lines.line}
       </CheckRow>}
-      {lines.sources.map(row => <CheckRow key={row.key} {...stopRow(row.stopsStart === true)}>{row.text}</CheckRow>)}
+      {lines.sources.filter(row => row.stopsStart !== true).map(sourceRow)}
       {recommended && <CheckRow icon="info">{withCode(t, recommended.after ? 'permission.recommendedUntilGo' : 'permission.recommended', { agent },
         recommended.after ? { setting: recommended.start, after: recommended.after } : { setting: recommended.start })}</CheckRow>}
       {codexReading && open && copies.map((entry, index) => <li key={`${entry.kind}:${entry.file}`} className="factory-permission__copy">

@@ -304,7 +304,7 @@ export interface LaunchRecovery {
   readonly operation:
     | { kind: 'revoke'; seq: number }
     | { kind: 'release'; seq?: number; codexWorktree?: string }
-    | { kind: 'failure'; reason: LaunchFailedReason; askId?: string; expectedOpenedSeq?: number }
+    | { kind: 'failure'; reason: LaunchFailedReason; askId?: string; expectedOpenedSeq?: number; folder?: string }
     | { kind: 'unconfirmed'; askId: string; openedSeq: number; seq?: number }
     | { kind: 'row'; seq?: number; spawn: HostedTabSpawned | null; visible: boolean | null; exit: HostedTabExit | null };
 }
@@ -1405,11 +1405,18 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     else await deps.sideload.end(sessionId);
   }
 
-  function reportFailure(scope: string, sessionId: string, reason: LaunchFailedReason, askId?: string, expectedOpenedSeq?: number): Promise<void> {
+  /* The folder goes only with a failure that names one. */
+  function sendFailure(sessionId: string, reason: LaunchFailedReason, askId?: string, expectedOpenedSeq?: number, folder?: string) {
+    return folder === undefined ? deps.client.launchFailed(sessionId, reason, askId, expectedOpenedSeq)
+      : deps.client.launchFailed(sessionId, reason, askId, expectedOpenedSeq, folder);
+  }
+
+  function reportFailure(scope: string, sessionId: string, reason: LaunchFailedReason, askId?: string, expectedOpenedSeq?: number,
+    folder?: string): Promise<void> {
     return write('failed/' + sessionId, scope, async () => {
-      const result = await deps.client.launchFailed(sessionId, reason, askId, expectedOpenedSeq);
+      const result = await sendFailure(sessionId, reason, askId, expectedOpenedSeq, folder);
       return result.ok;
-    }, () => ({ scope, sessionId, operation: { kind: 'failure', reason, askId, expectedOpenedSeq } }));
+    }, () => ({ scope, sessionId, operation: { kind: 'failure', reason, askId, expectedOpenedSeq, ...(folder !== undefined && { folder }) } }));
   }
 
   async function replay(record: LaunchRecovery): Promise<boolean> {
@@ -1421,7 +1428,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const result = await deps.client.revokeTokens(sessionId, op.seq);
         return result.ok || staleLaunch(result);
       }
-      case 'failure': return (await deps.client.launchFailed(sessionId, op.reason, op.askId, op.expectedOpenedSeq)).ok;
+      case 'failure': return (await sendFailure(sessionId, op.reason, op.askId, op.expectedOpenedSeq, op.folder)).ok;
       case 'unconfirmed': {
         const result = await deps.client.launchFailed(sessionId, 'go_check_unanswered', op.askId, op.openedSeq);
         if (!result.ok) return staleLaunch(result);
@@ -2480,7 +2487,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         forgetStarting(sessionId);
         return LAUNCH_ENDED;
       }
-      await reportFailure(scope, sessionId, reason);
+      await reportFailure(scope, sessionId, reason, undefined, undefined,
+        refusal.code === 'extra_folder_unavailable' ? refusal.folder : undefined);
       forgetStarting(sessionId);
       return { ok: false, refusal };
     }

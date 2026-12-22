@@ -450,7 +450,7 @@ describe("one agent's several permission asks", () => {
     const [heldLine, autoHold] = Array.from(supplement.children);
     expect(heldLine).toHaveClass('factory-ask-row__held');
     expect(heldLine).toHaveTextContent(/earlier ask first\.$/);
-    expect(autoHold).toHaveTextContent(/^Auto is waiting to start /);
+    expect(autoHold).toHaveTextContent(/^Auto waits to start /);
   });
 
   it("says on a line of its own that a held row waits, with a link to the ask the sidecar names", async () => {

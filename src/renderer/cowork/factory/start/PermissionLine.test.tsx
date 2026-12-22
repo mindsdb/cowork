@@ -81,19 +81,20 @@ describe('the Claude Code line', () => {
   });
 
   it.each([
-    ['user', 'not_json', 'Cowork couldn’t use ~/.claude/settings.json, so the agent can’t start until you fix it.'],
-    ['project', 'bad_shape', 'Cowork couldn’t use .claude/settings.json, so the agent can’t start until you fix it.'],
-    ['local', 'unreadable', 'Cowork couldn’t use .claude/settings.local.json, so the agent can’t start until you fix it.'],
-  ] as const)('keeps a warning row for the %s file that reads as %s, which keeps Start off', (scope, problem, text) => {
+    ['user', 'not_json', '~/.claude/settings.json', 'Permissions: unknown, since ~/.claude/settings.json isn’t valid JSON. Claude Code skips that file, so the agent can’t start until you fix it.'],
+    ['project', 'bad_shape', '.claude/settings.json', 'Permissions: unknown, since .claude/settings.json doesn’t hold the settings Claude Code expects. Claude Code skips that file, so the agent can’t start until you fix it.'],
+    ['local', 'unreadable', '.claude/settings.local.json', 'Permissions: unknown, since Cowork can’t read .claude/settings.local.json. The agent can’t start until you fix it.'],
+  ] as const)('keeps a warning row for the %s file that reads as %s, which keeps Start off', (scope, problem, file, text) => {
     show(reading(claude({ unreadable: { scope, problem } })));
     expect(row(text).closest('li')).toHaveAttribute('data-level', 'warning');
+    expect(row(text).querySelector('code')).toHaveTextContent(file);
     expect(row(manualLine('Build'))).toBeVisible();
     expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('names $CLAUDE_CONFIG_DIR/settings.json in the warning when the login shell sets CLAUDE_CONFIG_DIR', () => {
     show(reading(claude({ configDirFromEnv: true, unreadable: { scope: 'user', problem: 'not_json' } })));
-    expect(row('Cowork couldn’t use $CLAUDE_CONFIG_DIR/settings.json, so the agent can’t start until you fix it.')).toBeVisible();
+    expect(row('Permissions: unknown, since $CLAUDE_CONFIG_DIR/settings.json isn’t valid JSON. Claude Code skips that file, so the agent can’t start until you fix it.')).toBeVisible();
   });
 });
 

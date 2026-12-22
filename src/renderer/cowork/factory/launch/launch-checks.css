@@ -24,6 +24,20 @@
   line-height: 1.5;
 }
 
+/* A check that passed: a green check mark before its sentence, as the
+   change card marks an applied row. */
+.factory-launch-checks__passed {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.factory-launch-checks__mark {
+  flex: none;
+  align-self: center;
+  color: var(--success, currentColor);
+}
+
 .factory-launch-checks__check[data-level='refusal'] {
   color: var(--danger, var(--ink));
 }
