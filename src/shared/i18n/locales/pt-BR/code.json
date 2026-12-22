@@ -1668,6 +1668,7 @@
         "delete": "Excluir"
       },
       "writeRoot": "O Codex também pede para gravar em qualquer lugar desta pasta pelo resto da tarefa:",
+      "command": "Este comando solicita as seguintes permissões:",
       "paths": "Permitir dá ao agente este acesso durante este turno:",
       "access": {
         "read": "Leitura",

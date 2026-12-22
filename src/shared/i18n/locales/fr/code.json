@@ -1668,6 +1668,7 @@
         "delete": "Supprimer"
       },
       "writeRoot": "Codex demande aussi à écrire n’importe où dans ce dossier pour le reste de la tâche :",
+      "command": "Cette commande demande les autorisations suivantes :",
       "paths": "Autoriser donne à l’agent cet accès pour ce tour :",
       "access": {
         "read": "Lecture",
