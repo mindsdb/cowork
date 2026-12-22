@@ -319,7 +319,7 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
               />
             ) : mark ? (
               <span
-                className={`inline-block w-1.5 h-1.5 mr-2 rounded-full ${mark === 'unseen' ? 'bg-[var(--text-muted)]' : mark === 'failed' ? 'bg-[var(--danger)]' : 'bg-accent'}`}
+                className={`inline-block w-1.5 h-1.5 mr-2 rounded-full ${mark === 'unseen' ? 'bg-[var(--ink-3)]' : mark === 'failed' ? 'bg-[var(--danger)]' : 'bg-accent'}`}
                 title={t(markLabel)}
                 aria-label={t(markLabel)}
               />
