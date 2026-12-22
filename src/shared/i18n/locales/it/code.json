@@ -1161,9 +1161,6 @@
     "apply": "Applica all’attività"
   },
   "workItemPicker": {
-    "justNow": "Adesso",
-    "hours": "{count} h",
-    "days": "{count} g",
     "ariaLabel": "Parti da un lavoro esistente",
     "title": "Parti da un lavoro",
     "searchSubtitle": "Cerca issue e pull request",
@@ -1281,12 +1278,6 @@
       "answerNeeded": "Risposta richiesta",
       "reviewPlan": "Rivedi il piano",
       "planning": "Pianificazione"
-    },
-    "relative": {
-      "now": "ora",
-      "minutes": "{count} min",
-      "hours": "{count} h",
-      "days": "{count} g"
     },
     "replaces": "sostituisce {skills}"
   },

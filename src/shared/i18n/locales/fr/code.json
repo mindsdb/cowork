@@ -1161,9 +1161,6 @@
     "apply": "Appliquer à la tâche"
   },
   "workItemPicker": {
-    "justNow": "À l’instant",
-    "hours": "{count} h",
-    "days": "{count} j",
     "ariaLabel": "Partir d’un travail existant",
     "title": "Partir d’un travail",
     "searchSubtitle": "Rechercher des tickets et des pull requests",
@@ -1281,12 +1278,6 @@
       "answerNeeded": "Réponse requise",
       "reviewPlan": "Relire le plan",
       "planning": "Planification"
-    },
-    "relative": {
-      "now": "maintenant",
-      "minutes": "{count} min",
-      "hours": "{count} h",
-      "days": "{count} j"
     },
     "replaces": "remplace {skills}"
   },

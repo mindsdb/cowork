@@ -19,6 +19,7 @@ import { Tooltip } from '../../ui';
 import OverflowMenu from '../../OverflowMenu';
 import { CheckCircleIcon, DotsIcon, InfoIcon } from './icons';
 import i18n, { useTranslation } from '../../../../lib/i18n';
+import { localDate } from '../../../lib/formatTime';
 
 const tr = (key, vars) => i18n.t(key, { ns: 'artifacts', ...vars });
 
@@ -64,7 +65,7 @@ function commentTimeAgo(epochSeconds) {
   if (diff < 3600) return tr('comments.card.minutesAgo', { count: Math.round(diff / 60) });
   if (diff < 86400) return tr('comments.card.hoursAgo', { count: Math.round(diff / 3600) });
   if (diff < 2592000) return tr('comments.card.daysAgo', { count: Math.round(diff / 86400) });
-  try { return new Date(ts * 1000).toLocaleDateString(); } catch { return ''; }
+  return localDate(ts * 1000, { year: 'numeric', month: 'numeric', day: 'numeric' }) ?? '';
 }
 
 

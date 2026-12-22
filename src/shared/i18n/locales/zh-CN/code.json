@@ -1161,9 +1161,6 @@
     "apply": "应用到任务"
   },
   "workItemPicker": {
-    "justNow": "刚刚",
-    "hours": "{count} 小时",
-    "days": "{count} 天",
     "ariaLabel": "从现有工作开始",
     "title": "从工作项开始",
     "searchSubtitle": "搜索议题和拉取请求",
@@ -1281,12 +1278,6 @@
       "answerNeeded": "需要回答",
       "reviewPlan": "审阅计划",
       "planning": "规划中"
-    },
-    "relative": {
-      "now": "刚刚",
-      "minutes": "{count} 分钟",
-      "hours": "{count} 小时",
-      "days": "{count} 天"
     },
     "replaces": "替代 {skills}"
   },

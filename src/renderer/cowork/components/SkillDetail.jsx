@@ -20,7 +20,7 @@ import { Badge, Button, Tooltip } from './ui';
 import { MarkdownContent } from './markdown/MarkdownContent';
 import { AudienceList, personNotLoaded, useRecipientItems } from './RecipientRows';
 import { projectLabelByName } from '../lib/projectLabel';
-import { relativeAge } from '../lib/formatTime';
+import { localDate, relativeAge } from '../lib/formatTime';
 import {
   alwaysOnBadge,
   alwaysOnBadgeHint,
@@ -134,16 +134,6 @@ function AudienceValue({ skill, orgName, teamsState: teamsProp }) {
   );
 }
 
-function formatDate(iso) {
-  const ms = Date.parse(iso || '');
-  if (!Number.isFinite(ms)) return null;
-  try {
-    return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  } catch {
-    return null;
-  }
-}
-
 /**
  * @param {{
  *   skill: object,
@@ -172,7 +162,7 @@ export default function SkillDetail({
   const orgSharingOn = isOrgSharingOn(capabilities);
   const alwaysOn = orgSharingOn && isSkillAlwaysOn(skill);
   const age = relativeAge(skill.updatedAt);
-  const updated = formatDate(skill.updatedAt);
+  const updated = localDate(skill.updatedAt, { dateStyle: 'medium', timeStyle: 'short' });
   const showAudience = orgSharingOn && !skill.isBuiltin;
   // Without sharing in MindsHub mode a skill is shared with everyone or
   // nobody; one that offers no control (someone else's) still says so.

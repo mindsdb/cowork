@@ -1,5 +1,6 @@
 import { sharedResourceAttribution } from '../lib/sharedResourceAccess';
 import { useTranslation } from '../../lib/i18n';
+import { localDate } from '../lib/formatTime';
 
 // `viewerEmail`: the signed-in person, so their own name reads "you".
 // `leadingSeparator`: the line follows something on the same line (the
@@ -13,10 +14,7 @@ export default function SharedResourceAttribution({ resource, className = '', vi
 
   const { createdBy, lastModifiedBy, lastModifiedAt } = attribution;
   const isViewer = (name) => !!viewerEmail && !!name && isSameEmail(name, viewerEmail);
-  const modifiedDate = lastModifiedAt ? new Date(lastModifiedAt) : null;
-  const modifiedLabel = modifiedDate && !Number.isNaN(modifiedDate.getTime())
-    ? modifiedDate.toLocaleString()
-    : null;
+  const modifiedLabel = localDate(lastModifiedAt);
 
   /* A resource can carry any subset of these three parts, so each separator
      belongs to the part that follows it and only renders once something

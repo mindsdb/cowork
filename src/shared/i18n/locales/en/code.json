@@ -1161,9 +1161,6 @@
     "apply": "Apply to task"
   },
   "workItemPicker": {
-    "justNow": "Just now",
-    "hours": "{count}h",
-    "days": "{count}d",
     "ariaLabel": "Start from existing work",
     "title": "Start from work",
     "searchSubtitle": "Search issues and pull requests",
@@ -1281,12 +1278,6 @@
       "answerNeeded": "Answer needed",
       "reviewPlan": "Review plan",
       "planning": "Planning"
-    },
-    "relative": {
-      "now": "now",
-      "minutes": "{count}m",
-      "hours": "{count}h",
-      "days": "{count}d"
     },
     "replaces": "replaces {skills}"
   },

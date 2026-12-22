@@ -1161,9 +1161,6 @@
     "apply": "Auf Aufgabe anwenden"
   },
   "workItemPicker": {
-    "justNow": "Gerade eben",
-    "hours": "{count} Std.",
-    "days": "{count} T.",
     "ariaLabel": "Mit vorhandener Arbeit starten",
     "title": "Mit Arbeit starten",
     "searchSubtitle": "Issues und Pull-Requests durchsuchen",
@@ -1281,12 +1278,6 @@
       "answerNeeded": "Antwort nötig",
       "reviewPlan": "Plan prüfen",
       "planning": "Plant"
-    },
-    "relative": {
-      "now": "jetzt",
-      "minutes": "{count} Min.",
-      "hours": "{count} Std.",
-      "days": "{count} T."
     },
     "replaces": "ersetzt {skills}"
   },
