@@ -13,9 +13,13 @@ describe('answerFor', () => {
     expect(text(answerFor(APP_PAGES.gmail.url, WEB))).toContain('<title>Inbox (3) – dana@example.com – Gmail</title>');
     expect(text(answerFor('https://www.google.com/', WEB))).toContain('scripted results');
     expect(text(answerFor('https://google.com/?q=acme+pricing', WEB))).toContain('scripted results');
+    expect(text(answerFor(APP_PAGES.gdocs.url, WEB))).toContain('<title>Q3 plan – Google Docs</title>');
+    expect(text(answerFor(APP_PAGES.gslides.url, WEB))).toContain('<title>Launch review – Google Slides</title>');
+    expect(text(answerFor(APP_PAGES.gsheets.url, WEB))).toContain('<title>Budget 2026 – Google Sheets</title>');
   });
   it('gives a site not built yet a stub with its title, at its own URL only', () => {
-    expect(text(answerFor(APP_PAGES.gsheets.url, WEB))).toContain('<title>Budget 2026 – Google Sheets</title>');
+    expect(text(answerFor(APP_PAGES.gcalendar.url, WEB))).toContain('<title>Calendar – Week of December 21, 2026</title>');
+    expect(text(answerFor(APP_PAGES.gcalendar.url, WEB))).toContain('not built yet');
     expect(answerFor('https://docs.google.com/somewhere/else', WEB)).toBeNull();
   });
   it('answers nothing else: other hosts, other paths, other schemes', () => {

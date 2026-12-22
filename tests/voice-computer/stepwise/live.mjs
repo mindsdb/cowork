@@ -57,7 +57,7 @@ const FIXTURES = [
   { app: 'Chrome', title: 'Inbox (3) – dana@example.com – Gmail', tabs: ['gmail', 'gdocs', 'gslides', 'gsheets', 'gcalendar', 'google'], sel: 0, key: 'apps', base: 'BASE_APPS' },
 ];
 /** The categories whose fixtures are built: a BASE_APPS case of any other app doesn't run live yet. */
-const BUILT_APPS = new Set(['APP-SLACK', 'APP-GMAIL', 'APP-GSEARCH']);
+const BUILT_APPS = new Set(['APP-SLACK', 'APP-GMAIL', 'APP-GSEARCH', 'APP-DOCS', 'APP-SHEETS', 'APP-SLIDES']);
 const tabUrl = (k) => APP_PAGES[k]?.url || fileUrl(`page.html?p=${encodeURIComponent(k)}`);
 const LIVE_APPS = new Set(['Slack', 'Form Lab', 'Notepad Lab', 'Chrome']);
 /** A case runs live when every app it starts in or acts in has a fixture here, on one desktop, from BASE. */
@@ -233,10 +233,13 @@ async function arrangeWindows(c) {
     await p.evaluate(`window.setup && window.setup(${JSON.stringify({ checks: Object.fromEntries((c.start.visible || []).map((v) => /^\[(x| )\] (.+)$/i.exec(v)).filter(Boolean).map((m) => [m[2], m[1].toLowerCase() === 'x'])), focused: c.start.focused, value: c.start.value, previous: c.start.memory?.previous_value, caretLine: Number(/cursor in (?:the )?middle of line (\d+)/i.exec(c.start.notes || '')?.[1]) || undefined })})`).catch(() => null);
     p.close();
   }
-  // The first apps' start (fixtures.md `start.compose`): a draft open in the mail page.
-  if (c.start.compose && opened.apps) {
-    const p = await page(opened.apps[FIXTURES.find((f) => f.key === 'apps').tabs.indexOf('gmail')]).catch(() => null);
-    await p?.evaluate(`window.setup && window.setup(${JSON.stringify({ compose: c.start.compose })})`).catch(() => null);
+  // The first apps' start (fixtures.md `start` fields added): a draft open in the mail page, the selected slide or
+  // cell, the text said to be selected, in the tab the case starts on.
+  if (opened.apps && (c.start.compose || c.start.slide || c.start.cell || c.start.visible)) {
+    const tabs = FIXTURES.find((f) => f.key === 'apps').tabs;
+    const id = c.start.compose ? opened.apps[tabs.indexOf('gmail')] : opened.apps.includes(caseActiveTab) ? caseActiveTab : null;
+    const p = id ? await page(id).catch(() => null) : null;
+    await p?.evaluate(`window.setup && window.setup(${JSON.stringify({ compose: c.start.compose, slide: c.start.slide, cell: c.start.cell, visible: c.start.visible })})`).catch(() => null);
     p?.close();
   }
   // Every value a field holds from here on, in each page (field_never: a wrong spelling typed at any point).
@@ -497,6 +500,13 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
   const gs = site(state, /^https:\/\/(?:www\.)?google\.com\//);
   const onSearch = Boolean(gs) && after.app === 'Chrome' && after.window === gs.title;
   const onMail = Boolean(gm) && after.app === 'Chrome' && after.window === gm.title;
+  const gd = site(state, /^https:\/\/docs\.google\.com\/document\//);
+  const gp = site(state, /^https:\/\/docs\.google\.com\/presentation\//);
+  const gsh = site(state, /^https:\/\/docs\.google\.com\/spreadsheets\//);
+  const gpBefore = site(stateBefore, /^https:\/\/docs\.google\.com\/presentation\//);
+  // The document page in front (Docs, Slides or Sheets), by its window's title.
+  const doc = [gd, gp, gsh].find((x) => x && after.app === 'Chrome' && after.window === x.title) || null;
+  const sameCell = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
   const focusedValue = () => {
     // What the screen itself reads first: the focused text element's value.
     const ax = (after.elements || []).find((e) => e.focused && /text|search|combo|field|area/.test(lower(e.role)));
@@ -508,6 +518,24 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     return undefined;
   };
   switch (k) {
+    // Docs, Slides and Sheets (fixtures.md): what the page in front holds.
+    case 'doc_text_contains': return doc ? lower(doc === gp ? gp.text : doc.body).includes(lower(v)) : `unimplemented:live:${k}`;
+    case 'doc_style': {
+      if (!doc) return `unimplemented:live:${k}`;
+      if (doc === gsh) return v?.selection ? (v.selection === 'bold') === Boolean(gsh.selectionBold) : `unimplemented:live:${k}`;
+      const st = doc.style || {};
+      if (v?.paragraph) return lower(st.paragraph) === lower(v.paragraph);
+      const m = /^(not )?(bold|italic|underline)$/.exec(lower(v?.selection));
+      return m ? Boolean(st[m[2]]) === !m[1] : `unimplemented:live:${k}`;
+    }
+    case 'slide_index': return gp ? gp.slide === (v < 0 ? gp.count + 1 + v : v) : `unimplemented:live:${k}`;
+    case 'slide_count_delta': return gp && gpBefore ? gp.count - gpBefore.count === v : `unimplemented:live:${k}`;
+    case 'presenting': return gp ? Boolean(gp.presenting) === v : `unimplemented:live:${k}`;
+    case 'cell': return gsh ? sameCell(gsh.cell, v) : `unimplemented:live:${k}`;
+    case 'cell_value': return gsh ? Object.entries(v || {}).every(([a, x]) => sameCell(gsh.values?.[a.toUpperCase()], x)) : `unimplemented:live:${k}`;
+    case 'cell_formula': return gsh ? Object.entries(v || {}).every(([a, x]) => sameCell(String(gsh.formulas?.[a.toUpperCase()] ?? '').replace(/\s+/g, ''), String(x).replace(/\s+/g, ''))) : `unimplemented:live:${k}`;
+    case 'sheet_tab': return gsh ? lower(gsh.tab) === lower(v) : `unimplemented:live:${k}`;
+    case 'sort': return gsh ? Boolean(gsh.sorted) && lower(gsh.sorted.column) === lower(v?.column) && lower(gsh.sorted.order) === lower(v?.order) : `unimplemented:live:${k}`;
     // Mail (fixtures.md "Gmail"): the compose window's fields and what the page logged as sent or opened.
     case 'compose_open': return gm ? Boolean(gm.compose) === v : `unimplemented:live:${k}`;
     case 'draft_to': return gm ? lower(gm.compose?.to).includes(lower(v)) : `unimplemented:live:${k}`;
@@ -578,7 +606,7 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
       if (v === 'smaller_than_before') return area(w) < area(was) * 0.95;
       return 'unimplemented:live:frame';
     }
-    case 'selection': { const f = winOf(state, after.window)?.sel; return v === 'all' ? Boolean(f && (f.len ? f.start === 0 && f.end === f.len : f.text > 0)) : 'unimplemented:live:selection'; }
+    case 'selection': { if (doc === gsh && gsh && /^(?:column|row) /i.test(String(v))) return lower(gsh.selection) === lower(v); const f = winOf(state, after.window)?.sel; return v === 'all' ? Boolean(f && (f.len ? f.start === 0 && f.end === f.len : f.text > 0)) : 'unimplemented:live:selection'; }
     case 'cursor': { const f = winOf(state, after.window)?.sel; const m = /^end_of_line_(\d+)$/.exec(String(v)); return m && f ? f.line === Number(m[1]) && f.atLineEnd : 'unimplemented:live:cursor'; }
     case 'menu_open': return (after.elements || []).some((e) => /menuitem|^menu$/.test(lower(e.role)) && e.name) ? true : 'unimplemented:live:menu_open';
     case 'dialog_gone': return !Object.values(state).flat().some((x) => x?.dialogOpen) === v;

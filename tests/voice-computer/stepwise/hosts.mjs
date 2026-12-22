@@ -23,6 +23,7 @@ export const APP_PAGES = {
  *  its results itself at /?q=… (the browser treats a navigation to its default engine's /search apart). */
 const HOST_PAGES = [
   [/^mail\.google\.com$/, () => 'gmail.html'],
+  [/^docs\.google\.com$/, (path) => (path.startsWith('/document/') ? 'docs.html' : path.startsWith('/presentation/') ? 'slides.html' : path.startsWith('/spreadsheets/') ? 'sheets.html' : null)],
   [/^(?:www\.)?google\.com$/, (path) => (path === '/' ? 'google.html' : null)],
 ];
 
