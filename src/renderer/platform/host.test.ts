@@ -2155,12 +2155,17 @@ describe('previewListenerAvailable()', () => {
     await expect(host.previewListenerAvailable()).resolves.toBe(false);
   });
 
-  it('forgets a failed request at once', async () => {
+  it('rejects on a failed request and forgets it at once', async () => {
     const fetchMock = answer({}, false);
     const host = await listenerHost(fetchMock);
-    await expect(host.previewListenerAvailable()).resolves.toBe(false);
-    await expect(host.previewListenerAvailable()).resolves.toBe(false);
+    await expect(host.previewListenerAvailable()).rejects.toThrow();
+    await expect(host.previewListenerAvailable()).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects when /health cannot be reached', async () => {
+    const host = await listenerHost(vi.fn<(url: string) => Promise<unknown>>(async () => { throw new TypeError('Failed to fetch'); }));
+    await expect(host.previewListenerAvailable()).rejects.toThrow('Failed to fetch');
   });
 
   it('asks again after forgetPreviewListener() and after 30 seconds', async () => {

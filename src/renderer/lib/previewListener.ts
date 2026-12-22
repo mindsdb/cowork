@@ -19,6 +19,8 @@ export function previewListenerPossible(): boolean {
   return allowed && host.supportsPreviewListener && typeof host.previewListenerAvailable === 'function';
 }
 
+/* Rejects when the server could not be asked: callers then show no preview
+   rather than one on the API port. */
 export async function previewListenerUsable(): Promise<boolean> {
   if (!previewListenerPossible()) return false;
   return host.previewListenerAvailable();

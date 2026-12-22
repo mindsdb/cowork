@@ -272,6 +272,11 @@ describe('ContextFileModal previewing a project HTML file', () => {
       expect(document.body.textContent).not.toContain('draft link');
     });
 
+    it('shows no frame, rather than the named API frame, when the listener check fails', async () => {
+      mocks.previewListenerUsable.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      expect(await frameFor({ url: apiUrl, previewUrl: listenerUrl })).toBeNull();
+    });
+
     it('forgets the listener when the mount fails', async () => {
       mocks.host.forgetPreviewListener.mockClear();
       mountProjectFilePreview.mockRejectedValueOnce(new Error('mount failed'));
