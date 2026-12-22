@@ -161,6 +161,15 @@ describe('CommentsPanel anchor and frame-driven changes', () => {
     expect(onClearAnchor).toHaveBeenCalled();
   });
 
+  it('says why a pick was ignored, and drops clicks while the hint moves the panel', () => {
+    const hint = 'Post or clear your comment first, then pick an element.';
+    const { container, rerender } = render(<CommentsPanel threads={[]} viewer={VIEWER} onCreate={vi.fn()} />);
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
+    rerender(<CommentsPanel threads={[]} viewer={VIEWER} onCreate={vi.fn()} pickIgnored />);
+    expect(screen.getByRole('status')).toHaveTextContent(hint);
+    expect(container.querySelector('.artifact-comments-panel').style.pointerEvents).toBe('none');
+  });
+
   it('does not move focus when an anchor arrives', () => {
     const { rerender } = render(<CommentsPanel threads={[THREADS[0]]} viewer={VIEWER} onCreate={vi.fn()} />);
     const outside = document.createElement('textarea');

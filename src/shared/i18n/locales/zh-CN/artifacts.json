@@ -106,7 +106,8 @@
       "ariaLabel": "添加评论",
       "send": "发送",
       "anchoredTo": "针对：{label}",
-      "clearAnchor": "评论整个产物"
+      "clearAnchor": "评论整个产物",
+      "pickIgnored": "请先发送或清空评论，再选择元素。"
     },
     "panel": {
       "title": "评论",

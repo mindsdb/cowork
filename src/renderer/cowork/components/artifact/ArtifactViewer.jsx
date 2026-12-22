@@ -602,6 +602,8 @@ export function ArtifactViewer({
   // The page only proposes it; the person writes and posts from the panel.
   const [draftAnchor, setDraftAnchor] = useState(null);
   const draftHasContentRef = useRef(false);
+  // A pick was dropped because the composer holds a draft: the panel says so.
+  const [pickIgnored, setPickIgnored] = useState(false);
   const [expandedCommentId, setExpandedCommentId] = useState(null);
   // Another artifact in the same viewer: the anchor and the opened card
   // belonged to the previous one.
@@ -609,6 +611,7 @@ export function ArtifactViewer({
   if (commentStateKey !== artifactKey) {
     setCommentStateKey(artifactKey);
     setDraftAnchor(null);
+    setPickIgnored(false);
     setExpandedCommentId(null);
   }
   const canCommentRef = useRef(true);
@@ -621,8 +624,11 @@ export function ArtifactViewer({
   // A pick from the page never replaces a draft being written: the page
   // could otherwise re-pin the person's words to another element.
   const onCommentPick = useCallback(({ selector, label }) => {
-    if (!canCommentRef.current || draftHasContentRef.current) return;
-    if (!allowFrameEvent()) return;
+    if (!canCommentRef.current || !allowFrameEvent()) return;
+    if (draftHasContentRef.current) {
+      setPickIgnored(true);
+      return;
+    }
     setDraftAnchor({ selector, label });
   }, [allowFrameEvent]);
   const onCommentOpen = useCallback((id) => {
@@ -630,6 +636,7 @@ export function ArtifactViewer({
   }, [allowFrameEvent]);
   const onCommentDraftChange = useCallback((hasContent) => {
     draftHasContentRef.current = hasContent;
+    if (!hasContent) setPickIgnored(false);
   }, []);
   const clearDraftAnchor = useCallback(() => setDraftAnchor(null), []);
 
@@ -714,6 +721,7 @@ export function ArtifactViewer({
     setSidePanel((current) => (current === 'comments' ? null : current));
     setTextSelection(null);
     setDraftAnchor(null);
+    setPickIgnored(false);
     setExpandedCommentId(null);
   }, [open, layers.comments, commentsEnabled, exitCommentMode, enterCommentModeWhenReady]);
   // A viewer places no comments (ENG-5283). Comment mode can be on before the
@@ -2146,6 +2154,7 @@ export function ArtifactViewer({
     onReply: replyToComment,
     onCreateFromPanel: createFromPanel,
     draftAnchor,
+    pickIgnored,
     clearDraftAnchor,
     onDraftChange: onCommentDraftChange,
     expandedCommentId,
