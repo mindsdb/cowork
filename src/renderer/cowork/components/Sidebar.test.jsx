@@ -175,8 +175,15 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(onToggleCollapsed).toHaveBeenCalledOnce();
   });
 
+  it('is a full-height column on the window edge, not an inset card', () => {
+    const { container } = render(<Sidebar {...baseProps} />);
+    const aside = container.querySelector('.app-sidebar');
+    expect(aside).toHaveClass('h-full', 'border-r');
+    expect(aside.className).not.toMatch(/rounded|shadow|my-\[/);
+  });
+
   it.each([
-    ['the macOS app', { isWeb: false, isMac: () => true }, '86px'],
+    ['the macOS app', { isWeb: false, isMac: () => true }, '104px'],
     ['the web on a Mac', { isWeb: true, isMac: () => true }, '60px'],
     ['the Windows app', { isWeb: false, isMac: () => false }, '60px'],
   ])('sizes the rail in %s so the traffic lights, if any, sit centred over it', (_, platform, width) => {
