@@ -166,9 +166,9 @@ function agentRow(agent: InboxAgent, snapshot: InboxSnapshot | null, events: rea
     dot: state.kind === 'sent_back' ? 'needs_you' : agent.state ? dotState(agent.state) : GROUP_DOTS[agent.group],
     state,
     asks: agentAskCount(snapshot?.open_asks ?? [], agent),
-    /* A row that waits elsewhere says how long it has waited, as its
-       state word does, whichever group the sidecar files it in. */
-    time: agent.state === 'failed' ? 'failed' : state.kind === 'waiting_elsewhere' ? 'waiting' : GROUP_TIMES[agent.group],
+    /* A row that waits elsewhere, or on a Send back's Start, says how long
+       it has waited, whichever group the sidecar files it in. */
+    time: agent.state === 'failed' ? 'failed' : state.kind === 'waiting_elsewhere' || state.kind === 'sent_back' ? 'waiting' : GROUP_TIMES[agent.group],
   };
 }
 

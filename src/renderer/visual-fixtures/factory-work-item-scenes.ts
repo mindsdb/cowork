@@ -1187,7 +1187,8 @@ function flakyScene(name: FlakySceneName): Scene {
        mix today's clocks and Monday's day, so their questions share one
        edge only on a fixed time column. */
     case 'wi-sent-back': {
-      agents = [{ ...flakyBuild, group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume', state_since: tue(10, 52) },
+      agents = [{ ...flakyBuild, group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume', state_since: tue(10, 52),
+        pick: { ...flakyBuild.pick, ultracode: true } },
         flakyPlan];
       asks = [ask('build-redo', {
         kind: 'next_agent', source: 'sidecar', session_id: flakyBuild.session_id, work_item_id: flaky.id, agent_name: 'Build',

@@ -145,7 +145,7 @@ describe('the agents grouped by state', () => {
     expect(kind('starts')).toBe('stopped');
     /* It lists under Needs you, with its dot, as WI-SentBack-Strip draws it. */
     const groups = agentGroups(entryOf([stopped], []), asksIn([redo('waits')]), []);
-    expect(groups.map(group => [group.group, group.rows.map(row => row.dot)])).toEqual([['needs_you', ['needs_you']]]);
+    expect(groups.map(group => [group.group, group.rows.map(row => [row.dot, row.time])])).toEqual([['needs_you', [['needs_you', 'waiting']]]]);
   });
 
   it('reads Failed or Stopped, not Signed off, for an agent that failed or stopped after its sign-off', () => {
