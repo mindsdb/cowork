@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, CircleAlert, FileText, LoaderCircle, Ticket } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Check, CircleAlert, ExternalLink, FileText, LoaderCircle, Ticket } from 'lucide-react';
 import type { FindingsSyncState, FindingsSyncTarget } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
@@ -8,6 +8,10 @@ import { useNow } from '../inbox/useNow';
 import { readFindingsSync, resolveFindingsSync, retryFindingsSync, setFindingsSyncConsent, WorkItemRequestError } from '../workItems';
 import { MarkdownContent, type ReaderAnnotation } from '../../components/markdown/MarkdownContent';
 import { lineChanges } from './threeWayMerge';
+import { presentableDiff } from '@codemirror/merge';
+import { readRenderedSegments } from './anchorResolver';
+import { offsetsToRange } from './traySelection';
+import { LIBRARY_DIFF_CONFIG } from './LibraryDiff';
 import { LoadError } from './LoadError';
 import { useVersionPair } from './useVersionList';
 import { useVersionLabels } from './versionLabels';
@@ -111,7 +115,7 @@ export function FindingsSyncLine({ itemId, sync, editBase }: { itemId: string; s
     </span>}
     {state?.state === 'stopped' && <span role="status">{t('findingsSync.stopped')}</span>}
     {state?.document_url && <SafeCodeExternalLink value={state.document_url} className="library-props__link">
-      {t('findingsSync.open')}</SafeCodeExternalLink>}
+      {t('findingsSync.open')}<ExternalLink size={12} aria-hidden /></SafeCodeExternalLink>}
     {unavailable && <><span>{state?.error?.includes('connection') ? t('findingsSync.disconnected')
       : t('findingsSync.' + (failure ?? 'offline'))}</span>
       <Button size="sm" variant="subtle" disabled={busy} onClick={retry}>{t('findingsSync.retry')}</Button></>}
@@ -129,6 +133,55 @@ export function FindingsSyncLine({ itemId, sync, editBase }: { itemId: string; s
 const skipPreviewImage = () => null;
 function PassagePreview({ text }: { text: string }) {
   return <MarkdownContent text={text} enableForms={false} enableCharts={false} asWritten loadImage={skipPreviewImage} />;
+}
+
+// Use the same word boundaries as the Library diff and map them to the rendered Markdown,
+// so highlighting preserves the reader's links, comments and selection anchors.
+function ClashColumns({ original, theirs, yours }: { original: ReactNode; theirs: string; yours: string }) {
+  const { t } = useTranslation('factoryLibrary');
+  const left = useRef<HTMLDivElement>(null);
+  const right = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!left.current || !right.current || typeof Highlight !== 'function' || !globalThis.CSS?.highlights) return;
+    const a = readRenderedSegments(left.current);
+    const b = readRenderedSegments(right.current);
+    const changes = presentableDiff(a.rendered.text, b.rendered.text, LIBRARY_DIFF_CONFIG);
+    const painted: { name: string; range: Range }[] = [];
+    for (const change of changes) {
+      for (const [name, segments, from, to] of [
+        ['library-findings-linear', a.segments, change.fromA, change.toA],
+        ['library-findings-local', b.segments, change.fromB, change.toB],
+      ] as const) {
+        if (from === to) continue;
+        const range = offsetsToRange(segments, { start: from, end: to });
+        if (!range) continue;
+        const highlight = CSS.highlights.get(name) ?? new Highlight();
+        highlight.add(range);
+        CSS.highlights.set(name, highlight);
+        painted.push({ name, range });
+      }
+    }
+    return () => {
+      for (const { name, range } of painted) {
+        const highlight = CSS.highlights.get(name);
+        highlight?.delete(range);
+        if (!highlight?.size) CSS.highlights.delete(name);
+      }
+    };
+  }, [original, theirs, yours]);
+
+  return <div className="library-findings-clash__columns">
+    <div role="group" aria-label={t('findingsSync.theirs')} data-passage-controls={original == null ? '' : undefined}>
+      <strong data-passage-controls="">{t('findingsSync.theirs')}</strong>
+      <div ref={left} className="library-findings-clash__body">
+        {original ?? <PassagePreview text={theirs} />}
+      </div>
+    </div>
+    <div role="group" aria-label={t('findingsSync.yours')} data-passage-controls="">
+      <strong>{t('findingsSync.yours')}</strong>
+      <div ref={right} className="library-findings-clash__body"><PassagePreview text={yours} /></div>
+    </div>
+  </div>;
 }
 
 /** Compare only the changed passages, using the exact two stored versions named in recovery. */
@@ -173,15 +226,7 @@ export function useFindingsClash(sync: Sync, itemId: string | null, pageId: stri
           <Button size="sm" disabled={sync.busy} onClick={() => resolve('apply')}>{t('findingsSync.apply')}</Button>
           <Button size="sm" variant="subtle" disabled={sync.busy} onClick={() => resolve('discard')}>{t('findingsSync.discard')}</Button>
         </div>}
-        <div className="library-findings-clash__columns">
-          <div role="group" aria-label={t('findingsSync.theirs')}>
-            <strong data-passage-controls="">{t('findingsSync.theirs')}</strong>
-            {original ?? <div data-passage-controls=""><PassagePreview text={theirs} /></div>}
-          </div>
-          <div role="group" aria-label={t('findingsSync.yours')} data-passage-controls="">
-            <strong>{t('findingsSync.yours')}</strong><PassagePreview text={yours} />
-          </div>
-        </div>
+        <ClashColumns original={original} theirs={theirs} yours={yours} />
       </section>,
     });
   }

@@ -105,14 +105,14 @@ it.each(['apply', 'discard'] as const)('reads the two retained versions and scop
     { ...page, version: 3, head_version: 3, body_markdown: '## Decisions\n\n- Agreed decision\n- Remote text\n- Unchanged decision' });
   vi.mocked(resolveFindingsSync).mockResolvedValue({ ...linked, common_version: 3 });
   render(<LibraryPage {...props} summary={store.current} opened={store.current} />);
-  expect(await screen.findByRole('group', { name: 'Your change' })).toBeVisible();
+  expect(await screen.findByRole('group', { name: 'Your change · kept here' })).toBeVisible();
   expect(store.versionReads).toEqual([3, 2]);
-  const change = screen.getByRole('group', { name: 'On Linear' });
+  const change = screen.getByRole('group', { name: 'Linear’s version · on the page' });
   expect(change.closest('li')).not.toBeNull();
   expect(change).not.toHaveTextContent('Unchanged decision');
   expect(screen.getByText('Agreed decision').compareDocumentPosition(change) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getByRole('group', { name: 'Your change' })).toHaveTextContent('Retained local text');
-  expect(screen.getByRole('group', { name: 'On Linear' })).toHaveTextContent('Remote text');
+  expect(screen.getByRole('group', { name: 'Your change · kept here' })).toHaveTextContent('Retained local text');
+  expect(screen.getByRole('group', { name: 'Linear’s version · on the page' })).toHaveTextContent('Remote text');
   await user.click(screen.getByRole('button', { name: action === 'apply' ? 'Apply my change' : 'Discard' }));
   expect(resolveFindingsSync).toHaveBeenCalledWith('one', { action, destination, common_version: 3, conflict_version: 2 });
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull());

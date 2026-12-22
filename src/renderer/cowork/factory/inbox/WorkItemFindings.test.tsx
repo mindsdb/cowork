@@ -54,7 +54,7 @@ it('opens the one Library record, and its sections at the original lines, withou
   expect(open).toHaveBeenLastCalledWith(shared);
   await user.click(decisions);
   expect(open).toHaveBeenLastCalledWith(shared, 7);
-  expect(screen.getByRole('button', { name: 'Plan', exact: true })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Plan' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Build’s findings 2' })).toBeVisible();
 });
 
