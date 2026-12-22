@@ -289,6 +289,10 @@ const selectAll = (os) => ({ kind: 'key.press', args: { combo: `${M(os)}+a` } })
 const SEARCH_KEY = { slack: 'cmd+g', 'microsoft teams': 'cmd+e', discord: 'cmd+k', finder: 'cmd+f', 'google chrome': 'cmd+l', safari: 'cmd+l', firefox: 'cmd+l', 'microsoft edge': 'cmd+l', arc: 'cmd+l' };
 const searchKey = (app, os) => { const k = SEARCH_KEY[lower(app)] || 'cmd+f'; return os === 'win' ? k.replace('cmd', 'ctrl') : k; };
 const BROWSERS = ['google chrome', 'chrome', 'safari', 'firefox', 'microsoft edge', 'arc', 'chromium', 'brave browser'];
+/** A web address as said or typed ("mail.google.com", "https://example.com/a"): never a sentence. */
+export const looksLikeAddress = (t) => /^(?:https?:\/\/)?(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,}(?::\d+)?(?:\/\S*)?$/iu.test(String(t || '').trim());
+// The browser's address bar by any of its names (Chrome's reads "Address and search bar").
+const ADDRESS_BAR = /\b(?:address|url|location|omnibox)\b|\bsearch bar\b|\baddress and search bar\b/i;
 export const isBrowser = (app) => BROWSERS.includes(lower(app));
 // A chat app's quick switcher (E20): cmd+K in Slack and Discord, cmd+E in Teams.
 const switcherKey = (app, os) => (/teams/i.test(app || '') ? `${M(os)}+e` : `${M(os)}+k`);
@@ -525,7 +529,8 @@ export const STEP_MACROS = {
   browse: {
     cat: 'E27', place: true,
     steps: (p, c) => ({
-      url: [...key(`${M(c.os)}+l`), typeText(p.url || ''), ...key('return')], back: key(c.os === 'win' ? 'alt+left' : 'cmd+['), forward: key(c.os === 'win' ? 'alt+right' : 'cmd+]'),
+      // A new tab when asked (cmd+T), then the address bar by its key (cmd+L), its text all selected, the address, Return.
+      url: [...(p.new_tab ? key(`${M(c.os)}+t`) : []), ...key(`${M(c.os)}+l`), selectAll(c.os), typeText(p.url || ''), ...key('return')], back: key(c.os === 'win' ? 'alt+left' : 'cmd+['), forward: key(c.os === 'win' ? 'alt+right' : 'cmd+]'),
       refresh: key(`${M(c.os)}+r`), open_link: [press(p.label || p.url || '', 'link')],
     }[p.op] || []),
     check: (p) => ({ page: p.op, url: p.url }),
@@ -937,6 +942,20 @@ export async function runStep(pick, deps) {
   }
   // 1. The place: named now, else the one discussed last, else the front window. Never ours.
   let screen = await deps.see();
+  /* The address bar (the owner's 17:37 call: "type mail.google.com into the address bar" found no field, and a web
+     address read as a tab's title found no tab): a web address goes in by the browser's own keys, never a field
+     looked for by its label. A tab "titled" with an address no tab has, a tab with a url, and typing into the
+     address, URL or search bar are browse {op: url}, in a new tab when one was asked for. */
+  const tabShown = (t) => (screen.windows || []).some((w) => lower(w.title).includes(lower(t))) || (screen.elements || []).some((e) => /tab/i.test(e.role || '') && lower(e.name).includes(lower(t)));
+  if (macro === 'tab' && (params.url || (params.op === 'title' && looksLikeAddress(params.title) && !tabShown(params.title)))) {
+    params = { op: 'url', url: params.url || params.title, new_tab: params.op === 'new' || params.new_tab === true || /\bnew tab\b/i.test(deps.said || '') };
+    macro = 'browse';
+    def = STEP_MACROS.browse;
+  } else if (macro === 'type_text' && typeof params.text === 'string' && (ADDRESS_BAR.test(params.field || '') || (!params.field && looksLikeAddress(params.text) && ADDRESS_BAR.test(deps.said || '')))) {
+    params = { op: 'url', url: params.text.trim(), new_tab: /\bnew tab\b/i.test(deps.said || '') };
+    macro = 'browse';
+    def = STEP_MACROS.browse;
+  } else if (macro === 'browse' && params.op === 'url' && params.new_tab === undefined && /\bnew tab\b/i.test(deps.said || '')) params = { ...params, new_tab: true };
   const behindOurs = isOwnApp(screen.app) ? screen.front_target || (screen.windows || []).find((w) => !isOwnApp(w.app) && !w.minimized)?.app || '' : screen.app;
   const startApp = behindOurs;
   let named = resolved.place?.app || (macro === 'app_open' ? params.app : '') || params.app || '';
@@ -1723,6 +1742,20 @@ export function check(macro, params, ran, before, after, ctx) {
       // A window moved or sized reads back by its frame; one that didn't change is not claimed.
       if (macro === 'window_place' && before.frame && after.frame && before.frame === after.frame) return { ok: false, line: `${quote(after.window || app)} didn't move or change size.`, checked: 'frame' };
     // falls through: the rest is said as what changed
+    case 'browse': {
+      if (macro === 'browse' && params.op === 'url' && params.url) {
+      // The address went in when the address bar (or the window's title) shows its site; an unreadable bar is said
+      // as what was typed, never as a page that opened.
+      const host = lower(String(params.url).replace(/^https?:\/\//i, '').split(/[/?#]/)[0]).replace(/^www\./, '');
+      const bar = els.find((e) => ADDRESS_BAR.test(e.name || '') && typeof e.value === 'string');
+      const shows = (t) => lower(t).replace(/^https?:\/\//, '').replace(/^www\./, '').includes(host);
+      if (bar && shows(bar.value)) return { ok: true, line: `Opened ${host}.`, checked: 'address' };
+      if (after.window && shows(after.window)) return { ok: true, line: `Opened ${host}.`, checked: 'title' };
+      if (bar) return { ok: false, line: `The address bar shows ${quote(String(bar.value || 'nothing').slice(0, 80))}, not ${host}.`, checked: 'address' };
+      return { ok: true, line: `Typed ${host} in the address bar and pressed Return.`, checked: 'keys' };
+      }
+    }
+    // falls through: back, forward, refresh and a link are said as what changed
     default: {
       const changed = JSON.stringify(after.windows) !== JSON.stringify(before.windows) || after.overview !== before.overview || JSON.stringify(after.dialog) !== JSON.stringify(before.dialog) || after.app !== before.app || after.window !== before.window || after.state !== before.state || JSON.stringify(els) !== JSON.stringify(before.elements || []) || after.desktop !== before.desktop || after.frame !== before.frame;
       const what = {

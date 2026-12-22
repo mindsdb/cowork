@@ -332,4 +332,53 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     expect(line).toMatch(/couldn't switch there/);
     expect(line).not.toMatch(/'s up/);
   });
+  // The owner's 17:37 call (made-up sites): a web address always goes in by the address bar's key.
+  const browserWorld = ({ app = 'Google Chrome', elsewhere = false } = {}) => {
+    const world = { app: elsewhere ? 'Finder' : app, title: 'Example Start - Google Chrome', tabs: 1, bar: 'example-start.test', focus: null, keys: [] };
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'plan_given') {
+        return { given: { stage: { app: world.app, window: world.title, elements: world.app === 'Google Chrome' ? [{ n: 1, role: 'textfield', label: 'Address and search bar', value: world.bar, ...(world.focus === 'bar' ? { focused: true } : {}) }, { n: 2, role: 'tab', label: 'Example Start' }] : [] },
+          windows: [{ app: 'Google Chrome', title: world.title, desktop: elsewhere ? 4 : 1 }, ...(elsewhere ? [{ app: 'Finder', title: 'Downloads', desktop: 1 }] : [])] } };
+      }
+      if (op === 'run_actions') {
+        for (const a of args.actions) {
+          world.keys.push(a.kind === 'key.press' ? a.args.combo : a.kind);
+          // main's go-to: the app on its desktop, brought up by name.
+          if (a.kind === 'app.front' && (a.target?.app || a.args?.name) === 'Google Chrome') world.app = 'Google Chrome';
+          else if (a.kind === 'key.press' && a.args.combo === 'cmd+t') { world.tabs += 1; world.bar = ''; world.title = 'New Tab - Google Chrome'; world.focus = 'bar'; }
+          else if (a.kind === 'key.press' && a.args.combo === 'cmd+l') world.focus = 'bar';
+          else if (a.kind === 'key.press' && a.args.combo === 'cmd+a' && world.focus === 'bar') world.bar = '';
+          else if (a.kind === 'key.type' && world.focus === 'bar') world.bar += a.args.text;
+          else if (a.kind === 'key.press' && a.args.combo === 'return' && world.focus === 'bar') { world.bar = `https://${world.bar}/`; world.title = `${world.bar} - Google Chrome`; world.focus = null; }
+        }
+        return { results: args.actions.map((a) => ({ id: a.id, status: 'done' })) };
+      }
+      return { ok: true };
+    });
+    return { world, nav };
+  };
+  it('replay: "open a new tab and go to example-mail.test" read as a tab title is a new tab, the address bar by its key, the address, checked', async () => {
+    const { world, nav } = browserWorld();
+    const step = vi.fn(async () => ({ macro: 'tab', params: { op: 'title', title: 'example-mail.test' } }));
+    const line = await createStepTurns({ nav, step })('Open a new tab and go to example-mail.test', 'Google Chrome');
+    expect(world.tabs).toBe(2);
+    expect(world.keys).toEqual(['cmd+t', 'cmd+l', 'cmd+a', 'key.type', 'return']);
+    expect(world.bar).toBe('https://example-mail.test/');
+    expect(personWords(line)).toBe('Opened example-mail.test.');
+  });
+  it('replay: "type example-mail.test into the address bar" goes in by cmd+L, never a field looked for by its label', async () => {
+    const { world, nav } = browserWorld();
+    const step = vi.fn(async () => ({ macro: 'type_text', params: { text: 'example-mail.test', field: 'address bar' } }));
+    const line = await createStepTurns({ nav, step })('Type example-mail.test into the address bar', 'Google Chrome');
+    expect(world.keys).toEqual(['cmd+l', 'cmd+a', 'key.type', 'return']);
+    expect(personWords(line)).toBe('Opened example-mail.test.');
+  });
+  it('replay: Chrome on another desktop comes up by name first, then the address goes in', async () => {
+    const { world, nav } = browserWorld({ elsewhere: true });
+    const step = vi.fn(async () => ({ macro: 'browse', params: { op: 'url', url: 'example-mail.test' }, place: { app: 'Google Chrome' } }));
+    const line = await createStepTurns({ nav, step })('Go to example-mail.test in Chrome', 'Google Chrome');
+    expect(world.keys[0]).toBe('app.front');
+    expect(world.keys.slice(1)).toEqual(['cmd+l', 'cmd+a', 'key.type', 'return']);
+    expect(personWords(line)).toBe('Opened example-mail.test.');
+  });
 });
