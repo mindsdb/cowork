@@ -64,7 +64,12 @@ export function OrgReadOnly({ locked, note = true, children }: { locked: boolean
   if (!locked) return children;
   return (
     <div data-testid="org-read-only">
-      {note && <p className="m-0 pb-1 text-sm text-ink-3">{t('agent.orgAdminOnly')}</p>}
+      {note && (
+        <div role="note" className="mb-2.5 flex items-center gap-2 py-2.5 px-3 rounded-lg bg-surface-2 border border-solid border-line text-ink-2 text-sm leading-normal">
+          <span aria-hidden="true" className="inline-flex shrink-0 text-ink-3">{Ico.lock(14)}</span>
+          {t('agent.orgAdminOnly')}
+        </div>
+      )}
       <div inert aria-disabled="true" className="opacity-50 select-none">{children}</div>
     </div>
   );
