@@ -207,6 +207,15 @@ describe('ArtifactViewer picks from the preview', () => {
     expect(screen.queryByText(HINT)).not.toBeInTheDocument();
   });
 
+  it('takes the pins off the page when Comments closes', async () => {
+    commentsMock.threads = [THREAD];
+    await openWithComments();
+    const post = vi.spyOn(screen.getByTitle('first').contentWindow, 'postMessage');
+    await toggleComments();
+    const lists = post.mock.calls.map(([m]) => m).filter((m) => m.type === 'list');
+    expect(lists.at(-1)?.comments).toEqual([]);
+  });
+
   it('forgets the anchor and the hint when another artifact opens', async () => {
     const show = await openWithComments();
     pick('#total', 'h1 "42"');

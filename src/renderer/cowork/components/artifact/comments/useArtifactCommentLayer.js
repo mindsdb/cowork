@@ -152,6 +152,12 @@ export function useArtifactCommentLayer(
     if (enabled) sendList();
   }, [enabled, threads, markersVisible, sendList]);
 
+  // The page stays when Comments closes, so its pins have to be taken off it.
+  useEffect(() => {
+    if (!enabled) return undefined;
+    return () => post({ type: 'list', comments: [] });
+  }, [enabled, post]);
+
   const onIframeLoad = useCallback(() => {
     if (enabledRef.current) syncLayer();
   }, [syncLayer]);
