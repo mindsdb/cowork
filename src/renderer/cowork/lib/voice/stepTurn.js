@@ -17,7 +17,10 @@ import { createStepMemory, runStep, screenFromGiven } from './stepMacros.js';
    a refusal, a confirm, or a question asked on purpose; never twice for one instruction. */
 const CONSULT_SLOW_MS = 1000;
 const CONSULT_MOST_MS = 8000;
-const NEVER_RECOVERY = new Set(['anton', 'refuse', 'confirm', 'ask', 'none', 'stop', 'yes', 'no']);
+const NEVER_RECOVERY = new Set(['anton', 'refuse', 'none', 'stop', 'yes', 'no']);
+// A consult's ask (the precise question) is said, and its confirm (a recovery that sends or deletes) asks for a yes:
+// neither runs anything.
+const ASKS = new Set(['ask', 'confirm']);
 /** Whether a step's result is stuck (worth one consult): failed or not found, never refused, confirmed or asked on purpose. */
 export function stepStuck(res) {
   if (!res) return false;
@@ -30,6 +33,8 @@ export function stepStuck(res) {
 export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, log = null, newMemory = createStepMemory, observe = null, consult = null, consultOutcome = null, say = null }) {
   let memory = newMemory();
   let since = null;
+  // This instruction's id: the server consults once per instruction.
+  let instructionId = '';
   const see = async (app = '') => screenFromGiven(await Promise.resolve(nav('plan_given', { app })).catch(() => null));
   return async function stepTurn(text, app = '') {
     // One memory per call.
@@ -43,6 +48,7 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
       return null;
     }
     const goalId = `step-${Date.now().toString(36)}`;
+    instructionId = goalId;
     const deps = {
       memory, os,
       see: () => see(''),
@@ -70,10 +76,11 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
     const tried = res.record || { macro: pick.macro, params: pick.params || {} };
     const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
     const asked = memory.request(String(text || '').slice(0, 1000), screenFromGiven(view));
-    const body = { kind: 'step', say: asked.say, context: asked.context, tried, check: { ok: false, line: String(res.line || '').slice(0, 300), checked: res.checked || null }, error: res.error || null };
+    const body = { kind: 'step', instruction: instructionId, say: asked.say, context: asked.context, tried, check: { ok: false, line: String(res.line || '').slice(0, 300), checked: res.checked || null }, error: res.error || null };
     let slow = null;
     if (say) slow = setTimeout(() => { say('One moment.'); }, CONSULT_SLOW_MS);
-    const answer = await Promise.race([Promise.resolve(consult(body)).catch(() => null), new Promise((r) => { setTimeout(() => r({ timeout: true }), CONSULT_MOST_MS); })]);
+    // An older server rejects kind "step" (422), and one without voice v2 has no route (404): unavailable either way.
+    const answer = await Promise.race([Promise.resolve(consult(body)).catch(() => ({ unavailable: true })), new Promise((r) => { setTimeout(() => r({ timeout: true }), CONSULT_MOST_MS); })]);
     clearTimeout(slow);
     const row = { intent: 'step_consult', tried: tried.macro, model: answer?.model || null, ms: Date.now() - started };
     const recovery = answer?.pick && answer.pick.macro && !NEVER_RECOVERY.has(answer.pick.macro) ? answer.pick : null;
@@ -82,6 +89,10 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
       return null;
     }
     const again = await runStep(recovery, deps).catch(() => null);
+    if (ASKS.has(recovery.macro)) {
+      log?.({ ...row, pick: recovery.macro, outcome: 'asked' });
+      return again?.line ? again : null;
+    }
     const worked = Boolean(again?.ok && !again.asks);
     log?.({ ...row, pick: recovery.macro, outcome: worked ? 'recovered' : 'still_stuck' });
     if (answer.id) void Promise.resolve(consultOutcome?.(answer.id, worked)).catch(() => {});

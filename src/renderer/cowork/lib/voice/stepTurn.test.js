@@ -199,13 +199,14 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
       return { ok: true };
     });
     const step = vi.fn(async () => ({ macro: 'open_place', params: { name: 'mint hop payment' } }));
-    const consult = vi.fn(async () => ({ id: 'c1', model: 'example-reasoner', pick: { macro: 'click', params: { label: 'acmehub-payments' } } }));
+    const consult = vi.fn(async () => ({ id: 'c1', model: 'example-reasoner', pick: { macro: 'click', params: { label: 'acmehub-payments', of: 'row' } } }));
     const consultOutcome = vi.fn();
     const rows = [];
     const said = vi.fn();
     const stepTurn = createStepTurns({ nav, step, consult, consultOutcome, say: said, log: (r) => rows.push(r) });
     const line = await stepTurn('go to the channel mint hop payment', 'Slack');
     expect(consult).toHaveBeenCalledTimes(1);
+    expect(consult.mock.calls[0][0].instruction).toMatch(/^step-/);
     expect(consult.mock.calls[0][0]).toMatchObject({ kind: 'step', say: 'go to the channel mint hop payment', tried: { macro: 'name_lookup' }, check: { ok: false }, context: { front_app: 'Slack' } });
     expect(world.title).toBe(chan('acmehub-payments'));
     expect(line).not.toMatch(/^Ask exactly this/);
@@ -217,6 +218,15 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     const cant = createStepTurns({ nav, step, consult: async () => ({ cant: true }), log: (r) => rows.push(r) });
     expect(await cant('go to the channel mint hop payment', 'Slack')).toMatch(/^Ask exactly this/);
     expect(rows.filter((r) => r.intent === 'step_consult').at(-1)).toMatchObject({ outcome: 'cant' });
+    // The consult's own question is said as a step-mode ask; nothing runs.
+    world.title = chan('general'); world.switcher = null;
+    const asks = createStepTurns({ nav, step, consult: async () => ({ id: 'c2', pick: { macro: 'ask', params: { question: 'Do you mean acmehub-payments?' } } }) });
+    expect(await asks('go to the channel mint hop payment', 'Slack')).toBe('Ask exactly this: Do you mean acmehub-payments?');
+    expect(world.title).toBe(chan('general'));
+    // An older server (422) or none (404): unavailable, today's question.
+    const old = createStepTurns({ nav, step, consult: async () => { throw Object.assign(new Error('Unprocessable'), { status: 422 }); }, log: (r) => rows.push(r) });
+    expect(await old('go to the channel mint hop payment', 'Slack')).toMatch(/^Ask exactly this/);
+    expect(rows.filter((r) => r.intent === 'step_consult').at(-1)).toMatchObject({ outcome: 'unavailable' });
     expect(stepStuck({ ok: true, macro: 'refuse' })).toBe(false);
     expect(stepStuck({ ok: true, asks: true, macro: 'confirm' })).toBe(false);
     expect(stepStuck({ ok: true, asks: true, macro: 'ask' })).toBe(false);
