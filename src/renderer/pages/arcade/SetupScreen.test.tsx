@@ -72,6 +72,23 @@ describe('SetupScreen', () => {
     expect(host.startInstall).toHaveBeenCalledTimes(2);
   });
 
+  it('shows a cancelled install stopped at the step that was running', async () => {
+    render(<SetupScreen onComplete={vi.fn()} />);
+    act(() => { events.progress(steps); });
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    // The installer's abort: the running step and every pending one become skipped.
+    const aborted = steps.map((s, i) => ({ ...s, status: i < 2 ? 'done' : 'skipped' }));
+    act(() => { events.progress(aborted); events.cancelled(); });
+    const items = screen.getAllByRole('listitem');
+    expect(items.map((li) => li.dataset.state)).toEqual(['done', 'done', 'todo', 'todo']);
+    expect(items[2]).not.toHaveTextContent('Done');
+    expect(screen.getByText('Stopped at step 3 of 4')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Installation cancelled.');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    act(() => { events.progress(steps); });
+    expect(screen.getByText('Step 3 of 4')).toBeInTheDocument();
+  });
+
   it('hands on once the install is done', () => {
     const onComplete = vi.fn();
     render(<SetupScreen onComplete={onComplete} />);

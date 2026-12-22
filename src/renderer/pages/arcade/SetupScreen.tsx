@@ -50,6 +50,7 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
   const [logs, setLogs] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
   // App hands a fresh onComplete every render; the done event fires it once.
   const complete = useRef(onComplete);
   useEffect(() => { complete.current = onComplete; });
@@ -67,6 +68,7 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
     unsubs.push(host.onInstallError((err) => { setIsCancelling(false); setPhase('error'); setErrorMsg(err); }));
     unsubs.push(host.onInstallCancelled(() => {
       setIsCancelling(false);
+      setCancelled(true);
       setPhase('error');
       setErrorMsg(i18n.t('install.cancelled', { ns: 'setup' }));
     }));
@@ -75,6 +77,7 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
 
   const handleRetry = async () => {
     setIsCancelling(false);
+    setCancelled(false);
     setPhase('installing');
     setLogs('');
     setErrorMsg('');
@@ -87,12 +90,19 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
     setLogs((prev) => `${prev}\n${t('install.cancellingLog')}\n`);
   };
 
-  const doneCount = steps.filter((s) => STEP_STATE[s.status] === 'done').length;
+  // Cancel marks the running step and every pending one skipped. Those never
+  // finished, so after a cancel they read as not started, and the head counts
+  // the first of them as the step it stopped at. isCancelling covers the
+  // progress event that lands just before the cancelled one.
+  const lastRan = steps.reduce((last, s, i) => (s.status === 'done' || s.status === 'warning' ? i : last), -1);
+  const states = steps.map((s, i): TakeoverStepState =>
+    (cancelled || isCancelling) && s.status === 'skipped' && i > lastRan ? 'todo' : STEP_STATE[s.status]);
+  const doneCount = states.filter((state) => state === 'done').length;
   const at = steps.findIndex((s) => s.status === 'running' || s.status === 'error');
   const current = at === -1 ? Math.min(doneCount, steps.length - 1) : at;
   const head = steps.length > 0 && (
     <>
-      <span>{t(failedStep ? 'install.stoppedAt' : 'install.stepOf', { current: current + 1, total: steps.length })}</span>
+      <span>{t(failedStep || cancelled ? 'install.stoppedAt' : 'install.stepOf', { current: current + 1, total: steps.length })}</span>
       <span>{stepLabel(steps[current])}</span>
     </>
   );
@@ -105,8 +115,8 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
       progress={{
         kind: 'steps',
         head,
-        steps: steps.map((step) => {
-          const state = STEP_STATE[step.status];
+        steps: steps.map((step, i) => {
+          const state = states[i];
           return { label: stepLabel(step), state, note: state !== 'todo' && t(`install.stepState.${state}`) };
         }),
         details: <TakeoverLog text={logs} empty={t('install.waitingForOutput')} />,
