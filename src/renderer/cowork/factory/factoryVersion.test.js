@@ -50,6 +50,13 @@ describe('FACTORY_API_MARKERS', () => {
     }
   });
 
+  /* The Codex cards say the agent asks first, which only a sidecar that sets
+     ask_first on every Codex go makes true. cowork-server's
+     cowork/factory/api_markers/ holds the same name. */
+  it('names the Codex go the permission line depends on, so Health shows a sidecar without it', () => {
+    expect(compareFactoryApiMarkers(MARKERS).sidecarLacks).toContain('work-item-mode-codex');
+  });
+
   it('holds a description in each marker file', () => {
     for (const marker of FACTORY_API_MARKERS) {
       expect(readFileSync(join(__dirname, 'api-markers', `${marker}.md`), 'utf8').trim()).not.toBe('');

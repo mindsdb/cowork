@@ -459,16 +459,22 @@ function reviewerArgs(apps: readonly CodexApp[]): string[] {
   ];
 }
 
-/* "Ask in the Inbox for this agent": the agent's recommended setting
+/* An ask-first launch: the agent's recommended setting
    (codexRecommendation() in factory-permission.ts) for this launch only,
    with on-request approvals. null, where Cowork recommends none, passes
-   on-request alone. config.toml stays as the user set it. An administrator's
+   on-request alone. config.toml stays as the user set it. The writing
+   sandbox keeps the network off, as the :workspace profile that
+   codexPermissionsCommand() types does: with the user's own
+   `network_access = true`, a script could push with no ask. An administrator's
    managed file can keep its own profile, or hold the sandbox to read-only,
    in place of the one these pass (codexManagedSandbox() in
    factory-permission.ts). */
 export function codexAskFirstArgs(setting: CodexSetting | null): string[] {
   const sandbox = setting === null ? []
-    : setting.kind === 'sandbox' ? ['--sandbox', setting.sandboxMode]
+    : setting.kind === 'sandbox' ? [
+      '--sandbox', setting.sandboxMode,
+      ...(setting.sandboxMode === 'workspace-write' ? config('sandbox_workspace_write.network_access', 'false') : []),
+    ]
       : config('default_permissions', tomlString(setting.defaultPermissions));
   return [...sandbox, '--ask-for-approval', 'on-request'];
 }

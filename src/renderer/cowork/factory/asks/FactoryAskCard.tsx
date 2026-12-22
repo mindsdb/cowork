@@ -60,7 +60,7 @@ import { writesCode } from '../../../../shared/factory-worktree';
 import { isOneOf } from '../../../../shared/factory-contract';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useWorkItemActions } from '../keys/workItemActions';
-import { askFirstPick, chooseNextPick, dropSignOffStart, requestSignOffStart, useChosenNextPick, type SignOffStartRequest } from './signOffStarts';
+import { chooseNextPick, dropSignOffStart, requestSignOffStart, useChosenNextPick, type SignOffStartRequest } from './signOffStarts';
 import { SignOffBefore, useSignOffChecks } from './SignOffBefore';
 import { folderStoppedRedo, SentBackCards } from './SentBackCards';
 import { dropStopHereFailure, recordStopHereFailure, type StopHereFailureCause } from './stopHereFailures';
@@ -1061,8 +1061,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const nextPicks = nextAgent && !tabOnly && !ask.secret ? <NextPicksPill agent={nextAgent} pick={shownNextPick} suggestion={signedOffSuggestion}
     onPick={pick => chooseNextPick(ask, pick)} disabled={!canAnswer} models={models} modelMeta={modelMeta}
     before={nextChecks && shownNextPick && <SignOffBefore ask={ask} nextAgent={nextAgent} agent={t('writers.' + nextAgent, { ns: 'factoryLibrary' })}
-      pick={shownNextPick} checks={nextChecks} workKind={workKind} workItemMode={workItemMode}
-      onAskFirst={on => chooseNextPick(ask, askFirstPick(shownNextPick, on))} />} /> : null;
+      pick={shownNextPick} checks={nextChecks} workKind={workKind} workItemMode={workItemMode} />} /> : null;
   const actions: ActionBarProps = {};
   /* A sign-off's buttons where `then` names what they lead to, which the
      card, its row and its Details draw in the hand-off's order

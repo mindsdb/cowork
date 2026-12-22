@@ -240,7 +240,7 @@ describe('the ask-first keys of the launch read', () => {
 
   it('takes default_permissions from the system file, so the ask-first args name a permissions profile', async () => {
     const read = await readCodexLaunchConfig({}, HOME, null, memoryFiles({ [SYSTEM]: 'default_permissions = ":workspace"\n' }));
-    expect(read?.reading).toMatchObject({ defaultPermissions: ':workspace', fileKeys: [], unknown: null, adminFile: null });
+    expect(read?.reading).toMatchObject({ defaultPermissions: ':workspace', unknown: null, adminFile: null });
     expect(answerArgs(read)).toEqual(['-c', 'default_permissions=":read-only"', '--ask-for-approval', 'on-request']);
   });
 
@@ -249,7 +249,7 @@ describe('the ask-first keys of the launch read', () => {
       [SYSTEM]: 'approval_policy = "never"\ndefault_permissions = ":workspace"\n',
       [CONFIG]: 'approval_policy = "on-request"\n',
     }));
-    expect(read?.reading).toMatchObject({ approvalPolicy: 'on-request', defaultPermissions: ':workspace', fileKeys: ['approval_policy'], adminFile: null });
+    expect(read?.reading).toMatchObject({ approvalPolicy: 'on-request', defaultPermissions: ':workspace', adminFile: null });
   });
 
   it('lets a trusted folder’s project file outrank the user’s and the system file’s, its default_permissions over the user’s sandbox_mode', async () => {
@@ -259,7 +259,7 @@ describe('the ask-first keys of the launch read', () => {
       [FILE]: 'approval_policy = "on-request"\ndefault_permissions = ":workspace"\n',
     }));
     expect(read?.reading).toMatchObject({
-      approvalPolicy: 'on-request', sandboxMode: null, defaultPermissions: ':workspace', fileKeys: ['sandbox_mode'], adminFile: null,
+      approvalPolicy: 'on-request', sandboxMode: null, defaultPermissions: ':workspace', adminFile: null,
     });
     expect(answerArgs(read)).toEqual(['-c', 'default_permissions=":read-only"', '--ask-for-approval', 'on-request']);
   });
@@ -1291,8 +1291,8 @@ describe('the launch’s config checks', () => {
       userExporter: false, askServers: [], apps: [], folderTrust: 'trusted', unloadedServer: null, privateUrlServer: null, reservedServers: [],
       managedSkipsAsks: null, retiredSetting: null, invalidSetting: null,
       reading: {
-        harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, fileKeys: [], unknown: null, adminFile: null,
-        managed: null, configFile: CONFIG, rulesFile: `${HOME}/.codex/rules/default.rules`, codexHomeFromEnv: false,
+        harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, unknown: null, adminFile: null,
+        managed: null, configFile: CONFIG, codexHomeFromEnv: false,
       },
       ...over,
     };
