@@ -1033,8 +1033,9 @@ export default function OnboardingScreen({
       )}
     >
       <section className="flex flex-col gap-5 rounded-card border border-solid border-line bg-surface p-5">
-        <div className="flex flex-col gap-2">
-          <h2 className="takeover__title">{t('onboarding.minds.title')}</h2>
+        <div className="flex flex-col gap-1">
+          {/* A card heading, a step below the page title. */}
+          <h2 className="m-0 font-display text-[18px] font-semibold leading-[1.3] text-ink">{t('onboarding.minds.title')}</h2>
           <p className="m-0 text-sm leading-normal text-ink-3">
             {phase === 'signup-verify'
               ? <>{t('onboarding.minds.verifyBefore')} <b>{t('onboarding.minds.signIn')}</b> {t('onboarding.minds.verifyAfter')}</>
