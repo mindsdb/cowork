@@ -123,6 +123,8 @@ describe('ArtifactViewer Open chat', () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(chats.open).toHaveBeenCalledWith(ORIGIN, { dock: expect.objectContaining({ artifact: CARD }) });
+    // The place in the preview goes along, so the column opens on it.
+    expect(chats.open.mock.calls[0][1].dock).toHaveProperty('view');
   });
 
   it('is absent inside the chat the artifact was made in', async () => {

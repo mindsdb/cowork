@@ -1,3 +1,70 @@
 /* The pane's root: the flex column the dialog popup used to be for the
    viewer's parts (ui/Modal.jsx), in the modal and in the chat's column. */
 .artifact-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; position: relative; }
+
+/* In the chat's column: its width, not the window's, decides the layout. */
+.artifact-pane--side {
+  height: 100%;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  container-type: inline-size;
+  container-name: artifact-pane;
+}
+/* Expanded to the main column's edge: clear the shell's open-sidebar button,
+   as an expanded doc does (docPane.css). */
+.artifact-pane--side .artifact-viewer-topbar[data-corner='main'] {
+  padding-left: max(12px, calc(var(--titlebar-safe-left, 0px) - var(--doc-left, 0px)));
+  padding-bottom: min(4px, var(--titlebar-safe-left, 0px));
+}
+
+/* Twins of every width media query in artifactWorkspace.css, by the column's
+   width. A narrow-window rule added there needs its twin here. */
+@container artifact-pane (max-width: 820px) {
+  /* Narrow: the title and actions share the first row, the pill takes the
+     second, centred. */
+  .artifact-pane--side .artifact-viewer-topbar.is-centered { grid-template-columns: minmax(0, 1fr) max-content; grid-template-areas: "title actions" "address address"; row-gap: 8px; }
+  .artifact-pane--side .artifact-viewer-topbar.is-centered .artifact-viewer-title-zone { grid-area: title; }
+  .artifact-pane--side .artifact-viewer-topbar.is-centered .artifact-viewer-mode-zone { grid-area: address; }
+  .artifact-pane--side .artifact-viewer-topbar.is-centered .artifact-viewer-action-zone { grid-area: actions; }
+  .artifact-pane--side .artifact-source-workbench.is-split { grid-template-columns: 1fr; grid-template-rows: minmax(280px, 1fr) minmax(280px, 1fr); overflow: auto; }
+  .artifact-pane--side .artifact-render-pane { border-left: 0; border-top: 1px solid var(--line); }
+  .artifact-pane--side .artifact-compare-grid { grid-template-columns: 1fr; overflow: auto; }
+  .artifact-pane--side .artifact-compare-grid section { min-height: 300px; }
+  .artifact-pane--side .artifact-compare-grid section + section { border-left: 0; border-top: 1px solid var(--line); }
+  /* The side panel covers the stage, as the inbox always did here; Live
+     edit's sits under the canvas instead, so the page stays editable. */
+  .artifact-pane--side .artifact-side-panel { position: absolute; inset: 0; width: 100%; height: 100%; border-left: 0; }
+  .artifact-pane--side .artifact-viewer-body:has(.artifact-side-panel[data-mode="source"]) { flex-direction: column; }
+  .artifact-pane--side .artifact-side-panel[data-mode="source"] { position: relative; inset: auto; width: auto; flex: 0 0 auto; height: auto; max-height: 45%; overflow-y: auto; border-top: 1px solid var(--line); }
+  .artifact-pane--side .artifact-visual-change-summary { grid-template-columns: 1fr; gap: 7px; }
+  .artifact-pane--side .artifact-visual-change-summary > div + div { padding: 0; border-left: 0; }
+  .artifact-pane--side .artifact-visual-pane-tabs {
+    display: inline-flex;
+    align-self: center;
+    gap: 2px;
+    margin: 8px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-2);
+  }
+  .artifact-pane--side .artifact-visual-pane-tabs button { min-width: 82px; height: 28px; border: 0; border-radius: 6px; color: var(--ink-3); background: transparent; font: 500 11px/1 var(--font-body); }
+  .artifact-pane--side .artifact-visual-pane-tabs button[aria-selected="true"] { color: var(--ink); background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .07); }
+  .artifact-pane--side .artifact-visual-compare-grid { grid-template-columns: 1fr; }
+  .artifact-pane--side .artifact-visual-compare-grid section + section { border-left: 0; }
+  .artifact-pane--side .artifact-visual-compare-grid[data-active-pane="before"] [data-comparison-pane="after"],
+  .artifact-pane--side .artifact-visual-compare-grid[data-active-pane="after"] [data-comparison-pane="before"] { display: none; }
+}
+@container artifact-pane (max-width: 600px) {
+  .artifact-pane--side .artifact-revision-bar { flex-wrap: wrap; row-gap: 6px; }
+  .artifact-pane--side .artifact-revision-identity { flex-wrap: wrap; row-gap: 6px; }
+}
+@container artifact-pane (max-width: 899.98px) {
+  .artifact-pane--side .artifact-quick-edit-msg.is-reply:has(> .artifact-quick-edit-steps) { width: 100%; max-width: 100%; }
+  .artifact-pane--side .artifact-quick-edit-steps { max-height: 96px; }
+  .artifact-pane--side .artifact-quick-edit-inputrow { flex-wrap: wrap; align-items: center; row-gap: 6px; }
+  .artifact-pane--side .artifact-quick-edit-inputrow > textarea { flex-basis: 100%; }
+  .artifact-pane--side .artifact-quick-edit-inputrow .artifact-quick-edit-picker,
+  .artifact-pane--side .artifact-quick-edit-inputrow .artifact-quick-edit-picker:has(.meta-pill-routed) { flex-shrink: 1; min-width: 0; max-width: calc(100% - 44px); }
+  .artifact-pane--side .artifact-quick-edit-inputrow .artifact-quick-edit-send { width: 32px; height: 32px; margin-left: auto; }
+}

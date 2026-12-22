@@ -164,7 +164,7 @@ export function ArtifactPane({
   viewRequest = null,
   // An inline artifact's Submit (window.anton.submit) sent from the full
   // view: the same chat turn the chat card's frame sends (ENG-4684). The
-  // viewer closes after it, so the reply is in sight.
+  // chat is shown after it, so the reply is in sight.
   onInlineSubmit = null,
   variant = 'modal',
   // The open counter the host keys this pane by; the preview's cache-buster
@@ -173,7 +173,6 @@ export function ArtifactPane({
   maximized = false,
   onToggleMaximized,
   expanded = false,
-  // eslint-disable-next-line no-unused-vars -- the column variant's controls
   onToggleExpand,
   // Over the whole window: the phone sheet in the column, full screen in the modal.
   fillsWindow = false,
@@ -188,6 +187,8 @@ export function ArtifactPane({
   registerLeave,
 }) {
   const { t } = useTranslation('artifacts');
+  const side = variant === 'side';
+  const sideTitleId = useId();
   const orgMode = useOrgMode();
   const liveApps = useLiveApps();
   const actionPath = artifact?.canonicalPath || artifact?.file_path || artifact?.path || '';
@@ -427,7 +428,9 @@ export function ArtifactPane({
   const { isNarrow: compact } = useBreakpoint();
   // The voice call's button, with every rule the app's other call buttons
   // keep, and its card while a call is up: the viewer covers the floating one.
+  // In the column only the sheet over the whole window does.
   const { shortcut: callShortcut, card: callCard } = useVoiceCallContext();
+  const showCall = !side || fillsWindow;
   const sidePanelId = useId();
   // The modal's quick edit bar takes the caret when it opens, once per artifact.
   // Not in the chat's column (the composer keeps it), and not when compact,
@@ -537,19 +540,22 @@ export function ArtifactPane({
   // chat card's frame: the viewer opens on the picks made there, and what is
   // picked here is saved and shown back in the card. Same gate as the
   // diagnostics above. Its Submit goes to the chat (onInlineSubmit), and
-  // the viewer closes so the reply is in sight.
+  // the chat is shown so the reply is in sight.
   const onInlineSubmitRef = useRef(onInlineSubmit);
   useInsertionEffect(() => {
     onInlineSubmitRef.current = onInlineSubmit;
   });
-  const onCloseRef = useRef(onClose);
+  // Where the modal closes so the chat shows, the column does what onShowChat
+  // says (nothing when the chat is already in sight).
+  const showChat = side ? onShowChat : onClose;
+  const showChatRef = useRef(showChat);
   useInsertionEffect(() => {
-    onCloseRef.current = onClose;
+    showChatRef.current = showChat;
   });
   const submitFromViewer = useCallback((submission) => {
     if (!onInlineSubmitRef.current) return;
     onInlineSubmitRef.current(artifactRef.current, submission);
-    onCloseRef.current?.();
+    showChatRef.current?.();
   }, []);
   useInlineArtifactState(iframeRef, artifact, {
     enabled: shimmedPreview && isInlineArtifact(artifact),
@@ -1768,6 +1774,18 @@ export function ArtifactPane({
     countInChat: (prompt) => countUserPrompts(chatMessages, prompt),
     copies: deckCopies,
   });
+  // Where the pane starts in the window, for a header that clears what the
+  // shell draws in the window's corner (artifactPane.css, data-corner='main').
+  const rootRef = useRef(/** @type {HTMLDivElement | null} */ (null));
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!side || !root || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => {
+      root.style.setProperty('--doc-left', `${Math.round(root.getBoundingClientRect().left)}px`);
+    });
+    ro.observe(root);
+    return () => ro.disconnect();
+  }, [side]);
   if (!artifact) return null;
 
   // The bar's "Open in chat" after it handed a message to a chat. In a chat,
@@ -1784,7 +1802,7 @@ export function ArtifactPane({
       openHandedOffChat = () => onOpenConversation(handedOffChatId);
     }
   }
-  const barOpenChat = variant === 'side' ? onShowChat : (openHandedOffChat || onClose);
+  const barOpenChat = side ? onShowChat : (openHandedOffChat || onClose);
 
   const title = shownTitle || artifact.title || artifact.path?.split('/').pop();
   const isPublished = !!pub.publishedUrl;
@@ -1851,12 +1869,12 @@ export function ArtifactPane({
   };
 
   // Launch asks the agent in a chat of the app's project, which launches it
-  // behind the usual card; the viewer closes so the chat shows.
+  // behind the usual card, and the chat is shown.
   const onLaunchLiveApp = async () => {
     try {
       const started = await onAddressWithAgent({ artifact, prompt: launchLiveAppPrompt(artifact), conversationId });
       if (started === false) setErr(t('viewer.agentCouldNotLaunch'));
-      else onClose?.();
+      else showChat?.();
     } catch (e) {
       setErr(e?.message || t('viewer.askLaunchFailed'));
     }
@@ -2199,10 +2217,15 @@ export function ArtifactPane({
     : null;
   // The modal leaves the corner to the header's own rule from `layout` (the
   // window's corner over full screen on a Mac), which gives the same result.
-  const corner = variant === 'modal' ? undefined : (headerCorner({ fillsWindow, expanded }) || '');
+  const corner = side ? (headerCorner({ fillsWindow, expanded }) || '') : undefined;
 
   return (
-    <div className={`artifact-pane${variant === 'side' ? ' artifact-pane--side' : ''}`}>
+    <div
+      ref={rootRef}
+      className={`artifact-pane${side ? ' artifact-pane--side' : ''}`}
+      role={side ? 'region' : undefined}
+      aria-label={side ? title : undefined}
+    >
       <ArtifactViewerHeader
         title={title}
         authorship={authorship}
@@ -2213,7 +2236,9 @@ export function ArtifactPane({
         diagnostics={diagnostics}
         address={addressModel}
         layout={headerLayout}
+        columnControls={side ? { expanded, onToggleExpand } : null}
         corner={corner}
+        titleId={side ? sideTitleId : undefined}
         onClose={requestClose}
         onRename={workspace.capabilities?.canRename && !workspace.comparison ? handleRename : null}
       />
@@ -2402,7 +2427,7 @@ export function ArtifactPane({
         <ViewerModeRail
           label={t('rail.ariaLabel')}
           tabs={railTabs}
-          tools={callShortcut ? [{
+          tools={callShortcut && showCall ? [{
             id: 'voice',
             icon: Ico.voice(16),
             label: callShortcut.label,
@@ -2416,7 +2441,7 @@ export function ArtifactPane({
         />
       </div>
 
-      {callCard && <div className="artifact-viewer-call">{callCard}</div>}
+      {showCall && callCard && <div className="artifact-viewer-call">{callCard}</div>}
 
       {canQuickEdit && (
         <QuickEditBar

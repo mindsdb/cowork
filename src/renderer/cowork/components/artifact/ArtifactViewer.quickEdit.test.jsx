@@ -144,7 +144,9 @@ vi.mock('../ConfirmModal', () => ({
   ) : null),
 }));
 
+import { ArtifactPane } from './ArtifactPane';
 import { ArtifactViewer } from './ArtifactViewer';
+import { useDeckCopies } from './export/useDeckCopies';
 import { viewerSession } from './viewerSession';
 import { clearInlineStateCache, useInlineArtifactState } from './useInlineArtifactState';
 import { ChatTranscriptContext, ConversationTranscriptsContext, transcriptLookup } from '../../lib/chatTranscriptContext';
@@ -192,6 +194,16 @@ function renderViewer(props = {}) {
   return render(
     <ArtifactViewer open artifact={artifact} onClose={vi.fn()} conversationId="conv-1" {...props} />,
   );
+}
+
+// The pane as the chat's column hosts it, which owns the deck copies.
+function SidePane(props) {
+  const deckCopies = useDeckCopies({ chatTranscript: null });
+  return <ArtifactPane variant="side" deckCopies={deckCopies} {...props} />;
+}
+
+function renderSide(props = {}) {
+  return render(<SidePane artifact={artifact} onClose={vi.fn()} conversationId="conv-1" {...props} />);
 }
 
 describe('ArtifactViewer quick edit bar', () => {
@@ -1213,37 +1225,74 @@ describe('ArtifactViewer quick edit bar', () => {
       expect(onClose).not.toHaveBeenCalled();
     });
 
-    it('closes the viewer and opens the handed-off chat with the artifact docked, when the app hosts chats', async () => {
-      const onClose = vi.fn();
-      const onOpenConversation = vi.fn();
-      const chats = { open: vi.fn(), check: vi.fn().mockResolvedValue('ok') };
-      workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
-      const ui = (list) => (
-        <OriginChatContext.Provider value={chats}>
-          <ConversationTranscriptsContext.Provider value={transcriptLookup(list)}>
-            <ArtifactViewer
-              open
-              artifact={artifact}
-              onClose={onClose}
-              onOpenConversation={onOpenConversation}
-              onAddressWithAgent={vi.fn(async () => true)}
-              resolveRepairConversation={vi.fn(async () => 'origin-chat')}
-            />
-          </ConversationTranscriptsContext.Provider>
-        </OriginChatContext.Provider>
-      );
-      const view = render(ui([]));
-      await screen.findByTitle('Launch brief');
-      ask('Add last quarter sales');
-      await within(thread()).findByText('Working on it…');
-      view.rerender(ui([chat([
-        { role: 'user', content: PROMPT },
-        { role: '_streaming', content: '', steps: [{ badge: 'AskUser', status: 'in_progress', data: { answer: null } }] },
-      ])]));
-      fireEvent.click(await within(thread()).findByRole('button', { name: 'Open in chat' }));
-      expect(onClose).toHaveBeenCalledTimes(1);
-      expect(chats.open).toHaveBeenCalledWith('origin-chat', { dock: expect.objectContaining({ artifact }) });
-      expect(onOpenConversation).not.toHaveBeenCalled();
+    describe('when the app hosts chats', () => {
+      // The message went to its chat, whose turn now waits on a question.
+      async function handOffAndWait() {
+        const onClose = vi.fn();
+        const onOpenConversation = vi.fn();
+        const chats = { open: vi.fn(), check: vi.fn().mockResolvedValue('ok') };
+        workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
+        const ui = (list) => (
+          <OriginChatContext.Provider value={chats}>
+            <ConversationTranscriptsContext.Provider value={transcriptLookup(list)}>
+              <ArtifactViewer
+                open
+                artifact={artifact}
+                onClose={onClose}
+                onOpenConversation={onOpenConversation}
+                onAddressWithAgent={vi.fn(async () => true)}
+                resolveRepairConversation={vi.fn(async () => 'origin-chat')}
+              />
+            </ConversationTranscriptsContext.Provider>
+          </OriginChatContext.Provider>
+        );
+        const waiting = [chat([
+          { role: 'user', content: PROMPT },
+          { role: '_streaming', content: '', steps: [{ badge: 'AskUser', status: 'in_progress', data: { answer: null } }] },
+        ])];
+        const view = render(ui([]));
+        await screen.findByTitle('Launch brief');
+        ask('Add last quarter sales');
+        await within(thread()).findByText('Working on it…');
+        view.rerender(ui(waiting));
+        const openInChat = await within(thread()).findByRole('button', { name: 'Open in chat' });
+        return { chats, onClose, onOpenConversation, openInChat, rerender: () => view.rerender(ui(waiting)) };
+      }
+
+      it('closes the viewer and opens the handed-off chat with the artifact docked', async () => {
+        const { chats, onClose, onOpenConversation, openInChat } = await handOffAndWait();
+        fireEvent.click(openInChat);
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(chats.open).toHaveBeenCalledWith('origin-chat', { dock: expect.objectContaining({ artifact }) });
+        expect(chats.open.mock.calls[0][1].dock).toHaveProperty('view');
+        expect(onOpenConversation).not.toHaveBeenCalled();
+      });
+
+      it('opens the chat alone on a narrow window, where the column would cover it', async () => {
+        const width = window.innerWidth;
+        window.innerWidth = 375;
+        window.dispatchEvent(new Event('resize'));
+        try {
+          const { chats, onClose, openInChat } = await handOffAndWait();
+          fireEvent.click(openInChat);
+          expect(onClose).toHaveBeenCalledTimes(1);
+          expect(chats.open.mock.calls).toEqual([['origin-chat']]);
+        } finally {
+          window.innerWidth = width;
+          act(() => { window.dispatchEvent(new Event('resize')); });
+        }
+      });
+
+      it('opens nothing over unsaved text while the person keeps editing', async () => {
+        const { chats, onClose, openInChat, rerender } = await handOffAndWait();
+        workspaceMock.dirty = true;
+        rerender();
+        fireEvent.click(openInChat);
+        fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+        expect(onClose).not.toHaveBeenCalled();
+        expect(chats.open).not.toHaveBeenCalled();
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+      });
     });
 
     it('refreshes the head revision when the turn it handed off ends', async () => {
@@ -1273,6 +1322,44 @@ describe('ArtifactViewer quick edit bar', () => {
       ask('Add last quarter sales');
       expect(await within(thread()).findByRole('alert')).toHaveTextContent("Couldn't continue in the chat.");
       expect(within(thread()).queryByText('From before.')).toBeNull();
+    });
+  });
+
+  describe('in the chat column', () => {
+    // The bar's message went to this chat, whose turn now waits on a question.
+    async function handOffAndWait(props) {
+      const prompt = 'Add last quarter sales\n\n(About the artifact `launch-brief`.)';
+      const onClose = vi.fn();
+      const onAddressWithAgent = vi.fn(async () => true);
+      workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
+      const ui = (messages) => (
+        <ChatTranscriptContext.Provider value={{ conversationId: 'conv-1', messages }}>
+          <SidePane artifact={artifact} conversationId="conv-1" onClose={onClose} onAddressWithAgent={onAddressWithAgent} {...props} />
+        </ChatTranscriptContext.Provider>
+      );
+      const view = render(ui([]));
+      await screen.findByTitle('Launch brief');
+      ask('Add last quarter sales');
+      await within(thread()).findByText('Working on it…');
+      view.rerender(ui([
+        { role: 'user', content: prompt },
+        { role: '_streaming', content: '', steps: [{ badge: 'AskUser', status: 'in_progress', data: { answer: null } }] },
+      ]));
+      await within(thread()).findByText('Needs your answer in the chat');
+      return { onClose };
+    }
+
+    it('has no "Open in chat" while the chat is in sight', async () => {
+      await handOffAndWait({ onShowChat: undefined });
+      expect(within(thread()).queryByRole('button', { name: 'Open in chat' })).toBeNull();
+    });
+
+    it('shows the chat from "Open in chat" where the column covers it, staying open', async () => {
+      const onShowChat = vi.fn();
+      const { onClose } = await handOffAndWait({ onShowChat });
+      fireEvent.click(within(thread()).getByRole('button', { name: 'Open in chat' }));
+      expect(onShowChat).toHaveBeenCalledTimes(1);
+      expect(onClose).not.toHaveBeenCalled();
     });
   });
 
@@ -1451,6 +1538,33 @@ describe('ArtifactViewer quick edit bar', () => {
       );
       expect(onClose).toHaveBeenCalled();
       clearInlineStateCache();
+    });
+
+    describe('in the chat column', () => {
+      beforeEach(() => { clearInlineStateCache(); });
+      afterEach(() => { clearInlineStateCache(); });
+
+      async function submitFromColumn(props) {
+        const onInlineSubmit = vi.fn();
+        const onClose = vi.fn();
+        renderSide({ artifact: { ...artifact, display: 'inline' }, onInlineSubmit, onClose, ...props });
+        await previewShown();
+        fromPreview({ type: 'submit', state: { picked: ['b'] }, message: 'Go' });
+        expect(onInlineSubmit).toHaveBeenCalledTimes(1);
+        return { onClose };
+      }
+
+      it("sends an inline page's Submit to the chat and stays open beside it", async () => {
+        const { onClose } = await submitFromColumn({ onShowChat: undefined });
+        expect(onClose).not.toHaveBeenCalled();
+      });
+
+      it('shows the chat after a Submit where the column covers it', async () => {
+        const onShowChat = vi.fn();
+        const { onClose } = await submitFromColumn({ onShowChat });
+        expect(onShowChat).toHaveBeenCalledTimes(1);
+        expect(onClose).not.toHaveBeenCalled();
+      });
     });
 
     it('sends the preview back to its slide after an applied quick edit', async () => {
