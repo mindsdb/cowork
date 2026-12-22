@@ -1,10 +1,11 @@
 /* The Inbox's work items and one work item's page, the Agents list, Settings'
    Projects and the side bar's foot, with the longest words each holds. */
+import { useState } from 'react';
 import Sidebar from '../../src/renderer/cowork/components/Sidebar';
 import { FactoryAgentsView } from '../../src/renderer/cowork/factory/agents/FactoryAgentsView';
 import { FactoryInboxMain } from '../../src/renderer/cowork/factory/inbox/FactoryInbox';
 import { agent, ask, snapshot, workItem, workItemUuid } from '../../src/renderer/cowork/factory/inbox/inboxFixtures';
-import { buildEntries } from '../../src/renderer/cowork/factory/inbox/inboxModel';
+import { buildEntries, WORK_ITEMS_TABS } from '../../src/renderer/cowork/factory/inbox/inboxModel';
 import type { FactoryInbox, PendingMoveView } from '../../src/renderer/cowork/factory/inbox/useFactoryInbox';
 import { WorkItemActionsProvider } from '../../src/renderer/cowork/factory/keys/workItemActions';
 import { FactoryProjectsPane } from '../../src/renderer/cowork/factory/projects/FactoryProjectsPane';
@@ -52,18 +53,21 @@ const COORDINATOR_ASKS = [
 ];
 
 /* The list and a page read the entries, the load and the view; the rest answers nothing. */
-const inbox = (view: FactoryInbox['view']) => ({
+const inbox = (view: FactoryInbox['view'], showItem: FactoryInbox['showItem'] = nothing) => ({
   load: LOAD, asks: params.has('asks') ? COORDINATOR_ASKS : [], answer: async () => undefined, undoRuleSave: async () => undefined, chips: [], setChips: nothing,
   listSnapshot: params.has('asks') ? { ...STATE, open_asks: COORDINATOR_ASKS } : STATE,
   openAskCount: 0, newAskCount: 0, markAsksSeen: nothing, showNotification: nothing,
   entries: buildEntries(STATE), latest: buildEntries(STATE), pendingUpdates: 0, applyUpdates: nothing,
-  holdHandlers: () => ({}), releaseList: nothing, view, showTab: nothing, showList: nothing, showItem: nothing,
+  holdHandlers: () => ({}), releaseList: nothing, view, showTab: nothing, showList: nothing, showItem,
 } as unknown as FactoryInbox);
 
 /* `tab` picks the pill, and `asks` adds the coordinator's. */
 export function WorkItems() {
+  const [view, setView] = useState<FactoryInbox['view']>(() => ({
+    kind: 'list', tab: WORK_ITEMS_TABS.find(tab => tab === params.get('tab')) ?? 'all',
+  }));
   return <WorkItemActionsProvider value={{ reopen: nothing } as never}>
-    <FactoryInboxMain storeKey="fixture" visible connected inbox={inbox({ kind: 'list', tab: params.get('tab') ?? 'all' } as FactoryInbox['view'])} />
+    <FactoryInboxMain storeKey="fixture" visible connected inbox={inbox(view, (id, itemType) => setView({ kind: 'item', id, itemType }))} />
   </WorkItemActionsProvider>;
 }
 

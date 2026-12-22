@@ -409,6 +409,35 @@ for (const width of [WIDE, SPLIT]) {
   });
 }
 
+test('dragging across an Inbox title selects its text, and a plain click opens its work item', async ({ page }) => {
+  await open(page, 'work&tab=open', WIDE);
+  const title = page.getByRole('button', { name: /^Keep the nightly import/ });
+  const row = page.getByRole('listitem').filter({ has: title });
+  await expect(row).toHaveCSS('cursor', 'pointer');
+
+  /* Aim at the glyphs themselves, so font metrics and the truncated title's width do not set the drag. */
+  const selectedWords = 'the nightly';
+  const drag = await title.evaluate((button, words) => {
+    const text = document.createTreeWalker(button, NodeFilter.SHOW_TEXT).nextNode()!;
+    const start = text.textContent!.indexOf(words);
+    const range = document.createRange();
+    range.setStart(text, start);
+    range.setEnd(text, start + words.length);
+    const { left, right, top, height } = range.getBoundingClientRect();
+    return { start: left + 0.5, end: right - 0.5, y: top + height / 2 };
+  }, selectedWords);
+  await page.mouse.move(drag.start, drag.y);
+  await page.mouse.down();
+  await page.mouse.move(drag.end, drag.y, { steps: 12 });
+  await page.mouse.up();
+  await expect(row).toBeVisible();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(selectedWords);
+  await shot(page, 'inbox-selected-title', row);
+
+  await title.click();
+  await expect(page.getByRole('heading', { name: /^Keep the nightly import/ })).toBeVisible();
+});
+
 test("the Agents list shows a limited agent's whole state, and keeps the other rows' column", async ({ page }) => {
   await open(page, 'agents', WIDE);
   await shot(page, 'agents-1080');

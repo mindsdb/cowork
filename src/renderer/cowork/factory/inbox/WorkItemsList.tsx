@@ -14,7 +14,7 @@
  * Needs you group under its work items, which hold with them, count in its
  * bar, and take J and K as its rows do (CoordinatorRequests).
  */
-import { useId, type ReactNode } from 'react';
+import { useId, type MouseEvent, type ReactNode } from 'react';
 import {
   CalendarX, Check, CircleAlert, Folder, GitPullRequest, ListChecks, ScrollText, Shapes, SignalHigh, X,
 } from 'lucide-react';
@@ -120,6 +120,8 @@ function PrChip({ prs }: { prs: InboxWorkItem['prs'] }) {
   </Chip>;
 }
 
+const ROW_CONTROL = 'button, a, input, select, textarea, [contenteditable], [role="button"], [role="link"], [role="checkbox"], [role="menu"], [role="menuitem"]';
+
 function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
   entry: InboxEntry; now: number; onOpen: () => void; keys: WorkItemListKeys; selecting: boolean; showReopen: boolean;
 }) {
@@ -137,21 +139,36 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
   const progress = entry.standing === 'todos' ? <Chip>{t('state.todo')}</Chip>
     : entry.standing !== 'dropped' && entry.standing !== 'combined' && showsProgress(t, entry) ? <Chip className="factory-work-step"><ProgressLine entry={entry} /></Chip> : null;
   const step = addedByCoordinator(item) ? <>{progress}<CoordinatorChip /></> : progress;
+
+  function openFromClick(event: MouseEvent<HTMLElement>) {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.altKey) return;
+    if (!(event.target instanceof Element)) return;
+    const control = event.target.closest(ROW_CONTROL);
+    if (control && control !== event.currentTarget) return;
+    /* A keyboard or assistive activation has no click count and can open
+       the button even while some of its text is still selected. */
+    if (event.detail > 0) {
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && selection.rangeCount && selection.getRangeAt(0).intersectsNode(event.currentTarget)) return;
+    }
+    onOpen();
+  }
+
   return <DenseRow role="listitem" className="factory-work-row" data-work-item-id={item.id} data-selected={selected || undefined}
     data-new={entry.newLine ? '' : undefined}
-    // A click on the row focuses it for the keys; the title opens the work item.
     tabIndex={-1} onClickCapture={event => keys.onRowClick(event, item.id)}
+    onClick={openFromClick}
     lead={<>
       {selecting && <Checkbox size="sm" checked={selected} onCheckedChange={() => keys.toggle(item.id)}
         aria-label={t('selection.row', { title: item.title })} />}
       <PriorityMark priority={item.priority} label={priorityLabel(t, item.priority) ?? t('selection.noPriority')} />
     </>}
     state={standingDot(entry.standing)}
-    name={<button type="button" className="factory-work-title" title={item.title} onClick={onOpen}>{item.title}</button>}
+    name={<button type="button" className="factory-work-title" title={item.title} onClick={openFromClick}>{item.title}</button>}
     context={<>
       {entry.newLine && <span className="factory-work-new"><NewDot />{newLine && <NewLineText text={newLine} />}</span>}
       {closed}
-      {review && <button type="button" className="factory-work-rules" onClick={onOpen}>{review}</button>}
+      {review && <button type="button" className="factory-work-rules" onClick={openFromClick}>{review}</button>}
     </>}
     chips={[
       item.work_kind && <WorkKindChip kind={item.work_kind} />,
