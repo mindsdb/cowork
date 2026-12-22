@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { COMPACT_STEPS, HELP_GAVE_UP, compactState, createTaskState, describeTask } from './taskState';
+import { COMPACT_STEPS, HELP_GAVE_UP, MAX_INPUTS, compactState, createTaskState, describeTask, inputName, taskInputs } from './taskState';
 
 const make = () => createTaskState({ text: 'start a Zoom call with Ana', inputs: { contact: 'Ana' }, app: 'zoom.us', now: () => 5 });
 
@@ -41,6 +41,26 @@ describe('createTaskState', () => {
     expect(t.signal.aborted).toBe(true);
     expect(t.stop()).toBe(false);
     expect(t.finish('done').status).toBe('stopped');
+  });
+});
+
+describe('input names (the server takes letters, digits, _ or -)', () => {
+  it('cleans every name the way parseInputs always did, and keeps text values only', () => {
+    expect(inputName(' log.file ')).toBe('log_file');
+    expect(inputName('x'.repeat(50))).toHaveLength(40);
+    expect(taskInputs({ 'terminal session': 'x', 'log.file': 'y', n: 3, list: ['a'], blank: ' ' })).toEqual({ terminal_session: 'x', log_file: 'y', n: '3' });
+    expect(taskInputs({ 'a b': '1', a_b: '2' })).toEqual({ a_b: '2' });
+    expect(Object.keys(taskInputs(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`k${i}`, 'v']))))).toHaveLength(MAX_INPUTS);
+  });
+
+  it('holds wherever inputs enter: a new task, a rewrite, an answer to a question', () => {
+    const t = createTaskState({ text: 'tail the log', inputs: { 'terminal session': 'x' } });
+    t.setObjective({ inputs: { 'log.file': 'y' } });
+    expect(Object.keys(t.get().objective.inputs)).toEqual(['terminal_session', 'log_file']);
+    t.waitForHelp('Which folder?', { wants: 'the folder', setTimer: () => 0, clearTimer: () => {} });
+    t.answerHelp('Downloads');
+    expect(t.get().objective.inputs.the_folder).toBe('Downloads');
+    expect(compactState(t.get()).inputs.every((n) => /^[\w-]{1,40}$/.test(n))).toBe(true);
   });
 });
 

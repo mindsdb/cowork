@@ -50,6 +50,9 @@ const NO_ITEMS = [];
 const NO_BLOCKS = [];
 const NO_CHANGES = new Set();
 
+/** The box over picked blocks: what it is about and where it sits. */
+/** @typedef {{ rect?: DOMRect, blockIds: string[], quote: string, mode: string }} AskTarget */
+
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp)$/;
 /** The handle key of a callout's title; the block's id is its text's. */
 const titleKey = (id) => `${id}:title`;
@@ -60,16 +63,16 @@ export default function DocCanvas({
   commenting = false, onCopyBlocks, locked = NO_CHANGES,
 }) {
   const { t } = useTranslation('docs');
-  const root = useRef(null);
-  const blocksRoot = useRef(null);
-  const picker = useRef(null);
-  const pickFor = useRef(null);
+  const root = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const blocksRoot = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const picker = useRef(/** @type {HTMLInputElement | null} */ (null));
+  const pickFor = useRef(/** @type {import('./docModel').DocBlock | null} */ (null));
   const handles = useRef(new Map());
   const refCallbacks = useRef(new Map());
   const slashId = useId();
   const [toolbar, setToolbar] = useCanvasSelection(root, onSelectionChange); // {rect, blockIds, quote, editable, mode, range}
   // The box over picked blocks: "Edit with agent" (mode 'edit' or 'write') or a comment (mode 'comment').
-  const [askFor, setAskFor] = useState(null); // {rect, blockIds, quote, mode}
+  const [askFor, setAskFor] = useState(/** @type {AskTarget | null} */ (null));
   const posting = useRef(false);
   // The slash menu closes a moment after its block loses the caret; none may fire once the page is gone.
   const blurTimers = useRef(new Set());
@@ -107,7 +110,7 @@ export default function DocCanvas({
   const perform = ({ ops, write, focus }) => {
     // Nothing of it happens: the fields keep what they show.
     if (touchesLocked(ops, locked)) return;
-    [].concat(write || []).forEach((w) => handle(w.id)?.set(w.text));
+    /** @type {{ id: string, text: string }[]} */ ([]).concat(write || []).forEach((w) => handle(w.id)?.set(w.text));
     // A block these ops delete had its text read into them (a merge): what it
     // still holds must not be committed once it is gone.
     ops.filter((op) => op.op === 'delete').flatMap((op) => op.target).forEach((id) => {

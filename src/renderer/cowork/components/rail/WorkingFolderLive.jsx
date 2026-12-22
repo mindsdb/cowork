@@ -53,7 +53,7 @@ import { canRemoveFromProject } from '../../lib/orgSharing';
 import { RemoveArtifactDialog, REMOVE_ACTION } from '../project/RemoveArtifactDialog';
 import { withArtifactTitle } from '../../lib/artifactList';
 
-// Map a file extension to a glyph from `Icons.jsx`. Buckets group
+// Map a file extension to a glyph from `Icons.tsx`. Buckets group
 // extensions that read the same at glance — code files all get the
 // brackets icon, tabular data files all get the database icon, etc.
 // Unknown / unmapped extensions fall through to a generic doc.

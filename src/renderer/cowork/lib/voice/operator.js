@@ -50,20 +50,29 @@ function asCall(call) {
  */
 export async function runOperator({
   request, history, snapshot, widgets = null, taskState = null, context = null, onDetail = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
-  filler = '', say = null,
+  filler = '', say = null, onRound = null, onCall = null,
 }) {
   // GPT-Live's own line as it handed the request over ("One moment"): the
   // operator sees it as said, so its answer doesn't say it again. It goes
-  // before the request, which the server reads as the last message.
-  const said = String(filler || '').trim();
-  const exchange = [...(said ? [{ role: 'assistant', content: said.slice(0, 400) }] : []), { role: 'user', content: fitRequest(request) }];
-  const settle = (said) => {
+  // before the request, which the server reads as the last message. The
+  // history gets it once, as heard (noteSpoken), never from here.
+  const said = String(filler || '').trim().slice(0, 400);
+  const heardAlready = said && history.some((m) => m.role === 'assistant' && m.name === 'spoken' && m.content === said);
+  const lead = said && !heardAlready ? [{ role: 'assistant', content: said }] : [];
+  const exchange = [{ role: 'user', content: fitRequest(request) }];
+  // The history keeps the request and its tool calls; the answer joins it as heard (noteSpoken), once, and only if said.
+  const settle = (answer) => {
     // A picture is for the round that asked for it: the history keeps its words.
-    history.push(...exchange.map(withoutImages), { role: 'assistant', content: said });
-    return said;
+    history.push(...exchange.map(withoutImages));
+    return answer;
   };
+  // A computer task started (or took the request) in this exchange: its narrator says how it goes, so nothing more is said.
+  let narrated = false;
+  // The last tool result: a round that ends with no words says it, never a bare "Done." it may contradict
+  // (the owner's smoke test: "Done." after "Stopped" and after "It didn't finish").
+  let lastResult = '';
   for (let round = 0; round < maxRounds; round += 1) {
-    const messages = [...history, ...exchange].slice(-MAX_HISTORY);
+    const messages = [...history, ...lead, ...exchange].slice(-MAX_HISTORY);
     let turn;
     // The screen and Anton's work (Computer control on), read once a round; never waited on long.
     const extra = context ? await context() : null;
@@ -71,10 +80,12 @@ export async function runOperator({
     else if (taskState) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState() || undefined);
     else turn = await (widgets ? operate(messages, snapshot(), widgets()) : operate(messages, snapshot()));
     const calls = turn?.tool_calls || [];
+    // How the server routed this round and what it called (the dev log: a decided call vs a text answer).
+    onRound?.({ round, route: String(turn?.route || ''), calls: calls.map((c) => c.name), words: Boolean(String(turn?.content || '').trim()) });
     if (!calls.length) {
       // The server's longer answer (a look at the screen), for showing, not saying.
       if (turn?.detail) onDetail?.(String(turn.detail));
-      return settle(String(turn?.content || '').trim() || 'Done.');
+      return settle(String(turn?.content || '').trim() || (narrated ? '' : lastResult || 'Done.'));
     }
     const decided = turn.route === 'decision';
     // A decided turn's line ("Let me open Clock."), said now, before its calls run.
@@ -92,9 +103,18 @@ export async function runOperator({
       } catch (err) {
         result = `That failed: ${err?.message || err}`;
       }
+      // The dev call log: each call and what it answered (onCall redacts what was typed).
+      try { onCall?.({ round, name: call.name, args: call.arguments || {}, result }); } catch { /* a log never breaks the call */ }
+      // A result the computer task speaks for ({text, narrated: true}): no round after it, so nothing more is said.
+      if (result && typeof result === 'object' && result.narrated === true) {
+        narrated = true;
+        result = result.text;
+      }
       exchange.push({ role: 'tool', tool_call_id: call.id, content: toolContent(result) });
+      if (typeof result === 'string' && result.trim()) lastResult = result.trim();
       if (hangUpNow) return settle('');
     }
+    if (narrated) return settle('');
   }
   return settle('That took more steps than I can take on a call. Have a look at the screen.');
 }
@@ -112,6 +132,50 @@ export function noteComputerResult(history, result, id) {
     { role: 'assistant', content: '', tool_calls: [asCall({ id: callId, name: 'operate_computer', arguments: { goal: result.objective, app: result.app } })] },
     { role: 'tool', tool_call_id: callId, content: JSON.stringify({ finished: true, ...result }).slice(0, MAX_RESULT_CHARS) },
   );
+}
+
+/**
+ * A line the person heard (the speech arbiter's `onSaid`: GPT-Live's words,
+ * whoever prompted them), into the call's history as the server takes it
+ * (cowork-server #1449: `name: "spoken"`), so "what did you just say?" and
+ * the repeat guard know everything said. The only way a said line joins the
+ * history: each once, never empty.
+ */
+export function noteSpoken(history, line) {
+  const text = String(line || '').replace(/\s+/g, ' ').trim().slice(0, MAX_SPOKEN_LINE);
+  if (!text) return;
+  const last = [...history].reverse().find((m) => m.role === 'assistant' && m.name === 'spoken');
+  if (last && last.content === text) return;
+  history.push({ role: 'assistant', name: 'spoken', content: text });
+}
+// A spoken line in the history, at most.
+export const MAX_SPOKEN_LINE = 600;
+
+/**
+ * What the computer did on earlier calls, kept by main for 30 minutes
+ * (ENG-5770 owner retest): each joins a new call's history as a finished
+ * operate_computer, so the operator knows it ("fill it in again", "what was
+ * her email?").
+ */
+export function seedComputerResults(history, results) {
+  (Array.isArray(results) ? results : []).forEach((result, i) => {
+    if (result?.objective) noteComputerResult(history, { ...result, earlier_call: true }, `earlier_${i}`);
+  });
+}
+
+/** One line for the call's model at its start: what the computer did on earlier calls; '' for nothing. */
+export function computerRecap(results) {
+  const done = (Array.isArray(results) ? results : []).filter((r) => r?.objective).slice(-4);
+  if (!done.length) return '';
+  const said = done.map((r) => {
+    const when = Number.isFinite(r.minutes_ago) ? `, ${r.minutes_ago} min ago` : '';
+    const found = r.found && Object.keys(r.found).length ? `, found ${Object.keys(r.found).join(', ')}` : '';
+    return `"${String(r.objective).slice(0, 120)}"${r.app ? ` in ${r.app}` : ''} (${r.status}${found}${when})`;
+  });
+  // Said as a rule, not a note (ENG-5770 overnight: "What did you just do?" got "I just said hi" in every set):
+  // GPT-Live answered from its greeting and never handed the question over. The rule is kept whole under the cap.
+  const rule = ' "What did you do?", "what did you just do?", "do the same again" or "do it again" mean this, not your greeting: hand them to the agent, never answer them yourself.';
+  return `${`What you did on this computer for the user on a past call: ${said.join('; ')}.`.slice(0, 600 - rule.length)}${rule}`;
 }
 
 /**

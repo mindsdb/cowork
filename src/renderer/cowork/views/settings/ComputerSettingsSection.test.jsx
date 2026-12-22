@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const desktop = {
@@ -10,6 +10,7 @@ const desktop = {
 vi.mock('../../../platform/host', () => ({
   host: {
     supportsComputerControl: true,
+    computerOs: vi.fn(() => 'darwin'),
     computerCapabilities: () => ['open_app', 'show_cowork'],
     // Main keeps the Ask before switches: it answers its own (the defaults here) and takes each change.
     computerNav: vi.fn(async (op, args) => (op === 'ask_before' ? { ask: { delete: true, buy: false, send: false } } : { ask: args?.ask })),
@@ -24,7 +25,7 @@ vi.mock('../../../platform/host', () => ({
 }));
 vi.mock('../../api', () => ({ fetchComputerStatus: vi.fn() }));
 
-import ComputerSettingsSection, { ComputerHelperNotBuilt } from './ComputerSettingsSection';
+import ComputerSettingsSection, { ComputerHelperNotBuilt, PermissionState, RECHECK_MS, RECHECK_TRIES, allReady } from './ComputerSettingsSection';
 import { getAskBefore, resetAskBeforeForTests } from '../../lib/voice/computerAskPrefs';
 import { host } from '../../../platform/host';
 import { fetchComputerStatus } from '../../api';
@@ -82,13 +83,142 @@ describe('Settings > Computer control', () => {
     expect(screen.getByText('Microphone')).toBeInTheDocument();
     expect(screen.getByText(/macOS may ask you to quit and reopen/)).toBeInTheDocument();
     const links = screen.getAllByRole('button', { name: 'Open System Settings' });
-    // Three permissions, and the stop controls while they aren't ready.
-    expect(links).toHaveLength(4);
+    // Only what isn't allowed: Accessibility, and the stop controls while they aren't ready.
+    expect(links).toHaveLength(2);
     expect(screen.getByText('Stop controls (Esc twice)')).toBeInTheDocument();
     expect(screen.getByText('Not ready')).toBeInTheDocument();
-    await userEvent.click(links[1]);
+    await userEvent.click(links[0]);
     expect(host.computerControl.requestPermission).toHaveBeenCalledWith('accessibility');
     expect(host.computerControl.openPrivacy).toHaveBeenCalledWith('accessibility');
+  });
+
+  describe('reading the permissions (owner retest)', () => {
+    const allowed = { ...desktop, stopControls: true, permissions: { screen: true, accessibility: true, microphone: true } };
+    const getStatus = () => vi.mocked(host.computerControl.getStatus);
+    beforeEach(() => getStatus().mockReset());
+
+    it('reads them the moment the switch turns on, before Save', async () => {
+      getStatus().mockResolvedValue(allowed);
+      const setSetting = vi.fn();
+      const { rerender } = render(<ComputerSettingsSection settings={{}} setSetting={setSetting} providerName="MindsHub" />);
+      await vi.waitFor(() => expect(getStatus()).toHaveBeenCalledTimes(1));
+      await userEvent.click(screen.getByRole('switch', { name: 'Talk to your Mac' }));
+      expect(setSetting).toHaveBeenCalledWith('computerControlEnabled', true);
+      expect(getStatus()).toHaveBeenCalledTimes(2);
+      rerender(<ComputerSettingsSection settings={onSettings} setSetting={setSetting} providerName="MindsHub" />);
+      expect(await screen.findAllByText('Allowed')).toHaveLength(3);
+      expect(screen.getByText('Ready')).toBeInTheDocument();
+      expect(screen.queryByText('Not allowed')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Open System Settings' })).not.toBeInTheDocument();
+    });
+
+    it('shows "Checking…" until the first read, never a yellow "Not allowed"', async () => {
+      let answer = () => {};
+      getStatus().mockResolvedValue(allowed).mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve(allowed); }));
+      render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" />);
+      expect(screen.getAllByText('Checking…')).toHaveLength(4);
+      expect(screen.queryByText('Not allowed')).not.toBeInTheDocument();
+      expect(screen.queryByText('Not ready')).not.toBeInTheDocument();
+      await act(async () => { answer(); });
+      expect(screen.getAllByText('Allowed')).toHaveLength(3);
+      expect(screen.queryByText('Checking…')).not.toBeInTheDocument();
+    });
+
+    it('reads again when the window comes back from System Settings', async () => {
+      getStatus().mockResolvedValue(desktop);
+      render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" />);
+      expect(await screen.findByText('Not allowed')).toBeInTheDocument();
+      getStatus().mockResolvedValue(allowed);
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      expect(await screen.findAllByText('Allowed')).toHaveLength(3);
+    });
+
+    it('stops polling after RECHECK_TRIES reads that never got there (each runs the probe)', async () => {
+      vi.useFakeTimers();
+      try {
+        getStatus().mockResolvedValue(desktop);
+        render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" />);
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        const first = getStatus().mock.calls.length;
+        await act(async () => { await vi.advanceTimersByTimeAsync(RECHECK_MS * (RECHECK_TRIES + 10)); });
+        expect(getStatus().mock.calls.length).toBe(first + RECHECK_TRIES);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('reads every 2 s while a row is not ready, and stops once all are (or the section closes)', async () => {
+      vi.useFakeTimers();
+      try {
+        getStatus().mockResolvedValue(desktop);
+        const { unmount } = render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" />);
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        const first = getStatus().mock.calls.length;
+        await act(async () => { await vi.advanceTimersByTimeAsync(RECHECK_MS * 2); });
+        expect(getStatus().mock.calls.length).toBe(first + 2);
+        getStatus().mockResolvedValue(allowed);
+        await act(async () => { await vi.advanceTimersByTimeAsync(RECHECK_MS); });
+        const settled = getStatus().mock.calls.length;
+        await act(async () => { await vi.advanceTimersByTimeAsync(RECHECK_MS * 5); });
+        expect(getStatus().mock.calls.length).toBe(settled);
+        // Not ready again, then closed: no more reads.
+        getStatus().mockResolvedValue(desktop);
+        await act(async () => { window.dispatchEvent(new Event('focus')); await vi.advanceTimersByTimeAsync(0); });
+        unmount();
+        const closed = getStatus().mock.calls.length;
+        await act(async () => { await vi.advanceTimersByTimeAsync(RECHECK_MS * 5); });
+        expect(getStatus().mock.calls.length).toBe(closed);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('"Check again" beside a not-ready pill reads every row at once, with a brief spinner', async () => {
+      getStatus().mockResolvedValue(desktop);
+      render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" />);
+      expect(await screen.findByText('Not allowed')).toBeInTheDocument();
+      const buttons = screen.getAllByRole('button', { name: 'Check again' });
+      // One beside each row that isn't ready: Accessibility and the stop controls.
+      expect(buttons).toHaveLength(2);
+      getStatus().mockResolvedValue(allowed);
+      const before = getStatus().mock.calls.length;
+      await userEvent.click(buttons[0]);
+      expect(getStatus().mock.calls.length).toBe(before + 1);
+      expect(await screen.findAllByText('Allowed')).toHaveLength(3);
+      expect(screen.getByText('Ready')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Check again' })).not.toBeInTheDocument();
+    });
+
+    it('the first read is a neutral pill, never the warning one: nothing flashes yellow before an answer', () => {
+      render(<PermissionState pending okLabel="Allowed" notLabel="Not allowed" />);
+      const pill = screen.getByText('Checking…');
+      expect(pill.className).toContain('bg-surface-2');
+      expect(pill.className).not.toMatch(/warning/);
+      expect(screen.queryByRole('button', { name: 'Check again' })).not.toBeInTheDocument();
+    });
+
+    it('keeps one status column: the refresh slot is kept on an allowed row, and the spinner is drawn at full strength, not as a disabled button', () => {
+      const { rerender } = render(<PermissionState ok okLabel="Allowed" notLabel="Not allowed" />);
+      // The slot is there with nothing in it, so the next column lines up with the other rows.
+      expect(screen.getByTestId('permission-state').children).toHaveLength(2);
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      rerender(<PermissionState ok={false} okLabel="Allowed" notLabel="Not allowed" rechecking onCheckAgain={vi.fn()} />);
+      const spinning = screen.getByRole('status', { name: 'Checking…' });
+      expect(spinning.closest('button')).toBeNull();
+      expect(spinning.className).toContain('text-ink-3');
+      expect(screen.queryByRole('button', { name: 'Check again' })).not.toBeInTheDocument();
+      rerender(<PermissionState ok={false} okLabel="Allowed" notLabel="Not allowed" rechecking={false} onCheckAgain={vi.fn()} />);
+      expect(screen.getByRole('button', { name: 'Check again' })).not.toBeDisabled();
+    });
+
+    it('is all ready only with every permission and the stop controls', () => {
+      expect(allReady(null)).toBe(false);
+      expect(allReady(allowed)).toBe(true);
+      expect(allReady({ ...allowed, stopControls: false })).toBe(false);
+      expect(allReady(desktop)).toBe(false);
+      // The microphone is the call's: what acting needs is ready without it.
+      expect(allReady({ ...allowed, permissions: { ...allowed.permissions, microphone: false } })).toBe(true);
+    });
   });
 
   it('says what is sent and to whom, with the provider and the safety checks', async () => {
@@ -118,10 +248,18 @@ describe('Settings > Computer control', () => {
   it.each([
     ['agent_unsupported', "The agent in this version of Cowork can't control your Mac yet. Update Cowork to use this."],
     ['org_disabled', 'Your organization turned computer control off.'],
+    // The server's (ENG-5822): a platform it doesn't know; a Windows bridge with an agent too old for it.
+    ['unsupported_platform', "This computer isn't supported yet."],
+    ['agent_unsupported_platform', 'Update Cowork to use Talk to your PC.'],
   ])('says why the server keeps it off: %s', async (reason, line) => {
     vi.mocked(fetchComputerStatus).mockResolvedValue({ available: false, enabled: true, reason, voice_available: false });
     render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} />);
     expect(await screen.findByText(line)).toBeInTheDocument();
+    if (reason !== 'agent_unsupported' && reason !== 'org_disabled') {
+      const toggle = screen.getByRole('switch', { name: 'Talk to your Mac' });
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+      expect(toggle).toHaveAttribute('aria-disabled', 'true');
+    }
   });
 
   it('keeps the switch off and locked for a reason it doesn\'t know', async () => {
@@ -156,5 +294,37 @@ describe('Settings > Computer control, for a developer', () => {
     render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" />);
     expect(await screen.findByText(/macOS also uses ⌃Space to switch input sources/)).toBeInTheDocument();
     expect(screen.getByText('Press it once to start a call, and again to end it.')).toBeInTheDocument();
+  });
+});
+
+describe('Settings > Computer control on Windows ("Talk to your PC", ENG-5822)', () => {
+  const pc = {
+    ...desktop, os: 'win32', asks: ['microphone'], shortcut: 'ctrl+alt+space', stopControls: true,
+    shortcutChoices: ['ctrl+alt+space', 'ctrl+shift+space', 'ctrl+space'],
+    permissions: { screen: true, accessibility: true, microphone: false },
+  };
+
+  it('says "Talk to your PC", shows only the microphone, in Windows Settings, and Windows\' talk keys', async () => {
+    vi.mocked(host.computerControl.getStatus).mockResolvedValueOnce(pc);
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" />);
+    expect(await screen.findByRole('combobox', { name: 'Talk shortcut' })).toHaveTextContent('Ctrl+Alt+Space');
+    expect(screen.getByRole('switch', { name: 'Talk to your PC' })).toBeInTheDocument();
+    expect(screen.getByText('Microphone')).toBeInTheDocument();
+    expect(screen.queryByText('Screen Recording')).not.toBeInTheDocument();
+    expect(screen.queryByText('Accessibility')).not.toBeInTheDocument();
+    expect(screen.queryByText(/macOS may ask you to quit and reopen/)).not.toBeInTheDocument();
+    expect(screen.getByText("Apps running as administrator can't be controlled. Cowork tells you when it meets one.")).toBeInTheDocument();
+    const links = screen.getAllByRole('button', { name: 'Open Windows Settings' });
+    expect(links).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Open System Settings' })).not.toBeInTheDocument();
+    await userEvent.click(links[0]);
+    expect(host.computerControl.requestPermission).toHaveBeenCalledWith('microphone');
+    expect(host.computerControl.openPrivacy).toHaveBeenCalledWith('microphone');
+  });
+
+  it('labels the shortcuts the way Windows spells them', async () => {
+    const { shortcutLabel } = await import('./ComputerSettingsSection');
+    expect(shortcutLabel('ctrl+shift+space', 'win32')).toBe('Ctrl+Shift+Space');
+    expect(shortcutLabel('ctrl+shift+space')).toBe('⌃⇧ Space');
   });
 });

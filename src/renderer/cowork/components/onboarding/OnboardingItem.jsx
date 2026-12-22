@@ -23,7 +23,7 @@ function Checkbox({ done }) {
 // visuals live in CSS (`.onboarding-step-row`), not React state.
 export default function OnboardingItem({ step, done, onStart }) {
   const { t } = useTranslation('setup');
-  // Copy comes from the catalog by step id; steps.js keeps the English
+  // Copy comes from the catalog by step id; steps.ts keeps the English
   // source (and stays the fallback for a step the catalog doesn't know).
   const title = t(`checklist.steps.${step.id}.title`, { defaultValue: step.title });
   const description = t(`checklist.steps.${step.id}.description`, { defaultValue: step.description });

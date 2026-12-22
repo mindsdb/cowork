@@ -19,6 +19,7 @@
   },
   "type": {
     "placeholder": "Bitten Sie Ihren Mac um etwas",
+    "placeholderPc": "Bitten Sie Ihren PC um etwas",
     "label": "Anfrage",
     "voiceUnavailable": "Sprache braucht MindsHub. Tippen Sie stattdessen.",
     "busy": "Beschäftigt, versuchen Sie es gleich noch einmal."
@@ -31,6 +32,7 @@
   },
   "tray": {
     "title": "Mit Ihrem Mac sprechen",
+    "titlePc": "Mit Ihrem PC sprechen",
     "listen": "Zuhören starten",
     "stopListening": "Zuhören beenden",
     "type": "Anfrage tippen…",
@@ -38,18 +40,21 @@
     "settings": "Einstellungen der Computersteuerung…",
     "showWidget": "Widget einblenden",
     "hideWidget": "Widget ausblenden",
-    "turnOff": "„Mit Ihrem Mac sprechen“ ausschalten"
+    "turnOff": "„Mit Ihrem Mac sprechen“ ausschalten",
+    "turnOffPc": "„Mit Ihrem PC sprechen“ ausschalten"
   },
   "settings": {
     "title": "Computersteuerung",
     "beta": "Beta",
     "switchTitle": "Mit Ihrem Mac sprechen",
+    "switchTitlePc": "Mit Ihrem PC sprechen",
     "switchHelp": "Drücke {shortcut}, um ein Gespräch zu starten, und sag, was erledigt werden soll. {agent} sieht deinen Bildschirm und klickt und tippt dann für dich. Drücke {shortcut} erneut, um das Gespräch zu beenden, oder zweimal Esc, um anzuhalten.",
     "zdr": "Deaktiviert, solange Zero Data Retention aktiviert ist.",
     "zdrUnknown": "Gerade nicht verfügbar. Versuchen Sie es gleich noch einmal.",
     "notOnServer": "Ihr Cowork-Server bietet die Computersteuerung noch nicht an. Aktualisieren Sie ihn, um sie einzuschalten.",
     "helperCrashed": "Das Hilfsprogramm der Computersteuerung wurde beendet. Schalten Sie den Schalter aus und wieder ein, um es neu zu starten.",
     "helperMissing": "Diese Cowork-Version kann Ihren Mac nicht steuern.",
+    "helperMissingPc": "Diese Cowork-Version kann Ihren PC nicht steuern.",
     "permission": {
       "screen": "Bildschirmaufnahme",
       "screenHelp": "Um Ihren Bildschirm zu sehen.",
@@ -61,7 +66,9 @@
     "granted": "Erlaubt",
     "notGranted": "Nicht erlaubt",
     "openSystemSettings": "Systemeinstellungen öffnen",
+    "openWindowsSettings": "Windows-Einstellungen öffnen",
     "reopenNote": "Nachdem Sie die Bildschirmaufnahme erlaubt haben, bittet macOS Sie möglicherweise, {product} zu beenden und neu zu öffnen.",
+    "adminNote": "Apps, die als Administrator laufen, lassen sich nicht steuern. Cowork sagt Ihnen, wenn es auf eine trifft.",
     "shortcutTitle": "Tastenkürzel zum Sprechen",
     "shortcutHelp": "Einmal drücken startet ein Gespräch, erneut drücken beendet es.",
     "voiceUnavailable": "Sprache braucht MindsHub als Modellanbieter; Sie können weiterhin tippen.",
@@ -80,12 +87,19 @@
     "stopControlsHelp": "Damit können Sie {agent} mit zweimal Esc stoppen oder indem Sie selbst Maus oder Tastatur benutzen. Solange sie nicht bereit ist, handelt {agent} nicht.",
     "ready": "Bereit",
     "notReady": "Nicht bereit",
+    "checking": "Wird geprüft…",
+    "checkAgain": "Erneut prüfen",
     "agentUnsupported": "Der Agent in dieser Cowork-Version kann Ihren Mac noch nicht steuern. Aktualisieren Sie Cowork, um dies zu nutzen.",
+    "agentUnsupportedPc": "Der Agent in dieser Cowork-Version kann Ihren PC noch nicht steuern. Aktualisieren Sie Cowork, um dies zu nutzen.",
+    "unsupportedPlatform": "Dieser Computer wird noch nicht unterstützt.",
+    "agentUnsupportedPlatform": "Aktualisieren Sie Cowork, um „Mit Ihrem PC sprechen“ zu nutzen.",
     "orgDisabled": "Ihre Organisation hat die Computersteuerung ausgeschaltet.",
     "unavailable": "Die Computersteuerung ist gerade nicht verfügbar.",
     "shortcutConflict": "macOS nutzt ⌃Leertaste auch zum Wechseln der Eingabequelle. Wenn du mehrere hast, wähle ein anderes Tastenkürzel oder deaktiviere „Vorherige Eingabequelle auswählen“ unter Systemeinstellungen › Tastatur › Tastaturkurzbefehle › Eingabequellen.",
+    "shortcutConflictPc": "Windows nutzt Strg+Leertaste auf manchen Tastaturen auch zum Wechseln der Eingabesprache. Wenn die Tastenkombination keinen Anruf startet, wählen Sie eine andere.",
     "helperNotBuiltTitle": "Hilfsprogramm nicht gebaut",
-    "helperNotBuilt": "Mit deinem Mac sprechen braucht sein Hilfsprogramm. Führe im Cowork-Ordner {command} aus und starte Cowork dann neu."
+    "helperNotBuilt": "Mit deinem Mac sprechen braucht sein Hilfsprogramm. Führe im Cowork-Ordner {command} aus und starte Cowork dann neu.",
+    "helperNotBuiltPc": "„Mit Ihrem PC sprechen“ braucht sein Hilfsprogramm. Führen Sie im Cowork-Ordner {command} aus und starten Sie Cowork dann neu."
   },
   "status": {
     "connecting": "Verbinde",
@@ -109,7 +123,10 @@
     "press_key": "Drückt {target}",
     "plan": "Plant mit {agent}",
     "help": "Fragt {agent}",
-    "look": "Schaut auf deinen Bildschirm"
+    "look": "Schaut auf deinen Bildschirm",
+    "read_from": "Lese {target} …",
+    "fill": "Fülle das Formular in {target} aus …",
+    "switch_app": "In {target}"
   },
   "call": {
     "controls": "Anrufsteuerung",
@@ -117,5 +134,11 @@
     "unmute": "Stummschaltung aufheben",
     "end": "Anruf beenden",
     "stopTask": "Aufgabe stoppen"
+  },
+  "widgetWindow": {
+    "ask": "Dazu fragen",
+    "askSend": "Fragen",
+    "open": "In Cowork öffnen",
+    "close": "Schließen"
   }
 }

@@ -1035,5 +1035,16 @@
     "failed": "Could not send the report. Please try again.",
     "rateLimited": "Daily report limit reached. Please try again later.",
     "retryAt": "Daily report limit reached. Try again on {when, date, short} at {when, time, short}."
+  },
+  "voiceFeed": {
+    "title": "Voice activity",
+    "working": "Working",
+    "done": "Done",
+    "failed": "Didn't work",
+    "asked": "Waiting for you",
+    "fromAnton": "From {agent}",
+    "tierAct": "On screen",
+    "tierThink": "From the screen",
+    "tierAgent": "With {agent}"
   }
 }

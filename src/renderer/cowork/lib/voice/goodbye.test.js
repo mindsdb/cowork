@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isGoodbye, isStopListening } from './goodbye';
+import { isBareStop, isGoodbye, isStopListening } from './goodbye';
 
 describe('isGoodbye (ENG-4631)', () => {
   it.each([
@@ -74,5 +74,12 @@ describe('isStopListening (ENG-5766)', () => {
   it('leaves a plain goodbye to end after its goodbye', () => {
     expect(isGoodbye('Okay, bye.')).toBe(true);
     expect(isStopListening('Okay, bye.')).toBe(false);
+  });
+});
+
+describe('isBareStop (ENG-5770 overnight S5)', () => {
+  it('is "stop" or "stop now" alone, with fillers: a running task takes it, not the call', () => {
+    for (const said of ['Stop.', 'stop', 'Okay, stop now.', 'no stop please']) expect(isBareStop(said)).toBe(true);
+    for (const said of ['stop listening', 'stop the call', "that's all", 'stop the timer', 'bye', '']) expect(isBareStop(said)).toBe(false);
   });
 });
