@@ -660,18 +660,21 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   /* A spot around the point where the hit test finds `el` in the viewport, at
      the centre of a part or at two more points along it; null when another
      element covers every part. A hit in one of its labels is a hit, since
-     custom check boxes hide the real input under a styled label; so is a hit
-     in an aria-hidden sibling of a list box, the face a site draws over it. No element
-     at a point means the document has no layout, so nothing counts as
-     covered, and a pointer-events none element gives its whole part. */
+     custom check boxes hide the real input under a styled label. So is a hit
+     in a list box's face: an aria-hidden sibling a site draws over it that
+     shows its chosen option. No element at a point means the document has no
+     layout, so nothing counts as covered, and a pointer-events none element
+     gives its whole part. */
   const hitPart = (el: Element, box: Box): Box | null => {
     const parts = partsInView(el, box);
     if (typeof doc.elementFromPoint !== 'function' || win.getComputedStyle(el).pointerEvents === 'none') return parts[0] ?? box;
     const enclosing = el.parentElement?.closest('label') ?? null;
-    const faceHolder = tagOf(el) === 'select' ? el.parentElement : null;
+    const chosen = tagOf(el) === 'select' ? clean((el as HTMLSelectElement).selectedOptions[0]?.text, 120) : '';
+    const isFace = (at: Element): boolean => at.parentElement === el.parentElement && at.getAttribute('aria-hidden') === 'true'
+      && clean(at.textContent, 500).includes(chosen);
     const isOwn = (at: Node): boolean => at === el || at === enclosing
       || (at.nodeType === 1 && tagOf(at as Element) === 'label' && (at as HTMLLabelElement).control === el)
-      || (faceHolder !== null && at.nodeType === 1 && at.parentElement === faceHolder && (at as Element).getAttribute('aria-hidden') === 'true');
+      || (chosen !== '' && at.nodeType === 1 && isFace(at as Element));
     for (const part of parts) {
       const x = part.x + part.width / 2;
       const y = part.y + part.height / 2;
