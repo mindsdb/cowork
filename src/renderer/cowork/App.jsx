@@ -251,6 +251,7 @@ import {
 } from './lib/browserApproval';
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
 import { onAnyTurnEnd, reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
+import { stopEverything, voiceWorkPending } from './lib/voice/stopKeys';
 import { operatorCallRow, sendDevText } from './lib/voice/devText';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -6510,6 +6511,24 @@ function AppCore() {
         computerTasksRef.current?.stop();
         return;
       }
+      // Esc, maybe the first of a pair (main sends it only while Esc twice is armed): the call's log has it.
+      if (action === 'stop_key') { sendDevText(host.computerNav, 'stop_key', { press: 1, call: running }); return; }
+      // Esc twice: everything voice runs stops, and the call ends.
+      if (action === 'stop_all') {
+        callHandsFreeRef.current = false;
+        const widgetGoals = [...generatingRef.current.keys(), ...updatingWidgetRef.current];
+        generatingRef.current.clear();
+        updatingWidgetRef.current.clear();
+        stopEverything({
+          tasks: computerTasksRef.current,
+          widgetGoals,
+          failWidget: (goal, reason) => { void Promise.resolve(host.computerNav?.('widget_progress', { goal_id: goal, status: 'failed', reason })).catch(() => {}); },
+          callRunning: running,
+          endCall: () => { void call.hangUp(); },
+          log: (event, fields) => sendDevText(host.computerNav, event, fields),
+        });
+        return;
+      }
       // The widget's Mute: the call stays, its microphone off or back on.
       if (action === 'mic_off' || action === 'mic_on') {
         if (running) call.setMic(action === 'mic_on');
@@ -6545,13 +6564,19 @@ function AppCore() {
     if (!callLive) callComputerRef.current = false;
     if (!host.supportsComputerControl) return undefined;
     // The computer task's status and what it is doing: the widget's legend.
+    const pending = () => voiceWorkPending({ tasks: computerTasksRef.current, generating: generatingRef.current, updating: updatingWidgetRef.current, callWork: callWorkRef.current });
     const report = () => host.computerControl.reportCallState(callSnapshot(
       voiceCallRef.current, callHandsFreeRef.current,
       lookingRef.current ? lookingTask(lookingRef.current) : taskSnapshot(computerTasksRef.current?.current()?.get()),
-      agentLabelRef.current, callDetailRef.current,
+      agentLabelRef.current, callDetailRef.current, pending(),
     ));
     report();
-    if (!callLive) return undefined;
+    if (!callLive) {
+      // With no call, only whether voice work is pending (it arms Esc twice): sent when it changes.
+      let was = pending();
+      const watch = setInterval(() => { const now = pending(); if (now !== was) { was = now; report(); } }, 500);
+      return () => clearInterval(watch);
+    }
     const timer = setInterval(report, 100);
     return () => clearInterval(timer);
   }, [callLive, voiceCall.phase, voiceCall.micOn, voiceCall.agentSpeaking, voiceCall.working, voiceCall.notice, voiceCall.captions]);

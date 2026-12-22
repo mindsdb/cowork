@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import type { InstallStep } from './installer';
 import { IPC } from '../shared/ipc-channels';
 import type { UpdateAction } from '../shared/update-coordinator';
-import type { CallAction, CallState, ComputerControlBridge, ComputerStatus, PillRect, TalkEdge, WidgetEvent } from '../shared/computer-contract';
+import type { CallAction, CallState, MainCallAction, ComputerControlBridge, ComputerStatus, PillRect, TalkEdge, WidgetEvent } from '../shared/computer-contract';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
 
 /* The in-app browser's pane (browser-host.ts). The renderer reaches it only
@@ -84,8 +84,8 @@ const computerControl: ComputerControlBridge = {
   callControl: (action: CallAction) => ipcRenderer.send(IPC.COMPUTER_CALL_REQUEST, action),
   setVoiceAvailable: (available: boolean) => ipcRenderer.send(IPC.COMPUTER_VOICE_AVAILABLE, available === true),
   // `at`: when main handed it on (epoch ms), for timing the call's start.
-  onCallControl: (cb: (action: CallAction, at?: number) => void) => {
-    const listener = (_: IpcRendererEvent, action: CallAction, at?: number) => cb(action, typeof at === 'number' ? at : undefined);
+  onCallControl: (cb: (action: MainCallAction, at?: number) => void) => {
+    const listener = (_: IpcRendererEvent, action: MainCallAction, at?: number) => cb(action, typeof at === 'number' ? at : undefined);
     ipcRenderer.on(IPC.COMPUTER_CALL_CONTROL, listener);
     return () => { ipcRenderer.removeListener(IPC.COMPUTER_CALL_CONTROL, listener); };
   },

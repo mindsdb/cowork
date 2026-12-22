@@ -75,7 +75,7 @@ describe('the widget\'s voice is the app\'s call', () => {
     expect(control.callControl).not.toHaveBeenCalled();
     expect(screen.getByText('Connecting')).toBeInTheDocument();
     expect(screen.queryByText('Thinking')).not.toBeInTheDocument();
-    const call = { phase: 'starting', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' };
+    const call = { phase: 'starting', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '', pending: false };
     act(() => send({ kind: 'call', call }));
     expect(screen.getByText('Connecting')).toBeInTheDocument();
     act(() => send({ kind: 'call', call: { ...call, phase: 'live' } }));
@@ -90,7 +90,7 @@ describe('the widget\'s voice is the app\'s call', () => {
     let send = () => {};
     control.onWidgetEvent.mockImplementation((cb) => { send = cb; return () => {}; });
     render(<ComputerWidget />);
-    const call = { phase: 'live', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0.2, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' };
+    const call = { phase: 'live', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0.2, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '', pending: false };
     act(() => send({ kind: 'call', call }));
     expect(screen.queryByRole('button', { name: 'Stop task' })).not.toBeInTheDocument();
     // One bubble, the wave and the controls; the status is its caption, outside it, so it never resizes it.
@@ -134,7 +134,7 @@ describe('the widget\'s voice is the app\'s call', () => {
 });
 
 describe('messages go away on their own (ENG-5770 owner feedback)', () => {
-  const call = { phase: 'live', micOn: false, handsFree: true, agentSpeaking: false, working: true, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' };
+  const call = { phase: 'live', micOn: false, handsFree: true, agentSpeaking: false, working: true, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '', pending: false };
   const task = (status, extra = {}) => ({ status, action: '', target: '', note: '', ...extra });
   let send = () => {};
   beforeEach(() => {

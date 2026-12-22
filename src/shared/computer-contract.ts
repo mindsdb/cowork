@@ -654,6 +654,9 @@ export interface CallState {
   agentName: string;
   /** The whole of a long answer that was said in short: shown in the widget's answer card. */
   detail: string;
+  /** Voice work still pending with or without a call (a plan or step running, Anton's desktop `do`, a widget voice is
+   * changing or making): Esc twice stops it all while this, or a live call, holds. */
+  pending: boolean;
 }
 
 export const CALL_TASK_STATUSES = ['running', 'waiting_confirm', 'waiting_help', 'blocked', 'done', 'failed', 'stopped'] as const;
@@ -689,6 +692,9 @@ function parseCallTask(value: unknown): CallTask | null {
 
 /** What the widget asks of the call: start it hands-free, end it, mute or unmute it (mic_off, mic_on), stop its computer task and keep it (stop_task); talk_down and talk_up, from older widgets, hold the microphone open. */
 export type CallAction = 'talk_down' | 'talk_up' | 'hands_free' | 'end' | 'stop_task' | 'mic_on' | 'mic_off';
+/** What main asks of the app's window besides the widget's actions: Esc twice stops everything voice runs and ends
+ * the call (stop_all); an Esc that may be the first of a pair, for the call's log (stop_key). Never from the widget. */
+export type MainCallAction = CallAction | 'stop_all' | 'stop_key';
 
 export function parseCallAction(value: unknown): CallAction | null {
   return value === 'talk_down' || value === 'talk_up' || value === 'hands_free' || value === 'end' || value === 'stop_task' || value === 'mic_on' || value === 'mic_off' ? value : null;
@@ -717,6 +723,7 @@ export function parseCallState(value: unknown): CallState | null {
     task: parseCallTask(v.task),
     agentName: text(v.agentName, 40),
     detail: typeof v.detail === 'string' ? v.detail.slice(0, 2000) : '',
+    pending: v.pending === true,
   };
 }
 
@@ -822,7 +829,7 @@ export interface ComputerControlBridge {
   setVoiceAvailable?(available: boolean): void;
   /** The app's window hears the widget's call actions. */
   /** `at`: when main handed the action on (epoch ms; absent from an older shell). */
-  onCallControl(cb: (action: CallAction, at?: number) => void): () => void;
+  onCallControl(cb: (action: MainCallAction, at?: number) => void): () => void;
   /** The app's window reports its call's state, for the widget. */
   reportCallState(state: CallState): void;
   /** ENG-5836: Anton's desktop tool asks the app's window's voice call (tell, do, cancel); `answer` sends

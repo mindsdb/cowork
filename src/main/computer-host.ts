@@ -50,7 +50,7 @@ import {
   talkInput,
   type PrivacyPane,
   type TalkEdge,
-  type CallAction,
+  type MainCallAction,
   type ComputerOs,
   TALK_SHORTCUT_CHOICES,
 } from '../shared/computer-contract';
@@ -195,6 +195,10 @@ export class ComputerHost {
   /* The app's voice call is up; work it handed Anton is running. */
   private callLive = false;
   private callWorking = false;
+  // Voice work pending with or without a call (the app's window says): Esc twice stops it.
+  private voicePending = false;
+  // What the helper was last told (set_busy): sent again only when it changes.
+  private helperArm: { busy: boolean; armed: boolean } | null = null;
   /* The org's icon (a data: URI) for the orb and the menu-bar item; null is the stock bear. */
   private brandIcon: string | null = null;
   private shortcut: string = DEFAULT_TALK_SHORTCUT;
@@ -631,7 +635,9 @@ export class ComputerHost {
       case 'ready':
         this.absorbStatus(event);
         // A restarted helper starts idle and unfocused: tell it where things stand.
-        if (this.turnBusy) void this.helper.request('set_busy', { busy: true }, 2000).catch(() => undefined);
+        // A restarted helper starts idle: told only what differs.
+        this.helperArm = { busy: false, armed: false };
+        this.syncHelperArm();
         if (this.widgetFocused) void this.helper.request('set_widget_focus', { focused: true }, 2000).catch(() => undefined);
         void this.helper.request('set_shortcut', { shortcut: this.shortcut }, 5000)
           .then((answer) => { if (answer.via === 'hotkey' || answer.via === 'tap' || answer.via === 'none') this.talkVia = answer.via; this.syncFallbackShortcut(); this.pushStatus(); })
@@ -644,14 +650,17 @@ export class ComputerHost {
         if (this.keyDown) this.talk('up');
         break;
       case 'escape_key':
+        // Maybe the first of a pair: the call's log has it (only while Esc twice would stop something).
+        if (this.armed()) this.controlCall('stop_key');
         if (this.confirm) this.answerConfirm('escape');
         break;
       case 'stopped':
         if (event.reason === 'escape') {
-          // Esc twice stops everything: the confirm, the typed request, and the call.
+          // Esc twice stops everything: the confirm, the typed request, and everything voice runs (the plan, the
+          // step, Anton's desktop do, a widget voice is changing), and the call ends.
           this.answerConfirm('escape');
           this.cancelTurn();
-          this.controlCall('end');
+          if (!this.controlCall('stop_all')) this.controlCall('end');
           this.deps.widget.sendEvent({ kind: 'stop' });
         } else {
           // A takeover or a /stop: the call's computer task ends, as with Esc twice; the call goes on.
@@ -671,6 +680,7 @@ export class ComputerHost {
     this.acting = busy;
     if (!busy) this.actingEndedAt = Date.now();
     this.deps.tray.setBusy(busy || this.turnBusy);
+    this.syncHelperArm();
   }
 
   private overlay(command: OverlayCommand): void {
@@ -726,6 +736,7 @@ export class ComputerHost {
           resolve({ approved: reason === 'approve', reason });
         },
       };
+      this.syncHelperArm();
       const g = target ? this.fromHelper(target.gx, target.gy) : null;
       const at = g ? widget.toLocal(g.gx, g.gy) : null;
       widget.sendEvent({ kind: 'confirm', confirm: { id, summary, detail, countdownS, at } });
@@ -848,7 +859,7 @@ export class ComputerHost {
   }
 
   /* Hands a call action to the app's window, which runs the voice call. */
-  private controlCall(action: CallAction): boolean {
+  private controlCall(action: MainCallAction): boolean {
     const win = this.deps.mainWindow();
     if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return false;
     win.webContents.send(IPC.COMPUTER_CALL_CONTROL, action, Date.now());
@@ -866,6 +877,7 @@ export class ComputerHost {
       win.webContents.setBackgroundThrottling(!live);
     }
     this.callLive = live;
+    this.voicePending = call.pending;
     this.callAsked = false;
     this.talking = live && call.micOn;
     this.deps.tray.setListening(this.talking);
@@ -879,6 +891,7 @@ export class ComputerHost {
     } else if (call.working) {
       this.touchTurn();
     }
+    this.syncHelperArm();
     this.deps.widget.sendEvent({ kind: 'call', call });
   }
 
@@ -890,7 +903,22 @@ export class ComputerHost {
     if (this.turnIdle) clearTimeout(this.turnIdle);
     this.turnIdle = null;
     if (busy) this.touchTurn();
-    if ((busy || was) && this.helper.state === 'ready') void this.helper.request('set_busy', { busy }, 2000).catch(() => undefined);
+    if (busy || was) this.syncHelperArm();
+  }
+
+  /* When Esc twice counts (the owner's "double ESC doesn't work"): a live call, voice work pending, a turn open, a
+     step acting or a confirm waiting. With none, Esc is the person's own key and the helper ignores it. */
+  private armed(): boolean {
+    return this.callLive || this.callWorking || this.voicePending || this.turnBusy || this.acting || Boolean(this.confirm);
+  }
+
+  /* The helper hears the turn's busy and whether Esc twice is armed (set_busy {busy, armed}), when either changes. */
+  private syncHelperArm(): void {
+    const next = { busy: this.turnBusy, armed: this.armed() };
+    if (this.helperArm && this.helperArm.busy === next.busy && this.helperArm.armed === next.armed) return;
+    if (this.helper.state !== 'ready') return;
+    this.helperArm = next;
+    void this.helper.request('set_busy', next, 2000).catch(() => { this.helperArm = null; });
   }
 
   /* Something happened in the turn: its idle clock starts over. A turn the
@@ -909,6 +937,7 @@ export class ComputerHost {
   }
 
   private setConfirmPending(pending: boolean): void {
+    this.syncHelperArm();
     if (this.helper.state === 'ready') void this.helper.request('set_confirm_pending', { pending }, 2000).catch(() => undefined);
   }
 

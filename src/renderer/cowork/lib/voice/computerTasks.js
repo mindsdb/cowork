@@ -1122,6 +1122,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       fast = { at: 0, said: '', went: Promise.resolve(null) };
       return pending.then((r) => (r?.handled ? fastLine(r) : null));
     },
+    /** Whether anything runs here now: a plan or its step, Anton's desktop request, or the computer task. */
+    pending: () => Boolean(planning) || antonRuns.size > 0 || Boolean(task && isActive(task)),
     /** The request epoch (requestGroups: it moves on with a stop or a new request); 0 without v2. */
     epoch: () => groups?.epoch() ?? 0,
     /** The person's stop (the menu bar, a takeover, the widget's Stop): the task ends, the call goes on. */

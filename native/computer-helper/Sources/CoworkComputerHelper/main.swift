@@ -23,6 +23,7 @@ final class Helper: @unchecked Sendable {
     private var stop = StopLatch()
     private var acting = false
     private var mainBusy = false
+    private var mainArmed = false
     private var widgetFocused = false
     private var confirmGrace = ConfirmGrace()
     private var tables = ElementTableStore<AXNode>(capacity: 8)
@@ -88,7 +89,15 @@ final class Helper: @unchecked Sendable {
 
     func start(shortcut combo: String?) {
         tap.busy = { [unowned self] in self.busy }
+        tap.armed = { [unowned self] in
+            self.stateLock.lock()
+            defer { self.stateLock.unlock() }
+            return self.mainArmed
+        }
         tap.onDecision = { [unowned self] d in
+            // Esc twice with nothing acting (a live call, pending voice work): main stops it all. No stop is latched,
+            // so a later task never starts stopped.
+            if d == .escape && !self.busy { Out.event("stopped", ["reason": StopState.escape.rawValue]); return }
             self.stateLock.lock()
             let suspended = self.confirmGrace.suspended(now: ProcessInfo.processInfo.systemUptime)
             self.stateLock.unlock()
@@ -164,6 +173,7 @@ final class Helper: @unchecked Sendable {
         case "set_busy":
             stateLock.lock()
             mainBusy = params["busy"] as? Bool ?? false
+            mainArmed = params["armed"] as? Bool ?? false
             stateLock.unlock()
             Out.respond(id, [:])
         case "stop":

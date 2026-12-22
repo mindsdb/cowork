@@ -325,6 +325,48 @@ import Testing
     }
 }
 
+/// The owner's "double ESC doesn't work": Esc twice stops everything whenever a call is live or voice work is
+/// pending, not only while a step acts; and the first Esc of a pair never uses the pair up.
+@Suite struct EscTwiceTests {
+    private func esc(_ a: inout InputArbiter, _ t: Double, busy: Bool = false, armed: Bool = false) -> InputArbiter.Decision {
+        a.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: t), busy: busy, armed: armed)
+    }
+    @Test func aLiveIdleCallOrPendingWorkStopsOnEscTwice() {
+        var a = InputArbiter()
+        let d1 = esc(&a, 0, armed: true)
+        #expect(d1 == .ignore)
+        let d2 = esc(&a, 0.4, armed: true)
+        #expect(d2 == .escape)
+    }
+    @Test func aSingleEscStopsNothingAndNoCallNoWorkIsTheKeyAsUsual() {
+        var a = InputArbiter()
+        let d3 = esc(&a, 0, armed: true)
+        #expect(d3 == .ignore)
+        let d4 = esc(&a, 3, armed: true)
+        #expect(d4 == .ignore)
+        var idle = InputArbiter()
+        let d5 = esc(&idle, 0)
+        #expect(d5 == .ignore)
+        let d6 = esc(&idle, 0.3)
+        #expect(d6 == .ignore)
+    }
+    @Test func theSecondEscCountsAfterTheFirstEndedTheStep() {
+        // The first Esc is a takeover while a step acts; the step stops, nothing is busy, the call already ended.
+        var a = InputArbiter()
+        let d7 = esc(&a, 0, busy: true)
+        #expect(d7 == .userInput)
+        let d8 = esc(&a, 0.5)
+        #expect(d8 == .escape)
+        var latch = StopLatch()
+        let s9 = latch.set(.userInput)
+        #expect(s9)
+        let s10 = latch.set(.escape)
+        #expect(s10)
+        let s11 = latch.set(.escape)
+        #expect(!s11)
+    }
+}
+
 @Suite struct WindowScopeTests {
     @Test func walksTheWindowInFrontAndWhatFloatsOnItOnlyNamingTheOthers() {
         // Two Chrome windows and a dialog: the front one and the dialog are read, the other is named.
