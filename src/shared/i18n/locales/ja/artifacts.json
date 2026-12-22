@@ -104,7 +104,9 @@
     "composer": {
       "placeholder": "コメントを追加…",
       "ariaLabel": "コメントを追加",
-      "send": "送信"
+      "send": "送信",
+      "anchoredTo": "対象: {label}",
+      "clearAnchor": "アーティファクト全体にコメント"
     },
     "panel": {
       "title": "コメント",
@@ -124,6 +126,8 @@
       "reportIssue": "問題を報告…",
       "deleteTitle": "このコメントスレッドを削除しますか？",
       "deleteMessage": "コメントスレッド全体が完全に削除されます。",
+      "deleteReplyTitle": "この返信を削除しますか？",
+      "deleteReplyMessage": "返信は完全に削除されます。",
       "viewOnly": "これらのコメントは読めますが、追加はできません。"
     },
     "card": {
