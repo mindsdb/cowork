@@ -29,8 +29,8 @@ describe('ThinkingStep in-progress row height', () => {
     expect(label).toBeTruthy();
     expect(dots).toBeTruthy();
     // Label and dots share the same explicit 12.5px size.
-    expect(label.className).toContain('text-[12.5px]');
-    expect(dots.className).toContain('text-[12.5px]');
+    expect(label.className).toContain('text-sm');
+    expect(dots.className).toContain('text-sm');
   });
 });
 
@@ -141,7 +141,7 @@ describe('ThinkingStep — notes render markdown at the steps size (ENG-4195)', 
     expect(bold).toHaveTextContent('Acme Academy lists $29,950 tuition and merit scholarships');
     expect(container.textContent).not.toContain('**');
     const root = noteRoot(container);
-    expect(root.className).toContain('text-[12.5px]');
+    expect(root.className).toContain('text-sm');
     // No colour of its own: the note takes the row's muted ink.
     expect(root.className).not.toMatch(/\btext-ink/);
     expect(root.parentElement.className).toContain('text-ink-3');
@@ -200,7 +200,7 @@ describe('ThinkingStep — notes render markdown at the steps size (ENG-4195)', 
     const { container } = renderNote('## Costs\nTuition first.');
     const h2 = container.querySelector('h2');
     expect(h2).toHaveTextContent('Costs');
-    expect(h2.className).toContain('text-[12.5px]');
+    expect(h2.className).toContain('text-sm');
     expect(h2.className).toContain('font-semibold');
     expect(h2.className).not.toMatch(/s-h\d|text-ink/);
   });

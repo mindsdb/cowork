@@ -16,7 +16,7 @@ export function ChatFoldersOffer() {
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex items-center justify-between px-1 mb-1">
-        <span className="font-display text-[10.5px] font-semibold uppercase tracking-widest text-ink-4">
+        <span className="font-display text-xs font-semibold uppercase tracking-widest text-ink-4">
           {t('rail.workingFolders.title')}
         </span>
         <Tooltip content={t('rail.workingFolders.add')}>
@@ -41,7 +41,7 @@ export function ChatFoldersOffer() {
         onClick={() => setOpen(true)}
         className={clsx(
           'flex items-center gap-2 px-1 py-1 rounded-card-row',
-          'text-[12px] text-ink-4 hover:text-ink hover:bg-surface-2',
+          'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
           'cursor-pointer bg-transparent border-0 text-left',
         )}
       >

@@ -32,13 +32,13 @@ function visibleFiles(files) {
 function FolderFiles({ state }) {
   const { t } = useTranslation('shell');
   if (!state || state.loading) {
-    return <p className="text-[12px] text-ink-4 px-1 pb-0.5">{t('rail.workingFolders.loadingFiles')}</p>;
+    return <p className="text-sm text-ink-4 px-1 pb-0.5">{t('rail.workingFolders.loadingFiles')}</p>;
   }
   const errorLine = state.error ? <p className="text-xs px-1 pb-0.5 text-danger">{state.error}</p> : null;
   if (state.error && state.files.length === 0) return errorLine;
   // A cut listing may hold no visible files at all, so it is never "empty".
   if (state.files.length === 0 && !state.truncated) {
-    return <p className="text-[12px] text-ink-4 px-1 pb-0.5">{t('rail.workingFolders.emptyFolder')}</p>;
+    return <p className="text-sm text-ink-4 px-1 pb-0.5">{t('rail.workingFolders.emptyFolder')}</p>;
   }
   return (
     <>
@@ -63,7 +63,7 @@ function FolderFiles({ state }) {
       )}
       {/* Outside the scroll box, so it shows without scrolling past every row. */}
       {state.truncated && (
-        <p className="text-[11.5px] text-ink-4 px-1 py-1">{t('rail.context.truncated')}</p>
+        <p className="text-sm text-ink-4 px-1 py-1">{t('rail.context.truncated')}</p>
       )}
     </>
   );
@@ -90,7 +90,7 @@ function FolderCard({ folder, expanded, onToggle, onRequestRemove, filesState })
         <span className="min-w-0" title={folder.path}>
           <span className="block truncate text-sm text-ink">{folder.name || folder.path}</span>
           {!folder.available && (
-            <span className="block text-[11px] text-ink-4">{t('rail.workingFolders.unavailable')}</span>
+            <span className="block text-xs text-ink-4">{t('rail.workingFolders.unavailable')}</span>
           )}
         </span>
         <Tooltip content={t('rail.workingFolders.removeTooltip')}>
@@ -237,7 +237,7 @@ export function ChatFoldersSection({ conversationId, refreshKey = 0 }) {
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex items-center justify-between px-1 mb-1">
-        <span className="font-display text-[10.5px] font-semibold uppercase tracking-widest text-ink-4">
+        <span className="font-display text-xs font-semibold uppercase tracking-widest text-ink-4">
           {t('rail.workingFolders.title')}{folders.length > 1 ? ` · ${folders.length}` : ''}
         </span>
         <Tooltip content={t('rail.workingFolders.add')}>
@@ -266,7 +266,7 @@ export function ChatFoldersSection({ conversationId, refreshKey = 0 }) {
           onClick={addFolder}
           className={clsx(
             'flex items-center gap-2 px-1 py-1 rounded-card-row',
-            'text-[12px] text-ink-4 hover:text-ink hover:bg-surface-2',
+            'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
             'cursor-pointer bg-transparent border-0 text-left',
           )}
         >

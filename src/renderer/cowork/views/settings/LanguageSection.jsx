@@ -1,4 +1,4 @@
-import { Select } from '../../components/ui';
+import { Radio, RadioGroup, Select } from '../../components/ui';
 import { trackSettingsChanged } from '../../lib/analytics';
 import {
   setLanguagePreference,
@@ -61,15 +61,12 @@ export function LanguageHeaderSelect() {
 export function MobileLanguageOptions() {
   const { t, preference, options, choose } = useLanguagePicker();
   return (
-    <fieldset className="m-0 min-w-0 p-0 border-0">
-      <legend className="sr-only">{t('language.title')}</legend>
+    <RadioGroup className="min-w-0" name="settings-language" value={preference} onValueChange={choose} aria-label={t('language.title')}>
       {options.map(({ value, label }) => (
-        <label key={value} className="flex items-center justify-between gap-3 min-h-11 py-1 border-x-0 border-t-0 border-b border-solid border-line cursor-pointer">
+        <Radio key={value} value={value} indicator="end" className="flex items-center justify-between gap-3 min-h-11 py-1 border-x-0 border-t-0 border-b border-solid border-line">
           {label}
-          <input type="radio" name="settings-language" value={value} checked={preference === value}
-            onChange={() => choose(value)} className="accent-[var(--accent)]" />
-        </label>
+        </Radio>
       ))}
-    </fieldset>
+    </RadioGroup>
   );
 }

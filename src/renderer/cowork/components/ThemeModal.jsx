@@ -26,7 +26,7 @@ function Choice({ active, onClick, children }) {
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className="flex-1 py-[10px] px-3 rounded-[10px] cursor-pointer text-[13px] font-semibold tracking-[0.02em] [transition:background_var(--dur-hover),border-color_var(--dur-hover),color_var(--dur-hover)]"
+      className="flex-1 py-2.5 px-3 rounded-[10px] cursor-pointer text-13 font-semibold tracking-[0.02em] [transition:background_var(--dur-hover),border-color_var(--dur-hover),color_var(--dur-hover)]"
       style={{
         // Theme tokens, so a custom background's derived ink and accent
         // (lib/customTheme.ts) keep these readable.
@@ -61,7 +61,7 @@ export default function ThemeModal({
     <Modal open={open} onClose={onClose} size="sm" labelledBy="theme-modal-title">
       <ModalHeader id="theme-modal-title" title={t('themeModal.title')} subtitle={SKIN_LOCKED ? t('themeModal.subtitleThemeOnly') : t('themeModal.subtitle')} onClose={onClose} />
       <ModalBody>
-        <div className="flex flex-col gap-[18px]">
+        <div className="flex flex-col gap-5">
           {!themeLocked && (
             <Group label={t('themeModal.theme')}>
               <Choice active={theme === 'light'} onClick={() => onThemeChange('light')}>{t('themeModal.light')}</Choice>

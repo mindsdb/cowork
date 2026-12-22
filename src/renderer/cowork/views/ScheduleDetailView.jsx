@@ -262,7 +262,7 @@ export default function ScheduleDetailView({
 
       <div className="px-8 pb-14 flex flex-col gap-6 max-sm:px-3.5 max-sm:gap-4">
         <section className="flex flex-col gap-2" aria-label={t('scheduleDetail.scheduleAriaLabel')}>
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-ink-3">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-13 text-ink-3">
             <span>{projectDisplay || t('scheduleCommon.noProject')}</span>
             <span aria-hidden className="text-ink-4">·</span>
             {/* "default" is the account's configured model, not a model id. */}
@@ -276,7 +276,7 @@ export default function ScheduleDetailView({
               </>
             )}
           </div>
-          <p className="m-0 text-[12.5px] text-ink-3">{missedRunText(task.cadence)}</p>
+          <p className="m-0 text-sm text-ink-3">{missedRunText(task.cadence)}</p>
         </section>
 
 
@@ -292,7 +292,7 @@ export default function ScheduleDetailView({
         />
 
         {task.prompt && (
-          <section aria-label={t('scheduleDetail.promptAriaLabel')} className="rounded-card-row bg-surface-2 px-3.5 py-3 text-[13px] leading-[1.55] text-ink-2 whitespace-pre-wrap max-h-[168px] overflow-y-auto">
+          <section aria-label={t('scheduleDetail.promptAriaLabel')} className="rounded-card-row bg-surface-2 px-3.5 py-3 text-13 leading-[1.55] text-ink-2 whitespace-pre-wrap max-h-[168px] overflow-y-auto">
             {task.prompt}
           </section>
         )}
