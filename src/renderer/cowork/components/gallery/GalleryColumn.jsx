@@ -147,17 +147,16 @@ function Example({ entry, openExternal }) {
   );
 }
 
-function Detail({ entry, position, total, query, onBack, onGallery = onBack, onStep, crumb, onStart, onOwnWork, onHide, openExternal, reserveCorner, focusRequest, homeState }) {
+function Detail({ entry, position, total, query, onBack, onGallery = onBack, onStep, crumb, onStart, onOwnWork, onHide, openExternal, reserveCorner, focusRequest, headingRef, homeState }) {
   const now = startsNow(entry, homeState);
   // A report that refreshes is made from public data, not a sample.
   const runNote = entry.sample?.refreshes || entry.sample?.publicData ? 'gallery.tryItPublicNote' : 'gallery.tryItNote';
   const { t } = useTranslation('shell');
-  const headingRef = useRef(null);
   // Opening an example hides the row that had focus, which would drop focus to
   // the page and leave Escape and the arrow keys with nothing to act on.
   useEffect(() => {
     if (focusRequest) headingRef.current?.focus();
-  }, [focusRequest]);
+  }, [focusRequest, headingRef]);
   const english = useEnglish();
   const minutes = runMinutes(entry.seconds);
   const facts = [
@@ -256,6 +255,7 @@ export default function GalleryColumn({
   const { query, category, mode = null, openId } = place;
   const setQuery = (value) => update({ query: value });
   const setCategory = (value) => update({ category: value });
+  const headingRef = useRef(null);
   const [focusDetail, setFocusDetail] = useState(0);
   const [focusList, setFocusList] = useState(null);
   const searchRef = useRef(null);
@@ -283,7 +283,7 @@ export default function GalleryColumn({
     if (!manifest) {
       focusOnLoadRef.current = true;
       statusRef.current?.focus();
-    } else if (openId) setFocusDetail((n) => n + 1);
+    } else if (openId) headingRef.current?.focus();
     else landing()?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusSearch]);
@@ -310,7 +310,7 @@ export default function GalleryColumn({
     focusOnLoadRef.current = false;
     const active = document.activeElement;
     if (active && active !== document.body && !asideRef.current?.contains(active)) return;
-    if (placeRef.current.openId) setFocusDetail((n) => n + 1);
+    if (placeRef.current.openId) headingRef.current?.focus();
     else landing()?.focus();
   }, [manifest]);
   const retry = () => {
@@ -434,6 +434,7 @@ export default function GalleryColumn({
           onHide={() => onHide('button')}
           openExternal={openExternal}
           reserveCorner={reserveCorner}
+          headingRef={headingRef}
           focusRequest={focusDetail}
         />
       ) : null}

@@ -120,6 +120,16 @@ describe('Composer — prefill selection (ENG-1137)', () => {
     expect(ta.value.slice(ta.selectionStart, ta.selectionEnd)).toBe('[things]');
   });
 
+  it('updates the fence indicator after placing the caret inside a code block', async () => {
+    const text = '```js\nlet x = 1;\n```';
+    const { rerender } = render(<Composer onSend={vi.fn()} projects={[]} models={[]} />);
+    rerender(<Composer onSend={vi.fn()} projects={[]} models={[]} prefill={{ text, bump: 1, select: [7, 7] }} />);
+    const ta = screen.getByRole('textbox');
+    await waitFor(() => expect(ta).toHaveValue(text));
+    expect(ta.selectionStart).toBe(7);
+    expect(ta.closest('.composer-wrap')).toHaveClass('in-fence');
+  });
+
   it('parks the caret at the end when prefill has no `select`', async () => {
     const text = 'Build me a habit tracker as a live artifact.';
     const { rerender } = render(<Composer onSend={vi.fn()} projects={[]} models={[]} />);

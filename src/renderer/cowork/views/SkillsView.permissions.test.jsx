@@ -63,6 +63,18 @@ beforeEach(() => {
 });
 
 describe('SkillsView shared-resource permissions', () => {
+  it('refreshes permissions in the open skill when the catalogue changes', () => {
+    skillState.skills = [{ ...lockedSkill, capabilities: { canEdit: true, canDelete: true, canDisable: true } }];
+    const { rerender } = render(<SkillsView />);
+    fireEvent.click(screen.getByText('locked-skill'));
+    const toggle = () => screen.getByRole('switch', { name: /^Turn (on|off):/ });
+    expect(toggle()).not.toHaveAttribute('aria-disabled', 'true');
+    skillState.skills = [lockedSkill];
+    rerender(<SkillsView />);
+    expect(toggle()).toHaveAttribute('aria-disabled', 'true');
+    expect(mocks.reload).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a shared skill readable while disabling forbidden mutations', () => {
     render(<SkillsView />);
 

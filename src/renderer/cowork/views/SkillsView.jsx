@@ -480,18 +480,20 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   useEffect(() => {
     fetchProjects().then(setProjects);
     reload();
-  }, []);
+  }, [reload]);
 
-  useEffect(() => {
-    if (!selected || !Array.isArray(skills)) return;
-    const fresh = skills.find((skill) => skill.label === selected.label);
-    if (fresh) setSelected((current) => (current === fresh ? current : fresh));
-  }, [skills]);
+  // Refresh only on catalogue changes so local sharing edits survive rerenders.
+  const [previousSkills, setPreviousSkills] = useState(skills);
+  if (previousSkills !== skills) {
+    setPreviousSkills(skills);
+    const fresh = selected && skills?.find((skill) => skill.label === selected.label);
+    if (fresh && fresh !== selected) setSelected(fresh);
+  }
 
   /* The open skill always mirrors the shared catalogue. Mutation endpoints
      serialize a skill separately from the list, and a response that omits
      `capabilities` reads as a denial on hosted Cowork, so adopting one would
-     lock the creator out of the skill they just saved. The effect above
+     lock the creator out of the skill they just saved. The catalogue change above
      re-points `selected` at the reloaded entry; a save response only names
      the skill for the toast. */
   const onSkillSaved = (saved, {

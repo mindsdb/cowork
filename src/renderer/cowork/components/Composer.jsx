@@ -532,24 +532,20 @@ export default function Composer({
      pending pill lands on the picker that replaces it (ModelSelect and
      Combobox spread their other props, `ref` included, onto the trigger),
      not on the page body. */
+  const [wasPending, setWasPending] = useState(modelsPending);
   const [modelsAnnouncement, setModelsAnnouncement] = useState('');
-  const modelsWerePendingRef = useRef(false);
+  if (modelsPending !== wasPending) {
+    setWasPending(modelsPending);
+    setModelsAnnouncement(!modelsPending && models?.length ? t('composer.model.loaded') : '');
+  }
   const modelsPillHadFocusRef = useRef(false);
   const modelPickerRef = useRef(null);
   const onModelsPillFocusLost = useCallback(() => { modelsPillHadFocusRef.current = true; }, []);
   useEffect(() => {
-    const arrived = modelsWerePendingRef.current && !modelsPending && (models?.length || 0) > 0;
-    modelsWerePendingRef.current = modelsPending;
-    if (modelsPending) {
-      setModelsAnnouncement('');
-      return;
-    }
-    if (arrived) {
-      setModelsAnnouncement(t('composer.model.loaded'));
-      if (modelsPillHadFocusRef.current) modelPickerRef.current?.focus();
-    }
+    if (modelsPending) return;
+    if (modelsPillHadFocusRef.current && models?.length) modelPickerRef.current?.focus();
     modelsPillHadFocusRef.current = false;
-  }, [modelsPending, models, t]);
+  }, [modelsPending, models]);
 
   // With platform UI off, the operator's picker (lib/modelPicker) shows only
   // the models the operator offers. With none offered it shows nothing at
@@ -658,6 +654,20 @@ export default function Composer({
   // the shell (which sizes to the textarea) with no height bookkeeping here.
   useFitTextarea(taRef, value);
 
+  // Refresh the caret-position ref + derived inFence flag on selection
+  // events. Cheap: an int write to a ref plus a setState that no-ops
+  // unless the boolean actually changes. Memoized on `parsedFences` so
+  // every invocation closes over the latest cached parse result without
+  // forcing a re-parse of `value`.
+  const syncCaret = useCallback(() => {
+    const ta = taRef.current;
+    if (!ta) return;
+    const pos = ta.selectionStart;
+    caretPosRef.current = pos;
+    const next = fenceCtxAtParsed(parsedFences.fences, pos) !== null;
+    setInFence((prev) => (prev === next ? prev : next));
+  }, [parsedFences]);
+
   // After every commit: apply any pending caret position from the
   // setValue fallback path, then re-derive `inFence` from the current
   // textarea state. Runs before paint (useLayoutEffect) so the visual
@@ -677,10 +687,7 @@ export default function Composer({
       }
       pendingCaretRef.current = null;
     }
-    const pos = ta.selectionStart;
-    caretPosRef.current = pos;
-    const next = fenceCtxAtParsed(parsedFences.fences, pos) !== null;
-    setInFence((prev) => (prev === next ? prev : next));
+    syncCaret();
     // Re-sync overlay scroll after any value change so the freshly
     // re-laid-out overlay matches the textarea's current scrollTop.
     if (overlayRef.current) {
@@ -688,20 +695,6 @@ export default function Composer({
       overlayRef.current.scrollLeft = ta.scrollLeft;
     }
   });
-
-  // Refresh the caret-position ref + derived inFence flag on selection
-  // events. Cheap: an int write to a ref plus a setState that no-ops
-  // unless the boolean actually changes. Memoized on `parsedFences` so
-  // every invocation closes over the latest cached parse result without
-  // forcing a re-parse of `value`.
-  const syncCaret = useCallback(() => {
-    const ta = taRef.current;
-    if (!ta) return;
-    const pos = ta.selectionStart;
-    caretPosRef.current = pos;
-    const next = fenceCtxAtParsed(parsedFences.fences, pos) !== null;
-    setInFence((prev) => (prev === next ? prev : next));
-  }, [parsedFences]);
 
   // Mirror the textarea's scroll position onto the overlay so long
   // content stays char-for-char aligned through wheel/keyboard scroll.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Copy, RotateCw } from 'lucide-react';
 import { Icon } from '../../components/ui/Icon';
 
@@ -84,12 +84,11 @@ export function ConnectComputerModal({ open, onClose }: { open: boolean; onClose
   }, [open, token]);
 
   const expired = Boolean(token) && expiresIn === 0;
-  const command = useMemo(() => {
-    if (!token || expired || controlPlaneIsLocal) return '';
-    const computerName = shellSafeComputerName(name) || shellSafeComputerName(defaultComputerName(platform));
-    return `cowork-code-runtime --server "${controlPlaneOrigin}" --code "${token}" --name "${computerName}"`;
-    // t changes with the language, and the default name with it.
-  }, [controlPlaneIsLocal, controlPlaneOrigin, expired, name, platform, token, t]);
+  const defaultName = defaultComputerName(platform);
+  const computerName = shellSafeComputerName(name) || shellSafeComputerName(defaultName);
+  const command = token && !expired && !controlPlaneIsLocal
+    ? `cowork-code-runtime --server "${controlPlaneOrigin}" --code "${token}" --name "${computerName}"`
+    : '';
 
   const minutes = Math.floor(expiresIn / 60);
   const seconds = String(expiresIn % 60).padStart(2, '0');
@@ -125,7 +124,7 @@ export function ConnectComputerModal({ open, onClose }: { open: boolean; onClose
           </label>
           <label className="grid gap-1.5 text-sm font-medium text-ink">
             {t('connectComputer.name')}
-            <Input value={name} onChange={setName} placeholder={defaultComputerName(platform)} />
+            <Input value={name} onChange={setName} placeholder={defaultName} />
           </label>
 
           <div className="rounded-[10px] border border-solid border-line bg-surface-2 p-3.5">

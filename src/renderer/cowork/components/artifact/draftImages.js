@@ -85,6 +85,25 @@ function requireImage(blob) {
 }
 
 /**
+ * @param {string} draftUrl
+ * @param {string | number | null | undefined} version
+ * @returns {(src: string) => Promise<Blob> | null}
+ */
+function createDraftImageLoader(draftUrl, version) {
+  /** @type {Map<string, Promise<Blob>>} */
+  const requests = new Map();
+  return (src) => {
+    const url = resolveDraftImageUrl(src, draftUrl, host.getApiOrigin());
+    if (!url) return null;
+    const cached = requests.get(url);
+    if (cached) return cached;
+    const request = fetchAuthenticatedBlob(withArtifactVersion(url, version)).then(requireImage);
+    requests.set(url, request);
+    return request;
+  };
+}
+
+/**
  * Loads the images a draft Markdown document names, for MarkdownContent's
  * `loadImage`. Each file is asked for once per `version` (the viewer's
  * `<mtime>.<reload count>`), a failure included, so the Edit tab's preview
@@ -98,16 +117,5 @@ function requireImage(blob) {
  * @returns {(src: string) => Promise<Blob> | null}
  */
 export function useDraftImageLoader(draftUrl, version) {
-  return useMemo(() => {
-    /** @type {Map<string, Promise<Blob>>} */
-    const requests = new Map();
-    return (src) => {
-      const url = resolveDraftImageUrl(src, draftUrl, host.getApiOrigin());
-      if (!url) return null;
-      if (!requests.has(url)) {
-        requests.set(url, fetchAuthenticatedBlob(withArtifactVersion(url, version)).then(requireImage));
-      }
-      return requests.get(url);
-    };
-  }, [draftUrl, version]);
+  return useMemo(() => createDraftImageLoader(draftUrl, version), [draftUrl, version]);
 }

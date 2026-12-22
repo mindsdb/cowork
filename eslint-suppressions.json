@@ -51,11 +51,8 @@
     }
   },
   "src/renderer/cowork/components/Composer.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "src/renderer/cowork/components/artifact/ArtifactInlinePreview.jsx": {
@@ -82,11 +79,6 @@
   "src/renderer/cowork/components/artifact/comments/useArtifactComments.js": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "src/renderer/cowork/components/artifact/draftImages.js": {
-    "react-hooks/immutability": {
-      "count": 2
     }
   },
   "src/renderer/cowork/components/artifact/publish/usePublish.js": {
@@ -174,11 +166,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/gallery/GalleryColumn.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/project/ContextFileModal.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -206,11 +193,6 @@
     }
   },
   "src/renderer/cowork/components/sharepoint/useSharePointTree.js": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/thinking/FirstTake.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -261,11 +243,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/preview/DocumentPreview.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/views/ChannelsView.jsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -295,37 +272,18 @@
       "count": 7
     }
   },
-  "src/renderer/cowork/views/SkillsView.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/views/settings/BrowserSettingsSection.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/renderer/cowork/views/settings/ConnectComputerModal.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/renderer/cowork/views/settings/SettingsView.jsx": {
     "react-hooks/purity": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/pages/arcade/OnboardingScreen.tsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
     },
     "react-hooks/set-state-in-effect": {

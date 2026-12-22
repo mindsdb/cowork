@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { fetchRecommendedModels } from '../../cowork/api';
 import { PERSONAL_ORG_LABEL } from '../../../shared/minds-orgs';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 
@@ -298,6 +299,18 @@ describe('OnboardingScreen — BYOK setup-deferral hands the model up (ENG-922)'
     hostMock.checkInstall = vi.fn(async () => ({ antonInstalled: false, serverDepsReady: false }));
     syncSettingsToDb.mockResolvedValue(false);
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })));
+  });
+
+  it('keeps a custom model when recommendations arrive after a provider switch', async () => {
+    let finish;
+    fetchRecommendedModels.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    render(<OnboardingScreen onComplete={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Use your own API key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'OpenAI' }));
+    fireEvent.change(screen.getByPlaceholderText('Enter model name...'), { target: { value: 'my-model' } });
+    await act(async () => { finish({ recommendedModels: { openai: ['new-default'] } }); });
+    expect(screen.getByDisplayValue('my-model')).toBeInTheDocument();
+    expect(screen.getByRole('combobox')).toHaveTextContent('Custom');
   });
 
   it('holds the own-key form while the key is tested, and shows a rejection on it', async () => {
