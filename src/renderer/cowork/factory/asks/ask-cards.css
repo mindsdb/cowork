@@ -269,7 +269,11 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask__permission-choices .factory-ask__choices { flex-direction: column; align-items: stretch; }
 .factory-ask__permission-choice { display: grid; gap: 2px; min-width: 0; }
 .factory-ask__permission-choice .btn { min-height: 28px; padding-block: 3px; justify-content: flex-start; text-align: start; }
-.factory-ask__permission-choice .btn code,
+.factory-ask__permission-choice .btn code { font-family: var(--font-mono); font-size: 11.5px; }
+/* How long the choices last. --ink-3 falls below WCAG AA on the amber tint in
+   the light theme, so the line takes --ink-2 there. */
+.factory-ask .factory-ask__permission-scope { color: var(--ink-3); }
+body:not([data-theme="dark"]) .factory-ask .factory-ask__permission-scope { color: var(--ink-2); }
 .factory-ask__arguments dt { font-family: var(--font-mono); }
 .factory-ask .factory-ask__permission-warning { margin: 0; color: var(--warning-text); font-size: 12px; line-height: 1.35; }
 /* A tool's arguments by name, a patch, and why a request is hidden. */

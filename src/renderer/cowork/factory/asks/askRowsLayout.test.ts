@@ -593,4 +593,11 @@ describe("a permission's lasting choices", () => {
     expect(choice.has('height')).toBe(false);
     expect(declarations(asks, '.factory-ask__choices .btn').get('height')).toBe('auto');
   });
+
+  it('draw their code at 11.5px under a quiet line that keeps its contrast in the light theme', () => {
+    const code = declarations(asks, '.factory-ask__permission-choice .btn code');
+    expect([code.get('font-family'), code.get('font-size')]).toEqual(['var(--font-mono)', '11.5px']);
+    expect(declarations(asks, '.factory-ask .factory-ask__permission-scope').get('color')).toBe('var(--ink-3)');
+    expect(declarations(asks, 'body:not([data-theme="dark"]) .factory-ask .factory-ask__permission-scope').get('color')).toBe('var(--ink-2)');
+  });
 });
