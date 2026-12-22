@@ -153,9 +153,14 @@ export function useArtifactCommentLayer(
   }, [enabled, threads, markersVisible, sendList]);
 
   // The page stays when Comments closes, so its pins have to be taken off it.
+  // With no pins the layer's anchor states are empty, and it reports only
+  // changes: states kept here would outlive the page's.
   useEffect(() => {
     if (!enabled) return undefined;
-    return () => post({ type: 'list', comments: [] });
+    return () => {
+      post({ type: 'list', comments: [] });
+      setAnchorStates({});
+    };
   }, [enabled, post]);
 
   const onIframeLoad = useCallback(() => {

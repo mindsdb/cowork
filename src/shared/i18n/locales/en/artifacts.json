@@ -107,7 +107,7 @@
       "send": "Send",
       "anchoredTo": "On: {label}",
       "clearAnchor": "Comment on the whole artifact",
-      "pickIgnored": "Post or clear your comment first, then pick an element."
+      "pickIgnored": "Send or clear your comment first, then pick an element."
     },
     "panel": {
       "title": "Comments",

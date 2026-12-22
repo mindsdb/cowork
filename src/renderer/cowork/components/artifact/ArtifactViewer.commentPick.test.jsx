@@ -15,7 +15,7 @@ const commentsMock = vi.hoisted(() => ({
 }));
 const releaseRepairsForComment = vi.hoisted(() => vi.fn(async () => {}));
 
-vi.mock('./comments/useArtifactComments', () => ({ useArtifactComments: () => commentsMock }));
+vi.mock('./comments/useArtifactComments', () => ({ useArtifactComments: () => ({ ...commentsMock }) }));
 vi.mock('./workspace/useArtifactWorkspace', () => {
   const workspace = {
     supported: false, mode: 'preview', setMode: vi.fn(), source: null, revisions: [],
@@ -91,7 +91,7 @@ const THREAD = {
   id: 't1', status: 'open', selector: '#total', created_at: '2026-01-01T00:00:00Z',
   payload: { text: 'Check this', author: { user_id: 'u1', email: 'a@example.com' }, replies: [] },
 };
-const HINT = 'Post or clear your comment first, then pick an element.';
+const HINT = 'Send or clear your comment first, then pick an element.';
 
 const settle = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0); }); });
 const composer = () => screen.getByRole('textbox', { name: 'Add a comment' });
@@ -114,6 +114,12 @@ function fromFrame(title, data) {
 }
 const pick = (selector, label, title = 'first') => fromFrame(title, { type: 'pick', selector, label });
 
+const reply = () => screen.queryByRole('textbox', { name: 'Reply to this comment' });
+// The panel fills the left 300px; everything right of it is the preview.
+const pointerAt = (clientX) => fireEvent.pointerMove(document.body, { clientX, clientY: 10 });
+const panelOnTheLeft = () => vi.spyOn(Element.prototype, 'getBoundingClientRect')
+  .mockReturnValue({ left: 0, right: 300, top: 0, bottom: 600, width: 300, height: 600, x: 0, y: 0 });
+
 async function openWithComments() {
   const props = { open: true, onClose: vi.fn(), onChange: vi.fn() };
   const view = render(<ArtifactViewer {...props} artifact={FIRST} />);
@@ -128,12 +134,14 @@ describe('ArtifactViewer picks from the preview', () => {
     now = Date.now();
     window.localStorage.clear();
     commentsMock.threads = [];
+    commentsMock.capabilities = { canComment: true, canResolve: true };
     commentsMock.create.mockReset().mockResolvedValue(true);
     commentsMock.setStatus.mockReset().mockResolvedValue(true);
     releaseRepairsForComment.mockClear();
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     window.localStorage.clear();
   });
 
@@ -156,8 +164,10 @@ describe('ArtifactViewer picks from the preview', () => {
     await openWithComments();
     pick('#total', 'h1 "42"');
     type('Too high');
+    composer().focus();
     pick('#other', 'p');
 
+    expect(composer()).toHaveFocus();
     expect(screen.getByText('On: h1 "42"')).toBeInTheDocument();
     expect(screen.queryByText('On: p')).not.toBeInTheDocument();
     expect(screen.getByText(HINT)).toBeInTheDocument();
@@ -179,6 +189,45 @@ describe('ArtifactViewer picks from the preview', () => {
     await settle();
     expect(commentsMock.create).toHaveBeenCalledWith(expect.objectContaining({ selector: null }));
     expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+  });
+
+  it('ignores a pick while the pointer is over the panel', async () => {
+    await openWithComments();
+    panelOnTheLeft();
+    pointerAt(10);
+    pick('#total', 'h1 "42"');
+    expect(screen.queryByText('On: h1 "42"')).not.toBeInTheDocument();
+    type('Too high');
+    pick('#total', 'h1 "42"');
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+
+    pointerAt(500);
+    pick('#total', 'h1 "42"');
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+  });
+
+  it('opens a card from its pin, unless the pointer is over the panel', async () => {
+    commentsMock.threads = [THREAD];
+    await openWithComments();
+    panelOnTheLeft();
+    pointerAt(10);
+    fromFrame('first', { type: 'open', id: 't1' });
+    expect(reply()).not.toBeInTheDocument();
+    pointerAt(500);
+    fromFrame('first', { type: 'open', id: 't1' });
+    expect(reply()).toBeInTheDocument();
+  });
+
+  it('takes no pick from someone who may not comment', async () => {
+    commentsMock.capabilities = { canComment: false };
+    const show = await openWithComments();
+    pick('#total', 'h1 "42"');
+    // The composer comes back with nothing the page picked meanwhile.
+    commentsMock.capabilities = { canComment: true };
+    show(FIRST);
+    await settle();
+    expect(composer()).toBeInTheDocument();
+    expect(screen.queryByText('On: h1 "42"')).not.toBeInTheDocument();
   });
 
   it('resolves nothing on the word of the frame, only from the card', async () => {

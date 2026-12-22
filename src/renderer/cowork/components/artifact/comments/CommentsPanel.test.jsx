@@ -162,7 +162,7 @@ describe('CommentsPanel anchor and frame-driven changes', () => {
   });
 
   it('says why a pick was ignored, and drops clicks while the hint moves the panel', () => {
-    const hint = 'Post or clear your comment first, then pick an element.';
+    const hint = 'Send or clear your comment first, then pick an element.';
     const { container, rerender } = render(<CommentsPanel threads={[]} viewer={VIEWER} onCreate={vi.fn()} />);
     expect(screen.queryByText(hint)).not.toBeInTheDocument();
     rerender(<CommentsPanel threads={[]} viewer={VIEWER} onCreate={vi.fn()} pickIgnored />);

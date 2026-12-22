@@ -232,6 +232,19 @@ describe('useArtifactCommentLayer: comment mode reaches the layer', () => {
     expect(lists()).toEqual([[], [pinForLayer(OPEN)]]);
   });
 
+  it('forgets which anchors were hidden when comments close', () => {
+    let layer;
+    const onLayer = (next) => { layer = next; };
+    const { rerender } = render(<Harness threads={[OPEN]} onLayer={onLayer} />);
+    const frame = screen.getByTitle('Draft preview');
+    fromFrame(frame, { type: 'ready', version: 2 });
+    fromFrame(frame, { type: 'anchor-states', states: { t1: 'hidden' } });
+    expect(layer.anchorStates).toEqual({ t1: 'hidden' });
+    rerender(<Harness threads={[OPEN]} onLayer={onLayer} enabled={false} />);
+    rerender(<Harness threads={[OPEN]} onLayer={onLayer} />);
+    expect(layer.anchorStates).toEqual({});
+  });
+
   it('sends the draft anchor, and again after a new ready', () => {
     let layer;
     render(<Harness onLayer={(v) => { layer = v; }} />);
