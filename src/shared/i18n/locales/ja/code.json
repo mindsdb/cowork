@@ -1150,9 +1150,6 @@
     "apply": "タスクに適用"
   },
   "workItemPicker": {
-    "justNow": "たった今",
-    "hours": "{count}時間",
-    "days": "{count}日",
     "ariaLabel": "既存の作業から開始",
     "title": "作業から開始",
     "searchSubtitle": "Issueとプルリクエストを検索",
@@ -1270,12 +1267,6 @@
       "answerNeeded": "回答が必要",
       "reviewPlan": "プランを確認",
       "planning": "計画中"
-    },
-    "relative": {
-      "now": "たった今",
-      "minutes": "{count}分",
-      "hours": "{count}時間",
-      "days": "{count}日"
     },
     "replaces": "{skills}を置き換え"
   },

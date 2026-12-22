@@ -1150,9 +1150,6 @@
     "apply": "Aplicar a la tarea"
   },
   "workItemPicker": {
-    "justNow": "Justo ahora",
-    "hours": "{count} h",
-    "days": "{count} d",
     "ariaLabel": "Iniciar desde trabajo existente",
     "title": "Iniciar desde trabajo",
     "searchSubtitle": "Busca issues y pull requests",
@@ -1270,12 +1267,6 @@
       "answerNeeded": "Requiere respuesta",
       "reviewPlan": "Revisar plan",
       "planning": "Planificando"
-    },
-    "relative": {
-      "now": "ahora",
-      "minutes": "{count} min",
-      "hours": "{count} h",
-      "days": "{count} d"
     },
     "replaces": "reemplaza {skills}"
   },
