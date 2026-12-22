@@ -9,7 +9,7 @@ import { diagnostic } from '../shared/diagnostics';
 
 import { BrowserWindow, ipcMain } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import { checkForUIUpdate, applyUIUpdate, getRendererPath, resolveRendererLoad, hasInternet, rollbackUI, isServingOta, verifyServedUiCompat, fetchManifest, getCachedVersion, activatedUiVersion, lastUiApplyAttempt } from './ui-updater';
+import { checkForUIUpdate, applyUIUpdate, getRendererPath, resolveBundledRendererLoad, resolveRendererLoad, hasInternet, rollbackUI, isServingOta, verifyServedUiCompat, fetchManifest, getCachedVersion, activatedUiVersion, lastUiApplyAttempt } from './ui-updater';
 import type { UpdateCheckResult } from './ui-updater';
 import { checkForServerUpdate, maybeUpdateServer, type ServerUpdateCheckResult } from './server-updater';
 import { isServerRunning } from './server-process';
@@ -322,8 +322,10 @@ async function reloadWithUiHealthCheck(getWindow: GetWindow, target: string | nu
   if (!win2) return outcome;
   sendApply(getWindow, { phase: 'rolled-back', version });
   settleWhenNavigated(win2);
-  // Best-effort: the fallback (previous cache / bundled) should always load.
-  await loadAndVerify(win2, getRendererPath());
+  // A failed removal may have left the broken slot in place, even if
+  // writing its rejection marker also failed. Bypass the cache entirely.
+  const fallback = outcome === 'rollback-failed' ? resolveBundledRendererLoad().path : getRendererPath();
+  await loadAndVerify(win2, fallback);
   return outcome;
 }
 

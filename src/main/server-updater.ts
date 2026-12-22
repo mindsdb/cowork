@@ -77,9 +77,9 @@ export interface ServerUpdateResult {
   previousVersion?: string;
   newVersion?: string;
   error?: string;
-  /** What a failed health check led to. Absent when nothing was changed on
-   *  disk, so the caller can tell a rollback from an install that never ran.
-   *  `restore-failed`: the previous build was reinstalled but did not start.
+  /** Outcome of recovery after a failed update.
+   *  `restore-failed`: the previous build did not restart, even if the
+   *  installer left its files untouched.
    *  `database-restore-failed`: the same, after the store's database could
    *  not be put back from its pre-migration backup. */
   outcome?: 'rolled-back' | 'rollback-failed' | 'restore-failed' | 'database-restore-failed';
@@ -485,6 +485,21 @@ export function setUpdateNotifier(fn: (payload: Record<string, unknown>) => void
   _notify = fn;
 }
 
+async function recoverUnchangedServer(wasRunning: boolean, failure: ServerUpdateResult): Promise<ServerUpdateResult> {
+  if (!wasRunning) return failure;
+  let reason: string;
+  try {
+    const restored = await startServer();
+    if (restored.ok) return failure;
+    reason = restored.reason ?? 'health check failed';
+  } catch (err) {
+    reason = err instanceof Error ? err.message : String(err);
+  }
+  const message = `Server update failed and the previous server did not restart (${reason}). Restart the app to recover.`;
+  _notify?.({ phase: 'error', critical: true, error: message });
+  return { ...failure, outcome: 'restore-failed', error: `${failure.error}. ${message}` };
+}
+
 export interface ServerUpdateCheckResult {
   updateAvailable: boolean;
   currentVersion?: string;
@@ -705,8 +720,7 @@ async function _gitUpdate(uv: string, coworkVcs: VcsInfo): Promise<ServerUpdateR
     let databaseRestore: MigrationRestoreResult | null | undefined;
     if (!upgrade.ok) {
       if (upgrade.unchanged) {
-        if (wasRunning) await startServer();
-        return { updated: false, previousVersion: prevCowork, error: upgrade.stderr };
+        return recoverUnchangedServer(wasRunning, { updated: false, previousVersion: prevCowork, error: upgrade.stderr });
       }
       // The installer can fail its final inventory check after replacing the
       // environment. Restore the prior selection before starting any process.
@@ -795,8 +809,7 @@ async function _pypiUpdate(uv: string): Promise<ServerUpdateResult> {
     let databaseRestore: MigrationRestoreResult | null | undefined;
     if (!upgrade.ok) {
       if (upgrade.unchanged) {
-        if (wasRunning) await startServer();
-        return { updated: false, previousVersion: from, newVersion: to, error: upgrade.stderr, ...repairFlag };
+        return recoverUnchangedServer(wasRunning, { updated: false, previousVersion: from, newVersion: to, error: upgrade.stderr, ...repairFlag });
       }
       reason = `release installation failed: ${upgrade.stderr}`;
     } else {
