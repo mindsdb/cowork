@@ -560,7 +560,7 @@ export function onWidgetFill(cb: (fill: { text: string; send?: boolean }) => voi
   return () => {};
 }
 /** In a generating widget's page: the task's next progress line, or its end (W4). */
-export interface WidgetProgress { line?: string; t?: number; status?: 'running' | 'done' | 'failed'; reason?: string }
+export interface WidgetProgress { line?: string; t?: number; status?: 'running' | 'done' | 'failed'; reason?: string; overlay?: 'start'; title?: string }
 export function onWidgetProgress(cb: (update: WidgetProgress) => void): () => void {
   if (isElectron && typeof bridge.onWidgetProgress === 'function') return bridge.onWidgetProgress(cb);
   return () => {};

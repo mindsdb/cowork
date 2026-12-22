@@ -143,6 +143,8 @@
     "askPlaceholder": "随便问…",
     "generating": "正在制作小组件",
     "waiting": "正在等待第一条更新…",
-    "failed": "无法制作小组件。"
+    "failed": "无法制作小组件。",
+    "dismiss": "关闭",
+    "updateFailed": "无法更改小组件，它保持原样。"
   }
 }

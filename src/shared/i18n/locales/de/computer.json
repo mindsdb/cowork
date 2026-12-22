@@ -143,6 +143,8 @@
     "askPlaceholder": "Fragen Sie etwas…",
     "generating": "Widget wird erstellt",
     "waiting": "Warten auf das erste Update…",
-    "failed": "Das Widget konnte nicht erstellt werden."
+    "failed": "Das Widget konnte nicht erstellt werden.",
+    "dismiss": "Schließen",
+    "updateFailed": "Das Widget konnte nicht geändert werden; es bleibt, wie es war."
   }
 }

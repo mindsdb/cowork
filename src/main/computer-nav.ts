@@ -174,6 +174,8 @@ export interface NavDeps {
   v2?: VoiceV2 | null;
   /** Cowork's floating widgets (voice-widgets.ts), with v2 on. */
   canvas?: VoiceWidgetCanvas | null;
+  /** Where the mouse pointer is now, in the helper's screen points: "click there" clicks it. */
+  cursor?: () => { x: number; y: number } | null;
   /** Desktops Cowork made (voice-desktops.ts), with v2 on: the only ones it may remove. */
   desktops?: DesktopRegistry | null;
   /** How long since the person last typed or moved the pointer (Electron's powerMonitor), for the background lane. */
@@ -1471,6 +1473,12 @@ export function createComputerNav(deps: NavDeps) {
 
   /* ENG-5836 P3: the planner's view (the server's /voice/v2 `given`): the app's window read now, the
      windows on every desktop and where the person was. Values are the read's own (secure fields none). */
+  /** The pointer's place now, for "click there" (the step path's click_pointer), when main knows it. */
+  function pointerNow(): { pointer?: { x: number; y: number } } {
+    const p = deps.cursor?.() ?? null;
+    return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { pointer: { x: Math.round(p.x), y: Math.round(p.y) } } : {};
+  }
+
   async function planGiven(app: string): Promise<Record<string, unknown>> {
     if (!deps.supported()) return notHere;
     const computer = deps.computer();
@@ -1487,6 +1495,7 @@ export function createComputerNav(deps: NavDeps) {
           elements: table ? [...table.items.values()].slice(0, 400).map((i) => ({ n: i.n, role: i.role, label: clip(i.name, MAX_LABEL_CHARS), ...(i.secure ? {} : i.value ? { value: clip(i.value, 200) } : {}), ...(i.enabled === false ? { enabled: false } : {}), ...(i.path ? { path: i.path } : {}) })) : [],
         },
         windows: (seen?.raw.everywhere ?? []).filter((w) => !w.own).slice(0, 80).map((w) => ({ id: w.id, app: w.app, title: clip(w.title, 120), desktop: w.desktop, ...(w.desktop === null ? { minimized: true } : {}) })),
+        ...pointerNow(),
         focus_history: deps.focus?.all() ?? [],
         // Teach: what the person showed (named anchors, the last demonstration), from the store.
         anchors: (deps.store?.recent(10, ['anchor']) ?? []).map((e) => e.anchor),
@@ -1953,13 +1962,16 @@ export function registerComputerNav(
         : tool === 'widget_change' ? { op: 'show', name }
         : null;
       // W5: a scroll or a press inside the widget, said from what its page reads back.
-      if (!text && (tool === 'widget_scroll' || tool === 'widget_click')) {
+      if (!text && (tool === 'widget_scroll' || tool === 'widget_click' || tool === 'widget_set')) {
         const canvas = nav.canvas;
         if (!canvas) return { handled: false };
+        const label = typeof given.label === 'string' ? given.label.slice(0, 120) : '';
+        const value = typeof given.value === 'number' || typeof given.value === 'string' ? String(given.value).slice(0, 200) : '';
         const input: WidgetInput = tool === 'widget_scroll'
           ? { op: 'scroll', dir: given.dir === 'up' ? 'up' : 'down', amount: given.amount === 'bit' || given.amount === 'top' || given.amount === 'bottom' ? given.amount : 'page' }
-          : { op: 'click', label: typeof given.label === 'string' ? given.label.slice(0, 120) : '' };
+          : tool === 'widget_set' ? { op: 'set', label, value } : { op: 'click', label };
         if (input.op === 'click' && !input.label.trim()) return { handled: true, error: 'What should I press in the widget?' };
+        if (input.op === 'set' && !value) return { handled: true, error: 'What value should it have?' };
         const done = await canvas.input(name, input);
         if (!done) return { handled: true, error: name ? `No widget called "${title}" is open.` : 'No widget is open.' };
         const said = widgetInputLine(input, done.reads);

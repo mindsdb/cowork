@@ -17,3 +17,16 @@ describe('waiting for a turn to end', () => {
     await expect(turn.promise).resolves.toMatchObject({ error: 'The task was stopped.', finalId: 'conv-3' });
   });
 });
+
+describe('onAnyTurnEnd', () => {
+  it('hears every turn end, in any task, until it unsubscribes', async () => {
+    const { onAnyTurnEnd, reportTurnEnd } = await import('./turnEnds');
+    const heard = [];
+    const off = onAnyTurnEnd((ids, outcome) => heard.push([ids, outcome.error]));
+    reportTurnEnd(['t1', null], { content: 'ok' });
+    reportTurnEnd(['t2'], { error: 'boom' });
+    off();
+    reportTurnEnd(['t3']);
+    expect(heard).toEqual([[['t1'], null], [['t2'], 'boom']]);
+  });
+});

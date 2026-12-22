@@ -143,6 +143,8 @@
     "askPlaceholder": "Ask anything…",
     "generating": "Making the widget",
     "waiting": "Waiting for the first update…",
-    "failed": "Couldn't make the widget."
+    "failed": "Couldn't make the widget.",
+    "dismiss": "Dismiss",
+    "updateFailed": "Couldn't change the widget; it stays as it was."
   }
 }

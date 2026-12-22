@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { floatWorkWidget, generatingTitle, makesWidget, progressLines, widgetCardFor, widgetTaskCandidates } from './widgetCards';
+import { floatWorkWidget, generatingTitle, makesWidget, progressLines, updatingTitle, widgetCardFor, widgetTaskCandidates } from './widgetCards';
 
 const widget = (path, title) => ({ path, title, display: 'widget', ext: '.html' });
 
@@ -10,8 +10,21 @@ describe('widgetCardFor', () => {
       { steps: [{ id: 's1', badge: 'Artifact', data: widget('/w/summary.html', 'Launch summary') }] },
     ] };
     expect(widgetCardFor(task, { request: 'summarize the launch email' })).toEqual({
-      card_id: 't1:/w/summary.html', goal_id: 't1', project: 'p1', kind: 'summary', title: 'Launch summary', artifact: { path: '/w/summary.html' },
+      card_id: 't1:/w/summary.html', goal_id: 't1', project: 'p1', kind: 'summary', title: 'Launch summary', artifact: { path: '/w/summary.html' }, version: '1:',
     });
+  });
+  it('a later turn that rewrites the widget is a new version, even at the same path', () => {
+    const one = { id: 't', messages: [{ artifact: { ...widget('/w/plot.html', 'Plot'), mtime: 10 } }, { content: 'ok' }] };
+    const two = { id: 't', messages: [...one.messages, { content: 'redo it' }, { artifact: { ...widget('/w/plot.html', 'Plot'), mtime: 20 } }] };
+    expect(widgetCardFor(one).version).toBe('0:10');
+    expect(widgetCardFor(two).version).toBe('3:20');
+    // A turn that made no new widget keeps the version.
+    expect(widgetCardFor({ ...two, messages: [...two.messages, { content: 'thanks' }] }).version).toBe('3:20');
+  });
+  it('a change\'s words as the widget\'s title while it updates; spoken math reads as math', () => {
+    expect(updatingTitle('Can you redo the widget and make it y equals sine of x')).toBe('Y = SIN(X) // UPDATING');
+    expect(updatingTitle('make the bars green')).toBe('MAKE THE BARS GREEN // UPDATING');
+    expect(updatingTitle('')).toBe('WIDGET // UPDATING');
   });
   it('takes the kind from the widget name before the request', () => {
     const task = { id: 't', messages: [{ artifact: widget('/w/s.html', 'Summary') }] };

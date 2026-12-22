@@ -31,7 +31,7 @@ export function widgetCardFor(task, work = {}) {
     if (card && floats(card) && (!found || index >= found.index)) found = { index, card };
   }
   if (!found) return null;
-  const { card } = found;
+  const { card, index } = found;
   const path = card.canonicalPath || card.file_path || card.path || '';
   if (!path) return null;
   const title = card.title || card.name || '';
@@ -43,6 +43,8 @@ export function widgetCardFor(task, work = {}) {
     kind: kindOf(title) !== 'widget' ? kindOf(title) : kindOf(work.request),
     title,
     artifact: { path, ...(typeof card.mtime === 'number' ? { mtime: card.mtime } : {}), ...(card.draftUrl ? { draftUrl: card.draftUrl } : {}) },
+    // Which version: the message it came in and its mtime. A later turn that rewrites it is a new version.
+    version: `${index}:${typeof card.mtime === 'number' ? card.mtime : ''}`,
   };
 }
 
@@ -68,6 +70,17 @@ export function makesWidget(request, produces = null) {
   if (produces && typeof produces === 'object') return produces.kind === 'widget';
   const said = String(request || '').split('\n\n')[0];
   return MAKES.test(said) && !WIDGET_COMMAND.test(said);
+}
+
+/* A change's words, as the widget's title while it updates: "can you redo the widget and make it y equals sine of x"
+   -> "Y = SIN(X) // UPDATING". Spoken math reads as math. */
+const CHANGE_LEAD = /^\W*(?:(?:hey|ok|okay|so|also|and)[,\s]+)*(?:(?:can|could|would) you\s+|please\s+)?(?:(?:redo|update|change|edit|fix|make)\s+(?:the|this|that|my)\s+(?:widget|chart|graph|plot)\s+(?:and\s+|so\s+|to\s+)?)?(?:(?:make|change|turn|set|redo)\s+(?:it|them|this|that)\s+(?:to\s+|into\s+|show\s+|be\s+)?)?/i;
+const SPOKEN_MATH = [[/\b(sine|cosine|tangent|sin|cos|tan|log|square root)\s+of\s+([a-z0-9]+)\b/gi, (_m, f, x) => `${{ sine: 'sin', cosine: 'cos', tangent: 'tan', 'square root': 'sqrt' }[f.toLowerCase()] || f}(${x})`], [/\s+equals?\s+/gi, ' = '], [/\s+plus\s+/gi, ' + '], [/\s+minus\s+/gi, ' − '], [/\s+times\s+/gi, ' × '], [/\s+squared\b/gi, '²']];
+export function updatingTitle(change) {
+  let said = String(change || '').split('\n\n')[0].trim().replace(CHANGE_LEAD, '');
+  for (const [re, to] of SPOKEN_MATH) said = said.replace(re, to);
+  said = said.replace(/[.?!]+$/, '').trim() || 'WIDGET';
+  return `${said.slice(0, 40).trim()} // UPDATING`.toUpperCase();
 }
 
 const NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 };

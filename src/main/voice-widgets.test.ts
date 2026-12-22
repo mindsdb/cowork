@@ -278,3 +278,42 @@ describe('W5: scroll and press inside a widget, said from what its page reads ba
     expect(widgetInputLine({ op: 'click', label: 'Thu' }, [{ found: false }])).toEqual({ ok: false, line: 'I can\'t find "Thu" in the widget.' });
   });
 });
+
+describe('a change to a widget on screen shows in its window at once (the owner\'s sine-of-x call)', () => {
+  const v1 = { ...card('diagram', 'Sine wave'), card_id: 'c-sin', goal_id: 't-sin', artifact: { path: '/w/plot.html' }, version: '3:' };
+  it('lays the update HUD over the same window, titled by the change; the new version replaces it once', () => {
+    const { canvas, made } = fakeCanvas();
+    const id = canvas.show(v1);
+    expect(made[0].title).toBe('Sine wave');
+    expect(canvas.generating({ goal_id: 't-sin', title: 'Y = SIN(X) // UPDATING' })).toBe(id);
+    expect(made).toHaveLength(1);
+    expect(made[0].title).toBe('Y = SIN(X) // UPDATING');
+    expect(made[0].sent.at(-1)).toEqual({ channel: 'voice:widget-progress', payload: { overlay: 'start', title: 'Y = SIN(X) // UPDATING', t: 1797778800000 } });
+    expect(canvas.progress('t-sin', { line: 'Writing plot.html' })).toBe(true);
+    expect(made[0].sent.at(-1)?.payload).toMatchObject({ line: 'Writing plot.html' });
+    // The new version (a new message, even at the same path) swaps in place: one reload, the new title.
+    const loads = made[0].loads;
+    expect(canvas.show({ ...v1, title: 'y = sin(x)', version: '5:' })).toBe(id);
+    expect(made[0].loads).toBe(loads + 1);
+    expect(made[0].title).toBe('y = sin(x)');
+    // The same version again (a later turn with nothing new): no reload, never a loop.
+    expect(canvas.show({ ...v1, title: 'y = sin(x)', version: '5:' })).toBe(id);
+    expect(made[0].loads).toBe(loads + 1);
+    expect(made).toHaveLength(1);
+  });
+  it('a change that fails leaves the old widget under its own title', () => {
+    const { canvas, made } = fakeCanvas();
+    canvas.show(v1);
+    canvas.generating({ goal_id: 't-sin', title: 'Y = SIN(X) // UPDATING' });
+    const loads = made[0].loads;
+    expect(canvas.progress('t-sin', { status: 'failed', reason: 'It finished without a new version.' })).toBe(true);
+    expect(made[0].title).toBe('Sine wave');
+    expect(made[0].loads).toBe(loads);
+    expect(made[0].sent.at(-1)?.payload).toMatchObject({ status: 'failed' });
+  });
+  it('a control inside the widget set to a value, said from its value after', () => {
+    expect(widgetInputLine({ op: 'set', label: 'point slider', value: '3' }, [{ found: true, control: 'Point', value: '3' }])).toEqual({ ok: true, line: 'Point is at 3 now.' });
+    expect(widgetInputLine({ op: 'set', label: 'slider', value: '30' }, [{ found: true, control: 'Point', value: '10', min: '0', max: '10' }])).toEqual({ ok: false, line: 'Point shows 10, not 30 (it goes from 0 to 10).' });
+    expect(widgetInputScript({ op: 'set', label: 'slider', value: '3' })).toContain("dispatchEvent(new Event('input'");
+  });
+});

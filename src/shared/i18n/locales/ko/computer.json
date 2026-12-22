@@ -143,6 +143,8 @@
     "askPlaceholder": "무엇이든 물어보세요…",
     "generating": "위젯을 만드는 중",
     "waiting": "첫 업데이트를 기다리는 중…",
-    "failed": "위젯을 만들 수 없습니다."
+    "failed": "위젯을 만들 수 없습니다.",
+    "dismiss": "닫기",
+    "updateFailed": "위젯을 변경하지 못했습니다. 그대로 유지됩니다."
   }
 }

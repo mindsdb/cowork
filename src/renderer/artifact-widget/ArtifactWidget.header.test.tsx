@@ -126,3 +126,32 @@ describe('W4: the generating window', () => {
     expect(widgetWindow).toHaveBeenCalledWith('close');
   });
 });
+
+describe('a change to a widget on screen (the owner\'s sine-of-x call)', () => {
+  it('lays the update HUD over the widget at once, titled by the change, streaming its task', () => {
+    render(<ArtifactWidget card={card} />);
+    act(() => progress.at(-1)!({ overlay: 'start', title: 'Y = SIN(X) // UPDATING' }));
+    expect(screen.getByRole('heading', { name: 'Y = SIN(X) // UPDATING' })).toBeTruthy();
+    expect(screen.getByTestId('widget-updating')).toBeTruthy();
+    // The widget stays under it.
+    expect(screen.getByTestId('frame')).toBeTruthy();
+    act(() => progress.at(-1)!({ line: 'Writing plot.html', t: Date.UTC(2026, 11, 22, 5, 8, 1) }));
+    expect(screen.getByText('Writing plot.html')).toBeTruthy();
+  });
+  it('on failure: the reason over the old widget, which stays; dismissing shows it as it was', async () => {
+    render(<ArtifactWidget card={card} />);
+    act(() => progress.at(-1)!({ overlay: 'start', title: 'Y = SIN(X) // UPDATING' }));
+    act(() => progress.at(-1)!({ status: 'failed', reason: 'It finished without a new version; the widget stays as it was.' }));
+    expect(screen.getByRole('heading', { name: 'Y = SIN(X) // FAILED' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('without a new version');
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByTestId('widget-updating')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Weekly numbers' })).toBeTruthy();
+    expect(screen.getByTestId('frame')).toBeTruthy();
+  });
+  it('a progress update with no change started changes nothing', () => {
+    render(<ArtifactWidget card={card} />);
+    act(() => progress.at(-1)!({ line: 'stray' }));
+    expect(screen.queryByTestId('widget-updating')).toBeNull();
+  });
+});

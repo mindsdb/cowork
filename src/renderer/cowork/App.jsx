@@ -229,7 +229,7 @@ import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/v
 import { useSharingOrgName } from './hooks/useOrgSharing';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
-import { floatWorkWidget, generatingTitle, makesWidget, progressLines, widgetTaskCandidates } from './lib/voice/widgetCards';
+import { floatWorkWidget, generatingTitle, makesWidget, progressLines, updatingTitle, widgetTaskCandidates } from './lib/voice/widgetCards';
 import { useVoiceFeed } from './lib/voice/useVoiceFeed';
 import VoiceFeed from './components/VoiceFeed';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
@@ -250,7 +250,7 @@ import {
   approveCardsForPerson, browserApprovalIds, declineBrowserApproval, isAutoApprovedCard,
 } from './lib/browserApproval';
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
-import { reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
+import { onAnyTurnEnd, reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
 import { operatorCallRow, sendDevText } from './lib/voice/devText';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -815,8 +815,13 @@ function AppCore() {
   const floatedWidgetsRef = useRef(new Set());
   // W4: the tasks whose widget is being made in a generating window, and the progress keys each has sent.
   const generatingRef = useRef(new Map());
+  // A change to a widget on screen: the tasks whose floating widget shows the update HUD now.
+  const updatingWidgetRef = useRef(new Set());
+  // A widget's change sent (by voice or its ask row): the update HUD over it at once; its task's turn end brings the new version.
+  const startWidgetUpdateRef = useRef(() => {});
   // Cowork to the front, unless a widget window shows for the call's work (W4: never over the widget).
   const showCoworkRef = useRef(() => host.runComputerAction('show_cowork', {}));
+  const refreshFloatingWidgetsRef = useRef(async () => {});
   /* "Open the widget (about X) again" when main has shown none this run: the widget a task made, floated again; the
      call's task and its work first, then a task whose title has the words (the owner's 03:50: "about this performance"). */
   const reopenWorkWidgetRef = useRef(async () => null);
@@ -3625,7 +3630,7 @@ function AppCore() {
     const words = String(text || '').trim();
     if (!words) return;
     // A change said by voice and typed into the widget's ask row (W3): its task makes it, never the call again.
-    if (toTask) { if (task) void handleSendInTask(words, null, { targetTask: task, origin: 'voice' }); return; }
+    if (toTask) { if (task) { startWidgetUpdateRef.current(task.id, words); void handleSendInTask(words, null, { targetTask: task, origin: 'voice' }); } return; }
     const about = `About the widget "${String(card?.title || 'widget').slice(0, 120)}"${task ? ` (in the task "${task.title}")` : ''}: ${words}`;
     if (voiceCall.isOn()) {
       void Promise.resolve(operateFromCallRef.current?.(about)).then((answer) => {
@@ -3634,9 +3639,12 @@ function AppCore() {
       }).catch(() => {});
       return;
     }
-    if (task) void handleSendInTask(words, null, { targetTask: task });
+    if (task) { startWidgetUpdateRef.current(task.id, words); void handleSendInTask(words, null, { targetTask: task }); }
   };
   useEffect(() => host.onWidgetAsk?.((ask) => widgetAskRef.current?.(ask)) ?? undefined, []);
+  // A floating widget follows its task: at each turn's end there, the task's latest widget version replaces it in place
+  // (once per new version: floatWidget skips one already floated), and a change that brought none says so over the old.
+  useEffect(() => onAnyTurnEnd((ids, { error }) => { void refreshFloatingWidgetsRef.current(ids, error); }), []);
   // A preview's Open chat (lib/originChat): shows a chat, a doc's preview
   // docked beside it, and says beforehand whether it can be opened.
   const originChat = useMemo(() => ({
@@ -5839,13 +5847,16 @@ function AppCore() {
      ended themselves stays ended. */
   // v2 only (main shows nothing otherwise), and each widget once.
   // Settings > Voice, "Show widgets as floating windows" off: the widget stays in the app only, as before.
-  const floatWidget = (work) => (!voiceV2Ref.current || !getVoicePrefs().floatingWidgets ? Promise.resolve(null) : floatWorkWidget(work, {
-    listed: tasksRef.current.find((t) => t.id === work.taskId),
+  // Each version once: its path and version (the message it came in, its mtime). `fresh`: read the session, not the
+  // list. `onNew(card)` hears only of a version not floated before.
+  const floatWidget = (work, { fresh = false, onNew = null } = {}) => (!voiceV2Ref.current || !getVoicePrefs().floatingWidgets ? Promise.resolve(null) : floatWorkWidget(work, {
+    listed: fresh ? null : tasksRef.current.find((t) => t.id === work.taskId),
     read: fetchSession,
     show: (card) => {
-      const key = card?.artifact?.path ? `${card.artifact.path}@${card.artifact.mtime ?? ''}` : card?.card_id;
+      const key = card?.artifact?.path ? `${card.artifact.path}@${card.version ?? card.artifact.mtime ?? ''}` : card?.card_id;
       if (!key || floatedWidgetsRef.current.has(key)) return null;
       floatedWidgetsRef.current.add(key);
+      onNew?.(card);
       return host.computerNav?.('widget_show', { card });
     },
   }));
@@ -5971,6 +5982,32 @@ function AppCore() {
       if (r?.shows) return 'The widget is on screen for that work, so Cowork stays behind it.';
     }
     return host.runComputerAction('show_cowork', {});
+  };
+  startWidgetUpdateRef.current = (taskId, change) => {
+    if (!taskId || !voiceV2Ref.current || !getVoicePrefs().floatingWidgets) return;
+    updatingWidgetRef.current.add(String(taskId));
+    generatingRef.current.set(String(taskId), new Set());
+    void Promise.resolve(host.computerNav?.('widget_generating', { goal_id: String(taskId), title: updatingTitle(change) })).catch(() => {});
+  };
+  refreshFloatingWidgetsRef.current = async (ids, error) => {
+    if (!voiceV2Ref.current || !getVoicePrefs().floatingWidgets) return;
+    for (const id of new Set((ids || []).map(String))) {
+      const updating = updatingWidgetRef.current.has(id);
+      // Call work has its own end (reportCallWork); a task with no floating widget has nothing to follow.
+      if (!updating && (callWorkRef.current.inTask(id).length || generatingRef.current.has(id))) continue;
+      if (!updating) {
+        const shows = await Promise.resolve(host.computerNav?.('widget_shows_for', { goal_id: id })).catch(() => null);
+        if (!shows?.shows) continue;
+      }
+      updatingWidgetRef.current.delete(id);
+      generatingRef.current.delete(id);
+      const failed = (reason) => void host.computerNav?.('widget_progress', { goal_id: id, status: 'failed', reason })?.catch?.(() => {});
+      if (error) { if (updating) failed(error === TURN_STOPPED ? 'Stopped before it finished.' : String(error).slice(0, 300)); continue; }
+      // Read fresh: the list may not have the turn's messages yet.
+      let fresh = null;
+      await floatWidget({ taskId: id, request: '' }, { fresh: true, onNew: (card) => { fresh = card; } }).catch(() => null);
+      if (updating && !fresh) failed('It finished without a new version; the widget stays as it was.');
+    }
   };
   /* W4: a request that will make a widget opens its window now, a generating HUD streaming the task's progress. */
   const startGenerating = (taskId, request, produces) => {
@@ -6190,7 +6227,12 @@ function AppCore() {
     widget_close: ({ title = '', all = false } = {}) => widgetTool('widget_close', { title, all: all === true }),
     widget_move: ({ title = '', to = 'all', desktop } = {}) => widgetTool('widget_move', { title, to, ...(typeof desktop === 'number' ? { desktop } : {}) }),
     // W3: a change goes through the widget's own ask box, into its task (the widget updates when its new version lands).
-    widget_change: ({ title = '', change = '' } = {}) => widgetTool('widget_change', { title, change }),
+    widget_change: ({ title = '', change = '', send } = {}) => widgetTool('widget_change', { title, change, ...(send === false ? { send: false } : {}) }),
+    // Inside the widget's own page (W5): a control set to a value ("move the slider to 3"), a press, a scroll; each said
+    // from what the page reads back, never a "Done" with nothing run.
+    widget_set: ({ title = '', label = '', value = '' } = {}) => widgetTool('widget_set', { title, label, value }),
+    widget_click: ({ title = '', label = '' } = {}) => widgetTool('widget_click', { title, label }),
+    widget_scroll: ({ title = '', dir = 'down', amount = 'page' } = {}) => widgetTool('widget_scroll', { title, dir, amount }),
     // A window as a picture for the operator (Computer control on): by
     // default the frontmost one on the active display that isn't this app's;
     // `display` or `app` picks another (this app's name: its own window).

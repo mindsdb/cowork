@@ -143,6 +143,8 @@
     "askPlaceholder": "Posez une question…",
     "generating": "Création du widget",
     "waiting": "En attente de la première mise à jour…",
-    "failed": "Impossible de créer le widget."
+    "failed": "Impossible de créer le widget.",
+    "dismiss": "Ignorer",
+    "updateFailed": "Impossible de modifier le widget ; il reste tel quel."
   }
 }

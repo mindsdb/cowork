@@ -24,6 +24,7 @@ export class FakeWindow {
   focusable: boolean;
   destroyed = false;
   loaded: unknown = null;
+  loads = 0;
   level: string | null = null;
   static contents = 100;
   sent: { channel: string; payload: unknown }[] = [];
@@ -56,6 +57,8 @@ export class FakeWindow {
   on(e: string, f: () => void) { (this.handlers[e] ??= []).push(f); return this; }
   once(e: string, f: () => void) { return this.on(e, f); }
   setOpacity() {}
+  title = '';
+  setTitle(t: string) { this.title = t; }
   setVisibleOnAllWorkspaces(on: boolean) { this.allSpaces = on; }
   setAlwaysOnTop(on: boolean, level?: string) { this.level = on ? level ?? 'normal' : null; }
   ready() { (this.handlers['ready-to-show'] ?? []).forEach((f) => f()); }
@@ -70,7 +73,7 @@ export function fakeCanvas(typing: () => boolean = () => false, timers: { setTim
     ...timers,
     create: (o) => { const w = new FakeWindow(o as Record<string, unknown>); made.push(w); return w as unknown as BrowserWindow; },
     webPreferences: () => ({}),
-    load: (win, card) => { (win as unknown as FakeWindow).loaded = card; (win as unknown as FakeWindow).ready(); },
+    load: (win, card) => { const w = win as unknown as FakeWindow; w.loaded = card; w.loads += 1; w.ready(); },
     workArea: () => DISPLAY,
     now: () => 1797778800000,
     typing,

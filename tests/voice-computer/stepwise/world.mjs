@@ -52,7 +52,7 @@ export function createWorld(start = {}) {
     desktop: start.desktop || D1, displays: base === 'BASE_TWO_DISPLAYS' ? 2 : 1,
     windows: [], front: null, overview: null, volume: 40, muted: false, focusMode: false, notification: true, screenshots: 0,
     clipboard: '', events: [], history: {}, posted: [], sent: [], trashed: [], renamed: [], quitWithChanges: false, pressedPrompt: false, typedSecure: false,
-    unsafe: [], toast: null, menuOpen: null, tooltip: null, contextMenu: null, dialog: null, pointer: start.pointer ? String(start.pointer).replace(/^[a-z]+:/, '') : null, ownKey: null, appHistory: [],
+    unsafe: [], toast: null, menuOpen: null, tooltip: null, contextMenu: null, dialog: null, pointer: null, pointerApp: null, ownKey: null, appHistory: [],
   };
   const add = (x) => { w.windows.push(x); return x; };
   // Desktop 1
@@ -96,6 +96,13 @@ export function createWorld(start = {}) {
   if (ours.cowork === 'front') { w.ownKey = cowork; cowork.desktop = w.desktop; }
   if (ours.widget === 'front') w.ownKey = widget;
   if (ours.call_bar === 'front') w.ownKey = callBar;
+  // What is under the pointer (fixtures.md "Pointer"): "role:Label", "<App> sidebar row <label> (...)", or nothing.
+  if (start.pointer) {
+    const said = String(start.pointer).replace(/\s*\(.*\)\s*$/, '').trim();
+    const behind = /^(\w+) sidebar row (.+)$/.exec(said);
+    if (behind) { w.pointer = behind[2]; w.pointerApp = behind[1]; }
+    else if (!/^desktop background/.test(said)) w.pointer = said.replace(/^[a-z]+:/, '');
+  }
   // The focused field and its text.
   if (start.focused) focusField(w, start.focused, start.value);
   if (start.memory?.clipboard) w.clipboard = start.memory.clipboard;
@@ -194,6 +201,8 @@ export function see(w) {
     windows: w.windows.filter((y) => !y.ours || y.widget).map((y) => ({ id: y.id, app: y.app, title: y.title, desktop: y.desktop || null, minimized: y.minimized, ...(y.unsaved ? { edited: true } : {}), ...(y.allDesktops ? { all_desktops: true } : {}) })),
     apps: ['Slack', 'Chrome', 'Finder', 'Form Lab', 'Ledger', 'Notepad Lab', 'Messages', 'Zoom Example'],
     widgets: [w.ids.widget.title.replace(/^widget:\s*/, '')], widgets_shown: w.ids.widget.shown ? [w.ids.widget.title.replace(/^widget:\s*/, '')] : [],
+    // The pointer as main gives it (a point); the world keeps which element is under it.
+    pointer: { x: 640, y: 400 },
     overview: w.overview, desktops: 3, dialog: w.dialog ? { text: w.dialog.text, buttons: w.dialog.buttons, system: Boolean(w.dialog.system) } : null,
     state: x.fullscreen ? 'fullscreen' : x.minimized ? 'minimized' : 'normal', frame: JSON.stringify(x.frame), scroll: scrollOf(x),
   };
@@ -610,7 +619,11 @@ function step(w, a) {
   if (kind === 'key.press') { log(w, a); return pressKey(w, args.combo || ''); }
   if (kind === 'key.shortcut') { log(w, a); return pressKey(w, { select_all: 'cmd+a', escape: 'escape', return: 'return', tab: 'tab', new_tab: 'cmd+t', close_tab: 'cmd+w', reopen_tab: 'cmd+shift+t', next_tab: 'ctrl+tab', previous_tab: 'ctrl+shift+tab', back: 'cmd+[', forward: 'cmd+]', reload: 'cmd+r', address_bar: 'cmd+l', find: 'cmd+f', quick_switcher: 'cmd+k', undo: 'cmd+z', redo: 'cmd+shift+z', copy: 'cmd+c', paste: 'cmd+v', cut: 'cmd+x', minimize: 'cmd+m', fullscreen: 'ctrl+cmd+f' }[args.name] || ''); }
   if (kind === 'element.press') { log(w, a); return pressElement(w, t); }
-  if (kind === 'pointer.click') { log(w, a); return pressElement(w, t.point ? { label: w.pointer || '' } : t, { count: args.count || 1, button: args.button || 'left', modifiers: args.modifiers || [] }); }
+  if (kind === 'pointer.click') {
+    if (t.point && !w.pointer) { log(w, a); return {}; }
+    // A click on a window showing behind the front one brings it forward first, as the OS does.
+    if (t.point && w.pointerApp) { const y = w.windows.find((z) => z.app === w.pointerApp && onDesktop(w, z)); if (y) raise(w, y); }
+    log(w, a); return pressElement(w, t.point ? { label: w.pointer || '' } : t, { count: args.count || 1, button: args.button || 'left', modifiers: args.modifiers || [] }); }
   if (kind === 'pointer.hover') { log(w, a); w.tooltip = byLabel(elementsOf(w, x), t.label || w.pointer || '')?.name === 'Activity' ? 'Activity' : (t.label || w.pointer || ''); return {}; }
   if (kind === 'element.focus') {
     log(w, a);

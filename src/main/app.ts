@@ -2067,6 +2067,8 @@ function setupIPC() {
   }) : null;
   const computerNav = createComputerNav({
     canvas: widgetCanvas,
+    // The helper clicks in screen points: the same as Electron's on a Mac; physical pixels on Windows.
+    cursor: () => { const p = screen.getCursorScreenPoint(); return process.platform === 'win32' ? screen.dipToScreenPoint(p) : p; },
     desktops: coworkDesktops,
     supported: () => computerControl.supported(),
     // The helper's observe and act, in process (computer-bridge.ts), while Computer control is on.

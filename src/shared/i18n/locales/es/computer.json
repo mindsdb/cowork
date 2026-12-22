@@ -143,6 +143,8 @@
     "askPlaceholder": "Pregunta lo que quieras…",
     "generating": "Creando el widget",
     "waiting": "Esperando la primera actualización…",
-    "failed": "No se pudo crear el widget."
+    "failed": "No se pudo crear el widget.",
+    "dismiss": "Descartar",
+    "updateFailed": "No se pudo cambiar el widget; se queda como estaba."
   }
 }

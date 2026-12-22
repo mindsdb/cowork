@@ -49,7 +49,8 @@ export function canonical(record, place) {
     const mapped = rule.values[k]?.[v] ?? v;
     if (out[name] === undefined) out[name] = mapped;
   }
-  Object.assign(out, rule.fixed);
+  // The table's fixed values fill what the record left out; a value the client recorded wins.
+  for (const [k, v] of Object.entries(rule.fixed)) if (out[k] === undefined) out[k] = v;
   if (place?.app && out.app === undefined) out.app = place.app;
   return { macro: rule.to, params: out };
 }

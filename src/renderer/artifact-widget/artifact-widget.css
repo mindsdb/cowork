@@ -105,6 +105,10 @@ body[data-theme='light'] {
 .aw-gen-failed p { margin: 0; }
 .aw-gen-close { align-self: flex-start; font: inherit; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; padding: 4px 10px; color: var(--aw-ink); background: transparent; border: 1px solid var(--aw-line); border-radius: 2px; cursor: pointer; }
 .aw-gen--failed .aw-gen-scan { display: none; }
+/* A change to a widget on screen: the HUD laid over it (a dark glass), the widget showing through until it's replaced. */
+.aw-live { position: relative; }
+.aw-gen--over { position: absolute; inset: 0; min-height: 0; background: rgba(6, 14, 22, 0.82); backdrop-filter: blur(2px); }
+body[data-theme='light'] .aw-gen--over { background: rgba(240, 248, 252, 0.88); }
 @keyframes aw-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 @keyframes aw-scan { from { background-position: 0 -120%; } to { background-position: 0 120%; } }
 @keyframes aw-line-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }

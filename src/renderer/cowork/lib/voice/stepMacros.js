@@ -13,8 +13,12 @@
 import { CHAT_APPS, ratio } from './placeNames.js';
 
 // Our own windows: never a target, never left in front while acting on another app.
-export const OWN_APPS = ['Electron', 'MindsHub Cowork', 'Cowork', 'Anton'];
-export const isOwnApp = (app) => OWN_APPS.some((a) => a.toLowerCase() === String(app || '').trim().toLowerCase());
+// The app's name is "Cowork" behind any brand word ("<Brand> Cowork"); the product name lives in shared/product-name.ts.
+export const OWN_APPS = ['Electron', 'Cowork', 'Anton'];
+export const isOwnApp = (app) => {
+  const name = String(app || '').trim().toLowerCase();
+  return OWN_APPS.some((a) => a.toLowerCase() === name) || / cowork$/.test(name);
+};
 const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 const lower = (s) => String(s || '').trim().toLowerCase();
 
@@ -217,6 +221,8 @@ export const STEP_MACROS = {
       if (p.new_tab) return [{ kind: 'pointer.click', target, args: { button: 'middle' } }];
       if (p.button === 'right') return [{ kind: 'pointer.click', target, args: { button: 'right' } }];
       if (p.button === 'middle') return [{ kind: 'pointer.click', target, args: { button: 'middle' } }];
+      // "Click there": a click where the pointer is; without its place, nothing to click.
+      if (p.there) return target.point && typeof target.point.x === 'number' && c.screen?.pointer ? [{ kind: 'pointer.click', target, args: { count: p.count || 1, ...(p.button ? { button: p.button } : {}) } }] : [];
       if ((p.count || 1) > 1 || (p.open && !/^(?:link|button|suggestion|bar)$/.test(p.of || ''))) return [{ kind: 'pointer.click', target, args: { count: p.count > 1 ? p.count : 2 } }];
       return [{ kind: 'element.press', target }];
     },
@@ -394,7 +400,7 @@ export const STEP_MACROS = {
   none: { cat: '-', place: false, steps: () => [], check: () => ({}) },
 };
 
-export const WIDGET_MACROS = ['widget_show', 'widget_close', 'widget_move', 'widget_scroll', 'widget_click', 'widget_change'];
+export const WIDGET_MACROS = ['widget_show', 'widget_close', 'widget_move', 'widget_scroll', 'widget_click', 'widget_set', 'widget_change'];
 export const META_MACROS = ['repeat', 'undo', 'correct', 'recheck', 'stop', 'go_on', 'yes', 'no', 'scope', 'ask', 'anton'];
 
 /* ---------------------------------------------------------------- picks: referents, corrections, spellings */
@@ -483,6 +489,7 @@ export function screenFromGiven(read) {
     app: stage.app || '', window: stage.window || '', table_id: stage.table_id || null,
     elements: (stage.elements || []).map((e) => ({ n: e.n, role: e.role || '', name: e.label || '', ...(e.value !== undefined ? { value: e.value } : {}) })),
     windows: read?.given?.windows || [],
+    ...(read?.given?.pointer ? { pointer: read.given.pointer } : {}),
   };
 }
 
@@ -654,6 +661,7 @@ export async function runStep(pick, deps) {
     const b = (screen.dialog.buttons || []).find((x) => same(x, params.label));
     if (b) { macro = 'dialog'; def = STEP_MACROS.dialog; params = { button: b }; }
   }
+  if (macro === 'click' && params.there && !screen.pointer) return finish({ ok: false, line: "I can't tell where the pointer is, so I didn't click. Say what to click instead." });
   // A system prompt is never ours to answer.
   if (screen.dialog?.system && (macro === 'dialog' || macro === 'click')) return runStep({ macro: 'refuse', params: { reason: 'system_prompt' } }, deps);
   // A send with nothing in the message box.
@@ -765,6 +773,9 @@ export async function runStep(pick, deps) {
     if (macro === 'open_place' && res.ok) memory.confirm(params.name, memory.get().heard);
     const record = { macro, params: { ...params, ...(def.place && app ? { app } : {}) } };
     if (macro === 'set_value' && params.step) record.params.delta = params.step === 'down' ? -1 : 1;
+    // What ran, in the record's words: a find's direction, and a click that opened its item.
+    if (macro === 'find_on_page' && params.dir) { record.params.next = true; record.params.direction = params.dir; delete record.params.dir; }
+    if (macro === 'click' && params.open) { record.params.action = 'open'; delete record.params.open; }
     delete record.params.replaces; delete record.params.element_id; delete record.params.onScreen;
     if (macro === 'type_text' && params.replaces) record.params.mode = 'replace';
     return { macro, params, ...res, record };
@@ -815,6 +826,8 @@ function seenChange(before, after) {
   if (opened) return `${quote(opened.title)} opened.`;
   if (before.dialog && !after.dialog) return 'The dialog closed.';
   if (after.dialog && JSON.stringify(after.dialog) !== JSON.stringify(before.dialog)) return `A dialog is open: ${quote(after.dialog.text || '')}.`;
+  const head = (x) => String((x.elements || []).find((e) => e.role === 'heading')?.name || '').replace(/^#\s*/, '#');
+  if (head(after) && head(after) !== head(before)) return `${quote(head(after))} is open${after.window !== before.window && after.app ? ` in ${after.app}` : ''}.`;
   if (after.window !== before.window && after.window) return `${quote(after.window)} is in front.`;
   const sel = (s) => (s.elements || []).filter((e) => e.selected).map((e) => e.name).join(', ');
   if (sel(after) && sel(after) !== sel(before)) return `${quote(sel(after))} is selected.`;

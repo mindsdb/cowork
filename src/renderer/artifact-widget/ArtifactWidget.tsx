@@ -119,37 +119,55 @@ export const progressShare = (n: number) => Math.min(0.92, 1 - 0.85 ** (n + 1));
  * stream (monospaced, timestamped), a scan accent, a pulsing status dot and a bar; the real widget loads in its place.
  * On failure: the reason, and the close button.
  */
-export function GeneratingWidget({ title }: { title: string }) {
+/** The HUD stream: the bar while it works, the timestamped lines, and on failure the reason with one button. */
+function HudStream({ lines, failed, action }: { lines: HudLine[]; failed: string; action: { label: string; run: () => void } }) {
   const { t } = useTranslation('computer');
-  const [lines, setLines] = useState<HudLine[]>([]);
-  const [failed, setFailed] = useState('');
-  useEffect(() => onWidgetProgress((u: WidgetProgress) => {
-    if (u.status === 'failed') { setFailed(String(u.reason || t('widgetWindow.failed'))); return; }
-    const line = String(u.line || '').trim();
-    if (line) setLines((was) => [...was, { t: u.t ?? Date.now(), line }].slice(-60));
-  }), [t]);
   const share = progressShare(lines.length);
   return (
-    <WidgetChrome title={failed ? title.replace(/\s*\/\/\s*COMPILING$/i, ' // FAILED') : title} askable={false} status={failed ? 'failed' : 'working'}>
-      <section className={`aw-gen${failed ? ' aw-gen--failed' : ''}`} aria-live="polite" data-testid="widget-generating">
-        <div className="aw-gen-scan" aria-hidden="true" />
-        {!failed && (
-          <div className="aw-gen-bar" role="progressbar" aria-label={t('widgetWindow.generating')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}>
-            <span style={{ width: `${Math.round(share * 100)}%` }} />
-          </div>
-        )}
-        <ol className="aw-gen-lines">
-          {!lines.length && !failed && <li className="aw-gen-line aw-gen-line--idle"><span className="aw-gen-time">--:--:--</span>{t('widgetWindow.waiting')}</li>}
-          {lines.map((l, i) => (
-            <li key={`${l.t}-${i}`} className="aw-gen-line"><span className="aw-gen-time">{clock(l.t)}</span>{l.line}</li>
-          ))}
-        </ol>
-        {failed && (
-          <div className="aw-gen-failed" role="alert">
-            <p>{failed}</p>
-            <button type="button" className="aw-gen-close" onClick={() => { void widgetWindow('close'); }}>{t('widgetWindow.close')}</button>
-          </div>
-        )}
+    <>
+      <div className="aw-gen-scan" aria-hidden="true" />
+      {!failed && (
+        <div className="aw-gen-bar" role="progressbar" aria-label={t('widgetWindow.generating')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}>
+          <span style={{ width: `${Math.round(share * 100)}%` }} />
+        </div>
+      )}
+      <ol className="aw-gen-lines">
+        {!lines.length && !failed && <li className="aw-gen-line aw-gen-line--idle"><span className="aw-gen-time">--:--:--</span>{t('widgetWindow.waiting')}</li>}
+        {lines.map((l, i) => (
+          <li key={`${l.t}-${i}`} className="aw-gen-line"><span className="aw-gen-time">{clock(l.t)}</span>{l.line}</li>
+        ))}
+      </ol>
+      {failed && (
+        <div className="aw-gen-failed" role="alert">
+          <p>{failed}</p>
+          <button type="button" className="aw-gen-close" onClick={action.run}>{action.label}</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** A progress update as the HUD keeps it: a line added, or the failure's reason. */
+const withUpdate = (was: { lines: HudLine[]; failed: string }, u: WidgetProgress, failedText: string) => {
+  if (u.status === 'failed') return { ...was, failed: String(u.reason || failedText) };
+  const line = String(u.line || '').trim();
+  return line ? { ...was, lines: [...was.lines, { t: u.t ?? Date.now(), line }].slice(-60) } : was;
+};
+const failedTitle = (title: string) => title.replace(/\s*\/\/\s*(?:COMPILING|UPDATING)$/i, ' // FAILED');
+
+/**
+ * W4 (the owner's 03:50 smoke test): the widget's window while it is being made: the task's own progress as a HUD
+ * stream (monospaced, timestamped), a scan accent, a pulsing status dot and a bar; the real widget loads in its place.
+ * On failure: the reason, and the close button.
+ */
+export function GeneratingWidget({ title }: { title: string }) {
+  const { t } = useTranslation('computer');
+  const [hud, setHud] = useState<{ lines: HudLine[]; failed: string }>({ lines: [], failed: '' });
+  useEffect(() => onWidgetProgress((u: WidgetProgress) => setHud((was) => withUpdate(was, u, t('widgetWindow.failed')))), [t]);
+  return (
+    <WidgetChrome title={hud.failed ? failedTitle(title) : title} askable={false} status={hud.failed ? 'failed' : 'working'}>
+      <section className={`aw-gen${hud.failed ? ' aw-gen--failed' : ''}`} aria-live="polite" data-testid="widget-generating">
+        <HudStream lines={hud.lines} failed={hud.failed} action={{ label: t('widgetWindow.close'), run: () => { void widgetWindow('close'); } }} />
       </section>
     </WidgetChrome>
   );
@@ -185,9 +203,32 @@ export default function ArtifactWidget({ card }: { card: WidgetPageCard | null }
   }, [card]);
   if (!card) return null;
   if (card.generating) return <GeneratingWidget title={card.title} />;
+  return <LiveWidget card={card} contentRef={contentRef} />;
+}
+
+/**
+ * A widget on screen. A change to it (said by voice, or asked in its row) lays the HUD over it at once: the change as
+ * the title, the task's progress streaming; the new version replaces the page when it lands (main reloads it). On
+ * failure the reason shows over the widget, which stays as it was.
+ */
+function LiveWidget({ card, contentRef }: { card: WidgetPageCard; contentRef: RefObject<HTMLDivElement | null> }) {
+  const { t } = useTranslation('computer');
+  const [update, setUpdate] = useState<{ title: string; lines: HudLine[]; failed: string } | null>(null);
+  useEffect(() => onWidgetProgress((u: WidgetProgress) => {
+    if (u.overlay === 'start') { setUpdate({ title: String(u.title || '').slice(0, 200), lines: [], failed: '' }); return; }
+    setUpdate((was) => (was ? { ...was, ...withUpdate(was, u, t('widgetWindow.updateFailed')) } : was));
+  }), [t]);
+  const title = update ? (update.failed ? failedTitle(update.title || card.title) : update.title || card.title) : card.title;
   return (
-    <WidgetChrome title={card.title} contentRef={contentRef}>
-      <ArtifactInlinePreview artifact={{ ...card.artifact, display: 'widget' }} title={card.title} maxHeight={FRAME_MOST} />
+    <WidgetChrome title={title} contentRef={contentRef} status={update ? (update.failed ? 'failed' : 'working') : 'live'} askable={!update || Boolean(update.failed)}>
+      <div className="aw-live">
+        <ArtifactInlinePreview artifact={{ ...card.artifact, display: 'widget' }} title={card.title} maxHeight={FRAME_MOST} />
+        {update && (
+          <section className={`aw-gen aw-gen--over${update.failed ? ' aw-gen--failed' : ''}`} aria-live="polite" data-testid="widget-updating">
+            <HudStream lines={update.lines} failed={update.failed} action={{ label: t('widgetWindow.dismiss'), run: () => setUpdate(null) }} />
+          </section>
+        )}
+      </div>
     </WidgetChrome>
   );
 }

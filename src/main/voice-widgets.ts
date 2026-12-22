@@ -19,10 +19,15 @@ export interface WidgetCard extends Omit<ShowRequest, 'id'> {
   /** A widget still being made (W4, the owner's 03:50 smoke test): its window streams the task's progress, and the real
    * widget for the same goal swaps in place when it lands. */
   generating?: boolean;
+  /** Which version of the artifact this is (the renderer's: the message it came in, and its mtime): a show of the
+   * version a window already has reloads nothing. */
+  version?: string;
 }
 
-/** One line of a generating widget's progress, or its end: the window's HUD stream (IPC.VOICE_WIDGET_PROGRESS). */
-export interface WidgetProgress { line?: string; t?: number; status?: 'running' | 'done' | 'failed'; reason?: string }
+/** One line of a generating widget's progress, or its end: the window's HUD stream (IPC.VOICE_WIDGET_PROGRESS).
+ * `overlay: 'start'` (with `title`): a change to a widget that is already on screen began; its page lays the HUD over the
+ * widget it shows until the new version replaces it, or the change fails and the old one stays. */
+export interface WidgetProgress { line?: string; t?: number; status?: 'running' | 'done' | 'failed'; reason?: string; overlay?: 'start'; title?: string }
 
 /** The window's construction options. Pure, so a test pins them: a frameless panel that never activates on show. */
 export function widgetCanvasWindowOptions(bounds: Rectangle, webPreferences: WebPreferences): BrowserWindowConstructorOptions {
@@ -65,7 +70,7 @@ export function fitHeight(content: number, workArea: Rect): number | null {
 
 /** What a widget's page asks of its own window. */
 export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open' | 'focus' | 'blur';
-export interface WidgetWindowCard { card_id?: string; goal_id?: string; title?: string; kind?: string; artifact?: WidgetCard['artifact']; generating?: boolean }
+export interface WidgetWindowCard { card_id?: string; goal_id?: string; title?: string; kind?: string; artifact?: WidgetCard['artifact']; generating?: boolean; version?: string; updating?: boolean }
 
 /** The window number (macOS CGWindowID) from BrowserWindow.getMediaSourceId ("window:123:0"), or null. */
 export function windowNumberOf(mediaSourceId: string): number | null {
@@ -91,9 +96,9 @@ export interface WidgetCanvasDeps {
 }
 
 /** A scroll or a press inside a widget's own page (W5), by voice. */
-export type WidgetInput = { op: 'scroll'; dir: 'up' | 'down'; amount: 'bit' | 'page' | 'top' | 'bottom' } | { op: 'click'; label: string };
+export type WidgetInput = { op: 'scroll'; dir: 'up' | 'down'; amount: 'bit' | 'page' | 'top' | 'bottom' } | { op: 'click'; label: string } | { op: 'set'; label: string; value: string };
 /** What a page answers for an input: whether it found its target, whether anything moved, and what shows after. */
-export interface WidgetInputRead { found: boolean; moved?: boolean; at?: 'top' | 'bottom' | null; shows?: string[]; pressed?: string; changed?: string[] }
+export interface WidgetInputRead { found: boolean; moved?: boolean; at?: 'top' | 'bottom' | null; shows?: string[]; pressed?: string; changed?: string[]; control?: string; value?: string; min?: string; max?: string }
 
 /**
  * The script a widget page runs for an input. It looks only at the page's own elements: the biggest scrollable area
@@ -119,6 +124,19 @@ export function widgetInputScript(input: WidgetInput): string {
       return { found: true, moved: area.scrollTop !== before, at, shows: inView(box) };
     }
     const said = String(input.label || '').trim().toLowerCase();
+    if (input.op === 'set') {
+      // A control by its label: its aria-label, its <label>, or the text just before it; the only one when one is there.
+      const controls = [...document.querySelectorAll('input, select, textarea')].filter((e) => e.getBoundingClientRect().height > 0 && e.type !== 'hidden');
+      const nameOf = (e) => (e.getAttribute('aria-label') || (e.labels && e.labels[0] && e.labels[0].innerText) || (e.previousElementSibling && e.previousElementSibling.innerText) || e.name || e.id || '').trim();
+      const words = said.split(/\\s+/).filter((w) => w.length > 2 && !['the', 'slider', 'control', 'field', 'box', 'value'].includes(w));
+      const el = controls.find((e) => nameOf(e).toLowerCase() === said) || controls.find((e) => words.length && words.every((w) => nameOf(e).toLowerCase().includes(w))) || (controls.length === 1 ? controls[0] : null);
+      if (!el) return { found: false };
+      const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, String(input.value));
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return { found: true, control: nameOf(el).slice(0, 80), value: String(el.value), min: el.min || undefined, max: el.max || undefined };
+    }
     const cands = [...document.querySelectorAll('button, a, [role=button], [role=tab], [aria-label], li, tr, [role=row], td, span, div')].filter((e) => e.getBoundingClientRect().height > 0);
     const hit = cands.find((e) => text(e).toLowerCase() === said) || cands.find((e) => /^(BUTTON|A)$/.test(e.tagName) && text(e).toLowerCase().includes(said));
     if (!hit) return { found: false };
@@ -133,6 +151,13 @@ export function widgetInputScript(input: WidgetInput): string {
 export function widgetInputLine(input: WidgetInput, reads: WidgetInputRead[]): { ok: boolean; line: string } {
   const read = reads.find((r) => r && r.found);
   if (!read) return { ok: false, line: input.op === 'scroll' ? "The widget has nothing to scroll." : `I can't find "${input.label}" in the widget.` };
+  if (input.op === 'set') {
+    const name = read.control || input.label;
+    // Said from the control's own value after: a range clamps what it can't take.
+    return read.value === String(input.value)
+      ? { ok: true, line: `${name} is at ${read.value} now.` }
+      : { ok: false, line: `${name} shows ${read.value}, not ${input.value}${read.min !== undefined && read.max !== undefined ? ` (it goes from ${read.min} to ${read.max})` : ''}.` };
+  }
   if (input.op === 'scroll') {
     const shows = (read.shows ?? []).filter(Boolean);
     const range = shows.length > 1 ? `${shows[0]} to ${shows[shows.length - 1]}` : shows[0] ?? '';
@@ -235,14 +260,20 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
     input(name: string, input: WidgetInput): Promise<{ title: string; reads: WidgetInputRead[] } | null>;
   } = {
     show(card) {
-      // The same goal's window (its generating HUD, or an earlier version of the widget): the new one swaps in place.
-      const same = [...cards.entries()].find(([, c]) => c.goal_id && c.goal_id === card.goal_id && (c.generating || c.artifact?.path === card.artifact.path));
+      // The same goal's window (its generating HUD, a widget being changed, or an earlier version of the widget): the new
+      // one swaps in place.
+      const same = [...cards.entries()].find(([, c]) => c.goal_id && c.goal_id === card.goal_id && (c.generating || c.updating || c.artifact?.path === card.artifact.path));
       const there = same ? wins.get(same[0]) : undefined;
       if (same && there && !there.isDestroyed()) {
-        const [id] = same;
+        const [id, was] = same;
+        // The version it already shows: nothing to reload (one reload per new version, never a loop).
+        const unchanged = !card.generating && !was.generating && !was.updating && was.artifact?.path === card.artifact.path
+          && (card.version !== undefined ? was.version === card.version : card.artifact.mtime !== undefined && was.artifact?.mtime === card.artifact.mtime);
+        if (unchanged) { if (there.isVisible?.() === false) there.showInactive(); return id; }
         if (!card.generating) remember(card);
         about.set(id, { kind: card.kind ?? 'widget', title: card.title });
-        cards.set(id, { card_id: card.card_id, goal_id: card.goal_id, title: card.title, kind: card.kind, artifact: card.artifact, ...(card.generating ? { generating: true } : {}) });
+        cards.set(id, { card_id: card.card_id, goal_id: card.goal_id, title: card.title, kind: card.kind, artifact: card.artifact, ...(card.version !== undefined ? { version: card.version } : {}), ...(card.generating ? { generating: true } : {}) });
+        there.setTitle?.(card.title);
         deps.load(there, card);
         if (there.isVisible?.() === false) there.showInactive();
         return id;
@@ -252,7 +283,8 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
       const id = idFor(win);
       wins.set(id, win);
       about.set(id, { kind: card.kind ?? 'widget', title: card.title });
-      cards.set(id, { card_id: card.card_id, goal_id: card.goal_id, title: card.title, kind: card.kind, artifact: card.artifact, ...(card.generating ? { generating: true } : {}) });
+      cards.set(id, { card_id: card.card_id, goal_id: card.goal_id, title: card.title, kind: card.kind, artifact: card.artifact, ...(card.version !== undefined ? { version: card.version } : {}), ...(card.generating ? { generating: true } : {}) });
+      win.setTitle?.(card.title);
       const contentsId = win.webContents?.id;
       if (typeof contentsId === 'number') byContents.set(contentsId, id);
       win.on('closed', () => {
@@ -370,12 +402,27 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
     },
     generating({ goal_id: goalId, title }) {
       if (!goalId) return null;
+      // A change to a widget already on screen for this goal: the same window, the HUD laid over what it shows, its
+      // title the change's ("Y = SIN(X) // UPDATING") until the new version lands.
+      const shownNow = [...cards.entries()].find(([wid, c]) => c.goal_id === goalId && !c.generating && wins.get(wid) && !wins.get(wid)!.isDestroyed());
+      if (shownNow) {
+        const [id, c] = shownNow;
+        const win = wins.get(id)!;
+        const heading = String(title || '').slice(0, 80);
+        cards.set(id, { ...c, updating: true });
+        win.setTitle?.(heading);
+        if (!visible(win)) win.showInactive();
+        win.webContents?.send(IPC.VOICE_WIDGET_PROGRESS, { overlay: 'start', title: heading, t: deps.now() });
+        return id;
+      }
       return canvas.show({ card_id: `gen-${goalId}`, goal_id: goalId, kind: 'widget', title: String(title || '').slice(0, 80), width: 440, height: 280, t: deps.now(), artifact: { path: '' }, generating: true });
     },
     progress(goalId, update) {
-      const open = [...cards.entries()].find(([, c]) => c.generating && c.goal_id === goalId);
+      const open = [...cards.entries()].find(([, c]) => (c.generating || c.updating) && c.goal_id === goalId);
       const win = open ? wins.get(open[0]) : undefined;
       if (!open || !win || win.isDestroyed()) return false;
+      // A change that failed: the old widget stays, under its own title again.
+      if (open[1].updating && update.status === 'failed') { cards.set(open[0], { ...open[1], updating: false }); win.setTitle?.(open[1].title ?? ''); }
       win.webContents?.send(IPC.VOICE_WIDGET_PROGRESS, { ...update, t: update.t ?? deps.now() });
       return true;
     },
