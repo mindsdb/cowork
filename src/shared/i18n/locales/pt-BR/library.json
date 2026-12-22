@@ -30,13 +30,9 @@
   "share": {
     "shared": "Compartilhado",
     "share": "Compartilhar",
-    "whoCanUseSkill": "Quem pode usar esta habilidade",
     "changeFailed": "Não foi possível alterar quem pode usar esta habilidade.",
     "shareNamed": "Compartilhar {name}",
-    "dismiss": "Fechar",
-    "audienceLocked": "Somente o proprietário ou um administrador pode alterar quem pode usá-la.",
-    "updating": "Atualizando…",
-    "update": "Atualizar"
+    "dismiss": "Fechar"
   },
   "recipients": {
     "directoryFailed": {
@@ -428,7 +424,12 @@
     "working": "Processando…",
     "tryAgain": "Tentar novamente",
     "removeTitle": "Remover {name}?",
-    "removeMessage": "As credenciais armazenadas são excluídas e as conversas que usam esta conexão perdem o acesso. Você pode adicioná-la novamente mais tarde."
+    "removeMessage": "As credenciais armazenadas são excluídas e as conversas que usam esta conexão perdem o acesso. Você pode adicioná-la novamente mais tarde.",
+    "description": "Descrição",
+    "type": "Tipo",
+    "status": "Status",
+    "access": "Quem pode usar",
+    "sharedReadOnly": "Compartilhada com você. Você pode usá-la em chats e tarefas, mas não pode ver os dados de conexão nem alterá-la."
   },
   "connectorPicker": {
     "category": {
@@ -786,5 +787,21 @@
       "failed": "Não foi possível concluir o login. Conecte novamente pelo Cowork.",
       "close": "Fechar janela"
     }
+  },
+  "datasourceShare": {
+    "share": "Compartilhar",
+    "title": "Compartilhar {name}",
+    "whoCanUse": "Quem pode usar {name}",
+    "reviewTitle": "Confira o que vão ver",
+    "nameLabel": "Nome",
+    "descriptionLabel": "Descrição",
+    "descriptionPlaceholder": "O que contém e para que serve",
+    "whatTheySee": "Vão ver o nome, a descrição e o tipo de banco de dados. Não vão ver o host, o usuário nem a senha.",
+    "back": "Voltar",
+    "cancel": "Cancelar",
+    "next": "Avançar",
+    "save": "Salvar",
+    "stopOnly": "Você não pode mais compartilhar conexões, mas pode parar de compartilhar esta. Só você poderá usá-la.",
+    "stopSharing": "Parar de compartilhar"
   }
 }

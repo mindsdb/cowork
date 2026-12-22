@@ -30,5 +30,3 @@ export function ShareStateLabel({ state, size = 14, icon = true }) {
     </>
   );
 }
-
-export default ShareStateLabel;

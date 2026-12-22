@@ -7,27 +7,7 @@ const spies = vi.hoisted(() => ({
   fetchTeamsBotConnection: vi.fn(),
 }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: vi.fn(async () => []),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ id: 'general-id', name: 'general', path: '/projects/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: (...args) => spies.fetchConnector(...args),
-  fetchTeamsBotConnection: (...args) => spies.fetchTeamsBotConnection(...args),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
 /* The Connections page is a stub whose button hands App a picked connector the
    way the picker does, through the same handleConnectorPicked. */
@@ -51,35 +31,16 @@ vi.mock('./views/ChatView', () => ({
   default: () => <div>Chat</div>,
 }));
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isWeb: true,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 import App from './App';
+import { fetchProjects, fetchConnector, fetchTeamsBotConnection } from './api';
 import { setOrgMode } from '../lib/orgMode';
 import { setForm } from './components/datavault/formStore';
+
+fetchProjects.mockImplementation(async () => [{ id: 'general-id', name: 'general', path: '/projects/general' }]);
+fetchConnector.mockImplementation((...args) => spies.fetchConnector(...args));
+fetchTeamsBotConnection.mockImplementation((...args) => spies.fetchTeamsBotConnection(...args));
 
 beforeEach(() => {
   vi.mocked(setForm).mockClear();

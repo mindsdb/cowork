@@ -91,5 +91,3 @@ export function ArtifactExportMenu({ draftUrl, formats, onExported }) {
     </div>
   );
 }
-
-export default ArtifactExportMenu;

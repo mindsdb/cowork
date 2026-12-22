@@ -37,7 +37,7 @@
 // by a scrolling panel. It stays in the React tree of the field, so the
 // Share popover around it counts a press inside it as inside.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useInsertionEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Ico from './Icons';
 import { openExternal } from '../../platform/host';
@@ -164,7 +164,12 @@ function useMenuPosition(anchorRef, open, boundaryRef = null) {
  *   label?: string,
  *   autoFocus?: boolean,
  *   menuBoundaryRef?: import('react').RefObject<HTMLElement | null> | null,
+ *   showList?: boolean,
  * }} props
+ *
+ * `showList` false leaves out the rows of who is picked and their summary,
+ * for a caller that lists them itself (the Share dialog's people with
+ * access); the field then only adds.
  */
 export function RecipientField({
   value,
@@ -176,6 +181,7 @@ export function RecipientField({
   label,
   autoFocus = false,
   menuBoundaryRef = null,
+  showList = true,
 }) {
   const { t } = useTranslation('library');
   const consoleLink = useConsoleLink();
@@ -185,7 +191,9 @@ export function RecipientField({
   // Several additions can land from one paste, so each builds on the last
   // rather than on this render's value.
   const latest = useRef({ teamIds, userIds, emails });
-  latest.current = { teamIds, userIds, emails };
+  useInsertionEffect(() => {
+    latest.current = { teamIds, userIds, emails };
+  });
   const emit = (patch) => {
     latest.current = { ...latest.current, ...patch };
     onChange(latest.current);
@@ -389,20 +397,17 @@ export function RecipientField({
   // ── The list ──
   // Newest first: keys already shown keep their place, new ones go on top.
   const items = recipientItems({ teamIds, userIds, emails }, { teamsState, people: known.people, orgName, emailsOnly });
-  const order = useRef(null);
   const quietFocus = useRef(false);
   const listRef = useRef(null);
   const keys = items.map((item) => item.key);
-  if (order.current === null) {
-    order.current = keys;
-  } else {
-    const present = new Set(keys);
-    const kept = order.current.filter((k) => present.has(k));
-    const keptSet = new Set(kept);
-    order.current = [...keys.filter((k) => !keptSet.has(k)), ...kept];
-  }
+  const [shownOrder, setShownOrder] = useState(keys);
+  const present = new Set(keys);
+  const kept = shownOrder.filter((k) => present.has(k));
+  const keptSet = new Set(kept);
+  const order = [...keys.filter((k) => !keptSet.has(k)), ...kept];
+  if (order.length !== shownOrder.length || order.some((k, i) => k !== shownOrder[i])) setShownOrder(order);
   const byKey = new Map(items.map((item) => [item.key, item]));
-  const rows = order.current.map((k) => byKey.get(k));
+  const rows = order.map((k) => byKey.get(k));
   const newest = rows[0]?.key;
   // An addition shows at the top, so the list scrolls back there.
   useEffect(() => {
@@ -650,7 +655,7 @@ export function RecipientField({
           )}
         </span>
       )}
-      {rows.length > 0 && (
+      {showList && rows.length > 0 && (
         <ul
           ref={listRef}
           aria-label={t('recipients.ariaLabel')}
@@ -659,7 +664,9 @@ export function RecipientField({
           {rows.map((item) => <RecipientRow key={item.key} item={item} onRemove={() => removeItem(item)} />)}
         </ul>
       )}
-      <span className="mt-[6px] font-body text-xs leading-[1.4] text-ink-3" data-testid="recipient-summary" aria-live="polite">{held ? t('recipients.checking') : summary}</span>
+      {(showList || held) && (
+        <span className="mt-[6px] font-body text-xs leading-[1.4] text-ink-3" data-testid="recipient-summary" aria-live="polite">{held ? t('recipients.checking') : summary}</span>
+      )}
     </div>
   );
 }

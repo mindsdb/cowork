@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useInsertionEffect } from 'react';
 import i18n from '../../lib/i18n';
 
 import { codingApi, type CodingSession } from './api';
@@ -18,14 +18,18 @@ export function useQueuedInstructionResume(
   const currentKey = useRef('');
   const [retryTick, setRetryTick] = useState(0);
   const queuedInstructionId = session?.queued_instructions?.[0]?.id;
-  currentKey.current = session && queuedInstructionId ? `${session.id}:${queuedInstructionId}` : '';
+  const sessionId = session?.id;
+  const sessionStatus = session?.status;
+  useInsertionEffect(() => {
+    currentKey.current = session && queuedInstructionId ? `${session.id}:${queuedInstructionId}` : '';
+  });
 
   useEffect(() => {
     const key = currentKey.current;
     for (const [known, entry] of attempts.current) {
-      if (entry.settled && (!session || !known.startsWith(`${session.id}:`))) attempts.current.delete(known);
+      if (entry.settled && (!sessionId || !known.startsWith(`${sessionId}:`))) attempts.current.delete(known);
     }
-    if (!session || !key || isActiveStatus(session.status)) return;
+    if (!sessionId || sessionStatus === undefined || !key || isActiveStatus(sessionStatus)) return;
     const attempt = attempts.current.get(key);
     if (attempt && !attempt.retryDue) return;
     const entry = { failures: attempt?.failures || 0, retryDue: false, settled: false };
@@ -35,7 +39,7 @@ export function useQueuedInstructionResume(
       entry.settled = true;
       if (currentKey.current === key) void refresh();
     };
-    codingApi.runQueued(session.id, queuedInstructionId).then(
+    codingApi.runQueued(sessionId, queuedInstructionId).then(
       settle,
       (reason) => {
         if (attempts.current.get(key) !== entry) return;
@@ -55,5 +59,5 @@ export function useQueuedInstructionResume(
         }, Math.min(30_000, 1_000 * (2 ** (entry.failures - 1))));
       },
     );
-  }, [onError, queuedInstructionId, refresh, retryTick, session?.id, session?.status]);
+  }, [onError, queuedInstructionId, refresh, retryTick, sessionId, sessionStatus]);
 }

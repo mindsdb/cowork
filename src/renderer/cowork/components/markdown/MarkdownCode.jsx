@@ -138,8 +138,7 @@ export function MarkdownCode(props) {
   // streams mount with complete=false and flip to true when the chunk
   // finishes. We skip form-store side-effects for historical replays
   // so navigating back to a chat doesn't re-trigger success modals.
-  const wasCompleteOnMount = useRef(complete);
-  const isHistorical = wasCompleteOnMount.current;
+  const [isHistorical] = useState(complete);
 
   // ── ALL HOOKS FIRST ───────────────────────────────────────────────
   // Critical: every useMemo/useEffect must run on every render of

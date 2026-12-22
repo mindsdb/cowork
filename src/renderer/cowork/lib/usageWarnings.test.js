@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import i18n, { changeLocale } from '../../lib/i18n';
 import {
   deriveComposerWarning,
   deriveUsageWarning,
   usageTransitions,
+  usageBaseline,
   usageActionUrl,
   balanceDismissStep,
   freeDismissStep,
@@ -109,6 +111,40 @@ describe('formatting', () => {
     it('says nothing when there is nothing usable to quote', () => {
       expect(formatResetTime('nope', NOW)).toBeNull();
       expect(formatResetTime(null, NOW)).toBeNull();
+    });
+
+    // Spanish, Italian, Portuguese, French and German put the hour's article or
+    // "at" right before the value ("hasta las {time}"), so another day's date
+    // goes after the time.
+    describe('in other languages', () => {
+      const sentence = (key, time) => i18n.t(`messages.usage.${key}`, { ns: 'projects', time });
+      afterEach(async () => { await changeLocale('en'); });
+
+      it('puts the time first in Spanish, so "a las" reads before an hour', async () => {
+        await changeLocale('es');
+        expect(sentence('resetsAt', formatResetTime('2026-09-14T14:15:00Z', NOW))).toBe('Más disponible a las 14:15.');
+        expect(sentence('resetsAt', formatResetTime('2026-09-15T14:15:00Z', NOW))).toBe('Más disponible a las 14:15 del 15 de septiembre.');
+      });
+
+      it('puts the time first in Italian, so "alle" reads before an hour', async () => {
+        await changeLocale('it');
+        expect(sentence('resetsAt', formatResetTime('2026-09-14T14:15:00Z', NOW))).toBe('Altro disponibile alle 14:15.');
+        expect(sentence('resetsAt', formatResetTime('2026-09-15T14:15:00Z', NOW))).toBe('Altro disponibile alle 14:15 del 15 settembre.');
+      });
+
+      it.each([
+        ['pt-BR', 'Mais disponível às 14:15 do dia 15 de setembro.'],
+        ['fr', 'Plus disponible à 14:15 le 15 septembre.'],
+        ['de', 'Mehr verfügbar um 14:15 am 15. September.'],
+      ])('puts the time first in %s too, whose "at" also carries the hour', async (locale, expected) => {
+        await changeLocale(locale);
+        expect(sentence('resetsAt', formatResetTime('2026-09-15T14:15:00Z', NOW))).toBe(expected);
+      });
+
+      it('keeps the date first where the particle follows the time', async () => {
+        await changeLocale('ja');
+        expect(formatResetTime('2026-09-15T14:15:00Z', NOW)).toBe('9月15日, 14:15');
+      });
     });
 
     // At TZ=UTC a same-UTC-day test and a same-local-day test agree. West of
@@ -432,6 +468,30 @@ describe('deriveComposerWarning', () => {
       const w = deriveComposerWarning(u, { model: 'claude-sonnet-4' });
       expect(`${w?.title} ${w?.body}`).not.toMatch(/out of tokens/i);
     }
+  });
+});
+
+// ENG-2952: the hook now goes dark mid-session, which must not swallow a change.
+describe('usageBaseline', () => {
+  const read = (percent) => ({ reachable: true, freeTokens: { percentRemaining: percent } });
+  const DARK = { reachable: false };
+  const NO_ACCOUNT = { reachable: false, noAccount: true };
+
+  it('moves to each good read', () => {
+    expect(usageBaseline(read(40), read(30))).toEqual(read(30));
+  });
+
+  it('keeps the last good read through an outage', () => {
+    expect(usageBaseline(read(40), DARK)).toEqual(read(40));
+  });
+
+  it('forgets the account on sign-out, so the next account is not compared with it', () => {
+    expect(usageBaseline(read(40), NO_ACCOUNT)).toBe(NO_ACCOUNT);
+  });
+
+  it('starts empty before any read, and empties again on an account or org switch', () => {
+    expect(usageBaseline(null, null)).toBeNull();
+    expect(usageBaseline(read(40), null)).toBeNull();
   });
 });
 

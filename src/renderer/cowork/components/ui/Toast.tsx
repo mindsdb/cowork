@@ -87,9 +87,9 @@ function ToastList() {
   return toasts.map((toast) => <ToastBubble key={toast.id} toast={toast} />);
 }
 
-// The Base UI toast object carries app-defined fields (title/description/type)
-// under a broad generic; typed `any` here rather than fighting those generics.
-function ToastBubble({ toast }: { toast: any }) {
+type ToastObject = ReturnType<typeof useToastManager>['toasts'][number];
+
+function ToastBubble({ toast }: { toast: ToastObject }) {
   const { t } = useTranslation('shell');
   const icon = toast.type ? TYPE_ICON[toast.type] : undefined;
   return (

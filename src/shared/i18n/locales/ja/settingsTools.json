@@ -189,7 +189,8 @@
     "patternPlaceholder": "パターン",
     "instructionsPlaceholder": "このチャットでのペルソナ/口調",
     "save": "保存",
-    "removeRoute": "ルートを削除"
+    "removeRoute": "ルートを削除",
+    "lockedRoute": "このルートを変更・削除できるのは、組織の管理者か、このルートを追加した本人だけです。"
   },
   "decisionModel": {
     "title": "判定モデル",
@@ -208,6 +209,7 @@
     "jev": "Jev",
     "modelLabel": "モデル:",
     "subtitle": "エージェントでのルーティングとアクションの判断に使われます。",
+    "notSaved": "判断モデルを保存できませんでした（{error}）。もう一度お試しください。",
     "showMore": "さらに表示",
     "showLess": "表示を減らす"
   }

@@ -14,7 +14,7 @@ import {
   type WorkspaceResource,
   type WorkspaceSearchMatch,
 } from './workspaceApi';
-import { useTranslation } from '../../lib/i18n';
+import i18n, { useTranslation } from '../../lib/i18n';
 import './files-panel.css';
 
 
@@ -54,7 +54,7 @@ export function FilesPanel({
   const [file, setFile] = useState<WorkspaceFileContent | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<WorkspaceSearchMatch[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(open);
   const [error, setError] = useState('');
   const [selection, setSelection] = useState<{ anchor: number; focus: number } | null>(null);
   const [width, setWidth] = useState(560);
@@ -65,29 +65,41 @@ export function FilesPanel({
     : null;
   const lines = useMemo(() => file ? displayLines(file) : [], [file]);
 
+  // Resets and loading flags are adjusted during render, keyed on what the
+  // requests below depend on, so no frame commits with the previous view.
+  const [seen, setSeen] = useState({ open, sessionId, resourceId, path, file, query });
+  if (seen.open !== open || seen.sessionId !== sessionId || seen.resourceId !== resourceId
+    || seen.path !== path || seen.file !== file || seen.query !== query) {
+    setSeen({ open, sessionId, resourceId, path, file, query });
+    if (seen.open !== open || seen.sessionId !== sessionId) {
+      setResources([]);
+      setResourceId('');
+      setPath('');
+      setEntries([]);
+      setFile(null);
+      setQuery('');
+      setResults([]);
+      setSelection(null);
+      if (open) { setLoading(true); setError(''); }
+    } else {
+      if (open && resourceId && !file && !query) { setLoading(true); setError(''); }
+      if ((seen.query !== query || seen.resourceId !== resourceId) && (!open || !query.trim())) setResults([]);
+    }
+  }
+
   useEffect(() => {
     fileRequest.current += 1;
-    setResources([]);
-    setResourceId('');
-    setPath('');
-    setEntries([]);
-    setFile(null);
-    setQuery('');
-    setResults([]);
-    setSelection(null);
     if (!open) {
       return undefined;
     }
     let alive = true;
-    setLoading(true);
-    setError('');
     workspaceApi.resources(sessionId)
       .then(({ items }) => {
         if (!alive) return;
         setResources(items);
         setResourceId((current) => items.some((item) => item.id === current) ? current : items[0]?.id || '');
       })
-      .catch((reason) => { if (alive) setError(reason instanceof Error ? reason.message : t('filesPanel.errors.loadFiles')); })
+      .catch((reason) => { if (alive) setError(reason instanceof Error ? reason.message : i18n.t('filesPanel.errors.loadFiles', { ns: 'code' })); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [open, sessionId]);
@@ -95,27 +107,22 @@ export function FilesPanel({
   useEffect(() => {
     if (!open || !resourceId || file || query) return undefined;
     let alive = true;
-    setLoading(true);
-    setError('');
     workspaceApi.entries(sessionId, resourceId, path)
       .then((page) => { if (alive) setEntries(page.items); })
-      .catch((reason) => { if (alive) setError(reason instanceof Error ? reason.message : t('filesPanel.errors.openFolder')); })
+      .catch((reason) => { if (alive) setError(reason instanceof Error ? reason.message : i18n.t('filesPanel.errors.openFolder', { ns: 'code' })); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [file, open, path, query, resourceId, sessionId]);
 
   useEffect(() => {
-    if (!open || !query.trim()) {
-      setResults([]);
-      return undefined;
-    }
+    if (!open || !query.trim()) return undefined;
     let alive = true;
     const timer = window.setTimeout(() => {
       setLoading(true);
       setError('');
       workspaceApi.search(sessionId, query, resourceId || null)
         .then((page) => { if (alive) setResults(page.items); })
-        .catch((reason) => { if (alive) setError(reason instanceof Error ? reason.message : t('filesPanel.errors.search')); })
+        .catch((reason) => { if (alive) setError(reason instanceof Error ? reason.message : i18n.t('filesPanel.errors.search', { ns: 'code' })); })
         .finally(() => { if (alive) setLoading(false); });
     }, 180);
     return () => { alive = false; window.clearTimeout(timer); };

@@ -8,7 +8,7 @@
 //                                              console's help card links here)
 //
 // Like consoleHandoff.js, it is captured before the Keycloak redirect (whose
-// redirectUri is the bare pathname, so the query would not survive login),
+// redirectUri is the site root, so the query would not survive login),
 // stripped from the address bar with replaceState, and consumed once by App.
 // Only the pages and parts listed here are accepted; anything else is dropped.
 
@@ -60,7 +60,7 @@ export function captureSettingsDeepLink(loc = window.location, storage = session
 
 /** Return the pending link and forget it, so it applies exactly once. */
 export function takeSettingsDeepLink(storage = sessionStore(), now = Date.now()) {
-  let raw = null;
+  let raw;
   try {
     raw = storage?.getItem(STORAGE_KEY) ?? null;
     storage?.removeItem(STORAGE_KEY);

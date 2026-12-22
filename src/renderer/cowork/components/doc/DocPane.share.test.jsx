@@ -44,8 +44,8 @@ vi.mock('../artifact/publish/usePublish', () => ({
     return { publishedUrl: state.publishedUrl, refresh: state.refresh };
   },
 }));
-vi.mock('../artifact/publish/PublishMenu', () => ({
-  PublishMenu: (props) => { state.menuProps = props; return <button type="button">Share</button>; },
+vi.mock('../share/ArtifactShareButton', () => ({
+  ArtifactShareButton: (props) => { state.menuProps = props; return <button type="button">Share</button>; },
 }));
 
 import DocPane from './DocPane';
@@ -75,7 +75,7 @@ describe('DocPane sharing', () => {
     expect(state.publishTarget).toMatchObject({ path: '/p/.anton/artifacts/plan/doc.html', file_path: '/p/.anton/artifacts/plan/doc.html' });
     expect(state.publishTarget.folder).toBeUndefined();
     // The server republishes the page after each save: no Update step.
-    expect(state.menuProps).toMatchObject({ noun: 'doc', followsEdits: true });
+    expect(state.menuProps).toMatchObject({ title: 'Plan', followsEdits: true });
   });
 
   it('offers Share in org mode too', async () => {

@@ -44,10 +44,6 @@ export function useOrbitSlot(id) {
   );
 }
 
-export function useOrbitController() {
-  return useContext(OrbitContext);
-}
-
 export function OrbitProvider({
   // The relative-positioned ancestor the orb is laid against. The
   // provider renders an absolute-positioned canvas inside this element
@@ -71,10 +67,10 @@ export function OrbitProvider({
   // Position the orb is currently rendered at. State so it triggers
   // a paint.
   const [pos, setPos] = useState({ top: 0, left: 0, visible: false });
-  // Force a re-render once the canvasRef has populated so the portal
-  // (which depends on canvasRef.current) actually mounts.
-  const [, forceRender] = useState(0);
-  useEffect(() => { forceRender((n) => n + 1); }, []);
+  // The canvas element, read once canvasRef has populated so the portal
+  // (which needs the element) actually mounts.
+  const [canvasEl, setCanvasEl] = useState(null);
+  useEffect(() => { setCanvasEl(canvasRef?.current ?? null); }, [canvasRef]);
 
   // Bumped whenever a slot element mounts/unmounts so the position
   // recomputes even when the SAME slot id moves between elements
@@ -166,7 +162,7 @@ export function OrbitProvider({
   return (
     <OrbitContext.Provider value={ctx}>
       {children}
-      {orbNode && canvasRef?.current && createPortal(orbNode, canvasRef.current)}
+      {orbNode && canvasEl && createPortal(orbNode, canvasEl)}
     </OrbitContext.Provider>
   );
 }

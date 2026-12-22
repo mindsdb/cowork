@@ -12,8 +12,8 @@
     "dev:debug": "concurrently \"npm run dev:main\" \"npm run dev:renderer\" \"npm run dev:electron:debug\"",
     "dev:main": "tsc -p tsconfig.main.json --watch",
     "dev:renderer": "vite dev src/renderer",
-    "dev:electron": "sleep 3 && VITE_DEV=1 electron $([ \"$(uname)\" = \"Linux\" ] && echo --ozone-platform=x11) dist/main/main/index.js",
-    "dev:electron:debug": "sleep 3 && VITE_DEV=1 ANTON_OPEN_DEVTOOLS=1 electron $([ \"$(uname)\" = \"Linux\" ] && echo --ozone-platform=x11) dist/main/main/index.js",
+    "dev:electron": "node scripts/dev-computer-helper.mjs && sleep 3 && VITE_DEV=1 electron $([ \"$(uname)\" = \"Linux\" ] && echo --ozone-platform=x11) dist/main/main/index.js",
+    "dev:electron:debug": "node scripts/dev-computer-helper.mjs && sleep 3 && VITE_DEV=1 ANTON_OPEN_DEVTOOLS=1 electron $([ \"$(uname)\" = \"Linux\" ] && echo --ozone-platform=x11) dist/main/main/index.js",
     "build": "npm run build:main && npm run build:renderer",
     "prebuild:main": "node scripts/gen-build-channel.mjs",
     "build:main": "tsc -p tsconfig.main.json",
@@ -55,6 +55,7 @@
     "test:sign-ui-bundle": "node --test scripts/sign-ui-bundle.test.mjs",
     "inspectable-copy": "node scripts/inspectable-copy.mjs",
     "test:inspectable-copy": "node --test scripts/inspectable-copy.test.mjs",
+    "test:dev-computer-helper": "node --test scripts/dev-computer-helper.test.mjs",
     "build:web": "BUILD_TARGET=web vite build src/renderer",
     "dev:web": "node scripts/dev-web.mjs",
     "start": "electron dist/main/main/index.js",
@@ -89,7 +90,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.0.3",
-    "@vitest/coverage-v8": "^4.1.9",
+    "@vitest/coverage-v8": "^4.1.12",
     "autoprefixer": "^10.5.0",
     "babel-plugin-react-compiler": "^1.0.0",
     "concurrently": "^9.2.5",
@@ -99,7 +100,7 @@
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
-    "happy-dom": "^20.10.6",
+    "happy-dom": "^21.0.4",
     "js-yaml": "^4.3.2",
     "jszip": "3.10.2",
     "lucide-react": "^1.31.0",
@@ -110,7 +111,7 @@
     "typescript": "^5.7.0",
     "typescript-eslint": "^8.74.0",
     "vite": "^8.1.7",
-    "vitest": "^4.1.9",
+    "vitest": "^4.1.12",
     "xlsx": "file:vendor/xlsx-0.20.3.tgz"
   },
   "optionalDependencies": {
@@ -120,7 +121,9 @@
     "node-pty": "^1.2.0-beta.15"
   },
   "overrides": {
-    "js-yaml": "$js-yaml"
+    "js-yaml": "$js-yaml",
+    "brace-expansion@1": "^1.1.22",
+    "brace-expansion@2": "^2.1.8"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
@@ -140,11 +143,10 @@
     "mermaid": "^11.17.2",
     "parse5": "^7.3.0",
     "react": "^19.2.8",
-    "react-chartjs-2": "^5.3.1",
     "react-dom": "^19.2.8",
     "react-i18next": "17.1.9",
     "react-markdown": "^10.1.0",
-    "react-router-dom": "^7.18.2",
+    "react-router-dom": "^7.18.5",
     "react-syntax-highlighter": "^16.1.1",
     "rehype-katex": "^7.0.1",
     "rehype-sanitize": "^6.0.0",

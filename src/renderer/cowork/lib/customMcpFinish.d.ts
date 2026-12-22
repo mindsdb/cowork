@@ -1,5 +1,5 @@
 // Hand-written types for customMcpFinish.js, same pattern as settingsDeepLink.d.ts.
-// Only the members imported from TypeScript are declared.
+// Every export of the module is declared; declare new ones here.
 
 export const CUSTOM_MCP_FINISH_PATH: string;
 

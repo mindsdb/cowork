@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Long page - Fixture Docs</title><style>body{font:16px system-ui;margin:24px;max-width:720px}section{min-height:600px;border-bottom:1px solid #ddd}</style></head>
+<body><h1>Long page</h1>
+<section id="s1"><h2>Part 1: Getting started</h2><p>This page is a fixture for scrolling. It has five tall parts.</p></section>
+<section id="s2"><h2>Part 2: Setup</h2><p>Nothing here is real.</p></section>
+<section id="s3"><h2>Part 3: Usage</h2><p>Keep scrolling.</p></section>
+<section id="s4"><h2>Part 4: Notes</h2><p>Almost there.</p></section>
+<section id="s5"><h2>Part 5: The end</h2><p id="bottom">The bottom of the page.</p></section>
+<script>// The title says how far down the page is (the harness reads titles, not page JavaScript).
+const sync=()=>{const max=document.documentElement.scrollHeight-innerHeight;document.title='Long page - Fixture Docs|scroll='+(max>0?Math.round(100*scrollY/max):0);};addEventListener('scroll',sync);sync();</script></body></html>

@@ -85,11 +85,15 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          # The Windows setup smoke removes the same named roots.
+          $roots = node --input-type=module -e "import { ON_DEMAND_ROOTS } from './scripts/windows-setup-contract.mjs'; console.log(Object.keys(ON_DEMAND_ROOTS).join(' '))"
+          if ($LASTEXITCODE -or -not $roots) { throw 'Could not read ON_DEMAND_ROOTS from scripts/windows-setup-contract.mjs' }
+          "COWORK_ON_DEMAND_ROOTS=$roots" >> $env:GITHUB_ENV
           $saved = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\removed-roots"
           # Hosted images keep these roots in Root on some runs and AuthRoot on
           # others. The Root view includes AuthRoot, so AuthRoot goes first.
           foreach ($store in 'AuthRoot', 'Root') {
-            foreach ($root in 'D69B561148F01C77C54578C10926DF5B856976AD', 'CABD2A79A1076A31F21D253635CB039D4329A5E8') {
+            foreach ($root in $roots.Split(' ')) {
               $path = "Cert:\LocalMachine\$store\$root"
               if (Test-Path $path) {
                 Export-Certificate -Cert $path -FilePath "$saved\$store-$root.cer" | Out-Null
@@ -156,7 +160,7 @@ jobs:
         with:
           command: npm ci --ignore-scripts
       - run: npm run lint
-      - run: node --test scripts/lint-suppressions.test.mjs
+      - run: node --test scripts/lint-suppressions.test.mjs scripts/dev-computer-helper.test.mjs
       - name: Check and summarize lint suppressions
         # On a pull request HEAD is the merge commit, so its first parent is the
         # base branch as it stood when the merge was computed: the one commit the

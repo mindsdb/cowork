@@ -119,3 +119,5 @@ export function setSkillAccessAndSync(
 ): Promise<CoworkSkill>;
 /** The API answers a delete with 204, which the client surfaces as `{ ok: true }`. */
 export function deleteSkillAndSync(label: string): Promise<{ ok: true }>;
+/** PUT /skills/{slug}/me (on or off for the caller alone), then a reload that starts after it. */
+export function setSkillEnabledForMeAndSync(slug: string, enabled: boolean): Promise<CoworkSkill>;

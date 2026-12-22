@@ -38,59 +38,22 @@ const LISTED = {
   modelEnabled: { 'opus-5-5': true },
 };
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: (...args) => spies.fetchHealth(...args),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: vi.fn(async () => ({ id: 'conv-a', messages: [], hasMoreMessages: false, messagesCursor: null })),
-  fetchSessionResult: vi.fn(async () => ({ status: 'ok', task: TASK })),
-  fetchOlderMessages: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchComparisons: vi.fn(async () => ({ comparisons: [], hasMore: false })),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: (...args) => spies.fetchSettings(...args),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: (...args) => spies.fetchRecommendedModels(...args),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  cancelResponse: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 import App from './App';
+import { fetchHealth, fetchSessions, fetchSession, fetchSessionResult, fetchSettings, fetchRecommendedModels } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { mergeRecommendedModels } from './lib/settingsTransform';
 import { setOrgMode } from '../lib/orgMode';
+
+fetchHealth.mockImplementation((...args) => spies.fetchHealth(...args));
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+fetchSession.mockImplementation(async () => ({ id: 'conv-a', messages: [], hasMoreMessages: false, messagesCursor: null }));
+fetchSessionResult.mockImplementation(async () => ({ status: 'ok', task: TASK }));
+fetchSettings.mockImplementation((...args) => spies.fetchSettings(...args));
+fetchRecommendedModels.mockImplementation((...args) => spies.fetchRecommendedModels(...args));
 
 /* Opens a task, then goes home: App passes skipIntro once the backend has been
    online, so HomeView mounts straight at 'idle' with its composer. */

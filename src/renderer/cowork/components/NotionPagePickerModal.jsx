@@ -25,24 +25,30 @@ export default function NotionPagePickerModal({ open, connections = NO_CONNECTIO
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (!open) return;
-    setQuery('');
-    setResults([]);
-    setSelected(new Map());
-    setError('');
-  }, [open]);
-
-  useEffect(() => {
-    const q = query.trim();
-    if (!open || q.length < MIN_QUERY_LENGTH) {
+  // Each opening starts clean, and each change to what is searched sets the
+  // list's state before the search below runs.
+  const [searched, setSearched] = useState({ open, query, connections });
+  if (searched.open !== open || searched.query !== query || searched.connections !== connections) {
+    setSearched({ open, query, connections });
+    if (open && !searched.open) {
+      setQuery('');
+      setResults([]);
+      setSelected(new Map());
+      setError('');
+    }
+    if (!open || query.trim().length < MIN_QUERY_LENGTH) {
       setResults((prev) => (prev.length ? [] : prev));
       setLoading(false);
       setError('');
-      return undefined;
+    } else {
+      setLoading(true);
     }
+  }
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!open || q.length < MIN_QUERY_LENGTH) return undefined;
     const ctrl = new AbortController();
-    setLoading(true);
     const timer = setTimeout(async () => {
       const settled = await Promise.allSettled(connections.map(async (c) => {
         const pages = await searchNotionPages(c.name, q, { signal: ctrl.signal });

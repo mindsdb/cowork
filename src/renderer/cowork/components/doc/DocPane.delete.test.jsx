@@ -23,7 +23,7 @@ vi.mock('../../../lib/orgMode', () => ({ useOrgMode: () => state.orgMode }));
 vi.mock('../artifact/publish/usePublish', () => ({
   usePublish: () => ({ publishedUrl: state.publishedUrl, refresh: vi.fn() }),
 }));
-vi.mock('../artifact/publish/PublishMenu', () => ({ PublishMenu: () => null }));
+vi.mock('../share/ArtifactShareButton', () => ({ ArtifactShareButton: () => null }));
 vi.mock('../../lib/artifactDelete', () => ({ deleteArtifactWithPage }));
 
 import DocPane from './DocPane';
@@ -120,7 +120,7 @@ describe('DocPane delete', () => {
     ['in org mode', true],
   ])('shows Delete disabled to someone who may not edit the doc %s', async (_where, orgMode) => {
     state.orgMode = orgMode;
-    load({ role: 'reviewer', canEdit: false }, null);
+    load({ role: 'commenter', canEdit: false }, null);
     const user = userEvent.setup();
     render(<DocPane projectRef="p1" artifactId="a1" />);
     await user.click(await screen.findByRole('button', { name: 'More actions' }));

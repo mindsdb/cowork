@@ -94,7 +94,7 @@ function liveFrames() {
   const seen = new Set();
   const out = [];
   [...readers.values()].reverse().forEach((read) => {
-    let shown = null;
+    let shown;
     try { shown = read(); } catch { shown = null; }
     const key = shown?.artifact ? inlineArtifactKey(shown.artifact) : '';
     if (!key || seen.has(key)) return;

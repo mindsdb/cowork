@@ -313,6 +313,7 @@ describe('keycloakInitOptions', () => {
       pkceMethod: 'S256',
       checkLoginIframe: false,
       redirectUri: 'https://cowork.mindshub.ai/',
+      logoutMethod: 'POST',
     });
     expect(keycloakInitOptions('https://cowork.mindshub.ai/', undefined)).toStrictEqual(
       keycloakInitOptions('https://cowork.mindshub.ai/', null),

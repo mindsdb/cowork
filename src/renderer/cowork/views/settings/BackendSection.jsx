@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import Ico from '../../components/Icons';
 import { Alert, Button, Tooltip } from '../../components/ui';
+import DataStoreFailurePanel from '../../components/DataStoreFailurePanel';
 import { host } from '../../../platform/host';
 import { backendFailureCopy, exitCodeLabel } from '../../../../shared/server-status';
 import { scrubLog } from '../../lib/diagnostics';
-import { Section, SettingsSectionPanel } from './settingsLayout';
+import { SettingsSectionPanel } from './settingsLayout';
 import { sharedTranslator, useTranslation } from '../../../lib/i18n';
 
 // Port / Exit / Started chips in the status card.
@@ -124,6 +125,7 @@ export default function BackendSection({
     hasLog: log.length > 0,
     port: port ?? null,
     portHolderPid: diag?.portHolderPid ?? null,
+    dataStoreRefusal: diag?.dataStoreRefusal ?? null,
   }, sharedTranslator('app'));
 
   const state = serverBusy
@@ -245,6 +247,18 @@ export default function BackendSection({
           </div>
         )}
 
+        {/* A data store the backend would not open: what the user can do
+            about it. Main already started the server when an action succeeds,
+            so handleBackendStart only tells the app that it runs. */}
+        {state === 'offline' && diag?.dataStoreRefusal && (
+          <DataStoreFailurePanel
+            refusal={diag.dataStoreRefusal}
+            storePath={diag.dataStorePath ?? null}
+            disabled={diagBusy || serverBusy}
+            onStarted={handleBackendStart}
+            onSettled={refreshDiag}
+          />
+        )}
 
       </div>
     </SettingsSectionPanel>

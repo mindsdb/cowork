@@ -528,6 +528,24 @@
       "subtitle": "How Anton should use your brand in decks, documents, apps and charts: voice, words to use or avoid, where the logo goes. Anton also gets your colors, typeface and logo from above.",
       "placeholder": "Markdown. For example:\n- Headlines in sentence case\n- Put the logo top left on title slides"
     },
+    "advanced": {
+      "title": "Advanced"
+    },
+    "houseStyle": {
+      "title": "House style",
+      "subtitle": "The style Anton uses for decks, documents and pages when nobody asks for one.",
+      "none": "None"
+    },
+    "allowedStyles": {
+      "title": "Allowed styles",
+      "subtitle": "The styles Anton may use for your organization. Leave empty to allow every style.",
+      "all": "All styles",
+      "add": "Add a style",
+      "remove": "Remove {name}"
+    },
+    "styles": {
+      "search": "Search styles"
+    },
     "footer": {
       "ariaLabel": "Unsaved branding changes",
       "saving": "Saving…",
@@ -544,7 +562,9 @@
     "agentHelp": "Talk with {agent} from the call button. Off hides the call buttons and ends a call that is running.",
     "voiceTitle": "Voice",
     "voiceHelp": "Pick one to hear it. {agent} says a short line in each new voice.",
-    "zdrSubtitle": "Off while zero data retention is on."
+    "zdrSubtitle": "Off while zero data retention is on.",
+    "floatingTitle": "Show widgets as floating windows",
+    "floatingHelp": "Widgets from a call open in their own window on the desktop. Off shows them in the app only."
   },
   "zdrUnknownSubtitle": "Unavailable right now. Try again in a moment."
 }

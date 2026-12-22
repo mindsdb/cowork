@@ -1,6 +1,6 @@
-// Delete from a preview, the artifact viewer's and the doc pane's: the
-// confirmation, busy while the caller's delete runs, closed whichever way the
-// delete went. What a delete does and says is the caller's.
+// Delete of one artifact: the confirmation, busy while the caller's delete
+// runs, closed whichever way the delete went. What a delete does and says is
+// the caller's.
 import { useState } from 'react';
 import { ConfirmModal } from '../ConfirmModal';
 import { useTranslation } from '../../../lib/i18n';
@@ -8,17 +8,24 @@ import { useTranslation } from '../../../lib/i18n';
 export function useArtifactDeleteConfirm() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Optional artifact passed to `request`, handed to `work` on confirm; null
+  // when the caller deletes a fixed artifact.
+  const [target, setTarget] = useState(null);
   return {
     busy,
-    request: () => setOpen(true),
-    // The dialog's props, confirming with `work`, which handles its own errors.
+    target,
+    request: (artifact = null) => {
+      setTarget(artifact);
+      setOpen(true);
+    },
+    // The dialog's props, confirming with `work(target)`, which handles its own errors.
     dialog: (work) => ({
       open,
       busy,
       onConfirm: async () => {
         setBusy(true);
         try {
-          await work();
+          await work(target);
         } finally {
           setOpen(false);
           setBusy(false);

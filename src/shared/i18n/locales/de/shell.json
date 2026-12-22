@@ -434,16 +434,6 @@
     "signedIn": "Angemeldet",
     "logOut": "Abmelden"
   },
-  "dispatch": {
-    "qrAriaLabel": "Dekorativer Kopplungscode",
-    "defaultAgent": "dem Agenten",
-    "title": "Dispatch",
-    "heading": "Mit der mobilen {product}-App koppeln",
-    "body": "Sprechen Sie über die mobile App mit {agent}, während die Arbeit auf Ihrem Desktop weiterläuft. Scannen Sie den Code, um die App auf Ihr Smartphone zu laden.",
-    "signedIn": "Ich bin auf meinem Smartphone angemeldet",
-    "comingSoon": "Demnächst verfügbar",
-    "later": "Später einrichten"
-  },
   "tasks": {
     "sort": {
       "recent": "Zuletzt verwendet",
@@ -471,6 +461,7 @@
       "bodyMobile": "Verbinden Sie Ihren eigenen Anbieter in den Einstellungen."
     },
     "handoffHint": "Bearbeiten Sie diesen Prompt und senden Sie ihn, wenn Sie bereit sind.",
+    "siteExampleHint": "Dieses Beispiel ist startbereit. Klicken Sie auf „Senden“, ganz ohne Datei oder verbundenes Konto.",
     "signupWelcome": {
       "fromDesktop": "Ihr Konto ist bereit. Legen Sie hier im Browser los, oder öffnen Sie die {product}-Desktop-App und melden Sie sich dort an.",
       "dismiss": "Schließen"
@@ -542,15 +533,18 @@
     "tryIt": "Dieses Beispiel ausprobieren",
     "startNote": "Setzt die Nachricht ins Feld. Nichts läuft, bis du auf Senden drückst.",
     "tryItNote": "Führt es jetzt mit Beispieldaten als neue Aufgabe aus.",
+    "tryItPublicNote": "Führt es jetzt mit öffentlichen Daten als neue Aufgabe aus.",
     "ownFile": "Eigene Datei verwenden",
     "makeSomethingNew": "Etwas Neues erstellen",
     "howToStart": "Wie möchten Sie beginnen?",
     "seeFinished": "Ein fertiges Beispiel ansehen",
+    "seeWorking": "In Aktion ansehen",
     "fromPrompt": "Oder mit einem Prompt beginnen",
     "useCases": "Anwendungsfälle",
     "backToUseCases": "Zurück zu den Anwendungsfällen",
     "useCaseStarts": "{count, plural, one {# Möglichkeit zu beginnen} other {# Möglichkeiten zu beginnen}}",
-    "useCaseExamples": "{count, plural, one {# fertiges Beispiel} other {# fertige Beispiele}}"
+    "useCaseExamples": "{count, plural, one {# fertiges Beispiel} other {# fertige Beispiele}}",
+    "useCaseIdeas": "{count, plural, one {# Idee zum Ausprobieren} other {# Ideen zum Ausprobieren}}"
   },
   "usageGauge": {
     "window": {
@@ -573,6 +567,7 @@
     "balanceShortPaying": "Guthaben · zahlt",
     "balanceEmpty": "Guthaben leer",
     "balanceUseOff": "Guthabennutzung ist deaktiviert",
+    "balanceUnknown": "Guthaben konnte nicht geprüft werden",
     "useBalance": "Guthaben nutzen",
     "noLimits": "Keine Nutzungslimits",
     "loading": "Nutzung wird geladen",
@@ -584,7 +579,12 @@
       "limitSpent": "Ihr Kontingent ist vorerst aufgebraucht",
       "limitSpentAt": "Ihr Kontingent: mehr verfügbar um {time}",
       "planLimitSpent": "Ihr Planlimit ist vorerst aufgebraucht",
-      "planLimitSpentAt": "Ihr Planlimit: mehr verfügbar um {time}"
+      "planLimitSpentAt": "Ihr Planlimit: mehr verfügbar um {time}",
+      "outsideFreeNamed": "{count, plural, one {{models} ist} other {{models} sind}} nicht im Gratiskontingent enthalten",
+      "outsidePlanNamed": "{count, plural, one {{models} ist} other {{models} sind}} nicht in Ihrem {tier, select, plus {Plus-Plan} pro {Pro-Plan} other {Plan}} enthalten",
+      "mixedFree": "{model} ist nicht im Gratiskontingent enthalten und wird daher aus dem Guthaben bezahlt",
+      "mixedPlan": "{model} ist nicht in Ihrem Plan enthalten und wird daher aus dem Guthaben bezahlt",
+      "mixedBlocked": "{model} kann nicht laufen: Das Guthaben reicht nicht"
     },
     "pausedUntil": "Aufgaben pausieren bis {time}.",
     "paused": "Aufgaben sind vorerst pausiert.",
@@ -593,7 +593,9 @@
       "plan": "{tier, select, plus {Ihr Plus-Plan} pro {Ihr Pro-Plan} other {Ihr Plan}}",
       "free": "Ihr Gratiskontingent",
       "balance": "Ihr Guthaben",
-      "orgBalance": "Das Guthaben Ihrer Organisation"
+      "orgBalance": "Das Guthaben Ihrer Organisation",
+      "freeAndBalance": "Ihr Gratiskontingent und Guthaben",
+      "planAndBalance": "{tier, select, plus {Ihr Plus-Plan} pro {Ihr Pro-Plan} other {Ihr Plan}} und Guthaben"
     },
     "balance": "Guthaben",
     "askOwner": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
@@ -605,6 +607,9 @@
       "title": "Nutzung konnte nicht geladen werden",
       "body": "Die Nutzung wird wieder angezeigt, sobald sie gelesen werden kann.",
       "tryAgain": "Erneut versuchen"
-    }
+    },
+    "mixedBlockedNote": "{model} kann erst laufen, wenn Sie Guthaben aufladen. Sie können {other} weiterhin separat verwenden.",
+    "mixedBlockedBalanceOffNote": "{model} kann nicht laufen, solange die Guthabennutzung aus ist. Sie können {other} weiterhin separat verwenden.",
+    "addFunds": "Guthaben aufladen"
   }
 }

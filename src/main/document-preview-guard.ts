@@ -1,4 +1,4 @@
-import { PREVIEW_FRAME_NAME } from '../shared/document-preview';
+import { PREVIEW_FRAME_NAME, PROJECT_HTML_PREVIEW_FRAME_NAME } from '../shared/document-preview';
 
 /*
  * The main process's half of the document preview frame's isolation.
@@ -39,6 +39,14 @@ import { PREVIEW_FRAME_NAME } from '../shared/document-preview';
  * trusts the initiator the renderer reports, so a renderer that leaves it out
  * isn't caught here.
  *
+ * The project HTML preview frame (PROJECT_HTML_PREVIEW_FRAME_NAME) is marked
+ * the same way, in a set of its own. It loads a project's .html file by URL
+ * and keeps navigating as before, so the navigation rules above leave it
+ * alone. mayCarryServerToken answers false for it and every frame inside it,
+ * and mayReadPreviewAssets answers true, so the server-token listener gives
+ * those frames the token only to read the preview-asset route the file and
+ * its relative assets load from.
+ *
  * Electron throws when a property of a frame whose render frame is gone is
  * read. Each such read here fails closed: an unreadable frame is marked, gets
  * no token, and may not navigate to a URL that loads.
@@ -75,6 +83,10 @@ export interface GuardedContents {
 export interface DocumentPreviewGuard {
   /* Whether a loopback request from this frame may carry the server's token. */
   mayCarryServerToken(frame: GuardedFrame | null | undefined): boolean;
+  /* Whether the frame is inside the project HTML preview frame, and so may
+     carry the token to read the preview-asset route only. False for a frame
+     it can't read. */
+  mayReadPreviewAssets(frame: GuardedFrame | null | undefined): boolean;
 }
 
 /* about:srcdoc, with or without the fragment an in-page link adds to it. */
@@ -85,6 +97,14 @@ function isPreviewFrame(frame: GuardedFrame): boolean {
     return frame.name === PREVIEW_FRAME_NAME;
   } catch {
     return true;
+  }
+}
+
+function isProjectHtmlPreviewFrame(frame: GuardedFrame): boolean {
+  try {
+    return frame.name === PROJECT_HTML_PREVIEW_FRAME_NAME;
+  } catch {
+    return false;
   }
 }
 
@@ -100,22 +120,26 @@ function isTopSrcdocFrame(frame: GuardedFrame): boolean {
 
 export function guardDocumentPreviewFrames(contents: GuardedContents): DocumentPreviewGuard {
   const previewFrameIds = new Set<number>();
+  const projectHtmlPreviewFrameIds = new Set<number>();
 
-  /* Whether this frame or one of its ancestors is a marked preview frame.
-     A parent chain it can't read counts as inside one. */
-  const isInPreview = (frame: GuardedFrame): boolean => {
+  /* Whether this frame or one of its ancestors is in `marked`. A parent chain
+     it can't read answers `unreadable`. */
+  const isInMarked = (frame: GuardedFrame, marked: Set<number>, unreadable: boolean): boolean => {
     try {
       for (let current: GuardedFrame | null = frame; current; current = current.parent) {
-        if (previewFrameIds.has(current.frameTreeNodeId)) return true;
+        if (marked.has(current.frameTreeNodeId)) return true;
       }
       return false;
     } catch {
-      return true;
+      return unreadable;
     }
   };
+  const isInPreview = (frame: GuardedFrame): boolean => isInMarked(frame, previewFrameIds, true);
 
   contents.on('frame-created', (_event, { frame }) => {
-    if (frame && isPreviewFrame(frame)) previewFrameIds.add(frame.frameTreeNodeId);
+    if (!frame) return;
+    if (isPreviewFrame(frame)) previewFrameIds.add(frame.frameTreeNodeId);
+    else if (isProjectHtmlPreviewFrame(frame)) projectHtmlPreviewFrameIds.add(frame.frameTreeNodeId);
   });
 
   /* Whether a marked frame, or a frame inside one, started this navigation.
@@ -144,6 +168,7 @@ export function guardDocumentPreviewFrames(contents: GuardedContents): DocumentP
   });
 
   return {
-    mayCarryServerToken: (frame) => !!frame && !isInPreview(frame),
+    mayCarryServerToken: (frame) => !!frame && !isInPreview(frame) && !isInMarked(frame, projectHtmlPreviewFrameIds, true),
+    mayReadPreviewAssets: (frame) => !!frame && !isInPreview(frame) && isInMarked(frame, projectHtmlPreviewFrameIds, false),
   };
 }

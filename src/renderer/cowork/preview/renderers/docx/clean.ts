@@ -23,6 +23,7 @@ const URL_ATTRIBUTES = new Set(['srcset', 'poster', 'ping', 'action', 'formactio
    wider \s would also allow a no-break space or a byte order mark, which
    the parser keeps, so it would read the source as a path on the frame's
    own origin. */
+// eslint-disable-next-line no-control-regex -- matches the control characters the URL parser strips
 const INLINE_SOURCE = /^[\x00-\x20]*(?:data|blob):/i;
 
 /* The namespace of SVG elements, an SVG <image> among them. */

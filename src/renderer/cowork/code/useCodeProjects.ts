@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { codingApi, type CodeProject } from './api';
 import { DEFAULT_CODING_AGENT_MODEL } from './defaults';
+import { trackProjectCreated } from '../lib/analytics';
 import i18n from '../../lib/i18n';
 
 const LAST_PROJECT_KEY = 'mindshub-code:last-project';
@@ -36,11 +37,13 @@ export function useCodeProjects(sessionProjectId?: string | null) {
 
   useEffect(() => { void load(); }, [load]);
 
-  useEffect(() => {
+  const [seen, setSeen] = useState({ projects, sessionProjectId });
+  if (seen.projects !== projects || seen.sessionProjectId !== sessionProjectId) {
+    setSeen({ projects, sessionProjectId });
     if (sessionProjectId && projects.some((item) => item.id === sessionProjectId)) {
       setSelectedIdState(sessionProjectId);
     }
-  }, [projects, sessionProjectId]);
+  }
 
   const setSelectedId = useCallback((id: string | null) => {
     setSelectedIdState(id);
@@ -68,6 +71,7 @@ export function useCodeProjects(sessionProjectId?: string | null) {
           permission_mode: values.permission_mode || 'supervised',
           ...(values.default_workspace_mode !== undefined ? { default_workspace_mode: values.default_workspace_mode } : {}),
         });
+    if (!project) trackProjectCreated({ from: 'code_view' });
     await load();
     setSelectedId(saved.id);
     return saved;
