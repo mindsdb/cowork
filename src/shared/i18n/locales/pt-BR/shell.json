@@ -495,7 +495,26 @@
     "markAllRead": "Marcar todas como lidas",
     "emptyTitle": "Nenhuma notificação",
     "emptyDescription": "Execuções agendadas que precisam da sua atenção aparecem aqui.",
-    "loadFailed": "Não foi possível carregar as notificações."
+    "loadFailed": "Não foi possível carregar as notificações.",
+    "sections": {
+      "needs": "Precisa de você",
+      "problems": "Problemas",
+      "finished": "Concluídas"
+    },
+    "phrase": {
+      "waiting": "{count, plural, one {precisa da sua resposta} other {precisa da sua resposta (# execuções)}}",
+      "failed": "{count, plural, one {falhou} other {falhou # vezes}}",
+      "stopped": "{count, plural, one {parou no limite} other {parou no limite # vezes}}",
+      "refused": "{count, plural, one {recusou a tarefa} other {recusou a tarefa # vezes}}",
+      "partial": "{count, plural, one {foi concluída em parte} other {foi concluída em parte # vezes}}",
+      "succeeded": "{count, plural, one {concluiu uma execução} other {concluiu # execuções}}"
+    },
+    "recovered": "Executou com sucesso depois",
+    "action": {
+      "answer": "Responder",
+      "viewRuns": "Ver execuções",
+      "open": "Abrir"
+    }
   },
   "shortcuts": {
     "showBrowser": "Mostrar navegador"
