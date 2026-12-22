@@ -1,5 +1,5 @@
-// Side-panel host that mounts the latest `data-vault-form` for the
-// active conversation. Subscribes to the form store; the markdown
+// Form host that mounts the latest `data-vault-form` for the active
+// conversation. ChatView shows it in the app's Modal. Subscribes to the form store; the markdown
 // extension publishes specs into that store as it parses
 // `data-vault-form` code blocks during streaming.
 //
@@ -58,7 +58,7 @@ function getOAuthMethod(spec, methodId) {
   return (Array.isArray(spec?.methods) ? spec.methods.find((m) => m.id === methodId) : null) || null;
 }
 
-export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNavigateToConnectors, onClose, highlighted = false, onUseBrowser }) {
+export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNavigateToConnectors, onClose, onUseBrowser }) {
   const { t } = useTranslation('library');
   const spec = useSyncExternalStore(
     useCallback((onChange) => subscribe(conversationId, onChange), [conversationId]),
@@ -293,7 +293,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           payload: { kind: 'retry_form', form_id: spec.form_id },
         });
       }
-      // Any action on the error form clears it from the side panel
+      // Any action on the error form clears it from the form modal
       // so a successful retry can replace it cleanly.
       return;
     }
@@ -907,16 +907,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
       key={appearKey}
       // The <Modal> around it draws the card (border, radius, shadow).
       className="relative bg-surface"
-      style={{
-        // Highlight ring driven from outside (e.g. the chat's
-        // connect-intro bubble on hover). Inset, so the modal's clipping
-        // can't hide it.
-        boxShadow: highlighted
-          ? 'inset 0 0 0 2px var(--accent)'
-          : 'none',
-        transition: 'box-shadow var(--dur-hover) ease',
-        animation: 'dvf-appear var(--dur-layout) var(--ease-out) both',
-      }}
+      style={{ animation: 'dvf-appear var(--dur-layout) var(--ease-out) both' }}
     >
       {/* Header bar — during the connect flow it's the
           "← Back to options · <method>" navigation (when a method is

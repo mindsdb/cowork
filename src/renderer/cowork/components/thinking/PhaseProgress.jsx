@@ -16,16 +16,8 @@
 import clsx from 'clsx';
 import Ico from '../Icons';
 import { usePhraseRotation } from '../../lib/usePhraseRotation';
+import { formatDuration } from '../../lib/duration';
 import i18n from '../../../lib/i18n';
-
-function formatDuration(ms) {
-  if (ms == null || !Number.isFinite(ms) || ms < 0) return null;
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return i18n.t('duration.seconds', { ns: 'chat', seconds: s });
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return i18n.t('duration.minutesSeconds', { ns: 'chat', minutes: m, seconds: r });
-}
 
 // Past-tense headline banks. We pick deterministically per turn (using
 // the conversation id + phase as the seed) so the same conversation
@@ -66,7 +58,9 @@ function PhaseRow({
     <div
       onClick={onClick}
       className={clsx(
-        'flex items-start gap-2.5 py-1',
+        // px-1, like the rail's other rows, so the step markers line up
+        // under the section heading and the Context row icons.
+        'flex items-start gap-2.5 px-1 py-1',
         onClick && 'cursor-pointer'
       )}
       title={sublabel || displayLabel}

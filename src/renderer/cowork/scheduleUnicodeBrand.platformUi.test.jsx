@@ -3,6 +3,9 @@ import { render, screen } from '@testing-library/react';
 
 vi.mock('../lib/deployment', () => ({ PLATFORM_UI: false }));
 
+// Keep the modal's background Teams lookup out of the module resets between brands.
+vi.mock('./api', () => ({ fetchTeamsBotConnection: vi.fn(async () => null) }));
+
 afterEach(() => {
   window.COWORK_DEPLOYMENT_BRAND = {};
   vi.resetModules();

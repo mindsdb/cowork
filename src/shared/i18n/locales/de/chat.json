@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "Hinweis",
-    "question": "Frage"
+    "question": "Frage",
+    "answered": "Beantwortet",
+    "declined": "Abgelehnt",
+    "noLongerActive": "Nicht mehr aktiv",
+    "connection": "Verbindung"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Klicken, um das Formular erneut zu öffnen",
-      "fillOutForm": "Füllen Sie das Formular im Seitenbereich aus",
+      "fillOutForm": "Füllen Sie das Formular aus, um die Verbindung herzustellen",
       "cancel": "Abbrechen",
       "disconnect": "Trennen"
     },
@@ -97,7 +101,8 @@
       "attachment": "Anhang",
       "conversation": "Unterhaltung",
       "agent": "Agent",
-      "server": "Server"
+      "server": "Server",
+      "error": "Fehler"
     },
     "cards": {
       "taskStopped": "Aufgabe gestoppt",
@@ -210,8 +215,6 @@
       "title": "{who} hat ein vorübergehendes Problem"
     },
     "header": {
-      "expandPanel": "Bereich erweitern",
-      "collapsePanel": "Bereich reduzieren",
       "apps": "Apps",
       "connectAppsAndData": "Apps und Daten verbinden",
       "projects": "Projekte",
@@ -259,7 +262,8 @@
       "stalledTitle": "Die Antwort stockt",
       "stalledBody": "{product} erhält keine Rückmeldung mehr vom Agenten. Die Antwort wird möglicherweise noch erstellt. Warten Sie, bis sie fertig ist, bevor Sie erneut senden.",
       "serverBusyTitle": "Der Server ist ausgelastet",
-      "coworkUnavailableTitle": "Der Server antwortet nicht"
+      "coworkUnavailableTitle": "Der Server antwortet nicht",
+      "genericTitle": "Etwas ist schiefgelaufen"
     },
     "addon": {
       "sending": "Wird gesendet…",
@@ -461,7 +465,10 @@
     "cellTimedOutTitle": "Diese Zelle wurde gestoppt – die Zeit ist abgelaufen oder sie hat nicht mehr reagiert. Die nächste Zelle sollte kleiner sein, oder die Arbeit sollte auf mehrere Zellen verteilt werden.",
     "cellTimedOut": "Zeitüberschreitung",
     "cellErrorTitle": "Diese Zelle wurde mit einem Fehler beendet.",
-    "artifactBadge": "Artefakt"
+    "artifactBadge": "Artefakt",
+    "skillBadge": "Skill",
+    "stepFailed": "Fehlgeschlagen",
+    "stepRecovered": "Mit einem Fehler beendet"
   },
   "phaseProgress": {
     "thinking": {
@@ -552,11 +559,9 @@
       "askRetry": "Agenten um neuen Versuch bitten",
       "dismiss": "Schließen",
       "preparing": "Formular wird vorbereitet…",
-      "specDidNotParse": "Formularspezifikation konnte nicht verarbeitet werden.",
-      "useSidePanel": "Bitten Sie den Agenten im Seitenbereich um einen neuen Versuch.",
-      "openInSidePanel": "Im Seitenbereich öffnen",
-      "form": "Formular",
-      "fillItOut": " – im Seitenbereich ausfüllen →"
+      "askToResend": "Bitten Sie den Agenten, das Formular erneut zu senden.",
+      "open": "Formular öffnen",
+      "enterDetails": "Geben Sie die Verbindungsdaten im Formular ein."
     },
     "chart": {
       "invalidSpec": "Ungültige Diagrammspezifikation",

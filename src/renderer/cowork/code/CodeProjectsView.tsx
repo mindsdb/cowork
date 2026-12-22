@@ -9,7 +9,7 @@ import {
   useCollectionView,
 } from '../components/collection';
 import { projectResources, type CodeProject } from './api';
-import { relativeTime } from './presentation';
+import { compactAge } from '../lib/formatTime';
 import { projectActions } from './projectActions';
 import { useTranslation } from '../../lib/i18n';
 
@@ -57,7 +57,7 @@ export function CodeProjectsView({
       activateLabel: t('projects.viewTasks', { name: project.name }),
       meta: <>
         <span>{t('projects.resourceCount', { count: resources.length })}</span>
-        <time dateTime={project.updated_at}>{relativeTime(project.updated_at)}</time>
+        <time dateTime={project.updated_at}>{compactAge(project.updated_at)}</time>
       </>,
       actions: <Menu
         trigger={<Button icon variant="subtle" size="sm" aria-label={t('projects.actionsAriaLabel', { name: project.name })}>{Ico.moreVert(14)}</Button>}
@@ -67,7 +67,7 @@ export function CodeProjectsView({
   };
 
   return (
-    <main className="code-projects-view">
+    <main className="code-projects-view titlebar-fade titlebar-fade--page">
       <PageHeader
         title={t('projects.title')}
         subtitle={t('projects.subtitle')}

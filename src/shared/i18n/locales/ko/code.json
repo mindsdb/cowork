@@ -867,9 +867,6 @@
     "sort": "정렬",
     "priority": "우선순위",
     "lastUpdated": "마지막 업데이트",
-    "searchPlaceholder": "작업 찾기",
-    "searchAriaLabel": "코딩 작업 찾기",
-    "noMatch": "검색과 일치하는 코딩 작업이 없습니다.",
     "empty": "코딩 작업을 시작하면 대화와 변경 사항이 여기에 보관됩니다.",
     "pinned": "고정됨",
     "archived": "보관됨"
@@ -967,6 +964,15 @@
       "needsYou": "{count, plural, other {작업 #개에서 확인 필요 →}}",
       "on": "알림 켜짐",
       "off": "자리 비움 시 알림"
+    },
+    "bell": {
+      "needsYou": "{count, plural, other {작업 #개에서 확인 필요}}",
+      "triggerNeedsYou": "코드: {count, plural, other {작업 #개에서 확인 필요}}",
+      "menuLabel": "코드 확인 필요",
+      "trigger": "코드 알림",
+      "none": "확인이 필요한 코드 작업이 없습니다",
+      "untitled": "제목 없는 작업",
+      "onHint": "켜짐"
     }
   },
   "catalog": {
@@ -1150,9 +1156,6 @@
     "apply": "작업에 적용"
   },
   "workItemPicker": {
-    "justNow": "방금",
-    "hours": "{count}시간",
-    "days": "{count}일",
     "ariaLabel": "기존 작업 항목에서 시작",
     "title": "작업 항목에서 시작",
     "searchSubtitle": "이슈 및 풀 리퀘스트 검색",
@@ -1194,7 +1197,9 @@
       "tool": "{count, plural, other {도구 #개 사용}}",
       "plan": "계획 업데이트",
       "compact": "컨텍스트 압축",
-      "retry": "{count, plural, other {#회 재시도}}"
+      "retry": "{count, plural, other {#회 재시도}}",
+      "error": "{count, plural, other {오류 #개 발생}}",
+      "web": "{count, plural, other {웹 #회 검색}}"
     },
     "askedForApproval": "승인 요청함",
     "thoughtItThrough": "충분히 생각함",
@@ -1215,7 +1220,9 @@
       "listing": "파일 목록 조회 중",
       "running": "{command} 실행 중",
       "reconnecting": "다시 연결하는 중…",
-      "thinking": "생각하는 중…"
+      "thinking": "생각하는 중…",
+      "searchingWebFor": "웹에서 ‘{query}’ 검색 중",
+      "searchingWeb": "웹 검색 중"
     },
     "step": {
       "edited": "편집",
@@ -1239,7 +1246,14 @@
       "filesWord": "파일",
       "ran": "실행",
       "created": "생성",
-      "deleted": "삭제"
+      "deleted": "삭제",
+      "somethingWentWrong": "문제가 발생했습니다",
+      "searchedWebFor": "웹 검색",
+      "searchedWeb": "웹 검색",
+      "searchedPageFor": "{page}에서 검색",
+      "searchedThePageFor": "페이지에서 검색",
+      "opened": "열기",
+      "aPage": "페이지"
     }
   },
   "presentation": {
@@ -1260,12 +1274,6 @@
       "reviewPlan": "계획 검토",
       "planning": "계획 중"
     },
-    "relative": {
-      "now": "지금",
-      "minutes": "{count}분",
-      "hours": "{count}시간",
-      "days": "{count}일"
-    },
     "replaces": "{skills} 대체"
   },
   "reasoning": {
@@ -1285,7 +1293,6 @@
     "defaultEffort": "기본 추론 수준"
   },
   "timeline": {
-    "failed": "실패",
     "exitCode": "종료 코드 {code}",
     "failedCount": "{count, plural, other {#개 실패}}",
     "workedFor": "{duration} 동안 작업함",
@@ -1303,7 +1310,6 @@
       "preparing": "에이전트가 계획을 준비하는 중…"
     },
     "childWork": {
-      "ariaLabel": "Codex 병렬 작업",
       "label": "병렬 작업",
       "worker": "Codex 워커",
       "working": "작업 중",
@@ -1531,10 +1537,7 @@
     "openIsolatedCopy": "격리된 사본 열기",
     "forkTask": "작업 포크",
     "taskSettings": "작업 설정",
-    "detailsMenuAriaLabel": "작업 사본 및 작업 세부 정보",
-    "showDetailsAriaLabel": "{label} 작업 세부 정보 보기",
     "details": {
-      "title": "작업 구성",
       "files": "파일",
       "branch": "브랜치",
       "computer": "컴퓨터",
@@ -1556,8 +1559,11 @@
     "files": "파일",
     "terminal": "터미널",
     "reviewChanges": "변경 사항 검토",
-    "review": "검토",
     "taskActionsAriaLabel": "코딩 작업 메뉴",
+    "allTasksIn": "{name}의 모든 작업",
+    "allTasks": "모든 작업",
+    "detailsMenuShortAriaLabel": "작업 세부 정보",
+    "showDetailsShortAriaLabel": "작업 세부 정보 보기",
     "localFolder": "{count, plural, =1 {로컬 · 내 폴더} other {로컬 · 내 폴더 #개}}",
     "openYourFolder": "내 폴더 열기"
   },

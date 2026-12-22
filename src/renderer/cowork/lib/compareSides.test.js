@@ -11,7 +11,6 @@ import {
   sideNames,
   verdictLabel,
   divergedAt,
-  formatDuration,
   judgeableTurn,
   messagesUpToTurn,
   sendTargets,
@@ -111,13 +110,6 @@ describe('durations', () => {
       user('q', '2026-09-23T10:01:00Z'),
     ]);
     expect(totalDurationMs(turns)).toEqual({ total: 10_000, counted: 1 });
-  });
-
-  it('formats for a pane header', () => {
-    expect(formatDuration(12_400)).toBe('12s');
-    expect(formatDuration(184_000)).toBe('3m 04s');
-    expect(formatDuration(3_720_000)).toBe('1h 02m');
-    expect(formatDuration(null)).toBe('—');
   });
 });
 

@@ -6,6 +6,7 @@
 
 import { useState } from 'react';
 import { usePresence } from './usePresence';
+import { SidePanel } from '../SidePanel';
 
 type ViewerSidePanelProps = {
   id?: string;
@@ -22,14 +23,16 @@ export function ViewerSidePanel({ id, mode, label, children }: ViewerSidePanelPr
   const shown = mode || lastMode;
   if (!presence.mounted || !shown) return null;
   return (
-    <aside
+    <SidePanel
       id={id}
       aria-label={label}
+      floating={false}
+      width={342}
       className={`artifact-side-panel${presence.leaving ? ' is-leaving' : ''}`}
       data-mode={shown}
       data-testid="viewer-side-panel"
     >
       <div key={shown} className="artifact-side-panel-content">{children(shown)}</div>
-    </aside>
+    </SidePanel>
   );
 }
