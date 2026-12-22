@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { FactoryStartPick } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
-import { launchHarness, readFirstStart, readLaunchOpening, samePick, startBoxPick, validPick, validStartPrefill } from './firstStart';
+import {
+  launchHarness, readFirstStart, readLaunchOpening, samePick, startBoxPick, validPick, validStartPrefill,
+} from './firstStart';
 import { readStartPrefill } from './startRequest';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: '' }));
@@ -44,34 +47,33 @@ it("takes the user's own Codex with Codex's efforts and no Ultracode, and names 
   expect(launchHarness({ model: null, effort: null, ultracode: false })).toEqual({});
 });
 
-it("matches a recorded Claude Code go whatever ask_first its Mode recorded, and still tells a Codex pick's ask_first apart", () => {
-  const claude = { model: 'opus', effort: 'xhigh', ultracode: true } as const;
-  /* Manual records ask_first true and Auto false; the window sends none. */
-  expect(samePick({ ...claude, ask_first: true }, claude)).toBe(true);
-  expect(samePick({ ...claude, harness: 'claude_code', ask_first: false }, claude)).toBe(true);
-  expect(samePick({ ...claude, ask_first: true }, { ...claude, model: 'sonnet' })).toBe(false);
-  const tab = { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false } as const;
-  expect(samePick({ ...tab, ask_first: true }, tab)).toBe(false);
-  expect(samePick({ ...tab, ask_first: true }, { ...tab, ask_first: true })).toBe(true);
-  const engine = { harness: 'codex_engine', model: 'gpt-sol-6-1', effort: 'medium', ultracode: false, engine_permission_mode: 'supervised' } as const;
-  expect(samePick({ ...engine, ask_first: true }, engine)).toBe(false);
+/* Picks as the window sends them. A recorded go may hold ask_first, from its
+   work item's Mode or from an older sidecar that recorded the window's own. */
+const PICKS = [
+  ['Claude Code', { model: 'opus', effort: 'xhigh', ultracode: true }],
+  ['Claude Code, named', { harness: 'claude_code', launch_mode: 'mindshub', model: 'opus', effort: 'xhigh', ultracode: true }],
+  ['a Codex tab', { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false }],
+  ['the Codex engine', { harness: 'codex_engine', model: 'gpt-sol-6-1', effort: 'medium', ultracode: false, engine_permission_mode: 'supervised' }],
+] as const satisfies readonly (readonly [string, FactoryStartPick])[];
+
+it.each(PICKS)('matches a recorded go on %s whatever ask_first it holds', (_name, pick) => {
+  for (const ask_first of [true, false]) {
+    expect(samePick({ ...pick, ask_first }, pick)).toBe(true);
+    expect(samePick(pick, { ...pick, ask_first })).toBe(true);
+    expect(samePick({ ...pick, ask_first }, { ...pick, model: 'another-model' })).toBe(false);
+  }
 });
 
-it('sends a Claude Code pick with no ask_first, since the Mode sets its permission mode, and a Codex pick as it is', () => {
-  const claude = { model: 'opus', effort: 'xhigh', ultracode: true } as const;
-  /* toStrictEqual also refuses an `ask_first` key added as undefined. */
-  expect(startBoxPick(claude)).toStrictEqual(claude);
-  expect(startBoxPick({ ...claude, ask_first: true })).toStrictEqual(claude);
-  expect(startBoxPick({ ...claude, harness: 'claude_code', ask_first: false })).toStrictEqual({ ...claude, harness: 'claude_code' });
-  expect(startBoxPick({ ...claude, harness: 'claude_code', launch_mode: 'mindshub', ask_first: true }))
-    .toStrictEqual({ ...claude, harness: 'claude_code', launch_mode: 'mindshub' });
+it('still tells apart engine picks by the Code Project mode they carry', () => {
+  const [, engine] = PICKS[3];
+  expect(samePick({ ...engine, ask_first: true }, { ...engine, engine_permission_mode: 'full_access' })).toBe(false);
+});
 
-  const engine = { harness: 'codex_engine', model: 'gpt-sol-6-1', effort: 'medium', ultracode: false, engine_permission_mode: 'supervised' } as const;
-  const tab = { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false } as const;
-  expect(startBoxPick(engine)).toStrictEqual(engine);
-  expect(startBoxPick({ ...engine, ask_first: true })).toStrictEqual({ ...engine, ask_first: true });
-  expect(startBoxPick(tab)).toStrictEqual(tab);
-  expect(startBoxPick({ ...tab, ask_first: true })).toStrictEqual({ ...tab, ask_first: true });
+it.each(PICKS)('sends a Start box pick on %s with no ask_first, since the Mode sets its permission', (_name, pick) => {
+  /* toStrictEqual also refuses an `ask_first` key added as undefined. */
+  expect(startBoxPick(pick)).toStrictEqual(pick);
+  expect(startBoxPick({ ...pick, ask_first: true })).toStrictEqual(pick);
+  expect(startBoxPick({ ...pick, ask_first: false })).toStrictEqual(pick);
 });
 
 it.each(['max', 'ultra'])('restores an engine opening with its saved %s effort', async effort => {

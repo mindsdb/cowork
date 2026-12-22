@@ -358,6 +358,11 @@ describe('ask first', () => {
       .toEqual(['--sandbox', 'read-only', '--ask-for-approval', 'on-request']);
   });
 
+  it('keeps the writing sandbox off the network, as the command typed after a plan approval does', () => {
+    expect(codexAskFirstArgs({ kind: 'sandbox', sandboxMode: 'workspace-write', approvalPolicy: 'on-request' }))
+      .toEqual(['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=false', '--ask-for-approval', 'on-request']);
+  });
+
   it('passes the profile when the user’s config uses default_permissions', () => {
     expect(codexAskFirstArgs({ kind: 'profile', defaultPermissions: ':workspace', approvalPolicy: 'on-request' }))
       .toEqual(['-c', 'default_permissions=":workspace"', '--ask-for-approval', 'on-request']);

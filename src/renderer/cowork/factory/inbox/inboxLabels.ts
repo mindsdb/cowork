@@ -79,6 +79,17 @@ export function dayLabel(at: string, now: number, locale: string): string {
   return formatDate(when, locale, date);
 }
 
+/* A past time in the work item's answers column, which is 64px wide:
+   the clock time alone on the same calendar day, "10:52 AM", the weekday
+   alone within the week, "Mon", else the date, "Nov 30". */
+export function answerTimeLabel(at: string, now: number, locale: string): string {
+  const when = new Date(at);
+  const daysBack = -daysUntil(calendarDate(when.getTime()), now);
+  if (daysBack === 0) return clockTime(at, locale);
+  if (daysBack >= 1 && daysBack <= 6) return formatDate(when, locale, { weekday: 'short' });
+  return formatDate(when, locale, { month: 'short', day: 'numeric', ...(when.getFullYear() !== new Date(now).getFullYear() && { year: '2-digit' }) });
+}
+
 /* When a step finished, as the stage row and Chat's step heads read it:
    the clock time alone on the same calendar day, "10:18 AM", else as
    dayLabel reads it, "Sat, Dec 12". */

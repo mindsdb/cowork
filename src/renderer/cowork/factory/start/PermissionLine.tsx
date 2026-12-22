@@ -1,25 +1,22 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Info, TriangleAlert } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
-import { NO_CODE_FLOW_AGENTS, type FactoryStartPick, type FlowAgent, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
+import { isOneOf, NO_CODE_FLOW_AGENTS, type FactoryStartPick, type FlowAgent, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
 import {
-  claudeStartsInAutoMode, classifyPermission, codexManagedSandbox, codexRecommendation, permissionCopies, readingSkipsAsks, settingsStopStart,
-  type ClaudeOwnScope, type ClaudePermissionReading, type ClaudeSettingsProblem, type CodexManagedSandbox,
-  type CodexPermissionReading, type CodexRecommendation, type CodexSetting, type PermissionCopy, type PermissionHarness, type PermissionReading,
+  claudeStartsInAutoMode, codexLaunchAsks, codexManagedSandbox, codexRecommendation, retiredApprovalPolicy, settingsStopStart,
+  type ClaudeOwnScope, type ClaudePermissionReading, type ClaudeSettingsProblem, type CodexManagedSandbox, type CodexPermissionReading, type CodexSetting,
+  type PermissionHarness, type PermissionReading,
 } from '../../../../shared/factory-permission';
-import { PERMISSION_LABELS } from '../../code/permissions';
-import { copyText } from '../../lib/clipboard';
 import type { AntonApprovalGap, AskAgentFolder, AskPermission, FactoryAsk } from '../asks/types';
 import { usePanelLook } from '../workspace/panelVisible';
 import '../launch/launch-checks.css';
 import './permission-line.css';
 
-/* Whose permission setting the line reads. A "Claude · MindsHub" agent shows
-   its line with no Copy setting, since a paste into the user's own files
-   never reaches its config folder. A "Codex · MindsHub" agent runs in the
-   Code Project's mode, which the sidecar reads and sends on the ask. */
+/* Whose permission setting the line reads. A "Codex · MindsHub" agent runs
+   read only on a Read only Code Project, whose mode the sidecar reads and
+   sends on the ask. */
 export type PermissionTarget =
   | { readonly harness: 'claude_code'; readonly launchMode: 'own_login' | 'mindshub'; readonly projectId?: string | null }
   | { readonly harness: 'codex_tab' }
@@ -41,49 +38,31 @@ export function needsAutoClick(pick: Pick<FactoryStartPick, 'launch_mode'>, ask:
   return pick.launch_mode === 'mindshub' && ask !== undefined && ask.claude_mindshub_skips_asks !== false;
 }
 
-/* The pick a next-agent Start sends: the menus' pick with "Ask in the Inbox
-   for this agent" as `askFirst` says, and on the Codex engine the Code
-   Project's mode the ask carries, so the go refuses when that mode changed
-   since. */
-export function permissionPick(pick: FactoryStartPick, askFirst: boolean, permission: AskPermission | null | undefined): FactoryStartPick {
+/* The pick a next-agent Start sends: the menus' pick, and on the Codex
+   engine the Code Project's mode the ask carries, so the go refuses when
+   that mode changed since. It carries no ask_first, since the work item's
+   Mode sets the agent's permission at the go. */
+export function permissionPick(pick: FactoryStartPick, permission: AskPermission | null | undefined): FactoryStartPick {
   return {
     ...pick,
-    ...(askFirst && { ask_first: true }),
     ...(pick.harness === 'codex_engine' && permission && { engine_permission_mode: permission.engine_mode }),
   };
 }
 
-/* "Ask in the Inbox for this agent" on the harness a card shows: the user's
-   own click on that harness, off until then. A Codex tab's or the engine's
-   line offers it only beside its warning. A Claude Code agent's card offers
-   none, since its work item's Mode sets its permission mode at the go.
-   `forgetAskFirst` drops the click, as a switch of harness or launch mode
-   does, so each shows its own default again. */
-export function useAskFirst(harness: StartHarness): {
-  askFirst: boolean;
-  keepAskFirst: (on: boolean) => void;
-  forgetAskFirst: () => void;
-} {
-  const [click, setClick] = useState<{ readonly harness: StartHarness; readonly on: boolean } | null>(null);
-  const keepAskFirst = useCallback((on: boolean) => setClick({ harness, on }), [harness]);
-  const forgetAskFirst = useCallback(() => setClick(null), []);
-  return { askFirst: click?.harness === harness && click.on, keepAskFirst, forgetAskFirst };
-}
-
-/* The line's state: what the user's setting means for this agent, the
-   warning when the Inbox will get no asks from it, and the copies. */
+/* What the line reads: the user's files for a harness that reads them, or
+   the Code Project's mode for the Codex engine. */
 export type PermissionView =
-  | { readonly kind: 'reading'; readonly reading: PermissionReading; readonly copies: boolean }
+  | { readonly kind: 'reading'; readonly reading: PermissionReading }
   | { readonly kind: 'engine'; readonly permission: AskPermission | null };
 
 /* The window shows a file as the user names it: under $CLAUDE_CONFIG_DIR or
    $CODEX_HOME when the login shell sets that, else under the home folder. */
-export function shownClaudeFile(reading: ClaudePermissionReading): string {
+function shownClaudeFile(reading: ClaudePermissionReading): string {
   return reading.configDirFromEnv ? '$CLAUDE_CONFIG_DIR/settings.json' : '~/.claude/settings.json';
 }
 
-export function shownCodexFile(reading: CodexPermissionReading, name: 'config.toml' | 'rules/default.rules'): string {
-  return (reading.codexHomeFromEnv ? '$CODEX_HOME/' : '~/.codex/') + name;
+function shownCodexFile(reading: CodexPermissionReading): string {
+  return reading.codexHomeFromEnv ? '$CODEX_HOME/config.toml' : '~/.codex/config.toml';
 }
 
 /* One of the user's own Claude Code settings files, as the line names it:
@@ -91,15 +70,6 @@ export function shownCodexFile(reading: CodexPermissionReading, name: 'config.to
 function shownSettingsFile(scope: ClaudeOwnScope, reading: ClaudePermissionReading): string {
   if (scope === 'local') return '.claude/settings.local.json';
   return scope === 'project' ? '.claude/settings.json' : shownClaudeFile(reading);
-}
-
-/* Whether the line warns that the Inbox gets no asks from the agent, which
-   offers "Ask in the Inbox for this agent". A Claude Code agent never warns:
-   the go starts it with the --permission-mode its work item's Mode sets,
-   which outranks the mode in the user's own settings files. */
-export function permissionWarns(view: PermissionView): boolean {
-  if (view.kind === 'engine') return view.permission?.skips_asks === true;
-  return view.reading.harness !== 'claude_code' && readingSkipsAsks(view.reading);
 }
 
 /* Text with each `{{name}}` value in `code` shown as inline code. The values
@@ -116,31 +86,6 @@ function withCode(t: TFunction, key: string, values: Record<string, string>, cod
   });
 }
 
-function codexSettingText(setting: CodexSetting): string {
-  return setting.kind === 'profile'
-    ? `-c default_permissions="${setting.defaultPermissions}" --ask-for-approval ${setting.approvalPolicy}`
-    : `--sandbox ${setting.sandboxMode} --ask-for-approval ${setting.approvalPolicy}`;
-}
-
-function codexKeysText(reading: CodexPermissionReading): string | null {
-  const keys = [
-    reading.approvalPolicy && (reading.approvalPolicy === 'granular' ? 'approval_policy = { granular }' : `approval_policy = "${reading.approvalPolicy}"`),
-    reading.sandboxMode && `sandbox_mode = "${reading.sandboxMode}"`,
-    reading.defaultPermissions && `default_permissions = "${reading.defaultPermissions}"`,
-  ].filter(Boolean);
-  return keys.length ? keys.join(', ') : null;
-}
-
-function codexMatches(reading: CodexPermissionReading, { start }: CodexRecommendation): boolean {
-  return reading.approvalPolicy === start.approvalPolicy && (start.kind === 'profile'
-    ? reading.defaultPermissions === start.defaultPermissions
-    : reading.sandboxMode === start.sandboxMode && reading.defaultPermissions === null);
-}
-
-function recommendationText(recommendation: CodexRecommendation): { start: string; after: string | null } {
-  return { start: codexSettingText(recommendation.start), after: recommendation.afterPlanGo && codexSettingText(recommendation.afterPlanGo) };
-}
-
 /* A row of the line, keyed for the list. `stopsStart`: the row names a
    settings file that keeps Start off, so it draws as a warning. */
 interface LineRow {
@@ -151,21 +96,14 @@ interface LineRow {
 
 /* What the line shows for one harness, top to bottom. */
 interface PermissionLines {
+  /* How the agent starts, or null where the card can't say. */
   readonly line: ReactNode;
-  /* The line names a settings file that keeps Start off. */
+  /* The line names a settings file that keeps the agent from starting. */
   readonly lineStopsStart: boolean;
-  /* Where the setting comes from, under the line. */
-  readonly sources: readonly LineRow[];
-  readonly recommendation: CodexRecommendation | null;
-  /* Beside the copies, once they show. */
-  readonly copyNote: ReactNode | null;
-  /* After the copies: the auto note, a retired Codex policy, a setting
-     Cowork can't read the meaning of. */
-  readonly notes: readonly LineRow[];
-  /* The warning that the Inbox gets no asks from the agent. */
-  readonly warning: ReactNode | null;
-  /* A second warning sentence, in its own row. */
-  readonly warningDetail: ReactNode | null;
+  /* Under the line: a settings file that stops Start, what an
+     administrator's file changes, a setting Cowork can't read the meaning
+     of. */
+  readonly rows: readonly LineRow[];
 }
 
 /* The row for a settings file that reads as unknown, by why: Claude Code
@@ -191,13 +129,8 @@ function claudeLines(t: TFunction, reading: ClaudePermissionReading, agent: stri
   return {
     line: startsInAuto === null ? null : t(startsInAuto ? 'permission.autoModeClaude' : 'permission.askInInboxClaude', { agent }),
     lineStopsStart: false,
-    sources: unreadable ? [{ key: 'unreadable', stopsStart: true,
+    rows: unreadable ? [{ key: 'unreadable', stopsStart: true,
       text: withCode(t, CLAUDE_UNKNOWN_ROWS[unreadable.problem], {}, { file: shownSettingsFile(unreadable.scope, reading) }) }] : [],
-    recommendation: null,
-    copyNote: null,
-    notes: [],
-    warning: null,
-    warningDetail: null,
   };
 }
 
@@ -210,10 +143,10 @@ const UNTRUSTED_NOTES = {
   managed: 'permission.untrustedManaged',
 } as const;
 
-/* The managed file's note on a setting Cowork recommends, by when the
-   setting applies and what the file does to it: at the start, the sandbox
-   "Ask in the Inbox for this agent" passes; after the go on the plan, the
-   one the recommendation names for then. */
+/* The managed file's note on a setting Cowork moves the agent to, by when
+   the setting applies and what the file does to it: at the start, the
+   sandbox the launch passes; after the go on the plan, the one the approval
+   moves the agent to. */
 const MANAGED_SANDBOX_NOTES = {
   start: { profile: 'permission.codexManagedProfile', read_only: 'permission.codexManagedSandbox' },
   afterPlanGo: { profile: 'permission.codexManagedProfileAfterGo', read_only: 'permission.codexManagedSandboxAfterGo' },
@@ -242,72 +175,81 @@ function codexUnknownLine(t: TFunction, reading: CodexPermissionReading, file: s
     : withCode(t, 'permission.codexUnknown', {}, { file });
 }
 
-function codexLines(t: TFunction, reading: CodexPermissionReading, flowAgent: FlowAgent, agent: string): PermissionLines {
-  const { setting, retiredPolicy } = classifyPermission(reading);
-  const keys = codexKeysText(reading);
-  const recommendation = codexRecommendation(flowAgent, reading);
-  /* The recommendation shows where the user's own setting differs from it. */
-  const shown = recommendation === null || codexMatches(reading, recommendation) ? null : recommendation;
-  /* What the managed file does to the sandbox Ask in the Inbox passes, and
-     to the setting the shown recommendation names for after the go on the
-     plan. Where it keeps the latter from applying, the recommendation names
-     no step after the go, and a note names what Codex runs instead. */
-  const startManaged = recommendation && codexManagedSandbox(recommendation.start, reading);
-  const afterManaged = shown?.afterPlanGo ? codexManagedSandbox(shown.afterPlanGo, reading) : null;
-  const userFile = shownCodexFile(reading, 'config.toml');
+/* How a Codex agent starts in each Mode, by harness: the one place that maps
+   a Mode to its words. The go sets ask-first in both Modes, whatever the
+   user's own config.toml or the Code Project sets (codex_asks_first() in
+   cowork-server's cowork/factory/go_records.py). A Codex tab asks from its
+   start. An engine writer starts in Code's plan task mode, where it runs
+   read only and Codex refuses what leaves the sandbox with no ask, and it
+   asks once its plan is approved (codex_task_mode() in
+   cowork/factory/engine_launch.py, and prepare_launch() in
+   cowork/coding/engines/codex_config.py). */
+const CODEX_MODE_LINES = {
+  codex_tab: { manual: 'permission.codexAsks', auto: 'permission.codexAuto' },
+  codex_engine: { manual: 'permission.engineAsks', auto: 'permission.engineAuto' },
+} as const satisfies Record<'codex_tab' | 'codex_engine', Record<WorkItemMode, string>>;
+
+/* The Mode's line, or null while the card doesn't know the Mode. */
+function codexModeLine(t: TFunction, harness: keyof typeof CODEX_MODE_LINES, mode: WorkItemMode | undefined, agent: string): ReactNode {
+  return mode === undefined ? null : t(CODEX_MODE_LINES[harness][mode], { agent });
+}
+
+/* A Codex tab's line: how its work item's Mode starts it. The launch's
+   flags outrank the user's own config.toml, so the line names no setting of
+   the user's. An administrator's managed file outranks the launch, so its
+   approval_policy can keep the Mode's line from being true
+   (codexLaunchAsks()), and a row names each setting it holds. */
+function codexLines(t: TFunction, reading: CodexPermissionReading, flowAgent: FlowAgent, agent: string, mode: WorkItemMode | undefined): PermissionLines {
+  const userFile = shownCodexFile(reading);
   /* The unknown line and the retired policy's note name the file they come from. */
   const file = reading.adminFile?.path ?? userFile;
-  const commands = { push: 'git push', gh: 'gh' };
-  const notes: LineRow[] = [];
+  /* Codex won't start on a file Cowork can't tell the keys of, nor on the
+     retired policy, and the launch refuses either before the go (readCodexLaunchConfig() and
+     codexConfigChecks() in src/main/factory/codex-config.ts). */
+  if (reading.unknown !== null) return { line: codexUnknownLine(t, reading, file), lineStopsStart: true, rows: [] };
+  if (retiredApprovalPolicy(reading)) {
+    const notice = withCode(t, UNTRUSTED_NOTES[reading.adminFile?.layer ?? 'user'], {}, {
+      setting: 'approval_policy = "untrusted"', file, userFile, key: 'approval_policy',
+    });
+    return { line: notice, lineStopsStart: true, rows: [] };
+  }
+  const asks = codexLaunchAsks(reading);
+  let line: ReactNode = null;
+  if (asks === 'never') line = withCode(t, 'permission.codexManagedNever', { agent }, { setting: 'approval_policy = "never"' });
+  else if (asks === 'on_request') line = codexModeLine(t, 'codex_tab', mode, agent);
+  const rows: LineRow[] = [];
+  let unclear = asks === 'unclear';
   const { managed } = reading;
   if (managed !== null) {
     const approval = managed.keys.includes('approval_policy');
-    notes.push({ key: 'managed', text: withCode(t, approval ? 'permission.codexManagedApproval' : 'permission.codexManaged', {}, {
+    rows.push({ key: 'managed', text: withCode(t, approval ? 'permission.codexManagedApproval' : 'permission.codexManaged', {}, {
       file: managed.path, userFile, keys: managed.keys.join(', '), ...(approval ? { setting: 'approval_policy' } : {}),
     }) });
-    if (recommendation && startManaged) notes.push(managedSandboxRow(t, 'start', startManaged, recommendation.start, agent, managed.path));
-    if (shown?.afterPlanGo && afterManaged) notes.push(managedSandboxRow(t, 'afterPlanGo', afterManaged, shown.afterPlanGo, agent, managed.path));
+    const recommendation = codexRecommendation(flowAgent, reading);
+    for (const when of ['start', 'afterPlanGo'] as const) {
+      const setting = recommendation?.[when];
+      const sandbox = setting && codexManagedSandbox(setting, reading);
+      if (!sandbox) continue;
+      rows.push(managedSandboxRow(t, when, sandbox, setting, agent, managed.path));
+      /* A name with no leading colon is a custom profile, whose table Cowork doesn't read. */
+      if (sandbox.kind === 'profile' && !sandbox.profile.startsWith(':')) unclear = true;
+    }
   }
-  if (retiredPolicy) {
-    notes.push({ key: 'untrusted', text: withCode(t, UNTRUSTED_NOTES[reading.adminFile?.layer ?? 'user'], {}, {
-      setting: 'approval_policy = "untrusted"', file, userFile, key: 'approval_policy',
-    }) });
-  }
-  if (setting.kind === 'unclear' || setting.kind === 'skips_asks_unclear') notes.push({ key: 'unclear', text: t('permission.codexUnclear') });
-  let warning: ReactNode | null = null;
-  if (setting.kind === 'skips_asks_full_access') warning = withCode(t, 'permission.codexFullAccess', {}, commands);
-  else if (setting.kind === 'skips_asks_refuses') warning = withCode(t, 'permission.codexSkipsAsksRefuses', {}, commands);
-  else if (setting.kind === 'skips_asks_unclear') warning = t('permission.codexSkipsAsksUnclear');
-  else if (setting.kind === 'skips_asks') warning = withCode(t, 'permission.codexSkipsAsks', {}, { push: 'git push' });
-  return {
-    line: setting.kind === 'unknown' ? codexUnknownLine(t, reading, file)
-      : keys === null ? t('permission.codexDefaults') : withCode(t, 'permission.codexLine', {}, { setting: keys }),
-    /* Codex won't start on a file Cowork can't tell the keys of, and the
-       launch refuses it before the go (readCodexLaunchConfig() and
-       codexConfigChecks() in src/main/factory/codex-config.ts). */
-    lineStopsStart: setting.kind === 'unknown',
-    sources: [],
-    recommendation: shown && afterManaged ? { ...shown, afterPlanGo: null } : shown,
-    copyNote: null,
-    notes,
-    warning,
-    warningDetail: null,
-  };
+  if (unclear) rows.push({ key: 'unclear', text: t('permission.codexUnclear') });
+  return { line, lineStopsStart: false, rows };
 }
 
-/* With no setting on the ask, from a Project whose mode the sidecar couldn't
-   read, the start sends no mode and an agent that writes code runs on Ask
-   for approval. */
-function engineLines(t: TFunction, shown: AskPermission | null, flowAgent: FlowAgent, agent: string): PermissionLines {
-  const writesCode = !(NO_CODE_FLOW_AGENTS as readonly FlowAgent[]).includes(flowAgent);
-  const permission = shown ?? { engine_mode: writesCode ? 'supervised' : 'read_only', skips_asks: false };
-  const line = !writesCode ? t('permission.engineReadOnly', { agent, mode: PERMISSION_LABELS.read_only })
-    : t('permission.engineLine', { readOnly: PERMISSION_LABELS.read_only, mode: PERMISSION_LABELS[permission.engine_mode] });
-  return {
-    line, lineStopsStart: false, sources: [], recommendation: null, copyNote: null, notes: [],
-    warning: permission.skips_asks ? withCode(t, 'permission.engineSkipsAsks', {}, { gh: 'gh', push: 'git push' }) : null,
-    warningDetail: permission.skips_asks && permission.engine_mode === 'workspace' ? t('permission.engineReviewer') : null,
-  };
+/* The Codex engine's line: how its work item's Mode starts it. An agent that
+   writes no code, and any agent on a Read only Code Project, runs read only
+   in either Mode, and Cowork then refuses its requests with no ask
+   (cowork/coding/approvals.py in cowork-server). An ask with no permission
+   field, from a Project whose mode the sidecar couldn't read, shows the
+   Mode's line. */
+function engineLines(t: TFunction, permission: AskPermission | null, flowAgent: FlowAgent, agent: string, mode: WorkItemMode | undefined): PermissionLines {
+  let line = codexModeLine(t, 'codex_engine', mode, agent);
+  if (isOneOf(NO_CODE_FLOW_AGENTS, flowAgent)) line = t('permission.engineReadOnlyAgent', { agent });
+  else if (permission?.engine_mode === 'read_only') line = t('permission.engineReadOnlyProject', { agent });
+  return { line, lineStopsStart: false, rows: [] };
 }
 
 /* One row of the "Before <agent> starts" list, as D-NextMore draws it: an
@@ -331,9 +273,8 @@ const ANTON_APPROVAL_LINES = {
 } as const satisfies Record<AntonApprovalGap, string>;
 
 /* Why Auto won't start an Anton agent: one warning row of the "Before
-   <agent> starts" list, as the Codex · MindsHub line warns that the Inbox
-   gets no asks from its agent. Anton's write approval is the server's own
-   setting, so the row offers no pick and no copy. */
+   <agent> starts" list. Anton's write approval is the server's own setting,
+   so the row offers no pick. */
 export function AntonWriteApprovalLine({ gap }: { gap: AntonApprovalGap }) {
   const { t } = useTranslation('factory');
   return <ul className="factory-launch-checks" data-factory-permission="">
@@ -349,26 +290,12 @@ function stopRow(stopsStart: boolean): { level?: 'warning'; icon: 'info' | 'warn
   return stopsStart ? { level: 'warning', icon: 'warning' } : { icon: 'info' };
 }
 
-/* What to do with a Codex copy, by its kind, naming the file it sets. */
-function pasteText(t: TFunction, copy: PermissionCopy, reading: CodexPermissionReading): ReactNode {
-  const file = shownCodexFile(reading, copy.kind === 'codex_rules' ? 'rules/default.rules' : 'config.toml');
-  switch (copy.kind) {
-    case 'codex_top': return withCode(t, 'permission.pasteConfig', {}, { file });
-    case 'codex_replace': return withCode(t, 'permission.pasteConfigReplace', {}, { file, keys: copy.keys.join(', ') });
-    case 'codex_rules': return withCode(t, 'permission.pasteRules', {}, { file });
-  }
-}
-
-/* The line under "Before <agent> starts": the user's own setting for the
-   agent's harness, read at each look and never stored, with the warning
-   when the Inbox will get no asks from the agent, and Copy setting for a
-   harness that reads the user's files. Cowork writes none of them.
-   "Ask in the Inbox for this agent" picks ask-first permissions for this
-   agent alone. A Codex tab's or the engine's line offers it beside its
-   warning, with what it does under the warning. A Claude Code agent's line
-   names the mode its work item's Mode starts it in (claudeLines), and
-   offers no pick. */
-export function PermissionLine({ view, flowAgent, agent, workItemMode, model, askFirst, onAskFirst, disabled }: {
+/* The line under "Before <agent> starts": how the work item's Mode starts
+   the agent, with a row for each file of the user's or an administrator's
+   that changes it or stops the start. The files are read at each look and
+   never stored, and Cowork writes none of them. The Mode decides, so the
+   line offers no pick. */
+export function PermissionLine({ view, flowAgent, agent, workItemMode, model }: {
   view: PermissionView;
   flowAgent: FlowAgent;
   agent: string;
@@ -376,88 +303,21 @@ export function PermissionLine({ view, flowAgent, agent, workItemMode, model, as
   workItemMode: WorkItemMode | undefined;
   /* The model the card's pick starts the agent on. */
   model: string | null | undefined;
-  askFirst: boolean;
-  onAskFirst: (on: boolean) => void;
-  /* The pick is frozen: a go holds it, or its launch runs. */
-  disabled: boolean;
 }) {
   const { t } = useTranslation('factory');
-  const id = useId();
-  /* Each copy's outcome, counted, so the status says "Copied" again for a
-     second copy. */
-  const [copied, setCopied] = useState<{ readonly ok: boolean; readonly count: number } | null>(null);
-  const [open, setOpen] = useState(false);
-  const warns = permissionWarns(view);
-  const claude = view.kind === 'reading' && view.reading.harness === 'claude_code';
-  /* A Codex tab's or the engine's pick follows the warning: when the setting
-     no longer skips asks, the agent starts on the user's own setting. A
-     frozen pick stays as the go recorded it, so its Retry still matches. */
-  useEffect(() => {
-    if (!claude && !warns && askFirst && !disabled) onAskFirst(false);
-  }, [claude, warns, askFirst, disabled, onAskFirst]);
-  const reading = view.kind === 'reading' ? view.reading : null;
   let lines: PermissionLines;
-  if (view.kind === 'engine') lines = engineLines(t, view.permission, flowAgent, agent);
+  if (view.kind === 'engine') lines = engineLines(t, view.permission, flowAgent, agent, workItemMode);
   else if (view.reading.harness === 'claude_code') {
     lines = claudeLines(t, view.reading, agent, workItemMode === undefined ? null : claudeStartsInAutoMode(workItemMode, model, view.reading));
-  }
-  else lines = codexLines(t, view.reading, flowAgent, agent);
-  /* Only a Codex line offers a copy, and not one that keeps Start off: the
-     fix is the named file, and a setting pasted into a file that doesn't
-     read changes nothing. A Claude Code agent's go passes the mode its work
-     item's Mode sets, which outranks any mode pasted into its files. */
-  const codexReading = reading && reading.harness !== 'claude_code' ? reading : null;
-  const copies = codexReading && view.kind === 'reading' && view.copies && !lines.lineStopsStart
-    ? permissionCopies(flowAgent, codexReading) : [];
-  const pasteId = (index: number) => `${id}-paste-${index}`;
-  const copy = async (text: string) => {
-    const ok = await copyText(text);
-    setCopied(current => ({ ok, count: (current?.count ?? 0) + 1 }));
-  };
-  const recommended = lines.recommendation && recommendationText(lines.recommendation);
-  const keepKey = view.kind === 'engine' ? 'permission.askInInboxEngine' : 'permission.askInInboxCodex';
-  const askInInbox = <button type="button" className="factory-launch-checks__action factory-permission__action" aria-pressed={askFirst}
-    disabled={disabled} onClick={() => onAskFirst(!askFirst)}>{t('permission.askInInbox')}</button>;
-  /* What the pick does shows under a Codex tab's or the engine's warning. */
-  const detailShown = Boolean(lines.warning) && warns;
+  } else lines = codexLines(t, view.reading, flowAgent, agent, workItemMode);
   /* A row that keeps Start off leads, above the line it makes unsure
      (D-NextMore-SettingsUnknown-eng5324); the other rows explain the line, under it. */
   const sourceRow = (row: LineRow) => <CheckRow key={row.key} {...stopRow(row.stopsStart === true)}>{row.text}</CheckRow>;
-  return <>
-    <ul className="factory-launch-checks" data-factory-permission="">
-      {lines.sources.filter(row => row.stopsStart === true).map(sourceRow)}
-      {lines.line && <CheckRow {...stopRow(lines.lineStopsStart)} action={copies.length > 0 && <button type="button" className="factory-launch-checks__action factory-permission__action"
-        aria-describedby={open ? pasteId(0) : undefined} onClick={async () => { setOpen(true); await copy(copies[0].text); }}>
-        {t('permission.copySetting')}</button>}>
-        {lines.line}
-      </CheckRow>}
-      {lines.sources.filter(row => row.stopsStart !== true).map(sourceRow)}
-      {recommended && <CheckRow icon="info">{withCode(t, recommended.after ? 'permission.recommendedUntilGo' : 'permission.recommended', { agent },
-        recommended.after ? { setting: recommended.start, after: recommended.after } : { setting: recommended.start })}</CheckRow>}
-      {codexReading && open && copies.map((entry, index) => <li key={`${entry.kind}:${entry.file}`} className="factory-permission__copy">
-        <span className="factory-permission__copy-head">
-          <span id={pasteId(index)} className="factory-permission__paste">{pasteText(t, entry, codexReading)}</span>
-          {index > 0 && <button type="button" className="factory-launch-checks__action factory-permission__action"
-            aria-describedby={pasteId(index)} onClick={() => copy(entry.text)}>{t('asks.copy')}</button>}
-        </span>
-        <pre className="factory-launch-checks__error">{entry.text}</pre>
-      </li>)}
-      {open && lines.copyNote && <CheckRow icon="info">{lines.copyNote}</CheckRow>}
-      {lines.notes.map(row => <CheckRow key={row.key} icon="info">{row.text}</CheckRow>)}
-      {lines.warning && <CheckRow level="warning" icon="warning" action={warns && askInInbox}>
-        {lines.warning}
-      </CheckRow>}
-      {lines.warningDetail && <CheckRow icon="info">{lines.warningDetail}</CheckRow>}
-      {detailShown && <li className="factory-launch-checks__check factory-permission__detail">{t(keepKey, {
-        agent, ...(view.kind === 'engine' && { mode: PERMISSION_LABELS.supervised }),
-      })}</li>}
-    </ul>
-    {/* The live regions sit outside the list. Each copy's outcome mounts anew,
-        so a second failure or a second copy is announced again. */}
-    {open && copied?.ok === false && <p key={copied.count} className="factory-launch-checks__check" data-level="refusal" role="alert">
-      {t('permission.copyFailed')}</p>}
-    <p className="sr-only" role="status">{copied?.ok && <span key={copied.count}>{t('asks.copied')}</span>}</p>
-  </>;
+  return <ul className="factory-launch-checks" data-factory-permission="">
+    {lines.rows.filter(row => row.stopsStart === true).map(sourceRow)}
+    {lines.line && <CheckRow {...stopRow(lines.lineStopsStart)}>{lines.line}</CheckRow>}
+    {lines.rows.filter(row => row.stopsStart !== true).map(sourceRow)}
+  </ul>;
 }
 
 /* The user's own setting for the target's harness, read when the ask shows,
@@ -533,10 +393,5 @@ export function usePermissionView(target: PermissionTarget | null, folder: AskAg
   const reading = current?.reading ?? null;
   const settingsFixed = refusal !== null && current?.refusal === refusal && settingsCauses.has(refusal)
     && reading !== null && !settingsStopStart(reading);
-  return {
-    view: reading && {
-      kind: 'reading', reading, copies: !(target.harness === 'claude_code' && target.launchMode === 'mindshub'),
-    },
-    settingsFixed,
-  };
+  return { view: reading && { kind: 'reading', reading }, settingsFixed };
 }

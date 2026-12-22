@@ -33,11 +33,10 @@
  *
  * The reading follows Codex 0.175.0, whose rules the tests pin. An older
  * Codex that still takes `profile = "<name>"` reads as unknown too, so the
- * line recommends nothing for it and the launch passes on-request alone
- * (codexAskFirstArgs() in codex-args.ts). Codex also reads layers no file
- * here holds: managed preferences on macOS, a ChatGPT workspace's cloud
- * settings, and the limits of /etc/codex/requirements.toml. The reading
- * leaves them out.
+ * line says so and the launch refuses it (codexConfigChecks() in
+ * codex-config.ts). Codex also reads layers no file here holds: managed
+ * preferences on macOS, a ChatGPT workspace's cloud settings, and the
+ * limits of /etc/codex/requirements.toml. The reading leaves them out.
  *
  * Nothing here logs. A parse error's message can quote the file, so it is
  * dropped where it is caught.
@@ -227,7 +226,6 @@ async function readClaudePermissionReading(request: PermissionReadRequest, sourc
 
 export interface CodexLocations {
   readonly configFile: string;
-  readonly rulesFile: string;
   readonly fromEnv: boolean;
 }
 
@@ -236,7 +234,7 @@ export function codexLocations(env: Readonly<Record<string, string | undefined>>
   const own = env.CODEX_HOME;
   const fromEnv = Boolean(own && isAbsolute(own));
   const codexHome = own && fromEnv ? own : join(envHome(env, homeDir), '.codex');
-  return { configFile: join(codexHome, 'config.toml'), rulesFile: join(codexHome, 'rules', 'default.rules'), fromEnv };
+  return { configFile: join(codexHome, 'config.toml'), fromEnv };
 }
 
 /* Which of Codex's config files a layer of the permission keys is. */
@@ -269,8 +267,6 @@ export interface CodexPermissionKeys {
   readonly defaultPermissions: string | null;
   /* The layer whose approval_policy Codex applies, or null when none sets it. */
   readonly approvalLayer: CodexLayerKind | null;
-  /* The keys of the three that the user's config.toml sets at its top level. */
-  readonly userKeys: readonly CodexConfigKey[];
   /* The keys of the three that the managed file sets. */
   readonly managedKeys: readonly CodexConfigKey[];
   /* The first of the three whose merged value Codex won't start on
@@ -283,7 +279,7 @@ export type CodexKeysRead =
   | { readonly kind: 'read'; readonly keys: CodexPermissionKeys }
   | { readonly kind: 'unknown'; readonly layer: CodexLayerKind; readonly cause: CodexUnknownCause };
 
-/* The three keys, in the order a copy names them. */
+/* The three keys, in the order the line names them. */
 const CODEX_KEYS: readonly CodexConfigKey[] = ['approval_policy', 'sandbox_mode', 'default_permissions'];
 
 /* The values Codex 0.175.0 takes for the three keys, which it checks as it
@@ -426,10 +422,7 @@ export function codexPermissionKeys(layers: readonly CodexKeyLayer[]): CodexKeys
   if (permissions !== undefined && typeof permissions !== 'string') return { kind: 'unknown', layer: origin('default_permissions'), cause: 'unreadable' };
   const sandboxLayer = highest('sandbox_mode', 'default_permissions')?.table;
   const usesProfile = sandboxLayer !== undefined && own(sandboxLayer, 'default_permissions') !== undefined;
-  const keysOf = (kind: CodexLayerKind): CodexConfigKey[] => {
-    const table = tables.find((layer) => layer.kind === kind)?.table;
-    return table === undefined ? [] : CODEX_KEYS.filter((key) => own(table, key) !== undefined);
-  };
+  const managed = tables.find((layer) => layer.kind === 'managed')?.table;
   const policy = approval === undefined ? null : approvalPolicyOf(approval);
   /* The first value Codex refuses, in the order Codex checks them: it reads
      approval_policy and sandbox_mode as it loads the merge, whichever key
@@ -451,8 +444,7 @@ export function codexPermissionKeys(layers: readonly CodexKeyLayer[]): CodexKeys
       sandboxMode: usesProfile ? null : (sandbox ?? null),
       defaultPermissions: usesProfile ? (permissions ?? null) : null,
       approvalLayer: approval === undefined ? null : origin('approval_policy'),
-      userKeys: keysOf('user'),
-      managedKeys: keysOf('managed'),
+      managedKeys: managed === undefined ? [] : CODEX_KEYS.filter((key) => own(managed, key) !== undefined),
       invalid,
     },
   };
@@ -488,7 +480,7 @@ function adminFile(layer: CodexLayerKind, admin: CodexAdminFiles): CodexAdminFil
    A Codex launch builds it from its own read (readCodexLaunchConfig() in
    codex-config.ts). The line names the system or managed file where Codex
    won't start on that file or takes its approval_policy from it, and the
-   managed file's keys, which a paste into config.toml can't change. */
+   managed file's keys, which the user's config.toml can't change. */
 export function codexPermissionReading(read: CodexKeysRead, where: CodexLocations, admin: CodexAdminFiles): CodexPermissionReading {
   const keys = read.kind === 'read' ? read.keys : null;
   const named = read.kind === 'unknown' ? read.layer : read.keys.approvalLayer;
@@ -497,12 +489,10 @@ export function codexPermissionReading(read: CodexKeysRead, where: CodexLocation
     approvalPolicy: keys?.approvalPolicy ?? null,
     sandboxMode: keys?.sandboxMode ?? null,
     defaultPermissions: keys?.defaultPermissions ?? null,
-    fileKeys: keys?.userKeys ?? [],
     unknown: read.kind === 'unknown' ? read.cause : null,
     adminFile: named === null ? null : adminFile(named, admin),
     managed: keys !== null && keys.managedKeys.length > 0 ? { path: admin.managed, keys: keys.managedKeys } : null,
     configFile: where.configFile,
-    rulesFile: where.rulesFile,
     codexHomeFromEnv: where.fromEnv,
   };
 }

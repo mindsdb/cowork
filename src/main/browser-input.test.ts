@@ -12,7 +12,7 @@ import {
   type StepHost,
   withAgentInput,
 } from './browser-input';
-import type { LocateResult, TypingFocus } from './browser-page-script';
+import type { LocateResult, Suggestions, TypingFocus } from './browser-page-script';
 
 const pacing: Pacing = { sleep: async () => {}, random: () => 0.5 };
 
@@ -49,6 +49,7 @@ function located(over: Partial<Extract<LocateResult, { found: true }>> = {}): Lo
     box: { x: 100, y: 100, width: 200, height: 40 },
     shown: true,
     inViewport: true,
+    covered: false,
     secret: false,
     disabled: false,
     tag: 'input',
@@ -61,8 +62,10 @@ function host(over: Partial<PageReader> = {}, stepPacing: Pacing = pacing) {
   const dbg = fakeDebugger();
   const page: PageReader = {
     locate: vi.fn(async () => located()),
+    quiet: vi.fn(async () => {}),
     focusedSecret: vi.fn(async () => false),
     typingFocus: vi.fn(async (): Promise<TypingFocus> => ({ secret: false, inField: true })),
+    suggestions: vi.fn(async (): Promise<Suggestions> => ({ offered: false, names: [] })),
     focusField: vi.fn(async () => ({ ok: true as const, selected: true })),
     focus: vi.fn(async () => ({ ok: true as const })),
     select: vi.fn(async () => ({ ok: true as const, chosen: ['x'] })),
@@ -154,6 +157,18 @@ describe('runStep', () => {
     expect(mouse.at(-1)).toMatchObject({ type: 'mouseReleased', clickCount: 1 });
   });
 
+  it('clicks inside the part the page found the element in, a line of a link that wraps', async () => {
+    const box = { x: 100, y: 100, width: 250, height: 40 };
+    const part = { x: 280, y: 100, width: 70, height: 20 };
+    const { dbg, stepHost } = host({ locate: vi.fn(async () => located({ box, part })) });
+    await runStep(stepHost, step({ action: 'click', element: 7 }));
+    const pressed = events(dbg.sent, 'Input.dispatchMouseEvent').find((e) => e.type === 'mousePressed')!;
+    expect(pressed.x).toBeGreaterThan(280);
+    expect(pressed.x).toBeLessThan(350);
+    expect(pressed.y).toBeGreaterThan(100);
+    expect(pressed.y).toBeLessThan(120);
+  });
+
   it("refuses a middle click on Linux before it attaches, since it pastes the person's selection there", async () => {
     const linux = host();
     await expect(runStep(linux.stepHost, step({ action: 'click', element: 7, button: 'middle' }), 'linux')).rejects.toMatchObject({ code: 'bad_request', status: 400 });
@@ -242,9 +257,49 @@ describe('runStep', () => {
     const { dbg, page, stepHost } = host();
     await runStep(stepHost, step({ action: 'type', element: 7, text: 'x', clear: false }));
     expect(page.focusField).toHaveBeenCalledWith(7, false);
-    expect(page.locate).not.toHaveBeenCalled();
+    // Read only to see whether it is in view; nothing scrolled or clicked.
+    expect(page.locate).not.toHaveBeenCalledWith(7, true);
     expect(events(dbg.sent, 'Input.dispatchMouseEvent')).toEqual([]);
     expect(typedText(dbg.sent)).toBe('x');
+  });
+
+  describe('a field that offers suggestions', () => {
+    /* A field whose list shows `lists[n]` at its n-th read, the last one from then on. */
+    const listing = (...lists: string[][]) => {
+      let read = 0;
+      return vi.fn(async (): Promise<Suggestions> => ({ offered: true, names: lists[Math.min(read++, lists.length - 1)] }));
+    };
+    const counted = () => ({ sleep: vi.fn<(ms: number) => Promise<void>>(async () => {}), random: () => 0.5 });
+
+    it('waits after typing until the list stops showing what it showed before', async () => {
+      const suggestions = listing(['Ереван Армения'], ['Ереван Армения'], ['Ереван Армения'], ['Ереван Армения'], ['Naples Campania, Italy']);
+      const stepPacing = counted();
+      const { page, stepHost } = host({ suggestions }, stepPacing);
+      await runStep(stepHost, step({ action: 'type', element: 13, text: 'Naples' }));
+      // Whether it offers them, what it shows once open, then three reads after typing.
+      expect(suggestions).toHaveBeenCalledTimes(5);
+      expect(page.quiet).toHaveBeenCalledWith(300);
+      expect(stepPacing.sleep.mock.calls.filter(([ms]) => ms === 150)).toHaveLength(2);
+    });
+
+    it('stops waiting after 3 s of reads when the list never changes', async () => {
+      const suggestions = listing(['Ереван Армения']);
+      const stepPacing = counted();
+      const { stepHost } = host({ suggestions }, stepPacing);
+      await runStep(stepHost, step({ action: 'type', element: 13, text: 'Naples' }));
+      expect(suggestions).toHaveBeenCalledTimes(22);
+      expect(stepPacing.sleep.mock.calls.filter(([ms]) => ms === 150)).toHaveLength(20);
+    });
+
+    it('waits for nothing in a field without suggestions, or when the step submits', async () => {
+      const plain = host();
+      await runStep(plain.stepHost, step({ action: 'type', element: 13, text: 'Naples' }));
+      expect(plain.page.suggestions).toHaveBeenCalledTimes(1);
+      expect(plain.page.quiet).not.toHaveBeenCalled();
+      const submitting = host({ suggestions: listing(['Ереван Армения']) });
+      await runStep(submitting.stepHost, step({ action: 'type', element: 13, text: 'Naples', submit: true }));
+      expect(submitting.page.suggestions).not.toHaveBeenCalled();
+    });
   });
 
   it('refuses to type into an element that is not a text field, or that takes no focus', async () => {
@@ -384,6 +439,59 @@ describe('runStep', () => {
     expect(wheel.length).toBeGreaterThan(1);
     expect(wheel.reduce((sum, e) => sum + Number(e.deltaY), 0)).toBeCloseTo(2015 - 450);
     expect(locate).not.toHaveBeenCalledWith(4, true);
+  });
+
+  it('lets the page settle after scrolling to an element, then clicks it', async () => {
+    const locate = vi.fn()
+      .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
+      .mockResolvedValue(located());
+    const { dbg, page, stepHost } = host({ locate });
+    await runStep(stepHost, step({ action: 'click', element: 4 }));
+    expect(page.quiet).toHaveBeenCalledWith(1_000);
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(true);
+  });
+
+  it('refuses to click an element a sticky header covers once scrolled to', async () => {
+    const locate = vi.fn()
+      .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
+      .mockResolvedValue(located({ covered: true }));
+    const { dbg, stepHost } = host({ locate });
+    await expect(runStep(stepHost, step({ action: 'click', element: 4 }))).rejects.toMatchObject({
+      code: 'stale_element', message: 'element 4 is covered after scrolling to it',
+    });
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(false);
+  });
+
+  it('neither waits nor checks covering for an element already in view', async () => {
+    const { page, stepHost } = host({ locate: vi.fn(async () => located({ covered: true })) });
+    await runStep(stepHost, step({ action: 'hover', element: 4 }));
+    expect(page.quiet).not.toHaveBeenCalled();
+  });
+
+  it('scrolls a field below the screen into view before typing into it or selecting in it', async () => {
+    const below = () => vi.fn()
+      .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
+      .mockResolvedValue(located());
+    const typing = host({ locate: below() });
+    await runStep(typing.stepHost, step({ action: 'type', element: 4, text: 'Naples' }));
+    expect(typing.page.locate).toHaveBeenCalledWith(4, true);
+    expect(typing.page.quiet).toHaveBeenCalledWith(1_000);
+    const selecting = host({ locate: below() });
+    await runStep(selecting.stepHost, step({ action: 'select', element: 9, value: 'Blue' }));
+    expect(selecting.page.locate).toHaveBeenCalledWith(9, true);
+    expect(selecting.page.select).toHaveBeenCalled();
+  });
+
+  it('types into and selects in a field that a sticky header covers once scrolled to, since neither lands a pointer event', async () => {
+    const coveredBelow = () => vi.fn()
+      .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
+      .mockResolvedValue(located({ covered: true }));
+    const typing = host({ locate: coveredBelow() });
+    await runStep(typing.stepHost, step({ action: 'type', element: 4, text: 'Naples' }));
+    expect(typing.page.focusField).toHaveBeenCalled();
+    const selecting = host({ locate: coveredBelow() });
+    await runStep(selecting.stepHost, step({ action: 'select', element: 9, value: 'Blue' }));
+    expect(selecting.page.select).toHaveBeenCalled();
   });
 
   it('drags from an element to a point with the button held on the way', async () => {

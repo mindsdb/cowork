@@ -330,8 +330,8 @@ describe("a next agent's proposal", () => {
   /* The Start box's own row: a held go launches again only while its first
      start is still the opening and the picks the card shows. A coordinator's
      card, with no first start, launches as recorded (the test above). The
-     go records the ask_first its work item's Mode sets, which a Claude Code
-     card never sends and the comparison leaves out (samePick). */
+     go records the ask_first its work item's Mode sets, which the card
+     never sends and the comparison leaves out (samePick). */
   it.each([
     ['a later opening', { opened_seq: 38 }, false],
     ['other picks', { pick: { model: 'opus', effort: 'high', ultracode: false } }, false],
@@ -362,8 +362,9 @@ describe("a next agent's proposal", () => {
   });
 
   /* Main runs Claude Code for a launch that names no harness, and the go
-     check then refuses the Codex tab's go. */
-  it("launches the Start box's held Codex tab go again with its harness", async () => {
+     check then refuses the Codex tab's go. The go recorded the ask_first
+     its work item's Mode sets, which the card's pick doesn't carry. */
+  it("launches the Start box's held Codex tab go, which recorded ask_first, again with its harness", async () => {
     const pick = { harness: 'codex_tab', model: null, effort: null, ultracode: false } as const;
     const record = {
       work_item_id: '00000012-0000-4000-8000-000000000012', ask_id: 'ask12', opened_seq: 37, original_opening: false, state: 'open', work_kind: 'small_fix',
@@ -371,7 +372,7 @@ describe("a next agent's proposal", () => {
     } as const;
     onAnswer.mockResolvedValue({ ok: false, refusal: { code: 'setup_failed', output: 'npm ci failed', timedOut: false } });
     host.launch.mockResolvedValue(success);
-    vi.mocked(readFirstStart).mockResolvedValue({ ...record, state: 'approved' });
+    vi.mocked(readFirstStart).mockResolvedValue({ ...record, state: 'approved', pick: { ...pick, ask_first: true } });
     const codex: FactoryAsk = { ...proposed('start_work'),
       proposal: { ...proposal, flow_agent: 'start_work', harness: 'codex_tab', launch_mode: null, effort: null } };
     render(<FactoryAskCards asks={[codex]} onAnswer={onAnswer} onOpenTerminal={vi.fn()}

@@ -1,27 +1,30 @@
 {
   "install": {
-    "title": "LOADING WORLD",
-    "subtitle": "installing the engine",
-    "spriteTitle": "Installing",
-    "preparing": "Preparing install…",
+    "title": "Setting up {product}",
+    "estimate": "This usually takes a few minutes.",
     "steps": {
-      "xcode": "Xcode Command Line Tools",
-      "git": "Check / install git",
-      "uv": "Install uv (Python package manager)",
-      "coworkServer": "Install cowork-server",
-      "verify": "Verify installation",
-      "server": "Start server"
+      "xcode": "Developer tools",
+      "git": "Git",
+      "uv": "Python runtime",
+      "coworkServer": "Cowork engine",
+      "verify": "Checking everything works",
+      "server": "Starting Cowork"
     },
+    "stepState": {
+      "done": "Done",
+      "current": "Installing…",
+      "failed": "Failed"
+    },
+    "stepOf": "Step {current} of {total}",
+    "stoppedAt": "Stopped at step {current} of {total}",
     "failedAt": "Failed at:",
-    "tryAgain": "TRY AGAIN",
-    "consoleIdle": "> boot sequence started…",
-    "cancel": "CANCEL INSTALL",
-    "cancelling": "CANCELLING…",
+    "tryAgain": "Try again",
+    "cancel": "Cancel",
+    "cancelling": "Cancelling…",
     "cancelled": "Installation cancelled.",
     "cancellingLog": "Cancelling installation...",
-    "doneSpriteTitle": "Setup complete",
-    "done": "SETUP COMPLETE!",
-    "launching": "Launching your workspace…"
+    "launching": "Launching your workspace…",
+    "waitingForOutput": "Waiting for output…"
   },
   "legal": {
     "terms": "Terms of Service",

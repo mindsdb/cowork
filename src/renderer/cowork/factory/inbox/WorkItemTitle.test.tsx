@@ -19,7 +19,7 @@ it('saves the trimmed title once and keeps the field open with its text for Retr
     .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(answeredWorkItem(12, { title: 'Add retry' })); }));
   const { rerender } = render(<WorkItemTitle item={workItem(12, { title: 'Fix import' })} onSaved={saved} />);
   const rename = screen.getByRole('button', { name: 'Fix import' });
-  expect(rename).toHaveAttribute('title', 'Rename (F2)');
+  expect(rename).toHaveAttribute('title', 'Fix import\nRename (F2)');
   await user.click(rename);
   const field = screen.getByRole('textbox', { name: 'Work item title' });
   expect(field).toHaveFocus();
@@ -112,4 +112,16 @@ it("lays the field's column out about 560px wide in the title's row while editin
   expect(editing).not.toMatch(/flex-direction|padding/);
   expect(rule('.factory-wi-title')).toMatch(/\bdisplay: flex;/);
   expect(css.match(/[^\n{}]*\.factory-wi-title--editing[^\n{}]*\{/g)).toEqual(['.factory-wi-title--editing {']);
+});
+
+/* The title row shows two lines of a long title, so its tooltip reads the
+   whole title, and Rename (F2) opens the whole title in the field. */
+it('reads a long title whole in its tooltip and opens it whole in the field', async () => {
+  const user = userEvent.setup();
+  const long = 'Verify two independent behaviors of the disposable factory-sample: '.repeat(4).trim();
+  render(<WorkItemTitle item={workItem(12, { title: long })} />);
+  const rename = screen.getByRole('button', { name: long });
+  expect(rename).toHaveAttribute('title', `${long}\nRename (F2)`);
+  await user.click(rename);
+  expect(screen.getByRole('textbox', { name: 'Work item title' })).toHaveValue(long);
 });

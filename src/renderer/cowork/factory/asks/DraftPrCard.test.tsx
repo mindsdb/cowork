@@ -145,7 +145,7 @@ describe('a draft PR card', () => {
     expect(screen.getByText(AGENT_LINE)).toBeVisible();
     expect(screen.getAllByRole('button', { name: 'Allow once' })).toHaveLength(2);
     /* The permission is the rows' one row; the draft PR card stands above them. */
-    const rows = screen.getByRole('region', { name: '1 waiting on you' });
+    const rows = screen.getByRole('region', { name: '1 needs you' });
     expect(rows).toBeVisible();
     const [card] = screen.getAllByRole('article');
     expect(screen.getAllByRole('article')).toHaveLength(1);
@@ -187,7 +187,7 @@ describe('a draft PR card', () => {
     expect(questions()).toEqual([QUESTION, olderQuestion]);
     rerender(list([older, permission, newer], 'rows', older));
     expect(questions()).toEqual([olderQuestion, QUESTION]);
-    const rows = screen.getByRole('region', { name: '1 waiting on you' });
+    const rows = screen.getByRole('region', { name: '1 needs you' });
     for (const card of screen.getAllByRole('article')) {
       expect(card.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }

@@ -1,19 +1,14 @@
-import { parse as parseToml } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
 import { FLOW_AGENTS } from './factory-contract';
 import {
   claudeDefaultMode,
   claudeLacksAutoMode,
   claudeStartsInAutoMode,
-  classifyPermission,
-  codexConfigCopy,
+  codexLaunchAsks,
   codexManagedSandbox,
   codexRecommendation,
-  codexRulesCopy,
   codexSandboxUnderManaged,
   effectiveClaudeMode,
-  permissionCopies,
-  readingSkipsAsks,
   settingsStopStart,
   type ClaudeModeContext,
   type ClaudePermissionReading,
@@ -22,7 +17,6 @@ import {
 } from './factory-permission';
 
 const CONFIG_FILE = '/Users/tester/.codex/config.toml';
-const RULES_FILE = '/Users/tester/.codex/rules/default.rules';
 
 function claude(fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading {
   return { harness: 'claude_code', unreadable: null, autoModeDisabled: false, configDirFromEnv: false, ...fields };
@@ -30,13 +24,12 @@ function claude(fields: Partial<ClaudePermissionReading> = {}): ClaudePermission
 
 function codex(fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading {
   return {
-    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, fileKeys: [], unknown: null, adminFile: null,
-    managed: null, configFile: CONFIG_FILE, rulesFile: RULES_FILE, codexHomeFromEnv: false, ...fields,
+    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, unknown: null, adminFile: null,
+    managed: null, configFile: CONFIG_FILE, codexHomeFromEnv: false, ...fields,
   };
 }
 
 const AGENTS: readonly PermissionAgent[] = [...FLOW_AGENTS, 'build_part'];
-const GIT_AGENTS: readonly PermissionAgent[] = ['build', 'build_part', 'debug', 'review'];
 const PLAN_GO_AGENTS: readonly PermissionAgent[] = ['build', 'debug', 'review'];
 
 /* The current Claude Code, with auto mode on. */
@@ -200,45 +193,28 @@ describe('settingsStopStart', () => {
   });
 });
 
-describe('classifyPermission', () => {
-  describe('Codex', () => {
-    it.each([
-      ['untrusted', { approvalPolicy: 'untrusted' }, 'setting', true],
-      ['untrusted beside a full-access sandbox', { approvalPolicy: 'untrusted', sandboxMode: 'danger-full-access' }, 'skips_asks', true],
-      ['never with danger-full-access', { approvalPolicy: 'never', sandboxMode: 'danger-full-access' }, 'skips_asks_full_access', false],
-      ['never with the :danger-full-access profile', { approvalPolicy: 'never', defaultPermissions: ':danger-full-access' }, 'skips_asks_full_access', false],
-      ['never alone', { approvalPolicy: 'never' }, 'skips_asks_refuses', false],
-      ['never with a read-only sandbox', { approvalPolicy: 'never', sandboxMode: 'read-only' }, 'skips_asks_refuses', false],
-      ['never with the :workspace profile', { approvalPolicy: 'never', defaultPermissions: ':workspace' }, 'skips_asks_refuses', false],
-      ['never with a custom profile', { approvalPolicy: 'never', defaultPermissions: 'wide' }, 'skips_asks_unclear', false],
-      ['danger-full-access alone', { sandboxMode: 'danger-full-access' }, 'skips_asks', false],
-      ['danger-full-access with on-request', { approvalPolicy: 'on-request', sandboxMode: 'danger-full-access' }, 'skips_asks', false],
-      ['the :danger-full-access profile alone', { defaultPermissions: ':danger-full-access' }, 'skips_asks', false],
-      ['on-request with workspace-write', { approvalPolicy: 'on-request', sandboxMode: 'workspace-write' }, 'setting', false],
-      ['the :workspace profile', { approvalPolicy: 'on-request', defaultPermissions: ':workspace' }, 'setting', false],
-      ['a granular table', { approvalPolicy: 'granular' }, 'unclear', false],
-      ['a custom profile with on-request', { approvalPolicy: 'on-request', defaultPermissions: 'wide' }, 'unclear', false],
-      ['nothing set', {}, 'setting', false],
-      ['an unreadable file', { unknown: 'unreadable' }, 'unknown', false],
-      ['a top-level profile', { unknown: 'legacy_profile' }, 'unknown', false],
-    ] as const)('classifies %s', (_case, fields, kind, retiredPolicy) => {
-      expect(classifyPermission(codex(fields))).toEqual({ harness: 'codex_tab', setting: { kind }, retiredPolicy });
-    });
+/* What Codex does with a tab's asks under the launch's on-request: only the
+   managed file's approval_policy outranks it. */
+describe('codexLaunchAsks', () => {
+  const managed = { path: '/etc/codex/managed_config.toml', keys: ['approval_policy'] } as const;
 
-    it('warns on every never and every full access, and on nothing else', () => {
-      expect([
-        codex({ approvalPolicy: 'never' }),
-        codex({ approvalPolicy: 'never', defaultPermissions: 'wide' }),
-        codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access' }),
-        codex({ approvalPolicy: 'untrusted', sandboxMode: 'danger-full-access' }),
-      ].map(readingSkipsAsks)).toEqual([true, true, true, true]);
-      expect([
-        codex({ approvalPolicy: 'granular' }),
-        codex({ defaultPermissions: 'wide' }),
-        codex({ approvalPolicy: 'untrusted' }),
-        codex({ unknown: 'unreadable' }),
-      ].map(readingSkipsAsks)).toEqual([false, false, false, false]);
-    });
+  it.each([
+    ['nothing set', {}],
+    ['the user’s never', { approvalPolicy: 'never' }],
+    ['the user’s never with full access', { approvalPolicy: 'never', sandboxMode: 'danger-full-access' }],
+    ['the user’s granular table', { approvalPolicy: 'granular' }],
+    ['the system file’s never', { approvalPolicy: 'never', adminFile: { layer: 'system', path: '/etc/codex/config.toml' } }],
+    ['the user’s never beneath a managed sandbox_mode', { approvalPolicy: 'never', managed: { ...managed, keys: ['sandbox_mode'] } }],
+    ['a managed on-request', { approvalPolicy: 'on-request', managed }],
+  ] as const)('keeps on-request under %s', (_case, fields) => {
+    expect(codexLaunchAsks(codex(fields))).toBe('on_request');
+  });
+
+  it('asks nothing under a managed never, and can’t tell a managed policy it doesn’t know', () => {
+    expect(codexLaunchAsks(codex({ approvalPolicy: 'never', managed }))).toBe('never');
+    expect(codexLaunchAsks(codex({ approvalPolicy: 'granular', managed }))).toBe('unclear');
+    expect(codexLaunchAsks(codex({ approvalPolicy: 'on-failure', managed }))).toBe('unclear');
+    expect(codexLaunchAsks(codex({ approvalPolicy: 'untrusted', managed }))).toBe('unclear');
   });
 });
 
@@ -297,7 +273,7 @@ describe('the recommendation', () => {
       ?.start).toEqual({ kind: 'profile', defaultPermissions: ':read-only', approvalPolicy: 'on-request' });
   });
 
-  it('recommends and copies nothing on approval_policy = "untrusted" from config.toml or the managed file, or on a reading it couldn’t make', () => {
+  it('recommends nothing on approval_policy = "untrusted" from config.toml or the managed file, or on a reading it couldn’t make', () => {
     const managed = { layer: 'managed', path: '/etc/codex/managed_config.toml' } as const;
     for (const agent of AGENTS) {
       for (const reading of [
@@ -305,19 +281,17 @@ describe('the recommendation', () => {
         codex({ unknown: 'unreadable' }), codex({ unknown: 'legacy_profile' }),
       ]) {
         expect(codexRecommendation(agent, reading)).toBeNull();
-        expect(permissionCopies(agent, reading)).toEqual([]);
       }
     }
   });
 
-  it('recommends and copies to the top of config.toml on approval_policy = "untrusted" from the system file, which config.toml outranks', () => {
+  it('recommends a setting on approval_policy = "untrusted" from the system file, which config.toml can outrank', () => {
     const reading = codex({ approvalPolicy: 'untrusted', adminFile: { layer: 'system', path: '/etc/codex/config.toml' } });
     expect(codexRecommendation('answer', reading)?.start).toEqual({ kind: 'sandbox', sandboxMode: 'read-only', approvalPolicy: 'on-request' });
-    expect(codexConfigCopy('answer', reading)).toMatchObject({ kind: 'codex_top', file: CONFIG_FILE });
   });
 });
 
-describe('the managed file and Ask in the Inbox’s sandbox', () => {
+describe('the managed file and the launch’s sandbox', () => {
   const MANAGED_FILE = '/etc/codex/managed_config.toml';
   /* What the managed file does to the agent's recommended setting at the
      start or after the go on its plan, or null where Cowork recommends none. */
@@ -407,90 +381,5 @@ describe('the managed file and Ask in the Inbox’s sandbox', () => {
     ['no managed file', { approvalPolicy: 'never', defaultPermissions: ':read-only' }],
   ] as const)('notes nothing for Build’s setting after the go under %s', (_case, fields) => {
     expect(managedNote('build', codex(fields), 'afterPlanGo')).toBeNull();
-  });
-});
-
-describe('Copy setting', () => {
-  it('copies the Codex config lines for the top of a file that sets none of the keys', () => {
-    const copy = codexConfigCopy('build', codex());
-    expect(copy).toMatchObject({ kind: 'codex_top', file: CONFIG_FILE });
-    expect(parseToml(copy?.text ?? '')).toEqual({ approval_policy: 'on-request', sandbox_mode: 'read-only' });
-    expect(parseToml(codexConfigCopy('build_part', codex())?.text ?? '')).toEqual({ approval_policy: 'on-request', sandbox_mode: 'workspace-write' });
-  });
-
-  it('copies default_permissions in place of sandbox_mode when the user’s config sets it', () => {
-    const reading = codex({ defaultPermissions: ':workspace' });
-    expect(parseToml(codexConfigCopy('answer', reading)?.text ?? '')).toEqual({ approval_policy: 'on-request', default_permissions: ':read-only' });
-    expect(parseToml(codexConfigCopy('build_part', reading)?.text ?? '')).toEqual({ approval_policy: 'on-request', default_permissions: ':workspace' });
-  });
-
-  it('names the keys a file sets, so the copy replaces them and the file still parses', () => {
-    const file = 'approval_policy = "never"\nsandbox_mode = "danger-full-access"\nmodel = "o5"\n';
-    const copy = codexConfigCopy('build', codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access', fileKeys: ['approval_policy', 'sandbox_mode'] }));
-    expect(copy).toMatchObject({ kind: 'codex_replace', keys: ['approval_policy', 'sandbox_mode'] });
-    if (copy?.kind !== 'codex_replace') throw new Error('expected a replace copy');
-    expect(() => parseToml(copy.text + file)).toThrow();
-    const kept = file.split('\n').filter((line) => !copy.keys.some((key) => line.startsWith(`${key} =`)));
-    expect(parseToml(copy.text + kept.join('\n'))).toEqual({ approval_policy: 'on-request', sandbox_mode: 'read-only', model: 'o5' });
-    expect(codexConfigCopy('build', codex({ defaultPermissions: ':workspace', fileKeys: ['default_permissions'] })))
-      .toMatchObject({ kind: 'codex_replace', keys: ['default_permissions'] });
-  });
-
-  it('replaces only the keys the user’s file sets, and puts the rest at its top, which outranks the system file', () => {
-    const system = codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access', adminFile: { layer: 'system', path: '/etc/codex/config.toml' } });
-    expect(codexConfigCopy('build', system)).toMatchObject({ kind: 'codex_top', file: CONFIG_FILE });
-    const file = 'sandbox_mode = "danger-full-access"\nmodel = "o5"\n';
-    const copy = codexConfigCopy('build', codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access', fileKeys: ['sandbox_mode'] }));
-    expect(copy).toMatchObject({ kind: 'codex_replace', file: CONFIG_FILE, keys: ['sandbox_mode'] });
-    if (copy?.kind !== 'codex_replace') throw new Error('expected a replace copy');
-    const kept = file.split('\n').filter((line) => !copy.keys.some((key) => line.startsWith(`${key} =`)));
-    expect(parseToml(copy.text + kept.join('\n'))).toEqual({ approval_policy: 'on-request', sandbox_mode: 'read-only', model: 'o5' });
-  });
-
-  it('copies one prefix rule per Git command for an agent that commits, into the rules file', () => {
-    for (const agent of AGENTS) {
-      const copy = codexRulesCopy(agent, codex({ rulesFile: '/codex/rules/default.rules' }));
-      if (!GIT_AGENTS.includes(agent)) {
-        expect(copy).toBeNull();
-        continue;
-      }
-      expect(copy).toEqual({
-        kind: 'codex_rules',
-        file: '/codex/rules/default.rules',
-        text: [
-          'prefix_rule(pattern = ["git", "add"], decision = "allow")',
-          'prefix_rule(pattern = ["git", "commit"], decision = "allow")',
-          'prefix_rule(pattern = ["git", "checkout", "-b"], decision = "allow")',
-          'prefix_rule(pattern = ["git", "merge"], decision = "allow")',
-        ].join('\n'),
-      });
-    }
-  });
-
-  it('lists the Codex config lines, then the rules', () => {
-    expect(permissionCopies('build', codex()).map((copy) => [copy.kind, copy.file])).toEqual([['codex_top', CONFIG_FILE], ['codex_rules', RULES_FILE]]);
-    expect(permissionCopies('answer', codex()).map((copy) => copy.file)).toEqual([CONFIG_FILE]);
-  });
-
-  it('never names git push, a mode that skips the asks, or a dangerous flag, whatever the user set', () => {
-    const forbidden = ['git push', 'bypassPermissions', 'danger-full-access', 'never', '--dangerously-'];
-    const readings: CodexPermissionReading[] = [
-      codex(),
-      codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access' }),
-      codex({ approvalPolicy: 'never', defaultPermissions: ':danger-full-access' }),
-      codex({ defaultPermissions: ':workspace' }),
-      codex({ approvalPolicy: 'untrusted', sandboxMode: 'danger-full-access', adminFile: { layer: 'system', path: '/etc/codex/config.toml' } }),
-      codex({ unknown: 'unreadable' }),
-    ];
-    let scanned = 0;
-    for (const agent of AGENTS) {
-      for (const reading of readings) {
-        for (const copy of permissionCopies(agent, reading)) {
-          scanned += 1;
-          for (const word of forbidden) expect(copy.text, `${agent} ${reading.harness}`).not.toContain(word);
-        }
-      }
-    }
-    expect(scanned).toBe(AGENTS.length * 5 + GIT_AGENTS.length * 5);
   });
 });

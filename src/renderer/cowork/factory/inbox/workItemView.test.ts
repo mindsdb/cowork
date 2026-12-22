@@ -135,6 +135,19 @@ describe('the agents grouped by state', () => {
     });
   });
 
+  it("reads Sent back for a stopped agent whose Send back's redo waits on the user's Start, and Stopped once it starts at once", () => {
+    const stopped = agent('s', ID, { flow_agent: 'build', group: 'stopped', state: 'stopped' });
+    const redo = (sentBack: 'starts' | 'waits') => ask('r1', { kind: 'next_agent', session_id: 's', work_item_id: ID,
+      handoff: { kind: 'next', flow_agent: 'build', report_written: true, sent_back: sentBack } });
+    const kind = (sentBack: 'starts' | 'waits') => agentGroups(entryOf([stopped], []), asksIn([redo(sentBack)]), [])
+      .flatMap(group => group.rows)[0].state.kind;
+    expect(kind('waits')).toBe('sent_back');
+    expect(kind('starts')).toBe('stopped');
+    /* It lists under Needs you, with its dot, as WI-SentBack-Strip draws it. */
+    const groups = agentGroups(entryOf([stopped], []), asksIn([redo('waits')]), []);
+    expect(groups.map(group => [group.group, group.rows.map(row => [row.dot, row.time])])).toEqual([['needs_you', [['needs_you', 'waiting']]]]);
+  });
+
   it('reads Failed or Stopped, not Signed off, for an agent that failed or stopped after its sign-off', () => {
     const failed = agent('f', ID, { flow_agent: 'review', group: 'ended', state: 'failed' });
     const stopped = agent('s', ID, { flow_agent: 'review', group: 'stopped', state: 'stopped' });

@@ -29,9 +29,9 @@ const LAST_ORGANIZATION_KEY = 'anton.lastOrganization';
 const ACCOUNT_SCOPED_PREFIXES = [
   'anton:conv-turns:', // conversationHistory.js — full step lists, per conversation
   'anton:conv-artifacts:', // conversationHistory.js — its legacy sibling
-  'anton.composerDrafts', // draftStore.js + draftAttachments.js — unsent text and attachments
-  'anton.settingsCache', // settingsCache.js — first-paint settings
-  'anton.orgBrandingCache', // orgBrandingCache.js — first-paint org branding
+  'anton.composerDrafts', // draftStore.ts + draftAttachments.ts — unsent text and attachments
+  'anton.settingsCache', // settingsCache.ts — first-paint settings
+  'anton.orgBrandingCache', // orgBrandingCache.ts — first-paint org branding
   'anton:pinned-projects', // ProjectsView.jsx — which projects were pinned
   'cowork:home-task-seen', // finishedTasks.js + useSeenMarks.ts — which finished tasks Home has shown as seen
   'cowork:library-page-draft:', // factory/library/pageDraft.ts: unsaved Library page edits, per page and base version

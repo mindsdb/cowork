@@ -1,5 +1,5 @@
 import type { WindowSpan } from '../../../../shared/factory-input';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { EngineAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { ENGINE_RECORDS_DELETED, type FactoryStartPick } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
@@ -27,6 +27,8 @@ import {
   type TrayReopenDraft,
 } from '../library/trayReopenDrafts';
 import { openFactoryAgentTerminal } from './agentPage';
+import { startLineNote } from './chatModel';
+import { CoworkLine } from './CoworkLine';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
 
 const NO_COMMANDS: EngineCommand[] = [];
@@ -70,6 +72,9 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
   const latest = useRef({ pick, session });
   useLayoutEffect(() => { latest.current = { pick, session }; });
   const name = agentTitle(writer, { name: agent.name ?? '', flow_agent: agent.flowAgent });
+  /* The task's first prompt is the agent's start line, which Cowork wrote. */
+  const renderStartLine = useCallback((line: string) =>
+    <CoworkLine line="start_line" agentName={name} text={startLineNote(line)} />, [name]);
   /* A Proposed tray send whose Reopen opened this Chat put its notes in the
      composer. Their Send reopens the agent (trayReopenDrafts.ts), and an
      edit makes them a normal draft. The reopen takes the branch back
@@ -158,7 +163,7 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
     {!owned && session && <Alert role="alert" variant="danger" className="mx-[22px] mt-3">{t('agent.openFailed')}</Alert>}
     {owned && <div className="code-workspace">
       <section className="code-conversation">
-        <EventTimeline session={session} events={detail.events} latestEvents={detail.latestEvents} />
+        <EventTimeline session={session} events={detail.events} latestEvents={detail.latestEvents} renderStartLine={renderStartLine} />
         <div className="code-composer-dock">
           {writing && <ReclaimWorktree sessionId={agent.sessionId} name={name} call={authority.call} refresh={authority.refresh} />}
           <PromptQueue items={session.queued_instructions ?? []} busy={busy || !mayWrite}

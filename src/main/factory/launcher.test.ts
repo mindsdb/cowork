@@ -7182,8 +7182,8 @@ describe('a Codex tab', () => {
     launch: { cliPath: CODEX, tabEnv: { source: 'login_shell', env: { PATH: '/usr/bin', HOME: '/Users/me' } } },
   };
   const READING: CodexPermissionReading = {
-    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, fileKeys: [], unknown: null, adminFile: null,
-    managed: null, configFile: '/Users/me/.codex/config.toml', rulesFile: '/Users/me/.codex/rules/default.rules', codexHomeFromEnv: false,
+    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, unknown: null, adminFile: null,
+    managed: null, configFile: '/Users/me/.codex/config.toml', codexHomeFromEnv: false,
   };
   const CODEX_ANSWER = { harness: 'codex_tab', launch_mode: null, model: 'gpt-6-astra', effort: 'high' } as const;
   const TOKENS = { COWORK_SESSION_TOKEN: 'm'.repeat(43), COWORK_HOOK_TOKEN: 'h'.repeat(43), COWORK_TELEMETRY_TOKEN: 't'.repeat(43) };
@@ -7431,7 +7431,7 @@ describe('a Codex tab', () => {
     expect(trust.h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ codex_home: '/Users/me/.codex' }), 41);
     const restore = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id }) }) });
     vi.mocked(restore.codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, { reading: {
-      ...READING, configFile: '/Volumes/data/codex/config.toml', rulesFile: '/Volumes/data/codex/rules/default.rules', codexHomeFromEnv: true,
+      ...READING, configFile: '/Volumes/data/codex/config.toml', codexHomeFromEnv: true,
     } }));
     expect(await restore.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     expect(restore.h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ codex_home: '/Volumes/data/codex' }), 42);
@@ -8262,7 +8262,7 @@ describe('a Codex tab', () => {
   });
 
   it.each([
-    { profile: null, flags: ['--sandbox', 'workspace-write'] },
+    { profile: null, flags: ['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=false'] },
     { profile: ':read-only', flags: ['-c', 'default_permissions=":workspace"'] },
   ] as const)('resumes an approved writer in the user’s settings format ($profile)', async ({ profile, flags }) => {
     const conversation = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
@@ -8276,7 +8276,7 @@ describe('a Codex tab', () => {
     expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     const { args } = h.hosts[0].started[0];
     const start = args.indexOf(flags[1]) - 1;
-    expect(args.slice(start, start + 4)).toEqual([...flags, '--ask-for-approval', 'on-request']);
+    expect(args.slice(start, start + flags.length + 2)).toEqual([...flags, '--ask-for-approval', 'on-request']);
     expect(args).toContain(conversation);
   });
 
@@ -8300,8 +8300,10 @@ describe('a Codex tab', () => {
     if (hooks === 'untrusted') {
       expect(args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: ASK_FIRST }));
     }
-    expect(args.slice(args.indexOf('--sandbox'), args.indexOf('--sandbox') + 4))
-      .toEqual(writes ? ['--sandbox', 'workspace-write', '--ask-for-approval', 'on-request'] : ASK_FIRST);
+    const askFirst = writes
+      ? ['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=false', '--ask-for-approval', 'on-request'] : ASK_FIRST;
+    const start = args.indexOf('--sandbox');
+    expect(args.slice(start, start + askFirst.length)).toEqual(askFirst);
   });
 
   it('refuses Start again, before the relaunch, in a folder Codex doesn’t trust', async () => {

@@ -202,7 +202,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     } satisfies StartPrefill);
   }
   if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: false });
-  if (path.endsWith('/factory/answers')) return answer({ asks: [], next_before: null });
+  if (path.endsWith('/factory/answers')) return answer({ asks: scene.answers ?? [], next_before: null });
   if (path.endsWith('/security/events')) return answer({ events: [] });
   /* Each read the scene doesn't answer, once, so a capture can name it. */
   if (!unanswered.has(path)) {

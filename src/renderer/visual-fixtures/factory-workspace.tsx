@@ -127,7 +127,7 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    &menu=mode opens the pill's menu.
    ?view=inbox&requests draws the Inbox's list with the coordinators'
    requests: engineering's coordinator asks to run a command, offers its
-   Replace after four hours and asks a question, and auth's coordinator
+   Replace after compaction and asks a question, and auth's coordinator
    stopped and offers its Restart from its note. &width= sets the pane's
    width in px, such as 300 for the narrowest.
    ?signedout draws Factory while desktop main names no Factory account, in
@@ -330,7 +330,7 @@ function withRequests(sample: InboxSnapshot): InboxSnapshot {
     ask('eng-permission', { session_id: 'coord-eng', agent_name: 'coord-engineering', harness: 'claude_code', opened_seq: 101, opened_at: minutesBack(4),
       summary: 'Bash', grant: { type: 'command', command: 'npm run test -- --runInBand src/billing/import.test.ts', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } }),
     ask('eng-replace', { kind: 'coordinator_replace', session_id: 'coord-eng', agent_name: 'coord-engineering', opened_seq: 102, opened_at: minutesBack(3),
-      summary: 'Replace the coordinator', proposal: { ...REPLACE_PROPOSAL, replace_reason: 'four_hours' } }),
+      summary: 'Replace the coordinator', proposal: { ...REPLACE_PROPOSAL, replace_reason: 'compacted' } }),
     ask('eng-question', { kind: 'question', source: 'mcp', expiry_effect: 'no_answer', harness: 'claude_code', session_id: 'coord-eng',
       agent_name: 'coord-engineering', opened_seq: 103, opened_at: minutesBack(2), summary: 'Which comes first, the importer’s retry or the invoice export?',
       questions: [{ text: 'Which comes first, the importer’s retry or the invoice export?', multi_select: false, is_other: true,
@@ -714,7 +714,8 @@ function Fixture() {
   };
   const startProps = (sourceKey: string, focusRequest: object | null = null) => ({ embedded: true, projects: startProjects, storeKey: 'fixture',
     initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey),
-    ...(startBoxWidth && { models: START_BOX_MODELS, modelMeta: START_BOX_CATALOG }) });
+    /* The kind menu ends in Edit in Skills, as in the app. */
+    ...(startBoxWidth && { models: START_BOX_MODELS, modelMeta: START_BOX_CATALOG, onOpenSkills: () => {} }) });
   /* The Start box reads the to-do's suggestion and the coordinator's watch level from the Inbox snapshot. */
   const startBox = <InboxSnapshotProvider value={inbox.load.snapshot}><FactoryStartBox {...startProps('welcome')} /></InboxSnapshotProvider>;
   const modeSwitch = collapsed ? (

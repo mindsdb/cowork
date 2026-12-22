@@ -127,14 +127,17 @@ describe('the rows of open asks', () => {
     expect(declarations(asks, '.factory-ask-rows__list > * + *').get('border-top')).toBe('1px solid var(--surface-3)');
   });
 
-  it("draws a sign-off row's kind in the waiting text color, and every other kind muted", () => {
+  it("draws a sign-off's and a Send back's kind in the waiting text color, and every other kind muted", () => {
     expect(declarations(asks, '.factory-ask-row__kind').get('color')).toBe('var(--ink-3)');
     expect(declarations(asks, '.factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind').get('color'))
       .toBe('var(--warning-text)');
-    /* No other rule colors the kind, so nothing else can win over these two. */
+    expect(declarations(asks, '.factory-ask-row[data-sent-back]:not([data-tone="error"]) .factory-ask-row__kind').get('color'))
+      .toBe('var(--warning-text)');
+    /* No other rule colors the kind, so nothing else can win over these. */
     expect([...asks.matchAll(/\n([^\n{]*\.factory-ask-row__kind[^\n{]*) \{[^}]*\bcolor:/g)].map(rule => rule[1])).toEqual([
       '.factory-ask-row__kind',
       '.factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind',
+      '.factory-ask-row[data-sent-back]:not([data-tone="error"]) .factory-ask-row__kind',
     ]);
   });
 
@@ -257,6 +260,7 @@ describe('the rows of open asks', () => {
       ['.factory-ask-row__text', 'auto'],
       [state + '.factory-ask-row__text', '8rem'],
       [rows + '.factory-ask-row__text', '80px'],
+      ['.factory-wi__strip .factory-ask-row[data-sent-back] .factory-ask-row__text', '0'],
       [tagged + '.factory-ask-row__text', '72px'],
       [taggedPlan + '.factory-ask-row__text', '3.5rem'],
       ['.factory-ask-row[data-plan-row]:not([data-tagged]) .factory-ask-row__text', 'auto'],
@@ -266,7 +270,8 @@ describe('the rows of open asks', () => {
     ]);
     const place = (selector: string) => bases.findIndex(([other]) => other === selector);
     for (const [selector, basis] of bases) {
-      if (!/^\d/.test(basis!) || selector!.includes('[data-plan-row]')) continue;
+      /* Neither a plan's line nor a Send back's redo draws a path. */
+      if (!/^\d/.test(basis!) || /\[data-(?:plan-row|sent-back)\]/.test(selector!)) continue;
       const like = selector!.replace(/\.factory-ask-row__text$/, PATH_LINE);
       expect(place(like), like).toBeGreaterThan(place(selector!));
     }

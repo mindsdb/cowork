@@ -159,7 +159,6 @@
     "tryAgain": "Intentar de nuevo"
   },
   "shell": {
-    "welcome": "Te damos la bienvenida a {product}",
     "setupErrorTitle": "No se pudo terminar la configuración",
     "setupErrorBody": "Tu proveedor está guardado, pero no pudimos aplicar tu modelo. Revisa tu conexión e inténtalo de nuevo.",
     "retrying": "Reintentando…",
@@ -331,7 +330,16 @@
   "bootStatus": {
     "downloading": "Descargando la última actualización…",
     "finishing": "Terminando…",
-    "installing": "Instalando la actualización — Cowork se volverá a abrir…"
+    "installing": "Instalando la actualización — Cowork se volverá a abrir…",
+    "signingIn": "Iniciando sesión…",
+    "starting": "Iniciando el motor…",
+    "workspace": "Cargando tu espacio de trabajo…"
+  },
+  "orgSwitch": {
+    "loading": "Cargando los proyectos, tareas y conexiones de {org}…",
+    "settingUp": "Configurando tu espacio de trabajo…",
+    "signingIn": "Iniciando sesión en {org}…",
+    "title": "Cambiando a {org}"
   },
   "orgs": {
     "personal": "Personal"

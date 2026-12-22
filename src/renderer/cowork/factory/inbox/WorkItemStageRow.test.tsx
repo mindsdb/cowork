@@ -436,6 +436,17 @@ describe('the stage row', () => {
     expect(stepsOf('Build')[1]).toHaveAttribute('aria-current', 'step');
   });
 
+  it("reads a Send back's waiting redo as Sent back, with no action: the redo's row holds Start", () => {
+    const stopped = agent('build', ID, { group: 'stopped', state: 'stopped', action_code: 'resume', line_code: null });
+    const redo = ask('r1', { kind: 'next_agent', session_id: 'build', work_item_id: ID,
+      handoff: { kind: 'next', flow_agent: 'build', report_written: true, sent_back: 'waits' } });
+    show({ entry: { ...entryOf(stopped), asks: [redo] }, agent: stopped });
+    expect(region()).toHaveAttribute('data-mode', 'sent_back');
+    expect(region()).toHaveTextContent('Build·Code·Sent back');
+    expect(within(region()).queryByRole('button', { name: 'Resume Build' })).toBeNull();
+    expect(stepsOf('Build')[1]).toHaveTextContent('CodeSent back');
+  });
+
   /* A tab whose process exited without Cowork asking, on a row the note
      Resume doesn't cover, relaunches from the row, as from its own page. */
   it("offers the agent page's Resume after an exit Cowork did not ask for, and names a refused relaunch", async () => {
@@ -587,18 +598,39 @@ describe('the stage row', () => {
       expect(within(end()).getByRole('group', { name: 'Sign-off Build is done: the fix and its test.' })).toHaveAttribute('data-factory-ask', 's1');
       expect(stepsOf('Build').map(step => step.textContent)).toEqual(['2 steps', 'Sign-off']);
       expect(screen.queryByRole('button', { name: /^Details/ })).toBeNull();
-      expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
+      expect(screen.queryByRole('region', { name: /needs? you/ })).toBeNull();
       expect(region().querySelector('.factory-ask-row, .factory-stage-row__handoff')).toBeNull();
     });
 
     it('keeps the row under the line for a sign-off with no then, and no buttons at the line\'s end', () => {
       line([signOff(false)]);
       expect(end()).toBeNull();
-      const rows = within(region()).getByRole('region', { name: '1 waiting on you' });
+      const rows = within(region()).getByRole('region', { name: '1 needs you' });
       expect(rows.closest('.factory-stage-row__handoff')).not.toBeNull();
       expect(within(rows).getByRole('button', { name: /^Details/ })).toBeInTheDocument();
       expect(within(rows).getByRole('button', { name: 'Sign off' })).toHaveClass('primary');
       expect(screen.getByRole('button', { name: 'Sign-off needs you. Go to the sign-off.' })).toBeInTheDocument();
+    });
+
+    /* The work item page gives a slot at the top of its left pane, the strip,
+       where the row draws in place of under its line; it goes to its row
+       there. Until the slot mounts the row draws nowhere, so it mounts once. */
+    it("draws the sign-off's row in the page's strip, once it mounts, and goes to it there", async () => {
+      vi.mocked(focusAsk).mockClear();
+      const slot = document.body.appendChild(document.createElement('div'));
+      const asks = [signOff(false)];
+      const props = { entry: { ...entryOf(idle, { agent_step: 'sign_off' }), asks }, agent: idle,
+        answers: <FactoryAskCards layout="rows" asks={asks} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()} /> };
+      const view = show({ ...props, cardsSlot: null });
+      expect(screen.queryByRole('region', { name: '1 needs you' })).toBeNull();
+      view.rerender(<WorkItemStageRow events={[]} live {...props} cardsSlot={slot} />);
+      const rows = within(slot).getByRole('region', { name: '1 needs you' });
+      expect(region().contains(rows)).toBe(false);
+      expect(rows.closest('.factory-stage-row__handoff')).not.toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Sign-off needs you. Go to the sign-off.' }));
+      expect(focusAsk).toHaveBeenCalledWith(slot, asks[0], 0);
+      view.unmount();
+      slot.remove();
     });
 
     it("opens the sign-off's Details from the Sign-off step, whose primary keeps its name", async () => {

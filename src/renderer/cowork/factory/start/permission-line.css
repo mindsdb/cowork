@@ -25,8 +25,7 @@
   color: var(--ink-3, var(--ink));
 }
 
-.factory-permission__text code,
-.factory-permission__copy code {
+.factory-permission__text code {
   color: var(--ink);
   font: 400 12px/1.4 var(--font-mono, ui-monospace, monospace);
 }
@@ -36,31 +35,4 @@
   margin-left: auto;
   font-size: 12.5px;
   text-decoration: none;
-}
-
-.factory-permission__action[aria-pressed='true'] {
-  font-weight: 600;
-}
-
-/* The explanation under a warning lines up with the text above it: the
-   14px icon, Cowork's scale step nearest the board's 15px, and the row's 8px gap. */
-.factory-permission__detail {
-  padding-left: 22px;
-  color: var(--ink-3, var(--ink));
-}
-
-.factory-permission__copy {
-  padding-left: 22px;
-}
-
-.factory-permission__copy-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  justify-content: space-between;
-}
-
-/* A Codex copy shows whole, so the user sees every line they paste. */
-.factory-permission__copy .factory-launch-checks__error {
-  max-height: none;
 }

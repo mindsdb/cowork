@@ -1157,29 +1157,34 @@ function StartDraftForm({
         <Select variant="pill" size="sm" className="factory-start__kind" showLabel={false} value={shownKind ?? NO_KIND}
           ariaLabel={shownKind ? t('startBox.kind') : t('startBox.noKindName')} title={shownKind ? t('startBox.kindLabels.' + shownKind) : t('startBox.noKindName')}
           trailing={kindTagged ? <SuggestedTag tip={suggestionTip} /> : undefined} aria-describedby={kindTagged ? kindTagId : undefined}
-          menuMinWidth={onOpenSkills ? 'min(380px, calc(100vw - 24px))' : 200} menuFitsWindow menuLabel={t('startBox.kind')} onValueChange={value => {
+          menuWidth={340} menuMaxHeight={380} menuItemClassName="py-[6px] data-[highlighted]:text-ink" menuAlign="start" menuKeepSide menuLabel={t('startBox.kind')} onValueChange={value => {
             if (value === 'edit-in-skills') return onOpenSkills?.();
             if (value === NO_KIND) return edit({ kind: null });
             const kind = WORK_KINDS.find(entry => entry === value);
             if (kind) edit({ kind });
           }} options={[
-            /* Each kind names the agents it runs, and "Plan decides" says what
-               Plan does with no kind, as the line under the menu's label. The
-               pill reads "Kind: <name>", as the Mode pill beside it reads
-               "Mode: <name>": no kind reads "Kind: Plan decides", its own name
-               (noKindName), which its aria-label and title read too. */
+            /* One line per option: the name, then at the right the agents a
+               kind runs, or for "Plan decides" a short note whose whole sentence
+               is the row's tooltip. The pill reads "Kind: <name>", as the Mode
+               pill beside it reads "Mode: <name>": no kind reads "Kind: Plan
+               decides", its own name (noKindName), which its aria-label and
+               title read too. Edit in Skills stays at the list's foot while the
+               kinds scroll. */
             { value: NO_KIND, label: t('startBox.noKind'), triggerLabel: t('startBox.noKindName'),
-              description: <KindNote>{t('startBox.noKindLead')}</KindNote> },
+              title: t('startBox.noKindLead'), ...kindNote(t('startBox.noKindShort')) },
+            { separator: true },
             ...WORK_KINDS.map(kind => ({ value: kind, label: t('startBox.kindLabels.' + kind),
               triggerLabel: t('startBox.kindPill', { kind: t('startBox.kindLabels.' + kind) }),
-              description: <KindNote>{flowFor(kind).map(agent => writer('writers.' + agent)).join(' → ')}</KindNote> })),
+              ...kindNote(flowFor(kind).map(agent => writer('writers.' + agent)).join(' → ')) })),
             ...(onOpenSkills ? [
-              { separator: true },
+              { separator: true, pinned: true },
               {
                 value: 'edit-in-skills',
                 icon: <span className="inline-flex text-accent">{Ico.cube(14)}</span>,
                 label: <span className="text-accent">{t('startBox.editInSkills')}</span>,
                 meta: t('startBox.forThisProject'),
+                metaClassName: 'text-ink-3',
+                pinned: true,
               },
             ] : []),
           ]} />
@@ -1210,8 +1215,12 @@ function StartDraftForm({
   </Frame>;
 }
 
-/* An option's second line in the kind menu, which wraps rather than ending
-   in an ellipsis, so the whole note reads. */
-function KindNote({ children }: { children: string }) {
-  return <span className="block whitespace-normal">{children}</span>;
+/* A kind menu row's note at its right, such as a kind's flow. The name keeps
+   its width, and a long note ends in an ellipsis before it. */
+function kindNote(note: string) {
+  return {
+    meta: <span className="truncate">{note}</span>,
+    textClassName: 'flex-none',
+    metaClassName: 'flex-1 min-w-0 justify-end text-[11.5px] text-ink-3',
+  };
 }

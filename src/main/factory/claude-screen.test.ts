@@ -421,6 +421,41 @@ describe('the screen check on Claude Code 2.1.337 fixtures', () => {
     expect(readScreenTurn(next, 'normal')).toBeNull();
   });
 
+  /* Claude Code's recap under a finished turn's row: a hosted tab's own
+     screen in auto mode, 136 columns wide, whose dim prompt suggestion in
+     the box is left out, since plain text can't draw it dim. And Claude Code
+     2.1.355's recordings of a finished turn in manual mode, in auto mode and
+     in a vim launch's insert mode, through a pty of 100 by 30 into a
+     headless terminal, with that recap's rows placed under the finished
+     turn's row as Claude Code draws them. Claude Code draws its recap on its
+     own after the user has been away, so no recording can ask for one. Auto
+     mode's footer and a vim launch show no idle sign, so only the finished
+     turn's row past the recap reads the turn idle there. */
+  it.each<[string, number, EditorMode]>([
+    ['recap-auto-hosted', 136, 'normal'],
+    ['recap-manual-2.1.355', 100, 'normal'],
+    ['recap-auto-2.1.355', 100, 'normal'],
+    ['recap-vim-2.1.355', 100, 'vim'],
+  ])('reads a finished turn under a recap as idle (%s)', async (file, cols, editorMode) => {
+    const text = readFileSync(join(SCREENS_DIR, `${file}.txt`), 'utf8').replace(/\n$/, '');
+    const screen = await renderScreen(cols, 30, text.split('\n').join('\r\n'));
+    expect(readScreenTurn(screen, editorMode)).toBe('idle');
+    expect(readScreenVerdict(screen, editorMode)).toEqual({ kind: 'clear' });
+    expect(dialogShows(screen)).toBe(false);
+  });
+
+  it('reads a recap as history once a prompt or a running turn shows under it', async () => {
+    const rule = '─'.repeat(60);
+    const recap = ['✻ Worked for 9s · done 4:49 AM', '', '※ recap: Goal: retry the sync job. Next I run its', '  tests. (turn off recaps in /config)', ''];
+    const next = await renderScreen(60, 12, [...recap, '❯ next', '', rule, '❯ ', rule, '  ⏵⏵ auto mode on (shift+tab to cycle)'].join('\r\n'));
+    expect(readScreenTurn(next, 'normal')).toBeNull();
+    const running = await renderScreen(60, 12, [...recap, '✶ Garnishing… (2s)', '', rule, '❯ ', rule, '  ⏵⏵ auto mode on (shift+tab to cycle)'].join('\r\n'));
+    expect(readScreenTurn(running, 'normal')).toBe('working');
+    /* An indented row with no recap over it is the row's own. */
+    const tool = await renderScreen(60, 12, ['✻ Worked for 9s · done 4:49 AM', '', '⏺ Bash(ls)', '  ⎿  a.txt', '', rule, '❯ ', rule, '  ⏵⏵ auto mode on (shift+tab to cycle)'].join('\r\n'));
+    expect(readScreenTurn(tool, 'normal')).toBeNull();
+  });
+
   it('reads idle from "? for shortcuts" only outside vim and only under an empty input nothing blocks', async () => {
     const rule = '─'.repeat(40);
     const idle = await renderScreen(40, 6, [rule, '❯ ', rule, '  ⏸ manual mode on · ? for shortcuts'].join('\r\n'));

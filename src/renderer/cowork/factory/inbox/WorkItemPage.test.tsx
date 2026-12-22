@@ -41,11 +41,18 @@ vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => ({ name: 'A
 vi.mock('../library/LibraryPage', async importOriginal => ({
   ...await importOriginal<typeof import('../library/LibraryPage')>(), WorkItemDescription: vi.fn(() => <></>),
 }));
-/* The stage row draws the open asks it gets as its answers, and the session
-   window and the messages stand in as one box each: their own tests cover them. */
-vi.mock('./WorkItemStageRow', () => ({
-  WorkItemStageRow: vi.fn(({ answers }: { answers?: ReactNode }) => <div data-testid="stage-row">{answers}</div>),
-}));
+/* The stage row draws the open asks it gets as its answers, into the page's
+   strip as the real row does (cardsSlot), and the session window and the
+   messages stand in as one box each: their own tests cover them. */
+vi.mock('./WorkItemStageRow', async () => {
+  const { createPortal } = await import('react-dom');
+  return {
+    WorkItemStageRow: vi.fn(({ answers, cardsSlot }: { answers?: ReactNode; cardsSlot?: HTMLElement | null }) =>
+      <div data-testid="stage-row">{cardsSlot === undefined ? answers : cardsSlot && createPortal(answers, cardsSlot)}</div>),
+  };
+});
+/* The strip at the top of the left pane, where the stage row draws the asks. */
+const strip = () => document.querySelector<HTMLElement>('.factory-wi__strip')!;
 vi.mock('./WorkItemSession', () => ({ WorkItemSession: vi.fn(() => <div data-testid="session" />) }));
 vi.mock('../agent/AgentMessages', () => ({ AgentMessages: vi.fn(({ name }: { name: string }) => <p>{`Messages of ${name}`}</p>) }));
 beforeEach(() => {
@@ -231,6 +238,8 @@ describe("the work item page in Linear's layout", () => {
     expect(Array.from(chips.children, chip => chip.textContent)).toEqual(['Priority: High', 'FeatureKind: Feature', 'Branch: ' + BRANCH]);
     expect(within(chips).getByText('Feature')).toHaveAttribute('aria-hidden', 'true');
     expect(chips.querySelector('.factory-work-priority')).toHaveAttribute('data-priority', '2');
+    /* A long branch is cut in its chip, so the chip's tooltip reads the whole name. */
+    expect(chips.querySelector('.factory-wi-chips__branch')).toHaveAttribute('title', BRANCH);
   });
 
   it('leaves out a chip the work item has no value for', () => {
@@ -243,11 +252,12 @@ describe("the work item page in Linear's layout", () => {
      waits on you, the agents, the Findings card, Properties and the other
      cards, then Details under its end. The page holds them in the narrow
      page's order, so focus meets them as that page draws them. */
-  it('puts the asks in the stage row, the session window on the left, and the document, then the agents and the cards, on the right', () => {
+  it('puts the asks in the strip over the session window on the left, and the document, then the agents and the cards, on the right', () => {
     const onOpenPage = vi.fn();
     page({ onOpenPage }, { notes_page_id: 'note' });
-    const stage = screen.getByTestId('stage-row');
-    const asks = within(stage).getByRole('region', { name: 'Plan review' });
+    const asks = within(strip()).getByRole('region', { name: 'Plan review' });
+    expect(strip().parentElement!.firstElementChild).toBe(strip());
+    expect(strip().parentElement).toHaveClass('factory-wi__left');
     const session = screen.getByTestId('session');
     const overview = screen.getByRole('tabpanel');
     const waits = screen.getByRole('region', { name: 'What waits on you' });
@@ -301,7 +311,7 @@ describe("the work item page in Linear's layout", () => {
     page({ asks: <FactoryAskCards layout="rows" asks={[permission]} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} /> }, {}, [permission]);
     expect(screen.queryAllByRole('button', { name: 'Details' })).toEqual([]);
     expect(screen.getByRole('tab', { name: 'Details' })).toBeVisible();
-    const row = within(screen.getByTestId('stage-row')).getByRole('group', { name: /Run npm test\?$/ });
+    const row = within(strip()).getByRole('group', { name: /Run npm test\?$/ });
     expect(within(row).getByRole('button', { name: /^Details / })).toHaveAccessibleName('Details Permission Run npm test?');
   });
 
@@ -492,7 +502,8 @@ describe("the work item page in Linear's layout", () => {
     expect(today).toHaveAttribute('title', expect.stringMatching(fullDate));
     expect(today).toHaveAccessibleName(fullDate);
     const yesterday = rows()[1].querySelector('time');
-    expect(yesterday).toHaveTextContent(/^Thu, Dec 3$/);
+    /* The 64px time column reads the weekday alone within the week. */
+    expect(yesterday).toHaveTextContent(/^Thu$/);
     expect(yesterday).toHaveAttribute('datetime', plan.closed_at);
     expect(yesterday).toHaveAccessibleName(/^Thursday, December 3, 2026(?:,| at) 12:00\sPM$/);
     expect(card.compareDocumentPosition(within(panel).getByRole('group', { name: 'Show' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -915,21 +926,46 @@ describe("the work item page in Linear's layout", () => {
   });
 
   /* The stage row is one node outside every panel, so a switch never draws it
-     again, and it gets the current agent, the history's events and the asks. */
-  it('draws the stage row once, outside the tabs\' panels, as the same node on every tab', async () => {
+     again, and it gets the current agent, the history's events and the asks.
+     Its asks draw in the strip at the top of the left pane, outside every
+     panel too, so they stay the same nodes, with their typed text, on every
+     tab (WI-SentBack-Strip). */
+  it('draws the stage row once, outside the tabs\' panels, and its asks in the left pane\'s strip, as the same nodes on every tab', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
     const stage = screen.getByTestId('stage-row');
     expect(screen.getAllByTestId('stage-row')).toHaveLength(1);
     expect(stage.closest('[role="tabpanel"]')).toBeNull();
-    expect(within(stage).getByRole('region', { name: 'Plan review' })).toBeVisible();
+    const asks = within(strip()).getByRole('region', { name: 'Plan review' });
+    expect(asks).toBeVisible();
+    expect(strip().closest('[role="tabpanel"]')).toBeNull();
     expect(vi.mocked(WorkItemStageRow).mock.lastCall?.[0]).toMatchObject({ agent: expect.objectContaining({ session_id: 'build' }),
       events: [], live: false });
+    /* By identity: a deep match walks the whole DOM tree under the node. */
+    expect(vi.mocked(WorkItemStageRow).mock.lastCall?.[0].cardsSlot).toBe(strip());
     for (const name of ['Terminal', 'Chat', 'Details', 'Activity', 'Messages', 'Overview']) {
       await user.click(screen.getByRole('tab', { name }));
       expect(screen.getByTestId('stage-row')).toBe(stage);
       expect(screen.getByRole('tablist').compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(strip()).getByRole('region', { name: 'Plan review' })).toBe(asks);
     }
+  });
+
+  /* On Activity the strip opens the left pane, over Your answers on this work
+     item and the timeline, on the same edges; the right pane opens with its
+     own parts (WI-SentBack-Strip). */
+  it('puts the strip over the Activity panel, its answers card and its timeline, in the left pane', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page();
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Activity' });
+    const card = within(panel).getByRole('region', { name: 'Your answers on this work item' });
+    expect(panel.firstElementChild).toBe(card);
+    const left = strip().parentElement!;
+    expect(left.contains(panel)).toBe(true);
+    expect(strip().compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(strip()).getByRole('region', { name: 'Plan review' })).toBeVisible();
+    expect(left.contains(screen.getByRole('complementary', { name: 'The agents, the findings and the details' }))).toBe(false);
   });
 
   /* One session window, moved by the layout, so the terminal never starts

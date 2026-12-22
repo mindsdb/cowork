@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { deriveBootStatus } from './boot-status';
+import { deriveBootStatus, type BootPhase } from './boot-status';
 import { EMPTY_UPDATE_INPUT, coordinateUpdates, legacyOtaInput, type OtaStatus, type ShellSnapshot, type UpdateCoordinatorInput } from './update-coordinator';
 
 const shell = (phase: ShellSnapshot['phase']): ShellSnapshot => ({ phase, mode: 'auto', channel: 'prod', currentVersion: '1' });
 // `ota` is a legacy-channel status, split into the offer and apply inputs.
-const from = ({ ota, ...input }: Partial<UpdateCoordinatorInput> & { ota?: OtaStatus | null }) =>
-  deriveBootStatus(coordinateUpdates({ ...EMPTY_UPDATE_INPUT, ...(ota !== undefined ? legacyOtaInput(ota) : {}), ...input }));
+const from = ({ ota, ...input }: Partial<UpdateCoordinatorInput> & { ota?: OtaStatus | null }, phase: BootPhase | null = null) =>
+  deriveBootStatus(coordinateUpdates({ ...EMPTY_UPDATE_INPUT, ...(ota !== undefined ? legacyOtaInput(ota) : {}), ...input }), phase);
 
 describe('deriveBootStatus', () => {
   it('returns null when no boot-time OTA is in flight', () => {
@@ -40,5 +40,16 @@ describe('deriveBootStatus', () => {
     const installing = 'Installing the update — Cowork will reopen…';
     expect(from({ shell: shell('installing') })).toBe(installing);
     expect(from({ ota: { phase: 'downloading' }, shell: shell('installing') })).toBe(installing);
+  });
+
+  it('names the boot step when no update is applying', () => {
+    expect(deriveBootStatus(null, 'signingIn')).toBe('Signing in…');
+    expect(deriveBootStatus(null, 'starting')).toBe('Starting the engine…');
+    expect(from({ ota: { phase: 'idle' } }, 'workspace')).toBe('Loading your workspace…');
+  });
+
+  it('lets an applying update outrank the boot step', () => {
+    expect(from({ ota: { phase: 'downloading' } }, 'workspace')).toBe('Downloading the latest update…');
+    expect(from({ shell: shell('installing') }, 'starting')).toBe('Installing the update — Cowork will reopen…');
   });
 });

@@ -1,27 +1,30 @@
 {
   "install": {
-    "title": "正在载入世界",
-    "subtitle": "正在安装引擎",
-    "spriteTitle": "正在安装",
-    "preparing": "正在准备安装…",
+    "title": "正在设置 {product}",
+    "estimate": "通常需要几分钟。",
     "steps": {
-      "xcode": "Xcode 命令行工具",
-      "git": "检查 / 安装 git",
-      "uv": "安装 uv（Python 包管理器）",
-      "coworkServer": "安装 cowork-server",
-      "verify": "验证安装",
-      "server": "启动服务器"
+      "xcode": "开发者工具",
+      "git": "Git",
+      "uv": "Python 运行时",
+      "coworkServer": "Cowork 引擎",
+      "verify": "正在检查一切是否正常",
+      "server": "正在启动 Cowork"
     },
+    "stepState": {
+      "done": "完成",
+      "current": "正在安装…",
+      "failed": "失败"
+    },
+    "stepOf": "第 {current} 步，共 {total} 步",
+    "stoppedAt": "在第 {current} 步停止（共 {total} 步）",
     "failedAt": "失败步骤：",
     "tryAgain": "重试",
-    "consoleIdle": "> 启动序列已开始…",
-    "cancel": "取消安装",
+    "cancel": "取消",
     "cancelling": "正在取消…",
     "cancelled": "安装已取消。",
     "cancellingLog": "正在取消安装...",
-    "doneSpriteTitle": "设置完成",
-    "done": "设置完成！",
-    "launching": "正在启动你的工作区…"
+    "launching": "正在启动你的工作区…",
+    "waitingForOutput": "正在等待输出…"
   },
   "legal": {
     "terms": "服务条款",

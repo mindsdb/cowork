@@ -914,9 +914,9 @@ describe("a sign-off's click that starts the next agent, through the same sender
     expect(signOffStartFor(opened())).toBeNull();
   });
 
-  /* A Claude Code agent's work item Mode sets its permission mode at the go,
-     so its pick never asks first, whatever the pill held. */
-  it('drops Ask in the Inbox from a Claude Code pick', async () => {
+  /* The work item's Mode sets the agent's permission at the go, so the pick
+     never asks first, whatever an older pick held. */
+  it('drops ask_first from the pick', async () => {
     previewWorktree.mockResolvedValue(preview(null));
     request({ ...CHOSEN, ask_first: true });
     const { answer } = sender([opened()]);
@@ -932,14 +932,14 @@ describe("a sign-off's click that starts the next agent, through the same sender
     expect(answer.mock.calls[0][1]).toStrictEqual({ decision: 'start', opened_seq: 12, memory_level: 'normal', pick: PROPOSED });
   });
 
-  it("reads the checks and holds of the pick the click chose, keeps its Ask in the Inbox, and takes the engine's mode from the ask, never from the pill", async () => {
+  it("reads the checks and holds of the pick the click chose, sends no ask_first, and takes the engine's mode from the ask, never from the pill", async () => {
     previewWorktree.mockResolvedValue(preview(null));
     request({ harness: 'codex_engine', model: 'gpt-6-astra', effort: 'medium', ultracode: false, ask_first: true, engine_permission_mode: 'full_access' });
     const { answer } = sender([opened({ permission: { engine_mode: 'workspace', skips_asks: false } })]);
     await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
     expect(answer.mock.calls[0][1]).toStrictEqual({
       decision: 'start', opened_seq: 12, memory_level: 'normal',
-      pick: { harness: 'codex_engine', model: 'gpt-6-astra', effort: 'medium', ultracode: false, ask_first: true, engine_permission_mode: 'workspace' },
+      pick: { harness: 'codex_engine', model: 'gpt-6-astra', effort: 'medium', ultracode: false, engine_permission_mode: 'workspace' },
     });
     /* An engine Start reads no Claude Code checks or settings. */
     expect(host.preflight).not.toHaveBeenCalled();
