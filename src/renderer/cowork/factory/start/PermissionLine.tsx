@@ -465,7 +465,7 @@ export function PermissionLine({ view, flowAgent, agent, workItemMode, model, as
    window gets focus, after an edit in another app; when the card's panel
    shows again, after a switch of workspace tab or of workspace mode, such as
    a visit to Code mode's Terminal; and when the user comes back to the
-   workspace's panels from Factory's Terminal or the other pane. Claude
+   workspace's panels from Factory's Terminal. Claude
    Code's comes from the folder the sidecar names on the ask (`folder`), at
    the ref its worktree will be made at, or as the folder is now where the
    sidecar names no ref; where the sidecar names no folder, only the user's

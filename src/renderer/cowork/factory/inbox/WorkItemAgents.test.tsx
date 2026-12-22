@@ -167,18 +167,18 @@ describe("the work item page's agents", () => {
     expect(css).toContain('container: factory-wi-agents / inline-size;');
   });
 
-  it('opens an agent in this pane, and in the other pane with ⌘ or from the keyboard with Ctrl', async () => {
+  it('opens the selected agent with a click, a modified click or Ctrl+Enter', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { onOpenAgent } = renderAgents();
     await user.click(screen.getByRole('button', { name: /^Build · .* · Waiting on you · / }));
-    expect(onOpenAgent).toHaveBeenLastCalledWith(build, false);
+    expect(onOpenAgent).toHaveBeenLastCalledWith(build);
     await user.keyboard('{Meta>}');
     await user.click(screen.getByRole('button', { name: /^Answer · / }));
     await user.keyboard('{/Meta}');
-    expect(onOpenAgent).toHaveBeenLastCalledWith(anton, true);
+    expect(onOpenAgent).toHaveBeenLastCalledWith(anton);
     screen.getByRole('button', { name: /^Review · / }).focus();
     await user.keyboard('{Control>}{Enter}{/Control}');
-    expect(onOpenAgent).toHaveBeenLastCalledWith(codex, true);
+    expect(onOpenAgent).toHaveBeenLastCalledWith(codex);
   });
 
   it('folds a group from its bar', async () => {

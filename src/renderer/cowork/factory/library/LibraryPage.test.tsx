@@ -425,7 +425,7 @@ it('opens a note link at its fragment in the requested pane and ignores it after
   const link = await screen.findByRole('button', { name: 'Plan' });
   fireEvent.click(link, { metaKey: true });
   await act(async () => resolve(json(target)));
-  expect(open).toHaveBeenCalledExactlyOnceWith({ id: 'plan', title: 'The plan', projectId: 'auth', line: 4 }, true, target);
+  expect(open).toHaveBeenCalledExactlyOnceWith({ id: 'plan', title: 'The plan', projectId: 'auth', line: 4 }, target);
   fireEvent.click(link);
   view.rerender(<WorkItemDescription notesPageId="p1" onOpenPage={open} navigationActive={false} />);
   await act(async () => resolve(json(target)));
@@ -459,7 +459,7 @@ it('opens a note link to a file from the project\'s own Library folder by its pa
   render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Session store' }));
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
-    { id: 'pg_folder', title: 'Session store', projectId: 'auth', line: 2 }, false, target));
+    { id: 'pg_folder', title: 'Session store', projectId: 'auth', line: 2 }, target));
   // The list read asks for the one page at the link's path, which the folder group may hold out of the list.
   expect(lists).toEqual(['project_id=auth&include_reminded=true&path=design%2FSession+store.md']);
 
@@ -489,7 +489,7 @@ it('opens a note link to a file from the project\'s own Library folder whose nam
   render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Trace' }));
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
-    { id: 'pg_folder', title: 'Trace', projectId: 'auth' }, false, target));
+    { id: 'pg_folder', title: 'Trace', projectId: 'auth' }, target));
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -510,7 +510,7 @@ it('opens a note link typed in NFC to a file from the project\'s own Library fol
   render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Résumé' }));
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
-    { id: 'pg_folder', title: 'Résumé', projectId: 'auth' }, false, target));
+    { id: 'pg_folder', title: 'Résumé', projectId: 'auth' }, target));
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -532,7 +532,7 @@ it('opens a note link to a file from the project\'s own Library folder whose pat
   render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Runbook' }));
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
-    { id: 'pg_folder', title: 'Runbook', projectId: 'auth' }, false, target));
+    { id: 'pg_folder', title: 'Runbook', projectId: 'auth' }, target));
   expect(screen.queryByRole('alert')).toBeNull();
 });
 

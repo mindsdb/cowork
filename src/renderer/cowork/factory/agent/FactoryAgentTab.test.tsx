@@ -522,7 +522,7 @@ describe('an agent in the workspace', () => {
     expect(screen.queryByText('Other agent')).toBeNull();
     const details = await openDetails(/Ship both together\?$/);
     await userEvent.click(details.getByRole('button', { name: 'Open the finding' }));
-    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 });
   });
 
   it('lists what waits for its tab at the foot of its Terminal, oldest first', async () => {

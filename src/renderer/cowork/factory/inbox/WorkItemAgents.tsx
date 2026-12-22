@@ -8,7 +8,7 @@
  * card (WorkItemFindings). The chips move to a line of their own under the
  * name when the row can't hold both, and on every row under 660px of list,
  * so the name shows whole. A row opens the agent's page, on its Terminal for
- * a Claude Code agent; with ⌘ or Ctrl it opens in the other pane.
+ * a Claude Code agent, inside the same work item.
  *
  * The agents that build a split's parts nest under the agent that split the
  * work, on a connector line: "Build a", then its part's sub-issue, its
@@ -17,7 +17,7 @@
  * agent again on its part. The reason takes a line of its own when a
  * sub-issue leads the part's line.
  */
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { useId } from 'react';
 import { SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
@@ -35,7 +35,7 @@ import { AccessChip, AttentionChip, DenseRow, EffortChip, GroupBar, PartTime, Pr
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { ANTON_NAME, clockTime, dateTitle, dayLabel, duration, type Translate } from './inboxLabels';
 import { stoppedStartAgain, type AgentGroup, type InboxAgent } from './inboxModel';
-import { otherPane, type AgentGroupView, type AgentRowState, type AgentRowView, type PartRowView } from './workItemView';
+import { type AgentGroupView, type AgentRowState, type AgentRowView, type PartRowView } from './workItemView';
 import { useNow } from './useNow';
 
 /* Done is green and Failed red; every other state takes its group's tone,
@@ -55,21 +55,20 @@ export function harnessModel(agentsT: Translate, agent: Pick<InboxAgent, 'harnes
   return [harnessName(agentsT, agent.harness, agent.pick?.launch_mode), model ? modelName(model) : null].filter(Boolean).join(' · ') || null;
 }
 
-/* How an open from the page lands: in this pane, or with ⌘ or Ctrl in the
-   other one. */
-export type OpenAgent = (agent: InboxAgent, otherPane: boolean) => void;
+/* Opens the agent inside its work item. */
+export type OpenAgent = (agent: InboxAgent) => void;
 
 /* A row's keyboard and pointer opening. DenseRow is a div, since a chip in
    it can take focus, so the row takes a button's role and keys itself. */
-function opens(open: (other: boolean) => void) {
+function opens(open: () => void) {
   return {
     role: 'button',
     tabIndex: 0,
-    onClick: (event: MouseEvent) => open(otherPane(event)),
+    onClick: open,
     onKeyDown: (event: KeyboardEvent) => {
       if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
       event.preventDefault();
-      open(otherPane(event));
+      open();
     },
   };
 }
@@ -188,7 +187,7 @@ function PartRow({ row, onOpenAgent }: { row: PartRowView; onOpenAgent: OpenAgen
   return <DenseRow className="factory-wi-agent factory-wi-part" state={row.dot} name={title} chips={chips}
     action={<span className="factory-wi-agent__state" data-state={row.state.kind} title={state || undefined}>{state}</span>}
     time={<PartTime kind={row.time} value={time} title={dateTitle(agent.state_since, locale)} />}
-    aria-label={partRowLabel(factoryT, row, { title, state, time })} {...opens(other => onOpenAgent(agent, other))} />;
+    aria-label={partRowLabel(factoryT, row, { title, state, time })} {...opens(() => onOpenAgent(agent))} />;
 }
 
 function AgentRow({ row, models, onOpenAgent }: {
@@ -222,7 +221,7 @@ function AgentRow({ row, models, onOpenAgent }: {
     action={<span className="factory-wi-agent__state" data-state={row.state.kind}
       title={row.state.kind === 'signed_off' ? `${state}\n${dateTitle(row.state.at, locale)}` : state || undefined}>{state}</span>}
     time={<PartTime kind={agentTimeKind(row.time)} value={time} title={dateTitle(agent.state_since, locale)} />}
-    aria-label={rowLabel(t, factoryT, row, { title, state, picks, time })} {...opens(other => onOpenAgent(agent, other))} />;
+    aria-label={rowLabel(t, factoryT, row, { title, state, picks, time })} {...opens(() => onOpenAgent(agent))} />;
 }
 
 export interface WorkItemAgentsProps {

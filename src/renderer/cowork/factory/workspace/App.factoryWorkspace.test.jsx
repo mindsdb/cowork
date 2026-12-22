@@ -112,7 +112,7 @@ vi.mock('../../../platform/host', async (importOriginal) => {
     factoryLaunch: { ...actual.factoryLaunch, agents: async () => spies.hostedAgents,
       endAgent: spies.endAgent, stopNow: spies.stopNow, stopAllNow: spies.stopAllNow,
       supportsHostedClaude: () => spies.hostedClaude, launch: spies.launch, resumeStopped: spies.resumeStopped },
-    factoryWorkspace: { read: spies.readWorkspace, save: spies.saveWorkspace, captureClose: vi.fn(async () => {}), onClosePane: () => () => {} },
+    factoryWorkspace: { read: spies.readWorkspace, save: spies.saveWorkspace, captureClose: vi.fn(async () => {}), onCloseTab: () => () => {} },
     getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
     isElectron: false,
   };
@@ -248,9 +248,9 @@ const shownView = (name) => {
   expect(more).toEqual([]);
   return view;
 };
-/* The active pane's breadcrumb, which names its work item or list, then its view. */
+/* The active tab's breadcrumb, which names its work item or list, then its view. */
 const breadcrumb = () => screen.getAllByRole('navigation', { name: 'Where you are' })[0];
-const paneBack = () => within(screen.getAllByRole('group', { name: 'History' })[0]).getByRole('button', { name: 'Back' });
+const tabBack = () => within(screen.getAllByRole('group', { name: 'History' })[0]).getByRole('button', { name: 'Back' });
 // The panel itself, hidden or not: role queries skip a hidden panel.
 const factoryPanel = () => document.querySelector('.factory-workspace');
 const groups = () => within(factoryNav()).getByRole('region', { name: 'Inbox' });
@@ -320,8 +320,9 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 const holdsFocus = target => document.activeElement === target || document.activeElement === target.closest('[data-work-item-id]');
 
 describe('Factory on the switch', { timeout: 30_000 }, () => {
-  it('restores the last Factory work item when the sidecar becomes available', async () => {
+  it('restores the last Factory work item when the sidecar and hosted coordinator become available', async () => {
     spies.account = 'alice';
+    spies.hostedClaude = true;
     const item = workItem(7, { id: 'saved-item', title: 'Saved work' });
     spies.inboxState = snapshot({ work_items: [item] });
     const layout = workspaceReducer(initialWorkspace(), { type: 'open', route: { kind: 'workItem', id: item.id }, options: {} });
@@ -755,7 +756,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
     expect(window.location.pathname).toBe('/');
     fireEvent.click(within(list).getByRole('tab', { name: /^Done/ }));
     fireEvent.click(await within(groups()).findByText('B runs'));
-    fireEvent.click(paneBack());
+    fireEvent.click(screen.getByRole('tab', { name: 'Inbox' }));
     expect(within(list).getByRole('tab', { name: /^Done/ })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(inboxRow());
     expect(within(screen.getByRole('tablist', { name: 'Work items' })).getByRole('tab', { name: /^Open/ })).toHaveAttribute('aria-selected', 'true');
@@ -864,8 +865,8 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       const sidebar = within(groups());
       fireEvent.click(await sidebar.findByText('B runs'));
       fireEvent.click(await sidebar.findByText('A asks'));
-      /* Back returns the pane to B, the work item the keys then act on. */
-      fireEvent.click(paneBack());
+      /* Selecting B's tab returns the keyboard controls to B. */
+      fireEvent.click(screen.getByRole('tab', { name: 'B runs' }));
       await waitFor(() => expect(breadcrumb()).toHaveTextContent(/^B runs$/));
       const pane = within(document.querySelector('[data-factory-key-view]'));
       const dueChip = pane.getByRole('button', { name: 'Due: Set due date' });
@@ -1136,8 +1137,14 @@ describe('Factory\'s side bar in the window', { timeout: 30_000 }, () => {
 
     await user.click(within(groups()).getByRole('button', { name: /A asks/ }));
     await waitFor(() => expect(breadcrumb()).toHaveTextContent(/^A asks$/));
-    await user.click(paneBack());
+    await user.click(within(groups()).getByRole('button', { name: /B runs/ }));
     await waitFor(() => expect(breadcrumb()).toHaveTextContent('B runs›Build'));
+    await user.click(inboxRow());
+    const list = within(await screen.findByTestId('factory-work-items'));
+    await user.click(await list.findByRole('button', { name: 'B runs' }));
+    await waitFor(() => expect(breadcrumb()).toHaveTextContent('B runs›Build'));
+    await user.click(tabBack());
+    expect(breadcrumb()).toHaveTextContent(/^B runs$/);
 
     expect(spies.endAgent).not.toHaveBeenCalled();
     expect(spies.stopNow).not.toHaveBeenCalled();
@@ -1247,7 +1254,7 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
     expect(screen.queryByRole('heading', { name: 'Start in other-id' })).toBeNull();
     expect(shownView('B runs')).toBeVisible();
     expect(breadcrumb()).not.toHaveTextContent('›');
-    await user.click(paneBack());
+    await user.click(screen.getByRole('tab', { name: 'Start work' }));
     expect(await screen.findByRole('heading', { name: 'Start in other-id' })).toBeVisible();
   });
 
@@ -1541,7 +1548,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     const pane = shownView('Agents');
     // Open counts the working and the idle agent.
     expect(await within(pane).findByRole('tab', { name: /^Open\s*2$/ })).toBeVisible();
-    /* Agents opened twice is two steps in the pane's history, with one view mounted. */
+    /* Agents opened twice is two steps in the tab's history, with one view mounted. */
     expect(document.querySelectorAll('.factory-workspace__panel[aria-label="Agents"]')).toHaveLength(1);
   });
 
@@ -1915,6 +1922,22 @@ describe("the side bar's project switcher", { timeout: 30_000 }, () => {
     return state;
   };
   const switcherNames = (name) => within(sideBarFoot()).getByRole('button', { name: new RegExp(`^Project: ${name}\\.`) });
+
+  it('shows Inbox in the fixed tab for a project with work and returns to an open item after changing projects', async () => {
+    spies.inboxState = twoProjects();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await switchProject(user, general.name);
+    await waitFor(() => expect(shownView('Inbox')).toBeVisible());
+    await user.click(await within(groups()).findByText('A asks'));
+    await switchProject(user, other.name);
+    await user.click(await within(groups()).findByText('B runs'));
+    await user.click(screen.getByRole('tab', { name: 'A asks' }));
+    await waitFor(() => expect(switcherNames(general.name)).toBeVisible());
+    expect(shownView('A asks')).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'B runs' })).toHaveAttribute('aria-selected', 'false');
+  });
 
   it('moves the Inbox, Agents and Coordinator pages to the picked project together, and names it in the side bar', async () => {
     spies.inboxState = twoProjects();

@@ -9,7 +9,7 @@ import type { WorkspaceLayout } from './workspaceModel';
 import { FACTORY_ROW_GLYPHS } from './FactorySideBar';
 import { WorkItemGlyph } from '../parts/glyphs';
 import { useWorkspaceItems } from './useWorkspaceItems';
-import { useWorkspacePanes } from './useWorkspacePanes';
+import { useWorkspaceTabs } from './useWorkspaceTabs';
 
 /* A terminal bridge whose restored count never answers, so no test here toasts. */
 const terminals = vi.hoisted(() => ({ restoredCount: vi.fn(() => new Promise<number | null>(() => {})) }));
@@ -24,68 +24,68 @@ const next: HostedAgentInfo = {
 };
 /* A page's project, as the page reports it. */
 const auth = { id: 'auth', name: 'Auth' };
-const steps = (layout: WorkspaceLayout, pane = layout.activePane) =>
-  layout.panes[pane].history.map(route => route.id ? `${route.kind}:${route.id}` : route.kind);
+const steps = (layout: WorkspaceLayout, key = layout.activeTab) =>
+  layout.tabs.find(tab => tab.key === key)!.history.map(route => route.id ? `${route.kind}:${route.id}` : route.kind);
 function mount(enabled = true) {
   return renderHook(() => {
-    const panes = useWorkspacePanes('account');
+    const tabs = useWorkspaceTabs('account');
     const inbox = useFactoryInbox({ enabled: false, storeKey: 'account', onOpen: () => {} });
-    const items = useWorkspaceItems('account', panes, inbox, 0, true, enabled, () => {});
-    return { panes, items };
+    const items = useWorkspaceItems('account', tabs, inbox, null, true, enabled, () => {});
+    return { tabs, items };
   }, { wrapper: ToastProvider });
 }
 
 it('opens the work item, and not the agent, from an Inbox handoff in the pane that showed the Inbox', () => {
   const { result } = mount();
-  act(() => result.current.panes.open({ kind: 'inbox' }, { otherPane: true }));
+  act(() => result.current.tabs.open({ kind: 'inbox' }));
   act(() => result.current.items.started('inbox', '12', next));
-  expect(result.current.panes.layout.activePane).toBe(1);
-  expect(steps(result.current.panes.layout)).toEqual(['inbox', 'workItem:12']);
-  expect(result.current.panes.route).toEqual({ kind: 'workItem', id: '12' });
+  expect(result.current.tabs.layout.activeTab).toBe('workItem:12');
+  expect(steps(result.current.tabs.layout)).toEqual(['workItem:12']);
+  expect(result.current.tabs.route).toEqual({ kind: 'workItem', id: '12' });
   expect(result.current.items.receipts.get('review')).toBe(next);
 });
 
 /* The work item's page shows the new session in its own window, on the tab the user is on. */
 it("stays on the work item's page after a start there", () => {
   const { result } = mount();
-  act(() => result.current.panes.open({ kind: 'workItem', id: '12' }, { otherPane: true }));
-  const before = result.current.panes.layout;
+  act(() => result.current.tabs.open({ kind: 'workItem', id: '12' }));
+  const before = result.current.tabs.layout;
   act(() => result.current.items.started('workItem:12', '12', next));
-  expect(result.current.panes.layout).toBe(before);
+  expect(result.current.tabs.layout).toBe(before);
   expect(result.current.items.receipts.get('review')).toBe(next);
 });
 
-it("opens the next agent alone, in the pane of its source, from an agent's own page", () => {
+it("opens the next agent alone, in the tab of its source, from an agent's own page", () => {
   const { result } = mount();
-  act(() => result.current.panes.open({ kind: 'agent', id: 'build' }, { otherPane: true }));
+  act(() => result.current.tabs.open({ kind: 'agent', id: 'build', workItemId: '12' }));
   act(() => result.current.items.started('agent:build', '12', next));
-  expect(result.current.panes.layout.activePane).toBe(1);
-  expect(steps(result.current.panes.layout)).toEqual(['agent:build', 'agent:review']);
-  expect(result.current.panes.route).toEqual({ kind: 'agent', id: 'review' });
-  expect(steps(result.current.panes.layout, 0)).toEqual(['welcome']);
+  expect(result.current.tabs.layout.activeTab).toBe('workItem:12');
+  expect(steps(result.current.tabs.layout)).toEqual(['workItem:12', 'agent:build', 'agent:review']);
+  expect(result.current.tabs.route).toEqual({ kind: 'agent', id: 'review', workItemId: '12' });
+  expect(steps(result.current.tabs.layout, 'home')).toEqual(['welcome']);
 });
 
 it("opens nothing from another work item's page", () => {
   const { result } = mount();
-  act(() => result.current.panes.open({ kind: 'workItem', id: '13' }));
-  const before = result.current.panes.layout;
+  act(() => result.current.tabs.open({ kind: 'workItem', id: '13' }));
+  const before = result.current.tabs.layout;
   act(() => result.current.items.started('workItem:13', '12', next));
-  expect(result.current.panes.layout).toBe(before);
+  expect(result.current.tabs.layout).toBe(before);
 });
 
 it('keeps a handoff the user stepped away from from opening through a delayed receipt or launch broadcast', () => {
   const opened = vi.spyOn(factoryLaunch, 'onOpened');
   try {
     const { result } = mount();
-    act(() => result.current.panes.open({ kind: 'agent', id: 'build' }));
+    act(() => result.current.tabs.open({ kind: 'agent', id: 'build', workItemId: '12' }));
     const complete = result.current.items.started;
-    act(() => result.current.panes.history(-1));
-    const before = result.current.panes.layout;
+    act(() => result.current.tabs.history(-1));
+    const before = result.current.tabs.layout;
     act(() => {
       complete('agent:build', '12', next);
       opened.mock.lastCall![0](next);
     });
-    expect(result.current.panes.layout).toBe(before);
+    expect(result.current.tabs.layout).toBe(before);
     expect(result.current.items.receipts.has('review')).toBe(false);
   } finally {
     opened.mockRestore();
@@ -102,10 +102,10 @@ it('asks main for the restored terminal count only while Factory is on', () => {
 
 it.each(['welcome', 'start'] as const)('opens the work item on its own after a start from %s', source => {
   const { result } = mount();
-  if (source === 'start') act(() => result.current.panes.open({ kind: 'start' }));
+  if (source === 'start') act(() => result.current.tabs.open({ kind: 'start' }));
   act(() => result.current.items.started(source, '12', next));
-  expect(steps(result.current.panes.layout)).toEqual([...(source === 'start' ? ['welcome', 'start'] : ['welcome']), 'workItem:12']);
-  expect(result.current.panes.route).toEqual({ kind: 'workItem', id: '12' });
+  expect(steps(result.current.tabs.layout)).toEqual(['workItem:12']);
+  expect(result.current.tabs.route).toEqual({ kind: 'workItem', id: '12' });
 });
 
 it('names an agent after its receipt and its work item, and a coordinator under the Agents row', () => {
@@ -127,8 +127,8 @@ it("gives a page the icon of its kind once it reports one, and a work item its p
   const { result } = mount();
   const finding = { kind: 'page' as const, id: 'f' };
   const note = { kind: 'page' as const, id: 'n' };
-  act(() => result.current.panes.open(finding));
-  act(() => result.current.panes.open(note));
+  act(() => result.current.tabs.open(finding));
+  act(() => result.current.tabs.open(note));
   expect(result.current.items.describe(finding)).toEqual({ title: undefined, row: 'library' });
   act(() => result.current.items.report(finding, { outcome: 'ready', title: 'Login flake', workItem: { id: '12', title: 'Fix login' },
     kind: 'findings', project: auth }));
@@ -144,7 +144,7 @@ it("gives a page the icon of its kind once it reports one, and a work item its p
 it('names a page\'s project once it reports one with no work item', () => {
   const { result } = mount();
   const finding = { kind: 'page' as const, id: 'f' };
-  act(() => result.current.panes.open(finding));
+  act(() => result.current.tabs.open(finding));
   expect(result.current.items.describe(finding)).toEqual({ title: undefined, row: 'library' });
   act(() => result.current.items.report(finding, { outcome: 'ready', title: 'Login flake', kind: 'findings', project: auth }));
   expect(result.current.items.describe(finding)).toEqual({ title: 'Login flake', icon: Lightbulb, project: auth });
@@ -155,24 +155,24 @@ it('names a page\'s project once it reports one with no work item', () => {
    doesn't report again, so the breadcrumb still reads the first report. */
 it('keeps a page\'s title, kind and work item in its breadcrumb when an open puts a new step for it in the history', () => {
   const { result } = mount();
-  act(() => result.current.panes.open({ kind: 'library' }));
-  act(() => result.current.panes.open({ kind: 'page', id: 'f' }));
-  const first = result.current.panes.route;
+  act(() => result.current.tabs.open({ kind: 'library' }));
+  act(() => result.current.tabs.open({ kind: 'page', id: 'f' }));
+  const first = result.current.tabs.route;
   act(() => result.current.items.report(first, { outcome: 'ready', title: 'Login flake', workItem: { id: '12', title: 'Fix login' }, kind: 'findings' }));
   const described = { title: 'Login flake', icon: Lightbulb, workItem: { id: '12', title: 'Fix login' } };
   expect(result.current.items.describe(first)).toEqual(described);
 
   // Back to the list, then the same page again from its row.
-  act(() => result.current.panes.history(-1));
-  act(() => result.current.panes.open({ kind: 'page', id: 'f', workItemId: '12' }));
-  const reopened = result.current.panes.route;
+  act(() => result.current.tabs.history(-1));
+  act(() => result.current.tabs.open({ kind: 'page', id: 'f', workItemId: '12' }));
+  const reopened = result.current.tabs.route;
   expect(reopened).not.toBe(first);
   expect(result.current.items.describe(reopened)).toEqual(described);
 
   // The side bar opens the page the pane shows, which replaces its step in place.
-  act(() => result.current.panes.open({ kind: 'page', id: 'f' }));
-  expect(result.current.panes.route).not.toBe(reopened);
-  expect(result.current.items.describe(result.current.panes.route)).toEqual(described);
+  act(() => result.current.tabs.open({ kind: 'page', id: 'f' }));
+  expect(result.current.tabs.route).not.toBe(reopened);
+  expect(result.current.items.describe(result.current.tabs.route)).toEqual(described);
 });
 
 /* Its trust step shows only in Terminal, and Chat isn't on this build. A
@@ -180,17 +180,17 @@ it('keeps a page\'s title, kind and work item in its breadcrumb when an open put
 it("opens a Codex tab's trust-step launch on Terminal from an agent's page, and an ordinary launch on Chat", () => {
   const trust: HostedAgentInfo = { ...next, harness: 'codex_tab', trustStep: true };
   const { result } = mount();
-  act(() => result.current.panes.open({ kind: 'inbox' }, { otherPane: true }));
+  act(() => result.current.tabs.open({ kind: 'inbox' }));
   act(() => result.current.items.started('inbox', '12', trust));
-  expect(result.current.panes.route).toEqual({ kind: 'workItem', id: '12' });
+  expect(result.current.tabs.route).toEqual({ kind: 'workItem', id: '12' });
 
-  act(() => result.current.panes.open({ kind: 'agent', id: 'other' }));
+  act(() => result.current.tabs.open({ kind: 'agent', id: 'other' }));
   act(() => result.current.items.started('agent:other', '12', trust));
-  expect(result.current.panes.route).toEqual({ kind: 'agent', id: 'review', section: 'terminal' });
+  expect(result.current.tabs.route).toEqual({ kind: 'agent', id: 'review', workItemId: '12', section: 'terminal' });
 
-  act(() => result.current.panes.open({ kind: 'agent', id: 'build' }));
+  act(() => result.current.tabs.open({ kind: 'agent', id: 'build', workItemId: '12' }));
   act(() => result.current.items.started('agent:build', '12', { ...trust, sessionId: 'debug', trustStep: false }));
-  expect(result.current.panes.route).toStrictEqual({ kind: 'agent', id: 'debug' });
+  expect(result.current.tabs.route).toStrictEqual({ kind: 'agent', id: 'debug', workItemId: '12' });
 });
 
 it("opens a coordinator's trust-step launch on Terminal from its broadcast", () => {
@@ -199,30 +199,26 @@ it("opens a coordinator's trust-step launch on Terminal from its broadcast", () 
     const { result } = mount();
     const coordinator: HostedAgentInfo = { ...next, harness: 'codex_tab', sessionId: 'coord-1', workItemId: null, flowAgent: 'coordinator' };
     act(() => opened.mock.lastCall![0]({ ...coordinator, trustStep: true }));
-    expect(result.current.panes.route).toEqual({ kind: 'agent', id: 'coord-1', section: 'terminal' });
+    expect(result.current.tabs.route).toEqual({ kind: 'agent', id: 'coord-1', section: 'terminal' });
     act(() => opened.mock.lastCall![0]({ ...coordinator, sessionId: 'coord-2' }));
-    expect(result.current.panes.route).toStrictEqual({ kind: 'agent', id: 'coord-2' });
+    expect(result.current.tabs.route).toStrictEqual({ kind: 'agent', id: 'coord-2' });
   } finally {
     opened.mockRestore();
   }
 });
 
-/* A send from a Library page starts or resumes the coordinator, and the
-   page stays on screen with the send's Sent row. */
-it('keeps a Library page on screen when a coordinator opens from it, and opens a coordinator from anywhere else', () => {
+it.each([
+  { kind: 'page', id: 'f' }, { kind: 'inbox' }, { kind: 'agent', id: 'mine', workItemId: '12' }, { kind: 'agent', id: 'unowned' },
+] as const)('keeps the selected $kind on screen when a background coordinator opens', route => {
   const opened = vi.spyOn(factoryLaunch, 'onOpened');
   try {
     const { result } = mount();
-    act(() => result.current.panes.open({ kind: 'page', id: 'f' }));
-    const before = result.current.panes.layout;
+    act(() => result.current.tabs.open(route));
+    const before = result.current.tabs.layout;
     const coordinator: HostedAgentInfo = { ...next, sessionId: 'coord-1', workItemId: null, flowAgent: 'coordinator' };
     act(() => opened.mock.lastCall![0](coordinator));
-    expect(result.current.panes.layout).toBe(before);
+    expect(result.current.tabs.layout).toBe(before);
     expect(result.current.items.receipts.get('coord-1')).toBe(coordinator);
-
-    act(() => result.current.panes.open({ kind: 'inbox' }));
-    act(() => opened.mock.lastCall![0]({ ...coordinator, sessionId: 'coord-2' }));
-    expect(result.current.panes.route).toStrictEqual({ kind: 'agent', id: 'coord-2' });
   } finally {
     opened.mockRestore();
   }

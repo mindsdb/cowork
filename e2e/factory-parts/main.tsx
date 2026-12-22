@@ -1,7 +1,7 @@
 /* Test-only entry: Factory's shared parts and the workspace's pane bar, so
    Playwright can measure them (happy-dom has no layout). The default draws
    every part. `?view=bar` draws the real workspace in a pane `width` px wide
-   (590 by default), open on an agent of a work item, with `split=1` for two panes and `switch=1` for the mode switch
+   (590 by default), open on an agent of a work item, with `secondItem=1` for two work items and `switch=1` for the mode switch
    a collapsed side bar puts in the bar, and `route=inbox` to open on the
    Inbox in place of the agent. The dark theme is the default,
    as the boards draw it; `?theme=light` draws the light one. The Normal
@@ -34,7 +34,7 @@ document.body.style.background = 'var(--surface)';
 
 const view = params.get('view');
 const page = view === 'bar'
-  ? <Bar width={Number(params.get('width') ?? 590)} split={params.get('split') === '1'}
+  ? <Bar width={Number(params.get('width') ?? 590)} secondItem={params.get('secondItem') === '1'}
     modeSwitch={params.get('switch') === '1'} inbox={params.get('route') === 'inbox'} />
   : view === 'sidebar' ? <SideBar width={Number(params.get('width') ?? 300)} />
     : view === 'send-queue' ? <SendQueue twins={params.get('twins') === '1'} /> : <Gallery />;

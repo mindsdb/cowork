@@ -28,8 +28,7 @@
 /* The main column, between the side bar and the right panel, is the
    container the page's widths follow. The outline is 230 px from 1,052 px
    of main column, 160 px beside margin threads there, and 160 px from
-   733 px; a narrower pane, such as one side
-   of a split, keeps a fifth of the pane, or 160 px beside the right panel.
+   733 px. A narrower column gives the outline a fifth of its width, or 160 px beside the right panel.
    Lines outside the reader, such as the page's failures, the loading line
    and a header over a diff, take the text column's width from it. */
 .library-page__col { container: library-main / inline-size; }
@@ -129,7 +128,7 @@
 
 .library-contents {
   box-sizing: border-box;
-  /* 230 px beside a full-width page, and about a fifth of a split pane, where
+  /* 230 px beside a full-width page, and about a fifth of a narrow column, where
      its side padding narrows to 12 px as R3-PageFindings draws it. A Library
      page sets its width from the main column (--library-outline, above). */
   width: clamp(112px, 21%, 230px);

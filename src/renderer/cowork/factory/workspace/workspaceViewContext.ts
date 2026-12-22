@@ -2,16 +2,15 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 
 /* The key of the workspace view a component renders in, or null outside the
    workspace. A view reads it to mark itself, such as a page edit that holds
-   unsaved text, which the pane's breadcrumb then shows. */
+   unsaved text, which the active tab's breadcrumb then shows. */
 export const WorkspaceViewContext = createContext<string | null>(null);
 
-/* The element after the pane bar's breadcrumb where the view the pane shows
-   draws its "⋯" menu, or null: outside the workspace, and for a view the
-   pane keeps mounted while another shows. */
+/* The element after the breadcrumb where the active view draws its "⋯" menu.
+   A hidden view or one outside the workspace receives null. */
 export const WorkspaceBarMenuContext = createContext<HTMLElement | null>(null);
 
 /* Whether the workspace shows the view a component renders in: false for a
-   view the pane keeps mounted while another shows, and true outside the
+   view the workspace keeps mounted while another shows, and true outside the
    workspace. */
 export const WorkspaceViewShownContext = createContext(true);
 
