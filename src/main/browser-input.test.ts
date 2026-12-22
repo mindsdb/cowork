@@ -349,7 +349,7 @@ describe('runStep', () => {
     const counted = () => ({ sleep: vi.fn<(ms: number) => Promise<void>>(async () => {}), random: () => 0.5 });
 
     it('waits after typing until the list stops showing what it showed before', async () => {
-      const suggestions = listing(['Ереван Армения'], ['Ереван Армения'], ['Ереван Армения'], ['Ереван Армения'], ['Naples Campania, Italy']);
+      const suggestions = listing(['Yerevan, Armenia'], ['Yerevan, Armenia'], ['Yerevan, Armenia'], ['Yerevan, Armenia'], ['Naples Campania, Italy']);
       const stepPacing = counted();
       const { page, stepHost } = host({ suggestions }, stepPacing);
       await runStep(stepHost, step({ action: 'type', element: 13, text: 'Naples' }));
@@ -360,7 +360,7 @@ describe('runStep', () => {
     });
 
     it('stops waiting after 3 s of reads when the list never changes', async () => {
-      const suggestions = listing(['Ереван Армения']);
+      const suggestions = listing(['Yerevan, Armenia']);
       const stepPacing = counted();
       const { stepHost } = host({ suggestions }, stepPacing);
       await runStep(stepHost, step({ action: 'type', element: 13, text: 'Naples' }));
@@ -373,7 +373,7 @@ describe('runStep', () => {
       await runStep(plain.stepHost, step({ action: 'type', element: 13, text: 'Naples' }));
       expect(plain.page.suggestions).toHaveBeenCalledTimes(1);
       expect(plain.page.quiet).not.toHaveBeenCalledWith(300);
-      const submitting = host({ suggestions: listing(['Ереван Армения']) });
+      const submitting = host({ suggestions: listing(['Yerevan, Armenia']) });
       await runStep(submitting.stepHost, step({ action: 'type', element: 13, text: 'Naples', submit: true }));
       expect(submitting.page.suggestions).not.toHaveBeenCalled();
     });
