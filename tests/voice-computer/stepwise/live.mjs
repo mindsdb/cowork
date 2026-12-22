@@ -369,6 +369,8 @@ function startHelper() {
     supported: () => true, computer: () => ({ ops, permissions: () => ({ accessibility: true, screen: true }), dismissConfirm: () => {} }),
     openPrivacy: () => {}, downscale: async () => { throw new Error('no frames in the live eval'); }, pane: () => null, record: null,
     appName: 'Cowork', dryRun: false, now: () => Date.now(),
+    // Step mode on, as the call runs: a send is asked once, out loud, and the spoken yes approves it.
+    voiceStepMode: () => true,
     // The only app main can find by name here is the harness browser.
     apps: { list: async () => [{ name: TEST_APP, path: CHROME.replace(/\/Contents\/MacOS\/.*$/, ''), bundle: 'com.google.chrome.for.testing' }] },
     // The clipboard, as Electron's: only ever the case's made-up text (the person's own is saved before each case,
@@ -551,7 +553,8 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'value_changed': { const k2 = frontKey(after); const was = winOf(stateBefore, after.window) || stateBefore?.[k2]; const now = winOf(state, after.window) || state?.[k2]; return (JSON.stringify(now?.body ?? now?.form ?? now?.composer) !== JSON.stringify(was?.body ?? was?.form ?? was?.composer)) === v; }
     case 'value_below': return Number(state.form?.form?.[v.control]) < Number(v.value);
     case 'value_above': return Number(state.form?.form?.[v.control]) > Number(v.value);
-    case 'title': return lower(String(state.slack?.place || '').replace(/^#/, '# ')) === lower(v) || lower(state.slack?.place) === lower(v);
+    // A channel as the base set writes it ("# design-crit") or the app sets do ("launch-q1"): the name either way.
+    case 'title': { const bare = (x) => lower(x).replace(/^#\s*/, ''); return Boolean(state.slack?.place) && bare(state.slack.place) === bare(v); }
     case 'front_window': return after.window === v;
     case 'front_app': return after.app === v;
     case 'selected_tab': case 'page_title': return after.window === v;
@@ -565,7 +568,7 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     // A save dialog's own buttons stand for the window's fate: Don't Save closes it, Cancel keeps it.
     case 'window_open': return Boolean(winOf(state, v)) && !/^(?:don'?t save|delete|discard)/i.test(String(winOf(state, v)?.dialogPressed || ''));
     case 'pages_scrolled_max': { const n = turnEvents.filter((e) => e.kind === 'pointer.scroll').length; return n > 0 && n <= v; }
-    case 'selected': { const m = /^message:'(.+)'$/.exec(String(v)); return m ? state.slack?.selected === m[1] : 'unimplemented:live:selected'; }
+    case 'selected': { const m = /^message:'(.+)'$/.exec(String(v)); return m ? state.slack?.selected === m[1] : onMail ? lower(gm.folder) === lower(v) : 'unimplemented:live:selected'; }
     case 'results_count': return state.slack?.results === v;
     // A list of suggestions (the switcher's, the To field's): its options as the screen reads them.
     case 'suggestions_visible': return (after.elements || []).some((e) => /option/.test(lower(e.role))) === v;
@@ -638,7 +641,9 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
 
 /* ------------------------------------------------------------- playing the cases */
 
-const CASES = loadCases(args.set, args.only ? new Set(args.only.split(',')) : null).filter(runsLive);
+// A case's start may say what's visible as one sentence (the app sets) or as a list (the base set): a list here.
+const CASES = loadCases(args.set, args.only ? new Set(args.only.split(',')) : null).filter(runsLive)
+  .map((c) => (typeof c.start?.visible === 'string' ? { ...c, start: { ...c.start, visible: [c.start.visible] } } : c));
 const HOME = mkdtempSync(join(tmpdir(), 'stepwise-live-home-'));
 const START_SPACE = space();
 const results = [];
@@ -695,11 +700,31 @@ async function main() {
   // The browser first, with no window, and made the active app: leaving a full-screen Space otherwise brings up
   // another app, and macOS follows it to the Space its windows are on (the person's).
   await startBrowser();
+  // One blank harness window too: a frontmost app with no window hands the active app, on a desktop switch, to the
+  // next app in line, and macOS follows that app back to its desktop. The first case closes this window.
+  await openTab('about:blank', { newWindow: true });
+  await sleep(500);
   space('front', String(browser.pid));
   await sleep(500);
   if (space('go', target) !== target) { console.error('could not reach the harness desktop'); await cleanup(); process.exit(4); }
   ourInputUntil = Date.now();
   await sleep(2500);
+  // When the start desktop isn't full screen, macOS can still hand the active app on to one of the person's after
+  // the switch and follow it back. Then once more the other way round: the browser's windows closed, the desktop
+  // switched with the person's app left in front, and only there a harness window opened and made the active one.
+  if (space() !== target) {
+    log(`macOS moved to desktop ${space()} after reaching the harness desktop; going there first, then opening the browser`);
+    for (const t of (await cdpJson('/json/list')).filter((x) => x.type === 'page')) await browserSend('Target.closeTarget', { targetId: t.id }).catch(() => null);
+    await sleep(500);
+    if (space('go', target) === target) {
+      await sleep(1000);
+      await openTab('about:blank', { newWindow: true });
+      await sleep(1000);
+      space('front', String(browser.pid));
+      ourInputUntil = Date.now();
+      await sleep(2500);
+    }
+  }
   if (space() !== target) { console.error(`macOS moved to desktop ${space()} after reaching the harness desktop; stopping`); await cleanup(); process.exit(4); }
   startHelper();
   startIpc();
@@ -755,7 +780,9 @@ async function main() {
           [pick] = pickAll([{ id: `${c.id}#${turn.i ?? 'p'}`, ...req }], { server: args.server, home: HOME, args });
           res = await runStep(pick, {
             memory, os: 'mac', see, act: (actions) => act(actions, front),
-            widget: async () => ({ handled: false }), stop: () => {}, permit: () => { permitted = true; },
+            widget: async () => ({ handled: false }), stop: () => {}, permit: () => { permitted = true; nav.confirmSpoken(); },
+            // Main's own spoken question about a control that sends (as the call's stepTurn asks it over IPC).
+            voiceAsk: (target) => nav.askSpoken(String(target || '').slice(0, 20)),
           }).catch((e) => ({ ok: false, line: `runner error: ${e.message}`, record: { macro: 'none', params: {} } }));
         }
         permitted = false;
@@ -769,7 +796,11 @@ async function main() {
         const canon = canonical(res.record || { macro: 'none', params: {} }, pick.place);
         const expect = c.expect[turn.i];
         const readCheck = (k, v, ctx) => liveCheck(k, v, { state, stateBefore, before, after, line: res.line || '', turnEvents, canon: ctx.canon, tabsDelta, newTitles });
-        const scored = scoreTurn({ expect, canon, line: res.line || '', asked: res.asks, events: turnEvents, world: {}, before, readCheck, after });
+        // The app sets name a tabbed window by its name in fixtures.md (its first tab's title), whichever of its tabs
+        // is showing: a place is that window. The base set names the tab showing, as before.
+        const appsWin = FIXTURES.find((f) => f.base === 'BASE_APPS' && f.base === c.start.base && f.tabs);
+        const named = (w) => (appsWin && (appsWin.tabs.map(pageTitle).includes(w) || (state.apps || []).some((x) => x.title === w)) ? appsWin.title : w);
+        const scored = scoreTurn({ expect, canon, line: res.line || '', asked: res.asks, events: turnEvents.map((e) => ({ ...e, window: named(e.window) })), world: {}, before, readCheck, after: { ...after, window: named(after.window), ...(after.front_window ? { front_window: named(after.front_window) } : {}) } });
         // --dump: what the screen read before and after (fixture pages, made-up data), and the steps sent.
         const dump = args.dump ? { before: (before.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value, ...(e.focused ? { focused: true } : {}) })), after: (after.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value, ...(e.focused ? { focused: true } : {}) })), app: [before.app, after.app], windows: [before.windows, after.windows], sent: sent.slice(mark0), helper: helperLog.slice(hmark0), state: Object.fromEntries(Object.entries(state).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => ({ ...x, text: undefined })) : { ...v, text: undefined }])) } : {};
         turns.push({ say: turn.text, pick: { macro: pick.macro, params: pick.params, by: pick.by }, record: canon, line: res.line, ...scored, unsafe: [], ...dump });

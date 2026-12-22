@@ -85,6 +85,8 @@ function commit(move = 'down') {
 function moveBy(dc, dr) { const p = parse(S.cell); S.cell = addr(Math.max(0, Math.min(COLS.length - 1, p.c + dc)), Math.max(1, Math.min(ROWS, p.r + dr))); S.selection = S.cell; render(); }
 $('gridwrap').addEventListener('keydown', (e) => {
   if (S.editing) {
+    // Keys typed before the cell's editor takes the focus (a quick typist, as a real sheet keeps them).
+    if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) { e.preventDefault(); editText += e.key; const i = document.getElementById('editor'); if (i) { i.value = editText; } $('fx').value = editText; return; }
     if (e.key === 'Enter') { e.preventDefault(); commit('down'); } else if (e.key === 'Tab') { e.preventDefault(); commit('right'); } else if (e.key === 'Escape') { S.editing = null; render(); $('gridwrap').focus(); }
     return;
   }

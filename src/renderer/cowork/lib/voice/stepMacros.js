@@ -205,6 +205,13 @@ export function paletteOpen(screen = {}) {
   const f = (screen.elements || []).find((e) => e.focused);
   return Boolean(f) && (/command palette|type the name of a command|quick input/i.test(`${f.name || ''} ${f.placeholder || ''}`) || String(f.value ?? '').startsWith('>'));
 }
+/** A mail draft with something in it is on screen: a Send button beside a To, Subject or body field that holds text
+ * (step-macros.9 context draft: closing its tab or window discards it, so the picker asks first). */
+export function draftOpen(screen = {}) {
+  const els = screen.elements || [];
+  if (!els.some((e) => /button/i.test(e.role || '') && /^send(?: now)?$/i.test(String(e.name || '').trim()))) return false;
+  return els.some((e) => /^(?:to|cc|bcc|subject|body|message body|message)$/i.test(String(e.name || '').trim()) && /text|field|area|combo/i.test(e.role || '') && String(e.value ?? '').trim());
+}
 
 const NAMES_MOST = 200;
 const LABEL_MOST = 120;
@@ -224,11 +231,18 @@ export function actionableElements(screen = {}) {
 
 /** One call's memory for step-by-step mode; the request block step-macros.1 sends the picker. */
 export function createStepMemory() {
-  const m = { last_place: null, last_object: null, last_value: '', candidates: [], last_macro: null, offer: null, question: null, confirmed_names: [], aliases: {}, typed: null, stopped: null, app_history: [] };
+  const m = { last_place: null, last_object: null, last_value: '', candidates: [], last_macro: null, offer: null, question: null, confirmed_names: [], aliases: {}, typed: null, stopped: null, app_history: [], drafts: [] };
   return {
     get: () => m,
     request(say, screen = {}) {
       const wins = screen.windows || [];
+      // A sentence that stopped before its words ("in the body write"): the next one is what to write there
+      // (memory.pending_field, for that next request only).
+      const pending = /\b(?:in|into|en)\s+(?:the\s+|el\s+|la\s+)?([\p{L}\p{N} ]{2,24}?)\s+(?:write|type|put|enter|escribe|pon)\s*[.,!?]*$/iu.exec(String(m.said || '').trim())?.[1] || '';
+      m.said = say;
+      // A window seen holding a draft is remembered by its title: from another tab, "close the mail tab" still asks.
+      if (screen.window && draftOpen(screen) && !m.drafts.includes(screen.window)) m.drafts = [...m.drafts, screen.window].slice(-10);
+      else if (screen.window && (screen.elements || []).length && !draftOpen(screen)) m.drafts = m.drafts.filter((t) => t !== screen.window);
       // Our widgets: the screen's list when it has one, else the widget windows it shows.
       const widgetWins = wins.filter((w) => isOwnApp(w.app) && /^widget:/i.test(String(w.title || '')));
       const widgets = screen.widgets || widgetWins.map((w) => String(w.title).replace(/^widget:\s*/i, ''));
@@ -248,12 +262,14 @@ export function createStepMemory() {
           // command palette open (what is said next is a command).
           ...(terminalRunning(screen) ? { running: true } : {}),
           ...(paletteOpen(screen) ? { palette_open: true } : {}),
+          ...(draftOpen(screen) || (screen.window && m.drafts.includes(screen.window)) ? { draft: true } : {}),
           widgets, widgets_shown: screen.widgets_shown || widgetWins.filter((w) => !w.minimized).map((w) => String(w.title).replace(/^widget:\s*/i, '')),
           ...(isOwnApp(screen.app) && /^widget:/i.test(String(screen.window || '')) ? { ours_front: 'widget' } : {}),
           memory: {
             last_place: m.last_place, last_object: m.last_object, last_value: m.last_value, candidates: m.candidates,
             // The offer as the contract has it: what was offered (a macro or the words said), never our place for it.
             last_macro: m.last_macro, offer: m.offer?.say ? { say: m.offer.say } : m.offer ? { macro: m.offer.macro, params: m.offer.params } : null, question: m.question, confirmed_names: m.confirmed_names, app_history: m.app_history,
+            ...(pending ? { pending_field: pending.trim().toLowerCase() } : {}),
           },
         },
       };
@@ -286,8 +302,17 @@ const SCROLL_AMOUNT = { bit: 0.25, third: 0.4, page: 1, more: 0.5, less: 0.15 };
 const selectAll = (os) => ({ kind: 'key.press', args: { combo: `${M(os)}+a` } });
 
 // The app's search, per app (E19): a chat app's search box, a browser's address bar, else find in the window.
-const SEARCH_KEY = { slack: 'cmd+g', 'microsoft teams': 'cmd+e', discord: 'cmd+k', finder: 'cmd+f', 'google chrome': 'cmd+l', safari: 'cmd+l', firefox: 'cmd+l', 'microsoft edge': 'cmd+l', arc: 'cmd+l' };
+const SEARCH_KEY = { slack: 'cmd+g', 'microsoft teams': 'cmd+e', discord: 'cmd+k', finder: 'cmd+f', 'google chrome': 'cmd+l', chrome: 'cmd+l', safari: 'cmd+l', firefox: 'cmd+l', 'microsoft edge': 'cmd+l', edge: 'cmd+l', arc: 'cmd+l' };
 const searchKey = (app, os) => { const k = SEARCH_KEY[lower(app)] || 'cmd+f'; return os === 'win' ? k.replace('cmd', 'ctrl') : k; };
+// A page's own search box, in a browser or an app without a search key of its own: a search field, or a text box
+// named for search. The page's search is the one meant ("search for X" on a search page), not find in page.
+const pageSearchBox = (c) => {
+  if (SEARCH_KEY[lower(c.app)] && SEARCH_KEY[lower(c.app)] !== 'cmd+l') return null;
+  const els = (c.screen?.elements || []).filter((e) => typeof e.n === 'number');
+  // Never the browser's own address bar ("Address and search bar"): that is the no-box fallback below.
+  const page = els.filter((e) => !/address/.test(lower(e.name)));
+  return page.find((e) => /searchfield/.test(lower(e.role))) || page.find((e) => /textfield|text field|combobox|combo box|textarea/.test(lower(e.role)) && /\bsearch\b|\bbusca/.test(lower(e.name))) || null;
+};
 const BROWSERS = ['google chrome', 'chrome', 'safari', 'firefox', 'microsoft edge', 'arc', 'chromium', 'brave browser'];
 /** A web address as said or typed ("mail.google.com", "https://example.com/a"): never a sentence. */
 export const looksLikeAddress = (t) => /^(?:https?:\/\/)?(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,}(?::\d+)?(?:\/\S*)?$/iu.test(String(t || '').trim());
@@ -388,24 +413,35 @@ export const STEP_MACROS = {
       if (p.button === 'middle') return [{ kind: 'pointer.click', target, args: { button: 'middle' } }];
       // "Click there": a click where the pointer is; without its place, nothing to click.
       if (p.there) return target.point && typeof target.point.x === 'number' && c.screen?.pointer ? [{ kind: 'pointer.click', target, args: { count: p.count || 1, ...(p.button ? { button: p.button } : {}) } }] : [];
-      if ((p.count || 1) > 1 || (p.open && !/^(?:link|button|suggestion|bar)$/.test(p.of || ''))) return [{ kind: 'pointer.click', target, args: { count: p.count > 1 ? p.count : 2 } }];
+      // A link opens on one press (a double click would land its second click on the page it opened).
+      const isLink = p.element_id !== undefined && /link/i.test((c.screen?.elements || []).find((e) => e.n === p.element_id)?.role || '');
+      if ((p.count || 1) > 1 || (p.open && !isLink && !/^(?:link|button|suggestion|bar)$/.test(p.of || ''))) return [{ kind: 'pointer.click', target, args: { count: p.count > 1 ? p.count : 2 } }];
       return [{ kind: 'element.press', target }];
     },
     check: (p) => ({ pressed: p.label || (p.nth ? `#${p.nth}` : 'there'), menu: p.button === 'right' }),
   },
   type_text: {
     cat: 'E15', place: true,
-    steps: (p, c) => [
-      ...(p.field ? [{ kind: 'element.focus', target: { label: p.field } }] : []),
-      // "Type it" again replaces what we typed before in that field, never appends to it; so does typing into a
-      // field said by name that holds other text (focusing one puts the caret anywhere: live eval typed in front
-      // of a name), as a typing step into a named element does in main.
-      ...(p.replaces || (p.field && (c.screen?.elements || []).some((e) => same(e.name, p.field) && typeof e.value === 'string' && e.value.trim() && !/^(?:append|add)$/.test(p.mode || ''))) ? [selectAll(c.os)] : []),
-      typeText(p.text),
-      // step-macros.7: Return after typing ("run ls", "put 42 in B6", "go to cell B4"); in a chat's message box
-      // that is a send, asked about first like any other.
-      ...(p.submit ? key('return') : []),
-    ],
+    steps: (p, c) => {
+      // A cell said by its reference ("put 42 in B6"): reached by the sheet's Name box, as a person would, then the
+      // text and Return (a cell takes its value on Return).
+      const ref = /^(?:cell\s+)?([a-z]{1,3}\d{1,6})$/i.exec(String(p.field || '').trim())?.[1];
+      const nameBox = ref && (c.screen?.elements || []).find((e) => typeof e.n === 'number' && /^name box$/i.test(String(e.name || '').trim()));
+      // Back on the cell after, so the formula bar shows what it holds now (the check reads it there).
+      const toCell = nameBox ? [{ kind: 'element.focus', target: { element_id: nameBox.n, ...(c.screen?.table_id ? { table_id: c.screen.table_id } : {}) } }, selectAll(c.os), typeText(ref.toUpperCase()), ...key('return')] : [];
+      if (nameBox) return [...toCell, typeText(p.text), ...key('return'), ...toCell];
+      return [
+        ...(p.field ? [{ kind: 'element.focus', target: { label: p.field } }] : []),
+        // "Type it" again replaces what we typed before in that field, never appends to it; so does typing into a
+        // field said by name that holds other text (focusing one puts the caret anywhere: live eval typed in front
+        // of a name), as a typing step into a named element does in main.
+        ...(p.replaces || (p.field && (c.screen?.elements || []).some((e) => same(e.name, p.field) && typeof e.value === 'string' && e.value.trim() && !/^(?:append|add)$/.test(p.mode || ''))) ? [selectAll(c.os)] : []),
+        typeText(p.text),
+        // step-macros.7: Return after typing ("run ls", "put 42 in B6", "go to cell B4"); in a chat's message box
+        // that is a send, asked about first like any other.
+        ...(p.submit ? key('return') : []),
+      ];
+    },
     check: (p) => ({ fieldHas: p.text, field: p.field || null }),
   },
   replace_text: {
@@ -452,7 +488,10 @@ export const STEP_MACROS = {
   },
   search: {
     cat: 'E19', place: true,
-    steps: (p, c) => [...key(searchKey(c.app, c.os)), selectAll(c.os), typeText(p.text), ...key('return')],
+    steps: (p, c) => {
+      const box = pageSearchBox(c);
+      return [...(box ? [{ kind: 'element.press', target: { element_id: box.n, ...(c.screen?.table_id ? { table_id: c.screen.table_id } : {}) } }] : key(searchKey(c.app, c.os))), selectAll(c.os), typeText(p.text), ...key('return')];
+    },
     check: (p) => ({ results: p.text }),
   },
   open_place: {
@@ -778,6 +817,8 @@ const shortText = (s) => {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 40)).trim()}…`;
 };
 const SEND_LABEL = /^send(?: now)?$/i;
+// A field that takes people (a mail's To, Cc and Bcc, an invite's guests): it suggests as you type.
+const RECIPIENT_FIELD = /^(?:to|cc|bcc|recipients?|para|guests?|add guests|invite(?: people)?|add people)\b/i;
 
 // What a confirmed step is: the kind main's guard lets through once the person said yes.
 const CONFIRM_KINDS = { submit: 'send', close: 'unsaved', files: 'destroy', clipboard: null };
@@ -867,13 +908,16 @@ export async function runStep(pick, deps) {
   if (pick.macro === 'confirm') {
     let p = pick.params || {};
     // A send asked about: what the message box holds and where it goes, from the screen.
+    const now = p.action === 'send' ? await Promise.resolve(deps.see()).catch(() => null) : null;
     if (p.action === 'send' && (!p.to || !p.text)) {
-      const now = await Promise.resolve(deps.see()).catch(() => null);
       const box = (now?.elements || []).find((e) => /textarea|composer/.test(lower(e.role) + lower(e.name)));
       const to = String((now?.elements || []).find((e) => e.role === 'heading')?.name || '').replace(/^#\s*/, '#');
       p = { ...p, ...(!p.text && box?.value ? { text: box.value } : {}), ...(!p.to && to ? { to } : {}) };
     }
-    const then = CONFIRMED_MACRO[p.action]?.(p) || null;
+    // Outside a chat app, Return in a mail's body is a new line: the yes presses the Send button the draft shows.
+    const sendButton = now && !CHAT_APPS.some((a) => same(a, now.app)) ? (now.elements || []).find((e) => typeof e.n === 'number' && /button/i.test(e.role || '') && SEND_LABEL.test(String(e.name || '').trim())) : null;
+    if (sendButton) await Promise.resolve(deps.voiceAsk?.(`c${sendButton.n}`)).catch(() => null);
+    const then = sendButton ? { macro: 'click', params: { label: sendButton.name } } : CONFIRMED_MACRO[p.action]?.(p) || null;
     memory.set({ offer: then ? { ...then, params: { ...then.params, confirmed: true }, place: pick.place || m.last_place } : null, question: { kind: 'yes_no' } });
     const what = { quit: `Quit ${p.app || 'it'}`, close_window: `Close ${p.window || 'the window'}`, close_tab: 'Close the tab', send: `Send ${p.text ? `"${quote(p.text)}"` : 'it'}${p.to ? ` to ${p.to}` : ''}`, trash: `Move ${p.target || 'it'} to the Trash`, rename: `Rename ${p.target || 'it'}${p.to ? ` to ${p.to}` : ''}`, delete_message: `Delete ${p.target ? `"${quote(p.target)}"` : 'the message'}`, empty_trash: 'Empty the Trash' }[p.action] || 'Do that';
     return out({ ok: true, asks: true, line: `${what}${p.reason ? ` (${p.reason})` : ''}? Say yes to go ahead.`, macro: 'confirm', params: p });
@@ -1038,8 +1082,26 @@ export async function runStep(pick, deps) {
     let rows = (screen.elements || []).filter((e) => (params.of ? (kindOf || new RegExp(lower(params.of))).test(lower(e.role)) : /row|link|result|option/.test(lower(e.role))) && !(e.area === 'sidebar' && params.of && params.of !== 'row'));
     if (/^results?$/.test(lower(params.of || '')) && rows.some((e) => e.area === 'results' || /result/.test(lower(e.role)))) rows = rows.filter((e) => e.area === 'results' || /result/.test(lower(e.role)));
     if (rows.some((e) => e.area !== 'sidebar')) rows = rows.filter((e) => e.area !== 'sidebar');
+    // A search page's results, not its tabs (All, Images): the links whose title the page shows under an address,
+    // as result lists do.
+    if (!params.of || /^results?$/.test(lower(params.of))) {
+      const els = screen.elements || [];
+      const titled = new Set(els.flatMap((e, i) => (/statictext|^text$/i.test(e.role || '') && /^(?:https?:\/\/|www\.)\S+$/i.test(String(e.name || '').trim()) && els[i + 1]?.name ? [els[i + 1].name] : [])));
+      const results = rows.filter((e) => /link/i.test(e.role || '') && titled.has(e.name));
+      if (results.length) { rows = results; if (!params.of) params = { ...params, of: 'result' }; }
+    }
     // A table's rows are the items, not their cells as well (live eval: "the next one" pressed the first row's cell).
     if (rows.some((e) => /row/.test(lower(e.role))) && rows.some((e) => /cell/.test(lower(e.role)))) rows = rows.filter((e) => !/cell/.test(lower(e.role)));
+    // Items the page names by their number ("Slide 3: Metrics", "Page 2"), whatever their role: by that number.
+    if (!rows.length && params.of) {
+      const word = lower(params.of).replace(/s$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const numbered = (screen.elements || []).filter((e) => typeof e.n === 'number' && new RegExp(`^${word}\\s+\\d+\\b`, 'i').test(String(e.name || '').trim()));
+      const byNumber = new Map();
+      for (const e of numbered) { const k = Number(/\d+/.exec(e.name)[0]); if (!byNumber.has(k)) byNumber.set(k, e); }
+      rows = [...byNumber.entries()].sort((x, y) => x[0] - y[0]).map(([, e]) => e);
+    }
+    // Suggestions the screen reads as text: the ones the typing brought up, still on screen.
+    if (!rows.length && kindOf === KIND.suggestion && (m.suggestions || []).length) rows = m.suggestions.map((name) => (screen.elements || []).find((e) => typeof e.n === 'number' && e.name === name)).filter(Boolean);
     const at = params.nth < 0 ? rows[rows.length + params.nth] : rows[params.nth - 1];
     if (!at) return out({ ok: false, line: `I see ${rows.length} ${params.of || 'item'}${rows.length === 1 ? '' : 's'}; there isn't a ${params.nth < 0 ? 'last one' : `number ${params.nth}`}.`, macro, params });
     params = { ...params, label: at.name, element_id: at.n };
@@ -1256,8 +1318,17 @@ export async function runStep(pick, deps) {
     const controls = named.filter((e) => !/statictext|^text$|heading/i.test(e.role || ''));
     return (controls.length === 1 ? controls[0] : named.length === 1 ? named[0] : null);
   };
+  // A field said shorter than the screen names it ("the title" for "Title box", "notes" for "Speaker notes"): the one
+  // text field whose name holds the words, when only one does.
+  const fieldByWords = (label) => {
+    const w = lower(label).replace(/^the\s+/, '');
+    const hits = (screen.elements || []).filter((e) => typeof e.n === 'number' && /text|field|area|combo/i.test(e.role || '') && !/statictext|^text$/i.test(e.role || '') && w && new RegExp(`(?:^|\\s)${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$)`, 'i').test(lower(e.name)));
+    return hits.length === 1 ? hits[0] : null;
+  };
   const steps = def.steps(params, ctx).map((a, i) => {
-    const el = a.target?.label && a.target.element_id === undefined && /^(?:element|pointer)\./.test(a.kind) ? byName(a.target.label) : null;
+    const named = a.target?.label && a.target.element_id === undefined && /^(?:element|pointer)\./.test(a.kind) ? byName(a.target.label) : null;
+    // A focus lands in a field, never on a label that reads the same words.
+    const el = a.kind === 'element.focus' && a.target?.label && a.target.element_id === undefined && (!named || /statictext|^text$|heading/i.test(named.role || '')) ? fieldByWords(a.target.label) || named : named;
     return { id: `m${i + 1}`, ...a, ...(a.id ? { id: a.id } : {}), ...(el ? { target: { ...a.target, element_id: el.n, ...(screen.table_id ? { table_id: screen.table_id } : {}) } } : {}) };
   });
   // No key or pointer input ever goes to one of our windows: with ours in front, the place comes up first, or the
@@ -1284,8 +1355,9 @@ export async function runStep(pick, deps) {
       return out({ ok: true, asks: true, line: `${quote(ran.ask)}${app ? ` in ${app}` : ''}? Say yes to go ahead.`, macro: 'confirm', params: { action: 'press', target: String(ran.ask), app } });
     }
   }
+  // Ten scrolls in all, the first included: the line after says ten pages.
   if (def.loop) {
-    for (let i = 0; i < 10 && ok(ran); i += 1) {
+    for (let i = 1; i < 10 && ok(ran); i += 1) {
       const now = await deps.see();
       if (foundOnScreen(now.elements, params.text, macro === 'scroll_find' ? screen.elements : null)) break;
       ran = await deps.act(steps).catch(() => null);
@@ -1298,6 +1370,24 @@ export async function runStep(pick, deps) {
   if (['scroll', 'pick_option', 'toggle', 'set_value'].includes(macro) && ok(ran)) {
     const wait = deps.wait || ((ms) => new Promise((r) => { setTimeout(r, ms); }));
     for (let i = 0; i < 3 && !check(macro, params, ran, screen, screenAfter, ctx).ok; i += 1) { await wait(150); screenAfter = await deps.see(); }
+  }
+  // Typed in an address field (To, Cc, guests): its suggestions come a beat later. Waited for, briefly, so the line
+  // names them and the next turn ("the first suggestion") sees them.
+  const field = (screenAfter?.elements || []).find((e) => e.focused);
+  if (macro === 'type_text' && ok(ran) && field && RECIPIENT_FIELD.test(String(field.name || '').trim())) {
+    // A browser can read a list's options as their text: then the text that came with the typing.
+    const had = new Set((screen.elements || []).map((e) => `${e.role}|${e.name}`));
+    const optionsOf = (s) => {
+      const listed = (s?.elements || []).filter((e) => /option/.test(lower(e.role)) && e.name).map((e) => e.name);
+      return listed.length ? listed : (s?.elements || []).filter((e) => /statictext|^text$/.test(lower(e.role)) && e.name && !had.has(`${e.role}|${e.name}`) && !same(e.name, params.text)).map((e) => e.name);
+    };
+    const settled = await waitForList(() => deps.see(), optionsOf, { maxMs: 1200, ...(deps.listSettle || {}), ...(deps.wait ? { wait: deps.wait } : {}) });
+    if (settled.screen) screenAfter = settled.screen;
+    const done = check(macro, params, ran, screen, screenAfter, ctx);
+    const shown = optionsOf(screenAfter);
+    // "The first suggestion" next: these, in order, even where the screen reads them as text.
+    if (shown.length) memory.set({ candidates: shown, suggestions: shown });
+    return finish(done.ok && shown.length ? { ...done, line: `${done.line.replace(/\.$/, '')}; suggestions: ${shown.slice(0, 3).map((n) => quote(n)).join(', ')}${shown.length > 3 ? `, and ${shown.length - 3} more` : ''}.` } : done);
   }
   // 3. The check, and 4. the line from what it saw.
   return finish(check(macro, params, ran, screen, screenAfter, ctx));
@@ -1521,8 +1611,11 @@ function seenChange(before, after) {
   if (opened) return `${quote(opened.title)} opened.`;
   if (before.dialog && !after.dialog) return 'The dialog closed.';
   if (after.dialog && JSON.stringify(after.dialog) !== JSON.stringify(before.dialog)) return `A dialog is open: ${quote(after.dialog.text || '')}.`;
-  const head = (x) => String((x.elements || []).find((e) => e.role === 'heading')?.name || '').replace(/^#\s*/, '#');
-  if (head(after) && head(after) !== head(before)) return `${quote(head(after))} is open${after.window !== before.window && after.app ? ` in ${after.app}` : ''}.`;
+  // The first heading now that wasn't there before: a page keeps its own headings (a mail app's "Inbox") above the
+  // one an open names (the message's subject).
+  const heads = (x) => (x.elements || []).filter((e) => e.role === 'heading' && e.name).map((e) => String(e.name).replace(/^#\s*/, '#'));
+  const newHead = heads(after).find((h) => !heads(before).includes(h));
+  if (newHead) return `${quote(newHead)} is open${after.window !== before.window && after.app ? ` in ${after.app}` : ''}.`;
   if (after.window !== before.window && after.window) return `${quote(after.window)} is in front.`;
   const sel = (s) => (s.elements || []).filter((e) => e.selected).map((e) => e.name).join(', ');
   if (sel(after) && sel(after) !== sel(before)) return `${quote(sel(after))} is selected.`;
@@ -1566,6 +1659,10 @@ export function check(macro, params, ran, before, after, ctx) {
       return !same(after.app, before.app) || after.window !== before.window ? { ok: true, line: `Back in ${after.app}.`, checked: 'front' } : { ok: false, line: `${after.app} is still in front.`, checked: 'front' };
     case 'type_text': {
       const want = String(params.text);
+      // A cell said by its reference: what the formula bar shows for it, back on that cell.
+      const ref = /^(?:cell\s+)?([a-z]{1,3}\d{1,6})$/i.exec(String(params.field || '').trim())?.[1];
+      const bar = ref && (before.elements || []).some((e) => /^name box$/i.test(String(e.name || '').trim())) ? els.find((e) => /^formula bar$/i.test(String(e.name || '').trim())) : null;
+      if (bar) return String(bar.value ?? '').trim() === want.trim() ? { ok: true, line: `${ref.toUpperCase()} says "${quote(want)}".`, checked: 'field', field: ref.toUpperCase() } : { ok: false, line: `${ref.toUpperCase()} shows "${quote(bar.value || '')}", not ${quote(want)}.`, checked: 'field' };
       if (fieldValue.toLowerCase().includes(want.toLowerCase())) return { ok: true, line: `${focused?.name ? `${focused.name} says` : 'It says'} "${quote(fieldValue)}".`, checked: 'field', field: focused?.name || '' };
       return { ok: false, line: focused ? `${focused.name || 'The field'} shows "${quote(fieldValue)}", not ${quote(want)}.` : 'No text field has the focus, so nothing was typed.', checked: 'field' };
     }

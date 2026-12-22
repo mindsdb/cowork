@@ -126,6 +126,19 @@ describe('safety and saying only what was seen', () => {
     expect(w.act.mock.calls[1][0].map((a) => a.args?.combo)).toEqual(['return']);
     expect(sent.record.macro).toBe('submit');
   });
+  it("a mail's send, asked and then said yes to, presses the draft's Send button (Return in a mail body is a new line)", async () => {
+    const w = chat('');
+    Object.assign(w.s, { app: 'Chrome', window: 'Inbox – Mail Example', elements: [{ n: 1, role: 'heading', name: 'Re: Launch checklist' }, { n: 2, role: 'textarea', name: 'Message Body', value: 'Looks good, ship it', focused: true }, { n: 3, role: 'button', name: 'Send' }] });
+    w.voiceAsk = vi.fn();
+    const memory = createStepMemory();
+    const asked = await runStep({ macro: 'confirm', params: { action: 'send' } }, { ...w, memory, os: 'mac' });
+    expect(asked).toMatchObject({ asks: true });
+    expect(w.voiceAsk).toHaveBeenCalledWith('c3');
+    await runStep({ macro: 'yes', params: {} }, { ...w, memory, os: 'mac' });
+    const sent = w.act.mock.calls.flatMap((c) => c[0]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ kind: 'element.press', target: { element_id: 3 } });
+  });
   it('a press main holds for a yes (a call button, with sending asking) is asked out loud once; the yes presses it', async () => {
     const w = chat('');
     w.s.elements = [{ n: 1, role: 'heading', name: 'Dana Example' }, { n: 5, role: 'button', name: 'Start a call' }];
@@ -430,6 +443,85 @@ describe('what a step records and reads back', () => {
     expect(pages).toBe(2);
     expect(r.ok).toBe(true);
   });
+  it("a search on a page with its own search box types in that box, not find in page; a chat app keeps its own search key", async () => {
+    const d = at({ app: 'Chrome', window: 'Google', elements: [{ n: 1, role: 'textfield', name: 'Address and search bar', value: 'google.com' }, { n: 3, role: 'textfield', name: 'Search', value: '' }, { n: 4, role: 'button', name: 'Google Search' }] });
+    await runStep({ macro: 'search', params: { text: 'weather in lisbon' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    const sent = d.act.mock.calls.flatMap((c) => c[0]);
+    expect(sent[0]).toMatchObject({ kind: 'element.press', target: { element_id: 3 } });
+    expect(sent.some((a) => a.kind === 'key.press' && a.args.combo === 'cmd+f')).toBe(false);
+    // No box on the page: the browser's address bar.
+    const bare = at({ app: 'Chrome', window: 'Blog', elements: [{ n: 1, role: 'statictext', name: 'Welcome' }] });
+    await runStep({ macro: 'search', params: { text: 'acme pricing' } }, { ...bare, memory: createStepMemory(), os: 'mac' });
+    expect(bare.act.mock.calls[0][0][0]).toMatchObject({ kind: 'key.press', args: { combo: 'cmd+l' } });
+    const chat = at({ app: 'Slack', elements: [{ n: 2, role: 'searchfield', name: 'Search', value: '' }] });
+    await runStep({ macro: 'search', params: { text: 'budget' } }, { ...chat, memory: createStepMemory(), os: 'mac' });
+    expect(chat.act.mock.calls[0][0][0]).toMatchObject({ kind: 'key.press', args: { combo: 'cmd+g' } });
+  });
+  it("typing in a mail's To field waits for the suggestions that come a beat later, and names them", async () => {
+    const d = at({ app: 'Chrome', window: 'Compose', elements: [{ n: 1, role: 'textfield', name: 'To', value: '', focused: true }] });
+    let reads = 0;
+    d.act.mockImplementation(async (actions) => { d.s.elements[0].value = 'minura'; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    d.see.mockImplementation(async () => {
+      reads += 1;
+      if (reads >= 4) d.s.elements = [d.s.elements[0], { n: 2, role: 'option', name: 'Minura Testperson <minura@example.com>' }];
+      return JSON.parse(JSON.stringify(d.s));
+    });
+    const r = await runStep({ macro: 'type_text', params: { text: 'minura', field: 'To' } }, { ...d, memory: createStepMemory(), os: 'mac', wait: async () => {} });
+    expect(r.line).toBe('To says "minura"; suggestions: Minura Testperson <minura@example.com>.');
+  });
+  it('suggestions a browser reads as text are named, and "the first suggestion" presses the first of them', async () => {
+    const d = at({ app: 'Chrome', window: 'Compose', elements: [{ n: 1, role: 'textfield', name: 'To', value: '', focused: true }, { n: 2, role: 'statictext', name: 'New Message' }] });
+    d.act.mockImplementation(async (actions) => {
+      if (actions.some((a) => a.kind === 'key.type')) d.s.elements = [{ n: 1, role: 'textfield', name: 'To', value: 'minura', focused: true }, { n: 2, role: 'statictext', name: 'New Message' }, { n: 7, role: 'statictext', name: 'Minura Testperson <minura@example.com>' }];
+      return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
+    });
+    const memory = createStepMemory();
+    const r = await runStep({ macro: 'type_text', params: { text: 'minura', field: 'To' } }, { ...d, memory, os: 'mac', wait: async () => {} });
+    expect(r.line).toBe('To says "minura"; suggestions: Minura Testperson <minura@example.com>.');
+    await runStep({ macro: 'click', params: { nth: 1, of: 'suggestion' } }, { ...d, memory, os: 'mac' });
+    expect(d.act.mock.calls.at(-1)[0][0]).toMatchObject({ kind: 'element.press', target: { element_id: 7 } });
+  });
+  it('a field said shorter than the screen names it ("the title" for Title box) is the one field holding those words', async () => {
+    const d = at({ app: 'Chrome', window: 'Deck', elements: [{ n: 4, role: 'textfield', name: 'Title box', value: 'Launch review' }, { n: 5, role: 'textarea', name: 'Body box', value: '' }, { n: 6, role: 'statictext', name: 'Title' }] });
+    await runStep({ macro: 'type_text', params: { text: 'Q4 timeline', field: 'Title' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(d.act.mock.calls[0][0][0]).toMatchObject({ kind: 'element.focus', target: { element_id: 4 } });
+  });
+  it('"open the third one" on a search page is the third result, not the third of its tabs', async () => {
+    const tabs = ['All', 'Images', 'News'].map((name, i) => ({ n: 1 + i, role: 'link', name }));
+    const titles = ['Pricing – Acme', 'Plans compared', 'Docs – Getting started'];
+    const links = titles.map((name, i) => ({ n: 10 + i, role: 'link', name }));
+    const text = titles.flatMap((name, i) => [{ n: 20 + 2 * i, role: 'statictext', name: `https://www.example.com/r${i}` }, { n: 21 + 2 * i, role: 'statictext', name }]);
+    const d = at({ app: 'Chrome', window: 'acme - Search', elements: [...tabs, ...links, ...text] });
+    await runStep({ macro: 'click', params: { nth: 3, open: true } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    // One press on the link (a double click would land its second click on the page it opened).
+    expect(d.act.mock.calls[0][0][0]).toMatchObject({ kind: 'element.press', target: { element_id: 12 } });
+  });
+  it('"go to slide 3" presses the item the page names Slide 3, whatever its role', async () => {
+    const d = at({ app: 'Chrome', window: 'Deck', elements: [1, 2, 3, 4].map((n) => ({ n: 10 + n, role: 'statictext', name: `Slide ${n}: Part ${n}` })) });
+    await runStep({ macro: 'click', params: { nth: 3, of: 'slide' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(d.act.mock.calls[0][0][0]).toMatchObject({ kind: 'element.press', target: { element_id: 13 } });
+  });
+  it('"put 42 in B6" goes to the cell by the Name box, enters it, and reads it back in the formula bar', async () => {
+    const d = at({ app: 'Chrome', window: 'Budget', elements: [{ n: 1, role: 'textfield', name: 'Name box', value: 'A1' }, { n: 2, role: 'textfield', name: 'Formula bar', value: 'Team' }, { n: 3, role: 'cell', name: 'B6' }] });
+    const typed = [];
+    d.act.mockImplementation(async (actions) => {
+      for (const a of actions) if (a.kind === 'key.type') typed.push(a.args.text);
+      if (typed.length >= 3) d.s.elements[1].value = '42';
+      return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
+    });
+    const r = await runStep({ macro: 'type_text', params: { text: '42', field: 'cell B6', submit: true } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(typed).toEqual(['B6', '42', 'B6']);
+    expect(d.act.mock.calls[0][0][0]).toMatchObject({ kind: 'element.focus', target: { element_id: 1 } });
+    expect(r).toMatchObject({ ok: true, line: 'B6 says "42".' });
+  });
+  it('a scroll to a word never on the page stops at ten scrolls, as its line says', async () => {
+    const d = at({ app: 'Chrome', elements: [{ n: 1, role: 'statictext', name: 'Step 1', x: 300, y: 400 }] });
+    let pages = 0;
+    d.act.mockImplementation(async (actions) => { pages += 1; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    const r = await runStep({ macro: 'scroll_find', params: { text: 'pineapple', area: 'page' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(pages).toBe(10);
+    expect(r).toMatchObject({ ok: false, line: "I scrolled 10 pages and didn't see pineapple." });
+  });
   it('a deletion that changed no field on screen is not claimed', async () => {
     const d = at({ app: 'Notepad Lab', window: 'Untitled Note', elements: [{ n: 1, role: 'textarea', name: 'body', value: 'Ship the release on Friday' }] });
     expect(await runStep({ macro: 'edit_text', params: { op: 'delete_word', count: 2 } }, { ...d, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: 'No text changed, so nothing was deleted.' });
@@ -541,6 +633,19 @@ describe('step-macros.7: the first apps', () => {
     const m = createStepMemory();
     expect(m.request('stop it', { app: 'Terminal', window: 'demo — node' }).context).toMatchObject({ running: true });
     expect(m.request('format document', { app: 'Code', elements: [{ name: 'Command palette', focused: true, value: '>' }] }).context).toMatchObject({ palette_open: true });
+    // A sentence that stopped before its words: the next request carries the field, once.
+    const cut = createStepMemory();
+    cut.request('in the body write', { app: 'Chrome' });
+    expect(cut.request('see you friday at noon', { app: 'Chrome' }).context.memory).toMatchObject({ pending_field: 'body' });
+    expect(cut.request('thanks', { app: 'Chrome' }).context.memory.pending_field).toBeUndefined();
+    // A mail draft with text in it: draft, kept for its window from another tab, and dropped once it's gone.
+    const mail = createStepMemory();
+    const compose = [{ n: 1, role: 'textfield', name: 'To', value: 'kenzie@example.net' }, { n: 2, role: 'button', name: 'Send' }];
+    expect(mail.request('close it', { app: 'Chrome', window: 'Inbox – Mail', elements: compose }).context).toMatchObject({ draft: true });
+    expect(mail.request('close the mail tab', { app: 'Chrome', window: 'Search', elements: [{ n: 1, role: 'textfield', name: 'Search', value: '' }] }).context.draft).toBeUndefined();
+    expect(mail.request('close the mail tab', { app: 'Chrome', window: 'Inbox – Mail', elements: [] }).context).toMatchObject({ draft: true });
+    expect(mail.request('ok', { app: 'Chrome', window: 'Inbox – Mail', elements: [{ n: 1, role: 'button', name: 'Compose' }] }).context.draft).toBeUndefined();
+    expect(createStepMemory().request('hi', { app: 'Chrome', window: 'Inbox – Mail', elements: [{ n: 1, role: 'textfield', name: 'To', value: '' }, { n: 2, role: 'button', name: 'Send' }] }).context.draft).toBeUndefined();
     expect(m.request('hi', { app: 'Slack' }).context).not.toHaveProperty('running');
   });
 });
