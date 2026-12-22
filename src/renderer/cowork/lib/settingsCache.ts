@@ -24,19 +24,19 @@ function storageKey() {
   return storageKeyForOrganizationIdentity(BASE_KEY, organizationEpoch);
 }
 
-function plainObject(value) {
+function plainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 /** The cached settings blob, or {} when absent/unreadable. */
-export function loadCachedSettings() {
+export function loadCachedSettings(): Record<string, unknown> {
   try {
     if (currentOrganizationEpoch() !== organizationEpoch) return {};
     const key = storageKey();
     if (key === null) return {};
     const raw = globalThis.localStorage?.getItem(key);
     if (!raw) return {};
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (
       plainObject(parsed)
       && parsed.version === CACHE_VERSION
@@ -57,7 +57,7 @@ export function loadCachedSettings() {
 }
 
 /** Persist the latest settings blob for the next cold start. Best-effort. */
-export function cacheSettings(settings) {
+export function cacheSettings(settings: Record<string, unknown> | null | undefined): void {
   /**
    * A settings request started in the old organization can finish after the
    * switch clears storage. Once a tenant transition begins, keep every late
@@ -81,7 +81,7 @@ export function cacheSettings(settings) {
 }
 
 /** Forget settings cached for the organization being left. Best-effort. */
-export function clearCachedSettings() {
+export function clearCachedSettings(): void {
   cacheWritesDisabled = true;
   try {
     /**
@@ -96,6 +96,6 @@ export function clearCachedSettings() {
 }
 
 /** Restore the module-lifetime write guard between tests. */
-export function __resetSettingsCacheForTests() {
+export function __resetSettingsCacheForTests(): void {
   cacheWritesDisabled = false;
 }

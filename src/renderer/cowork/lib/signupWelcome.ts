@@ -4,7 +4,7 @@
 //   /?welcome=1                 signed up from Cowork web
 //   /?welcome=1&from=desktop    signed up from the desktop app
 //
-// Like consoleHandoff.js, the marker is read before the Keycloak redirect
+// Like consoleHandoff.ts, the marker is read before the Keycloak redirect
 // (web-main.tsx's redirectUri is the site root, so the query string does
 // not survive login), held in sessionStorage for that one round trip, and
 // stripped from the address bar so a reload never shows it again. Home takes
@@ -38,7 +38,7 @@ export function captureSignupWelcome(
 
   params.delete('welcome');
   // Only our own `from`: a console link's `from=console` belongs to
-  // consoleHandoff.js.
+  // consoleHandoff.ts.
   if (fromDesktop) params.delete('from');
   const query = params.toString();
   try {
