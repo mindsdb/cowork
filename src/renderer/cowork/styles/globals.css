@@ -567,12 +567,12 @@ input, textarea { font-family: inherit; }
 /* The sidebar's share of the window's top band: window controls, its toggle,
    then the workspace switch at its end. It is the switch's container, so the
    labels hide when the sidebar is too narrow. */
-/* In the card the row loses the card's offset top and bottom, so its
-   centre stays on the titlebar's; half the offset back underneath sets the
-   brand row level with page titles (PageHeader). */
+/* The row shares the titlebar's height, so its centre stays on the
+   titlebar's; pulled up 5px underneath, the brand row sits level with page
+   titles (PageHeader). */
 .app-sidebar__head {
-  height: calc(var(--titlebar-h) - 2 * var(--sidebar-offset, 0px));
-  margin-bottom: calc(var(--sidebar-offset, 0px) / 2);
+  height: var(--titlebar-h);
+  margin-bottom: -5px;
   flex: none;
   display: flex;
   align-items: center;
@@ -588,17 +588,8 @@ input, textarea { font-family: inherit; }
    its fill. */
 .app-sidebar__head .workspace-mode-switch > span[aria-hidden]:not([data-toggle-pill]) { visibility: hidden; }
 .app-sidebar__head .workspace-mode-switch > button { flex: none; min-height: 24px; height: 24px; }
-/* The card's content starts on the traffic lights' left edge, not the
-   card's border plus padding; the list reaches out as far on
-   the right, so its shortcuts end under the brand row's search. */
-.app-sidebar > .app-brand { margin-left: calc(-1 * var(--sidebar-offset, 0px)); margin-bottom: var(--space-2); }
-.app-sidebar > .app-sidebar__body { margin-inline: calc(-1 * var(--sidebar-offset, 0px)); }
-/* The task list's scrollbar stays inside the card: its edge comes back in and
-   its padding gives way, so the rows keep their line. */
-.app-sidebar__body .scroll-clean {
-  margin-right: var(--sidebar-offset, 0px);
-  padding-right: calc(10px - var(--sidebar-offset, 0px));
-}
+.app-sidebar > .app-brand { margin-bottom: var(--space-2); }
+.app-sidebar__body .scroll-clean { padding-right: 10px; }
 .app-titlebar__slot {
   flex: 1;
   min-width: 0;
@@ -2286,7 +2277,7 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
 }
 /* Room for the macOS traffic lights over the rail's top: the logo button
    starts 14px under them (lights centred at 32px, src/main/app.ts). */
-.sidebar-rail__lights { align-self: stretch; height: calc(40px - var(--sidebar-offset, 0px)); flex-shrink: 0; }
+.sidebar-rail__lights { align-self: stretch; height: 40px; flex-shrink: 0; }
 .app-sidebar .sidebar-rail__btn {
   width: 36px;
   height: 36px;
