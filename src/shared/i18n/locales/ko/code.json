@@ -1199,7 +1199,8 @@
       "compact": "컨텍스트 압축",
       "retry": "{count, plural, other {#회 재시도}}",
       "error": "{count, plural, other {오류 #개 발생}}",
-      "web": "{count, plural, other {웹 #회 검색}}"
+      "web": "{count, plural, other {웹 #회 검색}}",
+      "denied": "{count, plural, other {작업 #개 거부}}"
     },
     "askedForApproval": "승인 요청함",
     "thoughtItThrough": "충분히 생각함",
@@ -1253,7 +1254,10 @@
       "searchedPageFor": "{page}에서 검색",
       "searchedThePageFor": "페이지에서 검색",
       "opened": "열기",
-      "aPage": "페이지"
+      "aPage": "페이지",
+      "denied": "거부",
+      "deniedChange": "변경 거부",
+      "failedChange": "변경 실패"
     }
   },
   "presentation": {

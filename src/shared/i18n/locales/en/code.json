@@ -1199,7 +1199,8 @@
       "compact": "compacted context",
       "retry": "{count, plural, one {retried once} other {retried # times}}",
       "error": "{count, plural, one {hit an error} other {hit # errors}}",
-      "web": "{count, plural, one {searched the web} other {searched the web # times}}"
+      "web": "{count, plural, one {searched the web} other {searched the web # times}}",
+      "denied": "had {count, plural, one {# action} other {# actions}} denied"
     },
     "askedForApproval": "Asked for approval",
     "thoughtItThrough": "Thought it through",
@@ -1253,7 +1254,10 @@
       "searchedPageFor": "Searched {page} for",
       "searchedThePageFor": "Searched the page for",
       "opened": "Opened",
-      "aPage": "a page"
+      "aPage": "a page",
+      "denied": "Denied",
+      "deniedChange": "Denied change to",
+      "failedChange": "Couldn't change"
     }
   },
   "presentation": {

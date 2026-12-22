@@ -1199,7 +1199,8 @@
       "compact": "コンテキストを圧縮",
       "retry": "{count, plural, other {#回再試行}}",
       "error": "{count, plural, other {エラーが#件発生}}",
-      "web": "{count, plural, other {ウェブを#回検索}}"
+      "web": "{count, plural, other {ウェブを#回検索}}",
+      "denied": "{count, plural, other {#件の操作を拒否}}"
     },
     "askedForApproval": "承認をリクエスト",
     "thoughtItThrough": "検討しました",
@@ -1253,7 +1254,10 @@
       "searchedPageFor": "{page}内を検索",
       "searchedThePageFor": "ページ内を検索",
       "opened": "開いたページ",
-      "aPage": "ページ"
+      "aPage": "ページ",
+      "denied": "拒否",
+      "deniedChange": "変更を拒否",
+      "failedChange": "変更に失敗"
     }
   },
   "presentation": {
