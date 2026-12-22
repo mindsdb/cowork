@@ -31,7 +31,7 @@ import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
-import { awaitBootSettled } from './boot-gate';
+import { awaitBootSettled, startUpdatesAfterBoot } from './boot-gate';
 import { runBootAuth } from './boot-auth';
 import { decideConfigured, probeServerReadiness, type ConfiguredAnswer, type ServerAnswer, type ServerReadiness } from './boot-configured';
 import { createQuitDrain } from './quit-drain';
@@ -2495,7 +2495,28 @@ app.whenReady().then(async () => {
   let resolveBootUpdate: () => void = () => {};
   bootUpdateSettled = new Promise<void>((resolve) => { resolveBootUpdate = resolve; });
   const bootUpdateDone = () => resolveBootUpdate();
-  checkInstallStatus().then(async ({ antonInstalled }) => {
+  const startUpdates = () => {
+    setUpdateNotifier((payload) => {
+      feedServerUpdateStatus(payload);
+      mainWindow?.webContents.send(IPC.SERVER_UPDATE_STATUS, payload);
+    });
+    // getDevMode reads DEV_MODE=live as unset in a packaged run, as
+    // chooseMainRendererSource does, so a packaged build that ignores it
+    // loads the release renderer and runs the updater for it. The updater
+    // reads the window through a getter, so it does not need one yet.
+    const devMode = getDevMode();
+    if (app.isPackaged && !devMode) {
+      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
+    } else if (!app.isPackaged) {
+      diagnostic("main.app", "INFO", "updater_skipped_not_a_packaged_build", '[updater] skipped — not a packaged build');
+      bootUpdateDone();  // no boot poll → nothing for the loading gate to wait on
+    } else {
+      diagnostic("main.app", "INFO", "updater_skipped_dev_mode", `[updater] skipped — DEV_MODE=${devMode}`);
+      bootUpdateDone();
+    }
+  };
+  const bootServer = async () => {
+    const { antonInstalled } = await checkInstallStatus();
     const next = await runBootAuth({
       antonInstalled,
       getRefreshToken,
@@ -2504,7 +2525,7 @@ app.whenReady().then(async () => {
       resolveBootServer,
       bootUpdateDone,
     });
-    if (next === 'not-installed') return;
+    if (next === 'not-installed') return next;
 
     let result = await startServer();
     if (!result.ok) {
@@ -2618,39 +2639,9 @@ app.whenReady().then(async () => {
     // and, if compatible, swapped in by the updater's boot check after the
     // server-update pass — see settleConstrainedCache in updater.ts.
 
-    // Wire the update checker regardless of whether the server booted. A
-    // server that can't start is the case that MOST needs an update — a newer
-    // build may be exactly what fixes the crash — so the boot check must not be
-    // gated behind a successful start. When the server is down, the poll
-    // applies an available server update even in manual mode (recovery, not a
-    // routine update); a healthy server still honors the auto/manual env hatch.
-    // maybeUpdateServer rolls back automatically if the new version also fails
-    // its health probe, so this can't strand a previously-working install.
-    setUpdateNotifier((payload) => {
-      feedServerUpdateStatus(payload);
-      mainWindow?.webContents.send(IPC.SERVER_UPDATE_STATUS, payload);
-    });
-
-    // getDevMode reads DEV_MODE=live as unset in a packaged run, as
-    // chooseMainRendererSource does, so a packaged build that ignores it
-    // loads the release renderer and runs the updater for it.
-    const devMode = getDevMode();
-    if (app.isPackaged && !devMode && mainWindow) {
-      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
-    } else if (!app.isPackaged) {
-      diagnostic("main.app", "INFO", "updater_skipped_not_a_packaged_build", '[updater] skipped — not a packaged build');
-      bootUpdateDone();  // no boot poll → nothing for the loading gate to wait on
-    } else if (devMode) {
-      diagnostic("main.app", "INFO", "updater_skipped_dev_mode", `[updater] skipped — DEV_MODE=${devMode}`);
-      bootUpdateDone();
-    } else {
-      bootUpdateDone();  // no window to update against
-    }
-  }).catch((err) => {
-    diagnostic("main.app", "ERROR", "server_check_and_start_failed", '[server] check-and-start failed:', err);
-    resolveBootServer();  // never leave checkConfigured() awaiting a stuck boot
-    bootUpdateDone();     // ...or the loading gate awaiting a boot that never ran
-  });
+    return 'installed' as const;
+  };
+  void startUpdatesAfterBoot({ bootServer, resolveBootServer, startUpdates, bootUpdateDone });
 
   // Clicking the Dock icon brings back the window that closing hid, or
   // creates one if it is gone.
