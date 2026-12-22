@@ -1,5 +1,6 @@
 // Relative-time helpers shared across the app.
 // relativeAge:  compact "m/h/d ago" + date for older — used by card footers.
+// compactAge:   the same without "ago" ("3h") — used by dense lists.
 // relativeTime: past/future phrasing ("3h ago" / "in 3h") + short date past
 //               30d — used by schedule cards/detail (next-run, last-run).
 
@@ -14,17 +15,28 @@ function dateLocale() {
   return locale === 'en' || locale === 'en-XA' ? undefined : locale;
 }
 
-export function relativeAge(input: Timestamp) {
+/** A date or time as `options` asks for it, in the app's language; null for no date. */
+export function localDate(input: Timestamp, options?: Intl.DateTimeFormatOptions) {
+  const date = new Date(input ?? NaN);
+  return Number.isNaN(date.getTime()) ? null : date.toLocaleString(dateLocale(), options);
+}
+
+function age(input: Timestamp, say: (unit: 'm' | 'h' | 'd', value: number) => string) {
   if (!input) return null;
-  const ts = typeof input === 'number' ? input : Date.parse(input);
+  const ts = new Date(input).getTime();
   if (!Number.isFinite(ts)) return null;
   const diff = Date.now() - ts;
   if (diff < 60_000)          return tr('justNow');
-  if (diff < 3_600_000)       return tr('ago.m', { value: Math.floor(diff / 60_000) });
-  if (diff < 86_400_000)      return tr('ago.h', { value: Math.floor(diff / 3_600_000) });
-  if (diff < 7 * 86_400_000)  return tr('ago.d', { value: Math.floor(diff / 86_400_000) });
-  return new Date(ts).toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' });
+  if (diff < 3_600_000)       return say('m', Math.floor(diff / 60_000));
+  if (diff < 86_400_000)      return say('h', Math.floor(diff / 3_600_000));
+  if (diff < 7 * 86_400_000)  return say('d', Math.floor(diff / 86_400_000));
+  return localDate(ts, { month: 'short', day: 'numeric' });
 }
+
+export const relativeAge = (input: Timestamp) => age(input, (unit, value) => tr(`ago.${unit}`, { value }));
+
+const SHORT = { m: 'minutesShort', h: 'hoursShort', d: 'daysShort' };
+export const compactAge = (input: Timestamp) => age(input, (unit, count) => i18n.t(`common.time.${SHORT[unit]}`, { ns: 'shell', count }));
 
 export function relativeTime(input: Timestamp) {
   if (!input) return null;

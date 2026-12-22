@@ -1150,9 +1150,6 @@
     "apply": "작업에 적용"
   },
   "workItemPicker": {
-    "justNow": "방금",
-    "hours": "{count}시간",
-    "days": "{count}일",
     "ariaLabel": "기존 작업 항목에서 시작",
     "title": "작업 항목에서 시작",
     "searchSubtitle": "이슈 및 풀 리퀘스트 검색",
@@ -1270,12 +1267,6 @@
       "answerNeeded": "답변 필요",
       "reviewPlan": "계획 검토",
       "planning": "계획 중"
-    },
-    "relative": {
-      "now": "지금",
-      "minutes": "{count}분",
-      "hours": "{count}시간",
-      "days": "{count}일"
     },
     "replaces": "{skills} 대체"
   },
