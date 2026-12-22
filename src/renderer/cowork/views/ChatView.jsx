@@ -307,7 +307,7 @@ function userTurnAttachmentLabel(a) {
 function AddonNote({ label, onMoveToQueue }) {
   const { t } = useTranslation('chat');
   return (
-    <div className="flex items-center justify-end gap-2 font-body text-[12px] leading-[1.4] text-ink-3" data-testid="addon-note">
+    <div className="flex items-center justify-end gap-2 font-body text-sm leading-snug text-ink-3" data-testid="addon-note">
       <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5">
         <span aria-hidden="true" className="text-ink-4">{Ico.arrowUpLeft(12)}</span>
         {label}
@@ -316,7 +316,7 @@ function AddonNote({ label, onMoveToQueue }) {
         <button
           type="button"
           onClick={onMoveToQueue}
-          className="py-0.5 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-[12px] cursor-pointer hover:bg-surface-2 hover:text-ink transition-[background,color] duration-hover ease-[ease]"
+          className="py-0.5 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-sm cursor-pointer hover:bg-surface-2 hover:text-ink transition-[background,color] duration-hover ease-[ease]"
         >
           {t('chatView.addon.moveToQueue')}
         </button>
@@ -422,7 +422,7 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
     <span
       // Primary ink, not the usual meta grey: the turn around it is at
       // 60% opacity, which drags --ink-4 to roughly 1.7:1 against the page.
-      className="font-[family-name:var(--font-body)] text-[13px] leading-[1.5] text-ink shrink-0 mt-1"
+      className="font-[family-name:var(--font-body)] text-13 leading-normal text-ink shrink-0 mt-1"
     >
       {t('chatView.turn.deleting')}
     </span>
@@ -757,7 +757,7 @@ function PlanCard({ markdown, id, conversationId, finished }) {
       )}
     >
       <BaseCollapsible.Trigger
-        className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 border-0 bg-transparent py-2 pl-2 pr-3 text-left text-[13px] text-ink-2 hover:text-ink"
+        className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 border-0 bg-transparent py-2 pl-2 pr-3 text-left text-13 text-ink-2 hover:text-ink"
       >
         <span
           aria-hidden="true"
@@ -1373,12 +1373,13 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
           <div className="flex min-w-0 items-baseline gap-2 font-body text-xs text-ink-3">
             {artifact.title && <span className="min-w-0 truncate font-medium">{artifact.title}</span>}
             {superseded && (
-              <button
-                type="button"
-                onClick={() => scrollToLiveInlineArtifact(inlineArtifactKey(artifact))}
-                title={t('chatView.artifactCard.goToLatestTooltip')}
-                className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
-              >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+              <Tooltip content={t('chatView.artifactCard.goToLatestTooltip')}>
+                <button
+                  type="button"
+                  onClick={() => scrollToLiveInlineArtifact(inlineArtifactKey(artifact))}
+                  className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
+                >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+              </Tooltip>
             )}
           </div>
         )}
@@ -1452,12 +1453,13 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
         >{artifact.title}</button>
         <span className="flex min-w-0 items-center gap-1.5 font-body text-xs text-ink-3">
           {superseded ? (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); scrollToLiveInlineArtifact(inlineArtifactKey(artifact)); }}
-              title={t('chatView.artifactCard.goToLatestTooltip')}
-              className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
-            >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+            <Tooltip content={t('chatView.artifactCard.goToLatestTooltip')}>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); scrollToLiveInlineArtifact(inlineArtifactKey(artifact)); }}
+                className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
+              >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+            </Tooltip>
           ) : (
             <span className="shrink-0">{artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact')}</span>
           )}
@@ -3857,7 +3859,7 @@ export default function ChatView({
                   // current crumb, so it's a CrumbCurrent sibling in every
                   // way but its interactivity (click opens the task menu,
                   // dbl-click edits), hence not the component itself.
-                  className="flex-1 min-w-0 font-sans font-medium text-[13px] tracking-normal text-ink-2 bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
+                  className="flex-1 min-w-0 font-sans font-medium text-13 tracking-normal text-ink-2 bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
                 />
               ) : (
                 <span
@@ -3879,7 +3881,7 @@ export default function ChatView({
                       setSettingsOpen((v) => !v);
                     }
                   }}
-                  className="font-sans font-medium text-[13px] tracking-normal text-ink-2 overflow-hidden text-ellipsis whitespace-nowrap [overflow-wrap:anywhere] min-w-0 flex-initial cursor-pointer"
+                  className="font-sans font-medium text-13 tracking-normal text-ink-2 overflow-hidden text-ellipsis whitespace-nowrap [overflow-wrap:anywhere] min-w-0 flex-initial cursor-pointer"
                 >{task.title}</span>
               )}
               {task.pinned && !titleEditing && (
@@ -3999,7 +4001,7 @@ export default function ChatView({
                 ref={loadEarlierSentinelRef}
                 onClick={() => onLoadEarlierMessages?.()}
                 disabled={loadingEarlierMessages}
-                className="mt-0 mx-0 mb-1 py-[7px] px-2.5 bg-transparent border border-dashed border-line-2 rounded-[7px] text-ink-3 font-[family-name:var(--font-body)] text-[12px] cursor-pointer flex items-center justify-center gap-2 hover:bg-surface-2 hover:border-line hover:text-ink disabled:opacity-60 disabled:cursor-default [transition:background_120ms_ease,color_120ms_ease,border-color_120ms_ease]"
+                className="mt-0 mx-0 mb-1 py-2 px-2.5 bg-transparent border border-dashed border-line-2 rounded-[7px] text-ink-3 font-[family-name:var(--font-body)] text-sm cursor-pointer flex items-center justify-center gap-2 hover:bg-surface-2 hover:border-line hover:text-ink disabled:opacity-60 disabled:cursor-default [transition:background_120ms_ease,color_120ms_ease,border-color_120ms_ease]"
               >
                 <span>{loadingEarlierMessages ? t('chatView.transcript.loading') : t('chatView.transcript.loadEarlier')}</span>
               </button>
@@ -4639,7 +4641,7 @@ export default function ChatView({
                       {m.requestId && (
                         <div
                           className="mt-1 text-xs flex items-center gap-2 flex-wrap"
-                          style={{ color: 'var(--text-muted)' }}
+                          style={{ color: 'var(--ink-3)' }}
                         >
                           <span>{t('chatView.errors.reference', { id: m.requestId })}</span>
                           <CopyDiagnosticsButton
@@ -4947,7 +4949,7 @@ export default function ChatView({
                     data-testid="queued-chip"
                     data-paused={q.paused || undefined}
                     aria-busy={q.addonPending || undefined}
-                    className={`inline-flex items-center gap-1.5 max-w-full pt-[5px] pr-1 pb-[5px] pl-3 rounded-full bg-surface border border-solid border-line font-body text-sm text-ink-2 transition-[background,border-color,opacity] duration-hover ease-[ease]${q.addonPending ? ' opacity-70' : ''}`}
+                    className={`inline-flex items-center gap-1.5 max-w-full pt-1 pr-1 pb-1 pl-3 rounded-full bg-surface border border-solid border-line font-body text-sm text-ink-2 transition-[background,border-color,opacity] duration-hover ease-[ease]${q.addonPending ? ' opacity-70' : ''}`}
                   >
                     {(() => {
                       const text = <span className="max-w-[360px] overflow-hidden text-ellipsis whitespace-nowrap">{q.text}</span>;
@@ -4972,15 +4974,16 @@ export default function ChatView({
                         the Coding view's Steer: only while this task's turn is
                         running, and text only — files always wait. */}
                     {q.unconfirmed && onResendQueued ? (
-                      <button
-                        type="button"
-                        onClick={() => onResendQueued(q.id)}
-                        title={t('chatView.addon.unconfirmed')}
-                        className="py-0 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-[12px] cursor-pointer flex-shrink-0 hover:bg-surface-2 hover:text-ink"
-                      >{t('chatView.addon.sendAgain')}</button>
+                      <Tooltip content={t('chatView.addon.unconfirmed')}>
+                        <button
+                          type="button"
+                          onClick={() => onResendQueued(q.id)}
+                          className="py-0 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-sm cursor-pointer flex-shrink-0 hover:bg-surface-2 hover:text-ink"
+                        >{t('chatView.addon.sendAgain')}</button>
+                      </Tooltip>
                     ) : null}
                     {q.addonPending ? (
-                      <span role="status" className="text-ink-3 text-[12px] px-1" aria-label={t('chatView.addon.addingToTask')}>…</span>
+                      <span role="status" className="text-ink-3 text-sm px-1" aria-label={t('chatView.addon.addingToTask')}>…</span>
                     ) : (onAddQueuedToTask && isStreaming && !q.paused && !String(task?.id ?? '').startsWith('tmp-') && !(q.attachments || []).length && !needsOwnTurn(q) && (
                       <Tooltip content={t('chatView.addon.addToTask')}>
                         <button

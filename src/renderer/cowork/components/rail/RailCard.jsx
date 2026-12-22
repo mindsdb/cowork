@@ -10,7 +10,7 @@
 
 import { Collapsible } from '../ui/Collapsible';
 
-const TITLE_CLASS = 'font-sans text-[13px] font-semibold text-ink-3 min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap';
+const TITLE_CLASS = 'font-sans text-13 font-semibold text-ink-3 min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap';
 
 export function RailCard({
   title,

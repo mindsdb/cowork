@@ -104,7 +104,7 @@ export function PageHeader({
             <div className="min-w-0 flex-[1_1_18rem] flex flex-col gap-1">
               <h1 className="s-h2 m-0 text-ink [overflow-wrap:anywhere]">{title}</h1>
               {subtitle && (
-                <div className="m-0 text-[13.5px] leading-[1.5] text-ink-3">{subtitle}</div>
+                <div className="m-0 text-base leading-normal text-ink-3">{subtitle}</div>
               )}
             </div>
             {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
@@ -117,14 +117,14 @@ export function PageHeader({
   }
 
   return (
-    <div className="flex flex-col gap-[18px] pr-8 pb-5 pl-8 pt-0 max-sm:px-3.5 max-sm:pb-2 max-sm:pt-4">
+    <div className="flex flex-col gap-5 pr-8 pb-5 pl-8 pt-0 max-sm:px-3.5 max-sm:pb-2 max-sm:pt-4">
       {/* Wraps the actions below the title once the title column would drop
           under 18rem, so narrow windows stack instead of crushing the title. */}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 min-w-0">
         <div className="min-w-0 flex-[1_1_18rem] flex flex-col gap-1">
           <h1 className="s-h2 m-0 text-ink">{title}</h1>
           {subtitle && (
-            <p className="m-0 text-[13.5px] leading-[1.5] text-ink-3">{subtitle}</p>
+            <p className="m-0 text-base leading-normal text-ink-3">{subtitle}</p>
           )}
         </div>
         {actions && <div className="shrink-0 max-w-full">{actions}</div>}

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import postcss from 'postcss';
 import tailwind from 'tailwindcss';
@@ -20,7 +22,10 @@ describe('theme-aware typography', () => {
     });
     // Conversation prose is 14px/1.5, the density Claude and Codex set
     // answers at.
-    expect(root.toString()).toContain('font-size: 14px');
-    expect(root.toString()).toContain('line-height: 1.5');
+    expect(root.toString()).toContain('font-size: var(--text-base)');
+    expect(root.toString()).toContain('line-height: var(--leading-normal)');
+    const globals = readFileSync(resolve(__dirname, 'globals.css'), 'utf8');
+    expect(globals).toMatch(/--text-base:\s*14px;/);
+    expect(globals).toMatch(/--leading-normal:\s*1\.5;/);
   });
 });

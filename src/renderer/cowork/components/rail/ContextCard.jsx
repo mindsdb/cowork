@@ -132,7 +132,7 @@ function MemoryRow({ entry, onOpen }) {
           {labelCategory(entry.category) || entry.name}
         </span>
         {entry.modifiedAt && (
-          <span className="text-[10.5px] text-ink-4">{relativeAge(entry.modifiedAt)}</span>
+          <span className="text-xs text-ink-4">{relativeAge(entry.modifiedAt)}</span>
         )}
       </button>
     </Tooltip>
@@ -189,7 +189,7 @@ function SessionAttachmentRow({
       <span className="relative inline-flex items-center justify-end flex-none min-w-4">
         {when ? (
           <span className={clsx(
-            'text-[10.5px] text-ink-4 transition-opacity',
+            'text-xs text-ink-4 transition-opacity',
             hasMenuActions && 'group-hover:opacity-0',
             menuOpen && 'opacity-0',
           )}>
@@ -247,7 +247,7 @@ function ContextFileRow({ file, onOpen, onRequestDelete, deletable = true }) {
       <span className="relative inline-flex items-center justify-end flex-none min-w-4">
         {file.modified ? (
           <span className={clsx(
-            'text-[10.5px] text-ink-4 transition-opacity',
+            'text-xs text-ink-4 transition-opacity',
             canDelete && 'group-hover:opacity-0 group-focus-within:opacity-0',
           )}>
             {relativeAge(file.modified * 1000)}
@@ -829,7 +829,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               onClick={() => fileInputRef.current?.click()}
               className={clsx(
                 'flex items-center gap-2 px-1 py-1 rounded-card-row',
-                'text-[12px] text-ink-4 hover:text-ink hover:bg-surface-2',
+                'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
                 'cursor-pointer bg-transparent border-0 text-left',
               )}
             >
@@ -887,11 +887,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               sat a couple of thousand rows below the visible area. */}
           {filesTruncated && (
             <div
-              style={{
-                padding: '6px 2px',
-                fontSize: 11.5,
-                color: 'var(--ink-4)',
-              }}
+              className="py-1.5 px-0.5 text-sm text-ink-4"
             >
               {t('rail.context.truncated')}
             </div>
@@ -955,10 +951,10 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             </p>
           )}
           {attachmentsLoading && (
-            <p className="text-[12px] text-ink-4 px-1 pb-0.5">{t('rail.context.loadingAttachments')}</p>
+            <p className="text-sm text-ink-4 px-1 pb-0.5">{t('rail.context.loadingAttachments')}</p>
           )}
           {attachmentsError && (
-            <p className="text-[12px] px-1 pb-0.5 text-[var(--danger-600,#b3261e)]">
+            <p className="text-sm px-1 pb-0.5 text-[var(--danger-600,#b3261e)]">
               {attachmentsError}
             </p>
           )}
@@ -968,7 +964,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               onClick={() => taskUploadInputRef.current?.click()}
               className={clsx(
                 'flex items-center gap-2 px-1 py-1 rounded-card-row',
-                'text-[12px] text-ink-4 hover:text-ink hover:bg-surface-2',
+                'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
                 'cursor-pointer bg-transparent border-0 text-left',
               )}
             >

@@ -721,7 +721,7 @@ export function QuickEditBar({
         <AttachmentStrip attachments={attachments.images} onRemove={removeImage} imageRefs={imageRefs} className="artifact-image-strip" />
         {/* One row on a wide screen; narrow, the text gets its own line and
             the model and Send go on the line under it (artifactWorkspace.css). */}
-        <div className="artifact-quick-edit-inputrow flex items-end gap-[2px] py-[7px] pl-[8px] pr-[4px]">
+        <div className="artifact-quick-edit-inputrow flex items-end gap-0.5 py-2 pl-2 pr-1">
           <textarea
             ref={taRef}
             rows={1}
@@ -729,9 +729,8 @@ export function QuickEditBar({
             // Chat only: the bar is a way into the chat, for questions too.
             placeholder={direct ? t('quickEdit.placeholder') : t('quickEdit.placeholderChat')}
             aria-label={t('quickEdit.inputLabel')}
-            className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent
-              text-[14px] max-sm:text-[16px] leading-[24px] text-ink placeholder:text-ink-4 px-[4px]"
-            style={{ fontFamily: 'inherit', height: 24, overflowY: 'hidden' }}
+            className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent\n              text-base max-sm:text-[16px] leading-[24px] text-ink placeholder:text-ink-4 px-1 overflow-y-hidden"
+            style={{ fontFamily: 'inherit', height: 24 }}
             onChange={(e) => { setText(e.target.value); requestAnimationFrame(grow); }}
             onPaste={attachments.onPaste}
             onKeyDown={(e) => {

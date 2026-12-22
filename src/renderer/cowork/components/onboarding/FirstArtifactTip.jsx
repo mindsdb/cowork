@@ -48,13 +48,13 @@ export default function FirstArtifactTip({ open, anchorRef, onGotIt, onShowMe })
             {/* Rotated-square arrow; per-side offsets live in globals.css
                 (`.first-artifact-tip-arrow`) keyed off data-side. */}
             <Popover.Arrow className="first-artifact-tip-arrow" />
-            <div className="text-sm leading-[1.5]">
+            <div className="text-sm leading-normal">
               {t('firstArtifactTip.body')}
             </div>
             {/* Shared Button primitives; the tip sits on an inverted ink
                 surface, so their variant colors are reskinned in
                 globals.css under `.first-artifact-tip .btn`. */}
-            <div className="flex justify-end gap-2 mt-[10px]">
+            <div className="flex justify-end gap-2 mt-2.5">
               <Button size="sm" onClick={onGotIt}>{t('firstArtifactTip.gotIt')}</Button>
               <Button size="sm" variant="primary" onClick={onShowMe}>{t('firstArtifactTip.showMe')}</Button>
             </div>
