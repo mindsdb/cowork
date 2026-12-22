@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, joinSpelled, matchName, resolvePick, runStep, screenFromGiven, soundKey, widgetLabel } from './stepMacros';
+import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, joinSpelled, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, widgetLabel } from './stepMacros';
 
 const CONTRACT = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/voice-computer/recorded/step_macros.json'), 'utf8'));
 
@@ -521,5 +521,26 @@ describe('what a step records and reads back', () => {
     expect(r.record.params.what).toBe('notes.txt');
     const none = at({ app: 'Finder', elements: [{ n: 2, role: 'row', name: 'Desktop', area: 'sidebar' }] });
     expect(await runStep({ macro: 'drag', params: { to: 'Desktop' } }, { ...none, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: "I don't know what to drag; nothing is selected. Say which one." });
+  });
+});
+
+describe('step-macros.7: the first apps', () => {
+  it('type_text submit presses Return after the text', async () => {
+    const s = { app: 'Terminal', window: 'demo — zsh — 80×24', elements: [{ n: 1, role: 'terminal', name: 'shell', focused: true }] };
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
+    await runStep({ macro: 'type_text', params: { text: 'ls', submit: true } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    expect(act.mock.calls[0][0].map((a) => a.kind === 'key.type' ? a.args.text : a.args?.combo)).toEqual(['ls', 'return']);
+  });
+  it('the request says when a process runs in the front terminal and when the editor\'s palette is open', () => {
+    expect(terminalRunning({ app: 'Terminal', window: 'demo — npm — 80×24' })).toBe(true);
+    expect(terminalRunning({ app: 'Terminal', window: 'demo — zsh — 80×24' })).toBe(false);
+    expect(terminalRunning({ app: 'Terminal', window: 'demo — -zsh' })).toBe(false);
+    expect(terminalRunning({ app: 'Slack', window: 'a — node' })).toBe(false);
+    expect(paletteOpen({ app: 'Visual Studio Code', elements: [{ role: 'combobox', name: 'Type the name of a command to run.', focused: true, value: '>' }] })).toBe(true);
+    expect(paletteOpen({ app: 'Visual Studio Code', elements: [{ role: 'textarea', name: 'Editor', focused: true, value: 'const a' }] })).toBe(false);
+    const m = createStepMemory();
+    expect(m.request('stop it', { app: 'Terminal', window: 'demo — node' }).context).toMatchObject({ running: true });
+    expect(m.request('format document', { app: 'Code', elements: [{ name: 'Command palette', focused: true, value: '>' }] }).context).toMatchObject({ palette_open: true });
+    expect(m.request('hi', { app: 'Slack' }).context).not.toHaveProperty('running');
   });
 });

@@ -93,6 +93,25 @@ export function matchName(heard, shown, confirmed = [], opts = {}) {
 
 /* ---------------------------------------------------------------- call memory */
 
+const TERMINAL_APP = /^(?:terminal|iterm2?|warp|ghostty|alacritty|kitty|wezterm|hyper|windows terminal|terminal lab)$/i;
+const SHELLS = /^-?(?:zsh|bash|fish|sh|tcsh|ksh|login|pwsh|powershell|cmd)$/i;
+/** A process runs in the front terminal: its window title names one that isn't the shell ("npm — node — 80×24"),
+ *  or the window shows a running command (a fixture terminal marks it). */
+export function terminalRunning(screen = {}) {
+  if (!TERMINAL_APP.test(String(screen.app || '').trim())) return false;
+  if ((screen.elements || []).some((e) => /^running:/i.test(String(e.name || '')))) return true;
+  const parts = String(screen.window || '').split(/\s+[—–-]\s+/).map((x) => x.trim()).filter((x) => x && !/^\d+×\d+$|^\d+x\d+$/.test(x));
+  // "user — zsh — 80×24": the middle part is the process (the first is the user or the folder).
+  const proc = parts.length >= 2 ? parts[parts.length - 1] : '';
+  return Boolean(proc) && !SHELLS.test(proc) && !/[/~]/.test(proc);
+}
+/** The code editor's command palette is open: its quick-input field has the focus. */
+export function paletteOpen(screen = {}) {
+  if (!/^(?:code|visual studio code|vs ?code|cursor|vscode lab)$/i.test(String(screen.app || '').trim())) return false;
+  const f = (screen.elements || []).find((e) => e.focused);
+  return Boolean(f) && (/command palette|type the name of a command|quick input/i.test(`${f.name || ''} ${f.placeholder || ''}`) || String(f.value ?? '').startsWith('>'));
+}
+
 /** One call's memory for step-by-step mode; the request block step-macros.1 sends the picker. */
 export function createStepMemory() {
   const m = { last_place: null, last_object: null, last_value: '', candidates: [], last_macro: null, offer: null, question: null, confirmed_names: [], aliases: {}, typed: null, stopped: null, app_history: [] };
@@ -114,6 +133,10 @@ export function createStepMemory() {
           apps: [...new Set([...(screen.apps || []), ...wins.map((w) => w.app)].filter((a) => a && !isOwnApp(a)))].slice(0, 40),
           windows: wins.filter((w) => !isOwnApp(w.app)).map((w) => ({ app: w.app, title: w.title, ...(w.desktop ? { desktop: w.desktop } : {}), ...(w.minimized ? { minimized: true } : {}) })).slice(0, 40),
           ...(focused ? { focused: focused.name, value: String(focused.value ?? '') } : {}),
+          // step-macros.7 apps: a process running in the front terminal ("stop it" is ctrl+c), and the editor's
+          // command palette open (what is said next is a command).
+          ...(terminalRunning(screen) ? { running: true } : {}),
+          ...(paletteOpen(screen) ? { palette_open: true } : {}),
           widgets, widgets_shown: screen.widgets_shown || widgetWins.filter((w) => !w.minimized).map((w) => String(w.title).replace(/^widget:\s*/i, '')),
           ...(isOwnApp(screen.app) && /^widget:/i.test(String(screen.window || '')) ? { ours_front: 'widget' } : {}),
           memory: {
@@ -264,6 +287,9 @@ export const STEP_MACROS = {
       // of a name), as a typing step into a named element does in main.
       ...(p.replaces || (p.field && (c.screen?.elements || []).some((e) => same(e.name, p.field) && typeof e.value === 'string' && e.value.trim() && !/^(?:append|add)$/.test(p.mode || ''))) ? [selectAll(c.os)] : []),
       typeText(p.text),
+      // step-macros.7: Return after typing ("run ls", "put 42 in B6", "go to cell B4"); in a chat's message box
+      // that is a send, asked about first like any other.
+      ...(p.submit ? key('return') : []),
     ],
     check: (p) => ({ fieldHas: p.text, field: p.field || null }),
   },
