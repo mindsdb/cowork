@@ -34,7 +34,13 @@ function ticketResponse(n: number): Response {
   return new Response(JSON.stringify({ ticket: `t${n}`, expires_in: 60 }), { status: 200 });
 }
 
-function harness(options: { capabilities?: string[] | null; mint?: (n: number) => Response } = {}) {
+function harness(
+  options: {
+    capabilities?: string[] | null;
+    mint?: (n: number) => Response | Promise<Response>;
+    random?: () => number;
+  } = {},
+) {
   let now = 0;
   let nextId = 1;
   let minted = 0;
@@ -56,7 +62,7 @@ function harness(options: { capabilities?: string[] | null; mint?: (n: number) =
       sockets.push(socket);
       return socket;
     },
-    random: () => 1,
+    random: options.random ?? (() => 1),
     now: () => now,
     setTimer: (fn, ms) => {
       const id = nextId++;
@@ -311,6 +317,47 @@ describe('realtimeConnection', () => {
     expect(h.last().url.endsWith('ticket=t2')).toBe(true);
     h.last().serverAccepts();
     expect(statuses).toEqual(['connecting', 'open', 'reconnecting', 'open']);
+  });
+
+  it('doubles the backoff ceiling per failure up to 30 s', async () => {
+    const unavailable = () => new Response('', { status: 503 });
+    const ceilings: number[] = [];
+    const high = harness({ mint: unavailable, random: () => 1 });
+    createRealtimeConnection(high.deps).onMessage(() => {});
+    for (let i = 0; i < 8; i += 1) {
+      await vi.waitFor(() => expect(high.delays()).toHaveLength(1));
+      const [delay] = high.delays();
+      ceilings.push(delay);
+      await high.advance(delay);
+    }
+    expect(ceilings).toEqual([500, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]);
+
+    const low = harness({ mint: unavailable, random: () => 0 });
+    createRealtimeConnection(low.deps).onMessage(() => {});
+    for (let i = 0; i < 4; i += 1) {
+      await vi.waitFor(() => expect(low.delays()).toEqual([500]));
+      await low.advance(500);
+    }
+  });
+
+  it('a ticket minted before a second reconnect never opens a socket', async () => {
+    const pending: ((response: Response) => void)[] = [];
+    const h = harness({ mint: () => new Promise<Response>((resolve) => pending.push(resolve)) });
+    const connection = createRealtimeConnection(h.deps);
+    connection.onMessage(() => {});
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    connection.reconnect();
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
+    connection.reconnect();
+    await vi.waitFor(() => expect(pending).toHaveLength(3));
+    pending[0](ticketResponse(1));
+    pending[1](ticketResponse(2));
+    await settle();
+    expect(h.sockets).toHaveLength(0);
+    pending[2](ticketResponse(3));
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(1));
+    expect(h.last().url.endsWith('ticket=t3')).toBe(true);
+    expect(h.readCapabilities).toHaveBeenCalledTimes(3);
   });
 
   it('clamps the heartbeat named in hello', async () => {
