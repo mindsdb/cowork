@@ -2410,15 +2410,8 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
 }
 .usage-gauge__bar:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .usage-gauge__bar:focus-visible, .usage-gauge__rail-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.sidebar-rail__divider {
-  width: 20px;
-  height: 1px;
-  margin: 6px 0;
-  flex-shrink: 0;
-  background: var(--line);
-}
 /* The expanded sidebar's line between the scrolling task list and the docked
-   footer (ENG-5766): the rail divider's colour, the sidebar's width, with a
+   footer (ENG-5766): the --line colour, the sidebar's width, with a
    slight shadow cast up onto the list so the footer reads as sitting over it. */
 .sidebar-dock-divider {
   height: 1px;
@@ -2432,7 +2425,8 @@ body[data-theme="dark"] .sidebar-dock-divider { box-shadow: 0 -4px 10px -2px rgb
 /* The rail's top (ENG-4923): the logo, which turns into the expand control
    on hover or keyboard focus. The two cross-fade in place, the logo easing
    down as the arrow eases in. */
-.sidebar-rail__brand { position: relative; display: flex; flex-shrink: 0; }
+/* 8px with the rail's gap keeps the logo's hover clear of New task. */
+.sidebar-rail__brand { position: relative; display: flex; flex-shrink: 0; margin-bottom: 6px; }
 .sidebar-rail__brand-btn { position: relative; color: var(--ink); }
 .sidebar-rail__brand-logo,
 .sidebar-rail__brand-expand {

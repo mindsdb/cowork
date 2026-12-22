@@ -671,7 +671,6 @@ export default function Sidebar({
         expandTooltip={`${t('sidebar.expand')}  (${shortcut('B')})`}
         notices={notices}
       />
-      <div className="sidebar-rail__divider" aria-hidden="true" />
       <RailButton
         icon={Ico.plus(16)}
         label={codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}
