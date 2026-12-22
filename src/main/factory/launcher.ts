@@ -24,7 +24,7 @@ import {
   type TrayRetryNote,
 } from '../../shared/factory-contract';
 import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../shared/factory-branch';
-import { codexRecommendation, effectiveClaudeMode, type PermissionAgent } from '../../shared/factory-permission';
+import { codexFolderSetting, codexRecommendation, effectiveClaudeMode, type PermissionAgent } from '../../shared/factory-permission';
 import type {
   CodexCheckout, EndAgentResult, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchRefusal, LaunchResult,
   LibraryFolderOverlap, MindsHubNotice, RestoreStopNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, StoppedLaunch,
@@ -1007,7 +1007,7 @@ interface CodexSpawn extends Omit<TabSpawn, 'telemetry' | 'cliPath' | 'args' | '
      or of a trust step's Start, or a restore's resume. */
   readonly args: (session: CodexSessionInput) => CodexArgsResult;
   /* The Project's extra folders the launcher checked, which follow the
-     worktrees on the --add-dir line and in cowork.rules' push folders. The
+     worktrees among its writable roots and in cowork.rules' push folders. The
      trust step passes no folder. */
   readonly extraFolders: readonly string[];
   /* Called once the session folder is written, so a failure removes it. */
@@ -1606,8 +1606,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return { ok: true, agent: tab.info };
   }
 
-  /* Checks the Project's extra folders a launch or a relaunch passes with
-     --add-dir, right before the spawn. Each must still be a folder at the
+  /* Checks the Project's extra folders a launch or a relaunch passes,
+     right before the spawn. Each must still be a folder at the
      very path the sidecar checked. One that is missing, can't be read
      (EACCES, EIO or any other failure, which says only that the folder
      can't be used), or now resolves somewhere else, as when a link replaced
@@ -1695,7 +1695,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return undefined;
   }
 
-  /* The checked extra folders the --add-dir line takes after the worktrees.
+  /* The checked extra folders a launch passes after the worktrees.
      A folder that is the agent's working folder or one of its worktrees, by
      realpath, or one the list names twice, goes only once. */
   async function extraFoldersBeside(extraFolders: readonly string[], worktrees: readonly string[]): Promise<string[]> {
@@ -2164,8 +2164,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     /* The trust step uses the starting permissions. A working writer can resume
        with the permissions granted by approval of its current plan. */
     const recommendation = spawn.askFirstAgent === null ? null : codexRecommendation(spawn.askFirstAgent, config.reading);
-    const setting = spawn.planApproved && !codex.trustStep ? recommendation?.afterPlanGo : recommendation?.start;
-    const askFirst = spawn.askFirstAgent === null ? [] : codexAskFirstArgs(setting ?? null);
+    const recommended = (spawn.planApproved && !codex.trustStep ? recommendation?.afterPlanGo : recommendation?.start) ?? null;
+    const addsFolders = !codex.trustStep && spawn.row.extra_dirs.length + spawn.extraFolders.length > 0;
+    const setting = recommended !== null && addsFolders ? codexFolderSetting(recommended, config.reading) : recommended;
+    const askFirst = spawn.askFirstAgent === null ? [] : codexAskFirstArgs(setting);
+    /* Codex applies the user's writable_roots only under a sandbox, so a
+       profile that goes as one brings none of them. */
+    const ownRoots = setting?.kind !== 'sandbox' ? null : recommended?.kind === 'sandbox' ? config.writableRoots : [];
     /* A launch past its trust step that starts in the ask-first setting
        moves to the after-approval one when the user approves the plan. */
     const planGo = recommendation?.afterPlanGo && !spawn.planApproved && !codex.trustStep
@@ -2177,7 +2182,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     } else {
       const built = spawn.args({
         accountHome, sessionFolder: folder, askServers: config.askServers, apps: config.apps, telemetry: files.telemetry,
-        extraDirs: spawn.row.extra_dirs, extraFolders: spawn.extraFolders, askFirst,
+        extraDirs: spawn.row.extra_dirs, extraFolders: spawn.extraFolders, ownRoots, askFirst,
       });
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
       args = built.args;
@@ -2501,7 +2506,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const flowAgent = answer.flow_agent;
         // The coordinator works for its whole project, on no work item: its
         // worktrees sit one per repository of its Cowork project, so it starts
-        // in the first and gets the others with --add-dir, as any agent does.
+        // in the first and gets the others as added folders, as any agent does.
         // A coordinator go that names a work item starts nothing. Work-item
         // agents obtain the working folders the sidecar prepares for their role.
         if (flowAgent === 'coordinator' && answer.work_item_id !== null) throw new LaunchStepFailed('agent_writes_code');
@@ -2536,7 +2541,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
                line the trust step's Start would refuse fails here. */
             const check = codexGoArgs(answer)({
               accountHome, sessionFolder: folder, askServers: codex.askServers, apps: codex.apps, telemetry: { choice: 'user_exporter' },
-              extraDirs: [], extraFolders: [], askFirst: [],
+              extraDirs: [], extraFolders: [], ownRoots: null, askFirst: [],
             });
             if (!check.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[check.refused]);
           } else {

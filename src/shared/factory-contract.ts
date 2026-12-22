@@ -1088,8 +1088,8 @@ export interface GoCheckPick {
      cowork/factory/contract.py. The Project's extra folders, each an absolute
      path the sidecar resolved and checked again for this go, in the user's
      order, minus any that is the agent's working folder or another of its
-     worktrees. Desktop main passes each one with --add-dir after the
-     worktrees. Empty for a Codex · MindsHub go, whose engine reads the list
+     worktrees. Desktop main passes each one after the worktrees, with
+     --add-dir to Claude Code and as a writable root to a Codex tab. Empty for a Codex · MindsHub go, whose engine reads the list
      itself. An answer without the field reads as an empty list. */
   readonly extra_folders: readonly string[];
   /* Mirrored as GoCheckAnswer.claude_trust in cowork-server's
@@ -1144,8 +1144,8 @@ export interface HostedTabSpawned {
   readonly cwd: string;
   /* The sidecar's worktree id of the working folder; null for a Project's own folder. */
   readonly worktree: string | null;
-  /* The other repositories' worktree paths, each passed as --add-dir. The
-     Project's extra folders never go here: a relaunch reads them again from
+  /* The other repositories' worktree paths, each passed as --add-dir, or as
+     a writable root to a Codex tab. The Project's extra folders never go here: a relaunch reads them again from
      RelaunchAnswer.extra_folders. */
   readonly extra_dirs: readonly string[];
   readonly resume_effort: string | null;
@@ -1405,7 +1405,7 @@ interface RelaunchAnswerFields {
   /* Mirrored as RelaunchAnswer.extra_folders in cowork-server's
      cowork/factory/contract.py. The Project's extra folders as the list
      stands now, filled as GoCheckAnswer.extra_folders is. Desktop main
-     passes them with --add-dir after extra_dirs, refuses the relaunch when
+     passes them after extra_dirs, as at a go, refuses the relaunch when
      one is missing, and never asks the sidecar to put one back. An answer
      without the field reads as an empty list. */
   readonly extra_folders: readonly string[];
