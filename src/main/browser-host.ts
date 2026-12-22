@@ -53,6 +53,7 @@ import {
 import { BrowserRegistration } from './browser-register';
 import { BrowserSessions, type TabFactory, type TabHooks, type ViewBounds } from './browser-sessions';
 import { BrowserStore } from './browser-store';
+import { PageRequests } from './browser-requests';
 import { electronTabFactory, type TabContext } from './browser-view';
 
 const IDLE_SWEEP_MS = 60_000;
@@ -216,6 +217,7 @@ export class InAppBrowserHost {
   /* session.fromPath returns the same session for the same folder, so an
      account switched away from and back to is configured only once. */
   private readonly configured = new WeakSet<Session>();
+  private readonly requests = new WeakMap<Session, PageRequests>();
   private readonly sessions: BrowserSessions;
   private readonly registration: BrowserRegistration;
   private sweep: NodeJS.Timeout | null = null;
@@ -225,6 +227,7 @@ export class InAppBrowserHost {
       window: () => this.window,
       session: () => this.profileSession(),
       register: (contents, hooks) => this.owners.set(contents, hooks),
+      requests: () => this.requests.get(this.profileSession()) ?? null,
     };
     this.sessions = new BrowserSessions({
       factory: (deps.tabFactory ?? electronTabFactory)(ctx),
@@ -318,6 +321,7 @@ export class InAppBrowserHost {
          logged. */
       configureBrowserSession(ses, { protectedPorts: () => [this.deps.serverPort(), this.bridge?.port ?? 0].filter(Boolean) });
       ses.on('will-download', (_event, item, contents) => this.placeDownload(root, item, this.owners.get(contents)));
+      this.requests.set(ses, new PageRequests(ses));
       this.configured.add(ses);
       // A download left waiting when the app last closed never resumes.
       try {
