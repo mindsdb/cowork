@@ -2318,8 +2318,9 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
 @media (prefers-reduced-motion: reduce) {
   .sidebar-rail__group--reveal > * { animation: none; }
 }
-/* Room for the macOS traffic lights over the rail's top. */
-.sidebar-rail__lights { align-self: stretch; height: calc(34px - var(--sidebar-offset, 0px)); flex-shrink: 0; }
+/* Room for the macOS traffic lights over the rail's top: the logo button
+   starts 14px under them (lights centred at 32px, src/main/app.ts). */
+.sidebar-rail__lights { align-self: stretch; height: calc(40px - var(--sidebar-offset, 0px)); flex-shrink: 0; }
 .app-sidebar .sidebar-rail__btn {
   width: 36px;
   height: 36px;
