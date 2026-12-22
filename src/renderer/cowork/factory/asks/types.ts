@@ -45,8 +45,8 @@ export type ReplaceReason = typeof REPLACE_REASONS[number];
  * "Codex · MindsHub" go whose Code Project's permission mode changed after
  * the ask showed it, or an unused go Auto recorded whose harness came to run
  * on the person's own sign-in or provider key (`own_login_changed`), or an
- * unused Claude Code go whose work item's Mode gives another permission mode
- * than the go recorded (`work_item_mode_changed`), both cowork-server's
+ * unused Claude Code or Codex go recorded in the other Mode than its work
+ * item now holds (`work_item_mode_changed`), both cowork-server's
  * NotStartedReason in cowork/factory/auto_mode.py. The
  * sidecar sends the reason as free text and reopens an ask for other reasons
  * too, which the card doesn't name, Anton's refusals of an unused go among
@@ -622,9 +622,10 @@ export interface ProposalSuggestion {
   readonly pick: SuggestedPick;
 }
 
-/** The Code Project's permission mode a "Codex · MindsHub" agent runs in,
- * read by the sidecar when it projects the ask, and whether that mode skips
- * the Inbox's asks, which stops Auto. Mirrored in cowork-server's
+/** The Code Project's permission mode, read by the sidecar when it projects
+ * the ask, or `read_only` for a "Codex · MindsHub" agent that writes no code,
+ * and whether that mode skips the Inbox's asks. The card names the Mode's
+ * setting, so it reads `engine_mode` alone, for Read only. Mirrored in cowork-server's
  * cowork/factory/permission_contracts.py. */
 export interface AskPermission {
   engine_mode: EnginePermissionMode;

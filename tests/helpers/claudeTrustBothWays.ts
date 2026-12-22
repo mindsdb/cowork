@@ -376,8 +376,8 @@ function preparedFolders(root: string): PreparedWorktree[] {
 
 function codexConfig(folderNamed: boolean): CodexLaunchConfig {
   const reading: CodexPermissionReading = {
-    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, fileKeys: [], unknown: null, adminFile: null,
-    managed: null, configFile: '/nonexistent/.codex/config.toml', rulesFile: '/nonexistent/.codex/rules/default.rules', codexHomeFromEnv: false,
+    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, unknown: null, adminFile: null,
+    managed: null, configFile: '/nonexistent/.codex/config.toml', codexHomeFromEnv: false,
   };
   return {
     userExporter: false, askServers: [], apps: [], folderTrust: folderNamed ? 'trusted' : null, unloadedServer: null,

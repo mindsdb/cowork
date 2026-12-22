@@ -1054,9 +1054,9 @@ export interface GoCheckPick {
   readonly mode: 'manual' | 'auto';
   /* null keeps the user's own Claude Code setting: no flag. Always null on Codex. */
   readonly permission_mode: PermissionModeFlag | null;
-  /* The user's "Ask in the Inbox for this agent". On a Codex tab, desktop
-     main then passes the agent's Codex recommendation flags. Absent from an
-     older sidecar's answer, which means false. */
+  /* Whether the agent asks first, as the go recorded it. On a Codex tab,
+     desktop main then passes the agent's Codex recommendation flags. Absent
+     from an older sidecar's answer, which means false. */
   readonly ask_first?: boolean;
   /* A Claude Code Build part's go under Ask in the Inbox or in auto mode,
      when the user approved the split plan that started it: a part never
@@ -1543,8 +1543,8 @@ export interface CodexRelaunchAnswer extends RelaunchAnswerFields {
   readonly start_line: string | null;
   /* The relaunch opens Codex's trust step again; never beside a start line. */
   readonly trust_step: boolean;
-  /* The go's "Ask in the Inbox for this agent", so the new process gets the
-     same ask-first flags. */
+  /* Whether the go recorded that the agent asks first, so the new process
+     gets the same ask-first flags. */
   readonly ask_first: boolean;
   /* The window approved the current plan on this writer’s resumed conversation. */
   readonly plan_approved: boolean;
@@ -4705,13 +4705,10 @@ export interface FactoryStartPick {
   readonly model: string | null;
   readonly effort: string | null;
   readonly ultracode: boolean;
-  /** "Ask in the Inbox for this agent", which a Codex tab's and the Codex
-      engine's cards offer: the agent runs with ask-first permissions for its
-      own session, its Codex recommendation or the engine's "Ask for
-      approval". Absent means false. The window sends none for Claude Code: the
-      sidecar sets a Claude Code agent's permission mode from its work item's
-      Mode at the go, whatever this holds. Mirrored in cowork-server's
-      cowork/factory/first_start.py (FactoryStartPick). */
+  /** Whether the agent asks first, as a recorded go holds it. The window
+      sends none on any harness: the sidecar sets the agent's permission from
+      its work item's Mode at the go, whatever this holds. Mirrored in
+      cowork-server's cowork/factory/first_start.py (FactoryStartPick). */
   readonly ask_first?: boolean;
   /** The Code Project's mode the next-agent ask showed, sent for an engine
       pick only, so the go refuses when the Project's mode changed since. */

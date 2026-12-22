@@ -32,9 +32,8 @@
  * Send back opened, while the sidecar marks it `starts` (handoff.sent_back),
  * on the picks the sent-back attempt ran on. The person's Send back is the
  * go, so that Start is marked `by_send_back`, not `by_auto`. Its pick carries
- * no ask_first: a Claude Code agent starts in the permission mode its work
- * item's Mode sets at the go, and a Codex agent asks first only on a card's
- * click. The sidecar refuses it with 409 `go_changed` once it no longer
+ * no ask_first: the work item's Mode sets the agent's permission at the go.
+ * The sidecar refuses it with 409 `go_changed` once it no longer
  * holds, and the redo then waits on the person's Start, as Auto's does.
  *
  * It starts a sign-off's next agent the same way, when the person signed off
@@ -200,9 +199,8 @@ async function memoryLevel(): Promise<MemoryLevel | null> {
    click's submit refuses too, `busy` while the writer's folder is busy, and
    `unsendable` for the rest. A writer's folder follows the preview the card's
    Start reads. A Send back's redo and a sign-off's click are the person's
-   go (`go`). Their pick carries no ask_first: a Claude Code agent's work
-   item Mode sets its permission mode at the go, and a Codex card asks first
-   only on a click. A sign-off's click that chose a pick in the stage's picks
+   go (`go`). Their pick carries no ask_first: the work item's Mode sets the
+   agent's permission at the go. A sign-off's click that chose a pick in the stage's picks
    pill starts on that pick, and every read and hold below reads it in place
    of the proposal's. */
 async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall | NoCall> {

@@ -22,7 +22,7 @@ import { StartLine } from './StartLine';
 import { HostedStartComposer, type StartDetails } from './HostedStartComposer';
 import type { ShownChecks } from './useHostedPreflight';
 import {
-  AntonWriteApprovalLine, CheckRow, needsAutoClick, PermissionLine, permissionPick, permissionTarget, useAskFirst, usePermissionView,
+  AntonWriteApprovalLine, CheckRow, needsAutoClick, PermissionLine, permissionPick, permissionTarget, usePermissionView,
 } from './PermissionLine';
 import { useBranchLine } from './useBranchLine';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
@@ -59,8 +59,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
    * names this proposal, and the sidecar answers both in one write. */
   route?: FactoryAsk;
   projectId: string;
-  /** The work item's Mode, which a Claude Code agent's permission line
-   * names, or undefined where the card doesn't know it. */
+  /** The work item's Mode, which the agent's permission line names, or
+   * undefined where the card doesn't know it. */
   workItemMode?: WorkItemMode;
   ready: boolean;
   onNotNow?: () => void;
@@ -117,9 +117,6 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const heldPick = useHeldNextPick(later ? ask : undefined);
   const picked: FactoryStartPick = edited ?? heldPick ?? opened;
   const pickedHarness = picked.harness ?? 'claude_code';
-  /* The card's props can bring a new proposal while it shows, on another
-     harness too, so the card keeps only the user's click and its harness. */
-  const { askFirst, keepAskFirst, forgetAskFirst } = useAskFirst(pickedHarness);
   /* The line as the go records it on the picked harness: one that still
      opens with the words for the proposal's harness gets the picked
      harness's, as cowork-server's start_line_for_harness does, so the card
@@ -129,12 +126,10 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   /* A saved go shows the pick it recorded, so its harness, not the
      proposal's suggestion, decides the permission line. */
   const shownHarness = (approved?.pick ?? picked).harness ?? 'claude_code';
-  const pick: FactoryStartPick = approved?.pick ?? permissionPick(picked, askFirst, ask?.permission);
+  const pick: FactoryStartPick = approved?.pick ?? permissionPick(picked, ask?.permission);
   const choosePick = (next: FactoryStartPick) => {
     const nextHarness = next.harness ?? 'claude_code';
     if (nextHarness !== pickedHarness || next.launch_mode !== picked.launch_mode) {
-      /* A switch drops the click, so each harness shows its own default again. */
-      forgetAskFirst();
       /* A hand-off's line opens with the sidecar's words for the harness the
          card shows, which name the agent's skills only where they reach. The
          line, edited or not, takes the picked harness's words in their place,
@@ -362,14 +357,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         {/* A hand-off's card heads its checks itself (HostedStartComposer). */}
         {!later && permission && !details && <p className="factory-launch-checks__heading">{t('launch.before', { agent })}</p>}
         {branch.active && <BranchLine line={branch} agent={agent} projectId={projectId} launching={launching} />}
-        {/* Keyed by harness, so a switch drops the other line's open copies and
-            copy state. A saved go shows the pick it recorded, which holds
-            ask_first only when it was on. */}
         {shown && antonGap && <AntonWriteApprovalLine gap={antonGap} />}
-        {permission && <PermissionLine key={permission.kind === 'engine' ? 'engine' : permission.reading.harness} view={permission}
-          flowAgent={proposal.flow_agent} agent={agent} workItemMode={workItemMode} model={pick.model}
-          askFirst={approved ? approved.pick.ask_first === true : askFirst} onAskFirst={keepAskFirst}
-          disabled={Boolean(approved || held || launching)} />}
+        {permission && <PermissionLine view={permission} flowAgent={proposal.flow_agent} agent={agent} workItemMode={workItemMode}
+          model={pick.model} />}
         {writerOpening && <WorktreeCheck call={preview.call} agent={agent} onHolderEnded={preview.refresh} />}
         {later && <div className="factory-handoff__line">
           <label><span id={startLineLabel}>{t('handoff.startLine')}</span>

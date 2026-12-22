@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WORK_KINDS, type FactorySkillPreview, type StartOwnPicks, type WorkItemMode, type WorkItemSuggestion, type WorkKind } from '../../../../shared/factory-contract';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
-import type { ClaudePermissionReading } from '../../../../shared/factory-permission';
+import type { ClaudePermissionReading, CodexPermissionReading } from '../../../../shared/factory-permission';
 import type { ResolvedStartPrefill } from '../start/firstStart';
 import type { StartCatalog } from '../start/StartPicks';
 
@@ -12,7 +12,7 @@ const host = vi.hoisted(() => ({
   supportsHostedClaude: () => true, supportsEngine: vi.fn(() => false), readMemory: async () => null,
   preflight: vi.fn<() => Promise<readonly LaunchCheck[]>>(), projectChecks: vi.fn<() => Promise<readonly LaunchCheck[]>>(),
   heldSetup: vi.fn(async () => null), launch: vi.fn(), onOpened: vi.fn(() => () => {}), agents: async () => [],
-  readPermission: vi.fn<() => Promise<ClaudePermissionReading | null>>(), checkBranch: vi.fn(async () => ({ ok: false, error: 'unavailable' } as const)),
+  readPermission: vi.fn<() => Promise<ClaudePermissionReading | CodexPermissionReading | null>>(), checkBranch: vi.fn(async () => ({ ok: false, error: 'unavailable' } as const)),
   mindshubNotices: vi.fn(async () => []),
 }));
 const codexModels = vi.hoisted(() => vi.fn());
@@ -281,6 +281,12 @@ describe('Start work’s card on a prepared work item', () => {
     const reading = (fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading => ({
       harness: 'claude_code', unreadable: null, autoModeDisabled: false, configDirFromEnv: false, ...fields,
     });
+    const codexReading = (fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading => ({
+      harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, unknown: null, adminFile: null, managed: null,
+      configFile: '/Users/dev/.codex/config.toml', codexHomeFromEnv: false, ...fields,
+    });
+    const codexRow = (harness: 'codex_tab' | 'codex_engine'): ResolvedStartPrefill => ({ prefill_source: 'kind_of_work_table',
+      prefill: { harness, launch_mode: null, model: null, effort: null, ultracode: false, mode: 'manual' } });
     const permissionLine = () => card().querySelector('[data-factory-permission]');
 
     const page = (mode?: WorkItemMode) => <WorkItemStartAsks asks={[firstStart('small_fix')]} answer={answer} storeKey="store-a"
@@ -305,6 +311,44 @@ describe('Start work’s card on a prepared work item', () => {
       await userEvent.click(startButton());
       await waitFor(() => expect(answer).toHaveBeenCalledOnce());
       expect(answer.mock.calls[0][1].pick).not.toHaveProperty('ask_first');
+    });
+
+    /* The go starts a Codex agent ask-first in both Modes, whatever the
+       user's config.toml sets, so its line names that with no warning. */
+    it("names the work item's Mode for a Codex tab, offers no pick, and sends no ask_first", async () => {
+      host.readPermission.mockResolvedValue(codexReading({ approvalPolicy: 'never' }));
+      vi.mocked(readStartPrefill).mockResolvedValue(codexRow('codex_tab'));
+      const view = render(page('manual'));
+      await waitFor(() => expect(permissionLine())
+        .toHaveTextContent(/^Plan asks before it runs anything outside its sandbox, and its asks come to the Inbox\.$/));
+      view.rerender(page('auto'));
+      expect(permissionLine())
+        .toHaveTextContent(/^Plan starts as in Manual: it asks before it runs anything outside its sandbox, and its asks come to the Inbox\.$/);
+      expect(permissionLine()?.querySelector('[data-level="warning"]')).toBeNull();
+      expect(within(permissionLine() as HTMLElement).queryByRole('button')).toBeNull();
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(startButton());
+      await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+      expect(answer.mock.calls[0][1].pick).toMatchObject({ harness: 'codex_tab' });
+      expect(answer.mock.calls[0][1].pick).not.toHaveProperty('ask_first');
+    });
+
+    it.each(['manual', 'auto'] as const)('says Plan runs read only on the Codex engine, as it changes no code, on %s', async (mode) => {
+      host.supportsEngine.mockReturnValue(true);
+      vi.mocked(readStartPrefill).mockResolvedValue(codexRow('codex_engine'));
+      render(page(mode));
+      await waitFor(() => expect(permissionLine()).toHaveTextContent('Plan changes no code, so it runs read only. '
+        + 'Cowork refuses its requests to run anything outside its sandbox, with no ask.'));
+    });
+
+    it('names no Mode for a Codex tab while the card does not know it, whatever the user’s own file sets', async () => {
+      host.readPermission.mockResolvedValue(codexReading({ approvalPolicy: 'never' }));
+      vi.mocked(readStartPrefill).mockResolvedValue(codexRow('codex_tab'));
+      render(page());
+      await waitFor(() => expect(host.readPermission).toHaveBeenCalledWith(expect.objectContaining({ harness: 'codex_tab' })));
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await act(async () => { await Promise.resolve(); });
+      expect(permissionLine()).toBeNull();
     });
 
     it('names no Mode while the card does not know it', async () => {

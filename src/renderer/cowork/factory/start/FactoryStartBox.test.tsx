@@ -1992,7 +1992,7 @@ describe('Ask first', () => {
 
   /* A Codex pick keeps the ask-first choice its card recorded: the box never
      drops the user's own. */
-  it('keeps ask_first on a reopened engine opening the user turned it on for, after a model edit', async () => {
+  it('sends no ask_first on a reopened engine opening whose go recorded it, after a model edit', async () => {
     host.supportsEngine.mockReturnValue(true);
     vi.mocked(readStartPrefill).mockResolvedValue(testsRow);
     host.launch.mockImplementationOnce(async () => {
@@ -2013,8 +2013,9 @@ describe('Ask first', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
     expect(vi.mocked(postFirstStartAnswer).mock.calls[0][2]).toMatchObject({
-      decision: 'start', opened_seq: 38, pick: { harness: 'codex_engine', model: 'gpt-other', ask_first: true },
+      decision: 'start', opened_seq: 38, pick: { harness: 'codex_engine', model: 'gpt-other' },
     });
+    expect(vi.mocked(postFirstStartAnswer).mock.calls[0][2]).not.toHaveProperty('pick.ask_first');
   });
 
   it.each([
