@@ -31,12 +31,16 @@ interface NoteResumeButtonProps {
   variant?: ButtonVariant;
   icon?: ReactNode;
   className?: string;
+  /* Drawn after the label, such as the stage row's ⌘↵ hint. */
+  hint?: ReactNode;
+  /* The key that presses it, which its host binds (aria-keyshortcuts). */
+  keyShortcuts?: string;
 }
 
 /* The button keeps its look while its note is open and gains a box
    (resume-note.css). It turns off only while a confirmed resume sends. A
    click while its note is open closes the note. */
-export function NoteResumeButton({ agent, name, size = 'sm', variant, icon, className }: NoteResumeButtonProps) {
+export function NoteResumeButton({ agent, name, size = 'sm', variant, icon, className, hint, keyShortcuts }: NoteResumeButtonProps) {
   const { t } = useTranslation('factory');
   const { t: agents } = useTranslation('factoryAgents');
   const { requestResume, busy, openAnchor, dismiss, popover } = useAgentResume();
@@ -50,6 +54,7 @@ export function NoteResumeButton({ agent, name, size = 'sm', variant, icon, clas
   const replacement = agent.line_code === 'transcript_missing';
   return <>
     <Button ref={setButton} size={size} variant={variant} className={'resume-note__button' + (className ? ' ' + className : '')} disabled={busy}
+      aria-keyshortcuts={keyShortcuts}
       aria-label={replacement ? agents('resumeNote.startAgent') : t('agent.resumeAgent', { agent: name })}
       aria-haspopup="dialog" aria-expanded={expanded}
       onPointerDown={() => { pressedOpen.current = expanded; }}
@@ -61,7 +66,7 @@ export function NoteResumeButton({ agent, name, size = 'sm', variant, icon, clas
         if (wasOpen) dismiss();
         else void requestResume(agent.session_id, { origin: 'page', anchor: event.currentTarget, agentName: name });
       }}>
-      {icon}{icon && ' '}{replacement ? agents('resumeNote.startAgent') : t('agent.resume')}
+      {icon}{icon && ' '}{replacement ? agents('resumeNote.startAgent') : t('agent.resume')}{hint}
     </Button>
     {popover}
   </>;

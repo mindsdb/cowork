@@ -153,9 +153,12 @@ const hints = () => Array.from(document.querySelectorAll('[data-side]'), element
    asks in a popover under the stage row while that agent asks, each as its
    full card (AskCardsInFull), and returns queries inside the popover.
    `stage` is the agent's stage, which names it. */
+/* Opens the stage row's Answer: the line's own, not an Answer of a card
+   under the row. */
 async function openAnswers(stage = 'Build') {
   const row = await screen.findByRole('region', { name: 'Stage' });
-  await userEvent.click(await within(row).findByRole('button', { name: /^Answer/ }));
+  const line = await waitFor(() => row.querySelector<HTMLElement>('.factory-stage-row__line')!);
+  await userEvent.click(await within(line).findByRole('button', { name: /^Answer/ }));
   return within(await screen.findByRole('dialog', { name: `What ${stage} asks` }));
 }
 /* The full card in the open Answer popover whose heading says `question`,
@@ -951,7 +954,8 @@ describe('the side bar', () => {
     const card = answerCard('Merge conflict');
     expect(await card.findByText('src/auth.ts')).toBeVisible();
     expect(card.getByText('auth')).toBeVisible();
-    expect(card.getByText(/(^|· )A asks$/)).toBeVisible();
+    /* A lone one-pick question draws compact, naming the stage that asks. */
+    expect(card.getByText('Build asks')).toBeVisible();
     expect(card.getByText(/<<<<<<< HEAD/)).toHaveTextContent('left ======= right');
     const choice = card.getByRole('button', { name: 'part b' });
     await waitFor(() => expect(choice).toBeEnabled());
@@ -1927,13 +1931,18 @@ describe('Work items and the work item page', () => {
     const prior = reads();
     const permission = commandAsk();
     await frame({ ...state, as_of_seq: 41, open_asks: [proposal, question, permission] }, 'ask.opened', permission);
-    /* A's own permission puts the work item's asks behind Answer. */
+    /* A's own permission waits behind Answer, alone; the work item's other
+       asks stay under the row. */
     const answers = await openAnswers();
     expect(answerCard(/touch probe\.txt/).getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
-    expect(answers.getByRole('region', { name: 'Plan' })).toBeVisible();
+    expect(answers.queryByRole('region', { name: 'Plan' })).toBeNull();
+    const under = within(page.getByRole('region', { name: 'Stage' }).querySelector<HTMLElement>('.factory-stage-row__cards')!);
+    expect(under.getByRole('region', { name: 'Plan' })).toBeVisible();
     expect(reads()).toBe(prior + 1);
     expect(Stream.instances).toHaveLength(1);
-    expect(answerCard('Which task comes first?').getByRole('button', { name: 'Run tests' })).toBeEnabled();
+    /* The question's row, under the row, with its own Answer. */
+    const asked = under.getByRole('group', { name: /Which task comes first\?/ });
+    expect(within(asked).getByRole('button', { name: /^Answer/ })).toBeEnabled();
   });
 
   it('keeps a Terminal receipt while another route is open and shares one snapshot read per ask event', async () => {
@@ -2074,7 +2083,7 @@ describe('Work items and the work item page', () => {
     expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
   });
 
-  it("shows Build's own plan and question as cards behind Answer, and an outside edit's card on its work item's page", async () => {
+  it("shows Build's own question compact behind Answer, its plan under the row, and an outside edit's card on its work item's page", async () => {
     const hook: Partial<FactoryAsk> = { source: 'hook', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1),
       handoff: null, answerable_in: ['inbox', 'tab'] };
     state.open_asks = [
@@ -2091,14 +2100,16 @@ describe('Work items and the work item page', () => {
     const page = await openFirstItem();
     const answers = await openAnswers();
     expect(answers.queryByRole('region', { name: /waiting on you/ })).toBeNull();
-    const plan = answerCard('Approve Build’s plan?');
-    expect(plan.getByRole('region', { name: 'Plan approval' })).toHaveTextContent('Retry the sync job');
-    expect(plan.getByRole('button', { name: 'Approve build plan' })).toHaveTextContent('Approve build planCtrl↵');
+    expect(answers.getAllByRole('article')).toHaveLength(1);
+    expect(answers.queryByText(/Retry the sync job/)).toBeNull();
+    const under = page.getByRole('region', { name: 'Stage' }).querySelector<HTMLElement>('.factory-stage-row__cards')!;
+    expect(under).toHaveTextContent('Build’s plan');
     const question = answerCard('Which parser?');
+    expect(question.getByText('Build asks')).toBeVisible();
     expect(within(question.getByRole('group', { name: 'Which parser?' })).getAllByRole('button').map(button => button.textContent))
       .toEqual(['Streaming', 'Batch']);
     expect(question.getByRole('textbox', { name: 'Your answer' })).toBeEnabled();
-    expect(question.getByRole('button', { name: 'Send answer' })).toBeVisible();
+    expect(question.queryByRole('button', { name: 'Send answer' })).toBeNull();
     expect(page.getByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
     expect(page.getByRole('button', { name: 'Keep' })).toBeEnabled();
   });

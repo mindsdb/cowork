@@ -5,7 +5,8 @@
  * mode's user bubbles, steps are Code mode's step rows, and replies render
  * as Code mode's answers do.
  *
- * Drafts awaiting approval follow the transcript in the same column. The
+ * Drafts awaiting approval follow the transcript in the same column, and so
+ * does the question a work item's stage row asks, above the composer. The
  * page keeps other asks in its strip. A note under an item and its Open
  * Terminal link explain what the Chat can't show. The Chat never types into
  * the agent's terminal: its composer, at the foot (HostedAgentComposer.tsx),
@@ -41,7 +42,7 @@ import type { StepIcon } from '../../code/activitySummary';
 import { Step, StepHead } from '../../code/EventTimeline';
 import '../../code/code.css';
 import { trustAnswerLabel } from '../agents/terminalPromptText';
-import { clockTime, dateTitle, dayLabel, stepWords } from '../inbox/inboxLabels';
+import { clockTime, dateTitle, dayLabel, stepTimeLabel, stepWords } from '../inbox/inboxLabels';
 import type { WatchCause } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
 import { PartTime } from '../parts';
@@ -81,7 +82,8 @@ export interface HostedAgentChatProps {
   active: boolean;
   /* Selects the page's Terminal section. */
   onOpenTerminal: () => void;
-  /* Mount point for the agent page's draft cards, after its transcript. */
+  /* Mount point for the cards that follow the transcript: the agent page's
+     drafts, or the stage row's asked card on a work item's page. */
   draftSlot?: (node: HTMLDivElement | null) => void;
   /* Drawn under the chat: the agent's composer. */
   footer?: ReactNode;
@@ -252,7 +254,7 @@ function StepHeader({ step, endedAt, current, state, now }: {
     <span className="factory-chat__step-name">{t('steps.' + step, { defaultValue: stepWords(step) })}</span>
     {endedAt !== null
       ? <span className="factory-chat__step-state">{t('workItemPage.steps.done')}{' '}
-        <span title={dateTitle(endedAt, i18n.language)}>{dayLabel(endedAt, now, i18n.language)}</span></span>
+        <span title={dateTitle(endedAt, i18n.language)}>{stepTimeLabel(endedAt, now, i18n.language)}</span></span>
       : state && <span className="factory-chat__step-state">{state}</span>}
   </h3>;
 }
