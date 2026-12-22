@@ -26,9 +26,7 @@
   "legal": {
     "terms": "Conditions d’utilisation",
     "privacy": "Politique de confidentialité",
-    "termsHeading": "CONDITIONS D’UTILISATION",
-    "privacyHeading": "POLITIQUE DE CONFIDENTIALITÉ",
-    "back": "← RETOUR"
+    "back": "Retour"
   },
   "onboarding": {
     "errors": {
@@ -46,11 +44,9 @@
       "mindsSetupFailedRetry": "Impossible de configurer MindsHub. Veuillez réessayer."
     },
     "welcome": {
-      "title": "Bienvenue",
-      "subtitle": "préparation en cours"
+      "title": "Bienvenue"
     },
     "ready": {
-      "subtitle": "tout est prêt",
       "body": "Votre espace de travail est prêt. Confiez une tâche à l’agent : il s’en charge et vous remet les résultats.",
       "desktop": "Cowork existe aussi sur ordinateur.",
       "getDesktop": "Télécharger l’app de bureau"
@@ -64,15 +60,12 @@
       "note": "Ses crédits paient votre utilisation, et ses administrateurs peuvent voir et révoquer l’accès de cet ordinateur. Vous pourrez la changer plus tard depuis le menu du compte."
     },
     "success": {
-      "title": "C’est prêt",
-      "subtitle": "vous êtes connecté",
       "heading": "Tout est prêt !",
       "workingIn": "Organisation :",
       "readyToGo": "Prêt à démarrer"
     },
     "validating": {
-      "spriteTitle": "Validation",
-      "label": "TEST DE LA CONNEXION…"
+      "label": "Test de la connexion…"
     },
     "signupWait": {
       "heading": "Terminez l’inscription dans votre navigateur",
@@ -82,10 +75,11 @@
     },
     "byok": {
       "title": "Utiliser votre propre clé",
-      "subtitle": "ajoutez un fournisseur de LLM pour continuer",
-      "skippedIntro": "Choisissez le fournisseur de LLM à utiliser. Vous pourrez connecter MindsHub plus tard dans Paramètres → Fournisseurs (nécessaire pour partager sur le web).",
-      "noCreditsIntro": "Votre compte MindsHub n’a pas encore de crédits LLM. Rechargez-le pour utiliser les modèles gérés, ou connectez votre propre fournisseur ci-dessous.",
-      "back": "← retour aux options de compte",
+      "subtitle": "Utilisez Cowork avec votre propre fournisseur de modèles.",
+      "skippedNote": "Vous pourrez connecter un compte MindsHub plus tard dans Paramètres → Fournisseurs. Il est nécessaire pour partager sur le web.",
+      "noCreditsSubtitle": "Votre compte MindsHub n’a pas encore de crédits LLM.",
+      "noCreditsNote": "Rechargez pour utiliser les modèles gérés, ou connectez votre propre fournisseur ci-dessous.",
+      "back": "Retour aux options de compte",
       "selectProvider": "Choisissez un fournisseur",
       "custom": "Personnalisé",
       "baseUrl": "URL de base",
@@ -128,9 +122,14 @@
   },
   "startFailure": {
     "title": "Le backend n’a pas démarré",
-    "subtitle": "Paramètres non enregistrés",
-    "intro": "Vos paramètres n’ont pas pu être enregistrés, car le backend de cet ordinateur n’a pas démarré.",
-    "log": "Journal récent",
+    "intro": "Vos paramètres n'ont pas pu être enregistrés, car le backend local s'est arrêté.",
+    "exited": "Arrêté pendant le démarrage",
+    "notStarted": "Pas démarré",
+    "code": "Code {code}",
+    "after": "après {seconds} s",
+    "sendLog": "Si l'échec persiste, envoyez ce journal au support.",
+    "copyLog": "Copier le journal",
+    "copied": "Copié",
     "start": "Démarrer le backend",
     "starting": "Démarrage…",
     "back": "Retour à la connexion"

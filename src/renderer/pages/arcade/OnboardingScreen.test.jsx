@@ -74,6 +74,17 @@ describe('OnboardingScreen — configured cloud instance (ENG-912)', () => {
     expect(screen.getByRole('button', { name: 'Terms of Service' })).toBeInTheDocument();
   });
 
+  it('opens the terms over the screen and closes them with Back or Escape', async () => {
+    render(<OnboardingScreen onComplete={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Terms of Service' }));
+    expect(screen.getByRole('dialog', { name: 'Terms of Service' })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(await screen.findByRole('button', { name: 'Continue' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Privacy Policy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('Continue records consent + enters the app via onComplete', async () => {
     const onComplete = vi.fn();
     render(<OnboardingScreen onComplete={onComplete} />);
@@ -138,19 +149,6 @@ describe('OnboardingScreen — configured cloud instance (ENG-912)', () => {
     fireEvent.click(link);
     expect(hostMock.openExternal).toHaveBeenCalledTimes(2);
     nowSpy.mockRestore();
-  });
-
-  // ENG-2311 (AC1): the HUD credits the copyright to MindsDB, Inc., the entity
-  // that holds it. It previously read a bare "MINDSDB", which on a
-  // MindsHub-branded signup reads as a stray product name. ArcadeShell renders
-  // the string twice (an invisible width mirror plus the visible copy), so both
-  // occurrences are asserted.
-  it('welcome page HUD credits the copyright to the entity, not a bare product name', async () => {
-    render(<OnboardingScreen onComplete={() => {}} />);
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument(),
-    );
-    expect(screen.getAllByText(`©${new Date().getFullYear()} MINDSDB, INC.`)).toHaveLength(2);
   });
 
   it('web + config_ready:false → full provider flow (key prompt), no short-circuit', async () => {
@@ -299,6 +297,25 @@ describe('OnboardingScreen — BYOK setup-deferral hands the model up (ENG-922)'
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })));
   });
 
+  it('holds the own-key form while the key is tested, and shows a rejection on it', async () => {
+    let answer;
+    hostMock.validateProvider = vi.fn(() => new Promise((r) => { answer = r; }));
+    render(<OnboardingScreen onComplete={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Use your own API key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'OpenAI' }));
+    fireEvent.change(screen.getByPlaceholderText('Enter model name...'), { target: { value: 'gpt-x' } });
+    fireEvent.change(screen.getByLabelText('OpenAI API key'), { target: { value: 'sk-bad' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    const testingButton = await screen.findByRole('button', { name: 'Testing connection…' });
+    expect(testingButton).toBeDisabled();
+    expect(testingButton).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByLabelText('OpenAI API key')).toBeDisabled();
+    await act(async () => { answer({ ok: false, error: 'Invalid API key' }); });
+    expect(screen.getByRole('alert')).toHaveTextContent('Invalid API key');
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
+  });
+
   it('defers with a failed DB sync + uninstalled server → onComplete receives the chosen model lines', async () => {
     const onComplete = vi.fn();
     render(<OnboardingScreen onComplete={onComplete} />);
@@ -418,7 +435,7 @@ describe('OnboardingScreen: the settings save after a server start that failed',
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('The backend started and then exited before it finished booting.');
     expect(alert).toHaveTextContent('The backend exited while starting up (code 1) after 2.0s.');
-    expect(screen.getByText('If it keeps failing, copy the log below and send it to support.')).toBeInTheDocument();
+    expect(screen.getByText('If it keeps failing, send this log to support.')).toBeInTheDocument();
     expect(screen.getByText('Traceback (most recent call last):')).toBeInTheDocument();
     expect(screen.queryByText(SAVE_ERROR)).toBeNull();
     expect(onComplete).not.toHaveBeenCalled();

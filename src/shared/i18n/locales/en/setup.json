@@ -26,9 +26,7 @@
   "legal": {
     "terms": "Terms of Service",
     "privacy": "Privacy Policy",
-    "termsHeading": "TERMS OF SERVICE",
-    "privacyHeading": "PRIVACY POLICY",
-    "back": "← BACK"
+    "back": "Back"
   },
   "onboarding": {
     "errors": {
@@ -46,11 +44,9 @@
       "mindsSetupFailedRetry": "Failed to set up MindsHub. Please try again."
     },
     "welcome": {
-      "title": "Welcome",
-      "subtitle": "getting things ready"
+      "title": "Welcome"
     },
     "ready": {
-      "subtitle": "you're all set",
       "body": "Your workspace is ready. Give the agent a task. It does the work and hands back the results.",
       "desktop": "Cowork also runs on your desktop.",
       "getDesktop": "Get the desktop app"
@@ -64,15 +60,12 @@
       "note": "Its credits pay for your usage, and its admins can see and revoke this computer's access. You can change it later from the account menu."
     },
     "success": {
-      "title": "All set",
-      "subtitle": "you're signed in",
       "heading": "You're all set!",
       "workingIn": "Working in",
       "readyToGo": "Ready to go"
     },
     "validating": {
-      "spriteTitle": "Validating",
-      "label": "TESTING LINK…"
+      "label": "Testing connection…"
     },
     "signupWait": {
       "heading": "Finish sign-up in your browser",
@@ -82,10 +75,11 @@
     },
     "byok": {
       "title": "Use your own key",
-      "subtitle": "add an LLM provider to continue",
-      "skippedIntro": "Pick an LLM provider to run on. You can connect MindsHub later in Settings → Providers (needed to share to the web).",
-      "noCreditsIntro": "Your MindsHub account has no LLM credits yet. Top up to use managed models — or connect your own provider below.",
-      "back": "← back to account options",
+      "subtitle": "Run Cowork on your own model provider.",
+      "skippedNote": "You can connect a MindsHub account later in Settings → Providers. It's needed to share to the web.",
+      "noCreditsSubtitle": "Your MindsHub account has no LLM credits yet.",
+      "noCreditsNote": "Top up to use managed models, or connect your own provider below.",
+      "back": "Back to account options",
       "selectProvider": "Select a provider",
       "custom": "Custom",
       "baseUrl": "Base URL",
@@ -95,10 +89,10 @@
       "modelIdPlaceholder": "Enter model ID...",
       "modelNamePlaceholder": "Enter model name...",
       "keyLabel": {
-        "anthropic": "Anthropic API Key",
-        "gemini": "Google AI API Key",
-        "custom": "API Key (optional)",
-        "openai": "OpenAI API Key"
+        "anthropic": "Anthropic API key",
+        "gemini": "Google AI API key",
+        "custom": "API key (optional)",
+        "openai": "OpenAI API key"
       },
       "customKeyPlaceholder": "Enter to skip if not needed",
       "connect": "Connect"
@@ -128,9 +122,14 @@
   },
   "startFailure": {
     "title": "Backend didn't start",
-    "subtitle": "Settings not saved",
-    "intro": "Your settings couldn't be saved because the backend on this computer didn't start.",
-    "log": "Recent log",
+    "intro": "Your settings couldn't be saved because the local backend stopped.",
+    "exited": "Exited during startup",
+    "notStarted": "Didn't start",
+    "code": "Code {code}",
+    "after": "after {seconds}s",
+    "sendLog": "If it keeps failing, send this log to support.",
+    "copyLog": "Copy log",
+    "copied": "Copied",
     "start": "Start backend",
     "starting": "Starting…",
     "back": "Back to sign in"

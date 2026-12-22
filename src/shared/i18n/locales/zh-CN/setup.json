@@ -26,9 +26,7 @@
   "legal": {
     "terms": "服务条款",
     "privacy": "隐私政策",
-    "termsHeading": "服务条款",
-    "privacyHeading": "隐私政策",
-    "back": "← 返回"
+    "back": "返回"
   },
   "onboarding": {
     "errors": {
@@ -46,11 +44,9 @@
       "mindsSetupFailedRetry": "无法设置 MindsHub，请重试。"
     },
     "welcome": {
-      "title": "欢迎",
-      "subtitle": "正在做好准备"
+      "title": "欢迎"
     },
     "ready": {
-      "subtitle": "一切就绪",
       "body": "你的工作区已就绪。给智能体布置一个任务，它会完成工作并交回结果。",
       "desktop": "Cowork 也有桌面版。",
       "getDesktop": "下载桌面应用"
@@ -64,14 +60,11 @@
       "note": "你的用量将由该组织的积分支付，其管理员可以查看和撤销这台电脑的访问权限。之后可以在账户菜单中更改。"
     },
     "success": {
-      "title": "一切就绪",
-      "subtitle": "你已登录",
       "heading": "一切就绪！",
       "workingIn": "当前组织",
       "readyToGo": "准备就绪"
     },
     "validating": {
-      "spriteTitle": "正在验证",
       "label": "正在测试连接…"
     },
     "signupWait": {
@@ -82,10 +75,11 @@
     },
     "byok": {
       "title": "使用你自己的密钥",
-      "subtitle": "添加一个 LLM 提供商以继续",
-      "skippedIntro": "选择一个用于运行的 LLM 提供商。你可以稍后在“设置 → 提供商”中连接 MindsHub（分享到网页时需要）。",
-      "noCreditsIntro": "你的 MindsHub 账户还没有 LLM 积分。充值后即可使用托管模型，你也可以在下方连接自己的提供商。",
-      "back": "← 返回账户选项",
+      "subtitle": "使用你自己的模型提供商运行 Cowork。",
+      "skippedNote": "你可以稍后在“设置 → 提供商”中连接 MindsHub 账户。在网页上分享时需要它。",
+      "noCreditsSubtitle": "你的 MindsHub 账户还没有 LLM 额度。",
+      "noCreditsNote": "充值以使用托管模型，或在下方连接你自己的提供商。",
+      "back": "返回账户选项",
       "selectProvider": "选择提供商",
       "custom": "自定义",
       "baseUrl": "基础 URL",
@@ -128,9 +122,14 @@
   },
   "startFailure": {
     "title": "后端未启动",
-    "subtitle": "设置未保存",
-    "intro": "这台电脑上的后端未启动，因此无法保存设置。",
-    "log": "最近日志",
+    "intro": "由于本地后端已停止，无法保存你的设置。",
+    "exited": "启动期间退出",
+    "notStarted": "未启动",
+    "code": "代码 {code}",
+    "after": "{seconds} 秒后",
+    "sendLog": "如果仍然失败，请将此日志发送给支持团队。",
+    "copyLog": "复制日志",
+    "copied": "已复制",
     "start": "启动后端",
     "starting": "正在启动…",
     "back": "返回登录"

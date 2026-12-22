@@ -358,6 +358,7 @@ let lastDataStoreFailure: DataStoreFailure | null = null;
 // port". Null when the port is free (the normal case).
 let lastPortHolderPid: number | null = null;
 let lastStartAt: number | null = null;
+let lastExitAt: number | null = null;
 let lastExitCode: number | null = null;
 // Whether the most-recent transition to "not running" was caused by
 // a user/app-initiated stopServer() call. Distinguishes:
@@ -1380,6 +1381,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       serverStarted = false;
       serverProcess = null;
       lastExitCode = code;
+      lastExitAt = Date.now();
       // Attribute the death: if `_stopRequested` is set, this exit
       // was caused by stopServer() (user clicked Stop, or the app is
       // quitting). Otherwise the python died on its own — surface
@@ -1877,6 +1879,8 @@ export interface ServerDiagnostics {
   lastExitCode: number | null;
   /** Wall-clock ms of the last start attempt; null until first attempt. */
   lastStartAt: number | null;
+  /** Wall-clock ms the process last exited; with lastStartAt, how long it ran. */
+  lastExitAt: number | null;
   /** Tail of stdout+stderr since this run of the main process. */
   recentLog: string;
   /**
@@ -1904,6 +1908,7 @@ export function getServerDiagnostics(): ServerDiagnostics {
     portHolderPid: lastPortHolderPid,
     lastExitCode,
     lastStartAt,
+    lastExitAt,
     recentLog: recentStderr,
     lastStopIntentional,
     dataStoreRefusal: lastDataStoreFailure?.refusal ?? null,
