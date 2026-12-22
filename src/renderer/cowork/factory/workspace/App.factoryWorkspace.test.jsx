@@ -1837,7 +1837,7 @@ describe('the Factory connection', () => {
       expect(await sidebar.findByText('B runs')).toBeVisible();
       await act(async () => { streams[1].onerror(); });
       expect(await footer.findByText(/^Reconnecting to Cowork’s service/)).toBeVisible();
-      expect(sidebar.getByText('Reconnecting to Cowork…')).toBeVisible();
+      expect(within(factoryNav()).getByText('Reconnecting to Cowork…')).toBeVisible();
     } finally {
       Object.assign(host, { getFactoryAccountState: realRead, onFactoryAccountChanged: realFollow });
     }
@@ -1879,17 +1879,17 @@ describe('the Factory connection', () => {
       expect(screen.queryByText(SIGNED_OUT)).toBeNull();
       expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
       await act(async () => { streams[0].onerror(); });
-      expect(await sidebar.findByText('Reconnecting to Cowork…')).toBeVisible();
+      expect(await within(factoryNav()).findByText('Reconnecting to Cowork…')).toBeVisible();
       expect(screen.queryByText(SIGNED_OUT)).toBeNull();
 
       /* Once the service answers, main's signed_out shows again. */
       await act(async () => { pushServerState({ running: true }); });
       if (state === 'signed_out') {
         expect(await sidebar.findByText(SIGNED_OUT)).toBeVisible();
-        expect(sidebar.queryByText('Reconnecting to Cowork…')).toBeNull();
+        expect(within(factoryNav()).queryByText('Reconnecting to Cowork…')).toBeNull();
         expect(footer.queryByRole('status')).toBeNull();
       } else {
-        expect(sidebar.getByText('Reconnecting to Cowork…')).toBeVisible();
+        expect(within(factoryNav()).getByText('Reconnecting to Cowork…')).toBeVisible();
         expect(screen.queryByText(SIGNED_OUT)).toBeNull();
       }
     } finally {

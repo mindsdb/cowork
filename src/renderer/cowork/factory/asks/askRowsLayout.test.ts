@@ -89,7 +89,8 @@ describe('the rows of open asks', () => {
        (0,3,0) lose to the pressed rule's 0,5,0. */
     expect(declarations(asks, '.factory-ask__way-back .btn.subtle').has('background')).toBe(false);
     expect(declarations(asks, '.factory-ask__way-back .btn.subtle:hover').has('background')).toBe(false);
-    expect([...asks.matchAll(/([^{}\n]*\.factory-ask__revise\b[^{}\n]*) \{[^}]*\bbackground/g)].map(rule => rule[1].trim())).toEqual([PRESSED]);
+    /* The note's own parts (.factory-ask__revise-popup, -input) are other elements. */
+    expect([...asks.matchAll(/([^{}\n]*\.factory-ask__revise(?![\w-])[^{}\n]*) \{[^}]*\bbackground/g)].map(rule => rule[1].trim())).toEqual([PRESSED]);
     const buttons = readCss('src/renderer/cowork/styles/globals.css');
     expect(declarations(buttons, '.btn.subtle:hover').get('background')).toBe('var(--ghost-hover)');
     expect(buttons).not.toMatch(/\.btn[^{]*\[data-popup-open\][^{]*\{[^}]*background/);
