@@ -17,7 +17,7 @@ import { downloadUnavailableMessage } from '../../lib/browserDownload';
 // backed by the usePublish state machine — so this component is
 // just chrome + preview.
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useInsertionEffect } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import {
   allocateConversationId,
   sendablePicks,
@@ -180,6 +180,9 @@ export function ArtifactPane({
   // column), or nothing when the chat is already in sight.
   // eslint-disable-next-line no-unused-vars -- the column variant's way to the chat
   onShowChat,
+  // The slide deck copies the agent is making (useDeckCopies). The host owns
+  // them, since a copy goes on after this pane unmounts.
+  deckCopies,
   // The host's handle on the unsaved-text guard: called with a function
   // `(then) => void` on mount and null on unmount.
   registerLeave,
@@ -312,9 +315,10 @@ export function ArtifactPane({
   // can settle after the viewer closed or moved to another artifact. Hosts
   // handle onChange by setting their preview state to the updated artifact, so
   // a late report would reopen a closed viewer or swap the one on screen
-  // (ENG-3070). A report after the pane unmounted is dropped.
+  // (ENG-3070). A report after the pane unmounted is dropped. A layout effect:
+  // a passive cleanup runs after the commit, late enough to let one through.
   const mountedRef = useRef(false);
-  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  useLayoutEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const artifactRef = useRef(artifact);
   useInsertionEffect(() => {
     artifactRef.current = artifact;
@@ -447,7 +451,7 @@ export function ArtifactPane({
     // fresh repair conversation instead of reusing the previous artifact's.
     [artifact?.id, workspace.supported, conversationId],
   );
-  // Both are per repair, and this component outlives an artifact switch.
+  // Both are per repair.
   const repairKey = `${workspace.repair?.id}:${artifact?.id}`;
   const [repairKeySeen, setRepairKeySeen] = useState(repairKey);
   if (repairKeySeen !== repairKey) {
@@ -600,8 +604,8 @@ export function ArtifactPane({
   // A pick was dropped because the composer holds a draft: the panel says so.
   const [pickIgnored, setPickIgnored] = useState(false);
   const [expandedCommentId, setExpandedCommentId] = useState(null);
-  // Another artifact in the same viewer: the anchor and the opened card
-  // belonged to the previous one.
+  // The key can change in one mount (it can arrive with the publish state):
+  // the anchor and the opened card belonged to the previous key's comments.
   const [commentStateKey, setCommentStateKey] = useState(artifactKey);
   if (commentStateKey !== artifactKey) {
     setCommentStateKey(artifactKey);
@@ -967,8 +971,7 @@ export function ArtifactPane({
   const statsOpen = statsAvailable && sidePanel === 'stats';
   const stats = useArtifactStats(artifact, { enabled: statsOpen });
   // The Stats layer drives the docked slot. It turns off when Stats stops
-  // being available and with the viewer, so the next artifact does not open
-  // and report it unasked. The comments inbox keeps its state across closes.
+  // being available, so Stats does not come back and report itself unasked.
   useEffect(() => {
     if (layers.stats && statsAvailable) {
       exitCommentMode();
@@ -978,10 +981,7 @@ export function ArtifactPane({
     setSidePanel((current) => (current === 'stats' ? null : current));
     if (layers.stats) setLayer('stats', false);
   }, [layers.stats, statsAvailable, exitCommentMode, setLayer]);
-  // One event per open and artifact, after its first successful load. The
-  // viewer outlives an artifact switch, so the ref holds which artifact was
-  // reported rather than a flag. The hook returns no data for an artifact it
-  // has not loaded yet, so a switch never reports the previous numbers.
+  // One event each time Stats opens, after its first successful load.
   const statsIdentity = artifactIdentity(artifact) || artifact?.id || '';
   const statsTrackedRef = useRef(null);
   useEffect(() => {
@@ -1269,9 +1269,10 @@ export function ArtifactPane({
     reloadPreview();
   }, [forgetPlace, reloadPreview]);
   // Opened from a live inline card: its first document restores the place
-  // the card was at. Once per request; another artifact forgets it (the
-  // view's scopeKey).
+  // the card was at. Once per request and mount: an unmount drops the kept
+  // place (usePreviewView), so StrictMode's second mount applies it again.
   const appliedViewRequestRef = useRef(null);
+  useEffect(() => () => { appliedViewRequestRef.current = null; }, []);
   useEffect(() => {
     if (!viewRequest?.view || appliedViewRequestRef.current === viewRequest) return;
     appliedViewRequestRef.current = viewRequest;
@@ -1753,11 +1754,10 @@ export function ArtifactPane({
     workspace,
     iframeRef,
     chatLive,
-    chatMessages,
-    chatConversationId: chatMessages ? chatTranscript?.conversationId || conversationId || null : null,
     canStartCopy: Boolean(onAddressWithAgent),
     startCopy: (prompt, extra) => sendInArtifactChat(prompt, [], extra),
     countInChat: (prompt) => countUserPrompts(chatMessages, prompt),
+    copies: deckCopies,
   });
   if (!artifact) return null;
 

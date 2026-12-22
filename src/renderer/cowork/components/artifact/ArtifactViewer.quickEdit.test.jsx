@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useRef } from 'react';
+import { StrictMode, useRef } from 'react';
 
 const commentsPanel = vi.hoisted(() => ({ props: null }));
 const workspaceMock = vi.hoisted(() => ({
@@ -1352,6 +1352,18 @@ describe('ArtifactViewer quick edit bar', () => {
     // ENG-4684: Preview on a live inline card opens on the card's place.
     it('opens on the place a live inline card was at', async () => {
       renderViewer({ viewRequest: { view: PLACE } });
+      await previewShown();
+      expect(restoresAfterReload()).toEqual([
+        { source: 'anton-preview-parent', type: 'restore', view: PLACE },
+      ]);
+    });
+
+    it('opens on that place under StrictMode, whose second mount drops the kept one', async () => {
+      render(
+        <StrictMode>
+          <ArtifactViewer open artifact={artifact} onClose={vi.fn()} conversationId="conv-1" viewRequest={{ view: PLACE }} />
+        </StrictMode>,
+      );
       await previewShown();
       expect(restoresAfterReload()).toEqual([
         { source: 'anton-preview-parent', type: 'restore', view: PLACE },
