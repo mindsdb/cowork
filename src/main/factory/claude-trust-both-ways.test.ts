@@ -111,14 +111,17 @@ describe.skipIf(!sidecar)('Claude Code folder trust, both ways', () => {
     }
   });
 
-  it('starts every Codex launch exactly as the base does', () => {
+  /* A Codex tab names its folders as its sandbox's writable_roots, and none
+     here, where it doesn't ask first: extra-folders-both-ways.test.ts holds
+     them. */
+  it('starts every Codex launch as the base does, but for --add-dir', () => {
     for (const { before, after } of pairs().filter((pair) => isCodex(pair.before))) {
-      expect(after, before.cell).toEqual(before);
+      expect(after, before.cell).toEqual({ ...before, args: withoutAddDirs(before.args) });
     }
   });
 
   it('leaves off a Claude Code tab only the folders the person declined, and changes nothing else in any launch the base starts', () => {
-    for (const { before, after } of pairs().filter((pair) => pair.before.result === 'launched')) {
+    for (const { before, after } of pairs().filter((pair) => pair.before.result === 'launched' && !isCodex(pair.before))) {
       const dropped = leftOff(before);
       const where = before.cell;
       expect([after.cell, after.result], where).toEqual([before.cell, 'launched']);
@@ -209,7 +212,7 @@ describe.skipIf(!sidecar)('Claude Code folder trust, both ways', () => {
      the base (228 in the grid), 168 are left at the head (112 in the
      grid). */
   it('drops 13 of 542 folders, every one of them declined, writes 179 roots, every one of them trusted, and leaves 168 of 341 asks', () => {
-    const started = pairs().filter(({ before }) => before.result === 'launched');
+    const started = pairs().filter(({ before }) => before.result === 'launched' && !isCodex(before));
     const namedFolders = started.reduce((sum, { before }) => sum + addDirs(before.args).length, 0);
     const dropped = started.reduce((sum, { before, after }) => sum + addDirs(before.args).length - addDirs(after.args).length, 0);
     const roots = head.launches.reduce((sum, launch) => sum + launch.trustWrites.reduce((count, write) => count + write.roots.length, 0), 0);
