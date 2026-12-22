@@ -327,7 +327,7 @@ const computerControl: ComputerHost = new ComputerHost({
    from before the widget has none, so the app-bundled one loads then. */
 /* A floating widget's page (ENG-5836 Phase 7), with its card in the query. */
 function loadArtifactWidget(win: BrowserWindow, card: WidgetCard): void {
-  const query = `card=${encodeURIComponent(JSON.stringify({ title: card.title, artifact: card.artifact }))}`;
+  const query = `card=${encodeURIComponent(JSON.stringify({ title: card.title, artifact: card.artifact, ...(card.generating ? { generating: true } : {}) }))}`;
   const source = mainRendererSource;
   if (source.kind === 'dev-server') {
     void win.loadURL(`${new URL(ARTIFACT_WIDGET_PAGE, `${source.url}/`).href}?${query}`);

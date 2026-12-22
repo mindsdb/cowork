@@ -265,6 +265,18 @@ contextBridge.exposeInMainWorld('antontron', {
     ipcRenderer.on(IPC.VOICE_WIDGET_ASK, listener);
     return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_ASK, listener);
   },
+  // A widget's page: a change said by voice, to type into its ask row and send (W3).
+  onWidgetFill: (cb: (fill: unknown) => void) => {
+    const listener = (_: IpcRendererEvent, fill: unknown) => cb(fill);
+    ipcRenderer.on(IPC.VOICE_WIDGET_FILL, listener);
+    return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_FILL, listener);
+  },
+  // A generating widget's page: the task's progress lines and its end (W4).
+  onWidgetProgress: (cb: (update: unknown) => void) => {
+    const listener = (_: IpcRendererEvent, update: unknown) => cb(update);
+    ipcRenderer.on(IPC.VOICE_WIDGET_PROGRESS, listener);
+    return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_PROGRESS, listener);
+  },
 
   // Coding mode (MVP): detect a local `claude` CLI, run it in an embedded PTY.
   detectClaudeCode: () => ipcRenderer.invoke(IPC.CODING_DETECT_CLI),

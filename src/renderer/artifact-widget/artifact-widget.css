@@ -84,3 +84,31 @@ body[data-theme='light'] {
 @media (prefers-reduced-motion: reduce) {
   .aw-icon { transition: none; }
 }
+
+/* W2: every control in the panel takes clicks, wherever a drag strip is. */
+.aw-icon, .aw-ask, .aw-field, .aw-gen-close { -webkit-app-region: no-drag; }
+/* W3: a change said by voice, typed in where the person sees it. */
+.aw-ask--voice .aw-field { color: var(--aw-cyan, #5ee7ff); }
+
+/* W4: the generating HUD (the widget being made). */
+.aw-dot--working { animation: aw-pulse 1.2s ease-in-out infinite; }
+.aw-dot--failed { background: #ff5d6c; box-shadow: 0 0 8px #ff5d6c; }
+.aw-gen { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; min-height: 200px; overflow: hidden; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+.aw-gen-scan { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 0%, rgba(94, 231, 255, 0.10) 48%, rgba(94, 231, 255, 0.22) 50%, transparent 52%); background-size: 100% 220%; animation: aw-scan 2.6s linear infinite; }
+.aw-gen-bar { height: 3px; background: rgba(94, 231, 255, 0.12); border-radius: 2px; overflow: hidden; }
+.aw-gen-bar > span { display: block; height: 100%; background: linear-gradient(90deg, rgba(94, 231, 255, 0.5), #5ee7ff); box-shadow: 0 0 8px #5ee7ff; transition: width 400ms ease-out; }
+.aw-gen-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 11px; line-height: 1.45; color: var(--aw-ink); }
+.aw-gen-line { display: flex; gap: 10px; animation: aw-line-in 240ms ease-out both; }
+.aw-gen-line--idle { opacity: 0.6; }
+.aw-gen-time { flex: none; color: var(--aw-cyan, #5ee7ff); opacity: 0.8; }
+.aw-gen-failed { display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: #ffb3ba; }
+.aw-gen-failed p { margin: 0; }
+.aw-gen-close { align-self: flex-start; font: inherit; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; padding: 4px 10px; color: var(--aw-ink); background: transparent; border: 1px solid var(--aw-line); border-radius: 2px; cursor: pointer; }
+.aw-gen--failed .aw-gen-scan { display: none; }
+@keyframes aw-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes aw-scan { from { background-position: 0 -120%; } to { background-position: 0 120%; } }
+@keyframes aw-line-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .aw-dot--working, .aw-gen-scan, .aw-gen-line { animation: none; }
+  .aw-gen-bar > span { transition: none; }
+}

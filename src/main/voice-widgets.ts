@@ -9,10 +9,20 @@
  * Each widget is a card in the voice feed too, and stays one after its window closes.
  */
 import type { BrowserWindow, BrowserWindowConstructorOptions, Rectangle, WebPreferences } from 'electron';
+import { IPC } from '../shared/ipc-channels';
 import { createCanvasModel, type CanvasAction, type CanvasContext, type CanvasOp, type Rect, type ShowRequest, type WidgetCanvas } from './voice-canvas';
 
 /** What a widget window shows: a widget artifact of a task, by its path (the artifact viewer's own loader). */
-export interface WidgetCard extends Omit<ShowRequest, 'id'> { title: string; artifact: { path: string; mtime?: number; draftUrl?: string } }
+export interface WidgetCard extends Omit<ShowRequest, 'id'> {
+  title: string;
+  artifact: { path: string; mtime?: number; draftUrl?: string };
+  /** A widget still being made (W4, the owner's 03:50 smoke test): its window streams the task's progress, and the real
+   * widget for the same goal swaps in place when it lands. */
+  generating?: boolean;
+}
+
+/** One line of a generating widget's progress, or its end: the window's HUD stream (IPC.VOICE_WIDGET_PROGRESS). */
+export interface WidgetProgress { line?: string; t?: number; status?: 'running' | 'done' | 'failed'; reason?: string }
 
 /** The window's construction options. Pure, so a test pins them: a frameless panel that never activates on show. */
 export function widgetCanvasWindowOptions(bounds: Rectangle, webPreferences: WebPreferences): BrowserWindowConstructorOptions {
@@ -54,8 +64,8 @@ export function fitHeight(content: number, workArea: Rect): number | null {
 }
 
 /** What a widget's page asks of its own window. */
-export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open';
-export interface WidgetWindowCard { card_id?: string; goal_id?: string; title?: string; kind?: string; artifact?: WidgetCard['artifact'] }
+export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open' | 'focus' | 'blur';
+export interface WidgetWindowCard { card_id?: string; goal_id?: string; title?: string; kind?: string; artifact?: WidgetCard['artifact']; generating?: boolean }
 
 /** The window number (macOS CGWindowID) from BrowserWindow.getMediaSourceId ("window:123:0"), or null. */
 export function windowNumberOf(mediaSourceId: string): number | null {
@@ -73,7 +83,15 @@ export interface WidgetCanvasDeps {
   now(): number;
   /** Whether the person is typing now (keys in the last moment): a widget never takes focus then. */
   typing(): boolean;
+  /** Timers, for the wait until a shown window is really visible (tests give their own). */
+  setTimer?(fn: () => void, ms: number): unknown;
+  clearTimer?(handle: unknown): void;
 }
+
+/** How long a show waits for its window to be on screen before it says it isn't. */
+export const VISIBLE_WAIT_MS = 4_000;
+/** Where a widget goes (widget_move): the person's desktop now, every desktop (the default), or desktop N. */
+export type WidgetPlace = 'here' | 'all' | 'desktop';
 
 /**
  * The canvas over real windows. `show(card)` opens a widget (inactive); `act(action)` runs a window
@@ -93,6 +111,23 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
   let nextId = 1;
   const ctx = (): CanvasContext => ({ typing: deps.typing(), now: deps.now() });
   // A widget's id is its window's number where the OS gives one (what the helper lists), else its own count.
+  const remember = (card: WidgetCard) => {
+    const i = shown.findIndex((c) => c.card_id === card.card_id);
+    if (i >= 0) shown.splice(i, 1);
+    shown.push(card);
+    if (shown.length > SHOWN_KEPT) shown.shift();
+  };
+  /* Whether the window is on screen: now, or once it shows within VISIBLE_WAIT_MS. */
+  const visible = (win: BrowserWindow) => !win.isDestroyed() && (typeof win.isVisible !== 'function' || win.isVisible());
+  const whenVisible = (win: BrowserWindow) => new Promise<boolean>((resolve) => {
+    if (visible(win)) { resolve(true); return; }
+    const set = deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
+    const clear = deps.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>));
+    let timer: unknown = null;
+    const shownNow = () => { clear(timer); resolve(visible(win)); };
+    win.once('show', shownNow);
+    timer = set(() => { win.removeListener?.('show', shownNow); resolve(visible(win)); }, VISIBLE_WAIT_MS);
+  });
   const idFor = (win: BrowserWindow) => windowNumberOf(win.getMediaSourceId?.() ?? '') ?? 1_000_000 + nextId++;
 
   /** Every open window where the model says it is: bounds, focus, gone. */
@@ -121,17 +156,44 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
     reshow(name?: string): number | null;
     /** A widget page's ask about its own window (by its webContents id): fit its height, close; ask/open give its card. */
     windowOp(contentsId: number, op: WidgetWindowOp, args?: { height?: unknown }): { ok: boolean; card?: WidgetWindowCard; height?: number };
+    /** The open widget the words name (fuzzy, by its title; '' the newest), or null. Generating ones count. */
+    find(name?: string): { id: number; title: string; goal_id: string; generating: boolean } | null;
+    /** The last widget shown (or the named one) on screen again, once its window is really visible: its id and title,
+     * or null (none by that name, or it never showed). Never says "back" for a window that isn't. */
+    reshowVisible(name?: string): Promise<{ id: number; title: string } | null>;
+    /** Closes the named widget, the newest, or all: the titles closed. */
+    close(name?: string, all?: boolean): string[];
+    /** The named widget (or the newest) on every desktop ('all'), or on the person's desktop only ('here'): its title. */
+    place(name: string, where: 'here' | 'all'): string | null;
+    /** A change typed into the named widget's ask row and sent (W3): the page shows the words, then sends them to the
+     * widget's task. Its title, or null. */
+    fill(name: string, text: string): string | null;
+    /** A widget being made for a goal (a task): its window now, its HUD streaming progress until the widget lands. */
+    generating(card: { goal_id: string; title: string }): number | null;
+    /** A generating window's next progress line, or its end. False when none shows for that goal. */
+    progress(goalId: string, update: WidgetProgress): boolean;
+    /** Whether a widget window shows for that goal (a task): Cowork is never brought forward over it. */
+    showsFor(goalId: string): boolean;
   } = {
     show(card) {
-      const i = shown.findIndex((c) => c.card_id === card.card_id);
-      if (i >= 0) shown.splice(i, 1);
-      shown.push(card);
-      if (shown.length > SHOWN_KEPT) shown.shift();
+      // The same goal's window (its generating HUD, or an earlier version of the widget): the new one swaps in place.
+      const same = [...cards.entries()].find(([, c]) => c.goal_id && c.goal_id === card.goal_id && (c.generating || c.artifact?.path === card.artifact.path));
+      const there = same ? wins.get(same[0]) : undefined;
+      if (same && there && !there.isDestroyed()) {
+        const [id] = same;
+        if (!card.generating) remember(card);
+        about.set(id, { kind: card.kind ?? 'widget', title: card.title });
+        cards.set(id, { card_id: card.card_id, goal_id: card.goal_id, title: card.title, kind: card.kind, artifact: card.artifact, ...(card.generating ? { generating: true } : {}) });
+        deps.load(there, card);
+        if (there.isVisible?.() === false) there.showInactive();
+        return id;
+      }
+      if (!card.generating) remember(card);
       const win = deps.create(widgetCanvasWindowOptions({ x: 0, y: 0, width: card.width, height: card.height }, deps.webPreferences()));
       const id = idFor(win);
       wins.set(id, win);
       about.set(id, { kind: card.kind ?? 'widget', title: card.title });
-      cards.set(id, { card_id: card.card_id, goal_id: card.goal_id, title: card.title, kind: card.kind, artifact: card.artifact });
+      cards.set(id, { card_id: card.card_id, goal_id: card.goal_id, title: card.title, kind: card.kind, artifact: card.artifact, ...(card.generating ? { generating: true } : {}) });
       const contentsId = win.webContents?.id;
       if (typeof contentsId === 'number') byContents.set(contentsId, id);
       win.on('closed', () => {
@@ -142,7 +204,8 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
       model.apply({ op: 'show', widget: { ...card, id } }, ctx());
       sync();
       win.setAlwaysOnTop?.(true, 'floating');
-      win.setVisibleOnAllWorkspaces?.(false);
+      // On every desktop, the default (the owner likes it there); "move it to this desktop" keeps it to one.
+      win.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
       win.once('ready-to-show', () => { if (!win.isDestroyed()) win.showInactive(); });
       deps.load(win, card);
       return id;
@@ -196,8 +259,69 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
         sync();
         return { ok: out.ok };
       }
+      // W2 (the owner's 03:50: the ask icon did nothing): the panel never takes focus by itself, so the ask row the
+      // person opened asks for it (keys reach its field), and gives it back when it closes.
+      if (op === 'focus') { win.setFocusable(true); win.focus(); return { ok: true }; }
+      if (op === 'blur') { win.setFocusable(false); return { ok: true }; }
       if (op === 'ask' || op === 'open') return { ok: true, card: cards.get(id) };
       return { ok: false };
+    },
+    find(name = '') {
+      const open = [...cards.entries()].filter(([id]) => { const w = wins.get(id); return w && !w.isDestroyed(); });
+      const words = nameWords(name);
+      const scored = open.map(([id, c], i) => ({ id, c, i, score: words.length ? titleScore(words, c.title) : 1 }));
+      const best = scored.filter((x) => x.score > 0).sort((a, b) => b.score - a.score || b.i - a.i)[0];
+      return best ? { id: best.id, title: best.c.title ?? '', goal_id: best.c.goal_id ?? '', generating: Boolean(best.c.generating) } : null;
+    },
+    async reshowVisible(name = '') {
+      const id = canvas.find(name)?.id ?? canvas.reshow(name);
+      if (id === null) return null;
+      const win = wins.get(id);
+      if (!win || win.isDestroyed()) return null;
+      if (!visible(win)) win.showInactive();
+      return (await whenVisible(win)) ? { id, title: cards.get(id)?.title ?? '' } : null;
+    },
+    close(name = '', all = false) {
+      const ids = all ? [...wins.keys()] : [canvas.find(name)?.id].filter((x): x is number => typeof x === 'number');
+      const titles = ids.map((id) => cards.get(id)?.title ?? '');
+      // All: the canvas cleared (the cards stay in the feed), as "clear the widgets" does.
+      if (all) { if (ids.length) canvas.clear(); return titles; }
+      for (const id of ids) model.act({ kind: 'window.close', target: { window_id: id } }, ctx());
+      sync();
+      return titles;
+    },
+    place(name, where) {
+      const found = canvas.find(name);
+      const win = found ? wins.get(found.id) : undefined;
+      if (!found || !win || win.isDestroyed()) return null;
+      // On the desktop in front only: shown on every desktop, then not, it stays on the one the person is on.
+      win.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+      if (where === 'here') win.setVisibleOnAllWorkspaces?.(false);
+      if (!visible(win)) win.showInactive();
+      return found.title;
+    },
+    fill(name, text) {
+      const found = canvas.find(name);
+      const win = found ? wins.get(found.id) : undefined;
+      const words = String(text || '').trim().slice(0, 2000);
+      if (!found || found.generating || !win || win.isDestroyed() || !words) return null;
+      if (!visible(win)) win.showInactive();
+      win.webContents?.send(IPC.VOICE_WIDGET_FILL, { text: words });
+      return found.title;
+    },
+    generating({ goal_id: goalId, title }) {
+      if (!goalId) return null;
+      return canvas.show({ card_id: `gen-${goalId}`, goal_id: goalId, kind: 'widget', title: String(title || '').slice(0, 80), width: 440, height: 280, t: deps.now(), artifact: { path: '' }, generating: true });
+    },
+    progress(goalId, update) {
+      const open = [...cards.entries()].find(([, c]) => c.generating && c.goal_id === goalId);
+      const win = open ? wins.get(open[0]) : undefined;
+      if (!open || !win || win.isDestroyed()) return false;
+      win.webContents?.send(IPC.VOICE_WIDGET_PROGRESS, { ...update, t: update.t ?? deps.now() });
+      return true;
+    },
+    showsFor(goalId) {
+      return Boolean(goalId) && [...cards.entries()].some(([id, c]) => c.goal_id === goalId && wins.get(id) && !wins.get(id)!.isDestroyed());
     },
     windows: () => model.windows(),
     feed: (c: CanvasContext) => model.feed(c),
@@ -220,6 +344,72 @@ function widgetNamed(words: string, widgets: { id: number; kind: string; title?:
 /** How many shown widgets the canvas remembers for "open the widget again". */
 const SHOWN_KEPT = 12;
 const placeWords = (text: unknown) => String(text ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !['the', 'my', 'that', 'this', 'one', 'of', 'a', 'an'].includes(w));
+// Words that say which widget without naming it ("the widget about this performance": performance).
+const NOT_A_NAME = new Set(['the', 'my', 'that', 'this', 'those', 'these', 'one', 'of', 'a', 'an', 'about', 'for', 'on', 'with', 'in', 'all', 'again', 'back', 'please', 'widget', 'widgets', 'chart', 'charts', 'graph', 'graphs', 'infographic', 'panel', 'it', 'up', 'thing', 'new', 'last', 'latest']);
+/** A widget's name as said: its meaningful words ("the Acme's stock performance widget": acme, stock, performance). */
+export const nameWords = (text: unknown) => placeWords(text).filter((w) => !NOT_A_NAME.has(w));
+/** How many of the said words the title has (a prefix of 3+ letters either way counts). */
+export function titleScore(words: string[], title: unknown): number {
+  const have = placeWords(title);
+  return words.filter((w) => have.some((t) => t === w || (Math.min(t.length, w.length) >= 3 && (t.startsWith(w) || w.startsWith(t))))).length;
+}
+
+/** A spoken widget command (W1, the owner's 03:43-03:50 smoke test): show (again), close (one or all), move. */
+export type WidgetIntent =
+  | { op: 'show'; name: string }
+  | { op: 'close'; name: string; all: boolean }
+  | { op: 'move'; name: string; to: WidgetPlace; desktop?: number }
+  | { op: 'change'; name: string; change: string };
+const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const WIDGET_WORD = /\b(?:widgets?|charts?|infographics?|graphs?|panels?)\b/i;
+/**
+ * What a short request does to the floating widgets: "close the Acme widget", "close all the widgets", "open the
+ * widget about this performance again", "move the widget to desktop 2 / this desktop / all desktops / the desktop".
+ * Null when the words aren't one ("make a chart of…" is new work: Anton's).
+ */
+export function widgetIntent(text: string): WidgetIntent | null {
+  const said = String(text || '').trim().replace(/[.!?]+$/, '')
+    .replace(/^(?:(?:hey|ok|okay|so|and|now|also|alright)[,\s]+)*(?:(?:can|could|would|will) you(?: please)?\s+|please\s+|i want you to\s+)?/i, '')
+    .replace(/(?:,?\s*please)$/i, '');
+  if (!WIDGET_WORD.test(said) || said.length > 160) return null;
+  // W3: "make the Acme revenue chart blue", "add last month to the signups widget": a change to one on screen, through
+  // its ask box. Its size and place are window actions (widgetCommand), never a change.
+  const change = /^(?:make|change|turn|colou?r|add|remove|update|switch|sort|label|rename|show)\s+(?:.*?\s)?(?:the|that|this|my)\s+(.{0,60}?)\s*\b(?:widgets?|charts?|graphs?|panels?|infographics?)\b(.*)$/i.exec(said);
+  if (change && !/\b(?:bigger|smaller|larger|full ?screen|maximi[sz]e|minimi[sz]e|left|right|side by side|again|back)\b/i.test(said) && (change[2].trim() || /^(?:add|remove|update|sort|label|rename)\b/i.test(said))) {
+    return { op: 'change', name: nameWords(change[1]).join(' '), change: said };
+  }
+  // "the/that/this/my/all … widget": one already made, never "a chart of" (that's new work).
+  const det = '(?:all(?: of)?\\s+)?(?:the|that|this|my|those|these|all)\\b';
+  const m = new RegExp(`^(re-?open|open|show(?: me)?|bring(?: back| up)?|pull up|put up|close|hide|dismiss|remove|get rid of|move|put|send|pin|take)\\s+(${det}.*)$`, 'i').exec(said);
+  if (!m) return null;
+  const verb = m[1].toLowerCase();
+  let rest = m[2];
+  if (/^(?:close|hide|dismiss|remove|get rid of)$/.test(verb)) {
+    const all = /^all\b/i.test(rest) || /\b(?:widgets|charts|graphs|panels|infographics)\b/i.test(rest) || /\ball\b/i.test(rest);
+    return { op: 'close', name: all ? '' : nameOf(rest), all };
+  }
+  if (/^(?:move|put|send|pin|take)$/.test(verb)) {
+    let to: WidgetPlace | null = null;
+    let desktop: number | undefined;
+    const n = /\bdesktop\s+(?:number\s+)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i.exec(rest);
+    if (/\b(?:all|every|each)\s+(?:the\s+)?desktops?\b|\beverywhere\b|\bevery space\b/i.test(rest) || verb === 'pin') to = 'all';
+    else if (n) { to = 'desktop'; desktop = /^\d+$/.test(n[1]) ? Number(n[1]) : NUMBER_WORDS[n[1].toLowerCase()]; }
+    else if (/\b(?:this|the current|my current|my|the)\s+desktop\b|\bhere\b/i.test(rest)) to = 'here';
+    if (!to) return null;
+    rest = rest.replace(/\s+(?:to|on(?:to)?|onto|over to|across)\s+.*$/i, '').replace(/\s+here$/i, '');
+    return { op: 'move', name: nameOf(rest), to, ...(desktop ? { desktop } : {}) };
+  }
+  // show: "the widget about X again", "the X widget", "that chart back".
+  if (verb === 'put up' || verb === 'show' || verb === 'show me' || verb === 'open') {
+    // "Open the widget settings in Slack" is no widget: the widget word ends the name or is followed by about/of/again.
+    if (!/\b(?:widget|chart|infographic|graph|panel)\b(?:\s+(?:about|of|for|on|with)\b.*|\s+(?:again|back|up))?$/i.test(rest)) return null;
+  }
+  return { op: 'show', name: nameOf(rest) };
+}
+/* The widget's name in what follows the verb: its words, as said. */
+function nameOf(rest: string): string {
+  return nameWords(rest.replace(/\b(?:again|back|up)$/i, '')).join(' ');
+}
 
 /**
  * "Open the widget again", "show me the chart again", "bring back the weekly numbers widget" (the owner's 22:07 call,
@@ -260,7 +450,7 @@ export function widgetCommand(text: string, widgets: { id: number; kind: string;
 }
 
 /** The main window's side of a widget's "Ask about this" and "Open in Cowork". */
-export interface WidgetAsk { card: WidgetWindowCard; text?: string; open?: boolean }
+export interface WidgetAsk { card: WidgetWindowCard; text?: string; open?: boolean; task?: boolean }
 
 /**
  * IPC.VOICE_WIDGET_WINDOW: a widget page's asks about its own window. Only a widget's own page is answered
@@ -276,15 +466,16 @@ export function registerWidgetWindow(
 ): void {
   ipc.handle(channel, (event, op, args) => {
     const c = canvas();
-    const which = op === 'fit' || op === 'close' || op === 'ask' || op === 'open' ? op : null;
+    const which = op === 'fit' || op === 'close' || op === 'ask' || op === 'open' || op === 'focus' || op === 'blur' ? op : null;
     if (!c || !which) return { ok: false };
-    const given = (args && typeof args === 'object' ? args : {}) as { height?: unknown; text?: unknown };
+    const given = (args && typeof args === 'object' ? args : {}) as { height?: unknown; text?: unknown; task?: unknown };
     const out = c.windowOp(event.sender.id, which, given);
     if (!out.ok || !out.card) return { ok: out.ok, ...(out.height ? { height: out.height } : {}) };
     if (which === 'ask') {
       const text = typeof given.text === 'string' ? given.text.trim().slice(0, 2000) : '';
       if (!text) return { ok: false };
-      deps.send({ card: out.card, text });
+      // `task`: a change said by voice and typed in by main (W3): it goes to the widget's task, never the call again.
+      deps.send({ card: out.card, text, ...(given.task === true ? { task: true } : {}) });
       return { ok: true };
     }
     deps.focusMain();

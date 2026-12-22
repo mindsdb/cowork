@@ -110635,6 +110635,74 @@
       "text": "3fd47edce45b"
     }
   },
+  "computer:widgetWindow.failed": {
+    "de": {
+      "from": "9aadf1ef0aa6",
+      "text": "8b3fec4150ac"
+    },
+    "es": {
+      "from": "9aadf1ef0aa6",
+      "text": "51708bc3c7b7"
+    },
+    "fr": {
+      "from": "9aadf1ef0aa6",
+      "text": "0c490efa65c4"
+    },
+    "it": {
+      "from": "9aadf1ef0aa6",
+      "text": "81249639d42e"
+    },
+    "ja": {
+      "from": "9aadf1ef0aa6",
+      "text": "9067afedb5a7"
+    },
+    "ko": {
+      "from": "9aadf1ef0aa6",
+      "text": "50fe29d13a6a"
+    },
+    "pt-BR": {
+      "from": "9aadf1ef0aa6",
+      "text": "0c1d046876ef"
+    },
+    "zh-CN": {
+      "from": "9aadf1ef0aa6",
+      "text": "c830e1a6f4f1"
+    }
+  },
+  "computer:widgetWindow.generating": {
+    "de": {
+      "from": "2b65955476e6",
+      "text": "5e6983fc7f42"
+    },
+    "es": {
+      "from": "2b65955476e6",
+      "text": "271828fd2102"
+    },
+    "fr": {
+      "from": "2b65955476e6",
+      "text": "c1161cd6b562"
+    },
+    "it": {
+      "from": "2b65955476e6",
+      "text": "79be492d6dda"
+    },
+    "ja": {
+      "from": "2b65955476e6",
+      "text": "5501d1b00c6a"
+    },
+    "ko": {
+      "from": "2b65955476e6",
+      "text": "0a99e84b31c9"
+    },
+    "pt-BR": {
+      "from": "2b65955476e6",
+      "text": "9098282d8ab0"
+    },
+    "zh-CN": {
+      "from": "2b65955476e6",
+      "text": "3aa5a362e301"
+    }
+  },
   "computer:widgetWindow.open": {
     "de": {
       "from": "c7ac3b22d3f9",
@@ -110667,6 +110735,40 @@
     "zh-CN": {
       "from": "c7ac3b22d3f9",
       "text": "d13ae49adea8"
+    }
+  },
+  "computer:widgetWindow.waiting": {
+    "de": {
+      "from": "1cd96e2efeb6",
+      "text": "698e6e0fa9a9"
+    },
+    "es": {
+      "from": "1cd96e2efeb6",
+      "text": "ab97d61b051b"
+    },
+    "fr": {
+      "from": "1cd96e2efeb6",
+      "text": "f02436bb7167"
+    },
+    "it": {
+      "from": "1cd96e2efeb6",
+      "text": "af5bd750e932"
+    },
+    "ja": {
+      "from": "1cd96e2efeb6",
+      "text": "c4bd4fe79969"
+    },
+    "ko": {
+      "from": "1cd96e2efeb6",
+      "text": "a46210de962d"
+    },
+    "pt-BR": {
+      "from": "1cd96e2efeb6",
+      "text": "cae7d155ba09"
+    },
+    "zh-CN": {
+      "from": "1cd96e2efeb6",
+      "text": "9eb073b55ea7"
     }
   },
   "docs:appearance.auto": {

@@ -229,7 +229,7 @@ import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/v
 import { useSharingOrgName } from './hooks/useOrgSharing';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
-import { floatWorkWidget } from './lib/voice/widgetCards';
+import { floatWorkWidget, generatingTitle, makesWidget, progressLines, widgetTaskCandidates } from './lib/voice/widgetCards';
 import { useVoiceFeed } from './lib/voice/useVoiceFeed';
 import VoiceFeed from './components/VoiceFeed';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
@@ -813,6 +813,13 @@ function AppCore() {
   const callActionsRef = useRef(null);
   // The widgets this window floated already (card ids): a piece of work never floats the same one twice.
   const floatedWidgetsRef = useRef(new Set());
+  // W4: the tasks whose widget is being made in a generating window, and the progress keys each has sent.
+  const generatingRef = useRef(new Map());
+  // Cowork to the front, unless a widget window shows for the call's work (W4: never over the widget).
+  const showCoworkRef = useRef(() => host.runComputerAction('show_cowork', {}));
+  /* "Open the widget (about X) again" when main has shown none this run: the widget a task made, floated again; the
+     call's task and its work first, then a task whose title has the words (the owner's 03:50: "about this performance"). */
+  const reopenWorkWidgetRef = useRef(async () => null);
   const callContextRef = useRef(null);
   const [voiceAvailable, setVoiceAvailable] = useState(false);
   // Read with the rest of the app's data (refreshData): at start, and again
@@ -979,7 +986,7 @@ function AppCore() {
   if (!computerTasksRef.current) {
     // ENG-5836 P2: main's fast path, when main has v2 on (an older main has no v2_state: off).
     let fastPathOn = false;
-    void Promise.resolve(host.computerNav?.('v2_state', {})).then((a) => { fastPathOn = a?.on === true; voiceV2Ref.current = fastPathOn; }).catch(() => {});
+    void Promise.resolve(host.computerNav?.('v2_state', {})).then((a) => { fastPathOn = a?.on === true; voiceV2Ref.current = fastPathOn; host.setVoiceWidgetTools?.(fastPathOn); }).catch(() => {});
     computerTasksRef.current = createComputerTasks({
       nav: (op, args) => host.computerNav(op, args),
       fastPath: () => fastPathOn,
@@ -995,12 +1002,8 @@ function AppCore() {
       // When this call started: the planner's context and the feed are this call's only.
       callSince: () => callStartRef.current,
       // "Open the widget again" when main has shown none this run: the widget the call's work made, floated again.
-      askAnton: ({ request, feedId }) => callActionsRef.current?.ask_anton({ request, task_id: 'new', separate: true, feedId }),
-      reopenWidget: () => {
-        const taskId = callTaskIdRef.current;
-        if (!taskId || !voiceV2Ref.current || !getVoicePrefs().floatingWidgets) return null;
-        return floatWorkWidget({ taskId, request: '' }, { listed: tasksRef.current.find((t) => t.id === taskId), read: fetchSession, show: (card) => host.computerNav?.('widget_show', { card }) });
-      },
+      askAnton: ({ request, feedId, produces = null }) => callActionsRef.current?.ask_anton({ request, task_id: 'new', separate: true, feedId }, { produces }),
+      reopenWidget: (name = '') => reopenWorkWidgetRef.current(name),
       // A stop (spoken, or the Stop control) ends Anton's desktop requests too: the server drops what it still had queued.
       onStop: () => { void voiceAntonEpoch({ stop: true }); },
       decide: decideTool,
@@ -1013,7 +1016,7 @@ function AppCore() {
       // Settings › Agent › Computer control › Ask before, read at each step.
       askBefore: getAskBefore,
       // This app's own window to the front: "open Cowork", and a task's result.
-      showApp: () => host.runComputerAction('show_cowork', {}),
+      showApp: () => showCoworkRef.current(),
       // What a finished task did, in the call's history for the server to remember.
       onFinished: (result, id) => {
         // Dev (the voice test harness): how each task ended.
@@ -2018,6 +2021,10 @@ function AppCore() {
     noteArtifactsFromSteps(steps);
     taskIds.forEach((tid) => {
       if (tid) liveStepsRef.current[tid] = steps;
+      // W4: a widget being made for this task: its generating window streams the task's own steps.
+      const sent = tid ? generatingRef.current.get(String(tid)) : null;
+      const lines = sent ? progressLines(steps, sent) : [];
+      if (lines.length) void host.computerNav?.('widget_progress', { goal_id: String(tid), lines })?.catch?.(() => {});
     });
     void approveCardsForPerson({
       taskIds, steps, seen: autoApprovedRef.current, isWeb: host.isWeb, submit: submitAnswer, readAsks: readApproveStepsHere,
@@ -3611,12 +3618,14 @@ function AppCore() {
   /* A floating widget's header (ENG-5836, the owner's feedback): "Open in Cowork" shows its task (main brought the
      window up); "Ask about this" goes to the call when one is up, with the widget as context, else into its task. */
   const widgetAskRef = useRef(null);
-  widgetAskRef.current = ({ card, text = '', open = false } = {}) => {
+  widgetAskRef.current = ({ card, text = '', open = false, task: toTask = false } = {}) => {
     const taskId = card?.goal_id ? String(card.goal_id) : '';
     const task = taskId ? tasksRef.current.find((t) => t.id === taskId) : null;
     if (open) { if (task) selectTaskRef.current(task.id, 'widget'); return; }
     const words = String(text || '').trim();
     if (!words) return;
+    // A change said by voice and typed into the widget's ask row (W3): its task makes it, never the call again.
+    if (toTask) { if (task) void handleSendInTask(words, null, { targetTask: task, origin: 'voice' }); return; }
     const about = `About the widget "${String(card?.title || 'widget').slice(0, 120)}"${task ? ` (in the task "${task.title}")` : ''}: ${words}`;
     if (voiceCall.isOn()) {
       void Promise.resolve(operateFromCallRef.current?.(about)).then((answer) => {
@@ -5846,7 +5855,16 @@ function AppCore() {
     const title = tasksRef.current.find((t) => t.id === work.taskId)?.title;
     // ENG-5836 Phase 7: a widget the work made floats on the desktop (main shows it only with v2 on). A task
     // the call made may not have its messages in the list yet when its turn ends: then its session is read.
-    if (!error) void floatWidget(work);
+    // W4: its generating window swaps in place to the widget, or shows why there is none.
+    const generating = work.taskId && generatingRef.current.has(String(work.taskId));
+    if (generating) generatingRef.current.delete(String(work.taskId));
+    if (!error) {
+      void floatWidget(work).then((card) => {
+        if (generating && !card) void host.computerNav?.('widget_progress', { goal_id: String(work.taskId), status: 'failed', reason: 'It finished without a widget.' })?.catch?.(() => {});
+      });
+    } else if (generating) {
+      void host.computerNav?.('widget_progress', { goal_id: String(work.taskId), status: 'failed', reason: error === TURN_STOPPED ? 'Stopped before it finished.' : String(error).slice(0, 300) })?.catch?.(() => {});
+    }
     const where = title ? ` in "${title}"` : '';
     const news = error === TURN_STOPPED
       ? `${agentLabel}'s work on "${work.request}"${where} was stopped before it finished.`
@@ -5927,8 +5945,41 @@ function AppCore() {
   };
   // ENG-5836 draft.13: a compound request's agent part (computerTasks hands it over) and the server's srv-1 both go
   // through ask_anton; callActionsRef lets computerTasks, made once, reach this render's actions.
+  /* A widget tool's answer: main's line, or why not; "show" with none shown this run looks in the call's work. */
+  reopenWorkWidgetRef.current = async (name = '') => {
+    if (!voiceV2Ref.current || !getVoicePrefs().floatingWidgets) return null;
+    const ids = widgetTaskCandidates({ name, callTaskId: callTaskIdRef.current, workTaskIds: callWorkRef.current.all().map((w) => w.taskId), tasks: tasksRef.current });
+    for (const taskId of ids) {
+      const card = await floatWorkWidget({ taskId, request: '' }, { listed: tasksRef.current.find((t) => t.id === taskId), read: fetchSession, show: (c) => host.computerNav?.('widget_show', { card: c }) }).catch(() => null);
+      if (card) return card;
+    }
+    return null;
+  };
+  const widgetTool = async (tool, args) => {
+    const r = await Promise.resolve(host.computerNav?.('widget_op', { tool, ...args })).catch(() => null);
+    if (r?.handled) return r.error ? String(r.error) : String(r.line || 'Done.');
+    if (r?.reopen) {
+      const card = await reopenWorkWidgetRef.current(r.reopen.name || '').catch(() => null);
+      return card ? "The widget's back on screen." : 'No widget from this call to show again.';
+    }
+    return 'The floating widgets need voice computer control v2.';
+  };
+  showCoworkRef.current = async () => {
+    const goals = [...new Set([...callWorkRef.current.all().map((w) => w.taskId), callTaskIdRef.current, ...generatingRef.current.keys()].filter(Boolean))];
+    for (const goalId of goals) {
+      const r = await Promise.resolve(host.computerNav?.('widget_shows_for', { goal_id: String(goalId) })).catch(() => null);
+      if (r?.shows) return 'The widget is on screen for that work, so Cowork stays behind it.';
+    }
+    return host.runComputerAction('show_cowork', {});
+  };
+  /* W4: a request that will make a widget opens its window now, a generating HUD streaming the task's progress. */
+  const startGenerating = (taskId, request, produces) => {
+    if (!taskId || !voiceV2Ref.current || !getVoicePrefs().floatingWidgets || !makesWidget(request, produces)) return;
+    generatingRef.current.set(String(taskId), new Set());
+    void Promise.resolve(host.computerNav?.('widget_generating', { goal_id: String(taskId), title: generatingTitle(request, produces) })).catch(() => {});
+  };
   const callActions = {
-    ask_anton: async ({ request, task_id: askedTask, project, separate, feedId = '' }) => {
+    ask_anton: async ({ request, task_id: askedTask, project, separate, feedId = '' }, { produces = null } = {}) => {
       // One call, one task (ENG-5836): "new" stays in the call's task unless a project is named;
       // busy there, it waits its turn behind the call's work.
       // v2 off (or an older main): "new" is a new task, as before.
@@ -5969,6 +6020,7 @@ function AppCore() {
       }
       // The call doesn't wait for the answer: it hears it when it comes, or is called back with it.
       work.taskId = sent.taskId;
+      startGenerating(sent.taskId, work.request, produces);
       sent.finished.then(
         (content) => { if (work.settle()) reportCallWork(work, { content }); },
         (err) => {
@@ -5985,7 +6037,7 @@ function AppCore() {
     // A change to the artifact open on screen, asked the way its "Ask for a
     // change" box asks: the viewer's own bar runs it, and the preview shows it.
     change_artifact: async ({ request }) => changeArtifactOnScreen(request),
-    queue_for_anton: async ({ request, task_id: taskId }) => {
+    queue_for_anton: async ({ request, task_id: taskId }, { produces = null } = {}) => {
       // The call's latest work: this one runs, and is said, after it.
       const ahead = callWorkRef.current.last();
       const task = taskId && taskId !== 'new' ? callTask(taskId) : (ahead?.taskId && callTask(ahead.taskId));
@@ -6001,6 +6053,7 @@ function AppCore() {
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       const work = callWorkRef.current.add({ request: text, taskId: task.id });
+      startGenerating(task.id, text, produces);
       voiceCall.armAway();
       void (async () => {
         const { content, error, timedOut } = await turn;
@@ -6129,8 +6182,15 @@ function AppCore() {
       // Its window the person used last, raised on whatever desktop it is, and it stays (computerTasks.openApp).
       return computerTasksRef.current.openApp(String(name || ''));
     },
-    // "Open Cowork", "show me what you did": this app's own window to the front (main).
-    show_cowork: () => host.runComputerAction('show_cowork', {}),
+    // "Open Cowork", "show me what you did": this app's own window to the front (main), never over the widget a
+    // window shows for the call's work (W4).
+    show_cowork: () => showCoworkRef.current(),
+    // W1: the floating widgets (draft.14's widget tools): main's widget commands, never the planner or a task.
+    widget_show: ({ title = '' } = {}) => widgetTool('widget_show', { title }),
+    widget_close: ({ title = '', all = false } = {}) => widgetTool('widget_close', { title, all: all === true }),
+    widget_move: ({ title = '', to = 'all', desktop } = {}) => widgetTool('widget_move', { title, to, ...(typeof desktop === 'number' ? { desktop } : {}) }),
+    // W3: a change goes through the widget's own ask box, into its task (the widget updates when its new version lands).
+    widget_change: ({ title = '', change = '' } = {}) => widgetTool('widget_change', { title, change }),
     // A window as a picture for the operator (Computer control on): by
     // default the frontmost one on the active display that isn't this app's;
     // `display` or `app` picks another (this app's name: its own window).

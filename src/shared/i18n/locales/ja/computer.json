@@ -140,6 +140,9 @@
     "askSend": "質問",
     "open": "Cowork で開く",
     "close": "閉じる",
-    "askPlaceholder": "何でも質問…"
+    "askPlaceholder": "何でも質問…",
+    "generating": "ウィジェットを作成中",
+    "waiting": "最初の更新を待っています…",
+    "failed": "ウィジェットを作成できませんでした。"
   }
 }

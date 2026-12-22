@@ -86,6 +86,8 @@ function attemptOf(r, action) {
  */
 /** The server's turn reply ({route, slow, expected_ms, group?, actions?|ask?}, catalog draft.7): what the client does. */
 export const TIERS = ['act', 'think', 'agent'];
+/** draft.14: the agent's work will make a widget ({kind: 'widget', title ≤40}): the generating window opens at once. */
+export const producesOf = (p) => (p && typeof p === 'object' && p.kind === 'widget' ? { kind: 'widget', title: String(p.title || '').slice(0, 40) } : null);
 export function turnPlan(reply) {
   const r = reply && typeof reply === 'object' && !reply.unavailable ? reply : null;
   if (!r) return { route: null };
@@ -95,9 +97,9 @@ export function turnPlan(reply) {
   const tier = TIERS.includes(r.tier) ? r.tier : null;
   // draft.13: a compound request's parts ({goal, tier, after?, input?}): the computer part first, then the agent's.
   const parts = Array.isArray(r.parts) && r.parts.length > 1
-    ? r.parts.slice(0, 4).filter((p) => p && typeof p.goal === 'string' && p.goal.trim()).map((p) => ({ goal: p.goal.trim().slice(0, 1000), tier: TIERS.includes(p.tier) ? p.tier : null, ...(typeof p.after === 'number' ? { after: p.after } : {}), ...(p.input === 'result' ? { input: 'result' } : {}) }))
+    ? r.parts.slice(0, 4).filter((p) => p && typeof p.goal === 'string' && p.goal.trim()).map((p) => ({ goal: p.goal.trim().slice(0, 1000), tier: TIERS.includes(p.tier) ? p.tier : null, ...(typeof p.after === 'number' ? { after: p.after } : {}), ...(p.input === 'result' ? { input: 'result' } : {}), ...(producesOf(p.produces) ? { produces: producesOf(p.produces) } : {}) }))
     : [];
-  return { route: r.route || null, tier, ...(parts.length > 1 ? { parts } : {}), slow: r.slow === true, slow_kind: r.slow === true ? r.slow_kind || 'plan' : null, expected_ms: typeof r.expected_ms === 'number' ? r.expected_ms : null, group: r.group || null, actions, ask: r.route === 'command' ? r.ask || null : null };
+  return { route: r.route || null, tier, ...(parts.length > 1 ? { parts } : {}), ...(producesOf(r.produces) ? { produces: producesOf(r.produces) } : {}), slow: r.slow === true, slow_kind: r.slow === true ? r.slow_kind || 'plan' : null, expected_ms: typeof r.expected_ms === 'number' ? r.expected_ms : null, group: r.group || null, actions, ask: r.route === 'command' ? r.ask || null : null };
 }
 
 /* The think tier (draft.12, POST /voice/v2/think): the person's LLM answers from the screen; one read first when the

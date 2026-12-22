@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { ExternalLink, MessageCircle, SendHorizontal, X } from 'lucide-react';
 import { ArtifactInlinePreview } from '../cowork/components/artifact/ArtifactInlinePreview';
-import { widgetWindow } from '../platform/host';
+import { onWidgetFill, onWidgetProgress, widgetWindow, type WidgetProgress } from '../platform/host';
 import { useTranslation } from '../lib/i18n';
 
 /** The card main put in the page's query: the artifact to show and its title. */
-export interface WidgetPageCard { title: string; artifact: { path: string; mtime?: number; draftUrl?: string } }
+export interface WidgetPageCard { title: string; artifact: { path: string; mtime?: number; draftUrl?: string }; generating?: boolean }
 
 /** The card from `?card=<json>`, or null when it's missing or not one. */
 export function cardFromSearch(search: string): WidgetPageCard | null {
   try {
     const raw = new URLSearchParams(search).get('card');
     const card = raw ? (JSON.parse(raw) as Partial<WidgetPageCard>) : null;
+    // A generating widget (W4) has no artifact yet: its title, and the task's progress as it comes.
+    if (card?.generating === true) return { title: typeof card.title === 'string' ? card.title.slice(0, 200) : '', artifact: { path: '' }, generating: true };
     if (!card || typeof card.artifact?.path !== 'string' || !card.artifact.path) return null;
     return { title: typeof card.title === 'string' ? card.title.slice(0, 200) : '', artifact: { path: card.artifact.path, ...(typeof card.artifact.mtime === 'number' ? { mtime: card.artifact.mtime } : {}), ...(typeof card.artifact.draftUrl === 'string' ? { draftUrl: card.artifact.draftUrl } : {}) } };
   } catch {
@@ -27,13 +29,38 @@ const FRAME_MOST = 4000;
  * drag the window by (a status dot, the title in small caps, icon buttons: ask, open in Cowork, close), the ask row
  * under it, and the widget. `contentRef` measures what the window should fit.
  */
-export function WidgetChrome({ title, children, contentRef }: { title: string; children: ReactNode; contentRef?: RefObject<HTMLDivElement | null> }) {
+/* W3: how fast a change said by voice is typed into the ask row (the person sees the words go in). */
+export const FILL_CHAR_MS = 18;
+const reducedMotion = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function WidgetChrome({ title, children, contentRef, askable = true, status = 'live' }: { title: string; children: ReactNode; contentRef?: RefObject<HTMLDivElement | null>; askable?: boolean; status?: 'live' | 'working' | 'failed' }) {
   const { t } = useTranslation('computer');
-  const [asking, setAsking] = useState(false);
+  // 'click': the person opened the row (the window takes focus, the keys go to it); 'voice': main typed a change in.
+  const [asking, setAsking] = useState<false | 'click' | 'voice'>(false);
   const [text, setText] = useState('');
   const fieldRef = useRef<HTMLInputElement>(null);
-  // The field opened by the person's click: the keys go to it.
-  useEffect(() => { if (asking) fieldRef.current?.focus(); }, [asking]);
+  // W2 (the owner's 03:50: the ask icon did nothing): the panel never takes focus by itself, so the row the person
+  // opened asks main for it, and gives it back when it closes. A row main filled by voice never takes focus.
+  useEffect(() => {
+    if (asking !== 'click') return undefined;
+    void widgetWindow('focus').then(() => fieldRef.current?.focus());
+    return () => { void widgetWindow('blur'); };
+  }, [asking]);
+  // W3: a change said by voice: typed into the row where the person sees it, then sent to the widget's task.
+  useEffect(() => onWidgetFill(({ text: said }) => {
+    const words = String(said || '').trim();
+    if (!words) return;
+    setAsking('voice');
+    let n = reducedMotion() ? words.length : 0;
+    setText(words.slice(0, n));
+    const send = () => { void widgetWindow('ask', { text: words, task: true }); setText(''); setAsking(false); };
+    if (n >= words.length) { setTimeout(send, 400); return; }
+    const timer = setInterval(() => {
+      n += 1;
+      setText(words.slice(0, n));
+      if (n >= words.length) { clearInterval(timer); setTimeout(send, 400); }
+    }, FILL_CHAR_MS);
+  }), []);
   const ask = (e: FormEvent) => {
     e.preventDefault();
     const words = text.trim();
@@ -50,22 +77,23 @@ export function WidgetChrome({ title, children, contentRef }: { title: string; c
       <span className="aw-corner aw-corner--br" aria-hidden="true" />
       <div ref={contentRef} className="flex min-h-0 flex-1 flex-col">
         <header className="aw-header" data-testid="widget-header">
-          <span className="aw-dot" aria-hidden="true" />
+          <span className={`aw-dot${status === 'working' ? ' aw-dot--working' : status === 'failed' ? ' aw-dot--failed' : ''}`} aria-hidden="true" />
           <h1 className="aw-title" title={title}>{title}</h1>
           <span className="aw-actions">
-            <button type="button" className="aw-icon" aria-label={t('widgetWindow.ask')} title={t('widgetWindow.ask')} aria-pressed={asking} onClick={() => setAsking((a) => !a)}><MessageCircle aria-hidden="true" /></button>
+            {askable && <button type="button" className="aw-icon" aria-label={t('widgetWindow.ask')} title={t('widgetWindow.ask')} aria-pressed={Boolean(asking)} onClick={() => setAsking((a) => (a ? false : 'click'))}><MessageCircle aria-hidden="true" /></button>}
             <button type="button" className="aw-icon" aria-label={t('widgetWindow.open')} title={t('widgetWindow.open')} onClick={() => { void widgetWindow('open'); }}><ExternalLink aria-hidden="true" /></button>
             <button type="button" className="aw-icon" aria-label={t('widgetWindow.close')} title={t('widgetWindow.close')} onClick={() => { void widgetWindow('close'); }}><X aria-hidden="true" /></button>
           </span>
         </header>
-        {asking && (
-          <form className="aw-ask" onSubmit={ask}>
+        {askable && asking && (
+          <form className={`aw-ask${asking === 'voice' ? ' aw-ask--voice' : ''}`} onSubmit={ask}>
             <span className="aw-ask-mark" aria-hidden="true">&gt;</span>
             <input
               ref={fieldRef}
               className="aw-field"
               value={text}
               onChange={(e) => setText(e.target.value)}
+              readOnly={asking === 'voice'}
               onKeyDown={(e) => { if (e.key === 'Escape') { setText(''); setAsking(false); } }}
               placeholder={t('widgetWindow.askPlaceholder')}
               aria-label={t('widgetWindow.ask')}
@@ -76,6 +104,53 @@ export function WidgetChrome({ title, children, contentRef }: { title: string; c
         <div className="aw-body">{children}</div>
       </div>
     </main>
+  );
+}
+
+/** A progress line as the generating HUD shows it: its time (hh:mm:ss) and its words. */
+export interface HudLine { t: number; line: string }
+const clock = (t: number) => new Date(t).toISOString().slice(11, 19);
+/** How full the progress bar is after `n` updates: it fills toward the end and never claims done before the widget. */
+export const progressShare = (n: number) => Math.min(0.92, 1 - 0.85 ** (n + 1));
+
+/**
+ * W4 (the owner's 03:50 smoke test): the widget's window while it is being made: the task's own progress as a HUD
+ * stream (monospaced, timestamped), a scan accent, a pulsing status dot and a bar; the real widget loads in its place.
+ * On failure: the reason, and the close button.
+ */
+export function GeneratingWidget({ title }: { title: string }) {
+  const { t } = useTranslation('computer');
+  const [lines, setLines] = useState<HudLine[]>([]);
+  const [failed, setFailed] = useState('');
+  useEffect(() => onWidgetProgress((u: WidgetProgress) => {
+    if (u.status === 'failed') { setFailed(String(u.reason || t('widgetWindow.failed'))); return; }
+    const line = String(u.line || '').trim();
+    if (line) setLines((was) => [...was, { t: u.t ?? Date.now(), line }].slice(-60));
+  }), [t]);
+  const share = progressShare(lines.length);
+  return (
+    <WidgetChrome title={failed ? title.replace(/\s*\/\/\s*COMPILING$/i, ' // FAILED') : title} askable={false} status={failed ? 'failed' : 'working'}>
+      <section className={`aw-gen${failed ? ' aw-gen--failed' : ''}`} aria-live="polite" data-testid="widget-generating">
+        <div className="aw-gen-scan" aria-hidden="true" />
+        {!failed && (
+          <div className="aw-gen-bar" role="progressbar" aria-label={t('widgetWindow.generating')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}>
+            <span style={{ width: `${Math.round(share * 100)}%` }} />
+          </div>
+        )}
+        <ol className="aw-gen-lines">
+          {!lines.length && !failed && <li className="aw-gen-line aw-gen-line--idle"><span className="aw-gen-time">--:--:--</span>{t('widgetWindow.waiting')}</li>}
+          {lines.map((l, i) => (
+            <li key={`${l.t}-${i}`} className="aw-gen-line"><span className="aw-gen-time">{clock(l.t)}</span>{l.line}</li>
+          ))}
+        </ol>
+        {failed && (
+          <div className="aw-gen-failed" role="alert">
+            <p>{failed}</p>
+            <button type="button" className="aw-gen-close" onClick={() => { void widgetWindow('close'); }}>{t('widgetWindow.close')}</button>
+          </div>
+        )}
+      </section>
+    </WidgetChrome>
   );
 }
 
@@ -108,6 +183,7 @@ export default function ArtifactWidget({ card }: { card: WidgetPageCard | null }
     return () => { watch.disconnect(); rows.disconnect(); };
   }, [card]);
   if (!card) return null;
+  if (card.generating) return <GeneratingWidget title={card.title} />;
   return (
     <WidgetChrome title={card.title} contentRef={contentRef}>
       <ArtifactInlinePreview artifact={{ ...card.artifact, display: 'widget' }} title={card.title} maxHeight={FRAME_MOST} />

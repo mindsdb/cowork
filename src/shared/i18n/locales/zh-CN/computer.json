@@ -140,6 +140,9 @@
     "askSend": "询问",
     "open": "在 Cowork 中打开",
     "close": "关闭",
-    "askPlaceholder": "随便问…"
+    "askPlaceholder": "随便问…",
+    "generating": "正在制作小组件",
+    "waiting": "正在等待第一条更新…",
+    "failed": "无法制作小组件。"
   }
 }

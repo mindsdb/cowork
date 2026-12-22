@@ -31,7 +31,7 @@
 import * as path from 'path';
 import { attentionEntry, createAttention } from './computer-attention';
 import { BACKGROUND_WORDS, connectorFirst, createScreenGate, takesScreen } from './voice-background';
-import { widgetCommand, widgetReopen, type VoiceWidgetCanvas, type WidgetCard } from './voice-widgets';
+import { nameWords as nameWordsList, widgetCommand, widgetIntent, widgetReopen, type VoiceWidgetCanvas, type WidgetCard, type WidgetIntent } from './voice-widgets';
 import type { DesktopRegistry } from './voice-desktops';
 import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type DemoStep } from './voice-teach';
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
@@ -1347,8 +1347,58 @@ export function createComputerNav(deps: NavDeps) {
   /* ENG-5836 P2, the fast path (v2 only): a short command said on its own runs now, no operator turn.
      {handled: false} when v2 is off or the words aren't one (the call goes on as before); else
      {handled: true, ok, line} or {handled: true, error}. */
+  /* W1 (the owner's 03:43-03:50 smoke test: "move the widget to the desktop" went to the planner, "close the Acme
+     widget" to change_artifact, "open the widget again" to open_task): a widget command, run on Cowork's own windows.
+     {handled: false} when there is no widget it could be about (the renderer may look in the call's work). */
+  async function widgetStep(intent: WidgetIntent, change = ''): Promise<Record<string, unknown>> {
+    const canvas = deps.canvas;
+    if (!canvas) return { handled: false };
+    const open = () => canvas.list().map((w) => w.title).filter(Boolean).slice(0, 6);
+    const none = (name: string) => {
+      const titles = open();
+      return titles.length ? `No widget called "${name}" is open; the open ones: ${titles.join(', ')}.` : 'No widget is open.';
+    };
+    if (change) {
+      const title = canvas.fill(intent.name, change);
+      return title === null ? { handled: true, error: intent.name ? none(intent.name) : 'No widget is open to change.' } : { handled: true, ok: true, kind: 'widget.change', line: 'Sending that to the widget.' };
+    }
+    if (intent.op === 'show') {
+      const shown = await canvas.reshowVisible(intent.name);
+      // Said only once its window is really on screen (the 03:50 call: "back on screen" for one that wasn't).
+      if (shown) return { handled: true, ok: true, kind: 'widget.show', line: "The widget's back on screen." };
+      // None this run by that name: the renderer looks in the call's work for one (its task's widget artifact).
+      return { handled: false, reopen: { name: intent.name } };
+    }
+    if (intent.op === 'close') {
+      const closed = canvas.close(intent.name, intent.all);
+      if (!closed.length) return { handled: true, error: intent.all ? 'No widget is open.' : none(intent.name) };
+      return { handled: true, ok: true, kind: 'widget.close', line: closed.length > 1 ? `Closed all ${closed.length} widgets.` : closed[0] ? `Closed "${closed[0]}".` : 'Closed the widget.' };
+    }
+    if (intent.op === 'change') return widgetStep({ op: 'show', name: intent.name }, intent.change);
+    let where: 'here' | 'all' = intent.to === 'here' ? 'here' : 'all';
+    let later = '';
+    if (intent.to === 'desktop' && intent.desktop) {
+      // Desktop N: the one the person is on is "here"; another, every desktop for now (no OS call puts a window on
+      // another Space), said plainly.
+      const computer = deps.computer();
+      const read = computer ? (await layoutOf(computer))?.raw : null;
+      const here = read?.desktops?.list?.find((d) => d.number === read?.desktops?.current);
+      if (here && here.index === intent.desktop) where = 'here';
+      else later = ` It's on every desktop for now, desktop ${intent.desktop} included; say "this desktop" there to keep it only there.`;
+    }
+    const title = canvas.place(intent.name, where);
+    if (title === null) return { handled: true, error: intent.name ? none(intent.name) : 'No widget is open.' };
+    return { handled: true, ok: true, kind: 'widget.move', line: later ? later.trim() : where === 'here' ? 'The widget stays on this desktop now.' : 'The widget is on every desktop.' };
+  }
+
   async function fastStep(text: string): Promise<Record<string, unknown>> {
     if (!deps.v2 || !deps.supported()) return { handled: false };
+    // W1: "close the Acme widget", "open the widget about this performance again", "move the widget to desktop 2".
+    const intent = deps.canvas ? widgetIntent(text) : null;
+    if (intent) {
+      const done = intent.op === 'change' ? await widgetStep({ op: 'show', name: intent.name }, intent.change) : await widgetStep(intent);
+      if (done.handled || done.reopen) return done;
+    }
     // Phase 7: "put them side by side", "make the diagram bigger", "clear the widgets": Cowork's own windows.
     const canvas = deps.canvas;
     // "Open the widget again": the last widget (or the named one) back on screen, from this run's widgets. None
@@ -1725,7 +1775,7 @@ export function createComputerNav(deps: NavDeps) {
   // Windows key names (ctrl for cmd) for v2's keys on a PC.
   const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
-  return { store, canvas: deps.canvas ?? null, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { store, canvas: deps.canvas ?? null, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** What the call says after a fast step: what happened, in a few words. */
@@ -1885,6 +1935,45 @@ export function registerComputerNav(
     }
     if (op === 'store_recent') return { events: nav.store?.recent(typeof given.n === 'number' ? Math.min(200, Math.max(1, given.n)) : 50) ?? [] };
     if (op === 'fast_step') return nav.fastStep(typeof given.text === 'string' ? given.text.slice(0, 200) : '');
+    // W1: the operator's widget tools (widget_show / widget_close / widget_move / widget_change) and a widget request
+    // that came as operate_computer (`text`): the widget commands, never the planner.
+    if (op === 'widget_op') {
+      const text = typeof given.text === 'string' ? given.text.slice(0, 200) : '';
+      const title = typeof given.title === 'string' ? given.title.slice(0, 120) : '';
+      const name = title ? nameWordsList(title).join(' ') : '';
+      const tool = typeof given.tool === 'string' ? given.tool : '';
+      const heard = text ? widgetIntent(text) : null;
+      if (heard?.op === 'change') return nav.widgetStep({ op: 'show', name: heard.name }, heard.change);
+      const intent: WidgetIntent | null = text ? heard
+        : tool === 'widget_show' ? { op: 'show', name }
+        : tool === 'widget_close' ? { op: 'close', name, all: given.all === true }
+        : tool === 'widget_move' ? { op: 'move', name, to: given.to === 'here' || given.to === 'desktop' ? given.to : 'all', ...(typeof given.desktop === 'number' ? { desktop: Math.max(1, Math.round(given.desktop)) } : {}) }
+        : tool === 'widget_change' ? { op: 'show', name }
+        : null;
+      if (!intent) return { handled: false };
+      const change = tool === 'widget_change' && typeof given.change === 'string' ? given.change.slice(0, 2000) : '';
+      if (tool === 'widget_change' && !change.trim()) return { handled: true, error: 'What should change in the widget?' };
+      return nav.widgetStep(intent, change);
+    }
+    // W4: a widget being made for a task: its window now, its progress, its end.
+    if (op === 'widget_generating') {
+      const canvas = nav.canvas;
+      const goalId = typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '';
+      if (!canvas || !goalId) return { ok: false };
+      return { ok: canvas.generating({ goal_id: goalId, title: typeof given.title === 'string' ? given.title.slice(0, 80) : '' }) !== null };
+    }
+    if (op === 'widget_progress') {
+      const canvas = nav.canvas;
+      const goalId = typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '';
+      if (!canvas || !goalId) return { ok: false };
+      const lines = Array.isArray(given.lines) ? given.lines.filter((l): l is string => typeof l === 'string').slice(0, 20) : [];
+      const status = given.status === 'done' || given.status === 'failed' ? given.status : undefined;
+      let ok = false;
+      for (const line of lines) ok = canvas.progress(goalId, { line: line.slice(0, 200), status: 'running' }) || ok;
+      if (status) ok = canvas.progress(goalId, { status, ...(typeof given.reason === 'string' ? { reason: given.reason.slice(0, 300) } : {}) }) || ok;
+      return { ok };
+    }
+    if (op === 'widget_shows_for') return { shows: Boolean(nav.canvas?.showsFor(typeof given.goal_id === 'string' ? given.goal_id : '')) };
     if (op === 'v2_state') return { on: nav.v2On() };
     // The person's stop: v2 kills what runs within a tick; v1 runs nothing between steps.
     if (op === 'stop_actions') return nav.stopActions();

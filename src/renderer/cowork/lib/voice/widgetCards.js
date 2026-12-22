@@ -58,3 +58,68 @@ export async function floatWorkWidget(work, { listed = null, read = null, show }
   await Promise.resolve(show(card)).catch(() => {});
   return card;
 }
+
+/* W4 (ENG-5836, the owner's 03:50 smoke test): a request that will make a widget opens its window at once, a
+   "generating" HUD that streams the task's progress until the widget swaps in. */
+const MAKES = /\b(?:make|create|build|generate|draw|design|put together|give me|show me|plot|chart|visuali[sz]e)\b[\s\S]*\b(?:widget|chart|graph|plot|dashboard|infographic|visuali[sz]ation|heat ?map)s?\b/i;
+const WIDGET_COMMAND = /^\W*(?:(?:hey|ok|okay|so|also)[,\s]+)*(?:(?:can|could|would) you\s+|please\s+)?(?:close|hide|dismiss|remove|move|pin|re-?open|open|show(?: me)?|bring)\s+(?:all\s+)?(?:the|that|this|my|those|these)\b/i;
+/** Whether a request to Anton will make a widget (the server's `produces` says so first; these words, without one). */
+export function makesWidget(request, produces = null) {
+  if (produces && typeof produces === 'object') return produces.kind === 'widget';
+  const said = String(request || '').split('\n\n')[0];
+  return MAKES.test(said) && !WIDGET_COMMAND.test(said);
+}
+
+const NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 };
+const FILLER = new Set(['can', 'could', 'would', 'you', 'please', 'make', 'create', 'build', 'generate', 'draw', 'design', 'put', 'together', 'give', 'show', 'me', 'a', 'an', 'the', 'of', 'for', 'about', 'on', 'with', 'that', 'shows', 'showing', 'over', 'in', 'to', 'and', 'my', 'our', 'us', 'widget', 'chart', 'graph', 'plot', 'dashboard', 'infographic', 'visualization', 'visualisation', 'new', 'quick', 'little', 'nice', 'simple', 'hey', 'ok', 'okay', 'so', 'also', 'i', 'want', 'need', 'some', 'how', 'what', 'did', 'does', 'is', 'are', 'was']);
+/**
+ * The generating window's title: short and futuristic, from the server's `produces.title` or the request:
+ * "Create a widget about Acme's stock performance over the past two weeks" → "ACME · 2-WEEK PERFORMANCE // COMPILING".
+ */
+export function generatingTitle(request, produces = null) {
+  const given = produces && typeof produces === 'object' && typeof produces.title === 'string' ? produces.title.trim() : '';
+  const said = String(request || '').split('\n\n')[0].replace(/[\u2019]/g, "'");
+  let span = '';
+  const m = /\b(?:over |for |in |during )?(?:the )?(?:past|last|previous)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve)?\s*(day|week|month|quarter|year)s?\b/i.exec(said);
+  if (m) span = m[1] ? `${/^\d+$/.test(m[1]) ? m[1] : NUMBERS[m[1].toLowerCase()]}-${m[2]}` : `LAST ${m[2]}`;
+  else if (/\bthis (week|month|quarter|year)\b/i.test(said)) span = `THIS ${/\bthis (week|month|quarter|year)\b/i.exec(said)[1]}`;
+  const rest = (m ? said.replace(m[0], ' ') : said).replace(/\bthis (?:week|month|quarter|year)\b/i, ' ');
+  const words = (given || rest).split(/[^\p{L}\p{N}'&.-]+/u).map((w) => w.replace(/'s$/i, '').replace(/^[.'-]+|[.'-]+$/g, '')).filter((w) => w && !FILLER.has(w.toLowerCase()));
+  const head = words[0] || 'WIDGET';
+  const tail = given ? words.slice(1, 3).join(' ') : words.length > 1 ? words.at(-1) : '';
+  const right = [span, tail].filter(Boolean).join(' ');
+  return `${[head, right].filter(Boolean).join(' · ')} // COMPILING`.toUpperCase().slice(0, 56);
+}
+
+/**
+ * A task's steps as progress lines for its generating window, each once (and again when it ends or fails): the
+ * new lines since `sent` (a Set of keys this keeps), oldest first.
+ */
+export function progressLines(steps, sent) {
+  const out = [];
+  (steps || []).forEach((s, i) => {
+    const label = String(s?.label || s?.badge || '').replace(/\s+/g, ' ').trim();
+    if (!label) return;
+    const ended = s.status === 'failed' || s.status === 'error' ? 'failed' : s.status === 'in_progress' ? '' : s.status ? 'done' : '';
+    const key = `${i}:${label}:${ended}`;
+    if (sent.has(key)) return;
+    sent.add(key);
+    out.push(`${label.slice(0, 160)}${ended === 'failed' ? ' — failed' : ended === 'done' ? ' — done' : ''}`);
+  });
+  return out;
+}
+
+const NAME_STOP = new Set(['the', 'a', 'an', 'my', 'that', 'this', 'those', 'these', 'one', 'of', 'about', 'for', 'on', 'with', 'widget', 'chart', 'graph', 'again', 'back', 'please', 'it']);
+const nameWords = (text) => String(text || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !NAME_STOP.has(w));
+/**
+ * The tasks to look in for a widget to float again, best first (at most 6): with no name, the call's task and the
+ * call's work; with one, the tasks whose title has the most of its words (3+ letter prefixes count), then those.
+ */
+export function widgetTaskCandidates({ name = '', callTaskId = null, workTaskIds = [], tasks = [] }) {
+  const own = [callTaskId, ...[...workTaskIds].reverse()].filter(Boolean).map(String);
+  const words = nameWords(name);
+  if (!words.length) return [...new Set(own)].slice(0, 6);
+  const score = (title) => { const have = nameWords(title); return words.filter((w) => have.some((t) => t === w || (Math.min(t.length, w.length) >= 3 && (t.startsWith(w) || w.startsWith(t))))).length; };
+  const named = (tasks || []).map((t, i) => ({ id: String(t.id), s: score(t.title), i })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.id);
+  return [...new Set([...named, ...own])].slice(0, 6);
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { WIDGET_MIN_HEIGHT, fitHeight, registerWidgetWindow, widgetCanvasWindowOptions, widgetCommand, widgetReopen, windowNumberOf } from './voice-widgets';
+import { WIDGET_MIN_HEIGHT, fitHeight, registerWidgetWindow, widgetCanvasWindowOptions, widgetCommand, widgetIntent, widgetReopen, windowNumberOf } from './voice-widgets';
 import { DISPLAY } from '../../tests/voice-computer/lib/widgets-spec';
-import { fakeCanvas } from '../../tests/voice-computer/lib/widgets-spec';
+import { FakeWindow, fakeCanvas } from '../../tests/voice-computer/lib/widgets-spec';
 
 const card = (kind: string, title: string) => ({ card_id: `c-${kind}`, goal_id: 'g1', project: 'Launch', kind, title, width: 480, height: 320, t: 1797778800000, artifact: { path: `/w/${kind}.html` } });
 
@@ -141,5 +141,113 @@ describe('"open the widget again" (the owner\'s 22:07 call)', () => {
     expect(canvas.reshow('weekly')).not.toBeNull();
     expect(made).toHaveLength(4);
     expect(canvas.reshow('budget')).toBeNull();
+  });
+});
+
+// W1-W4 (ENG-5836, the owner's 03:43-03:50 smoke test; made-up titles).
+describe('widgetIntent: widget commands by voice', () => {
+  it.each([
+    ['Can you close the Acme stock performance widget', { op: 'close', name: 'acme stock performance', all: false }],
+    ["Can you close the Acme's stock performance widget?", { op: 'close', name: 'acme stock performance', all: false }],
+    ['close the widget', { op: 'close', name: '', all: false }],
+    ['close all the widgets', { op: 'close', name: '', all: true }],
+    ['Hey, can you open the widget about this performance again', { op: 'show', name: 'performance' }],
+    ['show the signups chart again', { op: 'show', name: 'signups' }],
+    ['open the widget again', { op: 'show', name: '' }],
+    ['Can you move the widget to the desktop', { op: 'move', name: '', to: 'here' }],
+    ['move the widget to this desktop', { op: 'move', name: '', to: 'here' }],
+    ['move the signups widget to desktop 2', { op: 'move', name: 'signups', to: 'desktop', desktop: 2 }],
+    ['put the chart on desktop two', { op: 'move', name: '', to: 'desktop', desktop: 2 }],
+    ['move the widget to all desktops', { op: 'move', name: '', to: 'all' }],
+    ['pin the widget', { op: 'move', name: '', to: 'all' }],
+  ])('"%s"', (said, want) => {
+    expect(widgetIntent(said)).toEqual(want);
+  });
+  it.each(['make a widget of the weekly numbers', 'show me a chart of signups', 'open the widget settings in Slack', 'clear the widgets', 'close Slack', 'move the file to the desktop folder'])('"%s" is not one', (said) => {
+    expect(widgetIntent(said)).toBeNull();
+  });
+});
+
+describe('the canvas by voice: find, close, place, show again only once on screen', () => {
+  const nv = { ...card('diagram', 'Acme stock performance (2 weeks)'), card_id: 'c-acme', goal_id: 't-acme', artifact: { path: '/w/acme.html' } };
+  const signups = { ...card('summary', 'Weekly signups'), card_id: 'c-sign', goal_id: 't-sign', artifact: { path: '/w/signups.html' } };
+  it('shows on every desktop by default; finds a widget by the words said; closes it, or all', () => {
+    const { canvas, made } = fakeCanvas();
+    canvas.show(nv);
+    canvas.show(signups);
+    expect(made[0].allSpaces).toBe(true);
+    expect(canvas.find('acme stock performance')?.title).toBe('Acme stock performance (2 weeks)');
+    expect(canvas.find('performance')?.title).toBe('Acme stock performance (2 weeks)');
+    expect(canvas.find('')?.title).toBe('Weekly signups');
+    expect(canvas.find('budget')).toBeNull();
+    expect(canvas.close('acme')).toEqual(['Acme stock performance (2 weeks)']);
+    expect(made[0].destroyed).toBe(true);
+    expect(canvas.close('acme')).toEqual([]);
+    expect(canvas.close('', true)).toEqual(['Weekly signups']);
+    expect(canvas.hasWidgets()).toBe(false);
+  });
+  it('moves one to this desktop only, or every desktop', () => {
+    const { canvas, made } = fakeCanvas();
+    canvas.show(nv);
+    expect(canvas.place('', 'here')).toBe('Acme stock performance (2 weeks)');
+    expect(made[0].allSpaces).toBe(false);
+    canvas.place('acme', 'all');
+    expect(made[0].allSpaces).toBe(true);
+    expect(canvas.place('budget', 'all')).toBeNull();
+  });
+  it('says a widget is back only once its window is on screen (03:50: "back on screen" for one that wasn\'t)', async () => {
+    let fire: (() => void) | null = null;
+    const { canvas, made } = fakeCanvas(() => false, { setTimer: (fn) => { fire = fn; return 1; }, clearTimer: () => { fire = null; } });
+    canvas.show(nv);
+    made[0].close();
+    expect(await canvas.reshowVisible('acme')).toMatchObject({ title: 'Acme stock performance (2 weeks)' });
+    made[1].close();
+    // The OS never puts the next one up: no "back".
+    FakeWindow.nextNeverShows = true;
+    const going = canvas.reshowVisible('acme');
+    expect(made[2].shownInactive).toBe(true);
+    (fire as unknown as () => void)?.();
+    expect(await going).toBeNull();
+  });
+  it('W3: a change is typed into the widget\'s ask row (its page gets it), never into a generating one', () => {
+    const { canvas, made } = fakeCanvas();
+    canvas.show(nv);
+    expect(canvas.fill('acme', 'Make the bars blue')).toBe('Acme stock performance (2 weeks)');
+    expect(made[0].sent).toEqual([{ channel: 'voice:widget-fill', payload: { text: 'Make the bars blue' } }]);
+    canvas.generating({ goal_id: 't-new', title: 'ACME // COMPILING' });
+    expect(canvas.fill('acme // compiling', 'x')).toBeNull();
+  });
+  it('W4: a generating window streams progress and swaps in place to the real widget of the same goal', () => {
+    const { canvas, made } = fakeCanvas();
+    const id = canvas.generating({ goal_id: 't-acme', title: 'ACME · 2-WEEK PERFORMANCE // COMPILING' });
+    expect(made[0].loaded).toMatchObject({ generating: true, title: 'ACME · 2-WEEK PERFORMANCE // COMPILING' });
+    expect(canvas.showsFor('t-acme')).toBe(true);
+    expect(canvas.progress('t-acme', { line: 'Reading prices', t: 5 })).toBe(true);
+    expect(made[0].sent.at(-1)).toEqual({ channel: 'voice:widget-progress', payload: { line: 'Reading prices', t: 5 } });
+    expect(canvas.progress('t-other', { line: 'x' })).toBe(false);
+    expect(canvas.show(nv)).toBe(id);
+    expect(made).toHaveLength(1);
+    expect(made[0].loaded).toMatchObject({ title: 'Acme stock performance (2 weeks)', artifact: { path: '/w/acme.html' } });
+    expect(canvas.progress('t-acme', { line: 'late' })).toBe(false);
+    // A newer version of the same widget loads in the same window too.
+    expect(canvas.show({ ...nv, artifact: { path: '/w/acme.html', mtime: 9 } })).toBe(id);
+    expect(made).toHaveLength(1);
+  });
+});
+
+describe('the widget page asks (W2, W3)', () => {
+  it('focus and blur its own window for the ask row; an ask typed by voice goes to the widget\'s task', () => {
+    const { canvas, made } = fakeCanvas();
+    canvas.show({ ...card('summary', 'Weekly signups'), goal_id: 't-sign' });
+    let handler: ((event: { sender: { id: number } }, op: unknown, args: unknown) => unknown) | null = null;
+    const sent: unknown[] = [];
+    registerWidgetWindow({ handle: (_c, fn) => { handler = fn; } }, 'voice:widget-window', () => canvas, { send: (a) => sent.push(a), focusMain: () => {} });
+    const sender = { id: made[0].webContents.id };
+    expect(handler!({ sender }, 'focus', {})).toEqual({ ok: true });
+    expect(made[0].focused).toBe(true);
+    expect(handler!({ sender }, 'blur', {})).toEqual({ ok: true });
+    expect(made[0].focusable).toBe(false);
+    expect(handler!({ sender }, 'ask', { text: 'Make the bars blue', task: true })).toEqual({ ok: true });
+    expect(sent.at(-1)).toMatchObject({ text: 'Make the bars blue', task: true, card: { title: 'Weekly signups' } });
   });
 });

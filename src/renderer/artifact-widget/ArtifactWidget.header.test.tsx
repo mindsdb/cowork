@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+const { fills, progress } = vi.hoisted(() => ({ fills: [] as ((f: { text: string }) => void)[], progress: [] as ((u: unknown) => void)[] }));
 const widgetWindow = vi.fn<(...args: unknown[]) => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
-vi.mock('../platform/host', () => ({ widgetWindow: (...a: unknown[]) => widgetWindow(...a) }));
+vi.mock('../platform/host', () => ({ widgetWindow: (...a: unknown[]) => widgetWindow(...a), onWidgetFill: (cb: (f: { text: string }) => void) => { fills.push(cb); return () => {}; }, onWidgetProgress: (cb: (u: unknown) => void) => { progress.push(cb); return () => {}; } }));
 vi.mock('../cowork/components/artifact/ArtifactInlinePreview', () => ({
   ArtifactInlinePreview: ({ maxHeight }: { maxHeight: number }) => <div data-testid="frame" data-max={maxHeight} />,
 }));
@@ -59,5 +60,57 @@ describe('a floating widget\'s header (ENG-5836, the owner\'s feedback)', () => 
   it('lets the frame grow past the chat\'s limit: the window fits itself to it', () => {
     render(<ArtifactWidget card={card} />);
     expect(Number(screen.getByTestId('frame').dataset.max)).toBeGreaterThan(640);
+  });
+});
+
+// The owner's 03:43-03:50 smoke test (made-up titles).
+describe('W2: the ask icon works in the real window', () => {
+  it('opening the row asks main for focus (the panel never takes it by itself); closing gives it back', async () => {
+    render(<ArtifactWidget card={card} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Ask about this' }));
+    expect(widgetWindow).toHaveBeenCalledWith('focus');
+    await userEvent.click(screen.getByRole('button', { name: 'Ask about this' }));
+    expect(widgetWindow).toHaveBeenCalledWith('blur');
+  });
+});
+
+describe('W3: a change said by voice goes through the widget\'s own ask box', () => {
+  it('is typed into the row where the person sees it, then sent to the widget\'s task; it never takes focus', async () => {
+    vi.useFakeTimers();
+    try {
+      render(<ArtifactWidget card={card} />);
+      act(() => fills.at(-1)!({ text: 'Make the bars blue' }));
+      act(() => { vi.advanceTimersByTime(18 * 6); });
+      expect((screen.getByRole('textbox', { name: 'Ask about this' }) as HTMLInputElement).value).toBe('Make t');
+      act(() => { vi.advanceTimersByTime(18 * 20 + 500); });
+      expect(widgetWindow).toHaveBeenCalledWith('ask', { text: 'Make the bars blue', task: true });
+      expect(widgetWindow).not.toHaveBeenCalledWith('focus');
+      expect(screen.queryByRole('textbox')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('W4: the generating window', () => {
+  const making = { title: 'ACME · 2-WEEK SIGNUPS // COMPILING', artifact: { path: '' }, generating: true };
+  it('streams the task\'s progress as timestamped lines with a bar, and no ask button', () => {
+    render(<ArtifactWidget card={making} />);
+    expect(screen.getByTestId('widget-generating')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ask about this' })).toBeNull();
+    expect(screen.getByText('Waiting for the first update…')).toBeInTheDocument();
+    act(() => progress.at(-1)!({ line: 'Reading the signups table', t: Date.UTC(2026, 11, 22, 3, 50, 7) }));
+    act(() => progress.at(-1)!({ line: 'Drawing the chart', t: Date.UTC(2026, 11, 22, 3, 50, 9) }));
+    expect(screen.getByText('03:50:07')).toBeInTheDocument();
+    expect(screen.getByText('Drawing the chart')).toBeInTheDocument();
+    expect(Number(screen.getByRole('progressbar').getAttribute('aria-valuenow'))).toBeGreaterThan(0);
+  });
+  it('on failure: the reason and a close button', async () => {
+    render(<ArtifactWidget card={making} />);
+    act(() => progress.at(-1)!({ status: 'failed', reason: 'The data source timed out.' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('The data source timed out.');
+    const closes = screen.getAllByRole('button', { name: 'Close' });
+    await userEvent.click(closes.at(-1)!);
+    expect(widgetWindow).toHaveBeenCalledWith('close');
   });
 });

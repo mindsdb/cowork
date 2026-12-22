@@ -3,7 +3,7 @@
  "$id": "cowork/voice/v2/action_catalog.schema.json",
  "title": "Voice computer control v2: the action catalog (ENG-5836)",
  "description": "The shared contract for client and server: every deterministic primitive a model may choose, with its arguments and target. Models choose the kind and the target; the helper runs it. x-confirm marks kinds that ask first under the existing ask-before rules; the queue cannot bypass them.",
- "x-version": "2.0.0-draft.13",
+ "x-version": "2.0.0-draft.14",
  "x-kinds": {
   "app.open": {
    "about": "Open (launch or bring up) an app by name.",
@@ -3011,7 +3011,7 @@
    ]
   },
   "turn_reply": {
-   "description": "What turn returns for one utterance, from one decisions call (none when the rules answer): route; group when groups were sent; for a command its one action (actions, or ask). A goal is then planned with plan. Parts that don't apply are absent. draft.12: tier, who handles a command, goal or question: act (the computer: the v2 plan loop), think (the person's LLM answers from the screen: POST /voice/v2/think), agent (Anton: ask_anton / queue_for_anton). Absent for the other routes and from an older server (route as before). A question about the screen is never agent. draft.13: parts, a compound request as a request group: the computer part first (act or think), then the agent part, which waits on it (after) and takes its said text as input; tier is the first part's. With groups sent and a new or independent decision, group.split carries the same parts. /voice/operate on the desktop with v2 on routes ask_anton, queue_for_anton or look_at_screen for a request about this computer through the tiers: operate_computer (ids srv-<n>) for the computer part, then ask_anton with the agent part and the data read.",
+   "description": "What turn returns for one utterance, from one decisions call (none when the rules answer): route; group when groups were sent; for a command its one action (actions, or ask). A goal is then planned with plan. Parts that don't apply are absent. draft.12: tier, who handles a command, goal or question: act (the computer: the v2 plan loop), think (the person's LLM answers from the screen: POST /voice/v2/think), agent (Anton: ask_anton / queue_for_anton). Absent for the other routes and from an older server (route as before). A question about the screen is never agent. draft.13: parts, a compound request as a request group: the computer part first (act or think), then the agent part, which waits on it (after) and takes its said text as input; tier is the first part's. With groups sent and a new or independent decision, group.split carries the same parts. /voice/operate on the desktop with v2 on routes ask_anton, queue_for_anton or look_at_screen for a request about this computer through the tiers: operate_computer (ids srv-<n>) for the computer part, then ask_anton with the agent part and the data read. draft.14: produces ({kind: widget, title}) on an agent-tier turn, or on a compound's agent part, when that work will make a widget, so the client opens the generating window at once; /voice/operate puts the same produces beside the arguments of an ask_anton or queue_for_anton call. With widget_show, widget_close, widget_move and widget_change in /voice/operate capabilities (the desktop with v2 on), a request about a widget, chart or panel already on screen (show, open again, close, move, change) is one of those calls, by rule (route decision), never operate_computer, open_task, show_cowork, change_artifact or look_at_screen; the client answers each with one line, which the operator says without another tool.",
    "allOf": [
     {
      "$ref": "#/$defs/heads_up"
@@ -3076,6 +3076,9 @@
        },
        "minItems": 2,
        "maxItems": 2
+      },
+      "produces": {
+       "$ref": "#/$defs/produces"
       }
      },
      "required": [
@@ -3408,11 +3411,35 @@
       "result"
      ],
      "description": "result: this part takes the earlier part's result (said) as its input."
+    },
+    "produces": {
+     "$ref": "#/$defs/produces"
     }
    },
    "required": [
     "goal",
     "tier"
+   ],
+   "additionalProperties": false
+  },
+  "produces": {
+   "type": "object",
+   "description": "draft.14: the agent's work will make a widget (a chart, a panel): the client opens the generating window at once, with title.",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "widget"
+     ]
+    },
+    "title": {
+     "type": "string",
+     "maxLength": 40
+    }
+   },
+   "required": [
+    "kind",
+    "title"
    ],
    "additionalProperties": false
   }

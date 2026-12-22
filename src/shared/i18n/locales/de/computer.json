@@ -140,6 +140,9 @@
     "askSend": "Fragen",
     "open": "In Cowork öffnen",
     "close": "Schließen",
-    "askPlaceholder": "Fragen Sie etwas…"
+    "askPlaceholder": "Fragen Sie etwas…",
+    "generating": "Widget wird erstellt",
+    "waiting": "Warten auf das erste Update…",
+    "failed": "Das Widget konnte nicht erstellt werden."
   }
 }

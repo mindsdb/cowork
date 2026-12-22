@@ -99,7 +99,9 @@ export async function runOperator({
       try {
         const run = actions[call.name];
         // `said`: what was just said for it, so the action doesn't say it again.
-        result = run ? await run(call.arguments || {}, { now: hangUpNow, said: line }) : `There is no action called ${call.name}.`;
+        // `produces` (draft.14): the server says this call will make a widget ({kind, title}): its window opens now.
+        const produces = call.produces && typeof call.produces === 'object' ? call.produces : null;
+        result = run ? await run(call.arguments || {}, { now: hangUpNow, said: line, ...(produces ? { produces } : {}) }) : `There is no action called ${call.name}.`;
       } catch (err) {
         result = `That failed: ${err?.message || err}`;
       }

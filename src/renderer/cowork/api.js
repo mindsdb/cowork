@@ -3871,7 +3871,7 @@ export function toolCallsOf(answer) {
     if (typeof args === 'string') {
       try { args = JSON.parse(args); } catch { args = {}; }
     }
-    return { id: call?.id || '', name: call?.name || fn.name || '', arguments: args && typeof args === 'object' ? args : {}, p: Number(call?.p ?? answer?.p ?? 0) };
+    return { id: call?.id || '', name: call?.name || fn.name || '', arguments: args && typeof args === 'object' ? args : {}, p: Number(call?.p ?? answer?.p ?? 0), ...(call?.produces && typeof call.produces === 'object' ? { produces: call.produces } : {}) };
   }).filter((call) => call.name);
 }
 

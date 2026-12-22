@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { floatWorkWidget, widgetCardFor } from './widgetCards';
+import { floatWorkWidget, generatingTitle, makesWidget, progressLines, widgetCardFor, widgetTaskCandidates } from './widgetCards';
 
 const widget = (path, title) => ({ path, title, display: 'widget', ext: '.html' });
 
@@ -41,5 +41,35 @@ describe('widgetCardFor', () => {
     await floatWorkWidget({ taskId: 't9' }, { listed: session, read, show });
     expect(read).not.toHaveBeenCalled();
     expect(await floatWorkWidget({ taskId: 't9' }, { listed: null, read: async () => { throw new Error('offline'); }, show })).toBeNull();
+  });
+});
+
+// W4 (ENG-5836, the owner's 03:50 smoke test; made-up names).
+describe('the generating widget window', () => {
+  it('opens for a request that makes a widget (the server\'s produces first); never for a widget command', () => {
+    expect(makesWidget("Create a widget about Acme's stock performance over the past two weeks")).toBe(true);
+    expect(makesWidget('Can you make me a chart of weekly signups')).toBe(true);
+    expect(makesWidget('summarize the inbox')).toBe(false);
+    expect(makesWidget('close the widget')).toBe(false);
+    expect(makesWidget('open the chart again')).toBe(false);
+    expect(makesWidget('anything', { kind: 'widget', title: 'Acme' })).toBe(true);
+    expect(makesWidget('make a chart', { kind: 'none' })).toBe(false);
+  });
+  it('gets a short futuristic title', () => {
+    expect(generatingTitle("Create a widget about Acme's stock performance over the past two weeks")).toBe('ACME · 2-WEEK PERFORMANCE // COMPILING');
+    expect(generatingTitle('make a chart of weekly signups this month')).toBe('WEEKLY · THIS MONTH SIGNUPS // COMPILING');
+    expect(generatingTitle('x', { kind: 'widget', title: 'Acme revenue by region' })).toBe('ACME · REVENUE BY // COMPILING');
+    expect(generatingTitle('make a widget').endsWith('// COMPILING')).toBe(true);
+  });
+  it('streams each step once, and again when it ends', () => {
+    const sent = new Set();
+    expect(progressLines([{ label: 'Reading prices', status: 'in_progress' }], sent)).toEqual(['Reading prices']);
+    expect(progressLines([{ label: 'Reading prices', status: 'in_progress' }], sent)).toEqual([]);
+    expect(progressLines([{ label: 'Reading prices', status: 'done' }, { label: 'Drawing', status: 'failed' }, { status: 'done' }], sent)).toEqual(['Reading prices — done', 'Drawing — failed']);
+  });
+  it('finds the task a widget named again came from (03:50: "the widget about this performance")', () => {
+    const tasks = [{ id: 'a', title: 'Weekly signups' }, { id: 'b', title: "Create a widget about Acme's stock performance over the past two weeks." }];
+    expect(widgetTaskCandidates({ name: 'performance', callTaskId: 'c', workTaskIds: ['a'], tasks })).toEqual(['b', 'c', 'a']);
+    expect(widgetTaskCandidates({ name: '', callTaskId: 'c', workTaskIds: ['a', 'b'], tasks })).toEqual(['c', 'b', 'a']);
   });
 });

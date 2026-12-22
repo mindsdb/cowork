@@ -140,6 +140,9 @@
     "askSend": "Ask",
     "open": "Open in Cowork",
     "close": "Close",
-    "askPlaceholder": "Ask anything…"
+    "askPlaceholder": "Ask anything…",
+    "generating": "Making the widget",
+    "waiting": "Waiting for the first update…",
+    "failed": "Couldn't make the widget."
   }
 }

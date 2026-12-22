@@ -503,9 +503,14 @@ export function computerScreenReady(): boolean {
    Operating an app is not listed: the server offers it from Computer
    control's switch, the bridge's registration, the org's switch and the
    decisions model. */
+/* W1 (ENG-5836): the floating widgets' tools, offered only with voice v2 on (its canvas makes them); the app sets it. */
+export const VOICE_WIDGET_TOOLS = ['widget_show', 'widget_close', 'widget_move', 'widget_change'];
+let voiceWidgetTools = false;
+export function setVoiceWidgetTools(on: boolean): void { voiceWidgetTools = Boolean(on); }
 export function computerCapabilities(): string[] {
   if (!isElectron || typeof bridge.computerAction !== 'function' || computerOs() === null) return [];
-  return computerStepsReady() ? ['open_app', 'show_cowork', 'call_contact', 'look_at_screen'] : ['open_app', 'show_cowork'];
+  const base = computerStepsReady() ? ['open_app', 'show_cowork', 'call_contact', 'look_at_screen'] : ['open_app', 'show_cowork'];
+  return voiceWidgetTools ? [...base, ...VOICE_WIDGET_TOOLS] : base;
 }
 
 /** Runs open_app or show_cowork in main; resolves the sentence for the operator. */
@@ -517,7 +522,7 @@ export async function runComputerAction(action: string, args: Record<string, unk
 /** What the voice operator hears where computer control doesn't run. */
 const NOT_ON_THIS_COMPUTER = 'That only works in the desktop app on a Mac or a PC.';
 
-export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen' | 'apps' | 'resolve_app' | 'confirm_spoken' | 'ask_before' | 'set_ask_before' | 'timing' | 'turn_debug' | 'speech_debug' | 'tabs' | 'resolve_browser' | 'front_app' | 'bring_to_front' | 'go_to_window' | 'desktop' | 'clipboard' | 'attention' | 'focus_back' | 'remember_result' | 'recent_results' | 'voice_text' | 'stop_actions' | 'window_step' | 'menu_path' | 'tab_to' | 'select_option' | 'fast_step' | 'v2_state' | 'plan_given' | 'run_actions' | 'store_write' | 'store_recent' | 'feed' | 'widget_show';
+export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen' | 'apps' | 'resolve_app' | 'confirm_spoken' | 'ask_before' | 'set_ask_before' | 'timing' | 'turn_debug' | 'speech_debug' | 'tabs' | 'resolve_browser' | 'front_app' | 'bring_to_front' | 'go_to_window' | 'desktop' | 'clipboard' | 'attention' | 'focus_back' | 'remember_result' | 'recent_results' | 'voice_text' | 'stop_actions' | 'window_step' | 'menu_path' | 'tab_to' | 'select_option' | 'fast_step' | 'v2_state' | 'plan_given' | 'run_actions' | 'store_write' | 'store_recent' | 'feed' | 'widget_show' | 'widget_op' | 'widget_generating' | 'widget_progress' | 'widget_shows_for';
 
 /* One operation of operate_computer's loop in main (ENG-5770): `observe`
    the app's element table (or with `window`, its window's frame), run the
@@ -538,7 +543,7 @@ export async function computerNav(op: ComputerNavOp, args: Record<string, unknow
 
 /* A floating widget's page about its own window (ENG-5836): `fit` its height to the content, `close` it, `ask`
    about it (the words go to the call, else its task), `open` its task in Cowork. {ok: false} off the desktop. */
-export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open';
+export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open' | 'focus' | 'blur';
 export async function widgetWindow(op: WidgetWindowOp, args: Record<string, unknown> = {}): Promise<{ ok: boolean }> {
   if (!isElectron || typeof bridge.widgetWindow !== 'function') return { ok: false };
   return ((await bridge.widgetWindow(op, args)) as { ok: boolean }) ?? { ok: false };
@@ -547,6 +552,17 @@ export async function widgetWindow(op: WidgetWindowOp, args: Record<string, unkn
 export interface WidgetAsk { card: { card_id?: string; goal_id?: string; title?: string; kind?: string }; text?: string; open?: boolean }
 export function onWidgetAsk(cb: (ask: WidgetAsk) => void): () => void {
   if (isElectron && typeof bridge.onWidgetAsk === 'function') return bridge.onWidgetAsk(cb);
+  return () => {};
+}
+/** In a widget's page: a change said by voice ({text}), to show in its ask row and send (W3). */
+export function onWidgetFill(cb: (fill: { text: string }) => void): () => void {
+  if (isElectron && typeof bridge.onWidgetFill === 'function') return bridge.onWidgetFill(cb);
+  return () => {};
+}
+/** In a generating widget's page: the task's next progress line, or its end (W4). */
+export interface WidgetProgress { line?: string; t?: number; status?: 'running' | 'done' | 'failed'; reason?: string }
+export function onWidgetProgress(cb: (update: WidgetProgress) => void): () => void {
+  if (isElectron && typeof bridge.onWidgetProgress === 'function') return bridge.onWidgetProgress(cb);
   return () => {};
 }
 
@@ -2664,6 +2680,9 @@ export const host = {
   computerNav,
   widgetWindow,
   onWidgetAsk,
+  onWidgetFill,
+  onWidgetProgress,
+  setVoiceWidgetTools,
   openPath,
   showItemInFolder,
   pickCodeFolder,

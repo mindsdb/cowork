@@ -171,6 +171,10 @@ export const IPC = {
   VOICE_WIDGET_WINDOW: 'voice:widget-window',
   // Pushed main → the main window: a widget's "Ask about this" (to the call, else its task) or "Open in Cowork".
   VOICE_WIDGET_ASK: 'voice:widget-ask',
+  // Pushed main → a widget's page: a change said by voice, typed into its ask row and sent (W3).
+  VOICE_WIDGET_FILL: 'voice:widget-fill',
+  // Pushed main → a generating widget's page: the task's next progress line, or its end (W4).
+  VOICE_WIDGET_PROGRESS: 'voice:widget-progress',
   // Quit the app as the menu's Quit does, through the before-quit server drain.
   APP_QUIT: 'app:quit',
   // Pushed main → renderer when the main window hides/minimizes (false) or

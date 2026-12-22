@@ -140,6 +140,9 @@
     "askSend": "Preguntar",
     "open": "Abrir en Cowork",
     "close": "Cerrar",
-    "askPlaceholder": "Pregunta lo que quieras…"
+    "askPlaceholder": "Pregunta lo que quieras…",
+    "generating": "Creando el widget",
+    "waiting": "Esperando la primera actualización…",
+    "failed": "No se pudo crear el widget."
   }
 }

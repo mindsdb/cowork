@@ -1483,3 +1483,31 @@ describe('attention on the task', () => {
     expect(none.decide.mock.calls[0][0].state.last_steps.some((l) => l.startsWith('Attention'))).toBe(false);
   });
 });
+
+// W1 (ENG-5836, the owner's 03:43 smoke test: "move the widget to the desktop" went to the planner, stuck in Chrome).
+describe('a widget request handed over as operate_computer', () => {
+  const make = (widget) => {
+    const nav = vi.fn(async (op) => (op === 'widget_op' ? widget : op === 'plan_given' ? { given: { stage: { app: 'Google Chrome', elements: [] } } } : { ok: true }));
+    const plan = vi.fn(async () => ({ actions: [], said: 'x' }));
+    const reopenWidget = vi.fn(async () => ({ card_id: 'c' }));
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan, reopenWidget });
+    return { tasks, nav, plan, reopenWidget };
+  };
+  it("goes to main's widget commands, never the planner", async () => {
+    const { tasks, nav, plan } = make({ handled: true, ok: true, kind: 'widget.move', line: 'The widget stays on this desktop now.' });
+    expect(await tasks.operate({ goal: 'Move the Acme stock performance widget to the desktop', app: 'Google Chrome' })).toBe('The widget stays on this desktop now. Say so in a few words.');
+    expect(nav).toHaveBeenCalledWith('widget_op', { text: 'Move the Acme stock performance widget to the desktop' });
+    expect(plan).not.toHaveBeenCalled();
+  });
+  it("one none shown this run: the call's work's widget floated again; never Cowork", async () => {
+    const { tasks, reopenWidget, plan } = make({ handled: false, reopen: { name: 'performance' } });
+    expect(await tasks.operate({ goal: 'open the widget about this performance again' })).toMatch(/^The widget's back on screen/);
+    expect(reopenWidget).toHaveBeenCalledWith('performance');
+    expect(plan).not.toHaveBeenCalled();
+  });
+  it('new work with a chart in it goes on as before', async () => {
+    const { tasks, plan } = make({ handled: false });
+    await tasks.operate({ goal: 'make a chart in Google Sheets of column B', app: 'Google Sheets' });
+    await vi.waitFor(() => expect(plan).toHaveBeenCalled());
+  });
+});

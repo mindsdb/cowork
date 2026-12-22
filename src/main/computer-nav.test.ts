@@ -1235,6 +1235,40 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(made.at(-1)).toMatchObject({ shownInactive: true, loaded: expect.objectContaining({ title: 'People' }) });
   });
 
+  // W1 (ENG-5836, the owner's 03:43-03:50 smoke test, made-up titles): widget commands by voice, and the operator's tools.
+  it("W1: \"close the Acme widget\", \"open the widget about this performance again\", \"move the widget to the desktop\": main's widget commands", async () => {
+    const { fakeCanvas } = await import('../../tests/voice-computer/lib/widgets-spec');
+    const { canvas, made } = fakeCanvas();
+    const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { nav, ops } = setup(1, { v2, canvas });
+    canvas.show({ goal_id: 't-acme', card_id: 'c-acme', kind: 'diagram', title: 'Acme stock performance (2 weeks)', width: 480, height: 320, t: 1, artifact: { path: '/w/acme.html' } });
+    // 03:43: "Can you move the widget to the desktop": this desktop, never the planner.
+    expect(await nav.fastStep('Can you move the widget to the desktop')).toEqual({ handled: true, ok: true, kind: 'widget.move', line: 'The widget stays on this desktop now.' });
+    expect(made[0].allSpaces).toBe(false);
+    // 03:48: "Can you close the Acme's stock performance widget".
+    expect(await nav.fastStep("Can you close the Acme's stock performance widget")).toEqual({ handled: true, ok: true, kind: 'widget.close', line: 'Closed "Acme stock performance (2 weeks)".' });
+    expect(made[0].destroyed).toBe(true);
+    // 03:50: "open the widget about this performance again": shown, and said only once it is on screen.
+    expect(await nav.fastStep('Hey, can you open the widget about this performance again')).toEqual({ handled: true, ok: true, kind: 'widget.show', line: "The widget's back on screen." });
+    expect(made.at(-1)).toMatchObject({ visible: true, allSpaces: true, loaded: expect.objectContaining({ title: 'Acme stock performance (2 weeks)' }) });
+    // The operator's tools (draft.14), through the nav op.
+    const passed = vi.fn();
+    registerComputerNav({ handle: (_c, fn) => { passed.mockImplementation(fn); } }, 'nav', () => ({ isDestroyed: () => false, webContents: { mainFrame: 'main' } }), nav);
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_move', title: 'the Acme one', to: 'all' })).toMatchObject({ handled: true, ok: true, line: 'The widget is on every desktop.' });
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_change', title: 'performance', change: 'Make the bars blue' })).toMatchObject({ handled: true, ok: true, line: 'Sending that to the widget.' });
+    expect(made.at(-1)!.sent.at(-1)).toEqual({ channel: 'voice:widget-fill', payload: { text: 'Make the bars blue' } });
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_close', title: 'budget' })).toEqual({ handled: true, error: 'No widget called "budget" is open; the open ones: Acme stock performance (2 weeks).' });
+    // A widget request handed over as operate_computer (`text`): the same commands; new work is not one.
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { text: 'close the widget' })).toMatchObject({ handled: true, ok: true, kind: 'widget.close' });
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { text: 'make a widget of the weekly numbers' })).toEqual({ handled: false });
+    // W4: a generating window for a task, its progress, and Cowork kept behind it.
+    expect(await passed({ senderFrame: 'main' }, 'widget_generating', { goal_id: 't-new', title: 'ACME // COMPILING' })).toEqual({ ok: true });
+    expect(await passed({ senderFrame: 'main' }, 'widget_progress', { goal_id: 't-new', lines: ['Reading prices'] })).toEqual({ ok: true });
+    expect(await passed({ senderFrame: 'main' }, 'widget_shows_for', { goal_id: 't-new' })).toEqual({ shows: true });
+    expect(ops.act).not.toHaveBeenCalled();
+    expect(v2.act).not.toHaveBeenCalled();
+  });
+
   it('a spoken stop ends a runActions under way at its next action, on every lane, and the next one runs again', async () => {
     const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
     const { nav, ops } = setup(1, { v2 });

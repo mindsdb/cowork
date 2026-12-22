@@ -183,6 +183,8 @@ export const MOVES_VIEW = /\b(scroll|page (?:up|down)|it(?:'ll| will) (?:say|sho
 const CANT_TELL = /\b(can(?:no|')t|could(?:n't| not)|unable to|don't see|doesn't show|not (?:able|visible|shown))\b/i;
 // v2 (ENG-5836, the owner's 18:33 call): how long the person's answer to the request's question, or their
 // correction of a request that just failed, goes to that request (never a new one).
+// W1: words about a floating widget (its window, not new work), for main's widget commands first.
+const WIDGET_WORDS = /\b(?:widgets?|charts?|infographics?|graphs?|panels?)\b/i;
 export const BLOCKED_MS = 60_000;
 // A correction: "it's not X, it's Y", "no, the other one", "I meant …", "wrong channel".
 export const CORRECTION = /\b(?:it'?s not\b|it is not\b|not that\b|no,? (?:the|it'?s|it is|i meant|you didn'?t|you did not|that'?s not)\b|i meant\b|wrong (?:one|channel|place|app|window)\b|the other one\b|instead\b|actually,? (?:it'?s|the|go)\b|you didn'?t (?:go|get|open|do)\b|that'?s not (?:it|the|right)\b|not there\b)/i;
@@ -715,7 +717,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     void Promise.resolve(nav('store_write', { kind: 'goal', by: 'conversation', text: part.goal, goal_id: feedId, ...(before?.goalId ? { after: before.goalId } : {}) })).catch(() => {});
     void Promise.resolve(nav('store_write', { kind: 'goal', by: 'planner', goal_id: feedId, tier: 'agent' })).catch(() => {});
     log?.({ intent: 'v2_part_to_anton', input: Boolean(data) });
-    return Promise.resolve(askAnton({ request, feedId })).catch((err) => `It couldn't go to Anton: ${err?.message || err}. Say so in a few words.`);
+    return Promise.resolve(askAnton({ request, feedId, ...(part.produces ? { produces: part.produces } : {}) })).catch((err) => `It couldn't go to Anton: ${err?.message || err}. Say so in a few words.`);
   };
   /** A request while a group runs (or an answer to "Next:"): which group it joins, then that done. Never lost. */
   const routeGroup = (text, opts) => {
@@ -752,6 +754,18 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
      * `confirmed` confirms nothing.
      */
     operate(asked) {
+      // W1 (the owner's 03:43: "move the widget to the desktop" went to the planner and got stuck in Chrome): a widget
+      // request handed over as operate_computer goes to main's widget commands, never the planner.
+      if (plan && fastPath?.() && !isActive(task) && WIDGET_WORDS.test(String(asked?.goal || ''))) {
+        return Promise.resolve(nav('widget_op', { text: String(asked.goal).slice(0, 200) })).catch(() => null).then(async (r) => {
+          if (r?.handled) return `${r.error || r.line || 'Done.'} Say so in a few words.`;
+          if (r?.reopen && reopenWidget) {
+            const card = await Promise.resolve(reopenWidget(r.reopen.name || '')).catch(() => null);
+            return card ? "The widget's back on screen. Say so in a few words." : "No widget from this call to show again. Say so in a few words; don't open Cowork for it.";
+          }
+          return this.operateNow(asked);
+        });
+      }
       // One reconciliation of what the person said: words said while a task is going (running,
       // or waiting on them) went to the intent router first. What it made of them stands, and
       // only what it left alone reaches operateNow (a new task, or help for a stuck one).
