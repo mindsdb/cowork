@@ -218,6 +218,7 @@
     "noKind": "Décidé par « Planification »",
     "noKindName": "Type : décidé par « Planification »",
     "noKindLead": "Sans type choisi, « Planification » en propose un au moment du relais, et vous pouvez le modifier sur la page de l’élément de travail.",
+    "noKindShort": "« Planification » en propose un",
     "offReasons": {
       "project": "Choisissez un projet pour démarrer.",
       "text": "Décrivez le travail pour démarrer."

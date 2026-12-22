@@ -98,6 +98,98 @@ test('a 680px Start box shows every pick whole: the project and the kind under t
   expect(Math.round(outer.height)).toBe(157);
 });
 
+/* The kind menu as C-KindMenu-K1-Scroll draws it: 340px wide, hung 6px under
+   the kind pill from its left edge, never over it, at most 380px tall, with the
+   heading and Edit in Skills in place while the kinds scroll between them. */
+async function openKindMenu(page: Page, frame: Locator) {
+  const pill = frame.locator('.factory-start__kind');
+  await pill.focus();
+  await page.keyboard.press('ArrowDown');
+  const list = page.getByRole('listbox');
+  await expect(list).toBeVisible();
+  const popup = page.locator('.shadow-sh-popup');
+  /* The popup scales in from its pill. */
+  await expect.poll(async () => Math.round((await box(popup)).width)).toBe(340);
+  /* The kinds scroll in their own box, which ends where Edit in Skills' foot starts. */
+  const rows = list.locator('> div').first();
+  return { pill, list, popup, rows };
+}
+
+const active = (page: Page) => page.locator('[role="option"][data-highlighted]');
+
+async function pressUntilActive(page: Page, key: string, name: RegExp) {
+  for (let presses = 0; presses < 20 && !(await active(page).textContent() ?? '').match(name); presses += 1) await page.keyboard.press(key);
+  await expect(active(page)).toHaveText(name);
+}
+
+test('the kind menu hangs under its pill, 340px wide and at most 380px tall, and keeps the active kind in view between its heading and Edit in Skills', async ({ page }) => {
+  const frame = await openStartBox(page, 680);
+  const { pill, list, popup, rows } = await openKindMenu(page, frame);
+  const [pillBox, popupBox] = [await box(pill), await box(popup)];
+  expect(Math.round(popupBox.x)).toBe(Math.round(pillBox.x));
+  expect(Math.round(popupBox.y - (pillBox.y + pillBox.height))).toBe(6);
+  expect(popupBox.height).toBeLessThanOrEqual(380);
+  await shot('kind-menu-open', page.locator('.factory-start-column').locator('..'));
+
+  /* One line per option: the name, its flow at the right, nothing cut. */
+  const feature = page.getByRole('option', { name: /^Feature/ });
+  await expect(feature).toContainText('Plan \u2192 Build \u2192 Review');
+  expect(Math.round((await box(feature)).height)).toBe(32);
+  expect(await cuts(list)).toEqual([]);
+  await expect(page.getByRole('option', { name: /^Plan decides/ })).toHaveAttribute('title', /^With no kind picked/);
+
+  const heading = page.getByText('Kind of work', { exact: true });
+  const edit = page.getByRole('option', { name: /Edit in Skills/ });
+  const headingTop = (await box(heading)).y;
+  await pressUntilActive(page, 'ArrowDown', /^General/);
+  const [general, editBox, rowsBox] = [await box(active(page)), await box(edit), await box(rows)];
+  expect(rowsBox.y + rowsBox.height).toBeLessThanOrEqual(editBox.y);
+  expect(general.y).toBeGreaterThanOrEqual(rowsBox.y - 1);
+  expect(general.y + general.height).toBeLessThanOrEqual(rowsBox.y + rowsBox.height + 1);
+  expect(editBox.y + editBox.height).toBeLessThanOrEqual(popupBox.y + popupBox.height);
+  expect((await box(heading)).y).toBe(headingTop);
+  expect(await rows.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  await shot('kind-menu-general', page.locator('.factory-start-column').locator('..'));
+  await page.keyboard.press('ArrowDown');
+  await expect(active(page)).toHaveText(/Edit in Skills/);
+
+  /* Up again to the top: each active kind shows whole under the heading. */
+  await pressUntilActive(page, 'ArrowUp', /^Feature/);
+  expect((await box(active(page))).y).toBeGreaterThanOrEqual((await box(rows)).y - 1);
+  await page.keyboard.press('Home');
+  await expect(active(page)).toHaveText(/^Plan decides/);
+  await page.keyboard.press('s');
+  await expect(active(page)).toHaveText(/^Small fix/);
+  await page.keyboard.press('s');
+  await expect(active(page)).toHaveText(/^Security/);
+  await page.keyboard.press('Enter');
+  await expect(list).toBeHidden();
+  await expect(pill).toHaveText(/^Kind: Security/);
+
+  /* Reopened, the checked kind shows whole, and Esc hands focus back to the pill. */
+  await openKindMenu(page, frame);
+  const checked = page.getByRole('option', { name: /^Security/ });
+  await expect(checked).toHaveAttribute('aria-selected', 'true');
+  const reopenedRows = await box(rows);
+  const checkedBox = await box(checked);
+  expect(checkedBox.y).toBeGreaterThanOrEqual(reopenedRows.y - 1);
+  expect(checkedBox.y + checkedBox.height).toBeLessThanOrEqual(reopenedRows.y + reopenedRows.height + 1);
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  await expect(pill).toBeFocused();
+});
+
+test('in a short window the kind menu gets shorter and still opens under its pill', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 600 });
+  const frame = await openStartBox(page, 680);
+  const { pill, popup } = await openKindMenu(page, frame);
+  const [pillBox, popupBox] = [await box(pill), await box(popup)];
+  expect(popupBox.y).toBeGreaterThanOrEqual(pillBox.y + pillBox.height);
+  expect(popupBox.y + popupBox.height).toBeLessThanOrEqual(600);
+  expect(popupBox.height).toBeLessThan(380);
+  await expect(page.getByRole('option', { name: /Edit in Skills/ })).toBeInViewport({ ratio: 1 });
+});
+
 test('a 480px Start box keeps its body and its foot, and the foot wraps with nothing cut', async ({ page }) => {
   const frame = await openStartBox(page, 480);
   await shot('start-box-480', page.locator('.factory-start-column'));
