@@ -118,7 +118,7 @@ function FenceSource({ text, lang }) {
   return <CodeBlockCard highlighted={highlighted} raw={raw} />;
 }
 
-const FORM_CARD = 'my-2 max-w-[560px]';
+const FORM_CARD = 'my-2';
 
 export function MarkdownCode(props) {
   const { t } = useTranslation('chat');

@@ -1670,7 +1670,7 @@ function Reconnecting({ at = null }) {
 function ActionCard({ time, agentLabel, kind, title, body, buttons = [], deleting = false, ...shell }) {
   return (
     <AnswerTurn state="done" time={time} showActions={false} agentLabel={agentLabel} deleting={deleting}>
-      <ChatCardShell className="max-w-[560px]" kind={kind} title={title} actions={cardActions(buttons)} {...shell}>
+      <ChatCardShell kind={kind} title={title} actions={cardActions(buttons)} {...shell}>
         {body}
       </ChatCardShell>
     </AnswerTurn>
