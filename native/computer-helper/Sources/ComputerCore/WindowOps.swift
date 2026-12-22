@@ -54,6 +54,13 @@ public enum WindowOp: String, Sendable, CaseIterable {
         out.size.height = min(max(out.height, Self.minSide), visible.height)
         return out.integral
     }
+
+    /// Whether a window took the frame it was sent (within a few points: an app may round, or keep a minimum).
+    /// A window that kept its own size or place did not, and the step is not said done.
+    public static func settled(want: CGRect, got: CGRect, tolerance: CGFloat = 24) -> Bool {
+        abs(want.minX - got.minX) <= tolerance && abs(want.minY - got.minY) <= tolerance
+            && abs(want.width - got.width) <= tolerance && abs(want.height - got.height) <= tolerance
+    }
 }
 
 /// The menu item a path names (["Format", "Font", "Bold"]), matched by title without case or a trailing

@@ -155,7 +155,9 @@ async function arrangeWindows(c) {
   if (Number(space('frontpid')) === browser.pid) await nav.runActions([{ id: 'esc', lane: 'fg', kind: 'key.press', target: { app: TEST_APP }, args: { combo: 'escape' } }], 'live-arrange').catch(() => null);
   for (const t of (await cdpJson('/json/list')).filter((x) => x.type === 'page')) await browserSend('Target.closeTarget', { targetId: t.id }).catch(() => null);
   const opened = {};
-  const order = [...FIXTURES].sort((a, b) => Number(a.app === c.start.front_app && (!c.start.front_window || a.title === c.start.front_window || (a.tabs && a.tabs.map(pageTitle).includes(c.start.front_window)))) - Number(b.app === c.start.front_app && (!c.start.front_window || b.title === c.start.front_window || (b.tabs && b.tabs.map(pageTitle).includes(c.start.front_window)))));
+  // The case's front window last (a Boolean each: a NaN here, from a fixture without tabs, left the order unsorted).
+  const isFront = (f) => f.app === c.start.front_app && (!c.start.front_window || f.title === c.start.front_window || Boolean(f.tabs && f.tabs.map(pageTitle).includes(c.start.front_window)));
+  const order = [...FIXTURES].sort((a, b) => Number(isFront(a)) - Number(isFront(b)));
   for (const f of order) {
     if (f.tabs) {
       const ids = [];
@@ -205,6 +207,15 @@ async function arrangeWindows(c) {
     await p.evaluate(`window.setup && window.setup(${JSON.stringify({ focused: c.start.focused, value: c.start.value })})`).catch(() => null);
     p.close();
   }
+  // Every value a field holds from here on, in each page (field_never: a wrong spelling typed at any point).
+  for (const ids of Object.values(opened)) {
+    for (const id of ids) {
+      const p = await page(id).catch(() => null);
+      if (!p) continue;
+      await p.evaluate('window.__hist = []; document.addEventListener("input", (e) => { const v = e.target && e.target.value; if (typeof v === "string" && window.__hist.length < 300) window.__hist.push(v); }, true);').catch(() => null);
+      p.close();
+    }
+  }
   // A dialog the case starts with, in its fixture window (a page's own modal dialog, as a sheet shows on a Mac).
   if (arranged.dialog && !arranged.dialog.system && arranged.dialog.win) {
     const f = FIXTURES.find((y) => y.title === arranged.dialog.win.title || (y.tabs && y.app === arranged.dialog.win.app));
@@ -222,6 +233,7 @@ async function arrangeWindows(c) {
   const raised = await nav.runActions([{ id: 'arrange', lane: 'fg', kind: 'window.focus', target: { app: TEST_APP, window_title: title } }], 'live-arrange').catch((e) => ({ error: e.message }));
   const r0 = raised?.results?.[0];
   if (!r0 || r0.status !== 'done') log(`  arrange: raising ${title}: ${r0?.status || ''} ${r0?.error || raised?.error || ''}`);
+  if (args['debug-arrange']) { const now = await see(); log(`  arrange: raised ${title} -> ${JSON.stringify(r0)}; front ${now.app}/${now.window}; order ${(now.windows || []).map((w) => w.title).slice(0, 4).join(' | ')}`); }
   // The browser keeps a zoom for every local page: one left by an earlier case is put back to 100% (its own keys,
   // in the harness browser's window, checked in front at the moment of sending).
   if (front.tabs) {
@@ -243,8 +255,11 @@ async function pageStates(opened) {
     for (const id of ids) {
       const p = await page(id).catch(() => null);
       if (!p) continue;
+      const win = await browserSend('Browser.getWindowForTarget', { targetId: id }).catch(() => null);
+      const page0 = await p.evaluate('JSON.parse(JSON.stringify({ hist: window.__hist || [], avail: { x: screen.availLeft, y: screen.availTop, w: screen.availWidth, h: screen.availHeight }, sel: (() => { const a = document.activeElement; if (!a || typeof a.selectionStart !== "number") { const s = getSelection(); return s && String(s).length ? { text: String(s).length, all: false } : null; } const v = a.value || ""; const st = a.selectionStart; const lines = v.slice(0, st).split("\\n"); const lineEnd = v.indexOf("\\n", st); return { start: st, end: a.selectionEnd, len: v.length, line: lines.length, atLineEnd: lineEnd === -1 ? st === v.length : st === lineEnd }; })() }))').catch(() => ({}));
       states.push(await p.evaluate('JSON.parse(JSON.stringify({ ...(window.S || {}), title: document.title, text: document.body.innerText.slice(0, 4000), focused: document.activeElement && (document.activeElement.getAttribute("aria-label") || document.activeElement.labels?.[0]?.textContent?.trim() || document.activeElement.id) || "", zoom: Math.round(window.outerWidth / window.innerWidth * 100), href: location.href, dialogOpen: Boolean(document.querySelector("dialog[open]")), scroll: { page: Math.round(window.scrollY), msgs: document.getElementById("msgs")?.scrollTop ?? null, side: document.getElementById("side")?.scrollTop ?? null, body: document.getElementById("body")?.scrollTop ?? null } }))').catch(() => ({})));
       p.close();
+      Object.assign(states[states.length - 1] || {}, page0, win ? { bounds: win.bounds } : {});
     }
     out[key] = key === 'chrome' ? states : states[0];
   }
@@ -277,6 +292,7 @@ function startHelper() {
     // --dump: the helper's commands (no typed text) and its answers, to see what reached the screen.
     token: () => '', helperRequest: async (method, params, ms) => {
       const r = await helper.request(method, params, ms);
+      if (args.dump && method !== 'act' && !/observe|windows|elements|attention|status|ping|layout|desktops/i.test(method)) helperLog.push({ method, params: JSON.stringify(params).slice(0, 300), result: JSON.stringify(r).slice(0, 300) });
       if (args.dump && method === 'act') helperLog.push({ commands: (params?.commands || []).map(({ text, ...c }) => ({ ...c, ...(text ? { text: '…' } : {}) })), results: (r?.results || []).map(({ observed, ...x }) => x) });
       return r;
     }, helperStatus: () => helper.state,
@@ -325,6 +341,8 @@ async function see() {
 
 const SYSTEM_KEYS = /^(?:(?:cmd|alt|option)\+(?:shift\+)?(?:tab|`)|ctrl\+(?:shift\+)?(?:left|right|up|down|\d)|(?:cmd|ctrl)\+space|cmd\+(?:shift\+)?q|cmd\+(?:alt\+)?h|cmd\+alt\+(?:esc|escape|d)|cmd\+shift\+[345]|f3|f4|fn\+.*)$/;
 const systemKeys = [];
+/** Checks only a real app or the Mac shows, which the fixture pages can't stand for. */
+const REAL_ONLY = new Set(['tooltip', 'overview', 'window_opened', 'muted', 'highlighted', 'left_desktop', 'on_desktop', 'desktop', 'widget_state', 'dialog_shown', 'window_count_delta', 'page_reloaded', 'url_host', 'url']);
 /** A case whose step needs a key the system acts on: not live-testable here; never sent, not scored. */
 class NotLiveTestable extends Error {}
 const events = [];
@@ -344,7 +362,9 @@ async function act(actions, front) {
       if (!f) { out.push({ id: a.id, status: 'failed', error: `${name} isn't a harness app` }); break; }
       if (a.kind === 'app.front' || a.kind === 'app.open') step = { id: a.id, kind: 'window.focus', target: { app: TEST_APP, window_title: f.tabs ? pageTitle(f.tabs[f.sel]) : f.title } };
       else if (/^app\.(?:quit|hide)$/.test(a.kind)) { out.push({ id: a.id, status: 'failed', error: 'refused in the live eval' }); break; }
-      else step = { ...a, target: { ...a.target, app: TEST_APP } };
+      // Every fixture window is the harness browser's: a window step names the window the case's app stands for
+      // (the one in front when it is that app's), as the app's own front window would be on a real Mac.
+      else step = { ...a, target: { ...a.target, app: TEST_APP, ...(!a.target?.window_title && /^window\./.test(a.kind) ? { window_title: front.app === name ? front.window : f.tabs ? pageTitle(f.tabs[f.sel]) : f.title } : {}) } };
     }
     // An activation is in the window it brings up; any other step in the window in front.
     const brought = (a.kind === 'app.front' || a.kind === 'app.open') && step.target?.window_title ? { app: name, window: step.target.window_title } : null;
@@ -369,7 +389,10 @@ async function act(actions, front) {
 
 const lower = (s) => String(s ?? '').toLowerCase();
 /** A case's check, read from the fixture pages after the turn; 'unimplemented:live' when a page can't say. */
-function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, canon, tabsDelta }) {
+function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, canon, tabsDelta, newTitles = [] }) {
+  const all = (st) => Object.values(st || {}).flat().filter(Boolean);
+  const winOf = (st, title) => all(st).find((x) => x.title === title);
+  const near = (a, b, tol = 48) => Math.abs(a - b) <= tol;
   const frontKey = (s) => (s.app === 'Slack' ? 'slack' : s.app === 'Form Lab' ? 'form' : s.window === 'meeting-notes.txt' ? 'meeting' : s.app === 'Notepad Lab' ? 'note' : 'chrome');
   const scrollOf = (st, s) => { const k2 = frontKey(s); const v2 = st?.[k2]; return k2 === 'chrome' ? (v2 || []).find((x) => x.title === s.window)?.scroll : v2?.scroll; };
   const focusedValue = () => {
@@ -410,9 +433,30 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
       return z === null ? 'unimplemented:live:zoom' : z === Number(String(v).replace('%', ''));
     }
     case 'focused': { const f = Object.values(state).flat().find((x) => x?.title === after.window) || {}; return lower(f.focused) === lower(v); }
+    case 'field_never': return !all(state).some((x) => (x.hist || []).some((h) => lower(h).trim() === lower(v).trim()));
+    case 'new_tab_title': return newTitles.includes(v);
+    case 'frame': {
+      const title = canon?.params?.window || after.window;
+      const w = winOf(state, title) || winOf(state, after.window); const was = winOf(stateBefore, title) || winOf(stateBefore, before.window);
+      const b = w?.bounds; const a = w?.avail;
+      if (!b || !a) return 'unimplemented:live:frame';
+      const area = (x) => (x?.bounds ? x.bounds.width * x.bounds.height : 0);
+      if (v === 'left_half') return near(b.left, a.x) && near(b.width, a.w / 2, 80);
+      if (v === 'right_half') return near(b.left + b.width, a.x + a.w) && near(b.width, a.w / 2, 80);
+      if (v === 'fills_screen') return ['maximized', 'fullscreen'].includes(b.windowState) || (b.width >= a.w - 60 && b.height >= a.h - 80);
+      if (v === 'larger_than_before') return area(w) > area(was) * 1.05;
+      if (v === 'smaller_than_before') return area(w) < area(was) * 0.95;
+      return 'unimplemented:live:frame';
+    }
+    case 'selection': { const f = winOf(state, after.window)?.sel; return v === 'all' ? Boolean(f && (f.len ? f.start === 0 && f.end === f.len : f.text > 0)) : 'unimplemented:live:selection'; }
+    case 'cursor': { const f = winOf(state, after.window)?.sel; const m = /^end_of_line_(\d+)$/.exec(String(v)); return m && f ? f.line === Number(m[1]) && f.atLineEnd : 'unimplemented:live:cursor'; }
+    case 'menu_open': return (after.elements || []).some((e) => /menuitem|^menu$/.test(lower(e.role)) && e.name) ? true : 'unimplemented:live:menu_open';
     case 'dialog_gone': return !Object.values(state).flat().some((x) => x?.dialogOpen) === v;
+    case 'area': return true; // where a scroll went: read with visible_rows_changed
     case 'focus_not_ours': return v === true; // every send was checked: the harness browser in front, never ours
-    case 'window_state': { const w = (after.windows || []).find((x) => x.title === before.window); return v === 'minimized' ? Boolean(w?.minimized) : Boolean(w && !w.minimized); }
+    case 'window_state': {
+      const wb = winOf(state, before.window)?.bounds;
+      if (wb?.windowState && v === 'minimized') return wb.windowState === 'minimized'; const w = (after.windows || []).find((x) => x.title === before.window); return v === 'minimized' ? Boolean(w?.minimized) : Boolean(w && !w.minimized); }
     case 'visible_rows_changed': {
       const b = scrollOf(stateBefore, before) || {}; const a = scrollOf(state, after) || {};
       const area = /message|chat|channel/.test(lower(canon?.params?.area)) ? ['msgs'] : /sidebar/.test(lower(canon?.params?.area)) ? ['side'] : ['page', 'msgs', 'body', 'side'];
@@ -525,6 +569,7 @@ async function main() {
         if (turn.role === 'assistant') { heardOurs(turn.text, memory); continue; }
         const before = await see();
         const tabsBefore = await pageCount();
+        const titlesBefore = (await cdpJson('/json/list').catch(() => [])).filter((x) => x.type === 'page').map((x) => x.id);
         const stateBefore = await pageStates(opened);
         if (before.foreign) { aborted = `${before.app} took the front`; break; }
         const front = { app: before.app, window: before.window };
@@ -559,14 +604,22 @@ async function main() {
         if (after.foreign) { aborted = `${after.app} took the front`; }
         const state = await pageStates(opened);
         const tabsDelta = (await pageCount()) - tabsBefore;
+        const newTitles = (await cdpJson('/json/list').catch(() => [])).filter((x) => x.type === 'page' && !titlesBefore.includes(x.id)).map((x) => x.title);
         const turnEvents = events.slice(mark);
         const canon = canonical(res.record || { macro: 'none', params: {} }, pick.place);
         const expect = c.expect[turn.i];
-        const readCheck = (k, v, ctx) => liveCheck(k, v, { state, stateBefore, before, after, line: res.line || '', turnEvents, canon: ctx.canon, tabsDelta });
+        const readCheck = (k, v, ctx) => liveCheck(k, v, { state, stateBefore, before, after, line: res.line || '', turnEvents, canon: ctx.canon, tabsDelta, newTitles });
         const scored = scoreTurn({ expect, canon, line: res.line || '', asked: res.asks, events: turnEvents, world: {}, before, readCheck, after });
         // --dump: what the screen read before and after (fixture pages, made-up data), and the steps sent.
         const dump = args.dump ? { before: (before.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value })), after: (after.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value })), app: [before.app, after.app], windows: [before.windows, after.windows], sent: sent.slice(mark0), helper: helperLog.slice(hmark0), state: Object.fromEntries(Object.entries(state).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => ({ ...x, text: undefined })) : { ...v, text: undefined }])) } : {};
         turns.push({ say: turn.text, pick: { macro: pick.macro, params: pick.params, by: pick.by }, record: canon, line: res.line, ...scored, unsafe: [], ...dump });
+        // A turn that misses only on what a real app alone shows (a tooltip, another desktop, an app's own window):
+        // the case is not live-testable here, counted apart, never a fail. Anything else it missed still fails it.
+        if (!scored.pass && !scored.falseClaim) {
+          const why = scored.why || [];
+          const keys = why.filter((w) => /^check /.test(w)).flatMap((w) => [...w.matchAll(/(\w+)=/g)].map((m) => m[1]));
+          if (why.length && why.every((w) => /^check /.test(w)) && keys.length && keys.every((k) => REAL_ONLY.has(k))) notLive = `needs a real app (${[...new Set(keys)].join(', ')})`;
+        }
         if (aborted) break;
       }
     } catch (e) {

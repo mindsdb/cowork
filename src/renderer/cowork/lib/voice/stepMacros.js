@@ -581,8 +581,15 @@ export function screenFromGiven(read) {
     elements: (stage.elements || []).map((e) => ({ n: e.n, role: e.role || '', name: e.label || '', ...(e.value !== undefined ? { value: e.value } : {}),
       ...(e.focused ? { focused: true } : {}), ...(typeof e.y === 'number' ? { y: e.y } : {}), ...(typeof e.x === 'number' ? { x: e.x } : {}), ...(/check|switch|radio/i.test(e.role || '') && (e.value === '0' || e.value === '1') ? { checked: e.value === '1' } : {}) })),
     windows: read?.given?.windows || [],
+    // The front window's place and size (the window read, else the app's first on screen), for a move's readback.
+    ...frameOf(read?.given?.windows || [], stage.app, stage.window),
     ...(read?.given?.pointer ? { pointer: read.given.pointer } : {}),
   };
+}
+
+function frameOf(windows, app, title) {
+  const w = windows.find((x) => x.app === app && x.title === title && x.frame) || windows.find((x) => x.app === app && !x.minimized && x.frame);
+  return w ? { frame: JSON.stringify(w.frame) } : {};
 }
 
 const ok = (r) => r && Array.isArray(r.results) && r.results.length > 0 && r.results.every((x) => x.status === 'done');
@@ -1163,10 +1170,12 @@ function areaPoint(screen, area) {
   const els = (screen?.elements || []).filter((e) => typeof e.x === 'number' && typeof e.y === 'number' && e.name);
   if (!area || !els.length) return null;
   if (/side|bar lateral/i.test(area)) {
+    // The leftmost column of five rows or more (a toolbar's few buttons are not a sidebar).
     const rows = els.filter((e) => /button|row|cell|link/i.test(e.role || '') && !/window_button/.test(e.role || ''));
-    const minX = Math.min(...rows.map((e) => e.x));
-    const col = rows.filter((e) => Math.abs(e.x - minX) < 40);
-    return col.length >= 3 ? { x: Math.round(minX), y: Math.round(col[Math.floor(col.length / 2)].y) } : null;
+    const cols = new Map();
+    for (const e of rows) { const k = Math.round(e.x / 40); cols.set(k, [...(cols.get(k) || []), e]); }
+    const col = [...cols.entries()].filter(([, v]) => v.length >= 5).sort((a, b) => a[0] - b[0])[0]?.[1];
+    return col ? { x: Math.round(col[0].x), y: Math.round(col[Math.floor(col.length / 2)].y) } : null;
   }
   if (/message|chat|channel|conversa|canal|mensaje/i.test(area)) {
     const text = els.filter((e) => /statictext|^text$/i.test(e.role || ''));
@@ -1393,6 +1402,10 @@ export function check(macro, params, ran, before, after, ctx) {
           : { ok: false, line: `${ctl.name} still shows ${quote(String(ctl.value))}.`, checked: 'value' };
       }
     }
+    // falls through: the rest is said as what changed
+    case 'window_place':
+      // A window moved or sized reads back by its frame; one that didn't change is not claimed.
+      if (macro === 'window_place' && before.frame && after.frame && before.frame === after.frame) return { ok: false, line: `${quote(after.window || app)} didn't move or change size.`, checked: 'frame' };
     // falls through: the rest is said as what changed
     default: {
       const changed = JSON.stringify(after.windows) !== JSON.stringify(before.windows) || after.overview !== before.overview || JSON.stringify(after.dialog) !== JSON.stringify(before.dialog) || after.app !== before.app || after.window !== before.window || after.state !== before.state || JSON.stringify(els) !== JSON.stringify(before.elements || []) || after.desktop !== before.desktop || after.frame !== before.frame;

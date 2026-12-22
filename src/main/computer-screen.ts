@@ -67,6 +67,11 @@ export interface HelperAnyWindow {
   on_screen: boolean;
   /** Its desktop's number; null when minimised or unknown. */
   desktop: number | null;
+  /** Its bounds in global points (the helper sends them since v1.8); absent from older helpers. */
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
 }
 
 export interface HelperWindows {

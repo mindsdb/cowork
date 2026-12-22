@@ -37,3 +37,9 @@ private let current = CGRect(x: 100, y: 100, width: 800, height: 600)
     #expect(menuPathIndexes(["Format", "Nope"], titles: titles) == nil)
     #expect(menuPathIndexes([], titles: titles) == nil)
 }
+
+@Test func aFrameIsSettledOnlyWhenTheWindowTookIt() {
+    let want = CGRect(x: 0, y: 25, width: 756, height: 860)
+    #expect(WindowOp.settled(want: want, got: CGRect(x: 2, y: 25, width: 750, height: 860)))
+    #expect(!WindowOp.settled(want: want, got: CGRect(x: 0, y: 136, width: 1100, height: 760)))
+}

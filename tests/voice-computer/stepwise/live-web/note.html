@@ -9,5 +9,6 @@ document.title = doc;
 const body = document.getElementById('body');
 body.value = doc === 'meeting-notes.txt' ? Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join('\n') : 'draft text';
 window.S = { get body() { return body.value; }, get caret() { return body.selectionStart; } };
-window.setup = ({ focused, value } = {}) => { if (value !== undefined) body.value = value; if (focused) { body.focus(); body.setSelectionRange(body.value.length, body.value.length); } };
+// The start's text typed in (as a person would have), so the field's own undo has it.
+window.setup = ({ focused, value } = {}) => { if (value !== undefined) { body.focus(); body.select(); if (!document.execCommand('insertText', false, value)) body.value = value; } if (focused) { body.focus(); body.setSelectionRange(body.value.length, body.value.length); } };
 </script></body></html>

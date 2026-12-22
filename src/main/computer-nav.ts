@@ -1520,6 +1520,8 @@ export function createComputerNav(deps: NavDeps) {
         },
         // Minimized: no desktop, or (macOS 15 keeps a minimized window's Space) off screen on the desktop in view.
         windows: (seen?.raw.everywhere ?? []).filter((w) => !w.own).slice(0, 80).map((w) => ({ id: w.id, app: w.app, title: clip(w.title, 120), desktop: w.desktop,
+          // Its place and size, so a step that moves or sizes it can be read back.
+          ...(typeof w.x === 'number' && typeof w.y === 'number' && typeof w.width === 'number' && typeof w.height === 'number' ? { frame: { x: Math.round(w.x), y: Math.round(w.y), w: Math.round(w.width), h: Math.round(w.height) } } : {}),
           ...(w.desktop === null || (!w.on_screen && w.desktop !== null && w.desktop === (seen?.raw.desktops?.current ?? -1)) ? { minimized: true } : {}) })),
         ...pointerNow(),
         focus_history: deps.focus?.all() ?? [],
