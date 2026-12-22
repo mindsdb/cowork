@@ -114,6 +114,8 @@
     "sentBackDraft": "El borrador de {agent} se devolvió",
     "sentBackWork": "El trabajo de {agent} se devolvió",
     "sentBackRow": "Devuelto",
+    "sentBackLine": "{agent} empieza de nuevo con tu nota: «{note}»",
+    "sentBackLineNoNote": "{agent} empieza de nuevo con la misma selección.",
     "startAgain": "Iniciar {agent} de nuevo",
     "sentBack": {
       "group": "Tu nota y por qué {agent} no se inició",
@@ -455,7 +457,7 @@
       }
     },
     "rows": {
-      "waiting": "{count, plural, one {# espera tu respuesta} other {# esperan tu respuesta}}",
+      "waiting": "{count, plural, one {# te necesita} other {# te necesitan}}",
       "order": "· primero los errores, luego las preguntas, las más recientes primero",
       "details": "Detalles",
       "startOff": "Iniciar está desactivado",

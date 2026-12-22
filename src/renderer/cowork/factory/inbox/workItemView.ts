@@ -27,6 +27,7 @@ import {
 import { waitsElsewhere } from './inboxLabels';
 import type { PartsCount, SegmentState } from './progress';
 import { openedHandoff } from './handoffEvents';
+import { sentBackAsk } from './stageRowView';
 import { signedOffAt } from './workItemControlView';
 
 /* The dot each group's bar shows. The sidecar files only `done` under
@@ -52,7 +53,7 @@ const GROUP_TIMES: Readonly<Record<AgentGroup, PartTimeKind>> = {
    whether the user signed the agent off is not known, so a row that would
    read Done, Idle or Signed off reads `unknown`, with no words. */
 export type AgentRowState =
-  | { kind: 'waiting' | 'waiting_elsewhere' | 'working' | 'failed' | 'stopped' | 'done' | 'idle' | 'unknown' }
+  | { kind: 'waiting' | 'waiting_elsewhere' | 'working' | 'failed' | 'stopped' | 'sent_back' | 'done' | 'idle' | 'unknown' }
   | { kind: 'signed_off'; at: string };
 
 export interface AgentRowView {
@@ -154,17 +155,20 @@ export function partParents(entry: Pick<InboxEntry, 'item' | 'agents'>): Map<str
   return parents;
 }
 
-/* An agent's row, before the parts of its split nest under it. */
+/* An agent's row, before the parts of its split nest under it. A stopped
+   agent whose Send back's redo waits on the user's Start reads Sent back,
+   as the stage row does. */
 function agentRow(agent: InboxAgent, snapshot: InboxSnapshot | null, events: readonly WorkItemEvent[] | null): Omit<AgentRowView, 'parts'> {
-  const state = agentRowState(agent, writerOpenAsk(snapshot, agent.session_id), events);
+  const held = agentRowState(agent, writerOpenAsk(snapshot, agent.session_id), events);
+  const state: AgentRowState = held.kind === 'stopped' && sentBackAsk(snapshot?.open_asks ?? [], agent) ? { kind: 'sent_back' } : held;
   return {
     agent,
-    dot: agent.state ? dotState(agent.state) : GROUP_DOTS[agent.group],
+    dot: state.kind === 'sent_back' ? 'needs_you' : agent.state ? dotState(agent.state) : GROUP_DOTS[agent.group],
     state,
     asks: agentAskCount(snapshot?.open_asks ?? [], agent),
-    /* A row that waits elsewhere says how long it has waited, as its
-       state word does, whichever group the sidecar files it in. */
-    time: agent.state === 'failed' ? 'failed' : state.kind === 'waiting_elsewhere' ? 'waiting' : GROUP_TIMES[agent.group],
+    /* A row that waits elsewhere, or on a Send back's Start, says how long
+       it has waited, whichever group the sidecar files it in. */
+    time: agent.state === 'failed' ? 'failed' : state.kind === 'waiting_elsewhere' || state.kind === 'sent_back' ? 'waiting' : GROUP_TIMES[agent.group],
   };
 }
 
@@ -205,7 +209,9 @@ function byLabel(a: PartRowView, b: PartRowView): number {
    it (GROUP_ORDER), so Done lists the latest end first. A part's agent never
    fills a group: its row nests under the agent that split the work
    (partParents), in that agent's group. The agents' pages show once, in the
-   Findings card (workItemFindings), never under an agent. `events` is the
+   Findings card (workItemFindings), never under an agent. A stopped agent
+   whose Send back's redo waits on the user's Start lists under Needs you,
+   as WI-SentBack-Strip draws it. `events` is the
    work item's history, or null before it has loaded. */
 export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, snapshot: InboxSnapshot | null,
   events: readonly WorkItemEvent[] | null): AgentGroupView[] {
@@ -216,13 +222,14 @@ export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, snapshot
     if (!parent) continue;
     nested.set(parent.session_id, [...nested.get(parent.session_id) ?? [], partRow(entry.item, agent, snapshot, events)]);
   }
+  const rows = entry.agents.filter(agent => !parents.has(agent.session_id)).map((agent): AgentRowView => ({
+    ...agentRow(agent, snapshot, events),
+    parts: [...nested.get(agent.session_id) ?? []].sort(byLabel),
+  }));
+  const groupOf = (row: AgentRowView): AgentGroup => (row.state.kind === 'sent_back' ? 'needs_you' : row.agent.group);
   return AGENT_GROUPS.flatMap(group => {
-    const rows = entry.agents.filter(agent => agent.group === group && !parents.has(agent.session_id)).sort(GROUP_ORDER[group])
-      .map((agent): AgentRowView => ({
-        ...agentRow(agent, snapshot, events),
-        parts: [...nested.get(agent.session_id) ?? []].sort(byLabel),
-      }));
-    return rows.length ? [{ group, dot: GROUP_DOTS[group], rows }] : [];
+    const shown = rows.filter(row => groupOf(row) === group).sort((a, b) => GROUP_ORDER[group](a.agent, b.agent));
+    return shown.length ? [{ group, dot: GROUP_DOTS[group], rows: shown }] : [];
   });
 }
 

@@ -8,7 +8,7 @@
  */
 import { createPortal } from 'react-dom';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { ArrowRight, CircleAlert, CodeXml, FileText, ListChecks, MessageCircleQuestion, PenLine, Power, Shield } from 'lucide-react';
+import { ArrowRight, CircleAlert, CodeXml, FileText, ListChecks, MessageCircleQuestion, PenLine, Power, Shield, Undo2 } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { ActionBar, shortcutHint, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
@@ -36,8 +36,10 @@ const KIND_ICONS: Partial<Record<AskKind, typeof Shield>> = {
 
 export type AskRowTone = 'ask' | 'error';
 
-export function AskRowIcon({ kind, tone, pageQuestion = false }: { kind?: AskKind; tone: AskRowTone; pageQuestion?: boolean }) {
-  const Glyph = tone === 'error' ? CircleAlert : pageQuestion ? FileText : (kind && KIND_ICONS[kind]) || MessageCircleQuestion;
+/* A Send back's redo (`sentBack`) takes the send-back arrow, not the arrow
+   the stage row draws between its steps. */
+export function AskRowIcon({ kind, tone, pageQuestion = false, sentBack = false }: { kind?: AskKind; tone: AskRowTone; pageQuestion?: boolean; sentBack?: boolean }) {
+  const Glyph = tone === 'error' ? CircleAlert : sentBack ? Undo2 : pageQuestion ? FileText : (kind && KIND_ICONS[kind]) || MessageCircleQuestion;
   return <Glyph aria-hidden size={15} className="factory-ask-row__icon" data-kind={tone === 'error' ? 'error' : kind} />;
 }
 

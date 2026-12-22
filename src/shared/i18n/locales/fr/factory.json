@@ -114,6 +114,8 @@
     "sentBackDraft": "Le brouillon de {agent} est renvoyé",
     "sentBackWork": "Le travail de {agent} est renvoyé",
     "sentBackRow": "Renvoyé",
+    "sentBackLine": "{agent} repart de votre note : « {note} »",
+    "sentBackLineNoNote": "{agent} repart avec les mêmes choix.",
     "startAgain": "Relancer {agent}",
     "sentBack": {
       "group": "Votre note et la raison pour laquelle {agent} n’a pas démarré",
@@ -455,7 +457,7 @@
       }
     },
     "rows": {
-      "waiting": "{count, plural, one {# en attente de vous} other {# en attente de vous}}",
+      "waiting": "{count, plural, one {# a besoin de vous} other {# ont besoin de vous}}",
       "order": "· erreurs d’abord, puis demandes, les plus récentes en premier",
       "details": "Détails",
       "startOff": "Démarrer est désactivé",

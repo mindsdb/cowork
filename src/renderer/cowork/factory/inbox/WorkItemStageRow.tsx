@@ -19,6 +19,9 @@
  * - Ended without a hand-off: "● Review · Fix plan · Stopped", then "Review
  *   ended without a hand-off.", with the ended card's Run again ⌘↵ at the
  *   line's end (StageLine), over the steps.
+ * - Sent back, while the redo waits on its Start: "● Build · Code · Sent
+ *   back" over the steps, with no action: the redo's row in the strip holds
+ *   Start.
  * - Idle or ended: the stage, its step and its state, over the steps.
  * - Hand-off, while a sign-off ask waits: the stage's name, then the
  *   hand-off line (the done steps, then the waiting Sign-off step). A
@@ -30,6 +33,10 @@
  *   controls wrap under it, at its end. Any other sign-off's row sits under
  *   the line, and its Sign-off step goes to that row.
  *
+ * The host's cards show as the page's strip: in the slot the page gives
+ * (`cardsSlot`), at the top of its left pane, or under the line when the
+ * caller gives none.
+ *
  * Each done step reads "Done" and when it finished. Two or more done steps
  * at a line's start fold into one "✓ 7 steps Done 10:55 AM" chip, the last
  * one's time, that opens their list with each step's time. Stop is the
@@ -37,6 +44,7 @@
  * stage can resume, and Resume is the note Resume (NoteResumeButton). Both
  * wait for a live Inbox stream. ⌘↵ in the row presses its Resume.
  */
+import { createPortal } from 'react-dom';
 import { useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ArrowRight, Check, ChevronDown, ChevronRight } from 'lucide-react';
@@ -81,6 +89,10 @@ export interface WorkItemStageRowProps {
   answers: ReactNode;
   /* The Inbox stream is live; Stop and Resume wait on it. */
   live: boolean;
+  /* Where the host's cards draw: the page's strip at the top of its left
+     pane. Null while that slot mounts, so the cards mount once, in the
+     slot. Unset, they draw under the line. */
+  cardsSlot?: HTMLElement | null;
   /* The end of the Chat tab's transcript while the Chat tab shows, where the
      asked ask's card sits while the popover is closed; else null. */
   chatSlot?: HTMLElement | null;
@@ -93,7 +105,7 @@ export interface WorkItemStageRowProps {
 
 export type WorkItemNotification = Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
 
-export function WorkItemStageRow({ entry, agent, events, answers, live, chatSlot = null, notification }: WorkItemStageRowProps) {
+export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlot, chatSlot = null, notification }: WorkItemStageRowProps) {
   const { t } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
   const row = useRef<HTMLDivElement>(null);
@@ -117,9 +129,11 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, chatSlot
   /* With no session, the work item has no stage to name, but the host's
      cards still show: a Start proposal, a change card's Undo, a setup
      retry. Each card draws nothing when it has nothing to show. */
-  if (!view) return <div className="factory-stage-row" data-mode="none">
-    <div className="factory-stage-row__cards">{answers}</div>
-  </div>;
+  if (!view) {
+    const cards = <div className="factory-stage-row__cards">{answers}</div>;
+    if (cardsSlot !== undefined) return cardsSlot && createPortal(cards, cardsSlot);
+    return <div className="factory-stage-row" data-mode="none">{cards}</div>;
+  }
   const stage = agentTitle(t, view.agent);
   /* A split's count after the state: "1 of 2 parts done", or "1 failed". */
   const { parts } = entry.progress;
@@ -127,7 +141,8 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, chatSlot
   /* "Needs you" is the one phrase for a wait on the user, whatever prompt
      holds the agent, and a stage that ended without a hand-off reads Stopped. */
   const stateWord = view.mode === 'needs_you' ? t('agentStates.needs_you')
-    : view.mode === 'ended' ? t('agentStates.stopped') : stateWords(t, view.agent);
+    : view.mode === 'ended' ? t('agentStates.stopped')
+      : view.mode === 'sent_back' ? factoryT('handoff.sentBackRow') : stateWords(t, view.agent);
 
   let line: ReactNode;
   let onOpenStep: (() => void) | undefined;
@@ -138,7 +153,10 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, chatSlot
        its controls, and otherwise goes to its row under the line. */
     onOpenStep = () => {
       if (stageLine && openDetails.current) openDetails.current();
-      else if (row.current) focusAsk(row.current, ask, ask.storeEpoch ?? 0);
+      else {
+        const scope = cardsSlot ?? row.current;
+        if (scope) focusAsk(scope, ask, ask.storeEpoch ?? 0);
+      }
     };
     line = <div className="factory-stage-row__line" data-ends={stageLine ? 'handoff' : undefined}>
       <b className="factory-stage-row__stage">{stage}</b>
@@ -185,7 +203,7 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, chatSlot
         {view.mode === 'working' || view.mode === 'needs_you'
           ? <StopAction key={view.agent.session_id} agent={view.agent} live={live} />
           : view.mode === 'ended' ? stageLine && <div ref={setLineEnd} className="factory-stage-row__end" />
-            : <ResumeAction agent={view.agent} name={stage} live={live} />}
+            : view.mode === 'sent_back' ? null : <ResumeAction agent={view.agent} name={stage} live={live} />}
       </div>
     </div>;
   }
@@ -202,6 +220,18 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, chatSlot
     action.click();
   }
 
+  /* The host's cards that apply show in the strip: the rows of a sign-off
+     whose buttons the line doesn't draw, another agent's ask, an ask of this
+     agent's that the words don't name, a Send back's redo, or a change
+     card's Undo. The asked ask's card draws in the popover or the Chat tab
+     (StageAnswer), and a line's sign-off or ended card at the line's end
+     (StageLine), from here. */
+  const cards = <div className={view.mode === 'handoff' && !stageLine ? 'factory-stage-row__cards factory-stage-row__handoff' : 'factory-stage-row__cards'}>
+    <StageAnswerContext.Provider value={stageAnswer}>
+      <StageLineContext.Provider value={stageLine}>{answers}</StageLineContext.Provider>
+    </StageAnswerContext.Provider>
+  </div>;
+
   /* The key handler sits on a presentation wrapper that draws no box
      (display: contents), as FactoryAskCard's stage line does, so the
      region keeps its role and its place in the page's column. */
@@ -212,17 +242,7 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, chatSlot
         onOpenStep={view.mode === 'asks' ? onOpenStep : undefined} />
     </div>}
     {view.mode === 'asks' && <AskRowRefusal ask={view.ask} />}
-    {/* The host's cards that apply show under the line: the rows of a
-        sign-off whose buttons the line doesn't draw, another agent's ask, an
-        ask of this agent's that the words don't name, or a change card's
-        Undo. The asked ask's card draws in the popover or the Chat tab
-        (StageAnswer), and a line's sign-off or ended card at the line's end
-        (StageLine), from here. */}
-    <div className={view.mode === 'handoff' && !stageLine ? 'factory-stage-row__cards factory-stage-row__handoff' : 'factory-stage-row__cards'}>
-      <StageAnswerContext.Provider value={stageAnswer}>
-        <StageLineContext.Provider value={stageLine}>{answers}</StageLineContext.Provider>
-      </StageAnswerContext.Provider>
-    </div>
+    {cardsSlot === undefined ? cards : cardsSlot && createPortal(cards, cardsSlot)}
   </div></div>;
 }
 
@@ -232,10 +252,10 @@ function stateWords(t: Translate, agent: InboxAgent): string {
 }
 
 /* The stage's dot: its agent's state, else Needs you while it waits on you,
-   and Stopped for a stage that ended without a hand-off. */
+   and Stopped for a stage that ended without a hand-off or was sent back. */
 function stageDot(view: StageRowView): DotState {
   if (view.mode === 'needs_you') return 'needs_you';
-  if (view.mode === 'ended') return 'stopped';
+  if (view.mode === 'ended' || view.mode === 'sent_back') return 'stopped';
   if (view.agent.state) return dotState(view.agent.state);
   return view.mode === 'stopped' ? 'stopped' : view.mode === 'working' ? 'working' : 'idle';
 }

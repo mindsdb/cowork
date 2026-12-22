@@ -114,6 +114,8 @@
     "sentBackDraft": "O rascunho de {agent} foi devolvido",
     "sentBackWork": "O trabalho de {agent} foi devolvido",
     "sentBackRow": "Devolvido",
+    "sentBackLine": "{agent} recomeça com sua nota: “{note}”",
+    "sentBackLineNoNote": "{agent} recomeça com as mesmas escolhas.",
     "startAgain": "Iniciar {agent} de novo",
     "sentBack": {
       "group": "Sua nota e por que {agent} não iniciou",
@@ -455,7 +457,7 @@
       }
     },
     "rows": {
-      "waiting": "{count, plural, one {# aguardando você} other {# aguardando você}}",
+      "waiting": "{count, plural, one {# precisa de você} other {# precisam de você}}",
       "order": "· erros primeiro, depois pedidos, os mais recentes primeiro",
       "details": "Detalhes",
       "startOff": "Iniciar está desativado",
