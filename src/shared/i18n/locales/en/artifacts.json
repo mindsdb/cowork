@@ -104,7 +104,9 @@
     "composer": {
       "placeholder": "Add a comment…",
       "ariaLabel": "Add a comment",
-      "send": "Send"
+      "send": "Send",
+      "anchoredTo": "On: {label}",
+      "clearAnchor": "Comment on the whole artifact"
     },
     "panel": {
       "title": "Comments",
@@ -124,6 +126,8 @@
       "reportIssue": "Report an issue…",
       "deleteTitle": "Delete this comment thread?",
       "deleteMessage": "The entire comment thread will be permanently deleted.",
+      "deleteReplyTitle": "Delete this reply?",
+      "deleteReplyMessage": "The reply will be permanently deleted.",
       "viewOnly": "You can read these comments but not add any."
     },
     "card": {
