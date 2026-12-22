@@ -212,6 +212,10 @@ enum Desktops {
             if let node = axWindow(pid: pid, id: id, title: title) {
                 node.perform(kAXRaiseAction)
                 node.set(kAXMainAttribute, kCFBooleanTrue)
+                // Raised is not enough when the app is already in front: its other window keeps the keys (live eval:
+                // a window on top while typing went to the one behind). Made the app's focused window too.
+                node.set(kAXFocusedAttribute, kCFBooleanTrue)
+                AXNode.application(pid: pid).set(kAXFocusedWindowAttribute, node.element)
                 return true
             }
             usleep(50_000)
