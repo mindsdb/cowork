@@ -44,6 +44,23 @@ describe('the rows of open asks', () => {
     expect(startBox).toContain(`${picks} .meta-pill,\n${picks} [role="combobox"] {`);
   });
 
+  /* Details' foot wraps by group, as WI-HandOff-FixRow draws it: the picks
+     wrap inside their own flex box, and the buttons group (a fix, Not now,
+     Start) keeps to the right of its line, so Start ends the foot's last
+     line and no button starts a line at the left. */
+  it("wraps Details' foot by group: the picks at the left, and the fix, Not now and Start together at the right", () => {
+    const group = declarations(startBox, '.factory-ask-details__actions .factory-start__agent-picks');
+    expect(group.get('gap')).toBe('8px');
+    expect(startBox).toMatch(/\.factory-ask-details__actions \.factory-start__agent-picks,\n[^{]*\{[^}]*display: flex;[^}]*flex: 1 1 auto;[^}]*flex-wrap: wrap;[^}]*min-width: 0;/);
+    const buttons = declarations(asks, '.factory-ask-details__buttons');
+    expect(buttons.get('display')).toBe('flex');
+    expect(buttons.get('flex-wrap')).toBe('wrap');
+    expect(buttons.get('justify-content')).toBe('flex-end');
+    expect(buttons.get('margin-left')).toBe('auto');
+    expect(buttons.get('gap')).toBe('8px');
+    expect(asks).not.toContain('.factory-ask-details__actions .factory-start__spacer');
+  });
+
   /* A sign-off's hand-off, as the hand-off board (3c) draws it: the way
      back as quiet text in --ink-2, a rule, then the picks pill and the
      primary joined in one accent box with a 45% accent rule between them.
