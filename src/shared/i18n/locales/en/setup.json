@@ -15,15 +15,16 @@
       "current": "Installing…",
       "failed": "Failed"
     },
+    "stepOf": "Step {current} of {total}",
+    "stoppedAt": "Stopped at step {current} of {total}",
     "failedAt": "Failed at:",
     "tryAgain": "Try again",
     "cancel": "Cancel",
     "cancelling": "Cancelling…",
-    "showDetails": "Show details",
-    "hideDetails": "Hide details",
     "cancelled": "Installation cancelled.",
     "cancellingLog": "Cancelling installation...",
-    "launching": "Launching your workspace…"
+    "launching": "Launching your workspace…",
+    "waitingForOutput": "Waiting for output…"
   },
   "legal": {
     "terms": "Terms of Service",

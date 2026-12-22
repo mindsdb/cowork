@@ -15,15 +15,16 @@
       "current": "Wird installiert…",
       "failed": "Fehlgeschlagen"
     },
+    "stepOf": "Schritt {current} von {total}",
+    "stoppedAt": "Angehalten bei Schritt {current} von {total}",
     "failedAt": "Fehlgeschlagen bei:",
     "tryAgain": "Erneut versuchen",
     "cancel": "Abbrechen",
     "cancelling": "Wird abgebrochen…",
-    "showDetails": "Details anzeigen",
-    "hideDetails": "Details ausblenden",
     "cancelled": "Installation abgebrochen.",
     "cancellingLog": "Installation wird abgebrochen...",
-    "launching": "Ihr Arbeitsbereich wird gestartet…"
+    "launching": "Ihr Arbeitsbereich wird gestartet…",
+    "waitingForOutput": "Warte auf Ausgabe…"
   },
   "legal": {
     "terms": "Nutzungsbedingungen",

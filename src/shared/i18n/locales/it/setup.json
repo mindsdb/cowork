@@ -15,15 +15,16 @@
       "current": "Installazione…",
       "failed": "Non riuscito"
     },
+    "stepOf": "Passaggio {current} di {total}",
+    "stoppedAt": "Interrotto al passaggio {current} di {total}",
     "failedAt": "Errore in:",
     "tryAgain": "Riprova",
     "cancel": "Annulla",
     "cancelling": "Annullamento…",
-    "showDetails": "Mostra dettagli",
-    "hideDetails": "Nascondi dettagli",
     "cancelled": "Installazione annullata.",
     "cancellingLog": "Annullamento dell’installazione...",
-    "launching": "Avvio della tua area di lavoro…"
+    "launching": "Avvio della tua area di lavoro…",
+    "waitingForOutput": "In attesa dell’output…"
   },
   "legal": {
     "terms": "Termini di servizio",

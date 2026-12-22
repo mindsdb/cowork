@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const { events, on } = vi.hoisted(() => {
@@ -31,25 +31,42 @@ const steps = [
 describe('SetupScreen', () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
-  it('shows the named steps under an overall bar, with the log behind a disclosure', () => {
+  it('shows the named steps under a step count, with the log always open', () => {
     render(<SetupScreen onComplete={vi.fn()} />);
     expect(screen.getByRole('heading')).toHaveTextContent(/^Setting up /);
+    expect(screen.getByRole('log')).toHaveTextContent('Waiting for output…');
     act(() => { events.progress(steps); events.log('uv 0.5 installed\n'); });
     const items = screen.getAllByRole('listitem');
     expect(items.map((li) => li.dataset.state)).toEqual(['done', 'done', 'current', 'todo']);
     expect(items[0]).toHaveTextContent('Git');
     expect(items[3]).toHaveTextContent('A step added later');
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
-    const toggle = screen.getByText('Show details');
-    act(() => { toggle.parentElement!.toggleAttribute('open'); toggle.parentElement!.dispatchEvent(new Event('toggle')); });
-    expect(toggle).toHaveTextContent('Hide details');
-    expect(screen.getByText('uv 0.5 installed')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByText('Step 3 of 4')).toBeInTheDocument();
+    expect(screen.getByRole('log')).toHaveTextContent('uv 0.5 installed');
+  });
+
+  it('keeps the log at the bottom unless the reader scrolls up', () => {
+    render(<SetupScreen onComplete={vi.fn()} />);
+    const log = screen.getByRole('log');
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, get: () => 500 });
+    Object.defineProperty(log, 'clientHeight', { configurable: true, get: () => 132 });
+    act(() => { events.log('one\n'); });
+    expect(log.scrollTop).toBe(500);
+    log.scrollTop = 100;
+    fireEvent.scroll(log);
+    act(() => { events.log('two\n'); });
+    expect(log.scrollTop).toBe(100);
+    log.scrollTop = 368;
+    fireEvent.scroll(log);
+    act(() => { events.log('three\n'); });
+    expect(log.scrollTop).toBe(500);
   });
 
   it('names the failed step and retries', async () => {
     render(<SetupScreen onComplete={vi.fn()} />);
     act(() => { events.progress([{ id: 'git', label: 'git', status: 'error' }]); events.error('exit 1'); });
     expect(screen.getByRole('alert')).toHaveTextContent(/: .+\. exit 1$/);
+    expect(screen.getByText('Stopped at step 1 of 1')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(host.startInstall).toHaveBeenCalledTimes(2);

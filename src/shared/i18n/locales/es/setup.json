@@ -15,15 +15,16 @@
       "current": "Instalando…",
       "failed": "Error"
     },
+    "stepOf": "Paso {current} de {total}",
+    "stoppedAt": "Detenido en el paso {current} de {total}",
     "failedAt": "Falló en:",
     "tryAgain": "Reintentar",
     "cancel": "Cancelar",
     "cancelling": "Cancelando…",
-    "showDetails": "Mostrar detalles",
-    "hideDetails": "Ocultar detalles",
     "cancelled": "Instalación cancelada.",
     "cancellingLog": "Cancelando la instalación...",
-    "launching": "Abriendo tu espacio de trabajo…"
+    "launching": "Abriendo tu espacio de trabajo…",
+    "waitingForOutput": "Esperando la salida…"
   },
   "legal": {
     "terms": "Términos de servicio",

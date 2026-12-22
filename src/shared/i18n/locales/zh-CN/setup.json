@@ -15,15 +15,16 @@
       "current": "正在安装…",
       "failed": "失败"
     },
+    "stepOf": "第 {current} 步，共 {total} 步",
+    "stoppedAt": "在第 {current} 步停止（共 {total} 步）",
     "failedAt": "失败步骤：",
     "tryAgain": "重试",
     "cancel": "取消",
     "cancelling": "正在取消…",
-    "showDetails": "显示详细信息",
-    "hideDetails": "隐藏详细信息",
     "cancelled": "安装已取消。",
     "cancellingLog": "正在取消安装...",
-    "launching": "正在启动你的工作区…"
+    "launching": "正在启动你的工作区…",
+    "waitingForOutput": "正在等待输出…"
   },
   "legal": {
     "terms": "服务条款",

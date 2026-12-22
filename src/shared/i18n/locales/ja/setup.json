@@ -15,15 +15,16 @@
       "current": "インストール中…",
       "failed": "失敗"
     },
+    "stepOf": "ステップ {current}/{total}",
+    "stoppedAt": "ステップ {current}/{total} で停止しました",
     "failedAt": "失敗したステップ：",
     "tryAgain": "再試行",
     "cancel": "キャンセル",
     "cancelling": "キャンセル中…",
-    "showDetails": "詳細を表示",
-    "hideDetails": "詳細を隠す",
     "cancelled": "インストールをキャンセルしました。",
     "cancellingLog": "インストールをキャンセルしています...",
-    "launching": "ワークスペースを起動しています…"
+    "launching": "ワークスペースを起動しています…",
+    "waitingForOutput": "出力を待っています…"
   },
   "legal": {
     "terms": "利用規約",

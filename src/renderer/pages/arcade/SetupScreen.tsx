@@ -1,14 +1,12 @@
-// First-install setup: the installer's named steps (src/main/installer.ts) in
-// a <Takeover> steps panel, with the overall bar on its top edge, each step's
-// status at the right, the raw log behind "Show details" at its foot, and
+// First-install setup: the installer's named steps (src/main/installer.ts) as a
+// timeline in a <Takeover> steps panel, under a "Step n of N" head, with each
+// step's status at the right, the raw log streaming at its foot, and
 // Cancel / Try again. Host wiring is startInstall plus the progress, log, done,
 // error and cancelled events.
 
 import { useState, useEffect, useRef } from 'react';
 import { host } from '../../platform/host';
-import { ChevronRight } from 'lucide-react';
 import Takeover, { type TakeoverStepState } from '../../cowork/components/ui/Takeover';
-import { Icon } from '../../cowork/components/ui/Icon';
 import { productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import i18n, { useTranslation } from '../../lib/i18n';
@@ -52,8 +50,9 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
   const [logs, setLogs] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [isCancelling, setIsCancelling] = useState(false);
-  const [showLog, setShowLog] = useState(false);
   const logRef = useRef<HTMLPreElement>(null);
+  // The log follows new lines unless the reader has scrolled up to look back.
+  const followLog = useRef(true);
   // App hands a fresh onComplete every render; the done event fires it once.
   const complete = useRef(onComplete);
   useEffect(() => { complete.current = onComplete; });
@@ -78,8 +77,12 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
   }, []);
 
   useEffect(() => {
-    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+    if (logRef.current && followLog.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [logs]);
+  const onLogScroll = () => {
+    const el = logRef.current;
+    if (el) followLog.current = el.scrollHeight - el.scrollTop - el.clientHeight < 4;
+  };
 
   const handleRetry = async () => {
     setIsCancelling(false);
@@ -96,6 +99,14 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
   };
 
   const doneCount = steps.filter((s) => STEP_STATE[s.status] === 'done').length;
+  const at = steps.findIndex((s) => s.status === 'running' || s.status === 'error');
+  const current = at === -1 ? Math.min(doneCount, steps.length - 1) : at;
+  const head = steps.length > 0 && (
+    <>
+      <span>{t(failedStep ? 'install.stoppedAt' : 'install.stepOf', { current: current + 1, total: steps.length })}</span>
+      <span>{stepLabel(steps[current])}</span>
+    </>
+  );
 
   return (
     <Takeover
@@ -104,16 +115,17 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
       status={{ installing: t('install.estimate'), done: t('install.launching'), error: null }[phase]}
       progress={{
         kind: 'steps',
-        value: phase === 'done' ? 100 : steps.length ? (doneCount / steps.length) * 100 : 0,
+        head,
         steps: steps.map((step) => {
           const state = STEP_STATE[step.status];
           return { label: stepLabel(step), state, note: state !== 'todo' && t(`install.stepState.${state}`) };
         }),
-        details: logs && (
-          <details className="takeover__details" open={showLog} onToggle={(e) => setShowLog(e.currentTarget.open)}>
-            <summary><Icon of={ChevronRight} size={14} />{showLog ? t('install.hideDetails') : t('install.showDetails')}</summary>
-            <pre ref={logRef}>{logs}</pre>
-          </details>
+        details: (
+          <div className="takeover__log">
+            <pre ref={logRef} role="log" aria-live="polite" onScroll={onLogScroll}>
+              {logs || <span className="takeover__log-empty">{t('install.waitingForOutput')}</span>}
+            </pre>
+          </div>
         ),
       }}
       error={phase === 'error' && <>{failedStep && `${t('install.failedAt')} ${stepLabel(failedStep)}. `}{errorMsg}</>}

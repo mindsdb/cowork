@@ -15,15 +15,16 @@
       "current": "설치하는 중…",
       "failed": "실패"
     },
+    "stepOf": "{total}단계 중 {current}단계",
+    "stoppedAt": "{total}단계 중 {current}단계에서 중지됨",
     "failedAt": "실패한 단계:",
     "tryAgain": "다시 시도",
     "cancel": "취소",
     "cancelling": "취소하는 중…",
-    "showDetails": "세부 정보 보기",
-    "hideDetails": "세부 정보 숨기기",
     "cancelled": "설치가 취소되었습니다.",
     "cancellingLog": "설치를 취소하는 중...",
-    "launching": "워크스페이스를 여는 중…"
+    "launching": "워크스페이스를 여는 중…",
+    "waitingForOutput": "출력을 기다리는 중…"
   },
   "legal": {
     "terms": "서비스 약관",

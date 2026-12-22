@@ -15,15 +15,16 @@
       "current": "Installation…",
       "failed": "Échec"
     },
+    "stepOf": "Étape {current} sur {total}",
+    "stoppedAt": "Arrêté à l’étape {current} sur {total}",
     "failedAt": "Échec à l’étape :",
     "tryAgain": "Réessayer",
     "cancel": "Annuler",
     "cancelling": "Annulation…",
-    "showDetails": "Afficher les détails",
-    "hideDetails": "Masquer les détails",
     "cancelled": "Installation annulée.",
     "cancellingLog": "Annulation de l’installation...",
-    "launching": "Ouverture de votre espace de travail…"
+    "launching": "Ouverture de votre espace de travail…",
+    "waitingForOutput": "En attente de la sortie…"
   },
   "legal": {
     "terms": "Conditions d’utilisation",
