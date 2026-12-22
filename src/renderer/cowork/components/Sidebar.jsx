@@ -2,7 +2,7 @@ import { PLATFORM_UI } from '../../lib/deployment';
 import { cn } from '../lib/cn';
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
-import { Spinner, Kbd, Badge, Input, Tooltip, Menu, Collapsible } from './ui';
+import { Spinner, Badge, Input, Tooltip, Menu, Collapsible } from './ui';
 import { TaskMenu } from './TaskMenu';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
@@ -889,18 +889,20 @@ export default function Sidebar({
             distinct from Cowork conversations, but use the same shell grammar. */}
         <div className="anton-sidebar__cta-wrap">
           {/* A row like the nav below it: the brand above carries the
-              emphasis. */}
-          <button
-            type="button"
-            className="nav-item anton-sidebar__new-task"
-            onClick={codeRoute ? onNewCodingTask : onNewTask}
-          >
-            <span className="nav-row__icon inline-flex shrink-0 items-center">{Ico.newTask(16)}</span>
-            <span className="nav-row__label flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
-              {codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}
-            </span>
-            <Kbd aria-hidden="true">{shortcut('N')}</Kbd>
-          </button>
+              emphasis, and the shortcut waits in the tooltip rather than
+              sitting on the row as a badge. */}
+          <Tooltip content={shortcut('N')}>
+            <button
+              type="button"
+              className="nav-item anton-sidebar__new-task"
+              onClick={codeRoute ? onNewCodingTask : onNewTask}
+            >
+              <span className="nav-row__icon inline-flex shrink-0 items-center">{Ico.newTask(16)}</span>
+              <span className="nav-row__label flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+                {codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}
+              </span>
+            </button>
+          </Tooltip>
         </div>
 
         {/* Cowork navigation belongs to Cowork. Keeping it out of Code avoids
