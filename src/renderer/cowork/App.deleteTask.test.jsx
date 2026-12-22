@@ -576,7 +576,10 @@ describe('the recents list tells loading, empty and failed apart end-to-end (ENG
   });
 
   it('warms the transcripts once per session, not once per refreshData', async () => {
-    // A retry or a reconnect can run while the first list is still warming.
+    // The warm-up is the fix's actual win: without the gate a desktop cold
+    // start fires 100 /items instead of 50. refreshData can re-enter before
+    // the list returns (the server coming online), so the gate only holds if
+    // warmedRef is set before that second entry.
     spies.fetchSessions.mockReset().mockImplementation(
       async () => spies.sessions.map((s) => ({ ...s })),
     );

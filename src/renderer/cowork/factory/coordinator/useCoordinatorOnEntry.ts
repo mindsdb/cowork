@@ -7,9 +7,11 @@
  * launch straight into it once its window is restored and the Inbox's first
  * snapshot loaded, while Factory is signed in and the shell runs Claude Code
  * tabs. It brings the coordinator of the project the Coordinator row opens on
- * at that moment, once. A pick is a project the user picks in a Start box's
- * chip or on the Coordinator page's switcher (pickFactoryProject) while
- * Factory is ready; it brings the picked project's coordinator and drops the
+ * at that moment, once. An entry that follows a notification, or a restore
+ * that brought back a tab on a place of its own, brings the coordinator and
+ * leaves that place on screen. A pick is a project the user picks in a
+ * Start box's chip or on the Coordinator page's switcher (pickFactoryProject)
+ * while Factory is ready; it brings the picked project's coordinator and drops the
  * bring of the project the user left if that one sent nothing yet. Nothing
  * else brings one: not the window's focus, not an agent tab that opens, and
  * not a pick that followed another project's work item, agent or
@@ -48,6 +50,9 @@ export interface CoordinatorOnEntryOptions {
   readonly route: WorkspaceRoute | null;
   /* Opens a route in the workspace. */
   readonly open: (route: WorkspaceRoute) => void;
+  /* A restore with a saved destination brings the coordinator in the
+     background on the next entry. */
+  readonly restoredPlace: boolean;
 }
 
 export interface CoordinatorOnEntry {
@@ -61,7 +66,9 @@ function showsStartBox(route: WorkspaceRoute | null): boolean {
   return route?.kind === 'welcome' || route?.kind === 'start';
 }
 
-export function useCoordinatorOnEntry({ storeKey, ready, projectId, catalog, route, open, keepEntryView }: CoordinatorOnEntryOptions): CoordinatorOnEntry {
+export function useCoordinatorOnEntry({
+  storeKey, ready, projectId, catalog, route, open, keepEntryView, restoredPlace,
+}: CoordinatorOnEntryOptions): CoordinatorOnEntry {
   const signedOut = useFactorySignedOut();
   const hosted = factoryLaunch.supportsHostedClaude();
   const active = ready && !signedOut && hosted;
@@ -75,6 +82,12 @@ export function useCoordinatorOnEntry({ storeKey, ready, projectId, catalog, rou
     canEnter.current = !signedOut && hosted;
   });
   const bringing = useRef<AbortController | null>(null);
+  /* A restore that brought back a place says the next entry's destination,
+     once per restore. It runs before the entry's effect below, so a restore
+     that answers in the render Factory turns ready in still counts. */
+  useEffect(() => {
+    if (restoredPlace && !entry.current.active && canEnter.current) entry.current.destination = true;
+  }, [restoredPlace]);
 
   const bring = useEffectEvent((trigger: CoordinatorBringTrigger, target: string, opensPage: boolean) => {
     bringing.current?.abort();
@@ -110,7 +123,7 @@ export function useCoordinatorOnEntry({ storeKey, ready, projectId, catalog, rou
 
   /* A pick opens the picked project's page too, except over a Start box,
      whose draft stays on screen. The Coordinator page's switcher opens the
-     same page, which a pane shows once. A pick that followed the work item,
+     same page, which the workspace shows once. A pick that followed the work item,
      the agent or the coordinator on screen is no go. */
   const picked = useEffectEvent((target: string) => {
     if (!active) {

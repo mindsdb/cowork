@@ -115,6 +115,23 @@
     "sentBackWork": "Il lavoro di {agent} è stato rimandato indietro",
     "sentBackRow": "Rimandato",
     "startAgain": "Riavvia {agent}",
+    "sentBack": {
+      "group": "La tua nota e perché {agent} non si è avviato",
+      "noteTitle": "La tua nota per la prossima esecuzione",
+      "revised": {
+        "start_work": "Hai rivisto il piano al passaggio · {time}",
+        "build": "Hai rivisto la build al passaggio · {time}",
+        "review": "Hai rivisto la revisione al passaggio · {time}",
+        "debug": "Hai rivisto il debug al passaggio · {time}",
+        "answer": "Hai rivisto la risposta al passaggio · {time}",
+        "pr_review": "Hai rivisto la revisione della PR al passaggio · {time}"
+      },
+      "refusedTitle": "La nuova esecuzione di {agent} non è partita",
+      "extraFolder": "Una delle cartelle aggiuntive del progetto manca, è stata spostata o non è leggibile: {folder}. Riavvia {agent} quando la cartella sarà di nuovo disponibile.",
+      "extraFolderUnnamed": "Una delle cartelle aggiuntive del progetto manca, è stata spostata o non è leggibile. Riavvia {agent} quando la cartella sarà di nuovo disponibile.",
+      "openSettings": "Apri le impostazioni del progetto",
+      "editNote": "Modifica la nota"
+    },
     "startNext": "Avviare {agent}?",
     "suggests": "{agent} suggerisce queste scelte",
     "startedOn": "{agent} è stato avviato su {harness}.",
@@ -1294,9 +1311,9 @@
       "sideload_no_worktree": "Le competenze e gli strumenti di Cowork non possono essere caricati: la tua organizzazione disattiva le opzioni di sideload di Claude Code e questo progetto non ha un repository da cui caricarli. {agent} parte senza di essi."
     },
     "autoStartHold": {
-      "kind_own_login": "Auto è in attesa di avviare {agent}. Al momento del passaggio, l’ambiente per {kind} usava il tuo account personale.",
-      "kind_anton_outside_mindshub": "Auto è in attesa di avviare {agent}. Nella riga di {kind} era selezionato Anton, che al momento viene eseguito al di fuori di MindsHub.",
-      "openKind": "Apri le impostazioni dell’ambiente per {kind}"
+      "kind_own_login": "Auto attende di avviare {agent}: al momento del passaggio, l’ambiente per {kind} usava il tuo account personale.",
+      "kind_anton_outside_mindshub": "Auto attende di avviare {agent}: nella riga di {kind} era selezionato Anton, che al momento viene eseguito al di fuori di MindsHub.",
+      "openKind": "Impostazioni dell’ambiente"
     },
     "refusals": {
       "row_pending": "L’agente è stato avviato. Cowork sta salvando la sua scheda.",
@@ -1815,8 +1832,8 @@
     }
   },
   "branch": {
-    "line": "{agent} ha un proprio branch, {name}, e una propria copia del codice su cui lavorare.",
-    "nameLabel": "Nome del branch",
+    "line": "{agent} ha un proprio branch e una propria copia del codice su cui lavorare.",
+    "nameLabel": "Branch",
     "own": "Questo elemento di lavoro ha già il suo branch, quindi {agent} lavora lì e Cowork non ne crea uno nuovo.",
     "taken": "{repo} ha già un branch che occupa il nome {name}. Modifica il nome per attivare Avvia.",
     "unreachable": "Cowork non è riuscito a raggiungere il remoto di {repo} per controllare il nome. Avvia lo controlla di nuovo.",
@@ -2000,7 +2017,11 @@
     }
   },
   "permission": {
-    "claudeUnreadableRow": "Cowork non è riuscito a usare {file}, quindi l’agente non può avviarsi finché non lo correggi.",
+    "claudeUnknown": {
+      "not_json": "Autorizzazioni: sconosciute, perché {file} non è un JSON valido. Claude Code ignora quel file, quindi l’agente non può avviarsi finché non lo correggi.",
+      "bad_shape": "Autorizzazioni: sconosciute, perché {file} non contiene le impostazioni che Claude Code si aspetta. Claude Code ignora quel file, quindi l’agente non può avviarsi finché non lo correggi.",
+      "unreadable": "Autorizzazioni: sconosciute, perché Cowork non riesce a leggere {file}. L’agente non può avviarsi finché non lo correggi."
+    },
     "codexLine": "Autorizzazioni: {setting}, dalle tue impostazioni di Codex.",
     "codexDefaults": "Autorizzazioni: i valori predefiniti di Codex, perché le tue impostazioni di Codex non impostano nessuna delle sue chiavi di autorizzazione.",
     "codexUnknown": "Autorizzazioni: sconosciute, perché Cowork non è riuscito a leggere {file}.",

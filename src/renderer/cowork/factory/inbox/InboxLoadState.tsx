@@ -43,10 +43,12 @@ export function InboxLoadLine({ load, hasEntries, startShortcut, showStale = tru
   }
   return <>
     {load.stale && showStale && <StaleBar>{staleLine(t, load, i18n.language, staleKeys)}</StaleBar>}
-    {/* The canvas's empty line: 13px type, 10px in from the list's rule and 14px below it, and
-        "how to start one" on its own line. */}
-    {load.snapshot && !hasEntries && <p className="m-0 mt-3.5 px-2.5 text-[13px] leading-normal text-ink-3">
-      {t('load.empty')}{startShortcut && <><br />{t('load.emptyStart', { shortcut: startShortcut })}</>}
+    {/* The canvas's empty line, 10px in from the list's rule and 14px below it: "No work items
+        yet." at 13px weight 500 in the ink, and "how to start one" 7px under it at 12px in the
+        muted ink (ST-Lists stacks the two in a column with a 7px gap). */}
+    {load.snapshot && !hasEntries && <p className="m-0 mt-3.5 flex flex-col gap-[7px] px-2.5 leading-normal">
+      <span className="block text-[13px] font-medium text-ink">{t('load.empty')}</span>
+      {startShortcut && <span className="block text-[12px] text-ink-3">{t('load.emptyStart', { shortcut: startShortcut })}</span>}
     </p>}
   </>;
 }

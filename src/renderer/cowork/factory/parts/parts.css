@@ -699,13 +699,14 @@ body[data-theme="dark"] .factory-row + .factory-row {
 body[data-skin="normal"][data-theme="dark"] .factory-popup {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
-/* The filter menu's popover is 230px wide. The search field stays put while
-   the rows scroll. */
+/* The filter menu's popover is 230px wide, and up to 430px tall, which
+   holds the Kind menu's search field and all 13 of its kinds. The search
+   field stays put while the rows scroll. */
 .factory-filter-popup {
   display: flex;
   flex-direction: column;
   width: 230px;
-  max-height: min(400px, var(--available-height, 400px));
+  max-height: min(430px, var(--available-height, 430px));
 }
 /* The layer under the popover that closes it on a press anywhere else. */
 .factory-filter-outside {

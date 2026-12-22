@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createRef } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -68,7 +70,7 @@ it('keeps the typed draft across a refreshed snapshot and cancels back to the la
   expect(screen.getByRole('heading', { name: 'Rename from another window' })).toBeVisible();
 });
 
-it("draws its actions at the row's end, leaves them out of the field's row, and opens the field from its handle", async () => {
+it("draws its actions at the row's end, keeps them and the meta beside the field, and opens the field from its handle", async () => {
   const handle = createRef<WorkItemTitleHandle>();
   render(<WorkItemTitle ref={handle} item={workItem(12, { title: 'Fix import' })} meta={<span>NW-1</span>}
     actions={<button type="button">More</button>} />);
@@ -79,5 +81,35 @@ it("draws its actions at the row's end, leaves them out of the field's row, and 
   const field = screen.getByRole('textbox', { name: 'Work item title' });
   expect(field).toHaveFocus();
   expect(field).toHaveValue('Fix import');
-  expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
+  /* R10-Edit-Line: the field and its hint in their column, then the ticket
+     and the state, then the same buttons, in the title's row. */
+  const column = field.parentElement!;
+  expect(column).toHaveClass('factory-wi-title__field');
+  expect([...column.children].map(part => part.className)).toEqual([expect.stringContaining('field-input'), 'factory-wi-title__hint']);
+  const titleRow = column.parentElement!;
+  expect(titleRow).toHaveClass('factory-wi-title', 'factory-wi-title--editing');
+  expect([...titleRow.children]).toEqual([column, screen.getByText('NW-1'), more.parentElement]);
+  expect(screen.getByRole('button', { name: 'More' })).toBe(more);
+});
+
+/* happy-dom does no layout, so lock the rules: the column is about 560px
+   and gives way in a narrow page, and the row stays a row, its parts in line
+   with the field's words. */
+it("lays the field's column out about 560px wide in the title's row while editing", () => {
+  const css = readFileSync(join(__dirname, 'work-item-page.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = (selector: string) => {
+    const found = [...css.matchAll(new RegExp(`\\n${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`, 'g'))];
+    expect(found, selector).toHaveLength(1);
+    return found[0][1];
+  };
+  const field = rule('.factory-wi-title__field');
+  expect(field).toMatch(/\bflex: 0 1 560px;/);
+  expect(field).toMatch(/\bmin-width: 0;/);
+  expect(field).toMatch(/\bflex-direction: column;/);
+  const editing = rule('.factory-wi-title--editing');
+  expect(editing).toMatch(/\balign-items: baseline;/);
+  /* The row keeps its direction and its padding, so the buttons end where they do while the title shows. */
+  expect(editing).not.toMatch(/flex-direction|padding/);
+  expect(rule('.factory-wi-title')).toMatch(/\bdisplay: flex;/);
+  expect(css.match(/[^\n{}]*\.factory-wi-title--editing[^\n{}]*\{/g)).toEqual(['.factory-wi-title--editing {']);
 });

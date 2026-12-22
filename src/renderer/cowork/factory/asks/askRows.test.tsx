@@ -450,7 +450,7 @@ describe("one agent's several permission asks", () => {
     const [heldLine, autoHold] = Array.from(supplement.children);
     expect(heldLine).toHaveClass('factory-ask-row__held');
     expect(heldLine).toHaveTextContent(/earlier ask first\.$/);
-    expect(autoHold).toHaveTextContent(/^Auto is waiting to start /);
+    expect(autoHold).toHaveTextContent(/^Auto waits to start /);
   });
 
   it("says on a line of its own that a held row waits, with a link to the ask the sidecar names", async () => {
@@ -565,7 +565,7 @@ describe("a row's Details", () => {
     checksTab();
     /* The refusal shows once, in the Before tab, with its fix only at the foot. */
     const card = details.getByRole('note');
-    expect(card).toHaveTextContent(/Clone this project's repository/);
+    expect(card).toHaveTextContent(/Clone this project’s repository/);
     expect(within(card).queryByRole('button', { name: 'Project settings' })).toBeNull();
   });
 });
@@ -936,6 +936,8 @@ describe("a sign-off's row that says what it leads to", () => {
     await userEvent.click(within(row).getByRole('button', { name: 'Revise plan' }));
     const popover = await screen.findByRole('dialog', { name: 'Note for Plan' });
     expect(popover).toHaveClass('factory-ask__revise-popup');
+    /* Its left edge meets Revise plan's, and it opens rightward over the pill and the page. */
+    expect(popover).toHaveAttribute('data-align', 'start');
     expect(screen.getAllByRole('dialog')).toEqual([popover]);
     const note = within(popover).getByRole('textbox', { name: 'Note for Plan' });
     await waitFor(() => expect(note).toHaveFocus());

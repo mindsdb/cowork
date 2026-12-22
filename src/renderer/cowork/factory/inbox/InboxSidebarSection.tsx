@@ -6,8 +6,8 @@ import { stateLabel } from './inboxLabels';
  * area. The work item in view is marked, so the side bar shows where the
  * user is. Its agents and findings show on its page, not here. While Factory
  * is signed out and Cowork's service answers (useFactorySignedOut), one line
- * with Sign in takes the place of the updates line, the load line, the groups
- * and the Reconnecting line.
+ * with Sign in takes the place of the updates line, the load line and the
+ * groups, and InboxReconnectingLine draws nothing.
  */
 import { useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -222,12 +222,20 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
         </ul>}
       </div>;
     })}
-    {/* W-Conn closes the rows with this line while Factory reconnects: a rule above it, 8px by 10px padding. */}
-    {!signedOut && inbox.load.stale && <p role="status" data-factory-inbox-reconnecting=""
-      className="m-0 mt-1 flex items-center gap-2 border-0 border-t border-solid border-line px-2.5 py-2 text-[12px] text-ink-2">
-      <span aria-hidden="true" className="h-[7px] w-[7px] shrink-0 rounded-full bg-ink-4" />
-      {t('asks.reconnecting', { ns: 'factory' })}
-    </p>}
   </section>
   </div>;
+}
+
+/* W-Conn closes the rows with this line while Factory reconnects: a rule above it, 8px by 10px padding.
+   The side bar draws it under its scrolling list (FactorySideBar's status), so it stays in view above the
+   foot however long the list is. The 10px inset lines it up with the groups. */
+export function InboxReconnectingLine({ stale }: { stale: boolean }) {
+  const { t } = useTranslation('factory');
+  const signedOut = useFactorySignedOut();
+  if (signedOut || !stale) return null;
+  return <p role="status" data-factory-inbox-reconnecting=""
+    className="mx-2.5 mt-1 mb-0 flex shrink-0 items-center gap-2 border-0 border-t border-solid border-line px-2.5 py-2 text-[12px] text-ink-2">
+    <span aria-hidden="true" className="h-[7px] w-[7px] shrink-0 rounded-full bg-ink-4" />
+    {t('asks.reconnecting')}
+  </p>;
 }

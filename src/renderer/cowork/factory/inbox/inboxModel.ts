@@ -19,12 +19,13 @@ import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from 
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
   ASK_ID_MAX_CHARS, FACTORY_STATE_INCLUDES, FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, KEPT_ACTIONS, KEPT_CUTS, KEPT_SHOWS, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS,
-  CLAUDE_TRUST_TARGET_KINDS, isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
+  CLAUDE_TRUST_TARGET_KINDS, isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type StartHarness,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
   type ClaudeTrustWaitFolder, type CloseHandoff, type FactoryStateInclude, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
   type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
+import type { StartLineHeads } from '../../../../shared/factory-start-line';
 import { isCoordinatorRequest, isRemindedLater } from '../../../../shared/factory-notifications';
 import { workItemAgents } from '../../../../shared/factory-worktree';
 import { diagnostic } from '../../../../shared/diagnostics';
@@ -1117,7 +1118,7 @@ function ask(value: unknown): FactoryAsk {
      read them, so the ask waits on the user and shows no rows. A kept
      card's `kept` goes on as parsed above, never as sent. */
   const { plan_picks: planPicks, auto, auto_start_hold: startHold, auto_start_hold_personal_row: personalRow,
-    anton_write_approval: approval, launch_failure_reason: reopenReason, kept: _sentKept, ...rest } = row;
+    anton_write_approval: approval, launch_failure_reason: reopenReason, launch_failure_folder: failedFolder, kept: _sentKept, ...rest } = row;
   const shownPicks = parsePlanPicks(planPicks);
   const autoAnswer = parseAutoAnswer(auto);
   /* A write approval this build can't read is left out, as the sidecar
@@ -1126,7 +1127,8 @@ function ask(value: unknown): FactoryAsk {
   /* A Send back's mark this build can't read reads as absent, so the redo
      waits on the user's Start. */
   const handoff = row.handoff == null ? row.handoff
-    : { ...record(row.handoff), sent_back: sentBack(record(row.handoff).sent_back), then: signOffThen(record(row.handoff).then),
+    : { ...record(row.handoff), sent_back: sentBack(record(row.handoff).sent_back), sent_back_at: sentBackAt(record(row.handoff).sent_back_at),
+      then: signOffThen(record(row.handoff).then),
       suggested: signOffSuggested(record(row.handoff).suggested) };
   return {
     ...(rest as unknown as FactoryAsk), handoff: handoff as FactoryAsk['handoff'], grant, questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
@@ -1144,6 +1146,8 @@ function ask(value: unknown): FactoryAsk {
     /* Why the sidecar reopened the ask, read as the reasons this build
        names, and any other as `other`. */
     ...(reopenReason !== undefined && { launch_failure_reason: parseReopenReason(reopenReason) }),
+    /* A folder this build can't read reads as none, so the card names no folder. */
+    ...(failedFolder !== undefined && { launch_failure_folder: typeof failedFolder === 'string' && failedFolder ? failedFolder : null }),
     terminal_reason: terminalReason,
     source: askSource(row.source),
     ...(row.kind === 'work_item_change' && changeCard(row)),
@@ -1195,7 +1199,29 @@ function signOffThen(value: unknown): SignOffThen | null {
   const sendBackTo = agent(then.send_back_to);
   const goesOn = then.goes_on == null ? null : isOneOf(SIGN_OFF_GOES_ON, then.goes_on) ? then.goes_on : undefined;
   if (nextAgent === undefined || sendBackTo === undefined || goesOn === undefined || (nextAgent === null) === (goesOn === null)) return null;
-  return { next_agent: nextAgent, goes_on: goesOn, send_back_to: sendBackTo, next_pick: nextAgent === null ? null : nextStagePick(then.next_pick) };
+  return {
+    next_agent: nextAgent, goes_on: goesOn, send_back_to: sendBackTo,
+    next_pick: nextAgent === null ? null : nextStagePick(then.next_pick),
+    next_start_line_heads: nextAgent === null ? null : nextStartLineHeads(then.next_start_line_heads),
+  };
+}
+
+/* Start line heads this build can't read read as none, so the picks menu
+   shows no start line rather than one the Sign off wouldn't send. */
+function nextStartLineHeads(value: unknown): StartLineHeads | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const heads: Partial<Record<StartHarness, string>> = {};
+  for (const [harness, head] of Object.entries(value)) {
+    if (!isOneOf(START_HARNESSES, harness) || typeof head !== 'string') return null;
+    heads[harness] = head;
+  }
+  return heads;
+}
+
+/* A Send back's time this build can't read reads as absent, so the note
+   card names no time. */
+function sentBackAt(value: unknown): string | null {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
 }
 
 /* A next pick this build can't read reads as none, so the picks pill names

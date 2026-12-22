@@ -9,7 +9,7 @@
  * blocks that agents added. WorkItemPage draws it.
  */
 import {
-  LAUNCH_FAILED_REASONS, isOneOf, type FlowAgent, type TraySendRow, type WorkItemComment, type WorkItemEvent,
+  LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, isOneOf, type FlowAgent, type TraySendRow, type WorkItemComment, type WorkItemEvent,
 } from '../../../../shared/factory-contract';
 import { normalizeLineBreaks } from '../../components/markdown/markdownEditorText';
 import { isEndedCard, type FactoryAsk } from '../asks/types';
@@ -481,9 +481,16 @@ export function historyEntries(history: ActivityHistory, agents: ReadonlyMap<str
       const row = agents.get(session);
       const agent = row ?? launches.get(session);
       if (!agent) continue;
+      /* The Claude path the launch ran on, as its event records it
+         (SessionLaunchingData.launch_mode in cowork-server's
+         cowork/factory/events.py), so the chip names who pays: "Claude ·
+         your sign-in". An event that records none, or a path this build
+         doesn't name, takes the row's. */
+      const launchMode = event.data.launch_mode;
       entries.push({ type: 'launch', key: 'launch:' + event.seq, at: event.at, agent, launched: {
         harness: isAgentHarness(event.harness) ? event.harness : row?.harness ?? null,
-        pick: { model: stringField(event.data, 'model'), effort: stringField(event.data, 'effort') },
+        pick: { model: stringField(event.data, 'model'), effort: stringField(event.data, 'effort'),
+          launch_mode: isOneOf(PROPOSAL_LAUNCH_MODES, launchMode) ? launchMode : row?.pick?.launch_mode ?? null },
       } });
     } else if (event.kind === 'stopped') {
       const attempt = stopAttempt(event);

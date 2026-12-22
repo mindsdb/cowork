@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { sameSavedWorkspace } from '../../../../shared/factory-workspace';
+import { sameSavedWorkspace, type WorkItemTab } from '../../../../shared/factory-workspace';
 import {
   activeView, initialWorkspace, workspaceReducer, type OpenOptions, type WorkspaceAction,
   type WorkspaceLayout, type WorkspaceRoute,
@@ -43,6 +43,7 @@ export function useWorkspaceTabs(storeKey?: string) {
     history: (delta: -1 | 1, key?: string) => dispatch({ type: 'history', delta, key }),
     goTo: (key: string, index: number) => dispatch({ type: 'goTo', key, index }),
     dropMissing: (key: string, expectedRoute: WorkspaceRoute) => dispatch({ type: 'dropMissing', key, expectedRoute }),
+    workItemTab: (key: string, workItemId: string, tab: WorkItemTab) => dispatch({ type: 'workItemTab', key, workItemId, tab }),
     closeMissing: (key: string) => dispatch({ type: 'closeMissing', key }),
     close: (key?: string) => dispatch({ type: 'close', key }),
     reopen: (key?: string) => dispatch({ type: 'reopen', key }),

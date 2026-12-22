@@ -115,6 +115,23 @@
     "sentBackWork": "Die Arbeit von {agent} wurde zurückgeschickt",
     "sentBackRow": "Zurückgeschickt",
     "startAgain": "{agent} erneut starten",
+    "sentBack": {
+      "group": "Ihre Notiz und warum {agent} nicht gestartet ist",
+      "noteTitle": "Ihre Notiz für den nächsten Lauf",
+      "revised": {
+        "start_work": "Sie haben den Plan bei der Übergabe überarbeitet · {time}",
+        "build": "Sie haben den Build bei der Übergabe überarbeitet · {time}",
+        "review": "Sie haben das Review bei der Übergabe überarbeitet · {time}",
+        "debug": "Sie haben die Fehlersuche bei der Übergabe überarbeitet · {time}",
+        "answer": "Sie haben die Antwort bei der Übergabe überarbeitet · {time}",
+        "pr_review": "Sie haben das PR-Review bei der Übergabe überarbeitet · {time}"
+      },
+      "refusedTitle": "Der neue Lauf von {agent} ist nicht gestartet",
+      "extraFolder": "Einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder kann nicht gelesen werden: {folder}. Starten Sie {agent} erneut, sobald der Ordner wieder da ist.",
+      "extraFolderUnnamed": "Einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder kann nicht gelesen werden. Starten Sie {agent} erneut, sobald der Ordner wieder da ist.",
+      "openSettings": "Projekteinstellungen öffnen",
+      "editNote": "Notiz bearbeiten"
+    },
     "startNext": "{agent} starten?",
     "suggests": "{agent} schlägt diese Auswahl vor",
     "startedOn": "{agent} wurde auf {harness} gestartet.",
@@ -1294,9 +1311,9 @@
       "sideload_no_worktree": "Skills und die Werkzeuge von Cowork können nicht geladen werden: Ihre Organisation schaltet die Sideload-Flags von Claude Code aus, und dieses Projekt hat kein Repository, aus dem sie geladen werden könnten. {agent} startet ohne sie."
     },
     "autoStartHold": {
-      "kind_own_login": "Auto wartet mit dem Start von {agent}. Bei dieser Übergabe war der Agententyp für {kind} auf Ihre eigene Anmeldung eingestellt.",
-      "kind_anton_outside_mindshub": "Auto wartet mit dem Start von {agent}. In der Zeile für {kind} war Anton ausgewählt. Anton läuft derzeit außerhalb von MindsHub.",
-      "openKind": "Agenteneinstellungen für {kind} öffnen"
+      "kind_own_login": "Auto wartet mit dem Start von {agent}: Bei dieser Übergabe war der Agententyp für {kind} auf Ihre eigene Anmeldung eingestellt.",
+      "kind_anton_outside_mindshub": "Auto wartet mit dem Start von {agent}: In der Zeile für {kind} war Anton ausgewählt. Anton läuft derzeit außerhalb von MindsHub.",
+      "openKind": "Agenteneinstellungen"
     },
     "refusals": {
       "row_pending": "Der Agent wurde gestartet. Cowork speichert seinen Tab.",
@@ -1815,8 +1832,8 @@
     }
   },
   "branch": {
-    "line": "{agent} bekommt einen eigenen Branch, {name}, und eine eigene Kopie des Codes zum Arbeiten.",
-    "nameLabel": "Branch-Name",
+    "line": "{agent} bekommt einen eigenen Branch und eine eigene Kopie des Codes zum Arbeiten.",
+    "nameLabel": "Branch",
     "own": "Dieses Arbeitselement hat seinen Branch schon, also arbeitet {agent} darauf, und Cowork legt keinen neuen an.",
     "taken": "In {repo} belegt schon ein Branch den Namen {name}. Ändern Sie den Namen, um „Starten“ einzuschalten.",
     "unreachable": "Cowork konnte das Remote von {repo} nicht erreichen, um den Namen zu prüfen. „Starten“ prüft ihn erneut.",
@@ -2000,7 +2017,11 @@
     }
   },
   "permission": {
-    "claudeUnreadableRow": "Cowork konnte {file} nicht verwenden, daher kann der Agent erst starten, wenn Sie die Datei korrigieren.",
+    "claudeUnknown": {
+      "not_json": "Berechtigungen: unbekannt, da {file} kein gültiges JSON ist. Claude Code überspringt diese Datei, daher kann der Agent erst starten, wenn Sie sie korrigieren.",
+      "bad_shape": "Berechtigungen: unbekannt, da {file} nicht die Einstellungen enthält, die Claude Code erwartet. Claude Code überspringt diese Datei, daher kann der Agent erst starten, wenn Sie sie korrigieren.",
+      "unreadable": "Berechtigungen: unbekannt, da Cowork {file} nicht lesen kann. Der Agent kann erst starten, wenn Sie die Datei korrigieren."
+    },
     "codexLine": "Berechtigungen: {setting}, aus Ihren Codex-Einstellungen.",
     "codexDefaults": "Berechtigungen: die Standardwerte von Codex, da Ihre Codex-Einstellungen keinen seiner Berechtigungsschlüssel setzen.",
     "codexUnknown": "Berechtigungen: unbekannt, da Cowork {file} nicht lesen konnte.",

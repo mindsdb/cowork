@@ -288,14 +288,32 @@ describe('a draft PR ask in the History', () => {
   const row = () => render(<div role="list"><FactoryAskCard layout="history" ask={answered} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
     announce={false} /></div>);
 
-  it("asks the card's question, with the branch as code, and offers no Details while nothing failed", () => {
+  it("asks the card's question, with the branch as code, and no note while nothing failed", () => {
     row();
-    expect(within(screen.getByRole('listitem')).queryByRole('button', { name: /^Details / })).toBeNull();
     expect(screen.getByRole('listitem').querySelector('.factory-answer__note')).toBeNull();
     const question = screen.getByRole('listitem').querySelector('.factory-answer__question')!;
     expect(question).toHaveTextContent(QUESTION);
     expect(question).toHaveAttribute('title', QUESTION);
     expect(within(question as HTMLElement).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+  });
+
+  /* D-DraftPR-Answered: Details opens the answered request's read-only
+     card, with the PR's title, its whole body, the agent's line and the
+     answer's chip, though nothing failed. */
+  it("opens the request's read-only card from Details, with its body and the answer's chip", async () => {
+    row();
+    const listItem = screen.getByRole('listitem');
+    const chip = listItem.querySelector('.factory-answer__chip')!.textContent;
+    expect(chip).toBeTruthy();
+    await userEvent.click(within(listItem).getByRole('button', { name: /^Details / }));
+    const dialog = await screen.findByRole('dialog');
+    const card = dialog.querySelector('.factory-ask--history')!;
+    expect(within(card as HTMLElement).getByText(DRAFT_PR.title)).toHaveClass('factory-ask__pr-title');
+    expect(paragraphsOf(card)).toEqual(BODY_PARAGRAPHS);
+    expect(within(card as HTMLElement).getByText(AGENT_LINE)).toBeVisible();
+    expect(card.querySelector('.factory-answer__footer .factory-answer__chip')).toHaveTextContent(chip!);
+    /* It is read only: nothing in it answers the request again. */
+    for (const name of ['Deny', 'Allow once']) expect(within(dialog).queryByRole('button', { name })).toBeNull();
   });
 
   /* A retry's newer hook ask answers the call, and the call withdraws the

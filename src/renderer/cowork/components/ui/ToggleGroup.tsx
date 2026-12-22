@@ -14,6 +14,7 @@
 //
 //   <ToggleGroup size="sm" ... />
 //   <ToggleGroup disabled={busy} ... />
+//   <ToggleGroup block ... />   fills its column, options equal width
 //
 // The selected fill is one pill that slides to the chosen option rather than
 // each option painting its own, so a change reads as motion, not a swap.
@@ -57,6 +58,8 @@ export interface ToggleGroupProps {
   'aria-label'?: string;
   /** Overrides the size's item padding, e.g. to tighten a mostly icon-only group. */
   itemPadding?: string;
+  /** Fill the container's width, splitting it evenly between the options. */
+  block?: boolean;
 }
 
 export function ToggleGroup({
@@ -68,6 +71,7 @@ export function ToggleGroup({
   className,
   'aria-label': ariaLabel,
   itemPadding,
+  block = false,
 }: ToggleGroupProps) {
   const cs = CONTAINER_SIZE[size] ?? CONTAINER_SIZE.md;
   const is = ITEM_SIZE[size] ?? ITEM_SIZE.md;
@@ -113,7 +117,7 @@ export function ToggleGroup({
       }}
       disabled={disabled}
       ref={groupRef}
-      className={cn('relative inline-flex items-center', disabled && 'opacity-[0.55]', className)}
+      className={cn('relative items-center', block ? 'flex w-full' : 'inline-flex', disabled && 'opacity-[0.55]', className)}
       style={{
         padding: cs.padding,
         borderRadius: cs.borderRadius,
@@ -165,6 +169,7 @@ export function ToggleGroup({
             // option can darken a step on hover.
             className={cn(
               'relative inline-flex items-center gap-[6px] text-ink-3 data-[pressed]:text-ink',
+              block && 'min-w-0 flex-1 basis-0 justify-center',
               disabled || opt.disabled ? 'cursor-not-allowed opacity-55' : 'cursor-pointer hover:text-ink-2',
             )}
             style={(state: { pressed: boolean }) => ({

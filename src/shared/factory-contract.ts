@@ -207,6 +207,9 @@ export interface FactoryAgentHit extends SearchRecord {
   readonly type: 'agent';
   readonly work_item_title: string | null;
   readonly harness: 'claude_code' | 'codex_engine' | 'codex_tab' | 'anton';
+  /* Claude Code only: the Claude path of the agent's stored pick, null when
+     the pick names none. The parser fills it, so only a hand-built hit leaves it out. */
+  readonly launch_mode?: ProposalLaunchMode | null;
   readonly model: string | null;
   readonly effort: string | null;
   readonly state: SessionState;
@@ -1123,6 +1126,11 @@ export interface LaunchFailedRequest {
   readonly ask_id?: string;
   readonly expected_opened_seq?: number;
   readonly reason: LaunchFailedReason;
+  /* The extra folder desktop main's own check found missing, with the
+     reason `extra_folder_unavailable` alone. The reopened ask keeps it as
+     its `launch_failure_folder`. Sent only to a sidecar that serves
+     SIGN_OFF_NEXT_START_MARKER, since an older one refuses the field. */
+  readonly folder?: string;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -4267,6 +4275,10 @@ export const NO_CLAUDE_TRUST: ClaudeTrust = {
    names a waiting folder on the agent's row, and takes Start again for a
    Claude Code agent that stopped at its folder-trust prompt. */
 export const CLAUDE_TRUST_WAIT_MARKER = 'claude-trust-wait';
+/* The Factory API marker of a sign-off's preview of the next start
+   (`then.next_start_line_heads`, the worktree preview of an open sign-off),
+   a Send back's `sent_back_at`, and the folder a launch failure names. */
+export const SIGN_OFF_NEXT_START_MARKER = 'sign-off-next-start';
 /* Mirrored in cowork-server's cowork/factory/contract.py. The most folders
    one Claude Code launch's spawn names as waiting to trust, one per
    repository, extra folder and Library folder of the Project. A launch that

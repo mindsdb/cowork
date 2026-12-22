@@ -353,7 +353,7 @@ export function HostedAgentChat({
       {(terminalPrompt !== null || degraded || staleAt !== null) && <div className="factory-hosted-chat__notices chat-column">
         {terminalPrompt !== null && <p role="status" className="factory-hosted-chat__degraded">
           <span className="text-warning-text">{terminalPrompt}</span>{' '}
-          {trustWait && <><button type="button" className="factory-chat__open-terminal factory-chat__answer" onClick={() => setAnswering(trustWait.projectId)}
+          {trustWait && <><button type="button" className="factory-chat__open-terminal" onClick={() => setAnswering(trustWait.projectId)}
             aria-label={trustAnswerLabel(t, trustWait.folder, agentName)}>{t('claudeTrust.row.answer')}</button>{' '}</>}
           <OpenTerminal onOpenTerminal={onOpenTerminal} />
         </p>}

@@ -368,7 +368,10 @@ export function FactoryWorkspace({ tabs, getTabEntry, renderRoute, describeRoute
                 if (stepTarget(layout, tab.key, -1) >= 0) tabs.history(-1, tab.key);
                 else tabs.open({ kind: 'inbox' });
               },
-              removePage: tabs.removePage, openSearch: onOpenSearch };
+              removePage: tabs.removePage, openSearch: onOpenSearch,
+              workItemTab: subview => {
+                if (route.kind === 'workItem' && route.id) tabs.workItemTab(tab.key, route.id, subview);
+              } };
             return <div key={key} className="factory-workspace__panel"
               hidden={!visible} role="region" aria-label={title(route)} tabIndex={-1} data-factory-look={`view:${key}`}
               ref={element => {

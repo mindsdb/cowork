@@ -320,7 +320,7 @@ describe('Start work’s card on a prepared work item', () => {
     it('keeps Start off while a settings file reads as unknown, and turns it on once the file reads again', async () => {
       host.readPermission.mockResolvedValue(reading({ unreadable: { scope: 'user', problem: 'not_json' } }));
       show('small_fix', null);
-      await waitFor(() => expect(permissionLine()).toHaveTextContent('Cowork couldn’t use ~/.claude/settings.json, so the agent can’t start until you fix it.'));
+      await waitFor(() => expect(permissionLine()).toHaveTextContent('Permissions: unknown, since ~/.claude/settings.json isn’t valid JSON. Claude Code skips that file, so the agent can’t start until you fix it.'));
       await waitFor(() => expect(effort()).toHaveTextContent(/^Medium$/));
       expect(startButton()).toBeDisabled();
       await userEvent.click(startButton());
@@ -361,8 +361,8 @@ describe('Start work’s card on a prepared work item', () => {
     fetchProject.mockResolvedValue({ resources: [{ kind: 'repository', id: 'r1', local_path: '' }] });
     show('debug', null);
     await waitFor(() => expect(effort()).toHaveTextContent(/^Xhigh$/));
-    expect(await within(card()).findByText("Clone this project's repository")).toBeVisible();
-    expect(within(card()).getByText(/Plan works in a local copy, and this repository isn't on this Mac yet/)).toBeVisible();
+    expect(await within(card()).findByText("Clone this project’s repository")).toBeVisible();
+    expect(within(card()).getByText(/Plan works in a local copy, and this repository isn’t on this Mac yet/)).toBeVisible();
     expect(startButton()).toBeDisabled();
     await userEvent.click(within(card()).getByRole('button', { name: 'Project settings' }));
     expect(openSettings).toHaveBeenCalledExactlyOnceWith('p1');

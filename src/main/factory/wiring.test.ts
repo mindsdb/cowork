@@ -512,7 +512,7 @@ describe('the hosted agent stops before an account or organization change', () =
    process inside quitAndInstall before the drain clears the marker. */
 describe('the run marker on a shell update install', () => {
   const source = readFileSync(resolve(__dirname, '../shell-auto-update-runtime.ts'), 'utf-8');
-  const start = source.indexOf('export async function installShellAutoUpdate(');
+  const start = source.indexOf('async function queueShellInstall(');
   const end = start < 0 ? -1 : source.indexOf('\n}\n', start);
   const install = end > start ? source.slice(start, end) : '';
 

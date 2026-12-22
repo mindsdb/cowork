@@ -60,7 +60,9 @@ import { writesCode } from '../../../../shared/factory-worktree';
 import { isOneOf } from '../../../../shared/factory-contract';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useWorkItemActions } from '../keys/workItemActions';
-import { chooseNextPick, dropSignOffStart, requestSignOffStart, useChosenNextPick, type SignOffStartRequest } from './signOffStarts';
+import { askFirstPick, chooseNextPick, dropSignOffStart, requestSignOffStart, useChosenNextPick, type SignOffStartRequest } from './signOffStarts';
+import { SignOffBefore, useSignOffChecks } from './SignOffBefore';
+import { folderStoppedRedo, SentBackCards } from './SentBackCards';
 import { dropStopHereFailure, recordStopHereFailure, type StopHereFailureCause } from './stopHereFailures';
 import {
   HandOffActions, NextPicksPill, reviseLabel, reviseNote, signOffLabel, signOffTooltip, stopHereConfirmed, StopHereDialog, stopHereSkips,
@@ -583,7 +585,7 @@ function AutoStartHoldLine({ reason, agent, kind, projectId }: {
   return <p className="m-0 text-sm text-ink-2">
     {t('launch.autoStartHold.' + reason, { agent: t('writers.' + agent, { ns: 'factoryLibrary' }), kind: kindName })}{' '}
     {openKinds && <button type="button" className="factory-launch-checks__action" onClick={() => openKinds(projectId, kind)}>
-      {t('launch.autoStartHold.openKind', { kind: kindName })}
+      {t('launch.autoStartHold.openKind')}
     </button>}
   </p>;
 }
@@ -617,6 +619,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      focus. */
   const focusPlanCard = useRef(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  /* Edit the note asked for the redo's start line: on the card, the box takes
+     focus once it shows; on a row, Details opens with the box focused. */
+  const [noteFocus, setNoteFocus] = useState(false);
+  const [noteInDetails, setNoteInDetails] = useState(false);
   /* Details opened from Plan's Review and sign off, so its Sign off takes
      the focus as the popup opens. */
   const [focusPrimary, setFocusPrimary] = useState(false);
@@ -657,6 +663,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      the sidecar then decides the pick. */
   const chosenNextPick = useChosenNextPick(ask);
   const shownNextPick = nextAgent ? chosenNextPick ?? signOffThen?.next_pick ?? null : null;
+  /* The checks before the next agent starts, which the picks menu shows, and
+     a settings file that reads as unknown, which keeps the primary off
+     (SignOffBefore). */
+  const nextChecks = useSignOffChecks({ ask, nextAgent: askTabOnly(ask) || ask.secret ? null : nextAgent, pick: shownNextPick });
   const { close: closeWorkItem } = useWorkItemActions();
   const [stopping, setStopping] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -956,10 +966,33 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   /* The kind-specific hold already explains an own-login reopen. Other
      launch failures keep their refusal, including an Anton suggestion
      over a kind row that still uses MindsHub. */
+  /* A Send back's redo that an extra folder stopped says so in its own red
+     card beside the note (SentBackCards). */
   const launchNote = open && ask.kind === 'next_agent' && isOneOf(ASK_REOPEN_REASONS, ask.launch_failure_reason)
-    && !(autoHold && ask.launch_failure_reason === 'own_login_changed')
+    && !(autoHold && ask.launch_failure_reason === 'own_login_changed') && !folderStoppedRedo(ask)
     ? <LaunchRefusalNote agent={kind} harness={ask.proposal?.harness} projectId={ask.project_id}
       refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
+  /* Edit the note opens the redo's start line: the card's own box, or on a
+     row, the box in its Details' Before tab. */
+  function editNote() {
+    if (!row) {
+      setNoteFocus(true);
+      return;
+    }
+    setDetailsTab('checks');
+    setFocusPrimary(false);
+    setNoteInDetails(true);
+    setDetailsOpen(true);
+  }
+  useEffect(() => {
+    if (!noteFocus) return;
+    const box = cardElement.current?.querySelector<HTMLTextAreaElement>('.factory-handoff__line textarea');
+    if (!box) return;
+    box.focus();
+    setNoteFocus(false);
+  }, [noteFocus]);
+  const sentBackCards = proposal && open && ask.handoff?.kind === 'next'
+    ? <SentBackCards ask={ask} agent={proposal.proposal.flow_agent} onEditNote={editNote} /> : null;
   const handoff = ask.handoff;
   const next = handoff?.kind === 'next' ? ask.proposal : null;
   /* "Plan suggests these picks", beside "Start Build?" on the same
@@ -1008,7 +1041,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     ? { by: handoff.flow_agent, pick: { harness: nextPick.harness, model: nextPick.model, effort: nextPick.effort, ultracode: nextPick.ultracode } }
     : null;
   const nextPicks = nextAgent && !tabOnly && !ask.secret ? <NextPicksPill agent={nextAgent} pick={shownNextPick} suggestion={signedOffSuggestion}
-    onPick={pick => chooseNextPick(ask, pick)} disabled={!canAnswer} models={models} modelMeta={modelMeta} /> : null;
+    onPick={pick => chooseNextPick(ask, pick)} disabled={!canAnswer} models={models} modelMeta={modelMeta}
+    before={nextChecks && shownNextPick && <SignOffBefore ask={ask} nextAgent={nextAgent} agent={t('writers.' + nextAgent, { ns: 'factoryLibrary' })}
+      pick={shownNextPick} checks={nextChecks} workKind={workKind} workItemMode={workItemMode}
+      onAskFirst={on => chooseNextPick(ask, askFirstPick(shownNextPick, on))} />} /> : null;
   const actions: ActionBarProps = {};
   /* A sign-off's buttons where `then` names what they lead to, which the
      card, its row and its Details draw in the hand-off's order
@@ -1158,7 +1194,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       /* The primary names what Sign off leads to, such as Start build, and
          one click signs off and starts it (signOff). */
       const primary: ActionSpec = { label: signOffLabel(t, handoff.flow_agent, signOffThen), tooltip: signOffTooltip(t, handoff.flow_agent, signOffThen),
-        shortcut: 'Meta+Enter', disabled: !canAnswer || draftMissing, onClick: () => void signOff({ decision: 'sign_off', opened_seq: openedSeq }) };
+        shortcut: 'Meta+Enter', disabled: !canAnswer || draftMissing || nextChecks?.hold === true,
+        onClick: () => void signOff({ decision: 'sign_off', opened_seq: openedSeq }) };
       actions.primary = primary;
       /* Send back shows where `then` names the stage it runs again, and is
          named for that stage, such as Revise plan. Without `then`, Plan and
@@ -1524,6 +1561,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
               {noteTooLong && <p role="alert" id={radioGroupId + '-note-limit'}>{t('handoff.noteLimit')}</p>}
             </>}
             {!row && autoHold}
+            {proposalShown && !row && sentBackCards}
             {!proposalShown && launchNote}
             {proposalShown && !row && <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined} workItemMode={workItemMode}
               refusalNote={launchNote} onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}
@@ -1644,9 +1682,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       <DraftPrFailureText repo={draftPr.repo} failure={draftPr.failure} /></p> : null;
     /* Details opens only on an ask with more than its one line to read: a
        hand-off, a plan, a Linear write, several questions, one of more than
-       one line, or a draft PR that says why it didn't finish. A permission or
-       a Start's picks says all of it in the row. */
-    const hasDetails = Boolean(ask.handoff || ask.plan || linear || estimate || ask.questions.length > 1 || headings.questionText || draftPr?.failure);
+       one line, or a draft PR, whose read-only card holds its title, its
+       body and why it didn't finish when it didn't. A permission or a
+       Start's picks says all of it in the row. */
+    const hasDetails = Boolean(ask.handoff || ask.plan || linear || estimate || ask.questions.length > 1 || headings.questionText || draftPr);
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
         {/* Only the work item's history names each row's agent and gives today's answers a clock column. */}
@@ -1730,6 +1769,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     function openDetails() {
       if (errorMessage !== null && !failedAnswer && proposalShown) setDetailsTab('checks');
       setFocusPrimary(false);
+      setNoteInDetails(false);
       setDetailsOpen(true);
     }
     /* Plan's Review and sign off opens Details on the draft with its Sign
@@ -1740,6 +1780,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     }
     /* Details' Sign off, the action row's button that takes ⌘↵. */
     const detailsPrimary = () => detailsContent.querySelector<HTMLElement>('.factory-ask-details__actions button[aria-keyshortcuts="Meta+Enter"]');
+    const detailsNote = () => detailsContent.querySelector<HTMLElement>('.factory-handoff__line textarea');
     /* A row carries the answers that need nothing typed: a question's fields,
        a send-back's note and Remember's rule wait in Details. A Claude Code
        agent's plan offers Approve plan, with the input the user typed in
@@ -1846,12 +1887,13 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         {buttons}
       </AskRow>
       {untypedAlert && <div className="factory-ask-row__untyped">{untypedAlert}</div>}
+      {proposalShown && sentBackCards}
       {!detailsOpen && <AskRowRefusal ask={ask} />}
     </>;
     return <>
       {shown}
       <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={headings.next ?? label} aside={suggester} subtitle={subtitle}
-        content={detailsContent} initialFocus={focusPrimary ? detailsPrimary : undefined}>
+        content={detailsContent} initialFocus={focusPrimary ? detailsPrimary : noteInDetails ? detailsNote : undefined}>
         <div role="presentation" className="contents" onKeyDown={keyDown}>
           <article ref={cardElement} className="factory-ask factory-ask--details" tabIndex={-1}>
             {tabs.length > 1 && <div role="tablist" className="factory-ask-details__tabs" aria-label={headings.next ?? label}>

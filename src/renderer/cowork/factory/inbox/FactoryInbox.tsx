@@ -39,14 +39,15 @@ import { askWorkItemId, inWorkItemsTab, isOpenSlotChange, outsideEditBelongsTo, 
 import { useNow } from './useNow';
 import { matchesChips } from './workItemFilters';
 
-export { InboxSidebarSection } from './InboxSidebarSection';
+export { InboxReconnectingLine, InboxSidebarSection } from './InboxSidebarSection';
 export { useIgnoredEnvLines } from './EnvNotice';
 export { useFactoryInbox } from './useFactoryInbox';
 
 export { WorkItemOpenerProvider } from './workItemOpener';
 export { InboxEntriesProvider, InboxSnapshotProvider } from './inboxSnapshot';
 
-export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, models, modelMeta, onOpenMemories, onOpenPage, onOpenAgent, onBack, navigationActive, visible, connected }: StartCatalog & {
+export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, models, modelMeta, onOpenMemories, onOpenPage, onOpenAgent, onBack, navigationActive, visible, connected,
+  workItemTab, onWorkItemTab }: StartCatalog & {
   inbox: FactoryInbox;
   storeKey?: string;
   onStarted?: (id: string, agent: FactoryAgentInfo) => void;
@@ -58,6 +59,9 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   visible?: boolean;
   connected?: boolean;
   projectName?: (id: string) => string | undefined;
+  /* The tab a work item's page opens on, from its step, and where the page reports the tab it shows. */
+  workItemTab?: WorkItemPageProps['routeTab'];
+  onWorkItemTab?: WorkItemPageProps['onTabChange'];
 }) {
   const { asks, load } = inbox;
   /* Every card here, on the list and on a work item's page, answers as the
@@ -168,7 +172,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     <WorkItemPage key={id} entry={entry} load={load} projectName={projectName} modelMeta={modelMeta}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
       onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} onBack={onBack} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
-      asks={askCards} inbox={inbox} notification={notifiedHere}
+      asks={askCards} inbox={inbox} notification={notifiedHere} routeTab={workItemTab} onTabChange={onWorkItemTab}
       notice={load.stale && <InboxLoadLine load={load} hasEntries staleKeys={PAGE_STALE} />}>
       {review && <button type="button" className="factory-rule-count"
         onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{review}</button>}

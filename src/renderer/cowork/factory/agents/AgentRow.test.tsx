@@ -91,6 +91,27 @@ describe("a state column's room", () => {
   });
 });
 
+describe("a work item bar's +", () => {
+  const ADD = '.factory-group-bar__action .btn.icon.factory-agents__add';
+
+  /* happy-dom does no layout, so the rules are locked as written. */
+  it('is a 26 px button, over the xxs size’s 22 px', () => {
+    expect(rule(ADD)).toMatch(/width: 26px;\s+height: 26px;/);
+    /* `.btn.icon.xxs` and `.btn.xxs` hold three classes at most, so four win wherever globals.css loads. */
+    expect(ADD.match(/\./g)).toHaveLength(4);
+  });
+
+  it('takes no fill while its menu is open, over the fill every open menu trigger takes, and keeps the open trigger’s ink', () => {
+    /* The rule it beats: Menu.jsx's !important Tailwind fill, at one class and one attribute. */
+    const menu = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/components/ui/Menu.jsx'), 'utf8');
+    expect(menu).toContain('className="data-[popup-open]:!bg-surface-2 data-[popup-open]:!text-ink"');
+    const open = rule(`${ADD}[data-popup-open]:not(:hover)`);
+    expect(open).toMatch(/background-color: transparent !important;/);
+    /* The glyph brightens to the ink with the menu's own rule, as the board draws it. */
+    expect(open).not.toMatch(/(^|[\s;{])color:/);
+  });
+});
+
 describe('an Agents row', () => {
   it.each(['agent', 'coordinator'] as const)('shows mail as the only second line on a quiet %s', kind => {
     const quiet = agent('quiet', kind === 'coordinator' ? null : build.work_item_id, {

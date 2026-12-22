@@ -145,6 +145,8 @@ describe('the Start card', () => {
     expect(card).toHaveTextContent('Build is done. Review is next.');
     expect(card).toHaveTextContent('Build opened PR #812, and you signed it off. Start Review when you’re ready.');
     expect(card).toHaveClass('factory-ask-rows__list');
+    /* The Start card keeps its lines tight: only the Close card's modifier gives them the board's margins. */
+    expect(card).not.toHaveClass('factory-wi-start--close');
     const start = within(card).getByRole('button', { name: 'Start Review' });
     expect(start).toHaveClass('btn', 'primary', 'sm');
   });
@@ -524,6 +526,26 @@ describe('the Close card', () => {
     expect(close.querySelector('.factory-wi-start__line')).toHaveTextContent('Close the work item when you’re ready.');
     expect(within(close).getByRole('button', { name: 'Close' })).toHaveClass('btn', 'primary', 'sm');
     expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+  });
+
+  /* WI-Linear-a5-Rerun's close is 80px: its two lines keep the board
+     paragraph's 13px margins inside the row's 7px 12px padding, with Close at
+     the row's end. The Start card shares the box and keeps its lines tight,
+     so only the Close card takes the modifier. */
+  it('gives the Close card its board height in a modifier the Start card leaves out', () => {
+    page(signedOff());
+    const close = screen.getByRole('group', { name: 'Last agent' });
+    expect(close).toHaveClass('factory-wi-start--close');
+    const row = close.querySelector(':scope > .factory-ask-row')!;
+    expect([...row.children].map(part => part.className.split(' ')[0])).toEqual(['factory-wi-start__text', 'btn']);
+    const css = readFileSync(join(__dirname, 'work-item-controls.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (selector: string) => css.match(new RegExp(`\\n${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`))?.[1];
+    expect(rule('.factory-wi-start--close .factory-wi-start__text')).toMatch(/margin-block: 13px;/);
+    /* The only rule the modifier adds: Close stays at the row's end, as Start does. */
+    expect(css.match(/[^{}]*factory-wi-start--close[^{]*\{/g)?.map(selector => selector.trim())).toEqual(['.factory-wi-start--close .factory-wi-start__text {']);
+    /* The row keeps the ask row's 7px 12px padding, which no rule of this sheet changes. */
+    expect(readFileSync(join(__dirname, '../asks/ask-cards.css'), 'utf8')).toMatch(/\n\.factory-ask-row \{[^}]*padding: 7px 12px;/);
+    expect(css).not.toMatch(/factory-wi-start[^{]*\{[^}]*padding/);
   });
 
   it('reads "Review ended." once the last agent ended with no sign-off of its own', () => {

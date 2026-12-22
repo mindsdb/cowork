@@ -101,6 +101,9 @@ export interface NextPicksPillProps extends StartCatalog {
   suggestion: { by: FlowAgent; pick: SuggestedPick } | null;
   onPick: (pick: FactoryStartPick) => void;
   disabled: boolean;
+  /** "Before Build starts" under the picks (SignOffBefore), or null where
+   * the sidecar doesn't serve it. */
+  before?: ReactNode;
 }
 
 /* The pill's words: the harness by its own name, "Claude", "Codex" or
@@ -123,7 +126,7 @@ function pillText(t: Translate, pick: FactoryStartPick, models: StartCatalog['mo
  * reads at FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION or later, as a running
  * agent's composer decides it. Where the sidecar sent no pick, it names the
  * agent alone and stays off. */
-export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, models, modelMeta }: NextPicksPillProps) {
+export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, before, models, modelMeta }: NextPicksPillProps) {
   const { t } = useTranslation('factory');
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -139,11 +142,13 @@ export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, model
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Positioner anchor={control} side="bottom" align="end" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
-        <Popover.Popup className="factory-ask__next-picks-popup" aria-label={t('handoff.nextPicksTitle', { agent: name })}>
+        <Popover.Popup className="factory-ask__next-picks-popup" data-before={before ? '' : undefined}
+          aria-label={t('handoff.nextPicksTitle', { agent: name })}>
           {pick && <StartPicks layout="panel" agent={name} pick={pick} onChange={onPick} supported={factoryLaunch.supportsHostedClaude()}
             engineSupported={factoryLaunch.supportsEngine?.() === true} disabled={disabled} flexibleUltracode={flexibleUltracode}
             suggested={suggestion?.pick} suggestedTip={suggestion ? t('handoff.suggests', { agent: agentName(t, suggestion.by) }) : undefined}
             models={models} modelMeta={modelMeta} />}
+          {pick && before && <><hr className="factory-picks-panel__rule" />{before}</>}
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>
@@ -241,7 +246,7 @@ function HandOffGroup({ handOff: { revise, note, stopHere, picks, primary }, des
 }
 
 /** Revise and its note's popover, as WI-Pick-A-Revise draws it: Revise opens
- * a 380px popover under it, right edges in line, with the note's label, a
+ * a 380px popover under it, left edges in line, with the note's label, a
  * four-line note that takes the focus, and one primary Revise, which stays
  * off until the note holds words and sends Send back with them. Escape and a
  * press outside close it, and the note stays (askDrafts). The line's other
@@ -260,7 +265,7 @@ function RevisePopover({ label, note, describedBy }: { label: ReactNode; note: R
       <Popover.Trigger render={<Button size="sm" variant="subtle" className="min-w-0 factory-ask__revise" disabled={!note.canAnswer}
         aria-describedby={describedBy}><span className="truncate">{label}</span></Button>} />
       <Popover.Portal>
-        <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
+        <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
           <Popover.Popup className="factory-popup factory-ask__revise-popup" aria-label={note.label} initialFocus={field}
             onKeyDown={event => { if (event.key === 'Enter') event.stopPropagation(); }}>
             <label htmlFor={fieldId} className="factory-ask__revise-label">{note.label}</label>

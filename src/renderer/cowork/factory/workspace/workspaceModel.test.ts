@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WORKSPACE_HISTORY_LIMIT } from '../../../../shared/factory-workspace';
+import { savedWorkspace, WORKSPACE_HISTORY_LIMIT } from '../../../../shared/factory-workspace';
 import {
   activeView, backSteps, initialWorkspace, KEPT_VIEWS, restoredLayout, routeKey, workspaceReducer,
   type WorkspaceAction, type WorkspaceLayout, type WorkspaceRoute,
@@ -147,5 +147,32 @@ describe('Factory work-item tabs', () => {
     const explicitlyOpenedLater = after(closedInBackground, open({ kind: 'page', id: 'p8', heading: 'latest' }), resolve);
     expect(explicitlyOpenedLater.activeTab).toBe(owner);
     expect(activeView(explicitlyOpenedLater).heading).toBe('latest');
+  });
+});
+
+describe("a work item's selected page tab", () => {
+  const terminal = (key: string, workItemId: string): WorkspaceAction => ({ type: 'workItemTab', key, workItemId, tab: 'terminal' });
+
+  it('keeps the selection on the current step without adding history', () => {
+    const state = run(open(item));
+    const next = after(state, terminal(owner, 'w12'));
+    expect(steps(next)).toEqual(steps(state));
+    expect(activeView(next)).toEqual({ ...item, tab: 'terminal' });
+    expect(after(next, terminal(owner, 'w12'))).toBe(next);
+    expect(activeView(after(next, open(item)))).toEqual({ ...item, tab: 'terminal' });
+  });
+
+  it('ignores reports for a different work item, a closed tab, or a step that has moved on', () => {
+    const state = run(open(item), open(other), open(page));
+    expect(after(state, terminal(second, 'w12'))).toBe(state);
+    expect(after(state, terminal('workItem:missing', 'missing'))).toBe(state);
+    expect(after(state, terminal(owner, 'w12'))).toBe(state);
+  });
+
+  it('restores a background item’s Terminal selection alongside the active item', () => {
+    const state = run(open(item), terminal(owner, 'w12'), open(other));
+    const restored = restoredLayout(savedWorkspace(JSON.parse(JSON.stringify(state))));
+    expect(activeView(restored)).toEqual(other);
+    expect(activeView(after(restored, open(item, true)))).toEqual({ ...item, tab: 'terminal' });
   });
 });

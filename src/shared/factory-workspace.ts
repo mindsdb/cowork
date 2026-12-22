@@ -1,3 +1,7 @@
+/** The work item page's tabs, in the order the page draws them. */
+export const WORK_ITEM_TABS = ['overview', 'terminal', 'chat', 'details', 'activity', 'messages'] as const;
+export type WorkItemTab = typeof WORK_ITEM_TABS[number];
+
 /** The layout persisted in desktop main. View contents and terminal output stay with their owners. */
 export interface WorkspaceLocation {
   kind: 'welcome' | 'inbox' | 'agents' | 'library' | 'start' | 'workItem' | 'agent' | 'page' | 'coordinator';
@@ -9,6 +13,8 @@ export interface WorkspaceLocation {
   fallbackHeading?: string;
   line?: number;
   section?: 'chat' | 'terminal' | 'messages';
+  /* The tab a work item's page shows. */
+  tab?: WorkItemTab;
 }
 
 export const HOME_TAB = 'home';
@@ -52,6 +58,10 @@ function indexOfArray(index: unknown, array: unknown[]): index is number {
   return typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < array.length;
 }
 
+function workItemTab(value: unknown): value is WorkItemTab {
+  return (WORK_ITEM_TABS as readonly unknown[]).includes(value);
+}
+
 function invalid(): never {
   throw new Error('Invalid Factory workspace layout');
 }
@@ -89,6 +99,8 @@ function location(value: unknown): WorkspaceLocation {
     if (value.section !== 'chat' && value.section !== 'terminal' && value.section !== 'messages') return invalid();
     route.section = value.section;
   }
+  /* A tab this build's work item page doesn't draw, or a tab on another kind of step, drops, and the page opens on its first tab. */
+  if (kind === 'workItem' && workItemTab(value.tab)) route.tab = value.tab;
   return route;
 }
 

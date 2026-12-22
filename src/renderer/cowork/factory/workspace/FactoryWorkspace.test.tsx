@@ -70,7 +70,9 @@ function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}
       modeSwitch={<span>Mode switch</span>}
       renderRoute={(route, ctx) => {
         return route.kind === 'workItem'
-          ? <>{itemContent}<button onClick={() => ctx.open({ kind: 'agent', id: 'a', title: 'Build', workItemId: '12' })}>Open Build</button></>
+          ? <>{itemContent}
+            <button onClick={() => ctx.open({ kind: 'agent', id: 'a', title: 'Build', workItemId: '12' })}>Open Build</button>
+            <button onClick={() => ctx.workItemTab('activity')}>Subview: {route.tab ?? 'overview'}</button></>
           : <input aria-label={route.title || route.kind} />;
       }} />
   </>;
@@ -215,6 +217,19 @@ describe('FactoryWorkspace', () => {
     expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith(state.open_asks[0]);
     expect(fireEvent.keyDown(bar, { key: '?' })).toBe(false);
     expect(screen.getByRole('dialog')).toBeVisible();
+  });
+
+  it("keeps a work item's selected subview in its own tab through a close and Undo", () => {
+    render(<Workspace />);
+    fireEvent.click(screen.getByText('Open item'));
+    fireEvent.click(within(view('Fix login')).getByRole('button', { name: 'Subview: overview' }));
+    expect(within(view('Fix login')).getByRole('button', { name: 'Subview: activity' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Open second item' }));
+    expect(within(view('Fix sync')).getByRole('button', { name: 'Subview: overview' })).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'Fix login' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close Fix login' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(within(view('Fix login')).getByRole('button', { name: 'Subview: activity' })).toBeVisible();
   });
 
   it('cycles in either direction from a terminal and reopens the closed tab with its own history', () => {

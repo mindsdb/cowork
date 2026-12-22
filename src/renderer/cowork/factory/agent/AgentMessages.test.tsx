@@ -48,6 +48,17 @@ describe('the Messages tab', () => {
     expect(screen.getByText(/Review.*Previous coordinator/)).toBeVisible();
   });
 
+  it('says the woken agent answered only once the turn the wake opened has ended', async () => {
+    read.mockResolvedValue(result([{ ...message, answered_at: '2026-12-13T03:02:00Z' }]));
+    const { unmount } = render(<AgentMessages {...props} />);
+    expect(await screen.findByText('This message woke Build, and Build answered it in its chat.')).toBeVisible();
+    unmount();
+    read.mockResolvedValue(result([{ ...message, answered_at: null }]));
+    render(<AgentMessages {...props} />);
+    expect(await screen.findByText('This message woke Build.')).toBeVisible();
+    expect(screen.queryByText(/answered it in its chat/)).toBeNull();
+  });
+
   it('names both agents, the woken one and the loop’s sender by kind, never by session name', async () => {
     const build = agent('build', null, { name: 'build-8cb51212', woken_by: 'review-8cb51212', unread_mail: 1 });
     const review = agent('review', null, { name: 'review-8cb51212', flow_agent: 'review' });

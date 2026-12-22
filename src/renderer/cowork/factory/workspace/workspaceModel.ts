@@ -1,4 +1,4 @@
-import { HOME_TAB, tabKeyForRoute, WORKSPACE_HISTORY_LIMIT, type WorkspaceLocation } from '../../../../shared/factory-workspace';
+import { HOME_TAB, tabKeyForRoute, WORKSPACE_HISTORY_LIMIT, type WorkItemTab, type WorkspaceLocation } from '../../../../shared/factory-workspace';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import type { AgentHarness, WorkItemsTab } from '../inbox/inboxModel';
 
@@ -231,6 +231,7 @@ export type WorkspaceAction =
   | { type: 'cycle'; delta: -1 | 1 }
   | { type: 'move'; key: string; beforeKey: string | null }
   | { type: 'dropMissing'; key: string; expectedRoute: WorkspaceRoute }
+  | { type: 'workItemTab'; key: string; workItemId: string; tab: WorkItemTab }
   | { type: 'removePage'; id: string }
   | { type: 'expireNotifications'; epoch?: number }
   | { type: 'resolveOwners'; owners: ReadonlyMap<string, string | null>; coordinators: ReadonlyMap<string, string> };
@@ -330,6 +331,15 @@ export function workspaceReducer(state: WorkspaceLayout, action: WorkspaceAction
       }
       layout = withoutSteps(layout, route => Boolean(stale(route)));
       return stale(activeView(state)) ? updateTab(layout, visit(layout.tabs[0], { kind: 'inbox', listTab: 'open' }), true) : layout;
+    }
+    case 'workItemTab': {
+      const tab = state.tabs.find(row => row.key === action.key);
+      if (!tab) return state;
+      const current = currentView(tab);
+      if (current.kind !== 'workItem' || current.id !== action.workItemId || current.tab === action.tab) return state;
+      const history = [...tab.history];
+      history[tab.index] = { ...current, tab: action.tab };
+      return updateTab(state, { ...tab, history }, false);
     }
     case 'dropMissing': {
       const tab = state.tabs.find(row => row.key === action.key);

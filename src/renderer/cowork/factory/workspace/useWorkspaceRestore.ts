@@ -18,6 +18,7 @@ interface Loaded {
   scope: string;
   /* Only work-item tabs count in the relaunch toast. */
   restoredTabs: readonly string[];
+  restoredPlace: boolean;
   mode?: WorkspaceMode;
   initialContents: string;
 }
@@ -42,8 +43,12 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
         if (cancelled) return;
         const contents = saved ?? savedWorkspace(initialWorkspace());
         const restoredTabs = contents.tabs.slice(1).map(tab => tab.key);
+        const restoredPlace = contents.tabs.some(tab => {
+          const kind = tab.history[tab.index].kind;
+          return kind !== 'welcome' && kind !== 'start';
+        });
         hydrate.current(restoredLayout(contents));
-        setLoaded({ attempt, scope, mode: contents.mode, restoredTabs, initialContents: JSON.stringify(savedWorkspace(contents)) });
+        setLoaded({ attempt, scope, mode: contents.mode, restoredTabs, restoredPlace, initialContents: JSON.stringify(savedWorkspace(contents)) });
       }).catch(() => { if (!cancelled) setReadFailure(attempt); });
     } else hydrate.current(initialWorkspace());
     return () => { cancelled = true; };
@@ -87,6 +92,7 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
     /* Null while the saved layout loads, so the restore toast waits for the
        work-item tabs it should count. */
     restoredTabs: ready ? loaded.restoredTabs : loading ? null : NO_RESTORED_TABS,
+    restoredPlace: Boolean(ready && loaded.restoredPlace),
     failed: Boolean(failed),
     retry,
   };
