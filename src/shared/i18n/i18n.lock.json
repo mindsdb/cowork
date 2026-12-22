@@ -145346,7 +145346,7 @@
     },
     "zh-CN": {
       "from": "7e7fc006eed9",
-      "text": "92a556f6f38c"
+      "text": "822bf45d7c0f"
     }
   },
   "factory:handoff.sentBackLineNoNote": {
@@ -145380,7 +145380,7 @@
     },
     "zh-CN": {
       "from": "42da085873a9",
-      "text": "1fb6cf47f5f2"
+      "text": "1e9a6b3d9fe2"
     }
   },
   "factory:handoff.sentBackRow": {
@@ -173975,6 +173975,40 @@
     "zh-CN": {
       "from": "e7081bd0fd25",
       "text": "80515cd39832"
+    }
+  },
+  "factory:startBox.noKindShort": {
+    "de": {
+      "from": "6d5b4e3e823b",
+      "text": "1d93f5cce5eb"
+    },
+    "es": {
+      "from": "6d5b4e3e823b",
+      "text": "2cedfdf00e30"
+    },
+    "fr": {
+      "from": "6d5b4e3e823b",
+      "text": "f0270ff3b7d2"
+    },
+    "it": {
+      "from": "6d5b4e3e823b",
+      "text": "b1884ba45931"
+    },
+    "ja": {
+      "from": "6d5b4e3e823b",
+      "text": "9f6df0adbf16"
+    },
+    "ko": {
+      "from": "6d5b4e3e823b",
+      "text": "09c40acf1461"
+    },
+    "pt-BR": {
+      "from": "6d5b4e3e823b",
+      "text": "ec3934a5df18"
+    },
+    "zh-CN": {
+      "from": "6d5b4e3e823b",
+      "text": "3f1d9d2848aa"
     }
   },
   "factory:startBox.offReasons.project": {
