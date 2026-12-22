@@ -34,10 +34,9 @@ export type AskState = 'open' | 'answered' | 'answered_in_tab' | 'withdrawn' | '
 export const ASK_TERMINAL_REASONS = ['still_asks'] as const;
 export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
- * ReplaceReason. Why a coordinator's Replace is offered: it ran for four
- * hours, its context was compacted, the user started a coordinator while it
- * ran, or it proposed its own replacement. */
-export const REPLACE_REASONS = ['four_hours', 'compacted', 'second_start', 'proposed'] as const;
+ * ReplaceReason. The coordinator's context was compacted, the user started
+ * a coordinator while it ran, or it proposed its own replacement. */
+export const REPLACE_REASONS = ['compacted', 'second_start', 'proposed'] as const;
 export type ReplaceReason = typeof REPLACE_REASONS[number];
 /** Why the sidecar reopened a next-agent ask, for the reasons its card
  * names: a launch that ended after its go (LAUNCH_FAILED_REASONS, which

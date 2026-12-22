@@ -1738,7 +1738,6 @@
     "afterStopped": "Depois de parar",
     "contextFull": "Quando está travado ou o contexto está cheio",
     "replaceReasons": {
-      "four_hours": "Ele está em execução há 4 horas ou mais.",
       "compacted": "O contexto dele ficou cheio e foi compactado.",
       "second_start": "Um segundo início encontrou o coordenador deste projeto já em execução.",
       "proposed": "O coordenador pediu para ser substituído."
