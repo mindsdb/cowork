@@ -290,6 +290,27 @@ describe("a hosted agent's Chat", () => {
     expect(screen.getByText('Review says hi')).toBeVisible();
   });
 
+  it("draws the start line as the agent's start, with only the user's note under it, and names it so in the rail", () => {
+    const line = 'Build on work item 3f2a1c (feature). Read it with work_item_get for 3f2a1c0e-0000-4000-8000-000000000000.';
+    const prompt = `${line}\nKeep the old API.`;
+    history({ events: [
+      started(1, { opened_by: 'start_line', prompt, spans: [
+        { start: 0, end: line.length, origin: 'start_line' }, { start: line.length + 1, end: prompt.length, origin: 'typed' },
+      ] }),
+      ended(2, 'Planned.'),
+      started(3, { opened_by: 'user', prompt: 'Run the tests', turn_index: 2 }),
+    ] });
+    const view = render(<HostedAgentChat {...props} />);
+    const start = view.container.querySelector('[data-seq="1"]') as HTMLElement;
+    expect(start).toHaveClass('factory-chat__line');
+    expect(within(start).getByText('Build started')).toBeVisible();
+    expect(within(start).getByText('Keep the old API.')).toBeVisible();
+    expect(view.container).not.toHaveTextContent(/work_item_get|3f2a1c0e/);
+    expect(view.container.querySelector('[data-seq="3"]')).toHaveClass('factory-chat__prompt');
+    expect(entries().map(entry => entry.querySelector('.factory-chat-outline__line')?.textContent))
+      .toEqual(['Build started', 'Run the tests']);
+  });
+
   /* AT is Saturday 12 December 2026 at 3:04 PM, three days before the clock below. */
   it("shows a reply's day under it, with the full date and time on hover", () => {
     vi.useFakeTimers({ toFake: ['Date'] });

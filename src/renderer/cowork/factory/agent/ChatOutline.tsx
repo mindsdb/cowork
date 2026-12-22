@@ -1,7 +1,8 @@
 /*
  * The Prompts rail beside a hosted agent's Chat (HostedAgentChat.tsx), in
  * the Library reader's Contents look: one entry per prompt in the Chat's
- * outline (chatModel.ts), each with its first line and its time.
+ * outline (chatModel.ts), each with its first line and its time. The start
+ * line's entry reads "<agent> started", as its line in the Chat does.
  *
  * A click scrolls the Chat so that the prompt sits at the top of its
  * scroller, and stops following the end. The marked entry is the turn in
@@ -30,13 +31,15 @@ export function turnInView(box: HTMLElement): number | null {
 
 export interface ChatOutlineProps {
   outline: readonly OutlineEntry[];
+  /* The agent's name, which the start's entry reads. */
+  agentName: string;
   /* The Chat's scroller, which holds each prompt's wrapper. */
   scrollRef: RefObject<HTMLDivElement | null>;
   /* Stops the scroller following its end; a jump calls it before it moves. */
   release: () => void;
 }
 
-export function ChatOutline({ outline, scrollRef, release }: ChatOutlineProps) {
+export function ChatOutline({ outline, agentName, scrollRef, release }: ChatOutlineProps) {
   const { t, i18n } = useTranslation('factory');
   const now = useNow();
   const headingId = useId();
@@ -94,7 +97,9 @@ export function ChatOutline({ outline, scrollRef, release }: ChatOutlineProps) {
       {outline.map(entry => <li key={entry.seq}>
         <button type="button" className="factory-chat-outline__entry" aria-current={entry.seq === current ? 'location' : undefined}
           onClick={() => jump(entry.seq)}>
-          <span className="factory-chat-outline__line">{entry.line}</span>
+          <span className="factory-chat-outline__line">
+            {entry.kind === 'start_line' ? t('agent.chatView.lines.started', { agent: agentName }) : entry.line}
+          </span>
           <span className="factory-chat-outline__time" title={dateTitle(entry.at, i18n.language)}>{dayLabel(entry.at, now, i18n.language)}</span>
         </button>
       </li>)}

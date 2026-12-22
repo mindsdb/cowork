@@ -4,9 +4,13 @@
  * newest prompt, a teammate's turn has no prompt, and a Codex turn can end
  * twice. The view (HostedAgentChat.tsx) draws each item as it comes.
  *
- * - A prompt is a turn.started with a prompt, opened by the user or the
- *   start line. A prompt whose spans hold a tray fence came from the Library
- *   tray. Each prompt is an outline entry.
+ * - A prompt is a turn.started with a prompt, opened by the user. A prompt
+ *   whose spans hold a tray fence came from the Library tray. Each prompt is
+ *   an outline entry.
+ * - A turn the start line opened is a Cowork line that says the agent
+ *   started, with only the text the user typed or pasted into the line, such
+ *   as a Revise note, under it. It is an outline entry too. The Terminal
+ *   still shows the whole line.
  * - Every other turn.started is a Cowork line: Stop's wrap-up, a turn seen
  *   without its prompt, or the mail, message, task notification or resume
  *   that opened it, with its prompt text, if any.
@@ -36,7 +40,7 @@
  * items from that call on belong to it, up to the next report of another
  * step. The items before the first report belong to no known step.
  */
-import { COWORK_MCP_SERVER, type HostedHarness, type SessionEvent, type SessionEventCutField } from '../../../../shared/factory-contract';
+import { COWORK_MCP_SERVER, type HostedHarness, type PromptSpan, type SessionEvent, type SessionEventCutField } from '../../../../shared/factory-contract';
 
 /* A note under an item about what the Chat can't show, each with a way to
    the Terminal: a field the append cut, an answer stored as its length only,
@@ -44,7 +48,7 @@ import { COWORK_MCP_SERVER, type HostedHarness, type SessionEvent, type SessionE
 export type ChatNote = 'prompt_cut' | 'reply_cut' | 'input_cut' | 'output_cut' | 'answer_length' | 'command_not_stored';
 
 /* What opened a turn that isn't the user's prompt. */
-export type CoworkLineKind = 'wrap_up' | 'unseen_prompt' | 'mail' | 'peer_message' | 'task_notification' | 'resume';
+export type CoworkLineKind = 'wrap_up' | 'unseen_prompt' | 'mail' | 'peer_message' | 'task_notification' | 'resume' | 'start_line';
 
 interface ChatItemBase {
   /* The event's seq, which keys the item. */
@@ -103,9 +107,12 @@ export interface ChatMark extends ChatItemBase {
 
 export type ChatItem = ChatPrompt | ChatCoworkLine | ChatStep | ChatReply | ChatTerminalReply | ChatMark;
 
-/* One prompt in the outline: its seq, its first line and its time. */
+/* One entry in the outline: a prompt, with its first line, or the start,
+   which the outline names after the agent. */
 export interface OutlineEntry {
   readonly seq: number;
+  readonly kind: 'prompt' | 'start_line';
+  /* The prompt's first line; empty for the start. */
   readonly line: string;
   readonly at: string;
 }
@@ -143,6 +150,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** The first line of `text` that holds anything, trimmed. */
+/** The parts of `prompt` the user typed or pasted, as its spans mark them, joined; null when it holds none. */
+export function typedText(prompt: string | null, spans: readonly PromptSpan[]): string | null {
+  if (prompt === null) return null;
+  const text = spans
+    .filter(span => span.origin === 'typed' || span.origin === 'pasted')
+    .map(span => prompt.slice(span.start, span.end))
+    .join('')
+    .trim();
+  return text || null;
+}
+
 export function firstLine(text: string): string {
   return text.split(/\r?\n/).map(line => line.trim()).find(Boolean) ?? '';
 }
@@ -419,7 +437,10 @@ export function chatModel(events: readonly SessionEvent[], harness: HostedHarnes
         const { opened_by: opener, prompt, spans, command } = event.data;
         if (command === 'compact') break;
         const promptNotes: ChatNote[] = cut(event, 'prompt') ? ['prompt_cut'] : [];
-        if (opener === 'wrap_up') {
+        if (opener === 'start_line') {
+          items.push({ ...base, kind: 'cowork_line', line: 'start_line', text: typedText(prompt, spans), notes: promptNotes });
+          outline.push({ seq: event.seq, kind: 'start_line', line: '', at: event.at });
+        } else if (opener === 'wrap_up') {
           items.push({ ...base, kind: 'cowork_line', line: 'wrap_up', text: null, notes: [] });
         } else if (opener === 'mail' || opener === 'peer_message' || opener === 'task_notification' || opener === 'resume') {
           items.push({ ...base, kind: 'cowork_line', line: opener, text: prompt, notes: promptNotes });
@@ -427,7 +448,7 @@ export function chatModel(events: readonly SessionEvent[], harness: HostedHarnes
           items.push({ ...base, kind: 'cowork_line', line: 'unseen_prompt', text: null, notes: [] });
         } else {
           items.push({ ...base, kind: 'prompt', text: prompt, tray: spans.some(span => span.origin === 'tray_fence'), notes: promptNotes });
-          outline.push({ seq: event.seq, line: firstLine(prompt), at: event.at });
+          outline.push({ seq: event.seq, kind: 'prompt', line: firstLine(prompt), at: event.at });
         }
         break;
       }

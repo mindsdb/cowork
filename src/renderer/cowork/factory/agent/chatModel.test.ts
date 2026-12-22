@@ -129,19 +129,52 @@ describe("a hosted agent's Chat", () => {
     expect(shape(items)).toEqual([['prompt', 'Fix it'], ['terminal_reply'], ['prompt', 'And test it']]);
   });
 
-  it('shows a prompt for the user and the start line only, with a prompt, and lists only those in the outline', () => {
+  it('shows a prompt for the user only, and lists the prompts and the start in the outline', () => {
     const { items, outline } = chatModel([
-      started(1, { opened_by: 'start_line', prompt: '\n  Build work item 13.\nThen stop.' }),
+      started(1, { opened_by: 'start_line', prompt: 'Build on work item 13.', spans: [{ start: 0, end: 22, origin: 'start_line' }] }),
       started(2, { opened_by: 'user', prompt: 'Keep going' }),
       started(3, { opened_by: 'user', prompt: null }),
       started(4, { opened_by: 'wrap_up', prompt: 'Write your resume card, then stop.' }),
       started(5, { opened_by: 'mail', prompt: 'Mail from Review' }),
     ], 'claude_code');
     expect(shape(items)).toEqual([
-      ['prompt', '\n  Build work item 13.\nThen stop.'], ['prompt', 'Keep going'], ['line', 'unseen_prompt', null], ['line', 'wrap_up', null],
+      ['line', 'start_line', null], ['prompt', 'Keep going'], ['line', 'unseen_prompt', null], ['line', 'wrap_up', null],
       ['line', 'mail', 'Mail from Review'],
     ]);
-    expect(outline).toEqual([{ seq: 1, line: 'Build work item 13.', at: AT }, { seq: 2, line: 'Keep going', at: AT }]);
+    expect(outline).toEqual([
+      { seq: 1, kind: 'start_line', line: '', at: AT }, { seq: 2, kind: 'prompt', line: 'Keep going', at: AT },
+    ]);
+  });
+
+  describe('the start line', () => {
+    const LINE = 'Plan on work item 3f2a1c (feature). Read it with work_item_get.';
+
+    it('shows only the note the user typed or pasted under the line, never the machine text', () => {
+      const prompt = `${LINE}\nKeep the old API. See notes.md`;
+      const { items } = chatModel([started(1, { opened_by: 'start_line', prompt, spans: [
+        { start: 0, end: LINE.length, origin: 'start_line' },
+        { start: LINE.length + 1, end: LINE.length + 19, origin: 'typed' },
+        { start: LINE.length + 19, end: prompt.length, origin: 'pasted' },
+      ] })], 'claude_code');
+      expect(shape(items)).toEqual([['line', 'start_line', 'Keep the old API. See notes.md']]);
+    });
+
+    it.each([
+      ['only machine text', [{ start: 0, end: LINE.length, origin: 'start_line' }]],
+      ['no spans', []],
+      ['a blank typed span', [{ start: 0, end: 1, origin: 'typed' }]],
+    ] as const)('shows the line alone when the start line holds %s', (_name, spans) => {
+      const { items } = chatModel([started(1, { opened_by: 'start_line', prompt: ` ${LINE}`, spans })], 'claude_code');
+      expect(shape(items)).toEqual([['line', 'start_line', null]]);
+    });
+
+    it('marks a start line the append cut, and draws a later turn of the same text as the user\'s', () => {
+      const { items } = chatModel([
+        started(1, { opened_by: 'start_line', prompt: LINE }, { partial_fields: ['prompt'] }),
+        started(2, { opened_by: 'user', prompt: LINE, turn_index: 2 }),
+      ], 'claude_code');
+      expect(items.map(item => [item.kind, item.notes])).toEqual([['cowork_line', ['prompt_cut']], ['prompt', []]]);
+    });
   });
 
   it('marks a prompt the Library tray sent', () => {

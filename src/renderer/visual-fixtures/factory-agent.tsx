@@ -211,10 +211,18 @@ const LATER_TURNS: readonly (readonly [prompt: string, tool: string, input: Reco
   ['Write the plan up for my approval', 'Read', { file_path: 'src/billing/invoice.ts' },
     'The plan is ready for your approval.'],
 ];
+/* The go's start line: the sidecar's words on its first line, and the note the
+   user typed on the card after it, as the hook adapters mark them. */
+const START_HEAD = 'Plan on work item 3f2a1c2e (feature). Read it with work_item_get for 3f2a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f, '
+  + 'and load your Factory skills plan and feature and follow them.';
+const START_NOTE = 'Find where totals round, and say what "done" means.';
+const START_LINE = `${START_HEAD}\n${START_NOTE}`;
 const CHAT_EVENTS = [
   chatEvent(1, 'conversation.started', { opened_by: 'startup' }),
-  chatEvent(2, 'turn.started', { turn_index: 1, opened_by: 'start_line',
-    prompt: 'Start work on the invoice export: find where totals round, and say what "done" means.', spans: [] }),
+  chatEvent(2, 'turn.started', { turn_index: 1, opened_by: 'start_line', prompt: START_LINE, spans: [
+    { start: 0, end: START_HEAD.length, origin: 'start_line' },
+    { start: START_HEAD.length + 1, end: START_LINE.length, origin: 'typed' },
+  ] }),
   tool(3, 'Read', { file_path: 'src/billing/invoice.ts' }, readOutput('src/billing/invoice.ts',
     'export function invoiceTotal(lines: Line[]): number {\n  return round(lines.reduce((sum, line) => sum + lineTotal(line), 0));\n}')),
   tool(4, 'Grep', { pattern: 'Math.round', path: 'src/billing' }, 'src/billing/invoice.ts:41\nsrc/billing/invoice.ts:96', { from_agent: true }),
@@ -283,7 +291,7 @@ interface StatePanel {
 }
 const STATE_GROUPS: readonly { id: string; name: string; sub: string; panels: readonly StatePanel[] }[] = [
   { id: 'items', name: 'Items', sub: 'one flat list in seq order', panels: [
-    { id: 'prompt', title: 'A prompt', rule: 'turn.started · opened_by user or start_line · a Prompts entry',
+    { id: 'prompt', title: 'A prompt', rule: 'turn.started · opened_by user · a Prompts entry',
       events: [prompted(1, '14:27', 'Add a test for a 503 followed by a success')] },
     { id: 'tray', title: 'A prompt from the Library tray', rule: 'a span with origin tray_fence · a Prompts entry',
       events: [prompted(1, '14:33', TRAY_PROMPT, { spans: [{ start: 0, end: TRAY_PROMPT.length, origin: 'tray_fence' }] })] },
@@ -320,7 +328,12 @@ const STATE_GROUPS: readonly { id: string; name: string; sub: string; panels: re
     { id: 'not-stored', title: 'A command Cowork didn’t store', rule: 'input.command is "[redacted]"',
       events: [used(1, '14:26', 'Bash', { command: '[redacted]' }, '[redacted]')] },
   ] },
-  { id: 'lines', name: 'Cowork lines and marks', sub: 'none of these is a Prompts entry', panels: [
+  { id: 'lines', name: 'Cowork lines and marks', sub: 'only the start is a Prompts entry', panels: [
+    { id: 'start', title: 'The agent’s start', rule: 'opened_by start_line · only the typed or pasted spans under it · the one Prompts entry here',
+      events: [prompted(1, '14:18', START_LINE, { opened_by: 'start_line', spans: [
+        { start: 0, end: START_HEAD.length, origin: 'start_line' },
+        { start: START_HEAD.length + 1, end: START_LINE.length, origin: 'typed' },
+      ] })] },
     { id: 'wrap-up', title: 'Stop’s wrap-up', rule: 'turn.started · opened_by wrap_up',
       events: [prompted(1, '14:40', null, { opened_by: 'wrap_up' })] },
     { id: 'unseen', title: 'A turn without its prompt', rule: 'turn.started with prompt null', events: [prompted(1, '14:40', null)] },
