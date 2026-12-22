@@ -14,7 +14,7 @@ export type DotState = 'needs_you' | 'working' | 'idle' | 'done' | 'stopped' | '
 /*
  * The dot for each state an agent's row carries. It follows the sidecar's
  * groups (state_group in cowork-server's cowork/factory/session_state.py),
- * which AgentRow's GROUP_TONES colors, except that Failed and Done take
+ * except that Failed and Done take
  * their own dots where the sidecar files failed under stopped and done under
  * ended.
  */

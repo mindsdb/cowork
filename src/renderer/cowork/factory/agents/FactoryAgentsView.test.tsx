@@ -289,9 +289,9 @@ describe('the Agents list', () => {
     expect(groupBar('Coordinator', 1, 1)).toHaveAttribute('aria-expanded', 'true');
     expect(stepOf('coord')).toHaveTextContent(/^The general project$/);
     expect(within(coordinator).getByText('Claude · your sign-in · Opus 5.5')).toBeVisible();
-    expect(stateOf('coord')).toHaveTextContent(/^Waiting on you · /);
+    expect(stateOf('coord')).toHaveTextContent(/^Needs you · /);
     expect(coordinator).not.toHaveTextContent(/open 2 h/);
-    await userEvent.click(within(coordinator).getByRole('button', { name: /^Open the coordinator: Waiting on you · .+ · The general project · Claude · your sign-in · Opus 5.5$/ }));
+    await userEvent.click(within(coordinator).getByRole('button', { name: /^Open the coordinator: Needs you · .+ · The general project · Claude · your sign-in · Opus 5.5$/ }));
     expect(onOpenCoordinator).toHaveBeenCalledExactlyOnceWith('coord');
 
     /* The work items come in the side bar's order: the ones that need the
@@ -409,7 +409,7 @@ describe('the Agents list', () => {
     render(<Window />);
     await screen.findByRole('list', { name: LOGIN_ANY });
 
-    expect(stateOf('trust')).toHaveTextContent(/^Waiting on you · /);
+    expect(stateOf('trust')).toHaveTextContent(/^Needs you · /);
     expect(within(row('trust')).getByText('Answer the trust prompt in its terminal')).toBeVisible();
     expect(row('trust')).not.toHaveTextContent('Asks show in its terminal');
     expect(stateOf('telemetry')).toHaveTextContent(/^Working · /);
@@ -463,9 +463,9 @@ describe('the Agents list', () => {
     /* The snapshot's open asks give a row its asks chip; an answered ask counts in none. */
     expect(within(row('n1')).getByText('2 asks')).toBeVisible();
     expect(row('n2')).not.toHaveTextContent(/\d asks?\b/);
-    expect(stateOf('n1')).toHaveTextContent(/^Waiting on you · 17 min$/);
+    expect(stateOf('n1')).toHaveTextContent(/^Needs you · 17 min$/);
     expect(row('n2')).toHaveTextContent('Ultracode');
-    expect(stateOf('n2')).toHaveTextContent(/^Waiting on you · 2 min$/);
+    expect(stateOf('n2')).toHaveTextContent(/^Needs you · 2 min$/);
     expect(row('w1')).toHaveTextContent('Review');
     expect(within(row('w1')).getByText('Codex · MindsHub · GPT-6.1 Sol')).toBeVisible();
     expect(row('w1')).toHaveTextContent('High');
@@ -490,7 +490,7 @@ describe('the Agents list', () => {
     const opened = vi.fn();
     const stop = onOpenFactoryAgentPage(opened);
     await userEvent.click(within(row('w2')).getByRole('button', { name: 'Open Terminal' }));
-    await userEvent.click(within(row('n1')).getByRole('button', { name: 'Build · Waiting on you · 17 min · Build plan · Claude · your sign-in · Opus 5.5' }));
+    await userEvent.click(within(row('n1')).getByRole('button', { name: 'Build · Needs you · 17 min · Build plan · Claude · your sign-in · Opus 5.5' }));
     stop();
     expect(opened.mock.calls).toEqual([['w2'], ['n1']]);
   });
@@ -523,7 +523,7 @@ describe('the Agents list', () => {
     render(<Window />);
     await screen.findByRole('list', { name: 'Coordinator' });
     expect(stepOf('coord')).toHaveTextContent(/^The general project$/);
-    expect(stateOf('coord')).toHaveTextContent(/^Ended · 6 min$/);
+    expect(stateOf('coord')).toHaveTextContent(/^Done · 6 min$/);
     expect(row('coord')).not.toHaveTextContent(/open \d/);
   });
 
@@ -725,7 +725,7 @@ describe("the Agents list's work item bars", () => {
     const end = bar.querySelector<HTMLElement>('.factory-group-bar__end')!;
     expect(end.nextElementSibling).toBe(bar.lastElementChild);
     expect(within(bar.lastElementChild as HTMLElement).getByRole('button', { name: 'Start an agent on Fix the flaky login test' })).toBeVisible();
-    expect(within(end).getByRole('img', { name: 'Plan done, Build waits on you, Review next' })).toBeVisible();
+    expect(within(end).getByRole('img', { name: 'Plan done, Build needs you, Review next' })).toBeVisible();
     expect([...end.querySelectorAll('.factory-progress-bar > i')].map(mark => mark.getAttribute('data-state'))).toEqual(['done', 'waiting', 'next']);
     expect(end).toHaveTextContent(/^Build · Build plan$/);
     expect(within(notes).getByRole('img', { name: 'Plan done, Build idle, Review next' })).toBeVisible();
@@ -857,7 +857,7 @@ describe("the Agents list's steps and their earlier attempts", () => {
     expect(row('b2')).toHaveClass('factory-agents__attempt');
     expect(within(row('b2')).getByRole('button', { name: /^Build · Attempt 2 · / })).toHaveTextContent(/^Attempt 2$/);
     expect(within(row('b1')).getByRole('button', { name: /^Build · Attempt 1 · / })).toHaveTextContent(/^Attempt 1$/);
-    expect(stateOf('b2')).toHaveTextContent(/^Ended · 1 h$/);
+    expect(stateOf('b2')).toHaveTextContent(/^Done · 1 h$/);
     /* The reason of the older attempt is on the history's second page, which the list reads for it. */
     await waitFor(() => expect(stepOf('b1')).toHaveTextContent(/^No hand-off$/));
     expect(stepOf('b2')).toHaveTextContent(/^Sent back with a note“Keep the slow tests in their own job.”$/);
@@ -1039,11 +1039,11 @@ describe("the Agents list's cost", () => {
     expect(screen.getByRole('tablist').compareDocumentPosition(total()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     /* Each row keeps the one time it shows with Show cost off, its time in
        its state, and its cost stands alone in the column after it. */
-    expect(stateOf('n1')).toHaveTextContent(/^Waiting on you · 17 min$/);
+    expect(stateOf('n1')).toHaveTextContent(/^Needs you · 17 min$/);
     expect(costOf('n1')).toHaveTextContent(/^\$3\.10$/);
     expect(stateOf('n1').compareDocumentPosition(costOf('n1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row('n1')).not.toHaveTextContent(/conversations|served by|no price|42 min/);
-    expect(stateOf('n2')).toHaveTextContent(/^Waiting on you · 2 min$/);
+    expect(stateOf('n2')).toHaveTextContent(/^Needs you · 2 min$/);
     expect(costOf('n2')).toHaveTextContent(/^\$0\.84$/);
     expect(within(row('n2')).getByText('2 conversations')).toBeVisible();
     expect(within(row('n2')).getByText('served by Sonnet 5.5')).toBeVisible();
@@ -1104,7 +1104,7 @@ describe("the Agents list's cost", () => {
     state = next;
     await act(async () => { Stream.instances[0].frame('usage.request', 41); });
     await waitFor(() => expect(within(row('n1')).getByText('$4.00')).toBeVisible(), { timeout: 2_000 });
-    expect(stateOf('n1')).toHaveTextContent(/^Waiting on you · 17 min$/);
+    expect(stateOf('n1')).toHaveTextContent(/^Needs you · 17 min$/);
   });
 
   it('turns Show cost on and off from the display options, and saves each change', async () => {
@@ -1690,7 +1690,7 @@ describe("the Agents list's row menu", () => {
     await waitFor(() => expect(row('e1')?.querySelector('[data-item-activator]')).toHaveFocus());
     expect(pill(/^Ended/)).toHaveAttribute('aria-selected', 'true');
     expect(within(row('e1')).getByText('Records deleted · its findings and PRs stay')).toHaveClass('text-ink-2');
-    expect(stateOf('e1')).toHaveTextContent(/^Ended · records deleted$/);
+    expect(stateOf('e1')).toHaveTextContent(/^Done · records deleted$/);
     expect(screen.getByRole('alert')).toBe(failure);
     expect(stale.compareDocumentPosition(row('e1')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

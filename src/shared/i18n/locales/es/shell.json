@@ -271,8 +271,8 @@
     "compareHint": "Modo Comparar: compara cómo rinden los modelos en una tarea",
     "factory": "Factory",
     "factoryHint": "Modo Factory: ejecuta agentes en elementos de trabajo",
-    "factoryWaiting": "Algo te está esperando",
-    "factoryWaitingName": "Factory, algo te está esperando"
+    "factoryWaiting": "Algo te necesita",
+    "factoryWaitingName": "Factory, algo te necesita"
   },
   "search": {
     "label": "Buscar en {product}",

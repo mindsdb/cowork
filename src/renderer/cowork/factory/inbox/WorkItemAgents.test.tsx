@@ -8,7 +8,7 @@ import type { ResumeResult } from '../../../../shared/factory-launch';
 import type { WorkItemPart } from '../workItems';
 import { agent, minutesAgo, NOW, workItemUuid } from './inboxFixtures';
 import type { InboxAgent } from './inboxModel';
-import { agentTone, WorkItemAgents } from './WorkItemAgents';
+import { WorkItemAgents } from './WorkItemAgents';
 import type { AgentGroupView, AgentRowView, PartRowView } from './workItemView';
 
 const { startAgain } = vi.hoisted(() => ({ startAgain: vi.fn<(sessionId: string) => Promise<ResumeResult>>() }));
@@ -25,7 +25,7 @@ afterEach(() => vi.useRealTimers());
 const ID = workItemUuid(12);
 
 function row(agentRow: InboxAgent, fields: Partial<AgentRowView> = {}): AgentRowView {
-  return { agent: agentRow, dot: 'working', state: { kind: 'working' }, asks: 0, time: 'running', parts: [], ...fields };
+  return { agent: agentRow, group: 'working', dot: 'working', state: { kind: 'working' }, asks: 0, time: 'running', parts: [], ...fields };
 }
 
 const build = agent('build', ID, { group: 'needs_you', state: 'needs_you', state_since: minutesAgo(2),
@@ -35,9 +35,9 @@ const codex = agent('codex', ID, { name: 'Review', flow_agent: 'review', harness
 const anton = agent('anton', ID, { name: 'Answer', flow_agent: 'answer', harness: 'anton', group: 'idle', state: 'idle', pick: { model: 'claude-sonnet-5-5', effort: 'high' } });
 
 const GROUPS: AgentGroupView[] = [
-  { group: 'needs_you', dot: 'needs_you', rows: [row(build, { dot: 'needs_you', state: { kind: 'waiting' }, asks: 1, time: 'waiting' })] },
+  { group: 'needs_you', dot: 'needs_you', rows: [row(build, { dot: 'needs_you', state: { kind: 'needs_you' }, asks: 1, time: 'waiting' })] },
   { group: 'working', dot: 'working', rows: [row(codex)] },
-  { group: 'idle', dot: 'idle', rows: [row(anton, { dot: 'idle', state: { kind: 'idle' }, time: 'idle' })] },
+  { group: 'stopped', dot: 'stopped', rows: [row(anton, { dot: 'stopped', state: { kind: 'stopped' }, time: 'stopped' })] },
 ];
 
 function renderAgents(onOpenAgent = vi.fn(), groups = GROUPS) {
@@ -46,16 +46,6 @@ function renderAgents(onOpenAgent = vi.fn(), groups = GROUPS) {
 }
 
 describe("the work item page's agents", () => {
-  it.each([
-    ['needs_you', 'needs_you', 'warning'],
-    ['done', 'ended', 'success'],
-    ['working', 'working', 'accent'],
-    ['idle', 'idle', 'muted'],
-    ['failed', 'ended', 'danger'],
-  ] as const)('keeps the %s state with the %s group in the %s tone for the sidebar', (state, group, tone) => {
-    expect(agentTone({ state, group })).toBe(tone);
-  });
-
   it('draws nothing for a work item with no agents', () => {
     const { container } = render(<WorkItemAgents groups={[]} models={undefined} onOpenAgent={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
@@ -64,12 +54,12 @@ describe("the work item page's agents", () => {
   it('puts a group bar over each state, in order, with its count', () => {
     renderAgents();
     expect(screen.getAllByRole('button', { expanded: true }).map(bar => bar.querySelector('.factory-group-bar__name')?.textContent))
-      .toEqual(['Needs you', 'Working', 'Idle']);
+      .toEqual(['Needs you', 'Working', 'Stopped']);
   });
 
   it("shows each agent's state in words in place of its step, and its chips by harness: Ultracode for Claude Code, access for Codex, no effort for Anton", () => {
     renderAgents();
-    const buildRow = screen.getByRole('button', { name: /^Build · .* · Waiting on you · / });
+    const buildRow = screen.getByRole('button', { name: /^Build · .* · Needs you · / });
     expect(buildRow.querySelector('.factory-row__context')).toBeEmptyDOMElement();
     expect(buildRow).not.toHaveTextContent('Build plan');
     expect(Array.from(buildRow.querySelectorAll('.factory-chip'), chip => chip.textContent))
@@ -77,7 +67,7 @@ describe("the work item page's agents", () => {
     const codexRow = screen.getByRole('button', { name: /^Review · .* · Working · / });
     expect(within(codexRow).getByText('Full access')).toBeVisible();
     expect(within(codexRow).queryByText('Ultracode')).toBeNull();
-    const antonRow = screen.getByRole('button', { name: /^Answer · .* · Idle · / });
+    const antonRow = screen.getByRole('button', { name: /^Answer · .* · Stopped · / });
     expect(antonRow.querySelectorAll('.factory-chip')).toHaveLength(1);
     expect(buildRow.querySelector('.factory-time .sr-only')?.textContent).toMatch(/^Waiting /);
   });
@@ -85,26 +75,23 @@ describe("the work item page's agents", () => {
   it("lists one row per agent, named in the row's order: the agent, its chips' words, its state and its time", () => {
     renderAgents();
     expect(Array.from(document.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'))).toEqual([
-      'Build · Claude · your sign-in · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting on you · Waiting 2 min',
-      'Review · Codex · MindsHub · GPT-5.5 · High · Full access · Working · Running 31 min', 'Answer · Anton · Sonnet 5.5 · Idle · Idle 31 min',
+      'Build · Claude · your sign-in · Opus 5.5 · Xhigh · Ultracode · 1 ask · Needs you · Waiting 2 min',
+      'Review · Codex · MindsHub · GPT-5.5 · High · Full access · Working · Running 31 min', 'Answer · Anton · Sonnet 5.5 · Stopped · Stopped today, 11:29\u202fAM',
     ]);
   });
 
   /* The state sits in the slot before the time column, so it starts at the
      same place on every row, after the chips. */
   it.each([
-    [{ kind: 'waiting' }, 'Waiting on you'],
-    [{ kind: 'waiting_elsewhere' }, 'Waiting'],
+    [{ kind: 'needs_you' }, 'Needs you'],
     [{ kind: 'working' }, 'Working'],
     [{ kind: 'signed_off', at: minutesAgo(25) }, 'Signed off today, ' + new Date(Date.parse(minutesAgo(25))).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })],
-    [{ kind: 'idle' }, 'Idle'],
-    [{ kind: 'done' }, 'Ended'],
+    [{ kind: 'done' }, 'Done'],
     [{ kind: 'stopped' }, 'Stopped'],
     [{ kind: 'sent_back' }, 'Sent back'],
-    [{ kind: 'failed' }, 'Failed'],
     [{ kind: 'unknown' }, ''],
   ] as const)('reads %o as "%s" in the state column before the time', (state, words) => {
-    renderAgents(vi.fn(), [{ group: 'idle', dot: 'idle', rows: [row(anton, { dot: 'idle', state, time: 'idle' })] }]);
+    renderAgents(vi.fn(), [{ group: 'stopped', dot: 'stopped', rows: [row(anton, { dot: 'stopped', state, time: 'stopped' })] }]);
     const line = document.querySelector('.factory-wi-agent > .factory-row__line') as HTMLElement;
     const column = line.querySelector('.factory-wi-agent__state') as HTMLElement;
     expect(column).toHaveTextContent(new RegExp('^' + words + '$'));
@@ -120,21 +107,21 @@ describe("the work item page's agents", () => {
     i18n.addResource('en', 'factory', 'agent.signOffStep.signedOff', 'Probe {time}');
     onTestFinished(() => { i18n.addResource('en', 'factory', 'agent.signOffStep.signedOff', english); });
     const at = minutesAgo(25);
-    renderAgents(vi.fn(), [{ group: 'ended', dot: 'done', rows: [row(build, { dot: 'done', state: { kind: 'signed_off', at }, time: 'done' })] }]);
+    renderAgents(vi.fn(), [{ group: 'done', dot: 'done', rows: [row(build, { dot: 'done', state: { kind: 'signed_off', at }, time: 'done' })] }]);
     expect(document.querySelector('.factory-wi-agent__state'))
       .toHaveTextContent('Probe today, ' + new Date(Date.parse(at)).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }));
   });
 
   it('gives a sign-off its whole words and full date and time on hover, and the warning ink to a row that waits', () => {
     const at = minutesAgo(25);
-    renderAgents(vi.fn(), [{ group: 'ended', dot: 'done', rows: [row(build, { dot: 'done', state: { kind: 'signed_off', at }, time: 'done' })] }]);
+    renderAgents(vi.fn(), [{ group: 'done', dot: 'done', rows: [row(build, { dot: 'done', state: { kind: 'signed_off', at }, time: 'done' })] }]);
     const clock = new Date(at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
     expect(document.querySelector('.factory-wi-agent__state')).toHaveAttribute('title',
       `Signed off today, ${clock}\n${new Date(at).toLocaleString('en', { dateStyle: 'full', timeStyle: 'short' })}`);
     /* Any other state keeps its whole words on hover, which a long
        translation cuts in the 168px column. */
-    renderAgents(vi.fn(), [{ group: 'needs_you', dot: 'needs_you', rows: [row(anton, { state: { kind: 'waiting' } })] }]);
-    expect(document.querySelectorAll('.factory-wi-agent__state')[1]).toHaveAttribute('title', 'Waiting on you');
+    renderAgents(vi.fn(), [{ group: 'needs_you', dot: 'needs_you', rows: [row(anton, { state: { kind: 'needs_you' } })] }]);
+    expect(document.querySelectorAll('.factory-wi-agent__state')[1]).toHaveAttribute('title', 'Needs you');
     const css = readFileSync(join(__dirname, 'work-item-page.css'), 'utf8');
     const rule = (selector: string) => {
       const start = css.indexOf('\n' + selector + ' {');
@@ -143,13 +130,13 @@ describe("the work item page's agents", () => {
     };
     expect(rule('.factory-wi-agent__state')).toContain('width: 168px;');
     /* A redo that waits on the user's Start reads in the same ink. */
-    expect(rule('.factory-wi-agent__state:is([data-state="waiting"], [data-state="sent_back"])')).toContain('color: var(--warning-text);');
+    expect(rule('.factory-wi-agent__state:is([data-state="needs_you"], [data-state="sent_back"])')).toContain('color: var(--warning-text);');
   });
 
   /* NOW is Friday 4 December 2026 at noon. */
   it("shows an ended agent's day as dayLabel writes it, and every row's full date and time on hover", () => {
     const start = agent('start', ID, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done', state_since: minutesAgo(26 * 60) });
-    const ended: AgentGroupView = { group: 'ended', dot: 'done', rows: [row(start, { dot: 'done', state: { kind: 'done' }, time: 'done' })] };
+    const ended: AgentGroupView = { group: 'done', dot: 'done', rows: [row(start, { dot: 'done', state: { kind: 'done' }, time: 'done' })] };
     renderAgents(vi.fn(), [...GROUPS, ended]);
     const buildTime = screen.getByRole('button', { name: /^Build · / }).querySelector('.factory-time');
     expect(buildTime?.getAttribute('title')).toMatch(/^Friday, December 4, 2026(?:,| at) 11:58\sAM$/);
@@ -172,7 +159,7 @@ describe("the work item page's agents", () => {
   it('opens the selected agent with a click, a modified click or Ctrl+Enter', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { onOpenAgent } = renderAgents();
-    await user.click(screen.getByRole('button', { name: /^Build · .* · Waiting on you · / }));
+    await user.click(screen.getByRole('button', { name: /^Build · .* · Needs you · / }));
     expect(onOpenAgent).toHaveBeenLastCalledWith(build);
     await user.keyboard('{Meta>}');
     await user.click(screen.getByRole('button', { name: /^Answer · / }));
@@ -202,14 +189,14 @@ describe("a split Build's parts under its row", () => {
   const partRow = (label: string, fields: Partial<PartRowView> = {}, agentFields: Partial<InboxAgent> = {}): PartRowView => ({
     agent: agent('build-' + label, ID, { part_label: label, launch_seq: 2, state_since: minutesAgo(12),
       pick: { model: 'claude-opus-5-5', effort: 'high', ultracode: true, launch_mode: 'own_login' }, ...agentFields }),
-    dot: 'working', state: { kind: 'working' }, asks: 0, time: 'running', label, part: part(label), failure: null, runAgain: false, ...fields,
+    group: 'working', dot: 'working', state: { kind: 'working' }, asks: 0, time: 'running', label, part: part(label), failure: null, runAgain: false, ...fields,
   });
   const stopped = (ticket: string | null) => partRow('c', {
-    dot: 'stopped', state: { kind: 'stopped' }, time: 'stopped', failure: '2 tests fail on a 503', runAgain: true,
+    group: 'stopped', dot: 'stopped', state: { kind: 'stopped' }, time: 'stopped', failure: '2 tests fail on a 503', runAgain: true,
     part: part('c', { state: 'failed', failure: '2 tests fail on a 503', ticket_ref: ticket }),
   }, { group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'medium', launch_mode: 'own_login' } });
   const split = (parts: PartRowView[]): AgentGroupView[] => [
-    { group: 'needs_you', dot: 'needs_you', rows: [row(build, { dot: 'needs_you', state: { kind: 'waiting' }, time: 'waiting', parts })] },
+    { group: 'needs_you', dot: 'needs_you', rows: [row(build, { dot: 'needs_you', state: { kind: 'needs_you' }, time: 'waiting', parts })] },
   ];
 
   it('nests "Build a" and "Build b" under Build with their lines and effort, and no harness or Ultracode chip', () => {
@@ -225,7 +212,7 @@ describe("a split Build's parts under its row", () => {
     expect(Array.from(a.querySelectorAll('.factory-chip'), chip => chip.textContent)).toEqual(['HighEffort: High, 3 of 5']);
     expect(Array.from(b.querySelectorAll('.factory-chip'), chip => chip.textContent)).toEqual(['MediumEffort: Medium, 2 of 5']);
     expect(a.querySelector('.factory-wi-part__run-again, .factory-wi-part__failure')).toBeNull();
-    expect(b.getAttribute('aria-label')).toBe('Build b · Make the row write safe to repeat · Medium · Ended · Done 11:48 AM');
+    expect(b.getAttribute('aria-label')).toBe('Build b · Make the row write safe to repeat · Medium · Done · Done 11:48 AM');
   });
 
   it("puts a part's sub-issue before its behavior, and its reason and Run again on a line of their own", () => {

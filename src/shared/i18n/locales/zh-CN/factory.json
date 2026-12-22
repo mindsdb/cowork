@@ -306,7 +306,7 @@
       "pill": "模式：{mode}",
       "foot": "你的选择会保留用于此项目。",
       "notes": {
-        "manual": "每个请求都会等你处理。",
+        "manual": "每个请求都需要你处理。",
         "auto": "Claude Code 的 auto 模式会决定它能决定的请求。Linear、GitHub 和 push 仍会等你处理。"
       }
     }
@@ -705,7 +705,7 @@
     },
     "autoTag": {
       "answers": "由 Auto 回答",
-      "waits": "等待你处理"
+      "waits": "需要你处理"
     },
     "kept": {
       "cut": {
@@ -797,7 +797,7 @@
     "zoomDiagramNamed": "放大示意图：{alt}",
     "actualSize": "实际大小",
     "needsWord": {
-      "open": "等待你的答复",
+      "open": "需要你处理",
       "answered": "已答复"
     }
   },
@@ -1112,7 +1112,7 @@
   "agent": {
     "position": "第 {position} 个智能体，共 {total} 个",
     "signOffStep": {
-      "open": "签核，等待你处理。打开签核。",
+      "open": "签核需要你处理。打开签核。",
       "signedOff": "已签核 {time}"
     },
     "continue": {
@@ -1159,7 +1159,6 @@
     "close": "关闭 {agent} 的页面",
     "running": "运行中",
     "exited": "已退出，代码 {code}",
-    "ended": "已结束",
     "restarting": "正在重启",
     "resume": "恢复",
     "resumeAgent": "恢复 {agent}",
@@ -1456,8 +1455,7 @@
       "done": "完成 {value}",
       "failed": "失败 {value}",
       "dropped": "已放弃 {value}",
-      "combined": "已合并 {value}",
-      "ended": "已结束 {value}"
+      "combined": "已合并 {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1744,7 +1742,7 @@
       "second_start": "再次启动时，发现此项目的协调员已在运行。",
       "proposed": "协调员请求被替换。"
     },
-    "waitsOnYou": "协调员正在等待你的回复",
+    "waitsOnYou": "协调员，需要你处理",
     "restartTitle": "从笔记重新启动协调员？",
     "restartBody": "协调员已于 {time} 停止。重新启动后会从它的最新笔记继续。",
     "stoppedAt": "已于 {time} 停止",
@@ -2058,17 +2056,17 @@
     "load": {
       "title": "负载",
       "headline": "{count, plural, other {# 个智能体正在运行}}",
-      "waiting": "{count} 个在等你",
+      "waiting": "{count, plural, other {# 个需要你处理}}",
       "none": "没有运行中的",
       "running": "{count, plural, other {# 个正在运行}}",
       "withWaiting": "{running}，{waiting}",
-      "waitingSome": "{waiting} 个在等你",
-      "waitingOne": "在等你",
-      "waitingBoth": "都在等你",
-      "waitingAll": "都在等你",
+      "waitingSome": "{waiting, plural, other {# 个需要你处理}}",
+      "waitingOne": "需要你处理",
+      "waitingBoth": "都需要你处理",
+      "waitingAll": "全部需要你处理",
       "openHarness": "{harness}：{line}。在智能体列表中显示这些智能体",
       "memory": "内存压力：{level}",
-      "note": "统计正在工作或在等你的智能体。空闲和已停止的智能体以及协调者不计入。"
+      "note": "统计正在工作或需要你处理的智能体。空闲和已停止的智能体以及协调者不计入。"
     },
     "properties": {
       "title": "属性",

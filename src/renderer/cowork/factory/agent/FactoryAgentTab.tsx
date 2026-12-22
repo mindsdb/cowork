@@ -8,7 +8,7 @@ import Ico from '../../components/Icons';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
-import { GROUP_TONES } from '../agents/AgentRow';
+import { agentWork, workTone, workWordKey, type AgentWork } from '../inbox/stageState';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle } from '../agents/agentsLabels';
 import { terminalPromptText, trustWaitAnswer } from '../agents/terminalPromptText';
@@ -228,12 +228,14 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   /* While desktop main starts the agent again for its plan, from before it
      ends the process until the new launch's go typed
      (HostedAgentInfo.planRestart), the chip reads Restarting in place of
-     Ended, with the restart line as its title. */
+     the agent's state, with the restart line as its title. */
   const restarting = hosted?.planRestart ? planRestartingLine(t, title, hosted.planRestart) : null;
-  const state = restarting !== null ? t('agent.restarting') : row?.line_code === 'ended_by_user' ? t('agent.ended')
-    : ends && hosted ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
-    : row?.state === 'needs_you' ? translateAgents('state.needs_you') : row?.state ? translateInbox('agentStates.' + row.state)
-      : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
+  /* The agent's state (agentWork). A process that has ended runs no more,
+     whatever its row still says: it reads Stopped, or Done once the agent's
+     work is. A process with an exit code names it beside the state. */
+  const listed = row ? agentWork(row, load.snapshot?.work_items.find(entry => entry.id === row.work_item_id) ?? null, load.snapshot?.open_asks ?? []) : null;
+  const work: AgentWork = !ends ? listed ?? 'working' : listed === 'done' && !exitedAlone ? 'done' : 'stopped';
+  const exitCode = restarting === null && ends ? hosted?.exitCode ?? null : null;
   /* A page that shows only the agent's terminal, as the coordinator's does, has no Chat or Messages. */
   const view = terminalAlone ? 'terminal' : !hasTerminal && selected === 'terminal' ? 'chat' : selected;
   /* This agent's open hand-offs and the questions on the pages it wrote. A
@@ -284,7 +286,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {!terminalAlone && harness === 'anton' && <span className="factory-agent-tab__harness">{t('harnessMenu.anton')}</span>}
       {!terminalAlone && position >= 0 && <span className="factory-agent-tab__position">{t('agent.position', { position: position + 1, total })}</span>}
       {!terminalAlone && <span role="status" title={restarting ?? undefined}>
-        <StatusDot tone={restarting !== null ? 'accent' : ends ? (exitedAlone ? 'warning' : 'muted') : row ? GROUP_TONES[row.group] : 'accent'}>{state}</StatusDot>
+        <StatusDot tone={restarting !== null ? 'accent' : workTone(work, row)}>{restarting !== null ? t('agent.restarting') : translateInbox(workWordKey(work))}</StatusDot>
+        {exitCode !== null && <span className="factory-agent-tab__exit">{t('agent.exited', { code: exitCode })}</span>}
       </span>}
       <div className="factory-agent-tab__actions">
         {item && <AgentItemMode item={item} />}

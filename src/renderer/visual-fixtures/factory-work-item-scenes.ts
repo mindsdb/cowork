@@ -296,7 +296,7 @@ function baseScene(): Scene {
 /* The sync job's Build split into parts, at 11:02 AM. `parts` is
    WI-Linear-a5-Parts-eng5362: Build and its part a work, part b finished at
    10:17 AM. `parts-failed` is C-Parts: part c stopped at 10:24 AM on two
-   failing tests, and Build waits on you. `parts-linear` is C-PartsLinear,
+   failing tests, and Build needs you. `parts-linear` is C-PartsLinear,
    C-Parts with each part's Linear sub-issue. Ask about retry limits ended,
    as the boards draw it. */
 function partsScene(name: 'parts' | 'parts-failed' | 'parts-linear'): Scene {

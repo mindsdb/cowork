@@ -22,7 +22,8 @@
  * - Sent back, while the redo waits on its Start: "● Build · Code · Sent
  *   back" over the steps, with no action: the redo's row in the strip holds
  *   Start.
- * - Idle or ended: the stage, its step and its state, over the steps.
+ * - Idle or ended: "● Build · Done" once the stage is done, else
+ *   "● Build · Code · Stopped", over the steps.
  * - Hand-off, while a sign-off ask waits: the stage's name, then the
  *   hand-off line (the done steps, then the waiting Sign-off step). A
  *   sign-off that says what its answers lead to (`handoff.then`) ends the
@@ -66,12 +67,13 @@ import { isRowStartKey } from '../asks/AskRow';
 import { focusAsk } from '../asks/focusAsk';
 import { StageAnswerContext, type StageAnswer } from '../asks/stageAnswer';
 import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLine';
-import { dotState, StateDot, type DotState } from '../parts';
+import { StateDot } from '../parts';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { StopNowResult, useStopRequests } from '../useStopNow';
-import { dateTitle, partsCountWords, stepTimeLabel, stepWords, type Translate } from './inboxLabels';
+import { dateTitle, partsCountWords, stepTimeLabel, stepWords } from './inboxLabels';
 import type { InboxAgent, InboxEntry } from './inboxModel';
 import { doneRun, stageRowView, type StageRowView, type StageStep } from './stageRowView';
+import { workDot, workWordKey } from './stageState';
 import { shortcutHint } from '../../components/ui/ActionBar';
 import { useNow } from './useNow';
 import './work-item-stage-row.css';
@@ -137,12 +139,9 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlo
   const stage = agentTitle(t, view.agent);
   /* A split's count after the state: "1 of 2 parts done", or "1 failed". */
   const { parts } = entry.progress;
-  const stepName = view.step ? t('steps.' + view.step, { defaultValue: stepWords(view.step) }) : null;
-  /* "Needs you" is the one phrase for a wait on the user, whatever prompt
-     holds the agent, and a stage that ended without a hand-off reads Stopped. */
-  const stateWord = view.mode === 'needs_you' ? t('agentStates.needs_you')
-    : view.mode === 'ended' ? t('agentStates.stopped')
-      : view.mode === 'sent_back' ? factoryT('handoff.sentBackRow') : stateWords(t, view.agent);
+  /* A done stage names no step: its agent may still finish one after Sign-off. */
+  const stepName = view.step && view.state !== 'done' ? t('steps.' + view.step, { defaultValue: stepWords(view.step) }) : null;
+  const stateWord = t(workWordKey(view.state));
 
   let line: ReactNode;
   let onOpenStep: (() => void) | undefined;
@@ -192,7 +191,7 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlo
   } else {
     line = <div className="factory-stage-row__line" data-ends={view.mode === 'ended' && stageLine ? 'ended' : undefined}>
       <p className="factory-stage-row__words">
-        <StateDot state={stageDot(view)} />
+        <StateDot state={workDot(view.state === 'sent_back' ? 'stopped' : view.state, view.agent)} />
         <b className="factory-stage-row__stage">{stage}</b>
         {stepName && <><Dot /><span>{stepName}</span></>}
         <Dot /><span className="factory-stage-row__state">{stateWord}</span>
@@ -235,7 +234,7 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlo
   /* The key handler sits on a presentation wrapper that draws no box
      (display: contents), as FactoryAskCard's stage line does, so the
      region keeps its role and its place in the page's column. */
-  return <div role="presentation" className="contents" onKeyDown={onKeyDown}><div ref={row} className="factory-stage-row" data-mode={view.mode} role="region" aria-label={t('stageRow.label')}>
+  return <div role="presentation" className="contents" onKeyDown={onKeyDown}><div ref={row} className="factory-stage-row" data-mode={view.mode} data-state={view.state} role="region" aria-label={t('stageRow.label')}>
     {line}
     {view.mode !== 'working' && view.mode !== 'handoff' && <div className="factory-stage-row__steps-row">
       <StepsLine steps={view.steps} stage={stage} stateWord={stateWord}
@@ -244,20 +243,6 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlo
     {view.mode === 'asks' && <AskRowRefusal ask={view.ask} />}
     {cardsSlot === undefined ? cards : cardsSlot && createPortal(cards, cardsSlot)}
   </div></div>;
-}
-
-/* The agent's state in words: its own state, else its group. */
-function stateWords(t: Translate, agent: InboxAgent): string {
-  return agent.state ? t('agentStates.' + agent.state) : t('groups.' + agent.group, { ns: 'factoryAgents' });
-}
-
-/* The stage's dot: its agent's state, else Needs you while it waits on you,
-   and Stopped for a stage that ended without a hand-off or was sent back. */
-function stageDot(view: StageRowView): DotState {
-  if (view.mode === 'needs_you') return 'needs_you';
-  if (view.mode === 'ended' || view.mode === 'sent_back') return 'stopped';
-  if (view.agent.state) return dotState(view.agent.state);
-  return view.mode === 'stopped' ? 'stopped' : view.mode === 'working' ? 'working' : 'idle';
 }
 
 function Dot() {
@@ -445,7 +430,7 @@ function StepChip({ step, label, stateWord, onOpen, opens = 'row' }: {
     return <span className="factory-stage-row__step" data-mark="done"><Check aria-hidden size={12} />{label}<DoneAt at={step.at} /></span>;
   }
   if (step.mark === 'waiting' || step.mark === 'needs_you') {
-    const words = step.mark === 'waiting' ? <b>{label}</b> : <><b>{label}</b>{t('agentStates.needs_you')}</>;
+    const words = step.mark === 'waiting' ? <b>{label}</b> : <><b>{label}</b>{t(workWordKey('needs_you'))}</>;
     if (!onOpen) return <span className="factory-stage-row__step" data-mark={step.mark}>{words}</span>;
     return <button type="button" className="factory-stage-row__step" data-mark={step.mark} onClick={onOpen}
       aria-label={t(step.mark === 'waiting' ? OPEN_SIGN_OFF[opens] : 'stageRow.openAsk', { step: label })}>

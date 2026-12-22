@@ -133,7 +133,7 @@ function page(scene: Scene = {}) {
 }
 
 /* What waits on the user, which leads the right side under Overview's document. */
-const overview = () => screen.getByRole('region', { name: 'What waits on you' });
+const overview = () => screen.getByRole('region', { name: 'What needs you' });
 
 describe('the Start card', () => {
   const signedOff: Scene = { item: { prs: [PR] }, events: SIGNED_OFF };

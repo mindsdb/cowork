@@ -143,17 +143,17 @@ describe('the progress line', () => {
     const started = performance.now();
     await frame({ ...onBuild('plan', {}, true), as_of_seq: 42 }, 'work_item.changed');
     await waitFor(() => expect(line(workItemsRow(workItemUuid(12)))).toEqual({
-      segments: ['done', 'waiting', 'next'], bar: 'Plan done, Build waits on you, Review next', label: 'Build · Build plan',
+      segments: ['done', 'waiting', 'next'], bar: 'Plan done, Build needs you, Review next', label: 'Build · Build plan',
     }), { timeout: 1_000 });
     expect(performance.now() - started).toBeLessThan(1_000);
     /* In the side bar, what the row waits for takes the step's place, and the bar names the step. */
     expect(line(sideBarRow(workItemUuid(12)))).toEqual({
-      segments: ['done', 'waiting', 'next'], bar: 'Build · Build plan. Plan done, Build waits on you, Review next', label: null,
+      segments: ['done', 'waiting', 'next'], bar: 'Build · Build plan. Plan done, Build needs you, Review next', label: null,
     });
     expect(sideBarRow(workItemUuid(12)).querySelector('.factory-progress-bar')).toHaveAttribute('title', 'Build · Build plan');
     /* The Work items row keeps its step and has no wait line. */
     expect(workItemsRow(workItemUuid(12)).querySelector('[data-wait-line]')).toBeNull();
-    expect(workItemsRow(workItemUuid(12)).querySelector('.factory-progress-bar')).toHaveAttribute('title', 'Plan done, Build waits on you, Review next');
+    expect(workItemsRow(workItemUuid(12)).querySelector('.factory-progress-bar')).toHaveAttribute('title', 'Plan done, Build needs you, Review next');
   });
 
   it('changes the label in place while the pointer rests on the side bar, and moves no row', async () => {

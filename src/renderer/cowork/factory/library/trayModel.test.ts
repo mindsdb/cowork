@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { SESSION_STATES, type TrayAnchor, type TrayWriter } from '../../../../shared/factory-contract';
 import { WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
+import { WAITING_ASK_KINDS } from '../asks/types';
 import type { WatchLevel } from '../health/snapshot';
 import { WATCH_CAUSES, type InboxAgent, type InboxSnapshot, type WatchCause } from '../inbox/inboxModel';
 import type { RenderedText } from './anchorResolver';
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import {
   CONTEXT_CHARS, fileName, folderPaused, folderWriter, handleSession, isOpenSend, placeNote, quoteContext, rowAnswer, trayAgentName,
-  trayRecipient, WAITING_ASK_KINDS, withFolder, writerOpenAsk, writerState, writerWatchCause, type TrayRowAnswer,
+  trayRecipient, withFolder, writerOpenAsk, writerState, writerWatchCause, type TrayRowAnswer,
   type TrayWriterState,
 } from './trayModel';
 

@@ -581,7 +581,7 @@ test("draws each agent's row with no empty context, and its state 168px wide bef
   /* The state's 168px, a 10px gap and every row's 112px time column. */
   expect(state.width).toBeCloseTo(168, 0);
   expect(time.x + time.width - state.x).toBeCloseTo(290, 0);
-  await expect(row.locator('.factory-wi-agent__state')).toHaveText('Waiting on you');
+  await expect(row.locator('.factory-wi-agent__state')).toHaveText('Needs you');
   /* A sign-off today shows whole, as every Factory date reads it. */
   await expect(page.locator('.factory-wi-agent__state[data-state="signed_off"]')).toHaveText(/^Signed off today, \d/);
   const cut = await page.locator('.factory-wi-agent__state').evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth).map(node => node.textContent));

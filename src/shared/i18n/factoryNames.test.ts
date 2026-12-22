@@ -24,6 +24,7 @@ const RETIRED: readonly RegExp[] = [
   /\bSide panel\b/i,
   /\bShow details\b/i,
   /\bSplit to the right\b/i,
+  /\bwait(s|ing)? on you\b/i,
 ];
 
 /* What the retired names read in each locale before the rename: the step and
@@ -34,15 +35,15 @@ const RETIRED: readonly RegExp[] = [
    starting again. */
 const RETIRED_TRANSLATIONS: Readonly<Record<SupportedLocale, readonly RegExp[]>> = {
   en: [],
-  es: [/^Tu aprobación$/, /Volver a iniciar/, /[Ii]nicia de nuevo/, /[Ll]o elige Iniciar trabajo/, /(por|de) Iniciar trabajo/, /autorización/],
-  'pt-BR': [/^Sua aprovação$/, /[Ii]nicie (de novo|novamente)/, /Iniciar trabalho escolhe/, /(por|de) Iniciar trabalho/, /autorização/],
+  es: [/^Tu aprobación$/, /Volver a iniciar/, /[Ii]nicia de nuevo/, /[Ll]o elige Iniciar trabajo/, /(por|de) Iniciar trabajo/, /autorización/, /^(Te espera|Espera por ti|Esperándote)$/],
+  'pt-BR': [/^Sua aprovação$/, /[Ii]nicie (de novo|novamente)/, /Iniciar trabalho escolhe/, /(por|de) Iniciar trabalho/, /autorização/, /^(Aguarda|Aguardando) você$/],
   de: [/^Ihre Freigabe$/, /Erneut starten/, /[Ss]tarten Sie (dann )?erneut/, /„Arbeit starten“ wählt/, /(von|für) „Arbeit starten“/,
-    /Freigabe (des|für den|für seinen) Plan/],
-  fr: [/^(Votre|Ta) validation$/, /[Dd]émarrez de nouveau/, /(par|de|pour) («\s)?Démarrer le travail/, /votre accord/, /accord sur (le|son) plan/],
-  it: [/^La tua approvazione$/, /[Aa]vvia di nuovo/, /[Ll]o sceglie Avvia lavoro/, /(da|di|per) «?Avvia lavoro/, /via libera/, /tua conferma/],
-  ja: [/^あなたの承認$/, /もう一度開始すると/, /作業開始(が選択|時の|の下書き)/, /あなたの許可/],
-  ko: [/^(사용자|내) 승인$/, /작업 시작(이 선택|에 사용할|의 초안)/],
-  'zh-CN': [/^你的(确认|签核)$/, /重新开始/, /由开始工作选择/, /“开始工作”的/, /你同意/],
+    /Freigabe (des|für den|für seinen) Plan/, /^Wart(et|en) auf Sie$/],
+  fr: [/^(Votre|Ta) validation$/, /[Dd]émarrez de nouveau/, /(par|de|pour) («\s)?Démarrer le travail/, /votre accord/, /accord sur (le|son) plan/, /^(Vous attend|En attente de vous)$/],
+  it: [/^La tua approvazione$/, /[Aa]vvia di nuovo/, /[Ll]o sceglie Avvia lavoro/, /(da|di|per) «?Avvia lavoro/, /via libera/, /tua conferma/, /^(Ti aspetta|Aspetta te|In attesa di te)$/],
+  ja: [/^あなたの承認$/, /もう一度開始すると/, /作業開始(が選択|時の|の下書き)/, /あなたの許可/, /^あなたの対応待ち$/],
+  ko: [/^(사용자|내) 승인$/, /작업 시작(이 선택|에 사용할|의 초안)/, /^(내 응답 대기 중|사용자 확인 대기)$/],
+  'zh-CN': [/^你的(确认|签核)$/, /重新开始/, /由开始工作选择/, /“开始工作”的/, /你同意/, /^(等待你处理|等你处理)$/],
 };
 
 type Catalog = { [key: string]: string | Catalog };
@@ -93,7 +94,6 @@ describe('Factory names', () => {
     }
     // An agent ends; a work item is done.
     expect(value(inbox, 'agentStates.done')).not.toBe(value(inbox, 'state.done'));
-    expect(value(catalog(locale, 'factoryAgents'), 'state.ended')).not.toBe(value(inbox, 'state.done'));
     // History's answer to a plan, apart from its answer to finished work.
     expect(value(factory, 'history.answers.plan_accepted')).not.toBe(value(factory, 'history.answers.sign_off'));
   });
@@ -104,8 +104,10 @@ describe('Factory names', () => {
     // The Start work action: the side bar, the keys sheet and the tray.
     expect(value(inbox, 'keys.startWork')).toBe(value(factory, 'workspace.startWork'));
     expect(value(catalog(locale, 'factoryLibrary'), 'trayDelivery.start')).toBe(value(factory, 'workspace.startWork'));
-    // An ended agent, on its page and in its row.
-    expect(value(factory, 'agent.ended')).toBe(value(catalog(locale, 'factoryAgents'), 'state.ended'));
+    // A finished stage or agent and a finished work item, and a wait on the user, wherever each shows.
+    expect(value(inbox, 'workStates.done')).toBe(value(inbox, 'state.done'));
+    for (const key of ['agentStates.needs_you', 'row.waitsOnYou']) expect(value(inbox, key)).toBe(value(inbox, 'workStates.needs_you'));
+    expect(value(factory, 'asks.autoTag.waits')).toBe(value(inbox, 'workStates.needs_you'));
     // Review's and Debug's plan step.
     expect(value(inbox, 'steps.plan_fix')).toBe(value(inbox, 'steps.fix_plan'));
     // The tray's closed-work-item line names a work item, not a task.

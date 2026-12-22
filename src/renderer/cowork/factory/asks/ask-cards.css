@@ -178,7 +178,7 @@
 /* "Auto answers this" is the Suggested tag, which sits at the line's end
    here rather than 4px after a pill's label. */
 .factory-start__suggested.factory-ask__auto-tag { margin-left: auto; }
-/* "Waits on you" is the Inbox board's amber "you" tag: the warning fill,
+/* "Needs you" is the Inbox board's amber "you" tag: the warning fill,
    10.5px at weight 600 on a 16px line, 4px corners and padding 0 5px. Its
    text is the surface, as the rail's amber count draws it, and the board's
    #1a1300 in Normal Dark. */
@@ -694,7 +694,7 @@ body:not([data-theme="dark"]) .factory-ask__keys { color: var(--ink-2); }
 body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { color: var(--ink-2); }
 
 /* The agent page's and the work item page's open asks and errors, one row
-   each (AskRow), as RT3-After-Rows draws them: "N waiting on you", then the
+   each (AskRow), as RT3-After-Rows draws them: "N need you", then the
    rows in one box. */
 .factory-ask-rows { display: grid; gap: 0; min-width: 0; container: factory-ask-rows / inline-size; }
 .factory-ask-rows__head { margin: 0; padding: 0 2px 6px; color: var(--ink-3); font-size: 12px; }
@@ -742,7 +742,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-row[data-tone="error"] .factory-ask-row__icon { color: var(--danger); }
 .factory-ask-row__icon[data-kind="permission"] { color: var(--warning); }
 .factory-ask-row__kind { flex: none; width: 84px; overflow: hidden; color: var(--ink-3); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
-/* A sign-off waits on the person, so its kind takes the waiting text color, as the step strip's waiting state and the "N waiting on you" count do. */
+/* A sign-off waits on the person, so its kind takes the waiting text color, as the step strip's waiting state and the "N need you" count do. */
 .factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind { color: var(--warning-text); }
 /* A Send back's redo waits on its Start, so its "Sent back" takes the same color. */
 .factory-ask-row[data-sent-back]:not([data-tone="error"]) .factory-ask-row__kind { color: var(--warning-text); }

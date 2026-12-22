@@ -306,7 +306,7 @@
       "pill": "Modalità: {mode}",
       "foot": "La tua scelta resta per questo progetto.",
       "notes": {
-        "manual": "Ti aspetta a ogni richiesta.",
+        "manual": "Ha bisogno di te a ogni richiesta.",
         "auto": "La modalità auto di Claude Code decide le richieste che può. Linear, GitHub e push ti aspettano ancora."
       }
     }
@@ -705,7 +705,7 @@
     },
     "autoTag": {
       "answers": "Auto risponde a questa",
-      "waits": "Ti aspetta"
+      "waits": "Ha bisogno di te"
     },
     "kept": {
       "cut": {
@@ -797,7 +797,7 @@
     "zoomDiagramNamed": "Ingrandisci diagramma: {alt}",
     "actualSize": "Dimensioni reali",
     "needsWord": {
-      "open": "In attesa di te",
+      "open": "Ha bisogno di te",
       "answered": "Risposta data"
     }
   },
@@ -1112,7 +1112,7 @@
   "agent": {
     "position": "Agente {position} di {total}",
     "signOffStep": {
-      "open": "Benestare, in attesa di te. Apri il benestare.",
+      "open": "Il benestare ha bisogno di te. Apri il benestare.",
       "signedOff": "Benestare dato {time}"
     },
     "continue": {
@@ -1159,7 +1159,6 @@
     "close": "Chiudi la pagina di {agent}",
     "running": "In esecuzione",
     "exited": "Terminato con codice {code}",
-    "ended": "Terminato",
     "restarting": "Riavvio in corso",
     "resume": "Riprendi",
     "resumeAgent": "Riprendi {agent}",
@@ -1456,8 +1455,7 @@
       "done": "Finito {value}",
       "failed": "Non riuscito {value}",
       "dropped": "Scartato {value}",
-      "combined": "Unito {value}",
-      "ended": "Terminato {value}"
+      "combined": "Unito {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1744,7 +1742,7 @@
       "second_start": "Un secondo avvio ha trovato il coordinatore di questo progetto già in esecuzione.",
       "proposed": "Il coordinatore ha chiesto di essere sostituito."
     },
-    "waitsOnYou": "Coordinatore in attesa di una risposta",
+    "waitsOnYou": "Coordinatore, ha bisogno di te",
     "restartTitle": "Riavviare il coordinatore dalla sua nota?",
     "restartBody": "Si è fermato ({time}). Al riavvio riprenderà dalla sua ultima nota.",
     "stoppedAt": "Si è fermato ({time})",
@@ -2058,17 +2056,17 @@
     "load": {
       "title": "Carico",
       "headline": "{count, plural, one {# agente in esecuzione} other {# agenti in esecuzione}}",
-      "waiting": "{count} ti aspettano",
+      "waiting": "{count, plural, one {# ha bisogno di te} other {# hanno bisogno di te}}",
       "none": "nessuno in esecuzione",
       "running": "{count, plural, other {# in esecuzione}}",
       "withWaiting": "{running}, {waiting}",
-      "waitingSome": "{waiting} ti aspettano",
-      "waitingOne": "ti aspetta",
-      "waitingBoth": "entrambi ti aspettano",
-      "waitingAll": "tutti ti aspettano",
+      "waitingSome": "{waiting, plural, one {# ha bisogno di te} other {# hanno bisogno di te}}",
+      "waitingOne": "ha bisogno di te",
+      "waitingBoth": "entrambi hanno bisogno di te",
+      "waitingAll": "tutti hanno bisogno di te",
       "openHarness": "{harness}: {line}. Mostra questi agenti nell’elenco degli agenti",
       "memory": "Pressione della memoria: {level}",
-      "note": "Conta gli agenti che lavorano o ti aspettano. Gli agenti inattivi o arrestati e il coordinatore non contano."
+      "note": "Conta gli agenti che lavorano o hanno bisogno di te. Gli agenti inattivi o arrestati e il coordinatore non contano."
     },
     "properties": {
       "title": "Proprietà",

@@ -6,7 +6,7 @@ import { useRestoredTabs } from './useRestoredTabs';
 import { onFactoryAgentPageSelection } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
-import { agentTone } from '../inbox/WorkItemAgents';
+import { agentWork, workTone } from '../inbox/stageState';
 import { pageGroup } from '../library/pages';
 import { LIBRARY_KIND_ICONS } from '../parts/kindIcons';
 import { FACTORY_ROW_GLYPHS } from './FactorySideBar';
@@ -90,13 +90,15 @@ export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: Fac
       case 'workItem':
         return { title: workItemOf(route.id)?.title ?? restored.title(route) ?? route.title, workItem: workItemOf(route.id), icon: WorkItemGlyph };
       case 'agent': {
-        const row = inbox.load.snapshot?.sessions.find(agent => agent.session_id === route.id);
+        const { snapshot } = inbox.load;
+        const row = snapshot?.sessions.find(agent => agent.session_id === route.id);
+        const tone = row && workTone(agentWork(row, snapshot?.work_items.find(item => item.id === row.work_item_id) ?? null, snapshot?.open_asks ?? []), row);
         const receipt = route.id ? items.receipts.get(route.id) : undefined;
         const agent = row ?? (receipt ? { name: receipt.name ?? '', flow_agent: receipt.flowAgent } : null);
         const name = agent ? agentTitle(t, agent) : restored.title(route) ?? route.title;
-        if (agent?.flow_agent === 'coordinator') return { title: t('workspace.coordinator'), row: 'agents', agentId: route.id, tone: row && agentTone(row) };
+        if (agent?.flow_agent === 'coordinator') return { title: t('workspace.coordinator'), row: 'agents', agentId: route.id, tone };
         const workItem = workItemOf(row?.work_item_id ?? receipt?.workItemId ?? route.workItemId);
-        return { title: name, tone: row && agentTone(row), agentId: route.id, ...(workItem ? { workItem } : { row: 'agents' }) };
+        return { title: name, tone, agentId: route.id, ...(workItem ? { workItem } : { row: 'agents' }) };
       }
       case 'page': {
         const page = restored.page(route);

@@ -1238,7 +1238,7 @@ describe('the side bar', () => {
     render(<Window />);
     const needs = await waitFor(() => within(group('Needs you')).getByRole('button'));
     expect(needs).toHaveTextContent('A asks');
-    expect(within(needs).getByText('Waits on you')).toBeInTheDocument();
+    expect(within(needs).getByText('Needs you')).toBeInTheDocument();
     expect(needs.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
     /* What it waits for takes the step's place, and the bar names the agent and step on hover. */
     expect(needs.querySelector('[data-wait-line]')).toBeInTheDocument();
@@ -1250,7 +1250,7 @@ describe('the side bar', () => {
     expect(running.querySelector('[data-wait-line]')).toBeNull();
     expect(within(running).getByText('Running 31 min')).toBeInTheDocument();
     expect(running.querySelector('.factory-dot')).toHaveAttribute('data-state', 'working');
-    expect(within(running).queryByText('Waits on you')).toBeNull();
+    expect(within(running).queryByText('Needs you')).toBeNull();
     const idle = within(group('Idle')).getByRole('button');
     expect(idle.querySelector('.factory-dot')).toHaveAttribute('data-state', 'idle');
     expect(within(idle).getByText(/^Idle /)).toBeInTheDocument();
@@ -2270,7 +2270,7 @@ describe('Work items and the work item page', () => {
     const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
     await userEvent.click(await sidebar.findByRole('button', { name: /B runs/ }));
     const main = within(screen.getByRole('main'));
-    const row = main.getByRole('button', { name: /^Answer · Anton · GPT-6\.1 Sol · Idle / });
+    const row = main.getByRole('button', { name: /^Answer · Anton · GPT-6\.1 Sol · Done / });
     expect(Array.from(row.querySelectorAll('.factory-chip'), chip => chip.textContent)).toEqual(['Anton · GPT-6.1 Sol']);
   });
 
@@ -2306,7 +2306,7 @@ describe('Work items and the work item page', () => {
     expect(stage.compareDocumentPosition(main.querySelector('.factory-wi-agents') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect((await openAnswers()).queryByRole('region', { name: /needs? you/ })).toBeNull();
     expect(answerCard('Run npm test?').getByRole('region', { name: 'Build 2 · Permission' })).toBeVisible();
-    expect(Array.from(main.querySelectorAll('.factory-group-bar__name'), bar => bar.textContent)).toEqual(['Needs you', 'Working', 'Idle', 'Ended']);
+    expect(Array.from(main.querySelectorAll('.factory-group-bar__name'), bar => bar.textContent)).toEqual(['Needs you', 'Working', 'Stopped', 'Done']);
     const agents = Array.from(main.querySelectorAll<HTMLElement>('.factory-wi-agent'));
     expect(agents.map(row => row.querySelector('.factory-row__name')?.textContent)).toEqual(['Build', 'Build', 'Review', 'Debug']);
     expect(Array.from(agents[3].querySelectorAll('.factory-chip'), chip => chip.textContent))

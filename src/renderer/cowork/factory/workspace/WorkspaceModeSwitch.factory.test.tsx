@@ -44,27 +44,27 @@ describe('the workspace switch with Factory', () => {
 
   it('shows the amber dot in the full switch when something waits', () => {
     render(<WorkspaceModeSwitch withFactory factoryDot value="cowork" onChange={vi.fn()} />);
-    expect(screen.getAllByRole('img', { name: 'Something waits on you' })).toHaveLength(1);
+    expect(screen.getAllByRole('img', { name: 'Something needs you' })).toHaveLength(1);
   });
 
   it('names the waiting in the icon-only Factory button, where its dot draws silently', () => {
     const { container } = render(<WorkspaceModeSwitch iconOnly withFactory factoryDot value="cowork" onChange={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Factory, something waits on you' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Factory, something needs you' })).toBeInTheDocument();
     expect(container.querySelectorAll('.workspace-mode-switch__dot')).toHaveLength(1);
-    expect(screen.queryByRole('img', { name: 'Something waits on you' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Something needs you' })).toBeNull();
   });
 
   it("names the waiting in the full switch's Factory button too", () => {
     render(<WorkspaceModeSwitch withFactory factoryDot value="cowork" onChange={vi.fn()} />);
-    expect(screen.getByRole('button', { name: /Factory.*Something waits on you/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Factory.*Something needs you/ })).toBeInTheDocument();
   });
 
   it('shows no dot when nothing waits', () => {
     const { unmount } = render(<WorkspaceModeSwitch withFactory value="cowork" onChange={vi.fn()} />);
-    expect(screen.queryByRole('img', { name: 'Something waits on you' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Something needs you' })).toBeNull();
     unmount();
     const { container } = render(<WorkspaceModeSwitch iconOnly withFactory value="cowork" onChange={vi.fn()} />);
-    expect(screen.queryByRole('img', { name: 'Something waits on you' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Something needs you' })).toBeNull();
     expect(container.querySelector('.workspace-mode-switch__dot')).toBeNull();
     expect(screen.getByRole('button', { name: 'Factory' })).toBeInTheDocument();
   });

@@ -204,7 +204,7 @@ export function StartOffNote() {
 }
 
 /**
- * The rows list: "N waiting on you", then the rows in the order the caller
+ * The rows list: "N need you", then the rows in the order the caller
  * gives, errors first. Four rows show; a fifth makes the list scroll, with a
  * scrollbar that always shows (ask-cards.css).
  */

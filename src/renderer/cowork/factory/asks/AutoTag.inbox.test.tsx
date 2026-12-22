@@ -77,14 +77,14 @@ describe('the Auto tag in the Inbox', () => {
     const title = await screen.findByRole('button', { name: 'A asks' });
     expect(screen.queryByRole('article')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
-    expect(screen.queryByText('Waits on you')).toBeNull();
+    expect(screen.queryByText('Needs you')).toBeNull();
     await userEvent.click(title);
     /* The work item's page shows the sign-off as a row, which shows the tag. */
-    await waitFor(() => expect(screen.getByText('Waits on you').closest('.factory-ask-row')).not.toBeNull());
+    await waitFor(() => expect(screen.getByText('Needs you').closest('.factory-ask-row')).not.toBeNull());
     /* The work item switches to Manual. */
     state = { ...signOffOn('manual'), as_of_seq: state.as_of_seq + 1 };
     await act(async () => { Stream.instances.forEach(stream => stream.frame('work_item.changed', state.as_of_seq)); });
-    await waitFor(() => expect(screen.queryByText('Waits on you')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Needs you')).toBeNull());
     expect(screen.getByRole('button', { name: 'Sign off' })).toBeVisible();
   });
 });

@@ -777,6 +777,24 @@ export function openedAhead(ask: Pick<FactoryAsk, 'kind' | 'source'>): boolean {
   return ask.kind === 'reaches_people' && ask.source === 'sidecar';
 }
 
+/** The ask kinds whose open ask makes the sidecar hold a send to its agent:
+ * WAITING_ASK_KINDS in cowork-server's cowork/factory/session_state.py,
+ * which fill the blocking asks that writer_answer in cowork/factory/tray.py
+ * reads. A hand-off's next-agent card and an agent's own request to end wait
+ * on the user in the Inbox (BLOCKING_ASK_KINDS), but never hold a send. */
+export const WAITING_ASK_KINDS: ReadonlySet<AskKind> = new Set<AskKind>([
+  'permission', 'question', 'plan_review', 'sign_off', 'reaches_people', 'repository_add',
+]);
+
+/** Whether an ask holds the agent on the user: an open one of
+ * WAITING_ASK_KINDS that carries no page_id and no proposal, and that Cowork
+ * didn't open ahead of its agent (openedAhead), as session_state's _ask skips
+ * a Library page's question, a proposal's card and the sub-issues' card. */
+export function holdsAgent(ask: FactoryAsk, sessionId: string): boolean {
+  return ask.state === 'open' && ask.session_id === sessionId && WAITING_ASK_KINDS.has(ask.kind)
+    && !ask.page_id && !ask.proposal && !openedAhead(ask);
+}
+
 /** A draft PR ask: a `reaches_people` ask that carries its push and PR. */
 export type DraftPrAsk = FactoryAsk & { kind: 'reaches_people'; draft_pr: DraftPr };
 

@@ -1,7 +1,7 @@
 /*
  * One agent in the Agents list, as Factory's dense row on one set of columns:
  * its state dot and its kind's name, its state in a word with one time
- * ("Waiting on you · 34 min", and the date once a day has passed), its step,
+ * ("Needs you · 34 min", and the date once a day has passed), its step,
  * then its chips (the harness and model, the effort meter, Ultracode, a Codex
  * agent's access mode and its open asks), Open Terminal while it waits on a
  * prompt in its terminal, Resume, its cost with Show cost on, and its "⋮"
@@ -51,7 +51,6 @@ import { useTranslation } from '../../../lib/i18n';
 import { cn } from '../../lib/cn';
 import type { ArtifactViewerArtifact } from '../../components/artifact';
 import { displayTitle } from '../../components/artifacts/ArtifactIcon';
-import type { StatusTone } from '../../components/collection/StatusDot';
 import { OverflowMenu } from '../../components/OverflowMenu';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -70,6 +69,7 @@ import type { AgentLatestPage } from '../../../../shared/factory-contract';
 import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
 import type { FactoryAsk } from '../asks/types';
 import type { AgentGroup, InboxAgent, SessionCost } from '../inbox/inboxModel';
+import { agentWork, workDot, type AgentWork } from '../inbox/stageState';
 import { AgentMailBadge, hasMailStatus } from '../agent/AgentMailBadge';
 import { duration } from '../inbox/inboxLabels';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -80,17 +80,13 @@ import { SendQueueList } from '../queue/SendQueueList';
 import { StopNowResult, useStopRequests, type StopNowOptions, type StopNowState } from '../useStopNow';
 import {
   agentTitle, costAlone, costCell, harnessModel, lineTone, offersStop, offersStopNow, recordsLine, rowLabel, rowStateTime, stateLine,
-  stateWord, stepText, STOP_LINES, stopLineAction, toolsLine, trustWaitFolder, watchLine, writtenPage, type CostCell, type LineTone, type StateTime,
+  stepText, STOP_LINES, stopLineAction, toolsLine, trustWaitFolder, watchLine, writtenPage, type CostCell, type LineTone, type StateTime,
   type StopLineAction,
 } from './agentsLabels';
 import { canDeleteRecords, coordinatorOf, type AgentsAttempt, type RowStep } from './agentsModel';
 import { terminalPromptText, trustAnswerLabel, trustWaitAnswer } from './terminalPromptText';
 import type { AttemptEnd } from './attemptReasons';
 import './agents-list.css';
-
-export const GROUP_TONES: Record<AgentGroup, StatusTone> = {
-  needs_you: 'warning', working: 'accent', idle: 'muted', stopped: 'muted', ended: 'muted',
-};
 
 /* A state line's ink by its tone. The boards draw the start and stop lines in
    a light cyan that no token holds, so it mixes the accent toward the ink: it
@@ -107,8 +103,8 @@ const GROUP_DOTS: Record<AgentGroup, DotState> = {
   needs_you: 'needs_you', working: 'working', idle: 'idle', stopped: 'stopped', ended: 'done',
 };
 
-/* A row's dot: its group's, except that a failed agent shows Failed's red
-   dot in whichever group the sidecar files it. */
+/* A coordinator's own dot: its group's, except that a failed one shows
+   Failed's red dot in whichever group the sidecar files it. */
 export function agentDot(agent: InboxAgent): DotState {
   return agent.state === 'failed' ? 'failed' : GROUP_DOTS[agent.group];
 }
@@ -221,10 +217,10 @@ function ArtifactLinks({ artifacts, onOpenArtifact }: ArtifactLinksProps) {
 
 /* A state word's ink: amber while the agent waits on the user, the progress
    ink while it works, red once it failed, and the second ink otherwise. */
-function stateInk(agent: InboxAgent, needsYou = agent.group === 'needs_you'): string {
-  if (needsYou) return 'text-warning-text';
+function stateInk(agent: InboxAgent, work: AgentWork): string {
+  if (work === 'needs_you') return 'text-warning-text';
   if (agent.state === 'failed') return 'text-danger';
-  return agent.group === 'working' ? TONE_INK.progress : 'text-ink-2';
+  return work === 'working' ? TONE_INK.progress : 'text-ink-2';
 }
 
 /* The state column: the state's word, then the one time, with the full date
@@ -264,6 +260,8 @@ export interface AgentRowProps {
   mindsHubAccess?: MindsHubAccess;
   rowRef?: Ref<HTMLDivElement>;
   agent: InboxAgent;
+  /* What the agent reads (agentWork). */
+  work: AgentWork;
   /* What the step column says (workItemGroups). */
   step: RowStep;
   /* The step's earlier attempts, which the row's button counts. */
@@ -297,7 +295,7 @@ export interface AgentRowProps {
 }
 
 export function AgentRow({
-  rowRef, agent, mindsHubAccess, step, attempts, quiet = false, attemptsOpen, onToggleAttempts, listId, cost, showCost, asks, now, models,
+  rowRef, agent, work, mindsHubAccess, step, attempts, quiet = false, attemptsOpen, onToggleAttempts, listId, cost, showCost, asks, now, models,
   artifacts, onEnd, onDeleteRecords, onOpenAgent, onOpenPage, onOpenArtifact,
 }: AgentRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
@@ -311,7 +309,7 @@ export function AgentRow({
      since each asks more of the user than the tray line does. */
   const reading = trayReadingSince(useOpenTraySends(), agent.session_id);
   const readingSince = reading && lineTone(agent.line_code) === 'plain' ? reading : null;
-  const state = rowStateTime(t, inbox, agent, now, i18n.language);
+  const state = rowStateTime(t, inbox, agent, work, now, i18n.language);
   const ownLine = readingSince ? t('line.trayWorking', { time: duration(inbox, readingSince, now) })
     : stateLine(t, inbox, agent, now, i18n.language);
   /* A line that only repeats the state's word, as a plain "Failed" does, adds nothing under it. */
@@ -403,11 +401,11 @@ export function AgentRow({
     className={cn('factory-agents__row', quiet && 'factory-agents__row--quiet')}
     data-session-id={agent.session_id}
     onClick={event => { if (!fromControl(event)) open(); }}
-    state={agentDot(agent)}
+    state={workDot(work, agent)}
     name={<button type="button" data-item-activator className="factory-agents__name" onClick={open} title={title}
       aria-label={rowLabel({ title, state, step: stepWords, picks })}>{title}</button>}
     context={<>
-      <StateCell agent={agent} state={state} ink={quiet ? 'text-ink-3' : stateInk(agent)} />
+      <StateCell agent={agent} state={state} ink={quiet ? 'text-ink-3' : stateInk(agent, work)} />
       <span className="factory-agents__step">
         {stepWords && <span className="factory-agents__step-text">{stepWords}</span>}
         {attempts.length > 0 && <Button size="xs" className="factory-agents__attempts" aria-expanded={attemptsOpen}
@@ -458,6 +456,8 @@ function CodexTelemetryWarning() {
 export interface AttemptRowProps {
   rowRef?: Ref<HTMLDivElement>;
   attempt: AgentsAttempt;
+  /* What the attempt's agent reads (agentWork). */
+  work: AgentWork;
   /* The step's name, such as "Build". */
   stepTitle: string;
   /* Why the attempt was replaced, or null while the history hasn't said. */
@@ -472,12 +472,12 @@ export interface AttemptRowProps {
 /* One earlier attempt of a step, nested under the step's row on its columns:
    "Attempt 2", its state and time, why it was replaced with a Send back's
    note, Open, which shows the attempt's page, and its cost. */
-export function AttemptRow({ rowRef, attempt, stepTitle, end, listId, cost, showCost, now, onOpenAgent }: AttemptRowProps) {
+export function AttemptRow({ rowRef, attempt, work, stepTitle, end, listId, cost, showCost, now, onOpenAgent }: AttemptRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
   const { agent, number } = attempt;
   const open = () => (onOpenAgent ?? openFactoryAgentPage)(agent.session_id);
-  const state = rowStateTime(t, inbox, agent, now, i18n.language);
+  const state = rowStateTime(t, inbox, agent, work, now, i18n.language);
   const name = t('attempts.name', { number });
   const reason = end ? t('attempts.reasons.' + end.reason) : null;
   const price = showCost && cost && !cost.cost_unavailable && !agent.records_deleted ? costAlone(cost) : null;
@@ -489,7 +489,7 @@ export function AttemptRow({ rowRef, attempt, stepTitle, end, listId, cost, show
     name={<button type="button" data-item-activator className="factory-agents__name" onClick={open}
       aria-label={[stepTitle, rowLabel({ title: name, state, step: reason, picks: null }), price].filter(Boolean).join(' · ')}>{name}</button>}
     context={<>
-      <StateCell agent={agent} state={state} ink={stateInk(agent)} />
+      <StateCell agent={agent} state={state} ink={stateInk(agent, work)} />
       <span className="factory-agents__step">
         {reason && <span className="factory-agents__reason">{reason}</span>}
         {end?.note && <span className="factory-agents__step-text">{t('attempts.note', { note: end.note })}</span>}
@@ -510,7 +510,7 @@ export interface CoordinatorRowProps {
   mindsHubAccess?: MindsHubAccess;
   rowRef?: Ref<HTMLDivElement>;
   agent: InboxAgent;
-  /* Its change card waits on the user, so the row reads Waiting on you (changeCardCoordinators). */
+  /* Its change card waits on the user, so the row reads Needs you (changeCardCoordinators). */
   changeWaits?: boolean;
   projectName?: (projectId: string) => string | undefined;
   now: number;
@@ -537,8 +537,8 @@ export function CoordinatorRow({
   const terminal = opensTerminal(agent);
   const terminalAction = () => onOpenAgent ? onOpenAgent(agent.session_id, true) : openFactoryAgentTerminal(agent.session_id);
   /* A coordinator whose change card waits reads as one that waits on the user, as its dot shows. */
-  const time = rowStateTime(t, inbox, agent, now, i18n.language);
-  const state: StateTime = changeWaits ? { ...time, word: stateWord(t, { state: agent.state, group: 'needs_you' }) } : time;
+  const work = changeWaits ? 'needs_you' : agentWork(agent, null, []);
+  const state = rowStateTime(t, inbox, agent, work, now, i18n.language);
   /* A stopped coordinator's own line, such as how it was interrupted or that
      it wrote its note, which its state's word alone doesn't say. A restored
      coordinator whose quit cut its step reads Idle and asks to continue. One
@@ -577,7 +577,7 @@ export function CoordinatorRow({
       </button>
       : <span data-item-activator tabIndex={-1}>{title}</span>}
     context={<>
-      <StateCell agent={agent} state={state} ink={stateInk(agent, changeWaits || agent.group === 'needs_you')} />
+      <StateCell agent={agent} state={state} ink={stateInk(agent, work)} />
       <span className="factory-agents__step">
         {projectWords && <span className="factory-agents__step-text">{projectWords}</span>}
       </span>

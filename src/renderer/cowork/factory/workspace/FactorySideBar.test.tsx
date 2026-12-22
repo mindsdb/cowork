@@ -115,13 +115,13 @@ describe('FactorySideBar', () => {
     expect(within(agents).getByText('3')).toBeInTheDocument();
     expect(inbox.querySelector('.factory-dot')).toBeNull();
     expect(agents.querySelector('.factory-dot')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Coordinator, waits on you' }).querySelector('.factory-dot--warning')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Coordinator, needs you' }).querySelector('.factory-dot--warning')).not.toBeNull();
   });
 
   it('draws Start work, then the rows, then the groups slot', () => {
-    renderSideBar({ onStartWork: vi.fn(), groups: <div>Waiting on you</div> });
+    renderSideBar({ onStartWork: vi.fn(), groups: <div>Needs you</div> });
     const nav = screen.getByRole('navigation', { name: 'Factory' });
-    const order = [screen.getByRole('button', { name: /Start work/ }), screen.getByRole('button', { name: 'Inbox' }), screen.getByText('Waiting on you')];
+    const order = [screen.getByRole('button', { name: /Start work/ }), screen.getByRole('button', { name: 'Inbox' }), screen.getByText('Needs you')];
     for (let i = 1; i < order.length; i += 1) {
       expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
@@ -129,12 +129,12 @@ describe('FactorySideBar', () => {
   });
 
   it('draws the status line after the scrolling list, so a long list never pushes it below the foot', () => {
-    renderSideBar({ onStartWork: vi.fn(), groups: <div>Waiting on you</div>, status: <p>Reconnecting to Cowork…</p> });
+    renderSideBar({ onStartWork: vi.fn(), groups: <div>Needs you</div>, status: <p>Reconnecting to Cowork…</p> });
     const nav = screen.getByRole('navigation', { name: 'Factory' });
     const scroller = nav.querySelector('.factory-sidebar__scroll');
     const status = screen.getByText('Reconnecting to Cowork…');
     expect(scroller).toContainElement(screen.getByRole('button', { name: /Start work/ }));
-    expect(scroller).toContainElement(screen.getByText('Waiting on you'));
+    expect(scroller).toContainElement(screen.getByText('Needs you'));
     expect(scroller).not.toContainElement(status);
     expect(nav.lastElementChild).toBe(status);
   });

@@ -117,7 +117,7 @@ describe('FactoryRail', () => {
 
   it('shows Coordinator\'s amber dot while it waits, in the same dot as the other rows', () => {
     renderRail({ counts: { coordinatorWaiting: true, openAsks: 1 } });
-    expect(dotOf(button('Coordinator, waits on you'))).toBe('warning');
+    expect(dotOf(button('Coordinator, needs you'))).toBe('warning');
     expect(dotOf(button('Inbox, 1 open ask'))).toBe('warning');
   });
 });

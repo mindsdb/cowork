@@ -5,19 +5,14 @@
  * reads the same on first load, after a restart and after each event.
  */
 import type { FlowAgent } from '../../../../shared/factory-contract';
-import type { FactoryAsk } from '../asks/types';
 import { shownStep } from '../agentSteps';
 import { flowFor } from '../flow';
-import type { InboxAgent, InboxWorkItem } from './inboxModel';
-
-/* The board's shared states: done (green), waiting on the user (amber),
-   running (cyan), and plain for the current agent while it sits idle and for
-   an agent that hasn't started. */
-export type SegmentState = 'done' | 'waiting' | 'running' | 'idle' | 'next';
+import type { InboxEntry, InboxWorkItem } from './inboxModel';
+import { stageState, type StageState } from './stageState';
 
 export interface ProgressSegment {
   agent: FlowAgent;
-  state: SegmentState;
+  state: StageState;
 }
 
 /* Build's parts: done counts parts done or merged, total counts every part,
@@ -40,33 +35,16 @@ export interface ProgressLine {
 
 const PARTS_AGENTS: ReadonlySet<FlowAgent> = new Set(['build', 'debug']);
 
-/* The current agent's segment. An open ask on the work item, or an agent of
-   this step waiting on a prompt in its terminal, waits on the user. An agent
-   of this step that runs is running. The newest agent of this step that has
-   ended is done. Anything else is idle. */
-function currentState(agent: FlowAgent, asks: readonly FactoryAsk[], agents: readonly InboxAgent[]): SegmentState {
-  const own = agents.filter(a => a.flow_agent === agent);
-  if (asks.length > 0 || own.some(a => a.group === 'needs_you')) return 'waiting';
-  if (own.some(a => a.group === 'working')) return 'running';
-  return own.at(-1)?.state === 'done' ? 'done' : 'idle';
-}
-
-/* The bar follows the kind's flow: the agents before `flow_step` are done and
-   the ones after it are next. A done work item has finished its flow, so all
-   of its agents read done, whether or not the snapshot still lists them. A
-   work item started with no kind is on Start work, which picks the kind as it
-   hands off, so its bar is Start work alone until then. A to-do, a draft that
-   hasn't started, a work item with no kind past Start work, or a step outside
-   its kind's flow shows no bar. */
-function segmentsOf(item: InboxWorkItem, asks: readonly FactoryAsk[], agents: readonly InboxAgent[]): ProgressSegment[] {
+/* The bar follows the kind's flow, one segment per stage in its state
+   (stageState). A work item started with no kind is on Start work, which
+   picks the kind as it hands off, so its bar is Start work alone until then.
+   A to-do, a draft that hasn't started, a work item with no kind past Start
+   work, or a step outside its kind's flow shows no bar. */
+function segmentsOf(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>): ProgressSegment[] {
+  const { item } = entry;
   if (item.item_type !== 'work_item' || item.state === 'draft' || !item.flow_step) return [];
   const flow = flowFor(item.work_kind);
-  const current = flow.indexOf(item.flow_step);
-  if (current < 0) return [];
-  return flow.map((agent, index) => ({
-    agent,
-    state: item.state === 'done' || index < current ? 'done' : index > current ? 'next' : currentState(agent, asks, agents),
-  }));
+  return flow.includes(item.flow_step) ? flow.map(agent => ({ agent, state: stageState(entry, agent) })) : [];
 }
 
 function partsOf(item: InboxWorkItem): PartsCount | null {
@@ -88,10 +66,11 @@ export function progressAgent(item: Pick<InboxWorkItem, 'item_type' | 'state' | 
 
 /** `asks` are the work item's open blocking asks; `agents` every agent on
  * it, in the order they joined. */
-export function progressOf(item: InboxWorkItem, asks: readonly FactoryAsk[], agents: readonly InboxAgent[]): ProgressLine {
+export function progressOf(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>): ProgressLine {
+  const { item } = entry;
   const agent = progressAgent(item);
   return {
-    segments: segmentsOf(item, asks, agents),
+    segments: segmentsOf(entry),
     agent,
     step: shownStep(agent, item.work_kind, item.agent_step),
     parts: partsOf(item),

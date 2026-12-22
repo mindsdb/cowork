@@ -18,13 +18,13 @@ const states = (state: InboxSnapshot) => progress(state).segments.map(segment =>
 const agents = (state: InboxSnapshot) => progress(state).segments.map(segment => segment.agent);
 
 describe('the bar', () => {
-  it('shows a day-one work item on Start work with the first of three segments running', () => {
+  it('shows a day-one work item on Start work with the first of three segments working', () => {
     const day1 = snapshot({
       work_items: [workItem(12, { flow_step: 'start_work', agent_step: null, session_ids: ['s1'] })],
       sessions: [agent('s1', workItemUuid(12), { name: 'Start work', flow_agent: 'start_work' })],
     });
     expect(agents(day1)).toEqual(['start_work', 'build', 'review']);
-    expect(states(day1)).toEqual(['running', 'next', 'next']);
+    expect(states(day1)).toEqual(['working', 'not_started', 'not_started']);
     expect(progress(day1)).toMatchObject({ agent: 'start_work', step: null, parts: null });
   });
 
@@ -37,16 +37,16 @@ describe('the bar', () => {
       ],
       open_asks: [ask('plan', { kind: 'plan_review', session_id: 'b1' })],
     });
-    expect(states(plan)).toEqual(['done', 'waiting', 'next']);
+    expect(states(plan)).toEqual(['done', 'needs_you', 'not_started']);
     expect(progress(plan)).toMatchObject({ agent: 'build', step: 'plan' });
   });
 
-  it('reads waiting while the current agent waits on a prompt in its terminal, with no ask', () => {
+  it('reads needs you while the current agent waits on a prompt in its terminal, with no ask', () => {
     const trust = snapshot({
       work_items: [workItem(1, { session_ids: ['b1'] })],
       sessions: [agent('b1', workItemUuid(1), { state: 'waiting_on_trust', group: 'needs_you' })],
     });
-    expect(states(trust)).toEqual(['done', 'waiting', 'next']);
+    expect(states(trust)).toEqual(['done', 'needs_you', 'not_started']);
   });
 
   it('draws three segments for a Feature, two for a General, one for a PR review, and Debug in the middle for a Debug', () => {
@@ -65,9 +65,9 @@ describe('the bar', () => {
     expect(debug).toEqual(['start_work', 'debug', 'review']);
   });
 
-  it('reads all three done once Review has ended', () => {
+  it('reads all three done once Review is signed off', () => {
     const done = snapshot({
-      work_items: [workItem(1, { flow_step: 'review', agent_step: 'ask_for_reviews', session_ids: ['r1'] })],
+      work_items: [workItem(1, { flow_step: 'review', agent_step: 'ask_for_reviews', session_ids: ['r1'], done_stage_session: 'r1' })],
       sessions: [agent('r1', workItemUuid(1), { name: 'Review', flow_agent: 'review', state: 'done', group: 'ended' })],
     });
     expect(states(done)).toEqual(['done', 'done', 'done']);
@@ -78,12 +78,12 @@ describe('the bar', () => {
     expect(states(closed)).toEqual(['done', 'done', 'done']);
   });
 
-  it('draws an idle current agent plain, as the board draws an idle Debug', () => {
+  it('reads a stopped current agent as stopped', () => {
     const idle = snapshot({
       work_items: [workItem(1, { work_kind: 'debug', flow_step: 'debug', agent_step: 'find_cause', session_ids: ['d1'] })],
       sessions: [agent('d1', workItemUuid(1), { name: 'Debug', flow_agent: 'debug', state: 'stopped', group: 'stopped' })],
     });
-    expect(states(idle)).toEqual(['done', 'idle', 'next']);
+    expect(states(idle)).toEqual(['done', 'stopped', 'not_started']);
   });
 
   it("reads the newest agent of a step, so a rerun that runs isn't done", () => {
@@ -94,7 +94,7 @@ describe('the bar', () => {
         agent('b2', workItemUuid(1), { state: 'idle', group: 'idle' }),
       ],
     });
-    expect(states(rerun)).toEqual(['done', 'idle', 'next']);
+    expect(states(rerun)).toEqual(['done', 'stopped', 'not_started']);
   });
 
   it('draws Start work alone for a work item started with no kind, in its current state', () => {
@@ -110,8 +110,8 @@ describe('the bar', () => {
     });
     const progressOf = (n: number) => buildEntries(noKind).find(entry => entry.item.id === workItemUuid(n))!.progress;
     const [running, waiting] = [progressOf(1), progressOf(2)];
-    expect(running).toMatchObject({ segments: [{ agent: 'start_work', state: 'running' }], agent: 'start_work' });
-    expect(waiting.segments).toEqual([{ agent: 'start_work', state: 'waiting' }]);
+    expect(running).toMatchObject({ segments: [{ agent: 'start_work', state: 'working' }], agent: 'start_work' });
+    expect(waiting.segments).toEqual([{ agent: 'start_work', state: 'needs_you' }]);
   });
 
   it('shows no bar for a to-do, a draft that has not started, a work item with no kind, or a step outside its kind', () => {
@@ -190,6 +190,6 @@ describe('a held list', () => {
     expect(countUpdates(held, latest)).toBe(1);
     const [first] = withLatestProgress(held, latest);
     expect(first.standing).toBe('in_progress');
-    expect(first.progress.segments[1].state).toBe('waiting');
+    expect(first.progress.segments[1].state).toBe('needs_you');
   });
 });

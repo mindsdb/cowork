@@ -306,7 +306,7 @@
       "pill": "Modus: {mode}",
       "foot": "Ihre Auswahl bleibt für dieses Projekt erhalten.",
       "notes": {
-        "manual": "Wartet bei jeder Anfrage auf Sie.",
+        "manual": "Braucht Sie bei jeder Anfrage.",
         "auto": "Der Auto-Modus von Claude Code entscheidet die Anfragen, die er kann. Linear, GitHub und Push warten weiterhin auf Sie."
       }
     }
@@ -705,7 +705,7 @@
     },
     "autoTag": {
       "answers": "Auto beantwortet dies",
-      "waits": "Wartet auf Sie"
+      "waits": "Braucht Sie"
     },
     "kept": {
       "cut": {
@@ -797,7 +797,7 @@
     "zoomDiagramNamed": "Schaubild vergrößern: {alt}",
     "actualSize": "Originalgröße",
     "needsWord": {
-      "open": "Wartet auf Sie",
+      "open": "Braucht Sie",
       "answered": "Beantwortet"
     }
   },
@@ -1112,7 +1112,7 @@
   "agent": {
     "position": "Agent {position} von {total}",
     "signOffStep": {
-      "open": "Freigabe, wartet auf Sie. Freigabe öffnen.",
+      "open": "Freigabe braucht Sie. Freigabe öffnen.",
       "signedOff": "Freigegeben {time}"
     },
     "continue": {
@@ -1159,7 +1159,6 @@
     "close": "Seite von {agent} schließen",
     "running": "Läuft",
     "exited": "Mit Code {code} beendet",
-    "ended": "Beendet",
     "restarting": "Wird neu gestartet",
     "resume": "Fortsetzen",
     "resumeAgent": "{agent} fortsetzen",
@@ -1456,8 +1455,7 @@
       "done": "Fertig {value}",
       "failed": "Fehlgeschlagen {value}",
       "dropped": "Verworfen {value}",
-      "combined": "Zusammengeführt {value}",
-      "ended": "Beendet {value}"
+      "combined": "Zusammengeführt {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1744,7 +1742,7 @@
       "second_start": "Beim zweiten Start lief der Koordinator dieses Projekts bereits.",
       "proposed": "Der Koordinator hat darum gebeten, ersetzt zu werden."
     },
-    "waitsOnYou": "Koordinator wartet auf Sie",
+    "waitsOnYou": "Koordinator braucht Sie",
     "restartTitle": "Koordinator anhand seiner Notiz neu starten?",
     "restartBody": "Er hat angehalten ({time}). Beim Neustart macht er anhand seiner letzten Notiz weiter.",
     "stoppedAt": "Angehalten ({time})",
@@ -2058,17 +2056,17 @@
     "load": {
       "title": "Auslastung",
       "headline": "{count, plural, one {# Agent läuft} other {# Agents laufen}}",
-      "waiting": "{count} warten auf Sie",
+      "waiting": "{count, plural, one {# braucht Sie} other {# brauchen Sie}}",
       "none": "keiner läuft",
       "running": "{count, plural, one {# läuft} other {# laufen}}",
       "withWaiting": "{running}, {waiting}",
-      "waitingSome": "{waiting} warten auf Sie",
-      "waitingOne": "wartet auf Sie",
-      "waitingBoth": "beide warten auf Sie",
-      "waitingAll": "alle warten auf Sie",
+      "waitingSome": "{waiting, plural, one {# braucht Sie} other {# brauchen Sie}}",
+      "waitingOne": "braucht Sie",
+      "waitingBoth": "beide brauchen Sie",
+      "waitingAll": "alle brauchen Sie",
       "openHarness": "{harness}: {line}. Diese Agents in der Agents-Liste zeigen",
       "memory": "Speicherdruck: {level}",
-      "note": "Zählt die Agents, die arbeiten oder auf Sie warten. Inaktive und gestoppte Agents sowie der Koordinator zählen nicht."
+      "note": "Zählt die Agents, die arbeiten oder Sie brauchen. Inaktive und gestoppte Agents sowie der Koordinator zählen nicht."
     },
     "properties": {
       "title": "Eigenschaften",

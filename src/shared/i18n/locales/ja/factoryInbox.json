@@ -36,8 +36,9 @@
     "checkFailed": "Cowork はローカルの変更をすべて確認できませんでした。続行する前にもう一度お試しください。",
     "openCount": "{count, plural, other {未完了の項目が # 件あります}}",
     "running": "{name} はまだ実行中です。",
+    "needsYou": "{name} で対応が必要です。",
     "stopHelp": "エージェントは進捗をメモに書き残してから終了します。",
-    "keepHelp": "エージェントが終了するまで、作業項目は「進行中」に残ります。",
+    "keepHelp": "{name} が終了するまで、作業項目は開いたままです。",
     "closeHelp": "閉じると未処理のリクエストは取り下げられます。作業項目は「完了」に移動し、再度開くことができます。",
     "dropHelp": "作業項目を破棄します。破棄は取り消せます。",
     "closeWaits": "Cowork が再接続されると閉じられます。",
@@ -161,7 +162,7 @@
   "row": {
     "took": "完了 · 所要時間 {took}",
     "tookWithEstimate": "完了 · 所要時間 {took}、見積もり {estimate}",
-    "waitsOnYou": "あなたの対応待ち",
+    "waitsOnYou": "対応が必要",
     "waiting": "{time}待ち",
     "running": "{time}実行中",
     "idleSince": "待機開始（{day}）",
@@ -333,6 +334,15 @@
     "failed": "失敗",
     "done": "終了済み"
   },
+  "workStates": {
+    "needs_you": "対応が必要",
+    "working": "作業中",
+    "stopped": "停止済み",
+    "done": "完了",
+    "idle": "アイドル",
+    "sent_back": "差し戻し",
+    "not_started": "未開始"
+  },
   "prStates": {
     "draft": "ドラフト",
     "open": "オープン",
@@ -349,10 +359,11 @@
     "partsFailed": "{count}件失敗",
     "segment": {
       "done": "{agent}: 完了",
-      "waiting": "{agent}: あなたの対応待ち",
-      "running": "{agent}: 実行中",
-      "idle": "{agent}: 待機中",
-      "next": "{agent}: 次"
+      "needs_you": "{agent}: 対応が必要",
+      "working": "{agent}: 作業中",
+      "stopped": "{agent}: 停止済み",
+      "sent_back": "{agent}: 差し戻し",
+      "not_started": "{agent}: 次"
     },
     "barWithStep": "{step}。{states}",
     "signedOff": "最終承認済み"
@@ -459,7 +470,7 @@
     "views": "作業項目のビュー",
     "overview": "概要",
     "rightHalf": "エージェント、調査結果、詳細",
-    "waits": "あなたを待っているもの",
+    "waits": "対応が必要なもの",
     "findingsFailed": "この作業項目の調査結果を読み込めませんでした。",
     "descriptionFailed": "説明の履歴を読み込めませんでした。",
     "loadError": "この作業項目を読み込めませんでした。",
@@ -472,7 +483,7 @@
       "description": "説明",
       "findings": "調査結果",
       "properties": "プロパティ",
-      "steps": "ステップ",
+      "stages": "ステージ",
       "cost": "時間とコスト"
     },
     "findings": {
@@ -491,13 +502,8 @@
       "createdBy": "{day}、あなたが作成",
       "createdByAgent": "{day}、{agent} が作成"
     },
-    "steps": {
-      "none": "まだステップはありません。",
-      "done": "完了",
-      "notStarted": "未開始",
-      "waitsOnYou": "あなたの対応待ち",
-      "waitsOnYouStep": "{step} · あなたの対応待ち",
-      "current": "進行中"
+    "stages": {
+      "none": "まだステージはありません。"
     },
     "cost": {
       "work": "作業",
@@ -684,7 +690,7 @@
       "label": "種類"
     },
     "step": {
-      "label": "ステップ"
+      "label": "ステージ"
     },
     "project": {
       "label": "プロジェクト"
@@ -716,7 +722,7 @@
   "changes": {
     "label": "コーディネーターが提案する変更",
     "appliedLabel": "適用した変更",
-    "heading": "計画 · あなたの対応待ち",
+    "heading": "変更 · 対応が必要",
     "applied": "{total} 件中 {applied} 件を適用",
     "dismiss": "却下",
     "apply": "選択項目を適用",

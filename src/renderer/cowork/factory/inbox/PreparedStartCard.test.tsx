@@ -205,16 +205,16 @@ describe('Start work’s card on a prepared work item', () => {
 
   /* The sidecar gives a first start no answer for Auto, so in an Auto work
      item the card waits on you, as the row it stands in for would say. */
-  it('ends its head with "Waits on you" beside Start in an Auto work item, and shows no tag in a Manual one', async () => {
+  it('ends its head with "Needs you" beside Start in an Auto work item, and shows no tag in a Manual one', async () => {
     const page = (mode: WorkItemMode) => <WorkItemStartAsks asks={[firstStart('small_fix')]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM}
       projectId="p1" models={MODELS} workItemMode={mode} workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: 'small_fix', suggestion: null }} live />;
     const view = render(page('auto'));
     await waitFor(() => expect(effort()).toHaveTextContent(/^Medium$/));
-    const tag = within(card()).getByText('Waits on you');
+    const tag = within(card()).getByText('Needs you');
     expect(tag).toHaveClass('factory-ask__auto-tag--you');
     expect(tag.nextElementSibling).toBe(startButton());
     view.rerender(page('manual'));
-    expect(within(card()).queryByText('Waits on you')).toBeNull();
+    expect(within(card()).queryByText('Needs you')).toBeNull();
     expect(card().querySelector('.factory-ask__auto-tag')).toBeNull();
   });
 

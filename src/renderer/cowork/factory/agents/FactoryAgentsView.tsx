@@ -65,6 +65,7 @@ import { StaleBar } from '../StaleBar';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { useMindsHubAccess } from '../agent/MindsHubAccess';
 import { agentArtifacts, useProjectArtifacts } from './agentArtifacts';
+import { agentWork, type AgentWork } from '../inbox/stageState';
 import { AgentRow, AttemptRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot } from './AgentRow';
 import {
   agentsList, AGENTS_VIEWS, costsBySession, isCoordinator, openAsksBySession, totalsAreToday, viewCounts, viewShowsCoordinators,
@@ -261,6 +262,8 @@ interface AttemptRowsProps {
   workItemId: string;
   /* The step's earlier attempts, newest first. */
   attempts: readonly AgentsAttempt[];
+  /* What an attempt's agent reads (agentWork). */
+  workOf: (agent: InboxAgent) => AgentWork;
   stepTitle: string;
   listId: string;
   /* The work item's open asks, which the history lays over what it read. */
@@ -277,7 +280,7 @@ interface AttemptRowsProps {
    replaced comes from the work item's closed asks, read page by page until
    every attempt has its reason or the history ends. A read that fails says
    so under the attempts, with Try again. */
-function AttemptRows({ workItemId, attempts, stepTitle, listId, openAsks, costs, showCost, now, revealId, focusRow, onOpenAgent }: AttemptRowsProps) {
+function AttemptRows({ workItemId, attempts, workOf, stepTitle, listId, openAsks, costs, showCost, now, revealId, focusRow, onOpenAgent }: AttemptRowsProps) {
   const { t } = useTranslation('factoryAgents');
   const history = useAnswerHistory({ workItemId }, openAsks);
   const ready = history.status === 'ready';
@@ -287,7 +290,7 @@ function AttemptRows({ workItemId, attempts, stepTitle, listId, openAsks, costs,
   useEffect(() => { if (needsMore) showMore(); }, [needsMore, showMore]);
   const failed = history.status === 'failed' || history.moreFailed;
   return <>
-    {attempts.map(attempt => <AttemptRow key={attempt.agent.session_id} attempt={attempt} stepTitle={stepTitle} listId={listId}
+    {attempts.map(attempt => <AttemptRow key={attempt.agent.session_id} attempt={attempt} work={workOf(attempt.agent)} stepTitle={stepTitle} listId={listId}
       rowRef={attempt.agent.session_id === revealId ? focusRow : undefined}
       end={ready ? attemptEnd(attempt.agent.session_id, history.answers, !history.more) : null}
       cost={costs.get(attempt.agent.session_id)} showCost={showCost} now={now} onOpenAgent={onOpenAgent} />)}
@@ -403,9 +406,10 @@ export function FactoryAgentsView({
       const { agent, attempts } = row;
       const key = attemptsKey(row);
       /* A search visit to an earlier attempt opens its step's attempts. */
+      const workOf = (of: InboxAgent) => agentWork(of, group.entry?.item ?? null, snapshot?.open_asks ?? NO_ASKS);
       const attemptsOpen = openAttempts.has(key) || attempts.some(attempt => attempt.agent.session_id === reveal?.id);
       return [
-        <AgentRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent}
+        <AgentRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} work={workOf(agent)}
           mindsHubAccess={mindsHubAccess.get(agent.session_id)} step={row.step} attempts={attempts} quiet={row.quiet} attemptsOpen={attemptsOpen}
           onToggleAttempts={() => { setDismissed(revealAgent); toggleAttempts(key); }} listId={listId}
           cost={costs.get(agent.session_id)} showCost={showCost} asks={asks.get(agent.session_id) ?? 0} now={now} models={models}
@@ -413,7 +417,7 @@ export function FactoryAgentsView({
           onOpenPage={onOpenPage} onOpenArtifact={onOpenArtifact} />,
         attemptsOpen && group.workItemId !== null && attempts.length > 0 && <AttemptRows
           key={[agent.session_id, ...attempts.map(attempt => attempt.agent.session_id)].join(' ')}
-          workItemId={group.workItemId} attempts={attempts} stepTitle={agentTitle(t, agent)} listId={listId}
+          workItemId={group.workItemId} attempts={attempts} workOf={workOf} stepTitle={agentTitle(t, agent)} listId={listId}
           openAsks={group.entry?.asks ?? NO_ASKS} costs={costs} showCost={showCost} now={now} revealId={reveal?.id} focusRow={focusRow}
           onOpenAgent={onOpenAgent} />,
       ];
