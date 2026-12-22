@@ -2,7 +2,7 @@ import ProjectPicker from './components/ProjectPicker';
 import { diagnostic } from '../../shared/diagnostics';
 import { planFailureFields } from './lib/subscriptionPlan';
 import { deckCopyLineKey, parseDeckCopyPrompt } from './lib/deckExport';
-import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useEffectEvent, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import Ico from './components/Icons';
 import MoveToProjectModal from './components/MoveToProjectModal';
@@ -31,7 +31,6 @@ import AppShell from './components/AppShell';
 import { dialogOwnsFactoryKeys, factoryTerminalOwnsControl } from './factory/keys/factoryKeys';
 import { FactoryViewContent } from './factory/workspace/FactoryViewContent';
 import { useFactoryWindow } from './factory/workspace/useFactoryWindow';
-import { FactoryStartBox } from './factory/start/FactoryStartBox';
 import { usePageUpdateStart } from './factory/start/pageUpdateStart';
 import { useTodoStart } from './factory/start/todoStart';
 import { CaptureDialog } from './factory/capture/CaptureDialog';
@@ -141,7 +140,7 @@ import { FactorySideBar, START_WORK_SHORTCUT } from './factory/workspace/Factory
 import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount, waitingCoordinatorProject } from './factory/workspace/counts';
-import { InboxEntriesProvider, InboxReconnectingLine, InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
+import { InboxReconnectingLine, InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
 import { factoryFooterReconnecting, setFactoryServiceAnswering, useFactoryAccount } from './factory/account/useFactoryAccount';
 import { FactorySignInProvider } from './factory/account/FactorySignIn';
 import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
@@ -3945,8 +3944,6 @@ function AppCore() {
   // Back on Connectors from a connect: which card glows ({ known } or { name }).
   const [connectorsHighlight, setConnectorsHighlight] = useState(null);
   const clearConnectorsHighlight = useCallback(() => setConnectorsHighlight(null), []);
-  // Leaving Connectors ends it, so it never replays on the next visit.
-  if (connectorsHighlight && route !== 'customize') setConnectorsHighlight(null);
   // Cancel a modify-flow task: drop the synthetic chat task we
   // just created and route back to the Connect Apps and Data page.
   // Modify tasks are always tmp- (we never persist them server-
@@ -4023,6 +4020,34 @@ function AppCore() {
   // started before an earlier one is dismissed doesn't clobber the first
   // task's origin.
   const connectOriginsRef = useRef(new Map());
+  // The connect chat Factory's Connectors page handed to Cowork, { taskId,
+  // connected }: closing its form or finishing it goes back to that page.
+  const factoryConnectChatRef = useRef(null);
+  // Moving on to Factory or Code while the chat works ends its return, so its
+  // form never takes the window from the page the user is on.
+  useEffect(() => {
+    if (effectiveWorkspaceMode !== 'cowork') factoryConnectChatRef.current = null;
+  }, [effectiveWorkspaceMode]);
+  const showFactoryConnectors = (highlight = null) => {
+    factoryConnectChatRef.current = null;
+    setConnectorsHighlight(highlight);
+    changeWorkspace('factory');
+    workspaceTabs.open({ kind: 'connectors' });
+  };
+  // A connect that runs as a chat shows in Cowork. `connected` names what the
+  // connect makes, when Factory's Connectors page started it.
+  const sendConnectChat = (text, connected = null) => {
+    if (!connected) return sendFromApp(text);
+    const taskId = allocateConversationId();
+    factoryConnectChatRef.current = { taskId, connected };
+    changeWorkspace('cowork');
+    return sendFromApp(text, { conversationId: taskId, placeholderId: taskId, project: factoryWindowProject });
+  };
+  // Building a custom connector is a chat too, from the picker or its cloud offer.
+  const buildCustomConnector = (name) => sendConnectChat(
+    buildCustomConnectorRequest(name),
+    effectiveWorkspaceMode === 'factory' ? { known: connectKnownRef.current } : null,
+  );
 
   // Dismiss a connect form. For a not-yet-connected throwaway connect task,
   // drop the task and restore the origin route/task; otherwise just clear
@@ -4039,25 +4064,51 @@ function AppCore() {
       setRoute(origin.route);
       connectOriginsRef.current.delete(taskId);
     }
+    if (factoryConnectChatRef.current?.taskId === taskId) showFactoryConnectors();
   };
 
   // A connect started on Connectors goes back there once it succeeds.
   useReturnToConnectors({
     route,
     taskId: activeTaskId,
+    // The form of Factory's connect chat comes from the agent, with no return
+    // of its own.
+    chatTarget: (taskId) => {
+      const chat = factoryConnectChatRef.current;
+      return chat?.taskId === taskId ? { ...chat.connected, factory: { route: 'task', taskId } } : null;
+    },
+    // Moving on from that chat ends its return, except to a connect the chat
+    // itself opened.
+    onLeave: (left, next) => {
+      if (factoryConnectChatRef.current?.taskId === left && connectOriginsRef.current.get(next)?.taskId !== left) {
+        factoryConnectChatRef.current = null;
+      }
+    },
     onReturn: (target) => {
+      // The connect task gets its server id when the success message is
+      // sent, often during a fetch below; under either id it is the same
+      // task, and the person is still on it.
+      const connectTask = activeTaskIdRef.current;
+      const onConnectTask = () => {
+        const active = activeTaskIdRef.current;
+        return active === connectTask
+          || tasksRef.current.some((t) => t.id === active && t.renamedFrom === connectTask);
+      };
+      // Connected from Factory: its Connectors page, while Cowork goes back
+      // to the page and task it was on.
+      if (target?.factory) {
+        const { factory: origin, ...connected } = target;
+        showFactoryConnectors(connected);
+        void refreshConnectors().then(() => {
+          if (!onConnectTask()) return;
+          setActiveTaskId(origin.taskId);
+          setRoute(origin.route);
+        });
+        return;
+      }
       // Connected from a chat's next step: back to that chat, where the step
       // waits to be clicked again.
       if (target?.chat) {
-        // The connect task gets its server id when the success message is
-        // sent, often during the fetch below; under either id it is the same
-        // task, and the person is still on it.
-        const connectTask = activeTaskIdRef.current;
-        const onConnectTask = () => {
-          const active = activeTaskIdRef.current;
-          return active === connectTask
-            || tasksRef.current.some((t) => t.id === active && t.renamedFrom === connectTask);
-        };
         returnToChat(target.chat, {
           refresh: refreshConnectors,
           isCurrent: () => routeRef.current === 'task' && onConnectTask(),
@@ -4094,6 +4145,15 @@ function AppCore() {
     // Snapshot the origin now, before we switch into the connect task below.
     const originRoute = route;
     const originTaskId = activeTaskId;
+    const connected = existingName || editingConnection
+      ? { name: existingName || editingConnection.name, engine: connector.id }
+      : { known: connectKnownRef.current };
+    // What Factory's Connectors page shows once this connects: a connect it
+    // started, or one opened from the chat it handed to Cowork.
+    const factoryChat = factoryConnectChatRef.current;
+    const factoryConnected = returnToChat ? null
+      : effectiveWorkspaceMode === 'factory' ? connected
+        : originRoute === 'task' && factoryChat?.taskId === originTaskId ? factoryChat.connected : null;
 
     let full = null;
     try {
@@ -4111,7 +4171,8 @@ function AppCore() {
     const chatBlocked = !hasLiteralForm && !mayConnectThroughChat({ orgMode, connector });
     // With no project picked, the person's default (ENG-5823), not the org's
     // General. `general` is left only for a desktop with no project at all.
-    const connectProject = runnableSelectedProject || findDefaultProject(runnableProjects);
+    // From Factory, its own project, so Factory stays on it.
+    const connectProject = (factoryConnected && factoryWindowProject) || runnableSelectedProject || findDefaultProject(runnableProjects);
 
     setTasks((prev) => [{
       id: tempId,
@@ -4199,11 +4260,8 @@ function AppCore() {
         // Connected from Connect Apps and Data (ENG-5106): once it succeeds,
         // back there, where the one made glows, rather than staying in the
         // connect task (useReturnToConnectors).
-        ...(originRoute === 'customize' ? {
-          _return_to_connectors: existingName || editingConnection
-            ? { name: existingName || editingConnection.name, engine: connector.id }
-            : { known: connectKnownRef.current },
-        } : {}),
+        ...(factoryConnected ? { _return_to_connectors: { ...factoryConnected, factory: { route: originRoute, taskId: originTaskId } } }
+          : originRoute === 'customize' ? { _return_to_connectors: connected } : {}),
         ...(returnToChat && originRoute === 'task' && originTaskId ? { _return_to_connectors: { chat: originTaskId } } : {}),
       };
       connectKnownRef.current = null;
@@ -4225,7 +4283,10 @@ function AppCore() {
       // No registry entry — fall back to the chat-agent flow. This IS a real
       // connect attempt (anton drives it), so there's no throwaway task to
       // return from.
-      Promise.resolve().then(() => sendFromApp(`Connect ${label}`));
+      Promise.resolve().then(() => sendConnectChat(`Connect ${label}`, factoryConnected));
+    } else if (factoryConnected) {
+      // The refusal shows in the connect task, so Cowork comes forward with it.
+      changeWorkspace('cowork');
     }
     return tempId;
   };
@@ -4328,11 +4389,14 @@ function AppCore() {
     navigationKey: factoryNavigationKey, openAsk } = useFactoryWindow({
     scope: codeSkillScopeKey, enabled: factoryModeEnabled, selectedMode: localWorkspaceMode, active: factoryKeysActive,
     // A notification, an ask or an agent's open brings Factory forward on a
-    // place of its own, which the coordinator's entry leaves on screen.
-    bringToFront: () => { coordinatorEntry.arriveWithDestination(); setSettingsOpen(false); changeWorkspace('factory'); },
+    // place of its own, not on New work item as a click on Factory does.
+    bringToFront: () => { setSettingsOpen(false); changeWorkspace('factory'); },
     dismissDrawer: () => { if (sidebarPopout) setNavPopoutOpen(false); },
     revealSidebar: () => sidebarPopout ? setNavPopoutOpen(true) : setSidebarCollapsed(false),
   });
+  // Leaving Connectors ends the glow, so it never replays on the next visit.
+  const connectorsShown = effectiveWorkspaceMode === 'factory' ? workspaceTabs.route.kind === 'connectors' : route === 'customize';
+  if (connectorsHighlight && !connectorsShown) setConnectorsHighlight(null);
   useEffect(() => {
     if (!factoryRestore.ready || resumedWorkspace.current) return;
     if (!localWorkspaceMode) {
@@ -4347,7 +4411,7 @@ function AppCore() {
   }, [codeSkillScopeKey, factoryRestore.ready, factoryRestore.mode, localWorkspaceMode, factoryModeEnabled, codeModeEnabled, mountFactory, codeFixtureActive]);
   const ignoredEnvLines = useIgnoredEnvLines(factoryModeEnabled, serverOnline);
   const [startUpdate, setStartUpdate] = useState(null);
-  // A new object each time Start work (⌘N) runs, so the Start view's box takes the caret once.
+  // A new object each time New work item (⌘N) opens, so its box takes the caret once.
   const [startFocus, setStartFocus] = useState(null);
   // In Factory the Terminal draws in the workspace's slot below its tabs.
   const { shown: terminalShown } = useTerminalPanel();
@@ -4777,6 +4841,7 @@ function AppCore() {
   const windowSourceProjectId = factorySourceProject({ picked: factoryPickedProjectId, cowork: coworkSourceProjectId }, canRunProjectId);
   const factoryWindowProjectId = windowSourceProjectId && canRunProjectId(windowSourceProjectId) ? windowSourceProjectId
     : findDefaultProject(runnableProjects)?.id ?? null;
+  const factoryWindowProject = runnableProjects.find((project) => project.id === factoryWindowProjectId) ?? null;
   // A work item, an agent or a coordinator from another project, opened by a
   // link, a notification or ⌘K, switches the window to its project, so the
   // switcher names what shows and the lists list it.
@@ -4805,6 +4870,27 @@ function AppCore() {
     setStartFocus({});
     workspaceTabs.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });
   };
+  // A click on Factory opens New work item in the first tab, over the saved
+  // tabs once they load (useWorkspaceTabs replays it). A relaunch into Factory
+  // and a notification keep their own place, so they only change the mode. The
+  // switch ignores a click on the workspace it already shows.
+  const enterFactory = () => {
+    changeWorkspace('factory');
+    startFactoryWork();
+  };
+  // New work item on screen from a pick made while the native account identity
+  // was loading goes with that pick to the first resolved store, in front of
+  // its saved tabs. A view the user opened after it does not.
+  const pickedStart = localWorkspaceMode === 'factory' && workspaceTabs.route.kind === 'start';
+  const startBeforeScope = useRef({ scope: codeSkillScopeKey, pickedStart });
+  const reopenStart = useEffectEvent(() => {
+    workspaceTabs.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });
+  });
+  useLayoutEffect(() => {
+    const before = startBeforeScope.current;
+    startBeforeScope.current = { scope: codeSkillScopeKey, pickedStart };
+    if (before.scope === 'signed-out' && codeSkillScopeKey !== 'signed-out' && before.pickedStart) reopenStart();
+  }, [codeSkillScopeKey, pickedStart]);
   // "Update it with an agent" and a to-do's Start open the Start view on
   // their project, and only that view's box gets the opening.
   const openStartTab = (projectId, opening) => {
@@ -4847,14 +4933,16 @@ function AppCore() {
     if (sidebarPopout) setNavPopoutOpen(false);
     if (canRunProjectId(projectId)) workspaceTabs.open({ kind: 'coordinator', projectId });
   };
-  /* Factory's Project settings sends its Connections and Skills buttons to
-     Cowork's own Connect Apps and Data and Skills pages, closing Settings on
-     the way as openFactoryProject does. A skill's read-only view names the
+  /* Factory's Project settings and Start box open Factory's own Connectors
+     page while Factory is on screen, and Cowork's from Settings over another
+     workspace. Skills open on Cowork's page. Both close Settings on the way as
+     openFactoryProject does. A skill's read-only view names the
      skill, and the Skills page opens on it, with its Adapt dialog when the
      view's Adapt asked. */
   const openFactoryConnectors = () => {
     setSettingsOpen(false);
-    navigate('customize');
+    if (effectiveWorkspaceMode === 'factory') openFactoryView('connectors');
+    else navigate('customize');
   };
   const openFactorySkills = (label, options) => {
     setSettingsOpen(false);
@@ -5145,7 +5233,7 @@ function AppCore() {
   // `meta.docRequest` is a request sent from elsewhere ("Edit with agent"
   // from the library), naming the doc it is about.
   const handleSendFromHome = async (text, meta) => {
-    if (!canRunProject(meta?.project) || (route === 'projects' && !canRunProject(selectedProject))) {
+    if (!canRunProject(meta?.project) || (route === 'projects' && !meta?.project && !canRunProject(selectedProject))) {
       throw new Error(tApp('tasks.ownerOnly'));
     }
     if (meta?.harness === 'claude-code') {
@@ -7495,6 +7583,7 @@ function AppCore() {
       // scheduled, settings, etc.) the user expects to stay where
       // they were and just see the row disappear from the list.
       if (route === 'task') setRoute('home');
+      if (factoryConnectChatRef.current?.taskId === taskId) showFactoryConnectors();
     }
     // Skip the server call for tasks that never got persisted (still
     // wearing a tmp- id from before the first stream chunk arrived).
@@ -8479,19 +8568,13 @@ function AppCore() {
   useModelMenuSync({ enabled: factoryModeEnabled, models: factoryModels, modelMeta: factoryModelMeta,
     streamOpens: factoryInbox.load.streamOpens });
   // Entering Factory, a launch straight into it included, or picking a
-  // project there opens the project's Coordinator page and starts or resumes
-  // its coordinator (useCoordinatorOnEntry).
-  const projectHasWork = Boolean(factoryWindowProjectId &&
-    factoryInbox.load.snapshot?.work_items.some(item => item.project_id === factoryWindowProjectId));
-  const coordinatorEntry = useCoordinatorOnEntry({
-    keepEntryView: projectHasWork || workspaceTabs.route.kind !== 'welcome' || workspaceTabs.layout.tabs.length > 1,
+  // project there starts or resumes the project's coordinator
+  // (useCoordinatorOnEntry).
+  useCoordinatorOnEntry({
     storeKey: codeSkillScopeKey,
     ready: effectiveWorkspaceMode === 'factory' && factoryRestore.ready && factoryInbox.load.snapshot !== null,
     projectId: coordinatorProjectId ?? null,
     catalog: { models: factoryModels, modelMeta: factoryModelMeta },
-    route: workspaceTabs.route,
-    open: workspaceTabs.open,
-    restoredPlace: factoryRestore.restoredPlace,
   });
   const modelOptions = selectedModel && selectedModel.id !== MODEL_ROUTER_ID && !models.some((m) => m.id === selectedModel.id)
     ? [selectedModel, ...models]
@@ -8567,9 +8650,10 @@ function AppCore() {
   const codeSwitchable = !host.isWeb && codeModeEnabled;
   const codeOffered = !codeSwitchable && desktopOfferAvailable();
   const switchToMode = (next) => {
-    // Factory's bar and the switch to Factory change workspace only, so the
-    // user lands back on the Cowork task or Code session they left.
-    if (next === 'factory' || (effectiveWorkspaceMode === 'factory' && (next === 'cowork' || next === 'code'))) {
+    if (next === 'factory') { enterFactory(); return; }
+    // Factory's bar changes workspace only, so the user lands back on the
+    // Cowork task or Code session they left.
+    if (effectiveWorkspaceMode === 'factory' && (next === 'cowork' || next === 'code')) {
       changeWorkspace(next);
       return;
     }
@@ -8591,14 +8675,10 @@ function AppCore() {
   // show one item keep the whole Inbox.
   const factoryNow = Date.now();
   const factoryScope = windowScope(factoryWindowProjectId, canRunProjectId);
-  const initializeFactoryInbox = workspaceTabs.initializeInbox;
-  useEffect(() => {
-    if (factoryKeysActive && !factoryRestore.loading && projectHasWork) initializeFactoryInbox();
-  }, [factoryKeysActive, factoryRestore.loading, projectHasWork, initializeFactoryInbox]);
   const factoryListInbox = scopeInbox(factoryInbox, factoryScope, factoryNow);
   const factoryCounts = factoryCountsOf({ ...factoryListInbox, load: scopeLoad(factoryInbox.load, factoryScope) }, waitingCoordinatorProjectId);
   // The switcher picks the window's project, and the page in the active tab
-  // follows: a coordinator, the Library or Start work opens the new project's,
+  // follows: a coordinator, the Library or New work item opens the new project's,
   // and a work item, an agent or a page of the old project gives way to the Inbox.
   const switchFactoryProject = (projectId) => {
     if (sidebarPopout) setNavPopoutOpen(false);
@@ -8607,13 +8687,31 @@ function AppCore() {
     if (kind === 'coordinator' || kind === 'library' || kind === 'start') workspaceTabs.open({ kind, projectId });
     else if (kind === 'workItem' || kind === 'agent' || kind === 'page') factoryInbox.showList();
   };
+  // Factory's Projects page shows Cowork's grid, where a card picks the
+  // window's project. Factory can't run a project shared without its tasks.
+  const pickFactoryProjectCard = (project) => {
+    if (canRunProject(project)) switchFactoryProject(project.id);
+    else toastManager.add({ type: 'danger', title: tApp('tasks.ownerOnly') });
+  };
+  const createFactoryProject = async ({ name }) => {
+    const latest = await fetchProjects();
+    if (!Array.isArray(latest)) return;
+    setProjects(latest);
+    const created = latest.find((project) => project.name === name);
+    if (created) switchFactoryProject(created.id);
+  };
+  const factoryProjectsShown = effectiveWorkspaceMode === 'factory' && factoryRouteKind === 'projects';
+  useEffect(() => {
+    if (!factoryProjectsShown) return;
+    fetchProjects().then((data) => { if (Array.isArray(data)) setProjects(data); }).catch(() => {});
+  }, [factoryProjectsShown]);
   const factoryProjectSwitcher = <FactoryProjectSwitcher projects={runnableProjects} projectId={factoryWindowProjectId}
       needs={openAsksByProject(factoryInbox.load.snapshot, factoryNow)} onPick={switchFactoryProject} onSettings={() => focusFactoryTab('home')} />;
   const openWorkItemIds = useMemo(() => new Set(workspaceTabs.layout.tabs.slice(1)
     .map(tab => tab.key.slice('workItem:'.length))), [workspaceTabs.layout.tabs]);
   const factorySideBar = {
     view: factorySidebarView,
-    views: { inbox: true, agents: true, library: true },
+    views: { inbox: true, agents: true, library: true, projects: true, connectors: true },
     counts: factoryCounts,
     onOpen: openFactoryView,
     rowActive: { inbox: factoryRouteKind === 'inbox' && activeFactoryView.kind === 'list', coordinator: factoryRouteKind === 'coordinator' },
@@ -8637,6 +8735,43 @@ function AppCore() {
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
     models: factoryModels, modelMeta: factoryModelMeta, onStarted: (id, agent) => workspaceItems.started(sourceView, id, agent), pageUpdate,
   });
+  const connectorsPage = (onConnectNew) => (
+    <CustomizeView
+      connectors={connectors}
+      onEditDatasource={(connection) =>
+        handleConnectorPicked({ id: connection.engine, label: connection.engine }, { editingConnection: connection })}
+      onConnectionsSynced={(next) =>
+        setConnectors(Array.isArray(next) ? next : [])}
+      onOpenSettings={(section) => openSettings(section)}
+      onConnectNew={onConnectNew}
+      onReconnect={(spec, opts) => { connectKnownRef.current = null; handleConnectorPicked(spec, opts); }}
+      highlight={connectorsHighlight}
+      onHighlightDone={clearConnectorsHighlight}
+      agentLabel={agentLabel}
+    />
+  );
+  // Factory's Projects and Connectors are Cowork's own pages, and null is any
+  // other view. They mount only while they show, so neither reads or opens a
+  // dialog behind another view.
+  const factoryCoworkPage = (kind, visible) => {
+    if (kind !== 'projects' && kind !== 'connectors') return null;
+    if (!visible || effectiveWorkspaceMode !== 'factory') return <></>;
+    if (kind === 'connectors') return connectorsPage(handleStartConnectChat);
+    return (
+      <ProjectsView
+        projects={projects}
+        loading={!projectsLoaded}
+        tasks={tasks}
+        scheduled={scheduled}
+        onPickProject={pickFactoryProjectCard}
+        onCreateProject={createFactoryProject}
+        onDeleteProject={handleDeleteProject}
+        onMakeDefaultProject={handleMakeDefaultProject}
+        deletingProjectKeys={deletingProjectKeys}
+        agentLabel={agentLabel}
+      />
+    );
+  };
   const startViewUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;
   // New task in Compare starts a comparison and opens it, its local files
   // going to both sides (Drive and Notion picks stay with New task).
@@ -8817,7 +8952,7 @@ function AppCore() {
           factoryRail={<FactoryRail {...factorySideBar} onOpenSearch={() => setSearchOpen(true)} />}
           showFactory={factoryModeEnabled}
           factoryDot={hasCount(factoryInbox.openAskCount)}
-          onWorkspaceChange={changeWorkspace}
+          onWorkspaceChange={(next) => { if (next === 'factory') enterFactory(); else changeWorkspace(next); }}
           onSelectTask={(id) => selectTask(id, 'sidebar')}
           onNewTask={newTask}
           onSelectCodingSession={selectCodingSession}
@@ -9089,7 +9224,7 @@ function AppCore() {
             onMoveTaskToProject={handleOpenMoveModal}
             onStop={() => handleStopStream({ taskId: currentTask?.id })}
             onSubmitDataVaultForm={handleSubmitDataVaultForm}
-            onNavigateToConnectors={() => navigate('customize')}
+            onNavigateToConnectors={openFactoryConnectors}
             onConnectCustomConnector={(connector) => { void handleConnectorPicked(connector); }}
             onDismissConnectForm={handleConnectFormDismiss}
             onCancelModify={handleCancelModify}
@@ -9356,21 +9491,9 @@ function AppCore() {
         )}
 
 
-        {route === 'customize' && (
-          <CustomizeView
-            connectors={connectors}
-            onEditDatasource={(connection) =>
-              handleConnectorPicked({ id: connection.engine, label: connection.engine }, { editingConnection: connection })}
-            onConnectionsSynced={(next) =>
-              setConnectors(Array.isArray(next) ? next : [])}
-            onOpenSettings={(section) => openSettings(section)}
-            onConnectNew={handleStartConnectChat}
-            onReconnect={(spec, opts) => { connectKnownRef.current = null; handleConnectorPicked(spec, opts); }}
-            highlight={connectorsHighlight}
-            onHighlightDone={clearConnectorsHighlight}
-            agentLabel={agentLabel}
-          />
-        )}
+        {/* While another workspace is on screen this page is hidden, so it
+            gets no picker to open over that workspace on its own. */}
+        {route === 'customize' && connectorsPage(effectiveWorkspaceMode === 'cowork' ? handleStartConnectChat : undefined)}
 
         {/* The Skills page shows the team skills of Factory's picked project,
             while Cowork can still run it, as Factory's own views take it. */}
@@ -9487,13 +9610,10 @@ function AppCore() {
             <FactoryWorkspace tabs={workspaceTabs} getTabEntry={id => factoryInbox.latest.find(entry => entry.item.id === id)} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
               shown={effectiveWorkspaceMode === 'factory'} modeSwitch={sidebarCollapsedEffective ? modeSwitch : null}
               onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
-              startBox={factoryKeysActive ? <InboxSnapshotProvider value={factoryInbox.load.snapshot}><InboxEntriesProvider value={factoryInbox.latest}>
-                <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} />
-              </InboxEntriesProvider></InboxSnapshotProvider> : null}
-              renderRoute={(location, context) => <FactoryViewContent route={location} context={context} keysActive={factoryKeysActive}
+              renderRoute={(location, context) => factoryCoworkPage(location.kind, context.visible) ?? <FactoryViewContent route={location} context={context} keysActive={factoryKeysActive}
                 inbox={factoryListInbox} projectScope={factoryScope} storeKey={codeSkillScopeKey} serverOnline={serverOnline}
                 requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={factoryModelMeta}
-                projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId, context.viewKey, location.kind === 'start' ? startViewUpdate : null,
+                projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId ?? (location.kind === 'start' ? factorySourceProjectId() : undefined), context.viewKey, location.kind === 'start' ? startViewUpdate : null,
                   location.kind === 'start' ? startFocus : null)}
                 canOpenCoordinator={canRunProjectId} onOpenArtifact={openFactoryArtifact}
                 receipt={workspaceItems.receipts.get(location.id)} onOutcome={workspaceItems.report}
@@ -9686,7 +9806,7 @@ function AppCore() {
           setComingSoonOffer(desktopOnlyOffer({
             connector: c, customMatch, canBuild,
             connect: (connector) => { void handleConnectorPicked(connector); },
-            build: (name) => sendFromApp(buildCustomConnectorRequest(name)),
+            build: buildCustomConnector,
           }));
           setComingSoonConnectorId(c?.id || null);
           setComingSoonFeature(label);
@@ -9697,7 +9817,7 @@ function AppCore() {
         }}
         onBuildCustom={(query) => {
           setConnectorPickerOpen(false);
-          sendFromApp(buildCustomConnectorRequest(query));
+          buildCustomConnector(query);
         }}
       />
 

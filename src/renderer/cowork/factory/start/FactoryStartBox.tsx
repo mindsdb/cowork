@@ -123,9 +123,9 @@ function freshDraft(projectId: string | null): StartDraft {
   return { projectId, text: '', kind: null, pick, request: null, receipt: null };
 }
 
-/* A standalone Start tab and the Welcome composer keep separate drafts. */
-function draftStorageKey(storeKey: string, standalone: boolean): string {
-  return (standalone ? 'factory.startTab.' : 'factory.startBox.') + storeKey;
+/* Every Start box of an account edits one draft. */
+function draftStorageKey(storeKey: string): string {
+  return 'factory.startTab.' + storeKey;
 }
 
 /** What an opening puts in the Start tab's box: its text and project, and
@@ -240,7 +240,7 @@ function storeDraft(key: string, draft: StartDraft): boolean {
  * clicks Start.
  */
 async function seedStartTab(storeKey: string, seed: StartTabSeed): Promise<PageUpdateOpening | null> {
-  const key = draftStorageKey(storeKey, true);
+  const key = draftStorageKey(storeKey);
   const saved = readDraft(key, seed.projectId);
   if (saved.receipt) {
     // Desktop main knows whether it still owns a prepared setup.
@@ -275,7 +275,7 @@ export function seedPageUpdateDraft(storeKey: string, seed: PageUpdateSeed): Pro
 /** Seed a new Start draft with the sentence the recipient returned. */
 export async function seedTrayDraft(storeKey: string, projectId: string, text: string, confirmReplace: () => Promise<boolean>,
   current: () => boolean): Promise<PageUpdateOpening | null | false> {
-  const key = draftStorageKey(storeKey, true);
+  const key = draftStorageKey(storeKey);
   const saved = readDraft(key, projectId);
   if (!saved.request && !saved.receipt && (saved.text || saved.kind || saved.selectedHarness || saved.mode)) {
     if (!await confirmReplace() || !current() || JSON.stringify(readDraft(key, projectId)) !== JSON.stringify(saved)) return false;
@@ -295,7 +295,7 @@ const removedTodoListeners = new Set<(workItemId: string) => void>();
  *  `workItemId`, after Undo removed that to-do, in the storage and in each
  *  mounted box. A draft whose request was already sent stays as it is. */
 export function forgetTodoDraft(storeKey: string, workItemId: string): void {
-  const key = draftStorageKey(storeKey, true);
+  const key = draftStorageKey(storeKey);
   const saved = readDraft(key, null);
   if (saved.workItemId === workItemId && !saved.request && !saved.receipt) storeDraft(key, freshDraft(saved.projectId));
   for (const listener of removedTodoListeners) listener(workItemId);
@@ -371,8 +371,6 @@ export interface FactoryStartBoxProps extends StartCatalog {
   projects: readonly ProjectChoice[];
   initialProjectId?: string | null;
   storeKey: string;
-  /** A standalone Start tab and the Welcome composer can both stay mounted. */
-  standalone?: boolean;
   onOpenSkills?: () => void;
   onOpenConnectors?: () => void;
   onOpenProjectConnections?: (project: ProjectChoice) => void;
@@ -384,12 +382,12 @@ export interface FactoryStartBoxProps extends StartCatalog {
    *  would start already started or closed. */
   onOpenItem?: (workItemId: string) => void;
   onStarted?: (workItemId: string, agent: FactoryAgentInfo) => void;
-  /** Inside a page that gives its own heading and column, as Factory's Welcome tab does. */
+  /** Inside a page that gives its own heading and column, as New work item does. */
   embedded?: boolean;
   /** Set on the Start tab "Update it with an agent" opened: its box opens with
    *  the caret in the text, after the page's address. */
   pageUpdate?: PageUpdateOpening | null;
-  /** A new object each time Start work (⌘N) opens or focuses this tab: the box
+  /** A new object each time New (⌘N) opens or focuses this tab: the box
    *  takes it once and moves the caret into its text. */
   focusRequest?: StartFocusRequest | null;
   /** False until the window's first read of the projects answers. The
@@ -480,11 +478,11 @@ function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
 function StartDraftForm({
   projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, onOpenCoordinator, onOpenItem, embedded = false,
   onOpenConnectors, onOpenProjectConnections, connectors = null,
-  standalone = false, pageUpdate = null, focusRequest = null, projectsLoaded = true,
+  pageUpdate = null, focusRequest = null, projectsLoaded = true,
 }: FactoryStartBoxProps) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
-  const storageKey = draftStorageKey(storeKey, standalone);
+  const storageKey = draftStorageKey(storeKey);
   const [draft, setDraft] = useState(() => followingDraft(readDraft(
     storageKey, initialProjectId, pageUpdate && !shownOpenings.has(pageUpdate) ? pageUpdate.unsaved : null,
   ), readFactoryProject(storeKey), projects));
@@ -512,7 +510,7 @@ function StartDraftForm({
   /* Signed out, no work can start until the user signs in, which the line under the box offers. */
   const signedOut = useFactorySignedOut();
   const answering = useFactoryServiceAnswering();
-  /* After the menu opens Start work, focus the text after the page's address. */
+  /* After the menu opens New work item, focus the text after the page's address. */
   useLayoutEffect(() => {
     const text = description.current;
     if (!pageUpdate || !text || shownOpenings.has(pageUpdate)) return;
@@ -718,7 +716,7 @@ function StartDraftForm({
     return () => { removedTodoListeners.delete(forget); };
   });
 
-  /* A project the user picks in the other Start box or on the coordinator's
+  /* A project the user picks in the side bar's switcher or on the Projects
      page moves this box too, while it holds nothing the user wrote or sent. */
   useEffect(() => onFactoryProjectPicked(storeKey, projectId => {
     const before = current.current;
@@ -737,8 +735,8 @@ function StartDraftForm({
       if (projectChanged) {
         save(onProject({ ...before, ...changes }, changes.projectId ?? null));
         /* A project the user picks in the chip becomes Factory's project,
-           which the other Start box, the Coordinator row and the Library open
-           on. A starter example's move to the sample project is no pick. */
+           which the Coordinator row and the Library open on. A starter
+           example's move to the sample project is no pick. */
         if (changes.projectId) pickFactoryProject(storeKey, changes.projectId);
       } else if (kindChanged && !(before.kind === null && before.manualOpening)) {
         const replacingContext = before.kind !== null;

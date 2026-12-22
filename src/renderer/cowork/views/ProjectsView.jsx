@@ -687,6 +687,9 @@ export default function ProjectsView({
   onEffortChange,
   loading = false,
   onSelectProject,
+  // Factory's Projects page: opening a project calls this and the grid stays,
+  // in place of the project's own page.
+  onPickProject,
   onCreateProject,
   onDeleteProject,
   // Makes a project the caller's default for new tasks (ENG-5823): the
@@ -841,6 +844,10 @@ export default function ProjectsView({
   );
 
   const handleOpen = (project) => {
+    if (onPickProject) {
+      onPickProject(project);
+      return;
+    }
     onSelectProject?.(project);
     setDetailProject(project);
   };

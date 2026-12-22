@@ -234,11 +234,7 @@ describe('Try it', () => {
     expect(api.createProject).not.toHaveBeenCalled();
   });
 
-  it('shows on the Start tab too, and not in a box that is not embedded in a page', async () => {
-    const view = render(<FactoryStartBox {...props} standalone projects={[general]} />);
-    expect(await card()).toBeVisible();
-    view.unmount();
-    api.projects.mockClear();
+  it('is left out of a box that is not embedded in a page', () => {
     render(<FactoryStartBox {...props} embedded={false} projects={[general]} />);
     noCard();
     expect(api.projects).not.toHaveBeenCalled();

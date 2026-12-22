@@ -1,9 +1,10 @@
 /*
- * Factory's own project: the last project the user picked in a Start box's
- * chip or in the side bar's project switcher, or the one the window followed
- * to when it opened another project's item. Factory's views read it before
- * the project last open in Cowork mode, so the Coordinator row, the Library
- * and both Start boxes open on the project the user picked in Factory.
+ * Factory's own project: the last project the user picked in the Start box's
+ * chip, in the side bar's project switcher or on the Projects page, or the
+ * one the window followed to when it opened another project's item. Factory's
+ * views read it before the project last open in Cowork mode, so the
+ * Coordinator row, the Library and the Start box open on the project the user
+ * picked in Factory.
  *
  * It is kept per account and server (the store key), in the app's local
  * storage, so it outlives a restart. A pick rerenders only its readers.
@@ -11,7 +12,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 /** How a pick came: absent for the user's own pick (the side bar's switcher,
-    a Start box's chip), 'follow' when the window followed the work item, the
+    the Projects page, the Start box's chip), 'follow' when the window followed the work item, the
     agent or the coordinator on screen to its project. */
 export interface FactoryProjectPick {
   readonly source?: 'follow';
@@ -43,7 +44,7 @@ export function pickFactoryProject(storeKey: string, projectId: string, pick: Fa
     localStorage.setItem(storageKey(storeKey), projectId);
   } catch {
     /* Storage is optional in a restricted renderer. Its readers then keep
-       Cowork mode's project, and each Start box keeps its own pick. */
+       Cowork mode's project, and the Start box keeps its own pick. */
     return;
   }
   for (const listener of listeners) listener(storeKey, projectId, pick);

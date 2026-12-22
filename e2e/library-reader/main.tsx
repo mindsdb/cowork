@@ -215,7 +215,7 @@ function Harness() {
 function DeliveryHarness() {
   const [start, setStart] = useState<{ project: string; opening: PageUpdateOpening | null } | null>(null);
   usePageUpdateStart('reader-fixture', (project, opening) => setStart({ project, opening }));
-  return start ? <FactoryStartBox storeKey="reader-fixture" standalone initialProjectId={start.project}
+  return start ? <FactoryStartBox storeKey="reader-fixture" initialProjectId={start.project}
     projects={[{ id: SUMMARY.project_id, name: SUMMARY.project_name ?? SUMMARY.project_id }]} pageUpdate={start.opening} /> : <Harness />;
 }
 

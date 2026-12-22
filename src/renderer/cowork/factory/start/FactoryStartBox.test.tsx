@@ -461,28 +461,9 @@ describe('Factory Start', () => {
     });
   });
 
-  it('recovers the Welcome draft and the standalone Start draft independently', () => {
-    const props = { storeKey: 'account', projects: [alpha], initialProjectId: alpha.id };
-    function composers() {
-      return render(<>
-        <section aria-label="Welcome"><FactoryStartBox {...props} /></section>
-        <section aria-label="Start tab"><FactoryStartBox {...props} standalone /></section>
-      </>);
-    }
-    const field = (name: string) => within(screen.getByRole('region', { name })).getByRole('textbox', { name: /describe the work/i });
-    const view = composers();
-    fireEvent.change(field('Welcome'), { target: { value: 'Check the build' } });
-    fireEvent.change(field('Start tab'), { target: { value: 'Review the fix' } });
-    view.unmount();
-    composers();
-    expect(field('Welcome')).toHaveValue('Check the build');
-    expect(field('Start tab')).toHaveValue('Review the fix');
-    expect(createStartWorkItem).not.toHaveBeenCalled();
-  });
-
-  it.each([false, true])('opens Skills from the kind menu and preserves the draft (standalone=%s)', async standalone => {
+  it('opens Skills from the kind menu and preserves the draft', async () => {
     const openSkills = vi.fn();
-    const view = render(<FactoryStartBox {...props} onOpenSkills={openSkills} standalone={standalone} />);
+    const view = render(<FactoryStartBox {...props} onOpenSkills={openSkills} />);
     await fill('Finish the docs', 'Docs');
     await userEvent.click(kindPill());
     const options = screen.getAllByRole('option');
@@ -492,7 +473,7 @@ describe('Factory Start', () => {
     await userEvent.click(edit);
     expect(openSkills).toHaveBeenCalledExactlyOnceWith();
     view.unmount();
-    render(<FactoryStartBox {...props} onOpenSkills={openSkills} standalone={standalone} />);
+    render(<FactoryStartBox {...props} onOpenSkills={openSkills} />);
     expect(description()).toHaveValue('Finish the docs');
     expect(screen.getByRole('combobox', { name: 'Kind of work' })).toHaveTextContent('Docs');
     expect(createStartWorkItem).not.toHaveBeenCalled();
@@ -635,7 +616,7 @@ describe('Factory Start', () => {
   });
 
   it('restores an unsent legacy pick and replays an older submitted request unchanged', async () => {
-    const key = 'factory.startBox.' + props.storeKey;
+    const key = 'factory.startTab.' + props.storeKey;
     const pick = { model: 'claude-sonnet-5-5', effort: 'low', ultracode: false };
     const legacy = { projectId: alpha.id, text: 'Write the guide', kind: 'docs', pick, request: null, receipt: null };
     sessionStorage.setItem(key, JSON.stringify(legacy));
@@ -670,7 +651,7 @@ describe('Factory Start', () => {
   it('restores an engine model and effort edited before drafts stored their opening', async () => {
     host.supportsEngine.mockReturnValue(true);
     const pick = { harness: 'codex_engine', model: 'gpt-sol-6-1', effort: 'high', ultracode: false };
-    sessionStorage.setItem('factory.startBox.' + props.storeKey, JSON.stringify({
+    sessionStorage.setItem('factory.startTab.' + props.storeKey, JSON.stringify({
       projectId: alpha.id, kind: 'tests', text: 'Add regression tests', pick, request: null, receipt: null,
     }));
     render(<FactoryStartBox {...props} />);
@@ -688,7 +669,7 @@ describe('Factory Start', () => {
   it('submits a restored edit using the refreshed CLI version and keeps the original opening', async () => {
     const pick = { model: 'opus', effort: 'high', ultracode: true };
     const opening: ResolvedStartPrefill = { ...docsRow, prefill: { ...docsRow.prefill, ...pick } };
-    sessionStorage.setItem('factory.startBox.' + props.storeKey, JSON.stringify({
+    sessionStorage.setItem('factory.startTab.' + props.storeKey, JSON.stringify({
       projectId: alpha.id, kind: 'feature', text: 'Add import', pick, manualOpening: opening, request: null, receipt: null,
     }));
     render(<FactoryStartBox {...props} />);
@@ -755,7 +736,7 @@ describe('Factory Start', () => {
     }), expect.any(AbortSignal), 'alpha');
   });
 
-  it('keeps an agent chosen in the Welcome box before selecting a kind and waits for that harness’s opening', async () => {
+  it('keeps an agent chosen before selecting a kind and waits for that harness’s opening', async () => {
     let finish!: (opening: ResolvedStartPrefill) => void;
     vi.mocked(readStartPrefill).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
     render(<FactoryStartBox {...props} embedded />);
@@ -972,7 +953,7 @@ describe('Factory Start', () => {
   it('leaves a model kept for the engine out of a build without the engine', async () => {
     const draft = { projectId: alpha.id, text: 'Answer the question', kind: 'general', selectedHarness: 'codex_engine', request: null, receipt: null,
       pick: { harness: 'codex_engine', model: 'opus-5-5', effort: 'high', ultracode: false }, ownPicks: { model: true, effort: true } };
-    sessionStorage.setItem('factory.startBox.' + props.storeKey, JSON.stringify(draft));
+    sessionStorage.setItem('factory.startTab.' + props.storeKey, JSON.stringify(draft));
     host.supportsEngine.mockReturnValue(false);
     vi.mocked(readStartPrefill).mockResolvedValue(docsRow);
     render(<FactoryStartBox {...props} />);
@@ -1064,22 +1045,22 @@ describe('Factory Start', () => {
 
   it('leaves the heading to the page it sits in when embedded', () => {
     const view = render(<FactoryStartBox {...props} />);
-    expect(screen.getByRole('heading', { level: 1, name: 'Start work' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'New work item' })).toBeInTheDocument();
     view.unmount();
     render(<FactoryStartBox {...props} embedded />);
     expect(screen.queryByRole('heading')).toBeNull();
     expect(description()).toBeInTheDocument();
   });
 
-  it('takes the caret once for each Start work focus request', () => {
+  it('takes the caret once for each focus request', () => {
     const first = {};
-    const view = render(<><button>Tab strip</button><FactoryStartBox {...props} embedded standalone focusRequest={first} /></>);
+    const view = render(<><button>Tab strip</button><FactoryStartBox {...props} embedded focusRequest={first} /></>);
     expect(description()).toHaveFocus();
     screen.getByRole('button', { name: 'Tab strip' }).focus();
-    view.rerender(<><button>Tab strip</button><FactoryStartBox {...props} embedded standalone focusRequest={null} /></>);
-    view.rerender(<><button>Tab strip</button><FactoryStartBox {...props} embedded standalone focusRequest={first} /></>);
+    view.rerender(<><button>Tab strip</button><FactoryStartBox {...props} embedded focusRequest={null} /></>);
+    view.rerender(<><button>Tab strip</button><FactoryStartBox {...props} embedded focusRequest={first} /></>);
     expect(screen.getByRole('button', { name: 'Tab strip' })).toHaveFocus();
-    view.rerender(<><button>Tab strip</button><FactoryStartBox {...props} embedded standalone focusRequest={{}} /></>);
+    view.rerender(<><button>Tab strip</button><FactoryStartBox {...props} embedded focusRequest={{}} /></>);
     expect(description()).toHaveFocus();
   });
 
@@ -2046,7 +2027,7 @@ describe('Ask first', () => {
   it('replays a request sent before exactly as sent, and launches on its record', async () => {
     const request = { request_id: 'sent-before', project_id: alpha.id, text: 'Fix the flaky login test', work_kind: 'small_fix',
       pick: { model: 'opus', effort: null, ultracode: false }, opening: harnessDefault, memory_level: null };
-    sessionStorage.setItem('factory.startBox.' + props.storeKey, JSON.stringify({
+    sessionStorage.setItem('factory.startTab.' + props.storeKey, JSON.stringify({
       projectId: alpha.id, text: request.text, kind: request.work_kind, pick: request.pick, request, receipt: null,
     }));
     render(<FactoryStartBox {...props} />);
@@ -2130,7 +2111,7 @@ describe('Update it with an agent', () => {
   const savedDraft = () => JSON.parse(sessionStorage.getItem('factory.startTab.' + props.storeKey) || 'null');
 
   /* The window's part, as App.jsx and FactoryViewContent wire it: the request
-     opens the Start tab on the page's project, whose standalone box is keyed by
+     opens the Start tab on the page's project, whose box is keyed by
      that project, and only that box gets the opening. */
   function FactoryWindow({ startTab = null }: { startTab?: { projectId?: string } | null }) {
     const [tab, setTab] = useState(startTab);
@@ -2140,7 +2121,7 @@ describe('Update it with an agent', () => {
       setTab({ projectId });
     });
     return tab
-      ? <FactoryStartBox key={tab.projectId} {...props} standalone projects={[alpha, beta]}
+      ? <FactoryStartBox key={tab.projectId} {...props} projects={[alpha, beta]}
         initialProjectId={tab.projectId ?? alpha.id} pageUpdate={opening} />
       : <p>library</p>;
   }
@@ -2258,16 +2239,6 @@ describe('Update it with an agent', () => {
     expect(sentBody()).toMatchObject({ project_id: beta.id, text: target.address + '\n\nSomething else', update_page_id: pageId });
   });
 
-  it('leaves the Welcome tab’s draft alone', async () => {
-    render(<><FactoryStartBox {...props} projects={[alpha, beta]} /><FactoryWindow /></>);
-    fireEvent.change(screen.getAllByRole('textbox', { name: /describe the work/i })[0], { target: { value: 'Check the build' } });
-    await requestUpdate();
-    const [welcome, startTab] = screen.getAllByRole('textbox', { name: /describe the work/i });
-    expect(welcome).toHaveValue('Check the build');
-    expect(startTab).toHaveValue(target.address);
-    expect(JSON.parse(sessionStorage.getItem('factory.startBox.' + props.storeKey) || 'null')).not.toHaveProperty('updatePageId');
-  });
-
   it('opens on a draft whose first agent holds a setup, and leaves it as it was', async () => {
     const failure = { code: 'setup_failed', output: 'setup log', timedOut: false } as const;
     host.launch.mockImplementationOnce(async () => {
@@ -2338,7 +2309,7 @@ describe('Update it with an agent', () => {
       return <>
         <button type="button" onClick={() => setShown(value => !value)}>Switch</button>
         {shown
-          ? <FactoryStartBox key={projectId} {...props} standalone projects={[alpha, beta]}
+          ? <FactoryStartBox key={projectId} {...props} projects={[alpha, beta]}
             initialProjectId={projectId ?? alpha.id} pageUpdate={opening} />
           : <p>library</p>}
       </>;
@@ -2404,7 +2375,7 @@ describe('Update it with an agent', () => {
     await requestUpdate();
     await choose('Feature');
     view.unmount();
-    render(<FactoryStartBox {...props} standalone projects={[alpha, beta]} />);
+    render(<FactoryStartBox {...props} projects={[alpha, beta]} />);
     expect(description()).toHaveValue(target.address);
     await startDocs();
     expect(sentBody()).toMatchObject({ project_id: beta.id, work_kind: 'docs', update_page_id: pageId });
@@ -2451,7 +2422,7 @@ describe('Update it with an agent', () => {
     ['a page the text no longer names', pageId, 'Measure the drift again', false],
     ['an id that is not a page id', 'pg_NOT-A-PAGE', '[Clock drift](library:pg_NOT-A-PAGE)', false],
   ])('restores a saved draft’s page only when it validates: %s', async (_, updatePageId, text, kept) => {
-    sessionStorage.setItem('factory.startBox.' + props.storeKey, JSON.stringify({
+    sessionStorage.setItem('factory.startTab.' + props.storeKey, JSON.stringify({
       projectId: alpha.id, text, kind: 'docs', pick: { model: null, effort: null, ultracode: false },
       request: null, receipt: null, updatePageId,
     }));
@@ -2493,7 +2464,7 @@ describe('A to-do’s Start', () => {
       setTab({ projectId });
     });
     return tab
-      ? <FactoryStartBox key={tab.projectId} {...props} standalone projects={[alpha, beta]}
+      ? <FactoryStartBox key={tab.projectId} {...props} projects={[alpha, beta]}
         initialProjectId={tab.projectId ?? alpha.id} pageUpdate={opening} onOpenItem={openItem} />
       : <p>to-do</p>;
   }
@@ -2679,7 +2650,7 @@ describe('A to-do’s Start', () => {
   });
 
   it('sends no work_item_id from a draft no to-do opened, and drops a saved one that isn’t an id', async () => {
-    sessionStorage.setItem('factory.startBox.' + props.storeKey, JSON.stringify({
+    sessionStorage.setItem('factory.startTab.' + props.storeKey, JSON.stringify({
       projectId: alpha.id, text: 'Fix the export', kind: 'small_fix', pick: { model: null, effort: null, ultracode: false },
       request: null, receipt: null, workItemId: 42,
     }));
@@ -3438,7 +3409,7 @@ describe('The Start box on a to-do the coordinator suggested picks for', () => {
       setTab({ projectId });
     });
     return <InboxSnapshotProvider value={inbox}>
-      {tab ? <FactoryStartBox key={tab.projectId} {...props} standalone projects={[alpha, beta]} models={models}
+      {tab ? <FactoryStartBox key={tab.projectId} {...props} projects={[alpha, beta]} models={models}
         initialProjectId={tab.projectId ?? alpha.id} pageUpdate={opening} /> : <p>to-do</p>}
     </InboxSnapshotProvider>;
   }
@@ -3796,8 +3767,7 @@ describe('The Mode pill', () => {
     expect(sent.request_id).not.toBe(refused.request_id);
   });
 
-  /* The Welcome panel's Start box and Start work's stay mounted while their
-     panels hide, so the probe stands in for the other box: a pick one box
+  /* The probe stands in for another Start box of the project: a pick one box
      sends changes the mode the project's next work item starts in, and the
      other box shows it without a remount. A Start without a pick changes
      nothing, so nothing reads again. */
@@ -3882,7 +3852,7 @@ describe('The Mode pill', () => {
   });
 
   it("shows a sent request's Draft in its own mode, and in the mode its page reopened it in after a kind change", async () => {
-    const key = 'factory.startBox.' + props.storeKey;
+    const key = 'factory.startTab.' + props.storeKey;
     const pick = { model: null, effort: null, ultracode: false };
     /* The user picked Auto over Small fix's Manual: the Draft is in Auto, and its stored opening holds the kind's Manual. */
     const auto = { request_id: 'sent-auto', project_id: alpha.id, text: 'Fix the flaky login test', work_kind: 'small_fix', pick,
@@ -3915,7 +3885,7 @@ describe('The Mode pill', () => {
     const pick = { model: null, effort: null, ultracode: false };
     const sent = { request_id: 'sent-auto', project_id: alpha.id, text: 'Fix the flaky login test', work_kind: 'small_fix', pick,
       opening: harnessDefault, memory_level: null, mode: 'auto' };
-    sessionStorage.setItem('factory.startBox.' + props.storeKey,
+    sessionStorage.setItem('factory.startTab.' + props.storeKey,
       JSON.stringify({ projectId: alpha.id, text: sent.text, kind: 'small_fix', pick, request: sent, receipt }));
     status = { ...status, state: 'open', work_kind: 'small_fix', pick, opening: harnessDefault };
     const inbox = (mode: WorkItemMode) => buildEntries(snapshot({
@@ -3967,15 +3937,15 @@ describe("the Start box and Factory's project", () => {
     expect(chip()).toHaveValue(alpha.id);
   });
 
-  it("moves the other Start box with the chip's pick, and leaves another account's alone", () => {
+  it("moves another Start box with the chip's pick, and leaves another account's alone", () => {
     render(<>
       <FactoryStartBox {...twoProjects} />
-      <FactoryStartBox {...twoProjects} standalone />
+      <FactoryStartBox {...twoProjects} />
       <FactoryStartBox {...twoProjects} storeKey="user2/project1" />
     </>);
-    const [welcome, tab, other] = screen.getAllByRole('combobox', { name: 'Project' });
-    fireEvent.change(tab, { target: { value: beta.id } });
-    expect(welcome).toHaveValue(beta.id);
+    const [first, second, other] = screen.getAllByRole('combobox', { name: 'Project' });
+    fireEvent.change(second, { target: { value: beta.id } });
+    expect(first).toHaveValue(beta.id);
     expect(other).toHaveValue(alpha.id);
   });
 });
