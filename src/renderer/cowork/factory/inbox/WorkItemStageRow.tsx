@@ -69,6 +69,7 @@ import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLi
 import { dotState, StateDot, type DotState } from '../parts';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { StopNowResult, useStopRequests } from '../useStopNow';
+import { declaredLabel } from '../agentSteps';
 import { dateTitle, partsCountWords, stepTimeLabel, stepWords, type Translate } from './inboxLabels';
 import type { InboxAgent, InboxEntry } from './inboxModel';
 import { doneRun, stageRowView, type StageRowView, type StageStep } from './stageRowView';
@@ -137,7 +138,7 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlo
   const stage = agentTitle(t, view.agent);
   /* A split's count after the state: "1 of 2 parts done", or "1 failed". */
   const { parts } = entry.progress;
-  const stepName = view.step ? t('steps.' + view.step, { defaultValue: stepWords(view.step) }) : null;
+  const stepName = view.step ? declaredLabel(view.agent.stage_steps, view.step) ?? t('steps.' + view.step, { defaultValue: stepWords(view.step) }) : null;
   /* "Needs you" is the one phrase for a wait on the user, whatever prompt
      holds the agent, and a stage that ended without a hand-off reads Stopped. */
   const stateWord = view.mode === 'needs_you' ? t('agentStates.needs_you')
@@ -177,9 +178,13 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlo
     line = <div className="factory-stage-row__line">
       <p className="factory-stage-row__words">
         <StateDot state="needs_you" />
-        {/* A span, not a b: Normal Dark draws every b in the ink color. */}
-        <span className="factory-stage-row__asker">{t('stageRow.asks', { stage })}</span>
-        <span className="factory-stage-row__question">{question}</span>
+        {ask.kind === 'skill_stop' ? <>
+          <b className="factory-stage-row__stage">{stage}</b><Dot />
+          <span>{stepName}</span><Dot /><span>{t('agentStates.needs_you')}</span>
+        </> : <>
+          <span className="factory-stage-row__asker">{t('stageRow.asks', { stage })}</span>
+          <span className="factory-stage-row__question">{question}</span>
+        </>}
       </p>
       <AnswerPopover stage={stage} open={open} onOpenChange={next => setAnswering(next ? ask.ask_id : null)}>
         {cutOff > 1 && <p className="factory-stage-row__cut-head">
@@ -194,7 +199,9 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlo
       <p className="factory-stage-row__words">
         <StateDot state={stageDot(view)} />
         <b className="factory-stage-row__stage">{stage}</b>
-        {stepName && <><Dot /><span>{stepName}</span></>}
+        {view.mode === 'working' && view.expandedSteps
+          ? <><Dot /><WorkingSteps steps={view.expandedSteps} stage={stage} current={stepName} /></>
+          : stepName && <><Dot /><span>{stepName}</span></>}
         <Dot /><span className="factory-stage-row__state">{stateWord}</span>
         {parts && <span className="factory-stage-row__parts">{partsCountWords(t, parts)}</span>}
         {view.mode === 'ended' && <span className="factory-stage-row__why">{factoryT('handoff.ended', { agent: stage })}</span>}
@@ -407,7 +414,7 @@ function useStepLabel(): (step: StageStep) => string {
   const locale = currentLocale();
   return step => step.mark === 'signed_off' && step.at
     ? factoryT('agent.signOffStep.signedOff', { time: stepTimeLabel(step.at, now, locale) })
-    : t('steps.' + step.name, { defaultValue: stepWords(step.name) });
+    : step.label ?? t('steps.' + step.name, { defaultValue: stepWords(step.name) });
 }
 
 /* A done step's "Done 10:18 AM", as Chat's step headers read it, with the
@@ -458,6 +465,27 @@ function StepChip({ step, label, stateWord, onOpen, opens = 'row' }: {
     return <span className="factory-stage-row__step" data-mark="stopped"><b>{label}</b>{stateWord}</span>;
   }
   return <span className="factory-stage-row__step" data-mark={step.mark}>{label}</span>;
+}
+
+/* A running stage keeps its one-line layout. The current step opens the order
+   pinned at launch, even while the agent hasn't reached its first custom step. */
+function WorkingSteps({ steps, stage, current }: { steps: readonly StageStep[]; stage: string; current: string | null }) {
+  const { t } = useTranslation('factoryInbox');
+  const label = useStepLabel();
+  const [open, setOpen] = useState(false);
+  const title = t('stageRow.stepsOf', { stage });
+  return <StagePopover open={open} onOpenChange={setOpen} label={title} className="factory-stage-row__fold"
+    trigger={<button className="factory-stage-row__step" type="button" aria-label={title}>
+      {current ?? title}<ChevronDown aria-hidden size={12} />
+    </button>}>
+    <p className="factory-stage-row__fold-heading">{title}</p>
+    <ol className="factory-stage-row__fold-list">
+      {steps.map(step => <li key={step.name} aria-current={isCurrent(step) ? 'step' : undefined}>
+        <span className="factory-stage-row__fold-name">{label(step)}</span>
+        {step.mark === 'done' || step.mark === 'signed_off' ? t('workItemPage.steps.done') : step.mark === 'current' && t('agentStates.working')}
+      </li>)}
+    </ol>
+  </StagePopover>;
 }
 
 /* The done steps folded into one "✓ 7 steps Done 10:55 AM" chip, the last

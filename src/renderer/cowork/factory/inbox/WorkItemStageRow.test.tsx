@@ -80,6 +80,40 @@ function splitOf(build: InboxAgent, parts: [InboxAgent, WorkItemPart['state']][]
   }))[0];
 }
 
+describe('steps declared by the launched skill', () => {
+  const definitions = [
+    { id: 'draft', label: null, kind: 'work' }, { id: 'ux', label: 'Design', kind: 'stop' },
+    { id: 'sign_off', label: null, kind: 'stop' },
+  ] as const;
+  const plan = agent('plan-1', ID, {
+    flow_agent: 'start_work', name: 'Plan', group: 'needs_you', state: 'needs_you', stage_steps: definitions,
+  });
+  const item = { flow_step: 'start_work', agent_step: 'ux' } as const;
+
+  it('continues the declared stop on its own opening and leaves the stage Sign-off ahead', async () => {
+    const stop = ask('step-1', { kind: 'skill_stop', skill_step_id: 'ux', session_id: plan.session_id, work_item_id: ID,
+      source: 'sidecar', summary: 'Approve the proposed parser change?', opened_seq: 9, answerable_in: ['inbox'] });
+    const onAnswer = vi.fn(async () => {});
+    show({ entry: { ...entryOf(plan, item), asks: [stop] }, agent: plan, answers: cards([stop], onAnswer) });
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent('Plan·Design·Needs you');
+    expect(stepsOf('Plan').map(step => step.textContent)).toEqual(['Draft', 'DesignNeeds you', 'Sign-off']);
+    await userEvent.click(within(region()).getByRole('button', { name: 'Answer' }));
+    const popup = within(await screen.findByRole('dialog', { name: 'What Plan asks' }));
+    expect(popup.getByText('Approve the proposed parser change?')).toBeVisible();
+    await userEvent.click(popup.getByRole('button', { name: 'Continue' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('step-1', { decision: 'continue_step', opened_seq: 9 });
+  });
+
+  it('opens the ordered list from the current step of a working stage', async () => {
+    const running = { ...plan, state: 'working', group: 'working' } as const;
+    show({ entry: entryOf(running, item), agent: running });
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent('Plan·Design·Working');
+    await userEvent.click(within(region()).getByRole('button', { name: 'Plan’s steps' }));
+    const list = within(await screen.findByRole('dialog', { name: 'Plan’s steps' })).getAllByRole('listitem');
+    expect(list.map(row => row.textContent)).toEqual(['DraftDone', 'DesignWorking', 'Sign-off']);
+  });
+});
+
 describe("a split Build's stage row", () => {
   const partAgent = (label: string, fields: Partial<InboxAgent>) => agent('build-' + label, ID, { part_label: label, line_code: null, ...fields });
 

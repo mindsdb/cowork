@@ -788,6 +788,7 @@
       "next_agent_ended": "{agent} ended without a hand-off",
       "next_agent_sent_back": "{agent} is revising",
       "sign_off": "{agent} asks for your sign-off",
+      "skill_stop": "{agent} needs your approval to continue this step",
       "reaches_people": "{agent} asks to {target}",
       "draft_pr": "{agent} asks to push {target} and open a draft PR on {repo}",
       "linear_ticket": "{agent} asks to create this work item’s Linear ticket",

@@ -788,6 +788,7 @@
       "next_agent_ended": "{agent} は引き継ぎを行わずに終了しました",
       "next_agent_sent_back": "{agent} は修正中です",
       "sign_off": "{agent} があなたの最終承認を求めています",
+      "skill_stop": "{agent} がこのステップを続けるには承認が必要です",
       "reaches_people": "{agent} が次の操作を求めています: {target}",
       "draft_pr": "{agent} が {target} をプッシュし、{repo} に下書き PR を作成することを求めています",
       "linear_ticket": "{agent} がこの作業項目の Linear チケットの作成を求めています",

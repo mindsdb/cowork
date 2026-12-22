@@ -82,6 +82,20 @@ describe("the agent page's steps", () => {
     expect(steps()[1].querySelector('[data-complete]')).toBeNull();
   });
 
+  it('shows the skill label and completes its stop as soon as the person answers', async () => {
+    const definitions = [{ id: 'ux', label: 'Design', kind: 'stop' }, { id: 'sign_off', label: null, kind: 'stop' }] as const;
+    const gate = ask('design', { kind: 'skill_stop', skill_step_id: 'ux', session_id: SESSION });
+    const props = { steps: ['ux', 'sign_off'], definitions, current: 'ux', onOpenAsk: vi.fn() };
+    const view = render(<AgentSteps {...props} signOff={{ ...NONE, waitingStep: gate }} />);
+    const button = within(steps()[0]).getByRole('button');
+    expect(button).toHaveTextContent('Design');
+    await userEvent.click(button);
+    expect(props.onOpenAsk).toHaveBeenCalledExactlyOnceWith(gate);
+    view.rerender(<AgentSteps {...props} signOff={{ ...NONE, approvedStops: new Map([['ux', minutesAgo(2)]]) }} />);
+    expect(done()).toEqual([true, false]);
+    expect(steps()[0]).not.toHaveAttribute('aria-current');
+  });
+
   it('makes a waiting Sign-off step a button that opens the ask and answers nothing', async () => {
     const gate = ask('gate', { kind: 'sign_off', session_id: SESSION, work_item_id: workItemUuid(12) });
     const onOpenAsk = vi.fn();

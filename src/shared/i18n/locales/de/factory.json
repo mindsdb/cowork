@@ -503,6 +503,7 @@
       "question": "Frage",
       "plan_review": "Plangenehmigung",
       "next_agent": "Nächster Agent",
+      "skill_stop": "Schrittfreigabe",
       "sign_off": "Freigabe",
       "reaches_people": "Erreicht andere Personen",
       "repository_add": "Repository",
@@ -1118,6 +1119,9 @@
     },
     "continue": {
       "label": "Mit {agent} fortfahren",
+      "skillHead": "Du hast diesen Schritt um {time} freigegeben. {agent} ist noch inaktiv.",
+      "skillLine": "Mit „Fortsetzen“ fährt {agent} in derselben Phase fort.",
+      "skillNotDue": "{agent} ist bereits über diesen Schritt hinaus.",
       "head": "Sie haben freigegeben ({time}), und {agent} hat seinen nächsten Zug noch nicht begonnen.",
       "line": "Fortfahren sendet {agent} die Zeile, die eine Freigabe sendet, damit sein nächster Zug beginnt.",
       "button": "Fortfahren",

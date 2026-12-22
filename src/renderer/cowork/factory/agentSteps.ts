@@ -1,4 +1,4 @@
-import type { WorkKind } from '../../../shared/factory-contract';
+import type { StageStepDefinition, WorkItemEvent, WorkKind } from '../../../shared/factory-contract';
 
 /* Mirrored in cowork-server's cowork/factory/handoffs.py as AGENT_STEPS:
    each flow agent's steps, in order, as its page's step row shows them. */
@@ -13,10 +13,39 @@ const AGENT_STEPS: Readonly<Record<string, readonly string[]>> = {
 
 /* The steps `agent` runs on a work item of `kind`: Plan on a General
    item creates no ticket, and Review on a Debug item verifies the fix first. */
-export function stepsFor(agent: string, kind?: WorkKind | null): readonly string[] {
+export function stepsFor(agent: string, kind?: WorkKind | null, declared?: readonly StageStepDefinition[] | null): readonly string[] {
+  if (declared?.length) {
+    const steps = declared.map(step => step.id);
+    // Plan may pick General at sign-off, after its sequence was pinned.
+    return agent === 'start_work' && kind === 'general' ? steps.filter(step => step !== 'create_ticket') : steps;
+  }
   if (agent === 'start_work' && kind === 'general') return AGENT_STEPS.start_work.filter(step => step !== 'create_ticket');
   if (agent === 'review' && kind === 'debug') return ['verify', ...AGENT_STEPS.review];
   return AGENT_STEPS[agent] ?? [];
+}
+
+/** A skill's own display name. Built-in steps use the caller's locale. */
+export function declaredLabel(steps: readonly StageStepDefinition[] | null | undefined, id: string): string | null {
+  return steps?.find(step => step.id === id)?.label ?? null;
+}
+
+/* Answered stops remain done while the agent is still on the same step.
+   History is in sequence order. A fresh ask for the same step waits again. */
+export function answeredSkillStops(events: readonly WorkItemEvent[], sessionId: string): ReadonlyMap<string, string> {
+  const stepsByAsk = new Map<string, string>();
+  const answered = new Map<string, string>();
+  for (const event of events) {
+    const { ask_id, kind, skill_step_id, decision } = event.data;
+    if (event.session_id !== sessionId || typeof ask_id !== 'string') continue;
+    if (event.kind === 'ask.opened' && kind === 'skill_stop' && typeof skill_step_id === 'string') {
+      stepsByAsk.set(ask_id, skill_step_id);
+      answered.delete(skill_step_id);
+    } else if (event.kind === 'ask.answered' && decision === 'continue_step') {
+      const step = stepsByAsk.get(ask_id);
+      if (step) answered.set(step, event.at);
+    }
+  }
+  return answered;
 }
 
 /* The step to show for a stored `step`. No agent has a Picks step, but a work
