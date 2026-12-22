@@ -149,6 +149,7 @@ import { viewerSession } from './viewerSession';
 import { clearInlineStateCache, useInlineArtifactState } from './useInlineArtifactState';
 import { ChatTranscriptContext, ConversationTranscriptsContext, transcriptLookup } from '../../lib/chatTranscriptContext';
 import { ModelPickerContext } from '../../lib/modelPickerContext';
+import { OriginChatContext } from '../../lib/originChat';
 import { artifactsOnScreen, changeArtifactOnScreen } from '../../lib/voice/screenArtifacts';
 
 const artifact = {
@@ -1210,6 +1211,39 @@ describe('ArtifactViewer quick edit bar', () => {
       fireEvent.click(await within(thread()).findByRole('button', { name: 'Open in chat' }));
       expect(onOpenConversation).toHaveBeenCalledWith('origin-chat');
       expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('closes the viewer and opens the handed-off chat with the artifact docked, when the app hosts chats', async () => {
+      const onClose = vi.fn();
+      const onOpenConversation = vi.fn();
+      const chats = { open: vi.fn(), check: vi.fn().mockResolvedValue('ok') };
+      workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
+      const ui = (list) => (
+        <OriginChatContext.Provider value={chats}>
+          <ConversationTranscriptsContext.Provider value={transcriptLookup(list)}>
+            <ArtifactViewer
+              open
+              artifact={artifact}
+              onClose={onClose}
+              onOpenConversation={onOpenConversation}
+              onAddressWithAgent={vi.fn(async () => true)}
+              resolveRepairConversation={vi.fn(async () => 'origin-chat')}
+            />
+          </ConversationTranscriptsContext.Provider>
+        </OriginChatContext.Provider>
+      );
+      const view = render(ui([]));
+      await screen.findByTitle('Launch brief');
+      ask('Add last quarter sales');
+      await within(thread()).findByText('Working on it…');
+      view.rerender(ui([chat([
+        { role: 'user', content: PROMPT },
+        { role: '_streaming', content: '', steps: [{ badge: 'AskUser', status: 'in_progress', data: { answer: null } }] },
+      ])]));
+      fireEvent.click(await within(thread()).findByRole('button', { name: 'Open in chat' }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(chats.open).toHaveBeenCalledWith('origin-chat', { dock: expect.objectContaining({ artifact }) });
+      expect(onOpenConversation).not.toHaveBeenCalled();
     });
 
     it('refreshes the head revision when the turn it handed off ends', async () => {

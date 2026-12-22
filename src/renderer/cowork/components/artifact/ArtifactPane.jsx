@@ -17,7 +17,7 @@ import { downloadUnavailableMessage } from '../../lib/browserDownload';
 // backed by the usePublish state machine — so this component is
 // just chrome + preview.
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import {
   allocateConversationId,
   sendablePicks,
@@ -87,6 +87,7 @@ import { usePreviewReloadTransition } from './usePreviewReloadTransition';
 import { useViewerLayers } from './useViewerLayers';
 import { ViewerModeRail } from './ViewerModeRail';
 import { useOriginChatAction } from './useOriginChatAction';
+import { OriginChatContext } from '../../lib/originChat';
 import { QuickEditBar } from './quickEdit/QuickEditBar';
 import { useQuickEdit } from './quickEdit/useQuickEdit';
 import { useDeckExport } from './export/useDeckExport';
@@ -178,7 +179,6 @@ export function ArtifactPane({
   fillsWindow = false,
   // In the column: what shows the chat (close the sheet, collapse an expanded
   // column), or nothing when the chat is already in sight.
-  // eslint-disable-next-line no-unused-vars -- the column variant's way to the chat
   onShowChat,
   // The slide deck copies the agent is making (useDeckCopies). The host owns
   // them, since a copy goes on after this pane unmounts.
@@ -1745,8 +1745,17 @@ export function ArtifactPane({
     register?.((then) => leaveRef.current(then));
     return () => register?.(null);
   }, []);
-  // The rail's Open chat: the chat this artifact was made in.
-  const openChatAction = useOriginChatAction({ artifact, open: true, conversationId, close: closeThen });
+  // The rail's Open chat: the chat this artifact was made in, with the
+  // artifact docked beside it where the column leaves the chat in sight.
+  // None in the chat's own column.
+  const openChatAction = useOriginChatAction({
+    artifact,
+    open: variant === 'modal',
+    conversationId,
+    close: closeThen,
+    dock: compact ? undefined : () => ({ view: previewView.view }),
+  });
+  const chats = useContext(OriginChatContext);
 
   // A slide deck's Export (PDF, PowerPoint, Google Slides).
   const deckExport = useDeckExport({
@@ -1760,6 +1769,22 @@ export function ArtifactPane({
     copies: deckCopies,
   });
   if (!artifact) return null;
+
+  // The bar's "Open in chat" after it handed a message to a chat. In a chat,
+  // closing the modal shows it. Outside one, the chat opens with the artifact
+  // docked beside it; with no host for that, the page's own handler.
+  const handedOffChatId = chatTranscript?.conversationId || agentChatId;
+  let openHandedOffChat = null;
+  if (!inChatTranscript && agentChatId) {
+    if (chats) {
+      openHandedOffChat = () => closeThen(() => (compact
+        ? chats.open(String(handedOffChatId))
+        : chats.open(String(handedOffChatId), { dock: { artifact, view: previewView.view } })));
+    } else if (onOpenConversation) {
+      openHandedOffChat = () => onOpenConversation(handedOffChatId);
+    }
+  }
+  const barOpenChat = variant === 'side' ? onShowChat : (openHandedOffChat || onClose);
 
   const title = shownTitle || artifact.title || artifact.path?.split('/').pop();
   const isPublished = !!pub.publishedUrl;
@@ -2419,11 +2444,7 @@ export function ArtifactPane({
           onDiscardUnsaved={workspace.discard}
           focusRequest={barFocusRequest}
           focusUsed={barFocusUsed}
-          // Inside a chat, closing the viewer shows it. Outside one, the host
-          // opens the chat the bar handed the message to.
-          onOpenChat={!inChatTranscript && onOpenConversation && agentChatId
-            ? () => onOpenConversation(chatTranscript?.conversationId || agentChatId)
-            : onClose}
+          onOpenChat={barOpenChat}
           // A comment the agent worked on in the chat: once its turn ends the
           // bar asks whether to resolve it (ENG-4560).
           threadStatus={(threadId) => (comments.threads || []).find((item) => item.id === threadId)?.status || null}

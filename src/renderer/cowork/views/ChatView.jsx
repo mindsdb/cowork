@@ -2932,7 +2932,7 @@ export default function ChatView({
   const openDocBeside = docSide.open;
   useEffect(() => {
     if (!dockDoc) return;
-    openDocBeside(dockDoc.artifact, { tabId: dockDoc.tabId });
+    if (isDocArtifact(dockDoc.artifact)) openDocBeside(dockDoc.artifact, { tabId: dockDoc.tabId });
     onDocDocked?.();
   }, [dockDoc, openDocBeside, onDocDocked]);
   // A new object per Share click, so the viewer opens its panel once per click.
