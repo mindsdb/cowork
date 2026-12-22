@@ -754,7 +754,7 @@ export async function runStep(pick, deps) {
   }
   // "the second link", "the last message": order the matching elements, pick.
   if (macro === 'click' && params.nth && !params.label) {
-    const KIND = { result: /result|row|link|cell/, message: /text|message/, link: /link/, row: /row/, file: /row/, button: /button/, tab: /tab/ };
+    const KIND = { suggestion: /option|suggestion/, result: /result|row|link|cell/, message: /text|message/, link: /link/, row: /row/, file: /row/, button: /button/, tab: /tab/ };
     const kindOf = KIND[lower(params.of || '').replace(/s$/, '')];
     // Results first when there are results; the main list before the sidebar.
     let rows = (screen.elements || []).filter((e) => (params.of ? (kindOf || new RegExp(lower(params.of))).test(lower(e.role)) : /row|link|result|option/.test(lower(e.role))) && !(e.area === 'sidebar' && params.of && params.of !== 'row'));
@@ -825,6 +825,14 @@ export async function runStep(pick, deps) {
   }
   if (['toggle', 'set_value'].includes(macro) && params.label) params = { ...params, label: resolveLabel(params.label, /check|switch|slider|field|stepper|combo|popup|radio/) };
   if (macro === 'pick_option' && params.menu) params = { ...params, menu: resolveLabel(params.menu, /popup|radio|combo|menu/) };
+  // An option the menu doesn't have: nothing is chosen; the menu's options are said, and which one is asked.
+  if (macro === 'pick_option' && params.option) {
+    const menuEl = (screen.elements || []).find((e) => Array.isArray(e.options) && e.options.length && (params.menu ? same(e.name, params.menu) : e.options.some((o) => same(o, params.option))));
+    if (menuEl && !menuEl.options.some((o) => same(o, params.option))) {
+      memory.set({ question: { kind: 'option', about: menuEl.name }, candidates: [...menuEl.options] });
+      return out({ ok: false, asks: true, line: `${menuEl.name} has no ${quote(params.option)} option; it has ${andList(menuEl.options).replace(/ and ([^,]+)$/, ' or $1')}. Which one?`, macro, params: { ...params, menu: menuEl.name, ...(app ? { app } : {}) } });
+    }
+  }
   // "Close the tab", "close this window": a title that is only a pointing word means the one in front.
   if (['close', 'tab'].includes(macro) && typeof params.title === 'string' && /^(?:the|this|that|it|current|this one|esta|este|la|el)$/i.test(params.title.trim())) { params = { ...params }; delete params.title; }
   // A drag with no item named (step-macros.5) moves the selection, else what was discussed last.

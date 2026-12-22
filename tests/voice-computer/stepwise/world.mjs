@@ -138,6 +138,9 @@ const onDesktop = (w, x) => !x.minimized && (x.desktop === w.desktop || x.allDes
 /** The key window: ours when one of ours holds focus, else the front window. */
 export const keyWindow = (w) => w.ownKey || w.front;
 
+const PLAN_OPTIONS = ['Free', 'Team', 'Business', 'Enterprise'];
+const SIZE_OPTIONS = ['Small', 'Medium', 'Large'];
+const CITIES = ['Riverton', 'Rivertown', 'Riverside', 'Rockport'];
 function chatElements(x) {
   const c = x.chat;
   const els = [];
@@ -184,6 +187,9 @@ function elementsOf(w, x) {
     Object.entries(x.prefs).forEach(([k, v]) => els.push({ role: 'switch', name: k, value: v, checked: v }));
   } else if (x.form) {
     Object.entries(x.form).forEach(([k, v]) => els.push({ role: typeof v === 'boolean' ? (k === 'Dark mode' ? 'switch' : 'checkbox') : k === 'Plan' ? 'popup' : k === 'Size' ? 'radiogroup' : k === 'Volume' ? 'slider' : k === 'Notes' ? 'textarea' : k === 'City' ? 'combobox' : 'textfield', name: k, value: v, ...(typeof v === 'boolean' ? { checked: v } : {}), focused: x.focused === k }));
+    els.forEach((e) => { if (e.name === 'Plan') e.options = [...PLAN_OPTIONS]; if (e.name === 'Size') e.options = [...SIZE_OPTIONS]; });
+    // The City box suggests while it has the focus and holds a prefix.
+    if (x.focused === 'City' && String(x.form.City || '').length >= 2) CITIES.filter((c2) => lower(c2).startsWith(lower(x.form.City)) && c2 !== x.form.City).forEach((c2) => els.push({ role: 'option', name: c2, area: 'suggestions' }));
     els.push({ role: 'button', name: 'Cancel' }, { role: 'button', name: 'Save changes', default: true });
     if (w.toast) els.push({ role: 'text', name: w.toast });
   } else if (x.app === 'Notepad Lab') els = [{ role: 'textarea', name: 'body', value: x.body, focused: x.focused === 'body' }];
@@ -403,6 +409,7 @@ function pressElement(w, target, { count = 1, button = 'left', modifiers = [] } 
     return {};
   }
   if (x.chat && el.role === 'text' && el.area === 'messages') { x.selected = [`message:'${el.name}'`]; return {}; }
+  if (x.form && el.role === 'option' && el.area === 'suggestions') { x.form.City = el.name; return {}; }
   if (x.chat && el.role === 'option') { x.chat.place = el.name; x.chat.switcher = null; x.chat.focused = 'composer'; return {}; }
   if (x.chat && (el.role === 'searchfield')) { x.chat.focused = 'search'; return {}; }
   if (x.chat && el.role === 'textarea') { x.chat.focused = 'composer'; return {}; }
@@ -666,6 +673,7 @@ function step(w, a) {
   if (kind === 'element.clear') { log(w, a); x.selAll = true; if (x.chat) x.chat.selAll = true; return typeInto(w, '', { replace: true }); }
   if (kind === 'element.select') {
     log(w, a);
+    if (x.form && lower(t.label) === 'city') { const o = CITIES.find((c2) => lower(c2) === lower(args.option)); if (!o) return { error: `no option ${args.option}` }; x.form.City = o; x.focused = 'City'; return {}; }
     if (x.form) { const k2 = Object.keys(x.form).find((y) => lower(y) === lower(t.label)) || (['Team', 'Free', 'Business', 'Enterprise'].some((o) => lower(o) === lower(args.option)) ? 'Plan' : ['Small', 'Medium', 'Large'].some((o) => lower(o) === lower(args.option)) ? 'Size' : null); if (!k2) return { error: `no control ${t.label}` }; const opts = k2 === 'Plan' ? ['Free', 'Team', 'Business', 'Enterprise'] : k2 === 'Size' ? ['Small', 'Medium', 'Large'] : null; const o = opts?.find((y) => lower(y) === lower(args.option)) || (opts && /^\d+$/.test(String(args.option)) ? opts[Number(args.option) - 1] : null); if (!o) return { error: `no option ${args.option}` }; x.form[k2] = o; return {}; }
     if (x.tabs) { x.page.Plan = args.option; return {}; }
     return { error: 'no popup here' };

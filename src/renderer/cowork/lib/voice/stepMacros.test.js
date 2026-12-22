@@ -222,6 +222,12 @@ describe('what a step records and reads back', () => {
     const s = await runStep({ macro: 'click', params: { nth: 1, of: 'result' } }, { ...d, memory: createStepMemory(), os: 'mac' });
     expect(s.record.params.label).toBe('Q3 budget');
   });
+  it('an option the menu lacks is not chosen: its options are said and which one is asked', async () => {
+    const d = at({ app: 'Form Lab', elements: [{ n: 1, role: 'popup', name: 'Plan', value: 'Free', options: ['Free', 'Team', 'Business'] }] });
+    const r = await runStep({ macro: 'pick_option', params: { option: 'premium', menu: 'Plan' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(r).toMatchObject({ ok: false, asks: true, line: 'Plan has no premium option; it has Free, Team or Business. Which one?' });
+    expect(d.act).not.toHaveBeenCalled();
+  });
   it('scroll until: "sales pipeline" is found as #sales-pipeline, and a link with the words is not the section', async () => {
     const d = at({ elements: [{ n: 1, role: 'link', name: 'Pricing' }] });
     let page = 0;
