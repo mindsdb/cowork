@@ -128,6 +128,7 @@ const CHAR_KEYS = buildCharKeys();
 const ENTER: KeyDef = { key: 'Enter', code: 'Enter', keyCode: 13, text: '\r' };
 const TAB: KeyDef = { key: 'Tab', code: 'Tab', keyCode: 9 };
 const BACKSPACE: KeyDef = { key: 'Backspace', code: 'Backspace', keyCode: 8 };
+const KEY_A: KeyDef = { key: 'a', code: 'KeyA', keyCode: 65, text: 'a' };
 
 const NAMED_KEYS: KeyDef[] = [
   ENTER,
@@ -367,6 +368,7 @@ export async function withAgentInput<T>(
   start: Point,
   pacing: Pacing,
   run: (input: AgentInput) => Promise<T>,
+  platform: NodeJS.Platform = process.platform,
 ): Promise<{ result: T; mouse: Point }> {
   if (dbg.isAttached()) throw new BridgeError('page_busy', 'the page is busy with another step');
   dbg.attach('1.3');
@@ -376,7 +378,7 @@ export async function withAgentInput<T>(
       return dbg.sendCommand(method, params);
     };
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
-    const input = new AgentInput(send, pacing, start);
+    const input = new AgentInput(send, pacing, start, platform);
     const result = await run(input);
     return { result, mouse: input.position };
   } finally {
@@ -773,6 +775,11 @@ async function intoView(host: StepHost, id: number): Promise<void> {
   await afterScroll(host, id);
 }
 
+/* Control+A, or Command+A on macOS, which AgentInput.press sends as the selectAll command. */
+function selectAllKeys(platform: NodeJS.Platform): KeyPress {
+  return { modifiers: [platform === 'darwin' ? 'Meta' : 'Control'], key: KEY_A };
+}
+
 /** Runs one checked step. */
 export async function runStep(host: StepHost, request: StepRequest, platform: NodeJS.Platform = process.platform): Promise<void> {
   const { step, coords } = request;
@@ -849,9 +856,12 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
           await host.page.quiet(SUGGESTIONS_OPEN_MS);
           offered = await host.page.suggestions(field.id);
         }
-        if (field.selected) {
+        /* A real select-all keystroke, even after selectContents: a sectioned date field
+           selects all its parts only on the key, and keeps the clicked part active otherwise. */
+        if (step.clear) {
           await keepTyping();
-          await input.press({ modifiers: [], key: BACKSPACE });
+          await input.press(selectAllKeys(platform));
+          if (field.selected) await input.press({ modifiers: [], key: BACKSPACE });
         }
         // A field that opened over the named one was never judged by the agent's gate: it gets no Enter.
         const moved = field.id !== step.element;

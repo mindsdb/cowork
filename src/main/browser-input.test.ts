@@ -58,7 +58,7 @@ function located(over: Partial<Extract<LocateResult, { found: true }>> = {}): Lo
   };
 }
 
-function host(over: Partial<PageReader> = {}, stepPacing: Pacing = pacing) {
+function host(over: Partial<PageReader> = {}, stepPacing: Pacing = pacing, platform: NodeJS.Platform = process.platform) {
   const dbg = fakeDebugger();
   const page: PageReader = {
     locate: vi.fn(async () => located()),
@@ -82,7 +82,7 @@ function host(over: Partial<PageReader> = {}, stepPacing: Pacing = pacing) {
     page,
     nav,
     pacing: stepPacing,
-    withInput: async (run) => (await withAgentInput(dbg, { x: 0, y: 0 }, stepPacing, run)).result,
+    withInput: async (run) => (await withAgentInput(dbg, { x: 0, y: 0 }, stepPacing, run, platform)).result,
   };
   return { dbg, page, nav, stepHost };
 }
@@ -234,6 +234,37 @@ describe('runStep', () => {
     expect(events(dbg.sent, 'Input.insertText')).toEqual([{ text: 'é' }]);
     // The field was cleared first: its contents selected, then Backspace.
     expect(keys.find((e) => e.key === 'Backspace')).toBeDefined();
+  });
+
+  describe('clearing the field', () => {
+    const MODIFIERS = new Set(['Control', 'Meta', 'Shift', 'Alt']);
+    /* Each key pressed, in order, with the modifier bits held and the editing commands sent. */
+    const pressed = (sent: Array<[string, Record<string, unknown>]>) =>
+      events(sent, 'Input.dispatchKeyEvent')
+        .filter((e) => (e.type === 'keyDown' || e.type === 'rawKeyDown') && !MODIFIERS.has(String(e.key)))
+        .map((e) => [e.key, e.modifiers, e.commands ?? []]);
+    const withText = (selected: boolean) => ({ typingTarget: vi.fn(async (id: number): Promise<TypingTarget> => ({ ok: true, id, selected })) });
+
+    it.each([
+      ['linux', 2, []],
+      ['darwin', 4, ['selectAll']],
+    ] as const)('selects all with the keystroke, then Backspace, then types, in a filled field on %s', async (platform, bits, commands) => {
+      const { dbg, stepHost } = host(withText(true), pacing, platform);
+      await runStep(stepHost, step({ action: 'type', element: 7, text: '12' }), platform);
+      expect(pressed(dbg.sent)).toEqual([['a', bits, commands], ['Backspace', 0, []], ['1', 0, []], ['2', 0, []]]);
+    });
+
+    it('selects all with the keystroke and types, with no Backspace, in an empty field', async () => {
+      const { dbg, stepHost } = host(withText(false), pacing, 'linux');
+      await runStep(stepHost, step({ action: 'type', element: 7, text: '12' }), 'linux');
+      expect(pressed(dbg.sent)).toEqual([['a', 2, []], ['1', 0, []], ['2', 0, []]]);
+    });
+
+    it('sends no select-all keystroke when the step keeps the text', async () => {
+      const { dbg, stepHost } = host(withText(true), pacing, 'linux');
+      await runStep(stepHost, step({ action: 'type', element: 7, text: '12', clear: false }), 'linux');
+      expect(pressed(dbg.sent)).toEqual([['1', 0, []], ['2', 0, []]]);
+    });
   });
 
   it('refuses to type into a secret field and sends no keys', async () => {
@@ -438,8 +469,8 @@ describe('runStep', () => {
     expect(typedText(dbg.sent)).toBe(text.slice(0, KEYED_CHARS));
     expect(inserted.every((chunk) => String(chunk).length <= 40)).toBe(true);
     expect(typedText(dbg.sent) + inserted.join('')).toBe(text);
-    // The focus is checked before every key and every chunk.
-    expect(page.typingFocus).toHaveBeenCalledTimes(KEYED_CHARS + inserted.length);
+    // The focus is checked before the clear, every key and every chunk.
+    expect(page.typingFocus).toHaveBeenCalledTimes(1 + KEYED_CHARS + inserted.length);
   });
 
   it.each([
