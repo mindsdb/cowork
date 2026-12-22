@@ -264,10 +264,11 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask__choices:has(.factory-ask__option small) .btn { justify-content: flex-start; }
 /* A permission's lasting choices read as a list, one per row from the card's
    left edge, each with its warning under it, as the agent's own prompt lists
-   them. */
+   them. A one-line choice is as tall as the card's small buttons, and a
+   choice that wraps grows with 3px above and below its text. */
 .factory-ask__permission-choices .factory-ask__choices { flex-direction: column; align-items: stretch; }
 .factory-ask__permission-choice { display: grid; gap: 2px; min-width: 0; }
-.factory-ask__permission-choice .btn { justify-content: flex-start; text-align: start; }
+.factory-ask__permission-choice .btn { min-height: 28px; padding-block: 3px; justify-content: flex-start; text-align: start; }
 .factory-ask__permission-choice .btn code,
 .factory-ask__arguments dt { font-family: var(--font-mono); }
 .factory-ask .factory-ask__permission-warning { margin: 0; color: var(--warning-text); font-size: 12px; line-height: 1.35; }
