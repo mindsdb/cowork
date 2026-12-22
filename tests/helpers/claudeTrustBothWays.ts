@@ -487,6 +487,7 @@ async function captureOne(
     },
   };
   const deps: FactoryLauncherDeps = {
+    installSendGate: () => {},
     client: client as unknown as LaunchClient,
     projectChecks: async () => [],
     preflight: async (harness) => runLaunchPreflight({

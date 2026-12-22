@@ -176221,6 +176221,40 @@
       "text": "e2e61db327c5"
     }
   },
+  "factory:stop.lines.stopped_then_peer_message": {
+    "de": {
+      "from": "19ace32e81d8",
+      "text": "ee76bd6131e6"
+    },
+    "es": {
+      "from": "19ace32e81d8",
+      "text": "6afba2da0267"
+    },
+    "fr": {
+      "from": "19ace32e81d8",
+      "text": "35c93d62c184"
+    },
+    "it": {
+      "from": "19ace32e81d8",
+      "text": "c5dbfa31b9f9"
+    },
+    "ja": {
+      "from": "19ace32e81d8",
+      "text": "535bd028a2f6"
+    },
+    "ko": {
+      "from": "19ace32e81d8",
+      "text": "048be3f5f858"
+    },
+    "pt-BR": {
+      "from": "19ace32e81d8",
+      "text": "ddb7417f9ea9"
+    },
+    "zh-CN": {
+      "from": "19ace32e81d8",
+      "text": "9861ceba97b1"
+    }
+  },
   "factory:stop.lines.stopped_then_sent": {
     "de": {
       "from": "664d27bcd519",

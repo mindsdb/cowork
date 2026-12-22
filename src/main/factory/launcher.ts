@@ -348,6 +348,9 @@ export interface FactoryLauncherDeps {
   readonly preflight: (harness?: HostedHarness, context?: LaunchCheckContext, shellRead?: ShellRead) => Promise<LaunchPreflight>;
   /* The checks that depend on the start's project and agent alone. */
   readonly projectChecks: (context: LaunchCheckContext) => Promise<readonly LaunchCheck[]>;
+  /* Installs <cowork home>/bin/cowork-send-gate, which a Claude Code tab runs
+     before each SendMessage (installSendGateHelper() in hook-shim.ts). */
+  readonly installSendGate: (accountHome: string) => void;
   /* Absent, a Codex go fails before anything is written. */
   readonly codex?: CodexLaunchDeps;
   /* The account data root of the running sidecar, or null. */
@@ -899,6 +902,9 @@ interface SessionFilesRequest {
      reads its HOME, CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR and
      CODEX_HOME (memoryFolderReachesConfig() in session-settings.ts). */
   readonly env: Readonly<Record<string, string>>;
+  /* The one whose CLAUDE_CONFIG_DIR the tab runs with: `env` itself, or on
+     MindsHub or in another profile, one with that config folder in it. */
+  readonly tabEnv: Readonly<Record<string, string | undefined>>;
   readonly keys: ClaudePermissionKeys;
   readonly tokens: CapabilityTokens;
   readonly telemetryChoice: TelemetryChoice;
@@ -1973,12 +1979,24 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const memoryFolder = request.autoMemoryDirectory;
     const reachesConfig = memoryFolder !== null && await memoryFolderReachesConfig(memoryFolder, request.env, homedir());
     if (reachesConfig) diagnostic(LOGGER, 'WARNING', 'factory_memory_folder_dropped', { session_id: request.sessionId });
+    /* Every checkout of a Cowork home shares the send gate's helper, so it is
+       written again for this spawn, and the one the tab runs is this build's. */
+    try {
+      deps.installSendGate(request.accountHome);
+    } catch {
+      throw new LaunchStepFailed('files_failed');
+    }
+    const hooksOff = hooksMayBeOff(request.keys.settings);
     const settings = buildSessionSettings({
       accountHome: request.accountHome,
       sessionFolder: request.folder,
       claudeVersion: request.harnessVersion,
+      hooksMayBeOff: hooksOff,
+      configFolders: {
+        tab: claudeConfigLocations(request.tabEnv, homedir()).configDir, personal: claudeConfigLocations(request.env, homedir()).configDir,
+      },
       asks: claudeAsks(linearOrGitHubToolServers(request.keys), {
-        mode: request.startMode, claudeVersion: request.harnessVersion, hooksMayBeOff: hooksMayBeOff(request.keys.settings),
+        mode: request.startMode, claudeVersion: request.harnessVersion, hooksMayBeOff: hooksOff,
         autoModeDisabled: autoModeDisabled(request.keys.settings),
       }),
       telemetry,
@@ -2680,7 +2698,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
         const permissionMode = answer.permission_mode ?? startingMode(keys, preflight.harnessVersion);
         const files = await sessionFiles({
-          sessionId, accountHome, folder, env: agentEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
+          sessionId, accountHome, folder, env: agentEnv, tabEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
           startMode: permissionMode, ultracode: args.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
           autoMemoryDirectory: answer.auto_memory_directory,
           readFolders: answer.read_folders,
@@ -3501,7 +3519,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
       const permissionMode = built.permissionMode ?? startingMode(keys, preflight.harnessVersion);
       const files = await sessionFiles({
-        sessionId, accountHome, folder, env: withPorts.env, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
+        sessionId, accountHome, folder, env: withPorts.env, tabEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
         startMode: permissionMode, ultracode: built.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
         autoMemoryDirectory: answer.auto_memory_directory,
         readFolders: answer.read_folders,

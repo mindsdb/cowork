@@ -1494,6 +1494,7 @@
       "stop_pending_ask": "stops after this tool finishes",
       "stop_pending_limit": "Stop pending. If its terminal says 'Continuing automatically', press Esc there to cancel.",
       "stopped_then_sent": "Stopped, then sent your next message",
+      "stopped_then_peer_message": "Stopped, then another session’s message came in",
       "stopped": "Stopped",
       "stopping_wrap_up": "Stopping… writing its note",
       "stop_wrap_up_waits_ask": "Wrap-up waits for this ask",

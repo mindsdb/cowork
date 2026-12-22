@@ -75,7 +75,7 @@ import { GIT_TIMEOUT_MS, includedByCheckout, readGitBlob } from './git-read';
 import { PACKAGED_HOOK_SWITCH } from '../../shared/factory-launch-checks';
 import { reinstallHookShim } from './hook-relay';
 import { factoryRunEnabled } from './run-mode';
-import { installCodexShellHelper, installOtelHeadersHelper } from './hook-shim';
+import { installCodexShellHelper, installOtelHeadersHelper, installSendGateHelper } from './hook-shim';
 import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type LaunchPreflightDeps, type ShellRead } from './launch-checks';
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
 import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
@@ -817,6 +817,12 @@ export async function folderExists(folder: string): Promise<boolean> {
   }
 }
 
+/* The hook helper a signed preview runs: the app's own switch. Undefined in a
+   checkout, whose helpers run its compiled cowork-hook.js. */
+function packagedHelper(): string | undefined {
+  return app.isPackaged && factoryRunEnabled() ? PACKAGED_HOOK_SWITCH : undefined;
+}
+
 export function createAppFactoryLauncher(
   mainWindow: () => BrowserWindow | null, claudeProcessesChanged?: () => void, client: LaunchClient = appLaunchClient(),
 ): FactoryLauncher {
@@ -842,12 +848,13 @@ export function createAppFactoryLauncher(
         async (helper) => scope !== null && currentScope() === scope && (await client.repairMcpShim(helper)).ok, sideloadFor(scope), harness, context, shellRead,
       );
     },
+    installSendGate: (accountHome) => installSendGateHelper(accountHome, process.execPath, packagedHelper()),
     codex: {
       config: (env, folder) => readCodexLaunchConfig(env, homedir(), folder, undefined, undefined, readGitBlob, includedByCheckout),
       checkoutTrust: (env, roots) => readCodexCheckoutTrust(env, homedir(), roots),
       hookTrust: (request) => readCodexHookTrust(request),
       installHeadersHelper: installOtelHeadersHelper,
-      installShellHelper: (accountHome) => installCodexShellHelper(accountHome, process.execPath, app.isPackaged && factoryRunEnabled() ? PACKAGED_HOOK_SWITCH : undefined),
+      installShellHelper: (accountHome) => installCodexShellHelper(accountHome, process.execPath, packagedHelper()),
       writeRules: writeCodexRules,
     },
     projectChecks: (context) => projectLaunchChecks({ sideload: sideloadFor(currentScope()), pluginDisabled: checkFactoryPlugin }, context),

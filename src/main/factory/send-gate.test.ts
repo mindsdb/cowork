@@ -1,0 +1,543 @@
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { createServer as createSocket, type Server as SocketServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SEND_GATE_PATH, SESSION_TOKENS_FILE, type SendGateAnswer, type SendGateQuestion } from '../../shared/factory-contract';
+import { SEND_GATE_BUDGET_MS, SEND_GATE_HOOK_ARG, runSendGateHook, sendGateFolders } from './cowork-hook';
+import { installSendGateHelper } from './hook-shim';
+import { SEND_GATE_HOOK_TIMEOUT_SECONDS, SEND_GATE_MATCHER, sendGateCommand } from './session-settings';
+import {
+  NO_SUCH_ADDRESS_REFUSED, OTHER_COMPUTER_REFUSED, SEND_FILE_REFUSED, SEND_GATE_ALLOW, SEND_UNCHECKED,
+  judgeSend, liveSessions, sendCall, sendDeny,
+} from './send-gate';
+
+vi.mock('electron', () => ({ app: { isPackaged: false } }));
+
+const TOKEN = 'fixture-hooks-token';
+const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
+const AGENT_ID = 'a8fa8eb7ae2fcad2e';
+
+interface GateRun {
+  readonly status: number | null;
+  readonly stdout: string;
+}
+
+interface Asked {
+  readonly url: string | undefined;
+  readonly token: string | string[] | undefined;
+  readonly body: SendGateQuestion;
+}
+
+/* Everything runs in a temp folder that stands for the account's home and for
+   both Claude Code config folders. No test reads ~/.claude. */
+describe.skipIf(process.platform === 'win32')('the send gate', () => {
+  let tools: string;
+  let helper: string;
+  let home: string;
+  let folder: string;
+  let tab: string;
+  let personal: string;
+  let sidecar: Server | null;
+  let asked: Asked[];
+  let answer: { status: number; body: string };
+  const running: ChildProcess[] = [];
+  const sockets: SocketServer[] = [];
+
+  beforeAll(() => {
+    tools = mkdtempSync(join(tmpdir(), 'cw-gate-tools-'));
+    execFileSync(join(__dirname, '../../../node_modules/.bin/tsc'), [
+      '--outDir', tools, '--rootDir', join(__dirname, '../..'), '--module', 'commonjs', '--target', 'es2022',
+      '--moduleResolution', 'node', '--esModuleInterop', '--skipLibCheck', '--noCheck', join(__dirname, 'cowork-hook.ts'),
+    ]);
+    helper = join(tools, 'main', 'factory', 'cowork-hook.js');
+  }, 60_000);
+  afterAll(() => { rmSync(tools, { recursive: true, force: true }); });
+
+  beforeEach(async () => {
+    /* A short path, since a socket's path holds at most 104 bytes. */
+    home = mkdtempSync('/tmp/cw-gate-');
+    folder = join(home, 'factory', 'sessions', SESSION);
+    tab = join(home, 'tab config');
+    personal = join(home, "user's config");
+    for (const path of [folder, join(home, 'socks'), join(tab, 'sessions'), join(personal, 'sessions')]) mkdirSync(path, { recursive: true, mode: 0o700 });
+    writeFileSync(join(folder, SESSION_TOKENS_FILE), JSON.stringify({ hooks: TOKEN }), { mode: 0o600 });
+    asked = [];
+    answer = { status: 200, body: JSON.stringify({ decision: 'allow', reason: '' } satisfies SendGateAnswer) };
+    sidecar = createServer((request, response) => {
+      const parts: Buffer[] = [];
+      request.on('data', (part: Buffer) => parts.push(part)).on('end', () => {
+        asked.push({ url: request.url, token: request.headers['x-cowork-hook-token'], body: JSON.parse(Buffer.concat(parts).toString('utf8')) });
+        response.writeHead(answer.status, { 'Content-Type': 'application/json' }).end(answer.body);
+      });
+    });
+    sidecar.listen(join(home, 'factory', 'cowork.sock'));
+    await once(sidecar, 'listening');
+    installSendGateHelper(home, process.execPath, helper);
+  });
+  afterEach(async () => {
+    await stopSidecar();
+    for (const child of running.splice(0)) child.kill('SIGKILL');
+    for (const socket of sockets.splice(0)) socket.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  async function stopSidecar(): Promise<void> {
+    const server = sidecar;
+    sidecar = null;
+    if (server === null) return;
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+
+  /* A process of this test's that stays alive until the test ends. */
+  function livePid(): number {
+    const child = spawn('/bin/sleep', ['60'], { stdio: 'ignore' });
+    running.push(child);
+    return child.pid!;
+  }
+
+  async function deadPid(): Promise<number> {
+    const child = spawn('/usr/bin/true', { stdio: 'ignore' });
+    await once(child, 'exit');
+    return child.pid!;
+  }
+
+  /* The path of a socket for `pid`. Listening on a path creates its file
+     before listen() returns. */
+  function socketOf(pid: number): string {
+    const path = join(home, 'socks', `${pid}.sock`);
+    sockets.push(createSocket().listen(path));
+    return path;
+  }
+
+  function register(config: string, name: string, { pid = livePid(), fields = {} }: { pid?: number; fields?: Record<string, unknown> } = {}) {
+    const socket = socketOf(pid);
+    const entry = { pid, sessionId: `session-${pid}`, name, messagingSocketPath: socket, ...fields };
+    const file = join(config, 'sessions', `${pid}.json`);
+    writeFileSync(file, JSON.stringify(entry), { mode: 0o644 });
+    return { pid, file, sessionId: `session-${pid}`, socket };
+  }
+
+  function hookInput(input: Record<string, unknown>, extra: Record<string, unknown> = {}): string {
+    return JSON.stringify({
+      hook_event_name: 'PreToolUse', tool_name: 'SendMessage', tool_use_id: 'toolu_1', tool_input: { message: 'Hello.', ...input }, ...extra,
+    });
+  }
+
+  /* Runs the installed command line as Claude Code does, through /bin/sh. */
+  async function runGate(input: string, folders = { tab, personal }, env: NodeJS.ProcessEnv = { PATH: '/missing' }): Promise<GateRun> {
+    const child = spawn('/bin/sh', ['-c', sendGateCommand(home, folder, folders)], { env, timeout: 20_000, killSignal: 'SIGKILL' });
+    let stdout = '';
+    child.stdout.setEncoding('utf8').on('data', (part: string) => { stdout += part; });
+    child.stderr.resume();
+    child.stdin.on('error', () => {});
+    child.stdin.end(input);
+    const [status] = await once(child, 'close') as [number | null];
+    return { status, stdout };
+  }
+
+  const send = (to: string, input: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => runGate(hookInput({ to, ...input }, extra));
+  const ALLOWED: GateRun = { status: 0, stdout: '' };
+  const denied = (reason: string): GateRun => ({ status: 0, stdout: JSON.stringify(sendDeny(reason)) });
+
+  describe('the installed command', () => {
+    it("lets a listed session of the tab's own config folder through with no output, and asks with the session's token", async () => {
+      const session = register(tab, 'Release notes');
+      expect(await send('Release notes')).toEqual(ALLOWED);
+      expect(asked).toEqual([{ url: SEND_GATE_PATH, token: TOKEN, body: {
+        tool_use_id: 'toolu_1', to: 'Release notes', target: { name: 'Release notes', session_id: session.sessionId, socket: session.socket },
+      } }]);
+    });
+
+    it("prints the sidecar's deny in Claude Code's form", async () => {
+      register(tab, 'Payroll');
+      answer.body = JSON.stringify({ decision: 'deny', reason: "Cowork refused this message: it's \"Payroll\"\nand 100% off the list." });
+      expect(await send('Payroll')).toEqual(denied("Cowork refused this message: it's \"Payroll\"\nand 100% off the list."));
+    });
+
+    it("sends to the socket of a session in the user's folder, without the derived keys and with no permission decision", async () => {
+      const session = register(personal, 'Notes');
+      const message = 'Back\\slash, \'quote\', $(id), %s, tab\tand\nend';
+      const run = await send('Notes', { message, summary: 'Hi', type: 'message', recipient: 'Notes', recipient_kind: 'session', content: 'Hello.' });
+      expect(run.status).toBe(0);
+      expect(JSON.parse(run.stdout)).toEqual({ hookSpecificOutput: {
+        hookEventName: 'PreToolUse', updatedInput: { message, to: `uds:${session.socket}`, summary: 'Hi' },
+      } });
+    });
+
+    it('passes a message larger than a pipe holds', async () => {
+      const session = register(personal, 'Notes');
+      const message = 'é'.repeat(300_000);
+      const run = await send('Notes', { message });
+      expect(JSON.parse(run.stdout).hookSpecificOutput.updatedInput).toEqual({ message, to: `uds:${session.socket}` });
+    });
+
+    it('rewrites a name of another case or with its ref to the socket that was judged', async () => {
+      const session = register(tab, 'Caf\u00e9');
+      for (const to of ['CAFE\u0301', 'Caf\u00e9 [0a1b2c]']) {
+        expect(JSON.parse((await send(to)).stdout).hookSpecificOutput.updatedInput.to, to).toBe(`uds:${session.socket}`);
+      }
+      expect(asked.map(({ body }) => body.target?.name)).toEqual(['Caf\u00e9', 'Caf\u00e9']);
+    });
+
+    it("lets the agent's own subagent through while the sidecar is down, and denies a session", async () => {
+      register(tab, 'Release notes');
+      await stopSidecar();
+      expect(await send(AGENT_ID)).toEqual(ALLOWED);
+      expect(await send('reviewer', { recipient_kind: 'agent' })).toEqual(ALLOWED);
+      expect(await send('main', {}, { agent_id: AGENT_ID })).toEqual(ALLOWED);
+      expect(await send('Release notes')).toEqual(denied(SEND_UNCHECKED));
+      expect(await send('nobody')).toEqual(denied(SEND_UNCHECKED));
+    });
+
+    it.each([
+      ['an error status', { status: 503, body: '{"decision":"allow","reason":""}' }],
+      ['a body that is no decision', { status: 200, body: '{"decision":"maybe","reason":""}' }],
+      ['a body cut short', { status: 200, body: '{"decision":"allow"' }],
+    ])('denies on %s from the sidecar', async (_case, given) => {
+      register(tab, 'Release notes');
+      answer = given;
+      expect(await send('Release notes')).toEqual(denied(SEND_UNCHECKED));
+    });
+
+    it('denies input that is no send', async () => {
+      for (const input of ['', '{', '[]', hookInput({}), hookInput({ to: 'x' }, { tool_name: 'Bash' }), hookInput({ to: 'x' }, { tool_use_id: '' })]) {
+        expect(await runGate(input), input).toEqual(denied(SEND_UNCHECKED));
+      }
+      expect(asked).toEqual([]);
+    });
+
+    it('denies when the session folder holds no token', async () => {
+      register(tab, 'Release notes');
+      writeFileSync(join(folder, SESSION_TOKENS_FILE), '{}', { mode: 0o600 });
+      expect(await send('Release notes')).toEqual(denied(SEND_UNCHECKED));
+      expect(asked).toEqual([]);
+    });
+
+    it('runs the helper without the agent’s environment', async () => {
+      const probe = join(home, 'probe.js');
+      writeFileSync(probe, `process.stdin.resume().on('end', () => {
+        process.stdout.write(process.env.NODE_OPTIONS || process.env.COWORK_SESSION_TOKEN ? 'leaked' : ${JSON.stringify(SEND_GATE_ALLOW)});
+      });`);
+      installSendGateHelper(home, process.execPath, probe);
+      expect(await runGate('{}', undefined, { PATH: '/missing', NODE_OPTIONS: '--no-warnings', COWORK_SESSION_TOKEN: 'fixture' })).toEqual(ALLOWED);
+    });
+  });
+
+  /* The helper is swapped for one that prints a fixed text, so only the
+     script decides what each text means. */
+  describe('the script fails closed', () => {
+    const printing = (text: string, status = 0) => {
+      const fake = join(home, 'fake.js');
+      writeFileSync(fake, `process.stdin.resume().on('end', () => { process.stdout.write(${JSON.stringify(text)}, () => process.exit(${status})); });`);
+      installSendGateHelper(home, process.execPath, fake);
+    };
+    const whole = 'cowork-send-gate answer {"hookSpecificOutput":{"updatedInput":{"to":"x"}}}\tend';
+
+    it('passes the allow line and a whole answer', async () => {
+      printing(SEND_GATE_ALLOW);
+      expect(await send('x')).toEqual(ALLOWED);
+      printing(whole);
+      expect(await send('x')).toEqual({ status: 0, stdout: '{"hookSpecificOutput":{"updatedInput":{"to":"x"}}}' });
+    });
+
+    it.each([
+      ['no output', ''],
+      ['a part of the allow line', 'cowork-send-gate all'],
+      ['more than the allow line', 'cowork-send-gate allowed'],
+      ['an answer without its last character', whole.slice(0, -1)],
+      ['an answer without its end', whole.slice(0, -4)],
+      ['an answer cut inside its JSON', whole.slice(0, 50)],
+      ['bare JSON', '{"hookSpecificOutput":{"permissionDecision":"allow"}}'],
+    ])('denies on %s', async (_case, text) => {
+      printing(text);
+      expect(await send('x')).toEqual(denied(SEND_UNCHECKED));
+    });
+
+    it('denies when the helper prints the allow line and then fails', async () => {
+      printing(SEND_GATE_ALLOW, 1);
+      expect(await send('x')).toEqual(denied(SEND_UNCHECKED));
+    });
+
+    it("denies when the helper is another build's, which doesn't know the gate's argument", async () => {
+      const older = join(tools, 'main', 'factory', 'older-hook.js');
+      const text = readFileSync(helper, 'utf8');
+      const known = `exports.SEND_GATE_HOOK_ARG = '${SEND_GATE_HOOK_ARG}'`;
+      expect(text).toContain(known);
+      writeFileSync(older, text.replace(known, "exports.SEND_GATE_HOOK_ARG = 'unknown'"));
+      installSendGateHelper(home, process.execPath, older);
+      expect(await send(AGENT_ID)).toEqual(denied(SEND_UNCHECKED));
+    });
+
+    it('denies when the helper or its Electron is gone, and reads its input to the end', async () => {
+      const large = { message: 'x'.repeat(1024 * 1024) };
+      installSendGateHelper(home, process.execPath, join(home, 'gone.js'));
+      expect(await send(AGENT_ID, large)).toEqual(denied(SEND_UNCHECKED));
+      installSendGateHelper(home, join(home, 'gone'), helper);
+      expect(await send(AGENT_ID, large)).toEqual(denied(SEND_UNCHECKED));
+    });
+
+    it('writes the helper again at the same path, for this user alone', () => {
+      const script = join(home, 'bin', 'cowork-send-gate');
+      installSendGateHelper(home, process.execPath, join(home, 'old.js'));
+      installSendGateHelper(home, process.execPath, helper);
+      expect(readFileSync(script, 'utf8')).not.toContain('old.js');
+      expect(statSync(script).mode & 0o777).toBe(0o700);
+    });
+  });
+
+  describe('judgeSend', () => {
+    const ask = vi.fn<(question: SendGateQuestion) => Promise<SendGateAnswer>>();
+    beforeEach(() => { ask.mockReset().mockResolvedValue({ decision: 'allow', reason: '' }); });
+    const judge = (to: string, input: Record<string, unknown> = {}, extra: Record<string, unknown> = {}, folders = { tabConfig: tab, personalConfig: personal }) =>
+      judgeSend(sendCall(JSON.parse(hookInput({ to, ...input }, extra))), folders, ask);
+    const deny = (reason: string) => ({ kind: 'deny', reason });
+
+    it('judges a session named like a ref by its whole name, though only the shorter name is listed', async () => {
+      const whole = register(tab, 'X [abc123]');
+      register(tab, 'X');
+      ask.mockImplementation(async ({ target }) => (target?.name === 'X' ? { decision: 'allow', reason: '' } : { decision: 'deny', reason: 'not listed' }));
+      expect(await judge('X [abc123]')).toEqual(deny('not listed'));
+      expect(ask).toHaveBeenLastCalledWith({ tool_use_id: 'toolu_1', to: 'X [abc123]', target: { name: 'X [abc123]', session_id: whole.sessionId, socket: whole.socket } });
+      expect((await judge('X [ffffff]')).kind).toBe('rewrite');
+      expect(ask.mock.lastCall![0].target?.name).toBe('X');
+    });
+
+    it('denies a name two running sessions have, in one folder or across the two', async () => {
+      const several = (name: string) => deny(`Cowork refused this message: more than one running session is named ${name}. Ask the user to rename one.`);
+      register(tab, 'Twin');
+      register(tab, 'twin');
+      register(tab, 'Across');
+      register(personal, 'Across');
+      expect(await judge('Twin')).toEqual(several('Twin'));
+      expect(await judge('Across')).toEqual(several('Across'));
+      const long = `${'n'.repeat(200)}\n`;
+      register(tab, long);
+      register(tab, long);
+      expect(await judge(long)).toEqual(several('n'.repeat(100)));
+      expect(ask).not.toHaveBeenCalled();
+    });
+
+    it('counts a session once when both arguments reach one folder', async () => {
+      register(tab, 'Release notes');
+      const link = join(home, 'link');
+      symlinkSync(tab, link);
+      for (const personalConfig of [tab, link]) {
+        expect(await judge('Release notes', {}, {}, { tabConfig: tab, personalConfig })).toEqual({ kind: 'allow' });
+        expect(await judge('Release notes', {}, {}, { tabConfig: personalConfig, personalConfig: tab })).toEqual({ kind: 'allow' });
+      }
+    });
+
+    it('finds a session by its socket address and judges it by its name', async () => {
+      const session = register(tab, 'Payroll');
+      const other = register(personal, 'Notes');
+      expect(await judge(`uds:${session.socket}`)).toEqual({ kind: 'allow' });
+      expect(ask.mock.lastCall![0].target).toEqual({ name: 'Payroll', session_id: session.sessionId, socket: session.socket });
+      expect(await judge(`uds:${other.socket}`)).toEqual({ kind: 'allow' });
+      expect(await judge(` UDS:${session.socket}`)).toEqual({ kind: 'rewrite', input: { message: 'Hello.', to: `uds:${session.socket}` } });
+      ask.mockResolvedValue({ decision: 'deny', reason: 'not listed' });
+      expect(await judge(`uds:${session.socket}`)).toEqual(deny('not listed'));
+    });
+
+    it('denies an address with no live session or on another computer, whatever recipient_kind says', async () => {
+      for (const input of [{}, { recipient_kind: 'agent' }]) {
+        for (const to of ['uds:/tmp/cc-socks/1.sock', 'tcp:host', 'https://example.com', 'fix:login']) {
+          expect(await judge(to, input), to).toEqual(deny(NO_SUCH_ADDRESS_REFUSED));
+        }
+        for (const to of ['bridge:session_1', ' Bridge:session_1']) {
+          expect(await judge(to, input), to).toEqual(deny(OTHER_COMPUTER_REFUSED));
+        }
+      }
+      register(tab, 'bridge:session_1');
+      expect(await judge('bridge:session_1')).toEqual(deny(OTHER_COMPUTER_REFUSED));
+      expect(ask).not.toHaveBeenCalled();
+    });
+
+    it('goes by the name for a session whose name holds a colon', async () => {
+      register(tab, 'fix:login');
+      expect(await judge('fix:login')).toEqual({ kind: 'allow' });
+      expect(await judge('fix: something else')).toEqual({ kind: 'allow' });
+      expect(ask.mock.calls.map(([{ target }]) => target?.name)).toEqual(['fix:login', undefined]);
+    });
+
+    it('asks with no target for a name no live session has, `main` from the tab itself included', async () => {
+      ask.mockResolvedValue({ decision: 'deny', reason: 'nobody' });
+      for (const to of ['reviewer', 'main', 'team-lead', 'a8fa8eb7ae2fcad2', 'X [abc123]']) {
+        expect(await judge(to), to).toEqual(deny('nobody'));
+        expect(ask).toHaveBeenLastCalledWith({ tool_use_id: 'toolu_1', to, target: null });
+      }
+    });
+
+    it('allows an own agent ID, and main and team-lead from a subagent, without the sidecar', async () => {
+      expect(await judge(AGENT_ID)).toEqual({ kind: 'allow' });
+      for (const to of ['main', 'team-lead']) expect(await judge(to, {}, { agent_id: AGENT_ID }), to).toEqual({ kind: 'allow' });
+      expect(ask).not.toHaveBeenCalled();
+    });
+
+    it('judges a live session named like an own agent as the session', async () => {
+      ask.mockResolvedValue({ decision: 'deny', reason: 'not listed' });
+      for (const to of [AGENT_ID, 'main', 'team-lead']) {
+        register(personal, to);
+        expect(await judge(to, { recipient_kind: 'agent' }, { agent_id: AGENT_ID }), to).toEqual(deny('not listed'));
+      }
+    });
+
+    it("lets SendFile reach the agent's own subagent alone", async () => {
+      register(tab, 'Release notes');
+      const file = { tool_name: 'SendFile' };
+      expect(await judge(AGENT_ID, {}, file)).toEqual({ kind: 'allow' });
+      for (const to of ['Release notes', 'reviewer', 'main', 'bridge:session_1', 'uds:/tmp/cc-socks/1.sock']) {
+        expect(await judge(to, {}, { ...file, agent_id: AGENT_ID }), to).toEqual(deny(SEND_FILE_REFUSED));
+      }
+      expect(await judge('tcp:host', { recipient_kind: 'agent' }, file)).toEqual(deny(SEND_FILE_REFUSED));
+      register(tab, AGENT_ID);
+      expect(await judge(AGENT_ID, {}, file)).toEqual(deny(SEND_FILE_REFUSED));
+      expect(ask).not.toHaveBeenCalled();
+    });
+
+    it('gives its own text for a deny with no reason', async () => {
+      ask.mockResolvedValue({ decision: 'deny', reason: '' });
+      expect(await judge('reviewer')).toEqual(deny(SEND_UNCHECKED));
+    });
+  });
+
+  describe('liveSessions', () => {
+    const names = async () => (await liveSessions({ tabConfig: tab, personalConfig: personal })).map(({ name }) => name).sort();
+
+    it('reads both folders and marks the tab’s own', async () => {
+      register(tab, 'Tab');
+      register(personal, 'User');
+      expect((await liveSessions({ tabConfig: tab, personalConfig: personal })).map(({ name, inTabConfig }) => [name, inTabConfig]))
+        .toEqual([['Tab', true], ['User', false]]);
+    });
+
+    it('skips a dead process and every file that does not fit', async () => {
+      register(tab, 'Good');
+      register(tab, 'Dead', { pid: await deadPid() });
+      const other = livePid();
+      for (const [name, fields] of [
+        ['Another pid', { pid: other }], ['A text pid', { pid: '1' }], ['No session', { sessionId: '' }], ['', {}],
+        ['No socket', { messagingSocketPath: undefined }], ['A relative socket', { messagingSocketPath: '1.sock' }],
+        ['Another socket', { messagingSocketPath: socketOf(other) }],
+      ] as const) register(tab, name, { fields });
+      writeFileSync(join(tab, 'sessions', `${livePid()}.json`), '[]');
+      expect(await names()).toEqual(['Good']);
+    });
+
+    it('skips a file left from before a restart, whose process ID another program has now', async () => {
+      const now = register(tab, 'Release notes');
+      const [gone, plain] = [livePid(), livePid()];
+      register(tab, 'Release notes', { pid: gone, fields: { messagingSocketPath: join(home, `${gone}.sock`) } });
+      writeFileSync(join(home, `${plain}.sock`), '');
+      register(tab, 'Release notes', { pid: plain, fields: { messagingSocketPath: join(home, `${plain}.sock`) } });
+      expect((await liveSessions({ tabConfig: tab, personalConfig: personal })).map(({ socket }) => socket)).toEqual([now.socket]);
+    });
+
+    it('raises when it cannot read a running process’s file or a sessions folder', async () => {
+      const file = join(tab, 'sessions', `${livePid()}.json`);
+      writeFileSync(file, '{"pid":');
+      await expect(names()).rejects.toThrow(SyntaxError);
+      rmSync(file);
+      const unreadable = register(tab, 'Unreadable');
+      chmodSync(unreadable.file, 0o000);
+      await expect(names()).rejects.toThrow('EACCES');
+      rmSync(unreadable.file);
+      chmodSync(join(tab, 'sessions'), 0o000);
+      try {
+        await expect(names()).rejects.toThrow('EACCES');
+      } finally {
+        chmodSync(join(tab, 'sessions'), 0o700);
+      }
+    });
+
+    it('never follows a link, reads a file past the bound, a folder or a pipe, or opens a .key file', async () => {
+      const elsewhere = register(personal, 'Linked');
+      const pid = livePid();
+      writeFileSync(join(home, 'target.json'), JSON.stringify({ pid, sessionId: 's', name: 'Target', messagingSocketPath: `/tmp/${pid}.sock` }));
+      symlinkSync(join(home, 'target.json'), join(tab, 'sessions', `${pid}.json`));
+      rmSync(elsewhere.file);
+      register(tab, 'Too large', { fields: { padding: 'x'.repeat(256 * 1024) } });
+      mkdirSync(join(tab, 'sessions', `${livePid()}.json`));
+      execFileSync('/usr/bin/mkfifo', [join(tab, 'sessions', `${livePid()}.json`)]);
+      const key = livePid();
+      writeFileSync(join(tab, 'sessions', `${key}.key`), JSON.stringify({ pid: key, sessionId: 's', name: 'Key', messagingSocketPath: `/tmp/${key}.sock` }));
+      expect(await names()).toEqual([]);
+    });
+
+    it('reads again a file that Claude Code is halfway through writing', async () => {
+      const session = register(tab, 'Renamed');
+      const text = readFileSync(session.file, 'utf8');
+      writeFileSync(session.file, text.slice(0, 20));
+      const reading = names();
+      writeFileSync(session.file, text);
+      expect(await reading).toEqual(['Renamed']);
+    });
+
+    it('throws when a folder fails to read, so the failure never passes as no session', async () => {
+      await expect(liveSessions({ tabConfig: join(home, 'x'.repeat(300)), personalConfig: personal })).rejects.toMatchObject({ code: 'ENAMETOOLONG' });
+    });
+
+    it('reads a config folder with no sessions as empty, and throws past the bound', async () => {
+      expect(await liveSessions({ tabConfig: join(home, 'none'), personalConfig: join(home, 'none') })).toEqual([]);
+      const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
+      try {
+        for (let pid = 1; pid <= 513; pid += 1) writeFileSync(join(tab, 'sessions', `${pid}.json`), '{}');
+        await expect(names()).rejects.toThrow('Too many running sessions');
+        rmSync(join(tab, 'sessions', '513.json'));
+        expect(await names()).toEqual([]);
+      } finally {
+        kill.mockRestore();
+      }
+    });
+  });
+
+  describe('runSendGateHook', () => {
+    const folders = () => ({ session: folder, tabConfig: tab, personalConfig: personal });
+    const refusal = `cowork-send-gate answer ${JSON.stringify(sendDeny(SEND_UNCHECKED))}\tend`;
+
+    it('denies when its input or the sidecar outlasts the budget', async () => {
+      const stalled = new PassThrough();
+      stalled.write('{');
+      expect(await runSendGateHook(folders(), stalled, performance.now(), 50)).toBe(refusal);
+
+      register(tab, 'Release notes');
+      sidecar!.removeAllListeners('request');
+      const input = new PassThrough();
+      input.end(hookInput({ to: 'Release notes' }));
+      expect(await runSendGateHook(folders(), input, performance.now(), 300)).toBe(refusal);
+    });
+
+    it("ends before Claude Code's timeout, and takes both tools and no other", () => {
+      expect(SEND_GATE_BUDGET_MS).toBe(5_000);
+      expect(SEND_GATE_HOOK_TIMEOUT_SECONDS).toBe(10);
+      const matches = ['SendMessage', 'SendFile', 'SendMessageV2', 'mcp__x__SendMessage', 'Bash'].filter((tool) => new RegExp(SEND_GATE_MATCHER).test(tool));
+      expect(matches).toEqual(['SendMessage', 'SendFile']);
+    });
+  });
+
+  it('takes three absolute, normalized folders and nothing else', () => {
+    expect(sendGateFolders([SEND_GATE_HOOK_ARG, folder, tab, personal])).toEqual({ session: folder, tabConfig: tab, personalConfig: personal });
+    for (const args of [
+      [], [SEND_GATE_HOOK_ARG], [SEND_GATE_HOOK_ARG, folder, tab], [SEND_GATE_HOOK_ARG, folder, tab, personal, 'more'],
+      ['claude', folder, tab, personal], [SEND_GATE_HOOK_ARG, 'session', tab, personal], [SEND_GATE_HOOK_ARG, folder, 'config', personal],
+      [SEND_GATE_HOOK_ARG, folder, tab, ''], [SEND_GATE_HOOK_ARG, `${folder}/../x`, tab, personal],
+    ]) expect(sendGateFolders(args), args.join(' ')).toBeNull();
+  });
+
+  it('takes the packaged command only for a session folder of the account', async () => {
+    const { validHookCommand } = await import('./packaged-hook');
+    const valid = (session: string, ...rest: string[]) => validHookCommand([SEND_GATE_HOOK_ARG, session, ...rest], home);
+    expect(valid(folder, tab, personal)).toBe(true);
+    expect(valid(folder, tab)).toBe(false);
+    expect(valid(folder, tab, 'relative')).toBe(false);
+    const outside = join(realpathSync(home), 'other', 'sessions', SESSION);
+    mkdirSync(outside, { recursive: true, mode: 0o700 });
+    expect(valid(outside, tab, personal)).toBe(false);
+    expect(valid(dirname(folder), tab, personal)).toBe(false);
+  });
+});

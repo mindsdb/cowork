@@ -1494,6 +1494,7 @@
       "stop_pending_ask": "si interromperà al termine di questo strumento",
       "stop_pending_limit": "Interruzione in attesa. Se nel terminale compare «Continuing automatically», premi Esc nel terminale per annullare.",
       "stopped_then_sent": "Interrotto, poi è stato inviato il tuo messaggio successivo",
+      "stopped_then_peer_message": "Interrotto, poi è arrivato un messaggio da un’altra sessione",
       "stopped": "Interrotto",
       "stopping_wrap_up": "Interruzione in corso… scrive la sua nota",
       "stop_wrap_up_waits_ask": "La chiusura attende questa richiesta",

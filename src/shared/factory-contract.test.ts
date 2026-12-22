@@ -352,6 +352,9 @@ import {
   SIGN_OFF_NEXT_START_MARKER, type LaunchFailedRequest,
   CLAUDE_TRUST_MARKER, CLAUDE_TRUST_TARGET_MAX_CHARS, LAUNCH_EXTRA_FOLDERS_MAX, WORK_ITEM_ORIGIN_ADDED_BY,
   type ClaudeTrustWaitFolder, type ClaudeTrust, type ClaudeTrustAnswers, type ClaudeTrustRefusalDetail, type ClaudeTrustTarget, type ClaudeTrustWrite,
+  FACTORY_PROJECT_MESSAGE_SESSIONS_PATH, MESSAGE_SESSION_NAME_MAX_CHARS, MESSAGE_SESSION_REFUSAL_CODES, MESSAGE_SESSION_WILDCARD,
+  MESSAGE_SESSION_WILDCARD_MIN_CHARS, MESSAGE_SESSIONS_MARKER, MESSAGE_SESSIONS_MAX, SEND_GATE_PATH,
+  type MessageSessionRefusalDetail, type MessageSessions, type MessageSessionsWrite, type SendGateAnswer, type SendGateQuestion,
   type WorktreeResource,type SnapshotWorkItemOrigin, type WorkItemOrigin,
 } from './factory-contract';
 import {
@@ -2098,6 +2101,41 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(contract.FACTORY_PROJECT_SHARED_CONTEXT_PATH))',
     ].join('\n')], { input: JSON.stringify([read, write]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toBe(FACTORY_PROJECT_SHARED_CONTEXT_PATH);
+  }, 30_000);
+
+  it('pins the message sessions setting and the send gate', () => {
+    expect(FACTORY_PROJECT_MESSAGE_SESSIONS_PATH).toBe('/api/v1/factory/projects/{project_id}/message-sessions');
+    expect(SEND_GATE_PATH).toBe('/api/v1/factory/hooks/send-gate');
+    expect([MESSAGE_SESSIONS_MAX, MESSAGE_SESSION_NAME_MAX_CHARS, MESSAGE_SESSION_WILDCARD, MESSAGE_SESSION_WILDCARD_MIN_CHARS]).toEqual([16, 100, '*', 3]);
+    expect(MESSAGE_SESSION_REFUSAL_CODES).toEqual(['too_many', 'empty', 'too_long', 'invalid_characters', 'wildcard_too_wide']);
+  });
+
+  /* The setting's bodies and the send gate's question and answer, each
+     validated by the sidecar model that takes or gives it. */
+  it.skipIf(!sidecar)("matches the paired sidecar's message sessions setting and send gate", () => {
+    const read = { project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20', names: ['Release notes', 'Docs *'] } satisfies MessageSessions;
+    const write = { names: ['Release notes'] } satisfies MessageSessionsWrite;
+    const refusal = { code: 'wildcard_too_wide', name: '*' } satisfies MessageSessionRefusalDetail;
+    const question = { tool_use_id: 'toolu_1', to: 'Release notes', target: { name: 'Release notes', session_id: 'session-1', socket: '/tmp/cc-socks/1.sock' } } satisfies SendGateQuestion;
+    const answer = { decision: 'deny', reason: 'Not listed.' } satisfies SendGateAnswer;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory import contract, credentials, send_gate',
+      'models = [contract.MessageSessions, contract.MessageSessionsWrite, contract.MessageSessionRefusalDetail,',
+      '          send_gate.SendGateRequest, send_gate.SendGateAnswer]',
+      'bodies = json.load(sys.stdin)',
+      'for model, body in zip(models, bodies, strict=True):',
+      '    model.model_validate_json(json.dumps(body))',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'send_gate.SendGateRequest.model_validate_json(json.dumps({**bodies[3], "target": None}))',
+      'print(json.dumps([contract.FACTORY_PROJECT_MESSAGE_SESSIONS_PATH, credentials.SEND_GATE_PATH, contract.MESSAGE_SESSIONS_MAX,',
+      '    contract.MESSAGE_SESSION_NAME_MAX_CHARS, contract.MESSAGE_SESSION_WILDCARD, contract.MESSAGE_SESSION_WILDCARD_MIN_CHARS,',
+      '    [code.value for code in contract.MessageSessionRefusalCode]]))',
+    ].join('\n')], { input: JSON.stringify([read, write, refusal, question, answer]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      FACTORY_PROJECT_MESSAGE_SESSIONS_PATH, SEND_GATE_PATH, MESSAGE_SESSIONS_MAX, MESSAGE_SESSION_NAME_MAX_CHARS,
+      MESSAGE_SESSION_WILDCARD, MESSAGE_SESSION_WILDCARD_MIN_CHARS, [...MESSAGE_SESSION_REFUSAL_CODES],
+    ]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches submitted input and rule decisions in the paired sidecar', () => {
@@ -5733,12 +5771,13 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
 });
 
 /* The suggested picks and Auto marker, the plan approval as shown marker,
-   the team skill folders marker, the Undo time marker, and the Claude Code
-   folder trust and trust wait markers say the same on each side, byte for
-   byte, so a change to their text on one side shows here. */
+   the team skill folders marker, the Undo time marker, the Claude Code
+   folder trust and trust wait markers, and the message sessions marker say
+   the same on each side, byte for byte, so a change to their text on one
+   side shows here. */
 it.skipIf(!markerSidecar).each([
   'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', `${CLAUDE_TRUST_MARKER}.md`,
-  `${CLAUDE_TRUST_WAIT_MARKER}.md`,
+  `${CLAUDE_TRUST_WAIT_MARKER}.md`, `${MESSAGE_SESSIONS_MARKER}.md`,
 ])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));

@@ -1494,6 +1494,7 @@
       "stop_pending_ask": "vai parar quando esta ferramenta terminar",
       "stop_pending_limit": "Parada pendente. Se o terminal mostrar “Continuing automatically”, pressione Esc nele para cancelar.",
       "stopped_then_sent": "Parou e depois enviou sua próxima mensagem",
+      "stopped_then_peer_message": "Parou e depois chegou uma mensagem de outra sessão",
       "stopped": "Parado",
       "stopping_wrap_up": "Parando… escrevendo sua nota",
       "stop_wrap_up_waits_ask": "O encerramento aguarda esta solicitação",
