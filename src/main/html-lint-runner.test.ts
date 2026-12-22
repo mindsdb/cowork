@@ -446,6 +446,16 @@ describe('decideRequest: network policy', () => {
     expect(decideRequest(url, method, HTTP_ONLY)).toBe(expected);
   });
 
+  /* The preview policy's hosts replace jsDelivr; an empty list allows no host. */
+  it.each([
+    { name: 'a host the policy names', url: 'https://data.example.test/a.json', allowedHosts: ['data.example.test'], expected: 'allow' },
+    { name: 'jsDelivr when the policy leaves it out', url: 'https://cdn.jsdelivr.net/npm/x@1/x.js', allowedHosts: ['data.example.test'], expected: 'block' },
+    { name: 'jsDelivr under an empty list', url: 'https://cdn.jsdelivr.net/npm/x@1/x.js', allowedHosts: [], expected: 'block' },
+    { name: 'a host that only starts like an allowed one', url: 'https://data.example.test.evil.test/a.json', allowedHosts: ['data.example.test'], expected: 'block' },
+  ])('static page under a policy: $name', ({ url, allowedHosts, expected }) => {
+    expect(decideRequest(url, 'GET', { ...STATIC, allowedHosts })).toBe(expected);
+  });
+
   /* A file served over HTTP keeps the static host rule and the HTTP-only limits. */
   it.each([
     { name: 'its own origin', url: 'http://127.0.0.1:8123/k3y/app.js', method: 'GET', expected: 'allow' },
@@ -479,6 +489,18 @@ describe('startHtmlLintRunner: requests and navigation', () => {
     window().webContents.session.webRequest.beforeRequest?.({ url: 'https://api.example.test/items', method: 'GET' }, callback);
 
     expect(callback).toHaveBeenCalledExactlyOnceWith({ cancel: true });
+  });
+
+  it('holds a static page to the hosts html_lint.py names', async () => {
+    await startHtmlLintRunner(page, { allowedHosts: ['data.example.test'] });
+    const beforeRequest = window().webContents.session.webRequest.beforeRequest;
+    beforeRequest?.({ url: 'https://data.example.test/a.json', method: 'GET' }, vi.fn());
+    beforeRequest?.({ url: 'https://cdn.jsdelivr.net/npm/x@1/x.js', method: 'GET' }, vi.fn());
+    await settle();
+
+    expect(findingsFromResult(extractResult(printed())!)).toEqual([
+      { kind: 'blocked_request', detail: 'https://cdn.jsdelivr.net/npm/x@1/x.js' },
+    ]);
   });
 
   it('reports each host a static page may not reach as a blocked request', async () => {
