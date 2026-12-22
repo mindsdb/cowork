@@ -1,7 +1,7 @@
 // Shared artifact-liveness store — one source of truth for "does the artifact
 // behind this card still exist", consumed by the conversation's inline cards.
 //
-// Modeled on lib/skillsStore.js: a module-level cache plus a subscriber set
+// Modeled on lib/skillsStore.ts: a module-level cache plus a subscriber set
 // surfaced through useSyncExternalStore, because the app has no React Query or
 // global store. The artifact list App.jsx already holds cannot answer this: it
 // is a system-wide snapshot refreshed on boot, at turn end and on the artifacts

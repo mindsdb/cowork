@@ -109,11 +109,6 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/components/artifact/comments/useArtifactCommentLayer.postMessage.test.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/artifact/comments/useArtifactComments.js": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -214,7 +209,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/markdown/MarkdownImage.jsx": {
+  "src/renderer/cowork/components/markdown/MarkdownImage.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -255,7 +250,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/thinking/FirstTake.jsx": {
+  "src/renderer/cowork/components/thinking/FirstTake.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -275,7 +270,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/hooks/useFold.js": {
+  "src/renderer/cowork/hooks/useFold.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -308,11 +303,6 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/lib/customMcpWebConnect.d.ts": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
@@ -393,11 +383,6 @@
     "react-hooks/exhaustive-deps": {
       "count": 1
     },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/pages/arcade/components.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

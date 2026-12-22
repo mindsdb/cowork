@@ -12,6 +12,7 @@ import { useBreakpoint } from '../hooks/useBreakpoint';
 import { completeStepTracked } from '../components/onboarding/track';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
 import { OrbitMorph, Button, Alert } from '../components/ui';
+import { AppHeader, useAppHeaderSlots } from '../components/appHeader';
 import { useNewComparison } from './CompareView';
 import { releasesUseCase } from '../components/gallery/galleryRules';
 import { host } from '../../platform/host';
@@ -262,9 +263,9 @@ function HomeTaskRow({ marker, title, line, onClick, testId }) {
       {marker}
       <div className="flex-1 min-w-0">
         <div className="text-base font-medium text-strong">{title}</div>
-        <div className="text-[12px] text-[var(--frost-600)] mt-[2px] truncate">{line}</div>
+        <div className="text-sm text-[var(--ink-3)] mt-0.5 truncate">{line}</div>
       </div>
-      <span className="inline-flex text-[var(--frost-500)] mt-1">{Ico.chevRight(14)}</span>
+      <span className="inline-flex text-[var(--ink-4)] mt-1">{Ico.chevRight(14)}</span>
     </button>
   );
 }
@@ -298,15 +299,15 @@ function ActiveList({ tasks, finished = [], onSelect, onClear }) {
   return (
     <div className="w-full max-w-[640px] mt-9">
       <div className="flex items-center mb-2 py-0 px-1">
-        <div className="text-[12px] font-semibold text-[var(--frost-700)] tracking-[0.02em]">{t('home.active')}</div>
+        <div className="text-sm font-semibold text-[var(--ink-2)] tracking-[0.02em]">{t('home.active')}</div>
         <div className="flex-1" />
         <Button variant="subtle" onClick={onClear}>{t('home.clearActive')}</Button>
       </div>
-      <div className="flex flex-col gap-[2px]">
+      <div className="flex flex-col gap-0.5">
         {tasks.map((task) => (
           <HomeTaskRow
             key={task.id}
-            marker={<span className="pulse-dot w-2 h-2 rounded-full shrink-0 bg-accent mt-[7px]" />}
+            marker={<span className="pulse-dot w-2 h-2 rounded-full shrink-0 bg-accent mt-2" />}
             title={task.title}
             line={task.subtitle}
             onClick={() => onSelect(task.id)}
@@ -347,10 +348,8 @@ const siteExampleOf = (handoff) => (host.isWeb && !PLATFORM_UI
 export default function HomeView({
   greeting, onComposeTask,
   activeTasks, finishedTasks = [], onSelectTask, onClearActive,
-  // The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923).
-  modeSwitch = null,
   // A new person's first visit, before their first task (ENG-5349): the box
-  // drops the project picker and the mode switch beneath it.
+  // drops the project picker beneath it.
   firstRun = false,
   onSend, project, onProjectChange, model, onModelChange, effort, onEffortChange, projects, models, modelMeta,
   attachments, connectors, onAttachFiles, onRemoveAttachment,
@@ -514,6 +513,7 @@ export default function HomeView({
     if (startUsedUp) onReleaseUseCaseStart?.();
   }, [startUsedUp, onReleaseUseCaseStart]);
   const { isMobile } = useBreakpoint();
+  const { header: titlebar } = useAppHeaderSlots();
   const phoneStarts = isMobile && Boolean(boxStart) && Boolean(onPickUseCaseStart);
   // Asks the box for focus: a start's way out to another start.
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
@@ -1030,7 +1030,7 @@ export default function HomeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [composerUsable]);
 
-  // The account's own sign-up entry (consoleHandoff.js holdAccountEntry) opens
+  // The account's own sign-up entry (consoleHandoff.ts holdAccountEntry) opens
   // like a website link, but only before the person's first task: it waits
   // until the task list has loaded empty, which a failed load followed by a
   // retry can reach late. Someone with a task never takes it, and the held
@@ -1122,7 +1122,7 @@ export default function HomeView({
       data-mobile-compose={isMobile && showInteractiveSurface && !blocked || undefined}
       data-mobile-grid={showMobileGrid || undefined}
       data-home-page
-      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent mode-enter"
+      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent mode-enter [container:home/inline-size]"
     >
       {desktopWelcome && (
         // Out of the flow, so the centred greeting and composer do not move
@@ -1131,7 +1131,7 @@ export default function HomeView({
         // narrower panes, and longer languages and the plan offer widen them.
         <div
           role="status"
-          className="absolute top-[52px] left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] flex items-center gap-2 w-max rounded-lg border border-line bg-surface-2 pl-4 pr-1.5 py-1 text-[12.5px] text-ink-2 shadow-sm"
+          className="absolute top-[52px] left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] flex items-center gap-2 w-max rounded-lg border border-line bg-surface-2 pl-4 pr-1.5 py-1 text-sm text-ink-2 shadow-sm"
         >
           <span className="min-w-0">{t('home.signupWelcome.fromDesktop', { product: productName('Cowork') })}</span>
           <button
@@ -1144,22 +1144,43 @@ export default function HomeView({
           </button>
         </div>
       )}
-      <div className="home-upgrade-actions absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
-        <HomeUpgradeButton />
-        {onOpenGallery && (
-          <Button variant="default" size="sm" onClick={onOpenGallery}>
-            {Ico.grid(14)} {t('gallery.open')}
-          </Button>
-        )}
-        {topShortcuts}
-      </div>
+      {(() => {
+        const actions = (
+          <>
+            <HomeUpgradeButton />
+            {onOpenGallery && (
+              <Button variant="default" size="sm" onClick={onOpenGallery}>
+                {Ico.grid(14)} {t('gallery.open')}
+              </Button>
+            )}
+            {topShortcuts}
+          </>
+        );
+        // Home has no crumbs, so its actions take the titlebar row's right
+        // end, where every other view keeps its own. Without a titlebar
+        // (phone, tests) they float in the corner as before.
+        return titlebar ? (
+          <AppHeader>
+            <span aria-hidden="true" />
+            <div className="flex items-center gap-2 shrink-0">{actions}</div>
+          </AppHeader>
+        ) : (
+          <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">{actions}</div>
+        );
+      })()}
       {/* Deliberate exception to the .s-* ladder. This is the home hero, and
           the ladder has no rung between s-h1 (28px) and s-display (44px): 28px
           is dwarfed by the 42px orb, 44px wraps to two lines in the 640px
           column. So it sits at a bespoke 36px (text-3xl), balanced against the
           orb. Always flex-start — the orb stays at its REST flow position
-          (ml -58) and moves via translateX during boot. */}
-      <h1 hidden={showMobileGrid} className="home-greeting-row font-[family-name:var(--font-display)] text-3xl font-semibold tracking-[-0.004em] text-strong mt-0 mx-0 mb-7 w-full max-w-[var(--composer-max-width,640px)] flex items-center gap-4 justify-start">
+          (ml -58) and moves via translateX during boot. Tight leading: at
+          narrow widths the greeting wraps to two lines.
+          data-orb-rest marks when the orb has left the centre, so a narrow
+          column can hide it (globals.css) without hiding the boot spinner. */}
+      <h1
+        hidden={showMobileGrid}
+        data-orb-rest={isEarlyBoot ? undefined : ''}
+        className="home-greeting-row font-[family-name:var(--font-display)] text-3xl leading-[1.15] font-semibold tracking-[-0.004em] text-strong mt-0 mx-0 mb-7 w-full max-w-[var(--composer-max-width,640px)] flex items-center gap-4 justify-start">
         <span
           ref={orbRef}
           // inline-flex (not inline-block) keeps the container out of the inline
@@ -1266,7 +1287,7 @@ export default function HomeView({
               <span className="w-9 h-9 rounded-[9px] inline-flex items-center justify-center bg-[var(--primary-50)] text-[var(--primary-700)] shrink-0">{Ico.key(20)}</span>
               <div className="home-connect-card__body">
                 <div className="text-base font-[650] text-strong">{PLATFORM_UI ? t('home.connectProvider.title') : t('home.connectProvider.operatorTitle')}</div>
-                <div className="text-sm text-[var(--frost-700)] mt-[3px]">{PLATFORM_UI
+                <div className="text-sm text-[var(--ink-2)] mt-[3px]">{PLATFORM_UI
                   ? t(billingCopyKey('home.connectProvider.body'))
                   : t('home.connectProvider.operatorBody')}</div>
               </div>
@@ -1302,7 +1323,6 @@ export default function HomeView({
               hideMeta={firstRun}
               hideProjectPicker={isMobile}
               focusRequest={composerFocusRequest}
-              metaEnd={modeSwitch}
               modelControl={comparison.pickers}
               onSend={sendTracked}
               placeholder={boxStart ? boxStart.placeholder : taskMode ? taskMode.placeholder : undefined}
@@ -1372,7 +1392,7 @@ export default function HomeView({
               <div className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">{comparison.notice}</div>
             )}
             {startFallback && (
-              <p className="mt-3 mb-0 w-full max-w-[var(--composer-max-width,640px)] text-[13px] text-ink-2">
+              <p className="mt-3 mb-0 w-full max-w-[var(--composer-max-width,640px)] text-13 text-ink-2">
                 {startFallback.before}
                 <button
                   type="button"

@@ -105,10 +105,6 @@
     "progress": {
       "title": "진행 상황"
     },
-    "card": {
-      "collapse": "접기",
-      "expand": "펼치기"
-    },
     "showMore": {
       "less": "간단히 보기",
       "more": "+ {count}개 더 보기"
@@ -144,6 +140,10 @@
       "haveCopyTitle": "이미 사본이 있습니다. 앱을 다시 복제하려면 사본을 삭제하세요.",
       "duplicateAriaLabel": "{name} 복제",
       "duplicatedToast": "이 프로젝트에 복제되었습니다."
+    },
+    "toggle": {
+      "collapse": "패널 접기",
+      "expand": "패널 펼치기"
     },
     "workingFolders": {
       "title": "작업 폴더",
@@ -279,7 +279,8 @@
       "artifact": "아티팩트",
       "attachment": "첨부 파일",
       "schedule": "일정",
-      "pin": "고정됨"
+      "pin": "고정됨",
+      "codeTask": "코드 작업"
     },
     "recentTasks": "최근 작업",
     "failed": "검색하지 못했습니다.",
@@ -331,7 +332,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "조직을 변경하지 못했습니다. 다시 시도하세요.",
-    "changingOrg": "조직 변경 중",
     "organization": "조직",
     "account": "계정",
     "plan": "{tier, select, free {무료 플랜} plus {Plus 플랜} pro {Pro 플랜} other {사용 중인 플랜}}",
@@ -354,6 +354,9 @@
     "runs": "{count, plural, other {#회 실행}}",
     "agentWorking": "{agent}이(가) 이 작업을 진행하고 있습니다",
     "active": "진행 중",
+    "updatedUnseen": "마지막으로 연 이후 업데이트됨",
+    "finishedUnseen": "마지막으로 연 이후 완료됨",
+    "failedUnseen": "마지막으로 연 이후 실패함",
     "taskMenu": "작업 메뉴",
     "scheduledTask": "예약된 작업",
     "expand": "사이드바 펼치기",
@@ -395,6 +398,7 @@
     },
     "settings": "설정",
     "openSettings": "설정 열기",
+    "close": "사이드바 닫기",
     "more": "더 보기",
     "viewAll": "모두 보기 →"
   },
@@ -495,7 +499,26 @@
     "markAllRead": "모두 읽음으로 표시",
     "emptyTitle": "알림 없음",
     "emptyDescription": "확인이 필요한 예약 실행이 여기에 표시됩니다.",
-    "loadFailed": "알림을 불러올 수 없습니다."
+    "loadFailed": "알림을 불러올 수 없습니다.",
+    "sections": {
+      "needs": "확인 필요",
+      "problems": "문제",
+      "finished": "완료"
+    },
+    "phrase": {
+      "waiting": "{count, plural, =1 {답변을 기다리는 중} other {답변을 기다리는 중 (# 회)}}",
+      "failed": "{count, plural, =1 {실패} other {실패 (# 회)}}",
+      "stopped": "{count, plural, =1 {한도에서 중지됨} other {한도에서 중지됨 (# 회)}}",
+      "refused": "{count, plural, =1 {작업 거절} other {작업 거절 (# 회)}}",
+      "partial": "{count, plural, =1 {일부만 완료} other {일부만 완료 (# 회)}}",
+      "succeeded": "{count, plural, =1 {실행 완료} other {실행 완료 (# 회)}}"
+    },
+    "recovered": "이후 정상 실행됨",
+    "action": {
+      "answer": "답변",
+      "viewRuns": "실행 보기",
+      "open": "열기"
+    }
   },
   "shortcuts": {
     "showBrowser": "브라우저 표시"

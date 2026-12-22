@@ -102,7 +102,7 @@ function RetryLink({ onClick, keepFocus = false }) {
 /* A gray placeholder row while the directory loads. */
 function SkeletonRow({ width }) {
   return (
-    <li role="presentation" aria-hidden="true" data-testid="recipient-skeleton" className="flex items-center gap-2.5 py-[7px] px-2">
+    <li role="presentation" aria-hidden="true" data-testid="recipient-skeleton" className="flex items-center gap-2.5 py-2 px-2">
       <span className={`${SKELETON_TILE} bg-surface-2 animate-pulse`} />
       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
         <span className="h-[9px] rounded-full bg-surface-2 animate-pulse" style={{ width }} />
@@ -434,7 +434,7 @@ export function RecipientField({
 
   // ── The dropdown ──
   const groupHeader = (key, title) => (
-    <li key={key} role="presentation" className="px-2 pt-2 pb-1 font-body text-[11.5px] font-medium text-ink-4">{title}</li>
+    <li key={key} role="presentation" className="px-2 pt-2 pb-1 font-body text-sm font-medium text-ink-4">{title}</li>
   );
   const optionRow = (option, i) => {
     const selected = i === current;
@@ -445,15 +445,15 @@ export function RecipientField({
       // mousedown, not click: the input's blur would close the list first.
       onMouseDown: (e) => { e.preventDefault(); add(option, { close: true }); },
       onMouseMove: () => { if (active !== i) setActive(i); },
-      className: `flex min-w-0 cursor-pointer items-center gap-2.5 rounded-[8px] py-[6px] px-2 font-body ${selected ? 'bg-surface-2' : ''}`,
+      className: `flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg py-1.5 px-2 font-body ${selected ? 'bg-surface-2' : ''}`,
     };
     if (option.kind === 'team') {
       return (
         <li key={option.key} {...rowProps}>
           <RecipientTile item={{ kind: 'team' }} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[13px] font-medium leading-[18px] text-ink" title={option.team.display_name}>{option.team.display_name}</span>
-            <span className="truncate text-[11.5px] leading-[16px] text-ink-3">{t('recipients.team')}</span>
+            <span className="truncate text-13 font-medium leading-[18px] text-ink" title={option.team.display_name}>{option.team.display_name}</span>
+            <span className="truncate text-sm leading-[16px] text-ink-3">{t('recipients.team')}</span>
           </span>
         </li>
       );
@@ -464,8 +464,8 @@ export function RecipientField({
         <li key={option.key} {...rowProps}>
           <RecipientTile item={{ kind: 'person', person: option.person }} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[13px] font-medium leading-[18px] text-ink" title={name || email}>{name || email}</span>
-            {name && email && <span className="truncate text-[11.5px] leading-[16px] text-ink-3" title={email}>{email}</span>}
+            <span className="truncate text-13 font-medium leading-[18px] text-ink" title={name || email}>{name || email}</span>
+            {name && email && <span className="truncate text-sm leading-[16px] text-ink-3" title={email}>{email}</span>}
           </span>
         </li>
       );
@@ -479,9 +479,9 @@ export function RecipientField({
         <li key={option.key} {...rowProps} aria-label={`${option.email}, ${note}`}>
           <RecipientTile item={{ kind: 'outside' }} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[13px] font-medium leading-[18px] text-ink" title={option.email}>{option.email}</span>
+            <span className="truncate text-13 font-medium leading-[18px] text-ink" title={option.email}>{option.email}</span>
             {/* Wraps rather than truncates: the point of the row is in this line. */}
-            <span className="break-words text-[11.5px] leading-[16px] text-ink-3">{note}</span>
+            <span className="break-words text-sm leading-[16px] text-ink-3">{note}</span>
           </span>
         </li>
       );
@@ -489,7 +489,7 @@ export function RecipientField({
     return (
       <li key={option.key} {...rowProps}>
         <RecipientTile item={{ kind: 'email' }} />
-        <span className="min-w-0 flex-1 truncate text-[13px] text-ink" title={option.email}>
+        <span className="min-w-0 flex-1 truncate text-13 text-ink" title={option.email}>
           {t('recipients.add', { email: option.email })}
         </span>
       </li>
@@ -583,7 +583,7 @@ export function RecipientField({
         {footer}
       </div>
       {truncatedNote && (
-        <div className="shrink-0 border-t border-b-0 border-x-0 border-solid border-line py-2 px-3 font-body text-[11.5px] text-ink-3" role="note">
+        <div className="shrink-0 border-t border-b-0 border-x-0 border-solid border-line py-2 px-3 font-body text-sm text-ink-3" role="note">
           {truncatedNote}
         </div>
       )}
@@ -596,7 +596,7 @@ export function RecipientField({
         ref={anchorRef}
         // In the tones of the cards and switches beside it (the access card,
         // viewer analytics), so it reads as a field to use, not a disabled one.
-        className="flex h-[36px] min-w-0 items-center gap-2 rounded-card-row border border-solid bg-surface-2 pl-[10px] pr-2"
+        className="flex h-[36px] min-w-0 items-center gap-2 rounded-card-row border border-solid bg-surface-2 pl-2.5 pr-2"
         style={{
           borderColor: focused ? 'var(--accent)' : 'var(--line)',
           transition: 'border-color var(--dur-hover) ease',
@@ -640,12 +640,12 @@ export function RecipientField({
       {menu && typeof document !== 'undefined' ? createPortal(menu, document.body) : null}
 
       {notAdded.length > 0 && (
-        <span className="mt-[6px] font-body text-xs text-danger" role="alert">
+        <span className="mt-1.5 font-body text-xs text-danger" role="alert">
           {t('recipients.notAdded', { list: formatList(notAdded.map((n) => `${n.raw} (${n.reason})`)) })}
         </span>
       )}
       {known.failure && (
-        <span className="mt-[6px] font-body text-xs text-ink-3" role="status">
+        <span className="mt-1.5 font-body text-xs text-ink-3" role="status">
           {mindsHubFailureText(known.failure, NAMES_FAILED())}
           {mindsHubRetryHelps(known.failure) && (
             <>
@@ -659,13 +659,13 @@ export function RecipientField({
         <ul
           ref={listRef}
           aria-label={t('recipients.ariaLabel')}
-          className="m-0 mt-2 flex min-w-0 max-h-[206px] list-none flex-col overflow-y-auto rounded-card-row border border-solid border-line bg-surface py-[2px] px-0"
+          className="m-0 mt-2 flex min-w-0 max-h-[206px] list-none flex-col overflow-y-auto rounded-card-row border border-solid border-line bg-surface py-0.5 px-0"
         >
           {rows.map((item) => <RecipientRow key={item.key} item={item} onRemove={() => removeItem(item)} />)}
         </ul>
       )}
       {(showList || held) && (
-        <span className="mt-[6px] font-body text-xs leading-[1.4] text-ink-3" data-testid="recipient-summary" aria-live="polite">{held ? t('recipients.checking') : summary}</span>
+        <span className="mt-1.5 font-body text-xs leading-snug text-ink-3" data-testid="recipient-summary" aria-live="polite">{held ? t('recipients.checking') : summary}</span>
       )}
     </div>
   );

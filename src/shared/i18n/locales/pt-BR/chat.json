@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "Aviso",
-    "question": "Pergunta"
+    "question": "Pergunta",
+    "answered": "Respondida",
+    "declined": "Recusada",
+    "noLongerActive": "Não está mais ativa",
+    "connection": "Conexão"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Clique para reabrir o formulário",
-      "fillOutForm": "Preencha o formulário no painel lateral",
+      "fillOutForm": "Preencha o formulário para conectar",
       "cancel": "Cancelar",
       "disconnect": "Desconectar"
     },
@@ -97,7 +101,8 @@
       "attachment": "Anexo",
       "conversation": "Conversa",
       "agent": "Agente",
-      "server": "Servidor"
+      "server": "Servidor",
+      "error": "Erro"
     },
     "cards": {
       "taskStopped": "Tarefa interrompida",
@@ -210,8 +215,6 @@
       "title": "{who} está com um problema temporário"
     },
     "header": {
-      "expandPanel": "Expandir painel",
-      "collapsePanel": "Recolher painel",
       "apps": "Apps",
       "connectAppsAndData": "Conectar apps e dados",
       "projects": "Projetos",
@@ -259,7 +262,8 @@
       "stalledTitle": "A resposta travou",
       "stalledBody": "O {product} deixou de receber notícias do agente. A resposta ainda pode estar em andamento. Espere terminar antes de enviar novamente.",
       "serverBusyTitle": "O servidor está ocupado",
-      "coworkUnavailableTitle": "O servidor não está respondendo"
+      "coworkUnavailableTitle": "O servidor não está respondendo",
+      "genericTitle": "Algo deu errado"
     },
     "addon": {
       "sending": "Enviando…",
@@ -459,9 +463,12 @@
     "timedOutTitle": "{count, plural, one {# célula excedeu o tempo; o agente tentou de novo com etapas menores. Expanda para ver qual.} other {# células excederam o tempo; o agente tentou de novo com etapas menores. Expanda para ver quais.}}",
     "timedOutBadge": "{count} com tempo esgotado",
     "cellTimedOutTitle": "Esta célula foi interrompida: excedeu o tempo ou parou de responder. A próxima célula deve ser menor, ou divida o trabalho em várias células.",
-    "cellTimedOut": "tempo esgotado",
+    "cellTimedOut": "Tempo esgotado",
     "cellErrorTitle": "Esta célula terminou com um erro.",
-    "artifactBadge": "artefato"
+    "artifactBadge": "artefato",
+    "skillBadge": "habilidade",
+    "stepFailed": "Falhou",
+    "stepRecovered": "Terminou com um erro"
   },
   "phaseProgress": {
     "thinking": {
@@ -552,11 +559,9 @@
       "askRetry": "Pedir ao agente para tentar de novo",
       "dismiss": "Dispensar",
       "preparing": "Preparando formulário…",
-      "specDidNotParse": "Não foi possível ler a especificação do formulário.",
-      "useSidePanel": "Use o painel lateral para pedir ao agente que tente de novo.",
-      "openInSidePanel": "Abrir no painel lateral",
-      "form": "Formulário",
-      "fillItOut": " — preencha no painel lateral →"
+      "askToResend": "Peça ao agente para enviar o formulário de novo.",
+      "open": "Abrir formulário",
+      "enterDetails": "Insira os dados de conexão no formulário."
     },
     "chart": {
       "invalidSpec": "Especificação de gráfico inválida",

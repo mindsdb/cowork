@@ -1,13 +1,12 @@
-// Pinned composer at the bottom of the comments inbox — creates UNANCHORED
-// (general) threads: comments not attached to any element on the page
-// (selector: null). Anchored comments are still created on the artifact via
-// comment mode; this is the only UI path that posts without a selector.
-// An inbox card that holds its thread (a doc's) reuses it as the reply box.
+// The composer at the bottom of the comments inbox, and the reply box of an
+// inbox card that holds its thread. With no `selector` it creates a general
+// comment about the whole artifact; with one (an element picked on the page in
+// comment mode) the comment is pinned there.
 //
 // Enter posts, Shift+Enter inserts a newline. On failure the draft stays in
 // the field (the hook surfaces the error banner) so the user can retry.
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUpIcon } from './icons';
 import { Tooltip } from '../../ui';
 import { AttachmentStrip } from '../../AttachmentChip';
@@ -23,6 +22,8 @@ export function UnanchoredComposer({
   kind = 'review',
   placeholder: placeholderProp,
   ariaLabel: ariaLabelProp,
+  selector = null,
+  onDraftChange = null,
 }) {
   const { t } = useTranslation('artifacts');
   const placeholder = placeholderProp ?? t('comments.composer.placeholder');
@@ -45,11 +46,15 @@ export function UnanchoredComposer({
   const hasContent = !!text.trim() || attachments.images.length > 0;
   const canSend = !pending && hasContent;
 
+  useEffect(() => {
+    onDraftChange?.(hasContent);
+  }, [hasContent, onDraftChange]);
+
   const send = useCallback(async () => {
     if (pending || !hasContent) return;
     setPending(true);
     const images = attachments.images.map((image) => image.pendingFile);
-    const ok = await onCreate?.({ selector: null, text, kind, images });
+    const ok = await onCreate?.({ selector, text, kind, images });
     setPending(false);
     if (ok) {
       setText('');
@@ -58,18 +63,18 @@ export function UnanchoredComposer({
       onPosted?.();
       taRef.current?.focus();
     }
-  }, [pending, hasContent, attachments, text, kind, onCreate, onPosted, grow]);
+  }, [pending, hasContent, attachments, text, kind, selector, onCreate, onPosted, grow]);
 
   return (
     <div
-      className="relative shrink-0 flex flex-col bg-surface rounded-[16px]
+      className="relative shrink-0 flex flex-col bg-surface rounded-2xl
         border-[0.5px] border-[rgba(39,39,42,0.15)]
         focus-within:border-[rgba(39,39,42,0.3)] transition-colors"
       {...attachments.dropHandlers}
     >
       <AttachmentStrip attachments={attachments.images} onRemove={attachments.remove} className="artifact-image-strip" />
       {attachments.error && <div className="artifact-image-error" role="alert">{attachments.error}</div>}
-      <div className="flex items-end gap-[2px] py-[8px] pl-[8px] pr-[4px]">
+      <div className="flex items-end gap-0.5 py-2 pl-2 pr-1">
       <textarea
         ref={taRef}
         rows={1}
@@ -78,8 +83,8 @@ export function UnanchoredComposer({
         aria-label={ariaLabel}
         disabled={pending}
         className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent
-          text-[14px] leading-[24px] text-ink placeholder:text-ink-4 px-[4px]"
-        style={{ fontFamily: 'inherit', height: 24, overflowY: 'hidden' }}
+          text-base leading-[24px] text-ink placeholder:text-ink-4 px-1 overflow-y-hidden"
+        style={{ fontFamily: 'inherit', height: 24 }}
         onChange={(e) => { setText(e.target.value); requestAnimationFrame(grow); }}
         onPaste={attachments.onPaste}
         onKeyDown={(e) => {

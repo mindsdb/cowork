@@ -6,7 +6,7 @@ import { placeFloat } from './canvasOps';
 
 /** `rect` is a DOMRect, or a function that measures one each time it is placed. */
 export default function FloatPanel({ rect, side, align, gap, children, ...rest }) {
-  const ref = useRef(null);
+  const ref = useRef(/** @type {HTMLDivElement | null} */ (null));
   useLayoutEffect(() => {
     const el = ref.current;
     const at = typeof rect === 'function' ? rect() : rect;

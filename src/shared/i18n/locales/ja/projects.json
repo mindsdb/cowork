@@ -261,7 +261,17 @@
         "19": "まずは基本から…"
       },
       "artifact": "アーティファクト",
-      "skill": "スキル"
+      "skill": "スキル",
+      "memory": {
+        "loadingSkill": "{label}スキルを読み込み",
+        "loadingASkill": "スキルを読み込み",
+        "searchingFor": "過去の会話で「{query}」を検索",
+        "searching": "過去の会話を検索",
+        "savingNotes": "{count, plural, other {#件のメモ}}をメモリに保存",
+        "savingText": "メモリに保存: {text}",
+        "saving": "メモリに保存"
+      },
+      "contextCompacted": "コンテキストを空けるため古いメッセージを要約"
     },
     "compare": {
       "unjudgeable": {
@@ -1052,8 +1062,6 @@
     },
     "noRenamePermission": "このプロジェクトの名前を変更する権限がありません。",
     "renameFailed": "名前を変更できませんでした：{error}",
-    "expandPanel": "パネルを展開",
-    "collapsePanel": "パネルを折りたたむ",
     "title": "プロジェクト",
     "allProjects": "すべてのプロジェクト",
     "deleting": "削除中…",

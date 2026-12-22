@@ -867,9 +867,6 @@
     "sort": "Ordenar",
     "priority": "Prioridad",
     "lastUpdated": "Última actualización",
-    "searchPlaceholder": "Buscar una tarea",
-    "searchAriaLabel": "Buscar una tarea de código",
-    "noMatch": "Ninguna tarea de código coincide con tu búsqueda.",
     "empty": "Inicia una tarea de código para conservar aquí su conversación y sus cambios.",
     "pinned": "Fijadas",
     "archived": "Archivadas"
@@ -967,6 +964,15 @@
       "needsYou": "{count, plural, one {# tarea te necesita →} other {# tareas te necesitan →}}",
       "on": "Notificaciones activadas",
       "off": "Avisarme cuando no esté"
+    },
+    "bell": {
+      "needsYou": "{count, plural, one {# tarea te necesita} other {# tareas te necesitan}}",
+      "triggerNeedsYou": "Código: {count, plural, one {# tarea te necesita} other {# tareas te necesitan}}",
+      "menuLabel": "Atención de Código",
+      "trigger": "Notificaciones de Código",
+      "none": "Ninguna tarea de Código te necesita",
+      "untitled": "Tarea sin título",
+      "onHint": "Activado"
     }
   },
   "catalog": {
@@ -1150,9 +1156,6 @@
     "apply": "Aplicar a la tarea"
   },
   "workItemPicker": {
-    "justNow": "Justo ahora",
-    "hours": "{count} h",
-    "days": "{count} d",
     "ariaLabel": "Iniciar desde trabajo existente",
     "title": "Iniciar desde trabajo",
     "searchSubtitle": "Busca issues y pull requests",
@@ -1194,7 +1197,9 @@
       "tool": "usó {count, plural, one {# herramienta} other {# herramientas}}",
       "plan": "actualizó el plan",
       "compact": "compactó el contexto",
-      "retry": "{count, plural, one {reintentó una vez} other {reintentó # veces}}"
+      "retry": "{count, plural, one {reintentó una vez} other {reintentó # veces}}",
+      "error": "{count, plural, one {encontró un error} other {encontró # errores}}",
+      "web": "{count, plural, one {buscó en la web} other {buscó en la web # veces}}"
     },
     "askedForApproval": "Pidió aprobación",
     "thoughtItThrough": "Lo pensó a fondo",
@@ -1215,7 +1220,9 @@
       "listing": "Listando archivos",
       "running": "Ejecutando {command}",
       "reconnecting": "Reconectando…",
-      "thinking": "Pensando…"
+      "thinking": "Pensando…",
+      "searchingWebFor": "Buscando {query} en la web",
+      "searchingWeb": "Buscando en la web"
     },
     "step": {
       "edited": "Editó",
@@ -1239,7 +1246,14 @@
       "filesWord": "archivos",
       "ran": "Ejecutó",
       "created": "Creó",
-      "deleted": "Eliminó"
+      "deleted": "Eliminó",
+      "somethingWentWrong": "Algo salió mal",
+      "searchedWebFor": "Buscó en la web",
+      "searchedWeb": "Buscó en la web",
+      "searchedPageFor": "Buscó en {page}",
+      "searchedThePageFor": "Buscó en la página",
+      "opened": "Abrió",
+      "aPage": "una página"
     }
   },
   "presentation": {
@@ -1260,12 +1274,6 @@
       "reviewPlan": "Revisar plan",
       "planning": "Planificando"
     },
-    "relative": {
-      "now": "ahora",
-      "minutes": "{count} min",
-      "hours": "{count} h",
-      "days": "{count} d"
-    },
     "replaces": "reemplaza {skills}"
   },
   "reasoning": {
@@ -1285,7 +1293,6 @@
     "defaultEffort": "Esfuerzo predeterminado"
   },
   "timeline": {
-    "failed": "Falló",
     "exitCode": "Código de salida {code}",
     "failedCount": "{count, plural, one {# falló} other {# fallaron}}",
     "workedFor": "Trabajó durante {duration}",
@@ -1303,7 +1310,6 @@
       "preparing": "El agente está preparando un plan…"
     },
     "childWork": {
-      "ariaLabel": "Trabajo paralelo de Codex",
       "label": "Trabajo paralelo",
       "worker": "Proceso de Codex",
       "working": "Trabajando",
@@ -1390,6 +1396,8 @@
     "queued": "{count, plural, =0 {En cola} one {En cola · # archivo} other {En cola · # archivos}}",
     "steerAriaLabel": "Redirigir con la instrucción en cola {position}",
     "steer": "Redirigir",
+    "sendAriaLabel": "Enviar la primera instrucción en cola",
+    "send": "Enviar",
     "removeAriaLabel": "Quitar la instrucción en cola {position}"
   },
   "mentionMenu": {
@@ -1529,10 +1537,7 @@
     "openIsolatedCopy": "Abrir copia aislada",
     "forkTask": "Bifurcar tarea",
     "taskSettings": "Configuración de la tarea",
-    "detailsMenuAriaLabel": "Copia de trabajo y detalles de la tarea",
-    "showDetailsAriaLabel": "Mostrar detalles de la tarea para {label}",
     "details": {
-      "title": "Configuración de la tarea",
       "files": "Archivos",
       "branch": "Rama",
       "computer": "Computadora",
@@ -1554,8 +1559,11 @@
     "files": "Archivos",
     "terminal": "Terminal",
     "reviewChanges": "Revisar cambios",
-    "review": "Revisar",
     "taskActionsAriaLabel": "Acciones de la tarea de código",
+    "allTasksIn": "Todas las tareas de {name}",
+    "allTasks": "Todas las tareas",
+    "detailsMenuShortAriaLabel": "Detalles de la tarea",
+    "showDetailsShortAriaLabel": "Mostrar detalles de la tarea",
     "localFolder": "{count, plural, one {Local · tu carpeta} other {Local · tus # carpetas}}",
     "openYourFolder": "Abrir tu carpeta"
   },
@@ -1705,6 +1713,13 @@
       "sharedRepository": "Dos carpetas del proyecto están en el mismo repositorio, así que no pueden trabajar ambas directamente en la carpeta. Elige Worktree.",
       "gitUnavailable": "Las tareas de código en Windows requieren Git. Instala Git para Windows y vuelve a comprobar. Si elegiste una ubicación de instalación personalizada, añade Git a PATH y reinicia la app."
     },
+    "setupLocal": "Configurar Local",
+    "setupNotice": "Trabaja en esta carpeta sin Git. Windows puede pedir autorización de administrador.",
+    "setupDetail": "En cada turno, el entorno aislado sin conexión accede temporalmente a los atributos de las carpetas superiores.",
+    "setupRequired": "Configura Local para trabajar en esta carpeta.",
+    "setupFailed": "Error al configurar el entorno aislado de Windows. Revisa el aviso de Windows e inténtalo de nuevo.",
+    "gitOptional": "Para usar Worktrees, instala Git.",
+    "sandboxOnly": "Elige un nivel de permisos con aislamiento para Local.",
     "installGitWindows": "Instalar Git para Windows",
     "checkAgain": "Volver a comprobar",
     "checkFailed": "No se pudo comprobar si Git está disponible. Inténtalo de nuevo."
