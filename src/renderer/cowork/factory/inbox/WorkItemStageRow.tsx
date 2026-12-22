@@ -202,7 +202,10 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, chatSlot
     action.click();
   }
 
-  return <div ref={row} className="factory-stage-row" data-mode={view.mode} role="region" aria-label={t('stageRow.label')} onKeyDown={onKeyDown}>
+  /* The key handler sits on a presentation wrapper that draws no box
+     (display: contents), as FactoryAskCard's stage line does, so the
+     region keeps its role and its place in the page's column. */
+  return <div role="presentation" className="contents" onKeyDown={onKeyDown}><div ref={row} className="factory-stage-row" data-mode={view.mode} role="region" aria-label={t('stageRow.label')}>
     {line}
     {view.mode !== 'working' && view.mode !== 'handoff' && <div className="factory-stage-row__steps-row">
       <StepsLine steps={view.steps} stage={stage} stateWord={stateWord}
@@ -220,7 +223,7 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, chatSlot
         <StageLineContext.Provider value={stageLine}>{answers}</StageLineContext.Provider>
       </StageAnswerContext.Provider>
     </div>
-  </div>;
+  </div></div>;
 }
 
 /* The agent's state in words: its own state, else its group. */
