@@ -192,31 +192,35 @@ function ThreadReplies({
               <AuthorLine email={email} at={reply?.created_at}>
                 {reply?.edited_at && <span className="text-xs text-ink-4"> {t('comments.card.edited')}</span>}
               </AuthorLine>
-              {mine && onEditReply && !editing && (
-                <Tooltip content={t('comments.card.edit')}>
-                  <button
-                    type="button"
-                    className="mini-icon-btn ml-auto shrink-0 opacity-0 group-hover/reply:opacity-100 focus-visible:opacity-100 transition-opacity"
-                    aria-label={t('comments.card.edit')}
-                    onClick={() => setEditingId(reply.id)}
-                  >
-                    {Ico.edit(12)}
-                  </button>
-                </Tooltip>
-              )}
-              {mine && onRequestDelete && (
-                <OverflowMenu
-                  label={t('comments.card.more')}
-                  width={145}
-                  icon={<DotsIcon />}
-                  size="sm"
-                  items={[{
-                    label: t('common.delete'),
-                    icon: Ico.trash(14),
-                    danger: true,
-                    onClick: () => onRequestDelete({ threadId: thread.id, replyId: reply.id }),
-                  }]}
-                />
+              {mine && (
+                <span className="ml-auto flex items-center shrink-0">
+                  {onEditReply && !editing && (
+                    <Tooltip content={t('comments.card.edit')}>
+                      <button
+                        type="button"
+                        className="mini-icon-btn shrink-0 opacity-0 group-hover/reply:opacity-100 focus-visible:opacity-100 transition-opacity"
+                        aria-label={t('comments.card.edit')}
+                        onClick={() => setEditingId(reply.id)}
+                      >
+                        {Ico.edit(12)}
+                      </button>
+                    </Tooltip>
+                  )}
+                  {onRequestDelete && (
+                    <OverflowMenu
+                      label={t('comments.card.more')}
+                      width={145}
+                      icon={<DotsIcon />}
+                      size="sm"
+                      items={[{
+                        label: t('common.delete'),
+                        icon: Ico.trash(14),
+                        danger: true,
+                        onClick: () => onRequestDelete({ threadId: thread.id, replyId: reply.id }),
+                      }]}
+                    />
+                  )}
+                </span>
               )}
             </div>
             {editing ? (

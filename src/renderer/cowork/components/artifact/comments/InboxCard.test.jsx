@@ -256,7 +256,7 @@ describe('InboxCard holding its thread (a doc)', () => {
     await vi.waitFor(() => expect(onReply).toHaveBeenCalledWith('thread-1', 'Thanks', []));
   });
 
-  it('keeps replies in the popover where the card has no onReply', () => {
+  it('renders no reply composer where the card has no onReply', () => {
     render(<InboxCard thread={withReply} viewer={{ user_id: 'owner' }} expanded />);
     expect(screen.queryByRole('textbox', { name: 'Reply to this comment' })).toBeNull();
   });

@@ -575,10 +575,11 @@ export function ArtifactViewer({
     return text.length > 60 ? `${text.slice(0, 60)}…` : text;
   }, [blockedBy?.commentThreadId, comments.threads]);
 
-  // Every resolve, from every card in the comments panel, releases whatever repair was waiting on that thread. Resolving is
-  // the decision the accept-or-reject rule was protecting, and a path that
-  // skips this is the wedge itself. Release after the resolve, never before:
-  // a released repair can no longer be decided.
+  // Every resolve, from every card in the comments panel, releases whatever
+  // repair was waiting on that thread. Resolving is the decision the
+  // accept-or-reject rule was protecting, and a path that skips this is the
+  // wedge itself. Release after the resolve, never before: a released repair
+  // can no longer be decided.
   const setCommentStatus = useCallback(async (threadId, nextStatus) => {
     const ok = await comments.setStatus(threadId, nextStatus);
     if (ok && nextStatus === 'resolved') {
