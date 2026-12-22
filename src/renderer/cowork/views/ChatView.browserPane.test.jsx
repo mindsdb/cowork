@@ -20,6 +20,7 @@ vi.mock('../../platform/host', () => ({
       onState: () => () => {},
     },
     isMac: () => false,
+    getPlatform: () => 'linux',
     isLocalApiOrigin: () => true,
     getApiOrigin: () => 'http://localhost:1',
     openPath: vi.fn(),
@@ -41,6 +42,14 @@ vi.mock('../api', async (importOriginal) => ({
   openBrowserAt: (...args) => openBrowserAt(...args),
 }));
 const openBrowserAt = vi.fn();
+// What the pane shows is covered by its own tests; here it only takes the browser's place.
+vi.mock('../components/artifact/ArtifactPane', () => ({
+  ArtifactPane: ({ artifact, onClose }) => (
+    <section data-testid="artifact-pane" data-title={artifact.title}>
+      <button type="button" onClick={onClose}>Close artifact</button>
+    </section>
+  ),
+}));
 
 import ChatView, { BROWSER_DONE_MESSAGE } from './ChatView';
 import { browserStep } from '../lib/browserSession';
@@ -144,6 +153,39 @@ describe('ChatView shared browser pane', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Show browser' })); });
     expect(pane()).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Show browser' })).toBeNull();
+  });
+
+  it('steps aside for an artifact opened on a narrow window, and comes back when it closes', async () => {
+    setWidth(800);
+    const page = {
+      id: 'artifact-report',
+      label: 'Report',
+      badge: 'Artifact',
+      status: 'completed',
+      data: {
+        id: '5b0c7f1e2d3a4b5c8d9e0f1a2b3c4d5e',
+        slug: 'report',
+        title: 'Report',
+        ext: '.html',
+        action: 'html-app',
+        file_path: '/proj/.anton/artifacts/report/index.html',
+        path: '/proj/.anton/artifacts/report/index.html',
+        projectId: 'proj-1',
+      },
+    };
+    const turn = [pastTurn[0], { ...pastTurn[1], steps: [step(), page] }];
+    render(<ChatView task={task('p-artifact', turn)} onSend={vi.fn()} browserOn />);
+    await act(async () => {});
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Show browser' })[0]); });
+    expect(pane()).not.toBeNull();
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Preview' })); });
+    expect(screen.getByTestId('artifact-pane').dataset.title).toBe('Report');
+    expect(pane()).toBeNull();
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close artifact' })); });
+    expect(screen.queryByTestId('artifact-pane')).toBeNull();
+    expect(pane()).not.toBeNull();
   });
 
   /* The viewer says who holds the browser, from the pane's own frame. */

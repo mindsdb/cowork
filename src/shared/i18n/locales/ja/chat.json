@@ -85,7 +85,9 @@
       "openLinkTooltip": "アーティファクトのリンクを新しいタブで開きます",
       "updatedSeeBelow": "更新されました。最新バージョンは下にあります。",
       "previewThisVersion": "このバージョンをプレビュー",
-      "hideVersionPreview": "このバージョンを隠す"
+      "hideVersionPreview": "このバージョンを隠す",
+      "showing": "表示中",
+      "kindOpen": "{kind} · チャットの横に表示中"
     },
     "kinds": {
       "provider": "プロバイダー",

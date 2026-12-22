@@ -85,7 +85,9 @@
       "openLinkTooltip": "Den Link des Artefakts in einem neuen Tab öffnen",
       "updatedSeeBelow": "Das wurde aktualisiert. Die neueste Version finden Sie unten.",
       "previewThisVersion": "Diese Version anzeigen",
-      "hideVersionPreview": "Diese Version ausblenden"
+      "hideVersionPreview": "Diese Version ausblenden",
+      "showing": "Angezeigt",
+      "kindOpen": "{kind} · neben dem Chat geöffnet"
     },
     "kinds": {
       "provider": "Anbieter",

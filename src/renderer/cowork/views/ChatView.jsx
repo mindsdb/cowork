@@ -46,6 +46,10 @@ import { ScratchpadModal } from '../components/thinking/ScratchpadModal';
 import ContextFileModal from '../components/project/ContextFileModal';
 import { ProgressBox, WorkingFolderBox, ContextBox } from '../components/rail';
 import { ArtifactViewer } from '../components/artifact';
+import ArtifactColumn from '../components/artifact/ArtifactColumn';
+import { isSameArtifact } from '../components/artifact/artifactSameness';
+import { useArtifactBesideChat } from '../components/artifact/useArtifactBesideChat';
+import { useDeckCopies } from '../components/artifact/export/useDeckCopies';
 import { ArtifactInlinePreview } from '../components/artifact/ArtifactInlinePreview';
 import DocCard from '../components/doc/DocCard';
 import DocColumn from '../components/doc/DocColumn';
@@ -692,7 +696,7 @@ export function artifactStepToCard(step, projectPath) {
 //
 // `latestInline` and `messageIndex` fold an inline card a later one shows
 // again (latestInlineArtifactByKey): one live frame per artifact.
-function StepArtifacts({ steps, onOpen, onShare, projectPath, live = false, activeDocId = null, latestInline = null, messageIndex = null, onInlineSubmit = null }) {
+function StepArtifacts({ steps, onOpen, onShare, projectPath, live = false, activeDocId = null, activeArtifact = null, latestInline = null, messageIndex = null, onInlineSubmit = null }) {
   const artifacts = steps?.filter((s) => s.badge === 'Artifact') || [];
   if (artifacts.length === 0) return null;
   return (
@@ -710,6 +714,7 @@ function StepArtifacts({ steps, onOpen, onShare, projectPath, live = false, acti
             onOpen={onOpen}
             onShare={onShare}
             live={live}
+            active={isSameArtifact(card, activeArtifact)}
             inlineSuperseded={isSupersededInline(latestInline, s.data, messageIndex, s.id)}
             onInlineSubmit={onInlineSubmit}
           />
@@ -1020,7 +1025,7 @@ function useListedArtifactCard(artifact) {
   return byId || bySlug;
 }
 
-export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
+export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null, live = false, active = false, inlineSuperseded = false, onInlineSubmit = null }) {
   // This card is an artifact surface like the panel's rows, so it answers to the
   // same deployment gate. Without it the chat offered a local preview, Export
   // and Show in Finder for content an org deployment does not serve, while the
@@ -1364,9 +1369,12 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
       label: versionOpen ? t('chatView.artifactCard.hideVersionPreview') : t('chatView.artifactCard.previewThisVersion'),
       onClick: () => setVersionOpen((v) => !v),
     }
+    : !deleted && active && openTarget === 'preview'
+      ? { label: t('chatView.artifactCard.showing'), onClick: handleOpen, disabled: true }
     : !deleted && primaryAction
       ? { ...primaryAction, disabled: primaryDisabled, tooltip: primaryDisabled ? undefined : primaryAction.tooltip }
       : null;
+  const kindText = artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact');
   const previewText = artifact.preview?.[0]?.heading || artifact.preview?.[0]?.text || displayPath;
   /*
    * A widget is a control in the conversation, not a deliverable: its live
@@ -1440,6 +1448,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
           ? artifact.title
           : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
       className={cn('railed chat-artifact-card', framed && 'is-inline')}
+      data-active={active || undefined}
       data-inline-artifact={liveInline ? inlineArtifactKey(artifact) || undefined : undefined}
       data-testid={superseded ? 'artifact-inline-superseded' : undefined}
     >
@@ -1475,7 +1484,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
               className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
             >{t('chatView.artifactCard.updatedSeeBelow')}</button>
           ) : (
-            <span className="shrink-0">{artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact')}</span>
+            <span className="shrink-0">{active && !deleted ? t('chatView.artifactCard.kindOpen', { kind: kindText }) : kindText}</span>
           )}
           {deleted && <Badge variant="muted" size="xs">{t('chatView.artifactCard.deletedBadge')}</Badge>}
         </span>
@@ -2914,53 +2923,81 @@ export default function ChatView({
   /* The project-relative path of a generated image open in the file viewer
      (ENG-4024). null = closed. */
   const [openImagePath, setOpenImagePath] = useState(null);
-  // Inline ArtifactCard → viewer. HTML artifacts open in the sandboxed
-  // iframe modal; text artifacts (.md/.txt/.csv) open the same viewer
-  // but render via the inline text path (no iframe, no OS handoff).
-  // Anything else still routes through the Electron OS handler via
-  // openPath inside the card.
+  // The artifact in the modal viewer, which only a comparison pane uses.
   const [previewArt, setPreviewArt] = useState(null);
   const isStreaming = task.messages.some((m) => m.role === '_streaming');
-  // The doc open beside the chat. A doc the agent creates in this
-  // conversation opens here the moment it exists. A comparison pane has no
-  // right-hand column, so no doc opens there.
+  // The chat's right-hand column holds a doc or an artifact, never both. A
+  // comparison pane has no column: its cards keep the modal viewer.
+  const artifactSide = useArtifactBesideChat({ taskId: task?.id, enabled: !pane });
+  const artifactItemRef = useRef(null);
+  useInsertionEffect(() => {
+    artifactItemRef.current = artifactSide.item;
+  });
+  // A doc the agent creates or edits opens by itself, unless an artifact holds
+  // the column (it may have unsaved text).
   const docSide = useDocBesideChat({
     taskId: task?.id, projectId: project?.id, streaming: isStreaming, onSend, enabled: !pane,
+    canAutoOpen: () => !artifactItemRef.current,
   });
-  const sideLayout = useSideColumnLayout({ taskId: task?.id, occupied: !!docSide.doc });
-  // A doc the app brought this chat up for ("Edit with agent" or Open chat on
-  // a doc from the library) opens beside it, once.
-  const openDocBeside = docSide.open;
+  const sideOpen = !!(docSide.doc || artifactSide.item);
+  const sideInGrid = sideOpen && !isNarrow;
+  const sideLayout = useSideColumnLayout({ taskId: task?.id, occupied: sideOpen });
+  // Every doc and artifact open goes through these, so the shown artifact's
+  // unsaved-text guard runs first, and the doc closes only once it lets go.
+  const openDocInColumn = (artifact, opts) => artifactSide.leave(() => docSide.open(artifact, opts));
+  const openArtifactInColumn = (artifact, opts = {}) => artifactSide.open(artifact, {
+    ...opts,
+    onLeft: docSide.doc ? () => docSide.close({ dismiss: false }) : undefined,
+  });
+  // Never both in one commit; should it happen, the artifact keeps the column.
+  useEffect(() => {
+    if (artifactSide.item && docSide.doc) docSide.close({ dismiss: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [artifactSide.item, docSide.doc]);
+  // A doc or an artifact the app brought this chat up for ("Edit with agent",
+  // Open chat from the library) opens beside it, once.
+  const entryRef = useRef(null);
+  useInsertionEffect(() => {
+    entryRef.current = { openDocInColumn, openArtifactInColumn };
+  });
   useEffect(() => {
     if (!dockItem) return;
-    if (isDocArtifact(dockItem.artifact)) openDocBeside(dockItem.artifact, { tabId: dockItem.tabId });
+    if (isDocArtifact(dockItem.artifact)) entryRef.current.openDocInColumn(dockItem.artifact, { tabId: dockItem.tabId });
+    else entryRef.current.openArtifactInColumn(dockItem.artifact, { view: dockItem.view || null });
     onItemDocked?.();
-  }, [dockItem, openDocBeside, onItemDocked]);
+  }, [dockItem, onItemDocked]);
   // A new object per Share click, so the viewer opens its panel once per click.
   const [previewShare, setPreviewShare] = useState(null);
   // Where a live inline page was when its Preview was clicked (a new object
   // per click), for the viewer to open on the same place.
   const [previewViewRequest, setPreviewViewRequest] = useState(null);
+  // The card already filters: it only calls onOpen for previewable types.
   const handleArtifactOpen = (artifact, { view = null } = {}) => {
     if (isDocArtifact(artifact)) {
-      docSide.open(artifact);
+      openDocInColumn(artifact);
       return;
     }
-    // The card already filters: it only calls onOpen for previewable
-    // types (HTML / md / txt / csv). Dispatch straight to the viewer.
-    setPreviewShare(null);
-    setPreviewViewRequest(view ? { view } : null);
-    setPreviewArt(artifact);
+    if (pane) {
+      setPreviewShare(null);
+      setPreviewViewRequest(view ? { view } : null);
+      setPreviewArt(artifact);
+      return;
+    }
+    openArtifactInColumn(artifact, { view });
   };
   const handleArtifactShare = (artifact) => {
     // A doc shares from its own pane, which knows the page follows its edits.
     if (isDocArtifact(artifact)) {
-      docSide.open(artifact);
+      openDocInColumn(artifact);
       return;
     }
-    setPreviewShare({});
-    setPreviewViewRequest(null);
-    setPreviewArt(artifact);
+    if (pane) {
+      setPreviewShare({});
+      setPreviewViewRequest(null);
+      setPreviewArt(artifact);
+      return;
+    }
+    openArtifactInColumn(artifact, { share: true, shareEntry: 'chat_card' });
   };
   // Task settings menu (kebab in header).
   const settingsBtnRef = useRef(null);
@@ -3139,11 +3176,11 @@ export default function ChatView({
      tab it opened (`blankOpenedId`). */
   const [openingBrowser, setOpeningBrowser] = useState(false);
   const [blankOpenedId, setBlankOpenedId] = useState(null);
-  // A doc open beside the chat holds the right-hand column; the browser pane,
-  // in any of its states, comes back when the doc closes.
-  const docHoldsColumn = Boolean(docSide.doc);
-  const browserOpen = !pane && !docHoldsColumn && (host.isWeb || host.supportsInAppBrowser) && viewable(shownBrowserId);
-  const openingBrowserOpen = !pane && !docHoldsColumn && openingBrowser && !browserOpen && host.isWeb;
+  // A doc or an artifact beside the chat holds the right-hand column (also
+  // under the narrow sheet, where the native browser view must turn off); the
+  // browser pane comes back when it closes.
+  const browserOpen = !pane && !sideOpen && (host.isWeb || host.supportsInAppBrowser) && viewable(shownBrowserId);
+  const openingBrowserOpen = !pane && !sideOpen && openingBrowser && !browserOpen && host.isWeb;
   /* The top-right Show browser icon, in a task whose browser is off or could
      not open: a blank page that asks where to go. The real pane takes its
      place as soon as the turn's Browser step arrives. */
@@ -3159,7 +3196,7 @@ export default function ChatView({
     setBlankBrowser(false);
   }
   useEffect(() => { if (browserOpen) setBlankBrowser(false); }, [browserOpen]);
-  const blankBrowserOpen = !pane && !docHoldsColumn && blankBrowser && !browserOpen && (host.isWeb || host.supportsInAppBrowser);
+  const blankBrowserOpen = !pane && !sideOpen && blankBrowser && !browserOpen && (host.isWeb || host.supportsInAppBrowser);
   const browserPaneOpen = browserOpen || blankBrowserOpen || openingBrowserOpen;
   /* On a phone the pane docks at the top of the chat (no taller than half
      the screen) and minimizes to its header instead of closing. It expands
@@ -3738,6 +3775,8 @@ export default function ChatView({
   // Quick edits from the artifact viewer, adjacent ones merged into one card.
   const quickEditPlan = planQuickEditCards(visibleMessages);
   const chatTranscript = useTaskTranscript(task);
+  // Owned here, not by the column: a deck's copy goes on after the column closes.
+  const deckCopies = useDeckCopies({ chatTranscript });
   const connectFormNavigation = formActive && task.messages?.some((m) => m?._kind === 'connect_intro');
   const mobileNavigation = connectFormNavigation
     ? [{ id: 'apps', label: t('chatView.header.connectAppsAndData'), onClick: onNavigateToConnectors }]
@@ -3764,8 +3803,8 @@ export default function ChatView({
       // the row to fill the container height so the inner overflowY can
       // create a real scroll context.
       className={`flex-1 min-h-0 grid grid-rows-[1fr] ${sideLayout.resizing ? '' : 'transition-[grid-template-columns] duration-layout ease-out'} bg-transparent font-body text-ink-2 relative overflow-hidden ${browserPaneOpen && !paneFloats ? 'grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : effectiveRailOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}
-      // A doc open beside the chat takes the right column (the rail steps aside).
-      style={docSide.doc && !isNarrow ? { gridTemplateColumns: docGridColumns(sideLayout.share, sideLayout.expanded) } : undefined}
+      // A doc or an artifact beside the chat takes the right column (the rail steps aside).
+      style={sideInGrid ? { gridTemplateColumns: docGridColumns(sideLayout.share, sideLayout.expanded) } : undefined}
     >
       <OrbitProvider
         canvasRef={convRef}
@@ -4802,11 +4841,12 @@ export default function ChatView({
                       artifact={normalizeArtifactRecord(m.artifact, artifactProjectPath)}
                       onOpen={handleArtifactOpen}
                       onShare={handleArtifactShare}
+                      active={isSameArtifact(normalizeArtifactRecord(m.artifact, artifactProjectPath), artifactSide.item?.artifact)}
                       inlineSuperseded={isSupersededInline(latestInlineArtifact, m.artifact, i, MESSAGE_CARD_SLOT)}
                       onInlineSubmit={handleInlineSubmit}
                     />
                   )}
-                  <StepArtifacts steps={m.steps} onOpen={handleArtifactOpen} onShare={handleArtifactShare} projectPath={artifactProjectPath} activeDocId={docSide.doc?.artifactId} latestInline={latestInlineArtifact} messageIndex={i} onInlineSubmit={handleInlineSubmit} />
+                  <StepArtifacts steps={m.steps} onOpen={handleArtifactOpen} onShare={handleArtifactShare} projectPath={artifactProjectPath} activeDocId={docSide.doc?.artifactId} activeArtifact={artifactSide.item?.artifact} latestInline={latestInlineArtifact} messageIndex={i} onInlineSubmit={handleInlineSubmit} />
                   <StepSkills steps={m.steps} latestByKey={latestSkillCardByKey} messageIndex={i} projectName={project?.name} />
                   <StepConnectorDrafts steps={m.steps} onConnect={onConnectCustomConnector} />
                   {(() => {
@@ -4938,7 +4978,7 @@ export default function ChatView({
                     <StreamCursor />
                   </div>
                 )}
-                <StepArtifacts steps={streamingMsg.steps} onOpen={handleArtifactOpen} onShare={handleArtifactShare} projectPath={artifactProjectPath} activeDocId={docSide.doc?.artifactId} live latestInline={latestInlineArtifact} messageIndex={visibleMessages.length} onInlineSubmit={handleInlineSubmit} />
+                <StepArtifacts steps={streamingMsg.steps} onOpen={handleArtifactOpen} onShare={handleArtifactShare} projectPath={artifactProjectPath} activeDocId={docSide.doc?.artifactId} activeArtifact={artifactSide.item?.artifact} live latestInline={latestInlineArtifact} messageIndex={visibleMessages.length} onInlineSubmit={handleInlineSubmit} />
                 <StepSkills steps={streamingMsg.steps} latestByKey={latestSkillCardByKey} messageIndex={visibleMessages.length} projectName={project?.name} />
                 <StepConnectorDrafts steps={streamingMsg.steps} onConnect={onConnectCustomConnector} />
               </AnswerTurn>
@@ -5110,8 +5150,21 @@ export default function ChatView({
           }}
         />
       )}
-      {docSide.doc && (
+      {docSide.doc && !artifactSide.item && (
         <DocColumn side={docSide} layout={sideLayout} narrow={isNarrow} areaRef={chatRef} />
+      )}
+      {artifactSide.item && (
+        <ArtifactColumn
+          side={artifactSide}
+          layout={sideLayout}
+          narrow={isNarrow}
+          areaRef={chatRef}
+          streaming={isStreaming}
+          conversationId={task?.id || null}
+          onInlineSubmit={handleInlineSubmit}
+          onAddressWithAgent={({ prompt }) => onSend?.(prompt)}
+          deckCopies={deckCopies}
+        />
       )}
       <aside
         /* Narrow: fixed overlay that slides in from the right.
@@ -5129,8 +5182,8 @@ export default function ChatView({
         } : {
           visibility: effectiveRailOpen ? 'visible' : 'hidden',
           opacity: effectiveRailOpen ? 1 : 0,
-          // The doc open beside the chat holds this column.
-          ...(docSide.doc ? { display: 'none' } : null),
+          // A doc or an artifact beside the chat holds this column.
+          ...(sideOpen ? { display: 'none' } : null),
         }}
       >
         {/* Rail header bar — collapse button. Stays visible on mobile
@@ -5178,7 +5231,9 @@ export default function ChatView({
           isStreaming={isStreaming}
           conversationId={task?.id || null}
           onAddressWithAgent={({ prompt }) => onSend?.(prompt)}
-          onOpenDoc={docSide.open}
+          // A floating rail closes once it has put something in the column.
+          onOpenDoc={(artifact) => { setRailNarrowOpen(false); openDocInColumn(artifact); }}
+          onShowArtifact={(artifact) => { setRailNarrowOpen(false); openArtifactInColumn(artifact); }}
         />
         <ContextBox
           projects={projects}
@@ -5240,9 +5295,7 @@ export default function ChatView({
         onClose={() => setOpenImagePath(null)}
       />
 
-      {/* Inline ArtifactCard viewer — same modal the Live artifacts
-          page and the Working folder card use. The card only routes
-          HTML here; non-HTML opens straight in the OS via openPath. */}
+      {/* The comparison pane's cards open this modal: it has no column. */}
       <ArtifactViewer
         open={!!previewArt}
         artifact={previewArt}

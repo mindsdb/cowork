@@ -56,6 +56,7 @@ vi.mock('../lib/artifactsStore', () => ({
   setArtifactsScope: vi.fn(),
   revalidate: (...a) => revalidate(...a),
   noteArtifactRenamed: vi.fn(),
+  noteArtifactChanged: vi.fn(),
   onArtifactRenamed: () => () => {},
   onArtifactChanged: () => () => {},
   onArtifactDeleted: () => () => {},
@@ -78,11 +79,21 @@ vi.mock('../../platform/host', () => ({
 }));
 
 // The viewer's workspace/network behaviour is covered by its own tests. Here
-// we only need to prove the inline card hands the complete artifact to it.
+// we only need to prove the inline card hands the complete artifact to it: in
+// the chat's column, or in the modal where there is no column.
 vi.mock('../components/artifact', () => ({
   ArtifactViewer: ({ open, artifact, shareRequest, shareEntry }) => open
     ? <div data-testid="artifact-viewer" data-title={artifact?.title} data-open-share={String(!!shareRequest)} data-share-entry={shareEntry}>{artifact?.id}</div>
     : null,
+}));
+
+vi.mock('../components/artifact/ArtifactPane', () => ({
+  ArtifactPane: ({ artifact, shareRequest, shareEntry, onClose }) => (
+    <div>
+      <div data-testid="artifact-viewer" data-title={artifact?.title} data-open-share={String(!!shareRequest)} data-share-entry={shareEntry}>{artifact?.id}</div>
+      <button type="button" onClick={onClose}>Close artifact</button>
+    </div>
+  ),
 }));
 
 // Partial mock: '../api' has many more exports than these tests touch
@@ -1277,11 +1288,23 @@ describe('Share on the inline artifact card', () => {
     render(<ChatView task={taskWithArtifact(artifactStep())} />);
 
     await user.click(share());
-    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Close artifact' }));
     await user.click(screen.getByRole('button', { name: 'Preview' }));
 
     const viewer = screen.getByTestId('artifact-viewer');
     expect(viewer).toHaveAttribute('data-open-share', 'false');
     expect(viewer).toHaveAttribute('data-share-entry', 'viewer');
+  });
+
+  it('keeps the Share panel when the card of the artifact already shown is clicked', async () => {
+    const user = userEvent.setup();
+    render(<ChatView task={taskWithArtifact(artifactStep())} />);
+
+    await user.click(share());
+    // Its Preview button now reads "Showing" and is disabled; the title still opens.
+    expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Current time' }));
+
+    expect(screen.getByTestId('artifact-viewer')).toHaveAttribute('data-open-share', 'true');
   });
 });

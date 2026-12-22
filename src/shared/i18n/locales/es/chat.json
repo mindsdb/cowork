@@ -85,7 +85,9 @@
       "openLinkTooltip": "Abrir el enlace del artefacto en una pestaña nueva",
       "updatedSeeBelow": "Se actualizó. Consulta la versión más reciente abajo.",
       "previewThisVersion": "Previsualizar esta versión",
-      "hideVersionPreview": "Ocultar esta versión"
+      "hideVersionPreview": "Ocultar esta versión",
+      "showing": "Abierto",
+      "kindOpen": "{kind} · abierto junto al chat"
     },
     "kinds": {
       "provider": "Proveedor",
