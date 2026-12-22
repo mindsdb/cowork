@@ -106,7 +106,8 @@
       "ariaLabel": "コメントを追加",
       "send": "送信",
       "anchoredTo": "対象: {label}",
-      "clearAnchor": "アーティファクト全体にコメント"
+      "clearAnchor": "アーティファクト全体にコメント",
+      "pickIgnored": "先にコメントを送信または消去してから、要素を選択してください。"
     },
     "panel": {
       "title": "コメント",

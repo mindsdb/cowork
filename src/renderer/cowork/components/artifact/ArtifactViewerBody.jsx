@@ -407,6 +407,7 @@ export function ArtifactViewerBody({
               onEditReply={comments.editReply}
               onDeleteReply={comments.deleteReply}
               anchor={review.draftAnchor}
+              pickIgnored={review.pickIgnored}
               onClearAnchor={review.clearDraftAnchor}
               onDraftChange={review.onDraftChange}
               expandedId={review.setExpandedCommentId ? review.expandedCommentId ?? null : undefined}

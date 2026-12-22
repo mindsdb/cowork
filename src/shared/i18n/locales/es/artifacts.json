@@ -106,7 +106,8 @@
       "ariaLabel": "Agregar un comentario",
       "send": "Enviar",
       "anchoredTo": "En: {label}",
-      "clearAnchor": "Comentar todo el artefacto"
+      "clearAnchor": "Comentar todo el artefacto",
+      "pickIgnored": "Primero envía o borra tu comentario y luego elige un elemento."
     },
     "panel": {
       "title": "Comentarios",
