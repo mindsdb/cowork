@@ -460,15 +460,13 @@ const SUGGESTIONS_OPEN_MS = 300;
 /* After a type step's click on its field, the page gets this long to open
    what the click opens (a search overlay) before the step reads the focus. */
 const FIELD_OPEN_MS = 800;
-/* Then, while the focus is still in the field, how often and how many more
-   times the step reads it: a page can move it after a CSS transition, once
-   the DOM is already quiet. */
+/* A page can move the focus after a CSS transition, once the DOM is quiet:
+   the step reads it again this often, this many more times. */
 const FOCUS_RECHECK_MS = 100;
 const FOCUS_RECHECKS = 3;
 
-/* At most this many keys move a slider in one step, and new ones only
-   while the step is inside two thirds of its time limit. A batch of keys
-   (below) can run a second or two past that, still inside the limit. */
+/* Keys a slider gets in one step, sent only inside two thirds of the step's
+   time limit: a batch of keys can run a second or two past that. */
 const SLIDER_MAX_PRESSES = 300;
 /* At most this many arrows between two reads once one arrow showed the
    slider's step: a read of a big page takes longer than a key. */
@@ -479,11 +477,8 @@ const SLIDER_BUDGET_MS = (STEP_TIMEOUT_MS * 2) / 3;
 const SLIDER_DRAGS = 6;
 const SLIDER_DRAG_MIN_PX = 2;
 
-/* Drags slider `id`'s handle along its track toward `target`, where the keys
-   can't bring it there in time. The first drag aims by the share of the scale,
-   each next one between the nearest values read on either side. False when it
-   moved nothing: no track, a covered or hidden handle, a target past the other
-   handle of a range, or a first drag that left the value as it was. */
+/* Drags slider `id`'s handle toward `target`, first by its share of the scale, then between
+   the nearest values read on either side. False when the handle can't be pressed safely or did not move. */
 async function dragSlider(
   host: StepHost, input: AgentInput, id: number, target: number, scale: { min: number; max: number }, deadline: number,
 ): Promise<boolean> {
@@ -553,24 +548,10 @@ async function dragSlider(
   return true;
 }
 
-/* Moves slider `id` to `target` on its own scale with the keys a person
-   would use: Home or End toward an edge nearer than the target, PageUp or
-   PageDown while far, arrows near, in batches of half the arrows still
-   needed once an arrow showed the step size. A slider with a second handle
-   gets no Home or End: a range slider moves its first or last handle on
-   those keys, whichever has the focus, and the later keys too. Where the
-   step grows, a batch can pass the target and the next arrows walk back; a
-   slider that greys out, or a budget that runs out, right after such a
-   batch leaves the handle past the target. A number off the scale is
-   refused, not taken to the edge: it is likely in other units. It stops at
-   the target, where the value stops changing, or where an arrow would pass
-   it (keeping the nearer of the two). A page whose arrows run the other way
-   gets them swapped once. A slider that leaves Home or PageUp to the
-   browser scrolls the page by it:
-   the step goes on with arrows, and the page read shows where it is. A
-   slider greyed out mid-move (results reloading) ends the move at the next
-   read. Where the keys can't bring it there in time, or an arrow moves
-   nothing, it drags the handle instead (dragSlider). */
+/* Moves slider `id` to a number on its scale with a person's keys, and drags the handle
+   (dragSlider) when keys can't get there in time or an arrow moves nothing.
+   A slider with a second handle never gets Home or End: a range slider gives them to the wrong handle.
+   A number off the scale is refused, not taken to the edge: it is likely in other units. */
 async function moveSlider(host: StepHost, id: number, values: string[], start: Extract<SliderReading, { ok: true }>): Promise<void> {
   const wanted = values.length === 1 ? values[0].trim() : '';
   if (!/^-?\d+(\.\d+)?$/.test(wanted)) {
@@ -661,10 +642,8 @@ async function moveSlider(host: StepHost, id: number, values: string[], start: E
   });
 }
 
-/* Clicks text field `id` and returns the field the typing goes into: `id`, or
-   a field the click opened over it and moved the focus to. The checks run
-   before the click, so a link or a button is never clicked by a type step. A
-   field that is covered, hidden or a date field is focused without a click. */
+/* Clicks text field `id` and returns where the typing goes: `id` or a field the click opened over it.
+   The checks run before the click, so a type step never clicks a link; a covered, hidden or date field is focused. */
 async function typingField(host: StepHost, input: AgentInput, id: number, select: boolean): Promise<{ id: number; selected: boolean }> {
   const mark = await host.page.markFields(id);
   if (!mark.ok) throw focusRefused(id, mark.reason);
@@ -785,11 +764,8 @@ async function targetPoint(
 
 const SCROLL_DELTAS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const;
 
-/** Runs one checked step. */
-/* Brings a field the step types into or selects in into view, as a click's
-   element is, so the person sees it change. A covered field is left to the
-   step: a type step focuses it without a click, a slider's drag refuses it.
-   One not found or hidden is left to the step's own answer. */
+/* Brings a field the step types into or selects in into view, so the person sees it change.
+   A covered, missing or hidden field is left to the step's own answer. */
 async function intoView(host: StepHost, id: number): Promise<void> {
   const located = await host.page.locate(id, false);
   if (!located.found || !located.shown || located.inViewport) return;
@@ -797,6 +773,7 @@ async function intoView(host: StepHost, id: number): Promise<void> {
   await afterScroll(host, id);
 }
 
+/** Runs one checked step. */
 export async function runStep(host: StepHost, request: StepRequest, platform: NodeJS.Platform = process.platform): Promise<void> {
   const { step, coords } = request;
   switch (step.action) {
@@ -858,9 +835,8 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
       return host.withInput(async (input) => {
         await intoView(host, step.element);
         const field = await typingField(host, input, step.element, step.clear);
-        /* Before every key: typing stops once the focus is on a secret field
-           or has left the field the typing goes into, whether a typed line
-           break moved it or the page did. */
+        /* Before every key: stop once the focus is on a secret field or left the typing's field,
+           whether a typed line break moved it or the page did. */
         const keepTyping = async () => {
           const focus = await host.page.typingFocus(field.id);
           if (focus.secret) throw secretField('the focused field');
