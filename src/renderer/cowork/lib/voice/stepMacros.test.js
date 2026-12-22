@@ -164,3 +164,26 @@ describe('steps the desktop runs, and honest lines for what it can\'t (E34, E7, 
     expect(await runStep({ macro: 'edit_text', params: { op: 'capitalize' } }, { ...blind, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: "I can't see the word to capitalize; the field doesn't show its text." });
   });
 });
+
+describe('what a step records and reads back', () => {
+  const at = (screen) => {
+    const s = { app: 'Slack', window: 'Slack', windows: [], elements: [], ...screen };
+    return { s, see: vi.fn(async () => JSON.parse(JSON.stringify(s))), act: vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) })) };
+  };
+  it('"read that" answers from the open dialog, "how many" counts the results, and "is it loading" reads the page', async () => {
+    const dialog = at({ dialog: { text: 'Export complete.', buttons: ['OK'] } });
+    expect(await runStep({ macro: 'look', params: { question: 'read' } }, { ...dialog, memory: createStepMemory(), os: 'mac' })).toMatchObject({ line: 'The dialog says "Export complete."; its buttons are OK.', record: { params: { target: 'dialog' } } });
+    const results = at({ elements: [1, 2, 3].map((n) => ({ n, role: 'result', name: `budget result ${n}`, area: 'results' })) });
+    expect(await runStep({ macro: 'look', params: { question: 'count' } }, { ...results, memory: createStepMemory(), os: 'mac' })).toMatchObject({ line: 'There are 3 results on screen.', record: { params: { target: 'results' } } });
+    const page = at({ app: 'Chrome', window: 'Acme Docs', elements: [{ n: 1, role: 'button', name: 'Stop loading this page' }] });
+    expect((await runStep({ macro: 'look', params: { question: 'loading' } }, { ...page, memory: createStepMemory(), os: 'mac' })).line).toBe('Acme Docs is still loading.');
+  });
+  it('typing, clearing and sending record the field the keys went to; rows are a list', async () => {
+    const d = at({ elements: [{ n: 1, role: 'searchfield', name: 'Search', value: 'x', focused: true }] });
+    const r = await runStep({ macro: 'replace_text', params: { text: '' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(r.record.params.field).toBe('Search');
+    const f = at({ app: 'Finder', elements: [{ n: 1, role: 'row', name: 'Projects' }] });
+    const rows = await runStep({ macro: 'list_rows', params: { op: 'expand', label: 'Projects' } }, { ...f, memory: createStepMemory(), os: 'mac' });
+    expect(rows.record.params.labels).toEqual(['Projects']);
+  });
+});

@@ -1,6 +1,16 @@
 {
- "version": "adapter-1 (step-macros.2 -> stepwise-eval canonical)",
+ "version": "adapter-2 (step-macros.4 -> stepwise-eval canonical)",
  "record": "the macro record is what the client ran for the turn: the pick after the client resolved it (rerun / memory: corrections, yes, repeat, 'it'), or the client's own outcome when it asked first (confirm), refused (refuse), asked (ask) or looked a name up (name_lookup); reply.place.app fills params.app when the canonical macro has an app param and params has none",
+ "frozen": "2026-12-22, before the first scored run; renames only. Changed once, adapter-2 (see changes).",
+ "changes": {
+  "adapter-2 (2026-12-22, with the server lead)": [
+   "A value the client recorded wins over a fixed one (find_on_page direction=previous, widget_change send:false); a when-condition's own values are fixed values ({\"dir=right\": {\"fixed\": {\"action\": \"next\"}}}).",
+   "desktop_switch: dir right/left is action next/previous (was written so the runner read it as no override, and every switch scored action \"switch\").",
+   "clipboard: copy_link no longer forces what=\"link\"; the client records what (page_url or selection) and into (the focused field).",
+   "set_value: step is no longer renamed to \"delta:+1\"; the client records delta (+-1, or +-count).",
+   "Pass through as recorded, no rename needed: click action \"open\", rows as a list, open_place kind group_dm, edit_text count/move_cursor/to, replace_text find, clipboard into/what."
+  ]
+ },
  "macros": {
   "app_open": {
    "to": "open_app"
@@ -28,10 +38,14 @@
    },
    "when": {
     "dir=right": {
-     "action": "next"
+     "fixed": {
+      "action": "next"
+     }
     },
     "dir=left": {
-     "action": "previous"
+     "fixed": {
+      "action": "previous"
+     }
     }
    },
    "params": {
@@ -210,12 +224,6 @@
    "to": "set_value",
    "params": {
     "label": "control"
-   },
-   "values": {
-    "step": {
-     "up": "delta:+1",
-     "down": "delta:-1"
-    }
    }
   },
   "menu": {
@@ -311,13 +319,6 @@
    "values": {
     "op": {
      "copy_link": "copy"
-    }
-   },
-   "when": {
-    "op=copy_link": {
-     "fixed": {
-      "what": "link"
-     }
     }
    }
   },
@@ -479,6 +480,5 @@
    },
    "means": "a heard name matching nothing visible or confirmed: open the switcher, type the first letter, read the suggestions, show the closest and ask in tandem"
   }
- },
- "frozen": "2026-12-22, before the first scored run; renames only"
+ }
 }

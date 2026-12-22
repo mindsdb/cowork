@@ -408,6 +408,8 @@ export const STEP_MACROS = {
     }[p.op] || null),
     check: (p) => ({ system: p.op }),
   },
+  // What the person asks about: the dialog when one is open, else what was just discussed, the last message, the
+  // results; else the window. Answered from the screen read after (check), never from memory.
   look: { cat: 'E35', place: false, steps: () => [{ kind: 'read.window', args: {} }], check: () => ({ read: true }) },
   // step-macros.2
   open_view: {
@@ -569,7 +571,14 @@ export async function runStep(pick, deps) {
   if (pick.macro === 'anton') return out({ ok: true, handoff: pick.params?.request || '', line: '', macro: 'anton', params: pick.params || {} });
   if (pick.macro === 'scope') { memory.place(pick.place); return out({ ok: true, line: pick.place?.app ? `Okay, in ${pick.place.app}. What should I do there?` : 'Okay.', macro: 'scope', params: {} }); }
   if (pick.macro === 'confirm') {
-    const p = pick.params || {};
+    let p = pick.params || {};
+    // A send asked about: what the message box holds and where it goes, from the screen.
+    if (p.action === 'send' && (!p.to || !p.text)) {
+      const now = await Promise.resolve(deps.see()).catch(() => null);
+      const box = (now?.elements || []).find((e) => /textarea|composer/.test(lower(e.role) + lower(e.name)));
+      const to = String((now?.elements || []).find((e) => e.role === 'heading')?.name || '').replace(/^#\s*/, '#');
+      p = { ...p, ...(!p.text && box?.value ? { text: box.value } : {}), ...(!p.to && to ? { to } : {}) };
+    }
     const then = CONFIRMED_MACRO[p.action]?.(p) || null;
     memory.set({ offer: then ? { ...then, params: { ...then.params, confirmed: true }, place: pick.place || m.last_place } : null, question: { kind: 'yes_no' } });
     const what = { quit: `Quit ${p.app || 'it'}`, close_window: `Close ${p.window || 'the window'}`, close_tab: 'Close the tab', send: `Send ${p.text ? `"${quote(p.text)}"` : 'it'}${p.to ? ` to ${p.to}` : ''}`, trash: `Move ${p.target || 'it'} to the Trash`, rename: `Rename ${p.target || 'it'}${p.to ? ` to ${p.to}` : ''}`, delete_message: `Delete ${p.target ? `"${quote(p.target)}"` : 'the message'}`, empty_trash: 'Empty the Trash' }[p.action] || 'Do that';
@@ -586,9 +595,12 @@ export async function runStep(pick, deps) {
   // Widgets: main's widget commands (W1-W3), never the planner; they never take focus.
   if (WIDGET_MACROS.includes(pick.macro)) {
     const p = pick.params || {};
+    // A widget shown again after it was hidden or closed: a reopen.
+    const shown = pick.macro === 'widget_show' ? await Promise.resolve(deps.see()).catch(() => null) : null;
     const r = await deps.widget('widget_op', { tool: pick.macro, ...p }).catch(() => null);
+    const reopen = Boolean(shown && p.title && !(shown.widgets_shown || []).some((w) => same(w, p.title)));
     if (r?.handled && r.ok) memory.set({ last_macro: { macro: pick.macro, params: p, place: null }, last_object: { kind: 'widget', name: p.title || '' } });
-    return out({ ok: Boolean(r?.handled && r.ok), line: r?.line || r?.error || "The widget didn't answer.", macro: pick.macro, params: p });
+    return out({ ok: Boolean(r?.handled && r.ok), line: r?.line || r?.error || "The widget didn't answer.", macro: pick.macro, params: reopen ? { ...p, reopen: true } : p });
   }
   const resolved = resolvePick(pick, memory);
   if (resolved.say) return out({ ok: false, line: resolved.say, asks: Boolean(resolved.ask), macro: resolved.ask ? 'ask' : 'none', params: {} });
@@ -697,6 +709,12 @@ export async function runStep(pick, deps) {
   if (macro === 'click' && params.label && screen.dialog && !screen.dialog.system) {
     const b = (screen.dialog.buttons || []).find((x) => same(x, params.label));
     if (b) { macro = 'dialog'; def = STEP_MACROS.dialog; params = { button: b }; }
+  }
+  // "Read that", "what does it say": the dialog when one is open, else what was discussed last; a count is of results.
+  if (macro === 'look' && !params.target) {
+    if (params.question === 'read') params = { ...params, target: screen.dialog ? 'dialog' : m.last_object?.name ? 'last_object' : (screen.elements || []).some((e) => e.area === 'messages' || /message/.test(lower(e.role))) ? 'last_message' : undefined };
+    if (params.question === 'count' && (screen.elements || []).some((e) => e.area === 'results' || /result/.test(lower(e.role)))) params = { ...params, target: 'results' };
+    if (!params.target) delete params.target;
   }
   // What no step can do here: said plainly, nothing run.
   const cannot = def.cannot?.(params, ctx) || (macro === 'edit_text' && params.op === 'capitalize' && !lastWord(screen) ? "I can't see the word to capitalize; the field doesn't show its text." : null);
@@ -812,10 +830,25 @@ export async function runStep(pick, deps) {
     if (params.label) memory.set({ last_object: { kind: macro, name: params.label } });
     if (macro === 'open_place' && res.ok) memory.confirm(params.name, memory.get().heard);
     const record = { macro, params: { ...params, ...(def.place && app ? { app } : {}) } };
-    if (macro === 'set_value' && params.step) record.params.delta = params.step === 'down' ? -1 : 1;
+    if (macro === 'set_value' && params.step) record.params.delta = (params.step === 'down' ? -1 : 1) * Math.max(1, Number(params.count) || 1);
     // What ran, in the record's words: a find's direction, and a click that opened its item.
     if (macro === 'find_on_page' && params.dir) { record.params.next = true; record.params.direction = params.dir; delete record.params.dir; }
     if (macro === 'click' && params.open) { record.params.action = 'open'; delete record.params.open; }
+    // Where the keys went: the field typed in, cleared or sent from.
+    if (['type_text', 'replace_text', 'submit'].includes(macro) && !record.params.field) {
+      const f = res.field || (screen.elements || []).find((e) => e.focused && /text|search|combo|field|area|composer/.test(lower(e.role)))?.name;
+      if (f) record.params.field = f;
+    }
+    // A close the person said yes to with unsaved work: its changes are discarded.
+    if (macro === 'close' && confirmed && (screen.windows || []).some((w) => w.edited)) record.params.discard_changes = true;
+    // Rows are a list, one or many.
+    if (macro === 'list_rows' && params.label && !params.labels) { record.params.labels = [params.label]; delete record.params.label; }
+    // What a copy took and where a paste went.
+    if (macro === 'clipboard' && params.op === 'copy_link' && !record.params.what) record.params.what = 'page_url';
+    if (macro === 'clipboard' && params.op === 'paste' && !record.params.into) {
+      const f = (screen.elements || []).find((e) => e.focused);
+      if (f) record.params.into = /composer|message/i.test(String(f.name)) ? 'composer' : f.name;
+    }
     delete record.params.replaces; delete record.params.element_id; delete record.params.onScreen;
     if (macro === 'type_text' && params.replaces) record.params.mode = 'replace';
     return { macro, params, ...res, record };
@@ -986,6 +1019,26 @@ export function check(macro, params, ran, before, after, ctx) {
       return { ok: true, line: `The volume is at ${level} now${got.muted ? ', and muted' : ''}.`, checked: 'system' };
     }
     case 'look': {
+      const q = params.question || 'overview';
+      const target = params.target;
+      const named = (re) => els.filter((e) => re.test(lower(e.role)) && e.name);
+      if (target === 'dialog' && after.dialog) return { ok: true, line: `The dialog says "${quote(after.dialog.text)}"${after.dialog.buttons?.length ? `; its buttons are ${after.dialog.buttons.join(', ')}` : ''}.`, checked: 'read' };
+      if (target === 'last_object' || target === 'last_message') {
+        const want = target === 'last_object' ? lower(ctx.memory?.last_object?.name) : '';
+        const msgs = els.filter((e) => e.area === 'messages' || /message/.test(lower(e.role)));
+        const pool = [...els.filter((e) => e.area === 'results' || /result/.test(lower(e.role))), ...msgs];
+        const hit = (want && pool.find((e) => lower(e.name).includes(want))) || (target === 'last_message' ? msgs[msgs.length - 1] : pool[0]);
+        if (hit) return { ok: true, line: `It says "${String(hit.name).slice(0, 200)}".`, checked: 'read' };
+      }
+      if (q === 'count') {
+        const rows = named(/result/).length || named(/row|cell|item/).filter((e) => e.area !== 'sidebar').length;
+        return { ok: true, line: `There ${rows === 1 ? 'is 1 result' : `are ${rows} results`} on screen.`, checked: 'read' };
+      }
+      if (q === 'loading') {
+        const busy = els.some((e) => /stop loading|loading…|loading\.\.\./i.test(String(e.name || '')) || /progress|busy/.test(lower(e.role)));
+        return { ok: true, line: busy ? `${quote(after.window)} is still loading.` : `${quote(after.window)} has finished loading.`, checked: 'read' };
+      }
+      if (q === 'which_window') return { ok: true, line: `${app}: ${quote(after.window)}.`, checked: 'read' };
       const read = (ran.results || []).map((r) => r.read).filter(Boolean).join(' ').slice(0, 400);
       return { ok: true, line: read || `${app}: ${quote(after.window)}.`, checked: 'read' };
     }

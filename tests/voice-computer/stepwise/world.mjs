@@ -136,9 +136,9 @@ function chatElements(x) {
   const els = [];
   const rows = SIDEBAR.filter((r) => !(c.noMiranda && r === 'Miranda Sample'));
   rows.slice(c.sidebarTop, c.sidebarTop + 18).forEach((r) => els.push({ role: 'row', name: r, area: 'sidebar' }));
-  els.push({ role: 'searchfield', name: 'Search', value: c.search.value });
+  els.push({ role: 'searchfield', name: 'Search', value: c.search.value, focused: c.focused === 'search' && !c.switcher });
   els.push({ role: 'button', name: 'Preferences' }, { role: 'button', name: 'Activity' }, { role: 'button', name: 'DMs' });
-  els.push({ role: 'textarea', name: 'composer', value: c.composer }, { role: 'button', name: 'Send' });
+  els.push({ role: 'textarea', name: 'composer', value: c.composer, focused: c.focused === 'composer' && !c.switcher }, { role: 'button', name: 'Send' });
   els.push({ role: 'heading', name: c.place.startsWith('#') ? `# ${c.place.slice(1)}` : c.place });
   const msgs = c.place === '#acme_daily_stats' ? (c.msgScroll >= 5 ? ['Q3 budget approved, see sheet'] : ['Signups yesterday: 132']) : c.place === '#general' ? ['test please ignore', 'lunch at 1?'] : ['hi'];
   msgs.forEach((m) => els.push({ role: 'text', name: m, area: 'messages' }));
@@ -155,6 +155,8 @@ function elementsOf(w, x) {
   else if (x.tabs) {
     els = x.tabs.map((t, i) => ({ role: 'tab', name: t, selected: i === x.sel }));
     els.push({ role: 'textfield', name: 'Address and search bar', value: x.page.address ?? urlOfTitle(x.tabs[x.sel]) });
+    // A page still loading: Chrome's reload button reads "Stop loading this page".
+    els.push({ role: 'button', name: x.loading ? 'Stop loading this page' : 'Reload this page' });
     const page = x.tabs[x.sel];
     if (page === 'Acme Docs – Getting started') {
       if (x.page.scroll === 0) els.push({ role: 'heading', name: 'Getting started' }, ...['Pricing', 'Docs', 'Contact', 'Blog', 'Careers'].map((l) => ({ role: 'link', name: l })));

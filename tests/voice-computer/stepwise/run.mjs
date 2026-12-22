@@ -41,7 +41,9 @@ export function canonical(record, place) {
   for (const [cond, over] of Object.entries(spec.when || {})) {
     const [k, v] = cond.split('=');
     const hit = v === undefined ? p[k] !== undefined && p[k] !== false && p[k] !== null : String(p[k]) === v;
-    if (hit) { rule = { to: over.to || rule.to, params: { ...rule.params, ...(over.params || {}) }, values: rule.values, fixed: { ...rule.fixed, ...(over.fixed || {}) } }; break; }
+    // A condition's own values ({"dir=right": {"action": "next"}}) are fixed values that win over the macro's.
+    const { to: overTo, params: overParams, fixed: overFixed, ...overValues } = over;
+    if (hit) { rule = { to: overTo || rule.to, params: { ...rule.params, ...(overParams || {}) }, values: rule.values, fixed: { ...rule.fixed, ...(overFixed || {}), ...overValues } }; break; }
   }
   const out = {};
   for (const [k, v] of Object.entries(p)) {
