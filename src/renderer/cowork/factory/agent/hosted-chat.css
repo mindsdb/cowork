@@ -72,7 +72,7 @@
   -webkit-user-select: none;
   user-select: none;
   flex: none;
-  /* 260px beside a wide Chat, and about a fifth of a split pane, as the
+  /* 260px beside a wide Chat, and about a fifth of a narrow window, as the
      Library's Contents rail narrows (reader-contents.css). */
   width: clamp(112px, 21%, 260px);
   container: factory-chat-outline / inline-size;

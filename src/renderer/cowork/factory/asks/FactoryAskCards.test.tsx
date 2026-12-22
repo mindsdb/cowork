@@ -1807,7 +1807,7 @@ describe("a finding's question card", () => {
   it("opens the finding at its item's line while open, and reads the answer back on one line once answered", async () => {
     const view = render(cards(pageQuestion));
     await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
-    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'demo', line: 9 }, false);
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'demo', line: 9 });
     view.rerender(cards({ ...pageQuestion, state: 'answered', answer_text: 'Both together.' }));
     expect(view.container.querySelector('article p')).toHaveTextContent(
       /^Answered · Ship the retry and the log line together\? You: Both together\. Written back to the finding\. · From the finding Release plan · Needs your word · Build asks$/);

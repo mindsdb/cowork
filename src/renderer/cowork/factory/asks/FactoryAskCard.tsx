@@ -927,7 +927,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const pageId = ask.page_id;
   const openFinding = pageQuestion && pageId && onOpenPage ? () => onOpenPage({
     id: pageId, title: ask.page_title ?? '', projectId: ask.project_id, ...(ask.line != null && { line: ask.line }),
-  }, false) : null;
+  }) : null;
   /* An opening's preview names no title until the snapshot read brings it,
      so its source line leaves the title out; a page with an empty title reads as untitled. */
   const pageTitle = ask.page_title == null ? null : ask.page_title || t('asks.pageQuestion.untitled');

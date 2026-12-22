@@ -42,9 +42,11 @@ export interface CoordinatorOnEntryOptions {
   readonly projectId: string | null;
   /* The menus the coordinator's start card offers, as the Start box gets them. */
   readonly catalog: StartCatalog;
-  /* What the active pane shows. */
+  /* The workspace already has a destination to keep when Factory opens. */
+  readonly keepEntryView?: boolean;
+  /* What the active tab shows. */
   readonly route: WorkspaceRoute | null;
-  /* Opens a route in the active pane. */
+  /* Opens a route in the workspace. */
   readonly open: (route: WorkspaceRoute) => void;
 }
 
@@ -59,7 +61,7 @@ function showsStartBox(route: WorkspaceRoute | null): boolean {
   return route?.kind === 'welcome' || route?.kind === 'start';
 }
 
-export function useCoordinatorOnEntry({ storeKey, ready, projectId, catalog, route, open }: CoordinatorOnEntryOptions): CoordinatorOnEntry {
+export function useCoordinatorOnEntry({ storeKey, ready, projectId, catalog, route, open, keepEntryView }: CoordinatorOnEntryOptions): CoordinatorOnEntry {
   const signedOut = useFactorySignedOut();
   const hosted = factoryLaunch.supportsHostedClaude();
   const active = ready && !signedOut && hosted;
@@ -103,8 +105,8 @@ export function useCoordinatorOnEntry({ storeKey, ready, projectId, catalog, rou
     state.brought = state.seq;
     const destination = state.destination;
     state.destination = false;
-    bring('entry', projectId, !destination);
-  }, [active, signedOut, projectId]);
+    bring('entry', projectId, !destination && !keepEntryView);
+  }, [active, signedOut, projectId, keepEntryView]);
 
   /* A pick opens the picked project's page too, except over a Start box,
      whose draft stays on screen. The Coordinator page's switcher opens the

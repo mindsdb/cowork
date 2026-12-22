@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { factoryWorkspace } from '../../../platform/host';
 import { savedWorkspace, type WorkspaceMode } from '../../../../shared/factory-workspace';
 import { dialogOwnsFactoryKeys } from '../keys/factoryKeys';
-import { initialWorkspace, restoredLayout, workspaceReducer, type WorkspaceLayout } from './workspaceModel';
+import { initialWorkspace, restoredLayout, type WorkspaceLayout } from './workspaceModel';
 
 interface RestoreOptions {
   enabled: boolean;
@@ -10,45 +10,21 @@ interface RestoreOptions {
   selectedMode?: WorkspaceMode;
   scopeKey?: string | null;
   layout: WorkspaceLayout;
-  replaceLayout: (layout: WorkspaceLayout) => void;
+  restoreLayout: (layout: WorkspaceLayout) => void;
 }
 
 interface Loaded {
   attempt: object;
   scope: string;
-  /* The panes the last quit saved: none when nothing was saved. */
-  restoredPanes: number;
+  /* Only work-item tabs count in the relaunch toast. */
+  restoredTabs: readonly string[];
   mode?: WorkspaceMode;
   initialContents: string;
 }
 
-/* A notification or a side bar click can arrive before the desktop read.
-   Replay the views opened since onto the saved layout, each in the pane it
-   opened in, and keep the pane the user was in active. A saved layout that
-   matches the live one keeps the live one, so its views keep their routes. */
-function includeEarlyOpens(saved: WorkspaceLayout, current: WorkspaceLayout) {
-  if (sameSaved(saved, current)) return current;
-  const opened = current.panes.map(pane => pane.history.slice(0, pane.index + 1).filter(route => route.kind !== 'welcome'));
-  if (!opened.some(steps => steps.length)) return saved;
-  let layout = saved;
-  opened.forEach((steps, index) => {
-    for (const route of steps) {
-      const options = index === 1 && layout.panes.length === 1 ? { otherPane: true, pane: 0 } : { pane: index };
-      layout = workspaceReducer(layout, { type: 'open', route, options });
-    }
-  });
-  return workspaceReducer(layout, { type: 'focus', pane: Math.min(current.activePane, layout.panes.length - 1) });
-}
+const NO_RESTORED_TABS: readonly string[] = [];
 
-function sameSaved(a: WorkspaceLayout, b: WorkspaceLayout) {
-  try {
-    return JSON.stringify(savedWorkspace(a)) === JSON.stringify(savedWorkspace(b));
-  } catch {
-    return false;
-  }
-}
-
-export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = layout, selectedMode, replaceLayout }: RestoreOptions) {
+export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = layout, selectedMode, restoreLayout }: RestoreOptions) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [readFailure, setReadFailure] = useState<object | null>(null);
   const [writeFailure, setWriteFailure] = useState<Loaded | null>(null);
@@ -56,8 +32,8 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
   const [writeAttempt, setWriteAttempt] = useState(0);
   const attempt = useMemo(() => ({ scopeKey, enabled, readAttempt }), [scopeKey, enabled, readAttempt]);
   const submitted = useRef<{ lease: Loaded; contents: string } | null>(null);
-  const live = useRef({ layout, replaceLayout });
-  useLayoutEffect(() => { live.current = { layout, replaceLayout }; }, [layout, replaceLayout]);
+  const hydrate = useRef(restoreLayout);
+  useLayoutEffect(() => { hydrate.current = restoreLayout; }, [restoreLayout]);
 
   useEffect(() => {
     let cancelled = false;
@@ -65,11 +41,11 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
       void factoryWorkspace.read().then(({ scope, layout: saved }) => {
         if (cancelled) return;
         const contents = saved ?? savedWorkspace(initialWorkspace());
-        const { mode, ...panes } = contents;
-        if (saved) live.current.replaceLayout(includeEarlyOpens(restoredLayout(panes), live.current.layout));
-        setLoaded({ attempt, scope, mode, restoredPanes: saved?.panes.length ?? 0, initialContents: JSON.stringify(savedWorkspace(contents)) });
+        const restoredTabs = contents.tabs.slice(1).map(tab => tab.key);
+        hydrate.current(restoredLayout(contents));
+        setLoaded({ attempt, scope, mode: contents.mode, restoredTabs, initialContents: JSON.stringify(savedWorkspace(contents)) });
       }).catch(() => { if (!cancelled) setReadFailure(attempt); });
-    }
+    } else hydrate.current(initialWorkspace());
     return () => { cancelled = true; };
   }, [attempt]);
 
@@ -109,21 +85,21 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
     mode: ready ? loaded.mode : undefined,
     ready: Boolean(ready),
     /* Null while the saved layout loads, so the restore toast waits for the
-       panes it should count. */
-    restoredPanes: ready ? loaded.restoredPanes : loading ? null : 0,
+       work-item tabs it should count. */
+    restoredTabs: ready ? loaded.restoredTabs : loading ? null : NO_RESTORED_TABS,
     failed: Boolean(failed),
     retry,
   };
 }
 
-/** Takes desktop main's close chord, which closes the second pane, while Factory shows. Other workspaces, settings and windows keep the native menu accelerator. */
-export function useNativeWorkspaceClose(active: boolean, closeSecondPane: () => void) {
-  const close = useRef(closeSecondPane);
-  useLayoutEffect(() => { close.current = closeSecondPane; }, [closeSecondPane]);
+/** Takes desktop main's close chord, which closes the active work-item tab, while Factory shows. Other workspaces, settings and windows keep the native menu accelerator. */
+export function useNativeWorkspaceClose(active: boolean, closeActiveTab: () => void) {
+  const close = useRef(closeActiveTab);
+  useLayoutEffect(() => { close.current = closeActiveTab; }, [closeActiveTab]);
   useLayoutEffect(() => {
     const bridge = factoryWorkspace;
     if (!bridge || !active) return;
-    const unsubscribe = bridge.onClosePane(() => {
+    const unsubscribe = bridge.onCloseTab(() => {
       if (!dialogOwnsFactoryKeys(document.activeElement)) close.current();
     });
     void bridge.captureClose(true).catch(() => {});

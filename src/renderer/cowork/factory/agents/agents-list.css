@@ -301,7 +301,7 @@
 .factory-agents__filters--off {
   opacity: 0.5;
 }
-/* The list measures its own width, so a narrow pane or a split drops chips
+/* The list measures its own width, so a narrow list drops chips
    rather than the name: the access or Ultracode chip first, then effort,
    then the harness and model (AgentRow's NarrowDrops). The step gives way
    before any of them. */

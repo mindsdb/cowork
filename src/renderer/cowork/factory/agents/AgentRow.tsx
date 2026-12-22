@@ -184,14 +184,13 @@ interface PageLineProps {
 
 /* An Anton row's line for the latest Library page its session wrote, in the
    progress tone: "Wrote a page: Retry limits in our other jobs · Open". Open
-   shows the page in the Library, or in the other pane with Cmd or Ctrl held,
-   as a finding's link on the work item page does. */
+   opens the page in its work item's tab. */
 function PageLine({ page, projectId, onOpenPage }: PageLineProps) {
   const { t } = useTranslation('factoryAgents');
   return <span className={cn('factory-agents__line', TONE_INK.progress)}>
     {t('line.wrotePage', { title: page.title })}{t('row.separator')}
     <button type="button" className="factory-agents__link" aria-label={t('row.openPage', { title: page.title })}
-      onClick={event => onOpenPage({ id: page.page_id, title: page.title, projectId }, event.metaKey || event.ctrlKey)}>
+      onClick={() => onOpenPage({ id: page.page_id, title: page.title, projectId })}>
       {t('row.open')}
     </button>
   </span>;

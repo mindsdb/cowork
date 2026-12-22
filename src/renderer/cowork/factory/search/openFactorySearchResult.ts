@@ -1,17 +1,17 @@
 import type { FactorySearchHit } from '../../../../shared/factory-contract';
-import type { WorkspacePanes } from '../workspace/useWorkspacePanes';
+import type { WorkspaceTabs } from '../workspace/useWorkspaceTabs';
 
-/** Opens a ⌘K result as one step in the active pane. */
-export function openFactorySearchResult(result: FactorySearchHit, open: WorkspacePanes['open']): void {
+/** Opens a ⌘K result in its owning tab. */
+export function openFactorySearchResult(result: FactorySearchHit, open: WorkspaceTabs['open']): void {
   switch (result.type) {
     case 'work_item':
-      open({ kind: 'workItem', id: result.id });
+      open({ kind: 'workItem', id: result.id }, { focusExisting: true });
       break;
     case 'page':
       open({ kind: 'page', id: result.id, title: result.title });
       break;
     case 'agent':
-      if (result.group === 'ended') {
+      if (result.group === 'ended' && !result.work_item_title) {
         open({ kind: 'agents', revealAgent: { id: result.id } });
       } else {
         open({ kind: 'agent', id: result.id });

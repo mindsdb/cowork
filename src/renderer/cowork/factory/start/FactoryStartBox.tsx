@@ -166,8 +166,7 @@ export interface PageUpdateOpening {
 }
 
 /* Each opening applies once, to the form mounted for it: a later mount of the
-   Start tab's box, after the tab closes or moves to the other pane, reads the
-   storage and leaves the focus where it is. */
+   Start box reads the stored form and leaves focus where it is. */
 const shownOpenings = new WeakSet<PageUpdateOpening>();
 const takenFocusRequests = new WeakSet<StartFocusRequest>();
 let openings = 0;
@@ -513,8 +512,7 @@ function StartDraftForm({
   /* Signed out, no work can start until the user signs in, which the line under the box offers. */
   const signedOut = useFactorySignedOut();
   const answering = useFactoryServiceAnswering();
-  /* The menu that opened the Start tab has closed, and the tab can sit in the
-     other pane, so focus moves to the text, after the page's address. */
+  /* After the menu opens Start work, focus the text after the page's address. */
   useLayoutEffect(() => {
     const text = description.current;
     if (!pageUpdate || !text || shownOpenings.has(pageUpdate)) return;

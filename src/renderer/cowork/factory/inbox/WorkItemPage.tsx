@@ -146,10 +146,8 @@ export interface WorkItemPageProps {
   titleOf: (id: string) => string | undefined;
   projectName?: (id: string) => string | undefined;
   onOpenPage?: OpenLibraryTab;
-  /* Opens an agent's page in this pane, or with `otherPane` in the other,
-     on its Terminal with `terminal`. Absent: the agent opens in the active
-     pane through the workspace's agent event. */
-  onOpenAgent?: (sessionId: string, options: { terminal: boolean; otherPane: boolean }) => void;
+  /* Opens an agent's page in its work item's tab. */
+  onOpenAgent?: (sessionId: string, options: { terminal: boolean }) => void;
   /* Goes back a step, from a page whose work item didn't load or is missing. */
   onBack?: () => void;
   navigationActive?: boolean;
@@ -241,10 +239,10 @@ function CopyValue({ value }: { value: string }) {
    Terminal, a Codex engine agent on its chat with its receipt, any other
    on its page. */
 function openAgentFrom(onOpenAgent: WorkItemPageProps['onOpenAgent']): OpenAgent {
-  return (agent: InboxAgent, otherPane: boolean) => {
+  return (agent: InboxAgent) => {
     const terminal = agent.harness === 'claude_code';
     if (onOpenAgent) {
-      onOpenAgent(agent.session_id, { terminal, otherPane });
+      onOpenAgent(agent.session_id, { terminal });
       return;
     }
     if (terminal) openFactoryAgentTerminal(agent.session_id);
@@ -467,8 +465,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const moreItems = moreGroups.filter(group => group.length > 0)
     .flatMap((group, index): MenuItem[] => (index > 0 ? [{ id: 'separator-' + index, separator: true }, ...group] : group));
   const openAgent = openAgentFrom(onOpenAgent);
-  const openFinding: OpenFinding = (page, otherPane) =>
-    onOpenPage?.({ id: page.page_id, title: page.title, projectId: page.project_id }, otherPane);
+  const openFinding: OpenFinding = page =>
+    onOpenPage?.({ id: page.page_id, title: page.title, projectId: page.project_id, workItemId: entry.item.id });
   const ticket = ticketSource(item)?.ref;
   const meta = <>
     {ticket && <span className="factory-wi-title__meta">{ticket}</span>}

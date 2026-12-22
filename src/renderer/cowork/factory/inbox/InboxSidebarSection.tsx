@@ -10,17 +10,14 @@ import { stateLabel } from './inboxLabels';
  * and the Reconnecting line.
  */
 import { useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { factoryNotifications } from '../../../platform/host';
 import { useVisibleAsks } from './useBelowFoldAsks';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Ico from '../../components/Icons';
 import { askAgentRow, askCardHeading, nodeText } from '../asks/askHeading';
-import Menu from '../../components/ui/Menu';
-import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { stateLine } from '../agents/agentsLabels';
-import type { OpenOptions, WorkspaceRoute } from '../workspace/workspaceModel';
 import { EnvNotice, type IgnoredEnvLine } from './EnvNotice';
 import { sideBarGroups, SIDE_BAR_GROUPS, type EntryStanding, type InboxEntry, type SideBarGroup } from './inboxModel';
 import { sideBarTimePart, type Translate } from './inboxLabels';
@@ -71,17 +68,9 @@ export interface SideBarSelection {
   pageId?: string;
 }
 
-/* ⌘-click, or Ctrl-click off macOS, opens in the other pane. */
-function opensInOtherPane(event: MouseEvent) {
-  return usesMacShortcuts() ? event.metaKey : event.ctrlKey;
-}
-
-type Open = (route: WorkspaceRoute, options?: OpenOptions) => void;
-type SplitMenu = (route: WorkspaceRoute) => (event: MouseEvent<HTMLElement>) => void;
-
-function Row({ entry, now, selection, onOpen, onOpenItem, splitMenu, keys }: {
-  entry: InboxEntry; now: number; selection: SideBarSelection | null; onOpen?: Open; onOpenItem: () => void;
-  splitMenu: SplitMenu; keys?: WorkItemListKeys;
+function Row({ entry, now, selection, tabOpen, onOpenItem, keys }: {
+  entry: InboxEntry; now: number; selection: SideBarSelection | null; tabOpen: boolean; onOpenItem: () => void;
+  keys?: WorkItemListKeys;
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const { t: factory } = useTranslation('factory');
@@ -95,7 +84,6 @@ function Row({ entry, now, selection, onOpen, onOpenItem, splitMenu, keys }: {
   const id = entry.item.id;
   /* The row's own page shows: it is the current page. One of its agents or pages shows: it is the current work item. */
   const current = selection ? (selection.agentId || selection.pageId ? 'true' : 'page') : undefined;
-  const route: WorkspaceRoute = { kind: 'workItem', id };
   const dot = ROW_DOTS[entry.standing];
   /* A New row's line says what changed, in place of its bar and step. */
   const newLine = useNewLineText(entry);
@@ -103,13 +91,13 @@ function Row({ entry, now, selection, onOpen, onOpenItem, splitMenu, keys }: {
     tabIndex={keys ? -1 : undefined} onClickCapture={keys ? event => keys.onRowClick(event, id) : undefined}
     className="flex flex-col rounded-sm focus:outline-2 focus:outline-solid focus:outline-accent">
     <button type="button" className="nav-item factory-sidebar__item h-auto !py-1 min-w-0 flex-1 text-left"
-      onClick={event => onOpen && opensInOtherPane(event) ? onOpen(route, { otherPane: true }) : onOpenItem()}
-      onContextMenu={onOpen ? splitMenu(route) : undefined} aria-current={current}>
+      onClick={onOpenItem} aria-current={current}>
       {/* Two lines, 49px a row with its padding: the title, then the bar, what the row waits for (or its step when nothing waits) and the time. Each line has a set height, so every row matches, and each text cuts with … before the time leaves the row. */}
       <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
         <span className="flex h-5 min-w-0 items-center gap-2">
           {entry.newLine ? <NewDot /> : dot ? <StateDot state={dot} label={dot === 'needs_you' ? t('row.waitsOnYou') : undefined} /> : <span className="w-[7px] shrink-0" />}
           <span className="factory-sidebar__item-title min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{entry.item.title}</span>
+          {tabOpen && <span className="factory-sidebar__open-tab" role="img" aria-label={t('sidebar.openTab')} />}
         </span>
         <span className="factory-sidebar__item-line flex h-[18px] min-w-0 items-center gap-2 pl-[15px] text-[11.5px] leading-[18px] text-ink-3">
           {newLine ? <NewLineText text={newLine} />
@@ -136,8 +124,7 @@ interface InboxSidebarSectionProps {
   startShortcut?: string;
   /* Where the active view is. Its work item is marked. */
   selection?: SideBarSelection;
-  /* Opens a view in the active pane, or with otherPane in the other. Absent, a row opens through the Inbox alone. */
-  onOpen?: Open;
+  openWorkItemIds?: ReadonlySet<string>;
 }
 
 export function InboxSidebarSection(props: InboxSidebarSectionProps) {
@@ -146,16 +133,9 @@ export function InboxSidebarSection(props: InboxSidebarSectionProps) {
 }
 
 function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificationsUnavailable, keysActive, startShortcut,
-  selection, onOpen }: InboxSidebarSectionProps) {
+  selection, openWorkItemIds }: InboxSidebarSectionProps) {
   const { t } = useTranslation('factoryInbox');
   const signedOut = useFactorySignedOut();
-  /* A right-click on a row offers to open it in split view. */
-  const [splitTarget, setSplitTarget] = useState<{ route: WorkspaceRoute; anchor: Element } | null>(null);
-  const splitMenu: SplitMenu = route => event => {
-    if (!onOpen) return;
-    event.preventDefault();
-    setSplitTarget({ route, anchor: event.currentTarget });
-  };
   const now = useNow();
   const hold = useHoldHandlers(inbox, 'sidebar');
   const [folded, setFolded] = useState<Set<SideBarGroup>>(() => new Set());
@@ -238,7 +218,7 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
         {open && rows.length > 0 && <ul id={listId} aria-labelledby={headingId} className="m-0 p-0 list-none flex flex-col gap-px">
           {rows.map(entry => <Row key={entry.item.id} entry={entry} now={now} keys={keysActive ? keys : undefined}
             selection={openItem === entry.item.id ? selection ?? { workItemId: openItem } : null}
-            onOpen={onOpen} splitMenu={splitMenu} onOpenItem={() => inbox.showItem(entry.item.id, entry.item.item_type)} />)}
+            tabOpen={openWorkItemIds?.has(entry.item.id) ?? false} onOpenItem={() => inbox.showItem(entry.item.id, entry.item.item_type)} />)}
         </ul>}
       </div>;
     })}
@@ -248,8 +228,6 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
       <span aria-hidden="true" className="h-[7px] w-[7px] shrink-0 rounded-full bg-ink-4" />
       {t('asks.reconnecting', { ns: 'factory' })}
     </p>}
-    {splitTarget && onOpen && <Menu open anchor={splitTarget.anchor} align="start" onClose={() => setSplitTarget(null)}
-      items={[{ label: t('sidebar.openInSplit'), onClick: () => onOpen(splitTarget.route, { otherPane: true }) }]} />}
   </section>
   </div>;
 }

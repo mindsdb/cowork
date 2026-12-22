@@ -246,7 +246,7 @@ describe('a send in the Library reader', () => {
     fireEvent.click(screen.getByText('Replies'));
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(sendId);
     fireEvent.click(screen.getByText('theirs'));
-    await waitFor(() => expect(onOpenPage).toHaveBeenCalledExactlyOnceWith(other, { sendId }, false));
+    await waitFor(() => expect(onOpenPage).toHaveBeenCalledExactlyOnceWith(other, { sendId }));
     expect(onOpenThread).toHaveBeenCalledOnce();
   });
 });

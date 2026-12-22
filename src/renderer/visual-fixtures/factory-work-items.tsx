@@ -9,7 +9,7 @@ import Sidebar from '../cowork/components/Sidebar';
 import { ToastProvider } from '../cowork/components/ui/Toast';
 import type { ConnectorConnection } from '../cowork/api';
 import type { CodeProject } from '../cowork/code/api';
-import { InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
+import { InboxSidebarSection, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
 import { WorkItemLifecycleHost } from '../cowork/factory/inbox/WorkItemLifecycleHost';
 import { WorkItemRemindHost } from '../cowork/factory/inbox/WorkItemRemindHost';
 import {
@@ -25,10 +25,12 @@ import { FactorySideBar, START_WORK_SHORTCUT } from '../cowork/factory/workspace
 import { FactoryViewContent } from '../cowork/factory/workspace/FactoryViewContent';
 import { FactoryWorkspace } from '../cowork/factory/workspace/FactoryWorkspace';
 import type { FactorySideBarProps } from '../cowork/factory/workspace/types';
-import { useWorkspaceItems } from '../cowork/factory/workspace/useWorkspaceItems';
-import { useWorkspacePanes } from '../cowork/factory/workspace/useWorkspacePanes';
-import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRestore';
-import { activeView, initialWorkspace, workspaceReducer } from '../cowork/factory/workspace/workspaceModel';
+import { useFactoryWindow } from '../cowork/factory/workspace/useFactoryWindow';
+import { FactoryKeysHost } from '../cowork/factory/keys/FactoryKeysHost';
+import { terminalPanel } from '../cowork/terminal/panelState';
+import { UserTerminalDock } from '../cowork/terminal/UserTerminalPanel';
+import { initialWorkspace, workspaceReducer } from '../cowork/factory/workspace/workspaceModel';
+import { boardLayout, boardSample, WORK_ITEM_TAB_BOARDS } from './factory-workspace-samples';
 import { useTranslation } from '../lib/i18n';
 import type { PageSave } from '../cowork/factory/library/pages';
 import {
@@ -65,9 +67,20 @@ const sceneName = params.get('scene');
 if (!isScene(sceneName)) throw new Error(`?scene must name a board's scene, not ${sceneName}`);
 const scene = sceneOf(sceneName, { longPage: params.get('page') === 'long', noComment: params.get('comment') === 'none',
   fullChips: params.get('chips') === 'full' });
-document.body.dataset.theme = 'dark';
+const board = params.get('board');
+const tabBoard = board && WORK_ITEM_TAB_BOARDS.includes(board) ? board : null;
+if (tabBoard === 'R14-Tabs-Overflow') {
+  const extra = boardSample(tabBoard);
+  scene.snapshot.work_items.push(...extra.work_items.filter(row => !scene.snapshot.work_items.some(item => item.id === row.id)));
+  scene.snapshot.sessions.push(...extra.sessions.filter(row => !scene.snapshot.sessions.some(agent => agent.session_id === row.session_id)));
+}
+if (tabBoard === 'R14-Tabs-Close') {
+  const runner = scene.snapshot.sessions.find(agent => agent.session_id === 'running-1');
+  if (runner) runner.name = 'Review';
+}
+document.body.dataset.theme = tabBoard === 'R14-Light' || params.get('theme') === 'light' ? 'light' : 'dark';
 document.body.dataset.skin = 'normal';
-document.body.classList.add('gf-theme-dark');
+document.body.classList.add('gf-theme-' + document.body.dataset.theme);
 
 const projectRow = { id: PROJECT_ID, name: sceneName === 'project' ? 'beta' : 'general', resources: [] };
 /* The coding projects read that R12's dialog fills its fields from. */
@@ -246,21 +259,58 @@ function LaterActions({ children }: { children: ReactNode }) {
   return <WorkItemActionsProvider value={{ ...actions, combine: () => {} }}>{children}</WorkItemActionsProvider>;
 }
 
+/** Open the board's transient UI only after its real controls and their data have loaded. */
+function useTabBoardAction(ready: boolean) {
+  const acted = useRef(false);
+  useEffect(() => {
+    if (!ready || !tabBoard || acted.current) return;
+    const act = () => {
+      if (acted.current) return;
+      const click = (target: HTMLElement | null) => {
+        if (!target) return;
+        acted.current = true;
+        target.click();
+      };
+      if (tabBoard === 'R14-Tabs-Overflow') click(document.querySelector('.factory-tabs__more'));
+      if (tabBoard === 'R14-Tabs-Close') click(document.querySelector('button[aria-label="Close Speed up the test suite"]'));
+      if (tabBoard === 'R14-Split') {
+        const back = document.querySelector('.factory-workspace__nav[aria-haspopup="menu"]:not([aria-disabled])');
+        if (back) {
+          acted.current = true;
+          back.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+        }
+      }
+      if ((tabBoard === 'R11-Keys' || tabBoard === 'REF-Keys') && document.querySelector('[data-factory-key-view]')) {
+        acted.current = true;
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+      }
+    };
+    act();
+    const observer = new MutationObserver(act);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-disabled'] });
+    return () => observer.disconnect();
+  }, [ready]);
+}
+
 function Fixture() {
-  const panes = useWorkspacePanes('fixture');
-  const { replaceLayout, open } = panes;
-  const restore = useWorkspaceRestore({ scopeKey: 'fixture', enabled: false, layout: panes.layout, replaceLayout });
-  useEffect(() => { replaceLayout(sceneLayout()); }, [replaceLayout]);
-  const route = panes.route;
+  const [terminalSlot, setTerminalSlot] = useState<HTMLElement | null>(null);
+  const relaunch = tabBoard === 'R14-Relaunch';
+  useEffect(() => { if (relaunch) terminalPanel.show(); }, [relaunch]);
+  const { tabs, items, inbox, view: inboxView, itemId, navigationKey, openAsk } = useFactoryWindow({
+    scope: 'fixture', enabled: true, active: true, selectedMode: 'factory',
+    bringToFront: () => {}, dismissDrawer: () => {}, revealSidebar: () => {},
+  });
+  const { replaceLayout, open, route } = tabs;
+  useTabBoardAction(inbox.latest.length > 0);
+  useEffect(() => {
+    if (tabBoard !== 'R14-Relaunch') replaceLayout(tabBoard ? boardLayout(tabBoard) : sceneLayout());
+  }, [replaceLayout]);
   const view = route.kind === 'workItem' ? 'inbox'
     : route.kind === 'inbox' || route.kind === 'library' || route.kind === 'agents' ? route.kind : 'welcome';
-  const inbox = useFactoryInbox({ enabled: true, storeKey: 'fixture',
-    onOpen: next => open(next.kind === 'item' ? { kind: 'workItem', id: next.id } : { kind: 'inbox' }) });
   const { t } = useTranslation('factory');
   const requests = useLibraryRequests('fixture');
-  const items = useWorkspaceItems('fixture', panes, inbox, restore.restoredPanes, true, true, () => {});
-  const selection = { workItemId: items.describe(activeView(panes.layout)).workItem?.id,
-    agentId: route.kind === 'agent' ? route.id : undefined, pageId: route.kind === 'page' ? route.id : undefined };
+  const selection = { workItemId: itemId, agentId: route.kind === 'agent' ? route.id : undefined,
+    pageId: route.kind === 'page' ? route.id : undefined };
   const envLines = useIgnoredEnvLines(true, true);
   const counts = factoryCountsOf(inbox);
   const sideBar: FactorySideBarProps = {
@@ -272,7 +322,7 @@ function Fixture() {
     onOpenCoordinator: () => {},
     onStartWork: () => open({ kind: 'start' }),
     groups: <InboxSidebarSection inbox={inbox} active={view === 'inbox'} keysActive envLines={envLines} startShortcut={START_WORK_SHORTCUT}
-      selection={selection} onOpen={open} />,
+      selection={selection} openWorkItemIds={new Set(tabs.layout.tabs.slice(1).map(tab => tab.key.slice('workItem:'.length)))} />,
   };
   const startProps = (sourceKey: string) => ({ embedded: true, projects: [projectRow], storeKey: 'fixture',
     initialProjectId: projectRow.id, focusRequest: null, onStarted: items.started.bind(null, sourceKey) });
@@ -295,15 +345,18 @@ function Fixture() {
         onOpenSearch={() => {}}
       />
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        <FactoryWorkspace panes={panes} describeRoute={items.describe}
+        <FactoryWorkspace tabs={tabs} getTabEntry={id => inbox.latest.find(entry => entry.item.id === id)} describeRoute={items.describe}
           renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive
             storeKey="fixture" serverOnline={!inbox.load.stale} requests={requests} loadProjects={async () => [projectRow]}
             startProps={startProps(context.viewKey)} models={undefined} modelMeta={undefined} projectName={() => projectRow.name}
             onOpenMemories={() => {}} onOpenArtifact={() => {}} onOutcome={items.report} />}
+          terminal={relaunch ? <div ref={setTerminalSlot} className="user-terminal-slot" /> : null}
           modeSwitch={null} startBox={<FactoryStartBox {...startProps('welcome')} />} onStartWork={sideBar.onStartWork} keysActive />
       </main>
       <WorkItemLifecycleHost storeKey={JSON.stringify([sceneName, inbox.load.snapshot?.epoch])} inbox={inbox} showPending />
       {inbox.load.snapshot && <WorkItemRemindHost key={JSON.stringify([sceneName, inbox.load.snapshot.epoch])} inbox={inbox} />}
+      {relaunch && <UserTerminalDock available project={null} projects={[]} slot={terminalSlot} />}
+      <FactoryKeysHost inbox={{ ...inbox, view: inboxView }} pageVisible={route.kind === 'workItem'} navigationKey={navigationKey} onOpenAsk={openAsk} />
       <OpenProjectSettings ready={inbox.load.live} />
     </div>
   );

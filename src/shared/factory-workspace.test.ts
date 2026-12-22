@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { savedWorkspace } from './factory-workspace';
 
 const layout = (route: Record<string, unknown>) => ({
-  panes: [{ history: [{ kind: 'welcome' }, route], index: 1 }], activePane: 0, splitFraction: 0.5,
+  tabs: [{ key: 'home', history: [{ kind: 'welcome' }, route], index: 1 }], activeTab: 'home',
 });
 
 describe("a saved layout's coordinator page", () => {
   it('keeps a coordinator step with its project and section', () => {
-    expect(savedWorkspace(layout({ kind: 'coordinator', projectId: 'p1', section: 'terminal' })).panes[0].history[1])
+    expect(savedWorkspace(layout({ kind: 'coordinator', projectId: 'p1', section: 'terminal' })).tabs[0].history[1])
       .toEqual({ kind: 'coordinator', projectId: 'p1', section: 'terminal' });
   });
 

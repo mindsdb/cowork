@@ -530,11 +530,6 @@ export function pageAgent(page: Pick<PageSummary, 'writer_session_id' | 'writer_
   return flowAgent ? { name: page.writer_name || flowAgent, flow_agent: flowAgent } : undefined;
 }
 
-/* Whether a click or a key opens its page in the other pane: with ⌘ or Ctrl. */
-export function otherPane(event: { metaKey: boolean; ctrlKey: boolean }): boolean {
-  return event.metaKey || event.ctrlKey;
-}
-
 /* The Activity timeline, newest first: the open asks, the agents' launches,
    Stops and ends, the comments, a to-do's included, each finding, each description version an
    agent saved, and the work item's creation, by `creator` when an agent

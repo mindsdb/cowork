@@ -1,8 +1,8 @@
-import { WORKSPACE_HISTORY_LIMIT, type WorkspaceLocation } from '../../../../shared/factory-workspace';
+import { HOME_TAB, tabKeyForRoute, WORKSPACE_HISTORY_LIMIT, type WorkspaceLocation } from '../../../../shared/factory-workspace';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import type { AgentHarness, WorkItemsTab } from '../inbox/inboxModel';
 
-/** One view a pane showed: a step in its history. */
+/** One step in a workspace tab’s history. */
 export interface WorkspaceRoute extends WorkspaceLocation {
   title?: string;
   notification?: FactoryNotificationTarget;
@@ -15,34 +15,34 @@ export interface WorkspaceRoute extends WorkspaceLocation {
   sendId?: string;
 }
 
-/**
- * A pane shows one view at a time. Every view it showed is one step in its
- * history, across work items, agents, Library pages and lists, so Back
- * retraces the user's steps.
- */
-export interface WorkspacePane {
+/** The first tab hosts the lists. Every other tab belongs to a single work item. */
+export interface WorkspaceTab {
+  key: string;
   history: WorkspaceRoute[];
   index: number;
-  /** The keys of the views the pane keeps mounted, the one it shows first, then the most recently shown. */
   shown: string[];
-  /** How often an open, Back or Forward landed again on a page the pane keeps mounted, so the page starts a new read visit. */
   pageOpens: Record<string, number>;
 }
 
 export interface WorkspaceLayout {
-  panes: WorkspacePane[];
-  activePane: number;
-  splitFraction: number;
+  tabs: WorkspaceTab[];
+  activeTab: string;
+  closed: (WorkspaceTab & {
+    position: number;
+    /** Opens still waiting for ownership when this tab closed must respect the close. */
+    pendingAtClose: ReadonlySet<WorkspaceRoute>;
+  })[];
+  /** The last visible views across the whole window, most recent first. */
+  recent: { tab: string; view: string }[];
 }
 
-/** The views a pane keeps mounted, hidden, so a step back finds them as the user left them. It matches KEPT_TERMINALS. */
+export { HOME_TAB, tabKeyForRoute };
 export const KEPT_VIEWS = 6;
+const CLOSED_TAB_LIMIT = 20;
 
 export interface OpenOptions {
-  /** Opens in the other pane, and splits the window first when it has one pane. */
-  otherPane?: boolean;
-  /** The pane the open comes from. Absent: the active pane. */
-  pane?: number;
+  /** An item selected in the side bar or search returns to where the user left it. */
+  focusExisting?: boolean;
 }
 
 export function routeKey(route: WorkspaceRoute): string {
@@ -58,59 +58,37 @@ export function routeKey(route: WorkspaceRoute): string {
   }
 }
 
-/* A list can show in both panes. A work item, an agent, a coordinator's
-   page, a Library page and the Start box show in one pane only, so one
-   agent's Terminal never shows twice. */
-function showsOnce(key: string): boolean {
-  return key !== 'inbox' && key !== 'agents' && key !== 'library' && key !== 'welcome';
+function rootRoute(key: string): WorkspaceRoute {
+  return key === HOME_TAB ? { kind: 'inbox' } : { kind: 'workItem', id: key.slice('workItem:'.length) };
 }
 
-const INBOX: WorkspaceRoute = { kind: 'inbox' };
-
-function paneOf(route: WorkspaceRoute): WorkspacePane {
-  return { history: [route], index: 0, shown: [routeKey(route)], pageOpens: {} };
+function newTab(key: string, route = rootRoute(key)): WorkspaceTab {
+  return { key, history: [route], index: 0, shown: [], pageOpens: {} };
 }
 
 export function initialWorkspace(): WorkspaceLayout {
-  return { panes: [paneOf({ kind: 'welcome' })], activePane: 0, splitFraction: .5 };
+  const home = newTab(HOME_TAB, { kind: 'welcome' });
+  return settle({ tabs: [home], activeTab: HOME_TAB, closed: [], recent: [] });
 }
 
-/** The view a pane shows. */
-export function currentView(pane: WorkspacePane): WorkspaceRoute {
-  return pane.history[pane.index];
+export function currentView(tab: WorkspaceTab): WorkspaceRoute {
+  return tab.history[tab.index];
 }
 
-/** The view the active pane shows. */
 export function activeView(layout: WorkspaceLayout): WorkspaceRoute {
-  return currentView(layout.panes[layout.activePane]);
+  return currentView(layout.tabs.find(tab => tab.key === layout.activeTab)!);
 }
 
-/** The pane that shows the view with this key, or -1 when neither does. */
-export function paneShowing(layout: WorkspaceLayout, key: string): number {
-  return layout.panes.findIndex(pane => routeKey(currentView(pane)) === key);
+export function stepTarget(layout: WorkspaceLayout, key: string, delta: -1 | 1): number {
+  const tab = layout.tabs.find(row => row.key === key);
+  if (!tab) return -1;
+  const index = tab.index + delta;
+  return index >= 0 && index < tab.history.length ? index : -1;
 }
 
-/* Whether the other pane shows this step's item, so this pane can't show it too. */
-function shownElsewhere(layout: WorkspaceLayout, pane: number, route: WorkspaceRoute): boolean {
-  const key = routeKey(route);
-  const other = layout.panes[1 - pane];
-  return showsOnce(key) && other !== undefined && layout.panes.length === 2 && routeKey(currentView(other)) === key;
-}
-
-/** The step Back (-1) or Forward (1) moves a pane to, passing over what the other pane shows, or -1 when there is none. */
-export function stepTarget(layout: WorkspaceLayout, pane: number, delta: -1 | 1): number {
-  const { history, index } = layout.panes[pane];
-  for (let at = index + delta; at >= 0 && at < history.length; at += delta) {
-    if (!shownElsewhere(layout, pane, history[at])) return at;
-  }
-  return -1;
-}
-
-/** The steps Back can return to, nearest first, as the "Back to" menu lists them. */
-export function backSteps(layout: WorkspaceLayout, pane: number): { index: number; route: WorkspaceRoute }[] {
-  const { history, index } = layout.panes[pane];
-  return history.slice(0, index).map((route, at) => ({ index: at, route }))
-    .filter(step => !shownElsewhere(layout, pane, step.route)).reverse();
+export function backSteps(layout: WorkspaceLayout, key: string) {
+  const tab = layout.tabs.find(row => row.key === key);
+  return tab ? tab.history.slice(0, tab.index).map((route, index) => ({ route, index })).reverse() : [];
 }
 
 /* Whether `b` opens the view `a` shows at the same place: the same item and
@@ -122,66 +100,42 @@ function samePlace(a: WorkspaceRoute, b: WorkspaceRoute) {
     && (b.kind !== 'library' || a.workItemId === b.workItemId);
 }
 
-/* An open of the view the pane shows, at the same place, adds no step. It
+/* An open of the view the tab shows, at the same place, adds no step. It
    lands in place when it carries something the view reads: a notification, a
    list tab, an agent to reveal or a harness to filter by, or when the step it replaces carried one,
    as the Inbox's own breadcrumb leaves a notification for the list. */
 function carriesNews(route: WorkspaceRoute) {
   return route.notification !== undefined || route.listTab !== undefined || route.revealAgent !== undefined
-    || route.harnessFilter !== undefined;
+    || route.harnessFilter !== undefined || route.sendId !== undefined;
 }
 
-/* The pane's page opens, with one more for `route` when it is a page the
-   pane keeps mounted. A page the pane doesn't keep mounts again and reads. */
-function countPageOpen(pane: WorkspacePane, route: WorkspaceRoute): Record<string, number> {
+/* The tab's page opens, with one more for `route` when it is a page the
+   tab keeps mounted. A page the tab doesn't keep mounts again and reads. */
+function countPageOpen(tab: WorkspaceTab, route: WorkspaceRoute): Record<string, number> {
   const key = routeKey(route);
-  return route.kind === 'page' && pane.shown.includes(key)
-    ? { ...pane.pageOpens, [key]: (pane.pageOpens[key] ?? 0) + 1 } : pane.pageOpens;
+  return route.kind === 'page' && tab.shown.includes(key)
+    ? { ...tab.pageOpens, [key]: (tab.pageOpens[key] ?? 0) + 1 } : tab.pageOpens;
 }
 
-/* Moves the pane to the step at `index` of its history, as Back, Forward
+/* Moves the tab to the step at `index` of its history, as Back, Forward
    and the "Back to" menu do. Arriving at a page counts as an open, so a page
    whose first read the sidecar refused reads again. */
-function stepTo(pane: WorkspacePane, index: number): WorkspacePane {
-  return { ...pane, index, pageOpens: countPageOpen(pane, pane.history[index]) };
+function stepTo(tab: WorkspaceTab, index: number): WorkspaceTab {
+  return { ...tab, index, pageOpens: countPageOpen(tab, tab.history[index]) };
 }
 
-function visit(pane: WorkspacePane, route: WorkspaceRoute): WorkspacePane {
-  const current = currentView(pane);
-  const pageOpens = countPageOpen(pane, route);
+function visit(tab: WorkspaceTab, route: WorkspaceRoute): WorkspaceTab {
+  const current = currentView(tab);
+  const pageOpens = countPageOpen(tab, route);
   if (samePlace(current, route)) {
-    if (!carriesNews(route) && !carriesNews(current) && route.kind !== 'page') return pane;
-    const history = [...pane.history];
-    history[pane.index] = route;
-    return { ...pane, history, pageOpens };
+    if (!carriesNews(route) && !carriesNews(current) && route.kind !== 'page') return tab;
+    const history = [...tab.history];
+    history[tab.index] = route;
+    return { ...tab, history, pageOpens };
   }
   /* Opening something new clears the steps ahead, as a browser does. */
-  const history = [...pane.history.slice(0, pane.index + 1), route].slice(-WORKSPACE_HISTORY_LIMIT);
-  return { ...pane, history, index: history.length - 1, pageOpens };
-}
-
-/* Rebuilds a pane's history with each step as `step` gives it, and without
-   the steps it returns null for. The pane then shows what its step became,
-   or the nearest step before it, and the Inbox when no step is left. Two
-   steps left side by side at the same place merge into one. */
-function mapSteps(pane: WorkspacePane, step: (route: WorkspaceRoute) => WorkspaceRoute | null): WorkspacePane {
-  const history: WorkspaceRoute[] = [];
-  let index = 0;
-  pane.history.forEach((route, at) => {
-    const next = step(route);
-    if (next === null) return;
-    if (history.length && samePlace(history[history.length - 1], next)) history[history.length - 1] = next;
-    else history.push(next);
-    if (at <= pane.index) index = history.length - 1;
-  });
-  if (!history.length) return { ...pane, history: [INBOX], index: 0 };
-  return { ...pane, history, index };
-}
-
-/* Removes the steps `drop` names. */
-function withoutSteps(pane: WorkspacePane, drop: (route: WorkspaceRoute) => boolean): WorkspacePane {
-  if (!pane.history.some(drop)) return pane;
-  return mapSteps(pane, route => drop(route) ? null : route);
+  const history = [...tab.history.slice(0, tab.index + 1), route].slice(-WORKSPACE_HISTORY_LIMIT);
+  return { ...tab, history, index: history.length - 1, pageOpens };
 }
 
 /** The coordinator page an agent step of a coordinator's session shows instead: keep the agent section on its project page. */
@@ -190,170 +144,199 @@ export function asCoordinatorStep(route: WorkspaceRoute, projectId: string): Wor
     ...(route.notification && { notification: route.notification }) };
 }
 
-/* Keeps each pane's mounted views to the steps of its own history, never a
-   view the other pane shows, and at most KEPT_VIEWS of them. */
+/** Keep at most six views mounted, including any hidden editors and terminals. */
 function settle(layout: WorkspaceLayout): WorkspaceLayout {
-  layout.panes = layout.panes.map((pane, at) => {
-    const current = routeKey(currentView(pane));
-    const other = layout.panes[1 - at];
-    const elsewhere = other && layout.panes.length === 2 ? routeKey(currentView(other)) : null;
-    const inHistory = new Set(pane.history.map(routeKey));
-    const shown = [current, ...pane.shown.filter(key => key !== current && inHistory.has(key)
-      && !(key === elsewhere && showsOnce(key)))].slice(0, KEPT_VIEWS);
-    const pageOpens = Object.fromEntries(Object.entries(pane.pageOpens).filter(([key]) => shown.includes(key)));
-    const same = shown.length === pane.shown.length && shown.every((key, i) => key === pane.shown[i])
-      && Object.keys(pageOpens).length === Object.keys(pane.pageOpens).length;
-    return same ? pane : { ...pane, shown, pageOpens };
+  const active = { tab: layout.activeTab, view: routeKey(activeView(layout)) };
+  const recent = [active, ...layout.recent.filter(entry => {
+    if (entry.view === active.view) return false;
+    const tab = layout.tabs.find(row => row.key === entry.tab);
+    return tab?.history.some(route => routeKey(route) === entry.view);
+  })].slice(0, KEPT_VIEWS);
+  const tabs = layout.tabs.map(tab => {
+    const shown = recent.filter(entry => entry.tab === tab.key).map(entry => entry.view);
+    if (shown.length === tab.shown.length && shown.every((key, index) => key === tab.shown[index])) return tab;
+    const pageOpens = Object.fromEntries(Object.entries(tab.pageOpens).filter(([key]) => shown.includes(key)));
+    return { ...tab, shown, pageOpens };
   });
-  return layout;
+  return { ...layout, tabs, recent };
 }
 
-function notificationEpoch(route: WorkspaceRoute) {
-  return route.notification?.kind === 'inbox' ? undefined : route.notification?.storeEpoch;
+function updateTab(layout: WorkspaceLayout, tab: WorkspaceTab, focus: boolean): WorkspaceLayout {
+  const index = layout.tabs.findIndex(row => row.key === tab.key);
+  const activeTab = focus ? tab.key : layout.activeTab;
+  if (layout.tabs[index] === tab && layout.activeTab === activeTab) return layout;
+  const tabs = [...layout.tabs];
+  tabs[index < 0 ? tabs.length : index] = tab;
+  const closed = index < 0 ? layout.closed.filter(row => row.key !== tab.key) : layout.closed;
+  return settle({ ...layout, tabs, activeTab, closed });
 }
 
-/** A saved layout's panes: each pane's history and the step it shows. */
-export interface SavedPanes {
-  panes: { history: WorkspaceRoute[]; index: number }[];
-  activePane: number;
-  splitFraction: number;
+function closeTab(layout: WorkspaceLayout, key: string, remember: boolean): WorkspaceLayout {
+  const position = layout.tabs.findIndex(tab => tab.key === key);
+  if (position <= 0) return layout;
+  const tab = layout.tabs[position];
+  const tabs = layout.tabs.filter(row => row !== tab);
+  const closed = remember ? [{
+    ...tab, position, shown: [], pageOpens: {},
+    pendingAtClose: new Set(tabs[0].history.filter(step => step.kind === 'page' || step.kind === 'agent')),
+  }, ...layout.closed].slice(0, CLOSED_TAB_LIMIT) : layout.closed;
+  const activeTab = key === layout.activeTab ? tabs[Math.min(position, tabs.length - 1)].key : layout.activeTab;
+  return settle({ ...layout, tabs, closed, activeTab });
 }
 
-/** A layout from a saved one, with each pane keeping only the view it shows mounted. */
-export function restoredLayout(saved: SavedPanes): WorkspaceLayout {
-  let layout: WorkspaceLayout = {
-    panes: saved.panes.map(pane => ({ history: [...pane.history], index: pane.index, shown: [], pageOpens: {} })),
-    activePane: saved.activePane, splitFraction: saved.splitFraction,
-  };
-  /* Both panes saved on one item: the second steps away from it. */
-  if (layout.panes.length === 2 && shownElsewhere(layout, 1, currentView(layout.panes[1]))) {
-    const key = routeKey(currentView(layout.panes[1]));
-    layout = { ...layout, panes: [layout.panes[0], withoutSteps(layout.panes[1], route => routeKey(route) === key)] };
+/** Keep the displayed step, or the preceding step when the current one disappears. */
+function mapHistory<T extends WorkspaceTab>(tab: T, map: (route: WorkspaceRoute) => WorkspaceRoute | null): T {
+  const history: WorkspaceRoute[] = [];
+  let index = 0;
+  let changed = false;
+  tab.history.forEach((step, at) => {
+    const next = map(step);
+    if (next !== step) changed = true;
+    if (next) {
+      if (history.length && samePlace(history[history.length - 1], next)) history[history.length - 1] = next;
+      else history.push(next);
+    }
+    if (at <= tab.index) index = Math.max(0, history.length - 1);
+  });
+  if (!changed) return tab;
+  return { ...tab, history: history.length ? history : [rootRoute(tab.key)], index };
+}
+
+function withoutSteps(layout: WorkspaceLayout, drop: (route: WorkspaceRoute) => boolean): WorkspaceLayout {
+  const keep = (route: WorkspaceRoute) => drop(route) ? null : route;
+  const tabs = layout.tabs.map(tab => mapHistory(tab, keep));
+  const closed = layout.closed.map(tab => mapHistory(tab, keep));
+  return tabs.every((tab, i) => tab === layout.tabs[i]) && closed.every((tab, i) => tab === layout.closed[i])
+    ? layout : settle({ ...layout, tabs, closed });
+}
+
+export interface SavedTabs {
+  tabs: { key: string; history: WorkspaceRoute[]; index: number }[];
+  activeTab: string;
+}
+
+export function restoredLayout(saved: SavedTabs): WorkspaceLayout {
+  const tabs = saved.tabs.map(tab => ({ ...tab, shown: [], pageOpens: {} }));
+  return settle({ tabs, activeTab: saved.activeTab, closed: [], recent: [] });
+}
+
+export type WorkspaceAction =
+  | { type: 'initializeInbox' }
+  | { type: 'open'; route: WorkspaceRoute; options?: OpenOptions }
+  | { type: 'history'; delta: -1 | 1; key?: string }
+  | { type: 'goTo'; key: string; index: number }
+  | { type: 'focus'; key: string }
+  | { type: 'closeMissing'; key: string }
+  | { type: 'close' | 'reopen'; key?: string }
+  | { type: 'cycle'; delta: -1 | 1 }
+  | { type: 'move'; key: string; beforeKey: string | null }
+  | { type: 'dropMissing'; key: string; expectedRoute: WorkspaceRoute }
+  | { type: 'removePage'; id: string }
+  | { type: 'expireNotifications'; epoch?: number }
+  | { type: 'resolveOwners'; owners: ReadonlyMap<string, string | null>; coordinators: ReadonlyMap<string, string> };
+
+function resolveOwners(state: WorkspaceLayout, action: Extract<WorkspaceAction, { type: 'resolveOwners' }>): WorkspaceLayout {
+  function resolve(route: WorkspaceRoute) {
+    if (route.kind !== 'agent' && route.kind !== 'page') return route;
+    const project = route.kind === 'agent' && route.id && action.coordinators.get(route.id);
+    if (project) return asCoordinatorStep(route, project);
+    const owner = action.owners.get(routeKey(route));
+    if (owner === undefined || owner === (route.workItemId ?? null)) return route;
+    const { workItemId: _previous, ...rest } = route;
+    return owner === null ? rest : { ...route, workItemId: owner };
+  }
+  const moves: { route: WorkspaceRoute; foreground: boolean }[] = [];
+  const tabs = state.tabs.map(tab => mapHistory(tab, route => {
+    const next = resolve(route);
+    if (tabKeyForRoute(next) === tab.key) return next;
+    if (state.closed.find(row => row.key === tabKeyForRoute(next))?.pendingAtClose.has(route)) return null;
+    moves.push({ route: next, foreground: tab.key === state.activeTab && currentView(tab) === route });
+    return null;
+  }));
+  if (!moves.length && tabs.every((tab, i) => tab === state.tabs[i])) return state;
+  let layout = { ...state, tabs };
+  for (const { route, foreground } of moves) {
+    const key = tabKeyForRoute(route);
+    if (!foreground && layout.closed.some(tab => tab.key === key)) continue;
+    const existing = layout.tabs.find(tab => tab.key === key);
+    const tab = existing ?? newTab(key);
+    if (!foreground && existing) {
+      /* A lookup that finished after another visit must not displace it or erase Forward history. */
+      if (tab.history.some(step => samePlace(step, route))) continue;
+      const history = [route, ...tab.history];
+      if (history.length <= WORKSPACE_HISTORY_LIMIT) layout = updateTab(layout, { ...tab, history, index: tab.index + 1 }, false);
+    } else {
+      layout = updateTab(layout, visit(tab, route), foreground);
+    }
   }
   return settle(layout);
 }
 
-export type WorkspaceAction =
-  | { type: 'open'; route: WorkspaceRoute; options: OpenOptions }
-  | { type: 'history'; delta: -1 | 1; pane?: number }
-  | { type: 'goTo'; pane: number; index: number }
-  | { type: 'focus'; pane: number }
-  | { type: 'split' | 'closeSecondPane' }
-  | { type: 'removePage'; id: string }
-  | { type: 'expireNotifications'; epoch?: number }
-  | { type: 'resize'; fraction: number }
-  | { type: 'dropMissing'; pane: number; expectedRoute: WorkspaceRoute }
-  /* Each coordinator's session id with its project's id. */
-  | { type: 'coordinatorSteps'; projects: ReadonlyMap<string, string> };
-
-/* The state itself when an action changed nothing, so the workspace and its saved layout skip the update. */
 export function workspaceReducer(state: WorkspaceLayout, action: WorkspaceAction): WorkspaceLayout {
-  const next = reduce(state, action);
-  const same = next.activePane === state.activePane && next.splitFraction === state.splitFraction
-    && next.panes.length === state.panes.length && next.panes.every((pane, at) => pane === state.panes[at]);
-  return same ? state : next;
-}
-
-function reduce(state: WorkspaceLayout, action: WorkspaceAction): WorkspaceLayout {
-  const layout: WorkspaceLayout = { ...state, panes: [...state.panes] };
   switch (action.type) {
+    case 'initializeInbox': {
+      const home = state.tabs[0];
+      if (home.history.length !== 1 || currentView(home).kind !== 'welcome') return state;
+      return updateTab(state, newTab(HOME_TAB), false);
+    }
     case 'open': {
-      const { route, options } = action;
-      const from = options.pane ?? state.activePane;
-      if (!layout.panes[from]) return state;
-      const key = routeKey(route);
-      if (options.otherPane) {
-        const to = 1 - from;
-        layout.panes[to] = layout.panes.length === 1 ? paneOf(route) : visit(layout.panes[to], route);
-        /* A view sent to the other pane moves there. */
-        if (showsOnce(key) && routeKey(currentView(layout.panes[from])) === key) {
-          layout.panes[from] = withoutSteps(layout.panes[from], step => routeKey(step) === key);
-        }
-        layout.activePane = to;
-        return settle(layout);
-      }
-      const other = layout.panes.length === 2 ? 1 - from : -1;
-      const to = other >= 0 && shownElsewhere(layout, from, route) ? other : from;
-      layout.panes[to] = visit(layout.panes[to], route);
-      layout.activePane = to;
-      return settle(layout);
+      const key = tabKeyForRoute(action.route);
+      const existing = state.tabs.find(tab => tab.key === key);
+      const root = rootRoute(key);
+      if (key !== HOME_TAB && action.route.notification) root.notification = action.route.notification;
+      const tab = existing ?? newTab(key, action.route.kind === 'workItem' ? action.route : root);
+      const keepPlace = existing && action.options?.focusExisting && action.route.kind === 'workItem';
+      return updateTab(state, keepPlace ? tab : visit(tab, action.route), true);
     }
-    case 'history': {
-      const pane = action.pane ?? state.activePane;
-      if (!layout.panes[pane]) return state;
-      const index = stepTarget(state, pane, action.delta);
-      if (index < 0) return state;
-      layout.panes[pane] = stepTo(layout.panes[pane], index);
-      layout.activePane = pane;
-      return settle(layout);
-    }
+    case 'history':
     case 'goTo': {
-      const target = layout.panes[action.pane]?.history[action.index];
-      if (!target || action.index === layout.panes[action.pane].index || shownElsewhere(state, action.pane, target)) return state;
-      layout.panes[action.pane] = stepTo(layout.panes[action.pane], action.index);
-      layout.activePane = action.pane;
-      return settle(layout);
+      const key = action.key ?? state.activeTab;
+      const tab = state.tabs.find(row => row.key === key);
+      const index = action.type === 'history' ? stepTarget(state, key, action.delta) : action.index;
+      return !tab || index === tab.index || !tab.history[index] ? state : updateTab(state, stepTo(tab, index), true);
     }
     case 'focus':
-      if (!layout.panes[action.pane] || state.activePane === action.pane) return state;
-      layout.activePane = action.pane;
-      return layout;
-    case 'split':
-      if (layout.panes.length === 2) return state;
-      layout.panes.push(paneOf(INBOX));
-      layout.activePane = 1;
-      return settle(layout);
-    case 'closeSecondPane':
-      layout.panes = [layout.panes[0]];
-      layout.activePane = 0;
-      return settle(layout);
-    case 'removePage': {
-      const removed = (route: WorkspaceRoute) => route.kind === 'page' && route.id === action.id;
-      layout.panes = layout.panes.map(pane => withoutSteps(pane, removed));
-      return layout.panes.every((pane, at) => pane === state.panes[at]) ? state : settle(layout);
+    case 'cycle': {
+      const active = state.tabs.findIndex(tab => tab.key === state.activeTab);
+      const key = action.type === 'focus' ? action.key : state.tabs[(active + action.delta + state.tabs.length) % state.tabs.length].key;
+      return key === state.activeTab || !state.tabs.some(tab => tab.key === key) ? state : settle({ ...state, activeTab: key });
     }
+    case 'close': return closeTab(state, action.key ?? state.activeTab, true);
+    case 'closeMissing': return closeTab(state, action.key, false);
+    case 'reopen': {
+      const tab = action.key ? state.closed.find(row => row.key === action.key) : state.closed[0];
+      if (!tab) return state;
+      const tabs = [...state.tabs];
+      const { position, pendingAtClose: _pending, ...reopened } = tab;
+      tabs.splice(Math.min(position, tabs.length), 0, reopened);
+      return settle({ ...state, tabs, activeTab: tab.key, closed: state.closed.filter(row => row !== tab) });
+    }
+    case 'move': {
+      const tab = state.tabs.find(row => row.key === action.key);
+      if (!tab || tab.key === HOME_TAB || action.beforeKey === HOME_TAB || tab.key === action.beforeKey) return state;
+      const tabs = state.tabs.filter(row => row !== tab);
+      const to = action.beforeKey === null ? tabs.length : tabs.findIndex(row => row.key === action.beforeKey);
+      if (to < 0 || to === state.tabs.indexOf(tab)) return state;
+      tabs.splice(to, 0, tab);
+      return { ...state, tabs };
+    }
+    case 'removePage': return withoutSteps(state, route => route.kind === 'page' && route.id === action.id);
     case 'expireNotifications': {
-      const stale = (route: WorkspaceRoute) => {
-        const epoch = notificationEpoch(route);
-        return epoch !== undefined && epoch !== action.epoch;
-      };
-      /* A pane that showed an expired step lands on the Inbox's list, as a
-         click from an older store does. */
-      layout.panes = layout.panes.map(pane => {
-        const kept = withoutSteps(pane, stale);
-        return kept !== pane && stale(currentView(pane)) ? visit(kept, { kind: 'inbox', listTab: 'open' }) : kept;
-      });
-      return layout.panes.every((pane, at) => pane === state.panes[at]) ? state : settle(layout);
+      const stale = (route: WorkspaceRoute) => route.notification && route.notification.kind !== 'inbox'
+        && route.notification.storeEpoch !== undefined && route.notification.storeEpoch !== action.epoch;
+      let layout = state;
+      for (const tab of state.tabs) {
+        if (tab.key !== HOME_TAB && tab.history.every(stale)) layout = closeTab(layout, tab.key, false);
+      }
+      layout = withoutSteps(layout, route => Boolean(stale(route)));
+      return stale(activeView(state)) ? updateTab(layout, visit(layout.tabs[0], { kind: 'inbox', listTab: 'open' }), true) : layout;
     }
     case 'dropMissing': {
-      const pane = layout.panes[action.pane];
-      if (!pane || currentView(pane) !== action.expectedRoute) return state;
+      const tab = state.tabs.find(row => row.key === action.key);
+      if (!tab || currentView(tab) !== action.expectedRoute) return state;
       const key = routeKey(action.expectedRoute);
-      layout.panes[action.pane] = withoutSteps(pane, route => routeKey(route) === key);
-      return settle(layout);
+      return updateTab(state, mapHistory(tab, step => routeKey(step) === key ? null : step), false);
     }
-    case 'resize':
-      layout.splitFraction = Math.max(.2, Math.min(.8, action.fraction));
-      return layout;
-    case 'coordinatorSteps': {
-      /* A coordinator's agent step, from a saved layout or from an open before
-         the snapshot listed its session, becomes its coordinator page, as an
-         open does (coordinatorRoute). So the page holds its one Terminal. */
-      const projectOf = (route: WorkspaceRoute) => route.kind === 'agent' && route.id ? action.projects.get(route.id) : undefined;
-      layout.panes = layout.panes.map(pane => pane.history.some(route => projectOf(route) !== undefined)
-        ? mapSteps(pane, route => {
-          const projectId = projectOf(route);
-          return projectId === undefined ? route : asCoordinatorStep(route, projectId);
-        })
-        : pane);
-      if (layout.panes.every((pane, at) => pane === state.panes[at])) return state;
-      /* Both panes now on one coordinator's page: the pane the user isn't in steps away from it. */
-      const away = 1 - layout.activePane;
-      if (layout.panes.length === 2 && shownElsewhere(layout, away, currentView(layout.panes[away]))) {
-        const key = routeKey(currentView(layout.panes[away]));
-        layout.panes[away] = withoutSteps(layout.panes[away], route => routeKey(route) === key);
-      }
-      return settle(layout);
-    }
+    case 'resolveOwners': return resolveOwners(state, action);
   }
 }

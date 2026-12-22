@@ -97,8 +97,8 @@ if (new URLSearchParams(window.location.search).get('board') === 'R14-Relaunch')
     },
     save: async () => {},
     captureClose: async () => {},
-    onClosePane: () => () => {},
+    onCloseTab: () => () => {},
   };
-  /* Three terminal tabs came back with the panes, as the board's toast counts them. */
-  window.antontron.userTerminal = { restoredCount: async () => 3 };
+  /* Two terminals came back with the work item tabs, as the board's toast counts them. */
+  window.antontron.userTerminal = { restoredCount: async () => 2 };
 }

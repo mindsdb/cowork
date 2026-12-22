@@ -155,8 +155,7 @@ function jumpToPrompt(term: Terminal, direction: -1 | 1, landing: { current: Pro
 
 /* A hosted agent's Terminal over desktop main's buffer, through the shared
    terminal view. Unmounting closes only the view: the agent keeps running.
-   When the agent shows in both panes of the split, only the focused pane
-   takes focus on open, sizes the pty and passes on the answers to its
+   Only the active terminal takes focus on open, sizes the pty and passes on the answers to its
    queries. A view that can't open, such as when xterm fails to load, says
    the Terminal is unavailable and offers Retry, which opens the view again.
    A read-only view shows the agent's output and sends none of the user's
