@@ -714,7 +714,8 @@ function Fixture() {
   };
   const startProps = (sourceKey: string, focusRequest: object | null = null) => ({ embedded: true, projects: startProjects, storeKey: 'fixture',
     initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey),
-    ...(startBoxWidth && { models: START_BOX_MODELS, modelMeta: START_BOX_CATALOG }) });
+    /* The kind menu ends in Edit in Skills, as in the app. */
+    ...(startBoxWidth && { models: START_BOX_MODELS, modelMeta: START_BOX_CATALOG, onOpenSkills: () => {} }) });
   /* The Start box reads the to-do's suggestion and the coordinator's watch level from the Inbox snapshot. */
   const startBox = <InboxSnapshotProvider value={inbox.load.snapshot}><FactoryStartBox {...startProps('welcome')} /></InboxSnapshotProvider>;
   const modeSwitch = collapsed ? (
