@@ -1,5 +1,6 @@
-// The progress line under the welcome orb while the loading screen is held open
-// through a boot-time update. It names only what the boot gate itself applies:
+// The status line on the launch screen: the boot step in progress, or a
+// boot-time update when one is held open. The update line names only what the
+// boot gate itself applies:
 // an OTA, or a shell update an earlier launch downloaded and this launch
 // installs. The gate never applies a shell download in flight, so naming one
 // here announced an update the app then asked the user to apply by hand. The
@@ -16,10 +17,14 @@ import appSource from './i18n/locales/en/app.json';
    `app` translator; without one the copy is English. */
 const english: Translate = sourceTranslator(appSource);
 
-/** The loading-screen status line, or null when no boot-time update is in
- *  flight (the welcome orb shows with no sub-line). */
+/** Where the boot is: Keycloak sign-in (web), the local server starting
+ *  (desktop), then the install check and boot gate. */
+export type BootPhase = 'signingIn' | 'starting' | 'workspace';
+
+/** The launch-screen status line. A boot-time update outranks the phase. */
 export function deriveBootStatus(
   state: Pick<UpdateCoordinatorState, 'applying'> | null | undefined,
+  phase: BootPhase | null = null,
   t: Translate = english,
 ): string | null {
   switch (state?.applying) {
@@ -27,6 +32,6 @@ export function deriveBootStatus(
     case 'installing': return t('bootStatus.installing');
     case 'downloading': return t('bootStatus.downloading');
     case 'reloading': return t('bootStatus.finishing');
-    default: return null;
+    default: return phase && t(`bootStatus.${phase}`);
   }
 }

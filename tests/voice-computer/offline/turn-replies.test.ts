@@ -28,10 +28,16 @@ async function play(c: Fixture) {
 }
 
 describe('the server\'s turn replies (draft.7), through the client', () => {
-  it('the catalog is draft.7 and defines the turn reply and the heads-up fields', () => {
-    expect(catalog['x-version']).toBe('2.0.0-draft.7');
+  it('the catalog is draft.12 and defines the turn reply, the heads-up fields and the said-only plan reply', () => {
+    expect(catalog['x-version']).toBe('2.0.0-draft.12');
+    expect(JSON.stringify(catalog.$defs)).toContain('"said"');
     expect(catalog.$defs.turn_reply).toBeTruthy();
     expect(catalog.$defs.heads_up).toBeTruthy();
+    // draft.10: a read that didn't all fit, and a look's picture.
+    expect(catalog.$defs.attempt.properties.cut.type).toBe('boolean');
+    expect(catalog.$defs.attempt.properties.image.maxLength).toBe(400000);
+    // draft.11: a step the executor can't run at all.
+    expect(JSON.stringify(catalog.$defs.attempt.properties.status)).toContain('unsupported');
     expect(CASES.map((c) => c.name)).toEqual(['rule_command', 'command_one_call', 'goal_slow', 'group_drop', 'stop', 'plan_consult']);
   });
   it('parses every reply: route, slow, expected_ms, actions only for a command (with ids), the group as sent', () => {
@@ -58,7 +64,8 @@ describe('the server\'s turn replies (draft.7), through the client', () => {
         expect(turnPlan(c.reply).slow_kind).toBe('plan');
         expect(plan).toHaveBeenCalled();
       } else if (c.name === 'plan_consult') {
-        expect(out).toEqual({ fallback: true });
+        // A consult reply hands over: v1's task starts on its stuck ladder with what was tried.
+        expect(out).toMatchObject({ fallback: true, escalated: { attempts: [] } });
         expect(slow.some((e) => e.kind === (c.reply as { slow_kind?: string }).slow_kind)).toBe(true);
       }
       if (!c.reply.slow && c.job === 'turn' && c.reply.route !== 'goal') expect(slow).toEqual([]);

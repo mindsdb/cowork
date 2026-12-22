@@ -689,6 +689,51 @@ describe('the stuck ladder (ENG-5770)', () => {
     expect(say.mock.calls).toEqual([[LOOK_CLOSER]]);
   }, 10_000);
 
+  // ENG-5836: the v2 planner handed the goal over. The ladder's look comes first, with what it tried, before any decision.
+  const HANDED = { attempts: [{ action: { kind: 'element.click', target: { element_id: 4 } }, status: 'failed', error: 'not_found' }, { action: { kind: 'read.element' }, status: 'done' }], reason: 'no progress' };
+  it("draft.9: the person is asked about the planner's target, never a key", async () => {
+    const t = task();
+    const consult = vi.fn(async () => ({ id: 'k9', plan: [], confident: false }));
+    const running = runComputerTask(t, { nav: fakeNav(), decide: vi.fn(async () => call('done')), frames: false, consult, consultOutcome: vi.fn(), escalated: { ...HANDED, target: 'the daily stats channel' } });
+    await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
+    expect(t.get().note).toMatch(/^I can't get to the daily stats channel/);
+    t.stop();
+    await running;
+  });
+
+  it('a v2 hand-over consults once at the first read, with what the planner tried, then asks the person', async () => {
+    const t = task();
+    const consult = vi.fn(async () => ({ id: 'k9', plan: [], confident: false }));
+    const consultOutcome = vi.fn();
+    const decide = vi.fn(async () => call('done'));
+    const running = runComputerTask(t, { nav: fakeNav(), decide, frames: false, consult, consultOutcome, escalated: HANDED });
+    await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
+    expect(consult).toHaveBeenCalledTimes(1);
+    expect(decide).not.toHaveBeenCalled();
+    const body = consult.mock.calls[0][0];
+    expect(body).toMatchObject({ mode: 'help', images: ['data:image/jpeg;base64,QUJD'] });
+    expect(body.stuck).toMatch(/planner handed the goal over/);
+    expect(body.stuck).toContain('The planner said: no progress.');
+    expect(body.stuck).toContain('What the planner tried: element.click (failed: not_found); read.element (done).');
+    expect(consultOutcome).toHaveBeenCalledWith('k9', false);
+    t.stop();
+    await running;
+  });
+
+  it("a v2 hand-over runs the consult's step on that same read, or leads the next steps with its plan", async () => {
+    const nav = fakeNav();
+    const consult = vi.fn(async () => ({ id: 'k8', plan: [], next: { name: 'click', arguments: { target: 'c2' } }, act: actOf('click', { target: 'c2' }), confident: true }));
+    const decide = vi.fn(async () => call('done'));
+    const final = await runComputerTask(task(), { nav, decide, frames: true, consult, escalated: HANDED });
+    expect(final.status).toBe('done');
+    expect(nav).toHaveBeenCalledWith(...actedOn(2));
+    expect(consult).toHaveBeenCalledTimes(1);
+    const planned = vi.fn(async () => ({ plan: ['Open the File menu', 'Choose New Note'], confident: true }));
+    const decided = vi.fn(async () => call('done'));
+    await runComputerTask(task(), { nav: fakeNav(), decide: decided, frames: false, consult: planned, escalated: HANDED });
+    expect(decided.mock.calls[0][0].state.last_steps[0]).toBe('Plan: Open the File menu; Choose New Note');
+  });
+
   it('with no consult on the server (404), or Anton unsure, asks the person at once', async () => {
     for (const answer of [{ unavailable: true }, { plan: [], confident: false }]) {
       const t = task();
@@ -867,6 +912,14 @@ describe('browser tabs (ENG-5770 owner retest)', () => {
     expect(decide.mock.calls[0][0].state).not.toHaveProperty('tabs');
   });
 
+  it("without the Automation permission, a goal that isn't about tabs hears nothing of it", async () => {
+    const say = vi.fn();
+    const decide = vi.fn().mockResolvedValueOnce(call('done'));
+    const nav = browserNav({ error: 'denied words', denied: true });
+    await runComputerTask(createTaskState({ text: 'Select Team from the Plan menu', app: 'Google Chrome' }), { nav, decide, say, frames: false });
+    expect(say).not.toHaveBeenCalled();
+  });
+
   it('list_tabs lists them for the next step', async () => {
     const decide = vi.fn().mockResolvedValueOnce(call('list_tabs')).mockResolvedValueOnce(call('done'));
     const final = await runComputerTask(chromeTask(), { nav: browserNav(), decide });
@@ -887,12 +940,12 @@ describe('go to a place through the quick switcher (owner retest)', () => {
     observation: { frame: { seq: 1, jpeg_b64: null }, elements: { app: 'Slack', table_id: `t-${title}`, items, text: { lines: [{ text: 'Slack', path: 'window' }], cut: false } }, frontmost: { app: 'Slack' } },
     window_title: title, read_ms: 30,
   });
-  const SIDEBAR = [{ n: 58, role: 'row', name: 'mindshub_daily_stats', enabled: true }];
+  const SIDEBAR = [{ n: 58, role: 'row', name: 'acme_daily_stats', enabled: true }];
   const SWITCHER = [{ n: 1, role: 'combobox', name: 'Search', enabled: true, focused: false }];
   const goTo = (text = 'Open the channel named in channel') => createTaskState({ text, inputs: { channel: 'Daily Stats' }, app: 'Slack' });
 
   it('opens the switcher, types the name, presses Return, and is done once the window is the channel: no model guess', async () => {
-    const nav = fakeNav({ reads: [slack(SIDEBAR, '* inbound-inquiries'), slack(SWITCHER, 'Home'), slack(SWITCHER, 'Home'), slack(SIDEBAR, '* mindshub_daily_stats')] });
+    const nav = fakeNav({ reads: [slack(SIDEBAR, '* inbound-inquiries'), slack(SWITCHER, 'Home'), slack(SWITCHER, 'Home'), slack(SIDEBAR, '* acme_daily_stats')] });
     const decide = vi.fn();
     const t = goTo();
     const final = await runComputerTask(t, { nav, decide, wait: async () => {} });
@@ -906,6 +959,18 @@ describe('go to a place through the quick switcher (owner retest)', () => {
     expect(acts(nav).map(([, a]) => a.body.table_id)).toEqual(['t-* inbound-inquiries', 't-Home', 't-Home']);
     expect(final).toMatchObject({ status: 'done', note: 'Daily Stats is open.' });
     expect(final.steps.map((s) => s.action)).toEqual(['press_key', 'type', 'press_key']);
+  });
+
+  // ENG-5836, the owner's 17:03 call: the v2 planner handed over at round 0, the jump got to the channel, and
+  // the ladder still climbed for the hand-over and asked "I can't get to "return" in Slack".
+  it('arrived with more to do after a hand-over: no climb for it, and the window is the place', async () => {
+    const nav = fakeNav({ reads: [slack(SIDEBAR, '* inbound-inquiries'), slack(SWITCHER, 'Home'), slack(SWITCHER, 'Home'), slack([...SIDEBAR, { n: 70, role: 'heading', name: 'acme_daily_stats', enabled: true }], 'Home'), slack(SIDEBAR, 'Home')] });
+    const decide = vi.fn().mockResolvedValue(call('done'));
+    const consult = vi.fn(async () => ({ next: null, confident: false }));
+    const final = await runComputerTask(goTo('Open the daily stats channel in channel and summarize what happened'), { nav, decide, consult, frames: false, wait: async () => {}, escalated: { attempts: [] } });
+    expect(consult).not.toHaveBeenCalled();
+    expect(final.status).toBe('done');
+    expect(final.steps.every((s) => s.action !== 'help')).toBe(true);
   });
 
   it("didn't get there: closes the switcher and goes on step by step", async () => {
@@ -950,7 +1015,7 @@ describe('go to a place through the quick switcher (owner retest)', () => {
   });
 
   it('with more to do once there, it goes on from the channel', async () => {
-    const nav = fakeNav({ reads: [slack(SIDEBAR, '* inbound-inquiries'), slack(SWITCHER, 'Home'), slack(SWITCHER, 'Home'), slack(SIDEBAR, '* mindshub_daily_stats'), slack(SIDEBAR, '* mindshub_daily_stats')] });
+    const nav = fakeNav({ reads: [slack(SIDEBAR, '* inbound-inquiries'), slack(SWITCHER, 'Home'), slack(SWITCHER, 'Home'), slack(SIDEBAR, '* acme_daily_stats'), slack(SIDEBAR, '* acme_daily_stats')] });
     const decide = vi.fn().mockResolvedValue(call('done'));
     const final = await runComputerTask(goTo('Go to the channel in channel and read the latest messages'), { nav, decide, wait: async () => {} });
     expect(decide).toHaveBeenCalledTimes(1);

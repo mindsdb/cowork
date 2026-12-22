@@ -22,7 +22,7 @@ import {
 import type { PageSnapshot } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
 import { runningApps } from './computer-screen';
-import { createFocusHistory } from './computer-nav';
+import { createFocusHistory, fastFailure, scrollPoints } from './computer-nav';
 import WINDOWS_SAMPLE from './__fixtures__/computer-contract/windows.json';
 import type { ComputerOps } from './computer-bridge';
 import { readFileSync } from 'fs';
@@ -316,8 +316,9 @@ describe('createComputerNav: act_body', () => {
     expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: "I couldn't bring Slack to the front.", notFront: true });
     ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'not_front', message: 'anything else' }], stopped: null });
     expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: "I couldn't bring the app to the front.", notFront: true });
-    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'off_screen', message: 'x' }], stopped: null });
-    expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: "That isn't on screen." });
+    // The helper's own reason goes with the code (ENG-5836, the owner's 18:33 call).
+    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'off_screen', message: 'the row is below the fold' }], stopped: null });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: "That isn't on screen: the row is below the fold.", code: 'off_screen' });
   });
 });
 
@@ -469,8 +470,17 @@ describe('registerComputerNav', () => {
     store.write({ kind: 'goal', by: 'conversation', goal_id: 'g1', text: 'fill the form' });
     store.write({ kind: 'result', by: 'executor', goal_id: 'g1', result: { status: 'done' } });
     Object.assign(nav, { store });
+    // A step that worked is not the goal done: only the planner's last word on it is.
+    expect(await call(mainFrame, 'feed', {})).toMatchObject({ cards: [{ status: 'working' }] });
+    await call(mainFrame, 'store_write', { kind: 'goal', by: 'planner', goal_id: 'g1', status: 'done' });
+    store.write({ kind: 'result', by: 'executor', goal_id: 'g1', result: { status: 'done' } });
     expect(await call(mainFrame, 'feed', {})).toMatchObject({ groups: [{ project: 'Unsorted', cards: [{ id: 'card-g1', folded: false }] }], cards: [{ status: 'done', text: 'fill the form' }] });
     expect(await call(mainFrame, 'store_recent', { n: 1 })).toMatchObject({ events: [{ kind: 'result' }] });
+    // draft.12: the tier the server routed the goal to labels its card; anything else is dropped.
+    await call(mainFrame, 'store_write', { kind: 'goal', by: 'planner', goal_id: 'g1', tier: 'think' });
+    expect(await call(mainFrame, 'feed', {})).toMatchObject({ cards: [{ tier: 'think', status: 'done' }] });
+    await call(mainFrame, 'store_write', { kind: 'goal', by: 'planner', goal_id: 'g1', tier: 'boss' });
+    expect(await call(mainFrame, 'feed', {})).toMatchObject({ cards: [{ tier: 'think' }] });
   });
 
   it('shows a floating widget from a card (Phase 7), checked, and nothing without the canvas', async () => {
@@ -1107,7 +1117,7 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(await nav.fastStep('press enter')).toEqual({ handled: true, ok: true, kind: 'key.press', line: 'Done.' });
     expect(v2.act).toHaveBeenLastCalledWith({ commands: [{ op: 'press', keys: ['return'] }] });
     expect(await nav.fastStep('scroll down')).toMatchObject({ handled: true, ok: true, line: 'Scrolled down.' });
-    expect(v2.act.mock.calls.at(-1)?.[0]).toMatchObject({ commands: [{ op: 'scroll', dy: -5, x: expect.any(Number), y: expect.any(Number) }] });
+    expect(v2.act.mock.calls.at(-1)?.[0]).toMatchObject({ commands: [{ op: 'scroll', dy: -12, x: expect.any(Number), y: expect.any(Number) }] });
     expect(await nav.fastStep('minimize this')).toMatchObject({ handled: true, ok: true, line: 'Minimized it.' });
     // Teach: nothing shown yet, nothing to repeat.
     expect(await nav.fastStep('same for the next two')).toEqual({ handled: true, error: "I didn't see what to repeat. Show me once first." });
@@ -1116,6 +1126,22 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     const off = setup();
     expect(off.nav.v2On()).toBe(false);
     expect(await off.nav.fastStep('press enter')).toEqual({ handled: false });
+  });
+
+  // ENG-5836, the harness's "scroll down": the helper refused the window's middle and the call said "the window changed".
+  it("a scroll the helper refuses at the window's middle (Cowork over it) goes to another point; a failure says what it was", async () => {
+    const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { nav } = setup(1, { v2 });
+    v2.act.mockResolvedValueOnce({ results: [{ ok: false, code: 'self_target', error: 'That point is on a Cowork window.' }] } as never);
+    expect(await nav.fastStep('scroll down')).toMatchObject({ handled: true, ok: true, line: 'Scrolled down.' });
+    const [first, second] = v2.act.mock.calls.slice(-2).map((c) => (c[0] as { commands: { x: number; y: number }[] }).commands[0]);
+    expect(second.y).not.toBe(first.y);
+    v2.act.mockResolvedValue({ results: [{ ok: false, code: 'self_target', error: 'That point is on a Cowork window.' }] } as never);
+    expect(await nav.fastStep('scroll down')).toEqual({ handled: true, error: 'Cowork is in the way of that window.' });
+    expect(fastFailure({ error: 'stale_target' })).toBe('The window changed before I could act.');
+    expect(fastFailure({ error: 'boom' })).toBe("That didn't go through.");
+    expect(scrollPoints(undefined)).toEqual([]);
+    expect(scrollPoints({ x: 0, y: 0, width: 100, height: 100 })[0]).toEqual({ x: 50, y: 50 });
   });
 
   it("a plan never presses a window's title-bar buttons (zoom made a live window full screen)", async () => {
@@ -1145,8 +1171,12 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     const { nav, ops } = setup(1, { store });
     Object.assign(ops, { windowStep: vi.fn(async (input: { op: string }) => ({ ok: true, op: input.op })) });
     ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal' } } as never);
-    const view = await nav.planGiven('Terminal') as { given: { stage: { table_id: string; app: string }; windows: unknown[] } };
+    const view = await nav.planGiven('Terminal') as { given: { stage: { table_id: string; app: string }; windows: unknown[]; capabilities: { kinds: string[]; keys: string[] } } };
     expect(view.given.stage).toMatchObject({ app: 'Terminal', table_id: 't9' });
+    // draft.11: what the executor runs goes with every plan.
+    expect(view.given.capabilities.keys).toContain('quick_switcher');
+    expect(view.given.capabilities.kinds).toEqual(expect.arrayContaining(['read.window', 'key.shortcut', 'window.tile', 'desktop.create']));
+    expect(view.given.capabilities.kinds).not.toContain('desktop.move_window');
     expect(view.given.windows.length).toBeGreaterThan(0);
     const out = await nav.runActions([
       { id: 'a1', lane: 'fg', kind: 'window.tile', target: { app: 'Terminal' }, args: { side: 'left' } },
@@ -1154,14 +1184,15 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
       { id: 'a3', lane: 'fg', kind: 'desktop.move_window' },
       { id: 'a4', lane: 'fg', kind: 'key.press', args: { combo: 'return' } },
     ], 'g1');
-    expect(out).toEqual({ results: [{ id: 'a1', status: 'done' }, { id: 'a2', status: 'done' }, { id: 'a3', status: 'failed', error: "I can't do desktop.move_window yet." }] });
+    expect(out).toEqual({ results: [{ id: 'a1', status: 'done' }, { id: 'a2', status: 'done' }, { id: 'a3', status: 'unsupported', error: "I can't do desktop.move_window here." }] });
     expect(ops.act).toHaveBeenCalledWith(expect.objectContaining({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] }));
     expect(store.recent(20, ['result'])).toHaveLength(3);
     // Teach: a field the person filled while showing it is skipped; one named by its label is found.
     store.write({ kind: 'demonstration', by: 'executor', steps: [{ t: 0, kind: 'click', element: { role: 'textfield', label: 'Name' } }] });
     const items = [{ n: 1, role: 'textfield', name: 'Name', value: 'Dana', x: 1, y: 1 }, { n: 2, role: 'textfield', name: 'Company', value: '', x: 1, y: 2 }];
     ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal', items } } as never);
-    await nav.planGiven('Terminal');
+    // The server reads the demonstration as {events}.
+    expect(((await nav.planGiven('Terminal')) as { given: { demonstration: unknown } }).given.demonstration).toEqual({ events: [{ t: 0, kind: 'click', element: { role: 'textfield', label: 'Name' } }] });
     const filled = await nav.runActions([
       { id: 'c1', lane: 'fg', kind: 'element.set', target: { element_id: 1 }, args: { text: 'X' } },
       { id: 'c2', lane: 'fg', kind: 'element.focus', target: { label: 'company' } },

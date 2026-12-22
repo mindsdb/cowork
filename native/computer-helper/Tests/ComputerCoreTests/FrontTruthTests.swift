@@ -22,3 +22,11 @@ import Testing
         #expect(FrontTruth.running(front: 7, onScreen: [], others: [8], excluded: [7]) == [8])
     }
 }
+
+@Test func aBackgroundOnlyCopyIsNeverTargeted() {
+    // (pid, policy): a headless browser (2) beside the person's (0), and a helper (1).
+    let copies = [(1, 2), (2, 0), (3, 1)]
+    #expect(AppCopies.targetable(copies) { $0.1 }.map(\.0) == [2])
+    #expect(AppCopies.targetable([(1, 2), (3, 1)]) { $0.1 }.map(\.0) == [3])
+    #expect(AppCopies.targetable([(1, 2)]) { $0.1 }.isEmpty)
+}

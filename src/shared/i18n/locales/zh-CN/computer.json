@@ -134,5 +134,11 @@
     "unmute": "取消静音",
     "end": "结束通话",
     "stopTask": "停止任务"
+  },
+  "widgetWindow": {
+    "ask": "询问这个",
+    "askSend": "询问",
+    "open": "在 Cowork 中打开",
+    "close": "关闭"
   }
 }

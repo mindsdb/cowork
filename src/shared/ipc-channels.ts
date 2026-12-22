@@ -166,6 +166,11 @@ export const IPC = {
   // The voice call's computer navigation (ENG-5770, computer-nav.ts): read the
   // front app's accessibility tree, act on one control, capture its window.
   COMPUTER_NAV: 'voice:computer-nav',
+  // A floating widget's own window (ENG-5836, the owner's feedback): its page asks main to fit its
+  // height, close it, open its task in Cowork, or pass "Ask about this" on (voice-widgets.ts).
+  VOICE_WIDGET_WINDOW: 'voice:widget-window',
+  // Pushed main → the main window: a widget's "Ask about this" (to the call, else its task) or "Open in Cowork".
+  VOICE_WIDGET_ASK: 'voice:widget-ask',
   // Quit the app as the menu's Quit does, through the before-quit server drain.
   APP_QUIT: 'app:quit',
   // Pushed main → renderer when the main window hides/minimizes (false) or
@@ -242,6 +247,9 @@ export const IPC = {
      requests run in main; TURN_CANCEL stops one. */
   COMPUTER_CALL_REQUEST: 'computer:call-request',
   COMPUTER_CALL_CONTROL: 'computer:call-control',
+  // ENG-5836: Anton's desktop tool, main to the voice call in the main window and its answer back.
+  COMPUTER_ANTON_REQUEST: 'computer:anton-request',
+  COMPUTER_ANTON_REPLY: 'computer:anton-reply',
   COMPUTER_CALL_STATE: 'computer:call-state',
   COMPUTER_TURN_CANCEL: 'computer:turn-cancel',
   COMPUTER_TRAY_LABELS: 'computer:tray-labels',

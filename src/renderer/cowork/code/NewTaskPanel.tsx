@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ConnectorConnection } from '../api';
 import Ico from '../components/Icons';
 import ModelSelect from '../components/ModelSelect';
@@ -45,6 +45,7 @@ export function NewTaskPanel({
   error,
   defaultEngineId,
   defaultModel,
+  onDraftModelChange,
   models,
   modelMeta,
   projects = [],
@@ -67,6 +68,7 @@ export function NewTaskPanel({
   error: string;
   defaultEngineId: string;
   defaultModel: string;
+  onDraftModelChange?: (model: string | null) => void;
   models: ModelPickerSource[];
   modelMeta: ModelPickerMeta;
   projects: CodeProject[];
@@ -103,6 +105,10 @@ export function NewTaskPanel({
     projectResources, resourceIds, setResourceIds, resourceStates,
     computers, allComputers, computerId, setComputerId, executionLoading, refreshComputers,
   } = draft;
+  useEffect(() => {
+    onDraftModelChange?.(model);
+    return () => onDraftModelChange?.(null);
+  }, [model, onDraftModelChange]);
   useFitTextarea(promptRef, prompt);
   const worktreeUnavailable = worktreeUnavailableText(draft.workspaceModeOptions);
   const gitUnavailable = draft.workspaceModeOptions.worktree_unavailable_code === 'git_unavailable';

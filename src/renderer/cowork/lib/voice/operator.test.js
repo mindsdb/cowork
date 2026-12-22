@@ -81,11 +81,11 @@ describe('the voice operator', () => {
       .mockResolvedValueOnce({ content: '', tool_calls: [{ id: 'c3', name: 'operate_computer', arguments: { goal: 'go back' } }] })
       .mockResolvedValueOnce({ content: 'Back in Slack.', tool_calls: [] });
     expect(await runOperator({ request: 'Go back.', history: [], snapshot: () => 'Home', actions: { operate_computer: vi.fn(async () => 'Back in Slack. Say only that.') }, operate: asks })).toBe('Back in Slack.');
-    // Any other action still says it is done.
+    // Any other action: its own result, never a bare "Done." it may contradict.
     const other = vi.fn()
       .mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'c2', name: 'create_project', arguments: { name: 'Sales' } }] })
       .mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [] });
-    expect(await runOperator({ request: 'Make Sales.', history: [], snapshot: () => 'Home', actions: { create_project: vi.fn(async () => 'Created.') }, operate: other })).toBe('Done.');
+    expect(await runOperator({ request: 'Make Sales.', history: [], snapshot: () => 'Home', actions: { create_project: vi.fn(async () => 'Created.') }, operate: other })).toBe('Created.');
   });
 
   it('keeps every line the person heard in the history, as the server takes it (name "spoken"): each once, never empty', () => {

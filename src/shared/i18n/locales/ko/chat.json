@@ -1035,5 +1035,16 @@
     "failed": "신고를 보내지 못했습니다. 다시 시도해 주세요.",
     "rateLimited": "일일 신고 한도에 도달했습니다. 나중에 다시 시도하세요.",
     "retryAt": "일일 신고 한도에 도달했습니다. {when, date, short} {when, time, short} 이후에 다시 시도하세요."
+  },
+  "voiceFeed": {
+    "title": "음성 활동",
+    "working": "진행 중",
+    "done": "완료",
+    "failed": "실패했어요",
+    "asked": "응답 대기 중",
+    "fromAnton": "{agent}에서",
+    "tierAct": "화면에서",
+    "tierThink": "화면 내용으로",
+    "tierAgent": "{agent} 담당"
   }
 }

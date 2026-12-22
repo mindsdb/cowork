@@ -1,3 +1,4 @@
+import { carryToCode, codeDraftText, __resetModeSwitchDraftForTests } from '../lib/modeSwitchDraft';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
@@ -196,6 +197,56 @@ describe('NewTaskPanel', () => {
     updateProject.mockImplementation(async (id: string, body: object) => ({ ...project, id, ...body }));
     searchWorkItems.mockReset();
     searchWorkItems.mockResolvedValue({ items: [], incomplete: false });
+  });
+
+  it('a submitted prompt is no longer available to carry into Cowork', async () => {
+    __resetModeSwitchDraftForTests();
+    try {
+      const user = userEvent.setup();
+      const create = vi.fn(async () => {});
+      const { unmount } = render(<NewTaskPanel busy={false} error="" defaultEngineId="codex"
+        defaultModel="gpt-5.6-sol" models={models} modelMeta={modelMeta} {...projectProps} onCreate={create} />);
+      await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Already submitted');
+      const start = screen.getByRole('button', { name: /start task/i });
+      await waitFor(() => expect(start).toBeEnabled());
+      await user.click(start);
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+      unmount();
+      expect(codeDraftText()).toBe('');
+    } finally {
+      __resetModeSwitchDraftForTests();
+    }
+  });
+
+  it.each(['', 'Older Cowork draft'])('a round trip preserves Code edits with initial Cowork draft "%s"', async (initial) => {
+    __resetModeSwitchDraftForTests();
+    try {
+      const user = userEvent.setup();
+      let cowork = initial;
+      const { unmount } = render(<NewTaskPanel busy={false} error="" defaultEngineId="codex"
+        defaultModel="gpt-5.6-sol" models={models} modelMeta={modelMeta} {...projectProps} onCreate={vi.fn()} />);
+      const prompt = screen.getByRole('textbox', { name: 'Coding task' });
+      // Mirror App.jsx changeWorkspace while the panel stays mounted.
+      const roundTrip = () => {
+        const carried = codeDraftText();
+        if (carried.trim() && !cowork.trim()) cowork = carried;
+        act(() => { carryToCode(cowork); });
+      };
+      act(() => { carryToCode(cowork); });
+      await user.type(prompt, ' plus first edit');
+      const first = codeDraftText();
+      expect(first).toContain('first edit');
+      roundTrip();
+      expect.soft(prompt).toHaveValue(first);
+      await user.type(prompt, ' plus second edit');
+      const second = codeDraftText();
+      expect(second).toContain('second edit');
+      roundTrip();
+      expect.soft(prompt).toHaveValue(second);
+      unmount();
+    } finally {
+      __resetModeSwitchDraftForTests();
+    }
   });
 
   it.each([false, true])('recovers from missing Git without losing the draft (project: %s)', async (inProject) => {
@@ -963,8 +1014,10 @@ describe('NewTaskPanel', () => {
   it('drops a chosen level when switching to a model that does not offer it', async () => {
     const onCreate = vi.fn(async () => {});
     const user = userEvent.setup();
-    render(
+    const report = vi.fn();
+    const { unmount } = render(
       <NewTaskPanel
+        onDraftModelChange={report}
         busy={false}
         error=""
         defaultEngineId="codex"
@@ -983,12 +1036,16 @@ describe('NewTaskPanel', () => {
     await user.click(effort);
     await user.click(screen.getByRole('option', { name: /^Max/ }));
     expect(effort).toHaveTextContent('Max effort');
+    expect(report).toHaveBeenLastCalledWith('gpt-5.6-sol');
 
     await user.click(screen.getByRole('combobox', { name: 'Choose model' }));
     await user.click(screen.getByRole('option', { name: /GPT 5.3 Codex|gpt-codex/i }));
     expect(effort).toHaveTextContent('Medium effort');
     await user.click(effort);
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Low', 'MediumModel default', 'High', 'Xhigh']);
+    expect(report).toHaveBeenLastCalledWith('gpt-codex');
+    unmount();
+    expect(report).toHaveBeenLastCalledWith(null);
   });
 
   it('falls back to the best model the coding runtime actually exposes', async () => {

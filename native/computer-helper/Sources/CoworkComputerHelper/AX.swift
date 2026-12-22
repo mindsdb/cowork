@@ -192,10 +192,12 @@ struct AXAttrs {
 enum Apps {
     static func find(_ nameOrBundle: String) -> NSRunningApplication? {
         let q = nameOrBundle.lowercased()
-        let apps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
+        // Never a background-only copy (a headless browser, a daemon): it has no window to act on.
+        let apps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && $0.activationPolicy != .prohibited }
         let byBundle = apps.filter { $0.bundleIdentifier?.lowercased() == q }
         let byName = byBundle.isEmpty ? apps.filter { $0.localizedName?.lowercased() == q } : byBundle
-        let matches = byName.isEmpty ? apps.filter { $0.executableURL?.lastPathComponent.lowercased() == q } : byName
+        let found = byName.isEmpty ? apps.filter { $0.executableURL?.lastPathComponent.lowercased() == q } : byName
+        let matches = AppCopies.targetable(found) { $0.activationPolicy.rawValue }
         guard matches.count > 1 else { return matches.first }
         // Several copies of the app: the one in front, on this Space, or used last; never just the first.
         let pid = FrontTruth.instance(matches.map(\.processIdentifier), front: frontmost?.processIdentifier,

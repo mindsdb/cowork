@@ -43,7 +43,9 @@ export const VOICES = [
 ];
 export const DEFAULT_VOICE = 'marin';
 
-const DEFAULTS = { enabled: true, voice: DEFAULT_VOICE };
+// floatingWidgets (ENG-5836, the owner's feedback): a call's widgets open in their own window on the desktop; off,
+// they show in the app only, as before.
+const DEFAULTS = { enabled: true, voice: DEFAULT_VOICE, floatingWidgets: true };
 const listeners = new Set();
 let current = null;
 
@@ -52,6 +54,7 @@ function read() {
     const saved = JSON.parse(window.localStorage.getItem(KEY) || '{}');
     return {
       enabled: saved.enabled !== false,
+      floatingWidgets: saved.floatingWidgets !== false,
       voice: VOICES.some((v) => v.value === saved.voice) ? saved.voice : DEFAULT_VOICE,
     };
   } catch {

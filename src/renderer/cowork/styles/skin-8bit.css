@@ -59,10 +59,8 @@ body[data-skin="8bit"][data-theme="dark"] .app-sidebar::before {
 
 /* CRT scanlines over everything. Static (no flicker — this is a work
    tool), pointer-transparent, and suppressed while an arcade onboarding
-   screen is mounted (those draw their own scanlines via .arc-root). The
-   welcome/loading screen is excluded from that suppression so it carries
-   the same dot-grid + scanline backdrop as the main app. */
-body[data-skin="8bit"]:not(:has(.arc-root:not(.welcome-loading)))::after {
+   screen is mounted (those draw their own scanlines via .arc-root). */
+body[data-skin="8bit"]:not(:has(.arc-root))::after {
   content: '';
   position: fixed;
   inset: 0;
@@ -80,7 +78,7 @@ body[data-skin="8bit"]:not(:has(.arc-root:not(.welcome-loading)))::after {
     radial-gradient(115% 115% at 50% 50%, transparent 62%, rgba(0, 0, 0, 0.42) 100%);
 }
 
-body[data-skin="8bit"][data-theme="light"]:not(:has(.arc-root:not(.welcome-loading)))::after {
+body[data-skin="8bit"][data-theme="light"]:not(:has(.arc-root))::after {
   background: repeating-linear-gradient(
     to bottom,
     rgba(35, 43, 30, 0.05) 0px,

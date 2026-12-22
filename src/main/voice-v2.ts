@@ -131,7 +131,9 @@ export function createVoiceV2(deps: VoiceV2Deps) {
     if (outcome.type === 'done') return { results: body.commands.map(() => ({ ok: true })) };
     // A changed world reads as the helper's own stale target: "The window changed before I could act."
     const error = outcome.type === 'stopped' ? 'stopped' : outcome.error && /^(?:not_front|stale_target|element_missing|not_ready)$/.test(outcome.error) ? outcome.error : 'stale_target';
-    return { results: [{ ok: false, error }], v2: { outcome: outcome.type, why: outcome.error ?? null } };
+    // The real reason goes with it (ENG-5836, the owner's 18:33 call: "couldn't bring the app to the front" while Slack was in front).
+    const front = w.snapshot().front;
+    return { results: [{ ok: false, error, ...(outcome.error && outcome.error !== error ? { message: outcome.error.slice(0, 200) } : {}) }], v2: { outcome: outcome.type, why: outcome.error ?? null, front_app: front?.app ?? null, front_window: front?.window_id ?? null } };
   }
 
   return {

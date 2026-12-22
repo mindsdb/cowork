@@ -82,6 +82,17 @@ export const CHECKERS = {
     const delta = now - (ctx.before?.tabs ?? 0);
     return { ok: delta === want, note: `delta ${delta}` };
   },
+  /** The long page's title says how far down it is (scroll=0..100): at least `want`. */
+  async scrolled_min(ctx, want) {
+    const title = (await chromeTitles(ctx.chromeId)).find((t) => t.includes('scroll=')) || '';
+    const at = Number((title.match(/scroll=(\d+)/) || [])[1] ?? -1);
+    return { ok: at >= want, note: `scroll ${at}` };
+  },
+  /** At most `want` window moves for the case (ENG-5836, the owner's 17:56 call: one "Slack" moved twice). */
+  async moves_max(ctx, want) {
+    const n = ctx.h.since(ctx.t0, (r) => r.event === 'go_to_window').length;
+    return { ok: n <= want, note: `moves ${n}` };
+  },
   async url_contains(ctx, want) {
     const url = await chromeActiveUrl(ctx.chromeId);
     return { ok: url.includes(want), note: url.includes(want) ? '' : 'another page' };

@@ -1035,5 +1035,16 @@
     "failed": "報告を送信できませんでした。もう一度お試しください。",
     "rateLimited": "1日の報告上限に達しました。後でもう一度お試しください。",
     "retryAt": "1日の報告上限に達しました。{when, date, short} {when, time, short} 以降にもう一度お試しください。"
+  },
+  "voiceFeed": {
+    "title": "音声のアクティビティ",
+    "working": "実行中",
+    "done": "完了",
+    "failed": "うまくいきませんでした",
+    "asked": "あなたの返答待ち",
+    "fromAnton": "{agent} から",
+    "tierAct": "画面で操作",
+    "tierThink": "画面から回答",
+    "tierAgent": "{agent} が担当"
   }
 }

@@ -107,7 +107,7 @@ const bare = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/
  * The person's help for a stuck task, as words worth adding to its objective,
  * or '' when it isn't help. Help carries content: two words that say
  * something, or one that names something in the window (`names`, its
- * controls: "mindshub_daily_stats"). Never noise the transcription marked,
+ * controls: "acme_daily_stats"). Never noise the transcription marked,
  * fillers, a yes or a no, or a vague word alone ("Yeah", "window", "No, but").
  */
 export function helpAnswer(utterance, { names = [] } = {}) {
