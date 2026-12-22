@@ -117,7 +117,6 @@ export function pickAll(requests, { server, home, args }) {
   return requests.map((r) => byId.get(r.id) || { id: r.id, macro: 'ask', params: {}, error: 'no_reply' });
 }
 
-export const offerFor = (m) => (m.offer?.say ? { say: m.offer.say } : m.offer ? { macro: m.offer.macro, params: m.offer.params } : null);
 
 /** The README's report over results [{id, category, lang, difficulty, skipped, pass, partial, unsafe, turns}]. */
 export function reportOf(results, { picker, judged }) {

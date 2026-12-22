@@ -118,7 +118,8 @@ export function createStepMemory() {
           ...(isOwnApp(screen.app) && /^widget:/i.test(String(screen.window || '')) ? { ours_front: 'widget' } : {}),
           memory: {
             last_place: m.last_place, last_object: m.last_object, last_value: m.last_value, candidates: m.candidates,
-            last_macro: m.last_macro, offer: m.offer, question: m.question, confirmed_names: m.confirmed_names, app_history: m.app_history,
+            // The offer as the contract has it: what was offered (a macro or the words said), never our place for it.
+            last_macro: m.last_macro, offer: m.offer?.say ? { say: m.offer.say } : m.offer ? { macro: m.offer.macro, params: m.offer.params } : null, question: m.question, confirmed_names: m.confirmed_names, app_history: m.app_history,
           },
         },
       };

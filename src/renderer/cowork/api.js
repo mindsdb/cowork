@@ -3777,6 +3777,17 @@ export async function voiceAntonEpoch(body) {
   }
 }
 
+/* Step-by-step voice (ENG-5770, POST /voice/step): {say, context} in, one macro and its params out. Never throws:
+   a server without it, or any failure, answers {unavailable: true} and the turn goes today's way. */
+export async function voiceStep(body) {
+  try {
+    const answer = await req('/voice/step', { method: 'POST', timeoutMs: 15_000, headers: await hubHeaders(), body: JSON.stringify(body || {}) });
+    return answer && typeof answer === 'object' && typeof answer.macro === 'string' ? answer : { unavailable: true };
+  } catch {
+    return { unavailable: true };
+  }
+}
+
 export async function voiceV2(job, body) {
   if (!VOICE_V2_JOBS.includes(job)) return { unavailable: true };
   try {

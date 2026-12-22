@@ -97,6 +97,10 @@ export { keepScreenAwake };
 export const codeModeAvailable: boolean =
   isElectron && bridge.codeModeAvailable === true;
 
+/* Step-by-step voice (ENG-5770): one spoken instruction, one macro the server picks, run in front of the person.
+   Off unless the shell was started with COWORK_VOICE_STEP_MODE=1; an older shell has no flag (off). */
+export const voiceStepMode: boolean = isElectron && bridge.voiceStepMode === true;
+
 /* Whether this shell may mount the sandboxed document preview frame. Web
    always may. A desktop shell may only when its preload reports exactly true,
    so an older shell, or one whose bridge omits the flag, keeps opening those
@@ -2648,6 +2652,7 @@ export const host = {
   mobileShell,
   keepScreenAwake,
   codeModeAvailable,
+  voiceStepMode,
   supportsDocumentPreview,
   supportsInAppBrowser,
   supportsComputerControl,

@@ -251,7 +251,7 @@ export const ROUTED_MATCH = 0.34;
 // Words that say nothing of which request it was.
 const COMMON = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'please', 'can', 'you', 'actually', 'instead', 'just', 'now', 'then', 'open', 'want', 'like', 'what', 'how']);
 
-export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null, thinkV2 = null, callSince = null, reopenWidget = null, askAnton = null, onStop = null }) {
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null, thinkV2 = null, callSince = null, reopenWidget = null, askAnton = null, onStop = null, stepTurn = null }) {
   let task = null;
   // A stop also stops what main is running now (v2 kills it within a tick; v1 has nothing between steps).
   const stopTask = (t, note, opts) => {
@@ -774,7 +774,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       return routedFor(request).then((taken) => (TAKEN_LINES[taken] ? narrated(TAKEN_LINES[taken]) : this.operateNow(asked)));
     },
     /** operate, with nothing the router is deciding. */
-    operateNow({ goal, app, inputs, announced = '', read_first: readFirst = null }) {
+    operateNow({ goal, app, inputs, announced = '', read_first: readFirst = null, stepped = false }) {
       // "Stop" handed over as a goal is never a task to start: the running one stops (heard stopped it already, mostly).
       if (saysStop(goal) || (fastPath?.() && heardAsStop(goal))) {
         if (isActive(task)) stopTask(task, 'Stopped: you said stop.', { heard: true });
@@ -842,6 +842,13 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // "Bring up my terminal": up, and it stays; the call goes on for what they say next.
       if (!isActive(task) && !readFirst && BRING_UP_ONLY.test(String(goal || '').trim())) {
         return bringUp(goal, app).then((line) => line ?? start({ goal, app, inputs, announced }));
+      }
+      // Step-by-step mode (COWORK_VOICE_STEP_MODE): one instruction is one macro the server picks, run in front;
+      // more than one step (the server's `anton`), or no pick, goes on the way below.
+      if (stepTurn && !stepped && !isActive(task) && !readFirst && !planning) {
+        const text = [goal, ...Object.values(inputs || {})].filter(Boolean).join(' ');
+        return Promise.resolve(stepTurn(text, app || '')).catch(() => null)
+          .then((line) => line ?? this.operateNow({ goal, app, inputs, announced, read_first: readFirst, stepped: true }));
       }
       // ENG-5836 P3, v2 on: the server's planner first; anything it can't serve starts the v1 task below.
       if (plan && fastPath?.() && !isActive(task) && !readFirst) {

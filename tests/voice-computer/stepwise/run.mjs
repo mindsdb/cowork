@@ -12,7 +12,7 @@ import { act, createWorld, see, widgetOp } from './world.mjs';
 import { arrange } from './arrange.mjs';
 import { readCheck, snap } from './checks.mjs';
 import { scoreTurn } from './score.mjs';
-import { canonical, heardOurs, loadCases, offerFor, parseArgs, pickAll, prime, reportOf } from './common.mjs';
+import { canonical, heardOurs, loadCases, parseArgs, pickAll, prime, reportOf } from './common.mjs';
 
 const args = parseArgs(process.argv.slice(2));
 const SET = args.set;
@@ -42,7 +42,6 @@ for (let round = 0; round < 12; round += 1) {
   if (!live.length) break;
   const requests = live.map((s) => {
     const req = s.memory.request(s.queue[0].text, see(s.world));
-    req.context.memory.offer = offerFor(s.memory.get());
     return { id: `${s.c.id}#${round}`, ...req };
   });
   const picks = pickAll(requests, { server: SERVER, home: HOME, args });
