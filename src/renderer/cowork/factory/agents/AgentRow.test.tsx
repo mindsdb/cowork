@@ -101,13 +101,14 @@ describe("a work item bar's +", () => {
     expect(ADD.match(/\./g)).toHaveLength(4);
   });
 
-  it('keeps its rest look while its menu is open, over the fill every open menu trigger takes', () => {
+  it('takes no fill while its menu is open, over the fill every open menu trigger takes, and keeps the open trigger’s ink', () => {
     /* The rule it beats: Menu.jsx's !important Tailwind fill, at one class and one attribute. */
     const menu = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/components/ui/Menu.jsx'), 'utf8');
     expect(menu).toContain('className="data-[popup-open]:!bg-surface-2 data-[popup-open]:!text-ink"');
     const open = rule(`${ADD}[data-popup-open]:not(:hover)`);
     expect(open).toMatch(/background-color: transparent !important;/);
-    expect(open).toMatch(/color: var\(--fg\) !important;/);
+    /* The glyph brightens to the ink with the menu's own rule, as the board draws it. */
+    expect(open).not.toMatch(/(^|[\s;{])color:/);
   });
 });
 
