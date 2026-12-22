@@ -48,14 +48,14 @@ describe('ApprovalCard', () => {
     );
   });
 
-  it('says a command gets its network access for that command only', () => {
+  it('describes the access requested by a command without promising a grant', () => {
     render(<ApprovalCard
       approval={{ ...approval, allow_session: false, session_rule: null,
         grant: { network: true, write_root: null, other: null, files: [], paths: [] } }}
       busy={false}
       onDecision={vi.fn()}
     />);
-    expect(screen.getByText('Allow gives this command this access:')).toBeInTheDocument();
+    expect(screen.getByText('This command requests the following access:')).toBeInTheDocument();
     expect(screen.getByText('Network access')).toBeInTheDocument();
     expect(screen.queryByText('Allow gives the agent this access for this turn:')).not.toBeInTheDocument();
   });
