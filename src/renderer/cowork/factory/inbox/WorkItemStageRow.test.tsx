@@ -104,15 +104,16 @@ describe('steps declared by the launched skill', () => {
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('step-1', { decision: 'continue_step', opened_seq: 9 });
   });
 
+  const common = { session_id: plan.session_id, work_item_id: ID, harness: null, source: 'sidecar' };
+  const events: WorkItemEvent[] = [
+    { ...common, seq: 9, kind: 'ask.opened', at: minutesAgo(2), data: { kind: 'skill_stop', ask_id: 'step-1', skill_step_id: 'ux' } },
+    { ...common, seq: 10, kind: 'ask.answered', at: minutesAgo(1), data: { ask_id: 'step-1', decision: 'continue_step' } },
+  ];
+  const open = ask('step-1', { kind: 'skill_stop', skill_step_id: 'ux', opened_seq: 9, session_id: plan.session_id, work_item_id: ID });
+  const receipt = { ...open, state: 'answered', decision: 'continue_step' } as const;
+
   it.each(['history', 'receipt'] as const)('shows Plan working with Design done from %s until the next report names a step', async source => {
     const running = { ...plan, state: 'working', group: 'working' } as const;
-    const common = { session_id: plan.session_id, work_item_id: ID, harness: null, source: 'sidecar' };
-    const events: WorkItemEvent[] = [
-      { ...common, seq: 9, kind: 'ask.opened', at: minutesAgo(2), data: { kind: 'skill_stop', ask_id: 'step-1', skill_step_id: 'ux' } },
-      { ...common, seq: 10, kind: 'ask.answered', at: minutesAgo(1), data: { ask_id: 'step-1', decision: 'continue_step' } },
-    ];
-    const open = ask('step-1', { kind: 'skill_stop', skill_step_id: 'ux', opened_seq: 9, session_id: plan.session_id, work_item_id: ID });
-    const receipt = { ...open, state: 'answered', decision: 'continue_step' } as const;
     const row = source === 'receipt' ? plan : running;
     const entry = entryOf(row, item);
     show({ entry: source === 'receipt' ? { ...entry, asks: [open] } : entry, agent: row,
@@ -122,6 +123,18 @@ describe('steps declared by the launched skill', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'Plan’s steps' }));
     expect(dialog.getAllByRole('listitem').map(row => row.textContent)).toEqual(['DraftDone', 'DesignDone', 'Sign-off']);
     expect(dialog.getAllByRole('listitem').every(row => !row.hasAttribute('aria-current'))).toBe(true);
+  });
+
+  it.each(['history', 'receipt'] as const)('reads the stage Stopped and the stop done after a %s confirmation its agent never took up', async source => {
+    const row = { ...plan, state: 'idle', group: 'idle' } as const;
+    const entry = entryOf(row, item);
+    show({ entry, agent: row, events: source === 'history' ? events : [], windowSkillStops: source === 'receipt' ? [receipt] : [] });
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Plan·Stopped$/);
+    expect(stepsOf('Plan').at(-1)).toHaveTextContent('Sign-off');
+    expect(stepsOf('Plan').every(step => !step.hasAttribute('aria-current'))).toBe(true);
+    await userEvent.click(within(region()).getByRole('button', { name: '2 steps done' }));
+    const done = within(await screen.findByRole('dialog', { name: 'Plan’s steps' })).getAllByRole('listitem');
+    expect(done.map(step => step.querySelector('.factory-stage-row__fold-name')?.textContent)).toEqual(['Draft', 'Design']);
   });
 
   it('leaves the current work unnamed while a fresh read loads the stop answer', () => {

@@ -1119,7 +1119,7 @@
     },
     "continue": {
       "label": "Mit {agent} fortfahren",
-      "skillHead": "Du hast diesen Schritt um {time} freigegeben. {agent} ist noch inaktiv.",
+      "skillHead": "Sie haben diesen Schritt um {time} freigegeben. {agent} ist noch inaktiv.",
       "skillLine": "Mit „Fortsetzen“ fährt {agent} in derselben Phase fort.",
       "skillNotDue": "{agent} ist bereits über diesen Schritt hinaus.",
       "head": "Sie haben freigegeben ({time}), und {agent} hat seinen nächsten Zug noch nicht begonnen.",

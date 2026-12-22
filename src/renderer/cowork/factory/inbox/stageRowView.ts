@@ -212,13 +212,15 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
   if (ask) return { ...base, mode: 'asks', ask, cutOff: ask.kind === 'kept_ask' ? cutOffAsks(asks, agent).length : 0, steps: shown };
   const redo = sentBackAsk(asks, agent);
   if (redo && agent.group !== 'working') return { ...base, mode: 'sent_back', ask: redo, steps: shown };
+  // A reported custom stop enters with its ask in the same transaction.
+  // Once that ask leaves, only a later report identifies new active work.
+  const lastWasStop = agent.stage_steps?.some(def => def.id === step && def.label !== null && def.kind === 'stop');
   if (agent.group === 'working' || settledWait) {
     if (!agent.stage_steps?.some(definition => definition.label !== null)) return { ...base, mode: 'working' };
-    // A reported custom stop enters with its ask in the same transaction.
-    // After that ask leaves the stage, only a later report names active work.
-    const lastWasStop = agent.stage_steps.some(def => def.id === step && def.label !== null && def.kind === 'stop');
     const expandedSteps = lastWasStop ? chips({ ...facts, currentMark: 'todo' }) : shown;
     return { ...base, mode: 'working', step: lastWasStop ? null : step, expandedSteps };
   }
-  return { ...base, mode: agent.group === 'needs_you' ? 'needs_you' : agent.group === 'stopped' ? 'stopped' : 'resting', steps: shown };
+  const mode = agent.group === 'needs_you' ? 'needs_you' : agent.group === 'stopped' ? 'stopped' : 'resting';
+  const hideStop = lastWasStop && (agent.group === 'idle' || (step !== null && approvedStops.has(step)));
+  return hideStop ? { ...base, mode, step: null, steps: chips({ ...facts, currentMark: 'todo' }) } : { ...base, mode, steps: shown };
 }
