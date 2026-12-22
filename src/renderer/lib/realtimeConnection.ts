@@ -1,7 +1,8 @@
 // One realtime WebSocket per tab to cowork-server. It carries only its own
 // service frames (hello, ping/pong); every other frame goes to onMessage
 // listeners as is. The socket opens with the first listener and closes with
-// the last.
+// the last. Once disabled or stopped, it retries only on reconnect() or when a
+// new first listener arrives after the last one left.
 import { authFetch } from '../cowork/api';
 import { subscribeOrganizationChanges } from '../cowork/lib/organizationChanges';
 import { host } from '../platform/host';
@@ -321,7 +322,16 @@ export function createRealtimeConnection(deps: RealtimeDeps): RealtimeConnection
   return {
     onMessage(listener) {
       messageListeners.add(listener);
-      if (messageListeners.size === 1 && current === 'idle') void attempt();
+      if (messageListeners.size === 1) {
+        if (current === 'disabled' || current === 'stopped') {
+          // A new first listener gets one fresh try: the server may have been switched
+          // back on, or the user signed in again, since the earlier verdict.
+          capabilityChecked = false;
+          void attempt();
+        } else if (current === 'idle') {
+          void attempt();
+        }
+      }
       return () => {
         if (!messageListeners.delete(listener) || messageListeners.size > 0) return;
         teardown();

@@ -187,6 +187,40 @@ describe('realtimeConnection', () => {
     expect(h.sockets).toHaveLength(0);
   });
 
+  it('a new first listener tries again after a stop, once', async () => {
+    const h = harness({ mint: (n) => (n === 1 ? new Response('{}', { status: 401 }) : ticketResponse(n)) });
+    const connection = createRealtimeConnection(h.deps);
+    const stop = connection.onMessage(() => {});
+    await vi.waitFor(() => expect(connection.status()).toBe('stopped'));
+    // A second listener while one remains does not retry.
+    const extra = connection.onMessage(() => {});
+    await settle();
+    expect(h.mintTicket).toHaveBeenCalledTimes(1);
+    extra();
+    stop();
+    expect(connection.status()).toBe('stopped');
+    connection.onMessage(() => {});
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(1));
+    expect(h.readCapabilities).toHaveBeenCalledTimes(2);
+    h.last().serverAccepts();
+    expect(connection.status()).toBe('open');
+  });
+
+  it('a new first listener re-reads the capability after disabled', async () => {
+    const h = harness();
+    h.readCapabilities.mockResolvedValueOnce(['coding']);
+    const connection = createRealtimeConnection(h.deps);
+    const stop = connection.onMessage(() => {});
+    await vi.waitFor(() => expect(connection.status()).toBe('disabled'));
+    stop();
+    expect(connection.status()).toBe('disabled');
+    connection.onMessage(() => {});
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(1));
+    expect(h.readCapabilities).toHaveBeenCalledTimes(2);
+    h.last().serverAccepts();
+    expect(connection.status()).toBe('open');
+  });
+
   it('on 404 turns off when the capability is gone and waits when it is not', async () => {
     const gone = harness({ mint: () => new Response('{}', { status: 404 }) });
     // Advertised at the first check, gone by the re-read after the 404 (a rollback).
