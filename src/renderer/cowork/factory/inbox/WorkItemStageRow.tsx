@@ -234,7 +234,8 @@ function Dot() {
 }
 
 /* The layer that closes a popover on a press anywhere else, which Electron's
-   drag region and an iframe would swallow, and the popover's box. */
+   drag region and an iframe would swallow, and the popover's box. Both sit
+   below the Details modal (80), so its buttons receive pointer events. */
 function StagePopover({ open, onOpenChange, trigger, label, className, align = 'start', sideOffset = 6, children }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -247,12 +248,18 @@ function StagePopover({ open, onOpenChange, trigger, label, className, align = '
   children: ReactNode;
 }) {
   return <>
-    {open && <OutsidePressLayer onPress={() => onOpenChange(false)} zIndex={89} />}
-    <Popover.Root open={open} onOpenChange={onOpenChange}>
+    {open && <OutsidePressLayer onPress={() => onOpenChange(false)} zIndex={78} />}
+    {/* The layer above takes every outside press. Base UI's own would also
+        close the popover on a press in the Details modal of a card that
+        StageCard portals in, since the modal is no React child of it. */}
+    <Popover.Root open={open} onOpenChange={(next, details) => {
+      if (!next && details.reason === 'outside-press') return;
+      onOpenChange(next);
+    }}>
       <Popover.Trigger render={trigger} />
       {/* Kept mounted, so an answer typed into a card survives a close. */}
       <Popover.Portal keepMounted>
-        <Popover.Positioner side="bottom" align={align} sideOffset={sideOffset} style={{ zIndex: 90 }}>
+        <Popover.Positioner side="bottom" align={align} sideOffset={sideOffset} style={{ zIndex: 79 }}>
           <Popover.Popup className={'factory-popup factory-stage-row__popup ' + className} aria-label={label}>{children}</Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

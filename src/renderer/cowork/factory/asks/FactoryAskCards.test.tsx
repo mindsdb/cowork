@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FactoryAskCards } from './FactoryAskCards';
+import { StageAnswerContext } from './stageAnswer';
 import { AnswerHistoryList } from './AnswerHistory';
 import { approvablePlan, FactoryAskCard } from './FactoryAskCard';
 import { factoryLaunch } from '../../../platform/host';
@@ -16,7 +17,7 @@ import english from '../../../../shared/i18n/locales/en/factory.json';
 import * as signOffStarts from './signOffStarts';
 import { forgetStopHereFailures, type StopHereFailureScope } from './stopHereFailures';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
-import { snapshot, workItem } from '../inbox/inboxFixtures';
+import { DRAFT_PR, draftPrAsk, snapshot, workItem } from '../inbox/inboxFixtures';
 import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
 import type { SuggestedPick } from '../start/suggestedPick';
 
@@ -274,6 +275,46 @@ describe('Factory ask cards', () => {
     /* The named holder gets the link, whichever open ask of the agent is older. */
     view.rerender(list([{ ...queued, queue_blocked_by: 'parts' }, parts]));
     expect(screen.getByRole('button', { name: EARLIER })).toBeVisible();
+  });
+
+  it('keeps the sub-issues and the guarded create action together under the repeated heading in Answer', async () => {
+    const parts: FactoryAsk = { ...base, ask_id: 'parts', kind: 'reaches_people', source: 'sidecar', grant: null,
+      repeatedly_asking: true, answerable_in: ['inbox'], linear_write: { kind: 'sub_issues', team: 'ENG', parent: 'ENG-12', priority: 2,
+        parts: [{ label: 'a', title: 'Retry the sync', description: 'Keep retries bounded.' }] } };
+    /* The stage row's Answer box, as WorkItemStageRow passes it. */
+    const slot = document.body.appendChild(document.createElement('div'));
+    render(<StageAnswerContext.Provider value={{ ask: parts, slot }}>
+      <FactoryAskCards layout="rows" asks={[parts]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />
+    </StageAnswerContext.Provider>);
+    const answer = within(slot);
+    expect(answer.getByRole('heading', { name: 'Start work is asking repeatedly' })).toBeVisible();
+    const card = within(answer.getByRole('article'));
+    const part = card.getByRole('listitem');
+    expect(part).toBeVisible();
+    expect(part).toHaveTextContent('a · Retry the sync. Keep retries bounded.');
+    const create = card.getByRole('button', { name: 'Create the sub-issues' });
+    expect(create.querySelectorAll('kbd')).toHaveLength(1);
+    create.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onAnswer).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('parts', { decision: 'allow_once' });
+    slot.remove();
+  });
+
+  it('shows the proposed PR body beside Allow once when the draft represents the repeated group in Answer', () => {
+    const draft = draftPrAsk('draft', { session_id: 'build', repeatedly_asking: true });
+    const slot = document.body.appendChild(document.createElement('div'));
+    render(<StageAnswerContext.Provider value={{ ask: draft, slot }}>
+      <FactoryAskCards layout="rows" asks={[draft]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />
+    </StageAnswerContext.Provider>);
+    const answer = within(slot);
+    expect(answer.getByRole('heading', { name: 'Build is asking repeatedly' })).toBeVisible();
+    const card = within(answer.getByRole('article'));
+    expect(card.getByText(DRAFT_PR.title)).toBeVisible();
+    for (const paragraph of DRAFT_PR.body.split('\n\n')) expect(card.getByText(paragraph)).toBeVisible();
+    expect(card.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+    slot.remove();
   });
 
   it('stops the repeatedly asking agent through desktop and keeps its ask open for an answer', async () => {

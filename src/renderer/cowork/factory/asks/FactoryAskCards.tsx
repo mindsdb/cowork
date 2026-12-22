@@ -493,9 +493,9 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const line = lineAsk && stageLine?.end ? createPortal(place(lineAsk, true, true), stageLine.end) : null;
   const chat = transcript?.end && createPortal(sorted.filter(inChat).sort(newestFirst).map(ask => place(ask, false)), transcript.end);
   /* The asked ask's card, or its repeated group's row, where the stage row
-     puts it. */
+     puts it. A proposed write keeps its full card, with its whole preview. */
   const stageItem = asked && sorted.find(ask => inStage(ask) && !folded(ask));
-  const groupRow = Boolean(stageItem && askedGroup !== null && representatives.get(askedGroup) === stageItem);
+  const groupRow = Boolean(stageItem && askedGroup !== null && representatives.get(askedGroup) === stageItem && !isExternalWriteAsk(stageItem));
   const stage = stageAnswer && stageItem
     ? <StageCard ask={stageAnswer.ask} slot={stageAnswer.slot}>{render(stageItem, groupRow)}</StageCard> : null;
   /* One wrapper whether or not a card shows, so the rows keep their parent,

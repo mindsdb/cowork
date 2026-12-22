@@ -310,6 +310,25 @@ describe('the stage row', () => {
       expect(stageLine()).toBeNull();
     });
 
+    it('keeps one accessible refusal as Details opens and closes on a repeated plan', async () => {
+      const plan = ask('plan', { kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'build',
+        work_item_id: ID, opened_seq: 1, repeatedly_asking: true, refused_at: '2026-12-08T13:11:00Z',
+        plan: 'Review the retry behavior.', summary: 'Approve the retry plan?' });
+      render(stage([plan]));
+      const stageNote = within(region()).getByRole('note');
+      expect(stageNote).toHaveTextContent('Cowork refused it');
+      await userEvent.click(screen.getByRole('button', { name: 'Answer' }));
+      const popup = await screen.findByRole('dialog', { name: 'What Build asks' });
+      expect(screen.getByRole('note')).toBe(stageNote);
+      await userEvent.click(within(popup).getByRole('button', { name: /^Details / }));
+      const details = await screen.findByRole('dialog', { name: /Plan approval/i });
+      const modalNote = within(details).getByRole('note');
+      expect(modalNote).toHaveTextContent(stageNote.textContent!);
+      expect(screen.getByRole('note')).toBe(modalNote);
+      await userEvent.click(within(details).getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.getByRole('note')).toBe(stageNote));
+    });
+
     it("shows the repeated permission in a row, with Terminal in Details, and keeps another agent's ask under the row", async () => {
       const permission = ask('one', { session_id: 'build', work_item_id: ID, harness: 'claude_code', source: 'hook',
         opened_seq: 1, answerable_in: ['tab'], repeatedly_asking: true,
@@ -335,6 +354,7 @@ describe('the stage row', () => {
       expect(openTerminal).toHaveBeenCalledWith('build', 'p1');
       expect(answer).not.toHaveBeenCalled();
     });
+
     /* A proposed Linear write or draft PR that represents the asked
        agent's repeated group stays a full card under the row, its proposal
        in view: the stage takes only the group's other asks, so neither the

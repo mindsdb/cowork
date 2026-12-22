@@ -1199,7 +1199,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       actions.secondary = revise;
       actions.tertiary = stopHereAction;
       /* The row's and the line's Revise send the note from its popover. */
-      const reviseBox = revise && sendBackTo ? { ...reviseNote(t, sendBackTo), note, onNote: setNote, tooLong: noteTooLong,
+      const reviseBox = revise && sendBackTo ? { ...reviseNote(t, sendBackTo), canAnswer, note, onNote: setNote, tooLong: noteTooLong,
         onSend: () => void send({ decision: 'send_back', opened_seq: openedSeq, note }) } : null;
       handOff = { revise, note: reviseBox, stopHere: stopHereAction, picks: nextPicks, primary };
       handOffShown = signOffThen !== null;
