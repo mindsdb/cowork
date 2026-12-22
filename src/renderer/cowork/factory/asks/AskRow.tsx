@@ -15,6 +15,7 @@ import Button from '../../components/ui/Button';
 import { Modal, ModalHeader } from '../../components/ui/Modal';
 import { Tooltip } from '../../components/ui/Tooltip';
 import type { StartState } from '../start/HostedStartComposer';
+import { AskCardsInFull } from './askCardsInFull';
 import type { AskKind } from './types';
 
 /* The kind's icon in its row, as the boards draw them: a shield for a
@@ -283,7 +284,8 @@ export function AskDetails({ open, onClose, title, aside, subtitle, content, chi
   }, [open, content]);
   return <>
     <div ref={holder} hidden className="factory-ask-details__holder" />
-    {createPortal(children, content)}
+    {/* A modal hides the stage from assistive technology, so its Details must show the refusal locally. */}
+    {createPortal(<AskCardsInFull.Provider value={null}>{children}</AskCardsInFull.Provider>, content)}
     <Modal open={open} onClose={onClose} labelledBy={titleId} width="min(900px, 92vw)" maxHeight={DETAILS_MAX_HEIGHT}
       initialFocus={initialFocus && (() => initialFocus() ?? true)}>
       <ModalHeader id={titleId} title={<div className="factory-ask-details__head">

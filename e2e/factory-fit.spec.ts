@@ -30,9 +30,9 @@ async function open(page: Page, query: string, width: number) {
   await expect(page.locator('body[data-ready]')).toBeAttached();
 }
 
-async function shot(page: Page, name: string) {
+async function shot(page: Page, name: string, area = page.getByTestId('pane')) {
   const dir = process.env.FACTORY_FIT_SHOTS;
-  if (dir) await page.getByTestId('pane').screenshot({ path: `${dir}/${name}.png` });
+  if (dir) await area.screenshot({ path: `${dir}/${name}.png` });
 }
 
 /* No part of `container` shows past its right edge, and it has nothing to
@@ -140,6 +140,78 @@ async function openAskPage(page: Page, scene: string, width: number) {
   return reply;
 }
 
+// Record answers from the fixture's callback in this page, without sending them to a service.
+async function recordFitAnswers(page: Page) {
+  return page.evaluateHandle(() => {
+    const answers: unknown[] = [];
+    window.addEventListener('factory-fit-answer', event => answers.push((event as CustomEvent).detail));
+    return answers;
+  });
+}
+
+test('repeated sub-issues show the whole proposal and require the approval shortcut in Answer', async ({ page }) => {
+  await openAskPage(page, 'sub-issues&repeated', SPLIT);
+  const answers = await recordFitAnswers(page);
+  await page.getByRole('button', { name: 'Answer', exact: true }).click();
+  const popup = page.getByRole('dialog', { name: 'What Build asks' });
+  await expect(popup.getByRole('heading', { name: 'Build is asking repeatedly' })).toBeVisible();
+  const parts = popup.getByRole('article').getByRole('listitem');
+  await expect(parts).toHaveText([
+    'a · Retry the fetch with backoff. Changes the sync worker for NW-128.',
+    'b · Make the row write safe to repeat. Changes the sync worker for NW-128.',
+    'c · Log each retry with its wait. Changes the sync worker for NW-128.',
+  ]);
+  await expect(parts.last()).toBeVisible();
+  const create = popup.getByRole('button', { name: 'Create the sub-issues' });
+  await expect(create.locator('kbd')).toHaveCount(1);
+  await create.press('Enter');
+  expect(await answers.jsonValue()).toEqual([]);
+  await shot(page, 'repeated-sub-issues-preview', popup);
+  const shortcut = await create.getAttribute('aria-keyshortcuts');
+  expect(shortcut).toMatch(/^(Control|Meta)\+Enter$/);
+  await create.press(shortcut!);
+  await expect.poll(() => answers.jsonValue()).toEqual([{ askId: 'sub-issues', body: { decision: 'allow_once' } }]);
+});
+
+test('a repeated refused plan has one accessible warning inside Details and one under the steps after closing', async ({ page }) => {
+  await openAskPage(page, 'refusal&repeated', SPLIT);
+  const stage = page.getByRole('region', { name: 'Stage' });
+  const warning = stage.getByRole('note');
+  await expect(warning).toContainText('Cowork refused it');
+  await stage.getByRole('button', { name: 'Answer', exact: true }).click();
+  await page.getByRole('dialog', { name: 'What Build asks' }).getByRole('button', { name: /^Details/ }).click();
+  const details = page.getByRole('dialog', { name: /Plan approval/i });
+  await expect(details.getByRole('note')).toContainText('Cowork refused it');
+  await expect(page.getByRole('note')).toHaveCount(1);
+  await shot(page, 'repeated-plan-refusal-details', details);
+  await details.getByRole('button', { name: 'Close' }).click();
+  await expect(warning).toBeVisible();
+  await expect(page.getByRole('note')).toHaveCount(1);
+});
+
+test('an empty Chat revision can be completed in Terminal and survives the return to Chat', async ({ page }) => {
+  await openAskPage(page, 'ticket', WIDE);
+  const answers = await recordFitAnswers(page);
+  const chat = page.getByRole('log').locator('[data-factory-ask="ticket"]');
+  await chat.getByRole('button', { name: 'Revise plan' }).click();
+  await expect(chat.getByRole('textbox', { name: 'Note for Plan' })).toHaveValue('');
+  await page.getByRole('tab', { name: 'Terminal' }).click();
+  await page.locator('.factory-agent-tab__cards').getByRole('button', { name: 'Revise plan' }).click();
+  const editor = page.getByRole('dialog', { name: 'Note for Plan' });
+  const send = editor.getByRole('button', { name: 'Revise plan' });
+  await expect(send).toBeDisabled();
+  const revision = 'Cover recovery after a timeout.';
+  await editor.getByRole('textbox', { name: 'Note for Plan' }).fill(revision);
+  await expect(send).toBeEnabled();
+  await shot(page, 'terminal-revision-editor');
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Chat' }).click();
+  await expect(chat.getByRole('textbox', { name: 'Note for Plan' })).toHaveValue(revision);
+  expect(await answers.jsonValue()).toEqual([]);
+  await chat.getByRole('button', { name: 'Revise plan' }).click();
+  await expect.poll(() => answers.jsonValue()).toEqual([{ askId: 'ticket', body: { decision: 'send_back', opened_seq: 15, note: revision } }]);
+});
+
 async function checkLongTicket(page: Page) {
   await open(page, 'ask-page&scene=ticket&long=1', SPLIT);
   const card = page.getByRole('log').locator('[data-factory-ask="ticket"]');
@@ -243,7 +315,11 @@ for (const width of [WIDE, SPLIT]) {
     await expectInside(group);
     await shot(page, `D-AskingRepeatedly-${width}`);
     await row.getByRole('button', { name: /Details/ }).click();
-    await expect(page.getByRole('dialog').filter({ hasText: 'pnpm vitest run test/api/sessions.test.ts' }).last()).toBeVisible();
+    const details = page.getByRole('dialog', { name: /Permission/ });
+    await expect(details).toContainText('pnpm vitest run test/api/sessions.test.ts');
+    await details.getByRole('button', { name: 'Close' }).click();
+    await expect(details).toHaveCount(0);
+    await expect(row).toBeVisible();
   });
 
   test(`the stage's refusal shows under its steps before Answer opens in a ${width}px pane`, async ({ page }) => {

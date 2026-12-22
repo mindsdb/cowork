@@ -305,7 +305,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   function render(ask: FactoryAsk, rowLayout: boolean, inLine = false) {
     const group = groupOf(ask);
     const representsGroup = Boolean(group && representatives.get(group) === ask);
-    const asRow = rowLayout || (inFull !== null && representsGroup);
+    const asRow = rowLayout || (inFull !== null && representsGroup && !isExternalWriteAsk(ask));
     // A notification can reveal a queued card without replacing the first answerable card.
     const movableDraft = hostedDraft(ask);
     const hidden = folded(ask);
