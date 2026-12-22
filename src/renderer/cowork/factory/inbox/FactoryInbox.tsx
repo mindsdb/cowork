@@ -1,11 +1,12 @@
 /*
  * The Inbox's main area: every work item, or one work item's page. A second
  * click on a row that is already open shows the same page again, since the
- * view holds one work item id, never a stack of copies. A work item's page
- * shows its first agent's proposal, its agents' questions, the prompts of
- * its Claude Code and Codex tabs, and the agents' requests to end. The
- * list's Needs you group also holds a row for each coordinator request,
- * which belongs to no work item (CoordinatorRequests).
+ * view holds one work item id, never a stack of copies. A to-do opens on the
+ * same page as any work item. The page shows its first agent's card, its
+ * agents' questions, the prompts of its Claude Code and Codex tabs, and the
+ * agents' requests to end. The list's Needs you group also holds a row for
+ * each coordinator request, which belongs to no work item
+ * (CoordinatorRequests).
  */
 import { useRef } from 'react';
 import { useFollowPart } from '../asks/useFactoryAsks';
@@ -30,7 +31,7 @@ import { matchesNotificationOpening } from './NotificationAsk';
 import { coordinatorRequestRows } from './CoordinatorRequests';
 import { RestoreCard } from './RestoreCard';
 import { reviewCountLabel } from './inboxLabels';
-import { TodoPage } from './TodoPage';
+import { TodoSource } from './TodoSource';
 import { WorkItemPage, type WorkItemPageProps } from './WorkItemPage';
 import { WorkItemsList } from './WorkItemsList';
 import type { FactoryInbox } from './useFactoryInbox';
@@ -67,8 +68,8 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   /* Every card here, on the list and on a work item's page, answers as the
      Inbox: Anton's answer route records an answer sent with this source as
      answered in the Inbox, and any other as answered in the agent's tab. */
-  const answer: AnswerAsk = (askId, body, shownChecks, branch, worktree, codexCheckouts) =>
-    inbox.answer(askId, body, shownChecks, branch, worktree, codexCheckouts, { source: ANSWER_SOURCE_INBOX });
+  const answer: AnswerAsk = (askId, body, shownChecks, branch, worktree, codexCheckouts, opened) =>
+    inbox.answer(askId, body, shownChecks, branch, worktree, codexCheckouts, { ...opened, source: ANSWER_SOURCE_INBOX });
   const rulesRef = useRef<HTMLDivElement>(null);
   const now = useNow();
   const { t } = useTranslation('factoryInbox');
@@ -77,15 +78,13 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   });
   /* A view the pane shows asks the store for the parts it draws, which the
      state leaves out unless asked (followPart). The Work items list asks for
-     the dropped items on its Dropped and All pills. A work item's page asks
-     for the repositories. An item's page, a to-do's too, asks for the dropped
+     the dropped items on its Dropped and All pills. An item's page asks for
+     the repositories, which its first agent's card shows, and for the dropped
      items, so a drop from another window or an agent keeps the page on its
      item: a lean read would leave it out, and the page would blank until it
      asked. A kept view that doesn't show asks for nothing (useFollowPart). */
   const { view } = inbox;
-  const pageEntry = view.kind === 'item' ? inbox.latest.find(candidate => candidate.item.id === view.id) : undefined;
-  const workItemPage = view.kind === 'item' && (pageEntry?.item.item_type ?? view.itemType) !== 'todo';
-  useFollowPart(load.followPart, 'repositories', workItemPage);
+  useFollowPart(load.followPart, 'repositories', view.kind === 'item');
   useFollowPart(load.followPart, 'dropped', (view.kind === 'list' && (view.tab === 'dropped' || view.tab === 'all')) || view.kind === 'item');
   if (inbox.view.kind === 'list') {
     const tab = inbox.view.tab;
@@ -120,12 +119,10 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
         onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} />}
     </WorkItemsList>;
   }
-  const { id, notification: target, itemType } = inbox.view;
+  const { id, notification: target, justAdded } = inbox.view;
   /* The page reads the latest entry, held lists or not: a held row keeps its
      place, but the page it opens is current. */
   const entry = inbox.latest.find(candidate => candidate.item.id === id);
-  if ((entry?.item.item_type ?? itemType) === 'todo') return <TodoPage key={id} entry={entry} load={load} projectName={projectName}
-    onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} onBack={onBack} navigationActive={navigationActive} visible={visible} connected={connected} />;
   // A card names a repository by as much of its key as tells it from the work item's other repositories.
   const repositoryKeys = (entry?.item.repositories ?? []).flatMap(row => row.tier_key ? [row.tier_key] : []);
   const review = entry ? reviewCountLabel(t, entry) : null;
@@ -162,14 +159,15 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     {storeKey !== undefined
       ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} workItemMode={entry?.item.mode} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
           answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
-          models={models} modelMeta={modelMeta} onStarted={onStarted} workItem={entry?.item} live={load.live} agents={entry?.agents} />
+          models={models} modelMeta={modelMeta} onStarted={onStarted} workItem={entry?.item}
+          todoSource={entry?.item.item_type === 'todo' && <TodoSource item={entry.item} agents={load.snapshot?.sessions ?? []} onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} />} live={load.live} agents={entry?.agents} />
       : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
           workItemMode={() => entry?.item.mode} agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
           onOpenPage={onOpenPage} />}
   </>;
   return <>
     {target?.kind === 'work-item' && target.changeLine && <p role="status" className="px-8 text-sm text-ink">{target.changeLine}</p>}
-    <WorkItemPage key={id} entry={entry} load={load} projectName={projectName} modelMeta={modelMeta}
+    <WorkItemPage key={id} entry={entry} load={load} justAdded={justAdded} projectName={projectName} modelMeta={modelMeta}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
       onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} onBack={onBack} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
       asks={askCards} inbox={inbox} notification={notifiedHere} routeTab={workItemTab} onTabChange={onWorkItemTab}

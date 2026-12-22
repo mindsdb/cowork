@@ -63,7 +63,6 @@ const columns: readonly (readonly KeyGroup[])[] = [
       title: 'keys.item',
       rows: [
         ['keys.rename', 'F2'],
-        ['keys.startTodo', 'S'],
         ['fields.priority', 'P'],
         ['fields.due', 'D'],
         ['keys.close', 'E'],

@@ -218,8 +218,8 @@
     "noKindLead": "With no kind picked, Plan proposes one as it hands off, and you can change it on the work item’s page.",
     "noKindShort": "Plan proposes one",
     "offReasons": {
-      "project": "Pick a project to start.",
-      "text": "Describe the work to start."
+      "project": "Pick a project to create the work item.",
+      "text": "Describe the work to create it."
     },
     "model": "Model",
     "effort": "Effort",
@@ -235,11 +235,12 @@
     "projectReadFailedBody": "Start stays off until Cowork reads them.",
     "preparing": "Preparing",
     "start": "Start",
+    "create": "Create",
     "runsOn": "Runs on",
     "retry": "Try again",
-    "newDraft": "Start another work item",
-    "createFailed": "Couldn’t start this work item. Try again.",
-    "signedOut": "Sign in to Cowork to start work.",
+    "newDraft": "Write another work item",
+    "createFailed": "Couldn’t create this work item. Try again.",
+    "signedOut": "Sign in to Cowork to create a work item.",
     "answerFailed": "Couldn’t start this agent. Try again.",
     "proposalChanged": "The launch request changed. Check the picks and click Start to try again.",
     "kindLabels": {
@@ -263,11 +264,11 @@
       "reopen": "Open New work item again in the Cowork window and try again.",
       "invalidInput": "Check the description and the Project’s repository settings, then try again.",
       "existingItem": "This request already belongs to a work item. Open it from the Inbox.",
-      "updatePageNotFound": "This page is no longer in the Library. Remove its address to start without it.",
-      "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Add it back, then click Start.",
+      "updatePageNotFound": "This page is no longer in the Library. Remove its address to create the work item without it.",
+      "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Add it back, then click Create.",
       "notADraftTodo": "This to-do already started or closed.",
       "todoGone": "This to-do is gone.",
-      "modeChanged": "The project’s Mode changed after this box showed it, so nothing started. Check the Mode, then click Start."
+      "modeChanged": "The project’s Mode changed after this box showed it, so nothing was created. Check the Mode, then click Create."
     },
     "prFixRefusals": {
       "pr_link_missing": "Paste a link to your PR to use Fix my PR.",
@@ -285,23 +286,11 @@
       "invalid_argument": "This to-do’s note can’t be saved: the Library refused the text."
     },
     "todo": {
-      "starts": "Starts to-do: {title}",
-      "drop": "Start without this to-do",
-      "open": "Open it",
-      "noteUnreadable": "Couldn’t read this to-do’s note. Try again."
+      "noteUnreadable": "Couldn’t read this to-do’s note. Try again.",
+      "modeChanged": "This to-do’s Mode changed after the page showed it, so nothing started. Check the Mode, then click Start."
     },
     "editInSkills": "Edit in Skills",
     "forThisProject": "for this project",
-    "coordinator": {
-      "starts": "Start also starts {project}’s coordinator.",
-      "resumes": "Start also resumes {project}’s coordinator.",
-      "missed": "{project}’s coordinator didn’t start.",
-      "openPage": "Open its page to start it.",
-      "changed": "{project}’s coordinator changed. Check Start’s tooltip, then click Start.",
-      "unprepared": "{project}’s coordinator didn’t get the new work. You can still start Plan.",
-      "prepares": "{project}’s coordinator prepares new work before Plan starts.",
-      "suggests": "{project}’s coordinator suggests these picks."
-    },
     "mode": {
       "menu": "Mode for this work item",
       "pill": "Mode: {mode}",
@@ -310,13 +299,14 @@
         "manual": "Waits on you at every ask.",
         "auto": "Claude Code’s auto mode decides the asks it can. Linear, GitHub and push still wait on you."
       }
-    }
+    },
+    "cloneBodyNamed": "{agent} works in a local copy, and this Mac has none yet of: {repositories}. Start stays off until it does."
   },
   "trySample": {
     "title": "Try it on a sample",
-    "body": "Clones the public mindsdb/factory-sample repository into {folder}, makes a sample project on it, and fills the Start box with a small fix. If you have only one GitHub account on github.com, the sample project gets it too. Nothing starts until you click Start.",
+    "body": "Clones the public mindsdb/factory-sample repository into {folder}, makes a sample project on it, and fills this box with a small fix. If you have only one GitHub account on github.com, the sample project gets it too. Nothing is made until you click Create.",
     "cloning": "Cloning mindsdb/factory-sample into {folder}…",
-    "ready": "The sample is in {folder}, and the Start box holds a small fix on its project. Click Start when you’re ready.",
+    "ready": "The sample is in {folder}, and this box holds a small fix on its project. Click Create when you’re ready.",
     "account": "Cowork added your GitHub account {account} to the sample project, so its agents and tasks reach GitHub with it. You can change the account in Project settings.",
     "failed": "Couldn’t set up the sample. No project was made.",
     "button": "Try it",
@@ -1962,7 +1952,7 @@
     "for": "For",
     "allProjects": "all your projects",
     "editSkills": "Edit in Skills",
-    "intro": "Each kind is a skill. Its row sets Plan’s picks, with the same menus as the Start box, and the mode a new work item starts in, unless the project’s Start box kept a Mode pick.",
+    "intro": "Each kind is a skill. Its row sets Plan’s picks, with the same menus as New work item, and the mode a new work item starts in, unless New work item kept a Mode pick for the project.",
     "projectPriority": "A row for this project wins over your own row here.",
     "enginePriority": "A row here wins over the project’s Code mode default.",
     "kind": "Kind",
@@ -2162,7 +2152,7 @@
     "titleField": "To-do title",
     "placeholder": "What needs doing?",
     "escHint": "Esc keeps what you typed for next time",
-    "startWork": "Start work",
+    "addAndOpen": "Add and open",
     "add": "Add",
     "priority": "Priority",
     "due": "Due",

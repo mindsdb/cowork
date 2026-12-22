@@ -27,7 +27,7 @@ describe('Factory Keys', () => {
       ['On a Library page', 'h n ] ⌘↵'],
       ['In a list', 'JK ↵ ⇧J ⌘A / E X Z esc'],
       ['Tabs', '⌘W ⌘⇧T ⌃Tab ⌃⇧Tab'],
-      ['On a work item', 'F2 S P D E X Z'],
+      ['On a work item', 'F2 P D E X Z'],
       ['On an ask', '⌘↵ Tab esc'],
       ['History and the Terminal', '⌘[ ⌘] ⌘J ⌘T ⌘esc'],
     ];
@@ -35,7 +35,7 @@ describe('Factory Keys', () => {
       const group = within(sheet.getByRole('region', { name }));
       expect(group.getAllByRole('definition').map(row => row.textContent)).toEqual(expected.split(' '));
     }
-    /* ⌘N opens the Start box, so its row names the action, not the Plan agent. */
+    /* ⌘N opens New work item, so its row names the page, not the Plan agent. */
     const anywhere = within(sheet.getByRole('region', { name: 'Anywhere in Factory' }));
     expect(anywhere.getByText('New work item').nextElementSibling).toHaveTextContent('⌘N');
     expect(anywhere.queryByText('Plan')).toBeNull();
@@ -43,7 +43,7 @@ describe('Factory Keys', () => {
     expect(reader.getByText('Show or hide Details').nextElementSibling).toHaveTextContent(']');
     expect(reader.getByText('Send the tray’s notes').nextElementSibling).toHaveTextContent('⌘↵');
     const item = within(sheet.getByRole('region', { name: 'On a work item' }));
-    expect(item.getByText('Start work on a to-do').nextElementSibling).toHaveTextContent('S');
+    expect(item.queryByText('S')).toBeNull();
     const terminal = within(sheet.getByRole('region', { name: 'History and the Terminal' }));
     expect(terminal.getByText('New terminal tab').nextElementSibling).toHaveTextContent('⌘T');
   });

@@ -1251,10 +1251,10 @@ describe('New work item in Factory', { timeout: 30_000 }, () => {
     await user.click(await factorySwitch());
     await user.click(startWork());
     await screen.findByRole('heading', { name: 'Start in other-id' });
-    const { onStarted, projects } = spies.startBox.mock.lastCall[0];
+    const { onOpenItem, projects } = spies.startBox.mock.lastCall[0];
     expect(projects.map((project) => project.id)).toEqual(['general-id', 'other-id']);
     spies.hostedAgents = [launched];
-    act(() => onStarted(workItemUuid(2), launched));
+    act(() => onOpenItem(workItemUuid(2)));
     /* The work item's page opens on its Overview, where the new session
        shows beside the document, and Back from it shows the Start box. */
     expect(await screen.findByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
@@ -1263,23 +1263,6 @@ describe('New work item in Factory', { timeout: 30_000 }, () => {
     expect(breadcrumb()).not.toHaveTextContent('›');
     await user.click(screen.getByRole('tab', { name: 'New work item' }));
     expect(await screen.findByRole('heading', { name: 'Start in other-id' })).toBeVisible();
-  });
-
-  it('discards a receipt that comes back after the user moved on', async () => {
-    spies.inboxState = fourGroups();
-    const user = userEvent.setup();
-    render(<App />);
-    await user.click(await factorySwitch());
-    await user.click(startWork());
-    await screen.findByRole('heading', { name: 'Start in general-id' });
-    const previousVisit = spies.startBox.mock.lastCall[0];
-    await user.click(inboxRow());
-    await user.click(startWork());
-
-    act(() => previousVisit.onStarted(workItemUuid(2), launched));
-
-    expect(breadcrumb()).toHaveTextContent(/^New work item$/);
-    expect(screen.queryByText('Terminal session-2')).toBeNull();
   });
 });
 
@@ -1367,7 +1350,7 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     await screen.findByRole('heading', { name: /Start in/ });
     if (origin !== 'New work item') {
       spies.hostedAgents = [launched];
-      act(() => spies.startBox.mock.lastCall[0].onStarted(workItemUuid(2), launched));
+      act(() => spies.startBox.mock.lastCall[0].onOpenItem(workItemUuid(2)));
       const terminal = await screen.findByRole('tab', { name: 'Terminal' });
       act(() => terminal.focus());
     }

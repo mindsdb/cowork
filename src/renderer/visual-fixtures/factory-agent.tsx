@@ -106,7 +106,7 @@ function StartBoxRefusals() {
   const { t } = useTranslation('factory');
   const noop = () => {};
   return <>
-    <RefusalCard role="note" title={t('startBox.cloneTitle')} body={t('startBox.cloneBody', { agent: 'Start work' })}
+    <RefusalCard role="note" title={t('startBox.cloneTitle')} body={t('startBox.cloneBody', { agent: 'Plan' })}
       action={{ label: t('branch.noRepository.settings'), onClick: noop }} />
     <RefusalCard role="note" title={t('startBox.unsupported')} body={t('startBox.unsupportedBody')} />
     <RefusalCard title={t('startBox.projectReadFailed')} body={t('startBox.projectReadFailedBody')}
@@ -801,18 +801,18 @@ const page = params.get('case') === 'plan-cards' ? <PlanCards /> : handoffPicks 
   </FactoryProjectSettingsProvider>
 ) : params.get('case') === 'setup' ? (
   <main style={{ padding: 24, maxWidth: 560 }} data-shot="setup-failure">
-    <LaunchRefusalNote agent="Start work" harness="claude_code" refusal={{ code: 'setup_failed', output: 'Repository setup exited with code 1.', timedOut: false }}
+    <LaunchRefusalNote agent="Plan" harness="claude_code" refusal={{ code: 'setup_failed', output: 'Repository setup exited with code 1.', timedOut: false }}
       onRetry={() => {}} onStartAnyway={() => {}} />
   </main>
 ) : params.get('case') === 'checks' ? (
   <main style={{ padding: 32, maxWidth: 640, display: 'grid', gap: 24 }}>
     <section data-shot="launch-checks">
-      <LaunchChecks checks={CHECKS} agent="Start work" heading onRetry={() => {}} />
+      <LaunchChecks checks={CHECKS} agent="Plan" heading onRetry={() => {}} />
     </section>
     <section data-shot="launch-refusals" style={{ display: 'grid', gap: 8 }}>
-      <LaunchRefusalNote refusal={{ code: 'go_refused', go: 'go_used' }} agent="Start work" harness="claude_code" />
-      <LaunchRefusalNote refusal={{ code: 'launch_failed', reason: 'worktree_failed' }} agent="Start work" harness="claude_code" onRetry={() => {}} />
-      <LaunchRefusalNote refusal={{ code: 'go_unanswered' }} agent="Start work" harness="claude_code" onRetry={() => {}} />
+      <LaunchRefusalNote refusal={{ code: 'go_refused', go: 'go_used' }} agent="Plan" harness="claude_code" />
+      <LaunchRefusalNote refusal={{ code: 'launch_failed', reason: 'worktree_failed' }} agent="Plan" harness="claude_code" onRetry={() => {}} />
+      <LaunchRefusalNote refusal={{ code: 'go_unanswered' }} agent="Plan" harness="claude_code" onRetry={() => {}} />
     </section>
     <section data-shot="start-box-refusals" style={{ display: 'grid', gap: 8 }}>
       <StartBoxRefusals />

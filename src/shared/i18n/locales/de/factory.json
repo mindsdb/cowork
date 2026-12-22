@@ -208,8 +208,6 @@
     },
     "approvedPickUnavailable": "Die genehmigte Auswahl ist mit dem aktuellen Modell oder der aktuellen Laufzeitumgebung nicht verfügbar.",
     "prefillUnavailable": "Die Startauswahl konnte nicht geladen werden.",
-    "newDraft": "Weiteres Arbeitselement starten",
-    "proposalChanged": "Die Startanfrage hat sich geändert. Prüfen Sie die Auswahl und klicken Sie erneut auf „Starten“.",
     "title": "Neues Arbeitselement",
     "description": "Arbeit beschreiben oder einen Link zu einem Linear- oder GitHub-Issue einfügen",
     "placeholder": "Den instabilen Login-Test reparieren",
@@ -220,8 +218,8 @@
     "noKindLead": "Ohne gewählte Art schlägt „Planung“ bei der Übergabe eine vor, und Sie können sie auf der Seite des Arbeitselements ändern.",
     "noKindShort": "„Planung“ schlägt eine vor",
     "offReasons": {
-      "project": "Wählen Sie ein Projekt, um zu starten.",
-      "text": "Beschreiben Sie die Arbeit, um zu starten."
+      "project": "Wählen Sie ein Projekt, um das Arbeitselement zu erstellen.",
+      "text": "Beschreiben Sie die Arbeit, um sie zu erstellen."
     },
     "model": "Modell",
     "effort": "Aufwand",
@@ -237,11 +235,14 @@
     "projectReadFailedBody": "„Starten“ bleibt aus, bis Cowork sie lesen kann.",
     "preparing": "Wird vorbereitet",
     "start": "Starten",
+    "create": "Erstellen",
     "runsOn": "Läuft mit",
     "retry": "Erneut versuchen",
-    "createFailed": "Dieser Arbeitsauftrag konnte nicht gestartet werden. Versuchen Sie es erneut.",
-    "signedOut": "Melden Sie sich bei Cowork an, um mit der Arbeit zu beginnen.",
+    "newDraft": "Weiteres Arbeitselement schreiben",
+    "createFailed": "Dieses Arbeitselement konnte nicht erstellt werden. Versuchen Sie es erneut.",
+    "signedOut": "Melden Sie sich bei Cowork an, um ein Arbeitselement zu erstellen.",
     "answerFailed": "Dieser Agent konnte nicht gestartet werden. Versuchen Sie es erneut.",
+    "proposalChanged": "Die Startanfrage hat sich geändert. Prüfen Sie die Auswahl und klicken Sie erneut auf „Starten“.",
     "kindLabels": {
       "feature": "Funktion",
       "small_fix": "Kleine Korrektur",
@@ -263,11 +264,11 @@
       "reopen": "Öffnen Sie „Neues Arbeitselement“ erneut im Cowork-Fenster und versuchen Sie es noch einmal.",
       "invalidInput": "Prüfen Sie die Beschreibung und die Repository-Einstellungen des Projekts und versuchen Sie es erneut.",
       "existingItem": "Diese Anfrage gehört bereits zu einem Arbeitselement. Öffnen Sie es im Posteingang.",
-      "updatePageNotFound": "Diese Seite ist nicht mehr in der Bibliothek. Entfernen Sie ihre Adresse, um ohne sie zu starten.",
-      "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Fügen Sie sie wieder ein und klicken Sie dann auf „Starten“.",
+      "updatePageNotFound": "Diese Seite ist nicht mehr in der Bibliothek. Entfernen Sie ihre Adresse, um das Arbeitselement ohne sie zu erstellen.",
+      "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Fügen Sie sie wieder ein und klicken Sie dann auf „Erstellen“.",
       "notADraftTodo": "Dieses To-do wurde bereits gestartet oder geschlossen.",
       "todoGone": "Dieses To-do gibt es nicht mehr.",
-      "modeChanged": "Der Modus des Projekts hat sich geändert, nachdem dieser Dialog ihn angezeigt hat, daher wurde nichts gestartet. Prüfen Sie den Modus und klicken Sie dann auf „Starten“."
+      "modeChanged": "Der Modus des Projekts hat sich geändert, nachdem dieser Dialog ihn angezeigt hat, daher wurde nichts erstellt. Prüfen Sie den Modus und klicken Sie dann auf „Erstellen“."
     },
     "prFixRefusals": {
       "pr_link_missing": "Fügen Sie einen Link zu Ihrem PR ein, um „Meinen PR korrigieren“ zu verwenden.",
@@ -285,23 +286,11 @@
       "invalid_argument": "Die Notiz dieses To-dos kann nicht gespeichert werden: die Bibliothek hat den Text abgelehnt."
     },
     "todo": {
-      "starts": "Startet To-do: {title}",
-      "drop": "Ohne dieses To-do starten",
-      "open": "Öffnen",
-      "noteUnreadable": "Die Notiz dieses To-dos konnte nicht gelesen werden. Versuchen Sie es erneut."
+      "noteUnreadable": "Die Notiz dieses To-dos konnte nicht gelesen werden. Versuchen Sie es erneut.",
+      "modeChanged": "Der Modus dieses To-dos hat sich geändert, nachdem die Seite ihn angezeigt hat, daher wurde nichts gestartet. Prüfen Sie den Modus und klicken Sie dann auf „Starten“."
     },
     "editInSkills": "In Skills bearbeiten",
     "forThisProject": "für dieses Projekt",
-    "coordinator": {
-      "starts": "„Starten“ startet auch den Koordinator von {project}.",
-      "resumes": "„Starten“ setzt auch den Koordinator von {project} fort.",
-      "missed": "Der Koordinator von {project} wurde nicht gestartet.",
-      "openPage": "Öffnen Sie seine Seite, um ihn zu starten.",
-      "changed": "Der Koordinator von {project} hat sich geändert. Prüfen Sie den Tooltip von „Starten“ und klicken Sie dann auf „Starten“.",
-      "unprepared": "Der Koordinator von {project} hat die neue Arbeit nicht erhalten. Sie können „Planung“ trotzdem starten.",
-      "prepares": "Der Koordinator von {project} bereitet neue Arbeit vor, bevor „Planung“ beginnt.",
-      "suggests": "Der Koordinator von {project} schlägt diese Auswahl vor."
-    },
     "mode": {
       "menu": "Modus für dieses Arbeitselement",
       "pill": "Modus: {mode}",
@@ -310,13 +299,14 @@
         "manual": "Wartet bei jeder Anfrage auf Sie.",
         "auto": "Der Auto-Modus von Claude Code entscheidet die Anfragen, die er kann. Linear, GitHub und Push warten weiterhin auf Sie."
       }
-    }
+    },
+    "cloneBodyNamed": "{agent} arbeitet in einer lokalen Kopie, und auf diesem Mac fehlt sie noch für: {repositories}. „Starten“ bleibt aus, bis sie da ist."
   },
   "trySample": {
     "title": "Mit einem Beispiel ausprobieren",
-    "body": "Klont das öffentliche Repository mindsdb/factory-sample nach {folder}, legt darauf ein Beispielprojekt an und füllt das Start-Feld mit einer kleinen Korrektur. Wenn Sie nur ein GitHub-Konto auf github.com haben, erhält das Beispielprojekt auch dieses Konto. Nichts startet, bevor Sie auf Start klicken.",
+    "body": "Klont das öffentliche Repository mindsdb/factory-sample nach {folder}, legt darauf ein Beispielprojekt an und füllt dieses Feld mit einer kleinen Korrektur. Wenn Sie nur ein GitHub-Konto auf github.com haben, erhält das Beispielprojekt auch dieses Konto. Nichts wird erstellt, bevor Sie auf „Erstellen“ klicken.",
     "cloning": "mindsdb/factory-sample wird nach {folder} geklont…",
-    "ready": "Das Beispiel liegt in {folder}, und das Start-Feld enthält eine kleine Korrektur in seinem Projekt. Klicken Sie auf Start, wenn Sie bereit sind.",
+    "ready": "Das Beispiel liegt in {folder}, und dieses Feld enthält eine kleine Korrektur in seinem Projekt. Klicken Sie auf „Erstellen“, wenn Sie bereit sind.",
     "account": "Cowork hat Ihr GitHub-Konto {account} zum Beispielprojekt hinzugefügt, sodass dessen Agenten und Aufgaben damit auf GitHub zugreifen. Sie können das Konto in den Projekteinstellungen ändern.",
     "failed": "Das Beispiel konnte nicht eingerichtet werden. Es wurde kein Projekt angelegt.",
     "button": "Ausprobieren",
@@ -1962,7 +1952,7 @@
     "for": "Für",
     "allProjects": "alle Ihre Projekte",
     "editSkills": "In Skills bearbeiten",
-    "intro": "Jede Arbeitsart ist ein Skill. Ihre Zeile legt mit denselben Menüs wie im Startdialog die Auswahl für „Planung“ fest. Sie bestimmt auch den Startmodus neuer Arbeitselemente, sofern der Startdialog des Projekts keine Modusauswahl behalten hat.",
+    "intro": "Jede Arbeitsart ist ein Skill. Ihre Zeile legt mit denselben Menüs wie unter „Neues Arbeitselement“ die Auswahl für „Planung“ fest. Sie bestimmt auch den Startmodus neuer Arbeitselemente, sofern unter „Neues Arbeitselement“ keine Modusauswahl für das Projekt beibehalten wurde.",
     "projectPriority": "Die Zeile für dieses Projekt hat hier Vorrang vor Ihrer projektübergreifenden Zeile.",
     "enginePriority": "Eine Zeile hier hat Vorrang vor den Code-Modus-Vorgaben des Projekts.",
     "kind": "Art",
@@ -2162,7 +2152,7 @@
     "titleField": "Titel des To-dos",
     "placeholder": "Was ist zu tun?",
     "escHint": "Esc behält Ihre Eingabe für das nächste Mal",
-    "startWork": "Arbeit starten",
+    "addAndOpen": "Hinzufügen und öffnen",
     "add": "Hinzufügen",
     "priority": "Priorität",
     "due": "Fällig",

@@ -324,8 +324,7 @@ function Fixture() {
       selection={selection} openWorkItemIds={new Set(tabs.layout.tabs.slice(1).map(tab => tab.key.slice('workItem:'.length)))} />,
     status: <InboxReconnectingLine stale={inbox.load.stale} />,
   };
-  const startProps = (sourceKey: string) => ({ embedded: true, projects: [projectRow], storeKey: 'fixture',
-    initialProjectId: projectRow.id, focusRequest: null, onStarted: items.started.bind(null, sourceKey) });
+  const startProps = { embedded: true, projects: [projectRow], storeKey: 'fixture', initialProjectId: projectRow.id, focusRequest: null };
   return (
     <div style={{ display: 'flex', overflow: 'hidden', padding: 9, gap: 9, width: '100vw', height: '100vh' }} data-shot="window">
       <Sidebar
@@ -348,7 +347,7 @@ function Fixture() {
         <FactoryWorkspace tabs={tabs} getTabEntry={id => inbox.latest.find(entry => entry.item.id === id)} describeRoute={items.describe}
           renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive
             storeKey="fixture" serverOnline={!inbox.load.stale} requests={requests} loadProjects={async () => [projectRow]}
-            startProps={startProps(context.viewKey)} models={undefined} modelMeta={undefined} projectName={() => projectRow.name}
+            startProps={startProps} onStarted={items.started.bind(null, context.viewKey)} models={undefined} modelMeta={undefined} projectName={() => projectRow.name}
             onOpenMemories={() => {}} onOpenArtifact={() => {}} onOutcome={items.report} />}
           terminal={relaunch ? <div ref={setTerminalSlot} className="user-terminal-slot" /> : null}
           modeSwitch={null} onStartWork={sideBar.onStartWork} keysActive />

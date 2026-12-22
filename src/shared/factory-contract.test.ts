@@ -135,7 +135,7 @@ import {
   type FirstAgent,
   type SessionState,
   COORDINATOR_RUNNING,
-  NO_COORDINATOR,
+  REPOSITORY_NOT_CLONED,
   START_MODE_CHANGED,
   FIRST_AGENTS,
   firstAgentFor,
@@ -748,7 +748,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(FACTORY_COORDINATOR_LIFECYCLE_PATH).toBe('/api/v1/factory/coordinator/lifecycle');
     expect(FACTORY_COORDINATOR_PATH).toBe('/api/v1/factory/coordinator');
     expect(COORDINATOR_RUNNING).toBe('coordinator_running');
-    expect(NO_COORDINATOR).toBe('no_coordinator');
+    expect(REPOSITORY_NOT_CLONED).toBe('repository_not_cloned');
     expect(FACTORY_MODEL_MENU_PATH).toBe('/api/v1/factory/model-menu');
     expectTypeOf<FactoryModelMenu>().toEqualTypeOf<{ readonly harness: StartHarness; readonly models: readonly FactoryModelMenuEntry[] }>();
     expectTypeOf<FactoryModelMenuEntry>().toEqualTypeOf<{ readonly id: string; readonly efforts: readonly string[] }>();
@@ -2946,13 +2946,13 @@ describe('the factory launch contract with the sidecar', () => {
       '    except ValidationError:',
       '        continue',
       '    raise AssertionError(("took a wrong pairing", model.__name__, body))',
-      'print(json.dumps([sorted(contract.FIRST_AGENTS), list(get_args(SessionState)), contract.COORDINATOR_RUNNING, contract.NO_COORDINATOR]))',
+      'print(json.dumps([sorted(contract.FIRST_AGENTS), list(get_args(SessionState)), contract.COORDINATOR_RUNNING, contract.REPOSITORY_NOT_CLONED]))',
     ].join('\n')], { input: JSON.stringify([request, receipt, go, prepare, retry, writer]), encoding: 'utf8', timeout: 25_000 });
-    const [firstAgents, states, running, noCoordinator] = JSON.parse(output);
+    const [firstAgents, states, running, notCloned] = JSON.parse(output);
     expect(firstAgents).toEqual([...FIRST_AGENTS].sort());
     expect(states).toEqual([...SESSION_STATES]);
     expect(running).toBe(COORDINATOR_RUNNING);
-    expect(noCoordinator).toBe(NO_COORDINATOR);
+    expect(notCloned).toBe(REPOSITORY_NOT_CLONED);
   }, 30_000);
 
   /* The coordinator read's session, validated by the sidecar model that
@@ -5733,12 +5733,13 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
 });
 
 /* The suggested picks and Auto marker, the plan approval as shown marker,
-   the team skill folders marker, the Undo time marker, and the Claude Code
-   folder trust and trust wait markers say the same on each side, byte for
-   byte, so a change to their text on one side shows here. */
+   the team skill folders marker, the Undo time marker, the Create waits for
+   Start marker, and the Claude Code folder trust and trust wait markers say
+   the same on each side, byte for byte, so a change to their text on one side
+   shows here. */
 it.skipIf(!markerSidecar).each([
-  'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', `${CLAUDE_TRUST_MARKER}.md`,
-  `${CLAUDE_TRUST_WAIT_MARKER}.md`,
+  'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', 'create-waits-for-start.md',
+  `${CLAUDE_TRUST_MARKER}.md`, `${CLAUDE_TRUST_WAIT_MARKER}.md`,
 ])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));

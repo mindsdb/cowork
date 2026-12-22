@@ -33,8 +33,6 @@ export interface LifecycleActions {
   reopen: (id: string) => void;
   /* A Draft to-do's Mark done, which moves it to Done with no checks. */
   markDone: (id: string) => void;
-  /* A Draft to-do's Start work, which opens the Start box on it. */
-  start: (id: string) => void;
 }
 
 /* Remind me later and its clear, which WorkItemRemindHost supplies. */
@@ -62,7 +60,6 @@ export interface WorkItemActions {
   clearReminder?: ReminderActions['clearReminder'];
   combine?: (ids: readonly string[]) => void;
   markDone?: LifecycleActions['markDone'];
-  start?: LifecycleActions['start'];
   rename?: (id: string) => void;
   priority?: (id: string) => void;
   due?: (id: string) => void;
@@ -223,7 +220,7 @@ export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles, todos = 
       {(actions.combine || actions.close || actions.drop) && <span aria-hidden className="mx-0.5 h-5 w-px bg-line" />}
       {actions.combine && <Button size="sm" disabled={busy || ids.length < 2} onClick={() => actions.combine?.(ids)}>{t('selection.combine')}</Button>}
       {actions.close && <Button size="sm" disabled={busy || Boolean(closeReason)} title={closeReason || t(todos ? 'selection.markDone' : 'selection.close')}
-        aria-label={t(todos ? 'todoPage.markDone' : 'keys.close')} aria-keyshortcuts="E" onClick={() => actions.close?.(ids)}>
+        aria-label={t(todos ? 'todo.markDone' : 'keys.close')} aria-keyshortcuts="E" onClick={() => actions.close?.(ids)}>
         {t(todos ? 'selection.markDone' : 'selection.close')}</Button>}
       {actions.drop && <Button size="sm" variant="danger" disabled={busy || Boolean(dropReason)} title={dropReason || t('selection.drop')} aria-label={t('keys.drop')} aria-keyshortcuts="X" onClick={() => actions.drop?.(ids)}>{t('selection.drop')}</Button>}
     </div>}

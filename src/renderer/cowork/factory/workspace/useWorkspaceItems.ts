@@ -63,9 +63,9 @@ export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: Fac
     });
     return () => { unselect(); unsubscribe(); };
   }, [enabled, scope]);
-  /* A start navigates while its source view still shows. From the
-     Start box or the Inbox list, it opens its work item's page, on Overview,
-     where the new session shows beside the document. On the work item's own
+  /* A start navigates while its source view still shows. From the Inbox
+     list, it opens its work item's page, on Overview, where the new session
+     shows beside the document. On the work item's own
      page, the page stays on the tab the user is on, and its session window
      takes the new session. From an agent's own page, the new agent's page
      opens in its place. */
@@ -73,7 +73,7 @@ export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: Fac
     if (!active || current.current !== visit || visit.key !== sourceKey || id !== agent.workItemId) return;
     remember(agent);
     const kind = visit.route.kind;
-    if (kind === 'start' || kind === 'inbox') {
+    if (kind === 'inbox') {
       if (!inbox.latest.some(entry => entry.item.id === id)) inbox.load.retry();
       open({ kind: 'workItem', id });
     } else if (kind === 'agent') {

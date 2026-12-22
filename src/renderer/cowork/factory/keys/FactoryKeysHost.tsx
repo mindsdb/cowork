@@ -20,7 +20,6 @@ const pageShortcuts = new Map<string, PageShortcut>([
     ? actions.markDone?.bind(actions, item.id) : canMoveWorkItem(item, 'done') ? actions.close?.bind(actions, [item.id]) : undefined],
   ['x', (item, actions) => canMoveWorkItem(item, 'drop') ? actions.drop?.bind(actions, [item.id]) : undefined],
   ['z', (item, actions) => canRemindWorkItem(item) ? actions.remind?.bind(actions, [item.id]) : undefined],
-  ['s', (item, actions) => item.item_type === 'todo' ? actions.start?.bind(actions, item.id) : undefined],
 ]);
 
 interface ViewShortcuts {

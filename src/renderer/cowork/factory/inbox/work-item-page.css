@@ -146,6 +146,28 @@
 .factory-wi-chips:empty {
   display: none;
 }
+/* A to-do's chips are buttons, which open the Priority menu and the Due calendar. */
+.factory-wi-chips__edit {
+  font-family: inherit;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.factory-wi-chips__edit:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
+.factory-wi-chips__edit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-wi-chips__edit:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.factory-wi-chips + .factory-wi-props__form {
+  margin: 0;
+  padding: 0 22px 6px;
+}
 /* The branch keeps one line, at most 360px and never wider than the row,
    and ends in an ellipsis; its tooltip reads the whole name. The chip's own
    class holds every chip to its content's width, so this rule names both. */
@@ -1149,8 +1171,19 @@
   gap: 8px;
   min-width: 0;
 }
-/* A to-do comment's words, kept as the user wrote them, as the to-do's page
-   shows them (.factory-todo-comment__body). */
+/* A to-do's comment field, over its timeline. */
+.factory-wi-comment {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+}
+.factory-wi-comment__error {
+  margin: 0;
+  color: var(--danger-text);
+  font-size: 12.5px;
+}
+/* A to-do comment's words, kept as the user wrote them. */
 .factory-wi-event__body {
   margin: 0;
   color: var(--ink);
