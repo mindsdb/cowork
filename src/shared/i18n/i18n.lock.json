@@ -335137,6 +335137,74 @@
       "text": "ab2210cbb484"
     }
   },
+  "shell:sidebar.failedUnseen": {
+    "de": {
+      "from": "ffc7fe3db7ee",
+      "text": "3f201b5336bb"
+    },
+    "es": {
+      "from": "ffc7fe3db7ee",
+      "text": "8aaf3da15086"
+    },
+    "fr": {
+      "from": "ffc7fe3db7ee",
+      "text": "5530de893fc0"
+    },
+    "it": {
+      "from": "ffc7fe3db7ee",
+      "text": "27cff25dea1d"
+    },
+    "ja": {
+      "from": "ffc7fe3db7ee",
+      "text": "16837cf1aada"
+    },
+    "ko": {
+      "from": "ffc7fe3db7ee",
+      "text": "2e0e3c68fbc4"
+    },
+    "pt-BR": {
+      "from": "ffc7fe3db7ee",
+      "text": "49422c6554da"
+    },
+    "zh-CN": {
+      "from": "ffc7fe3db7ee",
+      "text": "7a93aafbbb5a"
+    }
+  },
+  "shell:sidebar.finishedUnseen": {
+    "de": {
+      "from": "e29b03bcf8f7",
+      "text": "09faf7a004ea"
+    },
+    "es": {
+      "from": "e29b03bcf8f7",
+      "text": "df6f9db07a1e"
+    },
+    "fr": {
+      "from": "e29b03bcf8f7",
+      "text": "28015a11c8a8"
+    },
+    "it": {
+      "from": "e29b03bcf8f7",
+      "text": "abd1ec6b6047"
+    },
+    "ja": {
+      "from": "e29b03bcf8f7",
+      "text": "25d6076058a0"
+    },
+    "ko": {
+      "from": "e29b03bcf8f7",
+      "text": "786957986a61"
+    },
+    "pt-BR": {
+      "from": "e29b03bcf8f7",
+      "text": "05a0583eadfb"
+    },
+    "zh-CN": {
+      "from": "e29b03bcf8f7",
+      "text": "3c5c7d4c786a"
+    }
+  },
   "shell:sidebar.loadFailed": {
     "de": {
       "from": "afbca00bd628",
@@ -336325,6 +336393,40 @@
     "zh-CN": {
       "from": "ab10e7b18b36",
       "text": "ef42799f8a01"
+    }
+  },
+  "shell:sidebar.updatedUnseen": {
+    "de": {
+      "from": "f5221f5a7d36",
+      "text": "58aba64b0e6c"
+    },
+    "es": {
+      "from": "f5221f5a7d36",
+      "text": "e382a0b56e5e"
+    },
+    "fr": {
+      "from": "f5221f5a7d36",
+      "text": "cc7ba40ee67e"
+    },
+    "it": {
+      "from": "f5221f5a7d36",
+      "text": "8573b57a67c6"
+    },
+    "ja": {
+      "from": "f5221f5a7d36",
+      "text": "9b1bd4b4ccdd"
+    },
+    "ko": {
+      "from": "f5221f5a7d36",
+      "text": "b1aa5229b1b3"
+    },
+    "pt-BR": {
+      "from": "f5221f5a7d36",
+      "text": "13ef3747ef1a"
+    },
+    "zh-CN": {
+      "from": "f5221f5a7d36",
+      "text": "6fb1c58edb09"
     }
   },
   "shell:sidebar.viewAll": {
