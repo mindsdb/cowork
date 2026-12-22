@@ -1,6 +1,6 @@
 {
- "version": "step-macros.5",
- "description": "Step-by-step mode: one spoken instruction = one named macro + params. The server picks (no planning); the client brings the place up, runs the macro visibly (fg lane only), checks it, and says what the check saw. Place params are optional: absent = the call memory's last place, else the front window. step-macros.3 adds optional params only (counts, find/replace, directions, targets, sort order, a draft-only widget ask, group DMs); a .2 pick is a valid .3 pick. step-macros.4 adds widget_set: a control inside our widget page set to a value. step-macros.5 adds set_value count (zoom in twice: step up, count 2) and makes drag's what optional (absent = the selection).",
+ "version": "step-macros.6",
+ "description": "Step-by-step mode: one spoken instruction = one named macro + params. The server picks (no planning); the client brings the place up, runs the macro visibly (fg lane only), checks it, and says what the check saw. Place params are optional: absent = the call memory's last place, else the front window. step-macros.3 adds optional params only (counts, find/replace, directions, targets, sort order, a draft-only widget ask, group DMs); a .2 pick is a valid .3 pick. step-macros.4 adds widget_set: a control inside our widget page set to a value. step-macros.5 adds set_value count (zoom in twice: step up, count 2) and makes drag's what optional (absent = the selection). step-macros.6 adds widget_click of (bar|legend|row|button) and look target (dialog|last_object|last_message|results), both optional.",
  "pick_reply": {
   "macro": "a name below, or one of the meta macros",
   "params": "object per the macro's params",
@@ -250,7 +250,8 @@
   "look": {
    "cat": "E35",
    "params": {
-    "question": "string?"
+    "question": "string?",
+    "target": "dialog|last_object|last_message|results? (what the question is about)"
    }
   },
   "widget_show": {
@@ -286,7 +287,8 @@
    "cat": "W",
    "params": {
     "title": "string?",
-    "label": "string"
+    "label": "string",
+    "of": "bar|legend|row|button?"
    }
   },
   "widget_set": {

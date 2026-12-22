@@ -1131,7 +1131,9 @@ export function check(macro, params, ran, before, after, ctx) {
         const msgs = els.filter((e) => e.area === 'messages' || /message/.test(lower(e.role)));
         const pool = [...els.filter((e) => e.area === 'results' || /result/.test(lower(e.role))), ...msgs];
         const hit = (want && pool.find((e) => lower(e.name).includes(want))) || (target === 'last_message' ? msgs[msgs.length - 1] : pool[0]);
-        if (hit) return { ok: true, line: `It says "${String(hit.name).slice(0, 200)}".`, checked: 'read' };
+        // A message that is a question is said as one asked, so the line itself never reads as our question.
+        const said = String(hit.name).slice(0, 200);
+        if (hit) return { ok: true, line: /\?\s*$/.test(said) ? `It asks "${said.replace(/\?\s*$/, '')}".` : `It says "${said}".`, checked: 'read' };
       }
       if (q === 'count') {
         const rows = named(/result/).length || named(/row|cell|item/).filter((e) => e.area !== 'sidebar').length;
