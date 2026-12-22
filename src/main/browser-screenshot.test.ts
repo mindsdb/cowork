@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MAX_SCREENSHOT_WIDTH } from '../shared/browser-contract';
+import type { LocateResult } from './browser-page-script';
 import {
   type Bitmap,
+  CLOSE_UP_MARGIN,
+  closeUpArea,
   drawLabels,
   type ImageLike,
   jpegQuality,
   LABEL_HEIGHT,
   labelWidth,
+  renderCloseUp,
   renderScreenshot,
   screenshotScale,
   screenshotWidth,
@@ -142,5 +147,44 @@ describe('renderScreenshot', () => {
     const fromBitmap = vi.fn();
     expect(renderScreenshot(image, 800, null, 70, fromBitmap)).toEqual({ jpeg: Buffer.from('plain'), width: 800, height: 600 });
     expect(fromBitmap).not.toHaveBeenCalled();
+  });
+});
+
+describe('element close-ups', () => {
+  const VIEWPORT = { width: 1280, height: 800 };
+  const at = (box: { x: number; y: number; width: number; height: number }, over: Partial<Extract<LocateResult, { found: true }>> = {}): LocateResult => ({
+    found: true, box, shown: true, inViewport: true, covered: false, secret: false, disabled: false, tag: 'button', viewport: VIEWPORT, ...over,
+  });
+
+  it('crops the element with a margin, cut to the viewport', () => {
+    expect(closeUpArea(at({ x: 1216, y: 706, width: 24, height: 24 }), 15)).toEqual({ x: 1192, y: 682, width: 72, height: 72 });
+    expect(closeUpArea(at({ x: 1260.5, y: 790, width: 24, height: 24 }), 15)).toEqual({ x: 1236, y: 766, width: 44, height: 34 });
+    expect(CLOSE_UP_MARGIN).toBe(24);
+  });
+
+  it.each([
+    ['below the screen', at({ x: 10, y: 900, width: 24, height: 24 }, { inViewport: false })],
+    ['hidden', at({ x: 10, y: 10, width: 24, height: 24 }, { shown: false })],
+    ['with no box', at({ x: 10, y: 10, width: 0, height: 0 })],
+  ])('answers bad_request for an element %s', (_what, located) => {
+    expect(() => closeUpArea(located, 15)).toThrow(expect.objectContaining({
+      code: 'bad_request', message: 'element 15 is not on the screen; scroll it into view, then ask for its close-up',
+    }));
+  });
+
+  it('answers stale_element for an element gone from the page', () => {
+    expect(() => closeUpArea({ found: false }, 15)).toThrow(expect.objectContaining({ code: 'stale_element' }));
+  });
+
+  it('enlarges the crop three times, at most the screenshot width, with no labels, and names the element', () => {
+    const resize = vi.fn((options: { width: number }) => image(options.width));
+    const image = (width: number): ImageLike => ({
+      getSize: () => ({ width, height: width }),
+      resize,
+      toBitmap: () => { throw new Error('a close-up draws no labels'); },
+      toJPEG: () => Buffer.from([0xff, 0xd8]),
+    });
+    expect(renderCloseUp(image(72), { x: 1192, y: 682, width: 72, height: 72 }, 70, 15)).toMatchObject({ width: 216, height: 216, element: 15 });
+    expect(renderCloseUp(image(600), { x: 0, y: 0, width: 600, height: 80 }, 70, 3)).toMatchObject({ width: MAX_SCREENSHOT_WIDTH, element: 3 });
   });
 });

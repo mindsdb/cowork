@@ -55,7 +55,7 @@ import {
 } from './browser-page-script';
 import { browserViewPreferences, guardNavigation, navigationAllowed, refusedDestination } from './browser-profile';
 import type { PageRequests } from './browser-requests';
-import { renderScreenshot, type Screenshot } from './browser-screenshot';
+import { closeUpArea, renderCloseUp, renderScreenshot, type Screenshot } from './browser-screenshot';
 import type { TabFactory, TabHooks, TabView, ViewBounds } from './browser-sessions';
 
 /* A navigation the agent asks for answers once the page loads, or after this
@@ -562,7 +562,12 @@ export class ElectronTab implements TabView {
     diagnostic('main.browser-view', 'INFO', 'browser_view_request_learned_background');
   }
 
-  async screenshot(annotate: boolean, quality: number): Promise<Screenshot> {
+  async screenshot(annotate: boolean, quality: number, element?: number): Promise<Screenshot> {
+    if (element !== undefined) {
+      const area = closeUpArea(await this.inWorld<LocateResult>({ kind: 'locate', id: element, reveal: false }), element);
+      const image = await this.contents.capturePage(area, { stayHidden: true });
+      return renderCloseUp(image, area, quality, element);
+    }
     const raw = annotate ? await this.inWorld<RawSnapshot>({ kind: 'snapshot', maxText: 0, maxElements: MAX_ELEMENTS }) : null;
     const viewport = raw?.viewport ?? await this.inWorld<{ width: number; height: number }>({ kind: 'viewport' });
     const image = await this.contents.capturePage(undefined, { stayHidden: true });

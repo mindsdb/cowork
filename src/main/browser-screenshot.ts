@@ -8,8 +8,8 @@
  * integers, so a small built-in digit font is enough.
  */
 
-import { MAX_SCREENSHOT_WIDTH } from '../shared/browser-contract';
-import type { ElementBox } from './browser-page-script';
+import { BridgeError, MAX_SCREENSHOT_WIDTH } from '../shared/browser-contract';
+import type { Box, ElementBox, LocateResult } from './browser-page-script';
 
 /** A raw 32-bit bitmap as nativeImage.toBitmap() gives it: 4 bytes a pixel, row by row. */
 export interface Bitmap {
@@ -120,7 +120,14 @@ export interface Screenshot {
   jpeg: Buffer;
   width: number;
   height: number;
+  /** The element a close-up shows, sent back as x-image-element. */
+  element?: number;
 }
+
+/* A close-up shows its element with this much of the page around it, in CSS
+   pixels, enlarged at most CLOSE_UP_MAX_SCALE times. */
+export const CLOSE_UP_MARGIN = 24;
+export const CLOSE_UP_MAX_SCALE = 3;
 
 export function jpegQuality(raw: string | null): number {
   const quality = raw === null ? 70 : Number(raw);
@@ -153,4 +160,31 @@ export function renderScreenshot(
     height: box.height * factor,
   })));
   return { jpeg: fromBitmap(data, size).toJPEG(quality), ...size };
+}
+
+/**
+ * The part of the viewport a close-up of element `id` shows: its box plus
+ * CLOSE_UP_MARGIN, cut to the viewport, in whole CSS pixels. An element off
+ * the screen or with no box gets bad_request, one gone from the page
+ * stale_element.
+ */
+export function closeUpArea(located: LocateResult, id: number): Box {
+  if (!located.found) throw new BridgeError('stale_element', `element ${id} is no longer on the page`);
+  const { box, viewport } = located;
+  const left = Math.max(0, Math.floor(box.x - CLOSE_UP_MARGIN));
+  const top = Math.max(0, Math.floor(box.y - CLOSE_UP_MARGIN));
+  const right = Math.min(viewport.width, Math.ceil(box.x + box.width + CLOSE_UP_MARGIN));
+  const bottom = Math.min(viewport.height, Math.ceil(box.y + box.height + CLOSE_UP_MARGIN));
+  if (!located.shown || !located.inViewport || box.width <= 0 || box.height <= 0 || right <= left || bottom <= top) {
+    throw new BridgeError('bad_request', `element ${id} is not on the screen; scroll it into view, then ask for its close-up`);
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** The capture of a close-up's area, enlarged up to CLOSE_UP_MAX_SCALE times
+    and at most MAX_SCREENSHOT_WIDTH wide, with no labels, as a JPEG. */
+export function renderCloseUp(capture: ImageLike, area: Box, quality: number, element: number): Screenshot {
+  const width = Math.max(1, Math.min(MAX_SCREENSHOT_WIDTH, Math.round(area.width * CLOSE_UP_MAX_SCALE)));
+  const scaled = capture.resize({ width, quality: 'best' });
+  return { jpeg: scaled.toJPEG(quality), ...scaled.getSize(), element };
 }
