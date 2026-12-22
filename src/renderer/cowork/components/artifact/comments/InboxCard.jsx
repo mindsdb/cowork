@@ -69,9 +69,9 @@ function inboxTimeAgo(epochSeconds) {
 
 
 // Editing your own comment in its card (ENG-4383): the words only, in a box
-// that grows with them. Enter or focus leaving for the rest of the app saves, Shift+Enter breaks the
-// line, Escape cancels. Clicks inside don't reach the card (which would go to
-// the comment on the page).
+// that grows with them. Enter, or leaving for the rest of the app, saves;
+// Shift+Enter breaks the line, Escape cancels. Clicks inside don't reach the
+// card (which would go to the comment on the page).
 function InlineCommentEdit({ words, onSave, onCancel }) {
   const { t } = useTranslation('artifacts');
   const [value, setValue] = useState(words);
@@ -105,6 +105,18 @@ function InlineCommentEdit({ words, onSave, onCancel }) {
     if (leftWindowRef.current || document.activeElement?.tagName === 'IFRAME') return;
     finish(true);
   };
+  useEffect(() => {
+    // A press anywhere else in the app is the person leaving the box, even
+    // after focus went to the preview and no blur is left to fire. The page
+    // in the cross-origin preview cannot dispatch events into this document.
+    const onPointerDown = (event) => {
+      if (ref.current && !ref.current.contains(event.target)) finish(true);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  // finish reads only refs and the save callback from when editing began.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => () => {
     // Unmounted while a blur was being decided: the person clicked elsewhere
     // in the app (another card), so decide now. Unmounted with no blur (the

@@ -323,6 +323,34 @@ describe('InboxCard replies', () => {
     expect(screen.getByRole('textbox', { name: 'Edit comment' })).toBeInTheDocument();
   });
 
+  it('saves when the person clicks into the preview and then elsewhere in the app', async () => {
+    const { onEditReply } = openCard();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const box = screen.getByRole('textbox', { name: 'Edit comment' });
+    fireEvent.change(box, { target: { value: 'Looked at the page' } });
+    const frame = document.createElement('iframe');
+    Object.defineProperty(document, 'activeElement', { configurable: true, get: () => frame });
+    try {
+      fireEvent.blur(box);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    } finally {
+      delete document.activeElement;
+    }
+    expect(onEditReply).not.toHaveBeenCalled();
+    // Back in the app: no blur is left to fire, the press itself saves.
+    fireEvent.pointerDown(document.body);
+    expect(onEditReply).toHaveBeenCalledWith('thread-1', 'r-mine', 'Looked at the page');
+  });
+
+  it('keeps editing when the press is inside the box', () => {
+    const { onEditReply } = openCard();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const box = screen.getByRole('textbox', { name: 'Edit comment' });
+    fireEvent.pointerDown(box);
+    expect(onEditReply).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Edit comment' })).toBeInTheDocument();
+  });
+
   it('saves when focus leaves for the rest of the app', async () => {
     const { onEditReply } = openCard();
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
