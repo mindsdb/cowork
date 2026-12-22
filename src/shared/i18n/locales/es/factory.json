@@ -218,6 +218,7 @@
     "noKind": "Lo decide Planificación",
     "noKindName": "Tipo: lo decide Planificación",
     "noKindLead": "Si no eliges un tipo, Planificación propone uno al entregar el trabajo, y puedes cambiarlo en la página del elemento de trabajo.",
+    "noKindShort": "Planificación propone uno",
     "offReasons": {
       "project": "Elige un proyecto para empezar.",
       "text": "Describe el trabajo para empezar."
