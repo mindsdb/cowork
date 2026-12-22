@@ -107,15 +107,14 @@
       },
       "oneMoment": "Einen Moment…",
       "createAccount": "Kostenloses Konto erstellen",
-      "signIn": "Anmelden",
       "haveAccount": "Ich habe bereits ein Konto",
       "apiKeyLabel": "MindsHub-API-Schlüssel",
       "connecting": "Verbindung wird hergestellt…",
       "connect": "Verbinden",
       "noAccount": "Kein Konto?",
       "createOne": "Kostenlos erstellen →",
-      "verifyBefore": "E-Mail-Adresse bestätigt? Nur noch ein Klick auf",
-      "verifyAfter": "und fertig. Eine erneute Registrierung ist nicht nötig.",
+      "verifyBefore": "E-Mail-Adresse bestätigt? Ein Klick auf",
+      "verifyAfter": "genügt. Eine erneute Registrierung ist nicht nötig.",
       "useOwnKey": "Eigenen API-Schlüssel verwenden",
       "or": "oder"
     }

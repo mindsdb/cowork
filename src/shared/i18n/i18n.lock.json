@@ -204067,40 +204067,6 @@
       "text": "a2123d69506f"
     }
   },
-  "setup:onboarding.minds.signIn": {
-    "de": {
-      "from": "bfd402b2f6f3",
-      "text": "a329a32263a4"
-    },
-    "es": {
-      "from": "bfd402b2f6f3",
-      "text": "8d518bb65ea3"
-    },
-    "fr": {
-      "from": "bfd402b2f6f3",
-      "text": "0ac3d2cb3005"
-    },
-    "it": {
-      "from": "bfd402b2f6f3",
-      "text": "70d3e5300542"
-    },
-    "ja": {
-      "from": "bfd402b2f6f3",
-      "text": "343ffb055585"
-    },
-    "ko": {
-      "from": "bfd402b2f6f3",
-      "text": "6d253673db90"
-    },
-    "pt-BR": {
-      "from": "bfd402b2f6f3",
-      "text": "4105811890ae"
-    },
-    "zh-CN": {
-      "from": "bfd402b2f6f3",
-      "text": "1e2df9c3075a"
-    }
-  },
   "setup:onboarding.minds.title": {
     "de": {
       "from": "627c03c23b0f",
@@ -204172,7 +204138,7 @@
   "setup:onboarding.minds.verifyAfter": {
     "de": {
       "from": "5ba0612ebc53",
-      "text": "ef946dfa4661"
+      "text": "4c3cd829ec2c"
     },
     "es": {
       "from": "5ba0612ebc53",
@@ -204188,11 +204154,11 @@
     },
     "ja": {
       "from": "5ba0612ebc53",
-      "text": "0190c314759d"
+      "text": "3a67e3e9a10a"
     },
     "ko": {
       "from": "5ba0612ebc53",
-      "text": "7a8e27d0dde6"
+      "text": "08a3a84ba6fd"
     },
     "pt-BR": {
       "from": "5ba0612ebc53",
@@ -204205,36 +204171,36 @@
   },
   "setup:onboarding.minds.verifyBefore": {
     "de": {
-      "from": "e6ff5b6bd417",
-      "text": "c04d728edaa0"
+      "from": "bc865b9ff836",
+      "text": "89e1582d8771"
     },
     "es": {
-      "from": "e6ff5b6bd417",
-      "text": "47fd5b977750"
+      "from": "bc865b9ff836",
+      "text": "050df150dbd8"
     },
     "fr": {
-      "from": "e6ff5b6bd417",
-      "text": "a883749f7065"
+      "from": "bc865b9ff836",
+      "text": "6e97a6ea3634"
     },
     "it": {
-      "from": "e6ff5b6bd417",
-      "text": "9a13a659e5d1"
+      "from": "bc865b9ff836",
+      "text": "c75845474e7b"
     },
     "ja": {
-      "from": "e6ff5b6bd417",
+      "from": "bc865b9ff836",
       "text": "faeea354eb5e"
     },
     "ko": {
-      "from": "e6ff5b6bd417",
+      "from": "bc865b9ff836",
       "text": "34e70009d329"
     },
     "pt-BR": {
-      "from": "e6ff5b6bd417",
-      "text": "4d5725ce488e"
+      "from": "bc865b9ff836",
+      "text": "d6514877723b"
     },
     "zh-CN": {
-      "from": "e6ff5b6bd417",
-      "text": "9fb0e20ab3f0"
+      "from": "bc865b9ff836",
+      "text": "b5410239c62c"
     }
   },
   "setup:onboarding.pickOrg.note": {
