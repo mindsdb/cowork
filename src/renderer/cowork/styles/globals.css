@@ -2685,10 +2685,12 @@ body[data-theme="dark"] .backend-status-control.is-busy .status-text__live {
 }
 
 /* Switching mode fades the new view in rather than cutting to it. Opacity
-   only: a transform here would trap the views' fixed-position overlays. */
+   only, and not held once it ends: a transform, or an animation still filling
+   forwards, makes the view a stacking context, which traps its fixed-position
+   overlays (a side panel's scrim) under the titlebar. */
 @keyframes mode-enter { from { opacity: 0; } to { opacity: 1; } }
 .workspace-mode-panel:not([hidden]),
-.mode-enter { animation: mode-enter 240ms var(--ease-out, ease) both; }
+.mode-enter { animation: mode-enter 240ms var(--ease-out, ease) backwards; }
 @media (prefers-reduced-motion: reduce) { .workspace-mode-panel:not([hidden]), .mode-enter { animation: none; } }
 
 /* Hide focus ring on mouse-clicked buttons so a stray Space/Enter
