@@ -186,4 +186,27 @@ describe('what a step records and reads back', () => {
     const rows = await runStep({ macro: 'list_rows', params: { op: 'expand', label: 'Projects' } }, { ...f, memory: createStepMemory(), os: 'mac' });
     expect(rows.record.params.labels).toEqual(['Projects']);
   });
+  it('"the little gear" and "the blue button" are the controls they stand for', async () => {
+    const d = at({ elements: [{ n: 1, role: 'button', name: 'Preferences' }, { n: 2, role: 'button', name: 'Activity' }, { n: 3, role: 'button', name: 'Save changes', default: true }, { n: 4, role: 'button', name: 'Cancel' }] });
+    expect((await runStep({ macro: 'click', params: { label: 'little gear' } }, { ...d, memory: createStepMemory(), os: 'mac' })).record.params.label).toBe('Preferences');
+    expect((await runStep({ macro: 'click', params: { label: 'blue' } }, { ...d, memory: createStepMemory(), os: 'mac' })).record.params.label).toBe('Save changes');
+    expect((await runStep({ macro: 'click', params: { label: 'bell' } }, { ...d, memory: createStepMemory(), os: 'mac' })).record.params.label).toBe('Activity');
+  });
+  it('a setting in an app showing no switches opens its settings first; "notificaciones" is "Desktop notifications"', async () => {
+    const d = at({});
+    d.act.mockImplementation(async (actions) => {
+      if (actions.some((a) => a.kind === 'key.press' && a.args.combo === 'cmd+,')) d.s.elements = [{ n: 1, role: 'switch', name: 'Desktop notifications', checked: true }];
+      return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
+    });
+    const r = await runStep({ macro: 'toggle', params: { label: 'notificaciones', on: false } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(d.act.mock.calls.flat(2).map((a) => a.kind === 'key.press' ? a.args.combo : a.kind)).toContain('cmd+,');
+    expect(r.record.params.label).toBe('Desktop notifications');
+  });
+  it('a drag with no item named moves the selection; with nothing selected it asks', async () => {
+    const d = at({ app: 'Finder', elements: [{ n: 1, role: 'row', name: 'notes.txt', selected: true }, { n: 2, role: 'row', name: 'Desktop', area: 'sidebar' }] });
+    const r = await runStep({ macro: 'drag', params: { to: 'Desktop' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(r.record.params.what).toBe('notes.txt');
+    const none = at({ app: 'Finder', elements: [{ n: 2, role: 'row', name: 'Desktop', area: 'sidebar' }] });
+    expect(await runStep({ macro: 'drag', params: { to: 'Desktop' } }, { ...none, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: "I don't know what to drag; nothing is selected. Say which one." });
+  });
 });

@@ -514,6 +514,20 @@ export function resolvePick(pick, memory) {
 
 /* ---------------------------------------------------------------- running a step */
 
+// Icons people name by their look, and the names their controls carry.
+const ICON_WORDS = {
+  'gear|cog|cogwheel|engrane|engranaje': /settings|preferences|options|ajustes|preferencias/,
+  'bell|campana': /activity|notifications|alerts|inbox/,
+  'magnifier|magnifying glass|lupa': /search|find|buscar/,
+  'pencil|lápiz|lapiz': /compose|edit|new message|write/,
+  'plus|más': /^(?:new|add|create)\b|\b(?:new|add)\b/,
+  'trash can|trash|bin|papelera': /delete|trash|remove/,
+  'three dots|dots|kebab|ellipsis|puntos': /more|options|actions/,
+  'house|home|casa': /^home$/,
+  'star|estrella': /star|favorite/,
+  'paperclip|clip': /attach/,
+};
+
 /** The screen a step sees, from main's plan_given read ({given: {stage, windows}}). */
 export function screenFromGiven(read) {
   const stage = read?.given?.stage || {};
@@ -636,6 +650,12 @@ export async function runStep(pick, deps) {
   }
   if (def.place && !app) app = screen.app;
   if (def.place && isOwnApp(app)) return out({ ok: false, line: 'Which app should I do that in?', asks: true, macro: 'ask', params: {} });
+  // A setting to turn on or off in an app showing no switches at all: its settings window first (the app's
+  // settings shortcut), then the switch is looked for there.
+  if (macro === 'toggle' && params.label && !(screen.elements || []).some((e) => /check|switch|toggle/.test(lower(e.role)))) {
+    const opened = await deps.act([{ id: 's1', kind: 'key.press', args: { combo: `${M(os)}+,` } }]).catch(() => null);
+    if (ok(opened)) screen = await deps.see();
+  }
   const ctx = { os, app, screen, memory: m };
   const shownNames = (screen.elements || []).map((e) => e.name).filter(Boolean);
 
@@ -684,6 +704,19 @@ export async function runStep(pick, deps) {
     const clean = said.replace(/^(?:the )?(?:row|column|file|folder|button|tab|card)s? (?:with|called|named)\s+/i, '').replace(/\b(?:row|column|file|folder|too|also)\b/gi, '').replace(/'s\b/g, '').trim();
     const exact = pool.find((e) => same(e.name, clean));
     if (exact) return exact.name;
+    // "The blue button": the default button, the one a Mac draws in blue.
+    if (/\b(?:blue|default|primary|azul)\b/i.test(said)) {
+      const def0 = pool.filter((e) => e.default && /button/.test(lower(e.role)));
+      if (def0.length === 1) return def0[0].name;
+    }
+    // An icon said by its look ("the little gear", "the bell"): the control it stands for, when only one fits.
+    const bare = lower(clean).replace(/\b(?:little|small|tiny|big|icon|button|the|that|this|one)\b/g, '').replace(/\s+/g, ' ').trim();
+    const icon = Object.entries(ICON_WORDS).find(([k]) => new RegExp(`\\b(?:${k})\\b`).test(bare))?.[1];
+    if (icon) {
+      const fit = pool.filter((e) => icon.test(lower(e.name)) || icon.test(lower(e.description || '')));
+      if (fit.length === 1) return fit[0].name;
+    }
+    if (bare && bare !== lower(clean)) { const again = pool.find((e) => same(e.name, bare)); if (again) return again.name; }
     // A control named by its kind ("the slider", "the checkbox"): the only one of that kind on screen.
     const kindSaid = /^(?:the )?(slider|checkbox|check box|switch|toggle|stepper|field|text field|popup|dropdown|menu)$/i.exec(clean)?.[1];
     if (kindSaid) {
@@ -693,9 +726,15 @@ export async function runStep(pick, deps) {
     }
     const word = pool.filter((e) => lower(e.name).split(/[\s_.-]+/).some((w) => w.startsWith(lower(clean).split(/\s+/)[0]) && lower(clean).length >= 3));
     if (word.length === 1) return word[0].name;
+    // A word said in another language that shares its stem ("notificaciones", "notifications").
+    const fold = (x) => lower(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const stem = fold(bare || clean).split(/\s+/).filter((w) => w.length >= 7).map((w) => w.slice(0, 6));
+    const stemmed = stem.length ? pool.filter((e) => fold(e.name).split(/[\s_.-]+/).some((w) => stem.some((st) => w.startsWith(st)))) : [];
+    if (stemmed.length === 1) return stemmed[0].name;
     const hit = matchName(clean, pool.map((e) => e.name));
     return hit && !hit.others.length ? hit.name : said;
   };
+  if (macro === 'click' && params.label && !shownNames.some((n) => same(n, params.label))) params = { ...params, label: resolveLabel(params.label) };
   if (macro === 'list_rows') {
     if (params.label) params = { ...params, label: resolveLabel(params.label, /row|cell|card/) };
     if (params.labels) params = { ...params, labels: params.labels.map((l) => resolveLabel(l, /row|cell|card/)) };
@@ -703,6 +742,14 @@ export async function runStep(pick, deps) {
   }
   if (['toggle', 'set_value'].includes(macro) && params.label) params = { ...params, label: resolveLabel(params.label, /check|switch|slider|field|stepper|combo|popup|radio/) };
   if (macro === 'pick_option' && params.menu) params = { ...params, menu: resolveLabel(params.menu, /popup|radio|combo|menu/) };
+  // "Close the tab", "close this window": a title that is only a pointing word means the one in front.
+  if (['close', 'tab'].includes(macro) && typeof params.title === 'string' && /^(?:the|this|that|it|current|this one|esta|este|la|el)$/i.test(params.title.trim())) { params = { ...params }; delete params.title; }
+  // A drag with no item named (step-macros.5) moves the selection, else what was discussed last.
+  if (macro === 'drag' && !params.what) {
+    const sel = (screen.elements || []).find((e) => e.selected && e.name && !/tab/.test(lower(e.role)))?.name || m.last_object?.name;
+    if (sel) params = { ...params, what: sel };
+  }
+  if (macro === 'drag' && !params.what) return finish({ ok: false, line: "I don't know what to drag; nothing is selected. Say which one." });
   if (macro === 'drag') params = { ...params, what: resolveLabel(params.what), to: resolveLabel(params.to) };
   if (macro === 'files' && params.name) params = { ...params, name: resolveLabel(params.name, /row|cell/) };
   // A press on a button of the open dialog is the dialog macro.

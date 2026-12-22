@@ -1,6 +1,6 @@
 {
- "version": "step-macros.4",
- "description": "Step-by-step mode: one spoken instruction = one named macro + params. The server picks (no planning); the client brings the place up, runs the macro visibly (fg lane only), checks it, and says what the check saw. Place params are optional: absent = the call memory's last place, else the front window. step-macros.3 adds optional params only (counts, find/replace, directions, targets, sort order, a draft-only widget ask, group DMs); a .2 pick is a valid .3 pick. step-macros.4 adds widget_set: a control inside our widget page set to a value.",
+ "version": "step-macros.5",
+ "description": "Step-by-step mode: one spoken instruction = one named macro + params. The server picks (no planning); the client brings the place up, runs the macro visibly (fg lane only), checks it, and says what the check saw. Place params are optional: absent = the call memory's last place, else the front window. step-macros.3 adds optional params only (counts, find/replace, directions, targets, sort order, a draft-only widget ask, group DMs); a .2 pick is a valid .3 pick. step-macros.4 adds widget_set: a control inside our widget page set to a value. step-macros.5 adds set_value count (zoom in twice: step up, count 2) and makes drag's what optional (absent = the selection).",
  "pick_reply": {
   "macro": "a name below, or one of the meta macros",
   "params": "object per the macro's params",
@@ -167,7 +167,8 @@
     "label": "string?",
     "value": "number?",
     "step": "up|down?",
-    "unit": "percent?"
+    "unit": "percent?",
+    "count": "int? (with step: how many steps, default 1)"
    }
   },
   "menu": {
@@ -214,7 +215,7 @@
   "drag": {
    "cat": "E30",
    "params": {
-    "what": "string",
+    "what": "string? (absent = the selection or the last object)",
     "to": "string"
    }
   },

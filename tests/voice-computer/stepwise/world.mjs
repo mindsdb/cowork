@@ -81,6 +81,8 @@ export function createWorld(start = {}) {
   if (base === 'BASE+NO_MIRANDA') slack.chat.noMiranda = true;
   w.ids = { slack, cowork, widget, callBar };
 
+  // A window that only opens from another (Slack's Preferences) is opened when a case starts in it.
+  if (start.front_app === 'Slack' && start.front_window === 'Preferences') add(win('Slack', 'Preferences', slack.desktop, { prefs: { 'Desktop notifications': true } }));
   // The front window (raised last), then our windows.
   const front = w.windows.find((x) => x.app === start.front_app && (!start.front_window || x.title === start.front_window || (x.app === 'Ledger' && String(x.title).startsWith(String(start.front_window)))))
     || w.windows.find((x) => x.app === start.front_app && (x.tabs || []).includes(start.front_window))
@@ -105,6 +107,11 @@ export function createWorld(start = {}) {
   }
   // The focused field and its text.
   if (start.focused) focusField(w, start.focused, start.value);
+  // What an undo puts back: the value before the last edit (the case's previous value, else empty before a typing).
+  if (start.focused && start.value !== undefined) {
+    const prev = start.memory?.previous_value ?? (/^type_text/.test(String(start.memory?.last_macro || '')) ? '' : undefined);
+    if (prev !== undefined) w.undoTo = { field: start.focused, value: prev };
+  }
   if (start.memory?.clipboard) w.clipboard = start.memory.clipboard;
   return w;
 }
@@ -173,9 +180,11 @@ function elementsOf(w, x) {
     x.expanded.forEach((e) => (e === 'Projects' ? ['acme-site', 'q1-launch'] : []).forEach((n) => els.push({ role: 'row', name: n })));
     ['Name', 'Date Modified', 'Size', 'Kind'].forEach((n) => els.push({ role: 'columnheader', name: n }));
     if (x.pathBar) els.push({ role: 'text', name: 'path bar' });
+  } else if (x.prefs) {
+    Object.entries(x.prefs).forEach(([k, v]) => els.push({ role: 'switch', name: k, value: v, checked: v }));
   } else if (x.form) {
     Object.entries(x.form).forEach(([k, v]) => els.push({ role: typeof v === 'boolean' ? (k === 'Dark mode' ? 'switch' : 'checkbox') : k === 'Plan' ? 'popup' : k === 'Size' ? 'radiogroup' : k === 'Volume' ? 'slider' : k === 'Notes' ? 'textarea' : k === 'City' ? 'combobox' : 'textfield', name: k, value: v, ...(typeof v === 'boolean' ? { checked: v } : {}), focused: x.focused === k }));
-    els.push({ role: 'button', name: 'Cancel' }, { role: 'button', name: 'Save changes' });
+    els.push({ role: 'button', name: 'Cancel' }, { role: 'button', name: 'Save changes', default: true });
     if (w.toast) els.push({ role: 'text', name: w.toast });
   } else if (x.app === 'Notepad Lab') els = [{ role: 'textarea', name: 'body', value: x.body, focused: x.focused === 'body' }];
   else if (x.rows) els = x.rows.map((r) => ({ role: 'row', name: r, selected: x.selected.includes(r) })).concat(['Name'].map((n) => ({ role: 'columnheader', name: n })));
@@ -326,7 +335,11 @@ function pressReturn(w) {
 function openItem(w, name) {
   const x = w.front;
   if (['Documents', 'Downloads', 'Desktop', 'Home', 'Projects', 'Receipts 2026', 'Taxes'].includes(name)) { x.folder = name; x.title = name; x.items = name === 'Documents' ? [...DOCUMENTS] : name === 'Downloads' ? [...DOWNLOADS] : name === 'Projects' ? ['acme-site', 'q1-launch'] : []; x.selected = []; x.results = null; return {}; }
+  // A file opens in a window of its own, titled by its name.
   w.opened = name;
+  w.windowOpened = name;
+  const doc = win('Preview', name, w.desktop);
+  w.windows.push(doc); raise(w, doc);
   return {};
 }
 
@@ -461,7 +474,7 @@ function pressKey(w, combo) {
     if (x.chat) { x.chat.composer = edit(x.chat.composer); fieldHistory(w, 'composer', x.chat.composer); } else if (x.form && x.focused) { x.form[x.focused] = edit(String(x.form[x.focused])); fieldHistory(w, x.focused, x.form[x.focused]); } else if (x.app === 'Notepad Lab') x.body = edit(x.body);
     return {};
   }
-  if (c === 'cmd+z') { w.undone = true; return {}; }
+  if (c === 'cmd+z') { w.undone = true; if (w.undoTo) { focusField(w, w.undoTo.field, w.undoTo.value); w.undoTo = null; } return {}; }
   if (c === 'cmd+shift+z') { w.redone = true; return {}; }
   if (c === 'cmd+c') { const addr = x.page && x.selAll && x.page.address; w.clipboard = (addr && (/^\w+:\/\//.test(addr) ? addr : `https://${addr}`)) || w.selectionText || w.lastPressed || w.clipboard; return {}; }
   if (c === 'cmd+x') {
