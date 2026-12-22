@@ -60,10 +60,7 @@ export function NewTaskPanel({
   onCreate,
   onConnectMindsHub,
   catalog,
-  modeSwitch = null,
 }: {
-  /** The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923). */
-  modeSwitch?: React.ReactNode;
   suspended?: boolean;
   busy: boolean;
   error: string;
@@ -162,7 +159,7 @@ export function NewTaskPanel({
   return (
     // Keep the in-memory draft intact during its Connectors detour, without
     // leaving its controls visible or keyboard-accessible behind that view.
-    <main className="code-new-task" style={suspended ? { display: 'none' } : undefined}>
+    <main className="code-new-task titlebar-fade" style={suspended ? { display: 'none' } : undefined}>
       <div className="code-new-task__content">
         <div className="code-new-task__intro">
           <div className="code-new-task__heading">
@@ -471,7 +468,6 @@ export function NewTaskPanel({
             </Button>
           </div>
         </section>
-        {modeSwitch && <div className="code-start-mode-row">{modeSwitch}</div>}
         {selectedProject && draft.repositorySetup && (
           <div className="code-repository-summary">
             <span>{Ico.code(12)}</span>
