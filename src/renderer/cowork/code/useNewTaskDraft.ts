@@ -151,8 +151,6 @@ export function useNewTaskDraft({
   const [sourceContexts, setSourceContextsState] = useState<SourceContext[]>([]);
   const generatedSourcePrompt = useRef('');
   const sourcePromptEdited = useRef(false);
-  const [draggingFiles, setDraggingFiles] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const modelRefreshedAt = useRef(-Infinity);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const selectedProject = projects.find((project) => project.id === selectedProjectId) || null;
@@ -723,9 +721,6 @@ export function useNewTaskDraft({
     setAttachments,
     sourceContexts,
     setSourceContexts,
-    draggingFiles,
-    setDraggingFiles,
-    fileInputRef,
     promptRef,
     modelOptions,
     refreshModels,

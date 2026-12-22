@@ -2276,6 +2276,24 @@ describe('NewTaskPanel', () => {
     expect(screen.getByRole('button', { name: /start task/i })).toBeDisabled();
   });
 
+  it('returns focus to the text box when the file dialog is cancelled', () => {
+    const { container } = render(
+      <NewTaskPanel
+        busy={false}
+        error=""
+        defaultEngineId="codex"
+        defaultModel="fable"
+        models={models}
+        modelMeta={modelMeta}
+        {...projectProps}
+        onCreate={vi.fn(async () => {})}
+      />,
+    );
+    screen.getByRole('button', { name: 'Add to prompt' }).focus();
+    container.querySelector('input[type=file]')!.dispatchEvent(new Event('cancel'));
+    expect(screen.getByRole('textbox', { name: 'Coding task' })).toHaveFocus();
+  });
+
   it('accepts files dropped onto the task composer', async () => {
     render(
       <NewTaskPanel

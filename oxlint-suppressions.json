@@ -38,9 +38,6 @@
   "src/renderer/cowork/code/NewTaskPanel.tsx": {
     "jsx-a11y/no-autofocus": {
       "count": 1
-    },
-    "jsx-a11y/no-noninteractive-element-interactions": {
-      "count": 1
     }
   },
   "src/renderer/cowork/code/PersonalSkillModal.tsx": {

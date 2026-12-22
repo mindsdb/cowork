@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import Ico from '../../components/Icons';
 import { Alert, Button, Tooltip } from '../../components/ui';
 import DataStoreFailurePanel from '../../components/DataStoreFailurePanel';
@@ -12,6 +12,11 @@ import { localDate } from '../../lib/formatTime';
 // Port / Exit / Started chips in the status card.
 const CHIP_CLASS = 'py-1.5 px-2.5 rounded-md bg-surface-2 border border-solid border-line';
 const CHIP_LABEL_CLASS = 'section-label mr-1.5';
+
+// How often the open section re-reads diagnostics so the log tail stays live.
+const DIAG_POLL_MS = 3000;
+// Within this many px of the bottom still counts as following the tail.
+const TAIL_SLACK_PX = 24;
 
 // The Backend settings section: local Python server status, diagnostics, and
 // start/stop/restart controls. Electron-only — unreachable from the nav since
@@ -32,28 +37,44 @@ export default function BackendSection({
   const { t: tApp } = useTranslation('app');
   const [diag, setDiag] = useState(null);
   const [diagBusy, setDiagBusy] = useState(false);
+  const logRef = useRef(null);
+  const followTail = useRef(true);
 
-  // Load diagnostics when the section mounts, and again whenever the backend
-  // goes up, goes down or starts a transition, so the error, the exit code
-  // and the log follow a crash and the restarts after it. A failed read keeps
-  // the last answer on screen.
+  // Latest request wins: a slow poll must not overwrite a newer reading.
+  const diagSeq = useRef(0);
+
+  // Load diagnostics when the section mounts, keep polling while it is open,
+  // and load again whenever the backend goes up, goes down or starts a
+  // transition, so the error, the exit code and the log follow a crash and
+  // the restarts after it. A failed read keeps the last answer on screen.
   useEffect(() => {
+    if (host.isWeb) return undefined;
     let cancelled = false;
-    (async () => {
+    let polling = false;
+    const load = async (isPoll) => {
+      const seq = ++diagSeq.current;
       try {
         const data = await host.serverDiagnostics();
-        if (!cancelled) setDiag(data || null);
+        if (cancelled || seq !== diagSeq.current) return;
+        if (data || !isPoll) setDiag(data || null);
       } catch {
         // Keep the last answer on screen.
       }
-    })();
-    return () => { cancelled = true; };
+    };
+    load(false);
+    const timer = setInterval(async () => {
+      if (document.hidden || polling) return;
+      polling = true;
+      try { await load(true); } finally { polling = false; }
+    }, DIAG_POLL_MS);
+    return () => { cancelled = true; clearInterval(timer); };
   }, [serverOnline, serverBusy]);
 
   const refreshDiag = async () => {
+    const seq = ++diagSeq.current;
     try {
       const data = await host.serverDiagnostics();
-      setDiag(data || null);
+      if (seq === diagSeq.current) setDiag(data || null);
     } catch { }
   };
 
@@ -102,6 +123,18 @@ export default function BackendSection({
   const log = useMemo(() => scrubLog(diag?.recentLog).trim(), [diag?.recentLog]);
   const crash = diag?.lastCrash ?? null;
   const crashLog = useMemo(() => scrubLog(crash?.log).trim(), [crash?.log]);
+
+  // Stay on the newest line while the reader is at the bottom; leave them put
+  // once they scroll up.
+  useLayoutEffect(() => {
+    const el = logRef.current;
+    if (!log) followTail.current = true;
+    if (el && followTail.current) el.scrollTop = el.scrollHeight;
+  }, [log]);
+  const onLogScroll = (e) => {
+    const el = e.currentTarget;
+    followTail.current = el.scrollHeight - el.scrollTop - el.clientHeight <= TAIL_SLACK_PX;
+  };
 
   // Unreachable from the nav since ENG-932 — `navItemsForHost` drops Backend
   // on web, and `effectiveSection` refuses to resolve to a section the host
@@ -245,7 +278,7 @@ export default function BackendSection({
                 had room to spare. Viewport-relative so it scales with the
                 modal (min(820px, 88vh)); still capped + scrollable so a very
                 long log can't push the section controls off-screen. */}
-            <pre className="m-0 py-2.5 px-3 bg-surface-2 border border-solid border-line rounded-lg font-[family-name:var(--font-mono)] text-sm leading-[1.55] text-ink-2 max-h-[min(520px,52vh)] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('backend.noLog')}</pre>
+            <pre ref={logRef} onScroll={onLogScroll} className="m-0 py-2.5 px-3 bg-surface-2 border border-solid border-line rounded-lg font-[family-name:var(--font-mono)] text-sm leading-[1.55] text-ink-2 max-h-[min(520px,52vh)] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('backend.noLog')}</pre>
             {!log && crash && crashLog && (
               <>
                 <div className="section-label mt-2.5 mb-1.5">{tApp('serverStatus.crashLog', { time: new Date(crash.at).toLocaleTimeString() })}</div>

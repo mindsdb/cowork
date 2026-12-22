@@ -1,3 +1,4 @@
+import { useLiveAnnouncement } from '../hooks/useLiveAnnouncement';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { submitAnswer } from '../api';
 import {
@@ -173,10 +174,7 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   // card that arrives with its text already in place is silent. The line is
   // fixed: the prompt can be a long markdown brief, and it is read through
   // the options group's aria-labelledby instead.
-  const [announcement, setAnnouncement] = useState('');
-  useEffect(() => {
-    setAnnouncement(settled ? '' : t('askUser.announcement'));
-  }, [settled, t]);
+  const announcement = useLiveAnnouncement(settled ? '' : t('askUser.announcement'));
 
   const send = async (payload) => {
     if (settled || busy) return;
