@@ -1666,9 +1666,11 @@ describe('a notification click', { timeout: 30_000 }, () => {
     expect(screen.queryByRole('tab', { name: 'Chat', selected: true })).toBeNull();
     expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
     /* The proposal is not the stage's own question, so its row shows once,
-       under the stage row, and the stage row's answers stay closed. */
-    const stage = await screen.findByRole('region', { name: 'Stage' });
-    expect(await within(stage).findByRole('group', { name: /Review this change/ })).toBeVisible();
+       in the strip at the top of the left pane where the stage row draws its
+       cards, and the stage row's answers stay closed. */
+    await screen.findByRole('region', { name: 'Stage' });
+    const strip = document.querySelector('.factory-wi__strip');
+    expect(await within(strip).findByRole('group', { name: /Review this change/ })).toBeVisible();
     expect(screen.getAllByRole('group', { name: /^Next agent Review this change/ })).toHaveLength(1);
     expect(screen.queryByRole('dialog', { name: 'What Build asks' })).toBeNull();
   });

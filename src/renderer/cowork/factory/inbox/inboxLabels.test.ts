@@ -61,7 +61,8 @@ describe('answerTimeLabel', () => {
     expect(answerTimeLabel(localTime(2026, 11, 14, 9, 2), TUESDAY_EVENING, 'en')).toBe('Mon');
     expect(answerTimeLabel(localTime(2026, 11, 9, 9, 2), TUESDAY_EVENING, 'en')).toBe('Wed');
     expect(answerTimeLabel(localTime(2026, 11, 8, 9, 2), TUESDAY_EVENING, 'en')).toBe('Dec 8');
-    expect(answerTimeLabel(localTime(2025, 10, 30, 9, 2), TUESDAY_EVENING, 'en')).toBe('Nov 30, ’25');
+    // Newer ICU data writes the two-digit year as ’25, Node 22's as 25.
+    expect(answerTimeLabel(localTime(2025, 10, 30, 9, 2), TUESDAY_EVENING, 'en')).toMatch(/^Nov 30, ’?25$/);
   });
 });
 
