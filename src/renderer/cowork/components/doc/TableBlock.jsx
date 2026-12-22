@@ -57,7 +57,7 @@ function StatusCell({ value, column, editable, onChange }) {
     };
     return (
       <div className="doc-td">
-        <input /* ds-ignore: doc field; .field-input would restyle it */
+        <input
           className="doc-date-input"
           autoFocus
           aria-label={t('table.newValue', { column: column.name })}

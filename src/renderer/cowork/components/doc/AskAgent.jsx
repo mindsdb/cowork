@@ -18,10 +18,10 @@ export default function AskAgent({ target, onSubmit, onCancel }) {
     ? tArtifacts('comments.composer.placeholder')
     : t(target.mode === 'write' ? 'ask.placeholderWrite' : 'ask.placeholderChange');
   return (
-    <FloatPanel rect={target.rect || FALLBACK_RECT} gap={8} className="doc-float doc-ask" role="dialog" /* ds-ignore: non-modal box beside the blocks */ aria-label={label}>
+    <FloatPanel rect={target.rect || FALLBACK_RECT} gap={8} className="doc-float doc-ask" role="dialog" aria-label={label}>
       {target.quote && <div className="doc-ask__quote">{target.quote}</div>}
       <div className="doc-ask__row">
-        <input /* ds-ignore: doc field; .field-input would restyle it */
+        <input
           className="doc-ask__input"
           autoFocus
           aria-label={comment ? label : t('ask.request')}

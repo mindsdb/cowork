@@ -42,7 +42,6 @@
     "lint:fix": "npm run lint:src -- --fix && npm run lint:tooling -- --fix && npm run lint:a11y -- --fix",
     "lint:prune": "npm run lint:src -- --prune-suppressions && npm run lint:tooling -- --prune-suppressions && npm run lint:a11y -- --prune-suppressions",
     "check:cowork-purity": "node scripts/check-cowork-purity.mjs",
-    "check:design-system": "node scripts/check-design-system.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
     "test:i18n-check": "node --test scripts/i18n/check-lib.test.mjs",
     "test:e2e": "playwright test",

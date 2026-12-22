@@ -91,7 +91,7 @@ export function ArtifactSourceEditor({
           <span>{t('sourceEditor.sourceLabel')}</span>
           <code>{source.path}</code>
         </div>
-        <textarea /* ds-ignore: full-pane source editor */
+        <textarea
           ref={editorRef}
           className="artifact-source-textarea"
           aria-label={t('sourceEditor.editAriaLabel', { path: source.path })}

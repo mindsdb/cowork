@@ -334,7 +334,7 @@ export function FilesPanel({
                 <strong title={file.path}>{file.name}</strong>
                 <span>{t('filesPanel.lineWindow', { start: file.line_start, end: file.line_end, total: file.line_count })}</span>
               </div>
-              <div className="code-files__code" role="listbox" /* ds-ignore: multi-select line picker with shift-click ranges */ aria-label={t('filesPanel.linesAriaLabel', { name: file.name })} aria-multiselectable="true">
+              <div className="code-files__code" role="listbox" aria-label={t('filesPanel.linesAriaLabel', { name: file.name })} aria-multiselectable="true">
                 {lines.map((line, index) => {
                   const lineNumber = file.line_start + index;
                   const selected = !!selectedRange && lineNumber >= selectedRange[0] && lineNumber <= selectedRange[1];

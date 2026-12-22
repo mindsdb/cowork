@@ -10,7 +10,7 @@ export const slashOptionId = (menuId, index) => `${menuId}-${index}`;
 export default function SlashMenu({ id, items, query, index, rect, onHover, onPick }) {
   const { t } = useTranslation('docs');
   return (
-    <FloatPanel id={id} rect={rect} gap={6} className="doc-slash" role="listbox" /* ds-ignore: caret-anchored; the block keeps focus */ aria-label={t('insert.label')}
+    <FloatPanel id={id} rect={rect} gap={6} className="doc-slash" role="listbox" aria-label={t('insert.label')}
       onMouseDown={(e) => e.preventDefault()}>
       {items.length === 0 && <div className="doc-slash__empty">{t('insert.noMatch', { query })}</div>}
       {items.map((it, idx) => (

@@ -126,7 +126,7 @@ function StripRenameBox({ tab, label, onDone, onCancel }) {
     ref.current?.select();
   }, []);
   return (
-    <input /* ds-ignore: inline rename; .field-input would restyle it */ ref={ref} className="doc-tab__input" defaultValue={tab.title} aria-label={label}
+    <input ref={ref} className="doc-tab__input" defaultValue={tab.title} aria-label={label}
       onBlur={(e) => { if (!cancelled.current) onDone(e.target.value); }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur();
@@ -250,7 +250,7 @@ export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idB
             onClick={() => onSelect(tab.id)}
             onDoubleClick={() => editable && setRenaming(tab.id)}>
             {renaming === tab.id ? (
-              <input /* ds-ignore: inline rename; .field-input would restyle it */ className="doc-tab__input" autoFocus defaultValue={tab.title} aria-label={t('tabs.name')}
+              <input className="doc-tab__input" autoFocus defaultValue={tab.title} aria-label={t('tabs.name')}
                 // The name selected, so a new tab's "Untitled" is typed over.
                 onFocus={(e) => e.currentTarget.select()}
                 onClick={(e) => e.stopPropagation()}

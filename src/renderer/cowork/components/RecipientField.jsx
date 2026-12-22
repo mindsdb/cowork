@@ -570,7 +570,7 @@ export function RecipientField({
     >
       <div className="min-h-0 flex-1 overflow-y-auto p-1">
         {listChildren.length > 0 && (
-          <ul id={listId} role="listbox" /* ds-ignore: inline token combobox (paste, separators, focus stays in the input); ui/Combobox is a trigger-and-popup picker */ aria-label={t('recipients.suggestions')} className="m-0 flex list-none flex-col p-0">
+          <ul id={listId} role="listbox" aria-label={t('recipients.suggestions')} className="m-0 flex list-none flex-col p-0">
             {listChildren}
           </ul>
         )}
@@ -603,7 +603,7 @@ export function RecipientField({
         }}
       >
         <span aria-hidden="true" className="inline-flex shrink-0 text-ink-3">{Ico.search(14)}</span>
-        <input /* ds-ignore: borderless input inside the field's own search chrome */
+        <input
           ref={inputRef}
           role="combobox"
           aria-label={fieldLabel}

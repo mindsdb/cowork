@@ -3890,7 +3890,7 @@ export default function ChatView({
               className="chat-route-title flex items-center gap-1 min-w-0 flex-1 max-sm:justify-end"
             >
               {titleEditing ? (
-                <input /* ds-ignore: inline-rename field sized to the crumb */
+                <input
                   ref={titleInputRef}
                   type="text"
                   defaultValue={task.title || ''}

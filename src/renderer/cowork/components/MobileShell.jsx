@@ -36,7 +36,7 @@ function MobileOrganizationPicker({ user }) {
     <div className="px-4 py-2">
       <label className="flex flex-col gap-1">
         <span className="section-label">{t('userMenu.organization')}</span>
-        <select /* ds-ignore: on a phone the OS picker beats a popup list */
+        <select
           className="w-full min-h-11 rounded-lg border border-line bg-surface px-2 text-ink"
           value={activeOrg?.id ?? ''}
           onChange={selectOrganization}
@@ -365,7 +365,7 @@ export default function MobileShell({
             onClick={() => setFabMenuOpen(false)}
             aria-hidden="true"
           />
-          <div className={`mshell__fab-menu ${fabMenuOpen ? 'is-open' : ''}`} role="menu" /* ds-ignore: speed-dial that grows out of the FAB, with its own scrim and two-line rows */>
+          <div className={`mshell__fab-menu ${fabMenuOpen ? 'is-open' : ''}`} role="menu">
             <button
               type="button"
               role="menuitem"

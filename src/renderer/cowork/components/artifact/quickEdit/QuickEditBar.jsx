@@ -722,7 +722,7 @@ export function QuickEditBar({
         {/* One row on a wide screen; narrow, the text gets its own line and
             the model and Send go on the line under it (artifactWorkspace.css). */}
         <div className="artifact-quick-edit-inputrow flex items-end gap-0.5 py-2 pl-2 pr-1">
-          <textarea /* ds-ignore: auto-growing composer inside its own frame */
+          <textarea
             ref={taRef}
             rows={1}
             value={text}

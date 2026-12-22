@@ -1202,7 +1202,7 @@ export default function Composer({
               just above/below the textarea, not below the toolbar. */}
           {slashOpen && slashItems.length > 0 && (
             <div
-              role="listbox" /* ds-ignore: caret-anchored autocomplete keeps focus in the textarea */
+              role="listbox"
               aria-label={t('composer.slash.ariaLabel')}
               onMouseDown={(e) => e.preventDefault()}
               className={`menu left-0 right-0 max-h-[min(50vh,320px)] overflow-y-auto${slashMenuBelow ? ' menu--drop-down' : ''}`}
@@ -1268,7 +1268,7 @@ export default function Composer({
             >
               <HighlightOverlay text={value} mentionNames={mentionNames} />
             </div>
-            <textarea /* ds-ignore: sits over the highlight overlay, which the primitive can't host */
+            <textarea
             ref={taRef}
             className="composer-textarea"
             // The touch keyboard's key reads "return", not "send" (ENG-5266).
