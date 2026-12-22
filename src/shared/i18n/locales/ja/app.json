@@ -124,7 +124,6 @@
     "tryAgain": "再試行"
   },
   "shell": {
-    "welcome": "{product}へようこそ",
     "setupErrorTitle": "セットアップを完了できませんでした",
     "setupErrorBody": "プロバイダは保存されましたが、モデルを適用できませんでした。接続を確認して、もう一度お試しください。",
     "retrying": "再試行中…",
@@ -293,7 +292,10 @@
   "bootStatus": {
     "downloading": "最新のアップデートをダウンロード中…",
     "finishing": "まもなく完了します…",
-    "installing": "アップデートをインストール中です。Coworkは自動的に再起動します…"
+    "installing": "アップデートをインストール中です。Coworkは自動的に再起動します…",
+    "signingIn": "サインイン中…",
+    "starting": "エンジンを起動中…",
+    "workspace": "ワークスペースを読み込み中…"
   },
   "orgs": {
     "personal": "個人"

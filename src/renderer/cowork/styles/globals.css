@@ -2573,13 +2573,13 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 .orbit-morph[data-state="idle"] svg { opacity: 0.7; }
 
 /* <Takeover> (ui/Takeover.tsx). Replace mode stays transparent so the page
-   background and gravity field show through; cover adds the scrim. */
+   background and gravity field show through; cover adds the scrim. The body
+   centres itself with margin: auto, not align-items: center, so content taller
+   than the window overflows downwards and stays scrollable to its top. */
 .takeover {
   position: fixed;
   inset: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
   padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
     max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
   overflow-y: auto;
@@ -2594,7 +2594,7 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 }
 /* One column: the header is centred, every block under it fills the column
    from its left edge. All spacing is here (8 px grid), never in callers. */
-.takeover__body { width: 100%; display: flex; flex-direction: column; gap: 16px; text-align: start; overflow-wrap: anywhere; }
+.takeover__body { width: 100%; margin: auto; display: flex; flex-direction: column; gap: 16px; text-align: start; overflow-wrap: anywhere; }
 .takeover__header { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-bottom: 8px; text-align: center; }
 .takeover__title { margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; color: var(--ink); }
 .takeover__title--sm { font-family: var(--font-body); font-size: 15px; font-weight: 500; line-height: 1.5; letter-spacing: 0; color: var(--ink-2); }
@@ -2654,6 +2654,12 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
 @media (prefers-reduced-motion: reduce) {
   .takeover__bar[data-indeterminate] > span { width: 100%; opacity: 0.5; animation: none; }
 }
+
+/* The launch screen (WelcomeLoading) fades in after its delay and out before
+   App routes on; the timings are in lib/bootWelcome.ts. */
+.launch[data-state="entering"] { animation: launch-fade 200ms var(--ease-out) backwards; }
+.launch[data-state="leaving"] { animation: launch-fade 200ms var(--ease-out) reverse forwards; }
+@keyframes launch-fade { from { opacity: 0; } }
 
 /* Sidebar is a docked flex item across the whole desktop + tablet range
    (≥640px); below 640 MobileShell replaces it. The old max-width:700 icon-rail

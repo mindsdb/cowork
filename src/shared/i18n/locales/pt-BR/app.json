@@ -124,7 +124,6 @@
     "tryAgain": "Tentar novamente"
   },
   "shell": {
-    "welcome": "Boas-vindas ao {product}",
     "setupErrorTitle": "Não foi possível concluir a configuração",
     "setupErrorBody": "Seu provedor foi salvo, mas não conseguimos aplicar seu modelo. Verifique sua conexão e tente novamente.",
     "retrying": "Tentando novamente…",
@@ -293,7 +292,10 @@
   "bootStatus": {
     "downloading": "Baixando a atualização mais recente…",
     "finishing": "Finalizando…",
-    "installing": "Instalando a atualização — o Cowork será reaberto…"
+    "installing": "Instalando a atualização — o Cowork será reaberto…",
+    "signingIn": "Entrando…",
+    "starting": "Iniciando o motor…",
+    "workspace": "Carregando seu espaço de trabalho…"
   },
   "orgs": {
     "personal": "Pessoal"
