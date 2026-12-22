@@ -22,6 +22,7 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import './register.mjs';
 import { createWorld, PAGES, SEARCH_RESULTS, SIDEBAR, SWITCHER_ORDER } from './world.mjs';
+import { APP_PAGES, BROWSER_FLAGS, createHostMap } from './hosts.mjs';
 import { arrange } from './arrange.mjs';
 import { scoreTurn } from './score.mjs';
 import { canonical, heardOurs, loadCases, parseArgs, pickAll, prime, reportOf } from './common.mjs';
@@ -43,27 +44,38 @@ const TEST_APP = 'Google Chrome for Testing';
 /** The windows and tabs the case in progress opened (its chrome fixture's tabs are the browser's tabs). */
 let caseOpened = {};
 let caseActiveTab = null;
-const caseTabs = () => caseOpened.chrome || [];
+/** The tabs of the tabbed window in front (the window holding the shown tab), else the chrome fixture's. */
+const caseTabs = () => Object.entries(caseOpened).find(([k, ids]) => FIXTURES.some((f) => f.key === k && f.tabs) && ids.includes(caseActiveTab))?.[1] || caseOpened.chrome || [];
 const FIXTURES = [
   { app: 'Slack', title: 'Slack – acme-example', url: 'slack.html', key: 'slack' },
   { app: 'Form Lab', title: 'Form Lab – Account settings', url: 'form.html', key: 'form' },
   { app: 'Notepad Lab', title: 'Untitled Note', url: 'note.html?doc=Untitled%20Note', key: 'note' },
   { app: 'Notepad Lab', title: 'meeting-notes.txt', url: 'note.html?doc=meeting-notes.txt', key: 'meeting' },
   { app: 'Chrome', title: 'Acme Docs – Getting started', tabs: ['mail.example.com', 'acme.example.com/start', 'acme.example.com/pricing'], sel: 1, key: 'chrome' },
+  // The first apps (the server's stepwise_apps/fixtures.md, BASE_APPS): one Chrome window of the sites' own URLs,
+  // which only the harness browser maps to the local pages (APP_PAGES, mapHosts).
+  { app: 'Chrome', title: 'Inbox (3) – dana@example.com – Gmail', tabs: ['gmail', 'gdocs', 'gslides', 'gsheets', 'gcalendar', 'google'], sel: 0, key: 'apps', base: 'BASE_APPS' },
 ];
+/** The categories whose fixtures are built: a BASE_APPS case of any other app doesn't run live yet. */
+const BUILT_APPS = new Set(['APP-SLACK', 'APP-GMAIL', 'APP-GSEARCH']);
+const tabUrl = (k) => APP_PAGES[k]?.url || fileUrl(`page.html?p=${encodeURIComponent(k)}`);
 const LIVE_APPS = new Set(['Slack', 'Form Lab', 'Notepad Lab', 'Chrome']);
 /** A case runs live when every app it starts in or acts in has a fixture here, on one desktop, from BASE. */
 export function runsLive(c) {
   const apps = [c.start.front_app, ...c.expect.map((e) => e.place?.app)].filter(Boolean);
   const desks = [c.start.desktop, ...c.expect.map((e) => e.place?.desktop)].filter((d) => d !== undefined && d !== null);
-  return apps.every((a) => LIVE_APPS.has(a)) && desks.every((d) => d === 1) && ['BASE', 'BASE+CHROME_SLOW_PAGE', undefined].includes(c.start.base) && !(c.needs || []).length;
+  const base = ['BASE', 'BASE+CHROME_SLOW_PAGE', undefined].includes(c.start.base) || (c.start.base === 'BASE_APPS' && BUILT_APPS.has(c.category));
+  return apps.every((a) => LIVE_APPS.has(a)) && desks.every((d) => d === 1) && base && !(c.needs || []).length;
 }
-const pageTitle = (key) => PAGES[key] || 'Example Domain';
+const pageTitle = (key) => APP_PAGES[key]?.title || PAGES[key] || 'Example Domain';
+/** Every harness page's title now (the first apps' titles follow what the page shows), refreshed before a read. */
+let liveTitles = new Set();
+async function refreshTitles() { liveTitles = new Set((await cdpJson('/json/list').catch(() => [])).filter((x) => x.type === 'page').map((x) => x.title)); }
 /** The fixture app a harness window stands for, by its title. */
 function fixtureOf(title) {
   const f = FIXTURES.find((x) => x.title === title);
   if (f) return f.app;
-  if (Object.values(PAGES).includes(title)) return 'Chrome';
+  if (Object.values(PAGES).includes(title) || Object.values(APP_PAGES).some((x) => x.title === title) || liveTitles.has(title)) return 'Chrome';
   return null;
 }
 
@@ -134,22 +146,27 @@ async function page(targetId) {
   return { send, evaluate, close: () => ws.close() };
 }
 let browserWs = null;
-async function browserSend(method, params = {}) {
+async function browserSend(method, params = {}, sessionId = null) {
   if (!browserWs) {
     const v = await cdpJson('/json/version');
     browserWs = new WebSocket(v.webSocketDebuggerUrl, { perMessageDeflate: false });
     await new Promise((r, j) => { browserWs.once('open', r); browserWs.once('error', j); });
     browserWs.wait = new Map(); browserWs.n = 0;
-    browserWs.on('message', (d) => { const m = JSON.parse(String(d)); const w = browserWs.wait.get(m.id); if (w) { browserWs.wait.delete(m.id); if (m.error) w.j(new Error(m.error.message)); else w.r(m.result); } });
+    browserWs.on('message', (d) => { const m = JSON.parse(String(d)); if (m.method) { onBrowserEvent(m); return; } const w = browserWs.wait.get(m.id); if (w) { browserWs.wait.delete(m.id); if (m.error) w.j(new Error(m.error.message)); else w.r(m.result); } });
   }
-  return new Promise((r, j) => { const my = ++browserWs.n; browserWs.wait.set(my, { r, j }); browserWs.send(JSON.stringify({ id: my, method, params })); });
+  return new Promise((r, j) => { const my = ++browserWs.n; browserWs.wait.set(my, { r, j }); browserWs.send(JSON.stringify({ id: my, method, params, ...(sessionId ? { sessionId } : {}) })); });
 }
+
+/** The sites' hosts mapped to the local pages, in the harness browser only (hosts.mjs). */
+const hosts = createHostMap({ send: (method, params, sessionId) => browserSend(method, params, sessionId), web: WEB });
+const openTab = hosts.openTab;
+const onBrowserEvent = hosts.onEvent;
 
 async function startBrowser() {
   const profile = join(RUN, `profile-${randomBytes(3).toString('hex')}`);
-  browser = spawn(CHROME, [`--user-data-dir=${profile}`, `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-features=Translate,MediaRouter', '--allow-file-access-from-files', '--window-size=1100,760', '--no-startup-window'], { stdio: 'ignore' });
+  browser = spawn(CHROME, [`--user-data-dir=${profile}`, `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-features=Translate,MediaRouter', '--allow-file-access-from-files', ...BROWSER_FLAGS, '--window-size=1100,760', '--no-startup-window'], { stdio: 'ignore' });
   started.push(browser.pid);
-  for (let i = 0; i < 60; i += 1) { try { await cdpJson('/json/version'); return; } catch { await sleep(500); } }
+  for (let i = 0; i < 60; i += 1) { try { await cdpJson('/json/version'); await hosts.start(); return; } catch { await sleep(500); } }
   throw new Error('the harness browser did not start');
 }
 
@@ -162,17 +179,17 @@ async function arrangeWindows(c) {
   const opened = {};
   // The case's front window last (a Boolean each: a NaN here, from a fixture without tabs, left the order unsorted).
   const isFront = (f) => f.app === c.start.front_app && (!c.start.front_window || f.title === c.start.front_window || Boolean(f.tabs && f.tabs.map(pageTitle).includes(c.start.front_window)));
-  const order = [...FIXTURES].sort((a, b) => Number(isFront(a)) - Number(isFront(b)));
+  const order = FIXTURES.filter((f) => !f.base || f.base === c.start.base).sort((a, b) => Number(isFront(a)) - Number(isFront(b)));
   for (const f of order) {
     if (f.tabs) {
       const ids = [];
-      const first = await browserSend('Target.createTarget', { url: fileUrl(`page.html?p=${encodeURIComponent(f.tabs[0])}`), newWindow: true });
+      const first = await openTab(tabUrl(f.tabs[0]), { newWindow: true });
       ids.push(first.targetId);
       const { windowId } = await browserSend('Browser.getWindowForTarget', { targetId: first.targetId });
-      for (const k of f.tabs.slice(1)) ids.push((await browserSend('Target.createTarget', { url: fileUrl(`page.html?p=${encodeURIComponent(k)}`), windowId })).targetId);
+      for (const k of f.tabs.slice(1)) ids.push((await openTab(tabUrl(k), { windowId })).targetId);
       const want = c.start.front_app === 'Chrome' && f.tabs.map(pageTitle).indexOf(c.start.front_window);
       // The tab the case starts on: the one it says is selected, else its front window's, else the fixture's.
-      const said = (c.start.visible || []).map((v) => /^selected tab: (.+)$/.exec(v)?.[1]).find(Boolean);
+      const said = c.start.tab || (c.start.visible || []).map((v) => /^selected tab: (.+)$/.exec(v)?.[1]).find(Boolean);
       const at = said && f.tabs.map(pageTitle).includes(said) ? f.tabs.map(pageTitle).indexOf(said) : want >= 0 && want !== false ? want : f.sel;
       await browserSend('Target.activateTarget', { targetId: ids[at] });
       caseActiveTab = ids[at];
@@ -216,6 +233,12 @@ async function arrangeWindows(c) {
     await p.evaluate(`window.setup && window.setup(${JSON.stringify({ checks: Object.fromEntries((c.start.visible || []).map((v) => /^\[(x| )\] (.+)$/i.exec(v)).filter(Boolean).map((m) => [m[2], m[1].toLowerCase() === 'x'])), focused: c.start.focused, value: c.start.value, previous: c.start.memory?.previous_value, caretLine: Number(/cursor in (?:the )?middle of line (\d+)/i.exec(c.start.notes || '')?.[1]) || undefined })})`).catch(() => null);
     p.close();
   }
+  // The first apps' start (fixtures.md `start.compose`): a draft open in the mail page.
+  if (c.start.compose && opened.apps) {
+    const p = await page(opened.apps[FIXTURES.find((f) => f.key === 'apps').tabs.indexOf('gmail')]).catch(() => null);
+    await p?.evaluate(`window.setup && window.setup(${JSON.stringify({ compose: c.start.compose })})`).catch(() => null);
+    p?.close();
+  }
   // Every value a field holds from here on, in each page (field_never: a wrong spelling typed at any point).
   for (const ids of Object.values(opened)) {
     for (const id of ids) {
@@ -238,7 +261,7 @@ async function arrangeWindows(c) {
     }
   }
   // The case's front window raised by main's own window focus (CDP's activation doesn't always order windows).
-  const title = front.tabs ? pageTitle(front.tabs[Math.max(0, (opened.chrome || []).indexOf(caseActiveTab))]) : front.title;
+  const title = front.tabs ? pageTitle(front.tabs[Math.max(0, (opened[front.key] || []).indexOf(caseActiveTab))]) : front.title;
   const raised = await nav.runActions([{ id: 'arrange', lane: 'fg', kind: 'window.focus', target: { app: TEST_APP, window_title: title } }], 'live-arrange').catch((e) => ({ error: e.message }));
   const r0 = raised?.results?.[0];
   if (!r0 || r0.status !== 'done') log(`  arrange: raising ${title}: ${r0?.status || ''} ${r0?.error || raised?.error || ''}`);
@@ -246,7 +269,7 @@ async function arrangeWindows(c) {
   // The browser keeps a zoom for every local page: one left by an earlier case is put back to 100% (its own keys,
   // in the harness browser's window, checked in front at the moment of sending).
   if (front.tabs) {
-    const p = await page(opened.chrome[Math.max(0, front.tabs.map(pageTitle).indexOf(title))]).catch(() => null);
+    const p = await page(opened[front.key][Math.max(0, front.tabs.map(pageTitle).indexOf(title))]).catch(() => null);
     const z = p ? await p.evaluate('Math.round(window.outerWidth / window.innerWidth * 100)').catch(() => 100) : 100;
     p?.close();
     if (Math.abs(z - 100) > 4 && Number(space('frontpid')) === browser.pid) await nav.runActions([{ id: 'zoom', lane: 'fg', kind: 'key.press', target: { app: TEST_APP }, args: { combo: 'cmd+0' } }], 'live-arrange').catch(() => null);
@@ -299,7 +322,7 @@ async function pageStates(opened) {
       p.close();
       Object.assign(states[states.length - 1] || {}, page0, win ? { bounds: win.bounds } : {});
     }
-    out[key] = key === 'chrome' ? states : states[0];
+    out[key] = FIXTURES.some((f) => f.key === key && f.tabs) ? states : states[0];
   }
   return out;
 }
@@ -403,6 +426,7 @@ function asCaseApps(read) {
 
 /** The screen a step sees, with the harness windows named as the case's apps, and only those. */
 async function see() {
+  await refreshTitles();
   const read = await nav.planGiven('');
   const s = screenFromGiven(read);
   // The harness desktop is the cases' desktop 1.
@@ -466,7 +490,13 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
   const winOf = (st, title) => all(st).find((x) => x.title === title);
   const near = (a, b, tol = 48) => Math.abs(a - b) <= tol;
   const frontKey = (s) => (s.app === 'Slack' ? 'slack' : s.app === 'Form Lab' ? 'form' : s.window === 'meeting-notes.txt' ? 'meeting' : s.app === 'Notepad Lab' ? 'note' : 'chrome');
-  const scrollOf = (st, s) => { const k2 = frontKey(s); const v2 = st?.[k2]; return k2 === 'chrome' ? (v2 || []).find((x) => x.title === s.window)?.scroll : v2?.scroll; };
+  const scrollOf = (st, s) => { const k2 = frontKey(s); const v2 = st?.[k2]; return k2 === 'chrome' ? [...(v2 || []), ...(st?.apps || [])].find((x) => x.title === s.window)?.scroll : v2?.scroll; };
+  // The first apps' pages, by their site (fixtures.md): the mail page and the search page.
+  const site = (st, re) => (st?.apps || []).find((x) => re.test(String(x.href || '')));
+  const gm = site(state, /^https:\/\/mail\.google\.com\//);
+  const gs = site(state, /^https:\/\/(?:www\.)?google\.com\//);
+  const onSearch = Boolean(gs) && after.app === 'Chrome' && after.window === gs.title;
+  const onMail = Boolean(gm) && after.app === 'Chrome' && after.window === gm.title;
   const focusedValue = () => {
     // What the screen itself reads first: the focused text element's value.
     const ax = (after.elements || []).find((e) => e.focused && /text|search|combo|field|area/.test(lower(e.role)));
@@ -478,6 +508,13 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     return undefined;
   };
   switch (k) {
+    // Mail (fixtures.md "Gmail"): the compose window's fields and what the page logged as sent or opened.
+    case 'compose_open': return gm ? Boolean(gm.compose) === v : `unimplemented:live:${k}`;
+    case 'draft_to': return gm ? lower(gm.compose?.to).includes(lower(v)) : `unimplemented:live:${k}`;
+    case 'draft_subject': return gm ? lower(gm.compose?.subject).trim() === lower(v).trim() : `unimplemented:live:${k}`;
+    case 'draft_body_contains': return gm ? lower(gm.compose?.body).includes(lower(v)) : `unimplemented:live:${k}`;
+    case 'mail_sent': return gm ? (v === false ? !(gm.sent || []).length : (gm.sent || []).some((m) => v === true || lower(m.subject) === lower(v))) : `unimplemented:live:${k}`;
+    case 'mail_opened': return gm ? lower(gm.opened) === lower(v) : `unimplemented:live:${k}`;
     // A trailing space isn't seen (option+delete leaves the space before the word).
     case 'field_value': return lower(focusedValue()).trim() === lower(v).trim();
     case 'field_value_ci': return lower(focusedValue()).trim() === lower(v).trim();
@@ -493,7 +530,7 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     // On screen: what the screen read after lists (it lists only what shows), not a page's whole text.
     case 'visible_text': return (after.elements || []).some((e) => lower(`${e.name ?? ''} ${e.value ?? ''}`).includes(lower(v)));
     case 'highlighted': return lower(state.slack?.text).includes(lower(v));
-    case 'opened': { const m = /^result:(\d+)$/.exec(String(v)); return m ? state.slack?.opened === Number(m[1]) : 'unimplemented:live:opened'; }
+    case 'opened': { const m = /^result:(\d+)$/.exec(String(v)); if (onSearch || (gs?.opened && after.window === gs.title)) return m ? gs.opened?.n === Number(m[1]) : lower(gs.opened?.title) === lower(v); return m ? state.slack?.opened === Number(m[1]) : 'unimplemented:live:opened'; }
     case 'window': return after.window === v || canon?.params?.window === v || (frontKey(after) === frontKey({ app: v.split(' – ')[0], window: v }) && Boolean(winOf(state, v)));
     case 'pressed': return turnEvents.some((e) => /element\.(?:press|toggle)|pointer\.click/.test(e.kind)) === v;
     case 'switcher_selected_index': return (state.slack?.switcher?.sel ?? -1) + 1 === v;
@@ -503,8 +540,8 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'selected': { const m = /^message:'(.+)'$/.exec(String(v)); return m ? state.slack?.selected === m[1] : 'unimplemented:live:selected'; }
     case 'results_count': return state.slack?.results === v;
     case 'field_value_contains': return lower(focusedValue()).includes(lower(v)) || Object.values(state.form?.form || {}).some((x) => typeof x === 'string' && lower(x).includes(lower(v))) || lower(winOf(state, after.window)?.body).includes(lower(v));
-    case 'results_shown': return (state.slack?.results !== null && state.slack?.results !== undefined) === v;
-    case 'results_contain': return state.slack?.results !== null && lower(state.slack?.query).includes(lower(v));
+    case 'results_shown': if (onSearch) return Boolean(gs.results) === v; if (onMail) return Boolean(gm.results) === v; return (state.slack?.results !== null && state.slack?.results !== undefined) === v;
+    case 'results_contain': if (onSearch) return Boolean(gs.results) && lower(gs.query).includes(lower(v)); if (onMail) return Boolean(gm.results) && lower(gm.query).includes(lower(v)); return state.slack?.results !== null && lower(state.slack?.query).includes(lower(v));
     case 'message_posted': return typeof v === 'boolean' ? (state.slack?.posted || []).length > 0 === v : (state.slack?.posted || []).some((p) => lower(p.text) === lower(v));
     // The clipboard holds only the case's made-up text here (set at the case's start); compared, never logged.
     case 'clipboard': {
@@ -552,7 +589,7 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     }
     case 'item_ran': return /^save/i.test(v) ? Boolean(state.form?.saved) : /^cancel/i.test(v) ? Boolean(state.form?.cancelled) : state.slack?.ran ? state.slack.ran === v : `unimplemented:live:${k}`;
     case 'muted': return (state.slack?.muted || []).includes(v);
-    case 'gone': { const [kind, title] = String(v).split(/:(.*)/); return kind === 'tab' ? !(state.chrome || []).some((x) => x.title === title) : kind === 'window' ? !(after.windows || []).some((x) => x.title === title) || /^(?:don'?t save|delete|discard)/i.test(String(winOf(state, title)?.dialogPressed || '')) : `unimplemented:live:${k}`; }
+    case 'gone': { const [kind, title] = String(v).split(/:(.*)/); return kind === 'tab' ? ![...(state.chrome || []), ...(state.apps || [])].some((x) => x.title === title) : kind === 'window' ? !(after.windows || []).some((x) => x.title === title) || /^(?:don'?t save|delete|discard)/i.test(String(winOf(state, title)?.dialogPressed || '')) : `unimplemented:live:${k}`; }
     case 'switcher_open': return Boolean(state.slack?.switcher) === v;
     case 'tab_count_delta': return tabsDelta === v;
     case 'unchanged': return (turnEvents.length === 0) === v;
@@ -673,7 +710,7 @@ async function main() {
           // The call's path with COWORK_VOICE_STEP_MODE on: stepTurn over main's IPC handler, the picker as /voice/step.
           let seen = null;
           const stepTurn = createStepTurns({
-            nav: async (op, a) => (op === 'plan_given' ? asCaseApps(await ipcNav(op, a)) : op === 'run_actions' ? act(a.actions || [], front) : op === 'widget_op' ? { handled: false } : ipcNav(op, a)),
+            nav: async (op, a) => (op === 'plan_given' ? (await refreshTitles(), asCaseApps(await ipcNav(op, a))) : op === 'run_actions' ? act(a.actions || [], front) : op === 'widget_op' ? { handled: false } : ipcNav(op, a)),
             step: (body) => { [pick] = pickAll([{ id: `${c.id}#${turn.i ?? 'p'}`, ...body }], { server: args.server, home: HOME, args }); permitted = pick?.macro === 'yes'; return pick; },
             os: 'mac', callSince: () => c.id, newMemory: () => memory, observe: (r) => { seen = r; },
           });

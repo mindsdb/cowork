@@ -1,0 +1,74 @@
+<!doctype html>
+<!-- The live step-by-step eval's search fixture (the first apps, fixtures.md "Google search"): a stand-in search page
+     with scripted results, made-up sites only. The harness browser serves it for the search host's URLs; nothing
+     reaches the network. State: window.S, read back by live.mjs. -->
+<html lang="en"><head><meta charset="utf-8"><title>Google</title>
+<style>
+  body { font: 15px -apple-system, sans-serif; margin: 0; } header { display: flex; gap: 8px; align-items: center; padding: 16px; border-bottom: 1px solid #eee; }
+  form { display: flex; gap: 6px; } #q { width: 460px; padding: 8px 14px; border: 1px solid #ccc; border-radius: 22px; }
+  #home { text-align: center; margin-top: 18vh; } #home #q { width: 520px; } nav { display: flex; gap: 18px; padding: 8px 16px; }
+  nav a[aria-current] { font-weight: 700; border-bottom: 3px solid #1a73e8; } #results { padding: 8px 16px; max-width: 640px; }
+  .r { margin: 18px 0; } .r cite { color: #555; font-style: normal; font-size: 13px; } .r h3 { margin: 2px 0; font-weight: 400; } .r a { color: #1a0dab; }
+  #more { padding: 16px; }
+</style></head>
+<body>
+<div id="app"></div>
+<script>
+const SCRIPTED = {
+  'weather in lisbon': ['Lisbon weather – Weather Example', 'Lisbon 10-day forecast – Forecast Example', 'Lisbon climate – Wiki Example'],
+  'acme pricing': ['Pricing – Acme Example', 'Acme plans compared – Review Example', 'Acme Docs – Getting started'],
+  'best pizza near me': ['Pizza Example – Downtown', 'Slice Example', 'Pizza Example – Riverside'],
+};
+const S = window.S = { query: '', tab: 'all', page: 1, results: null, opened: null, log: [] };
+const app = document.getElementById('app');
+const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+// The page renders every view itself and moves between them with the history API: the browser treats a navigation
+// to its default search engine's /search URL apart from other requests, so the harness never navigates there.
+function render() {
+  const u = new URL(location.href);
+  const q = (u.searchParams.get('q') || '').trim();
+  const tab = u.searchParams.get('tbm') || 'all';
+  const pageNo = Number(u.searchParams.get('start') || 0) / 10 + 1;
+  const opened = Number(u.searchParams.get('r') || 0);
+  Object.assign(S, { query: q, tab, page: pageNo, results: null, opened: null });
+  const form = (big) => `<form action="/" role="search"><input id="q" name="q" aria-label="Search" title="Search" value="${esc(q)}" autocomplete="off"${big ? ' autofocus' : ''}><button type="submit">Google Search</button>${big ? '<button type="button">I\'m Feeling Lucky</button>' : ''}</form>`;
+  if (!q) { document.title = 'Google'; app.innerHTML = `<div id="home"><h1>Google</h1>${form(true)}</div>`; return; }
+  const all = (SCRIPTED[q.toLowerCase()] || ['One', 'Two', 'Three'].map((n) => `${q} – Example ${n}`)).map((t) => (pageNo > 1 ? `${t} (page ${pageNo})` : t));
+  if (opened) {
+    // A result opens in place (the fixture never leaves the page): logged as opened, with its title.
+    S.opened = { n: opened, title: all[opened - 1] };
+    document.title = all[opened - 1];
+    app.innerHTML = `<header><a href="${link(q, tab, pageNo)}">Back to results</a></header><main><h1>${esc(all[opened - 1].split(' – ')[0])}</h1><p>An example page.</p></main>`;
+    return;
+  }
+  S.results = all;
+  document.title = `${q} - Google Search`;
+  const tabs = [['all', 'All'], ['isch', 'Images'], ['nws', 'News'], ['maps', 'Maps']].map(([k, label]) => `<a href="${link(q, k, 1)}"${k === tab ? ' aria-current="page"' : ''}>${label}</a>`).join('');
+  const rows = tab === 'all' ? all.map((t, i) => `<div class="r"><cite>https://www.example.com/${encodeURIComponent(t.split(' – ')[0].toLowerCase().replace(/\s+/g, '-'))}</cite><h3><a href="${link(q, tab, pageNo, i + 1)}">${esc(t)}</a></h3><p>An example result for “${esc(q)}”.</p></div>`).join('')
+    : `<p>${tab === 'isch' ? 'Images' : tab === 'nws' ? 'News' : 'Maps'} for “${esc(q)}” (example).</p>`;
+  app.innerHTML = `<header><a href="/">Google</a>${form(false)}</header><nav aria-label="Search tabs">${tabs}</nav><main id="results" aria-label="Search results">${rows}</main><div id="more"><a href="${link(q, tab, pageNo + 1)}">Next</a></div>`;
+}
+function link(q, tab, pageNo, r) {
+  const p = new URLSearchParams({ q });
+  if (tab !== 'all') p.set('tbm', tab);
+  if (pageNo > 1) p.set('start', String((pageNo - 1) * 10));
+  if (r) p.set('r', String(r));
+  return `/?${p}`;
+}
+function go(href) { history.pushState(null, '', href); render(); S.log.push({ at: href }); scrollTo(0, 0); }
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a[href^="/"]');
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+  e.preventDefault(); go(a.getAttribute('href'));
+});
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const q = e.target.querySelector('input[name=q]').value.trim();
+  if (q) go(link(q, 'all', 1));
+});
+addEventListener('popstate', render);
+// A case's start on a results page (fixtures.md): the query shown.
+window.setup = (s = {}) => { if (s.query) { history.replaceState(null, '', link(s.query, 'all', 1)); render(); } };
+render();
+</script>
+</body></html>

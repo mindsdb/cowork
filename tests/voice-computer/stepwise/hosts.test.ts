@@ -1,0 +1,57 @@
+// The harness browser's map of the first apps' sites (hosts.mjs): which requests a fixture page answers, and that
+// every other request fails.
+import * as path from 'path';
+import { describe, expect, it, vi } from 'vitest';
+// @ts-expect-error -- a plain ES module of the live runner, without types
+import { answerFor, APP_PAGES, BROWSER_FLAGS, createHostMap } from './hosts.mjs';
+
+const WEB = path.join(__dirname, 'live-web');
+const text = (b: Buffer | null) => (b ? b.toString('utf8') : null);
+
+describe('answerFor', () => {
+  it('answers the mail and search sites with their fixture pages', () => {
+    expect(text(answerFor(APP_PAGES.gmail.url, WEB))).toContain('<title>Inbox (3) – dana@example.com – Gmail</title>');
+    expect(text(answerFor('https://www.google.com/', WEB))).toContain('scripted results');
+    expect(text(answerFor('https://google.com/?q=acme+pricing', WEB))).toContain('scripted results');
+  });
+  it('gives a site not built yet a stub with its title, at its own URL only', () => {
+    expect(text(answerFor(APP_PAGES.gsheets.url, WEB))).toContain('<title>Budget 2026 – Google Sheets</title>');
+    expect(answerFor('https://docs.google.com/somewhere/else', WEB)).toBeNull();
+  });
+  it('answers nothing else: other hosts, other paths, other schemes', () => {
+    for (const url of ['https://example.org/', 'https://accounts.google.com/signin', 'https://www.google.com/search?q=x', 'https://www.google.com/favicon.ico', 'file:///etc/hosts', 'not a url']) expect(answerFor(url, WEB), url).toBeNull();
+  });
+  it('sends every host the browser resolves to a closed local port', () => {
+    expect(BROWSER_FLAGS).toContain('--host-resolver-rules=MAP * 127.0.0.1:1');
+  });
+});
+
+describe('createHostMap', () => {
+  const fake = () => {
+    const calls: { method: string; params: Record<string, unknown>; sessionId?: string }[] = [];
+    const send = vi.fn(async (method: string, params: Record<string, unknown> = {}, sessionId?: string) => {
+      calls.push({ method, params, sessionId });
+      return method === 'Target.createTarget' ? { targetId: 'T1' } : {};
+    });
+    return { calls, map: createHostMap({ send, web: WEB }) };
+  };
+  it('fulfills a mapped request and fails any other', async () => {
+    const { calls, map } = fake();
+    map.onEvent({ method: 'Fetch.requestPaused', sessionId: 's', params: { requestId: 'r1', request: { url: APP_PAGES.gmail.url, method: 'GET' } } });
+    map.onEvent({ method: 'Fetch.requestPaused', sessionId: 's', params: { requestId: 'r2', request: { url: 'https://example.org/', method: 'GET' } } });
+    map.onEvent({ method: 'Fetch.requestPaused', sessionId: 's', params: { requestId: 'r3', request: { url: APP_PAGES.gmail.url, method: 'POST' } } });
+    await Promise.resolve();
+    expect(calls.map((c) => [c.method, c.params.requestId])).toEqual([['Fetch.fulfillRequest', 'r1'], ['Fetch.failRequest', 'r2'], ['Fetch.failRequest', 'r3']]);
+  });
+  it('opens a site tab blank and sends it there only once its requests are paused', async () => {
+    const { calls, map } = fake();
+    const opening = map.openTab(APP_PAGES.google.url, { newWindow: true });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls.map((c) => c.method)).toEqual(['Target.createTarget']);
+    expect(calls[0].params.url).toBe('about:blank');
+    map.onEvent({ method: 'Target.attachedToTarget', params: { sessionId: 'S1', targetInfo: { type: 'page', targetId: 'T1' } } });
+    await opening;
+    expect(calls.map((c) => c.method)).toEqual(['Target.createTarget', 'Fetch.enable', 'Page.navigate', 'Runtime.runIfWaitingForDebugger']);
+    expect(calls[2]).toMatchObject({ params: { url: APP_PAGES.google.url }, sessionId: 'S1' });
+  });
+});
