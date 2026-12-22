@@ -47,8 +47,9 @@ import { useNow } from '../inbox/useNow';
 import { PartTime } from '../parts';
 import { ClaudeTrustWaitQuestion } from '../projects/ClaudeTrustWait';
 import { StaleBar } from '../StaleBar';
-import { chatModel, type ChatItem, type ChatNote, type ChatStep, type CoworkLineKind } from './chatModel';
+import { chatModel, type ChatItem, type ChatNote, type ChatStep } from './chatModel';
 import { ChatOutline } from './ChatOutline';
+import { CoworkLine } from './CoworkLine';
 import { useSessionEvents, type StorePosition } from './useSessionEvents';
 import './hosted-chat.css';
 
@@ -114,16 +115,6 @@ const NOTE_KEYS: Readonly<Record<HostedHarness, Readonly<Record<ChatNote, string
     answer_length: 'agent.chatView.notes.answerLength',
     command_not_stored: 'agent.chatView.notes.commandNotStored',
   },
-};
-
-const LINE_KEYS: Readonly<Record<CoworkLineKind, string>> = {
-  wrap_up: 'agent.chatView.lines.wrapUp',
-  unseen_prompt: 'agent.chatView.lines.unseenPrompt',
-  mail: 'agent.chatView.lines.mail',
-  peer_message: 'agent.chatView.lines.peerMessage',
-  task_notification: 'agent.chatView.lines.taskNotification',
-  resume: 'agent.chatView.lines.resume',
-  start_line: 'agent.chatView.lines.started',
 };
 
 /* Each tool's icon, as Code mode's step rows draw the same work. */
@@ -206,11 +197,7 @@ export function ChatEntry({ item, harness, agentName, now, onOpenTerminal }: Cha
         {notes}
       </div>;
     case 'cowork_line':
-      return <div className="factory-chat__line" data-seq={item.seq}>
-        <p className="factory-chat__line-text">{t(LINE_KEYS[item.line], { agent: agentName })}</p>
-        {item.text !== null && <p className="factory-chat__line-prompt">{item.text}</p>}
-        {notes}
-      </div>;
+      return <CoworkLine line={item.line} agentName={agentName} text={item.text} seq={item.seq}>{notes}</CoworkLine>;
     case 'step':
       return <div className="factory-chat__step" data-seq={item.seq}>
         <Step failed={!item.success} detail={stepDetail(item)} head={<StepHead icon={TOOL_ICONS[item.tool] ?? 'tool'} verb={item.tool}

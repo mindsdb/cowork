@@ -10,7 +10,7 @@ import { diagnostic } from '../../../shared/diagnostics';
    plus _streaming) and our real Composer + project/model state. Tokens come
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
-import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
+import { Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
 import { retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
@@ -2855,6 +2855,9 @@ export default function ChatView({
   // in its checkout, outside the project, reads through the session's
   // worktree file route.
   worktreeSessionId = null,
+  // Draws a Factory agent's start line, `(line) => node`, in place of the
+  // question that carries it.
+  renderStartLine = null,
 }) {
   const { t } = useTranslation('chat');
   const scrollRef = useRef(null);
@@ -4095,6 +4098,9 @@ export default function ChatView({
                 // Spoken on a voice call (`origin: 'voice'`, kept by the
                 // server): Anton got it, but it isn't shown as if typed (ENG-5766).
                 if (m.origin === 'voice') return null;
+                // A Factory agent's first question, which Cowork wrote: the server
+                // names the start line in it, and the agent's page draws that.
+                if (renderStartLine && m.start_line) return <Fragment key={messageKey(m, i)}>{renderStartLine(m.start_line)}</Fragment>;
                 const orphan = isOrphanUser(i);
                 // A question the server never saw has no id; it is removed
                 // locally, by the row itself, once nothing is streaming.
