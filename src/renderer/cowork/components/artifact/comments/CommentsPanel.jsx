@@ -7,8 +7,8 @@
 //
 // State (initial load + realtime SSE + mutations) lives in the shared
 // `useArtifactComments` hook, instantiated once in ArtifactViewer so the SAME
-// set also backs the on-artifact marker layer; this panel receives that state
-// and the layer's imperative controls as props. Tabs ride Base UI's
+// set also backs the pins on the page; this panel receives that state and
+// the layer controls (hover highlight and go-to) as props. Tabs ride Base UI's
 // ToggleGroup (radiogroup semantics, arrow-key navigation) with the
 // reference's segmented-control skin.
 
@@ -331,8 +331,9 @@ export function CommentsPanel({
         <PanelGuide placement="bottom" title={tr('comments.guide.title')} text={tr('comments.guide.body')} />
       )}
 
-      {/* Pinned composer — general (unanchored) comments, selector: null.
-          New threads are open and sort newest-first, so scroll to top.
+      {/* Pinned composer — posts a general comment, or one pinned to the
+          element picked on the page. New threads are open and sort
+          newest-first, so scroll to top.
           A commenter reports an issue; the owner leaves a note. */}
       {canComment && (
         <div ref={composerRef} className="shrink-0 flex flex-col gap-1">
