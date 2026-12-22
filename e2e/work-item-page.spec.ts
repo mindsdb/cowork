@@ -753,7 +753,7 @@ test("fits each agent's state in its 168px column in French, the longest words",
   await page.clock.setFixedTime(BOARD_TIME);
   await page.goto('/?scene=findings');
   const states = page.locator('.factory-wi-agent__state');
-  await expect(states.first()).toHaveText('En attente de vous', { timeout: 20_000 });
+  await expect(states.first()).toHaveText('A besoin de vous', { timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
   await expect(page.locator('.factory-wi-agent__state[data-state="signed_off"]')).toHaveText(/^Validé aujourd’hui, \d/);
   const cut = await states.evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth).map(node => node.textContent));

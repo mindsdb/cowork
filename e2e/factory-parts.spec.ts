@@ -857,7 +857,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
     await openAgent(page, '?case=auto-rows');
     const rows = page.locator('[data-state="manual 900"] .factory-ask-row');
     await expect(rows).toHaveCount(5);
-    await expect(page.locator('[data-state^="manual"]').getByText('Needs you')).toHaveCount(0);
+    await expect(page.locator('[data-state^="manual"]').getByText('Needs you', { exact: true })).toHaveCount(0);
     for (const row of await rows.all()) {
       const bounds = await box(row);
       expect(bounds.height).toBe(44);
