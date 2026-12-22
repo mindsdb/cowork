@@ -309,7 +309,7 @@ export async function fetchHealth({ timeoutMs } = {}) {
        holds the request open would otherwise leave Send busy with no message.
        A timeout reads as offline, the same answer as any other failure. The
        Updates panel passes its own, longer bound (ENG-3291). */
-    const health = await rootReq('/api/v1/health', { timeoutMs: timeoutMs ?? SHORT_REQUEST_TIMEOUT_MS });
+    const health = await rootReq('/api/v1/health/', { timeoutMs: timeoutMs ?? SHORT_REQUEST_TIMEOUT_MS });
     // Isolated: analytics must never decide whether the server looks healthy.
     // This sits inside fetchHealth's try, so an exception here would fall to the
     // catch below and report `status: 'offline'` — making an analytics failure

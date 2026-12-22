@@ -292,8 +292,9 @@ function withBold(key, name, value) {
 
 // Print a version/build banner to the browser console on startup so
 // developers and QA can quickly confirm which releases are running.
-// UI line prints immediately (build-time). Server versions are fetched
-// eagerly from /health so they appear even if AppCore hasn't mounted.
+// UI line prints immediately (build-time). The server lines print from the
+// first health check AppCore makes (logServerVersions): a request of its own
+// here ran before web sign-in, so it always failed there.
 {
   const ui = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '?';
   const hash = typeof __GIT_HASH__ !== 'undefined' && __GIT_HASH__ ? __GIT_HASH__ : '';
@@ -304,11 +305,14 @@ function withBold(key, name, value) {
     'background:#334;color:#eee;padding:2px 6px;border-radius:0 3px 3px 0',
   );
   diagnostic("renderer.cowork.App", "INFO", "ui_cowork", `  UI (cowork):  ${ui}${hash ? ` (${hash})` : ''}${built ? `  built ${built}` : ''}`);
-  fetchHealth().then((h) => {
-    if (!h || h.status === 'offline') return;
-    diagnostic("renderer.cowork.App", "INFO", "server_cowork_server", `  Server (cowork-server):  ${h.server_version || '?'}`);
-    diagnostic("renderer.cowork.App", "INFO", "agent_anton_agent", `  Agent (anton-agent):     ${h.anton_version || '?'}`);
-  }).catch(() => {});
+}
+
+let serverVersionsLogged = false;
+function logServerVersions(h) {
+  if (serverVersionsLogged || !h || h.status === 'offline') return;
+  serverVersionsLogged = true;
+  diagnostic("renderer.cowork.App", "INFO", "server_cowork_server", `  Server (cowork-server):  ${h.server_version || '?'}`);
+  diagnostic("renderer.cowork.App", "INFO", "agent_anton_agent", `  Agent (anton-agent):     ${h.anton_version || '?'}`);
 }
 
 // Build a short context block describing the user's current
@@ -3047,20 +3051,29 @@ function AppCore() {
     };
   })), []);
 
+  // Starts from serverOnline's initial value, so web (which starts online)
+  // doesn't read the first render as the server coming online and load
+  // everything twice. The effect below keeps it in step afterwards.
+  const wasOnlineRef = useRef(serverOnline);
+
   // Load data from server on mount
   const refreshData = useCallback(() => {
     fetchHealth().then((h) => {
       setHealth(h);
-      setServerOnline(h.status === 'ok');
+      logServerVersions(h);
+      const online = h.status === 'ok';
+      // This refresh already sent every other read: don't let the flip it
+      // causes send them all again.
+      if (online) wasOnlineRef.current = true;
+      setServerOnline(online);
     });
     // A retry after a failure must look like it did something; without this
     // the error copy sits there until the request resolves.
     setTasksStatus((prev) => (prev === 'failed' ? 'loading' : prev));
-    // Claimed synchronously, not on resolve: refreshData re-enters on the
-    // serverOnline false->true flip that its own fetchHealth above causes, and
-    // /health beats a 200-conversation list every time — so latching in the
-    // .then() below left the second entry still unwarmed and fired the fan-out
-    // twice, the exact 100 requests this gate exists to prevent.
+    // Claimed synchronously, not on resolve: refreshData can re-enter before
+    // the list returns (the server coming online, a manual start), and a
+    // claim taken in the .then() below would let that second entry fire the
+    // fan-out again, the exact 100 requests this gate exists to prevent.
     const warming = !warmedRef.current;
     if (warming) warmedRef.current = true;
     fetchSessions(warming ? { onItems: warmTranscript } : {}).then((data) => {
@@ -3162,8 +3175,8 @@ function AppCore() {
   // user manually starting, etc.), re-fetch everything. Without this,
   // the initial refreshData() on a slow-cold-boot returns empties and
   // the UI is stuck showing "configure anton" until the user cycles
-  // the toggle by hand.
-  const wasOnlineRef = useRef(false);
+  // the toggle by hand. A flip refreshData's own health check caused is
+  // not one of those: it already sent every read alongside that check.
   useEffect(() => {
     if (serverOnline && !wasOnlineRef.current) {
       refreshData();
