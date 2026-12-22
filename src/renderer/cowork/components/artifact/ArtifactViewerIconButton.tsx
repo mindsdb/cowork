@@ -1,6 +1,11 @@
 import { forwardRef } from 'react';
 import { cn } from '../../lib/cn';
 
+type IconButtonProps = React.ComponentPropsWithoutRef<'button'> & {
+  size?: number;
+  active?: boolean;
+};
+
 // Ghost icon button shared by every top-bar affordance (folder, reload,
 // open-in-browser, kebab, close). forwardRef so it can be the render
 // target of a Base UI Tooltip/Menu trigger (those inject a ref).
@@ -12,7 +17,7 @@ import { cn } from '../../lib/cn';
 //
 // `aria-pressed` is rendered only when a caller passes `active`: on a plain
 // action or a popup trigger it would announce a toggle button that isn't one.
-export const IconButton = forwardRef(function IconButton(
+export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
   { size = 30, disabled = false, active, className, style, children, ...rest }, ref,
 ) {
   return (

@@ -12,12 +12,11 @@ export const COPY_WARNING_CHOICE = Object.freeze({
   DISMISSED: 'dismissed',
 });
 
-/**
- * @param {{ onChooseWho: () => void, onCopyForMyself: () => void }} props
- */
-export function OwnerOnlyCopyWarning({ onChooseWho, onCopyForMyself }) {
+type OwnerOnlyCopyWarningProps = { onChooseWho: () => void; onCopyForMyself: () => void };
+
+export function OwnerOnlyCopyWarning({ onChooseWho, onCopyForMyself }: OwnerOnlyCopyWarningProps) {
   const { t } = useTranslation('artifacts');
-  const chooseRef = useRef(null);
+  const chooseRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { chooseRef.current?.focus(); }, []);
   return (
     <div role="alertdialog" aria-labelledby="owner-only-copy-title" aria-describedby="owner-only-copy-body"

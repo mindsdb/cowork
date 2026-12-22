@@ -2,7 +2,7 @@
 // comparison is worth, and the changed middle is shown as one change.
 const MAX_DIFF_CELLS = 4_000_000;
 
-function hunk(beforeStart, beforeEnd, afterStart, afterEnd) {
+function hunk(beforeStart: number, beforeEnd: number, afterStart: number, afterEnd: number) {
   return { beforeStart, beforeEnd, afterStart, afterEnd };
 }
 
@@ -10,7 +10,9 @@ function hunk(beforeStart, beforeEnd, afterStart, afterEnd) {
 // and suffix. Each run of removed and added lines becomes one change. Ends are
 // inclusive; a side with no lines in a change has end = start - 1, and start is
 // where the other side's lines would sit.
-function middleHunks(before, after, start, beforeEnd, afterEnd) {
+function middleHunks(
+  before: string[], after: string[], start: number, beforeEnd: number, afterEnd: number,
+) {
   const n = beforeEnd - start + 1;
   const m = afterEnd - start + 1;
   if (n <= 0 || m <= 0 || n * m > MAX_DIFF_CELLS) {
@@ -26,8 +28,8 @@ function middleHunks(before, after, start, beforeEnd, afterEnd) {
     }
   }
 
-  const hunks = [];
-  let open = null;
+  const hunks: ReturnType<typeof hunk>[] = [];
+  let open: { i: number; j: number } | null = null;
   let i = 0;
   let j = 0;
   const close = () => {
@@ -50,7 +52,7 @@ function middleHunks(before, after, start, beforeEnd, afterEnd) {
   return hunks;
 }
 
-export function compareSourceLines(beforeContent, afterContent) {
+export function compareSourceLines(beforeContent: string, afterContent: string) {
   const before = String(beforeContent || '').split('\n');
   const after = String(afterContent || '').split('\n');
   let start = 0;

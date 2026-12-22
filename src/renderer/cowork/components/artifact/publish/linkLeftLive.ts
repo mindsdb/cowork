@@ -13,7 +13,15 @@
 import i18n from '../../../../lib/i18n';
 import { productName } from '../../../../lib/deploymentBrand';
 
-const tr = (key, vars) => i18n.t(`publish.linkLeftLive.${key}`, { ns: 'artifacts', product: productName('Cowork'), ...vars });
+type ShareResult = {
+  takenDown?: boolean;
+  liveLink?: string | null;
+  replacedLink?: string | null;
+  reason?: string;
+};
+
+const tr = (key: string, vars?: { link: string }) =>
+  i18n.t(`publish.linkLeftLive.${key}`, { ns: 'artifacts', product: productName('Cowork'), ...vars });
 
 /* The English text, for tests; the UI shows unrecordedLinkWarning(). */
 export const UNRECORDED_LINK_WARNING = 'This link was shared before Cowork recorded who shares each page, '
@@ -23,7 +31,7 @@ export const UNRECORDED_LINK_WARNING = 'This link was shared before Cowork recor
 export const unrecordedLinkWarning = () => tr('unrecorded');
 
 /* The sentence for Stop sharing's result, or '' when the page came down. */
-export function stopSharingNotice(result) {
+export function stopSharingNotice(result?: ShareResult | null) {
   if (!result || result.takenDown !== false || !result.liveLink) return '';
   if (result.reason === 'other_artifact') {
     return tr('otherArtifact', { link: result.liveLink });
@@ -33,7 +41,7 @@ export function stopSharingNotice(result) {
 
 /* The sentence for a publish or Update that shared a new link in place of
    one with no owner on record, or '' when it kept the link. */
-export function republishNotice(result) {
+export function republishNotice(result?: ShareResult | null) {
   if (!result?.replacedLink) return '';
   return tr('replaced', { link: result.replacedLink });
 }

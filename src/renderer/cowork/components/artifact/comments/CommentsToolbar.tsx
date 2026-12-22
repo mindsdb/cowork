@@ -10,10 +10,12 @@ import Ico from '../../Icons';
 import { ModeSwitch } from '../ModeSwitch';
 import { useTranslation } from '../../../../lib/i18n';
 
+type CommentsToolbarProps = { mode: boolean; onChangeMode: (on: boolean) => void };
+
 export function CommentsToolbar({
   mode,           // comment-placement mode, as the renderer holds it
   onChangeMode,   // (on: boolean) => void
-}) {
+}: CommentsToolbarProps) {
   const { t } = useTranslation('artifacts');
   return (
     <ModeSwitch

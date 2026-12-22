@@ -14,7 +14,10 @@ const SHADOW =
   + 'inset 0 -0.5px 0 rgba(255,255,255,0.16),'
   + 'inset 0 0.5px 0 rgba(255,255,255,0.24)';
 
-function ModeButton({ on, icon, label, hint, onClick }) {
+type ModeOption = { value: string; icon: React.ReactNode; label: string; hint: string };
+type ModeButtonProps = Omit<ModeOption, 'value'> & { on: boolean; onClick: () => void };
+
+function ModeButton({ on, icon, label, hint, onClick }: ModeButtonProps) {
   return (
     <Tooltip content={hint}>
       <Toolbar.Button
@@ -34,12 +37,15 @@ function ModeButton({ on, icon, label, hint, onClick }) {
   );
 }
 
-/**
- * @param {{ ariaLabel: string, value: string, onChange: (value: string) => void,
- *   options: { value: string, icon: import('react').ReactNode, label: string, hint: string }[],
- *   className?: string }} props
- */
-export function ModeSwitch({ ariaLabel, value, options, onChange, className = '' }) {
+type ModeSwitchProps = {
+  ariaLabel: string;
+  value: string;
+  options: readonly ModeOption[];
+  onChange: (value: string) => void;
+  className?: string;
+};
+
+export function ModeSwitch({ ariaLabel, value, options, onChange, className = '' }: ModeSwitchProps) {
   return (
     <Toolbar.Root
       aria-label={ariaLabel}

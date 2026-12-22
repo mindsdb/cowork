@@ -11,22 +11,36 @@ import { useCallback, useState } from 'react';
 
 export const LAYERS_STORAGE_KEY = 'cowork.artifactViewer.layers.v1';
 export const DEFAULT_LAYERS = Object.freeze({ source: false, comments: false, stats: false });
-const NAMES = Object.keys(DEFAULT_LAYERS);
+type Layer = keyof typeof DEFAULT_LAYERS;
+type Layers = Record<Layer, boolean>;
+const NAMES = Object.keys(DEFAULT_LAYERS) as Layer[];
+
+function buildLayers(valueFor: (name: Layer) => boolean): Layers {
+  const layers: Layers = { ...DEFAULT_LAYERS };
+  for (const name of NAMES) layers[name] = valueFor(name);
+  return layers;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object';
+}
+
 // Layers that are not remembered: they start off on every open.
 const UNSAVED = new Set(['stats']);
 
-function storageKey(userKey) {
+function storageKey(userKey?: string) {
   return userKey ? `${LAYERS_STORAGE_KEY}:${userKey}` : LAYERS_STORAGE_KEY;
 }
 
-export function readLayers(userKey) {
+export function readLayers(userKey?: string): Layers {
   try {
     const raw = window.localStorage.getItem(storageKey(userKey));
-    const saved = raw ? JSON.parse(raw) : null;
-    if (!saved || typeof saved !== 'object') return { ...DEFAULT_LAYERS };
-    const layers = Object.fromEntries(NAMES.map((name) => [
-      name, !UNSAVED.has(name) && typeof saved[name] === 'boolean' ? saved[name] : DEFAULT_LAYERS[name],
-    ]));
+    const saved: unknown = raw ? JSON.parse(raw) : null;
+    if (!isRecord(saved)) return { ...DEFAULT_LAYERS };
+    const layers = buildLayers((name) => {
+      const value = saved[name];
+      return !UNSAVED.has(name) && typeof value === 'boolean' ? value : DEFAULT_LAYERS[name];
+    });
     // Saved before the two became exclusive: Live edit wins.
     if (layers.source && layers.comments) layers.comments = false;
     return layers;
@@ -35,7 +49,7 @@ export function readLayers(userKey) {
   }
 }
 
-function writeLayers(userKey, layers) {
+function writeLayers(userKey: string, layers: Layers) {
   try {
     const saved = Object.fromEntries(Object.entries(layers).filter(([name]) => !UNSAVED.has(name)));
     window.localStorage.setItem(storageKey(userKey), JSON.stringify(saved));
@@ -45,22 +59,18 @@ function writeLayers(userKey, layers) {
 /**
  * `setLayer(name, on, { remember: false })` switches a layer for this open
  * only (a host asking the viewer to open on Comments, say): nothing is saved,
- * so the next open starts on the remembered ones. A later switch the person
- * makes is remembered as usual.
- * @param {string} [userKey]  Keeps one person's layers apart from another's on a shared device.
- * @returns {{
- *   layers: typeof DEFAULT_LAYERS,
- *   setLayer: (name: string, on: boolean, options?: { remember?: boolean }) => void,
- * }}
+ * so the next open starts on the remembered ones.
+ * A later switch the person makes is remembered as usual.
+ * The user key keeps each person's layers separate on a shared device.
  */
 export function useViewerLayers(userKey = '') {
   const [layers, setLayers] = useState(() => readLayers(userKey));
-  const setLayer = useCallback((name, on, { remember = true } = {}) => {
+  const setLayer = useCallback((name: Layer, on: boolean, { remember = true } = {}) => {
     if (!NAMES.includes(name)) return;
     setLayers((prev) => {
       if (prev[name] === !!on) return prev;
       const next = on
-        ? Object.fromEntries(NAMES.map((other) => [other, other === name]))
+        ? buildLayers((other) => other === name)
         : { ...prev, [name]: false };
       if (remember) writeLayers(userKey, next);
       return next;

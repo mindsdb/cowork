@@ -166,7 +166,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
      server doesn't say (an older cowork-server). */
   const [lastNotified, setLastNotified] = useState(null);
   // What the last action left live that the person should know about, such as
-  // an old link Cowork couldn't take down (linkLeftLive.js). '' for nothing.
+  // an old link Cowork couldn't take down (linkLeftLive.ts). '' for nothing.
   const [notice, setNotice] = useState('');
   // false when the artifact's live link has no owner on record, so Cowork can't
   // update it or take it down; null until the status says, or when it can't.

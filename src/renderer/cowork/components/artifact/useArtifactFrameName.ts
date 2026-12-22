@@ -19,13 +19,15 @@ import { host } from '../../../platform/host';
  * nothing.
  */
 
-const names = new Map();
+type FrameUrl = string | null | undefined;
+type Entry = { done: boolean; name?: string; promise: Promise<string | undefined> };
+const names = new Map<string, Entry>();
 
 /* Only the local server's routes can be granted, and the renderer reaches
    it at 127.0.0.1, or at localhost through Vite in dev. */
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
 
-function registrationUrl(url) {
+function registrationUrl(url: FrameUrl) {
   if (!url) return '';
   try {
     const parsed = new URL(url);
@@ -38,24 +40,26 @@ function registrationUrl(url) {
   }
 }
 
-function cached(url) {
+function cached(url: FrameUrl) {
   const key = host.registersArtifactFrames ? registrationUrl(url) : '';
   if (!key) return null;
-  let entry = names.get(key);
-  if (!entry) {
-    entry = { done: false, name: undefined, promise: null };
-    entry.promise = host.registerArtifactFrame(key).catch(() => null).then((name) => {
+  const existing = names.get(key);
+  if (existing) return existing;
+  const entry: Entry = {
+    done: false,
+    name: undefined,
+    promise: host.registerArtifactFrame(key).catch(() => null).then((name) => {
       entry.done = true;
       entry.name = name || undefined;
       return entry.name;
-    });
-    names.set(key, entry);
-  }
+    }),
+  };
+  names.set(key, entry);
   return entry;
 }
 
 /** Resolves to the frame name for `url`, or undefined. Never rejects. */
-export async function artifactFrameName(url) {
+export async function artifactFrameName(url: FrameUrl) {
   const entry = cached(url);
   return entry ? entry.promise : undefined;
 }
@@ -64,7 +68,7 @@ export async function artifactFrameName(url) {
  * For a component that mounts the frame itself: `{ ready, name }`. Mount the
  * frame only once `ready` is true.
  */
-export function useArtifactFrameName(url) {
+export function useArtifactFrameName(url: FrameUrl) {
   const entry = cached(url);
   const ready = !entry || entry.done;
   const [, rerender] = useState(0);

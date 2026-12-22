@@ -6,7 +6,10 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from '../../../../lib/i18n';
 
-function CommentImage({ image, loadImage }) {
+type ImageRef = { id: string; name?: string };
+type LoadImage = (id: string, options: { signal: AbortSignal }) => Promise<Blob>;
+
+function CommentImage({ image, loadImage }: { image: ImageRef; loadImage: LoadImage }) {
   const { t } = useTranslation('artifacts');
   const [src, setSrc] = useState('');
   const [failed, setFailed] = useState(false);
@@ -43,8 +46,10 @@ function CommentImage({ image, loadImage }) {
   );
 }
 
+type CommentImagesProps = { images?: readonly ImageRef[] | null; loadImage?: LoadImage };
+
 /** Thumbnails for `images` ([{ id, name }]); nothing when there are none. */
-export function CommentImages({ images, loadImage }) {
+export function CommentImages({ images, loadImage }: CommentImagesProps) {
   if (!images?.length || !loadImage) return null;
   return (
     <div className="artifact-comment-images">

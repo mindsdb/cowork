@@ -5,16 +5,23 @@ import { host } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 
 const FONT_BODY = "'Inter', system-ui, sans-serif";
-const COVER = { position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 28 };
-const MESSAGE = { color: 'var(--ink-2)', fontSize: 13, textAlign: 'center', maxWidth: 460, fontFamily: FONT_BODY };
-const ACTIONS = { display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 14 };
+const COVER: React.CSSProperties = { position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 28 };
+const MESSAGE: React.CSSProperties = { color: 'var(--ink-2)', fontSize: 13, textAlign: 'center', maxWidth: 460, fontFamily: FONT_BODY };
+const ACTIONS: React.CSSProperties = { display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 14 };
 
 // Only a transient failure (rate limit, a view host not answering) may load on
 // a reload; the others need the user or the app to change first.
 const RELOADABLE = new Set(['retry']);
 
+type PublishedPreviewNoticeProps = {
+  message: string;
+  reason: string;
+  url?: string | null;
+  onReload?: () => void;
+};
+
 /** Why a published app has no preview, with a way to its published page. */
-export function PublishedPreviewNotice({ message, reason, url, onReload }) {
+export function PublishedPreviewNotice({ message, reason, url, onReload }: PublishedPreviewNoticeProps) {
   const { t } = useTranslation('artifacts');
   return (
     <div style={COVER}>
@@ -41,9 +48,12 @@ export function PublishedPreviewNotice({ message, reason, url, onReload }) {
  * nowhere): someone typing in the quick edit bar or a comment composer keeps
  * the caret, so Space or Enter cannot press Reload by accident.
  */
-export function PublishedSessionEnded({ onReload, frameRef }) {
+export function PublishedSessionEnded({ onReload, frameRef }: {
+  onReload: () => void;
+  frameRef?: React.RefObject<HTMLIFrameElement | null>;
+}) {
   const { t } = useTranslation('artifacts');
-  const reloadRef = useRef(null);
+  const reloadRef = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const active = document.activeElement;
     if (!active || active === document.body || active === frameRef?.current) reloadRef.current?.focus();

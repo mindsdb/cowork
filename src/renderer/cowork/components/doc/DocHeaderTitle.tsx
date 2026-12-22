@@ -4,7 +4,9 @@
 import EditableHeaderTitle from '../EditableHeaderTitle';
 import { useTranslation } from '../../../lib/i18n';
 
-export default function DocHeaderTitle({ title, onRename }) {
+type DocHeaderTitleProps = { title: string; onRename?: ((value: string) => void) | null };
+
+export default function DocHeaderTitle({ title, onRename }: DocHeaderTitleProps) {
   const { t } = useTranslation('docs');
   return (
     <EditableHeaderTitle

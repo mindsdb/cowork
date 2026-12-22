@@ -3,12 +3,23 @@
 // back without closing what the header sits in.
 import { useCallback, useRef, useState } from 'react';
 
+type EditableHeaderTitleProps = {
+  title: string;
+  onRename?: ((value: string) => void) | null;
+  renameLabel: string;
+  fieldLabel: string;
+  className?: string;
+  editableClassName?: string;
+  inputClassName?: string;
+  maxLength?: number;
+};
+
 export default function EditableHeaderTitle({
   title, onRename, renameLabel, fieldLabel, className = '', editableClassName = '', inputClassName = '', maxLength,
-}) {
+}: EditableHeaderTitleProps) {
   // The name the field opened with, null while it is closed: left as it was,
   // the field renames nothing, even if someone else renamed it meanwhile.
-  const [openedWith, setOpenedWith] = useState(null);
+  const [openedWith, setOpenedWith] = useState<string | null>(null);
   // Edit rights gone close the field without a blur: forget the opened name
   // during render, so the field does not reopen by itself when they return.
   if (!onRename && openedWith !== null) setOpenedWith(null);
@@ -16,7 +27,7 @@ export default function EditableHeaderTitle({
   // Enter or Escape gives the focus back to the name; a click elsewhere keeps it there.
   const refocus = useRef(false);
   // A stable callback ref runs once per mount: the field takes the focus as it opens.
-  const focusOnOpen = useCallback((el) => { el?.focus(); }, []);
+  const focusOnOpen = useCallback((el: HTMLInputElement | null) => { el?.focus(); }, []);
 
   if (!onRename) return <span className={className} title={title}>{title}</span>;
   if (editing) {

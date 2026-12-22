@@ -8,8 +8,10 @@ import Ico from '../../Icons';
 import { ModeSwitch } from '../ModeSwitch';
 import { useTranslation } from '../../../../lib/i18n';
 
+type EditModeSwitchProps = { mode: 'navigate' | 'edit'; onChange: (mode: string) => void };
+
 /** `mode`: 'navigate' | 'edit'. */
-export function EditModeSwitch({ mode, onChange }) {
+export function EditModeSwitch({ mode, onChange }: EditModeSwitchProps) {
   const { t } = useTranslation('artifacts');
   return (
     <ModeSwitch
