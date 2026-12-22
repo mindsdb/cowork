@@ -18,7 +18,7 @@
 // `usecase` is a task mode id and is required; `start` is one of SITE_STARTS;
 // the other three are short slugs. Home selects the use case in the box and
 // opens the Use Case Gallery on it, and records the rest with the arrival. Where
-// the start is one of the use case's examples (taskModes.js `arrivals`), that
+// the start is one of the use case's examples (taskModes.ts `arrivals`), that
 // example is also placed in the box, ready to run, and opened in the gallery.
 //
 // The URL names a sample, a use case or a start the app owns, by id and never
@@ -27,9 +27,31 @@
 // not survive login. It is then consumed once by HomeView. Nothing here sends
 // a message: a sample is only placed in the composer, the own-work start only
 // opens the own-work mode, and the user still presses Send.
-import { TASK_MODES, OWN_WORK_MODE } from '../components/taskmodes/taskModes';
+import { TASK_MODES, OWN_WORK_MODE, type TaskMode, type TaskModeSample } from '../components/taskmodes/taskModes';
 import { isFirstVisit } from './accountVisit';
 import { decodeJwtPayload } from './jwtClaims';
+
+export type { TaskMode, TaskModeSample };
+
+/** A held handoff as it is read back. The last three are set on a website link only. */
+export interface ConsoleHandoff {
+  entrySource: 'console' | 'site';
+  mode: TaskMode | null;
+  sample: TaskModeSample | null;
+  start: string | null;
+  placement: string | null;
+  landing?: string | null;
+  campaign?: string | null;
+  content?: string | null;
+  /** A website arrival's route: the link itself, or the account's sign-up entry. */
+  via?: 'link' | 'account';
+  /** The arrival has already been recorded. */
+  recorded: boolean;
+}
+
+// Array#includes takes only the element type, so it can neither check nor
+// narrow a value read back from a URL or storage.
+const isOneOf = (list: readonly string[], value: unknown): value is string => list.some((item) => item === value);
 
 const STORAGE_KEY = 'anton.consoleHandoff';
 export const CONSOLE_ENTRY_SOURCE = 'console';
@@ -59,9 +81,9 @@ export const SITE_STARTS = ['make', 'improve', 'document', 'analyze', 'automate'
 // are recorded as analytics properties and never shown, and anything that is
 // not a short slug is dropped.
 const SITE_SLUG = /^[A-Za-z0-9_~.-]{1,64}$/;
-const siteSlug = (value) => (typeof value === 'string' && SITE_SLUG.test(value) ? value : null);
-const siteStart = (value) => (SITE_STARTS.includes(value) ? value : null);
-const findUseCase = (modeId) => TASK_MODES.find((m) => m.id === modeId) ?? null;
+const siteSlug = (value: unknown): string | null => (typeof value === 'string' && SITE_SLUG.test(value) ? value : null);
+const siteStart = (value: unknown): string | null => (isOneOf(SITE_STARTS, value) ? value : null);
+const findUseCase = (modeId: unknown): TaskMode | null => TASK_MODES.find((m) => m.id === modeId) ?? null;
 
 // How a website arrival reached Cowork: the link itself, or the account's
 // sign-up entry, read back from the token on a visit the link didn't reach.
@@ -73,15 +95,16 @@ export const ACCOUNT_VIA = 'account';
     phone), with the use case selected in the box either way. */
 export const SITE_OPENS_GALLERY = 'gallery';
 export const SITE_OPENS_HOME = 'home';
-export const siteArrivalOpens = ({ galleryOffered }) => (galleryOffered ? SITE_OPENS_GALLERY : SITE_OPENS_HOME);
+export const siteArrivalOpens = ({ galleryOffered }: { galleryOffered?: boolean }): 'gallery' | 'home' => (galleryOffered ? SITE_OPENS_GALLERY : SITE_OPENS_HOME);
 
 // Sample ids are derived from their labels so the catalog needs no second key.
 // Renaming a label the console links to changes its id; the console's links are
 // pinned in consoleHandoff.test.js so that shows up as a failing test.
-export const sampleId = (label) =>
+export const sampleId = (label: string): string =>
   label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-export function findSample(modeId, id) {
+/** The mode and its sample with that id, or null when either is unknown. */
+export function findSample(modeId: unknown, id: unknown): { mode: TaskMode; sample: TaskModeSample } | null {
   const mode = TASK_MODES.find((m) => m.id === modeId);
   const sample = mode?.samples.find((s) => sampleId(s.label) === id);
   return mode && sample ? { mode, sample } : null;
@@ -98,7 +121,7 @@ export const RETIRED_PROMPTS = [
 /** Whether *text* is a sample prompt exactly as placed, never edited. Such a
     draft is text a sample put in the composer, not the user's own, so a later
     handoff may replace it. */
-export const isUntouchedSample = (text) => {
+export const isUntouchedSample = (text: string | null | undefined): boolean => {
   const trimmed = (text || '').trim();
   return (
     Boolean(trimmed) &&
@@ -107,11 +130,11 @@ export const isUntouchedSample = (text) => {
   );
 };
 
-const sessionStore = () => {
+const sessionStore = (): Storage | null => {
   try { return window.sessionStorage; } catch { return null; }
 };
 
-const stripParams = (loc, params, keys) => {
+const stripParams = (loc: Pick<Location, 'pathname' | 'hash'>, params: URLSearchParams, keys: string[]): void => {
   for (const key of keys) params.delete(key);
   const query = params.toString();
   try {
@@ -123,7 +146,7 @@ const stripParams = (loc, params, keys) => {
 
 /** A website link's values, each checked; null when its use case is unknown,
     so the whole link is ignored. */
-function siteHandoff(params) {
+function siteHandoff(params: URLSearchParams) {
   const mode = findUseCase(params.get('usecase'));
   if (!mode) return null;
   return {
@@ -144,8 +167,11 @@ function siteHandoff(params) {
     Only a known mode/sample pair is kept; anything else degrades to an empty
     composer rather than being stored. A website link with an unknown use case
     is not stored at all, and replaces any handoff still waiting. */
-export function captureConsoleHandoff(loc = window.location, storage = sessionStore()) {
-  let params;
+export function captureConsoleHandoff(
+  loc: Pick<Location, 'search' | 'pathname' | 'hash'> = window.location,
+  storage: Storage | null = sessionStore(),
+): void {
+  let params: URLSearchParams;
   try { params = new URLSearchParams(loc.search); } catch { return; }
   const from = params.get('from');
 
@@ -163,8 +189,8 @@ export function captureConsoleHandoff(loc = window.location, storage = sessionSt
   if (from !== CONSOLE_ENTRY_SOURCE) return;
 
   const match = findSample(params.get('mode'), params.get('sample'));
-  const start = STARTS.includes(params.get('start')) ? params.get('start') : null;
-  const placement = PLACEMENTS.includes(params.get('placement')) ? params.get('placement') : null;
+  const start = isOneOf(STARTS, params.get('start')) ? params.get('start') : null;
+  const placement = isOneOf(PLACEMENTS, params.get('placement')) ? params.get('placement') : null;
   const handoff = {
     entrySource: CONSOLE_ENTRY_SOURCE,
     modeId: match ? match.mode.id : null,
@@ -178,11 +204,12 @@ export function captureConsoleHandoff(loc = window.location, storage = sessionSt
   stripParams(loc, params, HANDOFF_PARAMS);
 }
 
-function readHandoff(storage, now) {
-  let raw;
+function readHandoff(storage: Storage | null, now: number): ConsoleHandoff | null {
+  let raw: string | null;
   try { raw = storage?.getItem(STORAGE_KEY) ?? null; } catch { return null; }
   if (!raw) return null;
-  let handoff;
+  // Every field is checked as it is read back.
+  let handoff: Record<string, unknown> | null;
   try { handoff = JSON.parse(raw); } catch { return null; }
   if (!handoff || typeof handoff.at !== 'number' || now - handoff.at > HANDOFF_MAX_AGE_MS) return null;
   if (handoff.entrySource === SITE_ENTRY_SOURCE) {
@@ -204,8 +231,8 @@ function readHandoff(storage, now) {
   if (handoff.entrySource !== CONSOLE_ENTRY_SOURCE) return null;
   const match = handoff.modeId ? findSample(handoff.modeId, handoff.sampleId) : null;
   // A sample wins over a start: the link asked for a specific example.
-  const start = !match && STARTS.includes(handoff.start) ? handoff.start : null;
-  const placement = PLACEMENTS.includes(handoff.placement) ? handoff.placement : null;
+  const start = !match && isOneOf(STARTS, handoff.start) ? handoff.start : null;
+  const placement = isOneOf(PLACEMENTS, handoff.placement) ? handoff.placement : null;
   return {
     entrySource: handoff.entrySource,
     mode: match?.mode ?? null,
@@ -218,36 +245,36 @@ function readHandoff(storage, now) {
 
 /** A website handoff's values for analytics (setEntryAttribution,
     trackComposerReady), or null for any other handoff. */
-export function siteArrivalProps(handoff) {
+export function siteArrivalProps(handoff: ConsoleHandoff | null | undefined) {
   if (handoff?.entrySource !== SITE_ENTRY_SOURCE || !handoff.mode) return null;
   const { start, landing, campaign, content, via } = handoff;
   return { useCase: handoff.mode.id, start, landing, campaign, content, via };
 }
 
 /** Whether a website link with a use case is waiting to be taken. */
-export const siteLinkWaiting = (storage = sessionStore(), now = Date.now()) => {
+export const siteLinkWaiting = (storage: Storage | null = sessionStore(), now: number = Date.now()): boolean => {
   const handoff = peekConsoleHandoff(storage, now);
   return handoff?.entrySource === SITE_ENTRY_SOURCE && Boolean(handoff.mode);
 };
 
 /** The pending handoff, left in place. Home reads it to record an arrival it
     cannot apply yet, because the composer is not usable. */
-export function peekConsoleHandoff(storage = sessionStore(), now = Date.now()) {
+export function peekConsoleHandoff(storage: Storage | null = sessionStore(), now: number = Date.now()): ConsoleHandoff | null {
   return readHandoff(storage, now);
 }
 
 /** Note that the pending handoff's arrival has been recorded, so taking it
     later does not record it a second time. */
-export function markConsoleHandoffRecorded(storage = sessionStore()) {
+export function markConsoleHandoffRecorded(storage: Storage | null = sessionStore()): void {
   try {
     const raw = storage?.getItem(STORAGE_KEY);
     if (!raw) return;
-    storage.setItem(STORAGE_KEY, JSON.stringify({ ...JSON.parse(raw), recorded: true }));
+    storage!.setItem(STORAGE_KEY, JSON.stringify({ ...JSON.parse(raw), recorded: true }));
   } catch {}
 }
 
 /** Return the pending handoff and forget it, so it applies exactly once. */
-export function takeConsoleHandoff(storage = sessionStore(), now = Date.now()) {
+export function takeConsoleHandoff(storage: Storage | null = sessionStore(), now: number = Date.now()): ConsoleHandoff | null {
   const handoff = readHandoff(storage, now);
   try { storage?.removeItem(STORAGE_KEY); } catch { return null; }
   return handoff;
@@ -262,20 +289,20 @@ export function takeConsoleHandoff(storage = sessionStore(), now = Date.now()) {
 // It belongs to that account: another account signing in to the tab before
 // Home takes it drops it, and Home takes it only for the account it was held for.
 const ACCOUNT_ENTRY_KEY = 'anton.accountEntry';
-const accountEntriesHeld = new Set();
-let signedInAccount = null;
+const accountEntriesHeld = new Set<string>();
+let signedInAccount: string | null = null;
 
-function dropOtherAccountsEntry(storage, sub) {
-  let held;
+function dropOtherAccountsEntry(storage: Storage | null, sub: string | null): void {
+  let held: Record<string, unknown> | null | undefined;
   try { held = JSON.parse(storage?.getItem(ACCOUNT_ENTRY_KEY) ?? 'null'); } catch { held = undefined; }
   if (held !== null && held?.sub !== sub) storage?.removeItem(ACCOUNT_ENTRY_KEY);
 }
 
 /** The claim's use case, start and campaign, each checked as a link's are;
     null when it is missing, malformed or names a use case Cowork doesn't have. */
-export function parseAccountEntry(claim) {
+export function parseAccountEntry(claim: unknown): { modeId: string; start: string | null; campaign: string | null } | null {
   if (typeof claim !== 'string' || !claim) return null;
-  let params;
+  let params: URLSearchParams;
   try { params = new URLSearchParams(claim); } catch { return null; }
   const mode = findUseCase(params.get('usecase'));
   if (!mode) return null;
@@ -289,7 +316,7 @@ export function parseAccountEntry(claim) {
     abandoned sign-up leaves one, for an hour), so the account's entry
     replaces it. Called with every token, so it also drops an entry another
     account left in the tab. Never throws. */
-export function holdAccountEntry(accessToken, storage = sessionStore(), now = Date.now()) {
+export function holdAccountEntry(accessToken: string | undefined, storage: Storage | null = sessionStore(), now: number = Date.now()): void {
   try {
     const claims = decodeJwtPayload(accessToken);
     const sub = typeof claims?.sub === 'string' && claims.sub ? claims.sub : null;
@@ -298,7 +325,7 @@ export function holdAccountEntry(accessToken, storage = sessionStore(), now = Da
     if (!sub || accountEntriesHeld.has(sub)) return;
     accountEntriesHeld.add(sub);
     if (isFirstVisit(sub) !== true) return;
-    const entry = parseAccountEntry(claims.signup_entry);
+    const entry = parseAccountEntry(claims!.signup_entry);
     if (!entry) return;
     const link = peekConsoleHandoff(storage, now);
     if (link?.entrySource === SITE_ENTRY_SOURCE && link.mode) {
@@ -314,13 +341,17 @@ export function holdAccountEntry(accessToken, storage = sessionStore(), now = Da
 /** The held sign-up entry as a website arrival, and forget it, so it applies
     at most once; null when none is held, it was held for another account than
     the one signed in, or it has outlived a round trip. */
-export function takeAccountEntry(storage = sessionStore(), now = Date.now(), account = signedInAccount) {
-  let raw;
+export function takeAccountEntry(
+  storage: Storage | null = sessionStore(),
+  now: number = Date.now(),
+  account: string | null = signedInAccount,
+): ConsoleHandoff | null {
+  let raw: string | null;
   try {
     raw = storage?.getItem(ACCOUNT_ENTRY_KEY) ?? null;
     storage?.removeItem(ACCOUNT_ENTRY_KEY);
   } catch { return null; }
-  let held;
+  let held: Record<string, unknown> | null;
   try { held = JSON.parse(raw ?? 'null'); } catch { return null; }
   if (!held || !account || held.sub !== account) return null;
   if (typeof held.at !== 'number' || now - held.at > HANDOFF_MAX_AGE_MS) return null;
@@ -340,7 +371,7 @@ export function takeAccountEntry(storage = sessionStore(), now = Date.now(), acc
   };
 }
 
-export function __resetAccountEntriesForTests() {
+export function __resetAccountEntriesForTests(): void {
   accountEntriesHeld.clear();
   signedInAccount = null;
 }

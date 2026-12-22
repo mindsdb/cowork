@@ -46,6 +46,7 @@ import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
+import { orgSwitchLanded } from '../lib/orgSwitch';
 import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks, touchedAtTurnEnd } from './lib/finishedTasks';
 import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
@@ -3233,6 +3234,12 @@ function AppCore() {
     });
     readVoiceStatus();
   }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript, noteZdrRead]);
+
+  // A switch carried across its reload holds its cover until the sidebar has
+  // the new organization's tasks and projects, so the app never shows empty.
+  useEffect(() => {
+    if (tasksStatus !== 'loading' && projectsLoaded) orgSwitchLanded();
+  }, [tasksStatus, projectsLoaded]);
 
   useEffect(() => {
     refreshData();

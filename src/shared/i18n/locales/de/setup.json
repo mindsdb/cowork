@@ -1,27 +1,30 @@
 {
   "install": {
-    "title": "WELT WIRD GELADEN",
-    "subtitle": "die Engine wird installiert",
-    "spriteTitle": "Installation läuft",
-    "preparing": "Installation wird vorbereitet…",
+    "title": "{product} wird eingerichtet",
+    "estimate": "Das dauert meist einige Minuten.",
     "steps": {
-      "xcode": "Xcode-Befehlszeilentools",
-      "git": "git prüfen / installieren",
-      "uv": "uv installieren (Python-Paketmanager)",
-      "coworkServer": "cowork-server installieren",
-      "verify": "Installation prüfen",
-      "server": "Server starten"
+      "xcode": "Entwicklertools",
+      "git": "Git",
+      "uv": "Python-Laufzeit",
+      "coworkServer": "Cowork-Engine",
+      "verify": "Prüfen, ob alles funktioniert",
+      "server": "Cowork wird gestartet"
     },
+    "stepState": {
+      "done": "Fertig",
+      "current": "Wird installiert…",
+      "failed": "Fehlgeschlagen"
+    },
+    "stepOf": "Schritt {current} von {total}",
+    "stoppedAt": "Angehalten bei Schritt {current} von {total}",
     "failedAt": "Fehlgeschlagen bei:",
-    "tryAgain": "ERNEUT VERSUCHEN",
-    "consoleIdle": "> Startsequenz gestartet…",
-    "cancel": "INSTALLATION ABBRECHEN",
-    "cancelling": "WIRD ABGEBROCHEN…",
+    "tryAgain": "Erneut versuchen",
+    "cancel": "Abbrechen",
+    "cancelling": "Wird abgebrochen…",
     "cancelled": "Installation abgebrochen.",
     "cancellingLog": "Installation wird abgebrochen...",
-    "doneSpriteTitle": "Einrichtung abgeschlossen",
-    "done": "EINRICHTUNG ABGESCHLOSSEN!",
-    "launching": "Ihr Arbeitsbereich wird gestartet…"
+    "launching": "Ihr Arbeitsbereich wird gestartet…",
+    "waitingForOutput": "Warte auf Ausgabe…"
   },
   "legal": {
     "terms": "Nutzungsbedingungen",

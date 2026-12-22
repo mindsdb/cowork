@@ -42,6 +42,9 @@
     </script>
     <!-- Painted first, on top of everything, then fades out (see <style>). -->
     <div id="boot-veil"></div>
+    <!-- Over the veil: the "Switching to {org}" screen when this load ends an
+         organization switch (lib/orgSwitch.ts). -->
+    <script src="./org-switch-veil.js"></script>
     <!-- Animated background canvas — fixed full-window, zero z-index,
          pointer-events:none. The React root sits above with z-index:1. -->
     <canvas id="gravity-field-bg" class="gravity-field" aria-hidden="true"></canvas>
