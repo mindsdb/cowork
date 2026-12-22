@@ -8109,9 +8109,9 @@ function AppCore() {
   const mobileShellProps = {
     // Opening the menu refreshes its chats in the background (ENG-5491).
     onPeekTasks: refreshTaskList,
-    renderHomeProjectPicker: route === 'home' && !firstRun ? (closeDrawer) => (
+    homeProjectPicker: route === 'home' && !firstRun ? (
       <ProjectPicker projects={runnableProjects} project={runnableSelectedProject}
-        onChange={(project) => { setSelectedProject(project); closeDrawer(); }}
+        onChange={setSelectedProject}
         onCreateProject={(args) => handleCreateProject({ ...args, _inline: true })} />
     ) : null,
     route,
@@ -8489,6 +8489,8 @@ function AppCore() {
             greeting={look.greeting}
             showDots={showDots}
             activeTasks={activeTasks}
+            recentChats={isMobile ? tasks : undefined}
+            onShowChats={() => navigate('tasks')}
             finishedTasks={homeFinished}
             onSelectTask={(id) => selectTask(id, 'home')}
             onClearActive={clearHomeTasks}
@@ -8892,6 +8894,7 @@ function AppCore() {
 
         {route === 'tasks' && (
           <TasksView
+            mobile={isMobile}
             tasks={tasks}
             projects={runnableProjects}
             schedules={scheduled}

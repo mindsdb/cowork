@@ -196,3 +196,17 @@ describe('TasksView — select several (ENG-4937)', () => {
     expect(props.onDeleteTask).toHaveBeenCalledWith(['t2']);
   });
 });
+
+it('groups recent chats on the phone and preserves search and sorting', async () => {
+  const { user } = setup({ mobile: true, tasks: [
+    { ...TASKS[0], updatedAt: new Date().toISOString() },
+    { ...TASKS[1], updatedAt: '2020-01-01T00:00:00Z' },
+  ] });
+  expect(screen.getByRole('heading', { name: 'Today' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Older' })).toBeInTheDocument();
+  await user.type(screen.getByRole('textbox', { name: 'Search chats' }), 'Alpha');
+  expect(screen.queryByText('Beta notes')).toBeNull();
+  expect(screen.queryByText('Today')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Filter, Sort' }));
+  expect(screen.getByText('Recent')).toBeInTheDocument();
+});

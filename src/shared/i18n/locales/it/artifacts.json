@@ -412,6 +412,11 @@
     "csvShownOfTotal": "Vengono mostrate le prime {count, number} righe su {total, number}."
   },
   "header": {
+    "viewport": "Visualizzazione",
+    "phone": "Telefono",
+    "fitDesktop": "Adatta desktop allo schermo",
+    "desktop": "Desktop a dimensioni reali",
+    "tools": "Strumenti artefatto",
     "showInFinder": "Mostra nel Finder",
     "downloadPageOnly": "Scarica solo la pagina",
     "showInFolder": "Mostra nella cartella",

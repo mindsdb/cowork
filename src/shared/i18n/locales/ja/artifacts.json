@@ -412,6 +412,11 @@
     "csvShownOfTotal": "全{total, number}行のうち最初の{count, number}行を表示しています。"
   },
   "header": {
+    "viewport": "プレビュー表示",
+    "phone": "スマートフォン",
+    "fitDesktop": "デスクトップ表示を画面に収める",
+    "desktop": "デスクトップ表示（原寸）",
+    "tools": "アーティファクトツール",
     "showInFinder": "Finderで表示",
     "downloadPageOnly": "ページのみダウンロード",
     "showInFolder": "フォルダで表示",
