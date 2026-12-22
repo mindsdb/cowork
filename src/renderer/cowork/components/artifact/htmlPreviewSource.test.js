@@ -28,8 +28,9 @@ vi.mock('../../lib/authenticatedResource', () => ({
   fetchAuthenticatedResponse: (...a) => fetchAuthenticatedResponse(...a),
 }));
 vi.mock('../../lib/draftLinkRules', async () => {
-  const { previewListenerUrl, previewListenerPage, RefusedDraftLink } = await vi.importActual('../../lib/draftLinkRules');
+  const { draftRouteParts, previewListenerUrl, previewListenerPage, RefusedDraftLink } = await vi.importActual('../../lib/draftLinkRules');
   return {
+    draftRouteParts,
     previewListenerUrl,
     previewListenerPage,
     RefusedDraftLink,
@@ -233,6 +234,23 @@ describe('loadHtmlPreview on a desktop with the preview listener', () => {
     expect(out.expiresAt).toBeNull();
     expect(out.frameName).toBeUndefined();
     expect(registerArtifactFrame).not.toHaveBeenCalled();
+  });
+
+  it('asks for the link of the artifact the draft URL names, not the card', async () => {
+    await loadHtmlPreview({ ...base, artifact: { projectId: 'other', draftUrl: draft.draftUrl } });
+    expect(createDraftLink).toHaveBeenCalledWith('p', 'a');
+  });
+
+  it('asks by the card identity when the draft URL names none', async () => {
+    const out = await loadHtmlPreview({ ...base, artifact: { ...draft, draftUrl: '/api/v1/other/q4.html' } });
+    expect(createDraftLink).toHaveBeenCalledWith('p', 'a');
+    expect(out.url.startsWith(LINK)).toBe(true);
+  });
+
+  it('keeps the API draft URL when neither names an artifact', async () => {
+    const out = await loadHtmlPreview({ ...base, artifact: { draftUrl: '/api/v1/other/q4.html' } });
+    expect(createDraftLink).not.toHaveBeenCalled();
+    expect(out.url.startsWith('http://127.0.0.1:26866/api/v1/other/q4.html')).toBe(true);
   });
 
   it.each([

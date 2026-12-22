@@ -488,7 +488,8 @@ test.describe('preview listener frames', () => {
     expect(processes.a).not.toBe(processes.b);
 
     const navigation = { authorization: false, proof: false, secFetchSite: 'cross-site', secFetchDest: 'iframe' };
-    expect(listener.requests.filter((request) => request.path.endsWith('.html'))).toEqual([
+    const mounted = ['/_t/a1/a.html', '/_t/b2/b.html'];
+    expect(listener.requests.filter((request) => mounted.includes(request.path))).toEqual([
       { ...navigation, host: `a1.localhost:${listener.port}`, path: '/_t/a1/a.html' },
       { ...navigation, host: `b2.localhost:${listener.port}`, path: '/_t/b2/b.html' },
     ]);

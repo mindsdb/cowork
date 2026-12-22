@@ -7,6 +7,7 @@ import {
   draftLinkLifetimeMs,
   draftLinkUrl,
   draftLinksWithdrawal,
+  draftRouteParts,
   previewListenerPage,
   previewListenerUrl,
   publishedFrameLifetimeMs,
@@ -149,6 +150,16 @@ describe('previewListenerUrl', () => {
     42,
   ])('refuses %s', (raw) => {
     expect(() => previewListenerUrl(raw)).toThrow(RefusedDraftLink);
+  });
+});
+
+describe('draftRouteParts', () => {
+  it('names the project, artifact and page of a drafts URL', () => {
+    expect(draftRouteParts('/api/v1/artifacts/drafts/p/a/reports/q4.html?v=1#x'))
+      .toEqual({ projectRef: 'p', artifactId: 'a', page: 'reports/q4.html' });
+  });
+  it.each(['', undefined, 'data:text/html,x', '/api/v1/artifacts/drafts/p/a/'])('names nothing for %j', (url) => {
+    expect(draftRouteParts(url)).toBeNull();
   });
 });
 

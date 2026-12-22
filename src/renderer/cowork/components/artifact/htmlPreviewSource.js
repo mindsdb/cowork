@@ -34,6 +34,7 @@ import { absoluteDraftUrl, inlineArtifactFrameDocument } from './workspace/inlin
 import {
   draftLinksWithdrawal,
   draftLinkUrl,
+  draftRouteParts,
   previewListenerPage,
   previewListenerUrl,
 } from '../../lib/draftLinkRules';
@@ -262,7 +263,13 @@ async function loadHtmlPreviewSource({
       // listener replaces. Any other navigable URL keeps its own route.
       if (canFetchDraftWithCredentials(rawUrl, host.getApiOrigin())) {
         try {
-          const ref = await previewListenerUsable() ? artifactWorkspaceRef(artifact) : null;
+          // The draft URL names the project and artifact the page comes
+          // from; the card may lack an id or name another project.
+          const ref = await previewListenerUsable()
+            ? draftRouteParts(draftPreviewUrl) || artifactWorkspaceRef(artifact)
+            : null;
+          // With no identity from either, no link can be asked for, and the
+          // draft keeps its API URL.
           if (ref) {
             const link = await createDraftLink(ref.projectRef, ref.artifactId);
             const page = previewListenerPage(previewListenerUrl(link?.url), draftPreviewUrl);

@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   fetchAuthenticatedBlob: vi.fn(async () => new Blob([''], { type: 'image/png' })),
   fetchAuthenticatedResponse: vi.fn(),
   projectFileDownloadUrl: vi.fn((project, path) => `/api/v1/projects/${project}/files-raw/${path}`),
-  host: { isWeb: true, openPath: vi.fn(), showItemInFolder: vi.fn() },
+  host: { isWeb: true, openPath: vi.fn(), showItemInFolder: vi.fn(), forgetPreviewListener: vi.fn() },
   previewListenerUsable: vi.fn(async () => false),
 }));
 
@@ -259,28 +259,23 @@ describe('ContextFileModal previewing a project HTML file', () => {
     });
 
     it('shows no frame for a preview URL that is not a listener link, and forgets the listener', async () => {
-      mocks.host.forgetPreviewListener = vi.fn();
-      try {
-        mocks.previewListenerUsable.mockResolvedValueOnce(true);
-        expect(await frameFor({ url: apiUrl, previewUrl: 'https://evil.example/_t/x/' })).toBeNull();
-        expect(mocks.host.forgetPreviewListener).toHaveBeenCalled();
-      } finally {
-        delete mocks.host.forgetPreviewListener;
-      }
+      mocks.host.forgetPreviewListener.mockClear();
+      mocks.previewListenerUsable.mockResolvedValueOnce(true);
+      expect(await frameFor({ url: apiUrl, previewUrl: 'https://evil.example/_t/x/' })).toBeNull();
+      expect(mocks.host.forgetPreviewListener).toHaveBeenCalled();
+      // The panel words the failure itself, never with a draft link's message.
+      expect(document.body.textContent).toContain("can't be displayed inline");
+      expect(document.body.textContent).not.toContain('draft link');
     });
 
     it('forgets the listener when the mount fails', async () => {
-      mocks.host.forgetPreviewListener = vi.fn();
-      try {
-        mountProjectFilePreview.mockRejectedValueOnce(new Error('mount failed'));
-        await act(async () => {
-          root.render(<ContextFileModal open projectName="acme" filePath="report.html" onClose={() => {}} />);
-        });
-        expect(document.querySelector('iframe')).toBeNull();
-        expect(mocks.host.forgetPreviewListener).toHaveBeenCalled();
-      } finally {
-        delete mocks.host.forgetPreviewListener;
-      }
+      mocks.host.forgetPreviewListener.mockClear();
+      mountProjectFilePreview.mockRejectedValueOnce(new Error('mount failed'));
+      await act(async () => {
+        root.render(<ContextFileModal open projectName="acme" filePath="report.html" onClose={() => {}} />);
+      });
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(mocks.host.forgetPreviewListener).toHaveBeenCalled();
     });
 
     it('names the frame so the main process gives it the token for preview assets only', async () => {

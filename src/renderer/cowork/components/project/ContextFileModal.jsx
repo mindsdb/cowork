@@ -550,7 +550,7 @@ export default function ContextFileModal({
         .catch((e) => {
           if (cancelled) return;
           // The cached listener answer may be stale (a restarted server), so the next open asks again.
-          host.forgetPreviewListener?.();
+          host.forgetPreviewListener();
           setMode('binary');
           setBinaryDetail(e?.message || t('contextFileModal.couldNotLoadPreview'));
         })
