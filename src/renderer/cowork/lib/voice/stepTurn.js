@@ -5,7 +5,7 @@
  * run_actions to act in front of the person, widget_op for our widgets. A pick of `anton` (more than one step), or
  * no answer from the server, hands the turn back to today's path (null).
  */
-import { createStepMemory, runStep, screenFromGiven } from './stepMacros.js';
+import { actionableElements, createStepMemory, runStep, screenFromGiven } from './stepMacros.js';
 
 /**
  * deps: {nav(op, args), step(body) -> pick | {unavailable}, os: 'mac' | 'win', callSince() -> number, log?}; the live
@@ -50,7 +50,7 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
     const goalId = `step-${Date.now().toString(36)}`;
     instructionId = goalId;
     const deps = {
-      memory, os,
+      memory, os, said: String(text || ''),
       see: () => see(''),
       // Every step in front of the person (run_actions' visible lane), never in the background.
       act: (actions) => Promise.resolve(nav('run_actions', { actions, goal_id: goalId })).catch(() => ({ results: [], error: "The step didn't run." })),
@@ -68,6 +68,8 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
     observe?.(res);
     log?.({ intent: 'step_mode', macro: res.record?.macro ?? pick.macro, ok: Boolean(res.ok), asks: Boolean(res.asks) });
     if (!res.line) return 'Nothing to do yet. Say nothing, or a few words at most.';
+    // A step that didn't work is said as it is: the voice adds nothing (16:34: "I can't click for you" was said).
+    if (!res.asks && res.ok === false) return `${res.line} Say that in a few words, and claim nothing beyond this.`;
     return res.asks ? `Ask exactly this: ${res.line}` : `${res.line} Say that in a few words.`;
   };
 
@@ -75,7 +77,10 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
     const started = Date.now();
     const tried = res.record || { macro: pick.macro, params: pick.params || {} };
     const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
-    const asked = memory.request(String(text || '').slice(0, 1000), screenFromGiven(view));
+    const fresh = screenFromGiven(view);
+    const asked = memory.request(String(text || '').slice(0, 1000), fresh);
+    // The window's controls whole (role and label): the model picks from what is there (16:34: it never saw the chips).
+    asked.context = { ...asked.context, elements: actionableElements(fresh) };
     const body = { kind: 'step', instruction: instructionId, say: asked.say, context: asked.context, tried, check: { ok: false, line: String(res.line || '').slice(0, 300), checked: res.checked || null }, error: res.error || null };
     let slow = null;
     if (say) slow = setTimeout(() => { say('One moment.'); }, CONSULT_SLOW_MS);

@@ -232,4 +232,49 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     expect(stepStuck({ ok: true, asks: true, macro: 'ask' })).toBe(false);
     expect(stepStuck({ ok: false, line: "That didn't work." })).toBe(true);
   });
+  // The owner's 16:34 call (made-up names): a calendar's event chips are buttons with long labels; the name said
+  // is one phrase in them. Today's chip (the one on now) is clicked, and what the consult sees holds the chips.
+  it('replay: "click the Acme Standup meeting happening right now" presses today\'s event chip, found inside its long label', async () => {
+    const at = new Date(2026, 11, 22, 11, 40).getTime();
+    const world = { title: 'Google Calendar - Week of December 21, 2026 - Google Chrome', opened: null };
+    const filler = Array.from({ length: 120 }, (_, i) => ({ n: 100 + i, role: 'statictext', label: `${(i % 31) + 1}` }));
+    const chips = [
+      { n: 500, role: 'button', label: '11:30am to 12pm, Acme Standup, Dana Example, Accepted, No location, December 21, 2026' },
+      { n: 501, role: 'button', label: '11:30am to 12pm, Acme Standup, Dana Example, Accepted, No location, December 22, 2026' },
+      { n: 502, role: 'button', label: '2pm to 3pm, Example Planning, Dana Example, Accepted, No location, December 22, 2026' },
+    ];
+    const elements = () => [{ n: 1, role: 'button', label: 'Today' }, ...filler, ...chips, ...(world.opened ? [{ n: 900, role: 'heading', label: 'Acme Standup' }] : [])];
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'plan_given') return { given: { stage: { app: 'Google Chrome', window: world.title, elements: elements() }, windows: [{ app: 'Google Chrome', title: world.title, desktop: 1 }] } };
+      if (op === 'run_actions') {
+        for (const a of args.actions) if (a.kind === 'element.press' && chips.some((c) => c.n === a.target?.element_id)) world.opened = a.target.element_id;
+        return { results: args.actions.map((a) => ({ id: a.id, status: 'done' })) };
+      }
+      return { ok: true };
+    });
+    const step = vi.fn(async () => ({ macro: 'click', params: { label: 'Acme Standup' } }));
+    const stepTurn = createStepTurns({ nav, step });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at);
+    try {
+      await stepTurn('Click the Acme Standup meeting happening right now in Google Calendar', 'Google Chrome');
+    } finally { vi.useRealTimers(); }
+    expect(world.opened).toBe(501);
+    // The picker's names keep the chips though the page has more than 80 names.
+    expect(step.mock.calls[0][0].context.screen_names).toEqual(expect.arrayContaining([chips[1].label]));
+  });
+  it('a click that finds nothing is said plainly, and a consult that stays stuck adds nothing; the consult sees the controls', async () => {
+    const elements = [{ n: 1, role: 'button', label: 'Today' }, { n: 2, role: 'button', label: '9am to 10am, Example Review, December 22, 2026' }];
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'plan_given') return { given: { stage: { app: 'Google Chrome', window: 'Google Calendar', elements }, windows: [] } };
+      if (op === 'run_actions') return { results: args.actions.map((a) => ({ id: a.id, status: 'failed', error: 'That step was missing what it acts on (an element on screen, or its text).' })) };
+      return { ok: true };
+    });
+    const consult = vi.fn(async () => ({ pick: { macro: 'scroll_find', params: { label: 'Acme Standup' } } }));
+    const rows = [];
+    const stepTurn = createStepTurns({ nav, step: async () => ({ macro: 'click', params: { label: 'Acme Standup' } }), consult, log: (r) => rows.push(r) });
+    const line = await stepTurn('Click the Acme Standup meeting', 'Google Chrome');
+    expect(personWords(line)).toBe("I couldn't find Acme Standup on the screen.");
+    expect(consult.mock.calls[0][0].context.elements).toEqual(expect.arrayContaining([{ role: 'button', label: '9am to 10am, Example Review, December 22, 2026' }]));
+  });
 });

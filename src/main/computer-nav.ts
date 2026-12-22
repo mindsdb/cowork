@@ -1310,7 +1310,13 @@ export function createComputerNav(deps: NavDeps) {
       || (shown && namesSameApp(found.app.name, shown.app, '') && windows.some((w) => w.id === shown?.id && w.desktop === current));
     const target = pickWindow(windows, { words, recent, recentDesktop, current, desktop: named?.number ?? null });
     // …and a bring-up of the app in front changes nothing, unless the words name another window.
-    const said = new Set(plainTitleWords(words));
+    // The app's own name is not a window's title ("open Google Chrome" names no "Google …" window), and only the part
+    // of what was said that names the app picks its window: "…and go to calendar" is the next step's, in the window in
+    // front (the owner's 16:34 call: "open Google Chrome and go to calendar" with Chrome in front tried another desktop).
+    const own = new Set(plainTitleWords(`${name} ${found.app.name}`));
+    const clauses = String(words).split(/[,;]|\.\s|\b(?:and|then)\b/i);
+    const naming = clauses.filter((c) => plainTitleWords(c).some((w) => own.has(w)));
+    const said = new Set(plainTitleWords((naming.length ? naming : clauses).join(' ')).filter((w) => !own.has(w)));
     const saysWindow = !!target && plainTitleWords(target.title).some((w) => said.has(w));
     if (looking && !index && !saysWindow && !/\b(?:other|another|next|previous)\s+desktop\b/i.test(words)) return { went: false, looking: true };
     // A read goes only to another desktop's window. A bring-up (`raise`) also raises one on this

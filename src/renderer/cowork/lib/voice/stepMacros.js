@@ -86,6 +86,49 @@ export function nameFit(heard, shown) {
 
 export const NAME_FIT = 0.72;
 
+/* The owner's 16:34 call: a calendar's event chips are buttons whose label is long ("11:30am to 12pm, Acme Standup,
+   Dana Example, Accepted, December 22, 2026"), so "click Acme Standup" found nothing. A label that holds the name said
+   as a whole phrase matches; with several, today's comes first, and the one on now when the person said "right now". */
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const phraseOf = (x) => ` ${lower(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+const minutesOf = (h, m, ap) => ((Number(h) % 12) + (/p/i.test(ap || '') ? 12 : 0)) * 60 + Number(m || 0);
+/** Whether a label says the given day ("December 22", "22 December", "today"). */
+export function saysDay(label, at) {
+  const t = phraseOf(label);
+  const d = new Date(at);
+  const month = MONTHS[d.getMonth()];
+  const day = d.getDate();
+  return t.includes(' today ') || t.includes(` ${month} ${day} `) || t.includes(` ${day} ${month} `) || t.includes(` ${month.slice(0, 3)} ${day} `);
+}
+/** Whether a label's time range ("11:30am to 12pm") holds the given moment. */
+export function holdsTime(label, at) {
+  const r = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:to|–|—|-)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(String(label || ''));
+  if (!r) return false;
+  const end = minutesOf(r[4], r[5], r[6]);
+  let start = minutesOf(r[1], r[2], r[3] || r[6]);
+  if (start > end) start -= 12 * 60;
+  const d = new Date(at);
+  const now = d.getHours() * 60 + d.getMinutes();
+  return now >= start && now < end;
+}
+/**
+ * The elements whose label holds the name said as a whole phrase, best first: [{n, name, score}]. Only labels longer
+ * than the name (an exact name is matched as before); controls before plain text.
+ */
+export function phraseHits(said, elements, { words = '', at = Date.now() } = {}) {
+  const h = phraseOf(said);
+  if (h.trim().length < 3) return [];
+  const squashed = h.replace(/\s+/g, '');
+  const now = /\b(?:right now|now|currently|happening|on now|this one|ongoing)\b/i.test(words);
+  const today = now || /\btoday\b/i.test(words);
+  const hits = (elements || []).filter((e) => typeof e.n === 'number' && e.name && phraseOf(e.name).length > h.length
+    && (phraseOf(e.name).includes(h) || (squashed.length >= 6 && phraseOf(e.name).replace(/\s+/g, '').includes(squashed))));
+  const controls = hits.filter((e) => !/statictext|^text$|heading/i.test(e.role || ''));
+  return (controls.length ? controls : hits)
+    .map((e, i) => ({ n: e.n, name: e.name, i, score: (saysDay(e.name, at) ? (today ? 2 : 1) : 0) + (now && holdsTime(e.name, at) ? 2 : 0) }))
+    .sort((a, b) => b.score - a.score || a.i - b.i);
+}
+
 /* The owner's 15:25 call: the switcher was read before its suggestions came in, then the step got lost. After typing
    into a quick switcher or a search box, the list is read once it has come and settled: non-empty and the same on
    two reads a beat apart, or what it shows when the time is up. */
@@ -163,6 +206,22 @@ export function paletteOpen(screen = {}) {
   return Boolean(f) && (/command palette|type the name of a command|quick input/i.test(`${f.name || ''} ${f.placeholder || ''}`) || String(f.value ?? '').startsWith('>'));
 }
 
+const NAMES_MOST = 200;
+const LABEL_MOST = 120;
+/* The names a request sends: the window's, in order, each once and trimmed, then the windows' titles; past
+   NAMES_MOST, plain text gives way to controls (the owner's 16:34 call: the calendar's event chips were cut). */
+function screenNames(screen, wins) {
+  const els = (screen.elements || []).filter((e) => e.name);
+  const keep = els.length + wins.length > NAMES_MOST ? els.filter((e) => !/statictext|^text$|^cell$|gridcell|image/i.test(e.role || '') || e.focused) : els;
+  const titles = wins.filter((w) => !w.minimized && !isOwnApp(w.app)).map((w) => w.title);
+  return [...new Set([...keep.map((e) => String(e.name).slice(0, LABEL_MOST)), ...titles].filter(Boolean))].slice(0, NAMES_MOST);
+}
+/** The window's controls for a consult: role and label, long labels trimmed (the model picks from what is there). */
+export function actionableElements(screen = {}) {
+  return (screen.elements || []).filter((e) => e.name && !/statictext|^text$|image|group|scrollarea|splitter/i.test(e.role || ''))
+    .slice(0, 250).map((e) => ({ role: e.role || '', label: String(e.name).slice(0, LABEL_MOST) }));
+}
+
 /** One call's memory for step-by-step mode; the request block step-macros.1 sends the picker. */
 export function createStepMemory() {
   const m = { last_place: null, last_object: null, last_value: '', candidates: [], last_macro: null, offer: null, question: null, confirmed_names: [], aliases: {}, typed: null, stopped: null, app_history: [] };
@@ -180,7 +239,8 @@ export function createStepMemory() {
           front_app: screen.app || '',
           ...(screen.window ? { front_window: screen.window } : {}),
           ...(m.last_place ? { place: m.last_place } : {}),
-          screen_names: [...new Set([...(screen.elements || []).map((e) => e.name), ...wins.filter((w) => !w.minimized && !isOwnApp(w.app)).map((w) => w.title)].filter(Boolean))].slice(0, 80),
+          // A busy page (a calendar: its mini month, its day cells) holds more than 80 names: its controls are kept.
+          screen_names: screenNames(screen, wins),
           apps: [...new Set([...(screen.apps || []), ...wins.map((w) => w.app)].filter((a) => a && !isOwnApp(a)))].slice(0, 40),
           windows: wins.filter((w) => !isOwnApp(w.app)).map((w) => ({ app: w.app, title: w.title, ...(w.desktop ? { desktop: w.desktop } : {}), ...(w.minimized ? { minimized: true } : {}) })).slice(0, 40),
           ...(focused ? { focused: focused.name, value: String(focused.value ?? '') } : {}),
@@ -919,6 +979,16 @@ export async function runStep(pick, deps) {
   }
   const ctx = { os, app, screen, memory: m };
   const shownNames = (screen.elements || []).map((e) => e.name).filter(Boolean);
+  // A name said that only a longer label holds (a calendar's event chip): that control, by its number.
+  if (macro === 'click' && params.label && params.element_id === undefined && !shownNames.some((n) => same(n, params.label))) {
+    const hits = phraseHits(params.label, screen.elements, { words: `${deps.said || ''} ${params.label}`, at: deps.now?.() ?? Date.now() });
+    if (hits.length > 1 && hits[0].score === hits[1].score && !pick.spelled) {
+      const short = (x) => quote(String(x).slice(0, 60));
+      memory.set({ candidates: hits.map((x) => x.name), question: { kind: 'either_or', options: [hits[0].name, hits[1].name] } });
+      return out({ ok: false, asks: true, line: `Do you mean ${short(hits[0].name)} or ${short(hits[1].name)}?`, macro: 'ask', params: { about: params.label, options: [hits[0].name, hits[1].name] } });
+    }
+    if (hits.length) params = { ...params, label: hits[0].name, element_id: hits[0].n };
+  }
 
   // Names: a spelled or confirmed name wins, then the screen; a loose match is said, never typed as heard.
   if (macro === 'open_place' || (macro === 'click' && params.label)) {
@@ -1441,6 +1511,8 @@ function seenChange(before, after) {
 export function check(macro, params, ran, before, after, ctx) {
   if (!ok(ran)) {
     const why = firstError(ran);
+    // What the person hears is plain: a step that found nothing to act on says so, never the executor's words.
+    if (/missing what it acts on/i.test(why || '')) return { ok: false, line: params?.label || params?.name ? `I couldn't find ${quote(params.label || params.name)} on the screen.` : "I couldn't find that on the screen.", checked: 'failed' };
     return { ok: false, line: why ? `That didn't work: ${why}` : "That didn't work.", checked: 'failed' };
   }
   const els = after.elements || [];

@@ -320,6 +320,16 @@ describe('the speech arbiter, one thing said once', () => {
       expect(sent).toHaveLength(1);
     });
 
+    it('never drops a question the person has not answered: the same step question asked again is said again', () => {
+      const { arbiter, sent, log, item, speak, advance } = timeline();
+      speak('Which channel do you mean?', 1200);
+      advance(GAP_MS + 10);
+      arbiter.submit(item('delegation-result', P2, { said: 'Which channel do you mean?', asks: true }));
+      advance(200);
+      expect(sent).toHaveLength(1);
+      expect(log).not.toContainEqual(expect.objectContaining({ event: 'speech_drop', why: 'similar' }));
+    });
+
     it('drops what says the same as a line heard in the last 30 s: a failure said by the narrator, then by the operator', () => {
       const { arbiter, sent, log, item, speak, advance } = timeline();
       speak("It didn't work: Terminal has no window open.", 1500);

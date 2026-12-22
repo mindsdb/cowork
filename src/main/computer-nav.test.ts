@@ -1557,6 +1557,17 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(desktop).not.toHaveBeenCalled();
   });
 
+  it('the opening phrase never moves: the app in front stays, though later words match another desktop\'s window', async () => {
+    // The owner's 16:34 call, with made-up words: "open <app> and go to <place>" with the app in front here.
+    const { nav, desktop, at } = setup(1);
+    expect(await nav.bringToFront('Terminal', { words: 'Hey, can you open Terminal and build the project' })).toEqual({ app: { name: 'Terminal', bundle: 'com.apple.Terminal' } });
+    expect(await nav.goToWindow('Terminal', 'open Terminal and go to build')).toMatchObject({ went: false, looking: true });
+    expect(desktop).not.toHaveBeenCalled();
+    expect(at()).toBe(1);
+    // Asking for that window by name still goes there.
+    expect(await nav.goToWindow('Terminal', 'go to the build window')).toMatchObject({ went: true, to: 2 });
+  });
+
   it('"go to my browser": the browser used last on any desktop, raised there, and it stays', async () => {
     const { nav, desktop, at } = setup(1, { defaultBrowser: () => 'Safari' }, true);
     expect(await nav.browser()).toMatchObject({ app: { name: 'Google Chrome' } });

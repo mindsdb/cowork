@@ -241,7 +241,9 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     if (!said) return '';
     if ((item.ack || isAck(said)) && lately(ACK_MS).some((h) => isAck(h.text) || h.text.split(/\s+/).length <= 8)) return 'acknowledged';
     // A task's event or question is decided by its key alone: "…the Company field?" is no repeat of "…the Title field?".
-    if (item.event || item.question) return '';
+    // A question the person hasn't answered is asked again, never dropped as a repeat (the owner's 16:34 call: the
+    // step's second "What should I do?" was dropped as similar, and the person heard nothing back).
+    if (item.event || item.question || item.asks) return '';
     const playing = current?.said ? [current.said] : [];
     if ([...lately(REPEAT_MS).map((h) => h.text), ...playing].some((text) => likeness(text, said) >= SIMILAR)) return 'similar';
     return '';
