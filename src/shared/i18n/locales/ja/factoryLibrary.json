@@ -200,6 +200,13 @@
       "kilobytes": "{size} KB",
       "megabytes": "{size} MB"
     },
+    "preview": {
+      "properties": "{count, plural, other {プロパティ · # 項目}}",
+      "diagram": "Mermaid 図",
+      "image": "画像",
+      "table": "表",
+      "needsWord": "あなたの判断が必要"
+    },
     "baseByline": "あなた · ここから編集を開始",
     "baseSide": "バージョン{version} · あなた",
     "phrases": {

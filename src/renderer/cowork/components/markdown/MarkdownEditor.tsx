@@ -19,8 +19,11 @@ import {
 } from './markdownCommands';
 import { htmlToMarkdown } from './htmlToMarkdown';
 import { specialCharPlaceholders } from './markdownEditorSpecialChars';
-import { markdownEditorStyleTags, markdownEditorTheme } from './markdownEditorTheme';
-import { LONE_SURROGATES, normalizeLineBreaks, wellFormed, type LineSeparator } from './markdownEditorText';
+import { headingLines, markdownEditorStyleTags, markdownEditorTheme } from './markdownEditorTheme';
+import {
+  FRONTMATTER_CLOSE, FRONTMATTER_OPEN, LONE_SURROGATES, normalizeLineBreaks, wellFormed, type LineSeparator,
+} from './markdownEditorText';
+import { createWidgetHost, WidgetPortals, type LivePreview } from './livePreview/widgetHost';
 
 /* One Markdown editor for text the user owns, such as a Library page. The
    file's text is the document, and the editor changes only what the user
@@ -58,12 +61,19 @@ import { LONE_SURROGATES, normalizeLineBreaks, wellFormed, type LineSeparator } 
      replaceText's text or left by an edit becomes U+FFFD.
    - Spellcheck is on, since Library pages are prose.
    - drawSelection draws the board's 2px caret, which a native caret can't.
-   - A toolbar above the source formats the selection, as do Cmd-B, Cmd-I,
+   - A toolbar above the text formats the selection, as do Cmd-B, Cmd-I,
      Cmd-E and Cmd-K (Ctrl off macOS). Enter continues a list or a quote, and
      Tab and Shift-Tab nest a list item. A paste of a web page's formatting
      arrives as Markdown, and a pasted address over selected words links
      them. markdownCommands holds each edit, and each keeps the exact-text
-     rule above. A read-only editor shows no toolbar and runs none of them. */
+     rule above. A read-only editor shows no toolbar and runs none of them.
+   - Live preview, with `livePreview`, only draws: it hides marks, sizes
+     lines and draws blocks as widgets with CodeMirror's decorations, and it
+     never changes the text. A click on a widget moves the caret into the
+     widget's source, and a caret that a caller puts inside a closed block
+     moves to the block's end. Both change the selection only, so the text
+     stays the file's text byte for byte, and a save writes what the file
+     held plus what the user typed. */
 
 export interface MarkdownEditorProps {
   /* The text to open, without the file's byte order mark (splitFileText's
@@ -104,6 +114,15 @@ export interface MarkdownEditorProps {
      Markdown, as in a skill's SKILL.md. Without it, the block's last line
      makes the lines above it a heading. Read with initialText. */
   frontmatter?: boolean;
+  /* Draws the text the way the Library's reader shows it: marks such as
+     `**` and a heading's `#` hide away from the user's caret, lines take the
+     reader's sizes, and a closed table, Mermaid diagram, image on its own
+     line, Needs your word section, or frontmatter block with `frontmatter`,
+     draws as a widget until the user moves the caret into it. It changes no
+     character of the text. Off by default. Read with initialText. The
+     caller passes `livePreview` from `./livePreview`, so the widgets and
+     what they draw with load only for an editor that shows them. */
+  livePreview?: LivePreview;
   /* More CodeMirror extensions for the view, after the editor's own, such as
      a paste handler of the caller's, which takes a paste before the editor's
      own handler only at a higher precedence. Read with initialText. */
@@ -156,11 +175,6 @@ const markdownSupport = /*@__PURE__*/ markdown({
 
 /* @lezer/markdown's MarkdownConfig, which lang-markdown takes but doesn't export. */
 type MarkdownConfig = Exclude<NonNullable<NonNullable<Parameters<typeof markdown>[0]>['extensions']>, readonly unknown[]>;
-
-/* A frontmatter block's opening line, and its closing line, with any
-   trailing spaces, tabs or a stray carriage return. */
-const FRONTMATTER_OPEN = /^---[ \t\r]*$/;
-const FRONTMATTER_CLOSE = /^(?:---|\.\.\.)[ \t\r]*$/;
 
 /* The block parser of the `frontmatter` option: a line of `---` that is the
    text's first line opens a Frontmatter node, which takes no
@@ -438,9 +452,10 @@ function localWords(phrases: Record<string, string> | undefined): Extension {
   return phrases ? [EditorState.phrases.of(phrases), specialCharPlaceholders(phrases)] : specialCharPlaceholders();
 }
 
+/* `preview` is a live preview's extensions, or null for the plain editor. */
 function editorExtensions(
   separator: LineSeparator, phrases: Record<string, string> | undefined, events: EditorEvents,
-  extensions: readonly Extension[], frontmatter: boolean,
+  extensions: readonly Extension[], frontmatter: boolean, preview: readonly Extension[] | null,
 ): Extension {
   return [
     EditorState.lineSeparator.of(separator),
@@ -475,7 +490,13 @@ function editorExtensions(
     keepCrlfWhole(separator),
     localPhrases.of(localWords(phrases)),
     drawSelection(),
+    /* CodeMirror mounts an earlier extension's styles after a later one's,
+       so live preview's theme comes before the editor's own and wins where
+       both set one property with one specificity. Live preview sizes every
+       heading level itself, so the plain editor's heading sizes stay out. */
+    preview ?? [],
     markdownEditorTheme,
+    preview ? [] : headingLines,
     readOnlyMode.of([]),
     toolbarPanel.of([]),
     accessibleName.of([]),
@@ -500,7 +521,7 @@ function resetUndoHistory(view: EditorView) {
 
 function MarkdownEditorBody({
   handle, initialText, separator, initialLine, onChange, onSave, ariaLabel, hint, phrases, focusOnOpen = false,
-  readOnly = false, className, extensions = [], onReadingBand, frontmatter = false,
+  readOnly = false, className, extensions = [], onReadingBand, frontmatter = false, livePreview,
 }: MarkdownEditorBodyProps) {
   const hintId = useId();
   const parentRef = useRef<HTMLDivElement>(null);
@@ -510,7 +531,7 @@ function MarkdownEditorBody({
      with its phrases: a change of phrases redraws the whole view, which
      would drop the scroll to initialLine on its way. */
   const [opened] = useState(() => ({
-    text: wellFormed(initialText), separator, initialLine, focusOnOpen, phrases, extensions, frontmatter,
+    text: wellFormed(initialText), separator, initialLine, focusOnOpen, phrases, extensions, frontmatter, livePreview,
   }));
   /* The text while no view holds it: the opening text before the view
      mounts, which replaceText() may change, so the view opens on it, and the
@@ -523,6 +544,10 @@ function MarkdownEditorBody({
     element.className = 'cm-markdown-toolbar-panel';
     return element;
   });
+  /* The store live preview's widgets render their content through, which
+     WidgetPortals renders inside this component, so the contexts around the
+     editor reach every widget. */
+  const [widgets] = useState(createWidgetHost);
   /* The view reads the newest callbacks here, so a new one never rebuilds it. */
   const callbacksRef = useRef({ onChange, onSave, onReadingBand });
   useLayoutEffect(() => {
@@ -551,11 +576,15 @@ function MarkdownEditorBody({
           changed: text => callbacksRef.current.onChange(text),
           save: () => callbacksRef.current.onSave(),
           geometryChanged: reportReadingBand,
-        }, opened.extensions, opened.frontmatter),
+        }, opened.extensions, opened.frontmatter, opened.livePreview ? opened.livePreview(widgets) : null),
       }),
     });
     viewRef.current = view;
     if (opened.initialLine !== undefined) caretToLine(view, opened.initialLine);
+    /* A view opens with its caret at 0, which no transaction set, so live
+       preview's filter never saw it: one that sits in a closed block, such
+       as the Properties block that opens a page, moves out of it now. */
+    else if (opened.livePreview) view.dispatch({ selection: view.state.selection });
     if (opened.focusOnOpen) view.focus();
     view.scrollDOM.addEventListener('scroll', reportReadingBand, { passive: true });
     reportReadingBand();
@@ -566,7 +595,7 @@ function MarkdownEditorBody({
       viewRef.current = null;
       view.destroy();
     };
-  }, [opened]);
+  }, [opened, widgets]);
 
   /* Declared after the view's effect, so each one fills its compartment right
      after the view is built, and again whenever its prop changes, keeping the
@@ -635,6 +664,7 @@ function MarkdownEditorBody({
   return <>
     <div ref={parentRef} className={className} />
     {!readOnly && createPortal(<MarkdownToolbar onFormat={runFormat} />, toolbarElement)}
+    {opened.livePreview && <WidgetPortals host={widgets} />}
     {hint && <span id={hintId} hidden>{hint}</span>}
   </>;
 }

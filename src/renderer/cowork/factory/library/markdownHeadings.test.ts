@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { currentHeading, markdownHeadings, sameHeadings, type MarkdownHeading } from './markdownHeadings';
 
 /* Each heading as `line level label`, for a short expectation. */
-const listed = (text: string, separator: '\n' | '\r\n' = '\n') =>
-  markdownHeadings(text, separator).map(({ line, level, label }) => `${line} ${level} ${label}`);
+const listed = (text: string, separator: '\n' | '\r\n' = '\n', frontmatter = false) =>
+  markdownHeadings(text, separator, { frontmatter }).map(({ line, level, label }) => `${line} ${level} ${label}`);
+/* The same, for a page the editor draws with its front matter read as YAML. */
+const listedAsYaml = (text: string, separator: '\n' | '\r\n' = '\n') => listed(text, separator, true);
 
 describe('markdownHeadings', () => {
   it('lists ATX headings of levels 1 to 3, and leaves out a level-4 heading', () => {
@@ -122,6 +124,31 @@ describe('markdownHeadings', () => {
     expect(listed('# One\r\n## Two\n', '\n')).toEqual(['1 1 One', '2 2 Two']);
     /* On a CRLF page, a stray line feed stays inside its line, as the editor keeps it. */
     expect(listed('Text\nmore\r\n# One', '\r\n')).toEqual(['2 1 One']);
+  });
+
+  it('skips a closed front matter block that opens the page when the editor reads it as YAML, and only then', () => {
+    const page = [
+      '---', // 1
+      'title: Clock test', // 2
+      'tags: [clock]', // 3
+      '---', // 4: closes it; without the option, it underlines lines 2 and 3
+      '# Clock test', // 5
+      '', // 6
+      'Found', // 7
+      '---', // 8: a setext heading after the block
+    ].join('\n');
+    expect(listed(page)).toEqual(['2 2 title: Clock test\ntags: [clock]', '5 1 Clock test', '7 2 Found']);
+    expect(listedAsYaml(page)).toEqual(['5 1 Clock test', '7 2 Found']);
+    /* `...` closes it too, and trailing spaces, tabs and a CRLF line's carriage return are allowed. */
+    expect(listedAsYaml('--- \t\r\nkey: value\r\n...\r\nIntro\n===')).toEqual(['4 1 Intro']);
+    expect(listedAsYaml(page.replaceAll('\n', '\r\n'), '\r\n')).toEqual(['5 1 Clock test', '7 2 Found']);
+  });
+
+  it('reads a front matter block that never closes, or that does not open the page, by the page\'s rules', () => {
+    /* Never closed: a rule, then a heading. */
+    expect(listedAsYaml('---\nkey: value\n\n# Heading')).toEqual(['4 1 Heading']);
+    /* Not on the first line: the rule after a blank line, then a setext heading. */
+    expect(listedAsYaml('\n---\nkey: value\n---')).toEqual(['3 2 key: value']);
   });
 
   it('reads a 2 MiB page in one pass, and a long heading only to its label\'s limit', () => {

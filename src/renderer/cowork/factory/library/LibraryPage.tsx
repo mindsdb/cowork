@@ -1193,11 +1193,12 @@ export function LibraryPage({
      page starts in the window, this one finishes: its save goes out as a
      closing save, and the page goes back to the reader even when that save
      failed, since the other edit restores the draft it kept. Focus stays
-     with the other edit. */
+     with the other edit. A Library page's editor draws the page in its live
+     preview; a work item's description keeps showing its Markdown. */
   return editing
     ? <PageEditSession page={editing.page} headVersion={headVersion} agent={agent || null}
       writerSessionId={summary.writer_session_id} connected={connected} visible={visible} focusOnOpen={editing.focus}
-      initialLine={editing.line} takesImages="page" handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page)}>
+      initialLine={editing.line} takesImages="page" livePreview handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page)}>
       {layout}</PageEditSession>
     : layout(null);
 }

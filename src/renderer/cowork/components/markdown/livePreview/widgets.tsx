@@ -1,0 +1,280 @@
+import type { ReactNode } from 'react';
+import { WidgetType, type EditorView } from '@codemirror/view';
+
+import { sharedTranslator, useTranslation } from '../../../../lib/i18n';
+import { LibraryImage } from '../../../factory/library/LibraryImage';
+import { MarkdownContent } from '../MarkdownContent';
+import type { LiveBlockKind } from './blocks';
+import { widgetHost, type WidgetHostStore } from './widgetHost';
+
+/* What a block widget draws. `source` is the block's text as written, from
+   its first line's start to its last line's end; the other fields are read
+   from it, so two blocks with the same kind and source draw the same. */
+export type BlockContent =
+  | { kind: 'properties'; source: string; fields: number }
+  | { kind: 'image'; source: string; src: string; alt: string; title: string | null }
+  | { kind: Exclude<LiveBlockKind, 'properties' | 'image'>; source: string };
+
+const t = /*@__PURE__*/ sharedTranslator('factoryLibrary');
+
+/* A widget's own controls, where a press acts on the control and the editor
+   leaves it alone. A press anywhere else in a widget moves the caret. */
+const INTERACTIVE = 'a, button, summary, input, select, textarea, [role="button"]';
+/* The class every widget root carries, which INTERACTIVE matches stop at. */
+const WIDGET_ROOT = 'cm-lp-widget';
+
+/* The heights block widgets last drew at, by kind and source, so a block
+   CodeMirror draws again after it scrolls back into view reserves its
+   space. The least recently used entry goes first past the bound. */
+const HEIGHT_CACHE_SIZE = 200;
+const heights = /*@__PURE__*/ new Map<string, number>();
+
+function knownHeight(key: string): number {
+  const height = heights.get(key);
+  if (height === undefined) return -1;
+  heights.delete(key);
+  heights.set(key, height);
+  return height;
+}
+
+function rememberHeight(key: string, height: number) {
+  heights.delete(key);
+  heights.set(key, height);
+  if (heights.size > HEIGHT_CACHE_SIZE) {
+    const oldest = heights.keys().next();
+    if (!oldest.done) heights.delete(oldest.value);
+  }
+}
+
+/* What a mounted widget element keeps between toDOM, updateDOM and destroy. */
+interface MountedWidget {
+  host: WidgetHostStore | null;
+  /* The heights cache key of the content the element shows now. */
+  key: string;
+  observer: ResizeObserver | null;
+}
+
+const mounted = /*@__PURE__*/ new WeakMap<HTMLElement, MountedWidget>();
+
+function mount(view: EditorView, el: HTMLElement, node: ReactNode, key: string) {
+  const host = view.state.facet(widgetHost);
+  host?.mount(el, node);
+  const known = mounted.get(el);
+  if (known) {
+    known.host = host;
+    known.key = key;
+  } else {
+    mounted.set(el, { host, key, observer: null });
+  }
+}
+
+function unmount(el: HTMLElement) {
+  const known = mounted.get(el);
+  if (!known) return;
+  known.observer?.disconnect();
+  known.host?.unmount(el);
+  mounted.delete(el);
+}
+
+/* Whether an event's target is one of a widget's own controls. A match
+   outside the widget, among the editor's own ancestors, doesn't count. */
+function onControl(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  const control = target.closest(INTERACTIVE);
+  return !!control && !!control.closest(`.${WIDGET_ROOT}`);
+}
+
+/* Drops and drag-overs reach the editor, so an image dropped on a widget
+   pastes as it does on text (pageImagePaste.ts). A press outside the
+   widget's controls reaches it too, so the editor places the caret. Every
+   other event stays with the widget's content. */
+function widgetIgnores(event: Event): boolean {
+  if (event.type === 'dragover' || event.type === 'drop') return false;
+  if (event.type === 'mousedown') return onControl(event.target);
+  return true;
+}
+
+function PropertiesRow({ fields }: { fields: number }) {
+  const { t: translate } = useTranslation('factoryLibrary');
+  return (
+    <div className="cm-lp-properties inline-flex items-center rounded-md border border-solid border-line px-2 py-0.5 text-[13px] text-ink-3">
+      {translate('edit.preview.properties', { count: fields })}
+    </div>
+  );
+}
+
+function blockNode(content: BlockContent): ReactNode {
+  switch (content.kind) {
+    case 'properties':
+      return <PropertiesRow fields={content.fields} />;
+    case 'image':
+      return <LibraryImage src={content.src} alt={content.alt} title={content.title ?? undefined} standalone />;
+    default:
+      /* The reader draws the block from its own Markdown: a table through
+         MarkdownTable, a Mermaid fence through LibraryMermaid once
+         validateMermaidSource passes it (with the fence as its fallback), and
+         the "Needs your word" section through rehypeNeedsYourWord. */
+      return <MarkdownContent text={content.source} reader />;
+  }
+}
+
+function blockLabel(content: BlockContent): string {
+  switch (content.kind) {
+    case 'properties': return t('edit.preview.properties', { count: content.fields });
+    case 'mermaid': return t('edit.preview.diagram');
+    case 'image': return t('edit.preview.image');
+    case 'table': return t('edit.preview.table');
+    case 'needsWord': return t('edit.preview.needsWord');
+  }
+}
+
+/* A closed block drawn as the reader draws it, in place of its lines. A
+   click outside the block's own controls puts the user's caret at the
+   block's start, which opens the block as source, and changes no text. */
+export class BlockWidget extends WidgetType {
+  constructor(readonly content: BlockContent) {
+    super();
+  }
+
+  private get key(): string {
+    return `${this.content.kind}\u0000${this.content.source}`;
+  }
+
+  eq(other: BlockWidget): boolean {
+    return other.content.kind === this.content.kind && other.content.source === this.content.source;
+  }
+
+  get estimatedHeight(): number {
+    return knownHeight(this.key);
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const el = document.createElement('div');
+    el.className = `cm-lp-block ${WIDGET_ROOT}`;
+    el.dataset.lpKind = this.content.kind;
+    el.setAttribute('role', 'group');
+    el.setAttribute('aria-label', blockLabel(this.content));
+    mount(view, el, blockNode(this.content), this.key);
+    el.addEventListener('click', (event) => {
+      if (onControl(event.target) || !mounted.has(el) || !view.contentDOM.contains(el)) return;
+      view.dispatch({ selection: { anchor: view.posAtDOM(el) }, userEvent: 'select.pointer' });
+      view.focus();
+    });
+    const known = mounted.get(el);
+    if (known && typeof ResizeObserver !== 'undefined') {
+      known.observer = new ResizeObserver(() => {
+        const current = mounted.get(el);
+        if (current && el.offsetHeight > 0) rememberHeight(current.key, el.offsetHeight);
+        view.requestMeasure();
+      });
+      known.observer.observe(el);
+    }
+    return el;
+  }
+
+  updateDOM(dom: HTMLElement, view: EditorView, from: BlockWidget): boolean {
+    if (from.content.kind !== this.content.kind) return false;
+    dom.setAttribute('aria-label', blockLabel(this.content));
+    mount(view, dom, blockNode(this.content), this.key);
+    return true;
+  }
+
+  ignoreEvent(event: Event): boolean {
+    return widgetIgnores(event);
+  }
+
+  destroy(dom: HTMLElement): void {
+    unmount(dom);
+  }
+}
+
+/* The dot of a `-`, `*` or `+` list item. The item's text names it, so
+   assistive tech skips it. */
+export class BulletWidget extends WidgetType {
+  eq(): boolean {
+    return true;
+  }
+
+  toDOM(): HTMLElement {
+    const el = document.createElement('span');
+    el.className = 'cm-lp-bullet';
+    el.setAttribute('aria-hidden', 'true');
+    el.textContent = '\u2022';
+    return el;
+  }
+
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
+
+/* A task item's box, as the reader draws it: disabled, checked as the text
+   says. It never changes the text; the text changes it. */
+export class CheckboxWidget extends WidgetType {
+  constructor(readonly checked: boolean) {
+    super();
+  }
+
+  eq(other: CheckboxWidget): boolean {
+    return other.checked === this.checked;
+  }
+
+  toDOM(): HTMLElement {
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.className = 'cm-lp-task';
+    input.disabled = true;
+    input.tabIndex = -1;
+    input.checked = this.checked;
+    return input;
+  }
+
+  updateDOM(dom: HTMLElement): boolean {
+    if (!(dom instanceof HTMLInputElement)) return false;
+    dom.checked = this.checked;
+    return true;
+  }
+
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
+
+/* An image inside a line of text, as the reader draws it there. */
+export class InlineImageWidget extends WidgetType {
+  constructor(readonly src: string, readonly alt: string, readonly title: string | null) {
+    super();
+  }
+
+  private node(): ReactNode {
+    return <LibraryImage src={this.src} alt={this.alt} title={this.title ?? undefined} />;
+  }
+
+  private get key(): string {
+    return `inlineImage\u0000${this.src}\u0000${this.alt}\u0000${this.title ?? ''}`;
+  }
+
+  eq(other: InlineImageWidget): boolean {
+    return other.src === this.src && other.alt === this.alt && other.title === this.title;
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const el = document.createElement('span');
+    el.className = `cm-lp-inline-image ${WIDGET_ROOT}`;
+    mount(view, el, this.node(), this.key);
+    return el;
+  }
+
+  updateDOM(dom: HTMLElement, view: EditorView): boolean {
+    mount(view, dom, this.node(), this.key);
+    return true;
+  }
+
+  ignoreEvent(event: Event): boolean {
+    return widgetIgnores(event);
+  }
+
+  destroy(dom: HTMLElement): void {
+    unmount(dom);
+  }
+}

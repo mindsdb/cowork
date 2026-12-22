@@ -5,7 +5,9 @@ import { styleTags, tags } from '@lezer/highlight';
 
 /* The Markdown editor's look, from the Library's editor board: a bordered box
    on the page's surface, monospace text, and Markdown styled in place with
-   every mark left visible. Colors come from the app's theme variables, so
+   every mark left visible. With live preview on, livePreview/theme.ts draws
+   the reader's look over this one, and live preview hides the marks away
+   from the caret. Colors come from the app's theme variables, so
    light mode follows, and each fallback is the board's dark value. The
    board's colors for code and links, and dark mode's for marks, have no
    theme variable, so the editor sets them here, each at 4.5:1 or more as
@@ -110,7 +112,10 @@ function headingLineDecorations(view: EditorView): DecorationSet {
   return lines.finish();
 }
 
-const headingLines = /*@__PURE__*/ ViewPlugin.fromClass(class {
+/* Sizes level 1 and level 2 headings as headingLineDecorations() does. The
+   editor adds it with markdownEditorTheme, and leaves it out under live
+   preview, which sizes every heading level itself. */
+export const headingLines = /*@__PURE__*/ ViewPlugin.fromClass(class {
   decorations: DecorationSet;
 
   constructor(view: EditorView) {
@@ -127,7 +132,6 @@ const headingLines = /*@__PURE__*/ ViewPlugin.fromClass(class {
 export const markdownEditorTheme: Extension = [
   editorTheme,
   /*@__PURE__*/ syntaxHighlighting(markdownHighlightStyle),
-  headingLines,
 ];
 
 /* lang-markdown tags inline code's backticks as marks, like a heading's `#`.

@@ -200,6 +200,13 @@
       "kilobytes": "{size}KB",
       "megabytes": "{size}MB"
     },
+    "preview": {
+      "properties": "{count, plural, other {속성 · 필드 #개}}",
+      "diagram": "Mermaid 다이어그램",
+      "image": "이미지",
+      "table": "표",
+      "needsWord": "결정이 필요함"
+    },
     "baseByline": "나 · 여기서 편집 시작",
     "baseSide": "버전 {version} · 나",
     "phrases": {

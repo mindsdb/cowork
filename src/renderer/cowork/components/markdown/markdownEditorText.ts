@@ -107,3 +107,19 @@ export const LONE_SURROGATES = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\
 export function wellFormed(text: string): string {
   return text.replace(LONE_SURROGATES, '\uFFFD');
 }
+
+/* A front matter block's opening line and closing line, with any trailing
+   spaces, tabs or a stray carriage return: a first line of `---`, closed by
+   the next line of `---` or `...`. The editor's `frontmatter` option, live
+   preview's Properties block and the outline read front matter by these. */
+export const FRONTMATTER_OPEN = /^---[ \t\r]*$/;
+export const FRONTMATTER_CLOSE = /^(?:---|\.\.\.)[ \t\r]*$/;
+
+/* The index of the first line after a closed front matter block that opens
+   the text. 0 for text that opens with no such block, or with one that
+   never closes. */
+export function linesAfterFrontmatter(lines: readonly string[]): number {
+  if (lines.length === 0 || !FRONTMATTER_OPEN.test(lines[0])) return 0;
+  for (let index = 1; index < lines.length; index += 1) if (FRONTMATTER_CLOSE.test(lines[index])) return index + 1;
+  return 0;
+}

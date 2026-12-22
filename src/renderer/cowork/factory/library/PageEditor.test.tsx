@@ -2,7 +2,7 @@ import { Fragment, StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { authFetch } from '../../api';
 /* The session loads the editor as its own chunk. Loading it here first keeps
    that load out of each test's wait for the editor. */
@@ -29,6 +29,11 @@ vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
   authFetch: vi.fn(),
   BASE: 'http://localhost/api/v1',
+}));
+/* A Mermaid drawing loads a frame that happy-dom never answers, so the live
+   preview's tests draw its source in its place. */
+vi.mock('./mermaid/LibraryMermaid', () => ({
+  LibraryMermaid: ({ source }: { source: string }) => <div data-testid="mermaid-drawing">{source}</div>,
 }));
 
 const IDLE_MS = 120_000;
@@ -142,6 +147,10 @@ const describedPaste: PageSummary = { ...note, page_id: 'note-5', path: 'note/20
 const describedDrop: PageSummary = { ...note, page_id: 'note-6', path: 'note/2026-12-06-fix-login-note-6.md' };
 const describedRefusal: PageSummary = { ...note, page_id: 'note-7', path: 'note/2026-12-06-fix-login-note-7.md' };
 const describedStart: PageSummary = { ...note, page_id: 'note-8', path: 'note/2026-12-06-fix-login-note-8.md' };
+/* Findings pages a Library page's live preview opens: one walked and saved
+   back, and one a letter is typed into. */
+const previewWalked = shownTwice('p46');
+const previewTyped = shownTwice('p47');
 
 const NOTE_5 = '# Fix login\n\nThe cookie parser throws.\n\nRetry once.\n';
 const NOTE_6 = '# Fix login\n\nThe cookie parser throws on an empty header.\n\nRetry once.\n';
@@ -164,6 +173,7 @@ afterEach(async () => {
     ordered, closedTab, backedOut, tabKept, pastedInto, otherBarClicked, pastedThenRead, pastedThenClosed,
     pastedThenDiscarded, pastedThenMerged, outlined, outlineRevealed, outlineUnderDiff, droppedThenRead, droppedThenClosed,
     droppedThenDiscarded, droppedThenMerged, describedPaste, describedDrop, describedRefusal, describedStart,
+    previewWalked, previewTyped,
   ]) clearPageDraft(page.page_id);
   flushPageDrafts();
   localStorage.clear();
@@ -325,6 +335,17 @@ function editorView(): EditorView {
 async function openEditor(): Promise<EditorView> {
   await screen.findByRole('textbox', { name: 'Markdown' }, { timeout: 3000 });
   return editorView();
+}
+
+/* happy-dom fires selectionchange inside CodeMirror's own update while the
+   editor holds the focus, which CodeMirror refuses; a browser queues it as a
+   task. A test that moves the caret in an open editor calls this first, so
+   the editor never takes the real focus: its focus() is a spy that records
+   the hand over, until the test ends. */
+function spyEditorFocus() {
+  const focus = vi.spyOn(EditorView.prototype, 'focus').mockImplementation(() => {});
+  onTestFinished(() => focus.mockRestore());
+  return focus;
 }
 
 function append(view: EditorView, text: string) {
@@ -567,7 +588,7 @@ it('saves once on Read and shows the reader again, on the text it saved', async 
   expect(screen.getAllByRole('status')).toHaveLength(1);
 });
 
-it('shows an image\'s Markdown as text in Edit, and draws the image in Read again after the save, from a read at the saved version', async () => {
+it('draws an image in Edit\'s live preview, shows its Markdown once the caret goes into it, and draws it in Read again after the save, from a read at the saved version', async () => {
   const user = userEvent.setup();
   const image = '![CI trace](../images/ci-trace.png)';
   const state = sidecar(imaged, ['Before the trace.\n\n' + image + '\n']);
@@ -581,6 +602,7 @@ it('shows an image\'s Markdown as text in Edit, and draws the image in Read agai
     files.push(file[1]);
     return new Response(new Blob([new Uint8Array([1])], { type: 'image/png' }));
   });
+  const focusEditor = spyEditorFocus();
   render(<LibraryPage {...pageProps} summary={imaged} />);
   const first = await screen.findByRole('img', { name: 'CI trace' });
   expect(first.getAttribute('src')).toMatch(/^blob:/);
@@ -588,9 +610,15 @@ it('shows an image\'s Markdown as text in Edit, and draws the image in Read agai
 
   await user.click(option('Edit'));
   const view = await openEditor();
+  await waitFor(() => expect(focusEditor).toHaveBeenCalled());
   expect(view.state.sliceDoc()).toBe('Before the trace.\n\n' + image + '\n');
-  expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveTextContent(image);
-  expect(screen.queryByRole('img', { name: 'CI trace' })).toBeNull();
+  /* The editor keeps the images of the text it opened with, so it reads the image once more. */
+  const drawn = await within(view.contentDOM).findByRole('img', { name: 'CI trace' });
+  await waitFor(() => expect(drawn.getAttribute('src')).toMatch(/^blob:/));
+  expect(files).toEqual(['images/ci-trace.png', 'images/ci-trace.png']);
+  act(() => view.dispatch({ selection: { anchor: view.state.doc.line(3).from }, userEvent: 'select.pointer' }));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveTextContent(image));
+  expect(within(view.contentDOM).queryByRole('img', { name: 'CI trace' })).toBeNull();
   replace(view, 'Before the trace.', 'Before the new trace.');
   await user.click(option('Read'));
   expect(await screen.findByText('Before the new trace.')).toBeInTheDocument();
@@ -598,7 +626,7 @@ it('shows an image\'s Markdown as text in Edit, and draws the image in Read agai
   expect(state.saves).toEqual([{ base_version: 1, body_markdown: 'Before the new trace.\n\n' + image + '\n' }]);
   /* The reader mounts again on version 1, then the page reads version 2,
      which asks for the image again, since a save can rewrite its file in place. */
-  await waitFor(() => expect(files).toEqual(['images/ci-trace.png', 'images/ci-trace.png', 'images/ci-trace.png']));
+  await waitFor(() => expect(files).toEqual(Array(4).fill('images/ci-trace.png')));
   await waitFor(() => {
     const src = screen.getByRole('img', { name: 'CI trace' }).getAttribute('src');
     expect(src).toMatch(/^blob:/);
@@ -2826,4 +2854,132 @@ it('has no outline while a diff shows in the editor\'s place, and lists the head
   expect(screen.queryByRole('list', { name: 'Outline' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Show diff' }));
   expect(await outlineEntries()).toEqual(['1 Clock test', '3 What I found', '7 How I checked']);
+});
+
+/* A Library page as its file holds it: a byte order mark, CRLF line breaks,
+   front matter, a table and a Mermaid block. */
+const PREVIEWED_LINES = [
+  '---', // 1
+  'title: Clock test', // 2
+  'tags: [clock]', // 3
+  '---', // 4
+  '# Clock test', // 5
+  '', // 6
+  '| Run | Skew |', // 7
+  '| :--- | ---: |', // 8
+  '| 1 | 3 ms |', // 9
+  '', // 10
+  '```mermaid', // 11
+  'graph TD', // 12
+  '  A --> B', // 13
+  '```', // 14
+  '', // 15
+  'The clock **skews**.', // 16
+  '', // 17: the file ends with a line break
+];
+const PREVIEWED = '\uFEFF' + PREVIEWED_LINES.join('\r\n');
+
+const utf8 = (text: string) => new TextEncoder().encode(text);
+
+/* The bytes two files differ in: where they first differ, and how many bytes
+   each holds from there up to the tail the two share. */
+function changedBytes(before: Uint8Array, after: Uint8Array): { at: number; removed: number; added: number } {
+  let at = 0;
+  while (at < before.length && at < after.length && before[at] === after[at]) at += 1;
+  let tail = 0;
+  while (tail < before.length - at && tail < after.length - at
+    && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1;
+  return { at, removed: before.length - at - tail, added: after.length - at - tail };
+}
+
+/* The session as a Library page hosts it, in the editor's live preview: the
+   bar's save text, the outline's headings, each as its line and words, and
+   the body. */
+function previewSession(page: PageDetail, headVersion: number) {
+  return <PageEditSession page={page} headVersion={headVersion} agent="Build" writerSessionId={BUILD.id} connected
+    takesImages="page" livePreview onFinished={() => {}}>
+    {edit => <div>
+      <div data-testid="bar">{edit.statusText}</div>
+      {edit.outline && <ul aria-label="Outline">{edit.outline.headings.map(heading => <li key={heading.line}>
+        <button type="button">{`${heading.line} ${heading.label}`}</button>
+      </li>)}</ul>}
+      {edit.body}
+    </div>}
+  </PageEditSession>;
+}
+
+/* Puts the caret at `at` as a click does. */
+function clickAt(view: EditorView, at: number) {
+  act(() => view.dispatch({ selection: { anchor: at }, userEvent: 'select.pointer' }));
+}
+
+it('keeps a page\'s bytes in the live preview through a caret walk and a letter typed and deleted on every line, and saves them back unchanged', async () => {
+  const state = sidecar(previewWalked, [PREVIEWED]);
+  const focusEditor = spyEditorFocus();
+  render(previewSession(pageDetail(previewWalked, 1, PREVIEWED), 1));
+  const view = await openEditor();
+  await waitFor(() => expect(focusEditor).toHaveBeenCalled());
+  const text = PREVIEWED.slice(1);
+  expect(view.dom).toHaveClass('cm-live-preview');
+  expect(view.state.sliceDoc()).toBe(text);
+  /* The Mermaid block draws, and the front matter, read as YAML, lists no heading. */
+  expect(await screen.findByTestId('mermaid-drawing')).toHaveTextContent('graph TD');
+  expect(await outlineEntries()).toEqual(['5 Clock test']);
+
+  /* The caret visits each line's start and end, which opens and closes each
+     block, and changes nothing: no change reaches the saver. */
+  for (let number = 1; number <= view.state.doc.lines; number += 1) {
+    const line = view.state.doc.line(number);
+    clickAt(view, line.from);
+    clickAt(view, line.to);
+    expect(view.state.sliceDoc()).toBe(text);
+  }
+  expect(bar()).toHaveTextContent(/^$/);
+
+  /* A letter typed at each line's start and deleted again leaves the text as it was. */
+  for (let number = 1; number <= view.state.doc.lines; number += 1) {
+    const at = view.state.doc.line(number).from;
+    clickAt(view, at);
+    act(() => view.dispatch({ changes: { from: at, insert: 'x' }, selection: { anchor: at + 1 }, userEvent: 'input.type' }));
+    act(() => view.dispatch({ changes: { from: at, to: at + 1 }, selection: { anchor: at }, userEvent: 'delete.backward' }));
+    expect(view.state.sliceDoc()).toBe(text);
+  }
+  /* The saver posts nothing for a draft whose bytes are the stored body's. */
+  pressSave();
+  await settle();
+  expect(state.saves).toEqual([]);
+
+  /* A save with a letter in it, then one without, posts the file's own bytes. */
+  const end = view.state.doc.line(16).to;
+  clickAt(view, end);
+  act(() => view.dispatch({ changes: { from: end, insert: 'x' }, selection: { anchor: end + 1 }, userEvent: 'input.type' }));
+  pressSave();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  act(() => view.dispatch({ changes: { from: end, to: end + 1 }, selection: { anchor: end }, userEvent: 'delete.backward' }));
+  pressSave();
+  await waitFor(() => expect(state.saves).toHaveLength(2));
+  expect(state.saves[0].body_markdown).toBe(PREVIEWED.replace('**skews**.', '**skews**.x'));
+  expect(state.saves[1].base_version).toBe(2);
+  expect(utf8(state.saves[1].body_markdown)).toEqual(utf8(PREVIEWED));
+});
+
+it('saves a letter typed into a table the live preview draws as exactly that one byte of the file', async () => {
+  const state = sidecar(previewTyped, [PREVIEWED]);
+  const focusEditor = spyEditorFocus();
+  render(previewSession(pageDetail(previewTyped, 1, PREVIEWED), 1));
+  const view = await openEditor();
+  await waitFor(() => expect(focusEditor).toHaveBeenCalled());
+  /* The table draws as the reader's table until the caret goes into it, which shows its source. */
+  await waitFor(() => expect(view.contentDOM.querySelector('table')).not.toBeNull());
+  const at = view.state.doc.line(9).from + '| 1'.length;
+  clickAt(view, at);
+  await waitFor(() => expect(view.contentDOM.querySelector('table')).toBeNull());
+  act(() => view.dispatch({ changes: { from: at, insert: 'x' }, selection: { anchor: at + 1 }, userEvent: 'input.type' }));
+  pressSave();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+
+  const saved = utf8(state.saves[0].body_markdown);
+  const before = '\uFEFF' + PREVIEWED_LINES.slice(0, 8).join('\r\n') + '\r\n| 1';
+  expect(changedBytes(utf8(PREVIEWED), saved)).toEqual({ at: utf8(before).length, removed: 0, added: 1 });
+  expect(saved[utf8(before).length]).toBe('x'.charCodeAt(0));
 });

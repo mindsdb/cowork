@@ -10,7 +10,8 @@ import MarkdownEditor from '../../components/markdown/LazyMarkdownEditor';
 import type { MarkdownEditorHandle, ReadingBand } from '../../components/markdown/MarkdownEditor';
 import type { SpecialCharacterName } from '../../components/markdown/markdownEditorSpecialChars';
 import {
-  breaksLinesWith, joinFileText, normalizeLineBreaks, splitFileText, type EditorText, type LineSeparator,
+  breaksLinesWith, joinFileText, linesAfterFrontmatter, normalizeLineBreaks, splitFileText, splitLines, withoutLastLineBreak,
+  type EditorText, type LineSeparator,
 } from '../../components/markdown/markdownEditorText';
 import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
@@ -19,17 +20,23 @@ import { EditNotice } from './EditNotice';
 import { mergeBase, wholeTextClash } from './mergeBase';
 import { NewerVersionBar } from './NewerVersionBar';
 import { reportClosingSaveFailure } from './closingSaveFailures';
-import { currentHeading, markdownHeadings, sameHeadings, type MarkdownHeading } from './markdownHeadings';
+import { ImageZoomProvider } from './ImageZoom';
+import {
+  currentHeading, markdownHeadings, sameHeadings, type HeadingOptions, type MarkdownHeading,
+} from './markdownHeadings';
 import { clearPageDraft, readPageDraft, type PageDraft } from './pageDraft';
 import { setViewEditMark, type PageEditMark } from './pageEditMarks';
 import { setViewEditSave } from './pageEditSaves';
 import { editorImagePhrases, uploadPastedImage, type ImageEditor } from './imageIntake';
 import { pageImagePaste, PendingPastes } from './pageImagePaste';
+import { LibraryImageContext } from './pageImages';
 import { pageGroup, readVersion, type PageDetail, type PageVersion, type PageVersionDetail } from './pages';
 import { formatMegabytes } from './sourcePages';
 import type { StatusLine } from './StatusRegion';
 import { threeWayMerge, type MergeClash } from './threeWayMerge';
 import { useNewerVersion } from './useNewerVersion';
+import { usePageImages } from './usePageImages';
+import { livePreview as libraryLivePreview } from '../../components/markdown/livePreview';
 import {
   DRAFT_IDLE_MS, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
 } from './usePageSave';
@@ -123,6 +130,12 @@ export interface PageEditSessionProps {
      which says the image "can be added". Without it, the editor takes no
      image. Read when the session mounts. */
   takesImages?: ImageEditor;
+  /* Draws the page in the editor's live preview, as MarkdownEditor's
+     `livePreview` does, with a front matter block that opens the page read
+     as YAML, its `frontmatter`. The text stays the file's text either way.
+     Without it, the editor shows the Markdown as written. Read when the
+     session mounts. */
+  livePreview?: boolean;
   handle?: Ref<PageEditHandle>;
   /* Called when a line's button shows something in the editor's place or
      changes the editor's text, so the page closes a diff of its own that
@@ -374,8 +387,8 @@ function sameBand(one: ReadingBand, other: ReadingBand): boolean {
   return one.top === other.top && one.end === other.end;
 }
 
-function outlineOf(docKey: number, file: EditorText, band: ReadingBand): DocumentOutline {
-  const headings = markdownHeadings(file.text, file.separator);
+function outlineOf(docKey: number, file: EditorText, band: ReadingBand, options: HeadingOptions): DocumentOutline {
+  const headings = markdownHeadings(file.text, file.separator, options);
   return { docKey, headings, current: currentHeading(headings, band)?.line ?? null };
 }
 
@@ -393,25 +406,27 @@ function withCurrent(outline: DocumentOutline, current: number | null): Document
  * up to the editor's top, so the band alone would name an earlier heading.
  * A change that moves no heading, and a band that keeps the current heading,
  * leave the state as it was, so typing in a paragraph or scrolling inside a
- * section draws nothing new.
+ * section draws nothing new. `options` say how the editor draws the text,
+ * and stay the same for the session's life.
  */
 function useDocumentOutline(
   docKey: number, file: EditorText, initialLine: number | undefined, editor: RefObject<MarkdownEditorHandle | null>,
+  options: HeadingOptions,
 ) {
   const band = useRef(lineBand(initialLine ?? 1));
   const revealed = useRef<RevealedHeading | null>(null);
-  const [outline, setOutline] = useState(() => outlineOf(docKey, file, lineBand(initialLine ?? 1)));
-  if (outline.docKey !== docKey) setOutline(outlineOf(docKey, file, lineBand(1)));
+  const [outline, setOutline] = useState(() => outlineOf(docKey, file, lineBand(initialLine ?? 1), options));
+  if (outline.docKey !== docKey) setOutline(outlineOf(docKey, file, lineBand(1), options));
 
   /* Reads the headings of the editor's text after a change. A revealed
      heading that the change moved off its line is no longer kept current. */
   const readText = useCallback((text: string, separator: LineSeparator) => {
-    const headings = markdownHeadings(text, separator);
+    const headings = markdownHeadings(text, separator, options);
     const kept = revealed.current;
     if (kept && !headings.some(heading => heading.line === kept.line)) revealed.current = null;
     const current = revealed.current?.line ?? currentHeading(headings, band.current)?.line ?? null;
     setOutline(shown => (sameHeadings(shown.headings, headings) ? shown : { ...shown, headings, current }));
-  }, []);
+  }, [options]);
 
   const readBand = useCallback((next: ReadingBand) => {
     band.current = next;
@@ -451,11 +466,13 @@ function useDocumentOutline(
  */
 export function PageEditSession({
   page, headVersion, agent, writerSessionId, connected, visible = true, focusOnOpen = true, idleMs, followsNewer = false,
-  initialLine, takesImages, handle, onBodyShown, onFinished, children,
+  initialLine, takesImages, livePreview: livePreviewAsked = false, handle, onBodyShown, onFinished, children,
 }: PageEditSessionProps): ReactNode {
   const { t } = useTranslation('factoryLibrary');
   const { t: tArtifacts } = useTranslation('artifacts');
   const [opened] = useState(page);
+  /* The editor reads livePreview when it opens, so the session reads it once too. */
+  const [livePreview] = useState(livePreviewAsked);
   const [{ draft, unchanged }] = useState((): FoundDraft => {
     const found = readPageDraft(page.page_id);
     return { draft: found, unchanged: found !== null && holdsPageText(found, page) };
@@ -466,6 +483,12 @@ export function PageEditSession({
   });
   const startVersion = draft !== null && !unchanged ? draft.baseVersion : opened.version;
   const file = opening.kind === 'open' ? opening.file : draftFile(opening.draft);
+  /* The live preview reads front matter only when the text it opens with
+     holds a closed block at its top: a block that never closes would run to
+     the text's end and take every line under it. The outline reads the text
+     as the editor draws it, so a front matter block lists no heading. */
+  const frontmatter = livePreview && linesAfterFrontmatter(splitLines(file.text).map(withoutLastLineBreak)) > 0;
+  const headingOptions = useMemo((): HeadingOptions => ({ frontmatter }), [frontmatter]);
   /* The editor's text, which the saver and a merge read. It keeps the last
      text after the editor closes. */
   const textRef = useRef(file.text);
@@ -473,7 +496,14 @@ export function PageEditSession({
      merge read as its base. */
   const baseBody = useRef<StoredBody | null>({ version: opened.version, body: opened.body_markdown });
   const editor = useRef<MarkdownEditorHandle>(null);
-  const documentOutline = useDocumentOutline(opening.docKey, file, initialLine, editor);
+  const documentOutline = useDocumentOutline(opening.docKey, file, initialLine, editor, headingOptions);
+  /* The live preview draws the page's images, as the reader does. They are
+     asked for by the text each document opens with, never by the text as
+     the user types: each new text asks again for every image, and an image
+     typed in asks for itself as it shows. Without the preview, the editor
+     shows no image and asks for none. */
+  const pageImages = usePageImages(opened.page_id, livePreview ? opened.path : undefined, file.text, opened.version);
+  const editorBox = useRef<HTMLDivElement>(null);
   const showDiffButton = useRef<HTMLButtonElement>(null);
   const raceDiffButton = useRef<HTMLButtonElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
@@ -986,16 +1016,23 @@ export function PageEditSession({
   </EditNotice> }] : [];
 
   const loading = <p className="m-0 font-body text-sm text-ink-3">{t('edit.loadingEditor')}</p>;
+  /* Only the first document opens at the reader's line. A version or a
+     merge that opens a new one starts at its top. */
+  const markdownEditor = opening.kind === 'checking' ? null : <MarkdownEditor ref={editor}
+    docKey={opened.page_id + ':' + opening.docKey} initialText={opening.file.text}
+    initialLine={opening.docKey === 0 ? initialLine : undefined} onReadingBand={documentOutline.readBand}
+    separator={opening.file.separator} onChange={changed} onSave={() => save()}
+    ariaLabel={t('edit.editorLabel')} hint={t('edit.hint', { title: opened.title })} phrases={phrases}
+    focusOnOpen={focusOnOpen} livePreview={livePreview ? libraryLivePreview : undefined} frontmatter={frontmatter} extensions={pasteExtensions}
+    className="min-h-0 flex-1" />;
   const editorBody = opening.kind === 'checking' ? loading : <>
-    <div className={body.kind === 'editor' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+    <div ref={editorBox} className={body.kind === 'editor' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
       <Suspense fallback={loading}>
-        {/* Only the first document opens at the reader's line. A version or
-            a merge that opens a new one starts at its top. */}
-        <MarkdownEditor ref={editor} docKey={opened.page_id + ':' + opening.docKey} initialText={opening.file.text}
-          initialLine={opening.docKey === 0 ? initialLine : undefined} onReadingBand={documentOutline.readBand}
-          separator={opening.file.separator} onChange={changed} onSave={() => save()}
-          ariaLabel={t('edit.editorLabel')} hint={t('edit.hint', { title: opened.title })} phrases={phrases}
-          focusOnOpen={focusOnOpen} extensions={pasteExtensions} className="min-h-0 flex-1" />
+        {/* The preview's images read the page's images and open in the
+            page's zoom view, as the reader's do. */}
+        {livePreview ? <LibraryImageContext.Provider value={pageImages}>
+          <ImageZoomProvider pageId={opened.page_id} container={editorBox}>{markdownEditor}</ImageZoomProvider>
+        </LibraryImageContext.Provider> : markdownEditor}
       </Suspense>
     </div>
     {/* A diff takes its own height and no more, so the lines after the body

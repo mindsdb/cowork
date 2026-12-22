@@ -56,12 +56,13 @@
 .library-page .library-reader-layout .library-reader-column { width: calc(100% - 62px); }
 .library-page .library-reader-thread-layout > .library-reader-column { width: calc(100% - 54px); }
 /* The reader's text: 16px section headings 6px under the 12px block gap,
-   and 14px text at a 1.65 line height. */
-.library-reader-column .markdown-content h2 { margin: 6px 0 0; font-size: 16px; line-height: 24px; }
-.library-reader-column .markdown-content :is(p, li) { line-height: 1.65; }
+   and 14px text at a 1.65 line height. The blocks the editor's live preview
+   draws, such as a table or the "Needs your word" section, read the same. */
+:is(.library-reader-column, .cm-live-preview) .markdown-content h2 { margin: 6px 0 0; font-size: 16px; line-height: 24px; }
+:is(.library-reader-column, .cm-live-preview) .markdown-content :is(p, li) { line-height: 1.65; }
 /* A quoted passage's 2 px bar, in the line color its class names. The app
    runs without Tailwind's reset, so the class's width alone draws no bar. */
-.library-reader-column .markdown-content blockquote { border-left-style: solid; }
+:is(.library-reader-column, .cm-live-preview) .markdown-content blockquote { border-left-style: solid; }
 .library-reader-main > .library-reader-notice { width: min(640px, calc(100% - 62px)); margin-inline: 22px 0; box-sizing: border-box; }
 .library-page .library-reader-main > .library-reader-notice { width: calc(100% - 62px); }
 
@@ -172,18 +173,19 @@
 
 /* A findings page's "Needs your word" section (needsYourWord.ts): one amber
    box, a dot per item, amber while the item waits on the user and muted once
-   answered, and the page's closing line in amber. */
-.library-reader [data-needs-word-section] {
+   answered, and the page's closing line in amber. The editor's live preview
+   draws the section the same way. */
+:is(.library-reader, .cm-live-preview) [data-needs-word-section] {
   margin-block: 8px;
   padding: 12px 14px;
   border: 1px solid var(--warning-border);
   border-radius: 10px;
   background: color-mix(in srgb, var(--warning) 5%, var(--surface-0));
 }
-.library-reader [data-needs-word-section] > :first-child { margin-top: 0; }
-.library-reader [data-needs-word-section] > :last-child { margin-bottom: 0; }
-.library-reader li[data-needs-word] { position: relative; list-style: none; }
-.library-reader li[data-needs-word]::before {
+:is(.library-reader, .cm-live-preview) [data-needs-word-section] > :first-child { margin-top: 0; }
+:is(.library-reader, .cm-live-preview) [data-needs-word-section] > :last-child { margin-bottom: 0; }
+:is(.library-reader, .cm-live-preview) li[data-needs-word] { position: relative; list-style: none; }
+:is(.library-reader, .cm-live-preview) li[data-needs-word]::before {
   content: "";
   position: absolute;
   top: 0.6em;
@@ -193,5 +195,5 @@
   border-radius: 50%;
   background: var(--ink-4);
 }
-.library-reader li[data-needs-word="open"]::before { background: var(--warning); }
-.library-reader [data-needs-word-note] { margin-top: 8px; color: var(--warning); font-size: 12.5px; line-height: 1.5; }
+:is(.library-reader, .cm-live-preview) li[data-needs-word="open"]::before { background: var(--warning); }
+:is(.library-reader, .cm-live-preview) [data-needs-word-note] { margin-top: 8px; color: var(--warning); font-size: 12.5px; line-height: 1.5; }
