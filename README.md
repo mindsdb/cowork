@@ -525,6 +525,8 @@ Select a result to open and focus its destination. Selecting an ended agent reve
 
 ### Factory Inbox rows
 
+Click a work item or to-do anywhere on its Inbox row to open it, including its chips, due date, or time. To select rows, Command-click to toggle one or Shift-click to select a range. You can also drag to select text, use a row’s checkbox, or choose **Reopen** on a Done row while staying in the Inbox.
+
 On a hosted Claude Code or Codex agent’s **Chat** tab, read the ticket draft or proposed Linear sub-issues after the agent’s message. On **Terminal**, select the **Sign-off** step to focus the matching row. **Details** opens the summary. When the sign-off carries a stage handoff, its primary button shows what signing off will do.
 
 On a work item, a refused approval appears below the current stage’s steps. If an agent asks repeatedly, open **Answer** to see the representative ask. A permission that needs its Terminal says so in the row, and **Details** opens the full request.

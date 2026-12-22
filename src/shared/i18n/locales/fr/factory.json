@@ -115,6 +115,23 @@
     "sentBackWork": "Le travail de {agent} est renvoyé",
     "sentBackRow": "Renvoyé",
     "startAgain": "Relancer {agent}",
+    "sentBack": {
+      "group": "Votre note et la raison pour laquelle {agent} n’a pas démarré",
+      "noteTitle": "Votre note pour la prochaine exécution",
+      "revised": {
+        "start_work": "Vous avez révisé le plan lors du transfert · {time}",
+        "build": "Vous avez révisé le build lors du transfert · {time}",
+        "review": "Vous avez révisé la revue lors du transfert · {time}",
+        "debug": "Vous avez révisé le débogage lors du transfert · {time}",
+        "answer": "Vous avez révisé la réponse lors du transfert · {time}",
+        "pr_review": "Vous avez révisé la revue de PR lors du transfert · {time}"
+      },
+      "refusedTitle": "La nouvelle exécution de {agent} n’a pas démarré",
+      "extraFolder": "L’un des dossiers supplémentaires du projet est manquant, a été déplacé ou est illisible : {folder}. Redémarrez {agent} une fois le dossier revenu.",
+      "extraFolderUnnamed": "L’un des dossiers supplémentaires du projet est manquant, a été déplacé ou est illisible. Redémarrez {agent} une fois le dossier revenu.",
+      "openSettings": "Ouvrir les réglages du projet",
+      "editNote": "Modifier la note"
+    },
     "startNext": "Démarrer {agent} ?",
     "suggests": "{agent} suggère ces choix",
     "startedOn": "{agent} a démarré sur {harness}.",
@@ -1294,9 +1311,9 @@
       "sideload_no_worktree": "Les compétences et les outils de Cowork ne peuvent pas se charger : votre organisation désactive les options de sideload de Claude Code, et ce projet n’a aucun dépôt d’où les charger. {agent} démarre sans eux."
     },
     "autoStartHold": {
-      "kind_own_login": "Auto attend avant de démarrer {agent}. Au moment du transfert, l’environnement de {kind} utilisait votre compte personnel.",
-      "kind_anton_outside_mindshub": "Auto attend avant de démarrer {agent}. La ligne de {kind} indiquait Anton, qui s’exécute actuellement en dehors de MindsHub.",
-      "openKind": "Ouvrir les réglages de l’environnement pour {kind}"
+      "kind_own_login": "Auto attend avant de démarrer {agent} : au moment du transfert, l’environnement de {kind} utilisait votre compte personnel.",
+      "kind_anton_outside_mindshub": "Auto attend avant de démarrer {agent} : la ligne de {kind} indiquait Anton, qui s’exécute actuellement en dehors de MindsHub.",
+      "openKind": "Réglages de l’environnement"
     },
     "refusals": {
       "row_pending": "L’agent a démarré. Cowork enregistre son onglet.",
@@ -1810,8 +1827,8 @@
     }
   },
   "branch": {
-    "line": "{agent} obtient sa propre branche, {name}, et sa propre copie du code pour travailler.",
-    "nameLabel": "Nom de la branche",
+    "line": "{agent} obtient sa propre branche et sa propre copie du code pour travailler.",
+    "nameLabel": "Branche",
     "own": "Cet élément de travail a déjà sa branche : {agent} travaille dessus et Cowork n’en crée pas de nouvelle.",
     "taken": "{repo} a déjà une branche qui occupe le nom {name}. Modifiez le nom pour activer Démarrer.",
     "unreachable": "Cowork n’a pas pu joindre le dépôt distant de {repo} pour vérifier le nom. Démarrer le vérifie à nouveau.",
@@ -1995,17 +2012,14 @@
     }
   },
   "permission": {
-    "claudeUnreadableRow": "Cowork n’a pas pu utiliser {file}, donc l’agent ne peut pas démarrer tant que vous ne l’avez pas corrigé.",
+    "claudeUnknown": {
+      "not_json": "Autorisations : inconnues, car {file} n’est pas un JSON valide. Claude Code ignore ce fichier, donc l’agent ne peut pas démarrer tant que vous ne l’avez pas corrigé.",
+      "bad_shape": "Autorisations : inconnues, car {file} ne contient pas les réglages attendus par Claude Code. Claude Code ignore ce fichier, donc l’agent ne peut pas démarrer tant que vous ne l’avez pas corrigé.",
+      "unreadable": "Autorisations : inconnues, car Cowork ne peut pas lire {file}. L’agent ne peut pas démarrer tant que vous ne l’avez pas corrigé."
+    },
     "codexUnknown": "Autorisations : inconnues, car Cowork n’a pas pu lire {file}.",
     "codexLegacyProfile": "Autorisations : inconnues, car Codex ne prend plus en charge {setting} dans {file} et ne démarre pas avec.",
     "codexUnclear": "Cowork ne peut pas savoir ce que ce paramètre autorise.",
-    "codexAsks": "{agent} demande avant d’exécuter quoi que ce soit hors de son bac à sable, et ses demandes arrivent dans la boîte de réception.",
-    "codexAuto": "{agent} démarre comme en mode Manuel : il demande avant d’exécuter quoi que ce soit hors de son bac à sable, et ses demandes arrivent dans la boîte de réception.",
-    "codexManagedNever": "{agent} s’exécute sans les demandes de Codex, donc la boîte de réception n’en reçoit aucune de sa part. Un administrateur définit {setting}.",
-    "engineAsks": "{agent} s’exécute en lecture seule jusqu’à ce que vous approuviez son plan. Ensuite, il demande avant d’exécuter quoi que ce soit hors de son bac à sable, et ses demandes arrivent dans la boîte de réception.",
-    "engineAuto": "{agent} démarre comme en mode Manuel, car Codex sur MindsHub ne peut pas vous laisser décider d’un push avec la revue automatique. Il s’exécute en lecture seule jusqu’à l’approbation de son plan, puis ses demandes arrivent dans la boîte de réception.",
-    "engineReadOnlyAgent": "{agent} ne modifie pas de code et s’exécute donc en lecture seule. Cowork refuse ses demandes d’exécuter quoi que ce soit hors de son bac à sable, sans vous solliciter.",
-    "engineReadOnlyProject": "Le projet Code est en lecture seule, donc {agent} s’exécute en lecture seule. Cowork refuse ses demandes d’exécuter quoi que ce soit hors de son bac à sable, sans vous solliciter.",
     "codexManaged": "{file}, que définit un administrateur, a priorité sur {userFile} pour {keys}.",
     "codexManagedApproval": "{file}, que définit un administrateur, a priorité sur {userFile} pour {keys}. Son {setting} a aussi priorité sur la valeur avec laquelle Cowork démarre l’agent.",
     "codexManagedProfile": "Codex exécute {agent} avec {setting}. {file}, que définit un administrateur, a priorité sur le bac à sable que transmet Cowork.",
@@ -2019,7 +2033,14 @@
     "untrustedSystem": "Codex ne prend plus en charge {setting}, que définit {file}, et ne démarre pas avec. Définissez {key} dans {userFile}, qui a priorité sur ce fichier.",
     "untrustedManaged": "Codex ne prend plus en charge {setting}, que définit {file}, et ne démarre pas avec. Seul un administrateur peut modifier ce fichier.",
     "askInInboxClaude": "{agent} démarre dans le mode par défaut de Claude Code, donc ses demandes d’autorisation arrivent dans la boîte de réception.",
-    "autoModeClaude": "{agent} démarre dans le mode auto de Claude Code, qui décide des demandes qu’il peut. Linear, GitHub et push demandent toujours dans la boîte de réception."
+    "autoModeClaude": "{agent} démarre dans le mode auto de Claude Code, qui décide des demandes qu’il peut. Linear, GitHub et push demandent toujours dans la boîte de réception.",
+    "codexAsks": "{agent} demande avant d’exécuter quoi que ce soit hors de son bac à sable, et ses demandes arrivent dans la boîte de réception.",
+    "codexAuto": "{agent} démarre comme en mode Manuel : il demande avant d’exécuter quoi que ce soit hors de son bac à sable, et ses demandes arrivent dans la boîte de réception.",
+    "codexManagedNever": "{agent} s’exécute sans les demandes de Codex, donc la boîte de réception n’en reçoit aucune de sa part. Un administrateur définit {setting}.",
+    "engineAsks": "{agent} s’exécute en lecture seule jusqu’à ce que vous approuviez son plan. Ensuite, il demande avant d’exécuter quoi que ce soit hors de son bac à sable, et ses demandes arrivent dans la boîte de réception.",
+    "engineAuto": "{agent} démarre comme en mode Manuel, car Codex sur MindsHub ne peut pas vous laisser décider d’un push avec la revue automatique. Il s’exécute en lecture seule jusqu’à l’approbation de son plan, puis ses demandes arrivent dans la boîte de réception.",
+    "engineReadOnlyAgent": "{agent} ne modifie pas de code et s’exécute donc en lecture seule. Cowork refuse ses demandes d’exécuter quoi que ce soit hors de son bac à sable, sans vous solliciter.",
+    "engineReadOnlyProject": "Le projet Code est en lecture seule, donc {agent} s’exécute en lecture seule. Cowork refuse ses demandes d’exécuter quoi que ce soit hors de son bac à sable, sans vous solliciter."
   },
   "coordinatorPage": {
     "views": "Vues du coordinateur",

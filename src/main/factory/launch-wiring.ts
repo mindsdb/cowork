@@ -674,7 +674,8 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
     case 'revoke': return positive(op.seq);
     case 'failure': return (LAUNCH_FAILED_REASONS as readonly unknown[]).includes(op.reason) &&
       (op.expectedOpenedSeq === undefined || positive(op.expectedOpenedSeq)) &&
-      (op.askId === undefined || isAskId(op.askId));
+      (op.askId === undefined || isAskId(op.askId)) &&
+      (op.folder === undefined || (op.reason === 'extra_folder_unavailable' && typeof op.folder === 'string' && op.folder.length > 0));
     case 'row': {
       const spawn = op.spawn;
       const exit = op.exit;

@@ -332,11 +332,18 @@ export interface SignOffThen {
   /** Set with `next_agent` alone. Null from an older sidecar, when no start
    * could open on the kind's picks, and when this build can't read it. */
   next_pick: NextStagePick | null;
+  /** The opening words of the start line the ask a Sign off opens would
+   * propose, on each harness its picks can land on, as that ask's
+   * `start_line_heads` holds them. A Sign off carries no note, so the head
+   * for the pill's harness is the whole start line. Set with `next_agent`
+   * alone; missing from an older sidecar, and null when this build can't
+   * read it. */
+  next_start_line_heads?: StartLineHeads | null;
 }
 
 /** SignOffThen's fields, in the sidecar model's order, which the paired
  * sidecar's contract test compares. */
-export const SIGN_OFF_THEN_FIELDS = ['next_agent', 'goes_on', 'send_back_to', 'next_pick'] as const satisfies readonly (keyof SignOffThen)[];
+export const SIGN_OFF_THEN_FIELDS = ['next_agent', 'goes_on', 'send_back_to', 'next_pick', 'next_start_line_heads'] as const satisfies readonly (keyof SignOffThen)[];
 
 export interface FactoryAsk {
   ask_id: string;
@@ -390,6 +397,10 @@ export interface FactoryAsk {
      * sent-back attempt ran on. `waits`: it waits on the person's Start, as
      * when the sidecar couldn't read those picks or a launch reopened it. */
     sent_back?: SentBack | null;
+    /** When the person's Send back opened this ask, set with `sent_back`.
+     * The ask's `opened_at` moves at each reopen, so the note card reads the
+     * Send back's time from here. Null from an older sidecar. */
+    sent_back_at?: string | null;
     /** Set on a sign-off ask: what its Sign off and Send back lead to. Null
      * when the sidecar sent none or this build can't read it, and the
      * buttons then keep Sign off's and Send back's own names. */
@@ -405,6 +416,10 @@ export interface FactoryAsk {
    * Start recorded a go. Only the answers route sends it. */
   go_pick?: AnsweredPick | null;
   launch_failure_reason?: LaunchReopenReason | null;
+  /** The Project's extra folder that stopped the last go, with
+   * `launch_failure_reason` `extra_folder_unavailable`. Null with any other
+   * reason, from an older sidecar, and when desktop main couldn't name it. */
+  launch_failure_folder?: string | null;
   plan?: string | null;
   /** The wording saved with this plan approval, including an Anton native question. Older sidecars omit it. */
   estimate_text?: string | null;

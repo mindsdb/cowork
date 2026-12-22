@@ -70,7 +70,11 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    under the page head's rule.
    ?case=sent-back draws Plan's new attempt after a Send back whose start a
    launch check held, as the work item page's row: "Plan's draft is sent
-   back", with Start Plan again. */
+   back", with Start Plan again, and under it the note card and the red card
+   of an extra folder that stopped the redo (D-NextMore-SentBack-eng5651).
+   ?case=auto-held draws the hand-off on an Auto work item, a small fix whose
+   harness used the user's own sign-in when it opened, so Auto waits to start
+   Build and the row says why, with Harness settings (D-NextMore-HandOff-owed). */
 
 const params = new URLSearchParams(window.location.search);
 const layers = params.has('layers');
@@ -192,15 +196,25 @@ const codexAsk: FactoryAsk = {
   proposal: { ...ask.proposal!, harness: codexHarness ?? 'codex_tab', launch_mode: null, model: null, effort: null, suggestion: undefined },
 };
 
-/* Plan's new attempt, opened by the person's Send back on its draft and
-   held, so it waits on the person's Start (handoff.sent_back `waits`). */
+/* Plan's new attempt, opened by the person's Send back on its draft at
+   10:14 AM and held, so it waits on the person's Start (handoff.sent_back
+   `waits`). Its start then failed on the project's extra folder
+   ~/work/fixtures, which the sidecar kept on the reopened ask. */
+const SENT_BACK_NOTE = 'Keep the session store as it is. Fix only the cookie parser, and add the regression test.';
+const sentBackAt = new Date();
+sentBackAt.setHours(10, 14, 0, 0);
 const sentBackAsk: FactoryAsk = {
   ...ask, agent_name: 'Start work', summary: 'Ready to build',
   handoff: { kind: 'next', flow_agent: 'start_work', report_written: true, redo_of: 'start-work-8b2d4e6f',
-    note: 'Keep the session cache change out of this plan.', sent_back: 'waits' },
+    sent_back: 'waits', sent_back_at: sentBackAt.toISOString() },
+  /* The page has no home folder to shorten, so the folder reads as desktop main shows it. */
+  launch_failure_reason: 'extra_folder_unavailable', launch_failure_folder: '~/work/fixtures',
   proposal: { ...ask.proposal!, flow_agent: 'start_work', effort: 'high', suggestion: undefined,
-    start_line: `Start work on work item ${shortWorkItemId(LOGIN_TEST_ID)}.\nKeep the session cache change out of this plan.` },
+    start_line: `Start work on work item ${shortWorkItemId(LOGIN_TEST_ID)}.\n${SENT_BACK_NOTE}` },
 };
+
+/* Build's hand-off on the Auto small fix, held for its own sign-in. */
+const heldAsk: FactoryAsk = { ...ask, auto_start_hold: 'kind_own_login', proposal: { ...ask.proposal!, work_kind: 'small_fix' } };
 
 const rowsCase = params.get('case');
 /* Start work's first start, open with no go, as the Start box leaves it
@@ -343,14 +357,15 @@ function Fixture() {
       answer={async () => {}} models={MODELS} modelMeta={MODEL_META} workItemMode={handoffMode} /> :
     rowsCase === 'draft-pr' || draftReview ? <WorkItemStartAsks asks={[draftPr]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1"
       answer={async () => {}} models={MODELS} modelMeta={MODEL_META} /> :
-    <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : rowsCase === 'sent-back' ? sentBackAsk : ask]} workItemId={workItemId} storeKey="fixture" projectId={projectId}
-      answer={async () => {}} models={MODELS} modelMeta={MODEL_META} workItemMode={handoffMode} />}
+    <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : rowsCase === 'sent-back' ? sentBackAsk : rowsCase === 'auto-held' ? heldAsk : ask]}
+      workItemId={workItemId} storeKey="fixture" projectId={projectId}
+      answer={async () => {}} models={MODELS} modelMeta={MODEL_META} workItemMode={rowsCase === 'auto-held' ? 'auto' : handoffMode} />}
   </main>;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode>
   <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={MODELS} modelMeta={MODEL_META}
-    skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
+    skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}} onOpenProjectKinds={() => {}}>
     <Fixture />
   </FactoryProjectSettingsProvider>
 </StrictMode>);

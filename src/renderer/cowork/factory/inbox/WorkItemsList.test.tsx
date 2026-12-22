@@ -65,6 +65,74 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('the Work items list', () => {
+  it('opens the work item once from its row, title, chips, due date, or time', async () => {
+    const showItem = vi.fn();
+    render(<List showItem={showItem} />);
+    const item = row('A asks');
+    const parts = within(item);
+    for (const target of [
+      item,
+      parts.getByRole('button', { name: 'A asks' }),
+      parts.getByText('Feature'),
+      parts.getByRole('img', { name: /^Plan done, Build/ }),
+      parts.getByText('1 ask'),
+      parts.getByText('PR #812', { selector: '[aria-hidden="true"]' }),
+      parts.getByText('Today'),
+      parts.getByText('2 min'),
+    ]) {
+      await userEvent.click(target);
+      expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1), 'work_item');
+      showItem.mockClear();
+    }
+  });
+
+  it('uses modified row clicks and the checkbox to select without opening', async () => {
+    const showItem = vi.fn();
+    render(<List showItem={showItem} />);
+    fireEvent.click(within(row('A asks')).getByText('1 ask'), { metaKey: true });
+    expect(within(row('A asks')).getByRole('checkbox')).toBeChecked();
+    fireEvent.click(row('C stopped'), { shiftKey: true });
+    expect(screen.getByRole('group', { name: '3 selected' })).toBeVisible();
+    const box = within(row('B runs')).getByRole('checkbox');
+    expect(box).toBeChecked();
+    await userEvent.click(box);
+    expect(box).not.toBeChecked();
+    expect(showItem).not.toHaveBeenCalled();
+  });
+
+  it('opens only on a plain primary click', () => {
+    const showItem = vi.fn();
+    render(<List showItem={showItem} />);
+    const item = row('A asks');
+    for (const other of [{ ctrlKey: true }, { altKey: true }, { button: 1 }, { button: 2 }]) {
+      fireEvent.click(item, { detail: 1, ...other });
+    }
+    item.addEventListener('click', event => event.preventDefault(), { once: true });
+    fireEvent.click(item);
+    expect(showItem).not.toHaveBeenCalled();
+  });
+
+  it('keeps selected title text on the click that ends a drag', () => {
+    const showItem = vi.fn();
+    render(<List showItem={showItem} />);
+    const title = screen.getByRole('button', { name: 'A asks' });
+    title.focus();
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(title);
+    try {
+      fireEvent.click(title, { detail: 1 });
+      expect(selection.toString()).toBe('A asks');
+      expect(showItem).not.toHaveBeenCalled();
+      fireEvent.click(title, { detail: 0 });
+      expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1), 'work_item');
+      showItem.mockClear();
+      fireEvent.click(row('B runs'), { detail: 1 });
+      expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(2), 'work_item');
+    } finally {
+      selection.removeAllRanges();
+    }
+  });
+
   it('counts each pill and shows every group on All, each under its bar with its dot', () => {
     render(<List tab="all" />);
     expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Open 4', 'Done 1', 'Dropped or combined 2', 'All 7']);
@@ -241,13 +309,15 @@ describe('the Work items list', () => {
 
   it('says a to-do Mark done ended was marked done, and offers Reopen on it as on a done work item', async () => {
     const reopen = vi.fn();
+    const showItem = vi.fn();
     const data = inboxData();
     data.work_items.push(workItem(8, { item_type: 'todo', title: 'H marked done', state: 'done', closed_reason: 'done', updated_at: TUESDAY }));
-    render(<List tab="done" data={data} actions={{ reopen }} />);
+    render(<List tab="done" data={data} actions={{ reopen }} showItem={showItem} />);
     expect(row('H marked done')).toHaveTextContent('Done · marked done');
     expect(row('E done')).not.toHaveTextContent('marked done');
     await userEvent.click(within(row('H marked done')).getByRole('button', { name: 'Reopen' }));
     expect(reopen).toHaveBeenCalledExactlyOnceWith(workItemUuid(8));
+    expect(showItem).not.toHaveBeenCalled();
     expect(within(row('E done')).getByRole('button', { name: 'Reopen' })).toBeVisible();
   });
 });

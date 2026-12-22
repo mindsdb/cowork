@@ -16,7 +16,15 @@
    ~/team-prompts holding what ~/.claude/skills and ~/.codex/skills link to
    (R12-ExtraFolders-v2-eng5707). ?case=chat gives the Chat's composer an unsent draft and
    one text waiting in the agent's queue. ?case=handoff-picks starts Claude
-   Code and the engine, and reads both CLIs installed (handoffPicks).
+   Code and the engine, and reads both CLIs installed (handoffPicks). With
+   &before the sidecar serves sign-off-next-start, so Build's picks show
+   Before Build starts, as D-NextMore-AskFirst draws them: the branch
+   fix/flaky-login-test, the user's Claude Code settings read, and the ports
+   WEB_PORT 41020 and API_PORT 41021. &before=unknown reads a
+   ~/.claude/settings.json that isn't JSON (D-NextMore-SettingsUnknown-eng5324),
+   and &before=layers puts the work item in the project auth as a feature,
+   in the ENG-5314 boards' scenario, so Build's skill lines follow the start
+   line (D-NextMore-Line-eng5314-r2).
    ?case=links ends Build's turn with a PR's URL, a hyperlink Claude Code
    prints for a Markdown link (OSC 8) and a file: link; the bridge's
    openExternal keeps each address it gets in `window.fixtureOpened`. */
@@ -34,6 +42,12 @@ const codexTrust = params.get('case') === 'codex-trust';
 /* ?case=handoff-picks runs in a shell that starts Claude Code and the
    engine, so the hand-off's picks panel lists all five harness rows. */
 export const handoffPicks = params.get('case') === 'handoff-picks';
+export const handoffBefore = !handoffPicks || !params.has('before') ? null
+  : params.get('before') === 'unknown' ? 'unknown' as const : params.get('before') === 'layers' ? 'layers' as const : 'read' as const;
+const BEFORE_WORKTREE = { kind: 'ok', value: {
+  held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null, uncommitted: [],
+  ports: { WEB_PORT: 41020, API_PORT: 41021 },
+} };
 /* ?case=plan-restart: Build's approval changed its rows to High with
    Ultracode off, and its process ended for the restart. */
 const planRestart = params.get('case') === 'plan-restart';
@@ -212,6 +226,13 @@ Object.assign(window, { fixtureOpened, antontron: {
     checkExtraFolders,
     ...(handoffPicks && {
       heldSetup: async () => null, readMemory: async () => null, supportsHostedClaude: () => true, supportsEngine: () => true,
+    }),
+    ...(handoffBefore && {
+      readPermission: async () => ({ harness: 'claude_code', autoModeDisabled: false, configDirFromEnv: false,
+        unreadable: handoffBefore === 'unknown' ? { scope: 'user', problem: 'not_json' } : null }),
+      checkBranch: async () => ({ ok: true, check: { name: 'fix/flaky-login-test', own: false, refusal: null, startable: true,
+        repositories: [{ resource_id: 'res-northwind/web', repo: 'northwind/web', state: 'free', git: null }] } }),
+      previewWorktree: async () => BEFORE_WORKTREE,
     }),
   },
   /* Claude Code and Codex at versions that take every pick. */

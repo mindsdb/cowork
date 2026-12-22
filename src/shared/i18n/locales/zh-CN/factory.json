@@ -115,6 +115,23 @@
     "sentBackWork": "{agent} 的工作已退回",
     "sentBackRow": "已退回",
     "startAgain": "重新启动 {agent}",
+    "sentBack": {
+      "group": "你的备注以及 {agent} 未启动的原因",
+      "noteTitle": "给下一次运行的备注",
+      "revised": {
+        "start_work": "你在交接时修改了计划 · {time}",
+        "build": "你在交接时修改了构建 · {time}",
+        "review": "你在交接时修改了审查 · {time}",
+        "debug": "你在交接时修改了调试 · {time}",
+        "answer": "你在交接时修改了回答 · {time}",
+        "pr_review": "你在交接时修改了 PR 审查 · {time}"
+      },
+      "refusedTitle": "{agent} 的新一次运行未能启动",
+      "extraFolder": "项目的某个额外文件夹缺失、已移动或无法读取：{folder}。文件夹恢复后，请再次启动 {agent}。",
+      "extraFolderUnnamed": "项目的某个额外文件夹缺失、已移动或无法读取。文件夹恢复后，请再次启动 {agent}。",
+      "openSettings": "打开项目设置",
+      "editNote": "编辑备注"
+    },
     "startNext": "启动{agent}？",
     "suggests": "{agent} 建议使用这些选项",
     "startedOn": "{agent}已在{harness}上启动。",
@@ -1294,9 +1311,9 @@
       "sideload_no_worktree": "你的组织关闭了 Claude Code 的 sideload 参数，而此项目没有可从中加载的仓库，所以技能和 Cowork 的工具无法加载。{agent} 会在没有它们的情况下启动。"
     },
     "autoStartHold": {
-      "kind_own_login": "自动模式正在等待启动 {agent}。发起此次交接时，{kind} 的运行环境使用的是你的个人账号。",
-      "kind_anton_outside_mindshub": "自动模式正在等待启动 {agent}。{kind} 对应的设置行选中了 Anton。Anton 目前在 MindsHub 之外运行。",
-      "openKind": "打开 {kind} 的运行环境设置"
+      "kind_own_login": "自动模式正在等待启动 {agent}：发起此次交接时，{kind} 的运行环境使用的是你的个人登录。",
+      "kind_anton_outside_mindshub": "自动模式正在等待启动 {agent}：{kind} 对应的设置行选中了 Anton，而 Anton 目前在 MindsHub 之外运行。",
+      "openKind": "运行环境设置"
     },
     "refusals": {
       "row_pending": "代理已启动。Cowork 正在保存其标签页。",
@@ -1810,8 +1827,8 @@
     }
   },
   "branch": {
-    "line": "{agent} 会获得自己的分支 {name}，以及一份用于工作的代码副本。",
-    "nameLabel": "分支名称",
+    "line": "{agent} 会获得自己的分支，以及一份用于工作的代码副本。",
+    "nameLabel": "分支",
     "own": "此工作项已经有自己的分支，因此 {agent} 在该分支上工作，Cowork 不会新建分支。",
     "taken": "{repo} 中已有分支占用了名称 {name}。修改名称后即可开始。",
     "unreachable": "Cowork 无法连接 {repo} 的远程仓库来检查名称。点击开始时会再次检查。",
@@ -1995,17 +2012,14 @@
     }
   },
   "permission": {
-    "claudeUnreadableRow": "Cowork 无法使用 {file}，因此在你修复它之前，智能体无法启动。",
+    "claudeUnknown": {
+      "not_json": "权限：未知，因为 {file} 不是有效的 JSON。Claude Code 会跳过该文件，因此在你修复它之前，智能体无法启动。",
+      "bad_shape": "权限：未知，因为 {file} 不包含 Claude Code 预期的设置。Claude Code 会跳过该文件，因此在你修复它之前，智能体无法启动。",
+      "unreadable": "权限：未知，因为 Cowork 无法读取 {file}。在你修复它之前，智能体无法启动。"
+    },
     "codexUnknown": "权限：未知，因为 Cowork 无法读取 {file}。",
     "codexLegacyProfile": "权限：未知，因为 Codex 不再支持 {file} 中的 {setting}，有它时无法启动。",
     "codexUnclear": "Cowork 无法确定此设置允许什么。",
-    "codexAsks": "{agent} 在沙盒之外运行任何内容之前都会先请求，其请求会进入收件箱。",
-    "codexAuto": "{agent} 的启动方式与手动模式相同：在沙盒之外运行任何内容之前都会先请求，其请求会进入收件箱。",
-    "codexManagedNever": "{agent} 在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求。管理员设置了 {setting}。",
-    "engineAsks": "在你批准计划之前，{agent} 以只读方式运行。之后，它在沙盒之外运行任何内容之前都会先请求，其请求会进入收件箱。",
-    "engineAuto": "{agent} 的启动方式与手动模式相同，因为在自动审查下，MindsHub 上的 Codex 无法把 push 留给你决定。计划获批之前，它以只读方式运行；之后，其请求会进入收件箱。",
-    "engineReadOnlyAgent": "{agent} 不修改代码，因此以只读方式运行。对于它在沙盒之外运行内容的请求，Cowork 会直接拒绝，不会询问你。",
-    "engineReadOnlyProject": "代码项目为只读，因此 {agent} 也以只读方式运行。对于它在沙盒之外运行内容的请求，Cowork 会直接拒绝，不会询问你。",
     "codexManaged": "由管理员设置的 {file} 在 {keys} 上的优先级高于 {userFile}。",
     "codexManagedApproval": "由管理员设置的 {file} 在 {keys} 上的优先级高于 {userFile}。它的 {setting} 的优先级也高于 Cowork 启动智能体时传入的值。",
     "codexManagedProfile": "Codex 会以 {setting} 运行 {agent}。由管理员设置的 {file} 的优先级高于 Cowork 传入的沙盒。",
@@ -2019,7 +2033,14 @@
     "untrustedSystem": "Codex 不再支持 {file} 设置的 {setting}，有它时无法启动。请在 {userFile} 中设置 {key}，它的优先级高于该文件。",
     "untrustedManaged": "Codex 不再支持 {file} 设置的 {setting}，有它时无法启动。只有管理员可以更改该文件。",
     "askInInboxClaude": "{agent} 以 Claude Code 的 default 模式启动，因此其权限请求会进入收件箱。",
-    "autoModeClaude": "{agent} 以 Claude Code 的 auto 模式启动，由该模式决定它能决定的请求。Linear、GitHub 和 push 仍会在收件箱中请求。"
+    "autoModeClaude": "{agent} 以 Claude Code 的 auto 模式启动，由该模式决定它能决定的请求。Linear、GitHub 和 push 仍会在收件箱中请求。",
+    "codexAsks": "{agent} 在沙盒之外运行任何内容之前都会先请求，其请求会进入收件箱。",
+    "codexAuto": "{agent} 的启动方式与手动模式相同：在沙盒之外运行任何内容之前都会先请求，其请求会进入收件箱。",
+    "codexManagedNever": "{agent} 在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求。管理员设置了 {setting}。",
+    "engineAsks": "在你批准计划之前，{agent} 以只读方式运行。之后，它在沙盒之外运行任何内容之前都会先请求，其请求会进入收件箱。",
+    "engineAuto": "{agent} 的启动方式与手动模式相同，因为在自动审查下，MindsHub 上的 Codex 无法把 push 留给你决定。计划获批之前，它以只读方式运行；之后，其请求会进入收件箱。",
+    "engineReadOnlyAgent": "{agent} 不修改代码，因此以只读方式运行。对于它在沙盒之外运行内容的请求，Cowork 会直接拒绝，不会询问你。",
+    "engineReadOnlyProject": "代码项目为只读，因此 {agent} 也以只读方式运行。对于它在沙盒之外运行内容的请求，Cowork 会直接拒绝，不会询问你。"
   },
   "coordinatorPage": {
     "views": "协调者视图",

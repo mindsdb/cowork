@@ -6,7 +6,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { isOneOf, NO_CODE_FLOW_AGENTS, type FactoryStartPick, type FlowAgent, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
 import {
   claudeStartsInAutoMode, codexLaunchAsks, codexManagedSandbox, codexRecommendation, retiredApprovalPolicy, settingsStopStart,
-  type ClaudeOwnScope, type ClaudePermissionReading, type CodexManagedSandbox, type CodexPermissionReading, type CodexSetting,
+  type ClaudeOwnScope, type ClaudePermissionReading, type ClaudeSettingsProblem, type CodexManagedSandbox, type CodexPermissionReading, type CodexSetting,
   type PermissionHarness, type PermissionReading,
 } from '../../../../shared/factory-permission';
 import type { AntonApprovalGap, AskAgentFolder, AskPermission, FactoryAsk } from '../asks/types';
@@ -106,6 +106,15 @@ interface PermissionLines {
   readonly rows: readonly LineRow[];
 }
 
+/* The row for a settings file that reads as unknown, by why: Claude Code
+   skips a file that isn't JSON or that its schema rejects, and Cowork can't
+   tell what an unreadable file holds. */
+const CLAUDE_UNKNOWN_ROWS = {
+  not_json: 'permission.claudeUnknown.not_json',
+  bad_shape: 'permission.claudeUnknown.bad_shape',
+  unreadable: 'permission.claudeUnknown.unreadable',
+} as const satisfies Record<ClaudeSettingsProblem, string>;
+
 /* A Claude Code agent's line: the permission mode its work item's Mode
    starts it in. The go passes --permission-mode, which outranks the user's
    own settings files (first_start.claude_permission in cowork-server):
@@ -121,7 +130,7 @@ function claudeLines(t: TFunction, reading: ClaudePermissionReading, agent: stri
     line: startsInAuto === null ? null : t(startsInAuto ? 'permission.autoModeClaude' : 'permission.askInInboxClaude', { agent }),
     lineStopsStart: false,
     rows: unreadable ? [{ key: 'unreadable', stopsStart: true,
-      text: withCode(t, 'permission.claudeUnreadableRow', {}, { file: shownSettingsFile(unreadable.scope, reading) }) }] : [],
+      text: withCode(t, CLAUDE_UNKNOWN_ROWS[unreadable.problem], {}, { file: shownSettingsFile(unreadable.scope, reading) }) }] : [],
   };
 }
 
@@ -301,9 +310,13 @@ export function PermissionLine({ view, flowAgent, agent, workItemMode, model }: 
   else if (view.reading.harness === 'claude_code') {
     lines = claudeLines(t, view.reading, agent, workItemMode === undefined ? null : claudeStartsInAutoMode(workItemMode, model, view.reading));
   } else lines = codexLines(t, view.reading, flowAgent, agent, workItemMode);
+  /* A row that keeps Start off leads, above the line it makes unsure
+     (D-NextMore-SettingsUnknown-eng5324); the other rows explain the line, under it. */
+  const sourceRow = (row: LineRow) => <CheckRow key={row.key} {...stopRow(row.stopsStart === true)}>{row.text}</CheckRow>;
   return <ul className="factory-launch-checks" data-factory-permission="">
+    {lines.rows.filter(row => row.stopsStart === true).map(sourceRow)}
     {lines.line && <CheckRow {...stopRow(lines.lineStopsStart)}>{lines.line}</CheckRow>}
-    {lines.rows.map(row => <CheckRow key={row.key} {...stopRow(row.stopsStart === true)}>{row.text}</CheckRow>)}
+    {lines.rows.filter(row => row.stopsStart !== true).map(sourceRow)}
   </ul>;
 }
 

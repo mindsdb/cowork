@@ -998,7 +998,7 @@ it('shows the permission line and the folder check on one Build card, and sends 
   checksTab();
   const line = await screen.findByText(permissionRow(claudeLine('Build')));
   const holder = await screen.findByText('Start stops build-7 and opens this branch’s folder.');
-  expect(screen.getByText('Ports: PORT 41020, free for this worktree.')).toBeVisible();
+  expect(screen.getByText('PORT 41020', { selector: 'code' }).closest('p')).toHaveTextContent(/^Ports: PORT 41020, free for this worktree\.$/);
   expect(line.compareDocumentPosition(holder) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await pickHarness(user, 'Claude · your sign-in', 'Codex · MindsHub');
   expect(screen.getByText(permissionRow(engineLine('Build')))).toBeVisible();
@@ -1145,7 +1145,7 @@ it('sends no ask_first once a new proposal for the same ask moves the card from 
 /* A settings file the card reads as unknown stops the launch only after the
    branch, the go and the worktree exist, so Start stays off before any of
    them: a click and ⌘↵ send no answer and launch nothing. */
-const unknownUser = permissionRow('Cowork couldn’t use ~/.claude/settings.json, so the agent can’t start until you fix it.');
+const unknownUser = permissionRow('Permissions: unknown, since ~/.claude/settings.json isn’t valid JSON. Claude Code skips that file, so the agent can’t start until you fix it.');
 const configRefusal = "Next agent didn't start: Cowork couldn't read the agent's permission settings.";
 
 async function expectNoStart(card: HTMLElement, answer: ReturnType<typeof vi.fn>) {
@@ -1160,11 +1160,11 @@ async function expectNoStart(card: HTMLElement, answer: ReturnType<typeof vi.fn>
 
 it.each([
   ['a user settings.json that isn’t JSON', { unreadable: { scope: 'user', problem: 'not_json' } },
-    'Cowork couldn’t use ~/.claude/settings.json, so the agent can’t start until you fix it.'],
+    'Permissions: unknown, since ~/.claude/settings.json isn’t valid JSON. Claude Code skips that file, so the agent can’t start until you fix it.'],
   ['a repository settings.json Claude Code’s check rejects', { unreadable: { scope: 'project', problem: 'bad_shape' } },
-    'Cowork couldn’t use .claude/settings.json, so the agent can’t start until you fix it.'],
+    'Permissions: unknown, since .claude/settings.json doesn’t hold the settings Claude Code expects. Claude Code skips that file, so the agent can’t start until you fix it.'],
   ['a local settings file Cowork can’t read', { unreadable: { scope: 'local', problem: 'unreadable' } },
-    'Cowork couldn’t use .claude/settings.local.json, so the agent can’t start until you fix it.'],
+    'Permissions: unknown, since Cowork can’t read .claude/settings.local.json. The agent can’t start until you fix it.'],
 ] as const)('keeps Build’s Start off, as a warning, with %s', async (_label, fields, line) => {
   host.readPermission.mockResolvedValue(claudeReading(fields));
   host.previewWorktree.mockResolvedValue({ kind: 'ok', value: { held_by: null, holder_session_id: null, holder_busy: false,

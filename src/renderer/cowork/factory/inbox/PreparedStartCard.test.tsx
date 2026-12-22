@@ -364,7 +364,7 @@ describe('Start work’s card on a prepared work item', () => {
     it('keeps Start off while a settings file reads as unknown, and turns it on once the file reads again', async () => {
       host.readPermission.mockResolvedValue(reading({ unreadable: { scope: 'user', problem: 'not_json' } }));
       show('small_fix', null);
-      await waitFor(() => expect(permissionLine()).toHaveTextContent('Cowork couldn’t use ~/.claude/settings.json, so the agent can’t start until you fix it.'));
+      await waitFor(() => expect(permissionLine()).toHaveTextContent('Permissions: unknown, since ~/.claude/settings.json isn’t valid JSON. Claude Code skips that file, so the agent can’t start until you fix it.'));
       await waitFor(() => expect(effort()).toHaveTextContent(/^Medium$/));
       expect(startButton()).toBeDisabled();
       await userEvent.click(startButton());

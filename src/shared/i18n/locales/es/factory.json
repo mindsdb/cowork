@@ -115,6 +115,23 @@
     "sentBackWork": "El trabajo de {agent} se devolvió",
     "sentBackRow": "Devuelto",
     "startAgain": "Iniciar {agent} de nuevo",
+    "sentBack": {
+      "group": "Tu nota y por qué {agent} no se inició",
+      "noteTitle": "Tu nota para la próxima ejecución",
+      "revised": {
+        "start_work": "Revisaste el plan en el traspaso · {time}",
+        "build": "Revisaste la compilación en el traspaso · {time}",
+        "review": "Revisaste la revisión en el traspaso · {time}",
+        "debug": "Revisaste la depuración en el traspaso · {time}",
+        "answer": "Revisaste la respuesta en el traspaso · {time}",
+        "pr_review": "Revisaste la revisión del PR en el traspaso · {time}"
+      },
+      "refusedTitle": "La nueva ejecución de {agent} no se inició",
+      "extraFolder": "Falta una de las carpetas adicionales del proyecto, se movió o no se puede leer: {folder}. Vuelve a iniciar {agent} cuando la carpeta esté de nuevo disponible.",
+      "extraFolderUnnamed": "Falta una de las carpetas adicionales del proyecto, se movió o no se puede leer. Vuelve a iniciar {agent} cuando la carpeta esté de nuevo disponible.",
+      "openSettings": "Abrir la configuración del proyecto",
+      "editNote": "Editar la nota"
+    },
     "startNext": "¿Iniciar {agent}?",
     "suggests": "{agent} sugiere esta selección",
     "startedOn": "{agent} se inició en {harness}.",
@@ -1294,9 +1311,9 @@
       "sideload_no_worktree": "Las habilidades y las herramientas de Cowork no se pueden cargar: tu organización desactiva las opciones de sideload de Claude Code y este proyecto no tiene ningún repositorio desde el que cargarlas. {agent} empieza sin ellas."
     },
     "autoStartHold": {
-      "kind_own_login": "Auto está esperando para iniciar {agent}. Cuando se abrió este traspaso, el entorno de {kind} usaba tu propia cuenta.",
-      "kind_anton_outside_mindshub": "Auto está esperando para iniciar {agent}. En la fila de {kind} se seleccionó Anton, que actualmente se ejecuta fuera de MindsHub.",
-      "openKind": "Abrir la configuración del entorno de {kind}"
+      "kind_own_login": "Auto espera para iniciar {agent}: cuando se abrió este traspaso, el entorno de {kind} usaba tu propia cuenta.",
+      "kind_anton_outside_mindshub": "Auto espera para iniciar {agent}: en la fila de {kind} se seleccionó Anton, que actualmente se ejecuta fuera de MindsHub.",
+      "openKind": "Configuración del entorno"
     },
     "refusals": {
       "row_pending": "El agente se inició. Cowork está guardando su pestaña.",
@@ -1810,8 +1827,8 @@
     }
   },
   "branch": {
-    "line": "{agent} tiene su propia rama, {name}, y su propia copia del código para trabajar.",
-    "nameLabel": "Nombre de la rama",
+    "line": "{agent} tiene su propia rama y su propia copia del código para trabajar.",
+    "nameLabel": "Rama",
     "own": "Este elemento de trabajo ya tiene su rama, así que {agent} trabaja en ella y Cowork no crea otra.",
     "taken": "{repo} ya tiene una rama que ocupa el nombre {name}. Cambia el nombre para activar Iniciar.",
     "unreachable": "Cowork no pudo conectar con el remoto de {repo} para comprobar el nombre. Iniciar lo comprueba de nuevo.",
@@ -1995,17 +2012,14 @@
     }
   },
   "permission": {
-    "claudeUnreadableRow": "Cowork no pudo usar {file}, así que el agente no puede iniciarse hasta que lo corrijas.",
+    "claudeUnknown": {
+      "not_json": "Permisos: desconocidos, porque {file} no es un JSON válido. Claude Code omite ese archivo, así que el agente no puede iniciarse hasta que lo corrijas.",
+      "bad_shape": "Permisos: desconocidos, porque {file} no contiene la configuración que Claude Code espera. Claude Code omite ese archivo, así que el agente no puede iniciarse hasta que lo corrijas.",
+      "unreadable": "Permisos: desconocidos, porque Cowork no puede leer {file}. El agente no puede iniciarse hasta que lo corrijas."
+    },
     "codexUnknown": "Permisos: desconocidos, porque Cowork no pudo leer {file}.",
     "codexLegacyProfile": "Permisos: desconocidos, porque Codex ya no admite {setting} en {file} y no se inicia con él.",
     "codexUnclear": "Cowork no puede saber qué permite esta configuración.",
-    "codexAsks": "{agent} pregunta antes de ejecutar algo fuera de su sandbox, y sus solicitudes llegan a la Bandeja de entrada.",
-    "codexAuto": "{agent} se inicia como en Manual: pregunta antes de ejecutar algo fuera de su sandbox, y sus solicitudes llegan a la Bandeja de entrada.",
-    "codexManagedNever": "{agent} se ejecuta sin las solicitudes de Codex, así que la Bandeja de entrada no recibe ninguna de él. Un administrador establece {setting}.",
-    "engineAsks": "{agent} se ejecuta en solo lectura hasta que apruebes su plan. Después pregunta antes de ejecutar algo fuera de su sandbox, y sus solicitudes llegan a la Bandeja de entrada.",
-    "engineAuto": "{agent} se inicia como en Manual, porque Codex en MindsHub no puede dejar un push en tus manos con la revisión automática. Se ejecuta en solo lectura hasta que se aprueba su plan, y después sus solicitudes llegan a la Bandeja de entrada.",
-    "engineReadOnlyAgent": "{agent} no cambia código, así que se ejecuta en solo lectura. Cowork rechaza sus solicitudes para ejecutar algo fuera de su sandbox, sin preguntarte.",
-    "engineReadOnlyProject": "El proyecto de código es de solo lectura, así que {agent} se ejecuta en solo lectura. Cowork rechaza sus solicitudes para ejecutar algo fuera de su sandbox, sin preguntarte.",
     "codexManaged": "{file}, que establece un administrador, tiene prioridad sobre {userFile} para {keys}.",
     "codexManagedApproval": "{file}, que establece un administrador, tiene prioridad sobre {userFile} para {keys}. Su {setting} también tiene prioridad sobre el valor con el que Cowork inicia el agente.",
     "codexManagedProfile": "Codex ejecuta {agent} con {setting}. {file}, que establece un administrador, tiene prioridad sobre el sandbox que pasa Cowork.",
@@ -2019,7 +2033,14 @@
     "untrustedSystem": "Codex ya no admite {setting}, que establece {file}, y no se inicia con él. Define {key} en {userFile}, que tiene prioridad sobre ese archivo.",
     "untrustedManaged": "Codex ya no admite {setting}, que establece {file}, y no se inicia con él. Solo un administrador puede cambiar ese archivo.",
     "askInInboxClaude": "{agent} se inicia en el modo predeterminado de Claude Code, así que sus solicitudes de permiso llegan a la Bandeja de entrada.",
-    "autoModeClaude": "{agent} se inicia en el modo auto de Claude Code, que decide las solicitudes que puede. Linear, GitHub y push siguen preguntando en la Bandeja de entrada."
+    "autoModeClaude": "{agent} se inicia en el modo auto de Claude Code, que decide las solicitudes que puede. Linear, GitHub y push siguen preguntando en la Bandeja de entrada.",
+    "codexAsks": "{agent} pregunta antes de ejecutar algo fuera de su sandbox, y sus solicitudes llegan a la Bandeja de entrada.",
+    "codexAuto": "{agent} se inicia como en Manual: pregunta antes de ejecutar algo fuera de su sandbox, y sus solicitudes llegan a la Bandeja de entrada.",
+    "codexManagedNever": "{agent} se ejecuta sin las solicitudes de Codex, así que la Bandeja de entrada no recibe ninguna de él. Un administrador establece {setting}.",
+    "engineAsks": "{agent} se ejecuta en solo lectura hasta que apruebes su plan. Después pregunta antes de ejecutar algo fuera de su sandbox, y sus solicitudes llegan a la Bandeja de entrada.",
+    "engineAuto": "{agent} se inicia como en Manual, porque Codex en MindsHub no puede dejar un push en tus manos con la revisión automática. Se ejecuta en solo lectura hasta que se aprueba su plan, y después sus solicitudes llegan a la Bandeja de entrada.",
+    "engineReadOnlyAgent": "{agent} no cambia código, así que se ejecuta en solo lectura. Cowork rechaza sus solicitudes para ejecutar algo fuera de su sandbox, sin preguntarte.",
+    "engineReadOnlyProject": "El proyecto de código es de solo lectura, así que {agent} se ejecuta en solo lectura. Cowork rechaza sus solicitudes para ejecutar algo fuera de su sandbox, sin preguntarte."
   },
   "coordinatorPage": {
     "views": "Vistas del coordinador",
