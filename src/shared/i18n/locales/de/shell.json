@@ -331,7 +331,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "Die Organisation konnte nicht gewechselt werden. Bitte versuchen Sie es erneut.",
-    "changingOrg": "Organisation wird gewechselt",
     "organization": "Organisation",
     "account": "Konto",
     "plan": "{tier, select, free {Kostenloser Plan} plus {Plus-Plan} pro {Pro-Plan} other {Ihr Plan}}",
@@ -354,6 +353,9 @@
     "runs": "{count, plural, one {# Ausführung} other {# Ausführungen}}",
     "agentWorking": "{agent} arbeitet an dieser Aufgabe",
     "active": "Aktiv",
+    "updatedUnseen": "Seit dem letzten Öffnen aktualisiert",
+    "finishedUnseen": "Seit dem letzten Öffnen abgeschlossen",
+    "failedUnseen": "Seit dem letzten Öffnen fehlgeschlagen",
     "taskMenu": "Aufgabenmenü",
     "scheduledTask": "Geplante Aufgabe",
     "expand": "Seitenleiste ausklappen",
@@ -461,6 +463,7 @@
       "bodyMobile": "Verbinden Sie Ihren eigenen Anbieter in den Einstellungen."
     },
     "handoffHint": "Bearbeiten Sie diesen Prompt und senden Sie ihn, wenn Sie bereit sind.",
+    "siteExampleHint": "Dieses Beispiel ist startbereit. Klicken Sie auf „Senden“, ganz ohne Datei oder verbundenes Konto.",
     "signupWelcome": {
       "fromDesktop": "Ihr Konto ist bereit. Legen Sie hier im Browser los, oder öffnen Sie die {product}-Desktop-App und melden Sie sich dort an.",
       "dismiss": "Schließen"
@@ -494,7 +497,26 @@
     "markAllRead": "Alle als gelesen markieren",
     "emptyTitle": "Keine Benachrichtigungen",
     "emptyDescription": "Geplante Ausführungen, die deine Aufmerksamkeit brauchen, erscheinen hier.",
-    "loadFailed": "Benachrichtigungen konnten nicht geladen werden."
+    "loadFailed": "Benachrichtigungen konnten nicht geladen werden.",
+    "sections": {
+      "needs": "Braucht dich",
+      "problems": "Probleme",
+      "finished": "Abgeschlossen"
+    },
+    "phrase": {
+      "waiting": "{count, plural, one {braucht deine Antwort} other {braucht deine Antwort (# Läufe)}}",
+      "failed": "{count, plural, one {ist fehlgeschlagen} other {ist # Mal fehlgeschlagen}}",
+      "stopped": "{count, plural, one {hat am Limit angehalten} other {hat # Mal am Limit angehalten}}",
+      "refused": "{count, plural, one {hat die Aufgabe abgelehnt} other {hat die Aufgabe # Mal abgelehnt}}",
+      "partial": "{count, plural, one {wurde teilweise erledigt} other {wurde # Mal teilweise erledigt}}",
+      "succeeded": "{count, plural, one {hat einen Lauf abgeschlossen} other {hat # Läufe abgeschlossen}}"
+    },
+    "recovered": "Seitdem erfolgreich gelaufen",
+    "action": {
+      "answer": "Antworten",
+      "viewRuns": "Läufe ansehen",
+      "open": "Öffnen"
+    }
   },
   "shortcuts": {
     "showBrowser": "Browser anzeigen"
@@ -532,15 +554,18 @@
     "tryIt": "Dieses Beispiel ausprobieren",
     "startNote": "Setzt die Nachricht ins Feld. Nichts läuft, bis du auf Senden drückst.",
     "tryItNote": "Führt es jetzt mit Beispieldaten als neue Aufgabe aus.",
+    "tryItPublicNote": "Führt es jetzt mit öffentlichen Daten als neue Aufgabe aus.",
     "ownFile": "Eigene Datei verwenden",
     "makeSomethingNew": "Etwas Neues erstellen",
     "howToStart": "Wie möchten Sie beginnen?",
     "seeFinished": "Ein fertiges Beispiel ansehen",
+    "seeWorking": "In Aktion ansehen",
     "fromPrompt": "Oder mit einem Prompt beginnen",
     "useCases": "Anwendungsfälle",
     "backToUseCases": "Zurück zu den Anwendungsfällen",
     "useCaseStarts": "{count, plural, one {# Möglichkeit zu beginnen} other {# Möglichkeiten zu beginnen}}",
-    "useCaseExamples": "{count, plural, one {# fertiges Beispiel} other {# fertige Beispiele}}"
+    "useCaseExamples": "{count, plural, one {# fertiges Beispiel} other {# fertige Beispiele}}",
+    "useCaseIdeas": "{count, plural, one {# Idee zum Ausprobieren} other {# Ideen zum Ausprobieren}}"
   },
   "usageGauge": {
     "window": {

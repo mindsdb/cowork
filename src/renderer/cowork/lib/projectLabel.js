@@ -5,8 +5,9 @@
  * key. It comes out of an ASCII allowlist, so a Cyrillic or CJK name sanitized
  * to nothing and the project was created as `untitled-project` (ENG-1676).
  * `display_name` holds what the user actually typed. In MindsHub mode the
- * server also sends `display_label` (ENG-4943): the display name, or "General"
- * for the person's own General, whose slug is `_general-<id>`. It wins. Who a
+ * server also sends `display_label` (ENG-4943): the display name, or "My
+ * workspace" for the person's built-in project, whose slug is `_general-<id>`
+ * (ENG-5823). It wins. Who a
  * project is shared with is its `access`, shown as a tag beside the name.
  *
  * NULL on every row created before that column existed, which is why the
@@ -26,7 +27,7 @@ export function projectLabel(project) {
 /**
  * The name the owner edits when renaming: what they typed, never the
  * server's `display_label` (ENG-4943), which is not always the name they
- * gave it (a person's own General reads "General").
+ * gave it (an unrenamed built-in project reads "My workspace").
  */
 export function projectEditableName(project) {
   if (!project) return null;

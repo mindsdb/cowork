@@ -116,6 +116,14 @@ describe('ArtifactInlinePreview', () => {
     });
   });
 
+  it('mounts the frame with the name the loader registered for it', async () => {
+    loadHtmlPreview.mockResolvedValue({ kind: 'static', url: '', doc: '<p>chart</p>', frameName: 'cowork-artifact-frame-1', port: null, expiresAt: null });
+    render(<ArtifactInlinePreview artifact={artifact} title="Revenue by month" />);
+    setInView(true);
+    await frameShown();
+    expect(frame().getAttribute('name')).toBe('cowork-artifact-frame-1');
+  });
+
   it('frames the page with scripts only: no same-origin, popups, forms or modals', async () => {
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
     setInView(true);

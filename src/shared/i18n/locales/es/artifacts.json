@@ -546,7 +546,7 @@
     "deleteFailed": "No se pudo eliminar: {message}",
     "title": "Artefactos",
     "subtitle": "Documentos, paneles y código que produce {agent}. Para obtener un enlace web de una página o documento, ábrelo y elige Compartir.",
-    "duplicated": "Se duplicó en tu proyecto General.",
+    "duplicated": "Duplicado en {name}.",
     "search": "Buscar artefactos",
     "emptyTitle": "Aún no hay artefactos",
     "emptyBody": "Cuando {agent} cree documentos, paneles o resultados de código, aparecerán aquí.",
@@ -973,7 +973,8 @@
       "restrictedInfo": {
         "artifact": "Solo tú y las personas de arriba pueden abrirlo.",
         "project": "Solo tú y las personas de arriba pueden abrir este proyecto.",
-        "skill": "Solo tú y las personas de arriba pueden usar esta habilidad."
+        "skill": "Solo tú y las personas de arriba pueden usar esta habilidad.",
+        "datasource": "Solo tú y las personas de arriba pueden usar esta conexión."
       },
       "linkInfo": "Cualquier persona en internet con el enlace puede verlo, sin iniciar sesión.",
       "linkInfoShared": "Cualquier persona con el enlace puede verlo."

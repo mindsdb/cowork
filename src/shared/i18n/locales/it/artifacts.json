@@ -546,7 +546,7 @@
     "deleteFailed": "Eliminazione non riuscita: {message}",
     "title": "Artefatti",
     "subtitle": "Documenti, dashboard e codice prodotti da {agent}. Per ottenere un link web per una pagina o un documento, aprilo e scegli Condividi.",
-    "duplicated": "Duplicato nel tuo progetto «General».",
+    "duplicated": "Duplicato in {name}.",
     "search": "Cerca artefatti",
     "emptyTitle": "Ancora nessun artefatto",
     "emptyBody": "Quando {agent} crea documenti, dashboard o output di codice, li troverai qui.",
@@ -973,7 +973,8 @@
       "restrictedInfo": {
         "artifact": "Solo tu e le persone qui sopra potete aprirlo.",
         "project": "Solo tu e le persone qui sopra potete aprire questo progetto.",
-        "skill": "Solo tu e le persone qui sopra potete usare questa skill."
+        "skill": "Solo tu e le persone qui sopra potete usare questa skill.",
+        "datasource": "Solo tu e le persone qui sopra potete usare questa connessione."
       },
       "linkInfo": "Chiunque su internet abbia il link può vederlo, senza accedere.",
       "linkInfoShared": "Chiunque abbia il link può vederlo."

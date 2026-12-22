@@ -331,7 +331,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "无法切换组织。请重试。",
-    "changingOrg": "正在切换组织",
     "organization": "组织",
     "account": "账户",
     "plan": "{tier, select, free {免费套餐} plus {Plus 套餐} pro {Pro 套餐} other {你的套餐}}",
@@ -354,6 +353,9 @@
     "runs": "{count, plural, other {# 次运行}}",
     "agentWorking": "{agent} 正在处理此任务",
     "active": "进行中",
+    "updatedUnseen": "自你上次打开后已更新",
+    "finishedUnseen": "自你上次打开后已完成",
+    "failedUnseen": "自你上次打开后已失败",
     "taskMenu": "任务菜单",
     "scheduledTask": "定时任务",
     "expand": "展开边栏",
@@ -461,6 +463,7 @@
       "bodyMobile": "在“设置”中连接你自己的提供商。"
     },
     "handoffHint": "编辑此提示词，准备好后再发送。",
+    "siteExampleHint": "此示例可以直接运行。点击发送即可，无需文件，也无需连接账户。",
     "signupWelcome": {
       "fromDesktop": "你的账户已准备就绪。直接在浏览器中开始，或打开 {product} 桌面应用并在那里登录。",
       "dismiss": "关闭"
@@ -494,7 +497,26 @@
     "markAllRead": "全部标为已读",
     "emptyTitle": "没有通知",
     "emptyDescription": "需要你关注的计划运行会显示在这里。",
-    "loadFailed": "无法加载通知。"
+    "loadFailed": "无法加载通知。",
+    "sections": {
+      "needs": "需要你处理",
+      "problems": "问题",
+      "finished": "已完成"
+    },
+    "phrase": {
+      "waiting": "{count, plural, =1 {等待你的回复} other {等待你的回复（# 次）}}",
+      "failed": "{count, plural, =1 {失败} other {失败（# 次）}}",
+      "stopped": "{count, plural, =1 {在上限处停止} other {在上限处停止（# 次）}}",
+      "refused": "{count, plural, =1 {拒绝了任务} other {拒绝了任务（# 次）}}",
+      "partial": "{count, plural, =1 {仅部分完成} other {仅部分完成（# 次）}}",
+      "succeeded": "{count, plural, =1 {完成了运行} other {完成了运行（# 次）}}"
+    },
+    "recovered": "之后运行成功",
+    "action": {
+      "answer": "回复",
+      "viewRuns": "查看运行",
+      "open": "打开"
+    }
   },
   "shortcuts": {
     "showBrowser": "显示浏览器"
@@ -532,15 +554,18 @@
     "tryIt": "试试这个示例",
     "startNote": "会把消息放进输入框。在你点击发送之前不会运行任何内容。",
     "tryItNote": "立即用示例数据作为新任务运行。",
+    "tryItPublicNote": "立即用公开数据作为新任务运行。",
     "ownFile": "使用我自己的文件",
     "makeSomethingNew": "创建新内容",
     "howToStart": "你想怎么开始？",
     "seeFinished": "看一个完成的示例",
+    "seeWorking": "看看实际效果",
     "fromPrompt": "或从提示词开始",
     "useCases": "用例",
     "backToUseCases": "返回用例",
     "useCaseStarts": "{count, plural, other {# 种开始方式}}",
-    "useCaseExamples": "{count, plural, other {# 个完成的示例}}"
+    "useCaseExamples": "{count, plural, other {# 个完成的示例}}",
+    "useCaseIdeas": "{count, plural, other {# 个可尝试的想法}}"
   },
   "usageGauge": {
     "window": {

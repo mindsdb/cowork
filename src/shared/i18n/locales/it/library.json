@@ -424,7 +424,12 @@
     "working": "Elaborazione…",
     "tryAgain": "Riprova",
     "removeTitle": "Rimuovere {name}?",
-    "removeMessage": "Le credenziali memorizzate vengono eliminate e le conversazioni che usano questa connessione perdono l’accesso. Puoi aggiungerla di nuovo in seguito."
+    "removeMessage": "Le credenziali memorizzate vengono eliminate e le conversazioni che usano questa connessione perdono l’accesso. Puoi aggiungerla di nuovo in seguito.",
+    "description": "Descrizione",
+    "type": "Tipo",
+    "status": "Stato",
+    "access": "Chi può usarla",
+    "sharedReadOnly": "Condivisa con te. Puoi usarla in chat e attività, ma non puoi vederne i dati di connessione né modificarla."
   },
   "connectorPicker": {
     "category": {
@@ -782,5 +787,21 @@
       "failed": "Impossibile completare l'accesso. Connettiti di nuovo da Cowork.",
       "close": "Chiudi finestra"
     }
+  },
+  "datasourceShare": {
+    "share": "Condividi",
+    "title": "Condividi {name}",
+    "whoCanUse": "Chi può usare {name}",
+    "reviewTitle": "Controlla cosa vedranno",
+    "nameLabel": "Nome",
+    "descriptionLabel": "Descrizione",
+    "descriptionPlaceholder": "Cosa contiene e a cosa serve",
+    "whatTheySee": "Vedranno il nome, la descrizione e il tipo di database. Non vedranno l'host, il nome utente né la password.",
+    "back": "Indietro",
+    "cancel": "Annulla",
+    "next": "Avanti",
+    "save": "Salva",
+    "stopOnly": "Non puoi più condividere connessioni, ma puoi smettere di condividere questa. Solo tu potrai usarla.",
+    "stopSharing": "Interrompi condivisione"
   }
 }

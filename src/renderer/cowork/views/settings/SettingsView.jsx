@@ -39,6 +39,7 @@ import OrgBrandingFields from './OrgBrandingFields';
 import BrowserSettingsSection from './BrowserSettingsSection';
 import DecisionModelSettingsGroup from './DecisionModelSettingsGroup';
 import VoiceSettingsSection from './VoiceSettingsSection';
+import ComputerSettingsSection, { ComputerHelperNotBuilt } from './ComputerSettingsSection';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 import ComputersSettingsSection from './ComputersSettingsSection';
 import { navItemsForHost } from './settingsNavigation';
@@ -573,7 +574,7 @@ function ApiKeyInput({ value, onChange, placeholder, disabled, revealName }) {
   const { t } = useTranslation('settings');
   const [show, setShow] = useState(false);
   // 'idle' | 'copied' | 'failed' — 'failed' surfaces feedback when the
-  // clipboard helper's fallback chain (see lib/clipboard.js) also fails,
+  // clipboard helper's fallback chain (see lib/clipboard.ts) also fails,
   // instead of leaving the button looking like it silently did nothing.
   const [copyState, setCopyState] = useState('idle');
   const [revealedValue, setRevealedValue] = useState(null); // null = no fetched override
@@ -2222,8 +2223,26 @@ export default function SettingsView({
 
         <BrowserSettingsSection settings={settings} setSetting={setSetting} agentLabel={agentLabel || 'Anton'} signedInToMindsHub={PLATFORM_UI && isSsoConnected} />
 
+        {/* "Talk to your Mac": only on a macOS shell that ships the helper. Its
+            disclosure names the provider the planning role runs on. */}
+        {!host.supportsComputerControl && host.computerHelperMissing && <ComputerHelperNotBuilt />}
+        {host.supportsComputerControl && (
+          <ComputerSettingsSection
+            settings={settings}
+            setSetting={setSetting}
+            agentLabel={agentLabel || 'Anton'}
+            zdr={jevZdrOff}
+            zdrUnknown={zdrStateUnknown}
+            providerName={(() => {
+              const type = providerValueToType(settings.planningProvider) || 'minds-cloud';
+              const card = providers.find((p) => p.type === type);
+              return card ? providerDisplayName(card) : (typeLabels[type] || type);
+            })()}
+          />
+        )}
+
         {/* Voice calls run on MindsHub: only when it is the LLM provider. */}
-        {llmViaMindsHub(settings) && <VoiceSettingsSection agentLabel={agentLabel || 'Anton'} zdr={jevZdrOff} zdrUnknown={zdrStateUnknown} />}
+        {llmViaMindsHub(settings) && <VoiceSettingsSection agentLabel={agentLabel || 'Anton'} zdr={jevZdrOff} zdrUnknown={zdrStateUnknown} floating={isElectron} />}
 
         {(hasBudgetSettings || jevSwitchShown || jevClassify.shown) && (
           <SettingsGroup title={t('advanced.title')} collapsible defaultCollapsed>

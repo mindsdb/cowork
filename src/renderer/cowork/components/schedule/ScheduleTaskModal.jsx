@@ -475,7 +475,7 @@ export default function ScheduleTaskModal({
                     </div>
                     <div className="flex flex-col gap-1.5 p-2.5">
                       {connectors.map((c) => {
-                        const { title, subtitle } = listedConnectionIdentity(c, connectors);
+                        const { title, subtitle } = listedConnectionIdentity(c, connectors, t('messages.orgSharing.sections.sharedWithYou'));
                         return (
                           <label key={keyOf(c)} className="flex items-center gap-2 text-[13px] cursor-pointer">
                             <Checkbox
@@ -493,7 +493,7 @@ export default function ScheduleTaskModal({
                   <div className="flex h-10 items-center gap-2.5 rounded-md border border-solid border-line pl-2.5 pr-1">
                     <span aria-hidden="true" className="flex items-center gap-1">
                       {used.slice(0, 5).map((c) => {
-                        const { title } = listedConnectionIdentity(c, connectors);
+                        const { title } = listedConnectionIdentity(c, connectors, t('messages.orgSharing.sections.sharedWithYou'));
                         return <ConnectionLogo key={keyOf(c)} engine={c.engine || 'unknown'} label={title} custom={c.custom} logoColor={c.logo_color} size={16} />;
                       })}
                     </span>

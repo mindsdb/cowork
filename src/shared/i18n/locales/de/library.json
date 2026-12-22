@@ -424,7 +424,12 @@
     "working": "Wird ausgeführt…",
     "tryAgain": "Erneut versuchen",
     "removeTitle": "{name} entfernen?",
-    "removeMessage": "Die gespeicherten Anmeldedaten werden gelöscht, und Unterhaltungen, die diese Verbindung nutzen, verlieren den Zugriff. Sie können sie später erneut hinzufügen."
+    "removeMessage": "Die gespeicherten Anmeldedaten werden gelöscht, und Unterhaltungen, die diese Verbindung nutzen, verlieren den Zugriff. Sie können sie später erneut hinzufügen.",
+    "description": "Beschreibung",
+    "type": "Typ",
+    "status": "Status",
+    "access": "Wer sie nutzen kann",
+    "sharedReadOnly": "Mit dir geteilt. Du kannst sie in Chats und Aufgaben nutzen, aber ihre Verbindungsdaten weder sehen noch ändern."
   },
   "connectorPicker": {
     "category": {
@@ -782,5 +787,21 @@
       "failed": "Die Anmeldung konnte nicht abgeschlossen werden. Verbinde dich erneut über Cowork.",
       "close": "Fenster schließen"
     }
+  },
+  "datasourceShare": {
+    "share": "Teilen",
+    "title": "{name} teilen",
+    "whoCanUse": "Wer {name} nutzen kann",
+    "reviewTitle": "Prüfe, was sie sehen",
+    "nameLabel": "Name",
+    "descriptionLabel": "Beschreibung",
+    "descriptionPlaceholder": "Was sie enthält und wofür sie dient",
+    "whatTheySee": "Sie sehen den Namen, die Beschreibung und den Datenbanktyp. Host, Benutzername und Passwort sehen sie nicht.",
+    "back": "Zurück",
+    "cancel": "Abbrechen",
+    "next": "Weiter",
+    "save": "Speichern",
+    "stopOnly": "Du kannst keine Verbindungen mehr teilen, aber du kannst das Teilen dieser Verbindung beenden. Dann kannst nur du sie nutzen.",
+    "stopSharing": "Teilen beenden"
   }
 }
