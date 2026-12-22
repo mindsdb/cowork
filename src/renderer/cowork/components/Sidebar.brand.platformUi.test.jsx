@@ -54,7 +54,7 @@ vi.mock('../hooks/useHubWorkspaces', () => hubWorkspacesMock);
 const render = (ui, options) => rtlRender(ui, { wrapper: ToastProvider, ...options });
 
 import Sidebar from './Sidebar';
-import { navBrand } from '../../lib/navBranding';
+import { navBrand } from '../lib/sidebarBrand';
 const baseProps = { tasks: [], onNavigate: () => {}, showWorkspaceSwitch: true };
 
 describe('Sidebar — deployment brand', () => {
