@@ -29,3 +29,36 @@ describe('previewListenerUsable', () => {
     host.supportsPreviewListener = true;
   });
 });
+
+describe('previewListenerPossible', () => {
+  beforeEach(() => {
+    host.supportsPreviewListener = true;
+    host.previewListenerAvailable = vi.fn(async () => true);
+  });
+
+  it('is true in an allowing window on a shell with the listener, without asking the server', async () => {
+    const m = await import('./previewListener');
+    m.allowPreviewListenerInThisWindow();
+    expect(m.previewListenerPossible()).toBe(true);
+    expect(host.previewListenerAvailable).not.toHaveBeenCalled();
+  });
+
+  it('is false in a window that has not allowed it', async () => {
+    const { previewListenerPossible } = await import('./previewListener');
+    expect(previewListenerPossible()).toBe(false);
+  });
+
+  it('is false on a shell without the listener rules', async () => {
+    host.supportsPreviewListener = false;
+    const m = await import('./previewListener');
+    m.allowPreviewListenerInThisWindow();
+    expect(m.previewListenerPossible()).toBe(false);
+  });
+
+  it('is false on a host that cannot ask for the listener', async () => {
+    (host as { previewListenerAvailable?: unknown }).previewListenerAvailable = undefined;
+    const m = await import('./previewListener');
+    m.allowPreviewListenerInThisWindow();
+    expect(m.previewListenerPossible()).toBe(false);
+  });
+});
