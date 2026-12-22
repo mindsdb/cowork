@@ -20,6 +20,7 @@ import { ConfirmModal } from '../../ConfirmModal';
 import { InboxCard } from './InboxCard';
 import { UnanchoredComposer } from './UnanchoredComposer';
 import { XIcon } from './icons';
+import { FRAME_SHIFT_GUARD_MS } from './frameEventGate';
 import Ico from '../../Icons';
 import { Tooltip } from '../../ui';
 import { PanelGuide } from '../PanelGuide';
@@ -33,10 +34,11 @@ const isClosed = (t) => !isOpenThread(t);
 // Empty-state copy — exact reference strings (comments.panel.empty.*).
 const TABS = ['open', 'resolved', 'all'];
 
-// Clicks are dropped this long after the panel's content changes size. The
-// page in the preview can open a card or attach the composer at a moment it
-// picks, and a button must not slide under a click aimed at another.
-export const FRAME_SHIFT_GUARD_MS = 400;
+// Clicks are dropped for FRAME_SHIFT_GUARD_MS after the panel's content
+// changes size. The page in the preview can open a card or attach the
+// composer at a moment it picks, and a button must not slide under a click
+// aimed at another.
+export { FRAME_SHIFT_GUARD_MS };
 
 export function CommentsPanel({
   threads = [],

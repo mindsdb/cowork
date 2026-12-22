@@ -70,6 +70,7 @@ import { useArtifactComments, useArtifactCommentLayer } from './comments';
 // Imported past the index so a test that mocks './comments' keeps the real
 // posting and image upload, which used to live in this file.
 import { useCommentActions } from './comments/useCommentActions';
+import { useFrameEventGate } from './comments/frameEventGate';
 import { ArtifactRevisionBar } from './workspace/ArtifactRevisionBar';
 import { unpublishedChanges } from './workspace/unpublishedChanges';
 import { useArtifactWorkspace } from './workspace/useArtifactWorkspace';
@@ -614,12 +615,19 @@ export function ArtifactViewer({
   useInsertionEffect(() => {
     canCommentRef.current = comments.capabilities?.canComment !== false;
   });
+  // Picks and pin clicks the page reports while the pointer is over the
+  // panel, or faster than a person clicks, are the page's own (frameEventGate).
+  const allowFrameEvent = useFrameEventGate({ panelSelector: '.artifact-comments-panel' });
   // A pick from the page never replaces a draft being written: the page
   // could otherwise re-pin the person's words to another element.
   const onCommentPick = useCallback(({ selector, label }) => {
     if (!canCommentRef.current || draftHasContentRef.current) return;
+    if (!allowFrameEvent()) return;
     setDraftAnchor({ selector, label });
-  }, []);
+  }, [allowFrameEvent]);
+  const onCommentOpen = useCallback((id) => {
+    if (allowFrameEvent()) setExpandedCommentId(id);
+  }, [allowFrameEvent]);
   const onCommentDraftChange = useCallback((hasContent) => {
     draftHasContentRef.current = hasContent;
   }, []);
@@ -637,7 +645,7 @@ export function ArtifactViewer({
     frameKey: previewUrl || previewDoc || null,
     reloadKey: reloadNonce,
     onPick: onCommentPick,
-    onOpen: setExpandedCommentId,
+    onOpen: onCommentOpen,
   });
   const { setDraft: setLayerDraft } = layer;
   useEffect(() => {
