@@ -226,6 +226,13 @@ export interface InboxAgent {
      names (writtenPage()); null while it wrote none, and from a sidecar
      older than the field. */
   latest_page: AgentLatestPage | null;
+  /* The label of the part of a split this agent builds, such as `b`, from
+     the go that launched it (SnapshotSessionRow.part_label in
+     cowork-server's cowork/factory/schemas.py); null for every agent that
+     builds no part, Build's own included. The work item page nests such an
+     agent under Build (agentGroups), and it never stands in for Build
+     (newestAgentOfStep). */
+  part_label: string | null;
 }
 
 /* One agent's cost over all its conversations, in integer micro-USD
@@ -555,6 +562,7 @@ function workItem(value: unknown): InboxWorkItem {
     const fields = record(part);
     stringFields(fields, ['label', 'behavior', 'state']);
     optionalText(fields.ticket_ref);
+    optionalText(fields.failure);
   }
   for (const pr of list(row.prs)) {
     const fields = record(pr);
@@ -732,6 +740,7 @@ function agent(value: unknown): InboxAgent {
     watch_action_code: row.watch_action_code === 'open_terminal' ? 'open_terminal' : null,
     records_deleted: row.records_deleted === true,
     latest_page: latestPage(row.latest_page),
+    part_label: optionalText(row.part_label),
   };
 }
 

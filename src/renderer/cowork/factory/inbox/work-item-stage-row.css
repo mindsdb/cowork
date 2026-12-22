@@ -53,6 +53,15 @@
   color: var(--ink-2);
 }
 
+/* A split's parts count, 8px after the state, at 13px in --ink. */
+.factory-stage-row__parts {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+
 /* Working in the boards' light cyan (`.wk`, #67E8F9 in Normal Dark), the
    Ultracode ink, as the Inbox's New mark draws it (new-and-reminded.css). */
 .factory-stage-row[data-mode="working"] .factory-stage-row__state {

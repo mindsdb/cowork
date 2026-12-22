@@ -6,7 +6,7 @@ import { buildEntries, countUpdates, withLatestProgress, type InboxSnapshot } fr
 function part(label: string, state: WorkItemPart['state']): WorkItemPart {
   return {
     label, behavior: 'Behavior ' + label, repository_ids: [], low_hours: 1, high_hours: 2, session_id: null,
-    branch: null, ticket_ref: null, state, agent_step: null,
+    branch: null, ticket_ref: null, state, agent_step: null, failure: null,
   };
 }
 

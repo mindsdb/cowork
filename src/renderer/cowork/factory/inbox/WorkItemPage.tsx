@@ -391,8 +391,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const groups = useMemo(() => agentGroups(entry, snapshot ?? null, timeline.loaded ? events : null),
     [entry, snapshot, timeline.loaded, events]);
   const costs = useMemo(() => snapshot?.session_costs ?? [], [snapshot?.session_costs]);
-  const cost = useMemo(() => costSummary(entry.agents, costs), [entry.agents, costs]);
-  const working = (agent: InboxAgent) => costs.find(row => row.session_id === agent.session_id)?.working_seconds ?? 0;
+  const cost = useMemo(() => costSummary(entry, costs), [entry, costs]);
   const creator = useMemo(() => creatorAgent(item, snapshot?.sessions ?? []), [item, snapshot?.sessions]);
   const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends, comments }),
     [entry, findings, description.value, creator, events, sends, comments]);
@@ -485,11 +484,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       <SafeCodeExternalLink value={source.url} className={LINK_CLASS}>{source.ref}</SafeCodeExternalLink>)} />],
     [t('fields.repositories'), repositories.length > 0 && <Lines items={repositories.map(repo =>
       t('fields.repoFrom', { repo: repo.repo, branch: repo.base_branch }))} />],
-    [t('fields.parts'), item.parts.length > 0 && <>
-      <p className="m-0">{t('fields.partsDone', { done: item.parts.filter(part => part.state === 'done' || part.state === 'merged').length, total: item.parts.length })}</p>
-      <Lines items={item.parts.map(part => [part.label, part.behavior, t('partStates.' + part.state), part.ticket_ref]
-        .filter(Boolean).join(' · '))} />
-    </>],
+    /* The count alone: each part's line, its state and why it stopped show on its row under Build. */
+    [t('fields.parts'), item.parts.length > 0
+      && t('fields.partsDone', { done: item.parts.filter(part => part.state === 'done' || part.state === 'merged').length, total: item.parts.length })],
     [t('fields.openAsks'), entry.asks.length > 0 && String(entry.asks.length)],
     [t('fields.combinedFrom'), item.combined_from.length > 0 && <Lines items={item.combined_from.map(id => titleOf(id) ?? shortWorkItemId(id))} />],
   ];
@@ -593,7 +590,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                       request={request} onRequestHandled={() => setRequest(null)} />
                   </PanelCard>
                   <PanelCard title={t('workItemPage.cards.steps')}><StepsCard rows={stepRows(entry)} /></PanelCard>
-                  <PanelCard title={t('workItemPage.cards.cost')}><CostCard summary={cost} workSeconds={working} /></PanelCard>
+                  <PanelCard title={t('workItemPage.cards.cost')}><CostCard summary={cost} /></PanelCard>
                   {tab !== 'activity' && <PanelCard title={t('workItemPage.activity.title')} action={<button type="button" className="factory-panel-card__action"
                     onClick={() => setTab('activity')}>{t('workItemPage.activity.seeAll')}</button>}>
                     <ActivityList entries={activity.slice(0, ACTIVITY_CARD_ENTRIES)} models={models} onOpenFinding={openFinding}

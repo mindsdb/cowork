@@ -61,7 +61,7 @@ import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLi
 import { dotState, StateDot, type DotState } from '../parts';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { StopNowResult, useStopRequests } from '../useStopNow';
-import { dateTitle, stepTimeLabel, stepWords, type Translate } from './inboxLabels';
+import { dateTitle, partsCountWords, stepTimeLabel, stepWords, type Translate } from './inboxLabels';
 import type { InboxAgent, InboxEntry } from './inboxModel';
 import { doneRun, stageRowView, type StageRowView, type StageStep } from './stageRowView';
 import { shortcutHint } from '../../components/ui/ActionBar';
@@ -121,6 +121,8 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, chatSlot
     <div className="factory-stage-row__cards">{answers}</div>
   </div>;
   const stage = agentTitle(t, view.agent);
+  /* A split's count after the state: "1 of 2 parts done", or "1 failed". */
+  const { parts } = entry.progress;
   const stepName = view.step ? t('steps.' + view.step, { defaultValue: stepWords(view.step) }) : null;
   /* "Needs you" is the one phrase for a wait on the user, whatever prompt
      holds the agent, and a stage that ended without a hand-off reads Stopped. */
@@ -168,6 +170,7 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, chatSlot
         <b className="factory-stage-row__stage">{stage}</b>
         {stepName && <><Dot /><span>{stepName}</span></>}
         <Dot /><span className="factory-stage-row__state">{stateWord}</span>
+        {parts && <span className="factory-stage-row__parts">{partsCountWords(t, parts)}</span>}
         {view.mode === 'ended' && <span className="factory-stage-row__why">{factoryT('handoff.ended', { agent: stage })}</span>}
       </p>
       <div className="factory-stage-row__actions">

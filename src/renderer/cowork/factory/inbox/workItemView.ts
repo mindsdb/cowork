@@ -16,7 +16,8 @@ import { isEndedCard, type FactoryAsk } from '../asks/types';
 import { GROUP_ORDER } from '../agents/agentsModel';
 import type { PageSummary, PageVersion } from '../library/pages';
 import { writerOpenAsk } from '../library/trayModel';
-import type { WorkItem } from '../workItems';
+import type { WorkItem, WorkItemPart } from '../workItems';
+import { agentPart, buildsAPart } from '../../../../shared/factory-worktree';
 import { dotState, type DotState } from '../parts/StateDot';
 import type { PartTimeKind } from '../parts/PartTime';
 import {
@@ -24,7 +25,7 @@ import {
   type InboxSnapshot, type SessionCost,
 } from './inboxModel';
 import { waitsElsewhere } from './inboxLabels';
-import type { SegmentState } from './progress';
+import type { PartsCount, SegmentState } from './progress';
 import { openedHandoff } from './handoffEvents';
 import { signedOffAt } from './workItemControlView';
 
@@ -61,6 +62,25 @@ export interface AgentRowView {
   /* Its open asks that wait on the user. */
   asks: number;
   time: PartTimeKind;
+  /* The agents that build the parts of its split, nested under its row,
+     in their parts' order; empty on every other row. */
+  parts: PartRowView[];
+}
+
+/* A part's agent, as a row nested under the agent that split the work
+   (partParents): "Build a", its part's sub-issue and behavior, and why a
+   stopped part stopped, with Run again. */
+export interface PartRowView extends Omit<AgentRowView, 'parts'> {
+  /* The part's label, such as `a`. */
+  label: string;
+  /* The work item's part, once the work item lists it; until then the row
+     knows only its label. */
+  part: WorkItemPart | undefined;
+  /* Why a stopped part stopped, while its row reads Stopped or Failed. */
+  failure: string | null;
+  /* The row offers Run again, which starts the part's agent again on its
+     part: while the row reads Stopped or Failed. */
+  runAgain: boolean;
 }
 
 export interface AgentGroupView {
@@ -119,26 +139,89 @@ export function agentRowState(agent: Pick<InboxAgent, 'session_id' | 'state' | '
   return { kind: agent.group === 'ended' ? 'done' : 'idle' };
 }
 
+/* Each part's agent on the work item, by its session, with the agent it
+   nests under: the newest agent of the same flow agent that builds no part,
+   as Build's own agent is for Build's parts. A part's agent with no such
+   agent on the work item is left out, so its row stands on its own. */
+export function partParents(entry: Pick<InboxEntry, 'item' | 'agents'>): Map<string, InboxAgent> {
+  const { item, agents } = entry;
+  const parents = new Map<string, InboxAgent>();
+  for (const agent of agents) {
+    if (!buildsAPart(item, agent)) continue;
+    const parent = agents.filter(other => other.flow_agent === agent.flow_agent && !buildsAPart(item, other)).at(-1);
+    if (parent) parents.set(agent.session_id, parent);
+  }
+  return parents;
+}
+
+/* An agent's row, before the parts of its split nest under it. */
+function agentRow(agent: InboxAgent, snapshot: InboxSnapshot | null, events: readonly WorkItemEvent[] | null): Omit<AgentRowView, 'parts'> {
+  const state = agentRowState(agent, writerOpenAsk(snapshot, agent.session_id), events);
+  return {
+    agent,
+    dot: agent.state ? dotState(agent.state) : GROUP_DOTS[agent.group],
+    state,
+    asks: agentAskCount(snapshot?.open_asks ?? [], agent),
+    /* A row that waits elsewhere says how long it has waited, as its
+       state word does, whichever group the sidecar files it in. */
+    time: agent.state === 'failed' ? 'failed' : state.kind === 'waiting_elsewhere' ? 'waiting' : GROUP_TIMES[agent.group],
+  };
+}
+
+/* The row states in which a part's row reads its part's failure and offers
+   Run again. */
+const STOPPED_ROWS: ReadonlySet<AgentRowState['kind']> = new Set(['stopped', 'failed']);
+
+/* A part's agent's row. A part the work item marks failed reads Stopped
+   while its agent no longer runs or waits, whatever the agent's own state,
+   so the row says why the part stopped and offers Run again; once Run again
+   starts the agent, the row reads the agent's own state again. */
+function partRow(item: InboxEntry['item'], agent: InboxAgent, snapshot: InboxSnapshot | null,
+  events: readonly WorkItemEvent[] | null): PartRowView {
+  const row = agentRow(agent, snapshot, events);
+  const part = agentPart(item, agent);
+  const active = row.state.kind === 'waiting' || row.state.kind === 'waiting_elsewhere' || row.state.kind === 'working';
+  const failed = part?.state === 'failed' && !active;
+  const state: AgentRowState = failed ? { kind: 'stopped' } : row.state;
+  const stopped = STOPPED_ROWS.has(state.kind);
+  return {
+    ...row,
+    ...(failed && { dot: 'stopped', time: 'stopped' }),
+    state,
+    label: part?.label ?? agent.part_label ?? '',
+    part,
+    failure: stopped ? part?.failure ?? null : null,
+    runAgain: stopped,
+  };
+}
+
+/* The parts' rows in their labels' order, and in the order their agents
+   joined within one label. */
+function byLabel(a: PartRowView, b: PartRowView): number {
+  return a.label.localeCompare(b.label);
+}
+
 /* One group per state that has agents, each sorted as the Agents list sorts
-   it (GROUP_ORDER), so Done lists the latest end first. The agents' pages
-   show once, in the Findings card (workItemFindings), never under an agent.
-   `events` is the work item's history, or null before it has loaded. */
-export function agentGroups(entry: Pick<InboxEntry, 'agents'>, snapshot: InboxSnapshot | null,
+   it (GROUP_ORDER), so Done lists the latest end first. A part's agent never
+   fills a group: its row nests under the agent that split the work
+   (partParents), in that agent's group. The agents' pages show once, in the
+   Findings card (workItemFindings), never under an agent. `events` is the
+   work item's history, or null before it has loaded. */
+export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, snapshot: InboxSnapshot | null,
   events: readonly WorkItemEvent[] | null): AgentGroupView[] {
-  const asks = snapshot?.open_asks ?? [];
+  const parents = partParents(entry);
+  const nested = new Map<string, PartRowView[]>();
+  for (const agent of entry.agents) {
+    const parent = parents.get(agent.session_id);
+    if (!parent) continue;
+    nested.set(parent.session_id, [...nested.get(parent.session_id) ?? [], partRow(entry.item, agent, snapshot, events)]);
+  }
   return AGENT_GROUPS.flatMap(group => {
-    const rows = entry.agents.filter(agent => agent.group === group).sort(GROUP_ORDER[group]).map((agent): AgentRowView => {
-      const state = agentRowState(agent, writerOpenAsk(snapshot, agent.session_id), events);
-      return {
-        agent,
-        dot: agent.state ? dotState(agent.state) : GROUP_DOTS[group],
-        state,
-        asks: agentAskCount(asks, agent),
-        /* A row that waits elsewhere says how long it has waited, as its
-           state word does, whichever group the sidecar files it in. */
-        time: agent.state === 'failed' ? 'failed' : state.kind === 'waiting_elsewhere' ? 'waiting' : GROUP_TIMES[group],
-      };
-    });
+    const rows = entry.agents.filter(agent => agent.group === group && !parents.has(agent.session_id)).sort(GROUP_ORDER[group])
+      .map((agent): AgentRowView => ({
+        ...agentRow(agent, snapshot, events),
+        parts: [...nested.get(agent.session_id) ?? []].sort(byLabel),
+      }));
     return rows.length ? [{ group, dot: GROUP_DOTS[group], rows }] : [];
   });
 }
@@ -151,6 +234,9 @@ export interface StepRow {
   state: StepState;
   /* The current agent's step, such as `plan`, on its row only. */
   step: string | null;
+  /* Its parts count, such as 1 of 2 parts done, on the current agent's row
+     while the work is split and the row reads its step; null otherwise. */
+  parts: PartsCount | null;
 }
 
 const STEP_STATES: Readonly<Record<SegmentState, StepState>> = {
@@ -159,10 +245,14 @@ const STEP_STATES: Readonly<Record<SegmentState, StepState>> = {
 
 /* One row per agent of the kind's flow, in the progress line's states. */
 export function stepRows(entry: Pick<InboxEntry, 'progress'>): StepRow[] {
-  const { segments, agent, step } = entry.progress;
+  const { segments, agent, step, parts } = entry.progress;
   return segments.map(segment => {
     const state = STEP_STATES[segment.state];
-    return { agent: segment.agent, state, step: (state === 'waiting' || state === 'current') && segment.agent === agent ? step : null };
+    const current = segment.agent === agent;
+    return {
+      agent: segment.agent, state, step: (state === 'waiting' || state === 'current') && current ? step : null,
+      parts: state === 'current' && current ? parts : null,
+    };
   });
 }
 
@@ -173,6 +263,8 @@ export interface CostRow {
   usd: number | null;
   /* Its whole-percent share of the work item's priced cost, or null. */
   share: number | null;
+  /* Its working time, in seconds. */
+  workSeconds: number;
 }
 
 export interface CostSummary {
@@ -213,22 +305,34 @@ export function wholeCents(amounts: readonly number[]): number[] {
 /* The Time and cost card: the agents' working time, their priced cost, and
    each agent's cost and share. The costs are whole cents that add up to
    the head line. An agent with no cost record, or one Cowork can't price,
-   shows no cost and no share and adds nothing to the head. */
-export function costSummary(agents: readonly InboxAgent[], costs: readonly SessionCost[]): CostSummary {
+   shows no cost and no share and adds nothing to the head. A part's agent
+   has no row of its own: its time and cost count in the row of the agent it
+   nests under (partParents), which shows no cost only when none of them has
+   one. */
+export function costSummary(entry: Pick<InboxEntry, 'item' | 'agents'>, costs: readonly SessionCost[]): CostSummary {
   const bySession = new Map(costs.map(cost => [cost.session_id, cost]));
-  /* The costliest agent first, and an agent with no price last. */
-  const priced = agents.map(agent => {
+  const parents = partParents(entry);
+  const rows = new Map<string, { agent: InboxAgent; usd: number | null; workSeconds: number }>();
+  for (const agent of entry.agents) {
+    if (!parents.has(agent.session_id)) rows.set(agent.session_id, { agent, usd: null, workSeconds: 0 });
+  }
+  for (const agent of entry.agents) {
+    const row = rows.get(parents.get(agent.session_id)?.session_id ?? agent.session_id);
     const cost = bySession.get(agent.session_id);
-    return { agent, cost, usd: cost && !cost.cost_unavailable && !agent.records_deleted ? cost.usd_priced : null };
-  }).sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1));
+    if (!row || !cost) continue;
+    row.workSeconds += cost.working_seconds;
+    if (!cost.cost_unavailable && !agent.records_deleted) row.usd = (row.usd ?? 0) + cost.usd_priced;
+  }
+  /* The costliest agent first, and an agent with no price last. */
+  const priced = [...rows.values()].sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1));
   const amounts = wholeCents(priced.map(row => row.usd ?? 0));
   const usd = amounts.reduce((sum, amount) => sum + amount, 0);
   const shares = wholeShares(amounts);
   return {
-    workSeconds: priced.reduce((sum, row) => sum + (row.cost?.working_seconds ?? 0), 0),
+    workSeconds: priced.reduce((sum, row) => sum + row.workSeconds, 0),
     usd,
     rows: priced.map((row, index) => ({ agent: row.agent, usd: row.usd === null ? null : amounts[index],
-      share: row.usd === null || usd <= 0 ? null : shares[index] })),
+      share: row.usd === null || usd <= 0 ? null : shares[index], workSeconds: row.workSeconds })),
   };
 }
 

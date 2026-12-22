@@ -514,6 +514,110 @@
   }
 }
 
+/* A part's agent nests under the agent that split the work: its dot sits
+   26px further in, and a connector runs down from the parent's dot to the
+   part's, ending in a 6px curve 10px before it. Each part's line reaches up
+   to the one before it; the first reaches into its parent's row, past the
+   parent's name line. Every row's dot sits 20px from its top. */
+.factory-wi-part {
+  position: relative;
+  --factory-wi-part-from: -1px;
+}
+.factory-wi-part > .factory-row__line {
+  padding-left: 48px;
+}
+.factory-wi-part::before {
+  content: "";
+  position: absolute;
+  top: var(--factory-wi-part-from);
+  left: 25px;
+  box-sizing: border-box;
+  width: 13px;
+  height: calc(21px - var(--factory-wi-part-from));
+  border-bottom: 1px solid var(--line-2);
+  border-left: 1px solid var(--line-2);
+  border-bottom-left-radius: 6px;
+  pointer-events: none;
+}
+/* The line runs on past a part's dot to the next part. */
+.factory-wi-part:has(+ .factory-wi-part)::after {
+  content: "";
+  position: absolute;
+  top: 20px;
+  bottom: 0;
+  left: 25px;
+  border-left: 1px solid var(--line-2);
+  pointer-events: none;
+}
+@container factory-wi-agents (width >= 660px) {
+  .factory-wi-agent:not(.factory-wi-part) + .factory-wi-part {
+    --factory-wi-part-from: -16px;
+  }
+}
+@container factory-wi-agents (width < 660px) {
+  .factory-wi-agent:not(.factory-wi-part) + .factory-wi-part {
+    --factory-wi-part-from: -39px;
+  }
+}
+/* The part's line: its sub-issue in the link ink's monospace, then its
+   behavior in --ink-3, 10px before the effort chip. */
+.factory-wi-part__line {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: 4px;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-wi-part__ticket {
+  margin-right: 6px;
+  color: var(--factory-link-ink);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+/* Why a stopped part stopped, in the danger ink, then Run again at the
+   line's end, a few px right of the time column above it, as the boards end
+   it. A part with a sub-issue breaks them onto a line of their own, as does
+   a line too narrow for them. */
+.factory-wi-part .factory-row__chips {
+  flex-basis: calc(100% + 5px);
+  flex-wrap: wrap;
+  row-gap: 6px;
+  margin-right: -5px;
+}
+.factory-wi-part__break {
+  flex: 0 0 100%;
+  height: 0;
+}
+.factory-wi-part__failure,
+.factory-wi-part__refusal {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--danger-text);
+  font-size: 12.5px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-wi-part__refusal {
+  margin-left: auto;
+}
+.factory-wi-part__refusal + .btn.factory-wi-part__run-again {
+  margin-left: 0;
+}
+.btn.factory-wi-part__run-again {
+  flex: none;
+  margin-left: auto;
+  height: 24px;
+  padding: 0 9px;
+  background: var(--surface-2);
+  font-size: 11.5px;
+}
+
 /* The Findings card: a row per page, 40px tall and one link, with the
    page glyph, the title on one line, and under it the agent that wrote it
    and its date. Its hover fill reaches 6px past the text. The head's count

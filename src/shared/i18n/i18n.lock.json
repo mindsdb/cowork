@@ -205971,208 +205971,72 @@
       "text": "e7c315210a39"
     }
   },
-  "factoryInbox:partStates.done": {
+  "factoryInbox:partRow.name": {
     "de": {
-      "from": "11a6767d5674",
-      "text": "467e01ba533e"
+      "from": "7995260f1473",
+      "text": "7995260f1473"
     },
     "es": {
-      "from": "11a6767d5674",
-      "text": "760938776de3"
+      "from": "7995260f1473",
+      "text": "7995260f1473"
     },
     "fr": {
-      "from": "11a6767d5674",
-      "text": "13ecee2c3191"
+      "from": "7995260f1473",
+      "text": "7995260f1473"
     },
     "it": {
-      "from": "11a6767d5674",
-      "text": "97967f1a5ab3"
+      "from": "7995260f1473",
+      "text": "7995260f1473"
     },
     "ja": {
-      "from": "11a6767d5674",
-      "text": "103163945403"
+      "from": "7995260f1473",
+      "text": "7995260f1473"
     },
     "ko": {
-      "from": "11a6767d5674",
-      "text": "727333ab0740"
+      "from": "7995260f1473",
+      "text": "7995260f1473"
     },
     "pt-BR": {
-      "from": "11a6767d5674",
-      "text": "734601b1cdc9"
+      "from": "7995260f1473",
+      "text": "7995260f1473"
     },
     "zh-CN": {
-      "from": "11a6767d5674",
-      "text": "f28461bb49c8"
+      "from": "7995260f1473",
+      "text": "7995260f1473"
     }
   },
-  "factoryInbox:partStates.dropped": {
+  "factoryInbox:partRow.runAgain": {
     "de": {
-      "from": "739f68fe97ad",
-      "text": "54730c6647cb"
+      "from": "3e310b75051c",
+      "text": "4c8480b175e8"
     },
     "es": {
-      "from": "739f68fe97ad",
-      "text": "ba5a36de207d"
+      "from": "3e310b75051c",
+      "text": "de084a7ef583"
     },
     "fr": {
-      "from": "739f68fe97ad",
-      "text": "7b6c5321e0f4"
+      "from": "3e310b75051c",
+      "text": "2c27f95809aa"
     },
     "it": {
-      "from": "739f68fe97ad",
-      "text": "00e5b3fc55f3"
+      "from": "3e310b75051c",
+      "text": "d0a8b5f30751"
     },
     "ja": {
-      "from": "739f68fe97ad",
-      "text": "8fbf15d93b75"
+      "from": "3e310b75051c",
+      "text": "61bce33e3151"
     },
     "ko": {
-      "from": "739f68fe97ad",
-      "text": "49515aa52e5f"
+      "from": "3e310b75051c",
+      "text": "078c44d5a66e"
     },
     "pt-BR": {
-      "from": "739f68fe97ad",
-      "text": "ba5a36de207d"
+      "from": "3e310b75051c",
+      "text": "50d49f0e8472"
     },
     "zh-CN": {
-      "from": "739f68fe97ad",
-      "text": "b67196891895"
-    }
-  },
-  "factoryInbox:partStates.failed": {
-    "de": {
-      "from": "031a8f0f659d",
-      "text": "1c47a9734b27"
-    },
-    "es": {
-      "from": "031a8f0f659d",
-      "text": "49f8da809ccd"
-    },
-    "fr": {
-      "from": "031a8f0f659d",
-      "text": "fb6647356bd3"
-    },
-    "it": {
-      "from": "031a8f0f659d",
-      "text": "55f744d9e86e"
-    },
-    "ja": {
-      "from": "031a8f0f659d",
-      "text": "37d266e0ab12"
-    },
-    "ko": {
-      "from": "031a8f0f659d",
-      "text": "2743911f83e1"
-    },
-    "pt-BR": {
-      "from": "031a8f0f659d",
-      "text": "253acf999f5d"
-    },
-    "zh-CN": {
-      "from": "031a8f0f659d",
-      "text": "28384d7afd2e"
-    }
-  },
-  "factoryInbox:partStates.merged": {
-    "de": {
-      "from": "bd0a06202c44",
-      "text": "541a832eddb4"
-    },
-    "es": {
-      "from": "bd0a06202c44",
-      "text": "24206bb8f205"
-    },
-    "fr": {
-      "from": "bd0a06202c44",
-      "text": "1cf257bac742"
-    },
-    "it": {
-      "from": "bd0a06202c44",
-      "text": "d237d17ef35a"
-    },
-    "ja": {
-      "from": "bd0a06202c44",
-      "text": "23f8cb236cc0"
-    },
-    "ko": {
-      "from": "bd0a06202c44",
-      "text": "10e81fdc38c2"
-    },
-    "pt-BR": {
-      "from": "bd0a06202c44",
-      "text": "5b9f240475f3"
-    },
-    "zh-CN": {
-      "from": "bd0a06202c44",
-      "text": "54cf50f7fb4a"
-    }
-  },
-  "factoryInbox:partStates.proposed": {
-    "de": {
-      "from": "9b0c660bb115",
-      "text": "a687f295f5cc"
-    },
-    "es": {
-      "from": "9b0c660bb115",
-      "text": "2a74d56a5a0c"
-    },
-    "fr": {
-      "from": "9b0c660bb115",
-      "text": "1440a4c92354"
-    },
-    "it": {
-      "from": "9b0c660bb115",
-      "text": "cad41f1f28c9"
-    },
-    "ja": {
-      "from": "9b0c660bb115",
-      "text": "f2f0f4980e39"
-    },
-    "ko": {
-      "from": "9b0c660bb115",
-      "text": "350be6ec9d6d"
-    },
-    "pt-BR": {
-      "from": "9b0c660bb115",
-      "text": "cad41f1f28c9"
-    },
-    "zh-CN": {
-      "from": "9b0c660bb115",
-      "text": "8d81def9f0db"
-    }
-  },
-  "factoryInbox:partStates.running": {
-    "de": {
-      "from": "f4ccae29e1bb",
-      "text": "f85fd2bc5619"
-    },
-    "es": {
-      "from": "f4ccae29e1bb",
-      "text": "d2f423908e1b"
-    },
-    "fr": {
-      "from": "f4ccae29e1bb",
-      "text": "797f5dcd0217"
-    },
-    "it": {
-      "from": "f4ccae29e1bb",
-      "text": "bbcb79f21055"
-    },
-    "ja": {
-      "from": "f4ccae29e1bb",
-      "text": "d82113a7a9c6"
-    },
-    "ko": {
-      "from": "f4ccae29e1bb",
-      "text": "1e6771997e8b"
-    },
-    "pt-BR": {
-      "from": "f4ccae29e1bb",
-      "text": "3127edd67f20"
-    },
-    "zh-CN": {
-      "from": "f4ccae29e1bb",
-      "text": "1f0eb99b7ed0"
+      "from": "3e310b75051c",
+      "text": "d29a4134309a"
     }
   },
   "factoryInbox:prStates.closed": {
@@ -207533,6 +207397,40 @@
     "zh-CN": {
       "from": "81ced3bc0579",
       "text": "d8a72a01da95"
+    }
+  },
+  "factoryInbox:row.partFailed": {
+    "de": {
+      "from": "b5dfc24a2e39",
+      "text": "cbfcd2a16ce2"
+    },
+    "es": {
+      "from": "b5dfc24a2e39",
+      "text": "3359ed180f53"
+    },
+    "fr": {
+      "from": "b5dfc24a2e39",
+      "text": "1fff64066314"
+    },
+    "it": {
+      "from": "b5dfc24a2e39",
+      "text": "889b43fb2604"
+    },
+    "ja": {
+      "from": "b5dfc24a2e39",
+      "text": "37841f91fde4"
+    },
+    "ko": {
+      "from": "b5dfc24a2e39",
+      "text": "32c49eb90af8"
+    },
+    "pt-BR": {
+      "from": "b5dfc24a2e39",
+      "text": "e981900cccc9"
+    },
+    "zh-CN": {
+      "from": "b5dfc24a2e39",
+      "text": "9e178415a7c7"
     }
   },
   "factoryInbox:row.pr": {

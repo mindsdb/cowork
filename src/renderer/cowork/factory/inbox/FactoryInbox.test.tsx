@@ -1583,6 +1583,28 @@ describe('the Needs you line', () => {
     for (const id of [workItemUuid(2), workItemUuid(3), workItemUuid(4)]) expect(waitLine(id)).toBeNull();
   });
 
+  it("says which part failed while a split's part has failed and nothing else waits on the user, and how many when more than one has", async () => {
+    const part = (label: string, state: 'running' | 'done' | 'failed') => ({
+      label, behavior: 'Behavior ' + label, repository_ids: [], low_hours: 1, high_hours: 2, session_id: null, branch: null,
+      ticket_ref: null, state, agent_step: null, failure: state === 'failed' ? '2 tests fail on a 503' : null,
+    });
+    const waiting = (id: string, n: number) => agent(id, workItemUuid(n), { state: 'needs_you', group: 'needs_you', line_code: 'needs_you',
+      state_since: minutesAgo(n) });
+    state = snapshot({
+      work_items: [
+        workItem(17, { work_kind: 'feature', flow_step: 'build', session_ids: ['build-17'], parts: [part('a', 'running'), part('b', 'done'), part('c', 'failed')] }),
+        workItem(18, { work_kind: 'feature', flow_step: 'build', session_ids: ['build-18'], parts: [part('a', 'failed'), part('b', 'failed')] }),
+        workItem(19, { work_kind: 'feature', flow_step: 'build', session_ids: ['build-19'], parts: [part('a', 'failed')] }),
+      ],
+      sessions: [waiting('build-17', 17), waiting('build-18', 18), waiting('build-19', 19)],
+      open_asks: [ask('ask-19', { session_id: 'build-19', work_item_id: workItemUuid(19), opened_at: minutesAgo(2), summary: 'Run part a again?' })],
+    });
+    render(<Window />);
+    await waitFor(() => expect(waitLine(workItemUuid(17))?.textContent).toBe('Part c failed'));
+    expect(waitLine(workItemUuid(18))?.textContent).toBe('2 parts failed');
+    expect(waitLine(workItemUuid(19))?.textContent).toBe('Run part a again?');
+  });
+
   /* A stop the user asked for gives the waiting agent a stop line, which names no prompt in its terminal. */
   it.each(['needs_you', 'stop_pending_ask'] as const)('lists the work item of an agent whose ask counts toward another work item as waiting in its terminal (line %s)', async lineCode => {
     state = snapshot({
