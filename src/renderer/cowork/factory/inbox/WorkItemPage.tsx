@@ -10,7 +10,9 @@
  * reminder.
  *
  * Under them, the tabs Overview, Terminal, Chat, Details, Activity and
- * Messages (view pills), Overview first and open by default. Under the tabs,
+ * Messages (view pills), Overview first and open by default. A page opens on
+ * the tab its workspace step keeps, and keeps the tab it shows there, so a
+ * relaunch brings it back on that tab. Under the tabs,
  * the stage row (WorkItemStageRow), with the open asks as its answers, and a
  * stale load's line, which every tab shows in the same place. The stage row
  * sits outside the tabs' panels, so a tab switch never draws it again.
@@ -60,7 +62,8 @@
  * parts in that order, so focus and a screen reader meet them as the narrow
  * page draws them.
  */
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { WorkItemTab } from '../../../../shared/factory-workspace';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Bell } from 'lucide-react';
 import type { MenuItem } from '../../components/ui/Menu';
@@ -172,9 +175,13 @@ export interface WorkItemPageProps {
   /* The notification that opened the page, which opens the stage row's
      answers on the ask it names. */
   notification?: WorkItemNotification;
+  /* The tab the page's step keeps (WorkspaceLocation's tab), which the page opens on. Absent: Overview. */
+  routeTab?: WorkItemTab;
+  /* Keeps the tab the page shows on its step, so a relaunch opens the page on it. */
+  onTabChange?: (tab: WorkItemTab) => void;
 }
 
-type PageTab = 'overview' | 'terminal' | 'chat' | 'details' | 'activity' | 'messages';
+type PageTab = WorkItemTab;
 /* The tabs that show the session window. */
 const SESSION_TABS: ReadonlySet<PageTab> = new Set<PageTab>(['overview', 'terminal', 'chat']);
 
@@ -348,10 +355,15 @@ function DescriptionCard({ editLink, body, editing }: DescriptionFrame) {
 }
 
 function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onOpenAgent, navigationActive, visible = true, connected,
-  models, asks, notice, children, modelMeta, inbox, notification }: WorkItemPageProps & { entry: InboxEntry }) {
+  models, asks, notice, children, modelMeta, inbox, notification, routeTab = 'overview', onTabChange }: WorkItemPageProps & { entry: InboxEntry }) {
   const { t } = useTranslation('factoryInbox');
   const lifecycle = useWorkItemActions();
-  const [tab, setTab] = useState<PageTab>('overview');
+  const [tab, setTab] = useState<PageTab>(routeTab);
+  /* While the page shows, its step keeps the tab it shows, whichever control changed it. */
+  const reportTab = useEffectEvent((shown: PageTab) => onTabChange?.(shown));
+  useEffect(() => {
+    if (visible && tab !== routeTab) reportTab(tab);
+  }, [visible, tab, routeTab]);
   /* The Chat tab's transcript end, where the stage row's asked card sits. */
   const [chatEnd, setChatEnd] = useState<HTMLDivElement | null>(null);
   /* The More menu's Versions of the page, for the Details tab's Description:

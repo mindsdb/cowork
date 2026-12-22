@@ -1194,7 +1194,8 @@
         "mail": "Eine Mail hat diesen Durchlauf gestartet",
         "peerMessage": "Die Nachricht eines anderen Agenten hat diesen Durchlauf gestartet",
         "taskNotification": "Eine Aufgabenbenachrichtigung hat diesen Durchlauf gestartet",
-        "resume": "Das Fortsetzen der Sitzung hat diesen Durchlauf gestartet"
+        "resume": "Das Fortsetzen der Sitzung hat diesen Durchlauf gestartet",
+        "started": "{agent} gestartet"
       },
       "tray": "Aus der Ablage der Bibliothek",
       "subagent": "Subagent",

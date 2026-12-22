@@ -18,6 +18,7 @@
     "woke": "activó a {agent}",
     "asked": "{sender} preguntó a {receiver}",
     "wakeDetail": "Este mensaje activó a {agent}.",
+    "wakeAnsweredDetail": "Este mensaje activó a {agent}, y {agent} lo respondió en su chat.",
     "openChat": "Abrir el chat de {agent}",
     "stopped": "{count, plural, one {# mensaje retenido hasta que se reanude} other {# mensajes retenidos hasta que se reanude}}",
     "unchecked": "Los mensajes llegan sin verificar desde tus otros agentes.",

@@ -99,6 +99,15 @@ export function dayTitle(at: string, locale: string): string {
   return formatDate(new Date(at), locale, { dateStyle: 'full' });
 }
 
+/* A day heading on the user's clock, which always names the weekday: "Mon,
+   Dec 14", however many days back, and "Wed, Dec 30, 2026" in another year
+   than now's. The caller words today ("Today"). */
+export function dayHeading(at: string, now: number, locale: string): string {
+  const when = new Date(at);
+  const otherYear = when.getFullYear() !== new Date(now).getFullYear();
+  return formatDate(when, locale, { weekday: 'short', month: 'short', day: 'numeric', ...(otherYear && { year: 'numeric' }) });
+}
+
 /* Whether an agent waits on something other than the user: an idle one that
    waits outside Cowork, as for CI, or one at a usage limit, which does
    nothing until the limit resets. Both read "Waiting". */

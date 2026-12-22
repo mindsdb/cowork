@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { WORK_KINDS } from '../../../../shared/factory-contract';
 
 // Strip comments so a prose mention of a property can't satisfy a match.
 function readCss(path: string): string {
@@ -56,6 +57,32 @@ describe("the Work items list's time column", () => {
     const time = declarations(list, '.factory-work-row-time > .factory-time');
     expect([time.get('min-width'), time.get('overflow'), time.get('text-overflow')]).toEqual(['0', 'hidden', 'ellipsis']);
     expect(declarations(list, '.factory-work-row-time > .btn').get('flex')).toBe('none');
+  });
+});
+
+describe("the filter menu's popover", () => {
+  const px = (value: string | undefined) => Number(/^(\d+(?:\.\d+)?)px$/.exec(value ?? '')?.[1] ?? NaN);
+
+  /* Every popover of the filter menu shares the cap: FilterMenu's own and
+     the Start card's + Add list (start-card-repositories.css sets only its
+     width). A shorter list keeps its height, so only a longer one grows. */
+  it("holds the Kind menu's search field and every kind with no scroll, General last", () => {
+    const popup = declarations(parts, '.factory-filter-popup');
+    const cap = /^min\((\d+)px, var\(--available-height, (\d+)px\)\)$/.exec(popup.get('max-height') ?? '');
+    expect(cap).not.toBeNull();
+    expect(cap?.[1]).toBe(cap?.[2]);
+    const box = declarations(parts, '.factory-popup');
+    const [search, menu, options, row] = ['.factory-filter-menu__search', '.factory-filter-menu', '.factory-filter-menu__options',
+      '.factory-filter-menu__row'].map(selector => declarations(parts, selector));
+    expect([box.get('box-sizing'), box.get('border'), search.get('margin')]).toEqual(['border-box', '1px solid var(--line-2)', '2px 2px 6px']);
+    /* The Kind menu offers every work kind (workItemFilters' KIND_VALUES), General last. */
+    expect(WORK_KINDS).toHaveLength(13);
+    expect(WORK_KINDS.at(-1)).toBe('general');
+    const kinds = WORK_KINDS.length;
+    const height = 2 * px(box.get('padding')) + 2 + px(search.get('height')) + 2 + 6 + px(menu.get('gap'))
+      + kinds * px(row.get('height')) + (kinds - 1) * px(options.get('gap'));
+    expect(height).toBe(429);
+    expect(Number(cap?.[1])).toBeGreaterThanOrEqual(height);
   });
 });
 
@@ -110,6 +137,27 @@ describe("a coordinator request's row", () => {
        are this one and the narrow pane's. */
     expect([...askCards.matchAll(/[^{}]*\.factory-ask-row__supplement[^{]*\{[^}]*\}/g)].filter(([rule]) => /grid-(?:column|row|area)/.test(rule))).toEqual([]);
     expect(list.match(/[^\n]*\.factory-ask-row__supplement \{/g)).toEqual([SUPPLEMENT + ' {', '  ' + SUPPLEMENT + ' {']);
+  });
+
+  /* "Work item change" is the longest kind a request's row names. */
+  it("shows the request's kind whole, and leaves what it asks the part that gives way", () => {
+    const kind = declarations(wide, '.factory-request-row .factory-ask-row__kind');
+    expect([kind.get('width'), kind.has('max-width')]).toEqual(['auto', false]);
+    /* The kind's column fits it, and what it asks takes the rest, down to
+       8rem, ending in … past four lines. */
+    expect(declarations(list, '.factory-request-row').get('grid-template-columns')).toContain('[kind] auto [text] minmax(8rem, 1fr)');
+    const text = declarations(wide, '.factory-request-row .factory-ask-row__text');
+    expect([text.get('overflow'), text.get('-webkit-line-clamp')]).toEqual(['hidden', '4']);
+    /* No other rule caps it: the card's own rule sets a width the list's
+       replaces and no cap, the narrow pane's sets only its margin, and each
+       cap in the card's sheet needs an attribute a request's AskRow never
+       sets (CoordinatorRequestRow passes no reason, tag or plan row). */
+    expect(declarations(askCards, '.factory-ask-row__kind').has('max-width')).toBe(false);
+    expect([...declarations(narrow, '.factory-request-row .factory-ask-row__kind').keys()]).toEqual(['margin']);
+    const caps = [...askCards.matchAll(/([^{}\n]*\.factory-ask-row__kind[^{}\n]*) \{[^}]*\bmax-width:/g)].map(rule => rule[1].trim());
+    expect(caps.length).toBeGreaterThan(0);
+    for (const selector of caps) expect(selector).toMatch(/\[data-(?:plan-row|tagged|has-reason)\]/);
+    expect(list.match(/[^\n]*\.factory-ask-row__kind[^\n]*\{[^}]*max-width/g)).toBeNull();
   });
 
   /* In a row of open asks each of a path's two parts is a box of its own in

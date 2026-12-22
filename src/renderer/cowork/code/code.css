@@ -244,7 +244,6 @@
 /* Positions the floating composer dock over the timeline, above any open
    terminal rather than over it. */
 .code-conversation__stage { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; }
-.code-notices { z-index: 1; display: grid; flex: none; gap: 7px; width: min(var(--code-measure), calc(100% - (var(--code-gutter) * 2))); margin: 2px auto 0; }
 /* The fade under the floating dock is the shared ChatScroller's (components/chat). */
 /* Each timeline row brings its own ~14px bottom margin, so the gap above the
    composer needs less padding to come out as chat mode's 44px. */
@@ -269,7 +268,6 @@
 .code-plan__dot { width: 15px; height: 15px; margin-top: 1px; border: 1px solid var(--line-2); border-radius: 50%; display: inline-flex; flex: none; align-items: center; justify-content: center; color: var(--ok); font-size: 9px; }
 .code-plan__dot.is-inProgress,
 .code-plan__dot.is-in_progress { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
-.code-event__text { color: var(--ink-3); white-space: pre-wrap; font-size: 12px; line-height: 1.5; }
 .code-activity-group { margin: 14px 0; }
 .code-activity-group > summary,
 .code-activity-group__line { width: fit-content; max-width: 100%; display: flex; align-items: baseline; gap: 6px; color: var(--ink-4); font-size: 14px; line-height: 1.45; list-style: none; }
@@ -352,7 +350,6 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
 .code-task-outcome strong { color: var(--ink); font-size: 11.5px; }
 .code-task-outcome p { margin: 3px 0 0; color: var(--ink-3); font-size: 11px; line-height: 1.5; }
 .code-task-outcome > .btn { flex: none; align-self: center; }
-.code-task-outcome__actions { align-self: center; display: flex; flex: none; align-items: center; gap: 6px; }
 .code-task-outcome__details { margin-top: 7px; color: var(--ink-4); font-size: 9.5px; }
 .code-task-outcome__details > summary { width: max-content; cursor: pointer; list-style-position: inside; }
 .code-task-outcome__details > p { max-width: 620px; margin-top: 5px; padding: 7px 8px; border-radius: var(--r); background: var(--surface-2); color: var(--ink-3); font: 9.5px/1.45 var(--font-mono); white-space: pre-wrap; }
@@ -795,7 +792,6 @@ body:has(.code-review) .floating-toggle-row { opacity: 0; pointer-events: none; 
 }
 
 @media (max-width: 1050px) {
-  .code-taskbar__model { display: none; }
   .code-taskbar__title { max-width: 34vw; }
   .code-task-status__label { display: none; }
   .code-taskbar__actions { gap: 3px; }
@@ -804,7 +800,6 @@ body:has(.code-review) .floating-toggle-row { opacity: 0; pointer-events: none; 
 }
 
 @media (max-width: 760px) {
-  .code-taskbar__model { display: none; }
   .code-taskbar__title { max-width: 48vw; }
   .code-task-status__label { display: none; }
   .code-new-task { padding: 26px 18px 30px; }

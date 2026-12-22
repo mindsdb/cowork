@@ -8,7 +8,7 @@ import AccountOwnershipModal from './cowork/components/AccountOwnershipModal';
 import RestartConfirmHost from './RestartConfirmHost';
 import QuitConfirmHost from './QuitConfirmHost';
 import FactoryStartGate from './cowork/factory/FactoryStartGate';
-import OrbitMorph from './cowork/components/ui/OrbitMorph';
+import Takeover from './cowork/components/ui/Takeover';
 import { WelcomeLoading, applyArcadePreset } from './WelcomeLoading';
 import { Tooltip } from './cowork/components/ui/Tooltip';
 import { host, type AccountOwnershipQuestion } from './platform/host';
@@ -30,7 +30,6 @@ import { runPostAuthHandshake } from './lib/postAuth';
 import { deriveBootStatus } from '../shared/boot-status';
 import { PLATFORM_UI } from './lib/deployment';
 import { checkServiceReady } from './lib/serviceReady';
-import ServiceUnavailable from './ServiceUnavailable';
 import { sharedTranslator, useTranslation } from './lib/i18n';
 import './styles.css';
 
@@ -341,6 +340,11 @@ export default function App() {
 
   const isMac = host.isMac();
   const isArcadePage = page !== 'terminal';
+  // The two dead ends before the app: setup failed, or the hosted service isn't ready.
+  const blocked = page === 'setupError' ? 'setupError'
+    : page === 'auth' && !PLATFORM_UI ? (serviceUnconfigured ? 'serviceUnconfigured' : 'serviceUnavailable')
+    : null;
+  const retrySetup = async () => { setRetrying(true); try { await handlePostAuth(); } finally { setRetrying(false); } };
 
   return (
     <>
@@ -389,32 +393,20 @@ export default function App() {
         />
       )}
 
-      {page === 'auth' && (
-        PLATFORM_UI
-          ? <OnboardingScreen onComplete={handleAuthComplete} />
-          : <ServiceUnavailable unconfigured={serviceUnconfigured} retrying={retrying} onRetry={enterService} />
-      )}
+      {page === 'auth' && PLATFORM_UI && <OnboardingScreen onComplete={handleAuthComplete} />}
 
       {page === 'setup' && <SetupScreen onComplete={handleInstallComplete} />}
 
-      {page === 'setupError' && (
-        <div
-          className="arc-root welcome-loading"
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 18, padding: 24, textAlign: 'center' }}
-        >
-          <OrbitMorph state="thinking" size={72} />
-          <div className="arc-welcome-title">{t('shell.setupErrorTitle')}</div>
-          <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--arc-muted)', maxWidth: 380 }}>
-            {t('shell.setupErrorBody')}
-          </div>
-          <button
-            className="arc-btn"
-            disabled={retrying}
-            onClick={async () => { setRetrying(true); try { await handlePostAuth(); } finally { setRetrying(false); } }}
-          >
-            {retrying ? t('shell.retrying') : t('shell.retry')}
-          </button>
-        </div>
+      {blocked && (
+        <Takeover
+          title={t(`shell.${blocked}Title`)}
+          status={t(`shell.${blocked}Body`)}
+          actions={{ primary: {
+            label: retrying ? t('shell.retrying') : t(blocked === 'setupError' ? 'shell.retry' : 'shell.tryAgain'),
+            disabled: retrying,
+            onClick: blocked === 'setupError' ? retrySetup : enterService,
+          } }}
+        />
       )}
 
       {page === 'terminal' && <CoworkApp />}

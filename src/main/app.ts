@@ -72,6 +72,7 @@ import { fetchAccountIdentity, buildRevokeRequest } from './oauth-identity';
 import { openDrivePickerFlow, cancelCurrentDrivePicker, isValidDriveFileIds } from './drive-picker-service';
 import { getPickedFiles, savePickedFiles, verifyPickedFiles, type PickedFile } from './picked-files';
 import { saveTokens, getAccessToken, getRefreshToken, clearTokens, initTokenStore, setAuthChangedListener } from './token-store';
+import { createRendererReady } from './renderer-ready';
 import { holdQuitWriters, runQuitFlushes } from './quit-flush';
 import { refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, holdKeycloakLogout, startPendingKeycloakLogoutRetries, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, setOrgSwitchAgentSteps, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
 import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, hasUserSuppliedMindsCredential, resolveMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
@@ -806,6 +807,8 @@ function loadMainRenderer(win: BrowserWindow, ignoreCache = false): void {
   loadRendererUrl(win.webContents, pathToFileURL(renderer.path).href, ignoreCache);
 }
 
+const bootRenderer = createRendererReady();
+
 function createWindow() {
   const icon = nativeImage.createFromPath(getIconPath());
   const source = chooseMainRendererSource();
@@ -1045,6 +1048,7 @@ function createWindow() {
     void stopFactoryAgents();
     stopUserTerminals({ quitting: appQuitting });
   });
+  bootRenderer.watch(mainWindow.webContents);
   reopenMainWindow = installHideOnClose(mainWindow, process.platform, () => appQuitting).reopen;
 }
 
@@ -2611,20 +2615,6 @@ app.whenReady().then(async () => {
   // After the window starts loading, so reading the trust store doesn't delay it.
   setImmediate(trustSystemCertificates);
 
-  // Capture renderer readiness NOW, before the async server start —
-  // did-finish-load fires quickly (especially with Vite dev server)
-  // and would be missed if we attached the listener after server boot.
-  const rendererReady = new Promise<void>((resolve) => {
-    if (mainWindow?.webContents.isLoading() === false) {
-      // Already loaded (race: window created and loaded before we got here)
-      setTimeout(resolve, 1500);
-    } else {
-      mainWindow?.webContents.once('did-finish-load', () => {
-        setTimeout(resolve, 1500);
-      });
-    }
-  });
-
   // Boot-time server start. If cowork-server is installed, start it
   // in the background. If not, skip — the renderer's boot flow will
   // route to the setup screen which handles installation.
@@ -2781,7 +2771,7 @@ app.whenReady().then(async () => {
     // loads the release renderer and runs the updater for it.
     const devMode = getDevMode();
     if (app.isPackaged && !devMode && mainWindow) {
-      initUpdater(() => mainWindow, rendererReady, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
+      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
     } else if (!app.isPackaged) {
       diagnostic("main.app", "INFO", "updater_skipped_not_a_packaged_build", '[updater] skipped — not a packaged build');
       bootUpdateDone();  // no boot poll → nothing for the loading gate to wait on
@@ -2808,7 +2798,6 @@ app.whenReady().then(async () => {
   });
 });
 
-// Tracks whether we've already drained the python child during this
 // Repeated quit events share one drain; only the final app.quit may pass through.
 let quitDrain: Promise<void> | null = null;
 let quitReady = false;
@@ -2816,11 +2805,16 @@ let quitReady = false;
 function requestQuitDrain(): Promise<void> {
   appQuitting = true;
   endServerSupervision();
-  quitDrain ??= drainServerForQuit().finally(() => { quitReady = true; });
+  // A failed cleanup is reported, and the quit still goes ahead.
+  quitDrain ??= drainServerForQuit()
+    .catch((err) => diagnostic('main.app', 'ERROR', 'quit_drain_failed', 'Cleanup failed during quit', err))
+    .finally(() => { quitReady = true; });
   return quitDrain;
 }
 
 async function drainServerForQuit(): Promise<void> {
+  // The widget, the tray and the helper go first; the helper also exits when main does.
+  void computerControl.stop();
   const notificationsDrained = factoryNotifier?.stop();
   // Stop all OAuth refresh loops before the server shuts down so no
   // in-flight tick can call PATCH /token against a dead server.
@@ -2926,8 +2920,6 @@ app.on('before-quit', (event) => {
   if (quitConfirm.intercept(event)) return;
   appQuitting = true;
   if (quitReady) return;
-  // The widget, the tray and the helper go first; the helper also exits when main does.
-  void computerControl.stop();
   event.preventDefault();
   if (quitDrain) return;
   requestQuitDrain().finally(() => {

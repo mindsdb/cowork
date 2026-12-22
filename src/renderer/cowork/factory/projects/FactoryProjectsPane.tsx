@@ -29,7 +29,7 @@ export function FactoryProjectsPane<P extends PaneProject>({
         <h2 id={titleId} className="font-body text-[22px] leading-[1.5] font-semibold text-ink m-0">
           {t('projects.title')}
         </h2>
-        <p className="font-body text-sm text-ink-3 m-0 mt-1">{t('projects.subtitle')}</p>
+        <p className="font-body text-[13px] text-ink-3 m-0 mt-1">{t('projects.subtitle')}</p>
       </div>
       {projects.length ? (
         <ul className="flex flex-col gap-0.5 m-0 px-[18px] py-2 list-none rounded-card border border-solid border-line bg-surface">

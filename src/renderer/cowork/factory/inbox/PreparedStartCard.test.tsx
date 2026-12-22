@@ -361,8 +361,8 @@ describe('Start work’s card on a prepared work item', () => {
     fetchProject.mockResolvedValue({ resources: [{ kind: 'repository', id: 'r1', local_path: '' }] });
     show('debug', null);
     await waitFor(() => expect(effort()).toHaveTextContent(/^Xhigh$/));
-    expect(await within(card()).findByText("Clone this project's repository")).toBeVisible();
-    expect(within(card()).getByText(/Plan works in a local copy, and this repository isn't on this Mac yet/)).toBeVisible();
+    expect(await within(card()).findByText("Clone this project’s repository")).toBeVisible();
+    expect(within(card()).getByText(/Plan works in a local copy, and this repository isn’t on this Mac yet/)).toBeVisible();
     expect(startButton()).toBeDisabled();
     await userEvent.click(within(card()).getByRole('button', { name: 'Project settings' }));
     expect(openSettings).toHaveBeenCalledExactlyOnceWith('p1');

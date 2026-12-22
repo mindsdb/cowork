@@ -209,8 +209,8 @@
     "unsupported": "Terminal tabs need a Mac with Apple silicon",
     "unsupportedBody": "Start stays off on this Mac.",
     "cloneRequired": "Clone this repository to start an agent on it.",
-    "cloneTitle": "Clone this project's repository",
-    "cloneBody": "{agent} works in a local copy, and this repository isn't on this Mac yet. Start stays off until it is.",
+    "cloneTitle": "Clone this project’s repository",
+    "cloneBody": "{agent} works in a local copy, and this repository isn’t on this Mac yet. Start stays off until it is.",
     "projectReadFailed": "Couldn’t read this project’s repositories",
     "projectReadFailedBody": "Start stays off until Cowork reads them.",
     "preparing": "Preparing",
@@ -1194,7 +1194,8 @@
         "mail": "Mail opened this turn",
         "peerMessage": "Another agent’s message opened this turn",
         "taskNotification": "A task notification opened this turn",
-        "resume": "Resuming the session opened this turn"
+        "resume": "Resuming the session opened this turn",
+        "started": "{agent} started"
       },
       "tray": "From the Library tray",
       "subagent": "subagent",

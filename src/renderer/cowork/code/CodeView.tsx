@@ -76,6 +76,7 @@ export default function CodeView({
   settingsOpen = false,
   defaultEngineId,
   defaultModel,
+  onDraftModelChange,
   models,
   modelLabels,
   modelMeta,
@@ -110,6 +111,7 @@ export default function CodeView({
   settingsOpen?: boolean;
   defaultEngineId: string;
   defaultModel: string;
+  onDraftModelChange?: (model: string | null) => void;
   models: ModelPickerSource[];
   /** The catalog's display labels by model id, from settings. */
   modelLabels?: Record<string, string>;
@@ -194,6 +196,7 @@ export default function CodeView({
   });
   const actions = useCodeTaskActions({
     selectedId,
+    newTask: newTask || draftSuspended,
     session,
     sessions,
     refresh: detail.refresh,
@@ -566,6 +569,7 @@ export default function CodeView({
             busy={busy}
             error={actionError || taskList.error}
             defaultEngineId={defaultEngineId}
+            onDraftModelChange={onDraftModelChange}
             defaultModel={defaultModel}
             models={models}
             modelMeta={modelMeta}

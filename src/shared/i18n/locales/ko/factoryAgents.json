@@ -18,6 +18,7 @@
     "woke": "{agent}을(를) 깨움",
     "asked": "{sender}이(가) {receiver}에게 질문함",
     "wakeDetail": "이 메시지가 {agent}을(를) 깨웠습니다.",
+    "wakeAnsweredDetail": "이 메시지가 {agent}을(를) 깨웠고, {agent}이(가) 채팅에서 답했습니다.",
     "openChat": "{agent}의 채팅 열기",
     "stopped": "{count, plural, other {다시 시작할 때까지 메시지 #개 보류}}",
     "unchecked": "다른 에이전트에서 확인 없이 전달됩니다.",

@@ -1696,9 +1696,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       <DraftPrFailureText repo={draftPr.repo} failure={draftPr.failure} /></p> : null;
     /* Details opens only on an ask with more than its one line to read: a
        hand-off, a plan, a Linear write, several questions, one of more than
-       one line, or a draft PR that says why it didn't finish. A permission or
-       a Start's picks says all of it in the row. */
-    const hasDetails = Boolean(ask.handoff || ask.plan || linear || estimate || ask.questions.length > 1 || headings.questionText || draftPr?.failure);
+       one line, or a draft PR, whose read-only card holds its title, its
+       body and why it didn't finish when it didn't. A permission or a
+       Start's picks says all of it in the row. */
+    const hasDetails = Boolean(ask.handoff || ask.plan || linear || estimate || ask.questions.length > 1 || headings.questionText || draftPr);
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
         {/* Only the work item's history names each row's agent and gives today's answers a clock column. */}

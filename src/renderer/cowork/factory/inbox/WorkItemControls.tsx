@@ -300,9 +300,10 @@ function startLabel(t: Translate, view: StartCardView): string {
 }
 
 /* The Start card's box, which the Close card shares: one ask row in the ask
-   rows' box, with its two lines and its button at the row's end. */
-function CardRow({ label, head, line, button }: { label: string; head: string; line: string; button: ReactNode }) {
-  return <div role="group" aria-label={label} className="factory-ask-rows__list factory-wi-start">
+   rows' box, with its two lines and its button at the row's end. `className`
+   adds a card's own modifier, such as the Close card's. */
+function CardRow({ label, head, line, button, className }: { label: string; head: string; line: string; button: ReactNode; className?: string }) {
+  return <div role="group" aria-label={label} className={'factory-ask-rows__list factory-wi-start' + (className ? ' ' + className : '')}>
     <div className="factory-ask-row">
       <p className="factory-wi-start__text">
         <span className="factory-wi-start__head" title={head}>{head}</span>
@@ -339,7 +340,7 @@ export function StartCard({ view, live, busy, notice, onStart }: {
 export function CloseCard({ view, live, onClose }: { view: CloseCardView; live: boolean; onClose: () => void }) {
   const { t } = useTranslation('factoryInbox');
   const agent = agentTitle(t, view.current);
-  return <CardRow label={t('workItemPage.close.label')}
+  return <CardRow label={t('workItemPage.close.label')} className="factory-wi-start--close"
     head={t(view.signedOff ? 'workItemPage.close.signedOff' : 'workItemPage.close.ended', { agent })}
     line={t('workItemPage.close.line')}
     button={<Button size="sm" variant="primary" disabled={!live} title={live ? undefined : t('lifecycle.closeWaits')}

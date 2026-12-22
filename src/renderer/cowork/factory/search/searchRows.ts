@@ -1,7 +1,7 @@
 import { FACTORY_SEARCH_TYPES, type FactorySearchHit, type FactoryWorkItemHit } from '../../../../shared/factory-contract';
 import { effortLabel } from '../../code/reasoning';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { harnessLabel } from '../agents/agentsLabels';
+import { harnessName } from '../harness/harnessName';
 import { agentNamesTogether, type AgentRef } from '../agents/agentNames';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { shownStep } from '../agentSteps';
@@ -98,7 +98,7 @@ function row(hit: FactorySearchHit, t: Translate, now: number, locale: string, m
       const picks = pickParts({
         harness: hit.harness,
         model: hit.model,
-        harnessName: harnessLabel(t, hit.harness),
+        harnessName: harnessName(t, hit.harness, hit.launch_mode) ?? hit.harness,
         effortName: hit.effort ? effortLabel(hit.effort) : null,
       }, models);
       /* A coordinator works on no work item, so its project says which it is. */

@@ -26,9 +26,7 @@
   "legal": {
     "terms": "利用規約",
     "privacy": "プライバシーポリシー",
-    "termsHeading": "利用規約",
-    "privacyHeading": "プライバシーポリシー",
-    "back": "← 戻る"
+    "back": "戻る"
   },
   "onboarding": {
     "errors": {
@@ -46,11 +44,9 @@
       "mindsSetupFailedRetry": "MindsHubをセットアップできませんでした。もう一度お試しください。"
     },
     "welcome": {
-      "title": "ようこそ",
-      "subtitle": "準備しています"
+      "title": "ようこそ"
     },
     "ready": {
-      "subtitle": "準備が整いました",
       "body": "ワークスペースの準備ができました。エージェントにタスクを任せると、作業を進めて結果を届けてくれます。",
       "desktop": "Coworkはデスクトップでもご利用いただけます。",
       "getDesktop": "デスクトップアプリを入手"
@@ -60,32 +56,30 @@
     "agreeAnd": "および",
     "pickOrg": {
       "title": "組織を選択",
-      "subtitle": "使用量を支払う組織",
-      "body": "複数の組織に所属しています。このコンピュータで使用する組織を選んでください。使用量はその組織のクレジットから支払われ、組織の管理者はこのコンピュータのアクセスを確認・取り消すことができます。あとからアカウントメニューで変更できます。"
+      "subtitle": "このコンピュータで使用する組織を選んでください。",
+      "note": "使用量はその組織のクレジットから支払われ、組織の管理者はこのコンピュータのアクセスを確認・取り消すことができます。あとからアカウントメニューで変更できます。"
     },
     "success": {
-      "title": "準備完了",
-      "subtitle": "サインインしました",
       "heading": "準備が整いました！",
       "workingIn": "使用中の組織：",
       "readyToGo": "いつでも始められます"
     },
     "validating": {
-      "spriteTitle": "検証中",
       "label": "接続を確認中…"
     },
     "signupWait": {
-      "spriteTitle": "登録を待っています",
       "heading": "ブラウザで登録を完了してください",
-      "body": "アカウントを作成したら、お送りする確認メールを開いてください。メール内のリンクをクリックすると、こちらで自動的にサインインされます。",
+      "body": "アカウントを作成したら、確認メールを開いてください。",
+      "openAgain": "もう一度開く",
       "cancel": "キャンセル"
     },
     "byok": {
       "title": "自分のキーを使う",
-      "subtitle": "続行するにはLLMプロバイダーを追加してください",
-      "skippedIntro": "使用するLLMプロバイダーを選んでください。MindsHubはあとから「設定 → プロバイダー」で接続できます（Webで共有する場合に必要です）。",
-      "noCreditsIntro": "MindsHubアカウントにLLMクレジットがまだありません。チャージしてマネージドモデルを使うか、下で自分のプロバイダーを接続してください。",
-      "back": "← アカウントの選択に戻る",
+      "subtitle": "自分のモデルプロバイダーで Cowork を使います。",
+      "skippedNote": "MindsHub アカウントはあとから「設定 → プロバイダー」で接続できます。Web で共有するには必要です。",
+      "noCreditsSubtitle": "MindsHub アカウントに LLM クレジットがまだありません。",
+      "noCreditsNote": "チャージしてマネージドモデルを使うか、下で自分のプロバイダーを接続してください。",
+      "back": "アカウントの選択に戻る",
       "selectProvider": "プロバイダーを選択",
       "custom": "カスタム",
       "baseUrl": "ベースURL",
@@ -104,9 +98,8 @@
       "connect": "接続"
     },
     "minds": {
-      "title": "はじめましょう",
-      "subtitle": "無料アカウントを作成するか、サインインして続行してください",
-      "managedBy": "MindsDBによる管理",
+      "title": "無料アカウントを作成",
+      "managedBy": "MindsDB が管理する MindsHub アカウントです。",
       "benefits": {
         "routing": "スマートなモデルルーティング",
         "connectors": "安全なデータコネクタ",
@@ -115,6 +108,7 @@
       "oneMoment": "少々お待ちください…",
       "createAccount": "無料アカウントを作成",
       "signIn": "サインイン",
+      "haveAccount": "すでにアカウントをお持ちの方",
       "apiKeyLabel": "MindsHub APIキー",
       "connecting": "接続中…",
       "connect": "接続",
@@ -122,14 +116,20 @@
       "createOne": "無料で作成 →",
       "verifyBefore": "メールアドレスの確認は済みましたか？あとは",
       "verifyAfter": "をクリックするだけです。再登録は不要です。",
-      "continueWithout": "アカウントなしで続行 →"
+      "useOwnKey": "自分の API キーを使う",
+      "or": "または"
     }
   },
   "startFailure": {
     "title": "バックエンドが起動しませんでした",
-    "subtitle": "設定は保存されていません",
-    "intro": "このコンピュータのバックエンドが起動しなかったため、設定を保存できませんでした。",
-    "log": "最近のログ",
+    "intro": "ローカルのバックエンドが停止したため、設定を保存できませんでした。",
+    "exited": "起動中に終了しました",
+    "notStarted": "起動しませんでした",
+    "code": "コード {code}",
+    "after": "{seconds} 秒後",
+    "sendLog": "失敗が続く場合は、このログをサポートに送信してください。",
+    "copyLog": "ログをコピー",
+    "copied": "コピーしました",
     "start": "バックエンドを起動",
     "starting": "起動中…",
     "back": "サインインに戻る"

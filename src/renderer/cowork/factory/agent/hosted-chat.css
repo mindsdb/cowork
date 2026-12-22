@@ -50,9 +50,11 @@
 .factory-chat__drafts .factory-ask--linear .factory-ask__body { gap: 10px; line-height: 1.5; }
 
 /* The transcript, with its notices above it, and the Prompts rail to its
-   right, the rail as tall as the Chat. */
+   right, the rail as tall as the Chat. The Chat's width decides whether the
+   rail shows, so a narrow split pane hides it (below). */
 .factory-hosted-chat.code-page {
   flex-direction: row;
+  container: factory-hosted-chat / inline-size;
 }
 
 .factory-hosted-chat__main {
@@ -172,6 +174,14 @@
   }
 }
 
+/* A Chat narrower than 640px, as in a split pane, has no room for the
+   Prompts rail, so the rail goes and the transcript takes the whole width. */
+@container factory-hosted-chat (width < 640px) {
+  .factory-chat-outline {
+    display: none;
+  }
+}
+
 /* The composer at the Chat's foot, in the reading column, with the queue
    bar and its lines under it (HostedAgentComposer.tsx). The Composer fills
    the 720px reading column, as Cowork's own chat sets it (ChatView.jsx). */
@@ -240,11 +250,12 @@
   }
 }
 
+/* The chat's notice line, as R12-ClaudeTrust-Wait draws it: 13.5px on a 20px line in the body ink. */
 .factory-hosted-chat__degraded {
   margin: 0;
-  color: var(--ink-3);
-  font-size: 12px;
-  line-height: 1.5;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 20px;
 }
 
 /* With a step's 4px, 7px plus the row's 3px padding below the time. */
@@ -371,9 +382,12 @@
   cursor: pointer;
 }
 
-/* Answer, the trust wait's first link, keeps 6px from the line it follows. */
-.factory-chat__answer {
+/* In the notice above the history, Answer and Open Terminal read as two
+   13.5px links, each 6px past the space before it, so they sit about 10px
+   apart. */
+.factory-hosted-chat__degraded .factory-chat__open-terminal {
   padding-left: 6px;
+  font-size: 13.5px;
 }
 
 .factory-chat__open-terminal:hover {

@@ -1194,7 +1194,8 @@
         "mail": "一封邮件开启了这一轮",
         "peerMessage": "另一个智能体的消息开启了这一轮",
         "taskNotification": "一条任务通知开启了这一轮",
-        "resume": "恢复会话开启了这一轮"
+        "resume": "恢复会话开启了这一轮",
+        "started": "{agent} 已开始"
       },
       "tray": "来自资料库托盘",
       "subagent": "子智能体",

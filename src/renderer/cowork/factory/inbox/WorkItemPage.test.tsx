@@ -1225,3 +1225,27 @@ describe("the work item page's Description", () => {
     await waitFor(() => expect(within(details).queryByRole('textbox', { name: 'Markdown', hidden: true })).toBeNull());
   });
 });
+
+describe("the page's tab on its workspace step", () => {
+  it('opens on the tab its step keeps, and keeps each tab it shows on the step', async () => {
+    const onTabChange = vi.fn();
+    render(<WorkItemPage entry={entry()} titleOf={() => undefined} models={undefined} routeTab="terminal" onTabChange={onTabChange} />);
+    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('article')).toHaveAttribute('data-tab', 'terminal');
+    expect(onTabChange).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('tab', { name: 'Activity' }));
+    expect(onTabChange).toHaveBeenCalledExactlyOnceWith('activity');
+  });
+
+  it('opens on Overview when its step keeps no tab, and reports a tab only while it shows', async () => {
+    const onTabChange = vi.fn();
+    const page = (visible: boolean) =>
+      <WorkItemPage entry={entry()} titleOf={() => undefined} models={undefined} visible={visible} onTabChange={onTabChange} />;
+    const { rerender } = render(page(false));
+    expect(screen.getByRole('tab', { name: 'Overview', hidden: true })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('tab', { name: 'Details', hidden: true }));
+    expect(onTabChange).not.toHaveBeenCalled();
+    rerender(page(true));
+    expect(onTabChange).toHaveBeenCalledExactlyOnceWith('details');
+  });
+});
