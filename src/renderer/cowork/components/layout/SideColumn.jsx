@@ -1,7 +1,7 @@
 // A chat's right-hand column: the item beside the conversation (over it on a
 // narrow window), with the divider that resizes it. `layout` is
 // useSideColumnLayout's.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SHARE_MAX, SHARE_MIN, docShare, docShareAt, docShareForKey } from '../doc/docLayout';
 
@@ -78,7 +78,8 @@ export default function SideColumn({ narrow, areaRef, layout, resizeLabel, child
   const attach = useCallback((slot) => {
     if (slot) placeHost(host, slot, narrow);
   }, [host, narrow]);
-  useEffect(() => () => host.remove(), [host]);
+  // A layout cleanup: a passive one can leave an empty sheet on screen for a frame.
+  useLayoutEffect(() => () => host.remove(), [host]);
   return (
     <>
       <div

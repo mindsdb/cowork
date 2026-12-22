@@ -89,6 +89,18 @@ describe('SideColumn', () => {
     expect(document.body.querySelector('input, .phone-sheet')).toBeNull();
   });
 
+  it('takes the sheet off the page in the commit that closes the column', () => {
+    const seen = vi.fn();
+    function Probe({ open }) {
+      useLayoutEffect(() => { if (!open) seen(document.querySelector('.phone-sheet')); }, [open]);
+      return null;
+    }
+    const tree = (open) => <>{open && column(true, <p>pane</p>)}<Probe open={open} /></>;
+    const { rerender } = render(tree(true));
+    rerender(tree(false));
+    expect(seen).toHaveBeenCalledWith(null);
+  });
+
   it.each([false, true])('is on the page before the children\'s layout effects run (narrow: %s)', (narrow) => {
     const seen = vi.fn();
     function Child() {
