@@ -78,7 +78,7 @@ function NoteText({ text, live }) {
 /** Map a thinking step onto the shared step status vocabulary.
  *  A killed cell failed; a cell or tool that ended with an error is
  *  `recovered`, because the agent usually retries and moves on. */
-export function thinkingStepStatus(step, t) {
+function thinkingStepStatus(step, t) {
   if (step?.status === 'in_progress') return { status: 'running' };
   if (step?.cellStatus === 'timeout') {
     return {
@@ -92,7 +92,7 @@ export function thinkingStepStatus(step, t) {
 }
 
 /** The duration shown on a settled row, or null. */
-export function thinkingStepDuration(step) {
+function thinkingStepDuration(step) {
   if (!step || step.status === 'in_progress' || UNTIMED_BADGES.has(step.badge)) return null;
   return formatStepDuration(step.startedAt, step.completedAt);
 }

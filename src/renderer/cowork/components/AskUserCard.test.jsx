@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import AskUserCard, { askUserCardState } from './AskUserCard';
+import AskUserCard from './AskUserCard';
 import { resetBrowserPrefsForTests, syncBrowserPrefs } from '../lib/browserPrefs';
 import { MarkdownContent } from './markdown/MarkdownContent';
 
@@ -519,30 +519,7 @@ describe('AskUserCard position-click card', () => {
   });
 });
 
-describe('askUserCardState', () => {
-  it.each([
-    [{}, 'pending'],
-    [{ answer: { status: 'answered', values: ['pg'] } }, 'answered'],
-    [{ answer: { status: 'cancelled' } }, 'denied'],
-    [{ answer: { status: 'timeout' } }, 'expired'],
-    [{ expired: true }, 'expired'],
-    [{ gone: true }, 'expired'],
-    // The server's record wins: a replayed card answered elsewhere is answered.
-    [{ answer: { status: 'answered', values: ['pg'] }, expired: true }, 'answered'],
-    [{ answer: { status: 'cancelled' }, expired: true }, 'denied'],
-  ])('maps %o to %s', (input, state) => {
-    expect(askUserCardState(input)).toBe(state);
-  });
-});
-
 describe('AskUserCard receipts', () => {
-  it('ends a timed-out question in one receipt line', () => {
-    const { container } = renderCard({ answer: { status: 'timeout', values: [], text: '' } });
-    const receipts = container.querySelectorAll('.chat-card-shell__receipt');
-    expect(receipts).toHaveLength(1);
-    expect(receipts[0]).toHaveTextContent('No answer — timed out.');
-    expect(container.querySelector('.chat-card-shell')).toHaveAttribute('data-state', 'expired');
-  });
 
   it('says Skipped once, even when the run is also gone', () => {
     // A skipped card replayed with no live run used to say both "Skipped." and

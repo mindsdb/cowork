@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CodingEvent } from './api';
-import { activityHeadline, codeStepStatus, displayCommand, errorTitle, fileChanges, isCompaction, isIgnoredActivity, isRetryNotice, liveStatusLabel, planPosition, stepFailed, stepLabel, turnDiffFiles } from './activitySummary';
+import { activityHeadline, displayCommand, errorTitle, fileChanges, isCompaction, isIgnoredActivity, isRetryNotice, liveStatusLabel, planPosition, stepFailed, stepLabel, turnDiffFiles } from './activitySummary';
 
 
 function event(overrides: Partial<CodingEvent>): CodingEvent {
@@ -249,10 +249,6 @@ describe('web search', () => {
     expect(stepLabel(search({ query: '', action: { type: 'search', queries: ['react 19', 'use hook'] } })).target).toBe('react 19, use hook');
   });
 
-  it('reads plainly without a query', () => {
-    expect(stepLabel(search({ query: '' }))).toEqual({ icon: 'web', verb: 'Searched the web', target: '' });
-  });
-
   it('names the page it opened, without the protocol', () => {
     expect(stepLabel(search({ query: '', action: { type: 'openPage', url: 'https://www.example.com/docs/' } })))
       .toEqual({ icon: 'web', verb: 'Opened', target: 'example.com/docs' });
@@ -268,22 +264,8 @@ describe('web search', () => {
       .toBe('Ran 1 command and searched the web 2 times');
   });
 
-  it('names a lone search by its query', () => {
-    expect(activityHeadline([search({ query: 'codex app-server' })])).toBe('Searched the web for codex app-server');
-  });
-
   it('says what it is searching for on the live status line', () => {
     expect(liveStatusLabel([search({ query: 'tailwind v4' }, 'started')])).toBe('Searching the web for tailwind v4');
     expect(liveStatusLabel([search({ query: '' }, 'started')])).toBe('Searching the web');
-  });
-});
-
-
-describe('codeStepStatus', () => {
-  it('marks a failed step failed and anything else done', () => {
-    expect(codeStepStatus(failure(1, 'Task did not start', 'No workspace'))).toBe('failed');
-    expect(codeStepStatus(event({ data: { exitCode: 1 } }))).toBe('failed');
-    expect(codeStepStatus(retry(1))).toBe('done');
-    expect(codeStepStatus(event({ data: { exitCode: 0 } }))).toBe('done');
   });
 });

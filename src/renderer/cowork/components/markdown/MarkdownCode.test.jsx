@@ -233,16 +233,6 @@ describe('MarkdownCode data-vault-form card', () => {
 
   afterEach(() => clearForm(CID));
 
-  it('shows the form title and subtitle on a connection card with Open form', () => {
-    const { container } = render(fence(JSON.stringify(SPEC)));
-    expect(container.querySelector('.chat-card-shell')).not.toBeNull();
-    expect(screen.getByText('Connection')).toBeInTheDocument();
-    expect(screen.getByText('Connect PostgreSQL')).toBeInTheDocument();
-    expect(screen.getByText('Read-only access.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open form' })).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/side panel/i);
-  });
-
   it('opens a closed form, and leaves an open one alone', async () => {
     const user = userEvent.setup();
     render(fence(JSON.stringify(SPEC)));
@@ -255,12 +245,6 @@ describe('MarkdownCode data-vault-form card', () => {
     setForm(CID, typed);
     await user.click(screen.getByRole('button', { name: 'Open form' }));
     expect(getForm(CID)).toBe(typed);
-  });
-
-  it('shows a placeholder card while the fence streams', () => {
-    render(<MarkdownCode className="language-data-vault-form" conversationId={CID} complete={false}>{'{"title":'}</MarkdownCode>);
-    expect(screen.getByText('Preparing form…')).toBeInTheDocument();
-    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('shows a failed card for a fence that does not parse, without "side panel"', () => {

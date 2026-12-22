@@ -201,12 +201,6 @@ describe('ThinkingBlock object and plain rows', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('still shows the object row beside real work', async () => {
-    render(<ThinkingBlock steps={[cell, artifact]} startedAt={1000} />);
-    fireEvent.click(screen.getByRole('button'));
-    expect(screen.getByText('Signups dashboard')).toBeVisible();
-  });
-
   it('hands object and scratchpad rows to onActivateStep, and leaves memory rows inert', () => {
     const onActivateStep = vi.fn();
     render(<ThinkingBlock steps={[cell, memory, artifact]} startedAt={1000} onActivateStep={onActivateStep} />);

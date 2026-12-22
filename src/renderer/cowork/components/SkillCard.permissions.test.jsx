@@ -16,6 +16,7 @@ vi.mock('../lib/skillsStore', () => ({
     canShare: state.canShare,
   }),
   saveSkillAndSync: store.saveSkillAndSync,
+  useSkillNames: () => [],
 }));
 vi.mock('../api', () => ({ deleteSkillDraft: vi.fn(async () => {}) }));
 vi.mock('../../platform/host', () => ({
@@ -42,6 +43,12 @@ describe('SkillCard shared-resource permissions', () => {
   it('keeps member-wide creation available while the hosted catalogue is loading', () => {
     render(<SkillCard skill={draft} projectName="billing" />);
     expect(screen.getByRole('button', { name: 'Save skill' })).toBeEnabled();
+  });
+
+  it('opens the preview from the title', () => {
+    render(<SkillCard skill={draft} projectName="billing" />);
+    fireEvent.click(screen.getByRole('button', { name: draft.name }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
   it('disables replacing a skill the caller cannot edit', () => {

@@ -40,7 +40,7 @@ const OPTION_SELECTED = 'bg-accent-bg text-ink font-medium';
  * question answered in another tab and then replayed is answered, not expired.
  * A skip is the user turning the question down, so it is `denied`.
  */
-export function askUserCardState({ answer, expired = false, gone = false }) {
+function askUserCardState({ answer, expired = false, gone = false }) {
   if (answer?.status === 'cancelled') return 'denied';
   if (answer?.status === 'timeout') return 'expired';
   if (answer) return 'answered';

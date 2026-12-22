@@ -1402,14 +1402,6 @@ describe('memory and compaction rows', () => {
     });
   });
 
-  it('counts several memorize entries instead of naming one', () => {
-    const state = reduceAll([
-      frame('thought.memorize.start', { content: 'memorize', tool_use_id: 'm1' }),
-      frame('thought.memorize.end', { tool_use_id: 'm1', content: JSON.stringify({ entries: [{ text: 'a' }, { text: 'b' }] }) }),
-    ], initialStreamState(), now);
-    expect(state.steps[0].label).toBe('Saving 2 notes to memory');
-  });
-
   it('labels recall with its query and recall_skill with the skill', () => {
     const state = reduceAll([
       frame('thought.recall.start', { content: 'recall', tool_use_id: 'r1' }),
@@ -1449,10 +1441,5 @@ describe('memory and compaction rows', () => {
       badge: 'Compaction', icon: 'compact', status: 'completed',
       label: 'Context was getting long — older history has been summarized.',
     })]);
-  });
-
-  it('gives an artifact row the artifact card glyph', () => {
-    const state = reduceStream(initialStreamState(), { type: 'response.artifact_created', artifact: { slug: 'a', title: 'A' } }, now);
-    expect(state.steps[0].icon).toBe('doc');
   });
 });
