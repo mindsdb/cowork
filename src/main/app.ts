@@ -34,6 +34,7 @@ import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './u
 import { awaitBootSettled } from './boot-gate';
 import { runBootAuth } from './boot-auth';
 import { decideConfigured, probeServerReadiness, type ConfiguredAnswer, type ServerAnswer, type ServerReadiness } from './boot-configured';
+import { createQuitDrain } from './quit-drain';
 import { installQuitSignalHandlers } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
 import { oauthConnect, cancelCurrentOAuth, relayRedirectUri } from './oauth-service';
@@ -169,7 +170,7 @@ if (!app.requestSingleInstanceLock()) {
   }
 }
 app.on('second-instance', secondLaunchHandler({
-  quitting: () => _quitDrained,
+  quitting: () => quitDrain.started(),
   shellUpdateStaged: () => ['ready-to-install', 'installing'].includes(getShellAutoUpdateSnapshot().phase),
   relaunch: () => app.relaunch(),
   window: () => mainWindow,
@@ -2634,7 +2635,6 @@ app.whenReady().then(async () => {
   });
 });
 
-// Tracks whether we've already drained the python child during this
 const OAUTH_ENGINES = new Set(Object.keys(OAUTH_CREDENTIALS));
 
 async function startOrphanRefreshLoops(): Promise<void> {
@@ -2687,13 +2687,8 @@ async function startOrphanRefreshLoops(): Promise<void> {
   }
 }
 
-// quit. before-quit can fire multiple times (Cmd+Q, dock quit, force
-// quit menu) — we only want to block on the first occurrence.
-let _quitDrained = false;
-
 async function drainServerForQuit(): Promise<void> {
-  if (_quitDrained) return;
-  _quitDrained = true;
+  void computerControl.stop();
   // Stop all OAuth refresh loops before the server shuts down so no
   // in-flight tick can call PATCH /token against a dead server.
   stopAllRefreshLoops();
@@ -2750,11 +2745,10 @@ async function drainServerForQuit(): Promise<void> {
   }
 }
 
-app.on('window-all-closed', async () => {
+app.on('window-all-closed', () => {
   // On macOS the app stays in the Dock with its sidecar running; quitting
   // goes through before-quit, which drains it.
   if (!shouldQuitWhenAllWindowsClosed(process.platform)) return;
-  await drainServerForQuit();
   app.quit();
 });
 
@@ -2767,18 +2761,14 @@ app.on('window-all-closed', async () => {
 // since the orphan's cwd was inside a now-deleted bundle directory,
 // every chat completion crashed in `os.getcwd()` with [Errno 2].
 //
-// `event.preventDefault()` defers the quit; we re-call `app.quit()`
-// after the drain finishes. Guarded by `_quitDrained` so the second
-// invocation skips the deferral and the app exits cleanly.
+const quitDrain = createQuitDrain(
+  drainServerForQuit,
+  () => app.quit(),
+  (err) => diagnostic('main.app', 'ERROR', 'quit_drain_failed', 'Cleanup failed during quit', err),
+);
 app.on('before-quit', (event) => {
   appQuitting = true;
-  if (_quitDrained) return;
-  // The widget, the tray and the helper go first; the helper also exits when main does.
-  void computerControl.stop();
-  event.preventDefault();
-  drainServerForQuit().finally(() => {
-    app.quit();
-  });
+  quitDrain.beforeQuit(event);
 });
 
 // Termination signals (Ctrl-C under `npm run dev`) go through the same drain,
