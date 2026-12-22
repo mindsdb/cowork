@@ -1,7 +1,7 @@
 // Welcome loading view and onboarding look, shared by App's loading page and
 // the web entry's Keycloak init gate so a reload never paints an empty page.
 
-import OrbitMorph from './cowork/components/ui/OrbitMorph';
+import Takeover from './cowork/components/ui/Takeover';
 import { productName } from './lib/deploymentBrand';
 import { useTranslation } from './lib/i18n';
 import { STOCK_PRODUCT_NAME } from '../shared/product-name';
@@ -24,20 +24,5 @@ export function applyArcadePreset(skin: string): void {
 /** The welcome orb and title, with an optional boot status line under them. */
 export function WelcomeLoading({ status }: { status?: string | null }) {
   const { t } = useTranslation('app');
-  return (
-    <div
-      className="arc-root welcome-loading"
-      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 20 }}
-    >
-      <OrbitMorph state="thinking" size={72} />
-      <div className="arc-welcome-title">
-        {t('shell.welcome', { product: productName(STOCK_PRODUCT_NAME) })}
-      </div>
-      {status && (
-        <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--arc-muted)' }}>
-          {status}
-        </div>
-      )}
-    </div>
-  );
+  return <Takeover title={t('shell.welcome', { product: productName(STOCK_PRODUCT_NAME) })} status={status} />;
 }

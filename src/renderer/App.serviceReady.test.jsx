@@ -94,7 +94,7 @@ describe('service readiness', () => {
     mocks.checkConfigured.mockRejectedValueOnce(new Error('Restarting'))
       .mockResolvedValue({ configured: true, orgMode: false });
     render(<App />);
-    expect(await screen.findByRole('status')).toHaveTextContent('The service is unavailable');
+    expect(await screen.findByRole('heading')).toHaveTextContent('The service is unavailable');
     expect(mocks.setOrgMode).toHaveBeenCalledWith(true);
     expectNoProviderSetup();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -114,7 +114,7 @@ describe('service readiness', () => {
   it('keeps an unconfigured service retryable without saving defaults', async () => {
     mocks.checkConfigured.mockResolvedValue({ configured: false, orgMode: false });
     render(<App />);
-    expect(await screen.findByRole('status')).toHaveTextContent('The service is not configured yet');
+    expect(await screen.findByRole('heading')).toHaveTextContent('The service is not configured yet');
     expect(screen.getByText(/Ask your administrator/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(mocks.checkConfigured).toHaveBeenCalledTimes(2));
@@ -146,7 +146,7 @@ describe('service readiness', () => {
       mocks.checkConfigured.mockRejectedValueOnce(new Error('Restarting'))
         .mockResolvedValue({ configured: true, orgMode: false, liveApps: true });
       render(<App />);
-      expect(await screen.findByRole('status')).toHaveTextContent('The service is unavailable');
+      expect(await screen.findByRole('heading')).toHaveTextContent('The service is unavailable');
       expect(mocks.setLiveApps).toHaveBeenLastCalledWith(false);
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
       expect(await screen.findByText('Workspace ready')).toBeInTheDocument();
@@ -174,7 +174,7 @@ describe('service readiness', () => {
       mocks.checkConfigured.mockRejectedValueOnce(new Error('Restarting'))
         .mockResolvedValue({ configured: true, orgMode: true, draftLinks: true });
       render(<App />);
-      expect(await screen.findByRole('status')).toHaveTextContent('The service is unavailable');
+      expect(await screen.findByRole('heading')).toHaveTextContent('The service is unavailable');
       expect(mocks.setDraftLinks).toHaveBeenLastCalledWith(false);
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
       expect(await screen.findByText('Workspace ready')).toBeInTheDocument();
@@ -203,7 +203,7 @@ describe('service readiness', () => {
       mocks.checkConfigured.mockRejectedValueOnce(new Error('Restarting'))
         .mockResolvedValue({ configured: true, orgMode: true, docsEnabled: true });
       render(<App />);
-      expect(await screen.findByRole('status')).toHaveTextContent('The service is unavailable');
+      expect(await screen.findByRole('heading')).toHaveTextContent('The service is unavailable');
       expect(mocks.setDocsEnabled).toHaveBeenLastCalledWith(false);
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
       expect(await screen.findByText('Workspace ready')).toBeInTheDocument();
@@ -233,7 +233,7 @@ describe('service readiness stores the public-websites flag', () => {
     mocks.checkConfigured.mockRejectedValueOnce(new Error('Restarting'))
       .mockResolvedValue({ configured: true, orgMode: true, artifactWebsites: true });
     render(<App />);
-    expect(await screen.findByRole('status')).toHaveTextContent('The service is unavailable');
+    expect(await screen.findByRole('heading')).toHaveTextContent('The service is unavailable');
     expect(mocks.setArtifactWebsites).toHaveBeenLastCalledWith(false);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Workspace ready')).toBeInTheDocument();
