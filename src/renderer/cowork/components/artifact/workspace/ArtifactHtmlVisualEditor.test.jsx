@@ -769,3 +769,28 @@ describe('ArtifactHtmlVisualEditor unsaved changes', () => {
     expect(list()).toBeNull();
   });
 });
+
+// Moving the column between the chat and the page can reload the canvas.
+describe('ArtifactHtmlVisualEditor canvas reload', () => {
+  const canvas = () => screen.getByTitle('Edit artifact on canvas');
+
+  it('rebuilds the canvas on the edited source, so it does not show the old text', async () => {
+    await renderReadyEditor();
+    fireEvent.load(canvas());
+    sendFromFrame({ token: frameToken(), type: 'change', elementId: 'cowork-edit-0', html: 'Typed' });
+    fireEvent.load(canvas());
+    await act(async () => {});
+
+    expect(frameDocument()).toContain('Typed');
+  });
+
+  it('keeps the canvas when nothing was edited', async () => {
+    await renderReadyEditor();
+    const frame = canvas();
+    fireEvent.load(frame);
+    fireEvent.load(frame);
+    await act(async () => {});
+
+    expect(canvas()).toBe(frame);
+  });
+});

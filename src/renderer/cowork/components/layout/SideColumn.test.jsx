@@ -1,3 +1,4 @@
+import { StrictMode, useEffect, useLayoutEffect, useRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import SideColumn from './SideColumn';
@@ -53,5 +54,62 @@ describe('SideColumn', () => {
     expect(sheet.parentElement).toBe(document.body);
     expect(container.querySelector('.phone-sheet')).toBeNull();
     expect(screen.queryByRole('separator')).toBeNull();
+  });
+
+  const column = (narrow, child) => (
+    <SideColumn narrow={narrow} areaRef={{ current: null }} layout={layout()} resizeLabel="R">{child}</SideColumn>
+  );
+
+  it.each([['', ({ children }) => children], [' under StrictMode', StrictMode]])('keeps the children mounted when the window narrows and widens%s', (_, Wrapper) => {
+    const mounts = vi.fn();
+    const unmounts = vi.fn();
+    function Child() {
+      useEffect(() => { mounts(); return unmounts; }, []);
+      return <input aria-label="draft" />;
+    }
+    const tree = (narrow) => <Wrapper>{column(narrow, <Child />)}</Wrapper>;
+    const { rerender, unmount } = render(tree(false));
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'unsaved' } });
+    const before = [mounts.mock.calls.length, unmounts.mock.calls.length];
+
+    rerender(tree(true));
+    expect(screen.getByRole('textbox')).toBe(input);
+    expect(input.parentElement).toHaveClass('phone-sheet', 'z-[52]');
+    expect(input.parentElement.parentElement).toBe(document.body);
+
+    rerender(tree(false));
+    expect(screen.getByRole('textbox')).toBe(input);
+    expect(input).toHaveValue('unsaved');
+    expect(document.querySelector('.phone-sheet')).toBeNull();
+    expect([mounts.mock.calls.length, unmounts.mock.calls.length]).toEqual(before);
+
+    rerender(tree(true));
+    unmount();
+    expect(document.body.querySelector('input, .phone-sheet')).toBeNull();
+  });
+
+  it.each([false, true])('is on the page before the children\'s layout effects run (narrow: %s)', (narrow) => {
+    const seen = vi.fn();
+    function Child() {
+      const ref = useRef(null);
+      useLayoutEffect(() => { seen(ref.current.isConnected); }, []);
+      return <p ref={ref}>pane</p>;
+    }
+    render(column(narrow, <Child />));
+    expect(seen).toHaveBeenCalledWith(true);
+  });
+
+  // moveBefore keeps an iframe's document and the focus; appendChild does not.
+  it('moves the children with moveBefore where the browser has it', () => {
+    const moveBefore = vi.fn(function (node) { this.appendChild(node); });
+    document.body.moveBefore = moveBefore;
+    try {
+      const { rerender } = render(column(false, <p>pane</p>));
+      rerender(column(true, <p>pane</p>));
+      expect(moveBefore).toHaveBeenCalledWith(screen.getByText('pane').parentElement, null);
+    } finally {
+      delete document.body.moveBefore;
+    }
   });
 });

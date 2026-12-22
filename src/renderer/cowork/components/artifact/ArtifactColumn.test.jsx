@@ -42,9 +42,9 @@ describe('ArtifactColumn', () => {
   });
 
   it('keeps a newer client mtime over an older store mtime, and never takes the store id or path', () => {
-    store.card = { id: ID, mtime: 100, path: '/static/index.html' };
-    render(<ArtifactColumn side={sideFor({ id: '01234567', stableId: ID, path: '/a', mtime: 150.5 })} layout={layout} narrow={false} areaRef={{ current: null }} />);
-    expect(last().artifact).toMatchObject({ id: '01234567', path: '/a', mtime: 150.5 });
+    store.card = { id: ID, mtime: 100, path: '/static/index.html', title: 'Old' };
+    render(<ArtifactColumn side={sideFor({ id: '01234567', stableId: ID, path: '/a', mtime: 150.5, title: 'Own' })} layout={layout} narrow={false} areaRef={{ current: null }} />);
+    expect(last().artifact).toMatchObject({ id: '01234567', path: '/a', mtime: 150.5, title: 'Own' });
   });
 
   it('reports a change to the hook and to the store', () => {

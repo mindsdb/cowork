@@ -1,7 +1,7 @@
 // A chat's right-hand column: the item beside the conversation (over it on a
 // narrow window), with the divider that resizes it. `layout` is
 // useSideColumnLayout's.
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SHARE_MAX, SHARE_MIN, docShare, docShareAt, docShareForKey } from '../doc/docLayout';
 
@@ -53,28 +53,51 @@ function Resizer({ areaRef, label, share, resizing, onResizing, onShare }) {
   );
 }
 
+// Puts the column's children in the chat's slot, or over the chat on a narrow
+// window: a full-screen sheet (.phone-sheet), clear of the status bar and the
+// keyboard. It goes on the page itself: inside the chat it sits below the
+// phone's top bar (MobileShell), which then covers its header and X. Beside the
+// chat the host element takes no box, so the children lay out as the slot's own.
+function placeHost(host, slot, narrow) {
+  host.className = narrow ? 'phone-sheet z-[52]' : '';
+  host.style.display = narrow ? '' : 'contents';
+  const parent = narrow ? document.body : slot;
+  // moveBefore keeps an iframe's document and the focus; where the browser
+  // lacks it, a moved iframe reloads.
+  if (host.isConnected && typeof parent.moveBefore === 'function') parent.moveBefore(host, null);
+  else parent.appendChild(host);
+}
+
 export default function SideColumn({ narrow, areaRef, layout, resizeLabel, children }) {
-  const column = (
-    <div
-      // Narrow: a full-screen sheet over the chat (.phone-sheet), clear of the
-      // status bar and the keyboard.
-      className={narrow ? 'phone-sheet z-[52]' : 'relative min-w-0 min-h-0'}
-      style={narrow ? undefined : { height: '100%' }}
-    >
-      {!narrow && !layout.expanded && (
-        <Resizer
-          areaRef={areaRef}
-          label={resizeLabel}
-          share={layout.share}
-          resizing={layout.resizing}
-          onResizing={layout.setResizing}
-          onShare={layout.setShare}
-        />
-      )}
-      {children}
-    </div>
+  // The children always render into this one element, which moves between the
+  // chat and the page: a change of `narrow` then does not remount them, which
+  // would drop unsaved text and abort a running edit.
+  const [host] = useState(() => document.createElement('div'));
+  // A ref callback, so the element is on the page before the children's layout
+  // effects and focus calls run.
+  const attach = useCallback((slot) => {
+    if (slot) placeHost(host, slot, narrow);
+  }, [host, narrow]);
+  useEffect(() => () => host.remove(), [host]);
+  return (
+    <>
+      <div
+        className={narrow ? 'hidden' : 'relative min-w-0 min-h-0'}
+        style={narrow ? undefined : { height: '100%' }}
+      >
+        {!narrow && !layout.expanded && (
+          <Resizer
+            areaRef={areaRef}
+            label={resizeLabel}
+            share={layout.share}
+            resizing={layout.resizing}
+            onResizing={layout.setResizing}
+            onShare={layout.setShare}
+          />
+        )}
+        <div ref={attach} style={{ display: 'contents' }} />
+      </div>
+      {createPortal(children, host)}
+    </>
   );
-  // Over the chat it goes on the page itself: inside the chat it sits below
-  // the phone's top bar (MobileShell), which then covers its header and X.
-  return narrow ? createPortal(column, document.body) : column;
 }
