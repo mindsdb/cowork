@@ -7,7 +7,7 @@
 const buffer = new Uint8Array(128);
 
 /** A voice's level from its AnalyserNode, 0..1; 0 without one. */
-export function levelOf(analyser) {
+export function levelOf(analyser?: Pick<AnalyserNode, 'getByteFrequencyData'> | null) {
   if (!analyser?.getByteFrequencyData) return 0;
   analyser.getByteFrequencyData(buffer);
   let sum = 0;
@@ -21,7 +21,12 @@ export const TASK_SHOWN_MS = 6_000;
 const ENDED = new Set(['blocked', 'done', 'failed', 'stopped']);
 
 /** A computer task's state (taskState.js) as the widget's `task`; null with none, or one that ended a while ago. */
-export function taskSnapshot(state, now = Date.now()) {
+export function taskSnapshot(state: {
+  status: string;
+  updated_at?: number;
+  doing?: { action?: string; target?: string } | null;
+  note?: string;
+} | null, now = Date.now()) {
   if (!state) return null;
   if (ENDED.has(state.status) && now - (state.updated_at || 0) > TASK_SHOWN_MS) return null;
   const doing = state.status === 'running' ? state.doing : null;
@@ -35,9 +40,20 @@ export function taskSnapshot(state, now = Date.now()) {
 
 /** The widget's legend while look_at_screen runs: the app it was asked to look at, when one was named. */
 export const LOOKING_TASK = { status: 'running', action: 'look', target: '', note: '' };
-export const lookingTask = (app) => (typeof app === 'string' && app ? { ...LOOKING_TASK, target: app.slice(0, 80) } : LOOKING_TASK);
+export const lookingTask = (app?: string) => (typeof app === 'string' && app ? { ...LOOKING_TASK, target: app.slice(0, 80) } : LOOKING_TASK);
 
-export function callSnapshot(call, handsFree = false, task = null, agentName = '', detail = '') {
+type Meter = Parameters<typeof levelOf>[0];
+type Call = {
+  phase: string;
+  meters?: { current: { user?: Meter; agent?: Meter } | null };
+  micOn?: boolean;
+  agentSpeaking?: boolean;
+  working?: boolean;
+  captions?: { agent?: string };
+  notice?: string;
+};
+
+export function callSnapshot(call: Call, handsFree = false, task: ReturnType<typeof taskSnapshot> = null, agentName = '', detail = '') {
   const meters = call?.meters?.current || {};
   return {
     phase: PHASES.has(call?.phase) ? call.phase : 'idle',

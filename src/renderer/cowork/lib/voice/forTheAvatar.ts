@@ -13,7 +13,7 @@ const DECIMAL = /^\d+\.\d+$/;
 
 export const PHONE_PLACEHOLDER = '[phone number]';
 
-export function withoutPhoneNumbers(text) {
+export function withoutPhoneNumbers(text: unknown) {
   return String(text ?? '').replace(CANDIDATE, (match) => {
     const digits = match.replace(/\D/g, '').length;
     if (digits < 7 || digits > 15) return match;
@@ -25,7 +25,7 @@ export function withoutPhoneNumbers(text) {
 // Plenty for two or three spoken sentences; the rest is on screen.
 export const MAX_RESULT_CHARS = 6000;
 
-export function forTheAvatar(answer, { maxChars = MAX_RESULT_CHARS } = {}) {
+export function forTheAvatar(answer: unknown, { maxChars = MAX_RESULT_CHARS } = {}) {
   let text = String(answer ?? '')
     // Code and data blocks are for the screen, not for speech.
     .replace(/```[\s\S]*?```/g, '[a block shown in the task]')

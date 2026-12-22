@@ -9,11 +9,11 @@
 
 import { useSyncExternalStore } from 'react';
 import { host } from '../../../platform/host';
-import { askBeforeOf } from '../../../../shared/voice-risky-actions';
+import { askBeforeOf, type AskCategory, type AskBefore } from '../../../../shared/voice-risky-actions';
 
 const KEY = 'cowork.computerAskBefore';
-const listeners = new Set();
-let current = null;
+const listeners = new Set<() => void>();
+let current: AskBefore | null = null;
 
 function read() {
   try {
@@ -47,7 +47,7 @@ export function getAskBefore() {
 }
 
 /** Turns one category's switch on or off, saved at once. */
-export function setAskBefore(category, value) {
+export function setAskBefore(category: AskCategory, value: boolean) {
   current = askBeforeOf({ ...getAskBefore(), [category]: value === true });
   try {
     window.localStorage.setItem(KEY, JSON.stringify(current));
@@ -57,7 +57,7 @@ export function setAskBefore(category, value) {
   listeners.forEach((fn) => fn());
 }
 
-function subscribe(fn) {
+function subscribe(fn: () => void) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }

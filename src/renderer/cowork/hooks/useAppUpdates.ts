@@ -1,3 +1,4 @@
+import type { UpdateAction, UpdateCoordinatorState } from '../../../shared/update-coordinator';
 import { diagnostic } from '../../../shared/diagnostics';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { host } from '../../platform/host';
@@ -14,7 +15,7 @@ import { SHELL_DOWNLOAD_PAGE } from '../../../shared/shell-support';
 
 export function useAppUpdates() {
   const { t: tApp } = useTranslation('app');
-  const [updateState, setUpdateState] = useState(null);
+  const [updateState, setUpdateState] = useState<UpdateCoordinatorState | null>(null);
   const [shellUpdateDismissed, setShellUpdateDismissed] = useState(() => {
     try { return localStorage.getItem('shellUpdateDismissedVersion') || ''; } catch { return ''; }
   });
@@ -29,7 +30,7 @@ export function useAppUpdates() {
   // One request at a time: the banner stays enabled until main's progress push
   // lands, so a second click answers 'busy' rather than queuing another apply.
   const applyInFlight = useRef(false);
-  const handleUpdateAction = useCallback(async (action, hooks = {}) => {
+  const handleUpdateAction = useCallback(async (action: UpdateAction, hooks: { url?: string; onProceed?: () => void } = {}) => {
     if (action === 'open-download-page') {
       // Old shells never supply a downloadUrl, so this is their only link.
       const explicit = typeof hooks.url === 'string' && hooks.url ? hooks.url : null;

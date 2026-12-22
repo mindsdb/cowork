@@ -8,26 +8,29 @@ import { host } from '../../../platform/host';
 export const FEED_POLL_MS = 2500;
 export const FEED_RECENT_MS = 120_000;
 
+type FeedCard = { id: string; t: number; text: string; status?: string; kind?: string; tier?: string };
+
 /** The cards from the last `ms`, newest last. */
-export function recentCards(cards, now, ms = FEED_RECENT_MS) {
+export function recentCards(cards: FeedCard[], now: number, ms = FEED_RECENT_MS) {
   return (Array.isArray(cards) ? cards : []).filter((c) => typeof c?.t === 'number' && now - c.t <= ms);
 }
 
 export function useVoiceFeed({ nav = host.computerNav, pollMs = FEED_POLL_MS, now = Date.now } = {}) {
-  const [cards, setCards] = useState([]);
+  const [cards, setCards] = useState<FeedCard[]>([]);
   // The recent ones, worked out at each read (so the feed with no call goes when they age out, without
   // re-rendering the app every read when nothing changed).
-  const [recent, setRecent] = useState([]);
+  const [recent, setRecent] = useState<FeedCard[]>([]);
   useEffect(() => {
     if (typeof nav !== 'function') return undefined;
     let live = true;
-    let timer = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const read = async () => {
       const got = await Promise.resolve(nav('feed', {})).catch(() => null);
       if (!live) return;
-      if (Array.isArray(got?.cards)) {
-        setCards((prev) => (JSON.stringify(prev) === JSON.stringify(got.cards) ? prev : got.cards));
-        const fresh = recentCards(got.cards, now());
+      const next = got?.cards;
+      if (Array.isArray(next)) {
+        setCards((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+        const fresh = recentCards(next, now());
         setRecent((prev) => (JSON.stringify(prev) === JSON.stringify(fresh) ? prev : fresh));
       }
       timer = setTimeout(read, pollMs);

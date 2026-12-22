@@ -23,7 +23,11 @@ export const NO_PROGRESS_STEPS = 4;
  * ("click c12"), '' with none. `unsure` counts the unsure steps in a row;
  * `missing` says this step's target isn't in the table.
  */
-export function stuckReason({ seen = [], unsure = 0, missing = false }) {
+export function stuckReason({ seen = [], unsure = 0, missing = false }: {
+  seen?: { screen?: string; act?: string; window?: string; focus?: string }[];
+  unsure?: number;
+  missing?: boolean;
+}) {
   if (missing) return 'missing';
   if (unsure >= UNSURE_STEPS) return 'unsure';
   const recent = seen.slice(-LOOP_STEPS);
@@ -42,13 +46,13 @@ export function stuckReason({ seen = [], unsure = 0, missing = false }) {
  * `where` is Anton's description from the help rung, when there is one;
  * `plan` his plan (its first step is what it couldn't do).
  */
-const clip = (text, most) => { const t = String(text || '').replace(/\s+/g, ' ').trim(); return t.length > most ? `${t.slice(0, most - 1)}…` : t; };
+const clip = (text: unknown, most: number) => { const t = String(text || '').replace(/\s+/g, ' ').trim(); return t.length > most ? `${t.slice(0, most - 1)}…` : t; };
 
 // Steps that name a key or typed text, never something on screen: no question is built from them.
 export const KEY_STEPS = new Set(['press_key', 'type', 'key', 'hotkey']);
 
 /** The goal's place in plain words, from the objective's place input: "the daily stats channel"; '' if none. */
-export function goalPlace(objective) {
+export function goalPlace(objective?: { inputs?: Record<string, unknown> } | null) {
   const inputs = objective?.inputs || {};
   for (const kind of ['channel', 'conversation', 'chat', 'room', 'server', 'file', 'dm']) {
     const value = String(inputs[kind] || '').trim();

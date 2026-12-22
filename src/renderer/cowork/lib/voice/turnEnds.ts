@@ -8,15 +8,18 @@
 // The error a turn ends with when it was stopped.
 export const TURN_STOPPED = 'The task was stopped.';
 
-const waiters = new Set();
+type TurnEnd = { content: string; error: string | null; finalId: string };
+type Waiter = { taskId: string; resolve: (end: TurnEnd) => void };
+
+const waiters = new Set<Waiter>();
 
 /**
  * Resolves with `{ content, error, finalId }` at the next end of a turn of
  * `taskId`. `cancel()` stops waiting.
  */
-export function waitForTurnEnd(taskId) {
-  let waiter;
-  const promise = new Promise((resolve) => {
+export function waitForTurnEnd(taskId: string) {
+  let waiter: Waiter;
+  const promise = new Promise<TurnEnd>((resolve) => {
     waiter = { taskId, resolve };
     waiters.add(waiter);
   });
@@ -24,7 +27,10 @@ export function waitForTurnEnd(taskId) {
 }
 
 /** Called by the send paths' onDone and onError with each id the task had. */
-export function reportTurnEnd(ids, { content = '', error = null, finalId = null } = {}) {
+export function reportTurnEnd(
+  ids: readonly (string | null | undefined)[],
+  { content = '', error = null, finalId = null }: { content?: string; error?: string | null; finalId?: string | null } = {},
+) {
   const named = new Set((ids || []).filter(Boolean));
   for (const waiter of [...waiters]) {
     if (!named.has(waiter.taskId)) continue;

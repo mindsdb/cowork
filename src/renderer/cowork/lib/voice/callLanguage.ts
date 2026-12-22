@@ -14,13 +14,13 @@ const MARKERS = {
   fr: 'le la les et est pas je tu vous peux ouvre ouvrir montre où comment mon ma un une avec pour dans sur que quoi'.split(' '),
   it: 'il lo la gli le e è non io tu puoi apri aprire mostra dove come mio mia un una con per nel sul che cosa'.split(' '),
 };
-const NAMES = { en: 'English', es: 'Spanish', pt: 'Portuguese', de: 'German', fr: 'French', it: 'Italian', ja: 'Japanese', ko: 'Korean', zh: 'Chinese' };
+const NAMES: Partial<Record<string, string>> = { en: 'English', es: 'Spanish', pt: 'Portuguese', de: 'German', fr: 'French', it: 'Italian', ja: 'Japanese', ko: 'Korean', zh: 'Chinese' };
 // Turns weighed, newest last, and how many words a turn needs to count.
 const TURNS = 6;
 const MIN_WORDS = 3;
 
 /** The language of one stretch of speech (a BCP-47 primary tag), or null when it can't tell. */
-export function detectLanguage(text) {
+export function detectLanguage(text: string) {
   const s = String(text || '');
   if (/[\p{Script=Hangul}]/u.test(s)) return 'ko';
   if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(s)) return 'ja';
@@ -38,21 +38,21 @@ export function detectLanguage(text) {
   return bestScore >= 2 && bestScore > second ? best : null;
 }
 
-const primary = (tag) => String(tag || '').toLowerCase().split(/[-_]/)[0];
+const primary = (tag: string) => String(tag || '').toLowerCase().split(/[-_]/)[0];
 
 /** The call's language: what the person speaks, else the app's. */
 export function createCallLanguage({ locale = () => i18n?.language || 'en' } = {}) {
-  let turns = [];
+  let turns: string[] = [];
   return {
     /** A finished turn of the person's speech. */
-    heard(text) {
+    heard(text: string) {
       const tag = detectLanguage(text);
       if (tag) turns = [...turns, tag].slice(-TURNS);
     },
     /** The language's tag (en, es, …). */
     tag() {
       if (turns.length) {
-        const counts = new Map();
+        const counts = new Map<string, number>();
         turns.forEach((t, i) => counts.set(t, (counts.get(t) || 0) + 1 + i / 100));
         return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
       }
