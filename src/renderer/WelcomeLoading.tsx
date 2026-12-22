@@ -26,9 +26,10 @@ export function applyArcadePreset(skin: string): void {
 }
 
 /** The product name, the orb and one line naming the boot step. Fades in
- *  only once the launch has run past SHOW_AFTER_MS (lib/bootWelcome.ts). */
-export function WelcomeLoading({ phase, update, leaving }: {
-  phase: BootPhase;
+ *  only once the launch has run past SHOW_AFTER_MS (lib/bootWelcome.ts).
+ *  The web entry's sign-in gates pass no phase, so it defaults to theirs. */
+export function WelcomeLoading({ phase = 'signingIn', update, leaving }: {
+  phase?: BootPhase;
   update?: Pick<UpdateCoordinatorState, 'applying'> | null;
   leaving?: boolean;
 }) {
