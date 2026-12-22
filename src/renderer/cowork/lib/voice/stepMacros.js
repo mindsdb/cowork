@@ -1130,10 +1130,15 @@ function goneOf(before, after) {
 }
 
 // What a press visibly did, said from the screen after it: a window or dialog that opened or closed, a new selection.
-/** A view that scrolled with the same elements in it (a web page keeps them all): one of them moved up or down. */
-function movedOnScreen(before, after) {
+/**
+ * A view that scrolled with the same elements in it (a web page keeps them all): they moved the way asked (down
+ * moves the content up the screen). null when the screen gives no positions.
+ */
+function movedOnScreen(before, after, dir = 'down') {
   const was = new Map((before.elements || []).filter((e) => typeof e.y === 'number' && e.name).map((e) => [`${e.role}|${e.name}`, e.y]));
-  return (after.elements || []).some((e) => typeof e.y === 'number' && was.has(`${e.role}|${e.name}`) && Math.abs(was.get(`${e.role}|${e.name}`) - e.y) >= 8);
+  if (!was.size) return null;
+  const moved = (after.elements || []).filter((e) => typeof e.y === 'number' && was.has(`${e.role}|${e.name}`)).map((e) => e.y - was.get(`${e.role}|${e.name}`)).filter((d) => Math.abs(d) >= 8);
+  return moved.some((d) => (dir === 'up' ? d > 0 : d < 0));
 }
 /** What a scroll-until finds: the element whose words hold the words said ("sales pipeline" is #sales-pipeline),
     content before navigation (a "Pricing" link at the top isn't the pricing section). */
@@ -1286,7 +1291,8 @@ export function check(macro, params, ran, before, after, ctx) {
         return { ok: false, line: `It shows ${quote(head || after.window || 'something else')}, not ${quote(params.name)}.`, checked: 'title' };
       }
     case 'scroll': case 'widget_scroll':
-      return after.scroll !== before.scroll || JSON.stringify(els.map((e) => e.name)) !== JSON.stringify((before.elements || []).map((e) => e.name)) || movedOnScreen(before, after)
+      // With positions on screen, they say it; else the scroll the view reports, or the elements that came and went.
+      return (movedOnScreen(before, after, params.dir === 'up' || params.amount === 'top' ? 'up' : 'down') ?? (after.scroll !== before.scroll || JSON.stringify(els.map((e) => e.name)) !== JSON.stringify((before.elements || []).map((e) => e.name))))
         ? { ok: true, line: nowShowing(before, after) || `It moved ${params.amount === 'top' || params.amount === 'bottom' ? `to the ${params.amount}` : params.dir || 'down'}${params.area ? ` in ${params.area}` : ''}.`, checked: 'view' }
         : { ok: false, line: `Nothing moved; it may already be at the ${params.dir === 'up' || params.amount === 'top' ? 'top' : 'bottom'}.`, checked: 'view' };
     case 'scroll_find': {

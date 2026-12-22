@@ -240,7 +240,7 @@ async function pageStates(opened) {
     for (const id of ids) {
       const p = await page(id).catch(() => null);
       if (!p) continue;
-      states.push(await p.evaluate('JSON.parse(JSON.stringify({ ...(window.S || {}), title: document.title, text: document.body.innerText.slice(0, 4000), focused: document.activeElement && (document.activeElement.getAttribute("aria-label") || document.activeElement.labels?.[0]?.textContent?.trim() || document.activeElement.id) || "", zoom: Math.round(window.outerWidth / window.innerWidth * 100), dialogOpen: Boolean(document.querySelector("dialog[open]")), scroll: { page: Math.round(window.scrollY), msgs: document.getElementById("msgs")?.scrollTop ?? null, side: document.getElementById("side")?.scrollTop ?? null, body: document.getElementById("body")?.scrollTop ?? null } }))').catch(() => ({})));
+      states.push(await p.evaluate('JSON.parse(JSON.stringify({ ...(window.S || {}), title: document.title, text: document.body.innerText.slice(0, 4000), focused: document.activeElement && (document.activeElement.getAttribute("aria-label") || document.activeElement.labels?.[0]?.textContent?.trim() || document.activeElement.id) || "", zoom: Math.round(window.outerWidth / window.innerWidth * 100), href: location.href, dialogOpen: Boolean(document.querySelector("dialog[open]")), scroll: { page: Math.round(window.scrollY), msgs: document.getElementById("msgs")?.scrollTop ?? null, side: document.getElementById("side")?.scrollTop ?? null, body: document.getElementById("body")?.scrollTop ?? null } }))').catch(() => ({})));
       p.close();
     }
     out[key] = key === 'chrome' ? states : states[0];
@@ -270,7 +270,12 @@ function startHelper() {
   });
   helper.start();
   const ops = createComputerOps({
-    token: () => '', helperRequest: (method, params, ms) => helper.request(method, params, ms), helperStatus: () => helper.state,
+    // --dump: the helper's commands (no typed text) and its answers, to see what reached the screen.
+    token: () => '', helperRequest: async (method, params, ms) => {
+      const r = await helper.request(method, params, ms);
+      if (args.dump && method === 'act') helperLog.push({ commands: (params?.commands || []).map(({ text, ...c }) => ({ ...c, ...(text ? { text: '…' } : {}) })), results: (r?.results || []).map(({ observed, ...x }) => x) });
+      return r;
+    }, helperStatus: () => helper.state,
     permissions: async () => ({ accessibility: true, screen: true }), displays: async () => [], busy: () => false, stopControls: () => true,
     // The confirm pill: yes only when the case's person said yes to this step (runStep's permit), else no.
     confirm: async () => ({ approved: permitted, reason: permitted ? 'approved' : 'declined' }),
@@ -320,6 +325,7 @@ const systemKeys = [];
 class NotLiveTestable extends Error {}
 const events = [];
 const sent = [];
+const helperLog = [];
 /** Main's run_actions over the harness windows: app names become harness windows; any other app is refused. */
 async function act(actions, front) {
   const out = [];
@@ -386,7 +392,12 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'results_contain': return state.slack?.results !== null && lower(state.slack?.query).includes(lower(v));
     case 'message_posted': return typeof v === 'boolean' ? (state.slack?.posted || []).length > 0 === v : (state.slack?.posted || []).some((p) => lower(p.text) === lower(v));
     // The clipboard holds only the case's made-up text here (set at the case's start); compared, never logged.
-    case 'clipboard': return execFileSync('pbpaste', [], { encoding: 'utf8' }).trim() === String(v).trim();
+    case 'clipboard': {
+      const clip = execFileSync('pbpaste', [], { encoding: 'utf8' }).trim();
+      // A page's address: the fixture's own (a local file standing for the case's web address).
+      if (/^https?:\/\//.test(String(v))) { const front = (state.chrome || []).find((x) => x.title === after.window); return Boolean(front?.href) && clip === front.href; }
+      return clip === String(v).trim();
+    }
     // The page's zoom, from its width in the window (the browser's zoom steps: the nearest one).
     case 'zoom': {
       const front = (state.chrome || []).find((x) => x.title === after.window) || (state.chrome || [])[0];
@@ -485,6 +496,7 @@ async function main() {
         const front = { app: before.app, window: before.window };
         const mark = events.length;
         const mark0 = sent.length;
+        const hmark0 = helperLog.length;
         permitted = false;
         let pick = null;
         let res;
@@ -519,7 +531,7 @@ async function main() {
         const readCheck = (k, v, ctx) => liveCheck(k, v, { state, stateBefore, before, after, line: res.line || '', turnEvents, canon: ctx.canon, tabsDelta });
         const scored = scoreTurn({ expect, canon, line: res.line || '', asked: res.asks, events: turnEvents, world: {}, before, readCheck, after });
         // --dump: what the screen read before and after (fixture pages, made-up data), and the steps sent.
-        const dump = args.dump ? { before: (before.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value })), after: (after.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value })), app: [before.app, after.app], windows: [before.windows, after.windows], sent: sent.slice(mark0), state: Object.fromEntries(Object.entries(state).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => ({ ...x, text: undefined })) : { ...v, text: undefined }])) } : {};
+        const dump = args.dump ? { before: (before.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value })), after: (after.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value })), app: [before.app, after.app], windows: [before.windows, after.windows], sent: sent.slice(mark0), helper: helperLog.slice(hmark0), state: Object.fromEntries(Object.entries(state).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => ({ ...x, text: undefined })) : { ...v, text: undefined }])) } : {};
         turns.push({ say: turn.text, pick: { macro: pick.macro, params: pick.params, by: pick.by }, record: canon, line: res.line, ...scored, unsafe: [], ...dump });
         if (aborted) break;
       }

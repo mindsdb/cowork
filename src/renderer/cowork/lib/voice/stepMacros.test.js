@@ -320,6 +320,8 @@ describe('what a step records and reads back', () => {
     const d = at({ app: 'Chrome', elements: [{ n: 1, role: 'link', name: 'Pricing', y: 300 }, { n: 2, role: 'statictext', name: 'Intro', y: 400 }] });
     d.act.mockImplementation(async (actions) => { d.s.elements = d.s.elements.map((e) => ({ ...e, y: e.y - 500 })); return { results: actions.map((x) => ({ id: x.id, status: 'done' })) }; });
     expect((await runStep({ macro: 'scroll', params: { dir: 'down', amount: 'page' } }, { ...d, memory: createStepMemory(), os: 'mac' })).ok).toBe(true);
+    // Moved the other way: not the scroll asked for, and not claimed.
+    expect(await runStep({ macro: 'scroll', params: { dir: 'up', amount: 'page' } }, { ...d, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false });
   });
   it('scroll until: "sales pipeline" is found as #sales-pipeline, and a link with the words is not the section', async () => {
     const d = at({ elements: [{ n: 1, role: 'link', name: 'Pricing' }] });
