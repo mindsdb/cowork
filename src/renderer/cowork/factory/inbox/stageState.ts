@@ -145,6 +145,21 @@ function finished(agent: InboxAgent, item: InboxWorkItem): boolean {
   return at < 0 || at < flow.indexOf(item.flow_step ?? '') || item.done_stage_session === agent.session_id;
 }
 
+/** Whether `step` is a stop that the agent's own skill declares. */
+export function isDeclaredStop(agent: Pick<InboxAgent, 'stage_steps'>, step: string | null): boolean {
+  return !!agent.stage_steps?.some(def => def.id === step && def.label !== null && def.kind === 'stop');
+}
+
+/** Whether the user's answer finished the step the work item still names,
+    until its agent reports the next one: the Sign-off of a signed-off stage,
+    or a declared stop whose ask is answered. */
+export function stepAnswered({ item, agents, asks }: Pick<InboxEntry, 'item' | 'agents' | 'asks'>): boolean {
+  if (item.agent_step === 'sign_off') return item.done_stage_session !== null;
+  const newest = newestAgentOfStep(item, agents);
+  return !!newest && (newest.group === 'working' || newest.group === 'idle') && isDeclaredStop(newest, item.agent_step)
+    && !asks.some(ask => ask.kind === 'skill_stop' && ownAsk(ask, newest));
+}
+
 /** What an agent reads. `item` is its work item, or null for one the
     snapshot doesn't list; `asks` are the snapshot's open asks. */
 export function agentWork(agent: InboxAgent, item: InboxWorkItem | null, asks: readonly FactoryAsk[]): AgentWork {
@@ -156,5 +171,7 @@ export function agentWork(agent: InboxAgent, item: InboxWorkItem | null, asks: r
   if (agent.group === 'ended' && agent.state !== 'failed') return endedAsk(asks, agent) ? 'stopped' : 'done';
   if (!runs) return 'stopped';
   if (agent.flow_agent === 'coordinator') return 'idle';
-  return item && finished(agent, item) ? 'done' : 'stopped';
+  if (item && finished(agent, item)) return 'done';
+  /* The user's answer is on its way to the agent, which starts its next turn. */
+  return item?.handoff_under_way && agent.flow_agent === item.flow_step ? 'working' : 'stopped';
 }

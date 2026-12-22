@@ -9,7 +9,7 @@ import { newestAgentOfStep } from '../../../../shared/factory-worktree';
 import { declaredLabel, shownStep } from '../agentSteps';
 import { flowFor } from '../flow';
 import type { InboxEntry, InboxWorkItem } from './inboxModel';
-import { stageState, type StageState } from './stageState';
+import { stageState, stepAnswered, type StageState } from './stageState';
 
 export interface ProgressSegment {
   agent: FlowAgent;
@@ -71,7 +71,7 @@ export function progressAgent(item: Pick<InboxWorkItem, 'item_type' | 'state' | 
 export function progressOf(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>): ProgressLine {
   const { item } = entry;
   const agent = progressAgent(item);
-  const step = shownStep(agent, item.work_kind, item.agent_step);
+  const step = stepAnswered(entry) ? null : shownStep(agent, item.work_kind, item.agent_step);
   const label = step && declaredLabel(newestAgentOfStep(item, entry.agents)?.stage_steps, step);
   return {
     segments: segmentsOf(entry),

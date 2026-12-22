@@ -3,7 +3,7 @@ import type { FactoryAsk } from '../asks/types';
 import type { WorkItemPart } from '../workItems';
 import { agent, ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
-import { agentWork, stageState, workDot, workTone } from './stageState';
+import { agentWork, stageState, stepAnswered, workDot, workTone } from './stageState';
 
 const ID = workItemUuid(12);
 
@@ -64,6 +64,32 @@ describe('a stage', () => {
   });
 });
 
+describe('the step the work item still names', () => {
+  const steps: InboxAgent['stage_steps'] = [
+    { id: 'code', label: null, kind: 'work' }, { id: 'ux', label: 'Design', kind: 'stop' }, { id: 'risks', label: 'Risks', kind: 'work' },
+    { id: 'sign_off', label: null, kind: 'stop' },
+  ];
+  const at = (step: string, item: Partial<InboxWorkItem>, fields: Partial<InboxAgent>, asks: FactoryAsk[] = []) =>
+    stepAnswered(entryOf({ agent_step: step, ...item }, [plan, build({ stage_steps: steps, ...fields })], asks));
+  const idle = { group: 'idle', state: 'idle' } as const;
+
+  it("is behind a signed-off stage's Sign-off, even while its agent asks to push", () => {
+    expect(at('sign_off', { done_stage_session: 'build' }, {}, [own('permission')])).toBe(true);
+    expect(at('sign_off', {}, idle, [own('sign_off')])).toBe(false);
+  });
+
+  it('is behind a declared stop once its ask is answered, and not while it waits', () => {
+    expect(at('ux', {}, idle, [own('skill_stop', { skill_step_id: 'ux' })])).toBe(false);
+    expect(at('ux', {}, idle)).toBe(true);
+    expect(at('ux', {}, {})).toBe(true);
+    expect(at('risks', {}, {})).toBe(false);
+  });
+
+  it('keeps a declared stop whose agent stopped there', () => {
+    expect(at('ux', {}, { group: 'stopped', state: 'stopped' })).toBe(false);
+  });
+});
+
 describe('an agent', () => {
   const item = (fields: Partial<InboxWorkItem> = {}) => entryOf(fields, [plan, idleBuild]).item;
 
@@ -95,6 +121,12 @@ describe('an agent', () => {
     const worker = agent('build-a', ID, { part_label: 'a', group: 'idle', state: 'idle' });
     expect(agentWork(worker, item({ parts: [part] }), [])).toBe('stopped');
     expect(agentWork(worker, item({ parts: [{ ...part, state: 'done' }] }), [])).toBe('done');
+  });
+
+  it("reads Working while the user's answer is on its way to it, and only on the current stage", () => {
+    expect(agentWork(idleBuild, item({ handoff_under_way: true }), [])).toBe('working');
+    expect(agentWork(plan, item({ handoff_under_way: true }), [])).toBe('done');
+    expect(agentWork(build({ group: 'stopped', state: 'stopped' }), item({ handoff_under_way: true }), [])).toBe('stopped');
   });
 
   it('keeps Idle for the coordinator, which runs no stage', () => {

@@ -41,6 +41,16 @@ describe('the bar', () => {
     expect(progress(plan)).toMatchObject({ agent: 'build', step: 'plan' });
   });
 
+  it("names no step once the user's sign-off finished it, while the agent asks to push", () => {
+    const push = snapshot({
+      work_items: [workItem(12, { flow_step: 'build', agent_step: 'sign_off', done_stage_session: 'b1', session_ids: ['b1'] })],
+      sessions: [agent('b1', workItemUuid(12), { state: 'needs_you', group: 'needs_you' })],
+      open_asks: [ask('push', { kind: 'permission', session_id: 'b1' })],
+    });
+    expect(states(push)).toEqual(['done', 'needs_you', 'not_started']);
+    expect(progress(push)).toMatchObject({ agent: 'build', step: null });
+  });
+
   it('reads needs you while the current agent waits on a prompt in its terminal, with no ask', () => {
     const trust = snapshot({
       work_items: [workItem(1, { session_ids: ['b1'] })],

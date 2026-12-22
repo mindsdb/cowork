@@ -39,7 +39,7 @@ import { agentStep } from '../../../../shared/factory-worktree';
 import { answeredSkillStops, declaredLabel, shownStep, stepsFor } from '../agentSteps';
 import type { FactoryAsk } from '../asks/types';
 import type { InboxAgent, InboxEntry } from './inboxModel';
-import { agentAsk, cutOffAsks, endedAsk, ownAsk, sentBackAsk, signOffAsk, stageState, type StageState } from './stageState';
+import { agentAsk, cutOffAsks, endedAsk, isDeclaredStop, ownAsk, sentBackAsk, signOffAsk, stageState, type StageState } from './stageState';
 import { signedOffAt } from './workItemControlView';
 
 /* How one step chip reads. `done` and `signed_off` are behind the agent;
@@ -214,7 +214,7 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
   if (redo && agent.group !== 'working') return { ...base, mode: 'sent_back', ask: redo, steps: shown };
   // A reported custom stop enters with its ask in the same transaction.
   // Once that ask leaves, only a later report identifies new active work.
-  const lastWasStop = agent.stage_steps?.some(def => def.id === step && def.label !== null && def.kind === 'stop');
+  const lastWasStop = isDeclaredStop(agent, step);
   if (agent.group === 'working' || settledWait) {
     if (!agent.stage_steps?.some(definition => definition.label !== null)) return { ...base, mode: 'working' };
     const expandedSteps = lastWasStop ? chips({ ...facts, currentMark: 'todo' }) : shown;
