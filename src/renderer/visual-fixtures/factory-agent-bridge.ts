@@ -32,6 +32,7 @@
 import { CLAUDE_CODE_INBOX_ANSWERS_VERSION } from '../../shared/factory-contract';
 import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
 import type { ExtraFolderCheck, ExtraFolderLink, HostedAgentInfo } from '../../shared/factory-launch';
+import type { CodexPermissionReading, PermissionReading, PermissionReadRequest } from '../../shared/factory-permission';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../shared/factory-send-queue';
 
 const params = new URLSearchParams(window.location.search);
@@ -48,6 +49,11 @@ const BEFORE_WORKTREE = { kind: 'ok', value: {
   held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null, uncommitted: [],
   ports: { WEB_PORT: 41020, API_PORT: 41021 },
 } };
+/* The menu's Codex row, over settings of the user's own that skip Codex's asks. */
+const CODEX_READ: CodexPermissionReading = {
+  harness: 'codex_tab', approvalPolicy: 'never', sandboxMode: 'danger-full-access', defaultPermissions: null, unknown: null,
+  adminFile: null, managed: null, configFile: '/Users/alex/.codex/config.toml', codexHomeFromEnv: false,
+};
 /* ?case=plan-restart: Build's approval changed its rows to High with
    Ultracode off, and its process ended for the restart. */
 const planRestart = params.get('case') === 'plan-restart';
@@ -228,8 +234,9 @@ Object.assign(window, { fixtureOpened, antontron: {
       heldSetup: async () => null, readMemory: async () => null, supportsHostedClaude: () => true, supportsEngine: () => true,
     }),
     ...(handoffBefore && {
-      readPermission: async () => ({ harness: 'claude_code', autoModeDisabled: false, configDirFromEnv: false,
-        unreadable: handoffBefore === 'unknown' ? { scope: 'user', problem: 'not_json' } : null }),
+      readPermission: async ({ harness }: PermissionReadRequest): Promise<PermissionReading> => harness === 'codex_tab' ? CODEX_READ
+        : { harness: 'claude_code', autoModeDisabled: false, configDirFromEnv: false,
+          unreadable: handoffBefore === 'unknown' ? { scope: 'user', problem: 'not_json' } : null },
       checkBranch: async () => ({ ok: true, check: { name: 'fix/flaky-login-test', own: false, refusal: null, startable: true,
         repositories: [{ resource_id: 'res-northwind/web', repo: 'northwind/web', state: 'free', git: null }] } }),
       previewWorktree: async () => BEFORE_WORKTREE,
