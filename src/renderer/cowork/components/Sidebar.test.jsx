@@ -116,7 +116,7 @@ describe('Factory in the side bar', () => {
       expect(screen.queryByRole('button', { name: /^Factory/ })).toBeNull();
 
       view.rerender(<Sidebar {...baseProps} onWorkspaceChange={onWorkspaceChange} showFactory factoryDot />);
-      expect(screen.getByRole('img', { name: 'Something waits on you' })).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: 'Something needs you' })).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: /^Factory/ }));
       expect(onWorkspaceChange).toHaveBeenCalledWith('factory');
     } finally {

@@ -348,7 +348,7 @@ function partsScene(name: 'parts' | 'parts-failed' | 'parts-linear'): Scene {
 function startScene(): Scene {
   const base = baseScene();
   const rest = others(tue(10, 28));
-  const item: InboxWorkItem = { ...retry, agent_step: 'sign_off',
+  const item: InboxWorkItem = { ...retry, agent_step: 'sign_off', done_stage_session: 'build',
     close_handoff: { session_id: 'build', sign_off_seq: 20, next_agent: 'review', handoff_seq: null }, prs: [{ repo: 'mindsdb/cowork', number: 812, branch: 'feat/add-retry-sync-job',
     session_id: 'build', linked_by: 'branch' as const, merge_after: [], state: 'draft' as const, ci: 'passing' as const }] };
   const idleBuild = { ...build, group: 'idle' as const, state: 'idle' as const, state_since: tue(11, 0) };
@@ -372,7 +372,7 @@ function planHandoffScene(): Scene {
   const rest = others(tue(10, 28));
   const plan = { ...retryStart, group: 'idle' as const, state: 'idle' as const, state_since: tue(11, 0) };
   const item: InboxWorkItem = { ...retry, work_kind: 'small_fix', flow_step: 'start_work', agent_step: 'sign_off', session_ids: [plan.session_id],
-    start_sign_off: { session_id: plan.session_id, linear_ticket_due: false },
+    done_stage_session: plan.session_id, start_sign_off: { session_id: plan.session_id, linear_ticket_due: false },
     close_handoff: { session_id: plan.session_id, sign_off_seq: 20, next_agent: 'build', handoff_seq: 22 } };
   const next = ask('start-build', { session_id: plan.session_id, work_item_id: item.id, agent_name: 'Plan', kind: 'next_agent',
     opened_seq: 22, opened_at: tue(11, 0), answerable_in: ['inbox'], summary: 'Add a retry with backoff.', source: 'sidecar',
@@ -393,7 +393,7 @@ function rerunScene(): Scene {
   const start = startScene();
   const rest = others(tue(10, 28));
   const startItem = start.snapshot.work_items[0];
-  const item: InboxWorkItem = { ...startItem, close_handoff: null, flow_step: 'review', agent_step: 'fix_plan', session_ids: [...retry.session_ids, 'retry-review'],
+  const item: InboxWorkItem = { ...startItem, close_handoff: null, done_stage_session: null, flow_step: 'review', agent_step: 'fix_plan', session_ids: [...retry.session_ids, 'retry-review'],
     updated_at: tue(11, 13) };
   const idleBuild = { ...build, group: 'idle' as const, state: 'idle' as const, state_since: tue(11, 0) };
   const reviewAgent = agent('retry-review', retry.id, {
@@ -433,7 +433,7 @@ function closeScene(): Scene {
   return {
     ...rerun,
     snapshot: { ...rerun.snapshot, work_items: rerun.snapshot.work_items.map(row => (row.id === retry.id
-      ? { ...row, agent_step: 'sign_off' as const, updated_at: tue(11, 15) } : row)),
+      ? { ...row, agent_step: 'sign_off' as const, done_stage_session: 'retry-review', updated_at: tue(11, 15) } : row)),
     open_asks: rerun.snapshot.open_asks.filter(row => row.ask_id !== 'ended-review') },
     events: [
       ...rerun.events.filter(row => row.seq < 25),
