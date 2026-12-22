@@ -171,7 +171,12 @@ describe('ArtifactCard inline mode', () => {
   // ENG-5738: a widget is a control in the conversation, not a file.
   it('shows a widget as its live page under a quiet title, with none of the file chrome', async () => {
     const onInlineSubmit = vi.fn();
-    const { container } = render(<ArtifactCard artifact={card({ display: 'widget', title: 'Style options', kind: 'html-app' })} onOpen={vi.fn()} onInlineSubmit={onInlineSubmit} />);
+    // Rendered inside an awaited act, as the submit tests below are, so the
+    // frame's message listener is attached before the page posts to it.
+    let container;
+    await act(async () => {
+      ({ container } = render(<ArtifactCard artifact={card({ display: 'widget', title: 'Style options', kind: 'html-app' })} onOpen={vi.fn()} onInlineSubmit={onInlineSubmit} />));
+    });
     expect(await screen.findByTitle('Style options')).toBeInTheDocument();
     const widget = screen.getByTestId('widget');
     expect(widget).toHaveTextContent('Style options');
