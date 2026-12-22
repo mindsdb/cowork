@@ -265,6 +265,9 @@ export function answersQuestion(said, question = '') {
 }
 // How long what was said stays paired with what was pointed at (main keeps its timeline as long).
 const SPOKEN_KEEP_MS = 30_000;
+/* Words that point ("this one", "right here", "look"): the step goes to what the person pointed at as they said it
+   (the owner's 22:40 call: "create a new channel. It's right here, look… this one" described the screen and did nothing). */
+export const POINTING = /\b(?:this one|that one|right here|right there|over here|this button|that button|this|that|here|look)\b/i;
 const plainWords = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** How long the hand-back waits for the router, and how recent its words must be to be these. */
 export const ROUTED_WAIT_MS = 2_500;
@@ -538,6 +541,18 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     }));
     log?.({ attention: true, pointed: Array.isArray(took.pointed) ? took.pointed.length : 0, deictic: Boolean(took.deictic), frame: Boolean(took.image), restored: Boolean(took.restored) });
     return took.image ? `data:image/jpeg;base64,${took.image}` : null;
+  };
+
+  /* What the person pointed at as they said a pointing request (main's attention take): the last control under the
+     pointer, by its name and role. Null when the words don't point, or nothing was pointed at. */
+  const pointedAt = async (text) => {
+    if (!POINTING.test(String(text || ''))) return null;
+    const said = spoken.words;
+    spoken = { done: '', words: [] };
+    const took = await Promise.resolve(nav('attention', { op: 'take', words: text, said })).catch(() => null);
+    const last = Array.isArray(took?.pointed) ? [...took.pointed].reverse().find((p) => p?.kind === 'pointed' && String(p.name || '').trim()) : null;
+    log?.({ attention: true, step: true, pointed: Boolean(last) });
+    return last ? { name: String(last.name).slice(0, 120), role: String(last.role || '').slice(0, 40), app: String(last.app || '').slice(0, 80) } : null;
   };
 
   const release = () => {
@@ -890,7 +905,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
           log?.({ intent: 'step_mode', repeat_after_failure: true });
           return Promise.resolve(`${again.line} Say that in a few words, and claim nothing beyond this.`);
         }
-        return Promise.resolve(stepTurn(text, app || '', { inputs })).catch(() => null)
+        return pointedAt(text).then((pointed) => stepTurn(text, app || '', { inputs, ...(pointed ? { pointed } : {}) })).catch(() => null)
           .then((line) => {
             stepFailed = line && /claim nothing beyond this\.$/.test(line) ? { text, line: personWords(line), at: Date.now() } : null;
             return line ?? this.operateNow({ goal, app, inputs, announced, read_first: readFirst, stepped: true });

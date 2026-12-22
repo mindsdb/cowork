@@ -225,7 +225,7 @@ import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, callTaskFor, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { answerAntonRequest } from './lib/voice/antonRequests';
-import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, noteSpoken, runOperator, seedComputerResults } from './lib/voice/operator';
+import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, noteHeard, noteSpoken, runOperator, seedComputerResults } from './lib/voice/operator';
 import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/voice/callProjects';
 import { useSharingOrgName } from './hooks/useOrgSharing';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
@@ -966,6 +966,8 @@ function AppCore() {
     onUtterance: (said) => {
       // Where they were looking: the timeline runs a moment more, then stops (main's attention).
       if (host.computerCapabilities().includes('open_app')) void Promise.resolve(host.computerNav?.('attention', { op: 'stop' })).catch(() => {});
+      // Every line said, for the operator's history: what was asked even when the voice handed nothing over.
+      noteHeard(voiceHistoryRef.current, said);
       const routed = computerTasksRef.current?.heard(said);
       // Dev (the voice test harness): what was heard, and what the intent router made of it.
       if (import.meta.env?.DEV) {

@@ -185,6 +185,31 @@ export function matchName(heard, shown, confirmed = [], opts = {}) {
   return { name: scored[0].name, fit: Math.min(1, scored[0].fit), others: scored.slice(1).filter((x) => scored[0].fit - x.fit < 0.05).map((x) => x.name) };
 }
 
+/* A list that marks the letters typed (Slack's switcher shows "Mi" apart from "ndsHub Daily Stats", the owner's 22:40
+   call): read as text, each name comes in two pieces; the typed piece is joined back to the one after it. */
+export function joinHighlighted(rows, typed) {
+  const t = lower(String(typed || '').replace(/^[#@]/, ''));
+  if (!t) return rows;
+  const out = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const r = String(rows[i]);
+    const next = rows[i + 1];
+    if (lower(r.trim()) === t && next !== undefined && !lower(String(next)).startsWith(t)) { out.push(`${r.trim()}${next}`); i += 1; } else out.push(r);
+  }
+  return out;
+}
+
+/** Whether the screen shows the place a name names: the window's title or the conversation's header fits it. */
+export function placeShown(screen, name) {
+  const heard = String(name || '').replace(/\b(?:channel|canal|dm|chat|conversation)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  if (!heard || !screen) return false;
+  const header = conversationName(screen);
+  const title = String(screen.window || '');
+  // A title carries more than the name ("acme-daily-stats (Channel) - Example - Slack"): each of its parts.
+  const parts = [header, ...title.split(/\s+[-–—|]\s+|\s*\(/)].map((x) => x.replace(/\)$/, '').trim()).filter(Boolean);
+  return parts.some((x) => nameFit(heard, x) >= 0.85);
+}
+
 /* ---------------------------------------------------------------- call memory */
 
 const TERMINAL_APP = /^(?:terminal|iterm2?|warp|ghostty|alacritty|kitty|wezterm|hyper|windows terminal|terminal lab)$/i;
@@ -887,7 +912,9 @@ const CONFIRMED_MACRO = {
   quit: (p) => ({ macro: 'close', params: { what: 'app', ...(p.app ? { app: p.app } : {}) } }), close_window: (p) => ({ macro: 'close', params: { what: 'window', ...(p.window ? { window: p.window } : {}) } }),
   close_tab: () => ({ macro: 'close', params: { what: 'tab' } }), send: () => ({ macro: 'submit', params: {} }),
   trash: (p) => ({ macro: 'files', params: { op: 'trash', name: p.target || '' } }), rename: (p) => ({ macro: 'files', params: { op: 'rename', name: p.target || '', to: p.to || '' } }),
-  delete_message: (p) => ({ macro: 'click', params: { label: p.target || 'Delete' } }), delete: () => ({ macro: 'click', params: { label: 'Delete' } }), empty_trash: () => ({ macro: 'files', params: { op: 'empty_trash' } }),
+  delete_message: (p) => ({ macro: 'click', params: { label: p.target || 'Delete' } }), delete: () => ({ macro: 'click', params: { label: 'Delete' } }),
+  // Creating something others see (a channel): asked once, then its control pressed.
+  create: (p) => ({ macro: 'click', params: { label: p.label || p.target || 'Create' } }), empty_trash: () => ({ macro: 'files', params: { op: 'empty_trash' } }),
 };
 
 /**
@@ -1031,7 +1058,7 @@ export async function runStep(pick, deps) {
     if (sendButton) await Promise.resolve(deps.voiceAsk?.(`c${sendButton.n}`)).catch(() => null);
     const then = sendButton ? { macro: 'click', params: { label: sendButton.name } } : CONFIRMED_MACRO[p.action]?.(p) || null;
     memory.set({ offer: then ? { ...then, params: { ...then.params, confirmed: true }, place: pick.place || m.last_place } : null, question: { kind: 'yes_no' } });
-    const what = { quit: `Quit ${p.app || 'it'}`, close_window: `Close ${p.window || 'the window'}`, close_tab: 'Close the tab', send: `Send ${p.text ? `"${quote(p.text)}"` : 'it'}${p.to ? ` to ${p.to}` : ''}`, trash: `Move ${p.target || 'it'} to the Trash`, rename: `Rename ${p.target || 'it'}${p.to ? ` to ${p.to}` : ''}`, delete_message: `Delete ${p.target ? `"${quote(p.target)}"` : 'the message'}`, delete: `Delete ${p.target ? `"${quote(p.target)}"` : 'it'}`, empty_trash: 'Empty the Trash' }[p.action] || 'Do that';
+    const what = { quit: `Quit ${p.app || 'it'}`, close_window: `Close ${p.window || 'the window'}`, close_tab: 'Close the tab', send: `Send ${p.text ? `"${quote(p.text)}"` : 'it'}${p.to ? ` to ${p.to}` : ''}`, trash: `Move ${p.target || 'it'} to the Trash`, rename: `Rename ${p.target || 'it'}${p.to ? ` to ${p.to}` : ''}`, delete_message: `Delete ${p.target ? `"${quote(p.target)}"` : 'the message'}`, delete: `Delete ${p.target ? `"${quote(p.target)}"` : 'it'}`, create: `Create ${p.what ? `${quote(p.what)}` : p.target ? `"${quote(p.target)}"` : 'it'}`, empty_trash: 'Empty the Trash' }[p.action] || 'Do that';
     return out({ ok: true, asks: true, line: `${what}${p.reason ? ` (${p.reason})` : ''}? Say yes to go ahead.`, macro: 'confirm', params: p });
   }
   if (pick.macro === 'undo') {
@@ -1538,7 +1565,7 @@ export async function runStep(pick, deps) {
       // A web app's suggestions can read as plain text (a browser shows a list's options as their text): the text
       // that came with the typing, in order.
       const textOf = (after) => (after?.elements || []).filter((e) => /statictext|^text$/.test(lower(e.role)) && e.name && !had.has(`${e.role}|${e.name}`)).map((e) => e.name);
-      const rowsOf = (after) => { const listed = listedOf(after); return listed.length ? listed : textOf(after); };
+      const rowsOf = (after) => { const listed = listedOf(after); return listed.length ? listed : joinHighlighted(textOf(after), prefix); };
       const settled = await waitForList(() => deps.see(), rowsOf, deps.listSettle || {});
       rows = settled.rows;
       textRows = rows.length > 0 && !listedOf(settled.screen).length;
@@ -1844,6 +1871,8 @@ export function check(macro, params, ran, before, after, ctx) {
           || (after.elements || []).find((e) => /statictext|^text$/.test(lower(e.role)) && !had.has(`${e.role}|${e.name}`) && lower(e.name).replace(/^#\s*/, '') === want)?.name || '';
         if (head && lower(head).replace(/^#\s*/, '') === lower(params.name).replace(/^[#@]/, '')) return { ok: true, line: `${head.replace(/^#\s*/, '#')} is open.`, checked: 'title' };
         if (lower(after.window).includes(lower(params.name).replace(/^[#@]/, ''))) return { ok: true, line: `${quote(params.name)} is open.`, checked: 'title' };
+        // A list's display name for a channel whose title shows its handle ("AcmeHub Daily Stats" is acmehub-daily-stats).
+        if (placeShown(after, params.name)) return { ok: true, line: `${quote(params.name)} is open.`, checked: 'title' };
         return { ok: false, line: `It shows ${quote(head || after.window || 'something else')}, not ${quote(params.name)}.`, checked: 'title' };
       }
     case 'scroll': case 'widget_scroll':

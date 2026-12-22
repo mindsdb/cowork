@@ -14,7 +14,7 @@ vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 
 import { startVoiceSession } from '../../api';
 import {
-  ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor, freshPending,
+  ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor, freshPending, claimsScreenAction, undelegatedRequest, SCREEN_CLAIM_RULE,
 } from './useVoiceCall';
 
 class FakeChannel {
@@ -193,6 +193,42 @@ describe('a voice call', () => {
     expect(result_).toMatchObject({ type: 'session.commentary.append', content: 'Booked the Hilton. Their desk is [phone number].' });
     expect(result.current.working).toBe(false);
     expect(result.current.captions.user).toBe('Book a hotel in SF for Friday.');
+  });
+
+  // The owner's 22:40 call (made-up names): the request came in three pieces while "Slack's up." was said; nothing was
+  // handed over, and the voice said "I'm showing the Acme daily stats channel". Unbacked: corrected, and handed over.
+  it('replay 22:40: a line that claims a screen action no result backs is corrected, and the pieces are handed over joined', async () => {
+    const onAsk = vi.fn().mockResolvedValueOnce("Slack's up.").mockResolvedValueOnce('acme-daily-stats is open.');
+    await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Hey, can you go to Slack' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_s', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'In Slack, find the channel ' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Acme daily ' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Slack is up. ' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'stats' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: "I'm showing the Acme daily stats channel." });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(8000); });
+    expect(onAsk).toHaveBeenCalledTimes(2);
+    expect(onAsk.mock.calls[1][0]).toBe('In Slack, find the channel Acme daily stats');
+    expect(peer.channel.sent.some((e) => e.type === 'session.thinking.append' && /nothing on the screen was done yet/.test(e.content))).toBe(true);
+    // The rule for the whole call went with the greeting.
+    expect(JSON.stringify(peer.channel.sent)).toContain('Never say you did, are doing, or are showing anything on the screen');
+    expect(SCREEN_CLAIM_RULE).toMatch(/pieces/);
+  });
+  it('what counts as a screen claim, and what is a request still owed', () => {
+    for (const line of ["I'm showing the Acme daily stats channel.", "I've opened it.", 'Slack is up.', 'Opened #general.', 'I clicked Send.']) expect(claimsScreenAction(line), line).toBe(true);
+    for (const line of ['Sure.', 'Which channel?', "Okay, I'll do that.", 'Sorry, I didn\'t catch that.']) expect(claimsScreenAction(line), line).toBe(false);
+    const parts = [{ text: 'Hey, go to Slack', at: 1 }, { text: 'In Slack, find the channel ', at: 5 }, { text: 'Acme daily stats', at: 6 }];
+    expect(undelegatedRequest(parts, 2)).toBe('In Slack, find the channel Acme daily stats');
+    expect(undelegatedRequest([{ text: 'thanks, great', at: 5 }], 2)).toBe('');
+    expect(undelegatedRequest(parts, 9)).toBe('');
   });
 
   it('keeps an answer within what GPT-Live takes, and says when Anton fails', async () => {

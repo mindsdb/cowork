@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, eventOpen, joinSpelled, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, widgetLabel } from './stepMacros';
+import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, eventOpen, joinHighlighted, joinSpelled, placeShown, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, widgetLabel } from './stepMacros';
 
 const CONTRACT = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/voice-computer/recorded/step_macros.json'), 'utf8'));
 
@@ -134,6 +134,12 @@ describe('safety and saying only what was seen', () => {
     expect(eventOpen(screen)).toEqual({ title: 'Planning', guests: ['Minura Testperson'] });
     expect(createStepMemory().request('save it', screen).context.event).toEqual({ title: 'Planning', guests: ['Minura Testperson'] });
     expect(eventOpen({ elements: [{ role: 'textfield', name: 'Search' }] })).toBeNull();
+  });
+  it('joins a list name split by the typed letters, and tells a place by its title or header', () => {
+    expect(joinHighlighted(['Mi', 'ndsHub Daily Stats', 'Mi', 'randa Sample', 'Other'], 'Mi')).toEqual(['MindsHub Daily Stats', 'Miranda Sample', 'Other']);
+    expect(joinHighlighted(['Mint team', 'Other'], 'Mi')).toEqual(['Mint team', 'Other']);
+    expect(placeShown({ window: 'acmehub-daily-stats (Channel) - Example Co - Slack', elements: [] }, 'Acme Hub daily stats channel')).toBe(true);
+    expect(placeShown({ window: 'Dana Example (DM) - Example Co - Slack', elements: [] }, 'Acme Hub daily stats')).toBe(false);
   });
   it('a delete asked about names the one item on screen the words point to, by its own name', async () => {
     const w = chat('');

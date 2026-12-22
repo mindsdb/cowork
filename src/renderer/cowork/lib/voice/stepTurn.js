@@ -5,7 +5,7 @@
  * run_actions to act in front of the person, widget_op for our widgets. A pick of `anton` (more than one step), or
  * no answer from the server, hands the turn back to today's path (null).
  */
-import { actionableElements, createStepMemory, runStep, screenFromGiven } from './stepMacros.js';
+import { actionableElements, createStepMemory, placeShown, runStep, screenFromGiven } from './stepMacros.js';
 
 /**
  * deps: {nav(op, args), step(body) -> pick | {unavailable}, os: 'mac' | 'win', callSince() -> number, log?}; the live
@@ -21,6 +21,10 @@ const NEVER_RECOVERY = new Set(['anton', 'refuse', 'none', 'stop', 'yes', 'no'])
 // A consult's ask (the precise question) is said, and its confirm (a recovery that sends or deletes) asks for a yes:
 // neither runs anything.
 const ASKS = new Set(['ask', 'confirm']);
+// A request that does something (with what it is done to pointed at).
+const ACTS = /\b(?:open|click|press|create|add|make|start|go|select|pick|show|use|tap|abre|crea|pulsa|haz)\b/i;
+// Steps whose goal is a place: a recovery is checked by that place showing.
+const NAVIGATION = new Set(['open_place', 'open_conversation', 'name_lookup', 'open_view']);
 /** Whether a step's result is stuck (worth one consult): failed or not found, never refused, confirmed or asked on purpose. */
 export function stepStuck(res) {
   if (!res) return false;
@@ -43,13 +47,20 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
   // This instruction's id: the server consults once per instruction.
   let instructionId = '';
   const see = async (app = '') => screenFromGiven(await Promise.resolve(nav('plan_given', { app })).catch(() => null));
-  return async function stepTurn(text, app = '', { inputs = null } = {}) {
+  return async function stepTurn(text, app = '', { inputs = null, pointed = null } = {}) {
     // One memory per call.
     const call = callSince();
     if (call !== since) { memory = newMemory(); since = call; }
     const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
     if (!view?.given) return null;
-    const pick = await Promise.resolve(step(memory.request(String(text || '').slice(0, 1000), screenFromGiven(view)))).catch(() => null);
+    const asked = memory.request(String(text || '').slice(0, 1000), screenFromGiven(view));
+    // What they pointed at as they said it ("this one"): the picker acts on it.
+    if (pointed) asked.context = { ...asked.context, pointed };
+    let pick = await Promise.resolve(step(asked)).catch(() => null);
+    // A pointing request the picker only asked about, or looked at: the control pointed at is pressed (a press main
+    // holds for a yes still asks first).
+    if (pointed && ACTS.test(String(text || '')) && (!pick || ['ask', 'none', 'look', 'anton'].includes(pick.macro) || pick.unavailable)
+      && /button|link|menu|row|tab|cell/i.test(pointed.role || '')) pick = { macro: 'click', params: { label: pointed.name }, by: 'pointed' };
     if (!pick || pick.unavailable || pick.error || !pick.macro || pick.macro === 'anton') {
       log?.({ intent: 'step_mode', handed: true, macro: pick?.macro ?? null });
       return null;
@@ -114,7 +125,13 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
       log?.({ ...row, pick: recovery.macro, outcome: 'asked' });
       return again?.line ? again : null;
     }
-    const worked = Boolean(again?.ok && !again.asks);
+    // A way to a place (the owner's 22:40 call: a click that only closed the switcher was logged as recovered and said
+    // as "The dialog closed."): it worked only when the place now shows; otherwise the first honest line stands.
+    const goal = NAVIGATION.has(tried.macro) ? String(tried.params?.heard || tried.params?.name || pick.params?.name || '') : '';
+    // The place the recovery itself names counts too (the consult heard "mint hop payment" as acmehub-payments).
+    const shownNow = goal ? screenFromGiven(await Promise.resolve(nav('plan_given', { app })).catch(() => null)) : null;
+    const arrived = goal ? [goal, recovery.params?.name, recovery.params?.label].some((n) => n && placeShown(shownNow, n)) : true;
+    const worked = Boolean(again?.ok && !again.asks && arrived);
     log?.({ ...row, pick: recovery.macro, outcome: worked ? 'recovered' : 'still_stuck' });
     if (answer.id) void Promise.resolve(consultOutcome?.(answer.id, worked)).catch(() => {});
     // The recovery's own check says how it went; when it is stuck too, the first honest line or question stands.

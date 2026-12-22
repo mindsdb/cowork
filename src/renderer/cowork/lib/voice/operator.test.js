@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../api', () => ({ voiceOperate: vi.fn() }));
 
-import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, noteSpoken, runOperator, seedComputerResults, computerRecap, toolContent } from './operator';
+import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, noteHeard, noteSpoken, runOperator, seedComputerResults, computerRecap, toolContent } from './operator';
 
 describe('the voice operator', () => {
   it('runs the calls in order, sends their results back and returns what to say', async () => {
@@ -473,5 +473,20 @@ describe('operate_computer with read_first, decided or from the LLM (server #144
     const operateComputer = vi.fn(() => 'Started on the computer.');
     await runOperator({ request: 'fill the form', history: [], snapshot: () => ({}), actions: { operate_computer: operateComputer }, operate });
     expect(operateComputer).toHaveBeenCalledWith(args, expect.anything());
+  });
+  // The owner's 22:40 call (made-up names): three pieces of a request the voice never handed over, then "No, you're
+  // not". The operator sees what was said; a request handed over replaces the heard lines it is made of.
+  it('replay 22:40: what the person said reaches the operator history, once', async () => {
+    const history = [];
+    for (const line of ['In Slack, find the channel', 'Acme daily', 'stats']) noteHeard(history, line);
+    noteSpoken(history, "Slack is up. I'm showing the Acme daily stats channel.");
+    noteHeard(history, "No, you're not");
+    const operate = vi.fn(async () => ({ content: 'On it.' }));
+    await runOperator({ request: "No, you're not", history, snapshot: () => 'Slack', actions: {}, operate });
+    const sent = operate.mock.calls[0][0];
+    expect(sent.filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['In Slack, find the channel', 'Acme daily', 'stats', "No, you're not"]);
+    expect(sent.filter((m) => m.name === 'heard').map((m) => m.content)).toEqual(['In Slack, find the channel', 'Acme daily', 'stats']);
+    noteHeard(history, '');
+    expect(history.filter((m) => m.name === 'heard')).toHaveLength(3);
   });
 });

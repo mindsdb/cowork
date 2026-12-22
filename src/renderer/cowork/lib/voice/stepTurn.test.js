@@ -232,6 +232,76 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     expect(stepStuck({ ok: true, asks: true, macro: 'ask' })).toBe(false);
     expect(stepStuck({ ok: false, line: "That didn't work." })).toBe(true);
   });
+  // The owner's 22:40 call (made-up names): the switcher marks the letters typed, so its names read in two pieces
+  // ("A" and "cmeHub Daily Stats"); then the consult's click only closed the switcher and was logged as recovered.
+  it('replay 22:40: a switcher that marks the typed letters still finds the channel; a recovery that lands nowhere is no recovery', async () => {
+    const dm = 'Dana Example (DM) - Example Co - Slack';
+    const chan = 'acmehub-daily-stats (Channel) - Example Co - Slack';
+    const world = { title: dm, switcher: null };
+    const elements = () => [
+      { n: 1, role: 'button', label: 'Dana Example' },
+      ...(world.switcher !== null ? [{ n: 3, role: 'textfield', label: 'switcher', value: world.switcher, focused: true },
+        ...(world.switcher ? [{ n: 10, role: 'statictext', label: world.switcher.slice(0, 1).toUpperCase() }, { n: 11, role: 'statictext', label: 'cmeHub Daily Stats' }, { n: 12, role: 'statictext', label: world.switcher.slice(0, 1).toUpperCase() }, { n: 13, role: 'statictext', label: 'rchive' }] : [])] : []),
+    ];
+    const run = (actions) => {
+      for (const a of actions) {
+        if (a.kind === 'key.press' && a.args?.combo === 'cmd+k') world.switcher = '';
+        else if (a.kind === 'key.type' && world.switcher !== null) world.switcher += a.args.text;
+        else if (a.kind === 'key.press' && a.args?.combo === 'return' && world.switcher) { world.title = chan; world.switcher = null; }
+        else if (a.kind === 'element.press' || (a.kind === 'key.press' && a.args?.combo === 'escape')) world.switcher = null;
+      }
+      return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
+    };
+    const nav = vi.fn(async (op, args) => (op === 'plan_given' ? { given: { stage: { app: 'Slack', window: world.title, elements: elements() }, windows: [{ app: 'Slack', title: world.title, desktop: 1 }] } } : op === 'run_actions' ? run(args.actions) : { ok: true }));
+    const step = vi.fn(async () => ({ macro: 'open_place', params: { name: 'Acme Hub daily stats' } }));
+    const consult = vi.fn();
+    const stepTurn = createStepTurns({ nav, step, consult });
+    const line = await stepTurn('open the Acme Hub daily stats channel', 'Slack');
+    expect(world.title).toBe(chan);
+    expect(consult).not.toHaveBeenCalled();
+    expect(line).not.toMatch(/^Ask exactly this/);
+    // A list the name isn't in: the consult's click closes the switcher, and that is not "recovered".
+    world.title = dm; world.switcher = null;
+    const rows = [];
+    const closes = createStepTurns({ nav, step: async () => ({ macro: 'open_place', params: { name: 'Zeta weekly' } }), log: (r) => rows.push(r),
+      consult: async () => ({ id: 'c9', pick: { macro: 'click', params: { label: 'cmeHub Daily Stats' } } }) });
+    const said = await closes('open the Zeta weekly channel', 'Slack');
+    expect(world.title).toBe(dm);
+    expect(rows.find((r) => r.intent === 'step_consult')).toMatchObject({ outcome: 'still_stuck' });
+    expect(said).not.toMatch(/dialog closed/i);
+  });
+  // The owner's 22:40 call (made-up names): "create a new channel. It's right here, look… this one" while pointing at
+  // "Add channels": the look described the screen and did nothing. The pointed control goes to the picker, and is
+  // pressed when the picker only asks.
+  it('replay 22:40: a pointing request takes what was pointed at, and acts on it', async () => {
+    const world = { menu: false };
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'attention') return { pointed: [{ kind: 'pointed', role: 'AXButton', name: 'Add channels', app: 'Slack', words: 'this one', t: 1 }], deictic: true };
+      if (op === 'plan_given') return { given: { stage: { app: 'Slack', window: 'general (Channel) - Example Co - Slack', elements: [{ n: 1, role: 'button', label: 'Add channels' }, ...(world.menu ? [{ n: 2, role: 'menuitem', label: 'Create a new channel' }] : [])] }, windows: [{ app: 'Slack', title: 'general (Channel) - Example Co - Slack', desktop: 1 }] } };
+      if (op === 'run_actions') { if (args.actions.some((a) => a.target?.label === 'Add channels')) world.menu = true; return { results: args.actions.map((a) => ({ id: a.id, status: 'done' })) }; }
+      return { ok: true };
+    });
+    const step = vi.fn(async () => ({ macro: 'ask', params: { question: 'Which one do you mean?' } }));
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), resolveApp: async (name) => ({ app: { name } }), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan: vi.fn(async () => ({ actions: [], said: 'Planned.' })), stepTurn: createStepTurns({ nav, step }) });
+    await tasks.operate({ goal: "Now, create a new channel. It's right here, look. This one", app: 'Slack' });
+    expect(nav.mock.calls.some(([op, a]) => op === 'attention' && a.op === 'take')).toBe(true);
+    expect(step.mock.calls[0][0].context.pointed).toEqual({ name: 'Add channels', role: 'AXButton', app: 'Slack' });
+    expect(world.menu).toBe(true);
+    // Words that don't point take nothing.
+    nav.mockClear();
+    await tasks.operate({ goal: 'Open the general channel', app: 'Slack' });
+    expect(nav.mock.calls.some(([op]) => op === 'attention')).toBe(false);
+  });
+  it('creating a channel is asked once, then its control pressed', async () => {
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
+    const see = async () => ({ app: 'Slack', window: 'general (Channel) - Example Co - Slack', elements: [{ n: 4, role: 'menuitem', name: 'Create a new channel' }], windows: [] });
+    const memory = createStepMemory();
+    const asked = await runStep({ macro: 'confirm', params: { action: 'create', what: 'a new channel', label: 'Create a new channel' } }, { memory, see, act, os: 'mac' });
+    expect(asked).toMatchObject({ asks: true, line: 'Create a new channel? Say yes to go ahead.' });
+    expect(act).not.toHaveBeenCalled();
+    await runStep({ macro: 'yes', params: {} }, { memory, see, act, os: 'mac', permit: vi.fn() });
+    expect(act.mock.calls.flat(2)).toEqual([expect.objectContaining({ kind: 'element.press' })]);
+  });
   // The owner: text to type that wasn't dictated is written by the person's model, with what is in view (made-up names).
   it('"tell her I\'m running late": "Writing it…", the model writes from the thread, the text is typed, and nothing is sent', async () => {
     const world = { box: '' };

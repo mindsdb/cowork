@@ -60,6 +60,11 @@ export async function runOperator({
   const heardAlready = said && history.some((m) => m.role === 'assistant' && m.name === 'spoken' && m.content === said);
   const lead = said && !heardAlready ? [{ role: 'assistant', content: said }] : [];
   const exchange = [{ role: 'user', content: fitRequest(request) }];
+  // The heard lines this request is made of (recent ones it holds) give way to it: the request says them once.
+  const whole = squashed(request);
+  for (let i = history.length - 1; i >= Math.max(0, history.length - 12); i -= 1) {
+    if (history[i]?.role === 'user' && history[i].name === 'heard' && squashed(history[i].content) && whole.includes(squashed(history[i].content))) history.splice(i, 1);
+  }
   // The history keeps the request and its tool calls; the answer joins it as heard (noteSpoken), once, and only if said.
   const settle = (answer) => {
     // A picture is for the round that asked for it: the history keeps its words.
@@ -154,6 +159,19 @@ export function noteSpoken(history, line) {
 }
 // A spoken line in the history, at most.
 export const MAX_SPOKEN_LINE = 600;
+
+/**
+ * A line the person said (each finished utterance), into the call's history as a user message named "heard", so the
+ * operator knows what was asked even when nothing was handed over (the owner's 22:40 call: "No, you're not" came
+ * after three pieces of a request the voice never handed over). A request handed over replaces the heard lines it
+ * is made of (runOperator), so nothing is there twice.
+ */
+export function noteHeard(history, line) {
+  const text = String(line || '').replace(/\s+/g, ' ').trim().slice(0, MAX_SPOKEN_LINE);
+  if (!text) return;
+  history.push({ role: 'user', name: 'heard', content: text });
+}
+const squashed = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 /**
  * What the computer did on earlier calls, kept by main for 30 minutes

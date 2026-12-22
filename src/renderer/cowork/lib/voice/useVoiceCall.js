@@ -96,6 +96,22 @@ export function requestFor(heard, now) {
   const last = String(heard.lastTurn || '').trim();
   return { request: last, repeat: Boolean(last) && now - (heard.lastAt || 0) < REPEAT_MS };
 }
+/* The owner's 22:40 call (made-up names here): "In Slack, find the channel / Acme daily / stats" came in three pieces
+   while "Slack's up." was being said; nothing was handed over, and the voice said "I'm showing the Acme daily stats
+   channel". A line of the voice's that says it did something on the screen is backed only by a hand-over: with words
+   of the person's heard since the last one, the claim is unbacked, and those words are handed over now. */
+const SCREEN_CLAIM = /\b(?:i(?:'|\u2019)?m|i am|i(?:'|\u2019)?ve|i have|i)\s+(?:now\s+|just\s+)?(?:showing|opened|opening|clicked|clicking|switched|switching|moved|moving|went|going\s+to|gone\s+to|brought|bringing|pulled|pulling|navigat\w+|search(?:ed|ing)|found|finding|typed|typing|selected|selecting|created|creating|scrolled|scrolling|closed|closing)\b|\b(?:is|are)\s+(?:now\s+)?(?:open|opened|up|showing|on (?:the )?screen)\b|^(?:opened|showing|switched to|here(?:'|\u2019)s)\b/i;
+/** Whether a line of the voice's says it did something on the screen. */
+export const claimsScreenAction = (line) => SCREEN_CLAIM.test(String(line || '').trim());
+/* Words that make a request of the screen (fragments joined: "in Slack, find the channel … stats"). */
+const REQUEST_WORDS = /\b(?:open|go|find|show|search|look|create|make|send|click|press|type|write|switch|close|move|put|bring|pull|check|start|join|call|reply|scroll|select|pick|add|delete|remove|tell|abre|ve|busca|muestra|crea|cierra|pon|escribe)\b/i;
+/** The person's words heard after `since` (the last hand-over), joined; '' when none, or when they ask nothing. */
+export function undelegatedRequest(parts, since) {
+  const text = (parts || []).filter((p) => p.at > since).map((p) => p.text).join('').replace(/\s+/g, ' ').trim();
+  return text && REQUEST_WORDS.test(text) ? text : '';
+}
+// Pieces of a request heard while a result was said: handed over once the voice has had this long to do it itself.
+export const FRAGMENT_WAIT_MS = 2500;
 const CLOSE_WAIT_MS = 8000;
 // A session made for a call hung up while it was being made: how long it gets
 // to connect so it can be closed, and then to confirm the close.
@@ -217,6 +233,11 @@ export function levelOf(analyser) {
 // A call-back that hears nothing from GPT-Live this long after it starts stops
 // analyzing and opens the microphone, so the person can speak.
 export const ANALYZE_MAX_MS = 20_000;
+
+// Said to the call's model once, at its start: what it may say about the screen.
+export const SCREEN_CLAIM_RULE = 'Never say you did, are doing, or are showing anything on the screen (opened, clicked, showing, '
+  + 'switched, found) unless a result from Anton in this call says so. Hand every request about the screen over, even when it '
+  + 'comes in pieces or while you are saying something else; join the pieces into one request.';
 
 // What the call's model is told when the person ended the call by voice.
 const GOODBYE_LINE = 'The user is ending the call. Say only one brief, warm goodbye, and nothing else.';
@@ -448,6 +469,15 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   const agentLine = useRef('');
   // How many delegations this call has had: the latest one's answer is the one said.
   const delegations = useRef(0);
+  // When the voice last handed something over (GPT-Live's delegation, or one made here for an unbacked claim).
+  const delegatedAt = useRef(0);
+  // Each response's words, by its id: what a line claims is read when it is done.
+  const responseWords = useRef(new Map());
+  const fragmentTimer = useRef(null);
+  // A request answered (a delegation's, or one handed over here), and a response's end read: the latest of each, for
+  // callbacks made before them (the arbiter is made once per call).
+  const answerRef = useRef(null);
+  const afterResponseRef = useRef(null);
   // A call-back before its first word: the card says it is analyzing, and the
   // microphone stays off until Anton speaks.
   const [analyzing, setAnalyzing] = useState(false);
@@ -568,15 +598,52 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   // (hung up, or moved to another voice) drops it.
   const handleDelegation = useCallback(async (delegationId) => {
     const asking = call.current;
-    const delegatedAt = Date.now();
+    const at = Date.now();
+    delegatedAt.current = at;
+    clearTimeout(fragmentTimer.current);
     await new Promise((r) => { setTimeout(r, TRANSCRIPT_SETTLE_MS); });
     if (call.current !== asking) return;
-    const pending = freshPending(heard.current.parts, agentStarts.current, delegatedAt);
+    const pending = freshPending(heard.current.parts, agentStarts.current, at);
     const { request, repeat } = requestFor({ ...heard.current, pending }, Date.now());
     heard.current.pending = '';
     heard.current.parts = [];
     // Every reply but a line before the answer closes the delegation: dropped, it still goes out, silent.
     const reply = (kind, content, item = {}) => speak(asking, { type: 'session.commentary.append', kind, delegationId, content, source: `delegation-${kind}`, priority: P2, closes: kind !== 'line', retry: false, ...item });
+    await answerRef.current(asking, request, repeat, reply);
+  }, [speak]);
+
+  /* A request the voice didn't hand over (pieces said while it spoke, or a line that claims what nothing did): handed
+     over from here, and its answer said as an instruction (no delegation to answer in). */
+  const delegateHere = useCallback((asking, request, { correct = '' } = {}) => {
+    if (!asking || call.current !== asking || !request) return;
+    delegatedAt.current = Date.now();
+    clearTimeout(fragmentTimer.current);
+    heard.current.pending = '';
+    heard.current.parts = [];
+    onSpeechLogRef.current?.({ event: 'delegation', request, source: correct ? 'unbacked_claim' : 'fragments' });
+    if (correct) send({ type: 'session.thinking.append', event_id: eventId('unbacked'), delegation_id: null, content: `You said "${correct.slice(0, 200)}", but nothing on the screen was done yet: never say you did something on the screen that no result told you. It is being done now; say only the result when it comes.` });
+    const reply = (kind, content, item = {}) => speak(asking, { type: 'session.instructions.append', kind, content, source: `delegation-${kind}`, priority: P2, retry: false, ...item });
+    void answerRef.current(asking, request, false, reply);
+  }, [send, speak]);
+
+  /* A response done: a line that claims a screen action with the person's request not handed over is corrected and
+     the request handed over; pieces of a request heard while a result was said are handed over if the voice doesn't. */
+  const afterResponse = useCallback((owner, done) => {
+    const words = responseWords.current.get(done.id) || '';
+    responseWords.current.delete(done.id);
+    if (!owner || call.current !== owner || !undelegatedRequest(heard.current.parts, delegatedAt.current)) return;
+    const claim = claimsScreenAction(words);
+    if (!claim && !String(done.source || '').startsWith('delegation-')) return;
+    clearTimeout(fragmentTimer.current);
+    // A hand-over of the voice's own can land just after its line: given that long first.
+    fragmentTimer.current = setTimeout(() => {
+      const still = undelegatedRequest(heard.current.parts, delegatedAt.current);
+      if (still && call.current === owner) delegateHere(owner, still, claim ? { correct: words.trim() } : {});
+    }, claim ? TRANSCRIPT_SETTLE_MS + 300 : FRAGMENT_WAIT_MS);
+  }, [delegateHere]);
+  useInsertionEffect(() => { afterResponseRef.current = afterResponse; });
+
+  const answer = useCallback(async (asking, request, repeat, reply) => {
     if (repeat) {
       reply('repeat', SAY_NOTHING, { silent: true });
       return;
@@ -646,7 +713,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       await afterLineRef.current?.(asking);
       await foldAndEndRef.current?.(asking);
     }
-  }, [speak]);
+  }, []);
+  useInsertionEffect(() => { answerRef.current = answer; });
 
   // Back from fading out: someone spoke, or the person clicked the call button.
   // It is an ordinary call again: the quick rule goes.
@@ -678,7 +746,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         const about = kind === 'preview' ? '' : withoutPhoneNumbers(contextRef.current?.() || '').slice(0, 1800);
         // The call's language (ENG-5836, the owner's 18:33 call: a German line in an English call): named, never
         // guessed, with the context, or with the greeting when there is none.
-        if (about) send({ type: 'session.thinking.append', event_id: eventId('context'), delegation_id: null, content: `${about}\n\n${languageNote()}` });
+        // The owner's 22:40 call: "I'm showing the … channel" with nothing handed over. A rule for the whole call.
+        if (about) send({ type: 'session.thinking.append', event_id: eventId('context'), delegation_id: null, content: `${about}\n\n${languageNote()}\n\n${SCREEN_CLAIM_RULE}` });
         const earlier = kind === 'preview' ? '' : String(recapRef.current?.() || '').slice(0, 600);
         if (earlier) send({ type: 'session.thinking.append', event_id: eventId('recap'), delegation_id: null, content: earlier });
         const line = kind === 'call' ? (about ? OPENINGS.task : OPENINGS.fresh)
@@ -690,8 +759,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         if (current) {
           current.greet = () => {
             const spokeFirst = kind === 'call' && (current.timing?.preroll || 0) > 0;
-            if (line && !spokeFirst) speak(current, { kind: 'greet', content: about ? line : `${line}\n${languageNote()}`, source: 'greeting', priority: P2, retry: false });
-            else if (!about && kind !== 'preview') send({ type: 'session.thinking.append', event_id: eventId('language'), delegation_id: null, content: languageNote() });
+            if (line && !spokeFirst) speak(current, { kind: 'greet', content: about ? line : `${line}\n${languageNote()}\n${SCREEN_CLAIM_RULE}`, source: 'greeting', priority: P2, retry: false });
+            else if (!about && kind !== 'preview') send({ type: 'session.thinking.append', event_id: eventId('language'), delegation_id: null, content: `${languageNote()}\n\n${SCREEN_CLAIM_RULE}` });
             (current.pending || []).forEach((item) => speak(current, { kind: 'announce', ...item }));
             current.pending = [];
           };
@@ -754,6 +823,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         lastAgentDelta.current = Date.now();
         call.current?.arbiter?.agentDelta(delta, { end_ms: typeof event.end_ms === 'number' ? event.end_ms : null });
         call.current?.transcript?.agent(delta, call.current?.arbiter?.responseId?.() ?? null);
+        { const rid = call.current?.arbiter?.responseId?.(); if (rid) responseWords.current.set(rid, `${responseWords.current.get(rid) || ''}${delta}`.slice(-600)); }
         // Anton is speaking: from here the person can answer.
         stopAnalyzing();
         // His reply to a goodbye he answered himself, as small talk: GPT-Live
@@ -772,6 +842,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         break;
       }
       case 'session.delegation.created':
+        delegatedAt.current = Date.now();
+        clearTimeout(fragmentTimer.current);
         call.current?.arbiter?.delegated?.();
         if (event.delegation?.target === 'client' && event.delegation?.id) void handleDelegation(event.delegation.id);
         break;
@@ -872,7 +944,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       mine = { peer, audio, listening, timing, attached: kind === 'preview', barge: createBargeIn(), voice: asked || null };
       // The call's one speaker: everything that can make it speak goes through it.
       mine.arbiter = createSpeechArbiter({
-        log: (e) => { onSpeechLogRef.current?.(e); if (e?.event === 'response_done') mine.transcript?.end(e.id); },
+        log: (e) => { onSpeechLogRef.current?.(e); if (e?.event === 'response_done') { mine.transcript?.end(e.id); afterResponseRef.current?.(mine, e); } },
         onSaid: (line) => onSaidRef.current?.(line),
         // A line sent that no longer holds, before it played: a silent note, so it isn't said (rule 10).
         // delegation_id is required (the owner's 03:34 call: without it, missing_required_parameter, and the line played).
