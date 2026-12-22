@@ -287,11 +287,20 @@ export function useNewTaskDraft({
   const modelsLoading = codingCatalog.modelsLoading(engineId);
 
   // Leaving Code carries these words back to New task (lib/modeSwitchDraft).
-  useEffect(() => { noteCodeDraft(prompt); }, [prompt]);
+  useEffect(() => {
+    noteCodeDraft(prompt);
+    return () => noteCodeDraft('');
+  }, [prompt]);
   // Words typed in New task before switching to Code land here (ENG-5106).
-  useEffect(() => takeCarriedToCode((words) => setPromptState(words)), []);
+  // Follow Cowork edits until the person edits this draft independently.
+  // An explicit clear also belongs to the person editing Code.
+  const editedInCode = useRef(false);
+  useEffect(() => takeCarriedToCode((words) => {
+    if (!editedInCode.current) setPromptState(words);
+  }), []);
 
   const setPrompt = useCallback((value: string) => {
+    editedInCode.current = true;
     const matchesGeneratedPrompt = value === generatedSourcePrompt.current;
     sourcePromptEdited.current = !!value.trim() && !matchesGeneratedPrompt;
     if (!matchesGeneratedPrompt) generatedSourcePrompt.current = '';
@@ -299,6 +308,7 @@ export function useNewTaskDraft({
   }, []);
 
   const setSourceContexts = useCallback((contexts: SourceContext[]) => {
+    if (contexts.length) editedInCode.current = true;
     setSourceContextsState(contexts);
     const generated = sourcePrompt(contexts);
     setPromptState((current) => {
