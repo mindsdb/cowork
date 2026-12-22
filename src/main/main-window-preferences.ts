@@ -33,7 +33,8 @@ export function mainWindowWebPreferences(serverPort: number, extraArguments: str
     nodeIntegration: false,
     contextIsolation: true,
     sandbox: false,
-    /* The shell's own requests don't depend on this: Electron sends a file://
+    /* The shell's own requests don't depend on this: with the
+       GrantFileProtocolExtraPrivileges fuse on, Electron sends a file://
        page's requests without an Origin and without CORS checks either way,
        and in dev the page reaches the API through Vite's own origin. With it
        off, frames that share a renderer process read each other's DOM, so

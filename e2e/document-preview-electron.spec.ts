@@ -131,7 +131,7 @@ test.describe('the preview frame', () => {
       return { a: of('shared-a'), b: of('shared-b') };
     });
     expect(processes.a).toBeGreaterThan(0);
-    expect(processes.b).toBe(processes.a);
+    expect(processes.b, 'premise: both frames share one renderer process').toBe(processes.a);
 
     const read = await reader.evaluate(() => {
       try {
