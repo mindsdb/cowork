@@ -522,6 +522,7 @@ describe('token requests', () => {
     [500, {}, 'token_failed'],
     [200, { error: 'invalid_grant' }, 'grant_refused'],
     [500, { error: 'invalid_grant' }, 'grant_refused'],
+    [200, { error: '', access_token: 'at', token_type: 'Bearer' }, 'token_failed'],
     [503, { error: 'invalid_grant' }, 'grant_refused'],
     [429, { error: 'invalid_client' }, 'grant_refused'],
     [200, { error: 'invalid_request', access_token: 'at', token_type: 'Bearer' }, 'token_failed'],
