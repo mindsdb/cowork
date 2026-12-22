@@ -64,6 +64,8 @@ const step = (overrides = {}) => ({
 
 const card = (overrides) => artifactStepToCard(step(overrides), '/proj');
 
+// The iframe can have a title before React installs its message listener.
+// Flush the preview load and effects before simulating a message from it.
 async function renderWithLiveFrame(ui) {
   await act(async () => { render(ui); });
   const frame = screen.getByTestId('artifact-inline-preview').querySelector('iframe');
@@ -340,18 +342,17 @@ describe('ChatView inline artifacts across turns', () => {
 
   it("sends a Submit as a chat turn: the quick-edit prompt plus the state's JSON", async () => {
     const onSend = vi.fn();
-    // In act, so the frame's message listener is attached before the submit.
-    await act(async () => { render(<ChatView onSend={onSend} task={{
+    const frame = await renderWithLiveFrame(<ChatView onSend={onSend} task={{
       id: 'conv-inline', title: 'Chat', status: 'idle', messages: [
         { id: 'u1', role: 'user', content: 'chart revenue' },
         answer('a1', 'Here it is.'),
       ],
-    }} />); });
+    }} />);
     // The step row in the turn's work log carries the same title.
-    expect(liveFrames()).toHaveLength(1);
+    expect(liveFrames()).toEqual([frame]);
     act(() => {
       window.dispatchEvent(new MessageEvent('message', {
-        source: liveFrames()[0].contentWindow,
+        source: frame.contentWindow,
         data: { source: 'anton-preview', type: 'submit', state: { budget: 3 } },
       }));
     });
