@@ -29,8 +29,8 @@
 // `curl -OJ` ever reads that header: this module's Blob transport names the
 // file from `downloadFilename` client-side, and `response.blob()` discards
 // headers. The serve route ignores the param entirely; desktop's anchor save
-// works regardless because the Electron shell disables webSecurity, which
-// lets the cross-origin `download` attribute apply. Resolves false — with no
+// works regardless because Electron lets a file:// page's `download`
+// attribute apply to a cross-origin URL. Resolves false — with no
 // side effects beyond a failed fetch — when the artifact has neither URL or
 // the authenticated fetch fails or answers outside 2xx; caller surfaces a
 // friendly message.

@@ -1,0 +1,3379 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "cowork/voice/v2/action_catalog.schema.json",
+ "title": "Voice computer control v2: the action catalog (ENG-5836)",
+ "description": "The shared contract for client and server: every deterministic primitive a model may choose, with its arguments and target. Models choose the kind and the target; the helper runs it. x-confirm marks kinds that ask first under the existing ask-before rules; the queue cannot bypass them.",
+ "x-version": "2.0.0-draft.12",
+ "x-kinds": {
+  "app.open": {
+   "about": "Open (launch or bring up) an app by name.",
+   "confirm": null,
+   "target": false,
+   "today": "helper"
+  },
+  "app.quit": {
+   "about": "Quit an app.",
+   "confirm": "if_unsaved",
+   "target": false,
+   "today": "phase1"
+  },
+  "app.hide": {
+   "about": "Hide an app.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "app.front": {
+   "about": "Bring a running app to the front.",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "app.list": {
+   "about": "List the running apps.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "window.focus": {
+   "about": "Focus / raise a window. Default: the front window.",
+   "confirm": null,
+   "target": true,
+   "today": "phase1"
+  },
+  "window.minimize": {
+   "about": "Minimize a window. Default: the front window.",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "window.restore": {
+   "about": "Restore a minimized window. Default: the front window.",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "window.maximize": {
+   "about": "Maximize / zoom a window. Default: the front window.",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "window.fullscreen": {
+   "about": "Toggle full screen. Default: the front window.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "window.close": {
+   "about": "Close a window. Default: the front window.",
+   "confirm": "always",
+   "target": false,
+   "today": "main"
+  },
+  "window.move": {
+   "about": "Move a window.",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "window.resize": {
+   "about": "Resize a window.",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "window.tile": {
+   "about": "Tile a window to one side.",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "window.cycle": {
+   "about": "Cycle to the front app's next window.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "window.to_display": {
+   "about": "Move a window to another display.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "desktop.list": {
+   "about": "List the desktops (Spaces) and their windows.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1",
+   "platform": "mac"
+  },
+  "desktop.switch": {
+   "about": "Switch to a desktop: n is the number the person says, resolved to a space_id before it runs (a Mac renumbers Spaces by recent use).",
+   "confirm": null,
+   "target": false,
+   "today": "main",
+   "platform": "mac"
+  },
+  "desktop.scan": {
+   "about": "Visit every desktop to read its windows.",
+   "confirm": null,
+   "target": false,
+   "today": "main",
+   "platform": "mac"
+  },
+  "desktop.back": {
+   "about": "Go back to the previous desktop.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1",
+   "platform": "mac"
+  },
+  "desktop.move_window": {
+   "about": "Move a window to a desktop. Best effort: a Mac has no public API for it, so the answer may be {kind: cannot}.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1",
+   "platform": "mac"
+  },
+  "desktop.create": {
+   "about": "Make a new desktop (Space) for a task or request group, via Mission Control on a Mac or Win+Ctrl+D on a PC. Main records it as Cowork's own.",
+   "confirm": null,
+   "target": false,
+   "today": "main",
+   "platform": "mac+win"
+  },
+  "desktop.remove": {
+   "about": "Remove a desktop Cowork made, never one of the person's. On a Mac it's by space_id, never the desktop that's shown. On a PC, only while the desktop Cowork made is the one shown. With no space_id, the one made most recently for the current group.",
+   "confirm": null,
+   "target": false,
+   "today": "main",
+   "platform": "mac+win"
+  },
+  "pointer.move": {
+   "about": "Move the pointer to a target (element, label or point).",
+   "confirm": null,
+   "target": true,
+   "today": "helper"
+  },
+  "pointer.hover": {
+   "about": "Hover over a target until it reacts.",
+   "confirm": null,
+   "target": true,
+   "today": "phase1"
+  },
+  "pointer.click": {
+   "about": "Click a target: button left (default), right or middle; count 1-3 (2 is a double click).",
+   "confirm": null,
+   "target": true,
+   "today": "helper"
+  },
+  "pointer.drag": {
+   "about": "Drag from the target to a point or element.",
+   "confirm": null,
+   "target": true,
+   "today": "helper"
+  },
+  "pointer.drag_select": {
+   "about": "Drag-select from the target to another.",
+   "confirm": null,
+   "target": true,
+   "today": "phase1"
+  },
+  "pointer.scroll": {
+   "about": "Scroll by an amount (pages) or until an element shows.",
+   "confirm": null,
+   "target": false,
+   "today": "helper"
+  },
+  "key.type": {
+   "about": "Type text where the keyboard is.",
+   "confirm": null,
+   "target": false,
+   "today": "helper"
+  },
+  "key.press": {
+   "about": "Press a key or combo (platform words, e.g. cmd+shift+t).",
+   "confirm": null,
+   "target": false,
+   "today": "helper"
+  },
+  "key.hold": {
+   "about": "Hold a modifier for the next pointer action.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "key.shortcut": {
+   "about": "A named shortcut, pressed with the platform's keys.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "element.press": {
+   "about": "Press a button / link / row.",
+   "confirm": null,
+   "target": true,
+   "today": "helper"
+  },
+  "element.set": {
+   "about": "Set a field's value (replaces its text).",
+   "confirm": null,
+   "target": true,
+   "today": "helper"
+  },
+  "element.clear": {
+   "about": "Clear a field.",
+   "confirm": null,
+   "target": true,
+   "today": "phase1"
+  },
+  "element.select": {
+   "about": "Select an option of a list / popup.",
+   "confirm": null,
+   "target": true,
+   "today": "main"
+  },
+  "element.toggle": {
+   "about": "Toggle a checkbox / switch.",
+   "confirm": null,
+   "target": true,
+   "today": "phase1"
+  },
+  "element.focus": {
+   "about": "Focus a field.",
+   "confirm": null,
+   "target": true,
+   "today": "helper"
+  },
+  "element.expand": {
+   "about": "Expand a disclosure / tree row.",
+   "confirm": null,
+   "target": true,
+   "today": "phase1"
+  },
+  "element.collapse": {
+   "about": "Collapse a disclosure / tree row.",
+   "confirm": null,
+   "target": true,
+   "today": "phase1"
+  },
+  "menu.open": {
+   "about": "Open a menu-bar menu.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "menu.click": {
+   "about": "Click a menu path, e.g. [\"File\", \"Save As…\"].",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "menu.context": {
+   "about": "Open the context menu of a target.",
+   "confirm": null,
+   "target": true,
+   "today": "phase1"
+  },
+  "menu.dismiss": {
+   "about": "Dismiss the open menu.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "tab.list": {
+   "about": "List the tabs of the front browser / app.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "tab.switch": {
+   "about": "Switch to a tab by title or index.",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "tab.new": {
+   "about": "Open a new tab.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "tab.close": {
+   "about": "Close a tab (default: the current one).",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "tab.reopen": {
+   "about": "Reopen the last closed tab.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "tab.back": {
+   "about": "Go back in the tab's history.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "tab.forward": {
+   "about": "Go forward in the tab's history.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "clip.copy": {
+   "about": "Copy the selection, a field or a target's text.",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "clip.paste": {
+   "about": "Paste where the keyboard is (or into a target).",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "clip.read": {
+   "about": "Read the clipboard's text.",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "clip.set": {
+   "about": "Put text on the clipboard.",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "read.window": {
+   "about": "Read the window's text.",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "read.element": {
+   "about": "Read one element's text.",
+   "confirm": null,
+   "target": true,
+   "today": "phase1"
+  },
+  "read.elements": {
+   "about": "List the window's elements.",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "see.screenshot": {
+   "about": "Take a screenshot of a window or desktop.",
+   "confirm": null,
+   "target": false,
+   "today": "main"
+  },
+  "see.ocr": {
+   "about": "Read text from a screenshot (fallback).",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "system.search": {
+   "about": "Spotlight / Start search.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "system.notifications": {
+   "about": "Open the notification center.",
+   "confirm": null,
+   "target": false,
+   "today": "phase1"
+  },
+  "system.volume": {
+   "about": "Set the volume.",
+   "confirm": "ask_before",
+   "target": false,
+   "today": "phase1"
+  },
+  "system.appearance": {
+   "about": "Light or dark mode.",
+   "confirm": "ask_before",
+   "target": false,
+   "today": "phase1"
+  }
+ },
+ "x-shortcuts": [
+  "minimize",
+  "hide_app",
+  "fullscreen",
+  "new_tab",
+  "close_tab",
+  "reopen_tab",
+  "next_tab",
+  "previous_tab",
+  "back",
+  "forward",
+  "reload",
+  "address_bar",
+  "find",
+  "quick_switcher",
+  "quick_open",
+  "undo",
+  "redo",
+  "cut",
+  "copy",
+  "paste",
+  "select_all",
+  "save",
+  "new_window",
+  "next_window",
+  "spotlight",
+  "escape",
+  "return",
+  "tab"
+ ],
+ "$defs": {
+  "target": {
+   "type": "object",
+   "additionalProperties": false,
+   "minProperties": 1,
+   "description": "What an action acts on: an element of a window, a label to ground, a point, or an app / window / desktop.",
+   "properties": {
+    "app": {
+     "type": "string"
+    },
+    "window_id": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "The helper's window id: CGWindowID on a Mac, the HWND on Windows."
+    },
+    "window_title": {
+     "type": "string"
+    },
+    "space_id": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "The stable desktop id."
+    },
+    "desktop": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "The desktop number the person says; resolved to a space_id before acting."
+    },
+    "element_id": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "The element's n in the helper's table; valid only with its table_id."
+    },
+    "table_id": {
+     "type": "string",
+     "description": "The element table the id came from: a stale table is refused."
+    },
+    "label": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "anchor_id": {
+     "type": "string",
+     "description": "An anchor from the store (\"that chart\")."
+    },
+    "point": {
+     "type": "object",
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "x",
+      "y"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  "action_body": {
+   "oneOf": [
+    {
+     "type": "object",
+     "description": "Open (launch or bring up) an app by name.",
+     "properties": {
+      "kind": {
+       "const": "app.open"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "name"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Quit an app.",
+     "properties": {
+      "kind": {
+       "const": "app.quit"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "name"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Hide an app.",
+     "properties": {
+      "kind": {
+       "const": "app.hide"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "name"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Bring a running app to the front.",
+     "properties": {
+      "kind": {
+       "const": "app.front"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "name"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "List the running apps.",
+     "properties": {
+      "kind": {
+       "const": "app.list"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Focus / raise a window. Default: the front window.",
+     "properties": {
+      "kind": {
+       "const": "window.focus"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Minimize a window. Default: the front window.",
+     "properties": {
+      "kind": {
+       "const": "window.minimize"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Restore a minimized window. Default: the front window.",
+     "properties": {
+      "kind": {
+       "const": "window.restore"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Maximize / zoom a window. Default: the front window.",
+     "properties": {
+      "kind": {
+       "const": "window.maximize"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Toggle full screen. Default: the front window.",
+     "properties": {
+      "kind": {
+       "const": "window.fullscreen"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Close a window. Default: the front window.",
+     "properties": {
+      "kind": {
+       "const": "window.close"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Move a window.",
+     "properties": {
+      "kind": {
+       "const": "window.move"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "x": {
+         "type": "integer"
+        },
+        "y": {
+         "type": "integer"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "x",
+        "y"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Resize a window.",
+     "properties": {
+      "kind": {
+       "const": "window.resize"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "width": {
+         "type": "integer",
+         "minimum": 1
+        },
+        "height": {
+         "type": "integer",
+         "minimum": 1
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "width",
+        "height"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Tile a window to one side.",
+     "properties": {
+      "kind": {
+       "const": "window.tile"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "side": {
+         "type": "string",
+         "enum": [
+          "left",
+          "right"
+         ]
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "side"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Cycle to the front app's next window.",
+     "properties": {
+      "kind": {
+       "const": "window.cycle"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Move a window to another display.",
+     "properties": {
+      "kind": {
+       "const": "window.to_display"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "display": {
+         "type": "integer",
+         "minimum": 1
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "display"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "List the desktops (Spaces) and their windows.",
+     "properties": {
+      "kind": {
+       "const": "desktop.list"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Switch to a desktop: n is the number the person says, resolved to a space_id before it runs (a Mac renumbers Spaces by recent use).",
+     "properties": {
+      "kind": {
+       "const": "desktop.switch"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "n": {
+         "type": "integer",
+         "minimum": 1
+        },
+        "space_id": {
+         "type": "integer",
+         "minimum": 1
+        }
+       },
+       "additionalProperties": false,
+       "oneOf": [
+        {
+         "required": [
+          "n"
+         ]
+        },
+        {
+         "required": [
+          "space_id"
+         ]
+        }
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Visit every desktop to read its windows.",
+     "properties": {
+      "kind": {
+       "const": "desktop.scan"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Go back to the previous desktop.",
+     "properties": {
+      "kind": {
+       "const": "desktop.back"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Move a window to a desktop. Best effort: a Mac has no public API for it, so the answer may be {kind: cannot}.",
+     "properties": {
+      "kind": {
+       "const": "desktop.move_window"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "n": {
+         "type": "integer",
+         "minimum": 1
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "n"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Make a new desktop (Space) for a task or request group, via Mission Control on a Mac or Win+Ctrl+D on a PC. Main records it as Cowork's own.",
+     "properties": {
+      "kind": {
+       "const": "desktop.create"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "group": {
+         "type": "string",
+         "maxLength": 80
+        }
+       },
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Remove a desktop Cowork made, never one of the person's. On a Mac it's by space_id, never the desktop that's shown. On a PC, only while the desktop Cowork made is the one shown. With no space_id, the one made most recently for the current group.",
+     "properties": {
+      "kind": {
+       "const": "desktop.remove"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "space_id": {
+         "type": "integer",
+         "minimum": 1
+        }
+       },
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Move the pointer to a target (element, label or point).",
+     "properties": {
+      "kind": {
+       "const": "pointer.move"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Hover over a target until it reacts.",
+     "properties": {
+      "kind": {
+       "const": "pointer.hover"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Click a target: button left (default), right or middle; count 1-3 (2 is a double click).",
+     "properties": {
+      "kind": {
+       "const": "pointer.click"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "button": {
+         "type": "string",
+         "enum": [
+          "left",
+          "right",
+          "middle"
+         ]
+        },
+        "count": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 3
+        }
+       },
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Drag from the target to a point or element.",
+     "properties": {
+      "kind": {
+       "const": "pointer.drag"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "to": {
+         "$ref": "#/$defs/target"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "to"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Drag-select from the target to another.",
+     "properties": {
+      "kind": {
+       "const": "pointer.drag_select"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "to": {
+         "$ref": "#/$defs/target"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "to"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Scroll by an amount (pages) or until an element shows.",
+     "properties": {
+      "kind": {
+       "const": "pointer.scroll"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "direction": {
+         "type": "string",
+         "enum": [
+          "up",
+          "down",
+          "left",
+          "right"
+         ]
+        },
+        "amount": {
+         "type": "number",
+         "minimum": 0
+        },
+        "to": {
+         "$ref": "#/$defs/target"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "direction"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Type text where the keyboard is.",
+     "properties": {
+      "kind": {
+       "const": "key.type"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string",
+         "maxLength": 2000,
+         "description": "Literal text to type."
+        },
+        "input": {
+         "type": "string",
+         "maxLength": 60,
+         "description": "A named input the client holds (its text never reaches a model)."
+        }
+       },
+       "additionalProperties": false,
+       "oneOf": [
+        {
+         "required": [
+          "text"
+         ]
+        },
+        {
+         "required": [
+          "input"
+         ]
+        }
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Press a key or combo (platform words, e.g. cmd+shift+t).",
+     "properties": {
+      "kind": {
+       "const": "key.press"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "combo": {
+         "type": "string",
+         "maxLength": 40
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "combo"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Hold a modifier for the next pointer action.",
+     "properties": {
+      "kind": {
+       "const": "key.hold"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "modifier": {
+         "type": "string",
+         "enum": [
+          "cmd",
+          "ctrl",
+          "opt",
+          "alt",
+          "shift",
+          "win"
+         ]
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "modifier"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "A named shortcut, pressed with the platform's keys. Planned only with names the client lists in given.capabilities.keys (draft.11); quick_switcher always carries target.app.",
+     "properties": {
+      "kind": {
+       "const": "key.shortcut"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "enum": [
+          "minimize",
+          "hide_app",
+          "fullscreen",
+          "new_tab",
+          "close_tab",
+          "reopen_tab",
+          "next_tab",
+          "previous_tab",
+          "back",
+          "forward",
+          "reload",
+          "address_bar",
+          "find",
+          "quick_switcher",
+          "quick_open",
+          "undo",
+          "redo",
+          "cut",
+          "copy",
+          "paste",
+          "select_all",
+          "save",
+          "new_window",
+          "next_window",
+          "spotlight",
+          "escape",
+          "return",
+          "tab"
+         ]
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "name"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Press a button / link / row.",
+     "properties": {
+      "kind": {
+       "const": "element.press"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Set a field's value (replaces its text).",
+     "properties": {
+      "kind": {
+       "const": "element.set"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string",
+         "maxLength": 2000,
+         "description": "Literal text to type."
+        },
+        "input": {
+         "type": "string",
+         "maxLength": 60,
+         "description": "A named input the client holds (its text never reaches a model)."
+        }
+       },
+       "additionalProperties": false,
+       "oneOf": [
+        {
+         "required": [
+          "text"
+         ]
+        },
+        {
+         "required": [
+          "input"
+         ]
+        }
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Clear a field.",
+     "properties": {
+      "kind": {
+       "const": "element.clear"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Select an option of a list / popup.",
+     "properties": {
+      "kind": {
+       "const": "element.select"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "option": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "option"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Toggle a checkbox / switch.",
+     "properties": {
+      "kind": {
+       "const": "element.toggle"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "on": {
+         "type": "boolean"
+        }
+       },
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Focus a field.",
+     "properties": {
+      "kind": {
+       "const": "element.focus"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Expand a disclosure / tree row.",
+     "properties": {
+      "kind": {
+       "const": "element.expand"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Collapse a disclosure / tree row.",
+     "properties": {
+      "kind": {
+       "const": "element.collapse"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Open a menu-bar menu.",
+     "properties": {
+      "kind": {
+       "const": "menu.open"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "name"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Click a menu path, e.g. [\"File\", \"Save As…\"].",
+     "properties": {
+      "kind": {
+       "const": "menu.click"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "path": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "minItems": 1,
+         "maxItems": 6
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "path"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Open the context menu of a target.",
+     "properties": {
+      "kind": {
+       "const": "menu.context"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Dismiss the open menu.",
+     "properties": {
+      "kind": {
+       "const": "menu.dismiss"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "List the tabs of the front browser / app.",
+     "properties": {
+      "kind": {
+       "const": "tab.list"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Switch to a tab by title or index.",
+     "properties": {
+      "kind": {
+       "const": "tab.switch"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string"
+        },
+        "index": {
+         "type": "integer",
+         "minimum": 1
+        }
+       },
+       "additionalProperties": false,
+       "oneOf": [
+        {
+         "required": [
+          "title"
+         ]
+        },
+        {
+         "required": [
+          "index"
+         ]
+        }
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Open a new tab.",
+     "properties": {
+      "kind": {
+       "const": "tab.new"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Close a tab (default: the current one).",
+     "properties": {
+      "kind": {
+       "const": "tab.close"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Reopen the last closed tab.",
+     "properties": {
+      "kind": {
+       "const": "tab.reopen"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Go back in the tab's history.",
+     "properties": {
+      "kind": {
+       "const": "tab.back"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Go forward in the tab's history.",
+     "properties": {
+      "kind": {
+       "const": "tab.forward"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Copy the selection, a field or a target's text.",
+     "properties": {
+      "kind": {
+       "const": "clip.copy"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Paste where the keyboard is (or into a target).",
+     "properties": {
+      "kind": {
+       "const": "clip.paste"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Read the clipboard's text.",
+     "properties": {
+      "kind": {
+       "const": "clip.read"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Put text on the clipboard.",
+     "properties": {
+      "kind": {
+       "const": "clip.set"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string",
+         "maxLength": 2000,
+         "description": "Literal text to type."
+        },
+        "input": {
+         "type": "string",
+         "maxLength": 60,
+         "description": "A named input the client holds (its text never reaches a model)."
+        }
+       },
+       "additionalProperties": false,
+       "oneOf": [
+        {
+         "required": [
+          "text"
+         ]
+        },
+        {
+         "required": [
+          "input"
+         ]
+        }
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Read the window's text.",
+     "properties": {
+      "kind": {
+       "const": "read.window"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "what": {
+         "type": "string",
+         "maxLength": 200
+        }
+       },
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Read one element's text.",
+     "properties": {
+      "kind": {
+       "const": "read.element"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind",
+      "target"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "List the window's elements.",
+     "properties": {
+      "kind": {
+       "const": "read.elements"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Take a screenshot of a window or desktop.",
+     "properties": {
+      "kind": {
+       "const": "see.screenshot"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "scope": {
+         "type": "string",
+         "enum": [
+          "window",
+          "desktop"
+         ]
+        }
+       },
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Read text from a screenshot (fallback).",
+     "properties": {
+      "kind": {
+       "const": "see.ocr"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Spotlight / Start search.",
+     "properties": {
+      "kind": {
+       "const": "system.search"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "maxLength": 200
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "query"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Open the notification center.",
+     "properties": {
+      "kind": {
+       "const": "system.notifications"
+      },
+      "args": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Set the volume.",
+     "properties": {
+      "kind": {
+       "const": "system.volume"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "level": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 100
+        },
+        "mute": {
+         "type": "boolean"
+        }
+       },
+       "additionalProperties": false
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "Light or dark mode.",
+     "properties": {
+      "kind": {
+       "const": "system.appearance"
+      },
+      "args": {
+       "type": "object",
+       "properties": {
+        "mode": {
+         "type": "string",
+         "enum": [
+          "light",
+          "dark"
+         ]
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "mode"
+       ]
+      },
+      "target": {
+       "$ref": "#/$defs/target"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    }
+   ]
+  },
+  "action": {
+   "description": "A queued action: the body plus its bookkeeping. after: the ids it waits for.",
+   "allOf": [
+    {
+     "$ref": "#/$defs/action_body"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "lane": {
+       "$ref": "#/$defs/lane"
+      },
+      "bg_method": {
+       "$ref": "#/$defs/bg_method"
+      },
+      "after": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "source": {
+       "type": "string",
+       "enum": [
+        "planner",
+        "resolver",
+        "person",
+        "rescue"
+       ]
+      },
+      "goal_id": {
+       "type": "string"
+      },
+      "plan_v": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "timeout_ms": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "safe_points": {
+       "type": "string",
+       "enum": [
+        "none",
+        "chunks",
+        "release",
+        "any"
+       ]
+      },
+      "expect": {
+       "type": "object"
+      },
+      "confirm": {
+       "type": "string",
+       "enum": [
+        "always",
+        "if_unsaved",
+        "ask_before"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "ask": {
+   "type": "object",
+   "description": "No action: one short question for the person.",
+   "properties": {
+    "kind": {
+     "const": "ask"
+    },
+    "args": {
+     "type": "object",
+     "properties": {
+      "question": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "target": {
+       "type": "string",
+       "maxLength": 60,
+       "description": "The goal's target in plain words (\"the daily stats channel\"), never a key or combo name; for the person's help question."
+      }
+     },
+     "required": [
+      "question"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "kind",
+    "args"
+   ]
+  },
+  "cannot": {
+   "type": "object",
+   "description": "No action: why it can't be done.",
+   "properties": {
+    "kind": {
+     "const": "cannot"
+    },
+    "args": {
+     "type": "object",
+     "properties": {
+      "reason": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "target": {
+       "type": "string",
+       "maxLength": 60,
+       "description": "The goal's target in plain words (\"the daily stats channel\"), never a key or combo name; for the person's help question."
+      }
+     },
+     "required": [
+      "reason"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "kind",
+    "args"
+   ]
+  },
+  "resolution": {
+   "description": "What the resolver returns for one utterance.",
+   "oneOf": [
+    {
+     "$ref": "#/$defs/action_body"
+    },
+    {
+     "$ref": "#/$defs/ask"
+    },
+    {
+     "$ref": "#/$defs/cannot"
+    }
+   ]
+  },
+  "lane": {
+   "description": "The runtime lane an action runs in: fg the person's screen, bg never takes focus or the pointer, present the canvas (feed and widgets).",
+   "enum": [
+    "fg",
+    "bg",
+    "present"
+   ]
+  },
+  "bg_method": {
+   "description": "How a bg action runs, in order of preference: Anton's connectors and APIs, a Cowork-owned window on its own desktop, AX on a window that isn't in front; else ask the person (foreground, if they must do it on their screen).",
+   "enum": [
+    "connector",
+    "own_window",
+    "ax_background",
+    "ask",
+    "foreground"
+   ]
+  },
+  "phase": {
+   "description": "An action's phase; a result's status is one of the last four.",
+   "enum": [
+    "pending",
+    "preparing",
+    "executing",
+    "verifying",
+    "done",
+    "failed",
+    "stopped",
+    "obsolete"
+   ]
+  },
+  "envelope": {
+   "type": "object",
+   "description": "On every runtime message.",
+   "properties": {
+    "seq": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "t": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "epoch": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "goal_id": {
+     "type": "string"
+    },
+    "plan_v": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "world_v": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "ttl_ms": {
+     "type": "integer",
+     "minimum": 0
+    }
+   },
+   "required": [
+    "seq",
+    "t",
+    "epoch"
+   ]
+  },
+  "event_type": {
+   "description": "The runtime log's event types.",
+   "enum": [
+    "started",
+    "progress",
+    "done",
+    "failed",
+    "stopped",
+    "obsolete",
+    "needs_confirm",
+    "goal_changed",
+    "utterance",
+    "anchor_made",
+    "widget_show",
+    "widget_update",
+    "widget_close",
+    "say"
+   ]
+  },
+  "status_topic": {
+   "description": "A status topic key.",
+   "type": "string",
+   "pattern": "^(progress:.+|queue:(fg|bg|present)|world|widget:.+)$"
+  },
+  "output_form": {
+   "description": "How a result is shown: one spoken line, a card in the voice feed, or a floating widget.",
+   "enum": [
+    "spoken",
+    "feed_card",
+    "widget"
+   ]
+  },
+  "element_ref": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "An element as anchors and demonstrations record it: durable words, not a table id.",
+   "properties": {
+    "role": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "path": {
+     "type": "string"
+    },
+    "ax_path": {
+     "type": "string"
+    },
+    "bounds": {
+     "type": "object",
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "h": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "x",
+      "y",
+      "w",
+      "h"
+     ]
+    }
+   }
+  },
+  "anchor": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "What the person meant at a moment (\"see this chart\"): words, time, place, element, selection and a crop. Local only; named for later references (\"that chart\").",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "words": {
+     "type": "string",
+     "maxLength": 500
+    },
+    "at_ms": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "ago_s": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "app": {
+     "type": "string"
+    },
+    "window_id": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "window_title": {
+     "type": "string"
+    },
+    "url": {
+     "type": "string"
+    },
+    "space_id": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "desktop": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "element": {
+     "$ref": "#/$defs/element_ref"
+    },
+    "selection": {
+     "type": "object",
+     "properties": {
+      "kind": {
+       "type": "string",
+       "enum": [
+        "text",
+        "cells",
+        "range",
+        "items"
+       ]
+      },
+      "chars": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "count": {
+       "type": "integer",
+       "minimum": 0
+      }
+     },
+     "additionalProperties": false
+    },
+    "crop_ref": {
+     "type": "string"
+    },
+    "crop_bounds": {
+     "type": "object",
+     "description": "The crop in global points.",
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "h": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "x",
+      "y",
+      "w",
+      "h"
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "words",
+    "app"
+   ]
+  },
+  "demonstration_event": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "One thing the person did or said while showing. Typed text and clipboard contents are never kept.",
+   "properties": {
+    "at_ms": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "say",
+      "focus",
+      "window",
+      "click",
+      "navigate",
+      "select",
+      "scroll",
+      "clipboard",
+      "key",
+      "drag"
+     ]
+    },
+    "name": {
+     "type": "string",
+     "description": "Only for key: the shortcut's name (e.g. copy), never typed text."
+    },
+    "text": {
+     "type": "string",
+     "maxLength": 500,
+     "description": "Only for say: the words."
+    },
+    "app": {
+     "type": "string"
+    },
+    "window_id": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "window_title": {
+     "type": "string"
+    },
+    "url": {
+     "type": "string"
+    },
+    "element": {
+     "$ref": "#/$defs/element_ref"
+    },
+    "point": {
+     "type": "object",
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      }
+     }
+    },
+    "count": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Only for clipboard: the change count."
+    }
+   },
+   "required": [
+    "at_ms",
+    "kind"
+   ]
+  },
+  "demonstration": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "typed_text_kept": {
+     "const": false
+    },
+    "events": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/demonstration_event"
+     },
+     "minItems": 1
+    }
+   },
+   "required": [
+    "id",
+    "typed_text_kept",
+    "events"
+   ]
+  },
+  "store_event": {
+   "type": "object",
+   "description": "One line of the context store (in memory, and the per-call JSONL): who wrote it, when, and what. Single writers: the executor writes action, result, world and queue_op; the planner goal and plan; the conversation utterance and speech; the canvas widget.",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "call_id": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "utterance",
+      "speech",
+      "goal",
+      "plan",
+      "queue_op",
+      "action",
+      "result",
+      "world",
+      "anchor",
+      "demonstration",
+      "progress",
+      "widget",
+      "lesson",
+      "group"
+     ]
+    },
+    "by": {
+     "type": "string",
+     "enum": [
+      "executor",
+      "planner",
+      "conversation",
+      "canvas",
+      "person"
+     ]
+    },
+    "goal_id": {
+     "type": "string"
+    },
+    "version": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "lane": {
+     "$ref": "#/$defs/lane"
+    },
+    "bg_method": {
+     "$ref": "#/$defs/bg_method"
+    },
+    "text": {
+     "type": "string",
+     "maxLength": 2000
+    },
+    "action": {
+     "$ref": "#/$defs/action_body"
+    },
+    "result": {
+     "$ref": "#/$defs/result"
+    },
+    "queue_op": {
+     "$ref": "#/$defs/queue_op"
+    },
+    "anchor": {
+     "$ref": "#/$defs/anchor"
+    },
+    "demonstration": {
+     "$ref": "#/$defs/demonstration"
+    },
+    "form": {
+     "$ref": "#/$defs/output_form"
+    },
+    "group": {
+     "$ref": "#/$defs/group"
+    }
+   },
+   "required": [
+    "id",
+    "at_ms",
+    "kind",
+    "by"
+   ]
+  },
+  "queue_op": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "op": {
+     "type": "string",
+     "enum": [
+      "append",
+      "replace",
+      "interrupt",
+      "clear",
+      "kill"
+     ]
+    },
+    "actions": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/action_body"
+     },
+     "maxItems": 5
+    },
+    "reason": {
+     "type": "string",
+     "maxLength": 200
+    },
+    "by": {
+     "type": "string",
+     "enum": [
+      "planner",
+      "resolver",
+      "conversation",
+      "person"
+     ]
+    },
+    "lane": {
+     "$ref": "#/$defs/lane",
+     "description": "Optional for kill: it stops every lane."
+    }
+   },
+   "required": [
+    "op"
+   ]
+  },
+  "group": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "A request group: one request's goal, its plan and its actions. One runs in the foreground; the backlog holds at most 5; older ones overflow to the store (state overflow), recallable, never run on their own.",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "goal": {
+     "type": "string",
+     "maxLength": 500
+    },
+    "bg": {
+     "type": "boolean"
+    },
+    "epoch": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "state": {
+     "type": "string",
+     "enum": [
+      "running",
+      "asking",
+      "waiting_screen",
+      "waiting",
+      "overflow",
+      "done",
+      "dropped"
+     ]
+    },
+    "space_id": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "The desktop Cowork made for this group, if any."
+    }
+   },
+   "required": [
+    "id",
+    "goal"
+   ]
+  },
+  "attempt": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "One step already tried, as the client sends it with plan. replan: the world changed under the plan (reason says how); the planner revises only what's left.",
+   "properties": {
+    "action": {
+     "$ref": "#/$defs/action_body"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "done",
+      "failed",
+      "skipped",
+      "replan",
+      "unsupported"
+     ],
+     "description": "unsupported: the executor couldn't run this action at all; it is never planned again for the goal."
+    },
+    "error": {
+     "type": "string",
+     "maxLength": 200
+    },
+    "reason": {
+     "type": "string",
+     "maxLength": 200
+    },
+    "changed": {
+     "type": "string",
+     "enum": [
+      "nothing"
+     ]
+    },
+    "text": {
+     "type": "string",
+     "maxLength": 8000,
+     "description": "A done read's text (read.window, read.element, read.elements, clip.read), sent back with the next plan; screen content, used only for this plan."
+    },
+    "cut": {
+     "type": "boolean",
+     "description": "A done read's text didn't all fit (the helper kept the main content and its newest end)."
+    },
+    "image": {
+     "type": "string",
+     "maxLength": 400000,
+     "description": "A done see.screenshot's picture, base64 JPEG; at most 3 per request, newest kept; sent only to the person's operator model, never logged."
+    }
+   },
+   "required": [
+    "action",
+    "status"
+   ]
+  },
+  "heads_up": {
+   "type": "object",
+   "description": "On every turn and plan reply: slow is true when what follows takes long (the planning model, a replan, consult, the bg lane, an Anton task, the person's LLM writing text to type), with slow_kind naming it; expected_ms is that path's measured p50. The client says one short heads-up line per request when slow.",
+   "properties": {
+    "slow": {
+     "type": "boolean"
+    },
+    "expected_ms": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "slow_kind": {
+     "type": "string",
+     "enum": [
+      "plan",
+      "replan",
+      "consult",
+      "background",
+      "anton",
+      "compose"
+     ],
+     "description": "Which slow path, present when slow is true."
+    }
+   },
+   "required": [
+    "slow",
+    "expected_ms"
+   ]
+  },
+  "group_decision": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "Which request group an utterance joins. split: the separate asks of a new request, in order; after: the index of the ask it waits on.",
+   "properties": {
+    "decision": {
+     "type": "string",
+     "enum": [
+      "new",
+      "related",
+      "amend",
+      "independent",
+      "reorder",
+      "drop",
+      "status",
+      "stop"
+     ]
+    },
+    "target": {
+     "type": "string"
+    },
+    "order": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "maxItems": 5
+    },
+    "split": {
+     "type": "array",
+     "maxItems": 4,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "goal"
+      ],
+      "properties": {
+       "goal": {
+        "type": "string",
+        "maxLength": 500
+       },
+       "after": {
+        "type": "integer",
+        "minimum": 0
+       }
+      }
+     }
+    },
+    "what": {
+     "type": "string",
+     "enum": [
+      "progress",
+      "list"
+     ]
+    }
+   },
+   "required": [
+    "decision"
+   ]
+  },
+  "turn_reply": {
+   "description": "What turn returns for one utterance, from one decisions call (none when the rules answer): route; group when groups were sent; for a command its one action (actions, or ask). A goal is then planned with plan. Parts that don't apply are absent. draft.12: tier, who handles a command, goal or question: act (the computer: the v2 plan loop), think (the person's LLM answers from the screen: POST /voice/v2/think), agent (Anton: ask_anton / queue_for_anton). Absent for the other routes and from an older server (route as before). A question about the screen is never agent.",
+   "allOf": [
+    {
+     "$ref": "#/$defs/heads_up"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "route": {
+       "type": "string",
+       "enum": [
+        "command",
+        "goal",
+        "amend",
+        "question",
+        "teach",
+        "small_talk",
+        "stop"
+       ]
+      },
+      "group": {
+       "$ref": "#/$defs/group_decision"
+      },
+      "actions": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/action_body"
+       },
+       "minItems": 1,
+       "maxItems": 5
+      },
+      "ask": {
+       "$ref": "#/$defs/ask"
+      },
+      "cannot": {
+       "$ref": "#/$defs/cannot"
+      },
+      "by": {
+       "type": "string"
+      },
+      "ms": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "p": {
+       "type": "number"
+      },
+      "error": {
+       "type": "string"
+      },
+      "tier": {
+       "type": "string",
+       "enum": [
+        "act",
+        "think",
+        "agent"
+       ]
+      }
+     },
+     "required": [
+      "route"
+     ]
+    }
+   ]
+  },
+  "plan_reply": {
+   "description": "What plan returns, with the heads-up fields: the actions, or one of ask / cannot / escalate, or replan in place of actions (the client asks plan again with that reason in the attempts); or said alone: the goal is done and this is its answer to speak.",
+   "allOf": [
+    {
+     "$ref": "#/$defs/heads_up"
+    }
+   ],
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "actions": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/action"
+       },
+       "minItems": 1
+      }
+     },
+     "required": [
+      "actions"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "ask": {
+       "$ref": "#/$defs/ask"
+      }
+     },
+     "required": [
+      "ask"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "cannot": {
+       "$ref": "#/$defs/cannot"
+      }
+     },
+     "required": [
+      "cannot"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "escalate": {
+       "type": "object",
+       "properties": {
+        "reason": {
+         "type": "string",
+         "maxLength": 200
+        },
+        "target": {
+         "type": "string",
+         "maxLength": 60,
+         "description": "The goal's target in plain words (\"the daily stats channel\"), never a key or combo name; for the person's help question."
+        }
+       }
+      }
+     },
+     "required": [
+      "escalate"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "replan": {
+       "type": "object",
+       "properties": {
+        "reason": {
+         "type": "string",
+         "maxLength": 200
+        }
+       },
+       "required": [
+        "reason"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "replan"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "said": {
+       "type": "string",
+       "maxLength": 600
+      }
+     },
+     "required": [
+      "said"
+     ],
+     "not": {
+      "anyOf": [
+       {
+        "required": [
+         "actions"
+        ]
+       },
+       {
+        "required": [
+         "ask"
+        ]
+       },
+       {
+        "required": [
+         "cannot"
+        ]
+       },
+       {
+        "required": [
+         "escalate"
+        ]
+       }
+      ]
+     },
+     "description": "The goal is done: the answer to speak (from text the plan's reads returned)."
+    }
+   ]
+  },
+  "world_desktop": {
+   "type": "object",
+   "description": "A desktop (Space) in the world model. cowork_desktop: Cowork made it (desktop.create); only those may be removed.",
+   "properties": {
+    "space_id": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "n": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "current": {
+     "type": "boolean"
+    },
+    "cowork_desktop": {
+     "type": "boolean"
+    },
+    "group": {
+     "type": "string",
+     "maxLength": 80
+    }
+   },
+   "required": [
+    "space_id"
+   ]
+  },
+  "result": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "done",
+      "failed",
+      "stopped",
+      "obsolete"
+     ]
+    },
+    "ms": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "error": {
+     "type": "string"
+    },
+    "front": {
+     "type": "object",
+     "properties": {
+      "app": {
+       "type": "string"
+      },
+      "window_id": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "title": {
+       "type": "string"
+      },
+      "space_id": {
+       "type": "integer",
+       "minimum": 1
+      }
+     }
+    },
+    "changed": {
+     "type": "object",
+     "properties": {
+      "focus": {
+       "type": "string"
+      },
+      "selection": {
+       "type": "string"
+      },
+      "url": {
+       "type": "string"
+      },
+      "elements_added": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "elements_removed": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    },
+    "screenshot_ref": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "status",
+    "ms"
+   ]
+  },
+  "think_reply": {
+   "description": "What think returns (draft.12): said, the answer from the screen (read.window text, a see.screenshot image in the attempts) in the call's language; or actions [read.window] when nothing was read yet (one read only: after a read it answers or escalates); or escalate when it couldn't answer.",
+   "allOf": [
+    {
+     "type": "object",
+     "properties": {
+      "by": {
+       "type": "string"
+      },
+      "ms": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "error": {
+       "type": "string"
+      }
+     }
+    }
+   ],
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "said": {
+       "type": "string",
+       "maxLength": 600
+      }
+     },
+     "required": [
+      "said"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "actions": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/action"
+       },
+       "minItems": 1,
+       "maxItems": 1
+      }
+     },
+     "required": [
+      "actions"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "escalate": {
+       "type": "object",
+       "properties": {
+        "reason": {
+         "type": "string",
+         "maxLength": 200
+        },
+        "target": {
+         "type": "string",
+         "maxLength": 60
+        }
+       }
+      }
+     },
+     "required": [
+      "escalate"
+     ]
+    }
+   ]
+  }
+ },
+ "$ref": "#/$defs/resolution"
+}

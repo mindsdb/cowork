@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "添加评论…",
       "ariaLabel": "添加评论",
-      "send": "发送"
+      "send": "发送",
+      "anchoredTo": "针对：{label}",
+      "clearAnchor": "评论整个产物",
+      "pickIgnored": "请先发送或清空评论，再选择元素。"
     },
     "panel": {
       "title": "评论",
@@ -124,6 +127,8 @@
       "reportIssue": "报告问题…",
       "deleteTitle": "删除此评论串？",
       "deleteMessage": "整个评论串将被永久删除。",
+      "deleteReplyTitle": "删除此回复？",
+      "deleteReplyMessage": "此回复将被永久删除。",
       "viewOnly": "你可以阅读这些评论，但不能添加。"
     },
     "card": {
@@ -548,7 +553,7 @@
     "deleteFailed": "删除失败：{message}",
     "title": "产物",
     "subtitle": "{agent} 生成的文档、仪表板和代码。要获取页面或文档的网页链接，请打开它并选择“分享”。",
-    "duplicated": "已复制到你的“General”项目。",
+    "duplicated": "已复制到“{name}”。",
     "search": "搜索产物",
     "emptyTitle": "暂无产物",
     "emptyBody": "{agent} 创建的文档、仪表板或代码输出会显示在这里。",

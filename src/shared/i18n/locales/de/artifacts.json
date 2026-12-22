@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "Kommentar hinzufügen…",
       "ariaLabel": "Kommentar hinzufügen",
-      "send": "Senden"
+      "send": "Senden",
+      "anchoredTo": "Zu: {label}",
+      "clearAnchor": "Zum ganzen Artefakt kommentieren",
+      "pickIgnored": "Senden oder leeren Sie zuerst Ihren Kommentar und wählen Sie dann ein Element."
     },
     "panel": {
       "title": "Kommentare",
@@ -124,6 +127,8 @@
       "reportIssue": "Problem melden…",
       "deleteTitle": "Diesen Kommentar-Thread löschen?",
       "deleteMessage": "Der gesamte Kommentar-Thread wird endgültig gelöscht.",
+      "deleteReplyTitle": "Diese Antwort löschen?",
+      "deleteReplyMessage": "Die Antwort wird dauerhaft gelöscht.",
       "viewOnly": "Sie können diese Kommentare lesen, aber keine hinzufügen."
     },
     "card": {
@@ -548,7 +553,7 @@
     "deleteFailed": "Löschen fehlgeschlagen: {message}",
     "title": "Artefakte",
     "subtitle": "Dokumente, Dashboards und Code, die {agent} erstellt. Um einen Weblink für eine Seite oder ein Dokument zu erhalten, öffnen Sie es und wählen Sie „Teilen“.",
-    "duplicated": "In Ihr Projekt „General“ dupliziert.",
+    "duplicated": "In „{name}“ dupliziert.",
     "search": "Artefakte suchen",
     "emptyTitle": "Noch keine Artefakte",
     "emptyBody": "Wenn {agent} Dokumente, Dashboards oder Code erstellt, erscheinen sie hier.",

@@ -89,6 +89,9 @@ export { headerCorner };
 
 const tr = sharedTranslator('docs');
 
+/** The banner over the page; `undo` offers the doc's undo, `sticky` stays until replaced. */
+/** @typedef {{ tone: string, text: string, undo?: boolean, sticky?: boolean }} PaneNotice */
+
 // What a doc downloads as, in the menu's order: the formats the server offers
 // here (PDF needs a render service), or all of them from a server that doesn't say.
 const EXPORTS = ['docx', 'pdf', 'md', 'html'];
@@ -134,7 +137,7 @@ export default function DocPane({
   projectRef, artifactId, title: fallbackTitle, variant = 'side', expanded = false, fillsWindow = false,
   onToggleExpand, maximized = false, onToggleMaximized, onClose, onAskAgent, onViewChange,
   // The preview rail's actions below its tabs (DocModal's Open chat).
-  railActions = [],
+  railActions = /** @type {NonNullable<Parameters<typeof ViewerModeRail>[0]['actions']>} */ ([]),
   // `(conversationId)`: the preview's bar opens the chat it sent to.
   onOpenChat,
   // The tab to open on (a doc docked from its preview keeps the tab it showed).
@@ -171,7 +174,7 @@ export default function DocPane({
   const canShare = !!shareTarget && capabilities?.canEdit !== false;
   const [activeTab, setActiveTab] = useState(initialTab);
   const [unseen, setUnseen] = useState(new Set());
-  const [notice, setNotice] = useState(null);
+  const [notice, setNotice] = useState(/** @type {PaneNotice | null} */ (null));
   // What the pane's width leaves room for: 'narrow', 'tight' (not a tab rail
   // and the side panel both) or 'wide'.
   const [room, setRoom] = useState('wide');
@@ -179,13 +182,13 @@ export default function DocPane({
   const [appearance, setAppearance] = useState({ artifactId, open: false });
   const appearanceOpen = appearance.artifactId === artifactId && appearance.open;
   // The themed page's element: a colour being dragged is painted on it directly (previewTheme).
-  const themedRef = useRef(null);
-  const rootRef = useRef(null);
+  const themedRef = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const rootRef = useRef(/** @type {HTMLElement | null} */ (null));
   const tabsId = useId();
   // The tab rail folds away, as the app's sidebar does; Show tabs, where the
   // rail's Hide tabs sat, brings it back. Focus follows to the control that is left.
   const [tabsHidden, setTabsHidden] = useTabsHidden();
-  const showTabsRef = useRef(null);
+  const showTabsRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const hideTabs = useCallback(() => {
     setTabsHidden(true);
     requestAnimationFrame(() => showTabsRef.current?.focus());
@@ -197,7 +200,7 @@ export default function DocPane({
   // What the person last picked in the page, `{ tab, selection }`, for the
   // chat's next message. One object per pick: the chat tells a pick a message
   // already took from a new one by it.
-  const selection = useRef(null);
+  const selection = useRef(/** @type {{ tab: string, selection: { blockIds: string[], quote?: string } } | null} */ (null));
   const editable = capabilities?.canEdit !== false;
   // Every "Edit with agent" entry in the canvas hangs off this handler. The
   // server's canAddressWithAgent already includes the right to edit (and, in
@@ -273,7 +276,7 @@ export default function DocPane({
   // comment from the formatting bar opens the inbox and stays in edit mode.
   const [commentMode, setCommentMode] = useState(false);
   // A tab the person adds opens at once, its title selected to be named.
-  const [naming, setNaming] = useState(null);
+  const [naming, setNaming] = useState(/** @type {string | null} */ (null));
   const addTab = useCallback(async () => {
     // A tab is added to be named and written in: out of comment mode.
     setCommentMode(false);
@@ -365,8 +368,8 @@ export default function DocPane({
   );
   // The blocks a card in the inbox points at: while it is hovered, and for a
   // moment after it is clicked (its tab opened and the page scrolled there).
-  const [hoveredId, setHoveredId] = useState(null);
-  const [focused, setFocused] = useState(null);
+  const [hoveredId, setHoveredId] = useState(/** @type {string | null} */ (null));
+  const [focused, setFocused] = useState(/** @type {{ blockIds: string[] } | null} */ (null));
   const focusThread = useCallback((threadId) => {
     const where = locations.get(threadId);
     if (!where) return;
@@ -590,7 +593,7 @@ export default function DocPane({
   });
 
   const pubRefresh = pub.refresh;
-  const lastRev = useRef(null);
+  const lastRev = useRef(/** @type {number | null} */ (null));
   useEffect(() => {
     // In org mode a read here is the owner-only audience route, which an edit
     // never changes; the page itself follows edits on the server.
@@ -876,6 +879,8 @@ export default function DocPane({
                 onEditThread={comments.editThread}
                 onCreate={createComment}
                 onReply={comments.reply}
+                onEditReply={comments.editReply}
+                onDeleteReply={comments.deleteReply}
                 loadImage={loadCommentImage}
                 onHoverThread={setHoveredId}
                 onLeaveThread={() => setHoveredId(null)}

@@ -20,7 +20,7 @@ vi.mock('../../api', async (importOriginal) => ({
 }));
 vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => ({ name: 'Me Myself', email: 'me@acme.com' }) }));
 
-import { ProjectShareButton, ProjectNotShareable } from './ProjectShareDialog';
+import { ProjectShareButton } from './ProjectShareDialog';
 import { __resetOrgSharingForTests } from '../../hooks/useOrgSharing';
 
 const DIRECTORY = [
@@ -110,10 +110,5 @@ describe('ProjectShareButton', () => {
     expect(within(dialog).getByText('Anyone at Acme')).toBeInTheDocument();
     expect(within(dialog).queryByRole('combobox')).toBeNull();
     expect(within(dialog).queryByRole('button', { name: /^Remove/ })).toBeNull();
-  });
-
-  it("can't share the caller's own General, and says why", () => {
-    render(<ProjectNotShareable />);
-    expect(screen.getByTestId('project-not-shareable')).toHaveAttribute('aria-disabled', 'true');
   });
 });

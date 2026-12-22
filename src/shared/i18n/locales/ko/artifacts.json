@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "댓글 추가…",
       "ariaLabel": "댓글 추가",
-      "send": "보내기"
+      "send": "보내기",
+      "anchoredTo": "대상: {label}",
+      "clearAnchor": "아티팩트 전체에 댓글 달기",
+      "pickIgnored": "먼저 댓글을 보내거나 지운 다음 요소를 선택하세요."
     },
     "panel": {
       "title": "댓글",
@@ -124,6 +127,8 @@
       "reportIssue": "문제 신고…",
       "deleteTitle": "이 댓글 스레드를 삭제할까요?",
       "deleteMessage": "댓글 스레드 전체가 영구적으로 삭제됩니다.",
+      "deleteReplyTitle": "이 답글을 삭제할까요?",
+      "deleteReplyMessage": "답글이 영구적으로 삭제됩니다.",
       "viewOnly": "이 댓글을 읽을 수 있지만 추가할 수는 없습니다."
     },
     "card": {
@@ -548,7 +553,7 @@
     "deleteFailed": "삭제하지 못했습니다: {message}",
     "title": "아티팩트",
     "subtitle": "{agent}이(가) 만든 문서, 대시보드, 코드입니다. 페이지나 문서의 웹 링크를 받으려면 열어서 ‘공유’를 선택하세요.",
-    "duplicated": "‘General’ 프로젝트에 복제했습니다.",
+    "duplicated": "{name}에 복제했습니다.",
     "search": "아티팩트 검색",
     "emptyTitle": "아직 아티팩트가 없습니다",
     "emptyBody": "{agent}이(가) 만든 문서, 대시보드, 코드 결과물이 여기에 표시됩니다.",

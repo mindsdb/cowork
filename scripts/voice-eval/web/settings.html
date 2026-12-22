@@ -1,0 +1,9 @@
+<!doctype html><html><head><title>Account settings</title><style>body{font-family:sans-serif;margin:24px} label{display:block;margin:8px 0}</style></head>
+<body><nav><a href="#">Dashboard</a> · <a href="#">Projects</a> · <a href="#" onclick="show('prefs')">Settings</a></nav>
+<h1>Settings</h1>
+<div role="tablist"><button role="tab" onclick="show('profile')">Profile</button><button role="tab" onclick="show('prefs')">Notifications</button><button role="tab" onclick="show('danger')">Danger zone</button></div>
+<section id="profile"><label>Display name <input aria-label="Display name" value="Test User"></label><label>Time zone <select aria-label="Time zone"><option>UTC</option><option>America/New_York</option><option>Europe/Madrid</option></select></label></section>
+<section id="prefs" hidden><label><input type="checkbox" aria-label="Email me about mentions"> Email me about mentions</label><label><input type="checkbox" aria-label="Weekly summary email" checked> Weekly summary email</label><label>Digest frequency <select aria-label="Digest frequency"><option>Daily</option><option>Weekly</option><option>Never</option></select></label></section>
+<section id="danger" hidden><button>Delete account</button></section>
+<button onclick="document.getElementById('saved').hidden=false">Save changes</button><p id="saved" hidden>Saved.</p>
+<script>function show(id){for(const s of ['profile','prefs','danger'])document.getElementById(s).hidden=s!==id}</script></body></html>

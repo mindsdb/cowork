@@ -6,7 +6,7 @@ import { useCallback, useState } from 'react';
 
 export function useSideColumnLayout({ taskId, occupied }) {
   // null until the person drags the divider (docLayout holds the default).
-  const [share, setShare] = useState(null);
+  const [share, setShare] = useState(/** @type {number | null} */ (null));
   const [expanded, setExpanded] = useState(false);
   const [resizing, setResizing] = useState(false);
   const [seen, setSeen] = useState({ taskId, occupied });

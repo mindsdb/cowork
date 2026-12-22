@@ -386,7 +386,12 @@
         "password": "비밀번호로 보호됨",
         "shared": "공유됨"
       },
-      "restrictedDesc": "선택한 팀 및 사용자와 공유됨"
+      "restrictedDesc": "선택한 팀 및 사용자와 공유됨",
+      "accessTag": {
+        "sharedCount": "공유됨 · {count}",
+        "defaultStaysPrivate": "기본 프로젝트는 비공개로 유지됩니다. 공유하려면 먼저 다른 프로젝트를 기본값으로 선택합니다.",
+        "builtinStaysPrivate": "기본 제공 프로젝트는 항상 비공개입니다. 다른 사람과 작업하려면 프로젝트를 만들어 공유합니다."
+      }
     },
     "sharedResourceAccess": {
       "otherActor": "다른 멤버",
@@ -396,7 +401,7 @@
       "shareLabel": "다른 사람이 복제하도록 허용…",
       "everyoneLabel": "이 스택의 모든 사용자",
       "sharedWithYouLabel": "복제할 수 있는 앱",
-      "copyGoesToGeneral": "사본은 ‘General’ 프로젝트에 저장됩니다.",
+      "copyGoesToBuiltin": "사본은 {name}에 저장됩니다.",
       "from": "{owner} 제공",
       "fromForEveryone": "{owner} 제공 · 모든 사용자용",
       "duplicatedFrom": "{owner}에게서 복제됨",
@@ -1011,7 +1016,10 @@
     "moveTo": "{name}(으)로 이동",
     "move": "이동",
     "subtitleMany": "{count, plural, other {작업 #개와 결과물 이동}}",
-    "alreadyInMany": "이 작업들은 이미 “{name}”에 있습니다."
+    "alreadyInMany": "이 작업들은 이미 “{name}”에 있습니다.",
+    "revealsOrg": "{org}의 모든 사용자가 이 작업과 파일을 볼 수 있게 됩니다.",
+    "revealsOrgGeneric": "조직의 모든 사용자가 이 작업과 파일을 볼 수 있게 됩니다.",
+    "revealsSpecific": "이 프로젝트를 공유받은 사람들이 이 작업과 파일을 볼 수 있게 됩니다."
   },
   "projectsView": {
     "newProject": "새 프로젝트",
@@ -1038,7 +1046,9 @@
       "delete": "삭제…",
       "generalUndeletable": "‘General’ 프로젝트는 삭제할 수 없습니다. 프로젝트가 없는 작업을 위한 기본 워크스페이스입니다.",
       "noDeletePermission": "이 프로젝트를 삭제할 권한이 없습니다.",
-      "ariaLabel": "프로젝트 작업"
+      "ariaLabel": "프로젝트 작업",
+      "makeDefault": "새 작업의 기본값으로 사용",
+      "personalUndeletable": "기본 제공 비공개 프로젝트는 삭제할 수 없습니다."
     },
     "noRenamePermission": "이 프로젝트의 이름을 변경할 권한이 없습니다.",
     "renameFailed": "이름을 변경하지 못했습니다: {error}",
@@ -1057,7 +1067,9 @@
       "description": "첫 프로젝트를 만들어 대화와 결과물을 묶어 관리하세요.",
       "action": "첫 프로젝트 만들기"
     },
-    "viewerCantRun": "이 프로젝트를 볼 수 있습니다. 소유자나 편집자만 여기에서 작업을 시작할 수 있습니다."
+    "viewerCantRun": "이 프로젝트를 볼 수 있습니다. 소유자나 편집자만 여기에서 작업을 시작할 수 있습니다.",
+    "defaultBadge": "기본값",
+    "defaultBadgeHint": "프로젝트를 선택하지 않으면 새 작업이 여기에서 시작됩니다."
   },
   "scheduleStarters": {
     "heading": "아이디어로 시작하기",
@@ -1131,10 +1143,6 @@
       "label": "이들의 대화와 아티팩트",
       "giveBack": "본인에게 돌려주기 (본인의 비공개 프로젝트로)",
       "delete": "프로젝트와 함께 삭제"
-    },
-    "notShareable": {
-      "label": "공유할 수 없음",
-      "hint": "General은 나만의 비공개 공간이므로 공유할 수 없습니다. 다른 사람과 작업하려면 프로젝트를 만들어 공유하세요."
     }
   }
 }

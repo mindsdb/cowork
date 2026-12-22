@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "Add a comment…",
       "ariaLabel": "Add a comment",
-      "send": "Send"
+      "send": "Send",
+      "anchoredTo": "On: {label}",
+      "clearAnchor": "Comment on the whole artifact",
+      "pickIgnored": "Send or clear your comment first, then pick an element."
     },
     "panel": {
       "title": "Comments",
@@ -124,6 +127,8 @@
       "reportIssue": "Report an issue…",
       "deleteTitle": "Delete this comment thread?",
       "deleteMessage": "The entire comment thread will be permanently deleted.",
+      "deleteReplyTitle": "Delete this reply?",
+      "deleteReplyMessage": "The reply will be permanently deleted.",
       "viewOnly": "You can read these comments but not add any."
     },
     "card": {
@@ -548,7 +553,7 @@
     "deleteFailed": "Delete failed: {message}",
     "title": "Artifacts",
     "subtitle": "Documents, dashboards, and code {agent} produces. To get a web link for a page or document, open it and choose Share.",
-    "duplicated": "Duplicated into your General project.",
+    "duplicated": "Duplicated into {name}.",
     "search": "Search artifacts",
     "emptyTitle": "No artifacts yet",
     "emptyBody": "When {agent} creates documents, dashboards, or code outputs they'll appear here.",

@@ -1,17 +1,23 @@
 # Requests src/main/server-token-listener.test.ts sends through the server
 # token listener with no gate holding them, and which of the server's headers
 # each must go out with. The test runs the listener with the real document
-# preview guard, the server on port 26866, a fixed token and window proof, and
-# a main window whose contents id is 7 and whose top-level frame is `main`.
+# preview guard and frame access, the server on port 26866, a fixed token and
+# window proof, a main window whose contents id is 7 and whose top-level frame
+# is `main`, and a widget window, also the shell's, whose contents id is 9.
 #
 #   frame          main: the main window's top-level frame. subframe: a frame
-#                  inside it with no name, such as the HTML viewer's. preview:
-#                  the frame created with the preview name. unreadable: a frame
+#                  inside it with no name, such as Code mode's preview.
+#                  preview: the frame created with the preview name. artifact:
+#                  a frame created with the name the shell registered for the
+#                  draft /api/v1/artifacts/drafts/local/a1/index.html.
+#                  artifactChild: a frame inside that one. unreadable: a frame
 #                  whose every property throws, as a destroyed one does. none:
 #                  a request with no frame.
+#   method         the request's method. Left out, GET.
 #   resourceType   Electron's resource type. Left out, xhr (a fetch).
-#   webContents    main: the request names the main window's contents. other:
-#                  another WebContents. none: no webContentsId. Left out, main.
+#   webContents    main: the request names the main window's contents. widget:
+#                  the widget window's. other: another WebContents. none: no
+#                  webContentsId. Left out, main.
 #   window         open: the main window is there. gone: it is destroyed.
 #                  unreadable: reading its top-level frame throws. Left out, open.
 #   bringsProof    the header name under which the request already carries a
@@ -22,8 +28,11 @@
 #                  server's port when viteDevPort is given.
 #   serverToken    false when no server was launched, so there is no token and
 #                  no proof. Left out, a server was launched.
-#   authorized     whether the request goes out with the token.
-#   proved         whether it goes out with the real window proof.
+#   canceled       true when the listener cancels the request. Left out, false.
+#   authorized     whether the request goes out with the token. Only when not
+#                  canceled.
+#   proved         whether it goes out with the real window proof. Only when
+#                  not canceled.
 #   keepsForged    whether the forged proof it brought goes out untouched. Left
 #                  out, false.
 requests:
@@ -35,18 +44,15 @@ requests:
   - name: a preview-frame call to the server
     url: http://127.0.0.1:26866/api/v1/conversations
     frame: preview
-    authorized: false
-    proved: false
-  - name: a server call with no frame
+    canceled: true
+  - name: a server call with no frame from a window, such as a request whose frame is gone
     url: http://127.0.0.1:26866/api/v1/conversations
     frame: none
-    authorized: false
-    proved: false
+    canceled: true
   - name: a server call from a frame that can no longer be read
     url: http://127.0.0.1:26866/api/v1/conversations
     frame: unreadable
-    authorized: false
-    proved: false
+    canceled: true
   - name: a main-window /api/ fetch through Vite
     url: http://localhost:5173/api/v1/conversations
     frame: main
@@ -64,8 +70,7 @@ requests:
     url: http://localhost:5173/api/v1/conversations
     frame: preview
     viteDevPort: "5173"
-    authorized: false
-    proved: false
+    canceled: true
   - name: a Vite module request outside /api/
     url: http://localhost:5173/src/main.tsx
     frame: main
@@ -112,23 +117,20 @@ requests:
     resourceType: ping
     authorized: true
     proved: false
-  - name: a fetch from a frame inside the main window
+  - name: a fetch from a frame inside the main window that the shell did not register
     url: http://127.0.0.1:26866/api/v1/conversations
     frame: subframe
-    authorized: true
-    proved: false
-  - name: a top-level fetch that names another WebContents
+    canceled: true
+  - name: a top-level fetch from a WebContents that is not the shell's
     url: http://127.0.0.1:26866/api/v1/conversations
     frame: main
     webContents: other
-    authorized: true
-    proved: false
+    canceled: true
   - name: a top-level fetch with no webContentsId
     url: http://127.0.0.1:26866/api/v1/conversations
     frame: main
     webContents: none
-    authorized: true
-    proved: false
+    canceled: true
   - name: a top-level fetch after the main window is gone
     url: http://127.0.0.1:26866/api/v1/conversations
     frame: main
@@ -151,27 +153,23 @@ requests:
     url: http://127.0.0.1:26866/api/v1/settings/raw
     frame: subframe
     bringsProof: X-Cowork-Window-Proof
-    authorized: true
-    proved: false
+    canceled: true
   - name: a subframe fetch that brings a forged proof in lower case
     url: http://127.0.0.1:26866/api/v1/settings/raw
     frame: subframe
     bringsProof: x-cowork-window-proof
-    authorized: true
-    proved: false
+    canceled: true
   - name: a preview-frame fetch that brings a forged proof
     url: http://127.0.0.1:26866/api/v1/settings/raw
     frame: preview
     bringsProof: X-Cowork-Window-Proof
-    authorized: false
-    proved: false
+    canceled: true
   - name: a preview-frame /api/ fetch through Vite that brings a forged proof
     url: http://localhost:5173/api/v1/settings/raw
     frame: preview
     viteDevPort: "5173"
     bringsProof: X-Cowork-Window-Proof
-    authorized: false
-    proved: false
+    canceled: true
   - name: a fetch with a forged proof when no server was launched
     url: http://127.0.0.1:26866/api/v1/settings/raw
     frame: main
@@ -186,3 +184,105 @@ requests:
     authorized: false
     proved: false
     keepsForged: true
+  - name: a request with no frame and no WebContents, as a service or shared worker sends
+    url: http://127.0.0.1:26866/api/v1/health
+    frame: none
+    webContents: none
+    canceled: true
+  - name: a fetch from the top-level frame of a widget window
+    url: http://127.0.0.1:26866/api/v1/computer/status
+    frame: main
+    webContents: widget
+    authorized: true
+    proved: false
+  - name: the registered artifact frame loading its own draft
+    url: http://127.0.0.1:26866/api/v1/artifacts/drafts/local/a1/index.html?v=3
+    frame: artifact
+    resourceType: subFrame
+    authorized: true
+    proved: false
+  - name: a frame inside the registered artifact frame reading the draft's own file
+    url: http://127.0.0.1:26866/api/v1/artifacts/drafts/local/a1/_anton_pdf/viewer.html
+    frame: artifactChild
+    resourceType: subFrame
+    authorized: true
+    proved: false
+  - name: the registered artifact frame reading a saved revision's files
+    url: http://127.0.0.1:26866/api/v1/artifacts/workspace/local/a1/revisions/r9/files/logo.png
+    frame: artifact
+    resourceType: image
+    authorized: true
+    proved: false
+  - name: the registered artifact frame reading another artifact's draft
+    url: http://127.0.0.1:26866/api/v1/artifacts/drafts/local/a2/index.html
+    frame: artifact
+    canceled: true
+  - name: the registered artifact frame posting to its own draft's link route
+    url: http://127.0.0.1:26866/api/v1/artifacts/drafts/local/a1/link
+    frame: artifact
+    method: POST
+    canceled: true
+  - name: the registered artifact frame leaving its draft through an escaped slash
+    url: http://127.0.0.1:26866/api/v1/artifacts/drafts/local/a1/..%2F..%2Fa2/index.html
+    frame: artifact
+    canceled: true
+  - name: the registered artifact frame calling another route
+    url: http://127.0.0.1:26866/api/v1/conversations
+    frame: artifact
+    canceled: true
+  - name: the registered artifact frame bringing a forged proof to its own draft
+    url: http://127.0.0.1:26866/api/v1/artifacts/drafts/local/a1/data.json
+    frame: artifact
+    bringsProof: X-Cowork-Window-Proof
+    authorized: true
+    proved: false
+  - name: the registered artifact frame reading its draft through Vite
+    url: http://localhost:5173/api/v1/artifacts/drafts/local/a1/index.html
+    frame: artifact
+    viteDevPort: "5173"
+    authorized: true
+    proved: false
+  - name: a subframe call to localhost at the server's port
+    url: http://localhost:26866/api/v1/health
+    frame: subframe
+    canceled: true
+  - name: the registered artifact frame calling a .localhost name at the server's port
+    url: http://evil.localhost:26866/api/v1/health
+    frame: artifact
+    canceled: true
+  - name: a main-window call to a .localhost name at the server's port
+    url: http://app.localhost:26866/api/v1/health
+    frame: main
+    authorized: false
+    proved: false
+  - name: a subframe call to another loopback port
+    url: http://127.0.0.1:9999/api/v1/conversations
+    frame: subframe
+    authorized: false
+    proved: false
+  - name: the registered artifact frame reading its own draft at localhost, which goes without the token
+    url: http://localhost:26866/api/v1/artifacts/drafts/local/a1/index.html
+    frame: artifact
+    authorized: false
+    proved: false
+  - name: a subframe call to localhost with a trailing dot at the server's port
+    url: http://localhost.:26866/api/v1/health
+    frame: subframe
+    canceled: true
+  - name: the registered artifact frame calling a .localhost name with a trailing dot at the server's port
+    url: http://a.localhost.:26866/api/v1/health
+    frame: artifact
+    canceled: true
+  - name: a subframe call to 0.0.0.0 at the server's port
+    url: http://0.0.0.0:26866/api/v1/health
+    frame: subframe
+    canceled: true
+  - name: a subframe call to the IPv4-mapped loopback address at the server's port
+    url: http://[::ffff:7f00:1]:26866/api/v1/health
+    frame: subframe
+    canceled: true
+  - name: a main-window call to 0.0.0.0 at the server's port, which goes without the token
+    url: http://0.0.0.0:26866/api/v1/health
+    frame: main
+    authorized: false
+    proved: false

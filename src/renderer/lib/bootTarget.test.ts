@@ -166,10 +166,9 @@ describe('resolveBootTarget', () => {
     expect((await resolveBootTarget(host, false)).target).toBe('terminal');
   });
 
-  // ENG-1232: readSettings + checkConfigured now run concurrently to save an
-  // ingress round-trip, but checkInstall stays conditional — the auth path (not
-  // configured) must not pay an extra request for an install status it won't use.
-  it('does not call checkInstall when the instance is not configured', async () => {
+  // Desktop answers checkInstall over IPC from main, so the auth path (not
+  // configured) must not ask it for an install status it won't use.
+  it('does not call checkInstall on desktop when the instance is not configured', async () => {
     let installChecked = false;
     const host = makeHost({
       checkConfigured: async () => ({ configured: false, provider: '' }),
@@ -180,6 +179,58 @@ describe('resolveBootTarget', () => {
     });
     expect((await resolveBootTarget(host, true)).target).toBe('auth');
     expect(installChecked).toBe(false);
+  });
+
+  // On web each read is a round trip through the ingress, so the install read
+  // must already be in flight before the other two answer. Like the test above,
+  // a serial version deadlocks here instead of passing.
+  it('starts checkInstall on web while readSettings and checkConfigured are in flight', async () => {
+    let markInstallStarted!: () => void;
+    const installStarted = new Promise<void>((r) => {
+      markInstallStarted = r;
+    });
+    const host = makeHost({
+      isWeb: true,
+      readSettings: async () => {
+        await installStarted;
+        return { ANTON_TERMS_CONSENT: 'true' };
+      },
+      checkInstall: async () => {
+        markInstallStarted();
+        return INSTALLED;
+      },
+    });
+    expect((await resolveBootTarget(host, false)).target).toBe('terminal');
+  });
+
+  it('routes to auth on web when the early checkInstall rejects', async () => {
+    const host = makeHost({
+      isWeb: true,
+      checkInstall: async () => {
+        throw new Error('install-status 500');
+      },
+    });
+    expect((await resolveBootTarget(host, true)).target).toBe('auth');
+  });
+
+  it('leaves an unused web checkInstall rejection handled on the auth path', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const host = makeHost({
+        isWeb: true,
+        checkConfigured: async () => ({ configured: false, provider: '' }),
+        checkInstall: async () => {
+          throw new Error('install-status 500');
+        },
+      });
+      expect((await resolveBootTarget(host, true)).target).toBe('auth');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 });
 

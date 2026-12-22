@@ -122,6 +122,7 @@ export function ArtifactViewerBody({
     url: previewUrl,
     doc: previewDoc = '',
     kind: previewKind,
+    frameName,
     iframeRef,
     view: previewView = null,
     onEditorView = null,
@@ -284,7 +285,9 @@ export function ArtifactViewerBody({
     <>
       {(previewUrl || previewDoc) && (
         <iframe
+          key={frameName}
           ref={iframeRef}
+          name={frameName}
           title={title || t('body.artifactPreview')}
           // The comment-layer activation flag (when applicable) is already
           // baked into previewUrl/previewDoc at mount time, so neither prop
@@ -361,7 +364,7 @@ export function ArtifactViewerBody({
           {commentsOpen && commentsEnabled && previewKind !== 'published' && canComment && (
             <CommentsToolbar
               mode={layer.mode}
-              onChangeMode={(on) => (layer.setPlacing ? layer.setPlacing(on) : layer.toggleMode())}
+              onChangeMode={(on) => layer.setPlacing?.(on)}
             />
           )}
           {/* Stats replaces the comments chrome, so no composer opens beside it. */}
@@ -399,7 +402,16 @@ export function ArtifactViewerBody({
                 : undefined}
               onDeleteThread={comments.deleteThread}
               onEditThread={comments.editThread}
-              onCreate={createArtifactComment}
+              onCreate={review.onCreateFromPanel || createArtifactComment}
+              onReply={review.onReply}
+              onEditReply={comments.editReply}
+              onDeleteReply={comments.deleteReply}
+              anchor={review.draftAnchor}
+              pickIgnored={review.pickIgnored}
+              onClearAnchor={review.clearDraftAnchor}
+              onDraftChange={review.onDraftChange}
+              expandedId={review.setExpandedCommentId ? review.expandedCommentId ?? null : undefined}
+              onExpandedChange={review.setExpandedCommentId}
               loadImage={review.loadCommentImage}
               onHoverThread={layer.hlOn}
               onLeaveThread={layer.hlOff}

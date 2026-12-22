@@ -386,7 +386,12 @@
         "password": "Protegido con contraseña",
         "shared": "Compartido"
       },
-      "restrictedDesc": "Compartido con equipos y personas elegidos"
+      "restrictedDesc": "Compartido con equipos y personas elegidos",
+      "accessTag": {
+        "sharedCount": "Compartido · {count}",
+        "defaultStaysPrivate": "Tu proyecto predeterminado es privado. Para compartirlo, elige primero otro predeterminado.",
+        "builtinStaysPrivate": "Tu proyecto integrado siempre es privado. Para trabajar con otras personas, crea un proyecto y compártelo."
+      }
     },
     "sharedResourceAccess": {
       "otherActor": "Otro miembro",
@@ -396,7 +401,7 @@
       "shareLabel": "Permitir que otros dupliquen…",
       "everyoneLabel": "Todos en este stack",
       "sharedWithYouLabel": "Apps que puedes duplicar",
-      "copyGoesToGeneral": "Tu copia va a tu proyecto General.",
+      "copyGoesToBuiltin": "Tu copia va a {name}.",
       "from": "De {owner}",
       "fromForEveryone": "De {owner} · para todos",
       "duplicatedFrom": "Duplicada de {owner}",
@@ -1011,7 +1016,10 @@
     "moveTo": "Mover a {name}",
     "move": "Mover",
     "subtitleMany": "{count, plural, one {Mover # tarea y su trabajo} other {Mover # tareas y su trabajo}}",
-    "alreadyInMany": "Estas tareas ya están en «{name}»."
+    "alreadyInMany": "Estas tareas ya están en «{name}».",
+    "revealsOrg": "Todos en {org} podrán ver esta tarea y sus archivos.",
+    "revealsOrgGeneric": "Todos en tu organización podrán ver esta tarea y sus archivos.",
+    "revealsSpecific": "Las personas con las que se comparte este proyecto podrán ver esta tarea y sus archivos."
   },
   "projectsView": {
     "newProject": "Nuevo proyecto",
@@ -1038,7 +1046,9 @@
       "delete": "Eliminar…",
       "generalUndeletable": "El proyecto General no se puede eliminar: es el espacio de trabajo de respaldo para las tareas sin proyecto.",
       "noDeletePermission": "No tienes permiso para eliminar este proyecto.",
-      "ariaLabel": "Acciones del proyecto"
+      "ariaLabel": "Acciones del proyecto",
+      "makeDefault": "Usar como predeterminado para tareas nuevas",
+      "personalUndeletable": "Tu proyecto privado integrado no se puede eliminar."
     },
     "noRenamePermission": "No tienes permiso para cambiar el nombre de este proyecto.",
     "renameFailed": "No se pudo cambiar el nombre: {error}",
@@ -1057,7 +1067,9 @@
       "description": "Crea tu primer proyecto para empezar a agrupar conversaciones y resultados.",
       "action": "Crear tu primer proyecto"
     },
-    "viewerCantRun": "Puedes ver este proyecto. Solo su propietario o un editor pueden iniciar tareas aquí."
+    "viewerCantRun": "Puedes ver este proyecto. Solo su propietario o un editor pueden iniciar tareas aquí.",
+    "defaultBadge": "Predeterminado",
+    "defaultBadgeHint": "Las tareas nuevas empiezan aquí cuando no eliges un proyecto."
   },
   "scheduleStarters": {
     "heading": "Empieza con una idea",
@@ -1131,10 +1143,6 @@
       "label": "Sus conversaciones y artefactos",
       "giveBack": "Devolvérselos, en su propio proyecto privado",
       "delete": "Eliminarlos con el proyecto"
-    },
-    "notShareable": {
-      "label": "No se puede compartir",
-      "hint": "General es tu espacio privado, así que no se puede compartir. Para trabajar con otras personas, crea un proyecto y compártelo."
     }
   }
 }

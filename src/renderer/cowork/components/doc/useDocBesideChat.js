@@ -11,11 +11,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useConversationDocs } from './useConversationDocs';
 import { askAgentAbout, clearDocView, setDocView } from '../../lib/docViewContext';
 
+/** @typedef {{ taskId: string, projectRef: string, artifactId: string, title: string, tabId: string | null }} OpenDoc */
+
 export function useDocBesideChat({ taskId, projectId, streaming, onSend, enabled = true, canAutoOpen = () => true }) {
   // {taskId, projectRef, artifactId, title, tabId}: tagged with its conversation, so
   // the render that switches conversations neither shows nor reports this
   // doc under the next one.
-  const [openDoc, setDoc] = useState(null);
+  const [openDoc, setDoc] = useState(/** @type {OpenDoc | null} */ (null));
   const doc = openDoc?.taskId === taskId ? openDoc : null;
   // Docs the person closed here: the agent editing one again does not reopen it.
   const dismissed = useRef(new Set());

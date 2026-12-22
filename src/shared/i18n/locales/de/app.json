@@ -124,7 +124,6 @@
     "tryAgain": "Erneut versuchen"
   },
   "shell": {
-    "welcome": "Willkommen bei {product}",
     "setupErrorTitle": "Einrichtung konnte nicht abgeschlossen werden",
     "setupErrorBody": "Ihr Anbieter ist gespeichert, aber Ihr Modell konnte nicht übernommen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
     "retrying": "Neuer Versuch…",
@@ -293,7 +292,16 @@
   "bootStatus": {
     "downloading": "Neuestes Update wird heruntergeladen…",
     "finishing": "Wird abgeschlossen…",
-    "installing": "Update wird installiert – Cowork wird neu geöffnet…"
+    "installing": "Update wird installiert – Cowork wird neu geöffnet…",
+    "signingIn": "Anmeldung läuft…",
+    "starting": "Engine wird gestartet…",
+    "workspace": "Arbeitsbereich wird geladen…"
+  },
+  "orgSwitch": {
+    "loading": "Projekte, Aufgaben und Verbindungen von {org} werden geladen…",
+    "settingUp": "Arbeitsbereich wird eingerichtet…",
+    "signingIn": "Anmeldung bei {org}…",
+    "title": "Wechsel zu {org}"
   },
   "orgs": {
     "personal": "Persönlich"
@@ -316,5 +324,9 @@
   "deleteTasks": {
     "title": "{count, plural, one {# Aufgabe löschen?} other {# Aufgaben löschen?}}",
     "message": "Ihr Gesprächsverlauf und alle Notizzellen der einzelnen Aufgaben werden entfernt. Das lässt sich nicht rückgängig machen."
+  },
+  "projects": {
+    "defaultSet": "Neue Aufgaben beginnen jetzt in {name}.",
+    "defaultFailed": "Dieses Projekt konnte nicht als Standard festgelegt werden."
   }
 }

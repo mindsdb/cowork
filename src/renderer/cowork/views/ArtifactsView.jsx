@@ -12,7 +12,7 @@ import { downloadUnavailableMessage } from '../lib/browserDownload';
 
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
-import { findDefaultProject, ownerDisplayName } from '../lib/sharedResourceAccess';
+import { findPersonalProject, ownerDisplayName } from '../lib/sharedResourceAccess';
 import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import Ico from '../components/Icons';
 import { Card } from '../components/ui/Card';
@@ -851,8 +851,12 @@ export default function ArtifactsView({
   const launchOf = (a) => (launchLiveApp && canLaunchLiveApp(a, { liveApps, states: liveAppStates })
     ? launchLiveApp
     : undefined);
-  // Where a copy made from "Shared with you" goes; boot creates it (hooks/useBootDecisions.js).
-  const generalProjectId = findDefaultProject(projects)?.id || null;
+  // Where a copy made from "Shared with you" goes: the caller's built-in
+  // project ("My workspace", ENG-5823), whatever their default is.
+  const builtinProject = findPersonalProject(projects);
+  const builtinProjectId = builtinProject?.id || null;
+  // Its name as it reads now: the person may have renamed it.
+  const builtinProjectName = projectLabel(builtinProject);
   // The live app whose "Share with…" dialog is open.
   const [shareTarget, setShareTarget] = useState(null);
   // By path, so the viewer always shows the current card and closes once the
@@ -1303,13 +1307,14 @@ export default function ArtifactsView({
           amount in grid vs list, since their heights differ). */}
       <div className="h-5 shrink-0 max-sm:h-2" />
 
-      {liveApps && generalProjectId && (
+      {liveApps && builtinProjectId && (
         <SharedLiveAppsSection
-          projectId={generalProjectId}
+          projectId={builtinProjectId}
+          projectName={builtinProjectName}
           // The copy sorts with the viewer's own artifacts, often below the
           // fold, so the toast is what says it worked.
           onDuplicated={() => {
-            showToast({ kind: 'ok', message: t('artifactsView.duplicated') });
+            showToast({ kind: 'ok', message: t('artifactsView.duplicated', { name: builtinProjectName }) });
             onRefreshArtifacts?.();
           }}
           className="mx-8 max-sm:mx-3.5 mb-6"

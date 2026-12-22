@@ -124,7 +124,6 @@
     "tryAgain": "Réessayer"
   },
   "shell": {
-    "welcome": "Bienvenue dans {product}",
     "setupErrorTitle": "Impossible de terminer la configuration",
     "setupErrorBody": "Votre fournisseur est enregistré, mais votre modèle n’a pas pu être appliqué. Vérifiez votre connexion, puis réessayez.",
     "retrying": "Nouvelle tentative…",
@@ -293,7 +292,16 @@
   "bootStatus": {
     "downloading": "Téléchargement de la dernière mise à jour…",
     "finishing": "Finalisation…",
-    "installing": "Installation de la mise à jour — Cowork va se rouvrir…"
+    "installing": "Installation de la mise à jour — Cowork va se rouvrir…",
+    "signingIn": "Connexion…",
+    "starting": "Démarrage du moteur…",
+    "workspace": "Chargement de votre espace de travail…"
+  },
+  "orgSwitch": {
+    "loading": "Chargement des projets, tâches et connexions de {org}…",
+    "settingUp": "Configuration de votre espace de travail…",
+    "signingIn": "Connexion à {org}…",
+    "title": "Passage à {org}"
   },
   "orgs": {
     "personal": "Personnel"
@@ -316,5 +324,9 @@
   "deleteTasks": {
     "title": "{count, plural, one {Supprimer # tâche ?} other {Supprimer # tâches ?}}",
     "message": "Leur historique de conversation et les cellules de brouillon de chaque tâche seront supprimés. Cette action est irréversible."
+  },
+  "projects": {
+    "defaultSet": "Les nouvelles tâches commencent désormais dans {name}.",
+    "defaultFailed": "Impossible de définir ce projet par défaut."
   }
 }

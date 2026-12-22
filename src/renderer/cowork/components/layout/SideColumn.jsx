@@ -13,7 +13,7 @@ const pct = (share) => Math.round(share * 100);
  * outlives the column.
  */
 function Resizer({ areaRef, label, share, resizing, onResizing, onShare }) {
-  const box = useRef(null); // the chat area, measured when the drag starts
+  const box = useRef(/** @type {DOMRect | null} */ (null)); // the chat area, measured when the drag starts
   const end = () => {
     if (!box.current) return;
     box.current = null;

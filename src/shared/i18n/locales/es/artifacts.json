@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "Agrega un comentario…",
       "ariaLabel": "Agregar un comentario",
-      "send": "Enviar"
+      "send": "Enviar",
+      "anchoredTo": "En: {label}",
+      "clearAnchor": "Comentar todo el artefacto",
+      "pickIgnored": "Primero envía o borra tu comentario y luego elige un elemento."
     },
     "panel": {
       "title": "Comentarios",
@@ -124,6 +127,8 @@
       "reportIssue": "Reporta un problema…",
       "deleteTitle": "¿Eliminar este hilo de comentarios?",
       "deleteMessage": "Todo el hilo de comentarios se eliminará de forma permanente.",
+      "deleteReplyTitle": "¿Eliminar esta respuesta?",
+      "deleteReplyMessage": "La respuesta se eliminará de forma permanente.",
       "viewOnly": "Puedes leer estos comentarios, pero no agregar ninguno."
     },
     "card": {
@@ -548,7 +553,7 @@
     "deleteFailed": "No se pudo eliminar: {message}",
     "title": "Artefactos",
     "subtitle": "Documentos, paneles y código que produce {agent}. Para obtener un enlace web de una página o documento, ábrelo y elige Compartir.",
-    "duplicated": "Se duplicó en tu proyecto General.",
+    "duplicated": "Duplicado en {name}.",
     "search": "Buscar artefactos",
     "emptyTitle": "Aún no hay artefactos",
     "emptyBody": "Cuando {agent} cree documentos, paneles o resultados de código, aparecerán aquí.",

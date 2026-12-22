@@ -1,16 +1,18 @@
 /*
  * Isolated Electron host for e2e/document-preview-electron.spec.ts. It opens
  * one window with the main window's own webPreferences and preload, registers
- * the production document preview guard, and adds the server token and the
- * window proof to loopback requests with app.ts's own listener
- * (server-token-listener.ts), given this window as the main window, no Minds
- * gate and no Vite dev port. No backend, credentials,
+ * the production document preview guard and frame access (attached as a shell
+ * window, with app.ts's artifact frame registration over IPC), and adds the
+ * server token and the window proof to loopback requests with app.ts's own
+ * listener (server-token-listener.ts), given this window as the main window,
+ * no Minds gate and no Vite dev port. No backend, credentials,
  * onboarding or access to the user's normal app profile. Needs
  * `npm run build` first, for dist/main.
  */
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('node:path');
 const { guardDocumentPreviewFrames } = require('../../dist/main/main/document-preview-guard.js');
+const { createServerFrameAccess } = require('../../dist/main/main/server-frame-access.js');
 const { mainWindowWebPreferences } = require('../../dist/main/main/main-window-preferences.js');
 const { serverTokenListener } = require('../../dist/main/main/server-token-listener.js');
 const { IPC } = require('../../dist/main/shared/ipc-channels.js');
@@ -38,6 +40,9 @@ ipcMain.on(IPC.ACCOUNT_SIGNED_IN_SYNC, (event) => {
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 1000, height: 760, webPreferences: mainWindowWebPreferences(Number(serverPort)) });
   const guard = guardDocumentPreviewFrames(win.webContents);
+  const access = createServerFrameAccess({ inProjectHtmlPreview: (frame) => guard.mayReadPreviewAssets(frame) });
+  access.attachShellWindow(win.webContents);
+  ipcMain.handle(IPC.ARTIFACT_FRAME_REGISTER, (event, url) => access.registerFrame(event.sender.id, event.senderFrame, url));
 
   /* Registered after the guard, so each sees what the guard saw or decided. */
   win.webContents.on('frame-created', (_event, { frame }) => {
@@ -54,7 +59,7 @@ app.whenReady().then(async () => {
   });
 
   const addServerToken = serverTokenListener({
-    guard,
+    access,
     serverPort: () => Number(serverPort),
     token: () => token,
     windowProof: () => windowProof,
@@ -63,7 +68,7 @@ app.whenReady().then(async () => {
     gate: () => false,
   });
   win.webContents.session.webRequest.onBeforeSendHeaders(
-    { urls: ['http://127.0.0.1/*', 'http://localhost/*'] },
+    { urls: ['http://127.0.0.1/*', 'http://localhost/*', 'http://*.localhost/*', 'http://0.0.0.0/*', 'http://[::ffff:7f00:1]/*'] },
     (details, callback) => {
       globalThis.previewHost.listenerCalls.push({ path: new URL(details.url).pathname, hadFrame: Boolean(details.frame) });
       addServerToken(details, callback);

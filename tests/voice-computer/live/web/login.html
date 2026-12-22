@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sign in - Fixture Portal</title><style>body{font:16px system-ui;margin:24px}label{display:block;margin:12px 0}</style></head>
+<body><h1>Sign in</h1><form onsubmit="event.preventDefault()">
+<label>Username <input name="user" aria-label="Username" autocomplete="off"></label>
+<label>Password <input type="password" name="password" aria-label="Password" autocomplete="off"></label>
+<button type="submit">Sign in</button></form>
+<script>// The title shows which field has the focus and the password's length, never its text.
+const f=document.forms[0];const sync=()=>{const a=document.activeElement;document.title='Sign in|user='+f.user.value+'|password_len='+f.password.value.length+'|focus='+(a&&a.name?a.name:'');};document.addEventListener('input',sync);document.addEventListener('focusin',sync);sync();</script></body></html>

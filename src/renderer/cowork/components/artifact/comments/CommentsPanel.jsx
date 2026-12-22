@@ -1,18 +1,18 @@
 // Comments inbox panel — 1:1 with the published-viewer inbox (Figma 515-2287):
 // a docked 342px review surface on desktop (full-width on compact screens),
 // holding the header, the Open/Resolved/All segmented tabs (with counts),
-// card list, and a pinned composer for whole-artifact comments.
-// Anchored comments are created on the artifact via comment mode; the full
-// thread opens in the on-artifact popover when a card is clicked.
+// card list, and a pinned composer. The composer posts a general comment, or
+// one pinned to the element picked on the page in comment mode (`anchor`).
+// A card clicked, or opened from its pin, holds the whole thread.
 //
 // State (initial load + realtime SSE + mutations) lives in the shared
 // `useArtifactComments` hook, instantiated once in ArtifactViewer so the SAME
-// set also backs the on-artifact marker layer; this panel receives that state
-// and the layer's imperative controls as props. Tabs ride Base UI's
+// set also backs the pins on the page; this panel receives that state and
+// the layer controls (hover highlight and go-to) as props. Tabs ride Base UI's
 // ToggleGroup (radiogroup semantics, arrow-key navigation) with the
 // reference's segmented-control skin.
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ToggleGroup as BaseToggleGroup } from '@base-ui/react/toggle-group';
 import { Toggle as BaseToggle } from '@base-ui/react/toggle';
 import { commentKindFor, isOpenThread, isoToEpoch } from '../../../lib/commentsReducer';
@@ -20,6 +20,8 @@ import { ConfirmModal } from '../../ConfirmModal';
 import { InboxCard } from './InboxCard';
 import { UnanchoredComposer } from './UnanchoredComposer';
 import { XIcon } from './icons';
+import { FRAME_SHIFT_GUARD_MS } from './frameEventGate';
+import Ico from '../../Icons';
 import { Tooltip } from '../../ui';
 import { PanelGuide } from '../PanelGuide';
 import { useTranslation } from '../../../../lib/i18n';
@@ -31,6 +33,12 @@ const isClosed = (t) => !isOpenThread(t);
 
 // Empty-state copy — exact reference strings (comments.panel.empty.*).
 const TABS = ['open', 'resolved', 'all'];
+
+// Clicks are dropped for FRAME_SHIFT_GUARD_MS after the panel's content
+// changes size. The page in the preview can open a card or attach the
+// composer at a moment it picks, and a button must not slide under a click
+// aimed at another.
+export { FRAME_SHIFT_GUARD_MS };
 
 export function CommentsPanel({
   threads = [],
@@ -58,6 +66,16 @@ export function CommentsPanel({
   // until another is, so going back to its place keeps a reply being typed.
   // Without it a card ignores `expanded`.
   onReply = null,
+  onEditReply = null,
+  onDeleteReply = null,
+  anchor = null,
+  // An element was picked while the composer held a draft, so the draft kept
+  // its place; the hint says how to pick again.
+  pickIgnored = false,
+  onClearAnchor = null,
+  onDraftChange = null,
+  expandedId: expandedIdProp,
+  onExpandedChange = null,
 }) {
   const { t: tr } = useTranslation('artifacts');
   // A viewer reads the comments but leaves none (ENG-5283): no composer, and
@@ -70,7 +88,26 @@ export function CommentsPanel({
   // ConfirmModal instead of window.confirm — the native dialog steals
   // webContents focus in Electron and leaves inputs dead afterwards.
   const [pendingDelete, setPendingDelete] = useState(null);
-  const [expandedId, setExpandedId] = useState(null);
+
+  // Controlled when the viewer passes `expandedId` (it opens a card from its
+  // pin); a doc's panel passes none and keeps its own.
+  const controlled = expandedIdProp !== undefined;
+  const [ownExpandedId, setOwnExpandedId] = useState(null);
+  const expandedId = controlled ? expandedIdProp : ownExpandedId;
+  const setExpandedId = useCallback((id) => {
+    if (controlled) onExpandedChange?.(id);
+    else setOwnExpandedId(id);
+  }, [controlled, onExpandedChange]);
+
+  // A card opened from its pin: show it in a tab that lists it. Adjusted
+  // during render (not in an effect), so the tab and the card change in one
+  // commit.
+  const [openedFor, setOpenedFor] = useState(expandedIdProp);
+  if (controlled && expandedIdProp !== openedFor) {
+    setOpenedFor(expandedIdProp);
+    const opened = expandedIdProp && threads.find((t) => t.id === expandedIdProp);
+    if (opened && !isClosed(opened) && tab === 'resolved') setTab('open');
+  }
 
   const groups = useMemo(() => {
     const notDismissed = threads.filter((t) => t.status !== 'dismissed');
@@ -88,14 +125,91 @@ export function CommentsPanel({
       (isClosed(a) ? 1 : 0) - (isClosed(b) ? 1 : 0) || ts(b) - ts(a));
   }, [groups, tab]);
 
+  const hasCards = visible.length > 0;
+  const rootRef = useRef(null);
+  const listContentRef = useRef(null);
+  const composerRef = useRef(null);
+  const guardTimerRef = useRef(0);
+  const pointerRef = useRef(null);
+
+  // Set on the node directly, not through state: a re-render would land a
+  // frame after the layout moved, and that frame could take the click.
+  const armGuard = useCallback(() => {
+    const node = rootRef.current;
+    if (!node) return;
+    node.style.pointerEvents = 'none';
+    window.clearTimeout(guardTimerRef.current);
+    guardTimerRef.current = window.setTimeout(() => {
+      if (rootRef.current) rootRef.current.style.pointerEvents = '';
+    }, FRAME_SHIFT_GUARD_MS);
+  }, []);
+  useEffect(() => () => window.clearTimeout(guardTimerRef.current), []);
+
+  // Any later change of size: images loading into an opened card, live
+  // updates, a tab switch.
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    let first = true;
+    const observer = new ResizeObserver(() => {
+      if (first) { first = false; return; }
+      armGuard();
+    });
+    for (const node of [listRef.current, listContentRef.current, composerRef.current]) {
+      if (node) observer.observe(node);
+    }
+    return () => observer.disconnect();
+  // Re-observed when the card wrapper mounts or unmounts.
+  }, [armGuard, hasCards]);
+
+  // The commit that opens a card, attaches the composer or shows its hint
+  // arms the guard itself, before the browser paints the moved layout. Not on mount.
+  const shiftKey = `${controlled ? expandedIdProp || '' : ''}\n${anchor?.selector || ''}\n${pickIgnored}`;
+  const shiftKeyRef = useRef(shiftKey);
+  useLayoutEffect(() => {
+    if (shiftKeyRef.current === shiftKey) return;
+    shiftKeyRef.current = shiftKey;
+    armGuard();
+  }, [shiftKey, armGuard]);
+
+  // Where the pointer is, from the document: `pointerleave` fires while the
+  // guard makes the panel transparent to the pointer, so it can't be trusted.
+  useEffect(() => {
+    const onMove = (event) => { pointerRef.current = { x: event.clientX, y: event.clientY }; };
+    // pointerover as well: entering the preview iframe ends this document's
+    // pointermoves, and only the iframe element's pointerover tells.
+    document.addEventListener('pointermove', onMove, true);
+    document.addEventListener('pointerover', onMove, true);
+    return () => {
+      document.removeEventListener('pointermove', onMove, true);
+      document.removeEventListener('pointerover', onMove, true);
+    };
+  }, []);
+  const pointerOverPanel = () => {
+    const at = pointerRef.current;
+    const rect = rootRef.current?.getBoundingClientRect();
+    return !!(at && rect && at.x >= rect.left && at.x <= rect.right && at.y >= rect.top && at.y <= rect.bottom);
+  };
+
+  // Bring a card opened from its pin into view, unless the pointer is over
+  // the panel: the list must not scroll under it.
+  useEffect(() => {
+    if (!controlled || !expandedIdProp || pointerOverPanel()) return;
+    const card = Array.from(listRef.current?.querySelectorAll('[data-thread-id]') || [])
+      .find((node) => node.dataset.threadId === expandedIdProp);
+    card?.scrollIntoView?.({ block: 'nearest' });
+  // Only a new card to open moves the list.
+  }, [controlled, expandedIdProp]);
+
   const runPendingDelete = useCallback(() => {
     if (!pendingDelete) return;
-    onDeleteThread?.(pendingDelete.threadId);
+    if (pendingDelete.replyId) onDeleteReply?.(pendingDelete.threadId, pendingDelete.replyId);
+    else onDeleteThread?.(pendingDelete.threadId);
     setPendingDelete(null);
-  }, [pendingDelete, onDeleteThread]);
+  }, [pendingDelete, onDeleteThread, onDeleteReply]);
 
   return (
     <div
+      ref={rootRef}
       className="artifact-comments-panel flex flex-col gap-[10px] bg-surface px-3 py-2
         font-[family-name:var(--font-body)]"
     >
@@ -180,59 +294,91 @@ export function CommentsPanel({
       <div ref={listRef}
         className="flex-1 overflow-y-auto flex flex-col gap-[10px] -mr-[10px] pr-1 overscroll-contain">
         {/* Nothing in this tab: the guide, in the middle of the list. */}
-        {visible.length === 0 && (
+        {!hasCards && (
           <PanelGuide title={tr(`comments.panel.empty.${tab}`)} text={tr('comments.guide.body')} />
         )}
-        {visible.map((t) => (
-          <InboxCard
-            key={t.id}
-            thread={t}
-            state={anchorStates[t.id]}
-            viewer={viewer}
-            canComment={canComment}
-            canResolve={capabilities?.canResolve === true}
-            canAddressWithAgent={capabilities?.canAddressWithAgent === true}
-            agentBusy={agentBusy}
-            agentWorking={agentWorkingThreadId === t.id}
-            agentQueued={(agentQueuedThreadIds || []).includes(t.id)}
-            onStatus={onStatus}
-            onAddressWithAgent={onAddressWithAgent}
-            loadImage={loadImage}
-            onEditThread={onEditThread}
-            onRequestDelete={setPendingDelete}
-            onHover={onHoverThread}
-            onLeave={onLeaveThread}
-            onFocus={(id) => {
-              setExpandedId(id);
-              onFocusThread?.(id);
-            }}
-            onReply={onReply}
-            expanded={expandedId === t.id}
-          />
-        ))}
+        {hasCards && (
+          <div ref={listContentRef} className="flex flex-col gap-[10px] shrink-0">
+            {visible.map((t) => (
+              <InboxCard
+                key={t.id}
+                thread={t}
+                state={anchorStates[t.id]}
+                viewer={viewer}
+                canComment={canComment}
+                canResolve={capabilities?.canResolve === true}
+                canAddressWithAgent={capabilities?.canAddressWithAgent === true}
+                agentBusy={agentBusy}
+                agentWorking={agentWorkingThreadId === t.id}
+                agentQueued={(agentQueuedThreadIds || []).includes(t.id)}
+                onStatus={onStatus}
+                onAddressWithAgent={onAddressWithAgent}
+                loadImage={loadImage}
+                onEditThread={onEditThread}
+                onRequestDelete={setPendingDelete}
+                onHover={onHoverThread}
+                onLeave={onLeaveThread}
+                onFocus={(id) => {
+                  setExpandedId(id);
+                  onFocusThread?.(id);
+                }}
+                onReply={onReply}
+                onEditReply={onEditReply}
+                expanded={expandedId === t.id}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* With comments to show, the guide waits under them. */}
-      {visible.length > 0 && (
+      {hasCards && (
         <PanelGuide placement="bottom" title={tr('comments.guide.title')} text={tr('comments.guide.body')} />
       )}
 
-      {/* Pinned composer — general (unanchored) comments, selector: null.
-          New threads are open and sort newest-first, so scroll to top.
+      {/* Pinned composer — posts a general comment, or one pinned to the
+          element picked on the page. New threads are open and sort
+          newest-first, so scroll to top.
           A commenter reports an issue; the owner leaves a note. */}
       {canComment && (
-        <UnanchoredComposer
-          onCreate={onCreate}
-          kind={commentKindFor(viewer)}
-          placeholder={commentKindFor(viewer) === 'issue' ? tr('comments.panel.reportIssue') : tr('comments.composer.placeholder')}
-          onPosted={() => listRef.current?.scrollTo({ top: 0 })}
-        />
+        <div ref={composerRef} className="shrink-0 flex flex-col gap-1">
+          {anchor && (
+            <div className="flex items-center gap-1 min-w-0 px-2 py-[2px] rounded-[6px] bg-surface-2
+              text-[12px] leading-[16px] text-ink-3">
+              {Ico.pin(12)}
+              <span className="truncate">{tr('comments.composer.anchoredTo', { label: anchor.label || '' })}</span>
+              <Tooltip content={tr('comments.composer.clearAnchor')}>
+                <button
+                  type="button"
+                  aria-label={tr('comments.composer.clearAnchor')}
+                  className="mini-icon-btn ml-auto shrink-0"
+                  onClick={onClearAnchor}
+                >
+                  <XIcon />
+                </button>
+              </Tooltip>
+            </div>
+          )}
+          {pickIgnored && (
+            <div role="status" className="px-2 text-[12px] leading-[16px] text-ink-3">
+              {tr('comments.composer.pickIgnored')}
+            </div>
+          )}
+          <UnanchoredComposer
+            onCreate={onCreate}
+            selector={anchor?.selector || null}
+            onDraftChange={onDraftChange}
+            kind={commentKindFor(viewer)}
+            placeholder={commentKindFor(viewer) === 'issue' ? tr('comments.panel.reportIssue') : tr('comments.composer.placeholder')}
+            onPosted={() => listRef.current?.scrollTo({ top: 0 })}
+          />
+        </div>
       )}
 
       <ConfirmModal
         open={!!pendingDelete}
-        title={tr('comments.panel.deleteTitle')}
-        message={tr('comments.panel.deleteMessage')}
+        title={pendingDelete?.replyId ? tr('comments.panel.deleteReplyTitle') : tr('comments.panel.deleteTitle')}
+        message={pendingDelete?.replyId ? tr('comments.panel.deleteReplyMessage') : tr('comments.panel.deleteMessage')}
         confirmLabel={tr('common.delete')}
         destructive
         onConfirm={runPendingDelete}

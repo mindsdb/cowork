@@ -1390,6 +1390,8 @@
     "queued": "{count, plural, =0 {In coda} one {In coda · # file} other {In coda · # file}}",
     "steerAriaLabel": "Correggi la rotta con l’istruzione in coda {position}",
     "steer": "Correggi rotta",
+    "sendAriaLabel": "Invia la prima istruzione in coda",
+    "send": "Invia",
     "removeAriaLabel": "Rimuovi l’istruzione in coda {position}"
   },
   "mentionMenu": {
@@ -1702,7 +1704,18 @@
       "noLocalCheckout": "{folder} non ha una copia locale su questo computer in cui lavorare. Scegli Worktree.",
       "inPlaceUnsupportedPlatform": "Lavorare nella cartella originale non è ancora disponibile su questa piattaforma. Scegli Worktree.",
       "inPlaceOtherComputer": "Le attività su un altro computer vengono eseguite in un worktree isolato. Scegli Worktree.",
-      "sharedRepository": "Due cartelle del progetto sono nello stesso repository, quindi non possono lavorare entrambe direttamente nella cartella. Scegli Worktree."
-    }
+      "sharedRepository": "Due cartelle del progetto sono nello stesso repository, quindi non possono lavorare entrambe direttamente nella cartella. Scegli Worktree.",
+      "gitUnavailable": "Le attività di codice su Windows richiedono Git. Installa Git per Windows, quindi verifica di nuovo. Se hai scelto un percorso di installazione personalizzato, aggiungi Git a PATH e riavvia l’app."
+    },
+    "setupLocal": "Configura Locale",
+    "setupNotice": "Lavora in questa cartella senza Git. Windows può chiedere l’autorizzazione di amministratore.",
+    "setupDetail": "A ogni turno la sandbox offline accede temporaneamente agli attributi delle cartelle superiori.",
+    "setupRequired": "Configura Locale per lavorare in questa cartella.",
+    "setupFailed": "Configurazione della sandbox Windows non riuscita. Controlla la richiesta di Windows e riprova.",
+    "gitOptional": "Per i Worktree installa Git.",
+    "sandboxOnly": "Scegli un livello di autorizzazione con sandbox per Locale.",
+    "installGitWindows": "Installa Git per Windows",
+    "checkAgain": "Verifica di nuovo",
+    "checkFailed": "Impossibile verificare la disponibilità di Git. Riprova."
   }
 }

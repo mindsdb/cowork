@@ -4,8 +4,9 @@ import Composer from '../components/Composer';
 import MobileTaskGrid from '../components/taskmodes/MobileTaskGrid';
 import TaskModePills from '../components/taskmodes/TaskModePills';
 import TaskModeSamples from '../components/taskmodes/TaskModeSamples';
-import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, TASK_MODES, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn, findStart, fallbackLine } from '../components/taskmodes/taskModes';
+import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, TASK_MODES, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn, findArrival, findStart, fallbackLine } from '../components/taskmodes/taskModes';
 import OwnWorkPanel from '../components/taskmodes/OwnWorkPanel';
+import ArrivalExample from '../components/gallery/ArrivalExample';
 import UseCaseStarts from '../components/gallery/UseCaseStarts';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { completeStepTracked } from '../components/onboarding/track';
@@ -337,6 +338,12 @@ export function HomeUpgradeButton() {
   );
 }
 
+// The example a website link came for, or null. A self-hosted web build has no
+// campaign links: one opened there selects its use case and places nothing.
+const siteExampleOf = (handoff) => (host.isWeb && !PLATFORM_UI
+  ? null
+  : findArrival(handoff.mode?.id, handoff.start));
+
 export default function HomeView({
   greeting, onComposeTask,
   activeTasks, finishedTasks = [], onSelectTask, onClearActive,
@@ -522,6 +529,13 @@ export default function HomeView({
   // Leaving that mode (send, or removing the chip) retires it for good, so it
   // cannot reappear over a different mode picked afterwards.
   const [handoffHint, setHandoffHint] = useState(false);
+  // The example a website link came for ({ modeId, arrival, placed }), while
+  // its use case is in the box: Home's heading names it, and once it is in the
+  // box a line says it is ready to run.
+  const [siteExample, setSiteExample] = useState(null);
+  // On a phone, the example a website link placed shows its picture in place
+  // of the list of examples, which would only repeat it.
+  const phoneExample = isMobile && !galleryOffered && Boolean(siteExample?.placed && taskMode);
   // A brand-new account that signed up from the desktop app (ENG-4288). Home
   // greets it with one line that says it can start here or go back to the app.
   // A sign-up from Cowork web gets no notice: that person is already where
@@ -544,6 +558,7 @@ export default function HomeView({
   const [seenTaskMode, setSeenTaskMode] = useState(taskMode);
   if (taskMode !== seenTaskMode) {
     setSeenTaskMode(taskMode);
+    if (taskMode?.id !== siteExample?.modeId) setSiteExample(null);
     if (!taskMode) {
       setPickedSample(null);
       setHandoffHint(false);
@@ -717,15 +732,19 @@ export default function HomeView({
   // that start; see where the arrival is applied for when it stops. Setup
   // blocking Home doesn't stop it: the link is taken once setup is done.
   const [arrivalHeading, setArrivalHeading] = useState(() => {
-    if (codingModeEnabled || ownWorkRequest || (galleryFailed && galleryOffered) || !(galleryOffered || isMobile)) return null;
+    if (codingModeEnabled || ownWorkRequest) return null;
     const handoff = peekConsoleHandoff();
     if (handoff?.entrySource !== SITE_ENTRY_SOURCE || !handoff.mode) return null;
+    // An example goes in the box itself, so it doesn't wait on the gallery.
+    const example = siteExampleOf(handoff);
+    if (example) return { modeId: handoff.mode.id, text: example.heading, example: true };
+    if ((galleryFailed && galleryOffered) || !(galleryOffered || isMobile)) return null;
     const text = findStart(handoff.mode.id, handoff.start)?.heading;
     return text ? { modeId: handoff.mode.id, text } : null;
   });
   // A start in the box names what the person is doing in Home's heading;
   // without one, the greeting.
-  const headingText = boxStart?.heading || arrivalHeading?.text || greetingText;
+  const headingText = boxStart?.heading || siteExample?.arrival.heading || arrivalHeading?.text || greetingText;
   const { phase, typedCount, typingText } = useBootPhase({
     serverOnline, configReady,
     greeting: headingText,
@@ -875,8 +894,10 @@ export default function HomeView({
     const handoff = peekConsoleHandoff();
     if (!handoff || handoff.recorded) return;
     markConsoleHandoffRecorded();
-    const exampleId = handoff.sample
-      ? sampleId(handoff.sample.label)
+    const example = handoff.sample
+      ?? (handoff.entrySource === SITE_ENTRY_SOURCE ? siteExampleOf(handoff)?.sample : null);
+    const exampleId = example
+      ? sampleId(example.label)
       : (handoff.start === OWN_WORK_START ? OWN_WORK_START : null);
     const arrival = siteArrivalProps(handoff);
     trackComposerReady(handoff.entrySource, exampleId, false, handoff.placement, {
@@ -884,28 +905,37 @@ export default function HomeView({
     });
   }, [blocked, blockedSettled]);
 
-  // A website link selects its use case in the box, and nothing is placed or
-  // sent. Where the gallery is offered it then opens on that use case once its
-  // list has loaded, with the link's start; where it is not (a phone), the use
-  // case stays in the box alone, and `siteArrival.opens` says so.
+  // A website link selects its use case in the box, and nothing is sent. A
+  // start that is one of the use case's examples also places it, unless the
+  // person has text of their own there. Where the gallery is offered it then
+  // opens on that use case once its list has loaded, with the link's start;
+  // where it is not (a phone), the use case stays in the box alone, and
+  // `siteArrival.opens` says so.
   const [siteArrival, setSiteArrival] = useState(null);
   const siteGalleryDoneRef = useRef(false);
   const applySiteArrival = (handoff) => {
     const arrival = siteArrivalProps(handoff);
+    const example = siteExampleOf(handoff);
+    let placed = false;
     if (!codingModeEnabled && !ownWorkRequest) {
       // An example left from an earlier visit is not the person's text and
       // would go out under this use case; their own draft stays.
       const draft = getDraft('new');
-      if (draft && isUntouchedSample(draft)) onPrefill?.('');
-      setPickedSample(null);
+      const draftIsTheirs = Boolean(draft) && !isUntouchedSample(draft);
+      placed = Boolean(example && onPrefill) && !draftIsTheirs;
+      if (placed) onPrefill(example.sample.prompt);
+      else if (draft && !draftIsTheirs) onPrefill?.('');
+      setPickedSample(placed ? example.sample : null);
       setHandoffHint(false);
       setTaskMode(handoff.mode);
-      setSiteArrival({ modeId: handoff.mode.id, start: handoff.start, opens: siteArrivalOpens({ galleryOffered }) });
+      setSiteExample(example ? { modeId: handoff.mode.id, arrival: example, placed } : null);
+      setSiteArrival({ modeId: handoff.mode.id, start: handoff.start, sample: example?.sample ?? null, opens: siteArrivalOpens({ galleryOffered }) });
     } else {
       onLinkLetGo?.();
     }
-    setEntryAttribution(SITE_ENTRY_SOURCE, null, null, arrival);
-    if (!handoff.recorded) trackComposerReady(SITE_ENTRY_SOURCE, null, false, null, { arrival });
+    const exampleId = example ? sampleId(example.sample.label) : null;
+    setEntryAttribution(SITE_ENTRY_SOURCE, placed ? exampleId : null, null, arrival);
+    if (!handoff.recorded) trackComposerReady(SITE_ENTRY_SOURCE, exampleId, placed, null, { arrival });
   };
   // The link's heading gives way once the box has the start, or once the box
   // will not get it: the arrival is not applied, the person moved on, the
@@ -915,7 +945,7 @@ export default function HomeView({
     const notComing = siteArrival
       ? taskMode?.id !== siteArrival.modeId || !siteArrival.start || (siteArrival.opens === SITE_OPENS_HOME && !isMobile)
       : Boolean(taskMode) && taskMode.id !== arrivalHeading.modeId;
-    if (boxStart || (galleryFailed && galleryOffered) || codingModeEnabled || ownWorkRequest || notComing) setArrivalHeading(null);
+    if (boxStart || siteExample || (galleryFailed && galleryOffered && !arrivalHeading.example) || codingModeEnabled || ownWorkRequest || notComing) setArrivalHeading(null);
   }
   useEffect(() => {
     if (!siteArrival || siteArrival.opens !== SITE_OPENS_GALLERY || siteGalleryDoneRef.current) return;
@@ -930,7 +960,9 @@ export default function HomeView({
     if (galleryFailed) onLinkLetGo?.();
     if (!onShowUseCase || !active) return;
     siteGalleryDoneRef.current = true;
-    onShowUseCase(siteArrival.modeId, { start: siteArrival.start });
+    onShowUseCase(siteArrival.modeId, {
+      start: siteArrival.start, ...(siteArrival.sample ? { sample: siteArrival.sample } : {}),
+    });
     // The link has opened it: later openings are the person's own.
     onLinkLetGo?.();
   }, [siteArrival, taskMode, onShowUseCase, active, galleryFailed, onLinkLetGo]);
@@ -938,7 +970,7 @@ export default function HomeView({
   // Handed over once, so a later visit is normal Home.
   const siteHomeStartDoneRef = useRef(false);
   useEffect(() => {
-    if (!siteArrival || siteArrival.opens !== SITE_OPENS_HOME || !siteArrival.start || siteHomeStartDoneRef.current) return;
+    if (!siteArrival || siteArrival.opens !== SITE_OPENS_HOME || !siteArrival.start || siteArrival.sample || siteHomeStartDoneRef.current) return;
     siteHomeStartDoneRef.current = true;
     if (isMobile && taskMode?.id === siteArrival.modeId) onHoldUseCaseStart?.(siteArrival.modeId, { start: siteArrival.start });
   }, [siteArrival, taskMode, isMobile, onHoldUseCaseStart]);
@@ -998,7 +1030,7 @@ export default function HomeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [composerUsable]);
 
-  // The account's own sign-up entry (consoleHandoff.js holdAccountEntry) opens
+  // The account's own sign-up entry (consoleHandoff.ts holdAccountEntry) opens
   // like a website link, but only before the person's first task: it waits
   // until the task list has loaded empty, which a failed load followed by a
   // retry can reach late. Someone with a task never takes it, and the held
@@ -1059,6 +1091,7 @@ export default function HomeView({
     galleryFollows(entry.mode);
     setTaskMode(entry.mode);
     setPickedSample(entry.sample);
+    setSiteExample(null);
     setHandoffHint(false);
     // Files attached since the click would ride along, and a provider not yet
     // known to be set up may not be; the example then waits for Send.
@@ -1371,6 +1404,18 @@ export default function HomeView({
                 {t('home.galleryHint', { title: galleryHint })}
               </Alert>
             )}
+            {siteExample?.placed && taskMode && (
+              <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
+                {t('home.siteExampleHint')}
+              </Alert>
+            )}
+            {phoneExample && (
+              <ArrivalExample
+                mode={taskMode}
+                sample={siteExample.arrival.sample}
+                className="mt-3 w-full max-w-[var(--composer-max-width,640px)]"
+              />
+            )}
             {handoffHint && taskMode && (
               <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
                 {t('home.handoffHint')}
@@ -1392,12 +1437,13 @@ export default function HomeView({
                   />
                 ))
                 : taskMode
-                ? (onPrefill && !(onShowUseCase && isUseCase(taskMode)) && !phoneStarts && (
+                ? (onPrefill && !(onShowUseCase && isUseCase(taskMode)) && !phoneStarts && !phoneExample && (
                   <TaskModeSamples
                     mode={taskMode}
                     onPick={(prompt) => {
                       const hit = findSampleByPrompt(prompt);
                       setPickedSample(hit?.sample ?? null);
+                      setSiteExample(null);
                       if (hit) trackExamplePicked(sampleId(hit.sample.label), taskMode.id);
                       onPrefill(prompt);
                     }}

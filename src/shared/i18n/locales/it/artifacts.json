@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "Aggiungi un commento…",
       "ariaLabel": "Aggiungi un commento",
-      "send": "Invia"
+      "send": "Invia",
+      "anchoredTo": "Su: {label}",
+      "clearAnchor": "Commenta l’intero artefatto",
+      "pickIgnored": "Prima invia o cancella il commento, poi scegli un elemento."
     },
     "panel": {
       "title": "Commenti",
@@ -124,6 +127,8 @@
       "reportIssue": "Segnala un problema…",
       "deleteTitle": "Eliminare questa discussione?",
       "deleteMessage": "L’intera discussione verrà eliminata definitivamente.",
+      "deleteReplyTitle": "Eliminare questa risposta?",
+      "deleteReplyMessage": "La risposta verrà eliminata definitivamente.",
       "viewOnly": "Puoi leggere questi commenti, ma non aggiungerne."
     },
     "card": {
@@ -548,7 +553,7 @@
     "deleteFailed": "Eliminazione non riuscita: {message}",
     "title": "Artefatti",
     "subtitle": "Documenti, dashboard e codice prodotti da {agent}. Per ottenere un link web per una pagina o un documento, aprilo e scegli Condividi.",
-    "duplicated": "Duplicato nel tuo progetto «General».",
+    "duplicated": "Duplicato in {name}.",
     "search": "Cerca artefatti",
     "emptyTitle": "Ancora nessun artefatto",
     "emptyBody": "Quando {agent} crea documenti, dashboard o output di codice, li troverai qui.",

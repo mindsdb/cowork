@@ -386,7 +386,12 @@
         "password": "Passwortgeschützt",
         "shared": "Geteilt"
       },
-      "restrictedDesc": "Mit ausgewählten Teams und Personen geteilt"
+      "restrictedDesc": "Mit ausgewählten Teams und Personen geteilt",
+      "accessTag": {
+        "sharedCount": "Geteilt · {count}",
+        "defaultStaysPrivate": "Dein Standardprojekt bleibt privat. Um es zu teilen, wähle zuerst ein anderes Standardprojekt.",
+        "builtinStaysPrivate": "Dein integriertes Projekt ist immer privat. Um mit anderen zu arbeiten, erstelle ein Projekt und teile es."
+      }
     },
     "sharedResourceAccess": {
       "otherActor": "Ein anderes Mitglied",
@@ -396,7 +401,7 @@
       "shareLabel": "Anderen das Duplizieren erlauben…",
       "everyoneLabel": "Alle in diesem Stack",
       "sharedWithYouLabel": "Apps, die Sie duplizieren können",
-      "copyGoesToGeneral": "Ihre Kopie landet in Ihrem Projekt „General“.",
+      "copyGoesToBuiltin": "Deine Kopie landet in „{name}“.",
       "from": "Von {owner}",
       "fromForEveryone": "Von {owner} · für alle",
       "duplicatedFrom": "Dupliziert von {owner}",
@@ -1011,7 +1016,10 @@
     "moveTo": "Nach {name} verschieben",
     "move": "Verschieben",
     "subtitleMany": "{count, plural, one {# Aufgabe samt Arbeit verschieben} other {# Aufgaben samt Arbeit verschieben}}",
-    "alreadyInMany": "Diese Aufgaben sind bereits in „{name}“."
+    "alreadyInMany": "Diese Aufgaben sind bereits in „{name}“.",
+    "revealsOrg": "Alle bei {org} können diese Aufgabe und ihre Dateien sehen.",
+    "revealsOrgGeneric": "Alle in deiner Organisation können diese Aufgabe und ihre Dateien sehen.",
+    "revealsSpecific": "Die Personen, mit denen dieses Projekt geteilt ist, können diese Aufgabe und ihre Dateien sehen."
   },
   "projectsView": {
     "newProject": "Neues Projekt",
@@ -1038,7 +1046,9 @@
       "delete": "Löschen…",
       "generalUndeletable": "Das Projekt „General“ kann nicht gelöscht werden – es ist der Auffang-Arbeitsbereich für Aufgaben ohne Projekt.",
       "noDeletePermission": "Sie haben keine Berechtigung, dieses Projekt zu löschen.",
-      "ariaLabel": "Projektaktionen"
+      "ariaLabel": "Projektaktionen",
+      "makeDefault": "Als Standard für neue Aufgaben verwenden",
+      "personalUndeletable": "Dein integriertes privates Projekt kann nicht gelöscht werden."
     },
     "noRenamePermission": "Sie haben keine Berechtigung, dieses Projekt umzubenennen.",
     "renameFailed": "Umbenennen fehlgeschlagen: {error}",
@@ -1057,7 +1067,9 @@
       "description": "Erstellen Sie Ihr erstes Projekt, um Unterhaltungen und Ergebnisse zu bündeln.",
       "action": "Erstes Projekt erstellen"
     },
-    "viewerCantRun": "Sie können dieses Projekt ansehen. Nur der Inhaber oder ein Bearbeiter kann hier Aufgaben starten."
+    "viewerCantRun": "Sie können dieses Projekt ansehen. Nur der Inhaber oder ein Bearbeiter kann hier Aufgaben starten.",
+    "defaultBadge": "Standard",
+    "defaultBadgeHint": "Neue Aufgaben beginnen hier, wenn du kein Projekt auswählst."
   },
   "scheduleStarters": {
     "heading": "Mit einer Idee beginnen",
@@ -1131,10 +1143,6 @@
       "label": "Ihre Unterhaltungen und Artefakte",
       "giveBack": "Ihnen zurückgeben, in ihr eigenes privates Projekt",
       "delete": "Mit dem Projekt löschen"
-    },
-    "notShareable": {
-      "label": "Nicht teilbar",
-      "hint": "General ist dein privater Bereich und kann nicht geteilt werden. Um mit anderen zu arbeiten, erstelle ein Projekt und teile es."
     }
   }
 }

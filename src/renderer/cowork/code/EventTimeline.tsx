@@ -23,6 +23,7 @@ import {
   stepLabel,
   turnDiffFiles,
   type FileChange,
+  type TurnFileDiff,
   type StepIcon,
 } from './activitySummary';
 import { DiffPatchView } from './DiffPatchView';
@@ -407,10 +408,13 @@ function answerSeqs(items: TimelineItem[], turnActive: boolean): Set<number> {
 }
 
 
+type SummaryFile = TurnFileDiff & { identity: string };
+
+
 type RenderItem =
   | TimelineItem
   | { kind: 'worked'; key: string; items: TimelineItem[]; label: string }
-  | { kind: 'answer'; key: string; event: CodingEvent; diff?: CodingEvent };
+  | { kind: 'answer'; key: string; event: CodingEvent; files: SummaryFile[] };
 
 
 function hasVisibleContent(item: TimelineItem): boolean {
@@ -438,6 +442,36 @@ function workBeforeAnswers(items: TimelineItem[], answers: Set<number>): Timelin
 }
 
 
+// The engine patch uses paths relative to the primary workspace. The
+// supplemental event can include other workspaces with the same basename.
+function turnSummaryFiles(diffs: CodingEvent[]): SummaryFile[] {
+  const files = new Map<string, SummaryFile>();
+  for (const file of turnDiffFiles(diffs.filter(event => event.text).at(-1)?.text || '')) {
+    const identity = `0:${file.path}`;
+    files.set(identity, { ...file, identity });
+  }
+  for (const diff of diffs) {
+    const extra = diff.data.untracked_files;
+    if (!Array.isArray(extra)) continue;
+    for (const file of extra) {
+      if (!file || typeof file.path !== 'string' || !file.path) continue;
+      const scoped = Number.isSafeInteger(file.workspace_index) && file.workspace_index >= 0
+        && typeof file.relative_path === 'string' && file.relative_path;
+      const identity = scoped ? `${file.workspace_index}:${file.relative_path}` : `0:${file.path}`;
+      const existing = files.get(identity);
+      if (existing) {
+        // Keep patch line counts, but use the disambiguated workspace label.
+        if (scoped) existing.path = file.path;
+        continue;
+      }
+      const additions = Number.isSafeInteger(file.additions) && file.additions > 0 ? file.additions : 0;
+      files.set(identity, { identity, path: file.path, additions, deletions: 0 });
+    }
+  }
+  return [...files.values()];
+}
+
+
 // A finished turn folds its work and progress notes under one "Worked for"
 // line, leaving the request and the answer. The turn in progress stays
 // open, and a turn without an answer keeps its work in view.
@@ -460,8 +494,10 @@ function foldFinishedTurns(items: TimelineItem[], answers: Set<number>): RenderI
       } else {
         rendered.push(...work);
       }
-      const diff = work.flatMap((entry) => (entry.kind === 'activity' ? entry.events : [])).filter((event) => event.type === 'diff' && event.text).at(-1);
-      rendered.push({ kind: 'answer', key: `${item.event.seq}-${item.event.type}`, event: item.event, diff });
+      const diffs = work.flatMap(entry => entry.kind === 'activity' ? entry.events : [])
+        .filter(event => event.type === 'diff');
+      const files = turnSummaryFiles(diffs);
+      rendered.push({ kind: 'answer', key: `${item.event.seq}-${item.event.type}`, event: item.event, files });
       work = [];
       continue;
     }
@@ -489,9 +525,8 @@ function WorkedSummary({ label, children }: { label: string; children: () => Rea
 const TURN_CHANGES_SHOWN = 5;
 
 
-function TurnChanges({ diff, onOpenReview }: { diff: CodingEvent; onOpenReview?: () => void }) {
+function TurnChanges({ files, onOpenReview }: { files: SummaryFile[]; onOpenReview?: () => void }) {
   const { t } = useTranslation('code');
-  const files = turnDiffFiles(diff.text);
   if (!files.length) return null;
   const additions = files.reduce((total, file) => total + file.additions, 0);
   const deletions = files.reduce((total, file) => total + file.deletions, 0);
@@ -505,7 +540,7 @@ function TurnChanges({ diff, onOpenReview }: { diff: CodingEvent; onOpenReview?:
       </header>
       <ul>
         {files.slice(0, TURN_CHANGES_SHOWN).map((file) => (
-          <li key={file.path}>
+          <li key={file.identity}>
             <span className="code-turn-changes__path">{file.path}</span>
             <LineCounts additions={file.additions} deletions={file.deletions} />
           </li>
@@ -812,7 +847,7 @@ export const EventTimeline = memo(function EventTimeline({
       {foldFinishedTurns(visibleItems, answers).map((item) => {
         if (item.kind === 'worked') return <WorkedSummary key={item.key} label={item.label}>{() => item.items.map(renderItem)}</WorkedSummary>;
         if (item.kind === 'answer') {
-          const changes = item.diff && <TurnChanges diff={item.diff} onOpenReview={onOpenReview} />;
+          const changes = item.files.length > 0 && <TurnChanges files={item.files} onOpenReview={onOpenReview} />;
           return <TimelineEvent key={item.key} event={item.event} copyable changes={changes} />;
         }
         return renderItem(item);

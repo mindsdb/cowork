@@ -295,6 +295,8 @@ export function setProjectSharing(
   body: import('./lib/sharingContract').ProjectAccessPayload,
 ): Promise<any>;
 export function dismissProjectSharingNotice(projectId: string): Promise<any>;
+/** Makes the project the caller's default for new tasks (ENG-5823); answers the project. */
+export function setDefaultProject(projectId: string): Promise<any>;
 /** Answers `{ action, moved_to_project_id? }`. */
 export function removeProjectArtifact(
   projectId: string,
@@ -993,9 +995,15 @@ export function browserClientHints(): { timezone?: string; locale?: string };
 /** Never rejects: a failed read reads as unavailable, with `failed: true`. */
 export function fetchVoiceStatus(): Promise<{ available: boolean; failed?: boolean }>;
 /** The browser's SDP offer in, the answer out (`{ session: { id }, transport: { sdp } }`). `mode` 'dictation' only listens. */
-export function startVoiceSession(sdp: string, voice?: string | null, mode?: string | null): Promise<any>;
+/** The headers a voice session goes with, fetched ahead of the start. */
+export function voiceSessionHeaders(): Promise<Record<string, string>>;
+export function startVoiceSession(sdp: string, voice?: string | null, mode?: string | null, headers?: Record<string, string> | null): Promise<any>;
 /** One step of the call's operator: resolves to the model's next turn (`{ content, tool_calls }`). */
-export function voiceOperate(messages: unknown[], snapshot: unknown, widgets?: unknown): Promise<any>;
+export function voiceOperate(messages: unknown[], snapshot: unknown, widgets?: unknown, taskState?: unknown): Promise<any>;
+export interface DecideCall { id: string; name: string; arguments: Record<string, any>; p: number }
+export function decide(args: { tools: unknown[]; state: unknown; images?: string[]; model?: string; threshold?: number; purpose?: string; signal?: AbortSignal }): Promise<{ tool_calls: DecideCall[]; ms?: number; model?: string; fast_path?: boolean }>;
+export function toolCallsOf(answer: unknown): DecideCall[];
+export function operatorRound(headers: { get(name: string): string | null } | null | undefined): { route: string; model: string; ms: number | null } | null;
 
 /** Web only. Resolves `{ session_id }`. */
 export function openBrowserAt(conversationId: string, url: string): Promise<any>;
@@ -1208,3 +1216,20 @@ export function unregisterPushDevice(token: string, options?: { timeoutMs?: numb
 export function reportContent(conversationId: string, messageId: string): Promise<{ id: string; status: "received" }>;
 
 export function reportArtifactContent(projectId: string, artifactId: string): Promise<{ id: string; status: "received" }>;
+
+/** Saves the decisions model (Settings › Agent). */
+export function saveDecisionModel(id: string): Promise<any>;
+/** GET /computer/status: Computer control's switch and voice; null when it can't be read. */
+export function fetchComputerStatus(options?: { timeoutMs?: number }): Promise<Record<string, any> | null>;
+/** POST /voice/consult: a plan or help for a stuck computer task; `unavailable` on an older server. */
+export function voiceConsult(body: Record<string, unknown>): Promise<Record<string, any>>;
+/** POST /voice/consult/outcome: whether a consult's advice worked. */
+export function voiceConsultOutcome(id: string, worked: boolean): Promise<void>;
+/** Voice computer control v2 (ENG-5836): POST /voice/v2/{job}; {unavailable: true} when the server can't serve it. */
+export const VOICE_V2_JOBS: readonly string[];
+export function voiceV2(job: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
+/** ENG-5836: tells the server a new stop epoch for Anton's desktop work (its runs end); true when it took it. */
+export function voiceAntonEpoch(body?: Record<string, unknown>): Promise<boolean>;
+export function voiceExtract(body: { goal: string; read: { app: string; lines: string[] }; recent?: string[] }): Promise<{ found: Record<string, string>; missing: string[]; note: string }>;
+export const EXTRACT_LIMITS: { goal: number; app: number; lines: number; line: number; recent: number; said: number };
+export function extractBody(body: { goal: string; read: { app: string; lines: string[] }; recent?: string[] }): { goal: string; read: { app: string; lines: string[] }; recent: string[] };

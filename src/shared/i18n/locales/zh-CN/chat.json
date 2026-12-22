@@ -291,7 +291,15 @@
       "makePage": "做成一个页面",
       "schedule": "按计划运行",
       "scheduled": "已安排“{title}”",
-      "scheduledDone": "已安排 ✓"
+      "scheduledDone": "已安排 ✓",
+      "keepUpdated": "每周一更新",
+      "anotherTopic": "换个主题再做一份",
+      "forWhatISell": "为我卖的东西做一份",
+      "forMyProduct": "为我的产品写一份",
+      "withMyEmail": "用我的邮箱来做",
+      "saveDrafts": "在我的邮箱中保存为草稿",
+      "newLeads": "每个工作日添加新的",
+      "followUpsWeekdays": "每个工作日早上检查"
     }
   },
   "composer": {
@@ -612,6 +620,54 @@
         }
       }
     },
+    "reports": {
+      "pillLabel": "报告",
+      "chipLabel": "报告",
+      "placeholder": "你想要一份关于什么的报告？",
+      "summary": "可通过链接分享并保持更新的答案、报告和仪表板。",
+      "samples": {
+        "0": "一份会自动更新的报告",
+        "1": "找出销售额下降的原因",
+        "2": "追踪各部门的月度 KPI",
+        "3": "比较本月与上月的销售额",
+        "4": "制作带筛选器的营销仪表板"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "看一份会自动更新的报告"
+        },
+        "analyze": {
+          "heading": "看看你的数据能告诉你什么"
+        },
+        "dashboard": {
+          "heading": "看一个一分钟做好的仪表板"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "邮件",
+      "chipLabel": "邮件",
+      "placeholder": "你要写给谁，为什么？",
+      "summary": "营销活动、首封邮件和跟进邮件，准备好供你发送。",
+      "samples": {
+        "0": "寻找新的潜在客户并写第一封邮件",
+        "1": "用四封邮件写一次产品发布",
+        "2": "找出没人回复的邮件",
+        "3": "调研潜在客户并起草首次联系邮件",
+        "4": "整理一份排好序的潜在客户名单"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "看看为你找到的下一批客户"
+        },
+        "marketing": {
+          "heading": "看看为你写好的完整邮件营销活动"
+        },
+        "follow-ups": {
+          "heading": "看看哪些邮件需要跟进"
+        }
+      }
+    },
     "website": {
       "pillLabel": "构建网站",
       "chipLabel": "网站",
@@ -887,7 +943,12 @@
     "needsCredits": "你需要为账户添加额度才能使用语音模式。",
     "needsCreditsMobile": "语音模式需要账户中有额度。",
     "addCredits": "添加额度",
-    "askAdmin": "请让你所在组织的管理员充值。"
+    "askAdmin": "请让你所在组织的管理员充值。",
+    "stop": "停止",
+    "stopListening": "停止聆听并结束通话",
+    "tapForUpdate": "点按即可语音了解进展",
+    "activityStep": "正在：{step}",
+    "activityRequest": "处理中：{request}"
   },
   "connectorDraft": {
     "notSaved": "连接器模板 · 未保存",
@@ -974,5 +1035,16 @@
     "failed": "无法提交举报，请重试。",
     "rateLimited": "已达到每日举报上限。请稍后重试。",
     "retryAt": "已达到每日举报上限。请在 {when, date, short} {when, time, short} 后重试。"
+  },
+  "voiceFeed": {
+    "title": "语音活动",
+    "working": "进行中",
+    "done": "已完成",
+    "failed": "没有成功",
+    "asked": "等待你的回复",
+    "fromAnton": "来自 {agent}",
+    "tierAct": "在屏幕上",
+    "tierThink": "根据屏幕",
+    "tierAgent": "由 {agent} 处理"
   }
 }

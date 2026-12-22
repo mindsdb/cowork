@@ -1,0 +1,144 @@
+{
+  "state": {
+    "listening": "Ouvindo…",
+    "thinking": "Pensando…",
+    "working": "Trabalhando…",
+    "stopped": "Parado",
+    "done": "Pronto"
+  },
+  "error": {
+    "generic": "Algo deu errado. Tente novamente."
+  },
+  "answer": {
+    "label": "Resposta"
+  },
+  "confirm": {
+    "countdown": "{seconds} s",
+    "cancel": "Cancelar",
+    "approve": "Fazer"
+  },
+  "type": {
+    "placeholder": "Peça algo ao seu Mac",
+    "placeholderPc": "Peça algo ao seu PC",
+    "label": "Pedido",
+    "voiceUnavailable": "A voz precisa do MindsHub. Digite o pedido.",
+    "busy": "Ocupado, tente novamente em instantes."
+  },
+  "orb": {
+    "type": "Digitar um pedido",
+    "closeType": "Fechar o campo de pedido",
+    "dragHint": "Clique para digitar, arraste para mover, clique com o botão direito para mais",
+    "dragHintVoice": "Clique para falar, arraste para mover, clique com o botão direito para mais"
+  },
+  "tray": {
+    "title": "Fale com seu Mac",
+    "titlePc": "Fale com seu PC",
+    "listen": "Começar a ouvir",
+    "stopListening": "Parar de ouvir",
+    "type": "Digitar um pedido…",
+    "stop": "Parar",
+    "settings": "Configurações do controle do computador…",
+    "showWidget": "Mostrar widget",
+    "hideWidget": "Ocultar widget",
+    "turnOff": "Desativar Fale com seu Mac",
+    "turnOffPc": "Desativar Fale com seu PC"
+  },
+  "settings": {
+    "title": "Controle do computador",
+    "beta": "Beta",
+    "switchTitle": "Fale com seu Mac",
+    "switchTitlePc": "Fale com seu PC",
+    "switchHelp": "Pressione {shortcut} para iniciar uma chamada e diga o que quer fazer. {agent} vê sua tela e depois clica e digita por você. Pressione {shortcut} de novo para encerrar a chamada, ou Esc duas vezes para parar.",
+    "zdr": "Desativado enquanto a retenção zero de dados estiver ativa.",
+    "zdrUnknown": "Indisponível no momento. Tente novamente em instantes.",
+    "notOnServer": "Seu servidor do Cowork ainda não oferece o controle do computador. Atualize-o para ativar.",
+    "helperCrashed": "O auxiliar de controle do computador parou. Desative e ative a chave para reiniciá-lo.",
+    "helperMissing": "Esta versão do Cowork não consegue controlar seu Mac.",
+    "helperMissingPc": "Esta versão do Cowork não consegue controlar seu PC.",
+    "permission": {
+      "screen": "Gravação de tela",
+      "screenHelp": "Para ver sua tela.",
+      "accessibility": "Acessibilidade",
+      "accessibilityHelp": "Para ler o app em primeiro plano e clicar e digitar nele.",
+      "microphone": "Microfone",
+      "microphoneHelp": "Para ouvir você durante uma chamada."
+    },
+    "granted": "Permitido",
+    "notGranted": "Não permitido",
+    "openSystemSettings": "Abrir Ajustes do Sistema",
+    "openWindowsSettings": "Abrir Configurações do Windows",
+    "reopenNote": "Depois que você permitir a gravação de tela, o macOS pode pedir que você feche e abra o {product} de novo.",
+    "adminNote": "Apps executados como administrador não podem ser controlados. O Cowork avisa quando encontra um.",
+    "shortcutTitle": "Atalho para falar",
+    "shortcutHelp": "Pressione uma vez para iniciar uma chamada e outra vez para encerrá-la.",
+    "voiceUnavailable": "A voz precisa do MindsHub como provedor de modelos; você ainda pode digitar.",
+    "disclosureTitle": "O que é enviado e para quem",
+    "disclosureScreen": "O texto da tela e de acessibilidade vai para o seu provedor de modelos ({provider}).",
+    "disclosureMasked": "Só enquanto um pedido é executado: imagens da sua tela, com os campos de senha cobertos, e o texto do app em primeiro plano.",
+    "disclosureVoice": "Sua voz vai para o MindsHub só durante uma chamada, para virar texto.",
+    "disclosureSafety": "As verificações de segurança usam {decider, select, own {o modelo de decisão da sua organização} mindshub {o Jev do MindsHub} other {nenhum modelo}}. Por padrão, só excluir algo pergunta antes; escolha mais em “Perguntar antes de”.",
+    "yourProvider": "seu provedor",
+    "askBeforeTitle": "Perguntar antes de",
+    "askBeforeHelp": "{agent} clica e digita sem perguntar, exceto no que você ativar aqui. Nesses casos, pergunta uma vez, na tela e em voz alta.",
+    "askDelete": "Excluir algo",
+    "askBuy": "Comprar ou pagar",
+    "askSend": "Enviar, publicar ou ligar",
+    "stopControls": "Controles de parada (Esc duas vezes)",
+    "stopControlsHelp": "Permitem parar {agent} pressionando Esc duas vezes ou usando você mesmo o mouse ou o teclado. Até que estejam prontos, {agent} não age.",
+    "ready": "Pronto",
+    "notReady": "Não está pronto",
+    "checking": "Verificando…",
+    "checkAgain": "Verificar de novo",
+    "agentUnsupported": "O agente desta versão do Cowork ainda não consegue controlar seu Mac. Atualize o Cowork para usar isso.",
+    "agentUnsupportedPc": "O agente desta versão do Cowork ainda não consegue controlar seu PC. Atualize o Cowork para usar isso.",
+    "unsupportedPlatform": "Este computador ainda não é compatível.",
+    "agentUnsupportedPlatform": "Atualize o Cowork para usar Fale com seu PC.",
+    "orgDisabled": "Sua organização desativou o controle do computador.",
+    "unavailable": "O controle do computador não está disponível no momento.",
+    "shortcutConflict": "O macOS também usa ⌃Espaço para trocar a fonte de entrada. Se você tem mais de uma, escolha outro atalho ou desative “Selecionar a fonte de entrada anterior” em Ajustes do Sistema › Teclado › Atalhos de Teclado › Fontes de Entrada.",
+    "shortcutConflictPc": "O Windows também usa Ctrl+Espaço para trocar o idioma de entrada em alguns teclados. Se o atalho não iniciar uma chamada, escolha outro.",
+    "helperNotBuiltTitle": "Auxiliar não compilado",
+    "helperNotBuilt": "Fale com seu Mac precisa do auxiliar. Na pasta do Cowork, execute {command} e reinicie o Cowork.",
+    "helperNotBuiltPc": "Fale com seu PC precisa do auxiliar. Na pasta do Cowork, execute {command} e reinicie o Cowork."
+  },
+  "status": {
+    "connecting": "Conectando",
+    "listening": "Ouvindo",
+    "thinking": "Pensando",
+    "acting": "Agindo",
+    "speaking": "Falando",
+    "waiting": "Esperando você",
+    "needHelp": "Preciso da sua ajuda",
+    "done": "Pronto",
+    "failed": "Não funcionou",
+    "blocked": "Travado",
+    "stopped": "Parado"
+  },
+  "doing": {
+    "read": "Olhando {target}",
+    "open": "Abrindo {target}",
+    "click": "Clicando em {target}",
+    "type": "Digitando {target}",
+    "scroll": "Rolando {target}",
+    "press_key": "Pressionando {target}",
+    "plan": "Planejando com {agent}",
+    "help": "Perguntando a {agent}",
+    "look": "Olhando sua tela",
+    "read_from": "Lendo {target}…",
+    "fill": "Preenchendo o formulário em {target}…",
+    "switch_app": "Em {target}"
+  },
+  "call": {
+    "controls": "Controles da chamada",
+    "mute": "Silenciar",
+    "unmute": "Ativar microfone",
+    "end": "Encerrar chamada",
+    "stopTask": "Parar tarefa"
+  },
+  "widgetWindow": {
+    "ask": "Pergunte sobre isto",
+    "askSend": "Perguntar",
+    "open": "Abrir no Cowork",
+    "close": "Fechar"
+  }
+}
