@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "알림",
-    "question": "질문"
+    "question": "질문",
+    "answered": "답변됨",
+    "declined": "거부됨",
+    "noLongerActive": "더 이상 유효하지 않음",
+    "connection": "연결"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "클릭하여 양식 다시 열기",
-      "fillOutForm": "사이드 패널에서 양식을 작성하세요",
+      "fillOutForm": "연결하려면 양식을 작성하세요",
       "cancel": "취소",
       "disconnect": "연결 해제"
     },
@@ -97,7 +101,8 @@
       "attachment": "첨부 파일",
       "conversation": "대화",
       "agent": "에이전트",
-      "server": "서버"
+      "server": "서버",
+      "error": "오류"
     },
     "cards": {
       "taskStopped": "작업이 중지됨",
@@ -259,7 +264,8 @@
       "stalledTitle": "응답이 멈췄습니다",
       "stalledBody": "{product}에서 에이전트의 응답을 더 이상 받지 못하고 있습니다. 답변이 아직 진행 중일 수 있으니 완료될 때까지 기다린 후 다시 보내세요.",
       "serverBusyTitle": "서버가 사용 중입니다",
-      "coworkUnavailableTitle": "서버가 응답하지 않습니다"
+      "coworkUnavailableTitle": "서버가 응답하지 않습니다",
+      "genericTitle": "문제가 발생했습니다"
     },
     "addon": {
       "sending": "보내는 중…",
@@ -486,7 +492,10 @@
     "cellTimedOutTitle": "이 셀은 시간이 초과되었거나 응답이 없어 중지되었습니다. 다음 셀은 더 작게 만들거나 작업을 여러 셀로 나누어야 합니다.",
     "cellTimedOut": "시간 초과",
     "cellErrorTitle": "이 셀은 오류로 종료되었습니다.",
-    "artifactBadge": "아티팩트"
+    "artifactBadge": "아티팩트",
+    "skillBadge": "스킬",
+    "stepFailed": "실패",
+    "stepRecovered": "오류로 종료됨"
   },
   "phaseProgress": {
     "thinking": {
@@ -577,11 +586,9 @@
       "askRetry": "에이전트에게 다시 시도 요청",
       "dismiss": "닫기",
       "preparing": "양식 준비 중…",
-      "specDidNotParse": "양식 사양을 구문 분석하지 못했습니다.",
-      "useSidePanel": "사이드 패널에서 에이전트에게 다시 시도를 요청하세요.",
-      "openInSidePanel": "사이드 패널에서 열기",
-      "form": "양식",
-      "fillItOut": " — 사이드 패널에서 작성하세요 →"
+      "askToResend": "에이전트에게 양식을 다시 보내 달라고 요청하세요.",
+      "open": "양식 열기",
+      "enterDetails": "양식에 연결 정보를 입력하세요."
     },
     "chart": {
       "invalidSpec": "잘못된 차트 사양",

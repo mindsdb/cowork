@@ -1205,7 +1205,9 @@
       "tool": "{count, plural, other {도구 #개 사용}}",
       "plan": "계획 업데이트",
       "compact": "컨텍스트 압축",
-      "retry": "{count, plural, other {#회 재시도}}"
+      "retry": "{count, plural, other {#회 재시도}}",
+      "error": "{count, plural, other {오류 #개 발생}}",
+      "web": "{count, plural, other {웹 #회 검색}}"
     },
     "askedForApproval": "승인 요청함",
     "thoughtItThrough": "충분히 생각함",
@@ -1226,7 +1228,9 @@
       "listing": "파일 목록 조회 중",
       "running": "{command} 실행 중",
       "reconnecting": "다시 연결하는 중…",
-      "thinking": "생각하는 중…"
+      "thinking": "생각하는 중…",
+      "searchingWebFor": "웹에서 ‘{query}’ 검색 중",
+      "searchingWeb": "웹 검색 중"
     },
     "step": {
       "edited": "편집",
@@ -1250,7 +1254,14 @@
       "filesWord": "파일",
       "ran": "실행",
       "created": "생성",
-      "deleted": "삭제"
+      "deleted": "삭제",
+      "somethingWentWrong": "문제가 발생했습니다",
+      "searchedWebFor": "웹 검색",
+      "searchedWeb": "웹 검색",
+      "searchedPageFor": "{page}에서 검색",
+      "searchedThePageFor": "페이지에서 검색",
+      "opened": "열기",
+      "aPage": "페이지"
     }
   },
   "presentation": {
@@ -1297,7 +1308,6 @@
     "defaultEffort": "기본 추론 수준"
   },
   "timeline": {
-    "failed": "실패",
     "exitCode": "종료 코드 {code}",
     "failedCount": "{count, plural, other {#개 실패}}",
     "workedFor": "{duration} 동안 작업함",
@@ -1315,7 +1325,6 @@
       "preparing": "에이전트가 계획을 준비하는 중…"
     },
     "childWork": {
-      "ariaLabel": "Codex 병렬 작업",
       "label": "병렬 작업",
       "worker": "Codex 워커",
       "working": "작업 중",

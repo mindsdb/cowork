@@ -105,12 +105,14 @@
     "factoryBuiltin": "{name} es una habilidad integrada de Factory. Adáptala en Habilidades o guarda la tuya con otro nombre.",
     "sharingKept": "Se guardó sobre la habilidad existente. Quién puede usarla no cambió: configúralo en la página de la habilidad.",
     "saveFailed": "No se pudo guardar la habilidad.",
-    "saved": "Guardada",
-    "draft": "Borrador · sin guardar",
-    "download": "Descargar habilidad",
+    "saved": "Habilidad · guardada",
+    "draft": "Borrador de habilidad · sin guardar",
+    "download": "Descargar",
     "saving": "Guardando…",
     "readOnly": "Solo lectura",
-    "save": "Guardar habilidad"
+    "save": "Guardar habilidad",
+    "downloadFile": "Descargar {filename}",
+    "preview": "Vista previa de la habilidad: {name}"
   },
   "skillDetail": {
     "you": "Tú",

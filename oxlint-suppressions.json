@@ -163,11 +163,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/SkillCard.jsx": {
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/SkillDetail.jsx": {
     "jsx-a11y/no-noninteractive-tabindex": {
       "count": 1
@@ -317,14 +312,6 @@
   "src/renderer/cowork/components/thinking/ScratchpadModal.jsx": {
     "jsx-a11y/mouse-events-have-key-events": {
       "count": 2
-    }
-  },
-  "src/renderer/cowork/components/thinking/ThinkingStep.jsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    },
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
     }
   },
   "src/renderer/cowork/components/ui/Modal.tsx": {

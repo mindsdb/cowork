@@ -171,23 +171,17 @@ describe('ArtifactCard inline mode', () => {
   // ENG-5738: a widget is a control in the conversation, not a file.
   it('shows a widget as its live page under a quiet title, with none of the file chrome', async () => {
     const onInlineSubmit = vi.fn();
-    // Rendered inside an awaited act, as the submit tests below are, so the
-    // frame's message listener is attached before the page posts to it.
-    let container;
-    await act(async () => {
-      ({ container } = render(<ArtifactCard artifact={card({ display: 'widget', title: 'Style options', kind: 'html-app' })} onOpen={vi.fn()} onInlineSubmit={onInlineSubmit} />));
-    });
-    expect(await screen.findByTitle('Style options')).toBeInTheDocument();
+    const frame = await renderWithLiveFrame(<ArtifactCard artifact={card({ display: 'widget', title: 'Style options', kind: 'html-app' })} onOpen={vi.fn()} onInlineSubmit={onInlineSubmit} />);
+    expect(frame).toHaveAttribute('title', 'Style options');
     const widget = screen.getByTestId('widget');
     expect(widget).toHaveTextContent('Style options');
     expect(widget).toHaveAttribute('data-inline-artifact');
-    expect(container.querySelector('.chat-artifact-card')).toBeNull();
+    expect(document.querySelector('.chat-artifact-card')).toBeNull();
     expect(screen.queryByText('html-app')).toBeNull();
     expect(screen.queryByText(/index\.html/)).toBeNull();
     for (const name of ['Preview', 'Download', 'Share', /Open/]) expect(screen.queryByRole('button', { name })).toBeNull();
 
     // Its Submit still reaches the chat, with the artifact.
-    const frame = screen.getByTitle('Style options');
     act(() => {
       window.dispatchEvent(new MessageEvent('message', {
         source: frame.contentWindow,
@@ -346,14 +340,15 @@ describe('ChatView inline artifacts across turns', () => {
 
   it("sends a Submit as a chat turn: the quick-edit prompt plus the state's JSON", async () => {
     const onSend = vi.fn();
-    render(<ChatView onSend={onSend} task={{
+    // In act, so the frame's message listener is attached before the submit.
+    await act(async () => { render(<ChatView onSend={onSend} task={{
       id: 'conv-inline', title: 'Chat', status: 'idle', messages: [
         { id: 'u1', role: 'user', content: 'chart revenue' },
         answer('a1', 'Here it is.'),
       ],
-    }} />);
+    }} />); });
     // The step row in the turn's work log carries the same title.
-    await waitFor(() => expect(liveFrames()).toHaveLength(1));
+    expect(liveFrames()).toHaveLength(1);
     act(() => {
       window.dispatchEvent(new MessageEvent('message', {
         source: liveFrames()[0].contentWindow,

@@ -1205,7 +1205,9 @@
       "tool": "ha usato {count, plural, one {# strumento} other {# strumenti}}",
       "plan": "ha aggiornato il piano",
       "compact": "ha compattato il contesto",
-      "retry": "{count, plural, one {ha riprovato una volta} other {ha riprovato # volte}}"
+      "retry": "{count, plural, one {ha riprovato una volta} other {ha riprovato # volte}}",
+      "error": "{count, plural, one {ha riscontrato un errore} other {ha riscontrato # errori}}",
+      "web": "{count, plural, one {ha cercato sul web} other {ha cercato sul web # volte}}"
     },
     "askedForApproval": "Ha chiesto l’approvazione",
     "thoughtItThrough": "Ci ha riflettuto a fondo",
@@ -1226,7 +1228,9 @@
       "listing": "Elenco dei file",
       "running": "Esecuzione di {command}",
       "reconnecting": "Riconnessione…",
-      "thinking": "Sto pensando…"
+      "thinking": "Sto pensando…",
+      "searchingWebFor": "Ricerca di {query} sul web",
+      "searchingWeb": "Ricerca sul web"
     },
     "step": {
       "edited": "Ha modificato",
@@ -1250,7 +1254,14 @@
       "filesWord": "i file",
       "ran": "Ha eseguito",
       "created": "Ha creato",
-      "deleted": "Ha eliminato"
+      "deleted": "Ha eliminato",
+      "somethingWentWrong": "Qualcosa è andato storto",
+      "searchedWebFor": "Ha cercato sul web",
+      "searchedWeb": "Ha cercato sul web",
+      "searchedPageFor": "Ha cercato in {page}",
+      "searchedThePageFor": "Ha cercato nella pagina",
+      "opened": "Ha aperto",
+      "aPage": "una pagina"
     }
   },
   "presentation": {
@@ -1297,7 +1308,6 @@
     "defaultEffort": "Livello predefinito"
   },
   "timeline": {
-    "failed": "Non riuscito",
     "exitCode": "Codice di uscita {code}",
     "failedCount": "{count, plural, one {# non riuscito} other {# non riusciti}}",
     "workedFor": "Ha lavorato per {duration}",
@@ -1315,7 +1325,6 @@
       "preparing": "L’agente sta preparando un piano…"
     },
     "childWork": {
-      "ariaLabel": "Lavoro parallelo di Codex",
       "label": "Lavoro parallelo",
       "worker": "Processo Codex",
       "working": "In corso",
