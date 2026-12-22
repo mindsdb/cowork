@@ -22,17 +22,18 @@ describe('Factory counts', () => {
         agent('k1', null, { name: 'Coordinator', flow_agent: 'coordinator' }),
       ],
     });
-    expect(factoryCountsOf(inbox(2, loaded))).toEqual({ openAsks: 2, agents: 2 });
+    expect(factoryCountsOf(inbox(2, loaded))).toEqual({ openAsks: 2, agents: 2, agentsWaiting: 1 });
   });
 
   it('shows no dot and no Inbox count with no open ask', () => {
     const counts = factoryCountsOf(inbox(0, snapshot({ sessions: [agent('b1', '00000002-0000-4000-8000-000000000002')] })));
     expect(hasCount(counts.openAsks)).toBe(false);
     expect(counts.agents).toBe(1);
+    expect(counts.agentsWaiting).toBe(0);
   });
 
   it('has no agents count before the first snapshot', () => {
-    expect(factoryCountsOf(inbox(0, null))).toEqual({ openAsks: 0, agents: null });
+    expect(factoryCountsOf(inbox(0, null))).toEqual({ openAsks: 0, agents: null, agentsWaiting: null });
   });
 
   it('shows a count above 0 only', () => {

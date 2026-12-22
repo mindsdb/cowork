@@ -42,29 +42,26 @@
   color: var(--ink-2);
 }
 
-/* A row's count on the rail button's corner, after .sidebar-rail__inbox. */
-.factory-rail__count {
-  position: absolute;
-  top: 1px;
-  right: 0;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid var(--sidebar-bg, var(--surface));
+/* A row's dot: in the expanded side bar after the label, and on the rail
+   button's corner in place of a number. Amber for Needs you, cyan for Working,
+   the colors of Factory's state dots. */
+.factory-dot {
+  display: block;
+  width: 7px;
+  height: 7px;
   border-radius: 999px;
-  font: 600 9.5px/1 var(--font-body);
   pointer-events: none;
 }
-.factory-rail__count--warning {
+.factory-dot--warning {
   background: var(--warning);
-  color: var(--surface);
 }
-.factory-rail__count--muted {
-  background: var(--surface-3);
-  color: var(--ink-2);
+.factory-dot--running {
+  background: var(--state-running);
+}
+.factory-rail__dot {
+  position: absolute;
+  top: 2px;
+  right: 4px;
 }
 
 .factory-workspace {

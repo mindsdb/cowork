@@ -62,7 +62,9 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    coordinator's change that made it high priority, with its Undo.
    Open with `npm run dev:renderer` at /factory-workspace-fixture.html;
    ?case=cowork shows Cowork with Factory on the switch, ?collapsed the rail,
-   ?dot the amber dot of an open ask, ?items an Inbox with work items in its
+   ?dot the amber dot of an open ask, ?raildots the rail's three dots as
+   R14-Nav-Rail-eng5470 draws them (2 open asks, 4 agents working, a waiting
+   coordinator), ?items an Inbox with work items in its
    groups, ?view=inbox the Inbox's list in the pane, ?before Cowork with
    Factory off the switch, ?draft a Start box draft with Feature picked,
    ?hosted the picks as they read signed in, ?ask=tab with ?items the open
@@ -150,6 +152,7 @@ const collapsed = params.has('collapsed');
 // ?before draws Cowork as it was, with Factory off the switch.
 const before = params.has('before');
 const openAsks = params.has('dot') ? 2 : null;
+const railDots = params.has('raildots');
 const agentsParam = params.get('agents');
 const agentsCase: AgentsCase | null = agentsParam === 'list' || agentsParam === 'deleted' || agentsParam === 'mail'
   || agentsParam === 'steps' || agentsParam === 'codex-cost'
@@ -693,7 +696,8 @@ function Fixture() {
   const selection = { workItemId: items.describe(activeView(panes.layout)).workItem?.id,
     agentId: route.kind === 'agent' ? route.id : undefined, pageId: route.kind === 'page' ? route.id : undefined };
   const envLines = useIgnoredEnvLines(!before, true);
-  const counts = populated ? factoryCountsOf(inbox) : { openAsks };
+  const counts = populated ? factoryCountsOf(inbox)
+    : railDots ? { openAsks: 2, agents: 4, agentsWaiting: 0, coordinatorWaiting: true } : { openAsks };
   const sideBar: FactorySideBarProps = {
     view,
     views: { inbox: true, agents: true, library: true },
@@ -702,7 +706,7 @@ function Fixture() {
     rowActive: { inbox: view === 'inbox' && inbox.view.kind === 'list' },
     /* The side bar boards and the signed-out board draw the Coordinator row
        on, as the app does while it has a project to run. */
-    onOpenCoordinator: navigation || params.has('signedout') ? () => {} : undefined,
+    onOpenCoordinator: navigation || railDots || params.has('signedout') ? () => {} : undefined,
     onStartWork: () => { setStartFocus({}); open({ kind: 'start' }); },
     groups: <InboxSidebarSection inbox={inbox} active={view === 'inbox'} keysActive envLines={envLines} startShortcut={START_WORK_SHORTCUT}
       selection={selection} onOpen={open} />,
