@@ -755,7 +755,11 @@ export async function runStep(pick, deps) {
   // "the second link", "the last message": order the matching elements, pick.
   if (macro === 'click' && params.nth && !params.label) {
     const KIND = { result: /result|row|link|cell/, message: /text|message/, link: /link/, row: /row/, file: /row/, button: /button/, tab: /tab/ };
-    const rows = (screen.elements || []).filter((e) => (params.of ? (KIND[lower(params.of).replace(/s$/, '')] || new RegExp(lower(params.of))).test(lower(e.role)) : /row|link|result|option/.test(lower(e.role))) && !(e.area === 'sidebar' && params.of && params.of !== 'row'));
+    const kindOf = KIND[lower(params.of || '').replace(/s$/, '')];
+    // Results first when there are results; the main list before the sidebar.
+    let rows = (screen.elements || []).filter((e) => (params.of ? (kindOf || new RegExp(lower(params.of))).test(lower(e.role)) : /row|link|result|option/.test(lower(e.role))) && !(e.area === 'sidebar' && params.of && params.of !== 'row'));
+    if (/^results?$/.test(lower(params.of || '')) && rows.some((e) => e.area === 'results' || /result/.test(lower(e.role)))) rows = rows.filter((e) => e.area === 'results' || /result/.test(lower(e.role)));
+    if (rows.some((e) => e.area !== 'sidebar')) rows = rows.filter((e) => e.area !== 'sidebar');
     const at = params.nth < 0 ? rows[rows.length + params.nth] : rows[params.nth - 1];
     if (!at) return out({ ok: false, line: `I see ${rows.length} ${params.of || 'item'}${rows.length === 1 ? '' : 's'}; there isn't a ${params.nth < 0 ? 'last one' : `number ${params.nth}`}.`, macro, params });
     params = { ...params, label: at.name, element_id: at.n };

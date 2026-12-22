@@ -395,6 +395,14 @@ function pressElement(w, target, { count = 1, button = 'left', modifiers = [] } 
     if (el.name === 'Open in Cowork') { w.ownKey = w.ids.cowork; w.coworkShows = 'Daily signups'; return {}; }
   }
   if (x.chat && el.role === 'row') { if (el.area === 'dms' || el.area === 'sidebar') { x.chat.place = el.name; x.chat.dmView = false; } return {}; }
+  // A search result opens where it was said, with it highlighted; a message clicked is selected.
+  if (x.chat && el.role === 'result') {
+    const i = chatElements(x).filter((e) => e.role === 'result').findIndex((e) => e.name === el.name);
+    w.opened = `result:${i + 1}`;
+    if (/^Q3 budget approved/.test(el.name)) { x.chat.place = '#acme_daily_stats'; x.chat.msgScroll = 5; x.selected = ['Q3 budget approved']; }
+    return {};
+  }
+  if (x.chat && el.role === 'text' && el.area === 'messages') { x.selected = [`message:'${el.name}'`]; return {}; }
   if (x.chat && el.role === 'option') { x.chat.place = el.name; x.chat.switcher = null; x.chat.focused = 'composer'; return {}; }
   if (x.chat && (el.role === 'searchfield')) { x.chat.focused = 'search'; return {}; }
   if (x.chat && el.role === 'textarea') { x.chat.focused = 'composer'; return {}; }

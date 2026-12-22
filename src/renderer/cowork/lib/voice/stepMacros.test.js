@@ -215,6 +215,13 @@ describe('what a step records and reads back', () => {
     expect((await runStep({ macro: 'widget_show', params: { title: 'Daily signups' } }, { ...w, widget, memory: createStepMemory(), os: 'mac' })).line).toBe('The Daily signups widget is already on screen.');
     expect(widget).not.toHaveBeenCalled();
   });
+  it('"the one at the top" is the first row of the main list, not the sidebar; "the first result" is a result', async () => {
+    const d = at({ app: 'Finder', elements: [{ n: 1, role: 'row', name: 'Desktop', area: 'sidebar' }, { n: 2, role: 'row', name: 'Projects' }, { n: 3, role: 'link', name: 'Help' }, { n: 4, role: 'result', name: 'Q3 budget', area: 'results' }] });
+    const r = await runStep({ macro: 'click', params: { nth: 1, of: 'row' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(r.record.params.label).toBe('Projects');
+    const s = await runStep({ macro: 'click', params: { nth: 1, of: 'result' } }, { ...d, memory: createStepMemory(), os: 'mac' });
+    expect(s.record.params.label).toBe('Q3 budget');
+  });
   it('scroll until: "sales pipeline" is found as #sales-pipeline, and a link with the words is not the section', async () => {
     const d = at({ elements: [{ n: 1, role: 'link', name: 'Pricing' }] });
     let page = 0;
