@@ -38,7 +38,8 @@ function draw() {
     // Older history above (made up), so the channel has somewhere to scroll; the newest at the bottom, in view.
     const up = OLDER[S.place];
     for (let i = 1; i <= (up?.count || 30); i++) { const p = document.createElement('p'); p.className = 'older'; p.textContent = up && i === up.at ? up.text : `older note ${i}`; $('msgs').append(p); }
-    for (const m of [...(MSGS[S.place] || ['hi']), ...S.posted.filter((p) => p.to === S.place).map((p) => p.text)]) { const p = document.createElement('p'); p.textContent = m; $('msgs').append(p); }
+    // A message clicked is the selected one (Slack highlights it).
+    for (const m of [...(MSGS[S.place] || ['hi']), ...S.posted.filter((p) => p.to === S.place).map((p) => p.text)]) { const p = document.createElement('p'); p.textContent = m; p.onclick = () => { S.selected = m; }; $('msgs').append(p); }
     $('msgs').scrollTop = $('msgs').scrollHeight;
   }
   document.title = 'Slack – acme-example';
