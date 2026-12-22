@@ -772,7 +772,14 @@
       "dismiss": "閉じる",
       "roomLeft": "{count, plural, other {残り#文字}}",
       "overLimit": "{count, plural, other {#文字超過}}",
-      "draftPrHead": "{repo} の {base} に {head}"
+      "draftPrHead": "{repo} の {base} に {head}",
+      "shows": {
+        "plan": "プラン",
+        "question": "質問",
+        "questions": "質問",
+        "draft_pr": "ドラフト PR",
+        "linear_write": "Linear のリクエスト"
+      }
     },
     "permission": {
       "lasting": "今後は許可",

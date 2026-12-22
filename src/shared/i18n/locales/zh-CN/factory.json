@@ -708,7 +708,14 @@
       "dismiss": "关闭",
       "roomLeft": "{count, plural, other {还剩 # 个字符}}",
       "overLimit": "{count, plural, other {超出 # 个字符}}",
-      "draftPrHead": "{repo} 上的 {head} 合入 {base}"
+      "draftPrHead": "{repo} 上的 {head} 合入 {base}",
+      "shows": {
+        "plan": "计划",
+        "question": "问题",
+        "questions": "问题",
+        "draft_pr": "草稿 PR",
+        "linear_write": "Linear 请求"
+      }
     },
     "permission": {
       "lasting": "从现在起允许",

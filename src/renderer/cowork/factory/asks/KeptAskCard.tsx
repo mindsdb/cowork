@@ -13,9 +13,12 @@
  *
  * It draws with the live card's parts and classes (FactoryAskCard): the
  * DecisionTray card with its line and heading, and on the agent and work
- * item pages one AskRow whose Details holds the card's body.
+ * item pages one AskRow whose Details holds the card's body. The card's line
+ * starts with a clock and "Cut-off request · plan", and the cut's reason
+ * reads in the warning's color, in the card and in Details.
  */
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
+import { Clock } from 'lucide-react';
+import { useContext, useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { DecisionTray } from '../../code/DecisionTray';
 import type { ActionBarProps } from '../../components/ui/ActionBar';
@@ -31,7 +34,8 @@ import { AskDetails, AskRow, AskRowActions, AskRowIcon, DetailsActions, useKeptC
 import type { AskCardProps } from './FactoryAskCard';
 import { keptAnswerItems, keptAnswersValid, keptTypedChars } from './keptAnswers';
 import { PlanBox } from './PlanAsk';
-import { keptHeading, shortLine } from './askHeading';
+import { AskCardsInFull } from './askCardsInFull';
+import { keptHeading, shortLine, slot, withSlots } from './askHeading';
 import { askProjectionKey, shownKind, takesTypedAnswer, type KeptAsk, type QuestionReply } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 
@@ -79,7 +83,8 @@ export function KeptAskCard({ ask, agent, workItem, onAnswer, onErrorChange, lay
   const kind = t('asks.kinds.kept_ask');
   const label = agent ? t('asks.agentKind', { agent, kind }) : kind;
   const status = !open ? closedLine : sent ? t('asks.states.sent') : null;
-  const line = [...([agent, workItem].some(Boolean) ? [agent, workItem] : [kind]), status].filter(Boolean).join(' · ');
+  const names = [agent, workItem].filter((name): name is string => Boolean(name));
+  const line = [...(names.length ? names : [kind]), status].filter(Boolean).join(' · ');
   const cardIdentity = {
     'data-factory-ask': ask.ask_id, 'data-factory-opening': askProjectionKey(ask), 'data-factory-epoch': ask.storeEpoch,
     'data-factory-project': ask.project_id, 'data-factory-ask-state': ask.state,
@@ -100,15 +105,18 @@ export function KeptAskCard({ ask, agent, workItem, onAnswer, onErrorChange, lay
     </article>;
   }
   return <KeptBody ask={ask} kept={kept} agent={agent} onAnswer={onAnswer} onErrorChange={onErrorChange} layout={layout}
-    label={label} line={line} status={status} cardIdentity={cardIdentity} />;
+    label={label} line={line} names={names} status={status} cardIdentity={cardIdentity} />;
 }
 
 /* An open or closed kept card with its `kept`. `status` is the line's last
-   part, Sent or how the card closed, or null while it is open and unsent. */
-function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, line, status, cardIdentity }: Omit<KeptAskCardProps, 'closedLine' | 'workItem'> & {
-  kept: KeptAsk; label: string; line: string; status: string | null; cardIdentity: Record<string, string | number | undefined>;
+   part, Sent or how the card closed, or null while it is open and unsent.
+   `names` are the card's agent and work item, where the host names them. */
+function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, line, names, status, cardIdentity }: Omit<KeptAskCardProps, 'closedLine' | 'workItem'> & {
+  kept: KeptAsk; label: string; line: string; names: string[]; status: string | null; cardIdentity: Record<string, string | number | undefined>;
 }) {
   const { t } = useTranslation('factory');
+  /* The stage row's Answer popover already names the agent and the work item. */
+  const inPopover = useContext(AskCardsInFull) !== null;
   const row = layout === 'row';
   const [folded, setFolded] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -266,22 +274,21 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
   });
 
   const rest: ReactNode = <>
-    {open && <p>{t('asks.kept.cut.' + kept.cut)}</p>}
+    {open && <p className="factory-ask__kept-cut">{t('asks.kept.cut.' + kept.cut)}</p>}
     {shown.shows === 'plan' && <>
       <PlanBox plan={shown.plan} label={t('asks.kinds.plan_review')} />
-      {shown.plan_truncated && <p className="factory-ask__quiet">{t('asks.kept.planCut')}</p>}
+      {shown.plan_truncated && <p className="factory-ask__quiet factory-ask__kept-note">{t('asks.kept.planCut')}</p>}
     </>}
     {questions}
     {roomLeft !== null && (roomLeft >= 0
-      ? <p id={groupId + '-room'} className="factory-ask__quiet">{t('asks.kept.roomLeft', { count: roomLeft })}</p>
+      ? <p id={groupId + '-room'} className="factory-ask__quiet factory-ask__kept-room">{t('asks.kept.roomLeft', { count: roomLeft })}</p>
       : <p id={groupId + '-room'} role="alert">{t('asks.kept.overLimit', { count: -roomLeft })}</p>)}
-    {shown.shows === 'draft_pr' && <>
-      <p className="factory-ask__pr-title">{shown.draft_pr.title}</p>
-      <p className="factory-ask__quiet">{t('asks.kept.draftPrHead', { head: shown.draft_pr.head, base: shown.draft_pr.base, repo: shown.draft_pr.repo })}</p>
-    </>}
+    {shown.shows === 'draft_pr' && <p className="factory-ask__kept-head">{withSlots(t('asks.kept.draftPrHead', { head: slot('head'), base: slot('base'), repo: slot('repo') }), {
+      head: <code>{shown.draft_pr.head}</code>, base: <code>{shown.draft_pr.base}</code>, repo: <code>{shown.draft_pr.repo}</code>,
+    })}</p>}
     {shown.shows === 'linear_write' && <p className="whitespace-pre-wrap break-words">{shown.summary}</p>}
-    {open && kept.answer_may_have_reached && <p role="note">{t('asks.kept.mayHaveReached')}</p>}
-    {offerLine && <p className="factory-ask__quiet">{offerLine}</p>}
+    {open && kept.answer_may_have_reached && <p role="note" className="factory-ask__kept-note">{t('asks.kept.mayHaveReached')}</p>}
+    {offerLine && <p className="factory-ask__quiet factory-ask__kept-offer">{offerLine}</p>}
     {holdReason && <p className="factory-ask__quiet">{t(REASON_LINES[holdReason], { agent: agentName })}</p>}
     {failure && <p role="alert">{failureLine(failure, t, agentName)}</p>}
   </>;
@@ -323,15 +330,22 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
   }
 
   /* A draft PR or Linear card neither folds nor draws its line as a button,
-     as the live ones; a plan or a question folds at its line. */
+     as the live ones; a plan or a question folds at its line. The line names
+     what was cut off, then the card's agent and work item outside the
+     popover, then its state. */
   const request = shown.shows === 'draft_pr' || shown.shows === 'linear_write';
-  const cardClass = shown.shows === 'plan' ? 'factory-ask factory-ask--plan' : shown.shows === 'draft_pr' ? 'factory-ask factory-ask--draft-pr'
-    : shown.shows === 'linear_write' ? 'factory-ask factory-ask--linear' : 'factory-ask';
+  const cardClass = (shown.shows === 'plan' ? 'factory-ask factory-ask--plan' : shown.shows === 'draft_pr' ? 'factory-ask factory-ask--draft-pr'
+    : shown.shows === 'linear_write' ? 'factory-ask factory-ask--linear' : 'factory-ask') + ' factory-ask--kept';
+  const what = shown.shows === 'questions' ? (shown.questions.length === 1 ? 'question' : 'questions') : shown.shows;
+  const cardLine = <>
+    <Clock aria-hidden size={14} className="factory-ask__kept-clock" />
+    {[t('asks.kinds.kept_ask'), t('asks.kept.shows.' + what), ...(inPopover ? [] : names), status].filter(Boolean).join(' · ')}
+  </>;
   return <article {...cardIdentity} className={cardClass} tabIndex={-1}>
     <DecisionTray focusOnMount={false} label={label} actions={folded ? undefined : actions}>
       <div className="factory-ask__body">
-        {request ? <p className="factory-ask__line">{line}</p>
-          : <button type="button" aria-expanded={!folded} onClick={() => setFolded(!folded)} className="factory-ask__line">{line}</button>}
+        {request ? <p className="factory-ask__line factory-ask__kept-line">{cardLine}</p>
+          : <button type="button" aria-expanded={!folded} onClick={() => setFolded(!folded)} className="factory-ask__line factory-ask__kept-line">{cardLine}</button>}
         <h3 id={headingId} className="code-decision-tray__question">{heading}</h3>
         <div className="factory-ask__rest" hidden={folded}>{rest}</div>
       </div>

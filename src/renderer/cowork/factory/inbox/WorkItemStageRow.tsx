@@ -48,7 +48,7 @@ import { resumeFailedLine } from '../agent/resumeFailedLine';
 import { useHostedAgent } from '../agent/useHostedAgent';
 import { useRelaunch } from '../agent/useRelaunch';
 import { agentTitle, offersStop } from '../agents/agentsLabels';
-import { askAgentRow, askHeadings } from '../asks/askHeading';
+import { askAgentRow, askHeadings, keptHeading } from '../asks/askHeading';
 import { AskCardsInFull } from '../asks/askCardsInFull';
 import { AskRowRefusal } from '../asks/AskRefusal';
 import { focusAsk } from '../asks/focusAsk';
@@ -132,16 +132,24 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, stepsFit
       {stageLine && <div ref={setLineEnd} className="factory-stage-row__end" />}
     </div>;
   } else if (view.mode === 'asks') {
-    const { ask } = view;
+    const { ask, cutOff } = view;
     const open = answering === ask.ask_id;
     onOpenStep = () => setAnswering(ask.ask_id);
+    /* Cut-off requests read as their count, and a lone one as its card's
+       heading. The popover then lists them newest first, under the count. */
+    const question = cutOff > 1 ? t('stageRow.cutOff', { count: cutOff })
+      : ask.kind === 'kept_ask' && ask.kept ? keptHeading(ask.kept.shown, factoryT)
+        : askHeadings(ask, factoryT, askAgentRow(view.agent, entry)).question;
     line = <div className="factory-stage-row__line">
       <p className="factory-stage-row__words">
         <StateDot state="needs_you" />
         <b className="factory-stage-row__asker">{t('stageRow.asks', { stage })}</b>
-        <span className="factory-stage-row__question">{askHeadings(ask, factoryT, askAgentRow(view.agent, entry)).question}</span>
+        <span className="factory-stage-row__question">{question}</span>
       </p>
       <AnswerPopover stage={stage} open={open} onOpenChange={next => setAnswering(next ? ask.ask_id : null)}>
+        {cutOff > 1 && <p className="factory-stage-row__cut-head">
+          <span className="factory-stage-row__cut-count">{t('stageRow.cutOff', { count: cutOff })}</span><Dot /><span>{t('stageRow.newestFirst')}</span>
+        </p>}
         <AskCardsInFull.Provider value={ask}>{answers}</AskCardsInFull.Provider>
       </AnswerPopover>
       <div className="factory-stage-row__actions"><StopAction key={view.agent.session_id} agent={view.agent} live={live} /></div>
@@ -198,7 +206,8 @@ function Dot() {
 }
 
 /* The layer that closes a popover on a press anywhere else, which Electron's
-   drag region and an iframe would swallow, and the popover's box. */
+   drag region and an iframe would swallow, and the popover's box. Both sit
+   below the Details modal (80), so its buttons receive pointer events. */
 function StagePopover({ open, onOpenChange, trigger, label, className, children }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -208,12 +217,12 @@ function StagePopover({ open, onOpenChange, trigger, label, className, children 
   children: ReactNode;
 }) {
   return <>
-    {open && <OutsidePressLayer onPress={() => onOpenChange(false)} zIndex={89} />}
+    {open && <OutsidePressLayer onPress={() => onOpenChange(false)} zIndex={78} />}
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger render={trigger} />
       {/* Kept mounted, so an answer typed into a card survives a close. */}
       <Popover.Portal keepMounted>
-        <Popover.Positioner side="bottom" align="start" sideOffset={6} style={{ zIndex: 90 }}>
+        <Popover.Positioner side="bottom" align="start" sideOffset={6} style={{ zIndex: 79 }}>
           <Popover.Popup className={'factory-popup factory-stage-row__popup ' + className} aria-label={label}>{children}</Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

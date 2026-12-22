@@ -7,8 +7,10 @@
  *   hand-off line: the done steps, then the waiting Sign-off step, with the
  *   host's hand-off controls at its right.
  * - `asks`: the agent waits on an open ask of its own that is no hand-off,
- *   a question first, else a permission, a plan or a reach-people ask. The
- *   row reads "Build asks: <question>" with Answer and Stop, over the steps.
+ *   a question first, else a permission, a plan or a reach-people ask, else
+ *   its cut-off requests (kept cards). The row reads "Build asks: <question>",
+ *   or "Build asks: 3 requests were cut off", with Answer and Stop, over the
+ *   steps.
  * - `working`: the agent runs (its group is working). The row reads
  *   "Build · Code · Working" with Stop, and nothing else.
  * - `needs_you`: the agent waits on a prompt in its terminal with no ask
@@ -51,7 +53,12 @@ interface StageBase {
 
 export type StageRowView =
   | StageBase & { readonly mode: 'working' }
-  | StageBase & { readonly mode: 'asks'; readonly ask: FactoryAsk; readonly steps: readonly StageStep[] }
+  | StageBase & {
+    readonly mode: 'asks'; readonly ask: FactoryAsk; readonly steps: readonly StageStep[];
+    /* How many open cut-off requests the line reads, when `ask` is one of
+       them; else 0. */
+    readonly cutOff: number;
+  }
   | StageBase & { readonly mode: 'handoff'; readonly ask: FactoryAsk; readonly steps: readonly StageStep[] }
   | StageBase & { readonly mode: 'needs_you' | 'stopped' | 'resting'; readonly steps: readonly StageStep[] };
 
@@ -60,10 +67,18 @@ export type StageRowView =
 const ASKING_KINDS: ReadonlySet<AskKind> = new Set(['permission', 'plan_review', 'reaches_people']);
 
 /* The agent's oldest open question that is no hand-off, else its oldest open
-   permission, plan or reach-people ask. `asks` is oldest first. */
+   permission, plan or reach-people ask, else its oldest open cut-off request.
+   `asks` is oldest first. */
 export function agentAsk(asks: readonly FactoryAsk[], agent: Pick<InboxAgent, 'session_id' | 'project_id'>): FactoryAsk | undefined {
   const own = asks.filter(ask => ask.state === 'open' && ownAsk(ask, agent) && !ask.handoff);
-  return own.find(ask => ask.kind === 'question') ?? own.find(ask => ASKING_KINDS.has(ask.kind));
+  return own.find(ask => ask.kind === 'question') ?? own.find(ask => ASKING_KINDS.has(ask.kind))
+    ?? own.find(ask => ask.kind === 'kept_ask');
+}
+
+/* The agent's open cut-off requests: the kept cards of the asks a restart,
+   a quit or the ten-minute limit cut off (KeptAskCard). */
+function cutOffAsks(asks: readonly FactoryAsk[], agent: Pick<InboxAgent, 'session_id' | 'project_id'>): FactoryAsk[] {
+  return asks.filter(ask => ask.state === 'open' && ask.kind === 'kept_ask' && ownAsk(ask, agent));
 }
 
 /* The agent's open sign-off ask, which makes the row a hand-off, as the
@@ -129,7 +144,10 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
     return { mode: 'handoff', agent, step, ask: signOff, steps: handOffSteps(stageSteps(steps, step, null, true, 'current')) };
   }
   const ask = agentAsk(entry.asks, agent);
-  if (ask) return { mode: 'asks', agent, step, ask, steps: stageSteps(steps, step, signedAt, false, CURRENT_MARKS.asks) };
+  if (ask) {
+    const cutOff = ask.kind === 'kept_ask' ? cutOffAsks(entry.asks, agent).length : 0;
+    return { mode: 'asks', agent, step, ask, cutOff, steps: stageSteps(steps, step, signedAt, false, CURRENT_MARKS.asks) };
+  }
   if (agent.group === 'working') return { mode: 'working', agent, step };
   const mode = agent.group === 'needs_you' ? 'needs_you' : agent.group === 'stopped' ? 'stopped' : 'resting';
   return { mode, agent, step, steps: stageSteps(steps, step, signedAt, false, CURRENT_MARKS[mode]) };

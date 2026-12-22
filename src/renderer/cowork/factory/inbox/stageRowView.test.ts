@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkItemEvent } from '../../../../shared/factory-contract';
-import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { agent, ask, keptAsk, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
 import { doneRun, stageRowView, stageSteps, type StageRowView } from './stageRowView';
 
@@ -38,6 +38,28 @@ describe('the stage row view', () => {
     const view = stageRowView({ ...entryOf(waiting), asks: [permission, question] }, waiting, []);
     expect(view).toMatchObject({ mode: 'asks', ask: { ask_id: 'a2' } });
     expect(marks(view)).toEqual(['plan:done', 'code:needs_you', 'sign_off:todo']);
+  });
+
+  it("reads the agent's open cut-off requests as asks, counting them, after any live ask", () => {
+    const waiting = agent('build', ID, { group: 'needs_you', state: 'needs_you', line_code: null });
+    const kept = ['k1', 'k2', 'k3'].map((id, index) => keptAsk(id, {}, { session_id: 'build', work_item_id: ID, opened_at: minutesAgo(9 - index) }));
+    /* A closed one, one of another agent's and one of another project's
+       stay out of the count. */
+    const others = [
+      keptAsk('k4', {}, { session_id: 'build', work_item_id: ID, state: 'withdrawn' }),
+      keptAsk('k5', {}, { session_id: 'review', work_item_id: ID }),
+      keptAsk('k6', {}, { session_id: 'build', work_item_id: ID, project_id: 'other' }),
+    ];
+    const entry = { ...entryOf(waiting), asks: [...kept, ...others] };
+    const view = stageRowView(entry, waiting, []);
+    expect(view).toMatchObject({ mode: 'asks', ask: { ask_id: 'k1' }, cutOff: 3 });
+    expect(marks(view)).toEqual(['plan:done', 'code:needs_you', 'sign_off:todo']);
+    /* A live permission of the agent's comes before them, with no count. */
+    const permission = ask('p1', { kind: 'permission', session_id: 'build', work_item_id: ID, opened_at: minutesAgo(1) });
+    expect(stageRowView({ ...entry, asks: [...kept, permission] }, waiting, [])).toMatchObject({ mode: 'asks', ask: { ask_id: 'p1' }, cutOff: 0 });
+    /* A sign-off still makes the row a hand-off. */
+    const signOff = ask('s1', { kind: 'sign_off', session_id: 'build', work_item_id: ID });
+    expect(stageRowView({ ...entry, asks: [...kept, signOff] }, waiting, [])?.mode).toBe('handoff');
   });
 
   it("leaves another agent's ask and a hand-off out of the asks line", () => {

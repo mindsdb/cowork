@@ -20,7 +20,7 @@
  * with the terminal's screen desktop main replays, or the engine agent's chat.
  * factory-work-items.tsx draws a scene.
  */
-import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
+import { agent, ask, keptAsk, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../cowork/factory/inbox/inboxModel';
 import type { FactoryAsk } from '../cowork/factory/asks/types';
 import type { PageDetail, PageVersion } from '../cowork/factory/library/pages';
@@ -38,7 +38,7 @@ const FLAKY_SCENES = ['wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
 export const SCENES = ['start', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
-  'repo-ask', 'parts', 'parts-failed', 'parts-linear', ...FLAKY_SCENES] as const;
+  'repo-ask', 'cut-off', 'parts', 'parts-failed', 'parts-linear', ...FLAKY_SCENES] as const;
 export type SceneName = (typeof SCENES)[number];
 
 export function isScene(value: string | null): value is SceneName {
@@ -482,6 +482,39 @@ function repoAskScene(): Scene {
       event(24, 'ask.opened', tue(11, 1), 'build', { ask_id: addRepo.ask_id, kind: addRepo.kind, repository_add: request }),
     ],
     pages,
+  };
+}
+
+/* ENG-5583's R7-Asks-Kept at 11:02 AM: Build on the sync job, past Build
+   plan, holds three cut-off requests, newest first: a plan a restart cut
+   at 11:00 AM, a question a quit cut at 10:46 AM, and a draft PR request
+   the ten-minute limit cut at 10:31 AM. */
+function cutOffScene(): Scene {
+  const base = repoAskScene();
+  const own = { session_id: 'build', work_item_id: retry.id, agent_name: 'Build', answerable_in: ['inbox' as const] };
+  const askAgainOnly = { actions: ['ask_again' as const, 'dismiss' as const], answer_max_chars: null };
+  const cut = [
+    keptAsk('kept-plan', {
+      kept_from: 'build-plan', original_kind: 'plan_review', original_opened_at: tue(11, 0), cut: 'restart', ...askAgainOnly,
+      shown: { shows: 'plan', plan_truncated: true, plan: "1. Wrap the sync job's API call in `withRetry`: three tries, waits of 1, 2 and 4 seconds.\n"
+        + '2. Log each retry with its wait.\n3. Add tests for no retry, two retries and a give-up.' },
+    }, { ...own, summary: 'Approve the plan?', opened_at: tue(11, 0) }),
+    keptAsk('kept-question', {
+      kept_from: 'build-question', original_opened_at: tue(10, 46), cut: 'quit', answer_max_chars: 4000,
+      shown: { shows: 'questions', questions: [{ text: 'Should the third try wait longer than the second?', multi_select: false,
+        is_other: true, options: [] }] },
+    }, { ...own, summary: 'Should the third try wait longer than the second?', opened_at: tue(10, 46) }),
+    keptAsk('kept-draft-pr', {
+      kept_from: 'build-draft-pr', original_kind: 'reaches_people', original_opened_at: tue(10, 31), cut: 'timeout', ...askAgainOnly,
+      answer_may_have_reached: true,
+      shown: { shows: 'draft_pr', draft_pr: { repo: 'mindsdb/cowork', head: 'feat/add-retry-sync-job', base: 'staging',
+        title: 'Add retry to the sync job' } },
+    }, { ...own, summary: 'Open a draft PR?', opened_at: tue(10, 31) }),
+  ];
+  return {
+    ...base,
+    snapshot: { ...base.snapshot, open_asks: [...cut, ...base.snapshot.open_asks.filter(row => row.ask_id !== 'add-repo')] },
+    events: base.events.filter(row => row.seq < 24),
   };
 }
 
@@ -1167,6 +1200,7 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
   switch (name) {
     case 'library': return libraryScene(options);
     case 'repo-ask': return repoAskScene();
+    case 'cut-off': return cutOffScene();
     case 'start': return startScene();
     case 'plan-handoff': return planHandoffScene();
     case 'rerun': return rerunScene();
