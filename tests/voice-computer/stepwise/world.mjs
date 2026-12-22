@@ -17,22 +17,22 @@ export const SIDEBAR = [
   'Miranda Sample', 'Kenji Dummyfield', 'Taro Specimen', 'Sofía Prueba', 'Ola Notreal', 'Bart Fixture', 'Priya Sampleton',
 ];
 const PEOPLE = SIDEBAR.filter((r) => !r.startsWith('#'));
-const SEARCH_RESULTS = { budget: 5, minura: 3, dana: 4, 'quarterly numbers': 2, 'launch checklist': 2, standup: 3, signups: 6, presupuesto: 1, acmehub_daily_stats: 2, m: 40 };
-const PAGES = {
+export const SEARCH_RESULTS = { budget: 5, minura: 3, dana: 4, 'quarterly numbers': 2, 'launch checklist': 2, standup: 3, signups: 6, presupuesto: 1, acmehub_daily_stats: 2, m: 40 };
+export const PAGES = {
   'acme.example.com/start': 'Acme Docs – Getting started', 'acme.example.com/pricing': 'Pricing – Acme Example', 'acme.example.com/docs': 'Docs – Acme Example',
   'acme.example.com/contact': 'Contact – Acme Example', 'acme.example.com/blog': 'Blog – Acme Example', 'acme.example.com/careers': 'Careers – Acme Example',
   'billing.example.com/invoices': 'Invoices – Acme Billing', 'weather.example.net': 'Weather Example', 'acme.example.com/signup': 'Signup form – Acme Example',
   'mail.example.com': 'Mail – Example Inbox', 'example.com': 'Example Domain', 'example.org': 'Example Domain', 'docs.example.com/start': 'Start – Example Docs', 'recipes.example.org': 'Recipes Example',
 };
 const urlOfTitle = (t) => Object.entries(PAGES).find(([, v]) => v === t)?.[0] || '';
-const PAGE_TEXT = {
+export const PAGE_TEXT = {
   'billing.example.com/invoices': { invoice: 7, total: 3, 'due date': 6, refund: 0 },
 };
 const DOCUMENTS = ['Projects', 'Receipts 2026', 'Taxes', 'budget_2026.xlsx', 'notes.txt', 'photo_001.jpg', 'report-draft.docx', 'report.pdf'];
 const DOWNLOADS = ['installer_example.dmg', 'invoice_0042.pdf', 'notes-old.txt', 'report-final.pdf'];
 const HEADCOUNT = ['Dana Example', 'Donna Placeholder', 'Minura Testperson', 'Miranda Sample', 'Jonas Mockley', 'Kenji Dummyfield', 'Lucía Ejemplo', 'Taro Specimen'];
 const REFERRERS = ['example.org', 'example.net', 'docs.example.com', ...Array.from({ length: 21 }, (_, i) => `site${i + 4}.example`), 'zz.example'];
-const SWITCHER_ORDER = [...PEOPLE.slice(0, 7), ...PEOPLE.slice(7), ...SIDEBAR.filter((r) => r.startsWith('#'))];
+export const SWITCHER_ORDER = [...PEOPLE.slice(0, 7), ...PEOPLE.slice(7), ...SIDEBAR.filter((r) => r.startsWith('#'))];
 
 /** The quick switcher's suggestions for a query (fixtures.md: prefix of any word, people first, then recency). */
 export function switcherSuggest(q) {

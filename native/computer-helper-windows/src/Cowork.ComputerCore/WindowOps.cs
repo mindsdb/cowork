@@ -55,10 +55,10 @@ public static class WindowOps
                         var scale = side == "bigger" ? 1.25 : side == "smaller" ? 0.8 : 1;
                         var sw = Math.Min(Math.Max(current.Width * scale, MinSide), work.Width);
                         var sh = Math.Min(Math.Max(current.Height * scale, MinSide), work.Height);
-                        var mx = side == "center" ? work.X + work.Width / 2 : current.X + current.Width / 2;
-                        var my = side == "center" ? work.Y + work.Height / 2 : current.Y + current.Height / 2;
+                        var cx = side == "center" ? work.X + work.Width / 2 : current.X + current.Width / 2;
+                        var cy = side == "center" ? work.Y + work.Height / 2 : current.Y + current.Height / 2;
                         // Centred where it was (or on the monitor), then moved back onto the monitor where it would spill off.
-                        o = new(Math.Min(Math.Max(mx - sw / 2, work.X), work.X + work.Width - sw), Math.Min(Math.Max(my - sh / 2, work.Y), work.Y + work.Height - sh), sw, sh);
+                        o = new(Math.Min(Math.Max(cx - sw / 2, work.X), work.X + work.Width - sw), Math.Min(Math.Max(cy - sh / 2, work.Y), work.Y + work.Height - sh), sw, sh);
                         break;
                     }
                     default: return null;
