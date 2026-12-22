@@ -1159,7 +1159,12 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
     const idx = state.steps.findIndex((s) => s.badge === 'Memory' && s._toolUseId === event.tool_use_id);
     if (idx !== -1) {
       const steps = state.steps.slice();
-      steps[idx] = { ...steps[idx], status: 'completed', completedAt: eventTs };
+      steps[idx] = {
+        ...steps[idx],
+        status: 'completed',
+        cellStatus: deriveCellStatus(event.cell_status, safeJsonParse(event.content)),
+        completedAt: eventTs,
+      };
       return { ...state, steps };
     }
   }

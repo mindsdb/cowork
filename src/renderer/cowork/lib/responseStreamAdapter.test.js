@@ -1415,6 +1415,15 @@ describe('memory and compaction rows', () => {
     ]);
   });
 
+  it.each(['error', 'timeout'])('preserves a memory result marked %s', (cellStatus) => {
+    const state = reduceAll([
+      frame('thought.recall.start', { content: 'recall', tool_use_id: 'r1' }),
+      frame('thought.scratchpad.result', { tool_use_id: 'r1', tool_name: 'recall', cell_status: cellStatus }),
+    ], initialStreamState(), now);
+
+    expect(state.steps[0]).toMatchObject({ badge: 'Memory', status: 'completed', cellStatus });
+  });
+
   it('does not let a memory result patch the scratchpad cell before it', () => {
     const state = reduceAll([
       frame('thought.scratchpad.start', { tool_use_id: 'c1' }),

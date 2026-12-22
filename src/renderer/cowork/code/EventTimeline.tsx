@@ -337,16 +337,26 @@ function ActivityGroup({ events }: { events: CodingEvent[] }) {
   const copy = sole
     ? <span className="code-activity-group__copy">{sole.verb && <>{sole.verb} </>}<span className="code-activity-group__target">{sole.target}</span></span>
     : <span className="code-activity-group__copy">{headline}</span>;
-  if (sole && !single) return <div className={`code-activity-group${failed ? ' is-failed' : ''}`}><div className="code-activity-group__line">{copy}</div></div>;
+  const failureCount = failed && (
+    <small className="code-activity-group__failures">{t('timeline.failedCount', { count: failures })}</small>
+  );
+  const groupClass = `code-activity-group${failed ? ' is-failed' : ''}`;
+  if (sole && !single) {
+    return (
+      <div className={groupClass}>
+        <div className="code-activity-group__line">{copy}{failureCount}</div>
+      </div>
+    );
+  }
   return (
     <details
-      className={`code-activity-group${failed ? ' is-failed' : ''}`}
+      className={groupClass}
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>
         {copy}
-        {failed && <small>{t('timeline.failedCount', { count: failures })}</small>}
+        {failureCount}
         <span className="code-activity-group__chevron">{Ico.chevDown(12)}</span>
       </summary>
       {open && (

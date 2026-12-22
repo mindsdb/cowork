@@ -274,10 +274,9 @@
 .code-activity-group > summary { cursor: pointer; }
 .code-activity-group > summary:hover { color: var(--ink-3); }
 .code-activity-group__target { color: var(--ink-3); }
-.code-activity-group.is-failed > summary small { color: var(--danger); }
 .code-activity-group > summary::-webkit-details-marker { display: none; }
 .code-activity-group__copy { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.code-activity-group > summary small { flex: none; color: var(--ink-4); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.code-activity-group__failures { flex: none; color: var(--danger); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .code-activity-group__chevron { display: inline-flex; align-self: center; color: var(--ink-4); transition: transform var(--dur-hover) ease; }
 .code-activity-group[open] .code-activity-group__chevron { transform: rotate(180deg); }
 .code-activity-group__body { padding: var(--space-1-5) 0 var(--space-0-5); display: grid; gap: 3px; }

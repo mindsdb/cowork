@@ -130,6 +130,16 @@ describe('EventTimeline', () => {
     expect(screen.getAllByText(/^after the connection dropped/)).toHaveLength(5);
   });
 
+  it('marks a lone error as failed without opening an empty detail', () => {
+    const message = 'The coding agent reported an error.';
+    const events = [{ ...event(1, 'error', message), title: 'Agent error' }];
+    render(<EventTimeline {...timelineProps(events)} session={session('running')} />);
+
+    const count = screen.getByText('1 failed');
+    expect(count.parentElement).toHaveTextContent(message);
+    expect(count.closest('details')).toBeNull();
+  });
+
   it('shows an error that ended work as a failed step with its message', () => {
     const events = [
       { ...event(1, 'command', ''), item_id: 'c1', data: { command: 'git fetch' } },
