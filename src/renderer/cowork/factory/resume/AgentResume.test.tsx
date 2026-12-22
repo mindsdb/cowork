@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -384,7 +386,9 @@ describe("a page's note Resume", () => {
     await userEvent.click(button);
     const dialog = await screen.findByRole('dialog', { name: 'Resume Build' });
     expect(await within(dialog).findByText('Two tasks are done.')).toBeVisible();
-    /* resume-note.css gives the open button its box from this class and aria-expanded. */
+    /* resume-note.css gives the open button an open menu trigger's fill from this class and aria-expanded. */
+    const css = readFileSync(join(__dirname, 'resume-note.css'), 'utf8');
+    expect(css).toMatch(/\n\.btn\.resume-note__button\.resume-note__button\[aria-expanded="true"\] \{[^}]*background: var\(--surface-2\);[^}]*color: var\(--ink\);/);
     expect(button).toBeEnabled();
     expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(button).toHaveClass('resume-note__button');

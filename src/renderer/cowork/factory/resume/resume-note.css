@@ -69,6 +69,11 @@
   .resume-note__section, .resume-note__head, .resume-note__foot { padding-inline: 13px; }
   .resume-note__fields > div { grid-template-columns: 66px minmax(0,1fr); gap: 8px; }
 }
-/* A note Resume whose note is open keeps its look and gains a box. Three
-   parts outrank the variants' borders (`.btn.subtle`, `.btn.tinted`). */
-.btn.resume-note__button[aria-expanded="true"] { border-color: var(--line-2); }
+/* A note Resume whose note is open stays on and takes the fill an open menu's
+   trigger takes (Menu.jsx: surface-2 under ink), as R14-AgentTerm-v2 draws it.
+   Four parts outrank the variants' hover and press (`.btn.subtle:hover`). */
+.btn.resume-note__button.resume-note__button[aria-expanded="true"] {
+  --fg: var(--ink);
+  background: var(--surface-2);
+  color: var(--ink);
+}
