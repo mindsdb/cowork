@@ -11,7 +11,8 @@
 // succeeded, …) become one group, whether or not other notices came between
 // them, so a schedule failing nine times is one row saying so. The group takes
 // the newest notice's time and opens the newest notice. A notice without a
-// schedule is a group of its own.
+// schedule is a group of its own, and so is every waiting question: opening a
+// row marks all its notices read, and each question needs its own answer.
 //
 // Recovered: a Needs you or Problems group is `recovered` when the same
 // schedule has a success notice newer than the group's newest notice: the
@@ -60,7 +61,7 @@ export function groupNotices(notices) {
     if (variant === 'succeeded' && scheduleId) {
       lastSuccess.set(scheduleId, Math.max(lastSuccess.get(scheduleId) || 0, time(notice)));
     }
-    const key = scheduleId ? `${scheduleId}:${variant}` : notice.id;
+    const key = scheduleId && variant !== 'waiting' ? `${scheduleId}:${variant}` : notice.id;
     const group = groups.get(key);
     if (group) {
       group.notices.push(notice);

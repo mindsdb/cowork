@@ -1403,6 +1403,8 @@
     "queued": "{count, plural, =0 {대기 중} other {대기 중 · 파일 #개}}",
     "steerAriaLabel": "대기 중인 지시 {position}(으)로 방향 수정",
     "steer": "방향 수정",
+    "sendAriaLabel": "대기 중인 첫 번째 지시 보내기",
+    "send": "보내기",
     "removeAriaLabel": "대기 중인 지시 {position} 제거"
   },
   "mentionMenu": {

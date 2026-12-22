@@ -32,7 +32,7 @@ const startBoxCss = readFileSync(join(__dirname, 'start-box.css'), 'utf8').repla
 /* The utilities the app's Tailwind build makes for the Select's classes. */
 let utilities = '';
 beforeAll(async () => {
-  const select = readFileSync(join(__dirname, '../../components/ui/Select.jsx'), 'utf8');
+  const select = readFileSync(join(__dirname, '../../components/ui/Select.tsx'), 'utf8');
   const tailwindConfig = loadConfig(join(__dirname, '../../../../../tailwind.config.js'));
   const built = await postcss([tailwindcss({ ...tailwindConfig, content: [{ raw: select, extension: 'jsx' }] })])
     .process('@tailwind utilities;', { from: undefined });
