@@ -1,4 +1,3 @@
-import { LIBRARY_LINEAR_ROUTES } from './library-linear';
 /*
  * The names desktop main and the sidecar both hold. Each one's comment names
  * where cowork-server mirrors it, and factory-contract.test.ts pins every
@@ -81,6 +80,17 @@ export interface FactorySignedInRoute {
      factory-contract.test.ts checks which. */
   readonly mainOnly?: true;
 }
+
+/** The Library window and desktop main share the page-upload routes in cowork/factory/library_linear_routes.py. */
+export const LIBRARY_LINEAR_PATH = '/api/v1/factory/library/pages/{page_id}/linear-sync';
+export const LIBRARY_LINEAR_ROUTES = [
+  { method: 'GET', path: LIBRARY_LINEAR_PATH },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/confirm' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/preview' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/resolve' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/retry' },
+  { method: 'GET', path: LIBRARY_LINEAR_PATH + '/targets' },
+] as const;
 
 /* Mirrored as FACTORY_SIGNED_IN_ROUTES in cowork-server's
    cowork/factory/contract.py, sorted by path and then method, and checked

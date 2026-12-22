@@ -1,14 +1,3 @@
-/** The Library window and desktop main share this path and the six signed-in methods. */
-export const LIBRARY_LINEAR_PATH = '/api/v1/factory/library/pages/{page_id}/linear-sync';
-export const LIBRARY_LINEAR_ROUTES = [
-  { method: 'GET', path: LIBRARY_LINEAR_PATH },
-  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/confirm' },
-  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/preview' },
-  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/resolve' },
-  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/retry' },
-  { method: 'GET', path: LIBRARY_LINEAR_PATH + '/targets' },
-] as const;
-
 export interface LinearTarget {
   kind: 'issue' | 'project';
   ref: string;

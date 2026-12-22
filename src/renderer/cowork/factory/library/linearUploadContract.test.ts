@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { expect, it, vi } from 'vitest';
 import { documentStoreRequest } from '../../../../main/factory/library-document';
-import { LIBRARY_LINEAR_ROUTES, type LinearTarget, type PageDestination, type PageSyncState, type UploadPreview } from '../../../../shared/library-linear';
+import { LIBRARY_LINEAR_ROUTES } from '../../../../shared/factory-contract';
+import type { LinearTarget, PageDestination, PageSyncState, UploadPreview } from '../../../../shared/library-linear';
 import { authFetch } from '../../api';
 import { pageLinearApi, uploadErrorKey } from './linearUpload';
 

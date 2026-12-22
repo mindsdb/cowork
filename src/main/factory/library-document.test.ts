@@ -1,4 +1,3 @@
-import { LIBRARY_LINEAR_ROUTES } from '../../shared/library-linear';
 import { EventEmitter } from 'events';
 import type { BeforeSendResponse } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
@@ -7,6 +6,7 @@ import {
   FACTORY_TRAY_ANTON_RESPONSE_PATH,
   FACTORY_TRAY_DELIVERY_PATH,
   FACTORY_TRAY_NOTES_PATH,
+  LIBRARY_LINEAR_ROUTES,
   FACTORY_TRAY_SEND_PATH,
   FACTORY_TRAY_PREVIEW_PATH,
   trayCoordinatorPath,

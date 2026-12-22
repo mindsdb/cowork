@@ -1,4 +1,5 @@
-import { LIBRARY_LINEAR_PATH, type LinearTarget, type PageSyncState, type UploadPreview } from '../../../../shared/library-linear';
+import { LIBRARY_LINEAR_PATH } from '../../../../shared/factory-contract';
+import type { LinearTarget, PageSyncState, UploadPreview } from '../../../../shared/library-linear';
 import { authFetch } from '../../api';
 import { factoryRouteUrl } from '../factoryRead';
 import { servesFactoryApiMarker } from '../factoryVersion';
