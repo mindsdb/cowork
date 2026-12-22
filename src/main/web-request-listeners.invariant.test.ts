@@ -17,6 +17,12 @@ import { describe, expect, it } from 'vitest';
  * took index.ts's lint branch and so never loads app.ts. That holds while only
  * the lint host imports the runner and only index.ts loads the host, which
  * this checks too.
+ *
+ * The browser's page requests (browser-requests.ts) are counted on their own
+ * too. Their listeners sit on the browser's profile sessions, which only the
+ * browser pane's pages use, never the window's session that app.ts listens
+ * on. That holds while only browser-host.ts builds them, on a session from
+ * its openProfile, which this checks too.
  */
 
 const REPO = path.resolve(__dirname, '../..');
@@ -46,13 +52,15 @@ function registrationsIn(label: string, text: string, event: string): string[] {
 }
 
 const LINT_RUNNER = 'src/main/html-lint-runner.ts';
+const PAGE_REQUESTS = 'src/main/browser-requests.ts';
+const BROWSER_HOST = 'src/main/browser-host.ts';
 
 function mainSources(): string[] {
   return SOURCE_DIRS.flatMap(sourceFiles).map((file) => file.split(path.sep).join('/'));
 }
 
 function appSources(): string[] {
-  return mainSources().filter((file) => file !== LINT_RUNNER);
+  return mainSources().filter((file) => file !== LINT_RUNNER && file !== PAGE_REQUESTS);
 }
 
 function registrations(event: string, files: string[]): string[] {
@@ -94,6 +102,16 @@ describe('webRequest listeners', () => {
 
   it.each(WEB_REQUEST_EVENTS)('registers at most one %s listener in the lint runner', (event) => {
     expect(registrations(event, [LINT_RUNNER]).slice(1)).toEqual([]);
+  });
+
+  it.each(WEB_REQUEST_EVENTS)('registers at most one %s listener for the browser\'s page requests', (event) => {
+    expect(registrations(event, [PAGE_REQUESTS]).slice(1)).toEqual([]);
+  });
+
+  it('builds the page-request listeners only on the browser\'s profile sessions', () => {
+    const builders = mainSources().filter((file) => /new\s+PageRequests\s*\(/.test(readFileSync(path.join(REPO, file), 'utf-8')));
+    expect(builders).toEqual([BROWSER_HOST]);
+    expect(readFileSync(path.join(REPO, BROWSER_HOST), 'utf-8')).toMatch(/const ses = this\.openProfile\(root\);[^]*?new PageRequests\(ses\)/);
   });
 
   it('sees an import of a module by a relative path from any folder', () => {
