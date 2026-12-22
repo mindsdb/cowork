@@ -28,6 +28,8 @@ const overlap = (a: Awaited<ReturnType<typeof box>>, b: Awaited<ReturnType<typeo
 async function open(page: Page, query: string, width: number) {
   await page.goto(`/?part=${query}&width=${width}`);
   await expect(page.locator('body[data-ready]')).toBeAttached();
+  // Inter swaps in when it loads (font-display: swap); measure after it has.
+  await page.evaluate(() => document.fonts.ready);
 }
 
 async function shot(page: Page, name: string, area = page.getByTestId('pane')) {
