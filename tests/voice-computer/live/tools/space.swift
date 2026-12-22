@@ -15,6 +15,11 @@ guard let c = dlsym(h, "CGSMainConnectionID"), let a = dlsym(h, "CGSGetActiveSpa
 let conn = unsafeBitCast(c, to: ConnFn.self)()
 let active = { unsafeBitCast(a, to: ActiveFn.self)(conn) }
 let args = CommandLine.arguments
+// `space frontpid`: the active app's pid (read only).
+if args.count > 1, args[1] == "frontpid" {
+  print(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
+  exit(0)
+}
 if args.count > 2, args[1] == "front", let pid = Int32(args[2]) {
   print(NSRunningApplication(processIdentifier: pid)?.activate(options: []) == true ? "ok" : "no")
   exit(0)

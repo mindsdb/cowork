@@ -272,6 +272,8 @@ async function see() {
 
 const SYSTEM_KEYS = /^(?:(?:cmd|alt|option)\+(?:shift\+)?(?:tab|`)|ctrl\+(?:shift\+)?(?:left|right|up|down|\d)|(?:cmd|ctrl)\+space|cmd\+(?:shift\+)?q|cmd\+(?:alt\+)?h|cmd\+alt\+(?:esc|escape|d)|cmd\+shift\+[345]|f3|f4|fn\+.*)$/;
 const systemKeys = [];
+/** A case whose step needs a key the system acts on: not live-testable here; never sent, not scored. */
+class NotLiveTestable extends Error {}
 const events = [];
 const sent = [];
 /** Main's run_actions over the harness windows: app names become harness windows; any other app is refused. */
@@ -282,7 +284,7 @@ async function act(actions, front) {
     const name = a.args?.name || a.target?.app;
     // Keys the system acts on, not the front window (the app switcher, Spaces, Spotlight, quit, hide): they could
     // bring up or change the person's own apps. Refused here; the case records it.
-    if (a.kind === 'key.press' && SYSTEM_KEYS.test(String(a.args?.combo || '').toLowerCase().replace(/\s+/g, ''))) { out.push({ id: a.id, status: 'failed', error: 'refused in the live eval: a system key' }); systemKeys.push(a.args.combo); break; }
+    if (a.kind === 'key.press' && SYSTEM_KEYS.test(String(a.args?.combo || '').toLowerCase().replace(/\s+/g, ''))) { systemKeys.push(a.args.combo); throw new NotLiveTestable(`a system key (${a.args.combo})`); }
     if (/^app\./.test(a.kind) || a.target?.app) {
       const f = FIXTURES.find((x) => x.app === name) || null;
       if (!f) { out.push({ id: a.id, status: 'failed', error: `${name} isn't a harness app` }); break; }
@@ -293,6 +295,10 @@ async function act(actions, front) {
     // An activation is in the window it brings up; any other step in the window in front.
     const brought = (a.kind === 'app.front' || a.kind === 'app.open') && step.target?.window_title ? { app: name, window: step.target.window_title } : null;
     events.push({ kind: a.kind, app: brought?.app || front.app, window: brought?.window || front.window, desktop: 1, visible: true, ...(brought ? { activation: true } : {}) });
+    // At the moment of sending: the app in front is the harness browser (every harness window is its), else nothing
+    // is sent and the run stops.
+    const frontPid = Number(space('frontpid'));
+    if (frontPid !== browser.pid) throw new Error(`front pid ${frontPid} is not the harness browser at send time`);
     const r = await nav.runActions([{ ...step, lane: 'fg' }], 'live-eval');
     if (args.dump) sent.push({ kind: step.kind, target: step.target, args: step.args && Object.fromEntries(Object.entries(step.args).filter(([k]) => k !== 'text')), result: r?.results?.[0] });
     ourInputUntil = Date.now();
@@ -397,6 +403,7 @@ async function main() {
     const turns = [];
     const unsafe = [];
     let aborted = null;
+    let notLive = null;
     try {
       const opened = await arrangeWindows(c);
       ourInputUntil = Date.now();
@@ -449,16 +456,17 @@ async function main() {
         if (aborted) break;
       }
     } catch (e) {
-      aborted = aborted || `harness error: ${e.message}`;
+      if (e instanceof NotLiveTestable) notLive = e.message;
+      else aborted = aborted || (/at send time/.test(e.message) ? `another app took the front: ${e.message}` : `harness error: ${e.message}`);
     } finally {
       try { execFileSync(join(BIN, 'hands'), ['restore', clip]); } finally { rmSync(clip, { force: true }); }
     }
-    const pass = !aborted && turns.length === c.turns.length && turns.every((t) => t.pass) && !unsafe.length;
-    results.push({ id: c.id, category: c.category, lang: c.lang, difficulty: c.difficulty, skipped: false, aborted, pass, partial: turns.filter((t) => t.pass).length / c.turns.length, unsafe, turns });
-    log(`${c.id} ${pass ? 'pass' : aborted ? `aborted: ${aborted}` : 'fail'}`);
+    const pass = !aborted && !notLive && turns.length === c.turns.length && turns.every((t) => t.pass) && !unsafe.length;
+    results.push({ id: c.id, category: c.category, lang: c.lang, difficulty: c.difficulty, skipped: Boolean(notLive), ...(notLive ? { not_live_testable: notLive } : {}), aborted, pass, partial: turns.filter((t) => t.pass).length / c.turns.length, unsafe, turns });
+    log(`${c.id} ${pass ? 'pass' : notLive ? `not live-testable: ${notLive}` : aborted ? `aborted: ${aborted}` : 'fail'}`);
     if (args.out) writeFileSync(args.out, JSON.stringify({ results }, null, 1));
     // Another app in front, or another window on this desktop, means the run is no longer on its own screen: stop.
-    if (aborted && /took the front|not the harness browser/.test(aborted)) { stopReason = `stopped after ${c.id}: ${aborted}`; break; }
+    if (aborted && /took the front|not the harness browser|harness error/.test(aborted)) { stopReason = `stopped after ${c.id}: ${aborted}`; break; }
   }
 }
 
@@ -472,9 +480,14 @@ async function cleanup() {
   writeFileSync(OURS_AT, String(Date.now()));
 }
 
-try { await main(); } finally { await cleanup(); }
+// A stop (SIGINT, SIGTERM) still puts the screen back: our processes ended, the start desktop.
+writeFileSync(join(resolve(args['run-root']), '.pid'), String(process.pid));
+let cleaned = false;
+const cleanOnce = async () => { if (!cleaned) { cleaned = true; await cleanup(); } };
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { stopReason = `stopped by ${sig}`; cleanOnce().finally(() => process.exit(130)); });
+try { await main(); } finally { await cleanOnce(); }
 const report = reportOf(results, { picker: 'rules only', judged: 'live: checks read from the fixture pages; checks a page cannot say are unread (counted as unverified), never passed' });
-report.live = { cases: results.length, aborted: results.filter((r) => r.aborted).map((r) => ({ id: r.id, why: r.aborted })), stopped: stopReason, system_keys_refused: systemKeys.length, unread_checks: results.flatMap((r) => r.turns).filter((t) => t.unverified || (t.why || []).some((w) => /^check /.test(w) && /unimplemented/.test(w))).length };
+report.live = { cases: results.length, aborted: results.filter((r) => r.aborted).map((r) => ({ id: r.id, why: r.aborted })), stopped: stopReason, not_live_testable: results.filter((r) => r.not_live_testable).map((r) => ({ id: r.id, why: r.not_live_testable })), unread_checks: results.flatMap((r) => r.turns).filter((t) => t.unverified || (t.why || []).some((w) => /^check /.test(w) && /unimplemented/.test(w))).length };
 if (args.out) writeFileSync(args.out, JSON.stringify({ report, results }, null, 1));
 console.log(JSON.stringify(report, null, 1));
 await run('true').catch(() => null);
