@@ -1734,7 +1734,6 @@
     "afterStopped": "Después de detenerse",
     "contextFull": "Cuando se atasca o su contexto está lleno",
     "replaceReasons": {
-      "four_hours": "Lleva 4 horas o más en ejecución.",
       "compacted": "Su contexto se llenó y se compactó.",
       "second_start": "Un segundo inicio encontró el coordinador de este proyecto ya en ejecución.",
       "proposed": "El coordinador pidió que lo reemplacen."

@@ -1734,7 +1734,6 @@
     "afterStopped": "Après son arrêt",
     "contextFull": "Lorsqu’il est bloqué ou que son contexte est plein",
     "replaceReasons": {
-      "four_hours": "Il fonctionne depuis 4 heures ou plus.",
       "compacted": "Son contexte était plein et a été compacté.",
       "second_start": "Un second démarrage a trouvé le coordinateur de ce projet déjà en cours d’exécution.",
       "proposed": "Le coordinateur a demandé à être remplacé."

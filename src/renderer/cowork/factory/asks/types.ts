@@ -37,7 +37,7 @@ export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
  * ReplaceReason. Why a coordinator's Replace is offered: it ran for four
  * hours, its context was compacted, the user started a coordinator while it
  * ran, or it proposed its own replacement. */
-export const REPLACE_REASONS = ['four_hours', 'compacted', 'second_start', 'proposed'] as const;
+export const REPLACE_REASONS = ['compacted', 'second_start', 'proposed'] as const;
 export type ReplaceReason = typeof REPLACE_REASONS[number];
 /** Why the sidecar reopened a next-agent ask, for the reasons its card
  * names: a launch that ended after its go (LAUNCH_FAILED_REASONS, which

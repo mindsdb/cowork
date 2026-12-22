@@ -142323,40 +142323,6 @@
       "text": "a90c467353a3"
     }
   },
-  "factory:coordinator.replaceReasons.four_hours": {
-    "de": {
-      "from": "644142d24187",
-      "text": "0dc190d607af"
-    },
-    "es": {
-      "from": "644142d24187",
-      "text": "d7a98cc75acf"
-    },
-    "fr": {
-      "from": "644142d24187",
-      "text": "2b0a16ebb031"
-    },
-    "it": {
-      "from": "644142d24187",
-      "text": "cb9a14e55e30"
-    },
-    "ja": {
-      "from": "644142d24187",
-      "text": "81517fab0b3e"
-    },
-    "ko": {
-      "from": "644142d24187",
-      "text": "835505ba704e"
-    },
-    "pt-BR": {
-      "from": "644142d24187",
-      "text": "14ff22ea7f41"
-    },
-    "zh-CN": {
-      "from": "644142d24187",
-      "text": "a193cb6bb73b"
-    }
-  },
   "factory:coordinator.replaceReasons.proposed": {
     "de": {
       "from": "0b64193df35b",

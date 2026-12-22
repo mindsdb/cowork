@@ -407,7 +407,7 @@ for (const [width, themes] of [[1080, ['light', 'dark']], [960, ['light']], [760
       await expect(permission.getByRole('button', { name: 'Allow once' })).toBeEnabled();
       await expect(replace.getByRole('button', { name: 'Replace' })).toBeEnabled();
       await expect(replace.getByRole('button', { name: 'Keep this one' })).toBeEnabled();
-      await expect(replace).toContainText('It has been running for 4 hours or more.');
+      await expect(replace).toContainText('Its context filled up and was compacted.');
       await expect(restart.getByRole('button', { name: 'Restart' })).toBeEnabled();
       await expect(restart.getByRole('button', { name: 'Leave it stopped' })).toBeEnabled();
       await expect(restart.getByText(/^Written by/)).toBeVisible();

@@ -1798,7 +1798,6 @@
     "afterStopped": "중지한 후",
     "contextFull": "응답이 없거나 컨텍스트가 가득 찬 경우",
     "replaceReasons": {
-      "four_hours": "4시간 이상 실행 중입니다.",
       "compacted": "컨텍스트가 가득 차서 압축되었습니다.",
       "second_start": "두 번째 시작 시 이 프로젝트의 코디네이터가 이미 실행 중이었습니다.",
       "proposed": "코디네이터가 교체를 요청했습니다."

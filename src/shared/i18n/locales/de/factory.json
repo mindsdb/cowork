@@ -1734,7 +1734,6 @@
     "afterStopped": "Nach dem Anhalten",
     "contextFull": "Wenn er feststeckt oder sein Kontext voll ist",
     "replaceReasons": {
-      "four_hours": "Er läuft seit 4 Stunden oder länger.",
       "compacted": "Sein Kontext war voll und wurde komprimiert.",
       "second_start": "Beim zweiten Start lief der Koordinator dieses Projekts bereits.",
       "proposed": "Der Koordinator hat darum gebeten, ersetzt zu werden."

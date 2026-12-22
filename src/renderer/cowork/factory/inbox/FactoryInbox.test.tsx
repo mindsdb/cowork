@@ -3384,7 +3384,7 @@ describe("the coordinators' requests", () => {
   it("keeps no native title in a permission's, a Replace's, a Restart's or a question's row", async () => {
     state = snapshot({ sessions: [coordinator('coord-1'), coordinator('coord-2', 'p2', { state: 'stopped' })], open_asks: [
       permission('perm', 'touch probe.txt', { opened_seq: 40, opened_at: minutesAgo(7) }),
-      ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 41, proposal: { ...REPLACE, replace_reason: 'four_hours' } }),
+      ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 41, proposal: { ...REPLACE, replace_reason: 'compacted' } }),
       ask('restart', { kind: 'coordinator_restart', project_id: 'p2', session_id: 'coord-2', opened_seq: 42 }),
       ask('question', { ...question, session_id: 'coord-1', source: 'mcp', harness: 'codex_engine', expiry_effect: 'no_answer', opened_seq: 43,
         summary: 'Which milestone comes first?' }),

@@ -1734,7 +1734,6 @@
     "afterStopped": "停止后",
     "contextFull": "卡住或上下文已满时",
     "replaceReasons": {
-      "four_hours": "它已运行 4 小时或更久。",
       "compacted": "它的上下文已满，已被压缩。",
       "second_start": "再次启动时，发现此项目的协调员已在运行。",
       "proposed": "协调员请求被替换。"
