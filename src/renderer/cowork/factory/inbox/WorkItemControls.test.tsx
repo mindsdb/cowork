@@ -886,7 +886,7 @@ describe("a Draft's frame", () => {
   it("hides its Start while this window's Start launches, and shows it again when no agent joined", () => {
     const launching = ask('first-1', { kind: 'next_agent', work_item_id: ID, opened_seq: 3, state: 'answered', submitting: true,
       proposal: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, start_line: '',
-        repositories: [], work_kind: 'small_fix' } });
+        repositories: [], work_kind: 'small_fix', proposed_by_session_id: null, proposed_by_name: null } });
     const { rerender } = render(element({ ...draft, windowAsks: [launching] }, <SavedStart open={vi.fn()} />));
     expect(screen.queryByText('No agent yet.')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();

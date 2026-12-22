@@ -7,7 +7,7 @@ import { useStartingAgent } from './useStartingAgent';
 
 const ID = workItemUuid(12);
 const PLAN: NonNullable<FactoryAsk['proposal']> = { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null,
-  ultracode: false, start_line: '', repositories: [], work_kind: null };
+  ultracode: false, start_line: '', repositories: [], proposed_by_session_id: null, proposed_by_name: null };
 const launching = ask('first-1', { kind: 'next_agent', work_item_id: ID, opened_seq: 3, state: 'answered', submitting: true, proposal: PLAN });
 
 function follow(asks: readonly FactoryAsk[], state: InboxSnapshot) {
