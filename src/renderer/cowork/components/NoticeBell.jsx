@@ -5,8 +5,8 @@
 // and marks the row's notices read. State and
 // polling live in useNotices; this only draws them.
 //
-// The bell stays while the server has notices, read or not, so the history is
-// one click away; the badge shows only while something is unread. Arrow keys
+// The bell shows whenever the server offers notices, even with none yet, so
+// the history is one click away; the badge shows only while something is unread. Arrow keys
 // move between the panel's buttons.
 //
 // `useNoticeMenuItems` gives the same groups as plain menu rows, for the
@@ -30,9 +30,9 @@ const UNREAD_DOT = <span className="inline-block w-[6px] h-[6px] rounded-full bg
 const NO_DOT = <span className="inline-block w-[6px]" aria-hidden="true" />;
 
 const SECTION_LOOK = {
-  needs: { icon: MessageCircleQuestion, tile: 'bg-warning-bg text-warning', action: 'answer' },
-  problems: { icon: CircleAlert, tile: 'bg-danger-bg text-danger', action: 'viewRuns' },
-  finished: { icon: CircleCheck, tile: 'bg-success-bg text-success', action: 'open' },
+  needs: { icon: MessageCircleQuestion, tile: 'bg-warning-bg text-warning' },
+  problems: { icon: CircleAlert, tile: 'bg-danger-bg text-danger' },
+  finished: { icon: CircleCheck, tile: 'bg-success-bg text-success' },
 };
 
 export function badgeText(count) {
@@ -96,16 +96,21 @@ function NoticeRow({ group, section, onOpen, t }) {
         aria-describedby={textId}
         onClick={() => onOpen(group)}
       >
-        {t(`notices.action.${look.action}`)}
+        {t(`notices.action.${openFor(section, group).action}`)}
       </Button>
     </li>
   );
 }
 
-// A problem row opens its schedule's run history; anything else, or a
-// problem without a schedule, opens what the notice points at.
-function viewFor(section, group) {
-  return section === 'problems' && group.notice.target?.scheduleId ? { view: 'schedule' } : undefined;
+// What a row's action opens, and the label saying so. A problem row opens its
+// schedule's run history; anything else, or a problem without a schedule,
+// opens what the notice points at, so it must not promise runs.
+function openFor(section, group) {
+  if (section === 'needs') return { action: 'answer' };
+  if (section === 'problems' && group.notice.target?.scheduleId) {
+    return { action: 'viewRuns', view: { view: 'schedule' } };
+  }
+  return { action: 'open' };
 }
 
 // Up and Down step through the panel's buttons, wrapping at the ends.
@@ -146,7 +151,7 @@ export function useNoticeMenuItems({
             <span className="text-[11.5px] text-ink-4">{relativeAge(group.notice.createdAt)}</span>
           </span>
         ),
-        onClick: () => openNotice?.(group.notice, group.notices, viewFor(section, group)),
+        onClick: () => openNotice?.(group.notice, group.notices, openFor(section, group).view),
       };
     }),
   ]);
@@ -237,7 +242,7 @@ export default function NoticeBell({
                         t={t}
                         onOpen={(g) => {
                           setOpen(false);
-                          openNotice?.(g.notice, g.notices, viewFor(section, g));
+                          openNotice?.(g.notice, g.notices, openFor(section, g).view);
                         }}
                       />
                     ))}
