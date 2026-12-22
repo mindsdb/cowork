@@ -2082,6 +2082,10 @@ describe('quit recovery storage', () => {
       const cancellation: LaunchRecovery = { scope: 'org-a', sessionId, operation: {
         kind: 'failure', reason: 'go_check_unanswered', askId: 'ask_1', expectedOpenedSeq: 37,
       } };
+      /* A failure that an extra folder stopped names the folder. */
+      const folderFailure: LaunchRecovery = { scope: 'org-a', sessionId, operation: {
+        kind: 'failure', reason: 'extra_folder_unavailable', folder: '/Users/me/work/fixtures',
+      } };
       const sequenced = { ...entry, operation: { ...entry.operation, seq: 41 } };
       const legacyRelease: LaunchRecovery = { ...entry, operation: { kind: 'release' } };
       const release: LaunchRecovery = { ...entry, operation: { kind: 'release', seq: 41 } };
@@ -2105,7 +2109,7 @@ describe('quit recovery storage', () => {
       /* A quit's receipt carries when Cowork hung its agent up. */
       const hungUp: LaunchRecovery = { scope: 'org-a', sessionId, operation: { kind: 'row', visible: null, spawn: null,
         exit: { quitting: true, pid: 12, exit_code: null, hung_up_at: '2026-12-16T19:30:00.000Z' } } };
-      const rows = [entry, sequenced, cancellation, legacyRelease, release, closedRelaunch, spawned,
+      const rows = [entry, sequenced, cancellation, folderFailure, legacyRelease, release, closedRelaunch, spawned,
         spawnedWith('019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31'), spawnedWith(null), hungUp] as LaunchRecovery[];
       restored.save(rows);
       expect(launchRecoveryStore(dir).load()).toEqual(rows);
@@ -2117,7 +2121,10 @@ describe('quit recovery storage', () => {
         { ...entry, operation: { ...entry.operation, exit: { quitting: false, exit_code: 1, pid: 12, hung_up_at: '2026-12-16T19:30:00.000Z' } } },
         { ...entry, operation: { ...entry.operation, exit: { quitting: true, exit_code: null, pid: 12, hung_up_at: 'soon' } } },
         { ...entry, operation: { ...entry.operation, seq: 0 } },
-        { ...cancellation, operation: { ...cancellation.operation, expectedOpenedSeq: 0 } }]));
+        { ...cancellation, operation: { ...cancellation.operation, expectedOpenedSeq: 0 } },
+        { ...cancellation, operation: { ...cancellation.operation, folder: '/Users/me/work/fixtures' } },
+        { ...folderFailure, operation: { ...folderFailure.operation, folder: '' } },
+        { ...folderFailure, operation: { ...folderFailure.operation, folder: 7 } }]));
       expect(restored.load()).toEqual([entry]);
       fs.writeFileSync(journal, '{');
       expect(restored.load()).toEqual([]);

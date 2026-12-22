@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Info } from 'lucide-react';
 import { ENGINE_RECORDS_DELETED, isWorktreesFolderUnavailable } from '../../../../shared/factory-contract';
 import {
   WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall, type WorktreeCallRefused, type WorktreeHolder, type WorktreeOpening,
@@ -12,6 +13,7 @@ import { holderNames } from '../agents/agentNames';
 import { agentTitle } from '../agents/agentsLabels';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import '../launch/launch-checks.css';
+import './permission-line.css';
 
 /* The first wait between reads, and the longest one. */
 const FIRST_READ_MS = 2_000;
@@ -120,10 +122,16 @@ export function WorktreeCheck({ call, agent, onHolderEnded }: {
   const preview = call.value;
   const list = new Intl.ListFormat(i18n.language, { type: 'conjunction' });
   const ports = Object.entries(preview.ports).map(([name, port]) => `${name} ${port}`);
+  /* Each port in code, as D-NextMore-AskFirst draws the line. */
+  const [before, after] = t('worktree.ports', { ports: '\u0001' }).split('\u0001');
+  const portWords = list.formatToParts(ports).map((part, index) => part.type === 'element' ? <code key={index}>{part.value}</code> : part.value);
   const heldBy = preview.held_by && holderNames(t, snapshot, preview.held_by);
   const holder = preview.held_by && (preview.holder_busy ? 'worktree.busy' : preview.holder_background ? 'worktree.background' : 'worktree.idle');
   return <div className="factory-launch-checks [overflow-wrap:anywhere]" aria-live="polite">
-    {ports.length > 0 && <p className="factory-launch-checks__check">{t('worktree.ports', { ports: list.format(ports) })}</p>}
+    {ports.length > 0 && <p className="factory-launch-checks__check factory-permission__row">
+      <Info className="factory-permission__icon" aria-hidden="true" size={14} />
+      <span className="factory-permission__text">{before}{portWords}{after}</span>
+    </p>}
     {endsOnlyByEndAgent(preview) ? <p className="factory-launch-checks__check" data-level="warning">
       {t('worktree.codexHolder', { holder: heldBy, agent })}
       <EndHolder holder={preview} onEnded={onHolderEnded} />
