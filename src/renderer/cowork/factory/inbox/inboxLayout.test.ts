@@ -99,18 +99,13 @@ describe("the work item page's title row", () => {
   });
 
   /* With a title on two lines, the ticket, the state and the buttons stay on
-     its first line: the row tops its parts, and each part after the title is
-     one title line tall with its content centered. The to-do's larger title
-     sets its own line. */
-  it("keeps the ticket, the state and the buttons centered on the title's first line", () => {
+     its first line: the row tops its parts, and each part after the title
+     sits 5px under the row's top, as WI-A4-Working sets them. */
+  it("keeps the ticket, the state and the buttons on the title's first line", () => {
     const row = declarations(page.slice(0, page.indexOf('@container factory-wi (')), '.factory-wi-title');
-    expect([row.get('align-items'), row.get('--factory-wi-title-line')]).toEqual(['flex-start', 'calc(22px * 1.3)']);
-    expect(declarations(page, '.factory-wi-title__heading').get('line-height')).toBe('1.3');
+    expect(row.get('align-items')).toBe('flex-start');
     const parts = declarations(page, '.factory-wi-title > :is(.factory-wi-title__meta, .factory-wi-title__state, .factory-wi-title__actions)');
-    expect([parts.get('display'), parts.get('align-items'), parts.get('min-height')])
-      .toEqual(['inline-flex', 'center', 'var(--factory-wi-title-line)']);
-    expect(declarations(todo, '.factory-todo > .factory-wi-title').get('--factory-wi-title-line')).toBe('calc(28px * 1.15)');
-    expect(declarations(todo, '.factory-todo .factory-wi-title__heading').get('line-height')).toBe('1.15');
+    expect(parts.get('margin-top')).toBe('5px');
   });
 
   it('keeps one row on a wide page, and drops the buttons to their own line, at its end, on one under 900px', () => {
