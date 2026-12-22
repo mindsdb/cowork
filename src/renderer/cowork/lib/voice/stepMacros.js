@@ -66,6 +66,12 @@ export function nameFit(heard, shown) {
   const s = fold(shown);
   if (!h || !s) return 0;
   if (h === s) return 1;
+  // Spaces, hyphens, underscores and joined words are the same name ("acme hub payments" is "acmehub-payments").
+  const squash = (x) => x.replace(/[\s_.\-#@]+/g, '');
+  const hs = squash(h);
+  const ss = squash(s);
+  if (hs && hs === ss) return 0.99;
+  if (hs.length >= 4 && ss.startsWith(hs)) return 0.9;
   const words = s.split(/[\s_.-]+/).filter(Boolean);
   if (words.some((w) => w === h)) return 0.95;
   // Several names said ("dana and minura"): every one of them is in the label.
@@ -79,6 +85,50 @@ export function nameFit(heard, shown) {
 }
 
 export const NAME_FIT = 0.72;
+
+/* The owner's 15:25 call: the switcher was read before its suggestions came in, then the step got lost. After typing
+   into a quick switcher or a search box, the list is read once it has come and settled: non-empty and the same on
+   two reads a beat apart, or what it shows when the time is up. */
+export const LIST_SETTLE = { gapMs: 150, maxMs: 2500 };
+/**
+ * Reads until a list settles: read() -> screen, rowsOf(screen) -> string[]. Returns {screen, rows} of the last read:
+ * the settled list, or what showed when maxMs passed (empty when nothing came).
+ */
+export async function waitForList(read, rowsOf, { gapMs = LIST_SETTLE.gapMs, maxMs = LIST_SETTLE.maxMs, wait = (ms) => new Promise((r) => { setTimeout(r, ms); }) } = {}) {
+  let prev = null;
+  let waited = 0;
+  for (;;) {
+    const screen = await Promise.resolve(read()).catch(() => null);
+    const rows = screen ? rowsOf(screen) : [];
+    const key = JSON.stringify(rows);
+    if (rows.length && key === prev) return { screen, rows };
+    prev = key;
+    if (waited >= maxMs) return { screen, rows };
+    await wait(gapMs);
+    waited += gapMs;
+  }
+}
+
+/* Keys that bring up an app's Help: never pressed by a step that wasn't asked for them (15:25: a failed click opened
+   Slack's Help dialog). */
+const HELP_KEYS = /^(?:f1|help|shift\+\/|(?:cmd|ctrl)\+(?:shift\+)?(?:\?|\/))$/i;
+export const opensHelp = (a) => (a?.kind === 'key.press' && HELP_KEYS.test(String(a.args?.combo || '').replace(/\s+/g, '')))
+  || (a?.kind === 'key.type' && String(a.args?.text || '').trim() === '?')
+  || (/^(?:element\.press|pointer\.click)$/.test(String(a?.kind || '')) && /^help$/i.test(String(a.target?.label || '').trim()));
+
+/* A request sentence handed over as the name to look for ("Open the Acme channel from the visible list"): never typed
+   into a query. The name it carries, when it plainly does ("the X channel", a quoted name); else null (ask). */
+const INSTRUCTION = /^(?:please\s+)?(?:open|go|click|select|press|switch|navigate|take|show|find|search|pick|choose|jump)\b/i;
+export function nameFromInstruction(text) {
+  const t = String(text || '').trim();
+  const words = t.split(/\s+/).filter(Boolean);
+  if (!INSTRUCTION.test(t) || words.length < 4) return { instruction: false, name: t };
+  const quoted = /["“']([^"”']{2,80})["”']/.exec(t)?.[1];
+  if (quoted) return { instruction: true, name: quoted.trim() };
+  const kind = /\b(?:the|a)\s+(.+?)\s+(?:channel|dm|conversation|chat|thread|group)\b/i.exec(t)?.[1];
+  if (kind && kind.split(/\s+/).length <= 5 && !/\b(?:visible|list|result|search|slack)\b/i.test(kind)) return { instruction: true, name: kind.trim() };
+  return { instruction: true, name: null };
+}
 /**
  * The shown name a heard one means (screen context first): {name, fit, others} or null. A confirmed name in the
  * call wins over the screen; two equally close names come back as `others` so the line can name both.
@@ -682,6 +732,22 @@ const CONFIRMED_MACRO = {
  * Returns {ok, line, asks?, record: {macro, params}} — line is only what the check saw; record is what ran.
  */
 export async function runStep(pick, deps) {
+  // A step never presses what opens the app's Help unless that is what it was asked for.
+  if (!deps.helpGuarded) {
+    const act = deps.act;
+    const askedHelp = /\bhelp\b/i.test(JSON.stringify(pick.params || {})) || pick.macro === 'press_keys';
+    deps = { ...deps, helpGuarded: true, act: (actions) => (!askedHelp && (actions || []).some(opensHelp) ? Promise.resolve({ results: (actions || []).map((a) => ({ id: a.id, status: 'failed', error: 'That would open Help, so I stopped.' })) }) : act(actions)) };
+  }
+  // A request sentence handed over as the name or query: the name it carries, or a question (never typed as is).
+  const said = pick.params?.name ?? pick.params?.query ?? (pick.macro === 'search' ? pick.params?.text : undefined);
+  if (['open_place', 'search', 'name_lookup'].includes(pick.macro) && typeof said === 'string') {
+    const got = nameFromInstruction(said);
+    if (got.instruction && !got.name) {
+      deps.memory.set({ question: { kind: 'name' }, offer: null });
+      return { ok: true, asks: true, line: 'Which name should I look for? You can spell it for me.', macro: 'ask', params: { offer_spelling: true }, record: { macro: 'ask', params: { question: 'name' } } };
+    }
+    if (got.instruction) pick = { ...pick, params: { ...pick.params, [pick.params?.name !== undefined ? 'name' : pick.params?.query !== undefined ? 'query' : 'text']: got.name } };
+  }
   const { memory } = deps;
   const os = deps.os || 'mac';
   const m = memory.get();
@@ -1172,15 +1238,16 @@ export async function runStep(pick, deps) {
       const prefix = heard.replace(/^[#@]/, '').slice(0, n);
       await deps.act([{ id: `t${n}`, kind: 'key.type', args: { text: n === 1 ? prefix : prefix.slice(-1) } }]).catch(() => null);
       typedOnce.push(prefix);
-      const after = await deps.see();
-      rows = (after.elements || []).filter((e) => /option|row|item|cell/.test(lower(e.role)) && e.name && e.area !== 'sidebar').map((e) => e.name);
+      // The suggestions, once they have come and settled (never the empty or stale list of the moment after typing).
+      const had = new Set((screen.elements || []).map((e) => `${e.role}|${e.name}`));
+      const listedOf = (after) => (after?.elements || []).filter((e) => /option|row|item|cell/.test(lower(e.role)) && e.name && e.area !== 'sidebar').map((e) => e.name);
       // A web app's suggestions can read as plain text (a browser shows a list's options as their text): the text
       // that came with the typing, in order.
-      if (!rows.length) {
-        const had = new Set((screen.elements || []).map((e) => `${e.role}|${e.name}`));
-        rows = (after.elements || []).filter((e) => /statictext|^text$/.test(lower(e.role)) && e.name && !had.has(`${e.role}|${e.name}`)).map((e) => e.name);
-        textRows = rows.length > 0;
-      }
+      const textOf = (after) => (after?.elements || []).filter((e) => /statictext|^text$/.test(lower(e.role)) && e.name && !had.has(`${e.role}|${e.name}`)).map((e) => e.name);
+      const rowsOf = (after) => { const listed = listedOf(after); return listed.length ? listed : textOf(after); };
+      const settled = await waitForList(() => deps.see(), rowsOf, deps.listSettle || {});
+      rows = settled.rows;
+      textRows = rows.length > 0 && !listedOf(settled.screen).length;
       best = matchName(heard, rows, m.confirmed_names);
       if (best || !rows.length) break;
     }

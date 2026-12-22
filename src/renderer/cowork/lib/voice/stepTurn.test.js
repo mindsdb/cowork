@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createStepTurns } from './stepTurn';
-import { createComputerTasks, namesPlaceInside } from './computerTasks';
+import { createComputerTasks, namesPlaceInside, withInputs } from './computerTasks';
+import { appsAsked } from './intent';
+import { nameFit, nameFromInstruction, opensHelp, runStep, createStepMemory } from './stepMacros';
 import { personWords } from './planLoop';
 
 // Main's computer code as the renderer reaches it: a Form Lab window with a Subject field, and run_actions.
@@ -118,5 +120,60 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     expect(personWords('Back in Chrome. Say only that, in a few words.')).toBe('Back in Chrome.');
     expect(personWords('Ask exactly this: Which channel, acme-daily-example or acme-design-example?')).toBe('Which channel, acme-daily-example or acme-design-example?');
     expect(personWords("I don't know where they were before; say so in a few words.")).toBe("I don't know where they were before");
+  });
+  // ENG-5836, the owner's 15:25 call (made-up names): the name doubled in the query, the list read before it came,
+  // joined words not matched, the request sentence typed as the query, Help opened, and "can you open Slack" dropped.
+  it('replay: "acme hub payments" opens acmehub-payments from a list that comes 600 ms after typing, the name said once', async () => {
+    const chan = (name) => `${name} (Channel) - Example Co - Slack`;
+    const world = { title: chan('general'), switcher: null, typedAt: 0, sel: 0 };
+    const ALL = ['Minura Example', 'acmehub_daily_stats', 'acmehub-payments', 'Michael Sample'];
+    const suggested = () => (world.switcher && Date.now() - world.typedAt >= 600 ? ALL.filter((x) => x.toLowerCase().startsWith(world.switcher.toLowerCase())) : []);
+    const elements = () => [
+      { n: 1, role: 'button', label: 'general' },
+      ...(world.switcher !== null ? [{ n: 3, role: 'textfield', label: 'switcher', value: world.switcher, focused: true }] : []),
+      ...suggested().map((x, i) => ({ n: 10 + i, role: 'option', label: x })),
+    ];
+    const typed = [];
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'plan_given') return { given: { stage: { app: 'Slack', window: world.title, elements: elements() }, windows: [{ app: 'Slack', title: world.title, desktop: 1 }] } };
+      if (op === 'run_actions') {
+        for (const a of args.actions) {
+          if (a.kind === 'key.press' && a.args?.combo === 'cmd+k') { world.switcher = ''; world.sel = 0; }
+          else if (a.kind === 'key.type' && world.switcher !== null) { world.switcher += a.args.text; world.typedAt = Date.now(); typed.push(a.args.text); }
+          else if (a.kind === 'element.press') { const hit = suggested().find((x) => x === a.target?.label); if (hit) { world.title = chan(hit); world.switcher = null; } }
+          else if (a.kind === 'key.press' && a.args?.combo === 'return' && world.switcher !== null) { const hit = suggested()[world.sel]; if (hit) world.title = chan(hit); world.switcher = null; }
+        }
+        return { results: args.actions.map((a) => ({ id: a.id, status: 'done' })) };
+      }
+      return { ok: true };
+    });
+    const step = vi.fn(async ({ say }) => ({ macro: 'open_place', params: { name: say.replace(/^Go to the (.+) channel in Slack.*$/i, '$1') } }));
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), resolveApp: async (name) => ({ app: { name } }), tell: vi.fn(() => true), endCall: vi.fn(), fastPath: () => true, plan: vi.fn(async () => ({ actions: [], said: 'Planned.' })), stepTurn: createStepTurns({ nav, step }) });
+    const line = await tasks.operate({ goal: 'Go to the Acme Hub Payments channel in Slack', app: 'Slack', inputs: { channel: 'acme hub payments' } });
+    expect(step.mock.calls[0][0].say).toBe('Go to the Acme Hub Payments channel in Slack');
+    expect(typed.join('')).toMatch(/^Ac?/);
+    expect(world.title).toBe(chan('acmehub-payments'));
+    expect(personWords(line)).toMatch(/acmehub-payments/);
+  }, 15_000);
+  it('the goal with its inputs says each once; a request sentence is never the query; Help keys never pressed unasked', async () => {
+    expect(withInputs('Go to the Acme Hub Payments channel', { channel: 'acme hub payments' })).toBe('Go to the Acme Hub Payments channel');
+    expect(withInputs('Go to the Slack channel', { channel: 'acme-daily-example' })).toBe('Go to the Slack channel acme-daily-example');
+    expect(nameFit('acme hub payments', 'acmehub-payments')).toBeGreaterThanOrEqual(0.95);
+    expect(nameFit('acme hub daily stats', 'acmehub_daily_stats')).toBeGreaterThanOrEqual(0.95);
+    expect(nameFromInstruction('Open the Acme Hub Payments channel from the visible list Mi')).toEqual({ instruction: true, name: 'Acme Hub Payments' });
+    expect(nameFromInstruction('Click the visible Slack search result to open it')).toEqual({ instruction: true, name: null });
+    expect(nameFromInstruction('acmehub-payments')).toEqual({ instruction: false, name: 'acmehub-payments' });
+    expect(opensHelp({ kind: 'key.press', args: { combo: 'cmd+?' } })).toBe(true);
+    expect(opensHelp({ kind: 'key.press', args: { combo: 'f1' } })).toBe(true);
+    expect(opensHelp({ kind: 'key.press', args: { combo: 'cmd+k' } })).toBe(false);
+    // The request sentence as open_place's name: asked about, nothing typed.
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
+    const see = async () => ({ app: 'Slack', window: 'general (Channel) - Example Co - Slack', elements: [], windows: [] });
+    const res = await runStep({ macro: 'open_place', params: { name: 'Click the visible Slack search result to open it' } }, { memory: createStepMemory(), see, act, os: 'mac' });
+    expect(res).toMatchObject({ asks: true });
+    expect(act).not.toHaveBeenCalled();
+    // "Hey, can you open Slack": the app is taken from the words, whatever GPT-Live does with them.
+    expect(appsAsked('Hey, can you open Slack')).toEqual([{ name: 'Slack' }]);
+    expect(appsAsked('can you go to the channel acme hub payments')).toEqual([]);
   });
 });

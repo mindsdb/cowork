@@ -10,6 +10,7 @@
 import { MAX_STEPS } from './computerNav';
 import { callLanguage } from './callLanguage';
 import { CHAT_APPS, arrivedAt, isChatApp, placeLabels, resolvePlace, spokenPlace } from './placeNames';
+import { waitForList } from './stepMacros.js';
 
 /** What every plan, turn and resolve request carries besides the view (draft.11): the call's language. */
 const withCall = (given, extra = {}) => ({ ...given, language: callLanguage.tag(), ...extra });
@@ -331,6 +332,18 @@ async function planGoal({ goal, app = '', nav, plan, route = null, resolve = nul
     onEvent?.({ type: 'round', goal_id: goalId, round, actions: actions.map((a) => ({ id: a.id, kind: a.kind })) });
     const ran = await Promise.resolve(nav('run_actions', { actions, goal_id: goalId, ...(background?.background ? { background: true, consented: Boolean(background.consented) } : {}) })).catch(() => null);
     if (!ran || ran.error) return round ? handOver(`the actions didn't run: ${ran?.error || 'no answer'}`) : { fallback: true };
+    // Typed into a switcher or a search box: the next round plans from its suggestions once they have come and
+    // settled (the owner's 15:25 call read the list before it came, then got lost).
+    if (!background?.background && actions.at(-1)?.kind === 'key.type' && (ran.results || []).every((r) => r.status === 'done')) {
+      const read = () => Promise.resolve(nav('plan_given', { app })).catch(() => null);
+      const first = await read();
+      const els = first?.given?.stage?.elements || [];
+      const query = els.find((e) => e.focused && /search|switcher|jump|find|filter|quick|combo/i.test(`${e.role || ''} ${e.label || e.name || ''}`));
+      if (query) {
+        const rowsOf = (v) => (v?.given?.stage?.elements || []).filter((e) => /option|row|item|cell/i.test(String(e.role || '')) && (e.label || e.name)).map((e) => String(e.label || e.name));
+        await waitForList(read, rowsOf);
+      }
+    }
     for (const r of ran.results || []) {
       const action = actions.find((a) => a.id === r.id);
       // Which key or name an unsupported step asked for: the same kind with another name is another action.

@@ -54,6 +54,21 @@ const BRING_UP_ONLY = /^(?:(?:ok(?:ay)?|now|and|please|can\s+you|could\s+you)[,\
    a conversation, a file, a tab, a page, and the like; or the goal carries inputs (a name to go to). Never only a
    bring-up. */
 const PLACE_INSIDE = /\b(?:channels?|dms?|direct\s+messages?|conversations?|threads?|chat\s+with|files?|tabs?|pages?|folders?|docs?|documents?|sheets?|spreadsheets?|slides?|repos?|repositories|projects?|inbox|emails?|mails?\s+from|messages?|meetings?|events?|cells?|rows?|views?)\b/i;
+/* The goal with its inputs, each once (the owner's 15:25 call: the server writes the name into the goal, "Go to the
+   Acme Hub Payments channel", and the name joined again made the switcher look for "Acme Hub Payments Acme Hub
+   Payments"). An input the goal already says (letters and digits compared, so spacing and case don't matter) is not
+   added again. */
+const squashed = (v) => String(v ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+export function withInputs(goal, inputs) {
+  const g = String(goal || '').trim();
+  const out = [g];
+  for (const v of Object.values(inputs && typeof inputs === 'object' ? inputs : {})) {
+    const t = String(v ?? '').trim();
+    if (!t || (squashed(t) && squashed(out.join(' ')).includes(squashed(t)))) continue;
+    out.push(t);
+  }
+  return out.filter(Boolean).join(' ');
+}
 /** Whether a goal (and its inputs) names somewhere inside the app, not just the app. */
 export const namesPlaceInside = (goal, inputs) => PLACE_INSIDE.test(String(goal || ''))
   || Object.values(inputs && typeof inputs === 'object' ? inputs : {}).some((v) => String(v ?? '').trim());
@@ -791,7 +806,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       }
       if (task?.get().status === 'waiting_confirm') return narrated("That waits for the person's own yes or no, said out loud or on the pill.");
       if (plan && fastPath?.() && !isActive(task)) {
-        const text = [goal, ...Object.values(inputs || {})].filter(Boolean).join(' ');
+        const text = withInputs(goal, inputs);
         // One owner per request (ENG-5836, the owner's 18:33 call: the answer to "point me to it?" started a new
         // task). The answer to the request's question, within BLOCKED_MS, goes to it, "?" or not, unless it names
         // another app; a correction goes to the request running, or to the one that just failed.
@@ -856,13 +871,13 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // Step-by-step mode (COWORK_VOICE_STEP_MODE): one instruction is one macro the server picks, run in front;
       // more than one step (the server's `anton`), or no pick, goes on the way below.
       if (stepTurn && !stepped && !isActive(task) && !readFirst && !planning) {
-        const text = [goal, ...Object.values(inputs || {})].filter(Boolean).join(' ');
+        const text = withInputs(goal, inputs);
         return Promise.resolve(stepTurn(text, app || '')).catch(() => null)
           .then((line) => line ?? this.operateNow({ goal, app, inputs, announced, read_first: readFirst, stepped: true }));
       }
       // ENG-5836 P3, v2 on: the server's planner first; anything it can't serve starts the v1 task below.
       if (plan && fastPath?.() && !isActive(task) && !readFirst) {
-        const text = [goal, ...Object.values(inputs || {})].filter(Boolean).join(' ');
+        const text = withInputs(goal, inputs);
         // A request while a group runs, or an answer to "Next:": the server's route says which group it joins.
         if (groups && (planning || groups.prompted())) return routeGroup(text, { app, inputs, announced });
         return runGroup(groups ? groups.begin(text) : null, text, { goal, app, inputs, announced, readFirst });
