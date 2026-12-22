@@ -1412,6 +1412,8 @@ body[data-theme="dark"] .btn.default:active {
 .btn.primary[aria-disabled="true"] {
   cursor: not-allowed; opacity: 0.55; pointer-events: none;
 }
+/* Busy is disabled but not unavailable: it keeps its full fill. */
+.btn[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
 /* Dark: luminous accent glass (mirrors the dark solid CTA). */
 body[data-theme="dark"] .btn.primary {
   background: color-mix(in srgb, var(--accent) 15%, transparent);

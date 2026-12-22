@@ -306,8 +306,10 @@ describe('OnboardingScreen — BYOK setup-deferral hands the model up (ENG-922)'
     fireEvent.change(screen.getByPlaceholderText('Enter model name...'), { target: { value: 'gpt-x' } });
     fireEvent.change(screen.getByLabelText('OpenAI API key'), { target: { value: 'sk-bad' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-    expect(await screen.findByRole('button', { name: 'Testing connection…' })).toBeDisabled();
-    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    const testingButton = await screen.findByRole('button', { name: 'Testing connection…' });
+    expect(testingButton).toBeDisabled();
+    expect(testingButton).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.getByLabelText('OpenAI API key')).toBeDisabled();
     await act(async () => { answer({ ok: false, error: 'Invalid API key' }); });
     expect(screen.getByRole('alert')).toHaveTextContent('Invalid API key');

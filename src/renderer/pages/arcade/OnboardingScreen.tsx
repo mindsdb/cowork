@@ -847,15 +847,17 @@ export default function OnboardingScreen({
         // Reaching this screen means either "Use your own API key"
         // (skippedMinds) or a finalize that came back upgradeRequired.
         status={t(skippedMinds ? 'onboarding.byok.subtitle' : 'onboarding.byok.noCreditsSubtitle')}
-        progress={testing ? { kind: 'indeterminate' } : null}
         error={errorMsg}
         actions={{
           primary: {
             label: t(testing ? 'onboarding.validating.label' : 'onboarding.byok.connect'),
             onClick: handleConnectLlm,
-            disabled: testing || !canConnectLlm,
+            disabled: !canConnectLlm,
+            busy: testing,
           },
-          tertiary: testing ? undefined : {
+          // Stays while testing, so nothing on the page moves.
+          tertiary: {
+            disabled: testing,
             label: t('onboarding.byok.back'),
             onClick: () => {
               setProvider('minds');
