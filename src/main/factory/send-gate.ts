@@ -19,8 +19,8 @@
  * Code finds no session of another config folder by name, though it reaches one
  * by its socket's `uds:` address. So the gate reads the tab's folder and the
  * user's, and rewrites `to` to the address where the name alone might not reach
- * the session it judged. A name the agent also gave its own subagent stays as
- * it is, since Claude Code gives that message to the subagent.
+ * the session it judged. A name that the agent's own subagent has is
+ * never rewritten, since the message may be meant for the subagent.
  */
 
 import { createHash } from 'node:crypto';
@@ -265,7 +265,7 @@ const REASON_NAME_MAX_CHARS = 100;
 
 function severalRefused(to: string): string {
   const name = [...to.replace(/\p{C}/gu, ' ')].slice(0, REASON_NAME_MAX_CHARS).join('');
-  return `Cowork refused this message: more than one running session is named ${name}. Ask the user to rename one.`;
+  return `Cowork refused this message: more than one running session is named ${name}. Ask the user to rename one. If you meant your own subagent, use its agent ID.`;
 }
 
 /* The fields Claude Code 2.1.355 adds to a send's input for its hooks, from
@@ -285,17 +285,18 @@ export async function judgeSend(
   folders: Pick<SendGateFolders, 'tabConfig' | 'personalConfig'>,
   ask: (question: SendGateQuestion) => Promise<SendGateAnswer>,
 ): Promise<SendVerdict> {
+  /* Claude Code itself gives no file to the agent's own subagents, so a file
+     could only reach another session. */
+  if (call.tool === 'SendFile') return { kind: 'deny', reason: SEND_FILE_REFUSED };
   const { to } = call;
   const address = to.trim();
   const bySocket = SOCKET_ADDRESS.test(address);
-  if (BRIDGE_ADDRESS.test(address)) return { kind: 'deny', reason: call.tool === 'SendFile' ? SEND_FILE_REFUSED : OTHER_COMPUTER_REFUSED };
+  if (BRIDGE_ADDRESS.test(address)) return { kind: 'deny', reason: OTHER_COMPUTER_REFUSED };
   const { sessions, unread } = await liveSessions(folders);
   const found = bySocket ? sessions.filter(({ socket }) => socket === address.slice('uds:'.length)) : sessionsNamed(sessions, to);
   /* An address reaches a session, not a subagent. */
   const isAddress = bySocket || (found.length === 0 && SCHEME_ADDRESS.test(address));
-  const ownAgentId = found.length === 0 && !isAddress && AGENT_ID.test(to);
-  if (call.tool === 'SendFile') return ownAgentId ? ALLOW : { kind: 'deny', reason: SEND_FILE_REFUSED };
-  if (ownAgentId) return ALLOW;
+  if (found.length === 0 && !isAddress && AGENT_ID.test(to)) return ALLOW;
   if (found.length > 1) return { kind: 'deny', reason: severalRefused(to) };
 
   /* With an unread file, the session may be running after all, so a refusal
@@ -312,7 +313,10 @@ export async function judgeSend(
   if (answer.decision === 'deny') return { kind: 'deny', reason: answer.reason || SEND_UNCHECKED };
   /* In auto mode, Claude Code can refuse a call whose input a hook changed, so
      a recipient that already reaches the judged session stays as it is. An
-     unread file can hold a second session of the name. */
-  if (answer.own_agent || to === `uds:${session.socket}` || (to === session.name && session.inTabConfig && !unread)) return ALLOW;
+     unread file can hold a second session of the name, which the name alone
+     could reach. */
+  if (to === `uds:${session.socket}`) return ALLOW;
+  if (answer.own_agent) return unread ? { kind: 'deny', reason: SEND_UNCHECKED } : ALLOW;
+  if (to === session.name && session.inTabConfig && !unread) return ALLOW;
   return { kind: 'rewrite', input: addressedTo(call.input, session.socket) };
 }

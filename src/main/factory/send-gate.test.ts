@@ -313,7 +313,7 @@ describe.skipIf(process.platform === 'win32')('the send gate', () => {
     });
 
     it('denies a name two running sessions have, in one folder or across the two', async () => {
-      const several = (name: string) => deny(`Cowork refused this message: more than one running session is named ${name}. Ask the user to rename one.`);
+      const several = (name: string) => deny(`Cowork refused this message: more than one running session is named ${name}. Ask the user to rename one. If you meant your own subagent, use its agent ID.`);
       register(tab, 'Twin');
       register(tab, 'twin');
       register(tab, 'Across');
@@ -347,6 +347,12 @@ describe.skipIf(process.platform === 'win32')('the send gate', () => {
       for (const to of ['infra-lead', 'Kickoff-5801']) expect(await judge(to), to).toEqual({ kind: 'allow' });
       ask.mockResolvedValue({ decision: 'deny', reason: 'not listed', own_agent: false });
       expect(await judge('infra-lead')).toEqual(deny('not listed'));
+      /* A damaged file can hide a second session of the name. */
+      const session = register(tab, 'scout');
+      writeFileSync(join(tab, 'sessions', `${livePid()}.json`), '');
+      ask.mockResolvedValue({ decision: 'allow', reason: '', own_agent: true });
+      expect(await judge('scout')).toEqual(deny(SEND_UNCHECKED));
+      expect(await judge(`uds:${session.socket}`)).toEqual({ kind: 'allow' });
     });
 
     it("keeps every other message going while one session's file is damaged", async () => {
@@ -427,16 +433,13 @@ describe.skipIf(process.platform === 'win32')('the send gate', () => {
       }
     });
 
-    it("lets SendFile reach the agent's own subagent alone", async () => {
+    it('denies every SendFile, without the sidecar', async () => {
       register(tab, 'Release notes');
       const file = { tool_name: 'SendFile' };
-      expect(await judge(AGENT_ID, {}, file)).toEqual({ kind: 'allow' });
-      for (const to of ['Release notes', 'reviewer', 'main', 'bridge:session_1', 'uds:/tmp/cc-socks/1.sock']) {
+      for (const to of [AGENT_ID, TEAMMATE_ID, 'Release notes', 'reviewer', 'main', 'bridge:session_1', 'uds:/tmp/cc-socks/1.sock']) {
         expect(await judge(to, {}, { ...file, agent_id: AGENT_ID }), to).toEqual(deny(SEND_FILE_REFUSED));
       }
       expect(await judge('tcp:host', { recipient_kind: 'agent' }, file)).toEqual(deny(SEND_FILE_REFUSED));
-      register(tab, AGENT_ID);
-      expect(await judge(AGENT_ID, {}, file)).toEqual(deny(SEND_FILE_REFUSED));
       expect(ask).not.toHaveBeenCalled();
     });
 
