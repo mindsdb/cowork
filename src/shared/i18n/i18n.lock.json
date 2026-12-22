@@ -177343,6 +177343,40 @@
       "text": "da81d664ebd9"
     }
   },
+  "settings:agent.orgAdminOnly": {
+    "de": {
+      "from": "ffeaf0c499c4",
+      "text": "8271ea475f1c"
+    },
+    "es": {
+      "from": "ffeaf0c499c4",
+      "text": "6d9c8481d40f"
+    },
+    "fr": {
+      "from": "ffeaf0c499c4",
+      "text": "11f842b7dd12"
+    },
+    "it": {
+      "from": "ffeaf0c499c4",
+      "text": "4a0405bf78b3"
+    },
+    "ja": {
+      "from": "ffeaf0c499c4",
+      "text": "0d4b90e2ea78"
+    },
+    "ko": {
+      "from": "ffeaf0c499c4",
+      "text": "9c061e83a863"
+    },
+    "pt-BR": {
+      "from": "ffeaf0c499c4",
+      "text": "4f11505a5ecd"
+    },
+    "zh-CN": {
+      "from": "ffeaf0c499c4",
+      "text": "1a026c21305d"
+    }
+  },
   "settings:agent.providerHint": {
     "de": {
       "from": "5c1628db73da",
@@ -177647,6 +177681,40 @@
     "zh-CN": {
       "from": "adb3eb8c1f65",
       "text": "d23d47b2349c"
+    }
+  },
+  "settings:agent.runningInstead": {
+    "de": {
+      "from": "69737b8d8885",
+      "text": "9ad72d1737bd"
+    },
+    "es": {
+      "from": "69737b8d8885",
+      "text": "8b2f08a88c67"
+    },
+    "fr": {
+      "from": "69737b8d8885",
+      "text": "977ae429feaf"
+    },
+    "it": {
+      "from": "69737b8d8885",
+      "text": "987a978fc441"
+    },
+    "ja": {
+      "from": "69737b8d8885",
+      "text": "d6c208bf1123"
+    },
+    "ko": {
+      "from": "69737b8d8885",
+      "text": "7147db0a5011"
+    },
+    "pt-BR": {
+      "from": "69737b8d8885",
+      "text": "812574d16f43"
+    },
+    "zh-CN": {
+      "from": "69737b8d8885",
+      "text": "c19d8b07c208"
     }
   },
   "settings:agent.topUpBalance": {
