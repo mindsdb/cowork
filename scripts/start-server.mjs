@@ -165,13 +165,15 @@ export function antonDotenvNames(serverDir, home = os.homedir()) {
 }
 
 // Locate the cowork-server directory. Convention: sibling of this repo
-// (../cowork-server relative to the cowork repo root). Override with
+// (../cowork-server relative to the cowork repo root), or in the minds
+// monorepo ../backend/core_api (src/main/dev-server-dir.ts). Override with
 // COWORK_SERVER_DIR env var for non-standard layouts.
 function getServerDir() {
   if (process.env.COWORK_SERVER_DIR) {
     return path.resolve(process.env.COWORK_SERVER_DIR);
   }
-  return path.resolve('..', 'cowork-server');
+  const candidates = [path.resolve('..', 'cowork-server'), path.resolve('..', 'backend', 'core_api')];
+  return candidates.find((dir) => fs.existsSync(path.join(dir, 'pyproject.toml'))) ?? candidates[0];
 }
 
 function getUvPath() {

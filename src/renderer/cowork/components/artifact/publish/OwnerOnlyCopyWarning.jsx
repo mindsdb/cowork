@@ -1,6 +1,6 @@
 // Shown before copying a link only its owner can open (Web, Only me): anyone
-// it is sent to is asked to sign in and then refused. "Choose who" leads to
-// the Share panel's choices; "Copy for myself" copies it anyway.
+// it is sent to is asked to sign in and then refused. "Choose who" opens
+// the Share dialog; "Copy for myself" copies it anyway.
 
 import { useEffect, useRef } from 'react';
 import { Button } from '../../ui';

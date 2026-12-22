@@ -316,5 +316,9 @@
   "deleteTasks": {
     "title": "{count, plural, one {¿Eliminar # tarea?} other {¿Eliminar # tareas?}}",
     "message": "Se eliminarán su historial de conversación y las celdas de borrador de cada tarea. No se puede deshacer."
+  },
+  "projects": {
+    "defaultSet": "Las tareas nuevas ahora empiezan en {name}.",
+    "defaultFailed": "No se pudo hacer de este tu proyecto predeterminado."
   }
 }

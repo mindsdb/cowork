@@ -30,13 +30,9 @@
   "share": {
     "shared": "공유됨",
     "share": "공유",
-    "whoCanUseSkill": "이 스킬을 사용할 수 있는 사용자",
     "changeFailed": "이 스킬을 사용할 수 있는 사용자를 변경하지 못했습니다.",
     "shareNamed": "{name} 공유",
-    "dismiss": "닫기",
-    "audienceLocked": "사용할 수 있는 사용자는 소유자 또는 관리자만 변경할 수 있습니다.",
-    "updating": "업데이트 중…",
-    "update": "업데이트"
+    "dismiss": "닫기"
   },
   "recipients": {
     "directoryFailed": {
@@ -428,7 +424,12 @@
     "working": "처리 중…",
     "tryAgain": "다시 시도",
     "removeTitle": "{name}을(를) 제거하시겠습니까?",
-    "removeMessage": "저장된 자격 증명이 삭제되며, 이 연결을 사용하는 대화는 더 이상 액세스할 수 없습니다. 나중에 다시 추가할 수 있습니다."
+    "removeMessage": "저장된 자격 증명이 삭제되며, 이 연결을 사용하는 대화는 더 이상 액세스할 수 없습니다. 나중에 다시 추가할 수 있습니다.",
+    "description": "설명",
+    "type": "유형",
+    "status": "상태",
+    "access": "사용할 수 있는 사람",
+    "sharedReadOnly": "나와 공유된 연결입니다. 채팅과 작업에서 사용할 수 있지만 연결 정보를 보거나 변경할 수는 없습니다."
   },
   "connectorPicker": {
     "category": {
@@ -786,5 +787,21 @@
       "failed": "로그인을 완료하지 못했습니다. Cowork에서 다시 연결하세요.",
       "close": "창 닫기"
     }
+  },
+  "datasourceShare": {
+    "share": "공유",
+    "title": "{name} 공유",
+    "whoCanUse": "{name}을(를) 사용할 수 있는 사람",
+    "reviewTitle": "표시될 내용 확인",
+    "nameLabel": "이름",
+    "descriptionLabel": "설명",
+    "descriptionPlaceholder": "포함된 내용과 용도",
+    "whatTheySee": "이름, 설명, 데이터베이스 유형이 표시됩니다. 호스트, 사용자 이름, 비밀번호는 표시되지 않습니다.",
+    "back": "뒤로",
+    "cancel": "취소",
+    "next": "다음",
+    "save": "저장",
+    "stopOnly": "더 이상 연결을 공유할 수 없지만 이 연결의 공유는 중지할 수 있습니다. 중지하면 나만 사용할 수 있습니다.",
+    "stopSharing": "공유 중지"
   }
 }

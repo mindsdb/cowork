@@ -1,0 +1,223 @@
+{
+ "about": "The place resolver's shared fixtures (draft.11): spoken words, the labels seen (sidebar and switcher rows, after place_name), and the label it resolves to (want), the two it asks between (ask), or none. Scoring: the share of the spoken words a label has (equal, a prefix of 4+ letters, a close spelling, or two spoken words run together as one of its words), then the share of the label's words said; one goes when it leads by PLACE_MARGIN on either, else ask the top two (best share, then most of the label said, then fewest words, then first seen). Thresholds: voice_v2.PLACE_MIN_SCORE 0.5, PLACE_MARGIN 0.25, PLACE_FUZZY 0.8, PLACE_MIN_TOKEN 4. place_name: the label a row names a place by, or \"\" (message text with quotes, ?, !, a cut …; a control acting on a place such as \"Channel details for #x\"; over six words); \"x, 3 unread\" is x.",
+ "cases": [
+  {
+   "spoken": "daily dot",
+   "labels": [
+    "general",
+    "random",
+    "acme_daily_stats",
+    "acme_weekly",
+    "design",
+    "Dana Example"
+   ],
+   "want": "acme_daily_stats"
+  },
+  {
+   "spoken": "daily stats",
+   "labels": [
+    "general",
+    "random",
+    "acme_daily_stats",
+    "acme_weekly",
+    "design",
+    "Dana Example"
+   ],
+   "want": "acme_daily_stats"
+  },
+  {
+   "spoken": "underscore daily underscore stats",
+   "labels": [
+    "general",
+    "random",
+    "acme_daily_stats",
+    "acme_weekly",
+    "design",
+    "Dana Example"
+   ],
+   "want": "acme_daily_stats"
+  },
+  {
+   "spoken": "acme daily stats",
+   "labels": [
+    "general",
+    "random",
+    "acme_daily_stats",
+    "acme_weekly",
+    "design",
+    "Dana Example"
+   ],
+   "want": "acme_daily_stats"
+  },
+  {
+   "spoken": "It's on the left side, daily stats",
+   "labels": [
+    "general",
+    "random",
+    "acme_daily_stats",
+    "acme_weekly",
+    "design",
+    "Dana Example"
+   ],
+   "want": "acme_daily_stats"
+  },
+  {
+   "spoken": "the Slack channel",
+   "labels": [
+    "general",
+    "random",
+    "acme_daily_stats",
+    "acme_weekly",
+    "design",
+    "Dana Example"
+   ],
+   "none": true
+  },
+  {
+   "spoken": "design",
+   "labels": [
+    "general",
+    "random",
+    "acme_daily_stats",
+    "acme_weekly",
+    "design",
+    "Dana Example"
+   ],
+   "want": "design"
+  },
+  {
+   "spoken": "desing",
+   "labels": [
+    "general",
+    "random",
+    "acme_daily_stats",
+    "acme_weekly",
+    "design",
+    "Dana Example"
+   ],
+   "want": "design"
+  },
+  {
+   "spoken": "stats",
+   "labels": [
+    "acme_daily_stats",
+    "sales_stats",
+    "general"
+   ],
+   "ask": [
+    "sales_stats",
+    "acme_daily_stats"
+   ]
+  },
+  {
+   "spoken": "daily",
+   "labels": [
+    "acme_daily_stats",
+    "daily_standup"
+   ],
+   "ask": [
+    "daily_standup",
+    "acme_daily_stats"
+   ]
+  },
+  {
+   "spoken": "marketing",
+   "labels": [
+    "general",
+    "random",
+    "acme_daily_stats",
+    "acme_weekly",
+    "design",
+    "Dana Example"
+   ],
+   "none": true
+  },
+  {
+   "spoken": "weekly",
+   "labels": [
+    "general",
+    "random",
+    "acme_daily_stats",
+    "acme_weekly",
+    "design",
+    "Dana Example"
+   ],
+   "want": "acme_weekly"
+  },
+  {
+   "spoken": "Acme Hub Daily Stats",
+   "labels": [
+    "general",
+    "random",
+    "acme_daily_stats",
+    "acme_weekly",
+    "design",
+    "Dana Example"
+   ],
+   "want": "acme_daily_stats"
+  },
+  {
+   "spoken": "go to the channel that says daily stats",
+   "labels": [
+    "general",
+    "random",
+    "acme_daily_stats",
+    "acme_weekly",
+    "design",
+    "Dana Example"
+   ],
+   "want": "acme_daily_stats"
+  },
+  {
+   "spoken": "Acme Hub Daily Sat",
+   "labels": [
+    "acmehub_payments",
+    "acmehub_daily_stats",
+    "general"
+   ],
+   "want": "acmehub_daily_stats"
+  },
+  {
+   "spoken": "acme hub daily stats",
+   "labels": [
+    "acmehub_payments",
+    "acmehub_daily_stats"
+   ],
+   "want": "acmehub_daily_stats"
+  },
+  {
+   "spoken": "daily stats",
+   "labels": [
+    "acme_daily_stats",
+    "acme_daily_stats_archive_old_q1"
+   ],
+   "want": "acme_daily_stats"
+  }
+ ],
+ "place_name": [
+  {
+   "label": "acme_daily_stats",
+   "name": "acme_daily_stats"
+  },
+  {
+   "label": "Channel details for #acme_daily_sta…",
+   "name": ""
+  },
+  {
+   "label": "On Windows, \"Apply locally\" on a finished task fails wi",
+   "name": ""
+  },
+  {
+   "label": "acme_weekly, 3 unread messages",
+   "name": "acme_weekly"
+  },
+  {
+   "label": "Mute acme_weekly",
+   "name": ""
+  },
+  {
+   "label": "Dana Example",
+   "name": "Dana Example"
+  }
+ ]
+}

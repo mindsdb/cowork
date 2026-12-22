@@ -1373,6 +1373,7 @@
     },
     "inputAriaLabel": "Folgeanweisung",
     "whenBuilding": "Beim Umsetzen:",
+    "pendingPermission": "Diese Runde: {current} · Nächste Runde: {next}",
     "permissionsLocked": "Berechtigungen können geändert werden, sobald der aktuelle Durchlauf abgeschlossen ist",
     "stopAriaLabel": "Coding-Agent stoppen",
     "stop": "Stoppen",
@@ -1701,7 +1702,11 @@
       "noLocalCheckout": "{folder} hat auf diesem Computer keinen Checkout zum Arbeiten. Wähle Worktree.",
       "inPlaceUnsupportedPlatform": "Das Arbeiten im ursprünglichen Ordner ist auf dieser Plattform noch nicht verfügbar. Wähle Worktree.",
       "inPlaceOtherComputer": "Aufgaben auf einem anderen Computer laufen in einem isolierten Worktree. Wähle Worktree.",
-      "sharedRepository": "Zwei Projektordner liegen im selben Repository und können daher nicht beide direkt im Ordner arbeiten. Wähle Worktree."
-    }
+      "sharedRepository": "Zwei Projektordner liegen im selben Repository und können daher nicht beide direkt im Ordner arbeiten. Wähle Worktree.",
+      "gitUnavailable": "Code-Aufgaben unter Windows erfordern Git. Installiere Git für Windows und prüfe erneut. Wenn du einen benutzerdefinierten Installationsort gewählt hast, füge Git zu PATH hinzu und starte die App neu."
+    },
+    "installGitWindows": "Git für Windows installieren",
+    "checkAgain": "Erneut prüfen",
+    "checkFailed": "Git konnte nicht überprüft werden. Versuche es erneut."
   }
 }

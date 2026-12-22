@@ -1373,6 +1373,7 @@
     },
     "inputAriaLabel": "Follow-up instruction",
     "whenBuilding": "When building:",
+    "pendingPermission": "This turn: {current} · Next turn: {next}",
     "permissionsLocked": "Permissions can be changed after the current turn finishes",
     "stopAriaLabel": "Stop coding agent",
     "stop": "Stop",
@@ -1701,7 +1702,11 @@
       "noLocalCheckout": "{folder} has no checkout on this computer to work in. Choose Worktree.",
       "inPlaceUnsupportedPlatform": "Working in the original folder isn’t available on this platform yet. Choose Worktree.",
       "inPlaceOtherComputer": "Tasks on another computer run in an isolated worktree. Choose Worktree.",
-      "sharedRepository": "Two project folders are in the same repository, so they can’t both work in place. Choose Worktree."
-    }
+      "sharedRepository": "Two project folders are in the same repository, so they can’t both work in place. Choose Worktree.",
+      "gitUnavailable": "Git is required for Code tasks on Windows. Install Git for Windows, then check again. If you used a custom install location, add Git to PATH and restart the app."
+    },
+    "installGitWindows": "Install Git for Windows",
+    "checkAgain": "Check again",
+    "checkFailed": "Could not check for Git. Try again."
   }
 }

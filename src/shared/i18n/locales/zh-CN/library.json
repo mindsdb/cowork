@@ -30,13 +30,9 @@
   "share": {
     "shared": "已分享",
     "share": "分享",
-    "whoCanUseSkill": "谁可以使用此技能",
     "changeFailed": "无法更改此技能的使用者。",
     "shareNamed": "分享 {name}",
-    "dismiss": "关闭",
-    "audienceLocked": "只有其所有者或管理员可以更改谁能使用它。",
-    "updating": "正在更新…",
-    "update": "更新"
+    "dismiss": "关闭"
   },
   "recipients": {
     "directoryFailed": {
@@ -428,7 +424,12 @@
     "working": "正在处理…",
     "tryAgain": "重试",
     "removeTitle": "移除 {name}？",
-    "removeMessage": "存储的凭据将被删除，使用此连接的对话将失去访问权限。你之后可以再次添加。"
+    "removeMessage": "存储的凭据将被删除，使用此连接的对话将失去访问权限。你之后可以再次添加。",
+    "description": "描述",
+    "type": "类型",
+    "status": "状态",
+    "access": "谁可以使用",
+    "sharedReadOnly": "已与你共享。你可以在聊天和任务中使用它，但无法查看其连接详情或进行更改。"
   },
   "connectorPicker": {
     "category": {
@@ -786,5 +787,21 @@
       "failed": "无法完成登录。请在 Cowork 中重新连接。",
       "close": "关闭窗口"
     }
+  },
+  "datasourceShare": {
+    "share": "共享",
+    "title": "共享 {name}",
+    "whoCanUse": "谁可以使用 {name}",
+    "reviewTitle": "确认他们将看到的内容",
+    "nameLabel": "名称",
+    "descriptionLabel": "描述",
+    "descriptionPlaceholder": "包含什么内容、用途是什么",
+    "whatTheySee": "他们将看到名称、描述和数据库类型，但看不到主机、用户名或密码。",
+    "back": "返回",
+    "cancel": "取消",
+    "next": "下一步",
+    "save": "保存",
+    "stopOnly": "你已无法再共享连接，但可以停止共享此连接。停止后只有你可以使用它。",
+    "stopSharing": "停止共享"
   }
 }

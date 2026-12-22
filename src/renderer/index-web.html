@@ -36,11 +36,14 @@
          visual editor, the revision comparison, and every preview on a
          deployment that issues no draft links, self-hosted installs among
          them. anton's dashboards load Tailwind and ECharts from this host, so
-         without it their charts and styles render blank. It comes out when
+         without it their charts and styles render blank. style-src and
+         font-src name it for the catalog's web fonts (ENG-5738): a page loads
+         its style's pinned Fontsource stylesheet, with SRI, and the font
+         files it names from this host only. It comes out when
          nothing renders through srcdoc any more. Desktop navigates its
          preview frame to its loopback server, so index.html needs neither
          the CDN nor the artifact domain. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://apis.google.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.googleusercontent.com https://ssl.gstatic.com https://www.gstatic.com; connect-src 'self' ws: wss: http: https:; frame-src 'self' http://app1.view.localhost:* http://app2.view.localhost:* http://app3.view.localhost:* http://app4.view.localhost:* http://app5.view.localhost:* http://app6.view.localhost:* http://app7.view.localhost:* http://app8.view.localhost:* http://app9.view.localhost:* http://app10.view.localhost:* http://app11.view.localhost:* http://app12.view.localhost:* http://app13.view.localhost:* http://app14.view.localhost:* http://app15.view.localhost:* http://app16.view.localhost:* http://127.0.0.1:* http://localhost:* https://docs.google.com https://drive.google.com; child-src 'self' http://app1.view.localhost:* http://app2.view.localhost:* http://app3.view.localhost:* http://app4.view.localhost:* http://app5.view.localhost:* http://app6.view.localhost:* http://app7.view.localhost:* http://app8.view.localhost:* http://app9.view.localhost:* http://app10.view.localhost:* http://app11.view.localhost:* http://app12.view.localhost:* http://app13.view.localhost:* http://app14.view.localhost:* http://app15.view.localhost:* http://app16.view.localhost:* http://127.0.0.1:* http://localhost:* https://docs.google.com https://drive.google.com" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://apis.google.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob: https://*.googleusercontent.com https://ssl.gstatic.com https://www.gstatic.com; connect-src 'self' ws: wss: http: https:; frame-src 'self' http://app1.view.localhost:* http://app2.view.localhost:* http://app3.view.localhost:* http://app4.view.localhost:* http://app5.view.localhost:* http://app6.view.localhost:* http://app7.view.localhost:* http://app8.view.localhost:* http://app9.view.localhost:* http://app10.view.localhost:* http://app11.view.localhost:* http://app12.view.localhost:* http://app13.view.localhost:* http://app14.view.localhost:* http://app15.view.localhost:* http://app16.view.localhost:* http://127.0.0.1:* http://localhost:* https://docs.google.com https://drive.google.com; child-src 'self' http://app1.view.localhost:* http://app2.view.localhost:* http://app3.view.localhost:* http://app4.view.localhost:* http://app5.view.localhost:* http://app6.view.localhost:* http://app7.view.localhost:* http://app8.view.localhost:* http://app9.view.localhost:* http://app10.view.localhost:* http://app11.view.localhost:* http://app12.view.localhost:* http://app13.view.localhost:* http://app14.view.localhost:* http://app15.view.localhost:* http://app16.view.localhost:* http://127.0.0.1:* http://localhost:* https://docs.google.com https://drive.google.com" />
     <title>MindsHub Cowork</title>
     <!-- Brand favicon: the same MindsHub "minds" mark as the desktop app icon,
          so the web tab matches the dock/taskbar glyph. SVG for crisp tabs on
@@ -52,13 +55,13 @@
     <link rel="icon" type="image/svg+xml" href="/minds-icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="stylesheet" href="/gravity-field/gravity-field.css" />
-    <!-- Boot veil: solid-black first paint that fades out so the window
-         never flashes the half-initialized canvas / pre-skin theme. -->
+    <!-- Boot veil: a first paint in the saved theme's page background that
+         fades out, so the window never flashes the half-initialized canvas. -->
     <style>
       #boot-veil {
         position: fixed;
         inset: 0;
-        background: #000;
+        background: #0a1426; /* body.gf-theme-dark in styles.css */
         z-index: 2147483647;
         pointer-events: none;
         animation: boot-veil-fade 600ms ease-out 320ms both;
@@ -67,12 +70,23 @@
         0%   { opacity: 1; }
         100% { opacity: 0; visibility: hidden; }
       }
+      body.gf-theme-light #boot-veil { background: #FAFAFA; }
       @media (prefers-reduced-motion: reduce) {
         #boot-veil { animation-delay: 0ms; animation-duration: 1ms; }
       }
     </style>
   </head>
   <body class="gf-theme-dark">
+    <script>
+      // The saved theme, read before anything paints, so a light-mode launch
+      // never flashes the dark veil or the dark field.
+      (function () {
+        var theme = 'dark';
+        try { if (localStorage.getItem('anton.theme') === 'light') theme = 'light'; } catch (e) {}
+        document.body.className = 'gf-theme-' + theme;
+        document.body.dataset.theme = theme;
+      })();
+    </script>
     <div id="boot-veil"></div>
     <canvas id="gravity-field-bg" class="gravity-field" aria-hidden="true"></canvas>
     <div id="root"></div>
@@ -80,7 +94,7 @@
     <script>
       window.gravityField = window.GravityField.mount(
         document.getElementById('gravity-field-bg'),
-        { theme: 'dark', trackPointer: false },
+        { theme: document.body.dataset.theme, trackPointer: false },
       );
     </script>
     <script type="module" src="/web-main.tsx"></script>

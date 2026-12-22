@@ -1373,6 +1373,7 @@
     },
     "inputAriaLabel": "Istruzione aggiuntiva",
     "whenBuilding": "Durante l’esecuzione:",
+    "pendingPermission": "Turno attuale: {current} · Prossimo turno: {next}",
     "permissionsLocked": "Potrai cambiare le autorizzazioni al termine del turno in corso",
     "stopAriaLabel": "Arresta l’agente di codice",
     "stop": "Arresta",
@@ -1701,7 +1702,11 @@
       "noLocalCheckout": "{folder} non ha una copia locale su questo computer in cui lavorare. Scegli Worktree.",
       "inPlaceUnsupportedPlatform": "Lavorare nella cartella originale non è ancora disponibile su questa piattaforma. Scegli Worktree.",
       "inPlaceOtherComputer": "Le attività su un altro computer vengono eseguite in un worktree isolato. Scegli Worktree.",
-      "sharedRepository": "Due cartelle del progetto sono nello stesso repository, quindi non possono lavorare entrambe direttamente nella cartella. Scegli Worktree."
-    }
+      "sharedRepository": "Due cartelle del progetto sono nello stesso repository, quindi non possono lavorare entrambe direttamente nella cartella. Scegli Worktree.",
+      "gitUnavailable": "Le attività di codice su Windows richiedono Git. Installa Git per Windows, quindi verifica di nuovo. Se hai scelto un percorso di installazione personalizzato, aggiungi Git a PATH e riavvia l’app."
+    },
+    "installGitWindows": "Installa Git per Windows",
+    "checkAgain": "Verifica di nuovo",
+    "checkFailed": "Impossibile verificare la disponibilità di Git. Riprova."
   }
 }

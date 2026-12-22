@@ -73,6 +73,7 @@ export default function CodeView({
   skillsOpen = false,
   defaultEngineId,
   defaultModel,
+  onDraftModelChange,
   models,
   modelLabels,
   modelMeta,
@@ -105,6 +106,7 @@ export default function CodeView({
   skillsOpen?: boolean;
   defaultEngineId: string;
   defaultModel: string;
+  onDraftModelChange?: (model: string | null) => void;
   models: ModelPickerSource[];
   /** The catalog's display labels by model id, from settings. */
   modelLabels?: Record<string, string>;
@@ -187,6 +189,7 @@ export default function CodeView({
   });
   const actions = useCodeTaskActions({
     selectedId,
+    newTask: newTask || draftSuspended,
     session,
     sessions,
     refresh: detail.refresh,
@@ -527,6 +530,7 @@ export default function CodeView({
             busy={busy}
             error={actionError || taskList.error}
             defaultEngineId={defaultEngineId}
+            onDraftModelChange={onDraftModelChange}
             defaultModel={defaultModel}
             models={models}
             modelMeta={modelMeta}
@@ -812,7 +816,7 @@ export default function CodeView({
             sessionId={session.id}
             value={{
               model: session.model,
-              permission_mode: session.permission_mode,
+              permission_mode: session.next_permission_mode || session.permission_mode,
               reasoning_effort: session.reasoning_effort ?? null,
               service_tier: session.service_tier || 'standard',
               personality: session.personality || 'pragmatic',

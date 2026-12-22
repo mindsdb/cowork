@@ -37,7 +37,7 @@ describe('InboxCard collaboration actions', () => {
     render(
       <InboxCard
         thread={THREAD}
-        viewer={{ user_id: 'reviewer', role: 'reviewer' }}
+        viewer={{ user_id: 'reviewer', role: 'commenter' }}
         onAddressWithAgent={vi.fn()}
         onStatus={vi.fn()}
       />,
@@ -55,7 +55,7 @@ describe('InboxCard collaboration actions', () => {
     render(
       <InboxCard
         thread={THREAD}
-        viewer={{ user_id: 'reviewer', role: 'reviewer' }}
+        viewer={{ user_id: 'reviewer', role: 'commenter' }}
         onRequestDelete={vi.fn()}
         onStatus={vi.fn()}
       />,
@@ -69,7 +69,7 @@ describe('InboxCard collaboration actions', () => {
     render(
       <InboxCard
         thread={THREAD}
-        viewer={{ user_id: 'bystander', role: 'reviewer' }}
+        viewer={{ user_id: 'bystander', role: 'commenter' }}
         onRequestDelete={vi.fn()}
         onStatus={vi.fn()}
       />,
@@ -180,7 +180,7 @@ describe('InboxCard pinned and inline edit', () => {
     selector: 'main > h2',
     payload: { ...THREAD.payload, text: `Old words\n\n![s.png](cowork-image:${IMG})` },
   };
-  const reviewer = { user_id: 'reviewer', role: 'reviewer' };
+  const reviewer = { user_id: 'reviewer', role: 'commenter' };
 
   it('labels a comment pinned to the page, and explains it', () => {
     render(<InboxCard thread={mineThread} viewer={reviewer} />);

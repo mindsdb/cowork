@@ -316,5 +316,9 @@
   "deleteTasks": {
     "title": "{count, plural, one {Supprimer # tâche ?} other {Supprimer # tâches ?}}",
     "message": "Leur historique de conversation et les cellules de brouillon de chaque tâche seront supprimés. Cette action est irréversible."
+  },
+  "projects": {
+    "defaultSet": "Les nouvelles tâches commencent désormais dans {name}.",
+    "defaultFailed": "Impossible de définir ce projet par défaut."
   }
 }

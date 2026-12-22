@@ -16,6 +16,9 @@ import { trackDataSourceConnected } from '../lib/analytics';
 // `setRoute` are the app-level state setters those flows drive.
 export function useGoogleDrivePicker({
   selectedProject,
+  // The caller's default project's name (ENG-5823): where files go with no
+  // project picked, never the org's `general` while there is one.
+  defaultProjectName = null,
   currentTask,
   setComposerAttachments,
   setActiveTaskId,
@@ -238,10 +241,10 @@ export function useGoogleDrivePicker({
   // own `project` prop (Home/Task/Projects all pass one) — tags the picked
   // file(s) so they also show under that project's Project files, matching
   // the composer/project-files parity the user expects. Falls back to
-  // `selectedProject`/'general' the same way handleSendFromHome does, since
+  // `selectedProject`, then the default project, the same way handleSendFromHome does, since
   // Home's `project` can be null before the user has explicitly picked one.
   const handleAddGoogleDriveFiles = useCallback(async (projectName) => {
-    const effectiveProjectName = projectName || selectedProject?.name || 'general';
+    const effectiveProjectName = projectName || selectedProject?.name || defaultProjectName || 'general';
     const matches = await fetchGoogleDriveConnections();
     if (matches.length > 0) {
       const res = await addGoogleDriveFiles(effectiveProjectName, matches);
@@ -252,7 +255,7 @@ export function useGoogleDrivePicker({
       return;
     }
     await connectGoogleDriveThenRun(() => addGoogleDriveFiles(effectiveProjectName));
-  }, [fetchGoogleDriveConnections, addGoogleDriveFiles, connectGoogleDriveThenRun, selectedProject]);
+  }, [fetchGoogleDriveConnections, addGoogleDriveFiles, connectGoogleDriveThenRun, selectedProject, defaultProjectName]);
 
   // Project files "+" menu entry point (right-rail Context card).
   const handleAddGoogleDriveProjectFiles = useCallback(async (projectName) => {

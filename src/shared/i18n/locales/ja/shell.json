@@ -461,6 +461,7 @@
       "bodyMobile": "設定で自分のプロバイダーを接続してください。"
     },
     "handoffHint": "このプロンプトを編集して、準備ができたら送信してください。",
+    "siteExampleHint": "この例はすぐに実行できます。送信を押すだけで、ファイルもアカウントの接続も必要ありません。",
     "signupWelcome": {
       "fromDesktop": "アカウントの準備ができました。このままブラウザで始めるか、{product} デスクトップアプリを開いてサインインしてください。",
       "dismiss": "閉じる"
@@ -494,7 +495,26 @@
     "markAllRead": "すべて既読にする",
     "emptyTitle": "通知はありません",
     "emptyDescription": "対応が必要なスケジュール実行がここに表示されます。",
-    "loadFailed": "通知を読み込めませんでした。"
+    "loadFailed": "通知を読み込めませんでした。",
+    "sections": {
+      "needs": "対応が必要",
+      "problems": "問題",
+      "finished": "完了"
+    },
+    "phrase": {
+      "waiting": "{count, plural, =1 {が回答を待っています} other {が回答を待っています (# 回)}}",
+      "failed": "{count, plural, =1 {が失敗しました} other {が失敗しました (# 回)}}",
+      "stopped": "{count, plural, =1 {が上限で停止しました} other {が上限で停止しました (# 回)}}",
+      "refused": "{count, plural, =1 {がタスクを辞退しました} other {がタスクを辞退しました (# 回)}}",
+      "partial": "{count, plural, =1 {が一部のみ完了しました} other {が一部のみ完了しました (# 回)}}",
+      "succeeded": "{count, plural, =1 {が実行を完了しました} other {が実行を完了しました (# 回)}}"
+    },
+    "recovered": "その後は正常に実行",
+    "action": {
+      "answer": "回答",
+      "viewRuns": "実行を表示",
+      "open": "開く"
+    }
   },
   "shortcuts": {
     "showBrowser": "ブラウザを表示"
@@ -532,15 +552,18 @@
     "tryIt": "この例を試す",
     "startNote": "メッセージを入力欄に入れます。送信を押すまで何も実行されません。",
     "tryItNote": "サンプルデータで新しいタスクとして今すぐ実行します。",
+    "tryItPublicNote": "公開データで新しいタスクとして今すぐ実行します。",
     "ownFile": "自分のファイルを使う",
     "makeSomethingNew": "新しく作る",
     "howToStart": "どのように始めますか？",
     "seeFinished": "完成例を見る",
+    "seeWorking": "実際の動きを見る",
     "fromPrompt": "またはプロンプトから始める",
     "useCases": "ユースケース",
     "backToUseCases": "ユースケースに戻る",
     "useCaseStarts": "{count, plural, other {#通りの始め方}}",
-    "useCaseExamples": "{count, plural, other {完成例 #件}}"
+    "useCaseExamples": "{count, plural, other {完成例 #件}}",
+    "useCaseIdeas": "{count, plural, other {試せるアイデア #件}}"
   },
   "usageGauge": {
     "window": {

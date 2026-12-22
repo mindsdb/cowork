@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const hostMock = vi.hoisted(() => ({ openExternal: vi.fn(), isMobileShell: false }));
 vi.mock('../../platform/host', async (importOriginal) => {
@@ -33,6 +33,28 @@ describe('the voice call card', () => {
     expect(c.signOff).toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'End call' })).toHaveClass('voice-call__x');
     expect(screen.queryByRole('button', { name: 'Hang up' })).not.toBeInTheDocument();
+  });
+
+  it("shows a long answer's whole for its reading time, a read's items for about 8 s, and a newer one at once", () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<VoiceCallWindow call={call()} detail="The rest of a long answer." />);
+      expect(screen.getByText('The rest of a long answer.')).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(6_100); });
+      expect(screen.queryByText('The rest of a long answer.')).not.toBeInTheDocument();
+      rerender(<VoiceCallWindow call={call()} detail={'Sam: Lunch at noon?\nAna: Invoice overdue'} detailRead />);
+      expect(screen.getByText(/Lunch at noon/)).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(7_900); });
+      expect(screen.getByText(/Lunch at noon/)).toBeInTheDocument();
+      rerender(<VoiceCallWindow call={call()} detail="A newer answer." />);
+      expect(screen.queryByText(/Lunch at noon/)).not.toBeInTheDocument();
+      expect(screen.getByText('A newer answer.')).toBeInTheDocument();
+      rerender(<VoiceCallWindow call={call()} detail={'Sam: Lunch at noon?\nAna: Invoice overdue'} detailRead />);
+      act(() => { vi.advanceTimersByTime(8_100); });
+      expect(screen.queryByText(/Lunch at noon/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says why a call ended and closes', async () => {
@@ -117,3 +139,38 @@ describe('a call refused for want of credits (ENG-4923)', () => {
   });
 });
 
+
+describe('the voice call card: stop, activity and updates (ENG-5766)', () => {
+  it('shows a Stop that hangs up at once while the call listens', async () => {
+    const c = call();
+    render(<VoiceCallWindow call={c} />);
+    expect(screen.getByText('Listening')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop listening and end the call' }));
+    expect(c.hangUp).toHaveBeenCalled();
+  });
+
+  it('has no Stop once the microphone is off', () => {
+    render(<VoiceCallWindow call={call({ micOn: false })} />);
+    expect(screen.queryByRole('button', { name: 'Stop listening and end the call' })).not.toBeInTheDocument();
+  });
+
+  it('faded out but still listening, keeps Listening and Stop in sight and in reach', async () => {
+    const c = call({ lingering: true });
+    render(<VoiceCallWindow call={c} />);
+    const pill = screen.getByRole('status');
+    expect(pill).toHaveTextContent('Listening');
+    expect(pill.closest('[inert]')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop listening and end the call' }));
+    expect(c.hangUp).toHaveBeenCalled();
+  });
+
+  it("shows the call's current step, and a tap asks for a spoken update", async () => {
+    const c = call({ giveUpdate: vi.fn(() => true) });
+    const { rerender } = render(<VoiceCallWindow call={c} activity={{ step: 'Opening booking.com', request: 'Book a hotel', count: 1 }} />);
+    expect(screen.getByText('Now: Opening booking.com')).toBeInTheDocument();
+    await userEvent.click(screen.getByTitle('Tap for a spoken update'));
+    expect(c.giveUpdate).toHaveBeenCalled();
+    rerender(<VoiceCallWindow call={c} activity={{ step: '', request: 'Book a hotel', count: 1 }} />);
+    expect(screen.getByText('On it: Book a hotel')).toBeInTheDocument();
+  });
+});

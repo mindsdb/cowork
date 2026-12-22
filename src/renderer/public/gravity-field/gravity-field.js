@@ -65,6 +65,7 @@
     let timer = 0;
     let enabled = true;
     let running = true;
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     const start = performance.now();
     // The field moves slowly, so a small draw budget is enough. Schedule the
     // next frame at that cadence instead of waking a requestAnimationFrame
@@ -101,6 +102,8 @@
       canvas.width = Math.max(1, Math.floor(r.width * dpr));
       canvas.height = Math.max(1, Math.floor(r.height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Resizing clears the canvas, and a still field has no next frame coming.
+      if (still?.matches && running) { clearTimeout(timer); scheduleFrame(0); }
     }
     resize();
     const ro = new ResizeObserver(resize);
@@ -235,8 +238,10 @@
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
 
-      scheduleFrame();
+      // Reduced motion keeps the one frame already drawn and stops there.
+      if (!still?.matches) scheduleFrame();
     }
+    still?.addEventListener?.('change', () => { if (!still.matches && running) scheduleFrame(0); });
     scheduleFrame(0);
 
     // -------- Pause when tab is hidden -------------------------------------

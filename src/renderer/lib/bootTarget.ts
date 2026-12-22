@@ -25,7 +25,7 @@ export interface BootDecision {
   draftLinks: boolean;
   /**
    * Whether the deployment lets an owner publish a public website. False when
-   * /health could not be read: the Share panel then hides the card.
+   * /health could not be read: the Share dialog then hides the card.
    */
   artifactWebsites: boolean;
   /**
@@ -39,6 +39,7 @@ export interface BootDecision {
 // The minimal host surface the boot decision needs. Kept as its own interface
 // so tests can pass a stub without the full platform bridge.
 export interface BootHost {
+  isWeb?: boolean;
   readSettings: () => Promise<Record<string, string>>;
   checkConfigured: () => Promise<{ configured: boolean; provider: string; orgMode?: boolean; liveApps?: boolean; draftLinks?: boolean; artifactWebsites?: boolean; docsEnabled?: boolean }>;
   checkInstall: () => Promise<{ antonInstalled: boolean; serverDepsReady: boolean }>;
@@ -121,9 +122,15 @@ export async function resolveBootTarget(
     // Promise.all and lands on 'auth' via the catch, exactly as the sequential
     // awaits did. Promise.all attaches a reject handler to both inputs, so even
     // when both reject (server fully unreachable) the sibling rejection is
-    // handled — no unhandledrejection escapes. checkInstall() stays conditional
-    // (only consulted once we know we're headed into the app) so the auth path
-    // pays no extra request.
+    // handled — no unhandledrejection escapes.
+    //
+    // On web checkInstall is a third round trip, so it starts with the other
+    // two and every app boot stops waiting for it. Desktop answers it over IPC
+    // from main, so there it still waits until the app route needs it.
+    const earlyInstall = host.isWeb ? host.checkInstall() : null;
+    // Awaited below when the route needs it, and rejects there; an unused one
+    // must not surface as an unhandled rejection.
+    earlyInstall?.catch(() => {});
     const [settings, configuredResult] = await Promise.all([
       host.readSettings(),
       host.checkConfigured(),
@@ -138,7 +145,7 @@ export async function resolveBootTarget(
     const consented =
       settings.ANTON_TERMS_CONSENT === 'true' || hasLocalConsent || hasRegistrationConsent;
     if (consented && configured) {
-      const status = await host.checkInstall();
+      const status = await (earlyInstall ?? host.checkInstall());
       if (!status.antonInstalled || !status.serverDepsReady) return { target: 'setup', orgMode, liveApps, draftLinks, artifactWebsites, docsEnabled };
       // Headed into the app — but wait for the boot sequence to settle first, so
       // a pending boot-time update (which restarts the sidecar) doesn't flash the
