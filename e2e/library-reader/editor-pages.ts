@@ -1,4 +1,4 @@
-/* Seven pages for the Library's Markdown editor in a real browser.
+/* Eight pages for the Library's Markdown editor in a real browser.
    `?editor=findings` opens Clock test, a findings page Build saved last, at
    version 5. `?editor=note` opens a work item's note at version 2.
    `?editor=crlf` opens Line endings, 200 lines whose file starts with a byte
@@ -9,7 +9,8 @@
    with a Mermaid diagram, at version 1. `?editor=image` opens Screens from
    the CI run, a findings page with a screenshot, at version 1.
    `?editor=blocks` opens Retry timings, a findings page with a table, a
-   code block and a small image, at version 1. The page,
+   code block and a small image, at version 1. `?editor=preview` opens Live
+   preview, the page preview-page.ts holds, at version 1. The page,
    version list, version and save routes answer here as the sidecar does,
    main.tsx answers the page-file route from images-pages.ts, and
    `?proof=missing` answers every save as the sidecar answers a window
@@ -17,7 +18,9 @@
    does, by a name of its own under `images/`, refuses one over
    LIBRARY_MAX_FILE_BYTES or whose bytes are no PNG, and the page-file route
    serves the images it stored. main.tsx puts the hooks below on `window`. */
+import { EditorView } from '@codemirror/view';
 import { LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES } from '../../src/shared/factory-contract';
+import { PREVIEW_FILE } from './preview-page';
 import type {
   PageActor, PageSave, PageSummary, PageVersion, PageVersionDetail, PageWriteResult, WrittenVersion,
 } from '../../src/renderer/cowork/factory/library/pages';
@@ -52,12 +55,25 @@ declare global {
     /* The next pasted image waits for releaseImage() before the route answers it. */
     holdNextImage(): void;
     releaseImage(): void;
+    /* The Markdown editor's text as its document holds it, with the file's
+       own line breaks and without a byte order mark, which live preview's
+       drawing hides from the DOM's text. */
+    editorText(): string;
+    /* Where the editor's main caret is: its line, counted from 1, and how far
+       into that line it sits. */
+    editorCaret(): EditorCaret;
   }
+}
+
+export interface EditorCaret {
+  line: number;
+  column: number;
 }
 
 export type EditorHooks = Pick<
   Window, 'agentSaves' | 'outsideEdit' | 'posts' | 'failNextSave' | 'holdNextSave' | 'releaseSave' | 'failNextVersionRead'
-  | 'holdVersionReads' | 'releaseVersionReads' | 'imagePosts' | 'holdNextImage' | 'releaseImage'
+  | 'holdVersionReads' | 'releaseVersionReads' | 'imagePosts' | 'holdNextImage' | 'releaseImage' | 'editorText'
+  | 'editorCaret'
 >;
 
 /* What the list shows after a version lands: the page's summary, and the
@@ -247,9 +263,20 @@ function blocksPage(): FixturePage {
   };
 }
 
+/* Every construct live preview draws, in a CRLF file with a byte order mark. */
+function previewPage(): FixturePage {
+  return {
+    summary: {
+      ...LISTED, page_id: 'page-live-preview', kind: 'findings', title: 'Live preview', path: 'findings/live-preview.md',
+      writer_session_id: 'build-12a', writer_flow_agent: 'build', work_item_id: null, work_item_title: null,
+    },
+    versions: [{ actor: BUILD, minutesAgo: HOUR, body: PREVIEW_FILE }],
+  };
+}
+
 const PAGES = new Map<string, () => FixturePage>([
   ['findings', findingsPage], ['note', notePage], ['crlf', lineEndingsPage], ['login', loginPage], ['plan', planPage],
-  ['image', imagePage], ['blocks', blocksPage],
+  ['image', imagePage], ['blocks', blocksPage], ['preview', previewPage],
 ]);
 
 /* The body with a sentence added to its last paragraph, keeping its line breaks. */
@@ -260,6 +287,25 @@ function withLastParagraphChanged(body: string, sentence: string): string {
   while (last > 0 && lines[last].trim() === '') last -= 1;
   lines[last] += ' ' + sentence;
   return lines.join(separator);
+}
+
+/* The editor whose content the page names Markdown. */
+function markdownEditor(): EditorView {
+  const content = document.querySelector('.cm-content[aria-label="Markdown"]');
+  const view = content && EditorView.findFromDOM(content.closest<HTMLElement>('.cm-editor')!);
+  if (!view) throw new Error('No Markdown editor on the page');
+  return view;
+}
+
+function editorText(): string {
+  return markdownEditor().state.sliceDoc();
+}
+
+function editorCaret(): EditorCaret {
+  const { state } = markdownEditor();
+  const { head } = state.selection.main;
+  const line = state.doc.lineAt(head);
+  return { line: line.number, column: head - line.from };
 }
 
 /* The lowercase hex SHA-256 of the text's UTF-8 bytes, as the sidecar names a version's body. */
@@ -478,6 +524,8 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
         releaseImage?.();
         releaseImage = null;
       },
+      editorText,
+      editorCaret,
     },
   };
 }
