@@ -329,6 +329,23 @@ describe('createComputerNav: act_body', () => {
     expect(await nav.actBody(body([{ op: 'press', keys: ['cmd', 'return'] }]))).toMatchObject({ ok: true });
   });
 
+  it('web mail in a browser sends on cmd+Return too, known by its window title; another page in the browser never', async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }) });
+    const gmail = 'Inbox (3) – dana@example.com – Gmail';
+    const page = (title: string) => [
+      { n: 3, role: 'button', name: 'Send', value: null, enabled: true, layer: null, dialog: null, x: 600, y: 900, w: 60, h: 30, path: `${title} > New Message` },
+      { n: 7, role: 'textarea', name: 'Message Body', value: 'Friday works', enabled: true, layer: null, dialog: null, x: 600, y: 700, w: 400, h: 200, path: `${title} > New Message`, focused: true },
+    ];
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Google Chrome', items: page(gmail) } } as never);
+    const nav = createComputerNav(deps);
+    await nav.observe('Google Chrome');
+    expect(await nav.actBody(body([{ op: 'press', keys: ['return'] }]))).toMatchObject({ ok: true });
+    expect(await nav.actBody(body([{ op: 'press', keys: ['cmd', 'return'] }]))).toEqual({ ask: 'Send "Friday works"', label: 'Message Body', target: 'c7' });
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Google Chrome', items: page('Notes – Example Docs') } } as never);
+    await nav.observe('Google Chrome');
+    expect(await nav.actBody(body([{ op: 'press', keys: ['cmd', 'return'] }]))).toMatchObject({ ok: true });
+  });
+
   // ENG-5836: with v2 on, the step goes to v2's runtime (each command checked first) and the stop kills it.
   it('with v2 on, runs the step through v2, hands it each read table, and stops it on the person\'s stop', async () => {
     const v2 = { act: vi.fn(async () => ({ results: [{ ok: true }] })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };

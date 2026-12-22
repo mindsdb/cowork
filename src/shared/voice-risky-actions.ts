@@ -91,24 +91,32 @@ export function asksBefore(role: string, label: string, ask: AskBefore = ASK_BEF
 export const CHAT_APPS = ['Slack', 'Microsoft Teams', 'Discord'];
 export const MAIL_APPS = ['Mail', 'Microsoft Outlook', 'Outlook'];
 const sameApp = (list: string[], app: string) => list.some((a) => a.toLowerCase() === String(app || '').trim().toLowerCase());
+/** Browsers whose window shows a web mail page by its title. */
+const BROWSERS = /^(?:google chrome|chrome|chromium|microsoft edge|edge|safari|firefox|arc|brave browser|opera)$/i;
+/** A browser window showing web mail: its title ends in "– Gmail" (or "- Outlook" on Outlook on the web). */
+const WEB_MAIL = /[—–-]\s*(?:gmail|outlook)\s*$/i;
+/** Whether app (and the front window's title, for web mail in a browser) is a mail app. */
+const isMail = (app: string, window?: string) => sameApp(MAIL_APPS, app) || (BROWSERS.test(String(app || '').trim()) && WEB_MAIL.test(String(window || '')));
 
-/** Whether an element is the message box of a chat or mail app: a text area, or a field named composer, message or body. */
-export function isMessageBox(app: string, role: string, name: string): boolean {
+/** Whether an element is the message box of a chat or mail app: a text area, or a field named composer, message or body.
+ *  Web mail in a browser counts by its window's title; there only a field named as the body is the box. */
+export function isMessageBox(app: string, role: string, name: string, window?: string): boolean {
   const r = String(role || '').toLowerCase();
   const n = String(name || '').toLowerCase();
   if (sameApp(CHAT_APPS, app)) return /textarea/.test(r) || /composer|message/.test(n);
   if (sameApp(MAIL_APPS, app)) return /textarea|webarea/.test(r) || /message body|^body$|compose/.test(n);
+  if (isMail(app, window)) return /message body|^body$/.test(n);
   return false;
 }
 
 /** Whether a key combo ("return", "cmd+return", or its parts) posts what the message box of this app holds. */
-export function postsMessage(app: string, combo: string | string[]): boolean {
+export function postsMessage(app: string, combo: string | string[], window?: string): boolean {
   const keys = (Array.isArray(combo) ? combo : String(combo || '').split('+')).map((k) => String(k).trim().toLowerCase());
   const key = keys[keys.length - 1];
   if (key !== 'return' && key !== 'enter') return false;
   const mods = keys.slice(0, -1);
   if (mods.includes('shift') || mods.includes('alt') || mods.includes('option')) return false;
   if (sameApp(CHAT_APPS, app)) return mods.every((m) => m === 'cmd' || m === 'ctrl' || m === 'command' || m === 'control');
-  if (sameApp(MAIL_APPS, app)) return mods.length === 1 && ['cmd', 'ctrl', 'command', 'control'].includes(mods[0]);
+  if (isMail(app, window)) return mods.length === 1 && ['cmd', 'ctrl', 'command', 'control'].includes(mods[0]);
   return false;
 }

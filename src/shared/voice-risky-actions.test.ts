@@ -72,5 +72,13 @@ describe('the "Ask before" categories', () => {
     expect(postsMessage('Mail', 'return')).toBe(false);
     expect(postsMessage('Mail', 'cmd+return')).toBe(true);
     expect(postsMessage('Notes', 'return')).toBe(false);
+    // Web mail in a browser, by its window's title.
+    expect(postsMessage('Google Chrome', 'cmd+return', 'Inbox (3) – dana@example.com – Gmail')).toBe(true);
+    expect(postsMessage('Google Chrome', 'return', 'Inbox (3) – dana@example.com – Gmail')).toBe(false);
+    expect(postsMessage('Google Chrome', 'cmd+return', 'Q3 plan – Google Docs')).toBe(false);
+    expect(postsMessage('Google Chrome', 'cmd+return')).toBe(false);
+    expect(isMessageBox('Google Chrome', 'textarea', 'Message Body', 'Inbox – dana@example.com – Gmail')).toBe(true);
+    expect(isMessageBox('Google Chrome', 'textfield', 'Subject', 'Inbox – dana@example.com – Gmail')).toBe(false);
+    expect(isMessageBox('Google Chrome', 'textarea', 'Message Body', 'Q3 plan – Google Docs')).toBe(false);
   });
 });

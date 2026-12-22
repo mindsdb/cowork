@@ -1007,7 +1007,7 @@ export async function runStep(pick, deps) {
   }
   // Destructive or a send: ask first, unless the person already said yes. Whatever the macro, steps that would
   // post a chat app's non-empty message (Return in the message box, or pressing Send) are a send.
-  const box = (screen.elements || []).find((e) => isMessageBox(app, e.role, e.name)) || null;
+  const box = (screen.elements || []).find((e) => isMessageBox(app, e.role, e.name, screen.window)) || null;
   const otherFocus = (screen.elements || []).some((e) => e.focused && e !== box && /field|search|combo|switcher/.test(lower(e.role) + lower(e.name)));
   // Text reaches the message box unless a step first opens another field (a switcher, search or find).
   // The step that would post: its index, and whether it is the Send control or Return (in a typed text's newline
@@ -1019,7 +1019,7 @@ export async function runStep(pick, deps) {
     for (const [i, a] of st.entries()) {
       if ((a.kind === 'key.press' && /^(?:cmd|ctrl)\+(?:shift\+)?[kgftj]$/i.test(a.args?.combo || '')) || ((a.kind === 'element.press' || a.kind === 'element.focus') && /search|find|switcher|filter/i.test(String(a.target?.label || '')))) elsewhere = true;
       if (a.kind === 'key.type' && !elsewhere && String(a.args?.text || '').trim()) filled = true;
-      const enter = (a.kind === 'key.press' && postsMessage(app, a.args?.combo || '')) || (a.kind === 'key.type' && /\n/.test(a.args?.text || '') && postsMessage(app, 'return'));
+      const enter = (a.kind === 'key.press' && postsMessage(app, a.args?.combo || '', screen.window)) || (a.kind === 'key.type' && /\n/.test(a.args?.text || '') && postsMessage(app, 'return', screen.window));
       if (filled && ((enter && !elsewhere) || (a.kind === 'element.press' && SEND_LABEL.test(String(a.target?.label || '').trim())))) return i;
     }
     return -1;
@@ -1055,7 +1055,7 @@ export async function runStep(pick, deps) {
       // spoken yes is the only confirmation it needs.
       const by = then.macro === 'click'
         ? (shown.elements || []).find((e) => typeof e.n === 'number' && /button/i.test(e.role || '') && SEND_LABEL.test(String(e.name || '').trim()))
-        : (shown.elements || []).find((e) => typeof e.n === 'number' && isMessageBox(app, e.role, e.name));
+        : (shown.elements || []).find((e) => typeof e.n === 'number' && isMessageBox(app, e.role, e.name, shown.window || screen.window));
       if (by) await Promise.resolve(deps.voiceAsk?.(`c${by.n}`)).catch(() => null);
     }
     const line = kind === 'send' ? `Send "${shortText(text)}"${to ? ` to ${to}` : ''}?` : `${edited?.title || params.app || app} has unsaved changes. ${params.what === 'app' ? `Quit ${params.app || app}` : 'Close it'} without saving?`;

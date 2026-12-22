@@ -606,9 +606,11 @@ export function createComputerNav(deps: NavDeps) {
   function guardKey(command: Record<string, unknown>, ask: AskBefore): ActAnswer | null {
     if (command.op !== 'press' || !last || last.source !== 'app' || !ask.send) return null;
     const keys = Array.isArray(command.keys) ? command.keys.map(String) : [];
-    if (!postsMessage(last.app, keys)) return null;
     const app = last.app;
-    const box = [...last.items.values()].find((i) => i.focused && isMessageBox(app, i.role, String(i.name ?? '')));
+    // Web mail in a browser is known by its window's title ("… – Gmail").
+    const title = windowTitle([...last.items.values()]);
+    if (!postsMessage(app, keys, title)) return null;
+    const box = [...last.items.values()].find((i) => i.focused && isMessageBox(app, i.role, String(i.name ?? ''), title));
     if (!box || !String(box.value ?? '').trim()) return null;
     const label = clip(box.name, MAX_LABEL_CHARS) || box.role;
     if (deps.dryRun) return { dryRun: true, label };
@@ -643,7 +645,7 @@ export function createComputerNav(deps: NavDeps) {
     if (!deps.voiceStepMode?.()) return { ok: false };
     const n = /^c(\d+)$/.exec(target)?.[1];
     const item = last?.source === 'app' && n ? last.items.get(Number(n)) : undefined;
-    if (!item || !last || last.source !== 'app' || (riskCategory(item.role, clip(item.name, MAX_LABEL_CHARS)) !== 'send' && !isMessageBox(last.app, item.role, String(item.name ?? '')))) return { ok: false };
+    if (!item || !last || last.source !== 'app' || (riskCategory(item.role, clip(item.name, MAX_LABEL_CHARS)) !== 'send' && !isMessageBox(last.app, item.role, String(item.name ?? ''), windowTitle([...last.items.values()])))) return { ok: false };
     pendingAsk = { table_id: last.table_id, n: item.n, label: clip(item.name, MAX_LABEL_CHARS), until: deps.now() + VOICE_ASK_MS, spoken: { app: last.app, until: deps.now() + VOICE_ASK_MS * 2 } };
     approval = null;
     return { ok: true };
