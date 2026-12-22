@@ -33,7 +33,7 @@ import UpdatesSection from './UpdatesSection';
 import BackendSection from './BackendSection';
 import AccountSection from './AccountSection';
 import UsageSection from './UsageSection';
-import { SettingsGroup, SettingsLayoutContext, Section, SettingsSectionPanel } from './settingsLayout';
+import { SettingsGroup, SettingsLayoutContext, Section, SettingsSectionPanel, OrgReadOnly, OrgReadOnlyNote } from './settingsLayout';
 import CodingAgentSettingsSection from './CodingAgentSettingsSection';
 import OrgBrandingFields from './OrgBrandingFields';
 import BrowserSettingsSection from './BrowserSettingsSection';
@@ -1026,6 +1026,8 @@ export default function SettingsView({
   };
   const orgLocks = look?.lockedByOrg ?? NO_ORG_LOCKS;
   const orgMode = useOrgMode();
+  // Org settings are read-only for a member; an older server that doesn't say stays editable.
+  const orgReadOnly = orgMode && settings?.canManageOrg === false;
   const providerTestsAvailable = providerTestsEnabled(host.isWeb);
   // The `/hub/usage/` view App polls: the probe notice reads it for the
   // allowance copy and the funds link. Null outside the provider (tests).
@@ -1842,6 +1844,7 @@ export default function SettingsView({
           </div>}
           {PLATFORM_UI && <div className={anyProviderConfigured ? 'order-1' : 'order-none'}>
             <SettingsGroup title={t('agent.modelRouter')}>
+              {orgReadOnly && <OrgReadOnlyNote />}
               {(() => {
                 // The default-mode provider is the implicit fallback for
                 // any role that hasn't been explicitly assigned an
@@ -1988,7 +1991,9 @@ export default function SettingsView({
                             {fieldLabel(t('agent.providerLabel'))}
                             <Select
                               value={curType}
+                              disabled={orgReadOnly}
                               onValueChange={(type) => {
+                                if (orgReadOnly) return;
                                 // Seed the first wallet-affordable candidate,
                                 // not the raw pair value: writing a locked
                                 // model on a provider switch converts the
@@ -2033,7 +2038,7 @@ export default function SettingsView({
                             // maker field (so the picker's sections stop being
                             // inferred from the alias) plus the family metadata
                             // that tags the moving aliases "latest".
-                            const modelOptions = buildModelOptions(
+                            const builtOptions = buildModelOptions(
                               curModel, modelList, allowOther, showStalePin, modelEnabled,
                               settings.modelLabels || {},
                               {
@@ -2044,6 +2049,10 @@ export default function SettingsView({
                                 modelCoveredByTier: settings.modelCoveredByTier,
                               },
                             );
+                            // A member can open the picker (effort stays editable) but not change the model.
+                            const modelOptions = orgReadOnly
+                              ? builtOptions.map((o) => ({ ...o, disabled: true }))
+                              : builtOptions;
                             return (
                               <>
                               <label className="grid gap-1">
@@ -2051,6 +2060,7 @@ export default function SettingsView({
                                 <ModelSelect
                                   value={selectValue || firstEnabledModel}
                                   onValueChange={(next) => {
+                                    if (orgReadOnly) return;
                                     if (next === '__custom__') {
                                       setModelInputMode((m) => ({ ...m, [role]: true }));
                                       writeOverride({ providerType: curType, model: curModel || '' });
@@ -2079,6 +2089,7 @@ export default function SettingsView({
                                   <TextInput
                                     value={curModel}
                                     onChange={(v) => writeOverride({ providerType: curType, model: v })}
+                                    disabled={orgReadOnly}
                                     placeholder={t('agent.customModelPlaceholder')}
                                     title={t('agent.customModelHint')}
                                   />
@@ -2101,6 +2112,13 @@ export default function SettingsView({
                                   asksAdmin={asksAdmin}
                                 />
                               )}
+                              {/* A saved pick the server can't run: say what runs instead. */}
+                              {!inputMode && !!curModel && isLocked(curModel) && !!settings.resolvedModels?.[role]
+                                && settings.resolvedModels[role] !== curModel && (
+                                <p className="m-0 text-sm text-ink-3">
+                                  {t('agent.runningInstead', { model: displayModelLabel(settings.resolvedModels[role], settings.modelLabels || {}) })}
+                                </p>
+                              )}
                             </>);
                           })()
                         ) : (
@@ -2109,6 +2127,7 @@ export default function SettingsView({
                             <TextInput
                               value={curModel}
                               onChange={(v) => writeOverride({ providerType: curType, model: v })}
+                              disabled={orgReadOnly}
                               placeholder="model-id"
                               title={t('agent.modelIdHint')}
                             />
@@ -2215,13 +2234,15 @@ export default function SettingsView({
                     {/* The decision model: Jev when signed in to MindsHub for
                         inference, else the organization's own endpoint, for
                         whoever may set it (routing.canSetDecisionModel). */}
-                    <DecisionModelSettingsGroup
-                      embedded
-                      settings={settings}
-                      setSetting={setSetting}
-                      agentLabel={agentLabel || 'Anton'}
-                      mindsConnected={mindsConnected}
-                    />
+                    <OrgReadOnly locked={orgReadOnly} note={false}>
+                      <DecisionModelSettingsGroup
+                        embedded
+                        settings={settings}
+                        setSetting={setSetting}
+                        agentLabel={agentLabel || 'Anton'}
+                        mindsConnected={mindsConnected}
+                      />
+                    </OrgReadOnly>
                   </>
                 );
               })()}
@@ -2316,7 +2337,7 @@ export default function SettingsView({
 
         {(hasBudgetSettings || jevSwitchShown || jevClassify.shown) && (
           <SettingsGroup title={t('advanced.title')} collapsible defaultCollapsed>
-            {hasBudgetSettings && <>
+            {hasBudgetSettings && <OrgReadOnly locked={orgReadOnly}>
             {hasLimitsSwitch && (
               <Section
                 title={t('advanced.limits.title')}
@@ -2381,12 +2402,12 @@ export default function SettingsView({
                 />
               </Section>
             )}
-            </>}
+            </OrgReadOnly>}
             {/* An org-level setting, like the budgets: who may change it is
                 the server's call. Its own condition, so a server without the
                 budget rows still shows it. */}
             {jevSwitchShown && (
-              <Section
+              <OrgReadOnly locked={orgReadOnly} note={!hasBudgetSettings}><Section
                 title={t('advanced.jev.title')}
                 subtitle={zdrStateUnknown
                   ? t('zdrUnknownSubtitle')
@@ -2400,10 +2421,10 @@ export default function SettingsView({
                   onCheckedChange={(v) => setSetting('jevDecisionsEnabled', v)}
                   aria-label={t('advanced.jev.title')}
                 />
-              </Section>
+              </Section></OrgReadOnly>
             )}
             {jevClassify.shown && (
-              <Section
+              <OrgReadOnly locked={orgReadOnly} note={false}><Section
                 title={t('advanced.jevClassify.title')}
                 subtitle={jevClassify.zdr
                   ? t(zdrStateUnknown ? 'zdrUnknownSubtitle' : 'advanced.jevClassify.zdrUnavailable')
@@ -2417,7 +2438,7 @@ export default function SettingsView({
                   onCheckedChange={(v) => setSetting('jevClassifyEnabled', v)}
                   aria-label={t('advanced.jevClassify.title')}
                 />
-              </Section>
+              </Section></OrgReadOnly>
             )}
           </SettingsGroup>
         )}
