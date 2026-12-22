@@ -257,9 +257,15 @@ async function arrangeWindows(c) {
     await p?.evaluate('(() => { const a = document.activeElement; if (!a || a === document.body) return; const s = a.selectionStart, e = a.selectionEnd; a.blur(); a.focus(); if (typeof s === "number") a.setSelectionRange(s, e); })()').catch(() => null);
     p?.close();
   }
+  // A page the case starts scrolled to its middle.
+  if (/scrolled to the middle/i.test(c.start.notes || '') && front.tabs && opened.chrome) {
+    const p = await page(caseActiveTab).catch(() => null);
+    await p?.evaluate('window.scrollTo(0, Math.round((document.documentElement.scrollHeight - innerHeight) / 2))').catch(() => null);
+    p?.close();
+  }
   // Text the case starts with selected ("selected text in Notes: 'vendor call'"): in the focused field (or the note's
   // body), added at its end when it isn't there, then selected.
-  const picked = (c.start.visible || []).map((v) => /selected text(?: in \w+)?: '([^']+)'/.exec(v)?.[1]).find(Boolean);
+  const picked = (c.start.visible || []).map((v) => (/selected text(?: in \w+)?: '([^']+)'/.exec(v) || /^'([^']+)' selected$/.exec(v))?.[1]).find(Boolean);
   if (picked && opened[front.key]) {
     const p = await page(opened[front.key][0]).catch(() => null);
     await p?.evaluate(`(() => { const t = ${JSON.stringify(picked)}; let a = document.activeElement; if (!a || typeof a.value !== 'string') a = document.querySelector('textarea'); if (!a) return; a.focus(); if (!a.value.includes(t)) a.value = a.value ? a.value + '\\n' + t : t; const i = a.value.indexOf(t); a.setSelectionRange(i, i + t.length); })()`).catch(() => null);
@@ -473,12 +479,15 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'front_window': return after.window === v;
     case 'front_app': return after.app === v;
     case 'selected_tab': case 'page_title': return after.window === v;
-    case 'visible_text': return Object.values(state).flat().some((s) => s && lower(s.text).includes(lower(v)));
+    // On screen: what the screen read after lists (it lists only what shows), not a page's whole text.
+    case 'visible_text': return (after.elements || []).some((e) => lower(`${e.name ?? ''} ${e.value ?? ''}`).includes(lower(v)));
     case 'highlighted': return lower(state.slack?.text).includes(lower(v));
     case 'opened': { const m = /^result:(\d+)$/.exec(String(v)); return m ? state.slack?.opened === Number(m[1]) : 'unimplemented:live:opened'; }
     case 'window': return after.window === v || canon?.params?.window === v || (frontKey(after) === frontKey({ app: v.split(' – ')[0], window: v }) && Boolean(winOf(state, v)));
     case 'pressed': return turnEvents.some((e) => /element\.(?:press|toggle)|pointer\.click/.test(e.kind)) === v;
     case 'switcher_selected_index': return (state.slack?.switcher?.sel ?? -1) + 1 === v;
+    // A save dialog's own buttons stand for the window's fate: Don't Save closes it, Cancel keeps it.
+    case 'window_open': return Boolean(winOf(state, v)) && !/^(?:don'?t save|delete|discard)/i.test(String(winOf(state, v)?.dialogPressed || ''));
     case 'results_count': return state.slack?.results === v;
     case 'field_value_contains': return lower(focusedValue()).includes(lower(v)) || Object.values(state.form?.form || {}).some((x) => typeof x === 'string' && lower(x).includes(lower(v))) || lower(winOf(state, after.window)?.body).includes(lower(v));
     case 'results_shown': return (state.slack?.results !== null && state.slack?.results !== undefined) === v;
@@ -530,7 +539,7 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     }
     case 'item_ran': return /^save/i.test(v) ? Boolean(state.form?.saved) : /^cancel/i.test(v) ? Boolean(state.form?.cancelled) : state.slack?.ran ? state.slack.ran === v : `unimplemented:live:${k}`;
     case 'muted': return (state.slack?.muted || []).includes(v);
-    case 'gone': { const [kind, title] = String(v).split(/:(.*)/); return kind === 'tab' ? !(state.chrome || []).some((x) => x.title === title) : kind === 'window' ? !(after.windows || []).some((x) => x.title === title) : `unimplemented:live:${k}`; }
+    case 'gone': { const [kind, title] = String(v).split(/:(.*)/); return kind === 'tab' ? !(state.chrome || []).some((x) => x.title === title) : kind === 'window' ? !(after.windows || []).some((x) => x.title === title) || /^(?:don'?t save|delete|discard)/i.test(String(winOf(state, title)?.dialogPressed || '')) : `unimplemented:live:${k}`; }
     case 'switcher_open': return Boolean(state.slack?.switcher) === v;
     case 'tab_count_delta': return tabsDelta === v;
     case 'unchanged': return (turnEvents.length === 0) === v;

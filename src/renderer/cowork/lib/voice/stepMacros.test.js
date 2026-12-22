@@ -388,6 +388,10 @@ describe('what a step records and reads back', () => {
   it('the real screen: a checkbox reads "0"/"1", a label also shown as text is acted on by the control\'s number, a combo box takes the option as text', async () => {
     const screen = screenFromGiven({ given: { stage: { app: 'Form Lab', table_id: 't1', elements: [{ n: 1, role: 'checkbox', label: 'Subscribe', value: '1' }, { n: 2, role: 'textarea', label: 'Notes', focused: true }] } } });
     expect(screen.elements[0]).toMatchObject({ checked: true });
+    // A dialog on the real screen: the helper names each of its elements' dialog by its text.
+    const asking = screenFromGiven({ given: { stage: { app: 'Notepad Lab', elements: [{ n: 1, role: 'statictext', label: "Save changes to 'Untitled Note'?", dialog: "Save changes to 'Untitled Note'?" }, { n: 2, role: 'button', label: 'Save', dialog: "Save changes to 'Untitled Note'?" }, { n: 3, role: 'button', label: "Don't Save", dialog: "Save changes to 'Untitled Note'?" }, { n: 4, role: 'button', label: 'Bold' }] } } });
+    expect(asking.dialog).toEqual({ text: "Save changes to 'Untitled Note'?", buttons: ['Save', "Don't Save"] });
+    expect(screenFromGiven({ given: { stage: { elements: [{ n: 4, role: 'button', label: 'Bold' }] } } }).dialog).toBeUndefined();
     expect(screen.elements[1]).toMatchObject({ focused: true });
     const d = at({ app: 'Form Lab', table_id: 't1', elements: [{ n: 3, role: 'statictext', name: 'City' }, { n: 4, role: 'combobox', name: 'City', value: '' }, { n: 5, role: 'popupbutton', name: 'Plan', value: 'Free' }] });
     await runStep({ macro: 'pick_option', params: { menu: 'City', option: 'Riverton' } }, { ...d, memory: createStepMemory(), os: 'mac' });

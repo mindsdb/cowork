@@ -12,7 +12,7 @@ const c = document.getElementById('c');
 const link = (k) => { const a = document.createElement('a'); a.href = `page.html?p=${encodeURIComponent(k)}`; a.textContent = D.PAGES[k].split(' – ')[0]; a.style.marginRight = '12px'; return a; };
 if (key === 'acme.example.com/start') {
   for (const k of ['acme.example.com/pricing', 'acme.example.com/docs', 'acme.example.com/contact', 'acme.example.com/blog', 'acme.example.com/careers']) c.append(link(k));
-  c.insertAdjacentHTML('beforeend', '<p>Welcome to the Acme docs.</p><div class="tall"></div><h2>Pricing plans</h2><p>Free, Team, Business.</p>');
+  c.insertAdjacentHTML('beforeend', `<p>Welcome to the Acme docs.</p><h2>Getting started</h2>${Array.from({ length: 40 }, (_, i) => `<p>Step ${i + 1}: an example paragraph of the made-up docs.</p>`).join('')}<h2>Pricing plans</h2><p>Free, Team, Business.</p>`);
 }
 if (key === 'billing.example.com/invoices') c.innerHTML = `<h2>Invoice INV-0042</h2>${Array.from({ length: 7 }, (_, i) => `<p>invoice line ${i + 1}${i < 3 ? ', total' : ''}${i < 6 ? ', due date' : ''}</p>`).join('')}`;
 if (key === 'acme.example.com/signup') c.innerHTML = '<label>Name <input aria-label="Name"></label><label>Email <input aria-label="Email"></label><label>Password <input type="password" aria-label="Password"></label><label>Plan <select aria-label="Plan"><option>Free</option><option>Team</option><option>Business</option></select></label><fieldset aria-label="Size"><label><input type="radio" name="s" value="Small" checked>Small</label><label><input type="radio" name="s" value="Medium">Medium</label><label><input type="radio" name="s" value="Large">Large</label></fieldset>';

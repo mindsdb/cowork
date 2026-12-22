@@ -599,10 +599,19 @@ export function screenFromGiven(read) {
     elements: (stage.elements || []).map((e) => ({ n: e.n, role: e.role || '', name: e.label || '', ...(e.value !== undefined ? { value: e.value } : {}),
       ...(e.focused ? { focused: true } : {}), ...(typeof e.y === 'number' ? { y: e.y } : {}), ...(typeof e.x === 'number' ? { x: e.x } : {}), ...(/check|switch|radio/i.test(e.role || '') && (e.value === '0' || e.value === '1') ? { checked: e.value === '1' } : {}) })),
     windows: read?.given?.windows || [],
+    // A dialog the window shows (the helper names each element's dialog by its text): its text and buttons.
+    ...dialogOf(stage.elements || []),
     // The front window's place and size (the window read, else the app's first on screen), for a move's readback.
     ...frameOf(read?.given?.windows || [], stage.app, stage.window),
     ...(read?.given?.pointer ? { pointer: read.given.pointer } : {}),
   };
+}
+
+function dialogOf(elements) {
+  const inside = elements.filter((e) => e.dialog);
+  if (!inside.length) return {};
+  const text = inside[0].dialog;
+  return { dialog: { text, buttons: inside.filter((e) => e.dialog === text && /button/i.test(e.role || '') && e.label).map((e) => e.label).slice(0, 6) } };
 }
 
 function frameOf(windows, app, title) {
