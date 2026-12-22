@@ -315,6 +315,7 @@
     "closePicker": "Close provider picker"
   },
   "agent": {
+    "runningInstead": "Running on {model} instead until this model is available.",
     "orgAdminOnly": "Only organization admins can change this.",
     "modelRouter": "Model Router",
     "roles": {

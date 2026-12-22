@@ -2037,6 +2037,13 @@ export default function SettingsView({
                                   asksAdmin={asksAdmin}
                                 />
                               )}
+                              {/* A saved pick the server can't run: say what runs instead. */}
+                              {!inputMode && !!curModel && isLocked(curModel) && !!settings.resolvedModels?.[role]
+                                && settings.resolvedModels[role] !== curModel && (
+                                <p className="m-0 text-sm text-ink-3">
+                                  {t('agent.runningInstead', { model: displayModelLabel(settings.resolvedModels[role], settings.modelLabels || {}) })}
+                                </p>
+                              )}
                             </>);
                           })()
                         ) : (

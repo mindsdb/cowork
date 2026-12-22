@@ -177751,6 +177751,40 @@
       "text": "d23d47b2349c"
     }
   },
+  "settings:agent.runningInstead": {
+    "de": {
+      "from": "69737b8d8885",
+      "text": "9ad72d1737bd"
+    },
+    "es": {
+      "from": "69737b8d8885",
+      "text": "8b2f08a88c67"
+    },
+    "fr": {
+      "from": "69737b8d8885",
+      "text": "977ae429feaf"
+    },
+    "it": {
+      "from": "69737b8d8885",
+      "text": "987a978fc441"
+    },
+    "ja": {
+      "from": "69737b8d8885",
+      "text": "d6c208bf1123"
+    },
+    "ko": {
+      "from": "69737b8d8885",
+      "text": "7147db0a5011"
+    },
+    "pt-BR": {
+      "from": "69737b8d8885",
+      "text": "812574d16f43"
+    },
+    "zh-CN": {
+      "from": "69737b8d8885",
+      "text": "c19d8b07c208"
+    }
+  },
   "settings:agent.topUpBalance": {
     "de": {
       "from": "7274a6b3f958",

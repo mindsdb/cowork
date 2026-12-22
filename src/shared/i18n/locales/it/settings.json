@@ -315,6 +315,7 @@
     "closePicker": "Chiudi la selezione del provider"
   },
   "agent": {
+    "runningInstead": "Viene usato {model} finché questo modello non è disponibile.",
     "orgAdminOnly": "Solo gli amministratori dell'organizzazione possono modificarlo.",
     "modelRouter": "Instradamento dei modelli",
     "roles": {

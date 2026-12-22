@@ -315,6 +315,7 @@
     "closePicker": "Fermer le sélecteur de fournisseur"
   },
   "agent": {
+    "runningInstead": "{model} est utilisé à la place tant que ce modèle n'est pas disponible.",
     "orgAdminOnly": "Seuls les administrateurs de l'organisation peuvent modifier ceci.",
     "modelRouter": "Routeur de modèles",
     "roles": {
