@@ -233,6 +233,14 @@ describe('what a step records and reads back', () => {
     await runStep({ macro: 'window_state', params: { state: 'restore' } }, { ...d, memory: createStepMemory(), os: 'mac' });
     expect(d.act.mock.calls[0][0][0]).toMatchObject({ kind: 'window.restore', target: { app: 'Chrome', window_title: 'Recipes' } });
   });
+  it('a widget close is said as the screen reads after it, not as the op that ran', async () => {
+    const d = at({ widgets_shown: ['Daily signups'] });
+    const widget = vi.fn(async () => ({ handled: true, ok: true, line: 'Closed "Daily signups".' }));
+    const still = await runStep({ macro: 'widget_close', params: { title: 'Daily signups' } }, { ...d, widget, memory: createStepMemory(), os: 'mac' });
+    expect(still).toMatchObject({ ok: false, line: 'The Daily signups widget is still on screen.' });
+    widget.mockImplementation(async () => { d.s.widgets_shown = []; return { handled: true, ok: true, line: 'Closed "Daily signups".' }; });
+    expect((await runStep({ macro: 'widget_close', params: { title: 'Daily signups' } }, { ...d, widget, memory: createStepMemory(), os: 'mac' })).line).toBe('The Daily signups widget is closed.');
+  });
   it('scroll until: "sales pipeline" is found as #sales-pipeline, and a link with the words is not the section', async () => {
     const d = at({ elements: [{ n: 1, role: 'link', name: 'Pricing' }] });
     let page = 0;

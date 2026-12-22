@@ -674,8 +674,21 @@ export async function runStep(pick, deps) {
     const reopen = Boolean(shown && p.title && !(shown.widgets_shown || []).some((w) => same(w, p.title)));
     if (r?.handled && r.ok) memory.set({ last_macro: { macro: pick.macro, params: p, place: null }, last_object: { kind: 'widget', name: p.title || '' } });
     // Main's line for a show doesn't name the widget; the line does.
-    const line = pick.macro === 'widget_show' && r?.handled && r.ok && p.title && /^The widget's back on screen\.?$/.test(String(r.line || '')) ? `The ${p.title} widget is on screen.` : r?.line || r?.error || "The widget didn't answer.";
-    return out({ ok: Boolean(r?.handled && r.ok), line, macro: pick.macro, params: reopen ? { ...recorded, reopen: true } : recorded });
+    let line = pick.macro === 'widget_show' && r?.handled && r.ok && p.title && /^The widget's back on screen\.?$/.test(String(r.line || '')) ? `The ${p.title} widget is on screen.` : r?.line || r?.error || "The widget didn't answer.";
+    let done = Boolean(r?.handled && r.ok);
+    // A show or close is said as the screen reads after it, never as the op that ran.
+    if (done && (pick.macro === 'widget_show' || pick.macro === 'widget_close')) {
+      const now = await Promise.resolve(deps.see()).catch(() => null);
+      const list = now?.widgets_shown;
+      if (Array.isArray(list)) {
+        const name = p.title || memory.get().last_object?.name || '';
+        const there = name ? list.some((w) => same(w, name)) : list.length > 0;
+        const label = name ? `The ${name} widget` : 'The widget';
+        if (pick.macro === 'widget_close') { done = !there; line = there ? `${label} is still on screen.` : `${label} is closed.`; }
+        else if (!there) { done = false; line = `${label} isn't on screen.`; }
+      }
+    }
+    return out({ ok: done, line, macro: pick.macro, params: reopen ? { ...recorded, reopen: true } : recorded });
   }
   const resolved = resolvePick(pick, memory);
   if (resolved.say) return out({ ok: false, line: resolved.say, asks: Boolean(resolved.ask), macro: resolved.ask ? 'ask' : 'none', params: {} });
