@@ -28,33 +28,13 @@ import { WorkingIndicator } from './WorkingIndicator';
 import { truncateLabel } from '../../lib/responseStreamAdapter';
 import { isActivatableStep, isObjectStep } from '../../lib/stepTargets';
 import { useFold } from '../../hooks/useFold';
-import i18n, { useTranslation } from '../../../lib/i18n';
-
-function formatDuration(ms) {
-  if (ms == null || ms < 0) return null;
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return i18n.t('duration.seconds', { ns: 'chat', seconds: s });
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  if (m < 60) return i18n.t('duration.minutesSeconds', { ns: 'chat', minutes: m, seconds: r });
-  const h = Math.floor(m / 60);
-  return i18n.t('duration.hoursMinutes', { ns: 'chat', hours: h, minutes: m % 60 });
-}
+import { formatDuration, useElapsed } from '../../lib/duration';
+import { useTranslation } from '../../../lib/i18n';
 
 // Live "Working for 6s" text — ticks once a second while the turn runs.
 function WorkingLabel({ startedAt }) {
   const { t } = useTranslation('chat');
-  const [elapsed, setElapsed] = useState(() =>
-    startedAt ? Math.max(0, Date.now() - startedAt) : 0
-  );
-  useEffect(() => {
-    if (!startedAt) return undefined;
-    const id = setInterval(() => {
-      setElapsed(Math.max(0, Date.now() - startedAt));
-    }, 1000);
-    return () => clearInterval(id);
-  }, [startedAt]);
-  return <span className="tabular-nums">{t('thinking.workingFor', { duration: formatDuration(elapsed) })}</span>;
+  return <span className="tabular-nums">{t('thinking.workingFor', { duration: formatDuration(useElapsed(startedAt)) })}</span>;
 }
 
 export function ThinkingBlock({

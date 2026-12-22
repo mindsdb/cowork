@@ -1313,7 +1313,6 @@
       "preparing": "L’agente sta preparando un piano…"
     },
     "childWork": {
-      "ariaLabel": "Lavoro parallelo di Codex",
       "label": "Lavoro parallelo",
       "worker": "Processo Codex",
       "working": "In corso",

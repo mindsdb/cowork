@@ -104719,40 +104719,6 @@
       "text": "8183ed2fb287"
     }
   },
-  "code:timeline.childWork.ariaLabel": {
-    "de": {
-      "from": "cd28e8a127fe",
-      "text": "dd828ec43b9d"
-    },
-    "es": {
-      "from": "cd28e8a127fe",
-      "text": "7f4f1f3dea04"
-    },
-    "fr": {
-      "from": "cd28e8a127fe",
-      "text": "cd4bdc369987"
-    },
-    "it": {
-      "from": "cd28e8a127fe",
-      "text": "7e3e21593608"
-    },
-    "ja": {
-      "from": "cd28e8a127fe",
-      "text": "c8ed5351039e"
-    },
-    "ko": {
-      "from": "cd28e8a127fe",
-      "text": "e459cc415043"
-    },
-    "pt-BR": {
-      "from": "cd28e8a127fe",
-      "text": "bf963123aa0a"
-    },
-    "zh-CN": {
-      "from": "cd28e8a127fe",
-      "text": "c046d7d7e75f"
-    }
-  },
   "code:timeline.childWork.done": {
     "de": {
       "from": "11a6767d5674",

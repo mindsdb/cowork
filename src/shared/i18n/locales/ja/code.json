@@ -1313,7 +1313,6 @@
       "preparing": "エージェントがプランを準備しています…"
     },
     "childWork": {
-      "ariaLabel": "Codexの並列作業",
       "label": "並列作業",
       "worker": "Codexワーカー",
       "working": "作業中",

@@ -210,7 +210,7 @@ describe('EventTimeline', () => {
       />,
     );
 
-    expect(container.querySelector('.code-task-outcome')).toBeNull();
+    expect(container.querySelector('.chat-card-shell')).toBeNull();
     expect(screen.queryByText('Task paused')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reopen task' })).toBeNull();
     expect(screen.queryByText('Computer disconnected')).toBeNull();
@@ -239,7 +239,7 @@ describe('EventTimeline', () => {
 
   it('leaves account and model limits to the composer lip instead of a transcript card', () => {
     const { container } = render(<EventTimeline {...failedTask('insufficient_credits', 'server returned 402')} />);
-    expect(container.querySelector('.code-task-outcome')).toBeNull();
+    expect(container.querySelector('.chat-card-shell')).toBeNull();
     expect(screen.queryByText(/needs credits/)).toBeNull();
   });
 

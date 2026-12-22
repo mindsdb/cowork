@@ -1,7 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Ico from '../components/Icons';
 import Button from '../components/ui/Button';
-import Spinner from '../components/ui/Spinner';
 import { MarkdownContent } from '../components/markdown/MarkdownContent';
 import { WorkingIndicator } from '../components/thinking/WorkingIndicator';
 import { StepRow } from '../components/steps/StepRow';
@@ -32,13 +31,15 @@ import { accountFailure } from './composerNotices';
 import { ChatScroller } from '../components/chat/ChatScroller';
 import { TurnActions } from '../components/chat/TurnActions';
 import { UserTurn } from '../components/chat/UserTurn';
+import { UserTurnAttachment } from '../components/chat/UserTurnAttachment';
+import ChatCardShell from '../components/ChatCardShell';
+import { formatDuration, useElapsed } from '../lib/duration';
 import { useStickToBottom } from '../components/chat/useStickToBottom';
 import type { CodingEvent, CodingSession } from './api';
 import { CODE_STATUS, compactPath, isActiveStatus } from './presentation';
 import type { LatestEvents } from './useCodingSession';
 import { takeTaskStarted } from './startedTasks';
 import i18n, { useTranslation } from '../../lib/i18n';
-import './event-timeline.css';
 
 
 const RECOVERABLE_RUNS = ['interrupted', 'failed', 'recovering'];
@@ -173,10 +174,8 @@ function useTimelineItems(events: CodingEvent[], sessionId: string): TimelineIte
 }
 
 
-function durationLabel(startedAt: number, endedAt: number): string {
-  if (!Number.isFinite(startedAt) || !Number.isFinite(endedAt) || endedAt <= startedAt) return '';
-  const seconds = Math.max(1, Math.round((endedAt - startedAt) / 1_000));
-  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+function durationLabel(startedAt: number, endedAt: number): string | null {
+  return endedAt > startedAt ? formatDuration(Math.max(1, Math.round((endedAt - startedAt) / 1_000)) * 1_000) : null;
 }
 
 
@@ -558,14 +557,6 @@ function turnStartedAt(items: TimelineItem[]): number {
 }
 
 
-function elapsedLabel(milliseconds: number): string {
-  const seconds = Math.max(0, Math.floor(milliseconds / 1_000));
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  return minutes < 60 ? `${minutes}m ${seconds % 60}s` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
-
 // The one moving part while the agent works, matching chat mode's thinking
 // header: what the agent is doing now, and how long this turn has taken.
 function runningLabel(session: CodingSession, liveEvents: CodingEvent[]): string {
@@ -577,16 +568,12 @@ function runningLabel(session: CodingSession, liveEvents: CodingEvent[]): string
 
 
 function LiveStatus({ label, step, startedAt }: { label: string; step: string; startedAt: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 1_000);
-    return () => window.clearInterval(id);
-  }, []);
+  const elapsed = useElapsed(startedAt);
   return (
     <div className="code-running-indicator" role="status">
       <WorkingIndicator label={label} />
       {step && <span className="code-running-indicator__elapsed">{step}</span>}
-      {Number.isFinite(startedAt) && <span className="code-running-indicator__elapsed">{elapsedLabel(now - startedAt)}</span>}
+      {Number.isFinite(startedAt) && <span className="code-running-indicator__elapsed">{formatDuration(elapsed)}</span>}
     </div>
   );
 }
@@ -629,15 +616,16 @@ function ChildWorkEvent({ event }: { event: CodingEvent }) {
     .map((key) => event.data[key])
     .find((value) => typeof value === 'string' && value !== event.title);
   return (
-    <section className={`code-child-work${running ? ' is-running' : ''}${failed ? ' is-failed' : ''}`} aria-label={t('timeline.childWork.ariaLabel')}>
-      <span className="code-child-work__icon">{running ? <Spinner className="text-xs" /> : failed ? Ico.close(12) : Ico.check(12)}</span>
-      <div>
-        <small className="section-label">{t('timeline.childWork.label')}</small>
-        <strong>{event.title || t('timeline.childWork.worker')}</strong>
-        {typeof detail === 'string' && <p>{detail}</p>}
-      </div>
-      <span className="code-child-work__status">{running ? t('timeline.childWork.working') : failed ? t('timeline.childWork.stopped') : t('timeline.childWork.done')}</span>
-    </section>
+    <StepRow
+      className="code-step"
+      icon="tool"
+      verb={t('timeline.childWork.label')}
+      target={event.title || t('timeline.childWork.worker')}
+      status={failed ? 'failed' : 'done'}
+      statusLabel={t('timeline.childWork.stopped')}
+      extra={!failed && <span className="flex-none text-sm">{running ? t('timeline.childWork.working') : t('timeline.childWork.done')}</span>}
+      detail={inDetail(typeof detail === 'string' ? () => <p className="code-step__thought">{detail}</p> : undefined)}
+    />
   );
 }
 
@@ -653,10 +641,7 @@ function messageAttachments(event: CodingEvent): ReactNode {
   });
   if (!items.length) return null;
   return items.map((item, index) => (
-    <div key={`${index}-${item.name}`} className="user-turn-attachment">
-      <span className="user-turn-attachment-icon">{item.image ? Ico.image(14) : Ico.doc(14)}</span>
-      <span className="user-turn-attachment-name">{item.name}</span>
-    </div>
+    <UserTurnAttachment key={`${index}-${item.name}`} icon={item.image ? Ico.image(14) : Ico.doc(14)} name={item.name} />
   ));
 }
 
@@ -730,18 +715,14 @@ function TaskOutcome({
   const technicalDetail = typeof failure?.data.detail === 'string' ? failure.data.detail : '';
   const errorDetail = technicalDetail || session.last_error || failure?.text || '';
   return (
-    <section className={`code-task-outcome is-${status.tone}`}>
-      <span className="code-task-outcome__icon">{Ico.stop(12)}</span>
-      <div className="code-task-outcome__copy">
-        <strong>{status.label}</strong>
-        {errorDetail && session.status === 'failed' && (
-          <details className="code-task-outcome__details">
-            <summary>{t('timeline.failureDetails')}</summary>
-            <p>{errorDetail}</p>
-          </details>
-        )}
-      </div>
-    </section>
+    <ChatCardShell className="mt-5 mb-1" kind={status.label} state={session.status === 'failed' ? 'failed' : undefined}>
+      {errorDetail && session.status === 'failed' && (
+        <details>
+          <summary className="w-max cursor-pointer text-ink-3">{t('timeline.failureDetails')}</summary>
+          <p className="m-0 mt-1 whitespace-pre-wrap break-words font-mono text-xs text-ink-3">{errorDetail}</p>
+        </details>
+      )}
+    </ChatCardShell>
   );
 }
 

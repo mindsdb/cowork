@@ -1313,7 +1313,6 @@
       "preparing": "智能体正在制定计划…"
     },
     "childWork": {
-      "ariaLabel": "Codex 并行工作",
       "label": "并行工作",
       "worker": "Codex 工作单元",
       "working": "工作中",

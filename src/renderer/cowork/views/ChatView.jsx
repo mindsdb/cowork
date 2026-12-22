@@ -134,6 +134,7 @@ import {
 } from '../lib/nextSteps';
 import { shownStopReason } from '../lib/stopReasons';
 import { UserTurn } from '../components/chat/UserTurn';
+import { UserTurnAttachment } from '../components/chat/UserTurnAttachment';
 import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
 import { productName } from '../../lib/deploymentBrand';
 
@@ -411,13 +412,7 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
       );
     }
     return (
-      <div key={a.id} className="user-turn-attachment">
-        <span className="user-turn-attachment-icon">
-          {userTurnAttachmentIcon(a)}
-        </span>
-        <span className="user-turn-attachment-name">{userTurnAttachmentLabel(a)}</span>
-        <span className="user-turn-attachment-meta">{userTurnAttachmentMeta(a)}</span>
-      </div>
+      <UserTurnAttachment key={a.id} icon={userTurnAttachmentIcon(a)} name={userTurnAttachmentLabel(a)} meta={userTurnAttachmentMeta(a)} />
     );
   });
   const artifactPill = aboutArtifact && !widgetSubmit ? (
